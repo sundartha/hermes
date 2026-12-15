@@ -136,7 +136,7 @@ export const KOSTENARTEN = Object.freeze({
     pflicht: true,
     preisquelle:
       "Anbieter-Ist, synchron am Gespraechsende (persistProviderResult, " +
-      "elevenlabs/outbound.js). Waehrung BELEGT: GET /v1/user/subscription -> " +
+      "Port elevenlabsOutbound in elevenlabs/registry.ts). Waehrung BELEGT: GET /v1/user/subscription -> " +
       "currency:\"usd\" (befund-elevenlabs.md 3). Gemessen ueber 8 Anrufe: " +
       "0,0099-0,1333 USD je Anruf, 11,81 US-ct/min im Schnitt (AUFTRAG B2).",
   },

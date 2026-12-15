@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
-import { seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -16,9 +16,11 @@ const CUSTOMER_DATA_PATHS = [
   `/api/calls/${STORED_CALL_ID}`,
   "/api/tenant-data/export",
 ];
+const E164_KENNUNG = "invalid_e164";
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
+const ZEITGRENZE_MS = 120_000;
 
 let hermes;
 
@@ -28,7 +30,7 @@ before(async () => {
     status: "completed",
     summary: KUNDENDATEN_MARKER,
   });
-  hermes = await startServer({ seed: seedState({ calls: [storedCall] }) });
+  hermes = await starteHermesAufPglite({ seed: seedState({ calls: [storedCall] }) });
 });
 
 after(() => hermes.stop());
@@ -37,7 +39,7 @@ function placeCallTo(to) {
   return abrufMitFrist(`${hermes.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Termin vereinbaren" }),
+    body: JSON.stringify({ to, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 
@@ -45,9 +47,9 @@ test("SG-14 Wahlziel mit Sonderzeichen wird abgelehnt statt weitergereicht", asy
   for (const target of INJECTED_TARGETS) {
     const response = await placeCallTo(target);
     assert.equal(response.status, HTTP_BAD_REQUEST, JSON.stringify(target));
-    assert.equal((await response.json()).error, E164_FORMAT_ERROR);
+    assert.equal((await response.json()).error, E164_KENNUNG, `${JSON.stringify(target)}: Kennung invalid_e164 statt Satz`);
   }
-  const dialled = hermes.readStore().calls.map((call) => call.to);
+  const dialled = (await hermes.leseSpeicher()).calls.map((call) => call.to);
   assert.deepEqual(
     dialled.filter((to) => INJECTED_TARGETS.includes(to)),
     [],
@@ -66,12 +68,12 @@ test("SG-16 Staging-Adresse ohne Anmeldung liefert keine Kundendaten", async () 
   }
 });
 
-test("SG-17 abgelehnter Anruf hinterlässt einen Audit-Eintrag", async () => {
+test("SG-17 abgelehnter Anruf hinterlässt einen Audit-Eintrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   const response = await placeCallTo(PREMIUM_TARGET);
   assert.equal(response.status, HTTP_FORBIDDEN);
   const entry = new RegExp(
     `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber(PREMIUM_TARGET))} grund=denylist`,
   );
-  await waitForLog(hermes, entry);
+  await hermes.warteBis(t, () => entry.test(hermes.stdout));
   assert.equal(hermes.stdout.includes(PREMIUM_TARGET.slice(1)), false);
 });

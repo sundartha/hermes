@@ -11,6 +11,78 @@ import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
+const SPEICHER_ABFRAGE_FRIST_MS = 4000;
+
+export async function waitForStoreStatePg(hermes, predicate, timeoutMs = SPEICHER_ABFRAGE_FRIST_MS) {
+  const frist = AbortSignal.timeout(timeoutMs);
+  let stand = await hermes.leseSpeicher();
+  while (!predicate(stand)) {
+    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(stand.calls)}`);
+    await new Promise(setImmediate);
+    stand = await hermes.leseSpeicher();
+  }
+  return stand;
+}
+
+const AUSGABE_LETZTE_ZEILEN = 30;
+
+function letzteZeilen(ausgabe) {
+  const text = ausgabe?.() ?? "";
+  return text.split("\n").slice(-AUSGABE_LETZTE_ZEILEN).join("\n");
+}
+
+const kindLaeuftNicht = (kind) => kind.exitCode !== null || kind.signalCode !== null;
+
+function kindEndeFehler(kind, ausgabe) {
+  const signal = kind.signalCode ? `, Signal ${kind.signalCode}` : "";
+  return new Error(`Kindprozess beendet (code ${kind.exitCode}${signal}), bevor die Bedingung erfuellt war. Letzte Ausgabe:\n${letzteZeilen(ausgabe)}`);
+}
+
+export async function warteBis(t, { quellen = [], kind, ausgabe } = {}, bedingung) {
+  const signal = t?.signal;
+  if (!signal) throw new Error("warteBis braucht den Testkontext t mit t.signal: die Zeitgrenze des Tests ist die einzige Frist");
+  return new Promise((resolve, reject) => {
+    const lauf = { zuletzt: undefined, laeuft: false, nochmal: false, fertig: false };
+    const beiAenderung = () => void pruefen();
+    const beimAbbruch = () => beenden(new Error(`Bedingung bis zur Zeitgrenze des Tests nicht erfuellt; zuletzt gelesen: ${JSON.stringify(lauf.zuletzt)}`));
+    const beimEnde = () => beenden(kindEndeFehler(kind, ausgabe));
+    function beenden(fehler, wert) {
+      if (lauf.fertig) return;
+      lauf.fertig = true;
+      for (const quelle of quellen) quelle.off("aenderung", beiAenderung);
+      signal.removeEventListener("abort", beimAbbruch);
+      kind?.off("close", beimEnde);
+      if (fehler) reject(fehler);
+      else resolve(wert);
+    }
+    async function pruefen() {
+      if (lauf.fertig) return;
+      if (lauf.laeuft) {
+        lauf.nochmal = true;
+        return;
+      }
+      lauf.laeuft = true;
+      try {
+        do {
+          lauf.nochmal = false;
+          lauf.zuletzt = await bedingung();
+          if (lauf.zuletzt) return beenden(null, lauf.zuletzt);
+        } while (lauf.nochmal && !lauf.fertig);
+      } catch (fehler) {
+        beenden(fehler);
+      } finally {
+        lauf.laeuft = false;
+      }
+    }
+    if (signal.aborted) return beimAbbruch();
+    if (kind && kindLaeuftNicht(kind)) return beimEnde();
+    signal.addEventListener("abort", beimAbbruch, { once: true });
+    kind?.once("close", beimEnde);
+    for (const quelle of quellen) quelle.on("aenderung", beiAenderung);
+    void pruefen();
+  });
+}
+
 const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
 
 const datenbankJeSpeicher = new WeakMap();
@@ -77,7 +149,33 @@ export function makePgStoreMitSperre(runner, optionen) {
 export const schemaErneutAnwenden = (db) =>
   applySchema({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
 
+export const schemaMitStartdatenAnlegen = (db) =>
+  migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
+
+const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
+
+export async function oeffneFassadeAufPglite() {
+  const { pgSpeicherKonfiguration } = await import("./gemeinsam/pg-start-umgebung.js");
+  const { config } = await import("../src/config.ts");
+  Object.assign(config.store, pgSpeicherKonfiguration(FASSADE_DATENBANK));
+  const db = await neueHermesDatenbank();
+  const { poolAufPglite } = await import("./abrechnung/server-mit-testdatenbank.js");
+  poolAufPglite(db);
+  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
+  const speicher = await oeffneSpeicherAn(await import("../src/store.js"));
+  return { speicher, db };
+}
+
+const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
+const KIND_ROLLE = "hermes_dienst";
+
 export async function neueHermesDatenbank() {
+  const abbildDatei = process.env[ABBILD_VARIABLE];
+  if (abbildDatei) {
+    const wiederhergestellt = await aufraeumenVormerken()(new Blob([fs.readFileSync(abbildDatei)]));
+    await wiederhergestellt.exec(`DROP OWNED BY ${KIND_ROLLE}; DROP ROLE ${KIND_ROLLE};`);
+    return wiederhergestellt;
+  }
   const anlegen = aufraeumenVormerken();
   const db = await anlegen(await schemaVorlageHolen());
   await migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
@@ -87,8 +185,10 @@ export async function neueHermesDatenbank() {
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
 const KIND_FRIST_MS = 30_000;
+const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
+const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 
-async function kindVorbereiten({ env = {}, seed, ownerNumber }) {
+async function kindVorbereiten({ env = {}, seed, ownerNumber, poolGeteilt = false, vorStart = [] }) {
   const helfer = await import("./helpers.js");
   const { pgStartUmgebung } = await import("./gemeinsam/pg-start-umgebung.js");
   const { kindUmgebung } = await import("./gemeinsam/kind-umgebung.mjs");
@@ -102,10 +202,11 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber }) {
     fahrzeug,
     dataDir,
     bestand: helfer.ensureOwnerNumber(seed ?? helfer.seedState(), ownerNumber),
+    vorStart,
     externeAdresse: helfer.externalIp(),
     optionen: {
       cwd: helfer.ROOT,
-      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir }),
+      env: kindUmgebung({ ...helfer.BASE_ENV, ...dienst, DATA_DIR: dataDir, ...(poolGeteilt ? { [GETEILTER_POOL_VARIABLE]: "1" } : {}) }),
       stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
     },
   };
@@ -116,13 +217,13 @@ async function naechsteMeldung(child, signal) {
   return Promise.race([once(child, "message", { signal }).then(([meldung]) => meldung), ende]);
 }
 
-async function kindHochfahren(child, bestand) {
+async function kindHochfahren(child, bestand, vorStart = []) {
   const abbruch = new AbortController();
   const signal = AbortSignal.any([abbruch.signal, AbortSignal.timeout(KIND_FRIST_MS)]);
   try {
     let meldung = await naechsteMeldung(child, signal);
     if (meldung.art === "wartet") {
-      child.send({ bestand });
+      child.send({ bestand, vorStart });
       meldung = await naechsteMeldung(child, signal);
     }
     if (meldung.art !== "bereit") throw new Error(meldung.meldung);
@@ -130,6 +231,11 @@ async function kindHochfahren(child, bestand) {
   } finally {
     abbruch.abort();
   }
+}
+
+async function startzeileAbwarten(ausgabe, ereignisse) {
+  const { warteAufEreignis } = await import("./helpers.js");
+  await warteAufEreignis([ereignisse], () => STARTZEILE.test(ausgabe.text), { timeoutMs: KIND_FRIST_MS });
 }
 
 async function frageKind(child, auftrag) {
@@ -152,6 +258,9 @@ function ausgabeSammeln(child) {
   };
   child.stdout.on("data", anhaengen);
   child.stderr.on("data", anhaengen);
+  child.on("message", (meldung) => {
+    if (meldung?.art === "aenderung") ereignisse.emit("aenderung", meldung.quelle);
+  });
   return { ausgabe, ereignisse };
 }
 
@@ -173,14 +282,50 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
     externalUrl: externeAdresse ? `http://${externeAdresse}:${port}` : null,
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
+    warteBis: (t, bedingung, weitereQuellen = []) => warteBis(t, { quellen: [ereignisse, ...weitereQuellen], kind: child, ausgabe: () => ausgabe.text }, bedingung),
     get stdout() {
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
+    abschlussAbwarten: () => frageKind(child, { art: "abschlussAbwarten" }),
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
+    uhr: Object.freeze({
+      anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
+      vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
+    }),
+    anfragen: Object.freeze({
+      zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
+      gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),
+    }),
     stop: () => kindBeenden(child, fahrzeug),
+    neustart: () => kindNeuStarten({ child, vorbereitet }),
   };
+}
+
+async function kindNeuStarten({ child, vorbereitet }) {
+  const abbild = path.join(vorbereitet.dataDir, `abbild-${randomUUID()}.tar`);
+  await frageKind(child, { art: "abbild", datei: abbild });
+  if (child.exitCode === null && child.signalCode === null) {
+    const beendet = once(child, "exit");
+    child.kill("SIGTERM");
+    await beendet;
+  }
+  const { optionen } = vorbereitet;
+  const naechste = { ...vorbereitet, bestand: {}, optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } };
+  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
+  const kind = spawn(process.execPath, [KIND_SKRIPT], naechste.optionen);
+  const { ausgabe, ereignisse } = ausgabeSammeln(kind);
+  laufendeAusgaben.add(ausgabe);
+  kind.once("exit", () => laufendeAusgaben.delete(ausgabe));
+  try {
+    const port = await kindHochfahren(kind, naechste.bestand);
+    await startzeileAbwarten(ausgabe, ereignisse);
+    return laufendesKind({ child: kind, port, vorbereitet: naechste, ausgabe, ereignisse });
+  } catch (fehler) {
+    await kindBeenden(kind, vorbereitet.fahrzeug);
+    throw new Error(`Hermes auf pglite nicht neu gestartet: ${fehler.message}\nAusgabe:\n${ausgabe.text}`, { cause: fehler });
+  }
 }
 
 export async function starteHermesAufPglite(optionen = {}) {
@@ -191,7 +336,8 @@ export async function starteHermesAufPglite(optionen = {}) {
   laufendeAusgaben.add(ausgabe);
   child.once("exit", () => laufendeAusgaben.delete(ausgabe));
   try {
-    const port = await kindHochfahren(child, vorbereitet.bestand);
+    const port = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart);
+    await startzeileAbwarten(ausgabe, ereignisse);
     return laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse });
   } catch (fehler) {
     await kindBeenden(child, vorbereitet.fahrzeug);
@@ -199,12 +345,29 @@ export async function starteHermesAufPglite(optionen = {}) {
   }
 }
 
+const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
+
+export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...optionen }) {
+  const { usageEvents = [], ...bestand } = seed;
+  const srv = await starteHermesAufPglite({ ...optionen, seed: bestand });
+  try {
+    for (const e of usageEvents) {
+      await srv.sql(NUTZUNGSEREIGNIS_SQL, [e.id, e.tenantId, e.callId, e.kind, e.quantity, e.costCents, e.occurredAt, e.stripeMeterSent]);
+    }
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv;
+}
+
 export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const vorbereitet = await kindVorbereiten(optionen);
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
   const { ausgabe } = ausgabeSammeln(child);
   const geschlossen = once(child, "close");
-  const gestartet = await kindHochfahren(child, vorbereitet.bestand).then(
+  const gestartet = await kindHochfahren(child, vorbereitet.bestand, vorbereitet.vorStart).then(
     () => true,
     () => false,
   );
@@ -212,4 +375,12 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   const [code] = await geschlossen;
   if (gestartet) throw new Error(`Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };
+}
+
+export async function oeffneSpeicherAufGesetzterUmgebung() {
+  const { config } = await import("../src/config.ts");
+  if (!config.store.databaseUrl) throw new Error("Speicher ist nicht pg: keine Datenbankadresse gesetzt");
+  const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
+  const speicher = await import("../src/store.js");
+  return oeffneSpeicherAn(speicher);
 }

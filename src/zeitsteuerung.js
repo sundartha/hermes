@@ -2,6 +2,7 @@ import { SWEEP_TRIGGER } from "./billing/cost-truing.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./telephony/fristen-lauf.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
+import { jetztMs, loescheTakt, stelleTakt } from "./utils/zeitquelle.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
@@ -39,7 +40,7 @@ export function runSweepTick(waechter) {
   for (const { logTag, lauf } of TEILLAEUFE) void lauf(waechter).catch((err) => console.error(logTag, err.message));
 }
 
-export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, uebergabe, vorspann }) {
+export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, uebergabe, vorspann, nachholen }) {
   const geldWacheMs = config.safety.budgetWatchdogIntervalMs;
   return starteFristenTaktMitUhr({
     store,
@@ -49,7 +50,7 @@ export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, 
       geldWacheMs > 0
         ? {
             intervalMs: geldWacheMs,
-            jetzt: Date.now,
+            jetzt: jetztMs,
             blockingAxisFor: lifecycle.blockingAxisFor,
             beende: lifecycle.terminateOverBudgetExpired,
           }
@@ -58,9 +59,10 @@ export function starteFristenTakt({ store, lifecycle, config, fristen, abfrage, 
     abfrage,
     uebergabe,
     vorspann,
+    nachholen,
     limitJeMandant: fristen.fristenLimitJeMandant,
     leaseMs: fristen.fristenTaktMs,
     taktMs: fristen.fristenTaktMs,
-    uhr: { setzeTakt: setInterval, loescheTakt: clearInterval },
+    uhr: { setzeTakt: stelleTakt, loescheTakt },
   });
 }

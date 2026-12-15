@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { makeFristenLauf, starteFristenTakt } from "../../src/telephony/fristen-lauf.ts";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
 const WACHE_MS = 20000;
 const LIMIT = 5;
@@ -154,11 +157,12 @@ test("Geld-Lauf: scheitert das Eintragen der naechsten Pruefung, steht der Fehle
   assert.deepEqual(zeilen, ["[fristen] Beenden fehlgeschlagen: call_geld Error: schreiben verweigert"]);
 });
 
-function taktAufbau({ geld, lesen }) {
+function taktAufbau({ geld, lesen, aenderungen = new EventEmitter() }) {
   const arten = [];
   const store = {
     faelligeFristen: async ({ art }) => {
       arten.push(art);
+      aenderungen.emit("aenderung");
       return lesen(art);
     },
     getCall: () => null,
@@ -167,29 +171,34 @@ function taktAufbau({ geld, lesen }) {
   };
   const uhr = { aufgaben: [], setzeTakt: (aufgabe) => (uhr.aufgaben.push(aufgabe), { unref() {} }), loescheTakt() {} };
   starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, geld });
-  const tick = async () => {
+  const tick = async (t, bedingung) => {
     uhr.aufgaben[0]();
-    await new Promise((erfuellen) => setImmediate(erfuellen));
+    await warteBis(t, { quellen: [aenderungen] }, bedingung);
   };
   return { arten, tick };
 }
 
-test("Geld-Takt: mit Geld-Verdrahtung liest jeder Takt erst die Hoechstdauer und dann das Geld", async () => {
+test("Geld-Takt: mit Geld-Verdrahtung liest jeder Takt erst die Hoechstdauer und dann das Geld", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { geld } = makeBetrieb();
   const { arten, tick } = taktAufbau({ geld, lesen: () => [] });
-  await tick();
+  await tick(t, () => arten.length >= 2);
   assert.deepEqual(arten, ["hoechstdauer", "geld"]);
 });
 
-test("Geld-Takt: bricht die Hoechstdauer-Runde ab, wird das Geld trotzdem geprueft", async (t) => {
+test("Geld-Takt: bricht die Hoechstdauer-Runde ab, wird das Geld trotzdem geprueft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { geld } = makeBetrieb();
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  const aenderungen = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    aenderungen.emit("aenderung");
+  });
   const { arten, tick } = taktAufbau({
+    aenderungen,
     geld,
     lesen: (art) => (art === "geld" ? [] : { map: () => { throw new Error("kaputt"); } }),
   });
-  await tick();
+  await tick(t, () => arten.length >= 2 && zeilen.some((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")));
   assert.deepEqual(arten, ["hoechstdauer", "geld"]);
   assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen]")), ["[fristen] Takt abgebrochen: Error: kaputt"]);
 });

@@ -6,12 +6,13 @@ import { placeCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const placeCallEnglisch = (srv, to) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: satzAusAuftrag("Test", "en"), language: "en" }),
   });
 
 
@@ -77,7 +78,7 @@ test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t)
       for (const to of TRUNK_ZERO) {
         const res = await placeCall(srv, to);
         assert.equal(res.status, 400, `${to} muss als Formatfehler 400 liefern (nicht 500)`);
-        assert.match((await res.json()).error, /E\.164/, `${to} -> E.164-Meldung`);
+        assert.equal((await res.json()).error, "invalid_e164", `${to} -> Kennung invalid_e164`);
       }
     });
 
@@ -103,7 +104,7 @@ test("POST /api/calls: denied UND trunk-0-foermig bleibt 403 denylist (C4-Bypass
   const blockedByDenylist = async (to) => {
     const res = await placeCallEnglisch(srv, to);
     assert.equal(res.status, 403, `${to} muss am Denylist-Gate sperren (nicht 400)`);
-    assert.match((await res.json()).error, /is blocked/, `${to} muss grund=denylist sein`);
+    assert.equal((await res.json()).error, "denylist", `${to} muss grund=denylist sein`);
   };
   try {
     await blockedByDenylist("+49090012345678");

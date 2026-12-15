@@ -1,6 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -23,11 +25,9 @@ const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over })
 let systemPrompt, disclosureSentence;
 before(async () => {
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }),
-  );
-  await import("../../src/config.ts");
-  await import("../../src/store.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
+  await speicher.zustandNachladen();
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 

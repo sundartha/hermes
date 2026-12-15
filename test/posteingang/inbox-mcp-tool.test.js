@@ -6,7 +6,8 @@ import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedState, seedCall, startServer, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
@@ -144,16 +145,16 @@ test("INBOX-P3 (b): der MCP-Eintrag traegt EXAKT die REST-Schluessel, minus star
   });
 });
 
-test("INBOX-P3 (c): nichts Neues -> Leertext der Tenant-Sprache UND leeres structuredContent", async () => {
+test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext UND leeres structuredContent", async () => {
   await withGateway({ body: { entries: [], remaining: 0 } }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ language });
       const result = await handlers.get("check_inbox")({});
-      assert.equal(toolText(result), MCP_TEXTS[language].emptyInbox);
+      assert.equal(toolText(result), MCP_TEXTS.en.emptyInbox, `${language}: der Leertext ist englisch`);
       assert.deepEqual(result.structuredContent, { entries: [], remaining: 0 });
     }
     const de = await captureTools({ language: "de" }).get("check_inbox")({});
-    assert.equal(toolText(de), "Keine neuen Anrufe.");
+    assert.equal(toolText(de), "No new calls.", "auch bei deutscher Sitzung englisch");
   });
 });
 
@@ -218,7 +219,7 @@ test("INBOX-P3 (e): action_required haengt ALLEIN an offenen Nachrichten", async
   });
 });
 
-test("INBOX-P3 (f): summary=null liefert summary_unavailable=true und die Ersatzzeile der Tenant-Sprache", async () => {
+test("INBOX-P3 (f): summary=null liefert summary_unavailable=true und in jeder Tenant-Sprache die englische Ersatzzeile", async () => {
   const restBody = restBodyFor([qualifiedCall({ summary: null })]);
   await withGateway({ body: restBody }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
@@ -227,10 +228,10 @@ test("INBOX-P3 (f): summary=null liefert summary_unavailable=true und die Ersatz
       const entry = result.structuredContent.entries[0];
       assert.equal(entry.summary, null);
       assert.equal(entry.summary_unavailable, true);
-      assert.ok(toolText(result).includes(MCP_TEXTS[language].inboxSummaryUnavailable));
+      assert.ok(toolText(result).includes(MCP_TEXTS.en.inboxSummaryUnavailable), `${language}: die Ersatzzeile ist englisch`);
     }
     const de = await captureTools({ language: "de" }).get("check_inbox")({});
-    assert.ok(toolText(de).includes("Zusammenfassung nicht verfuegbar (technischer Fehler)."));
+    assert.ok(toolText(de).includes("Summary unavailable (technical error)."), "auch bei deutscher Sitzung englisch");
   });
 });
 
@@ -249,20 +250,20 @@ test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist fa
   ]);
 });
 
-test("INBOX-P3 (h): degradierte Gateway-Antwort wird zur sauberen Tool-Fehlermeldung", async () => {
+test("INBOX-P3 (h): degradierte Gateway-Antwort wird in jeder Sprache zur sauberen englischen Tool-Fehlermeldung", async () => {
   await withGateway({ body: {} }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ language });
       const result = await handlers.get("check_inbox")({});
       assert.equal(result.isError, true);
-      assert.equal(toolText(result), MCP_TEXTS[language].errors.upstream_incomplete);
+      assert.equal(toolText(result), MCP_TEXTS.en.errors.upstream_incomplete, `${language}: der Fehlertext ist englisch`);
     }
   });
 });
 
 test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeutig leer, dritter mit include_seen liefert ihn erneut", async () => {
-  const seed = seedState({ settings: { language: "en" }, calls: [qualifiedCall()] });
-  const srv = await startServer({ seed });
+  const seed = seedState({ calls: [qualifiedCall()] });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const first = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", {})),
@@ -272,14 +273,14 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
     assert.equal(firstEntries[0].call_id, "call_inbox_p3");
     assert.equal(first.structuredContent.remaining, 0);
 
-    const storeAfterFirst = srv.readStore();
+    const storeAfterFirst = await srv.leseSpeicher();
     assert.notEqual(storeAfterFirst.calls[0].inboxSeenAt, null);
 
     const second = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", {})),
     );
     assert.deepEqual(second.structuredContent, { entries: [], remaining: 0 });
-    assert.equal(toolText(second), MCP_TEXTS.de.emptyInbox);
+    assert.equal(toolText(second), "No new calls.", "der Leertext ueber /mcp ist bei Sitzungssprache de englisch");
 
     const third = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", { include_seen: true })),
@@ -307,13 +308,13 @@ test("INBOX-P3 (j): jede offene Nachricht steht als eigene eingerueckte Zeile un
   });
 });
 
-test("INBOX-P3 (k): list_action_items meldet eine Gateway-Antwort ohne actionItems als unvollstaendig", async () => {
+test("INBOX-P3 (k): list_action_items meldet eine Gateway-Antwort ohne actionItems in jeder Sprache englisch als unvollstaendig", async () => {
   await withGateway({ body: {} }, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const handlers = captureTools({ language });
       const result = await handlers.get("list_action_items")({});
       assert.equal(result.isError, true);
-      assert.equal(toolText(result), MCP_TEXTS[language].errors.upstream_incomplete);
+      assert.equal(toolText(result), MCP_TEXTS.en.errors.upstream_incomplete, `${language}: der Fehlertext ist englisch`);
     }
   });
 });

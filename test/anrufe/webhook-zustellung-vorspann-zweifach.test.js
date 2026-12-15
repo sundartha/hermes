@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import pg from "pg";
@@ -7,16 +6,17 @@ import pg from "pg";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { nowSeconds } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, startServer } from "../helpers.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
-import { postgresVorhanden } from "./hermes-mit-postgres.js";
-import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ANRUF = "call_vorsp1";
 const ANRUF_HAENGT = "call_vorsp2";
@@ -25,7 +25,6 @@ const ZWEI_ANRUFE = 2;
 const CALLEE_BEIN = "cc_callee_vorsp";
 const EL_BEIN = "cc_el_vorsp";
 const EINMAL = 1;
-const FRIST_BIS_WIEDERHOLUNG_MS = 20_000;
 const ANTWORT_FRIST_MS = 3_000;
 const SEGMENT_SQL =
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
@@ -67,31 +66,11 @@ function signiertesAuflegen(signer, callId) {
 const senden = async (instanz, zustellung) =>
   (await abrufMitFrist(`${instanz.localUrl}${zustellung.pfad}`, zustellung.optionen)).status;
 
-function warteBis(bedingung, quellen) {
-  if (bedingung()) return Promise.resolve(true);
-  return new Promise((fertig) => {
-    const frist = AbortSignal.timeout(FRIST_BIS_WIEDERHOLUNG_MS);
-    const ende = () => {
-      frist.removeEventListener("abort", ende);
-      for (const quelle of quellen) quelle.off("data", pruefe);
-      fertig(bedingung());
-    };
-    const pruefe = () => bedingung() && ende();
-    frist.addEventListener("abort", ende);
-    for (const quelle of quellen) quelle.on("data", pruefe);
-  });
-}
-
-const ausgabenVon = (instanzen) => instanzen.flatMap((instanz) => [instanz.child.stdout, instanz.child.stderr]);
-
-function starteTelnyxAttrappe(auflegen, ereignisse = new EventEmitter()) {
+function starteTelnyxAttrappe(auflegen) {
   return starteAttrappe((anfrage, antwort) => {
     anfrage.resume();
     anfrage.on("end", () => {
-      if (anfrage.url.endsWith("/actions/hangup")) {
-        auflegen.push(anfrage.url);
-        ereignisse.emit("data");
-      }
+      if (anfrage.url.endsWith("/actions/hangup")) auflegen.push(anfrage.url);
       antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
       antwort.end(JSON.stringify({ data: { result: "ok" } }));
     });
@@ -104,17 +83,16 @@ async function gebrueckterAnruf(sql, callId) {
   await sql(BRUECKE_SQL, [callId, CALLEE_BEIN, EL_BEIN]);
 }
 
-test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zusammenfassung und ein Auflegen des EL-Beins", async (t) => {
+test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zusammenfassung und ein Auflegen des EL-Beins", { timeout: ZEITGRENZE_MS }, async (t) => {
   const auflegen = [];
-  const ereignisse = new EventEmitter();
-  const telnyx = await starteTelnyxAttrappe(auflegen, ereignisse);
+  const telnyx = await starteTelnyxAttrappe(auflegen);
   t.after(() => telnyx.close());
   const env = {
     TELNYX_API_BASE: telnyx.url,
     TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL,
     WEBHOOK_ZUSTELLUNG_SECRET,
   };
-  await mitDatenbankVorDemStart(t, { anrufe: [ANRUF], env }, async ({ sql, signer, modell, starte }) => {
+  await mitDatenbankVorDemStart(t, { anrufe: [ANRUF], env, aenderungen: true }, async ({ sql, signer, modell, starte, aenderungen }) => {
     await gebrueckterAnruf(sql, ANRUF);
     const [a, b] = [await starte(), await starte()];
     const vorher = modell.count();
@@ -122,11 +100,9 @@ test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zu
     const [vonA, vonB] = await Promise.all([senden(a, zustellung), senden(b, zustellung)]);
     assert.equal(vonA, HTTP_OK);
     assert.equal(vonB, HTTP_OK);
-    await zeilenBis(async () => modell.count() - vorher, (anzahl) => anzahl >= EINMAL);
-    await warteBis(
-      () => WIEDERHOLT_LOG.test(a.stdout + b.stdout) && auflegen.some((pfad) => pfad.includes(EL_BEIN)),
-      [ereignisse, ...ausgabenVon([a, b])],
-    );
+    const quellen = { quellen: [aenderungen, telnyx.ereignisse, a.ereignisse, b.ereignisse] };
+    await warteBis(t, quellen, () => modell.count() - vorher >= EINMAL);
+    await warteBis(t, quellen, () => WIEDERHOLT_LOG.test(a.stdout + b.stdout) && auflegen.some((pfad) => pfad.includes(EL_BEIN)));
     assert.equal(modell.count() - vorher, EINMAL);
     assert.equal(auflegen.filter((pfad) => pfad.includes(EL_BEIN)).length, EINMAL);
     assert.match(a.stdout + b.stdout, WIEDERHOLT_LOG);
@@ -147,22 +123,25 @@ async function mitHaengenderAblage(t, lauf) {
   });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   let instanz = null;
+  let aenderungen;
   try {
     await (await startServer({ env: umgebung })).stop();
     await sql(ANRUF_SQL, [ANRUF_HAENGT, BOOTSTRAP_TENANT_ID, `tok_${ANRUF_HAENGT}`]);
     await gebrueckterAnruf(sql, ANRUF_HAENGT);
+    aenderungen = await postgresAenderungen(t, db.adresse);
     instanz = await startServer({ env: umgebung });
-    return await lauf({ a: instanz, sql, signer, relais });
+    return await lauf({ a: instanz, sql, signer, relais, aenderungen });
   } finally {
     relais.fortsetzen();
     await instanz?.stop();
     await relais.schliessen();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
 
-test("Vorspann-Zustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", async (t) => {
-  await mitHaengenderAblage(t, async ({ a, sql, signer, relais }) => {
+test("Vorspann-Zustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHaengenderAblage(t, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
     const beginn = Date.now();
     const status = await senden(a, signiertesAuflegen(signer, ANRUF_HAENGT));
@@ -170,19 +149,19 @@ test("Vorspann-Zustellung bei hängender Ablage: die Instanz verarbeitet sie tro
     assert.ok(Date.now() - beginn <= ANTWORT_FRIST_MS);
     assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
-    const stand = await zeilenBis(
-      async () => (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0].status,
-      (zustand) => zustand === "completed",
-    );
+    const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {
+      const { status: zustand } = (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0];
+      return zustand === "completed" && zustand;
+    });
     assert.equal(stand, "completed");
   });
 });
 
-test("Gleicher Körper zur selben Zeit für zwei verschiedene Anrufe: beide werden verarbeitet", async (t) => {
+test("Gleicher Körper zur selben Zeit für zwei verschiedene Anrufe: beide werden verarbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await starteTelnyxAttrappe([]);
   t.after(() => telnyx.close());
   const env = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL, WEBHOOK_ZUSTELLUNG_SECRET };
-  await mitDatenbankVorDemStart(t, { anrufe: [ANRUF, ANRUF_ZWEI], env }, async ({ sql, signer, modell, starte }) => {
+  await mitDatenbankVorDemStart(t, { anrufe: [ANRUF, ANRUF_ZWEI], env, aenderungen: true }, async ({ sql, signer, modell, starte, aenderungen }) => {
     await gebrueckterAnruf(sql, ANRUF);
     await gebrueckterAnruf(sql, ANRUF_ZWEI);
     const a = await starte();
@@ -191,7 +170,7 @@ test("Gleicher Körper zur selben Zeit für zwei verschiedene Anrufe: beide werd
     const zweite = { ...erste, pfad: `/voice/vorspann?callId=${ANRUF_ZWEI}` };
     assert.equal(await senden(a, erste), HTTP_OK);
     assert.equal(await senden(a, zweite), HTTP_OK);
-    await zeilenBis(async () => modell.count() - vorher, (anzahl) => anzahl >= ZWEI_ANRUFE);
+    await warteBis(t, { quellen: [aenderungen, telnyx.ereignisse, a.ereignisse] }, () => modell.count() - vorher >= ZWEI_ANRUFE);
     assert.equal(modell.count() - vorher, ZWEI_ANRUFE);
   });
 });

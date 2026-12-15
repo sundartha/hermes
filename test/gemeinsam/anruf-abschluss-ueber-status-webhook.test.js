@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitForStoreState, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -10,6 +10,7 @@ const BILLED_MINUTES = 5;
 const DOMESTIC_TARIFF_CENTS = 20;
 const DOMESTIC_TO = "+4915112345678";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const SUMMARY = "Kurze Zusammenfassung.";
 const TARIFF_ENV = { VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS) };
 const CALLER_LINES = [
@@ -26,8 +27,13 @@ const postStatus = async (srv, callId, callStatus) => {
 };
 
 const meldungen = (store, callId) => store.notifications.filter((n) => n.callId === callId).length;
-const warteAufMeldung = (srv, callId) => waitForStoreState(srv, (store) => meldungen(store, callId) > 0);
-const anruf = (srv, callId) => srv.readStore().calls.find((call) => call.id === callId);
+const speicherBis = (t, srv, erfuellt) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return erfuellt(stand) && stand;
+  });
+const warteAufMeldung = (t, srv, callId) => speicherBis(t, srv, (store) => meldungen(store, callId) > 0);
+const anruf = async (srv, callId) => (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
 
 function beendeterAnruf(id, over = {}) {
   return seedCall({
@@ -44,19 +50,20 @@ function beendeterAnruf(id, over = {}) {
 const beantworteterAnruf = (id, over = {}) =>
   beendeterAnruf(id, { status: "completed", answeredAt: ANSWERED_AT, endedAt: ENDED_AT, ...over });
 
-test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status melden und buchen je genau einmal, failed meldet genau einmal", async () => {
+test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status melden und buchen je genau einmal, failed meldet genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({
     calls: [beantworteterAnruf("abschluss_fertig"), beendeterAnruf("abschluss_fehl", { status: "active" })],
   });
-  const srv = await startServer({ env: TARIFF_ENV, seed });
+  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   try {
     await Promise.all([postStatus(srv, "abschluss_fertig", "completed"), postStatus(srv, "abschluss_fertig", "completed")]);
-    await warteAufMeldung(srv, "abschluss_fertig");
+    await warteAufMeldung(t, srv, "abschluss_fertig");
     await postStatus(srv, "abschluss_fertig", "completed");
     await postStatus(srv, "abschluss_fehl", "failed");
-    await warteAufMeldung(srv, "abschluss_fehl");
+    await warteAufMeldung(t, srv, "abschluss_fehl");
+    await srv.abschlussAbwarten();
 
-    const store = srv.readStore();
+    const store = await srv.leseSpeicher();
     assert.equal(meldungen(store, "abschluss_fertig"), 1);
     assert.equal(meldungen(store, "abschluss_fehl"), 1);
     assert.equal(store.usage[BOOTSTRAP_TENANT_ID].costCents, BILLED_MINUTES * DOMESTIC_TARIFF_CENTS);
@@ -65,7 +72,7 @@ test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status meld
   }
 });
 
-test("Posteingang: ein abgeschlossener Eingangsanruf mit Inhalt bekommt den Eintrag, ein gescheiterter nicht", async () => {
+test("Posteingang: ein abgeschlossener Eingangsanruf mit Inhalt bekommt den Eintrag, ein gescheiterter nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eingang = { direction: "inbound", from: DOMESTIC_TO, to: DOMESTIC_TEST_NUMBER.e164 };
   const seed = seedState({
     calls: [
@@ -73,16 +80,16 @@ test("Posteingang: ein abgeschlossener Eingangsanruf mit Inhalt bekommt den Eint
       beendeterAnruf("posteingang_fehl", { ...eingang, status: "active" }),
     ],
   });
-  const srv = await startServer({ env: TARIFF_ENV, seed });
+  const srv = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   try {
     await postStatus(srv, "posteingang_fertig", "completed");
     await postStatus(srv, "posteingang_fehl", "failed");
-    await warteAufMeldung(srv, "posteingang_fertig");
-    await warteAufMeldung(srv, "posteingang_fehl");
-    await waitForStoreState(srv, (store) => store.calls.find((c) => c.id === "posteingang_fertig")?.inboxEntryAt);
+    await warteAufMeldung(t, srv, "posteingang_fertig");
+    await warteAufMeldung(t, srv, "posteingang_fehl");
+    await speicherBis(t, srv, (store) => store.calls.find((c) => c.id === "posteingang_fertig")?.inboxEntryAt);
 
-    assert.ok(anruf(srv, "posteingang_fertig").inboxEntryAt, "completed mit Inhalt: Eintrag gesetzt");
-    assert.ok(!anruf(srv, "posteingang_fehl").inboxEntryAt, "failed: kein Eintrag");
+    assert.ok((await anruf(srv, "posteingang_fertig")).inboxEntryAt, "completed mit Inhalt: Eintrag gesetzt");
+    assert.ok(!(await anruf(srv, "posteingang_fehl")).inboxEntryAt, "failed: kein Eintrag");
   } finally {
     await srv.stop();
   }

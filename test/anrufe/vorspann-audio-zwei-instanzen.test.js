@@ -3,8 +3,9 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -74,20 +75,21 @@ test("Vorspann-Audio eines auf Instanz A gestarteten Anrufs ist ueber Instanz B 
     ELEVENLABS_API_BASE: anbieter.url,
     TELNYX_API_BASE: anbieter.url,
   };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, async ({ a, b, sql, aenderungen }) => {
     const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     });
     assert.equal(start.status, HTTP_OK, await start.clone().text());
     const { rows } = await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL]);
     assert.equal(rows.length, 1);
     const callId = rows[0].id;
     const abheben = senden(a, signierterEreignisKoerper(signer, callId, "call.answered"));
-    const [{ audio_url: audioUrl }] = await zeilenBis(
-      async () => wiedergaben,
-      (liste) => liste.length === 1,
+    const [{ audio_url: audioUrl }] = await warteBis(
+      t,
+      { quellen: [anbieter.ereignisse, a.ereignisse], kind: a.child, ausgabe: () => a.stdout },
+      () => (wiedergaben.length === 1 ? wiedergaben : null),
     );
     const token = audioUrl.split("/voice/tts/")[1];
     assert.match(token, /^[A-Za-z0-9_-]{43}$/);
@@ -100,9 +102,10 @@ test("Vorspann-Audio eines auf Instanz A gestarteten Anrufs ist ueber Instanz B 
     elWahlFreigeben();
     await abheben;
     await senden(a, signierterEreignisKoerper(signer, callId, "call.hangup"));
-    await zeilenBis(
-      async () => (await abrufen(b, token)).status,
-      (status) => status === HTTP_NOT_FOUND,
+    await warteBis(
+      t,
+      { quellen: [aenderungen, b.ereignisse], kind: b.child, ausgabe: () => b.stdout },
+      async () => (await abrufen(b, token)).status === HTTP_NOT_FOUND,
     );
     assert.equal((await abrufen(a, token)).status, HTTP_NOT_FOUND);
     const uebrig = await sql("SELECT count(*)::int AS anzahl FROM tts_ablage");
@@ -134,7 +137,7 @@ test("Liefert der Anbieter fuer das Vorspann-Bein keine Kennung, bleibt kein Vor
     const start = await abrufMitFrist(`${a.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     });
     assert.notEqual(start.status, HTTP_OK);
     const uebrig = await sql("SELECT count(*)::int AS anzahl FROM tts_ablage");

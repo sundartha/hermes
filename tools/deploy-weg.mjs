@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { argv, env } from "node:process";
 
 import { VORAB_GRUENDE } from "../scripts/anruf-probe/vorab.mjs";
@@ -9,9 +8,8 @@ import {
   COMMIT_MUSTER,
   TEIL_MUSTER,
 } from "./deploy-weg/ausgabe.mjs";
-import { anrufpause, deploy } from "./deploy-weg/deploy.mjs";
+import { anrufpause } from "./deploy-weg/deploy.mjs";
 import { einstellungenLesen } from "./deploy-weg/einstellungen.mjs";
-import { entscheiden } from "./deploy-weg/entscheiden.mjs";
 import {
   alarmprobe,
   heartbeatMelden,
@@ -19,7 +17,7 @@ import {
   monatspruefung,
 } from "./deploy-weg/hoertest.mjs";
 import { staging, stagingAutodeploy, stagingBauenAusloesen, stagingEntscheiden } from "./deploy-weg/staging.mjs";
-import { updateNachkontrolle, VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
+import { VORHER, zurueckrollen } from "./deploy-weg/zurueckrollen.mjs";
 
 const EXIT_OK = 0;
 const EXIT_ROT = 1;
@@ -88,7 +86,6 @@ const ARGUMENTE = new Map([
   ["--auto", autodeployLesen],
   ["--name", anlassLesen],
   ["--commit", commitLesen],
-  ["--produktion", commitLesen],
   ["--teile", teileLesen],
   ["--ziel", zielLesen],
   ["--an", jaNeinLesen],
@@ -97,21 +94,6 @@ const ARGUMENTE = new Map([
   ["--grund", grundLesen],
   ["--messung-grund", messungGrundLesen],
 ]);
-
-function ereignisLesen(einstellungen) {
-  try {
-    const nutzlast = JSON.parse(readFileSync(einstellungen.ereignisPfad, "utf8"));
-    return { name: einstellungen.ereignisName, nutzlast };
-  } catch {
-    return { name: einstellungen.ereignisName, nutzlast: null };
-  }
-}
-
-async function entscheidenAusfuehren({ einstellungen, ausgabe }) {
-  const ereignis = ereignisLesen(einstellungen);
-  const ergebnis = await entscheiden({ einstellungen, ereignis, ausgabe });
-  return ergebnis.ok;
-}
 
 const BEFEHLE = new Map([
   [
@@ -146,12 +128,11 @@ const BEFEHLE = new Map([
         stagingAutodeploy({ einstellungen, zustand: werte.get("--auto"), ausgabe }),
     },
   ],
-  ["entscheiden", { argumente: [], ausfuehren: entscheidenAusfuehren }],
   [
     "hoertest",
     {
-      argumente: ["--commit", "--teile"],
-      freiwillig: ["--anlass", "--seit", "--grund", "--messung-grund"],
+      argumente: ["--commit", "--teile", "--anlass"],
+      freiwillig: ["--seit", "--grund", "--messung-grund"],
       ausfuehren: async ({ einstellungen, werte, ausgabe }) => {
         await hoertestIssueAnlegenOderErsetzen({
           einstellungen,
@@ -168,32 +149,11 @@ const BEFEHLE = new Map([
     },
   ],
   [
-    "deploy",
-    {
-      argumente: ["--commit", "--produktion"],
-      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
-        deploy({
-          einstellungen,
-          commit: werte.get("--commit"),
-          produktion: werte.get("--produktion"),
-          ausgabe,
-        }),
-    },
-  ],
-  [
     "zurueckrollen",
     {
       argumente: ["--ziel"],
       ausfuehren: ({ einstellungen, werte, ausgabe }) =>
         zurueckrollen({ einstellungen, ziel: werte.get("--ziel"), ausgabe }),
-    },
-  ],
-  [
-    "nachkontrolle",
-    {
-      argumente: ["--commit"],
-      ausfuehren: ({ einstellungen, werte, ausgabe }) =>
-        updateNachkontrolle({ einstellungen, commit: werte.get("--commit"), ausgabe }),
     },
   ],
   ["alarmprobe", { argumente: [], ausfuehren: alarmprobe }],

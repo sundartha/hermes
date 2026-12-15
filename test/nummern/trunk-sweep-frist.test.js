@@ -5,13 +5,12 @@ import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
   seedWithTelnyxNumber,
-  startServer,
-  waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const FRIST_MS = 10000;
-const E2E_FRIST_MS = 10000;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_UNAVAILABLE = 503;
 const SOFORT_ABGELAUFEN = `const echt = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => ms === ${FRIST_MS} ? AbortSignal.abort(new DOMException("frist", "TimeoutError")) : echt(ms);`;
 const ENDUNG = `…${TELNYX_TEST_TENANT_NUMBER.slice(-4)}`;
@@ -36,13 +35,13 @@ async function startFakeEl(verhalten) {
   };
 }
 
-async function sweepLog(verhalten, zusatzEnv = {}) {
+async function sweepLog(t, verhalten, zusatzEnv = {}) {
   const fakeEl = await startFakeEl(verhalten);
   const seed = seedWithTelnyxNumber();
   seed.numbers[0].providerAgentPhoneNumberId = "phnum_frist";
   let srv;
   try {
-    srv = await startServer({
+    srv = await starteHermesAufPglite({
       env: {
         ELEVENLABS_INBOUND_ENABLED: "true",
         ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID,
@@ -54,30 +53,30 @@ async function sweepLog(verhalten, zusatzEnv = {}) {
       },
       seed,
     });
-    await waitForLog(srv, /\[el-trunk\] sweep fertig/, E2E_FRIST_MS);
-    return { text: srv.stdout, anfragen: fakeEl.empfangen.anzahl, nummer: srv.readStore().numbers[0] };
+    await srv.warteBis(t, () => /\[el-trunk\] sweep fertig/.test(srv.stdout));
+    return { text: srv.stdout, anfragen: fakeEl.empfangen.anzahl, nummer: (await srv.leseSpeicher()).numbers[0] };
   } finally {
     await srv?.stop();
     await fakeEl.stop();
   }
 }
 
-test("Haengender Abruf wird nach der Frist abgebrochen: status=timeout im Log, Nummer nicht belegt", async () => {
-  const lauf = await sweepLog("haengt", { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SOFORT_ABGELAUFEN)}` });
+test("Haengender Abruf wird nach der Frist abgebrochen: status=timeout im Log, Nummer nicht belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await sweepLog(t, "haengt", { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SOFORT_ABGELAUFEN)}` });
   assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=timeout\\n`));
   assert.match(lauf.text, /sweep fertig aktiv=1 belegt=0 repariert=0 abweichung=0 unbekannt=1/);
   assert.equal(lauf.nummer.elInboundTrunkBelegtAt, undefined);
 });
 
-test("Anbieter antwortet 503: status=503 im Log, Nummer nicht belegt", async () => {
-  const lauf = await sweepLog("503");
+test("Anbieter antwortet 503: status=503 im Log, Nummer nicht belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await sweepLog(t, "503");
   assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=503\\n`));
   assert.match(lauf.text, /sweep fertig aktiv=1 belegt=0 .*unbekannt=1/);
   assert.equal(lauf.nummer.elInboundTrunkBelegtAt, undefined);
 });
 
-test("Verbindungsabbruch ohne Status: status=fehler, ohne Schluessel im Log", async () => {
-  const lauf = await sweepLog("abbruch");
+test("Verbindungsabbruch ohne Status: status=fehler, ohne Schluessel im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await sweepLog(t, "abbruch");
   assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=fehler\\n`));
   assert.equal(lauf.text.includes("key-frist-test"), false);
 });

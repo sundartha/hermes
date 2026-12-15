@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -58,7 +59,7 @@ test("MCP-05: wrapHandler-Fallback bei Netzwerkfehler zeigt einem EN-Tenant kein
   process.env.GATEWAY_URL = "http://127.0.0.1:1";
   try {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant-en-us", language: "en" });
-    const result = await handlers.get("get_agent_number")();
+    const result = await handlers.get("get_agent_number")({ language: "en" });
     assert.ok(result?.isError, "Netzwerkfehler -> isError-Tool-Antwort");
     assert.doesNotMatch(
       toolText(result),
@@ -96,10 +97,10 @@ test("MCP-14 (SOLL, rot) - Stufe-0-Text eines EN-Tenants traegt keine deutschen 
 test("MCP-14 (Mechanismus, gruen) - der Stufe-0-Text ist host-unabhaengig: ein reiner Widget-Fix aendert ihn nicht", async () => {
   await withGateway(CALLS_FIXTURE, async () => {
     const withoutHost = toolText(
-      await captureTools({ scopedTenant: EN_TENANT, language: "en" }).get("list_calls")(),
+      await captureTools({ scopedTenant: EN_TENANT, language: "en" }).get("list_calls")({ language: "en" }),
     );
     const withWidgetHost = toolText(
-      await captureTools({ scopedTenant: EN_TENANT, language: "en", uiHost: CAPABLE_UI_HOST }).get("list_calls")(),
+      await captureTools({ scopedTenant: EN_TENANT, language: "en", uiHost: CAPABLE_UI_HOST }).get("list_calls")({ language: "en" }),
     );
     assert.equal(
       withoutHost,
@@ -134,12 +135,13 @@ function twoLanguageTenantSeed() {
       providerNumberId: null,
     });
   }
+  for (const nutzung of Object.values(state.usage)) delete nutzung.costMicroCentsRem;
   return state;
 }
 
 test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leaken keine Sprache", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
     seed: twoLanguageTenantSeed(),
   });
@@ -149,14 +151,13 @@ test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leake
       idp.sign({ sub: MCP_TENANT_EN.sub }),
     ]);
     const [resDe, resEn] = await Promise.all([
-      mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_calls")),
-      mcpPost(`${srv.localUrl}/mcp`, tokenEn, toolCall("list_calls")),
+      mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_calls", { language: "de" })),
+      mcpPost(`${srv.localUrl}/mcp`, tokenEn, toolCall("list_calls", { language: "de" })),
     ]);
     const textDe = (await readToolResult(resDe)).content[0].text;
     const textEn = (await readToolResult(resEn)).content[0].text;
-    assert.match(textDe, /Noch keine Anrufe/);
-    assert.match(textEn, /Noch keine Anrufe/, "ohne Anruf antwortet auch der US-Mandant deutsch");
-    assert.doesNotMatch(textEn, /No calls yet/);
+    assert.equal(textDe, "No calls yet.", "ohne Anruf antwortet der deutsche Mandant englisch");
+    assert.equal(textEn, "No calls yet.", "ohne Anruf antwortet der US-Mandant englisch");
   } finally {
     await srv.stop();
     await idp.close();

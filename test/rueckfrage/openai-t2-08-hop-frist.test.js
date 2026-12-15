@@ -50,20 +50,20 @@ const HOP_CASES = [
   { tool: "cancel_call", args: { call_id: "c_hopfrist" } },
   { tool: "answer_consult", args: { call_id: "c_hopfrist", event_id: "e_hopfrist", status: "final", answers: ["x"] } },
   { tool: "check_inbox", args: {} },
-  { tool: "get_call_status", args: { call_id: "c_hopfrist" } },
+  { tool: "get_call_status", args: { call_id: "c_hopfrist" }, spracheMitgeben: true },
 ];
 
-for (const { tool, args } of HOP_CASES) {
-  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache`, async () => {
+for (const { tool, args, spracheMitgeben } of HOP_CASES) {
+  test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache englisch`, async () => {
     for (const language of ["de", "en", "fr"]) {
       await withHangAbortSpy(async (requestedMsLog) => {
         const handlers = captureToolHandlers({ identity: null, scopedTenant: `tenant_hop_${tool}`, language, consultAllowed: true });
-        const result = await handlers.get(tool)(args);
+        const result = await handlers.get(tool)(spracheMitgeben ? { ...args, language } : args);
         assert.equal(result.isError, true, `${tool}/${language} muss isError sein`);
         assert.equal(
           result.content[0].text,
-          MCP_TEXTS[language].errors[MCP_ERROR_CODE.HOP_TIMEOUT],
-          `${tool}/${language}: Text muss der HOP_TIMEOUT-Text der Tenant-Sprache sein`,
+          MCP_TEXTS.en.errors[MCP_ERROR_CODE.HOP_TIMEOUT],
+          `${tool}/${language}: Text muss der englische HOP_TIMEOUT-Text sein`,
         );
         assert.ok(
           requestedMsLog.includes(MCP_HOP_TIMEOUT_MS),
@@ -90,9 +90,9 @@ test("Gegenprobe: await_call_event protokolliert weiter CONSULT_POLL_ABORT_MS (e
 test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eigene Frist, unveraendert)", async () => {
   await withHangAbortSpy(async (requestedMsLog) => {
     const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_gegen2", language: "de" });
-    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test" });
+    const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true, "place_call muss bei Zeitablauf weiterhin isError sein (CALL_START_UNCONFIRMED)");
-    assert.equal(result.content[0].text, MCP_TEXTS.de.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED]);
+    assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], "der Fehlertext ist auch bei deutschem Auftrag englisch");
     assert.deepEqual(
       requestedMsLog,
       [PLACE_CALL_HOP_TIMEOUT_MS],
@@ -119,7 +119,7 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_LAST_SERVER_ERROR = 599;
 const HTTP_BEYOND_SERVER_ERRORS = 600;
-const PLACE_CALL_ARGS = { to: "+491511234", objective: "Test" };
+const PLACE_CALL_ARGS = { to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" };
 const HANG = null;
 
 function sendReply(res, reply) {
@@ -170,7 +170,7 @@ async function assertToolErrorText({ respond, tool, args }, expectedText) {
   });
 }
 
-const errorText = (code) => MCP_TEXTS.de.errors[code];
+const errorText = (code) => MCP_TEXTS.en.errors[code];
 
 test("place_call: 4xx ohne Grund beim Anrufstart meldet den Statustext, nicht CALL_START_REJECTED", async () => {
   await assertToolErrorText(
@@ -202,21 +202,21 @@ test("cancel_call: Fehlerantwort ohne JSON-Koerper meldet den Statustext", async
 
 test("get_agent_number: agent null ist UPSTREAM_INCOMPLETE", async () => {
   await assertToolErrorText(
-    { respond: () => ({ status: HTTP_OK, json: { agent: null } }), tool: "get_agent_number", args: {} },
+    { respond: () => ({ status: HTTP_OK, json: { agent: null } }), tool: "get_agent_number", args: { language: "de" } },
     errorText(MCP_ERROR_CODE.UPSTREAM_INCOMPLETE),
   );
 });
 
 test("get_agent_number: agent als Text statt Objekt ist UPSTREAM_INCOMPLETE", async () => {
   await assertToolErrorText(
-    { respond: () => ({ status: HTTP_OK, json: { agent: "+4930123" } }), tool: "get_agent_number", args: {} },
+    { respond: () => ({ status: HTTP_OK, json: { agent: "+4930123" } }), tool: "get_agent_number", args: { language: "de" } },
     errorText(MCP_ERROR_CODE.UPSTREAM_INCOMPLETE),
   );
 });
 
 test("get_agent_number: eine Antwort, die kein Objekt ist, ist UPSTREAM_INVALID", async () => {
   await assertToolErrorText(
-    { respond: () => ({ status: HTTP_OK, json: "kein Objekt" }), tool: "get_agent_number", args: {} },
+    { respond: () => ({ status: HTTP_OK, json: "kein Objekt" }), tool: "get_agent_number", args: { language: "de" } },
     errorText(MCP_ERROR_CODE.UPSTREAM_INVALID),
   );
 });
@@ -299,14 +299,14 @@ const KOPF_TOOL_CALLS = [
   ["place_call", PLACE_CALL_ARGS, ["POST /api/calls"]],
   ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}`]],
   ["answer_consult", { call_id: KOPF_CALL_ID, event_id: "e_kopf", status: "working" }, [`POST /api/calls/${KOPF_CALL_ID}/consult/answer`]],
-  ["get_call_status", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}`]],
-  ["get_call_result", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}`]],
+  ["get_call_status", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
+  ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
   ["cancel_call", { call_id: KOPF_CALL_ID }, [`POST /api/calls/${KOPF_CALL_ID}/cancel`]],
-  ["get_agent_number", {}, ["GET /api/state"]],
-  ["list_calls", {}, ["GET /api/state"]],
+  ["get_agent_number", { language: "de" }, ["GET /api/state"]],
+  ["list_calls", { language: "de" }, ["GET /api/state"]],
   ["check_inbox", {}, ["POST /api/inbox/poll"]],
   ["list_action_items", {}, ["GET /api/state"]],
-  ["get_agent_status", {}, ["GET /api/state"]],
+  ["get_agent_status", { language: "de" }, ["GET /api/state"]],
 ];
 
 test("[NIE2] jeder Gateway-Aufruf der elf Werkzeuge traegt X-Internal-Identity und X-Internal-Tenant", async () => {

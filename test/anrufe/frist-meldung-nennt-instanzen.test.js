@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { attrappenFehler, laufendeAusgaben } from "../gemeinsam/instanz-ausgabe.js";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { zeilenBis } from "./hermes-mit-postgres.js";
 
 const KURZE_FRIST_MS = 50;
@@ -25,8 +25,8 @@ async function fristMeldung() {
 test("Frist von zeilenBis bei zwei laufenden Hermes-Instanzen: die Meldung enthält die Ausgabe beider", async (t) => {
   const instanzen = [];
   t.after(() => Promise.all(instanzen.map((instanz) => instanz.stop())));
-  instanzen.push(await startServer());
-  instanzen.push(await startServer());
+  instanzen.push(await starteHermesAufPglite());
+  instanzen.push(await starteHermesAufPglite());
   const meldung = await fristMeldung();
   const abschnitte = meldung.split(/--- Ausgabe Instanz \d ---/).slice(1);
   assert.deepEqual(

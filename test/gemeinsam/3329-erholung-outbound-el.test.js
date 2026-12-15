@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
 const SWEEP_TAKT_MS = 61_000;
@@ -11,8 +12,7 @@ const KURZER_TAKT_MS = 50;
 const NACHLAUF_TAKTE = 50;
 const TAKT_ZEILE = "test-takt-beendet";
 const TAG_MS = 86_400_000;
-const FRIST_MS = 15_000;
-const WARTEFRIST = { timeout: 30_000 };
+const ZEITGRENZE_MS = 120_000;
 const MARKER_SEIT_S = 600;
 const ANRUF_ENDE_VOR_S = 120;
 const ANRUF_ANZAHL = 3;
@@ -69,45 +69,30 @@ function offenerMarker() {
   };
 }
 
-const markerIn = (stand) => stand.outageAlerts.find((eintrag) => eintrag.code === AUSFALL_CODE);
-function warteAufTakte(srv, anzahl) {
-  const gezaehlt = () => zeilenMit(srv.stdout, TAKT_ZEILE).length;
-  const ziel = gezaehlt() + anzahl;
-  const frist = AbortSignal.timeout(FRIST_MS);
-  return new Promise((erfuellt, gescheitert) => {
-    const pruefe = () => {
-      if (gezaehlt() < ziel) return;
-      srv.child.stdout.off("data", pruefe);
-      erfuellt();
-    };
-    frist.addEventListener(
-      "abort",
-      () => {
-        srv.child.stdout.off("data", pruefe);
-        gescheitert(new Error(`Sweep-Takte blieben aus:\n${srv.stdout}`));
-      },
-      { once: true },
-    );
-    srv.child.stdout.on("data", pruefe);
-    pruefe();
-  });
+const MARKER_SQL = "SELECT code, closed_at AS \"closedAt\" FROM outage_alert WHERE code = $1";
+
+async function markerIn(srv) {
+  const { rows } = await srv.sql(MARKER_SQL, [AUSFALL_CODE]);
+  return rows[0];
 }
+
 const zeilenMit = (text, teil) => text.split("\n").filter((zeile) => zeile.includes(teil));
 
 test(
   "3329-AK1: offener outbound-el-Marker + nur gebundene EL-Anrufe im Fenster -> der Sweep-Takt schliesst ihn mit genau einer Entwarnung und ohne Alarm",
-  WARTEFRIST,
-  async () => {
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
     const calls = Array.from({ length: ANRUF_ANZAHL }, (_, i) => gebundenerAusgehenderElAnruf(`call_3329_${i}`));
-    const srv = await startServer({
+    const srv = await starteHermesAufPgliteMitAusfallVorab({
       env: SERVER_ENV,
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });
     try {
-      await waitForStoreState(srv, (stand) => markerIn(stand)?.closedAt != null, FRIST_MS);
-      await warteAufTakte(srv, NACHLAUF_TAKTE);
+      await srv.warteBis(t, async () => (await markerIn(srv))?.closedAt != null);
+      const ziel = zeilenMit(srv.stdout, TAKT_ZEILE).length + NACHLAUF_TAKTE;
+      await srv.warteBis(t, () => zeilenMit(srv.stdout, TAKT_ZEILE).length >= ziel);
       assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
-      assert.notEqual(markerIn(srv.readStore()).closedAt, null);
+      assert.notEqual((await markerIn(srv)).closedAt, null);
       assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);
       assert.doesNotMatch(srv.stdout, ALARM_AUDIT);
     } finally {

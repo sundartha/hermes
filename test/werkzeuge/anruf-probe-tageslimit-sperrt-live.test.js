@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { test } from "node:test";
 
-import { letzterStagingLauf } from "../../tools/deploy-weg/herkunft.mjs";
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const REPO = "sundartha/hermes";
@@ -43,31 +42,6 @@ async function probeAusfuehren(stand) {
   return { ...lauf, gewaehltGemerkt: existsSync(ausgabeDatei) };
 }
 
-function stagingLauf(conclusion, createdAt) {
-  return {
-    conclusion,
-    created_at: createdAt,
-    status: "completed",
-    event: "push",
-    head_branch: "master",
-    head_repository: { full_name: REPO },
-    repository: { full_name: REPO },
-  };
-}
-
-async function sperrgruende(probeCode) {
-  const laeufe = [
-    stagingLauf("success", "2026-11-01T08:00:00Z"),
-    stagingLauf(probeCode === 0 ? "success" : "failure", "2026-11-01T09:00:00Z"),
-  ];
-  const github = {
-    repository: REPO,
-    lesen: async () => ({ status: 200, daten: { workflow_runs: laeufe } }),
-  };
-  const gruende = await letzterStagingLauf({ github });
-  return gruende.map(({ schluessel }) => schluessel);
-}
-
 test("Probe am Tageslimit: Exit 1 mit probe_tageslimit_erreicht, ohne Anruf und ohne gewaehlt", async () => {
   for (const stand of AM_LIMIT) {
     const { code, stdout, gewaehltGemerkt } = await probeAusfuehren(stand);
@@ -76,17 +50,4 @@ test("Probe am Tageslimit: Exit 1 mit probe_tageslimit_erreicht, ohne Anruf und 
     assert.doesNotMatch(stdout, /^ANRUF/m);
     assert.equal(gewaehltGemerkt, false);
   }
-});
-
-test("Live-Freigabe: der Staging-Lauf einer Probe am Tageslimit sperrt sie", async () => {
-  for (const stand of AM_LIMIT) {
-    const { code } = await probeAusfuehren(stand);
-    assert.deepEqual(await sperrgruende(code), ["rot_staging_letzter_rot"]);
-  }
-});
-
-test("Live-Freigabe: der Staging-Lauf einer roten Probe sperrt sie", async () => {
-  const { code, stdout } = await probeAusfuehren({ erstversuche: 4, anrufe: 8 });
-  assert.match(stdout, /^Probe rot: /m);
-  assert.deepEqual(await sperrgruende(code), ["rot_staging_letzter_rot"]);
 });

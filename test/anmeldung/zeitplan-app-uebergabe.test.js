@@ -4,7 +4,6 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "zeitplan-app-uebergabe-"));
 
@@ -50,10 +49,11 @@ function abhaengigkeiten(provisioning) {
 }
 
 async function baue(provisioning) {
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  await oeffneFassadeAufPglite();
   const { log, error } = console;
   console.log = noop;
   console.error = noop;
-  Object.assign(config.store, pgSpeicherKonfiguration(config.store.databaseUrl));
   try {
     return await buildApp(abhaengigkeiten(provisioning));
   } finally {

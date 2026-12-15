@@ -3,23 +3,21 @@ import assert from "node:assert/strict";
 import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const ALARM_POSTFACH = "postfach@kv2.invalid";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: ALARM_POSTFACH, eingang: true });
-const { makeDueOutboundCall } = await import("../cost-truing-harness.js");
+const { legeFaelligenAusgehendenAnrufAn } = await import("../cost-truing-harness.js");
 const store = await import("../../src/store.js");
 
-test("(4709) Schreibfehler an einem Anruf bricht den Abgleichlauf nicht ab: failed=1, zweiter Anruf wird gezaehlt, Deckungsbefund kommt", async () => {
+test("(4709) Schreibfehler an einem Anruf bricht den Abgleichlauf nicht ab: failed=1, zweiter Anruf wird gezaehlt, Deckungsbefund kommt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const { sessionCookie: sitzung } = await hermes.anmelden();
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", ["kv2-betreiber"]);
 
-  const state = store.load();
   const nowMs = Date.now();
-  const erster = makeDueOutboundCall(state, { nowMs, estimatedCostCents: 20 });
-  makeDueOutboundCall(state, { nowMs, estimatedCostCents: 20 });
-  store.save();
-  await store.drainFlushes();
+  const erster = await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs, estimatedCostCents: 20 });
+  await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs, estimatedCostCents: 20 });
   await hermes.db.query("CREATE FUNCTION schreibfehler_4709() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4709'; END $$ LANGUAGE plpgsql");
   await hermes.db.query(`CREATE TRIGGER schreibfehler_4709 BEFORE UPDATE ON call FOR EACH ROW WHEN (OLD.id = '${erster.id}') EXECUTE FUNCTION schreibfehler_4709()`);
 
@@ -38,6 +36,6 @@ test("(4709) Schreibfehler an einem Anruf bricht den Abgleichlauf nicht ab: fail
   assert.equal(ergebnis.candidates, 2);
   assert.equal(ergebnis.failed, 1);
   assert.equal(ergebnis.unavailable, 1);
-  const befunde = await hermes.warteAufProtokoll("cost_truing_befund", (zeile) => /^grund=coverage_below_threshold /.test(zeile.detail ?? ""));
+  const befunde = await hermes.warteAufProtokoll("cost_truing_befund", (zeile) => /^grund=coverage_below_threshold /.test(zeile.detail ?? ""), t);
   assert.equal(befunde.length, 1, "Abdeckungsbefund erscheint trotz Schreibfehler");
 });

@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { verstoesseAus } from "../../tools/pruefen.mjs";
+import { schreibeFixtureKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const REGEL = "anrufe-fachlogik-ohne-aussenwelt";
@@ -24,7 +25,7 @@ function verstoesse(von, ziel) {
   ordner.push(wurzel);
   mkdirSync(join(wurzel, "tools"));
   copyFileSync(join(WURZEL, ".dependency-cruiser.cjs"), join(wurzel, ".dependency-cruiser.cjs"));
-  copyFileSync(join(WURZEL, "tools/bereiche.json"), join(wurzel, "tools/bereiche.json"));
+  schreibeFixtureKarte(wurzel);
   symlinkSync(join(WURZEL, "node_modules"), join(wurzel, "node_modules"));
   for (const [pfad, inhalt] of [[von, `import "${relativ(von, ziel)}";\n`], [ziel, "export const x = 1;\n"]]) {
     mkdirSync(dirname(join(wurzel, pfad)), { recursive: true });

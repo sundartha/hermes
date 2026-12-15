@@ -27,7 +27,7 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
   ],
   "schritte": [
     {
-      "befehl": ["bestaetigen", { "to": "+4915112345678", "objective": "Termin für Donnerstag vereinbaren" }],
+      "befehl": ["bestaetigen", { "to": "+4915112345678", "objective": "Termin für Donnerstag vereinbaren", "opening_sentence": "Ich rufe an, um einen Termin für Donnerstag zu vereinbaren." }],
       "merke": "anruf",
       "erwarte": [
         { "pfad": "call_id", "typ": "string" },
@@ -35,14 +35,14 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
       ]
     },
     {
-      "befehl": ["werkzeug", "get_call_status", { "call_id": "{{anruf.call_id}}" }],
+      "befehl": ["werkzeug", "get_call_status", { "call_id": "{{anruf.call_id}}", "language": "de" }],
       "erwarte": [
         { "pfad": "ergebnis.call_id", "gleich": "{{anruf.call_id}}" },
         { "pfad": "ergebnis.status", "gleich": "in_progress" }
       ]
     },
     {
-      "befehl": ["werkzeug", "list_calls", {}],
+      "befehl": ["werkzeug", "list_calls", { "language": "de" }],
       "erwarte": [
         { "pfad": "ergebnis.calls.0.id", "gleich": "{{anruf.call_id}}" },
         { "pfad": "ergebnis.calls.0.counterparty", "gleich": "+4915112345678" }
@@ -57,11 +57,11 @@ Der Agent des Kunden ruft über MCP (`POST /mcp`) `place_call` auf. Danach fragt
       "erwarte": [{ "pfad": "status", "gleich": "completed" }]
     },
     {
-      "befehl": ["werkzeug", "get_call_result", { "call_id": "{{anruf.call_id}}" }],
+      "befehl": ["werkzeug", "get_call_result", { "call_id": "{{anruf.call_id}}", "language": "de" }],
       "erwarte": [{ "pfad": "ergebnis.result_summary", "gleich": "Termin am Donnerstag um 15 Uhr vereinbart." }]
     },
     {
-      "befehl": ["bestaetigen", { "to": "+4915112345679", "objective": "Lieferstand der Bestellung erfragen" }],
+      "befehl": ["bestaetigen", { "to": "+4915112345679", "objective": "Lieferstand der Bestellung erfragen", "opening_sentence": "Ich rufe an, um den Lieferstand der Bestellung zu erfragen." }],
       "merke": "abbruch",
       "erwarte": [{ "pfad": "status", "gleich": "active" }]
     },

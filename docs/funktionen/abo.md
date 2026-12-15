@@ -45,7 +45,7 @@ Der Kunde sieht die Tarife auf der Preisseite und bucht über Stripe. Stripe ruf
       "befehl": [
         "werkzeug",
         "get_agent_status",
-        {}
+        { "language": "de" }
       ],
       "merke": "vorher",
       "erwarte": [
@@ -90,7 +90,7 @@ Der Kunde sieht die Tarife auf der Preisseite und bucht über Stripe. Stripe ruf
       "befehl": [
         "werkzeug",
         "get_agent_status",
-        {}
+        { "language": "de" }
       ],
       "erwarte": [
         {
@@ -135,7 +135,7 @@ Der Kunde sieht die Tarife auf der Preisseite und bucht über Stripe. Stripe ruf
       "befehl": [
         "werkzeug",
         "get_agent_status",
-        {}
+        { "language": "de" }
       ],
       "erwarte": [
         {

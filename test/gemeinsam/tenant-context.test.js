@@ -1,18 +1,14 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from ".././helpers.js";
+import { seedState, seedCall } from ".././helpers.js";
 import { tenantContext, makeDefaultState } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OTHER_OWNER = "Mara";
 const PASSED_OWNER = "Test Owner";
 
-let jsonBackend;
 let makePgTestStore;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  await import("../../src/config.ts");
-  jsonBackend = await import("../../src/store/json.js");
   ({ makePgTestStore } = await import(".././pg-helpers.js"));
 });
 
@@ -39,15 +35,6 @@ test("ein eigener tenant.ownerName gewinnt vor dem durchgereichten Fallback", ()
   assert.equal(ctx.ownerName, OTHER_OWNER);
 });
 
-test("Fassade json.js exportiert tenantContext, leerer Owner-Fallback (P2b)", () => {
-  assert.equal(
-    typeof jsonBackend.tenantContext,
-    "function",
-    "json.tenantContext fehlt (Re-Export-Landmine)",
-  );
-  assert.equal(jsonBackend.tenantContext(BOOTSTRAP_TENANT_ID).ownerName, "");
-});
-
 test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2b)", async () => {
   const { store } = await makePgTestStore();
   assert.equal(
@@ -56,21 +43,6 @@ test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2
     "pg.tenantContext fehlt (Re-Export-Landmine)",
   );
   assert.equal(store.tenantContext(BOOTSTRAP_TENANT_ID).ownerName, "");
-});
-
-test("Fassade json.js exportiert seedBootstrapNumber -> Bestandsnummer routbar", () => {
-  assert.equal(
-    typeof jsonBackend.seedBootstrapNumber,
-    "function",
-    "json.seedBootstrapNumber fehlt (Re-Export-Landmine)",
-  );
-  const E164 = "+13125550199";
-  jsonBackend.seedBootstrapNumber(E164, BOOTSTRAP_TENANT_ID, "telnyx");
-  assert.equal(
-    jsonBackend.findTenantByNumber(E164),
-    BOOTSTRAP_TENANT_ID,
-    "geseedete Owner-Nummer routet",
-  );
 });
 
 test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {
@@ -82,15 +54,6 @@ test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer ro
     store.findTenantByNumber(E164),
     BOOTSTRAP_TENANT_ID,
     "geseedete Owner-Nummer routet",
-  );
-});
-
-test("Fassade json.js exportiert usageOf und liefert nie undefined", () => {
-  assert.equal(typeof jsonBackend.usageOf, "function", "json.usageOf fehlt (Re-Export-Landmine)");
-  assert.ok(jsonBackend.usageOf(BOOTSTRAP_TENANT_ID), "Owner-Bucket vorhanden");
-  assert.ok(
-    jsonBackend.usageOf("unbekannt-tenant"),
-    "Tenant ohne Bucket -> Lazy-Default, nicht undefined",
   );
 });
 

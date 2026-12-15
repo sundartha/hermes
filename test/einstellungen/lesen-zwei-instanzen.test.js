@@ -6,6 +6,7 @@ import {
   einstellungenNachladenVon,
   makePgStore,
   pgliteAlsRolleOhneSuperuser,
+  warteBis,
 } from "../pg-helpers.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
@@ -14,10 +15,11 @@ import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, nowSeconds } from "../helpers.js";
-import { mitDatenbankVorDemStart, mitInstanzHinterRelais, zeilenBis } from "../anrufe/zwei-instanzen-postgres.js";
+import { mitDatenbankVorDemStart, mitInstanzHinterRelais } from "../anrufe/zwei-instanzen-postgres.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { mitHermesAufPostgres, neueAnrufe } from "../anrufe/hermes-mit-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID };
 const SECRET = "einstellungen-lesen-secret-0123456789";
 const SUB = "sub-einstellungen-lesen";
@@ -192,7 +194,8 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   await a.drainFlushes();
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
-  b.getCall(frueher.id).result = { outcome: "Termin vereinbart", facts: [] };
+  await b.persistCall(frueher.id);
+  await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
   await b.save();
   assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 
@@ -396,11 +399,17 @@ const eingangAuf = (instanzProzess, signer, callSid) =>
 
 const anrufSprachen = async (sql) => (await sql(`SELECT language FROM call ORDER BY started_at, id`)).rows.map((r) => r.language);
 
+const sprachenBis = (t, { sql, aenderungen }, anzahl) =>
+  warteBis(t, { quellen: [aenderungen] }, async () => {
+    const liste = await anrufSprachen(sql);
+    return liste.length === anzahl ? liste : false;
+  });
+
 const setzeSprache = (sql, sprachwert) =>
   sql(`UPDATE settings SET language = $2 WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID, sprachwert]);
 
-test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Sprache, die A gesetzt hat", async (t) => {
-  await mitDatenbankVorDemStart(t, {}, async ({ sql, signer, starte }) => {
+test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Eingangssprache en, egal welche Sprache A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDatenbankVorDemStart(t, { aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await setzeSprache(sql, "fr");
     const b = await starte();
     await setzeSprache(sql, "de");
@@ -408,11 +417,8 @@ test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt d
     const res = await eingangAuf(b, signer, "CAlesen_budget");
 
     assert.equal(res.status, HTTP_OK);
-    const sprachen = await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 1,
-    );
-    assert.deepEqual(sprachen, ["de"]);
+    const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
+    assert.deepEqual(sprachen, ["en"], "eingehender Anruf startet auf Englisch, die Einstellung de wirkt nicht");
   });
 });
 
@@ -441,8 +447,8 @@ async function initAntwortFuerEingang(instanzProzess, signer, nr) {
   return (await init.json()).conversation_config_override.agent;
 }
 
-test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks tragen die Startsprache, auch wenn A eine andere Sprache in die Datenbank schreibt", async (t) => {
-  await mitDatenbankVorDemStart(t, { env: EL_ZUGANG }, async ({ sql, signer, starte }) => {
+test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks tragen die Eingangssprache en, auch wenn A eine andere Sprache in die Datenbank schreibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDatenbankVorDemStart(t, { env: EL_ZUGANG, aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
     await sql(`UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1`, [
       BOOTSTRAP_TENANT_ID,
       OWNER_NAME,
@@ -455,45 +461,36 @@ test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks trag
     await setzeSprache(sql, "fr");
     const b = await starte();
     const erste = await initAntwortFuerEingang(b, signer, 1);
-    assert.equal(erste.language, "de", "Startsprache, die Einstellung fr wirkt nicht");
+    assert.equal(erste.language, "en", "Eingangssprache en, die Einstellung fr wirkt nicht");
 
-    await setzeSprache(sql, "en");
+    await setzeSprache(sql, "de");
     const zweite = await initAntwortFuerEingang(b, signer, 2);
 
-    assert.equal(zweite.language, "de");
+    assert.equal(zweite.language, "en", "Eingangssprache en, die Einstellung de wirkt nicht");
     assert.equal(zweite.first_message, erste.first_message);
-    const sprachen = await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 2,
-    );
-    assert.deepEqual(sprachen, ["de", "de"]);
+    const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
+    assert.deepEqual(sprachen, ["en", "en"], "beide eingehenden Anrufe starten auf Englisch");
   });
 });
 
-test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Sprache, die A gesetzt hat", async (t) => {
-  await mitHermesAufPostgres(t, {}, async ({ srv, sql }) => {
+test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Sprache, die A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, sql, aenderungen }) => {
     await setzeSprache(sql, "fr");
     const { rufeAn } = neueAnrufe();
 
     const res = await rufeAn(srv);
 
     assert.equal(res.status, HTTP_OK);
-    const sprachen = await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 1,
-    );
+    const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
     assert.deepEqual(sprachen, ["de"]);
   });
 });
 
-test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT, aenderungen: true }, async ({ a, sql, signer, aenderungen }) => {
     const erster = await eingangAuf(a, signer, "CAlesen_basis");
     assert.equal(erster.status, HTTP_OK);
-    await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 1,
-    );
+    await sprachenBis(t, { sql, aenderungen }, 1);
     assert.doesNotMatch(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
     await setzeSprache(sql, "fr");
 
@@ -509,26 +506,14 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.equal(zweiter.status, HTTP_OK);
     assert.match(await zweiter.text(), /<Dial/, "normaler Antwortpfad, kein technisches Ende");
     assert.match(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
-    const sprachen = await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 2,
-    );
-    assert.deepEqual(sprachen, ["de", "de"], "Startsprache, die Einstellung fr wirkt nicht");
+    const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
+    assert.deepEqual(sprachen, ["en", "en"], "Eingangssprache en, die Einstellung fr wirkt nicht");
 
     const meldungen = a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length;
     const dritter = await eingangAuf(a, signer, "CAlesen_danach");
     assert.equal(dritter.status, HTTP_OK);
-    const danach = await zeilenBis(
-      () => anrufSprachen(sql),
-      (liste) => liste.length === 3,
-    );
-    assert.deepEqual(danach, ["de", "de", "de"]);
+    const danach = await sprachenBis(t, { sql, aenderungen }, 3);
+    assert.deepEqual(danach, ["en", "en", "en"], "auch der naechste Eingang startet auf Englisch");
     assert.equal(a.stdout.match(/\[pg\] einstellungen nachladen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
   });
-});
-
-test("Kriterium 31: mit dem JSON-Speicher hat das Nachladen nichts zu tun und meldet den Stand als lesbar", async () => {
-  const fassade = await import("../../src/store.js");
-
-  assert.equal(await fassade.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
 });

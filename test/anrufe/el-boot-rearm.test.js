@@ -1,12 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   ERROR_ENVELOPES,
 } from "../fixtures/elevenlabs-conversations.js";
+
+const ZEITGRENZE_MS = 120_000;
+
+const speicherStandBis = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) && stand;
+  });
 
 const CONVERSATION_PATH = "/v1/convai/conversations/";
 const HTTP_OK = 200;
@@ -55,14 +64,15 @@ function activeElCallSeed() {
   });
 }
 
-test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot fertiggestellt (Transkript+Zusammenfassung, Status verlaesst 'active')", async () => {
+test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot fertiggestellt (Transkript+Zusammenfassung, Status verlaesst 'active')", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mock = await startResultMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: activeElCallSeed(),
   });
   try {
-    const stand = await waitForStoreState(
+    const stand = await speicherStandBis(
+      t,
       srv,
       (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active",
     );

@@ -8,7 +8,7 @@ function lies(pfad) {
   return readFileSync(new URL(pfad, WURZEL), "utf8");
 }
 
-const WORKFLOWS = ["freigabe", "node-erkennung", "testschutz"];
+const WORKFLOWS = ["wackler"];
 
 for (const name of WORKFLOWS) {
   test(`${name}.yml bricht keinen Job an einer Zeitgrenze ab`, () => {
@@ -20,7 +20,7 @@ for (const name of WORKFLOWS) {
 }
 
 test("die Auslieferungs-Workflows behalten ihre Zeitgrenzen", () => {
-  for (const name of ["live", "staging", "notfall"]) {
+  for (const name of ["staging", "notfall"]) {
     assert.match(lies(`.github/workflows/${name}.yml`), /^\s*timeout-minutes: \d+$/m);
   }
 });

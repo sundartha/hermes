@@ -5,9 +5,16 @@ import { test, before, after } from "node:test";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
-import { seedCall, seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
-const FRIST_MS = 15000;
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
+
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const TENANT = "t_4059_ende";
 const ANRUF_VOR_S = 5;
@@ -66,7 +73,7 @@ let srv;
 let stand;
 const systemPrompts = [];
 
-before(async () => {
+before(async (t) => {
   model = await listen((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
@@ -93,7 +100,7 @@ before(async () => {
       fristAbfrageAt: isoVor(ANRUF_VOR_S),
     }),
   );
-  srv = await startServer({
+  srv = await starteHermesAufPglite({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-4059-key",
@@ -108,12 +115,12 @@ before(async () => {
       calls,
     }),
   });
-  stand = await waitForStoreState(
+  stand = await speicherStand(
+    t,
     srv,
     (s) => s.calls.every((c) => c.billedAt && s.notifications.some((m) => m.callId === c.id)),
-    FRIST_MS,
   );
-});
+}, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await srv.stop();

@@ -45,6 +45,7 @@ export async function createPgPoolRunner(connectionString) {
         client.release(verworfen);
       }
     },
+    ohneHalt: (fn) => haltSpeicher.exit(() => runner.withClient(fn)),
     async halten(fn) {
       const client = await pool.connect();
       const halt = { client, aktiv: true, reihe: macheReihe() };
@@ -62,6 +63,7 @@ export async function createPgPoolRunner(connectionString) {
   };
   return {
     runner,
+    close: () => pool.end(),
     poolZustand: () => ({ wartend: pool.waitingCount, offen: pool.totalCount }),
   };
 }

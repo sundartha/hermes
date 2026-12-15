@@ -24,11 +24,13 @@ test("place_call language: die alte Aussage, die Offenlegung folge immer dem Ang
   assert.doesNotMatch(text, /always follows the person being called/);
 });
 
-test("place_call language: Startsprache, Standard de, Wechsel und Ablehnung bleiben beschrieben", async () => {
+test("place_call language: Pflicht, Sprache des Nutzers im Gespraech, Startsprache ohne Standard, Wechsel und Ablehnung sind beschrieben", async () => {
   const text = await sprachBeschreibung();
   assert.ok(
     text.startsWith(
-      "The language the agent SPEAKS in this call - any language code, e.g. es or pt-br. Start language, default de; set it first if the person called speaks another. The agent may switch during the call, to any language. A malformed code is REJECTED with an error. ",
+      "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. There is no default. It is the start language of the call and the language of the call card and its texts. The agent may switch during the call, to any language. A malformed code is REJECTED with an error. ",
     ),
+    `die Beschreibung nennt Pflicht, Sprache des Nutzers und keinen Standard: ${JSON.stringify(text)}`,
   );
+  assert.doesNotMatch(text, /default de/);
 });

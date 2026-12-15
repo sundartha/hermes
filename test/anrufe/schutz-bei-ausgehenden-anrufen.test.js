@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import {
@@ -7,21 +8,21 @@ import {
   TELNYX_TEST_OWNER_NUMBER,
   TELNYX_TEST_PEER_NUMBER,
   seedState,
-  startServer,
-  waitForStoreState,
-  waitUntil,
 } from "../helpers.js";
 import { DISCLOSURE_JONAS, KI_HINWEIS_JONAS } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { calleeVon, elVon } from "./el-bein-attrappe.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY = 429;
+const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (GW0)";
+const ERSTER_ANRUF = { objective: "Erster Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Erster Anruf (GW0)." };
 const WAHL_PFAD = "/v2/calls";
 
 const EL_WEG = Object.freeze({
@@ -31,12 +32,15 @@ const EL_WEG = Object.freeze({
 });
 
 async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), ...env },
     seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
+  const auflegen = new EventEmitter();
+  setzeVorAuflegenHaken(async () => auflegen.emit("aenderung", "auflegen"));
   const anbieter = {
+    auflegen,
     starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD),
     beendetGespraech: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
@@ -50,6 +54,7 @@ async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
   try {
     return await lauf({ srv, anbieter });
   } finally {
+    setzeVorAuflegenHaken(async () => {});
     await srv.stop();
   }
 }
@@ -58,12 +63,12 @@ function rufeAn(srv, auftrag = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: AUFTRAG, ...auftrag }),
+    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: AUFTRAG, opening_sentence: `Es geht um Folgendes: ${AUFTRAG}.`, ...auftrag }),
   });
 }
 
 const auftragsAnruf = (store) => store.calls.find((call) => call.goal === AUFTRAG);
-const anrufAn = (srv, ziel) => srv.readStore().calls.find((call) => call.to === ziel);
+const anrufAn = async (srv, ziel) => (await srv.leseSpeicher()).calls.find((call) => call.to === ziel);
 
 async function abgelehnt(res, status, grund) {
   assert.equal(res.status, status);
@@ -73,7 +78,7 @@ async function abgelehnt(res, status, grund) {
 async function nichtsGestartet({ srv, anbieter }, res, [status, grund]) {
   await abgelehnt(res, status, grund);
   assert.equal(anbieter.starts().length, 0, "der ElevenLabs-Start darf nie erreicht werden");
-  assert.equal(auftragsAnruf(srv.readStore()), undefined, "kein Call-Datensatz");
+  assert.equal(auftragsAnruf(await srv.leseSpeicher()), undefined, "kein Call-Datensatz");
 }
 
 test("GW0-DENYLIST: eine gesperrte Nummer erreicht den ElevenLabs-Start nie, eine normale schon", async () => {
@@ -94,16 +99,16 @@ test("GW0-LAND: ein Ziel ausserhalb der erlaubten Laender erreicht den ElevenLab
 
 test("GW0-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-Start nie", async () => {
   await aufDemElWeg({ env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, { to: "+4915112340001", objective: "Erster Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, { to: "+4915112340001", ...ERSTER_ANRUF })).status, HTTP_OK);
     await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "stundenlimit");
     assert.equal(anbieter.starts().length, 1);
-    assert.equal(auftragsAnruf(srv.readStore()), undefined);
+    assert.equal(auftragsAnruf(await srv.leseSpeicher()), undefined);
   });
 });
 
 test("GW0-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-Start nie", async () => {
   await aufDemElWeg({ env: { PER_TARGET_CALL_CAP: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, { objective: "Erster Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, ERSTER_ANRUF)).status, HTTP_OK);
     await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "ziel_limit");
     assert.equal((await rufeAn(srv, { to: "+4915112340001" })).status, HTTP_OK);
     assert.equal(anbieter.starts().length, 2);
@@ -151,10 +156,10 @@ const eigeneNummerEnv = (gepinnt) => ({
 });
 
 async function startVon(srv, ziel) {
-  const anruf = anrufAn(srv, ziel);
+  const anruf = await anrufAn(srv, ziel);
   assert.ok(anruf, `kein ElevenLabs-Start an ${ziel}`);
-  const daten = await initInhaltFuer(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
-  assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+  const daten = await initInhaltAufPglite(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
+  assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   return { eroeffnung: daten.dynamic_variables.eroeffnung_gesagt, variablen: daten.dynamic_variables };
 }
 
@@ -162,13 +167,13 @@ async function mitOffenlegung(srv, ziel) {
   const { eroeffnung, variablen } = await startVon(srv, ziel);
   assert.ok(eroeffnung.includes(KI_HINWEIS_JONAS), "ohne Ausnahme traegt die gesprochene Eroeffnung den KI-Satz mit dem Auftraggeber-Namen");
   assert.equal(variablen.callee_relation, "");
-  assert.notEqual(anrufAn(srv, ziel).calleeIsOwner, true);
+  assert.notEqual((await anrufAn(srv, ziel)).calleeIsOwner, true);
 }
 
 test("GW0-EIGENE-NUMMER: nur die eigene Nummer eines gepinnten Tenants spart den Offenlegungssatz, der Rueckfall bleibt", async () => {
   await aufDemElWeg({ env: eigeneNummerEnv(true), seed: eigeneNummerSeed() }, async ({ srv }) => {
     assert.equal((await rufeAn(srv, { to: EIGENE_NUMMER })).status, HTTP_OK);
-    assert.equal((await rufeAn(srv, { objective: "Fremder Anruf (GW0)" })).status, HTTP_OK);
+    assert.equal((await rufeAn(srv, { objective: "Fremder Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Fremder Anruf (GW0)." })).status, HTTP_OK);
     const { eroeffnung, variablen } = await startVon(srv, EIGENE_NUMMER);
     assert.ok(eroeffnung.startsWith("Hey, hier ist Hermes, dein KI-Assistent."), "die Eroeffnung spricht den Auftraggeber an");
     assert.match(eroeffnung, /\bKI\b/, "die KI-Kennzeichnung entfaellt nicht");
@@ -220,15 +225,18 @@ const WACHE_ENV = Object.freeze({
   BUDGET_WATCHDOG_INTERVAL_MS: "200",
 });
 
-async function endeDesAuftragsAnrufs(srv) {
-  const store = await waitForStoreState(srv, (s) => auftragsAnruf(s)?.status !== "active", 6000);
+async function endeDesAuftragsAnrufs(t, srv) {
+  const store = await srv.warteBis(t, async () => {
+    const gelesen = await srv.leseSpeicher();
+    return auftragsAnruf(gelesen)?.status !== "active" && gelesen;
+  });
   return auftragsAnruf(store);
 }
 
-test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-Anruf, sobald die Decke erreicht ist", async () => {
+test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-Anruf, sobald die Decke erreicht ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40" }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
-    const callId = auftragsAnruf(srv.readStore()).id;
+    const callId = auftragsAnruf(await srv.leseSpeicher()).id;
     const ereignis = { data: { id: "evt-gw0-kostendecke", event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
     const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
       method: "POST",
@@ -236,28 +244,28 @@ test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-An
       body: JSON.stringify(ereignis),
     });
     assert.equal(angenommen.status, HTTP_OK);
-    const anruf = await endeDesAuftragsAnrufs(srv);
+    const anruf = await endeDesAuftragsAnrufs(t, srv);
     assert.equal(anruf.failureReason, "budget-exhausted");
-    await waitUntil(() => anbieter.beendetGespraech(anruf.id), { timeoutMs: 3000 });
+    await srv.warteBis(t, () => anbieter.beendetGespraech(anruf.id), [anbieter.auflegen]);
   });
 });
 
-test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", async () => {
+test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     stelleServerUhrVor(srv);
-    assert.equal((await endeDesAuftragsAnrufs(srv)).failureReason, "max-duration-cap");
+    assert.equal((await endeDesAuftragsAnrufs(t, srv)).failureReason, "max-duration-cap");
   });
 });
 
-test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", async () => {
+test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() } }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
     stelleServerUhrVor(srv);
-    const anruf = await endeDesAuftragsAnrufs(srv);
+    const anruf = await endeDesAuftragsAnrufs(t, srv);
     assert.equal(anruf.status, "completed");
     assert.equal(anruf.failureReason, "max-duration-cap");
     assert.ok(Date.parse(anruf.endedAt) - Date.parse(anruf.startedAt) >= 2000);
-    await waitUntil(() => anbieter.legtUnangenommenenAnrufAuf(anruf.id), { timeoutMs: 3000 });
+    await srv.warteBis(t, () => anbieter.legtUnangenommenenAnrufAuf(anruf.id), [anbieter.auflegen]);
   });
 });

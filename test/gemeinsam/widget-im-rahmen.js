@@ -15,6 +15,8 @@ const HOST_VIEWPORT_HEIGHT = 1200;
 const SETTLED_BINDING = "hermesFrameSettled";
 const FRAME_STATE = "hermesFrameState";
 const SETTLE_TRIGGER = "hermesFrameSettle";
+const LAST_REPORT = "hermesFrameReport";
+const HOST_PROTOCOL_VERSION = "2026-01-26";
 
 function findInCache(cache) {
   if (!existsSync(cache)) return null;
@@ -35,9 +37,19 @@ export function findChrome() {
   return findInCache(PLAYWRIGHT_CACHE) || findInCache(LINUX_PLAYWRIGHT_CACHE) || SYSTEM_BROWSERS.find((path) => existsSync(path)) || null;
 }
 
-function hostPage(widgetHtml, frameWidth, honorWidth) {
+function hostInitResult(theme) {
+  return {
+    protocolVersion: HOST_PROTOCOL_VERSION,
+    hostInfo: { name: "hermes-testgastgeber", version: "1.0.0" },
+    hostCapabilities: {},
+    hostContext: theme === undefined ? {} : { theme },
+  };
+}
+
+function hostPage(widgetHtml, { frameWidth, honorWidth, colorScheme, theme, switchTo }) {
   const source = Buffer.from(widgetHtml).toString("base64");
-  return `<!doctype html><html><body style="margin:0;background:rgb(${HOST_GROUND.join(",")})">
+  const rootStyle = colorScheme ? ` style="color-scheme:${colorScheme}"` : "";
+  return `<!doctype html><html${rootStyle}><body style="margin:0;background:rgb(${HOST_GROUND.join(",")})">
 <iframe id="f" style="display:block;border:0;width:${frameWidth}px;height:10px"></iframe>
 <script>
 const frame = document.getElementById("f");
@@ -54,6 +66,15 @@ function consistentReport() {
   return reports;
 }
 window.${FRAME_STATE} = consistentReport;
+window.${LAST_REPORT} = () => JSON.stringify(report && { width: report.width, height: report.height });
+const initResult = ${JSON.stringify(hostInitResult(theme))};
+const switchTo = ${JSON.stringify(switchTo || null)};
+function answerInitialize(m) {
+  frame.contentWindow.postMessage({ jsonrpc: "2.0", id: m.id, result: initResult }, "*");
+  if (!switchTo) return;
+  document.documentElement.style.colorScheme = switchTo;
+  frame.contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: switchTo } }, "*");
+}
 async function settleWhenConsistent() {
   if (!loaded || !report) return;
   const seen = reports;
@@ -68,6 +89,10 @@ async function settleWhenConsistent() {
 window.${SETTLE_TRIGGER} = settleWhenConsistent;
 window.addEventListener("message", (event) => {
   const m = event.data;
+  if (m && m.method === "ui/initialize" && m.id !== undefined) {
+    answerInitialize(m);
+    return;
+  }
   if (!m || m.method !== "ui/notifications/size-changed" || !(m.params.height > 0)) return;
   frame.style.height = m.params.height + "px";
   if (${honorWidth}) frame.style.width = Math.min(m.params.width, ${frameWidth}) + "px";
@@ -155,7 +180,8 @@ async function photographFrame(send, sessionId) {
   );
   const { width, height } = JSON.parse(result.value);
   const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width, height, scale: 1 } }, sessionId);
-  return { width, height, png: Buffer.from(shot.data, "base64") };
+  const reported = await send("Runtime.evaluate", { expression: `${LAST_REPORT}()`, returnByValue: true }, sessionId);
+  return { width, height, png: Buffer.from(shot.data, "base64"), reported: JSON.parse(reported.result.value) };
 }
 
 async function settledPhoto(send, nextEvent, sessionId) {
@@ -168,7 +194,7 @@ async function settledPhoto(send, nextEvent, sessionId) {
   }
 }
 
-export async function renderInFrame(chrome, widgetHtml, { width: frameWidth, honorWidth = false }) {
+export async function renderInFrame(chrome, widgetHtml, { width: frameWidth, honorWidth = false, colorScheme, prefersColorScheme, theme, switchTo }) {
   const browser = launch(chrome);
   let client;
   try {
@@ -178,9 +204,12 @@ export async function renderInFrame(chrome, widgetHtml, { width: frameWidth, hon
     const { targetId } = await send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     await send("Emulation.setDeviceMetricsOverride", { width: frameWidth, height: HOST_VIEWPORT_HEIGHT, deviceScaleFactor: 1, mobile: false }, sessionId);
+    if (prefersColorScheme) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: prefersColorScheme }] }, sessionId);
+    }
     await send("Runtime.enable", {}, sessionId);
     await send("Runtime.addBinding", { name: SETTLED_BINDING }, sessionId);
-    const page = hostPage(widgetHtml, frameWidth, honorWidth);
+    const page = hostPage(widgetHtml, { frameWidth, honorWidth, colorScheme, theme, switchTo });
     await send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(page).toString("base64")}` }, sessionId);
     return await settledPhoto(send, nextEvent, sessionId);
   } finally {
@@ -224,3 +253,58 @@ export function decodePng(png) {
 }
 
 export const isHostGround = (rgb) => HOST_GROUND.every((channel, i) => Math.abs(channel - rgb[i]) < HOST_GROUND_TOLERANCE);
+
+const CORNER = 30;
+const BAND = 6;
+const EDGE_TOLERANCE = 2;
+export const KARTE_MAX_PX = 760;
+
+function hostGroundInBands(image) {
+  const found = [];
+  for (let y = CORNER; y < image.height - CORNER; y += 1) {
+    for (let x = 0; x < BAND; x += 1) {
+      if (isHostGround(image.at(x, y))) found.push(`Gastgrund im Band links ${x},${y}`);
+      if (isHostGround(image.at(image.width - 1 - x, y))) found.push(`Gastgrund im Band rechts ${image.width - 1 - x},${y}`);
+    }
+  }
+  for (let x = CORNER; x < image.width - CORNER; x += 1) {
+    for (let y = 0; y < BAND; y += 1) {
+      if (isHostGround(image.at(x, y))) found.push(`Gastgrund im Band oben ${x},${y}`);
+      if (isHostGround(image.at(x, image.height - 1 - y))) found.push(`Gastgrund im Band unten ${x},${image.height - 1 - y}`);
+    }
+  }
+  return found.slice(0, 3);
+}
+
+function cardRightEdge(image) {
+  const row = Math.floor(image.height / 2);
+  let edge = 0;
+  for (let x = 0; x < image.width; x += 1) if (!isHostGround(image.at(x, row))) edge = x + 1;
+  return edge;
+}
+
+function foreignCorners(image) {
+  const corners = [
+    [0, 0],
+    [image.width - 1, 0],
+    [0, image.height - 1],
+    [image.width - 1, image.height - 1],
+  ];
+  return corners
+    .filter(([x, y]) => !isHostGround(image.at(x, y)))
+    .map(([x, y]) => `Ecke ${x},${y} zeigt ${image.at(x, y).join(",")} statt des Gastgrunds`);
+}
+
+export function befundeImRahmen(shot, frameWidth) {
+  const image = decodePng(shot.png);
+  const edge = cardRightEdge(image);
+  const reported = shot.reported || { width: 0, height: 0 };
+  return [
+    ...(shot.width === frameWidth ? [] : [`Rahmen ${shot.width} px statt ${frameWidth} px`]),
+    ...(edge >= frameWidth - EDGE_TOLERANCE ? [] : [`Karte endet bei ${edge} px statt am Rand ${frameWidth} px`]),
+    ...foreignCorners(image),
+    ...hostGroundInBands(image),
+    ...(reported.width === frameWidth ? [] : [`gemeldete Breite ${reported.width} px statt Rahmenbreite ${frameWidth} px`]),
+    ...(reported.height > 0 && reported.height <= KARTE_MAX_PX ? [] : [`gemeldete Höhe ${reported.height} px nicht in 1 bis ${KARTE_MAX_PX} px`]),
+  ];
+}

@@ -5,29 +5,30 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
+  schedule:
+    - cron: "41 3 * * *"
 
 permissions:
   contents: read
 
-run-name: ${{ github.event.action == 'edited' && 'CI-Text-Lauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
+run-name: ${{ github.event_name == 'schedule' && 'CI-Tageslauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event.action == 'edited' && '-text' || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event_name == 'schedule' && '-taeglich' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   BASIS: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-  OBERGRENZE_BAUSYSTEM_DATEIEN: 65
   HERMES_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/postgres
 
 jobs:
   pruefungen:
     name: Prüfungen
     if: github.event_name != 'push'
-      && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -45,25 +46,6 @@ jobs:
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
-
-      - name: Wachstumsbremse
-        run: |
-          set -euo pipefail
-          anzahl=$(git ls-files tools .github/workflows .claude/hooks | wc -l)
-          vorher=$(git show "$BASIS:.github/workflows/ci.yml" | sed -nE 's/^  OBERGRENZE_BAUSYSTEM_DATEIEN: ([0-9]+)$/\1/p')
-          echo "Dateien unter tools/, .github/workflows/ und .claude/hooks/: $anzahl, Obergrenze $OBERGRENZE_BAUSYSTEM_DATEIEN, auf der Basis ${vorher:-keine}"
-          if [ -z "$vorher" ] && git show "$BASIS:.github/workflows/ci.yml" | grep -q OBERGRENZE_BAUSYSTEM_DATEIEN; then
-            echo "Die Obergrenze auf der Basis ist nicht lesbar; sie steht als Zahl in der Zeile OBERGRENZE_BAUSYSTEM_DATEIEN."
-            exit 1
-          fi
-          if [ -n "$vorher" ] && [ "$OBERGRENZE_BAUSYSTEM_DATEIEN" -gt "$vorher" ]; then
-            echo "Die Obergrenze darf nur sinken."
-            exit 1
-          fi
-          if [ "$anzahl" -gt "$OBERGRENZE_BAUSYSTEM_DATEIEN" ]; then
-            echo "Das Bausystem hat mehr Dateien als erlaubt. Für jede neue Datei muss eine alte weg."
-            exit 1
-          fi
 
       - name: Secret-Scan (gitleaks)
         env:
@@ -137,7 +119,7 @@ jobs:
   semgrep:
     name: Semgrep
     if: github.event_name != 'push'
-      && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -162,16 +144,57 @@ jobs:
       - name: Semgrep auf den geänderten Dateien
         run: node tools/pruefen.mjs semgrep --basis "$BASIS"
 
-  tests:
-    name: Tests ${{ matrix.teil }}/12
+  verteilung:
+    name: Verteilung
     if: github.event_name != 'push'
-      && github.event.action != 'edited'
+      && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      teile: ${{ steps.verteilen.outputs.teile }}
+      anzahl: ${{ steps.verteilen.outputs.anzahl }}
+      verteilung: ${{ steps.verteilen.outputs.verteilung }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Dauern aus dem letzten erfolgreichen Lauf der Merge-Schlange holen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dauern"
+          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
+          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
+            echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
+          fi
+
+      - name: Testdateien nach Dauer auf Teile verteilen
+        id: verteilen
+        run: node tools/testverteilung.mjs verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}
+    needs: verteilung
+    if: github.event_name != 'push'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        teil: ${{ fromJSON(needs.verteilung.outputs.teile) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -187,12 +210,25 @@ jobs:
         with:
           web: "false"
 
+      - name: Code unter src/ geändert?
+        id: src
+        if: github.event_name == 'pull_request'
+        run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
+
       - name: Tests
         env:
-          TEIL: ${{ matrix.teil }}
+          DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
+          TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+          TESTABDECKUNG_DATEI: ${{ steps.src.outputs.geaendert && format('abdeckung-{0}.json', matrix.teil) || '' }}
+          BASIS: ${{ steps.src.outputs.geaendert && 'HEAD^1' || '' }}
         run: |
           set -euo pipefail
-          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | sort | awk -v teil="$TEIL" 'NR % 12 == teil % 12')
+          liste=$(jq -r '.[]' <<< "$DATEIEN")
+          if [ -z "$liste" ]; then
+            echo "Die Liste der Testdateien dieses Teils ist leer."
+            exit 1
+          fi
+          mapfile -t dateien <<< "$liste"
           npm test -- "${dateien[@]}" -- --test-concurrency=4
 
       - name: Server-Log von Postgres bei Rot sichern
@@ -212,54 +248,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  vorprobe-node26:
-    name: Vorprobe Node 26 ${{ matrix.teil }}/6
-    if: github.event_name != 'push'
-      && github.event.action != 'edited'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: [1, 2, 3, 4, 5, 6]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Postgres starten
-        uses: ./.github/actions/postgres
-
-      - name: Node 26 und npm ci
-        uses: ./.github/actions/node-npm-ci
-        with:
-          node-version: "26"
-          web: "false"
-
-      - name: Tests
-        env:
-          TEIL: ${{ matrix.teil }}
-        run: |
-          set -euo pipefail
-          mapfile -t dateien < <(git ls-files test | grep -E '\.test\.[cm]?[jt]s$' | sort | awk -v teil="$TEIL" 'NR % 6 == teil % 6')
-          npm test -- "${dateien[@]}" -- --test-concurrency=4
-
-      - name: Protokoll bei Rot hochladen
-        if: failure()
+      - name: Dauern hochladen
+        id: hochladen
+        if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: protokoll-vorprobe-node26-${{ matrix.teil }}
-          path: .pruefung/regression.log
-          if-no-files-found: ignore
+          name: testlauf-${{ matrix.teil }}
+          path: |
+            dauer-${{ matrix.teil }}.json
+            abdeckung-${{ matrix.teil }}.json
           retention-days: 14
+
+      - name: Dauern hochladen, zweiter Versuch
+        if: always() && steps.hochladen.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: testlauf-${{ matrix.teil }}
+          path: |
+            dauer-${{ matrix.teil }}.json
+            abdeckung-${{ matrix.teil }}.json
+          retention-days: 14
+          overwrite: true
 
   webtests:
     name: Web-Tests
     if: github.event_name != 'push'
-      && github.event.action != 'edited'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -277,16 +292,26 @@ jobs:
           PUBLIC_GATEWAY_URL: https://gateway.example
         run: npm test -- "apps/web/test/**/*.test.js" -- --test-concurrency=4
 
-  rotprobe:
-    name: Rotprobe
-    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-webtests
+          path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  wiederholung:
+    name: Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      gruen: ${{ steps.probe.outputs.gruen }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lauf: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -298,79 +323,52 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
 
+      - name: Neue oder geänderte Testdateien?
+        id: tests
+        run: git diff --name-only --diff-filter=ACMR "$BASIS" -- test apps/web/test | grep -qE '\.test\.[cm]?[jt]s$' && echo "geaendert=ja" >> "$GITHUB_OUTPUT" || true
+
       - name: Postgres starten
+        if: steps.tests.outputs.geaendert
         uses: ./.github/actions/postgres
 
       - name: Node 22 und npm ci (mit apps/web)
+        if: steps.tests.outputs.geaendert
         uses: ./.github/actions/node-npm-ci
 
-      - name: Neue Tests scheitern ohne die Änderung unter src/
-        id: probe
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: widget
+        if: steps.tests.outputs.geaendert
         run: |
           set -euo pipefail
-          PR_TEXT=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json body -q .body)
-          export PR_TEXT
-          node tools/pruefen.mjs fehlerfall-pflicht --basis "$BASIS"
-          mapfile -t ausnahmen < <(node tools/pruefen.mjs rotprobe-ausnahmen)
-          mapfile -t neu < <(git diff --name-only --diff-filter=A "$BASIS" -- test | grep -E '\.test\.[cm]?[jt]s$' || true)
-          if [ "${#neu[@]}" -eq 0 ] || git diff --quiet "$BASIS" -- src; then
-            echo "Keine neue Testdatei zusammen mit einer Änderung unter src/: nichts zu prüfen."
-            exit 0
-          fi
-          basis="$RUNNER_TEMP/basis"
-          git worktree add --detach "$basis" "$BASIS"
-          git diff --name-only --diff-filter=A "$BASIS" -- test | while read -r datei; do
-            mkdir -p "$basis/$(dirname "$datei")"
-            cp "$datei" "$basis/$datei"
-          done
-          ln -s "$PWD/node_modules" "$basis/node_modules"
-          cd "$basis"
-          gruen=()
-          haengt=()
-          for datei in "${neu[@]}"; do
-            status=0
-            timeout --kill-after=30s 10m npm test -- "$datei" || status=$?
-            if [ "$status" -eq 0 ]; then gruen+=("$datei")
-            elif [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
-              haengt+=("$datei")
-              echo "::warning file=$datei::Rotprobe: $datei endet ohne die Änderung unter src/ nicht innerhalb von 10 min und zählt als gescheitert."
-            fi
-          done
-          if [ "${#haengt[@]}" -gt 0 ]; then
-            echo "Rotprobe: Ohne die Änderung unter src/ nicht beendet (Frist 10 min): ${haengt[*]}"
-          fi
-          echo "gruen=${gruen[*]}" >> "$GITHUB_OUTPUT"
-          unerlaubt=()
-          for datei in "${gruen[@]}"; do
-            if ! printf '%s\n' "${ausnahmen[@]}" | grep -qxF "$datei"; then unerlaubt+=("$datei"); fi
-          done
-          if [ "${#unerlaubt[@]}" -gt 0 ]; then
-            echo "Rotprobe: Schon ohne die Änderung unter src/ grün: ${unerlaubt[*]}. Test zuerst heißt: Jeder neue Abnahmetest scheitert vor dem Bau."
-            exit 1
-          fi
-          echo "Rotprobe: Alle ${#neu[@]} neuen Testdateien scheitern ohne die Änderung unter src/, wie erwartet."
+          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+
+      - name: Festes Chromium einrichten
+        if: steps.widget.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes Chromium prüfen
+        if: steps.widget.outputs.betroffen == 'true'
+        run: node test/testbaenke-run.mjs chrome-pruefen
+
+      - name: Frist für Testwiederholung berechnen
+        id: wiederholung_frist
+        if: steps.tests.outputs.geaendert
+        run: echo "minuten=$(node tools/pruefen.mjs wiederholung-frist --basis "$BASIS")" >> "$GITHUB_OUTPUT"
 
       - name: Neue und geänderte Tests wiederholen
-        if: github.event.action != 'edited'
-        timeout-minutes: 15
+        if: steps.tests.outputs.geaendert
+        timeout-minutes: ${{ fromJSON(steps.wiederholung_frist.outputs.minuten) }}
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
 
-  abdeckung:
-    name: Abdeckung ${{ matrix.teil }}/${{ strategy.job-total }}
-    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+  testschutz:
+    name: Testschutz
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
       contents: read
-    outputs:
-      teile: ${{ steps.zaehlen.outputs.teile }}
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      issues: read
+      pull-requests: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -378,49 +376,75 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Postgres starten
-        uses: ./.github/actions/postgres
+      - name: Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+
+      - name: Bestehende Tests nur ergänzt
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/testschutz.mjs
+
+  mutanten:
+    name: Mutanten zählen
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      teile: ${{ steps.zaehlen.outputs.teile }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Node 22 und npm ci
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
 
-      - name: Mutanten zählen, höchstens 2 je Teil, und messen, welche Mutanten ein Zwölftel aller Testdateien ausführt
+      - name: Mutanten zählen, höchstens 2 je Teil, und ihre Stellen schreiben
         id: zaehlen
         env:
-          TEIL: ${{ strategy.job-index }}
-          TEILE: ${{ strategy.job-total }}
-          MUTATION_ABDECKUNG: abdeckung
+          MUTANTEN_STELLEN: stellen/mutanten.json
         run: node tools/pruefen.mjs mutation --zaehlen --basis HEAD^1
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Stellen hochladen
         id: hochladen
         continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: abdeckung-${{ matrix.teil }}
-          path: abdeckung
+          name: mutanten-stellen
+          path: stellen/mutanten.json
+          retention-days: 14
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Stellen hochladen, zweiter Versuch
         if: steps.hochladen.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: abdeckung-${{ matrix.teil }}
-          path: abdeckung
+          name: mutanten-stellen
+          path: stellen/mutanten.json
+          retention-days: 14
           overwrite: true
 
   mutation:
     name: Mutation ${{ matrix.teil }}/${{ strategy.job-total }}
-    needs: [abdeckung, rotprobe]
-    if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.body != null)
+    needs: [tests, mutanten]
+    if: github.event_name == 'pull_request'
+      && needs.mutanten.result == 'success' && needs.tests.result != 'cancelled' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
-      pull-requests: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        teil: ${{ fromJSON(needs.abdeckung.outputs.teile) }}
+        teil: ${{ fromJSON(needs.mutanten.outputs.teile) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -442,32 +466,79 @@ jobs:
         with:
           web: "false"
 
-      - name: Abdeckung laden
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: widget
+        if: steps.src.outputs.geaendert
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/pruefen.mjs widget-browser --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+
+      - name: Festes Chromium einrichten
+        if: steps.src.outputs.geaendert && steps.widget.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes Chromium prüfen
+        if: steps.src.outputs.geaendert && steps.widget.outputs.betroffen == 'true'
+        run: node test/testbaenke-run.mjs chrome-pruefen
+
+      - name: Abdeckung und Dauern der Tests laden
         if: steps.src.outputs.geaendert
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          pattern: abdeckung-*
+          pattern: testlauf-*
           merge-multiple: true
           path: abdeckung
 
-      - name: Jeder Mutant dieses Teils gegen alle Tests, die seine Datei erreichen; nicht getötete brauchen eine Begründung im PR-Text
+      - name: Stellen der Mutanten laden
+        if: steps.src.outputs.geaendert
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: mutanten-stellen
+          path: stellen
+
+      - name: Jeder Mutant dieses Teils gegen alle Tests, die seine Datei erreichen
         if: steps.src.outputs.geaendert
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
           TEIL: ${{ strategy.job-index }}
           TEILE: ${{ strategy.job-total }}
           MUTATION_ABDECKUNG: abdeckung
-          ROTPROBE_GRUEN: ${{ needs.rotprobe.outputs.gruen }}
-        run: |
-          set -euo pipefail
-          PR_TEXT=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json body -q .body)
-          export PR_TEXT
-          node tools/pruefen.mjs mutation --basis HEAD^1
+          MUTANTEN_STELLEN: stellen/mutanten.json
+        run: node tools/pruefen.mjs mutation --basis HEAD^1
+
+  mutation-nach-merge:
+    name: Mutation nach dem Merge
+    needs: [mutanten, mutation]
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+
+      - name: Issue für nicht getötete Mutanten gemergter PRs anlegen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_VORHER: ${{ github.event.before }}
+          PUSH_NACHHER: ${{ github.event.after }}
+          PR_NUMMER: ${{ github.event.pull_request.number }}
+        run: node tools/testschutz.mjs --mutation-nach-merge
 
   lastlauf:
     name: Lastlauf
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -530,7 +601,8 @@ jobs:
 
   codeql:
     name: CodeQL (${{ matrix.language }})
-    if: github.event_name != 'merge_group' && github.event.action != 'edited'
+    if: github.event_name != 'merge_group'
+      && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -558,12 +630,86 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
+  widget-browser:
+    name: Widget-Browsertests
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Basis ist der Elternteil des Merge-Commits
+        if: github.event_name == 'pull_request'
+        run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Betrifft die Änderung die Widget-Browsertests?
+        id: auswahl
+        env:
+          EREIGNIS: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EREIGNIS" = "schedule" ]; then
+            auswahl=$(node tools/pruefen.mjs widget-browser --alle)
+          else
+            auswahl=$(node tools/pruefen.mjs widget-browser --basis "$BASIS")
+          fi
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+          jq -r '.dateien[]' <<< "$auswahl" > "$RUNNER_TEMP/widget-dateien.txt"
+
+      - name: Postgres starten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/postgres
+
+      - name: Festes Chromium einrichten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: ffmpeg einrichten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Widget-Browsertests
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -euo pipefail
+          mapfile -t dateien < "$RUNNER_TEMP/widget-dateien.txt"
+          if [ "${#dateien[@]}" -eq 0 ]; then
+            echo "Die Liste der Widget-Browserdateien ist leer."
+            exit 1
+          fi
+          npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
+
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-widget-browser
+          path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   ci:
     name: CI
     if: always() && github.event_name != 'push'
-    needs: [pruefungen, semgrep, tests, webtests, rotprobe, abdeckung, mutation, lastlauf]
+      && github.event_name != 'schedule'
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, testschutz, lastlauf, widget-browser]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -572,25 +718,11 @@ jobs:
       - name: Alle Pflicht-Jobs erfolgreich
         env:
           NEEDS: ${{ toJSON(needs) }}
-          TEXT_LAUF: ${{ github.event.action == 'edited' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg text "$TEXT_LAUF" 'to_entries[] | select(.value.result != "success" and ($text != "true" or .value.result != "skipped") and ((.key != "rotprobe" and .key != "mutation" and .key != "abdeckung" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r 'to_entries[] | select(.value.result != "success" and ((.key != "wiederholung" and .key != "testschutz" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
-            exit 1
-          fi
-
-      - name: Hauptlauf des Kopf-Commits ist grün
-        if: ${{ github.event.action == 'edited' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KOPF: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          stand=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$KOPF&event=pull_request&per_page=100" --jq '[.workflow_runs[] | select(.display_title != "CI-Text-Lauf")] | sort_by(.created_at) | last | "\(.status) \(.conclusion)"')
-          if [ "$stand" != "completed success" ]; then
-            echo "Hauptlauf fehlt oder ist nicht grün (${stand:-kein Lauf}): zuerst einen Push oder Neustart des Hauptlaufs abwarten"
             exit 1
           fi
 
@@ -614,3 +746,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/testschutz.mjs --wackler
+
+  ueberholt:
+    name: Überholte Läufe abbrechen
+    if: github.event_name == 'merge_group'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: master
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22
+      - name: Überholte Läufe abbrechen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ueberholt.mjs

@@ -5,6 +5,7 @@ import { PERSONA_STYLE_IDS } from "../../i18n/locales.ts";
 import { hasInboundNotice } from "../../i18n/inbound-notice.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
 import type { MandantRef } from "./grundzugriffe.ts";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Profil = Record<string, unknown>;
@@ -121,7 +122,7 @@ export function benachrichtigungHinzufuegen(
     title,
     body,
     callId: callId || null,
-    at: new Date().toISOString(),
+    at: jetztDatum().toISOString(),
   });
   state.notifications.splice(MAX_NOTIFICATIONS);
 }

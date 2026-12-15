@@ -1,15 +1,9 @@
+import { EventEmitter } from "node:events";
 import { mock } from "node:test";
 import pg from "pg";
 
 export const TAKT_MS = 60000;
 export const FRIST_MS = 5000;
-const RUNDEN = 50;
-
-export const naechsteRunde = () => new Promise((fertig) => setImmediate(fertig));
-
-export async function rundenWarten() {
-  for (let runde = 0; runde < RUNDEN; runde += 1) await naechsteRunde();
-}
 
 export function zeitgeberAn(apis) {
   mock.timers.reset();
@@ -20,16 +14,18 @@ export function zeitgeberAus() {
   mock.timers.reset();
 }
 
-export async function minuteVergeht() {
-  mock.timers.tick(FRIST_MS);
-  await rundenWarten();
-  mock.timers.tick(TAKT_MS - FRIST_MS);
-  await rundenWarten();
+export async function minuteVergeht(t, verhalten, { offeneVerbindungen }) {
+  const { warteBis } = await import("../pg-helpers.js");
+  for (const schrittMs of [FRIST_MS, TAKT_MS - FRIST_MS]) {
+    mock.timers.tick(schrittMs);
+    await warteBis(t, { quellen: [verhalten.ereignisse] }, () => verhalten.offen() === offeneVerbindungen);
+  }
 }
 
 export function clientVerhalten(abfrage) {
   const Basis = pg.Client;
   const angelegt = [];
+  const ereignisse = new EventEmitter();
   pg.Client = class VerhaltenClient extends Basis {
     constructor(optionen) {
       super(optionen);
@@ -39,13 +35,16 @@ export function clientVerhalten(abfrage) {
       this.query = (...argumente) => abfrage(this, echteAbfrage, ...argumente);
       this.end = () => {
         this.beendet = true;
+        ereignisse.emit("aenderung", "beendet");
         return echtesEnde();
       };
       angelegt.push(this);
+      ereignisse.emit("aenderung", "angelegt");
     }
   };
   return {
     angelegt,
+    ereignisse,
     offen: () => angelegt.filter((client) => !client.beendet).length,
     zuruecksetzen: () => {
       pg.Client = Basis;

@@ -1,12 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeOutboundGates, E164_FORMAT_ERROR } from "../../src/telephony/outbound-gates.ts";
+import { existsSync } from "node:fs";
+import * as ausgehendeSperren from "../../src/telephony/outbound-gates.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { spendMonthEndDate } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+
+const { makeOutboundGates } = ausgehendeSperren;
+const E164_KENNUNG = "invalid_e164";
+
+const CONFIG_IDENTIFIER = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
+const KENNUNG = /^[a-z0-9_]+$/;
 
 const VALID_TO = "+491711234567";
 const DENIED_TO = "+870123456789";
@@ -78,7 +85,6 @@ const CASES = [
     status: 403,
     grund: "kyc",
     deps: { store: { kycReached: () => false } },
-    textOf: (g) => g.kycInsufficient,
   },
   {
     label: "abo",
@@ -87,7 +93,6 @@ const CASES = [
     grund: "abo",
     deps: { store: { tenantInactive: () => true } },
     ctx: { profile: PLAIN_PROFILE },
-    textOf: (g) => g.subscriptionInactive,
   },
   {
     label: "billing_hold",
@@ -96,7 +101,6 @@ const CASES = [
     grund: "billing_hold",
     deps: { store: { billingHoldActive: () => ({ reason: "payment_failed" }) } },
     ctx: { profile: PLAIN_PROFILE },
-    textOf: (g) => g.billingHold,
   },
   {
     label: "allowlist",
@@ -105,7 +109,6 @@ const CASES = [
     grund: "allowlist",
     deps: { store: { tenantActiveSubscriber: () => false } },
     ctx: { profile: PLAIN_PROFILE },
-    textOf: (g) => g.notAuthorized,
   },
   {
     label: "denylist",
@@ -113,7 +116,6 @@ const CASES = [
     status: 403,
     grund: "denylist",
     ctx: { to: DENIED_TO },
-    textOf: (g) => g.deniedNumber(DENIED_TO),
   },
   {
     label: "land",
@@ -121,7 +123,6 @@ const CASES = [
     status: 403,
     grund: "land",
     ctx: { to: FOREIGN_TO },
-    textOf: (g) => g.countryBlocked(FOREIGN_TO),
   },
   {
     label: "stundenlimit",
@@ -129,7 +130,6 @@ const CASES = [
     status: 429,
     grund: "stundenlimit",
     deps: { config: { maxCallsPerHour: 5 }, store: { countOutboundCallsSince: () => 5 } },
-    textOf: (g) => g.hourLimit,
   },
   {
     label: "ziel_limit",
@@ -140,7 +140,6 @@ const CASES = [
       config: { perTargetCallCap: 2 },
       store: { countOutboundCallsSince: (_since, filter) => (filter?.to ? 2 : 0) },
     },
-    textOf: (g) => g.perTargetLimit,
   },
   {
     label: "budget_tenant (lesbarer Bucket)",
@@ -148,7 +147,6 @@ const CASES = [
     status: 402,
     grund: "budget_tenant",
     deps: { store: { budgetExceeded: () => true } },
-    textOf: (g) => g.budgetCapReached("3.50", "10.00"),
   },
   {
     label: "budget_tenant (D7, unbuchbarer Bucket)",
@@ -161,7 +159,6 @@ const CASES = [
         tenantBudgetSnapshot: () => ({ capCents: 800, spentCents: null, remainingCents: null }),
       },
     },
-    textOf: (g) => g.budgetUnreadable,
   },
   {
     label: "reserve_ueber_rest",
@@ -176,7 +173,6 @@ const CASES = [
       },
     },
     ctx: { reserveCents: 60 },
-    textOf: (g) => g.reserveOverRemaining("0.39", spendMonthEndDate(Date.now())),
   },
   {
     label: "reserve_erschoepft",
@@ -191,7 +187,6 @@ const CASES = [
       },
     },
     ctx: { reserveCents: 60 },
-    textOf: (g) => g.reserveExhausted("0.60", spendMonthEndDate(Date.now())),
   },
 ];
 
@@ -201,8 +196,7 @@ async function denialFor(testCase, language) {
 }
 
 for (const testCase of CASES) {
-  test(`Gate-Ablehnung ${testCase.label}: Text folgt der Startsprache des Anrufs, grund/status bleiben sprachfrei`, async () => {
-    const texts = [];
+  test(`Gate-Ablehnung ${testCase.label}: error ist in jeder Startsprache die Kennung, grund/status bleiben sprachfrei`, async () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const denial = await denialFor(testCase, language);
       assert.equal(denial.status, testCase.status, `${language}: Status ist Protokoll`);
@@ -212,58 +206,35 @@ for (const testCase of CASES) {
         new RegExp(`grund=${testCase.grund}`),
         `${language}: die Forensik-Zeile traegt denselben Grund`,
       );
-      assert.equal(
-        denial.body.error,
-        testCase.textOf(localeFor(language).gates),
-        `${language}: der Anzeigetext kommt aus dem Locale-Buendel`,
-      );
-      texts.push(denial.body.error);
+      assert.equal(denial.body.error, testCase.grund, `${language}: error ist die Kennung des Sperrgrunds, kein Satz`);
     }
-    assert.equal(
-      new Set(texts).size,
-      SUPPORTED_LANGUAGES.length,
-      "de/en/fr liefern drei VERSCHIEDENE Texte (der Kanal ist wirklich verzweigt)",
-    );
   });
 }
 
-test("budgetUnreadable traegt in KEINER Sprache eine Ziffer", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    assert.ok(!/\d/.test(localeFor(language).gates.budgetUnreadable), `${language}: budgetUnreadable ziffernfrei`);
-  }
-});
-
-test("Formatfehler (400): sprach-unabhaengiger E164_FORMAT_ERROR, kein Audit", async () => {
+test("Formatfehler (400): sprach-unabhaengige Kennung invalid_e164, kein Audit", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const { gates } = makeOutboundGates(makeDeps());
     const formatDenial = await gateBy(gates, "number_gate").run(baseCtx({ to: "keine-nummer", language }));
     assert.equal(formatDenial.status, 400);
     assert.equal(formatDenial.audit, null);
-    assert.equal(formatDenial.body.error, E164_FORMAT_ERROR);
+    assert.equal(formatDenial.body.error, E164_KENNUNG, `${language}: die Formatablehnung trägt die Kennung invalid_e164`);
     const trunkDenial = await gateBy(gates, "trunk_zero_normalized").run(
       baseCtx({ to: "+4901737123456", language }),
     );
     assert.equal(trunkDenial.status, 400);
     assert.equal(trunkDenial.audit, null);
-    assert.equal(trunkDenial.body.error, E164_FORMAT_ERROR);
+    assert.equal(trunkDenial.body.error, E164_KENNUNG, `${language}: die Fernvorwahl-Null trägt die Kennung invalid_e164`);
   }
 });
 
-test("P15b/C1: der E.164-Formattext ist englisch und liegt in KEINEM Locale-Buendel", () => {
-  assert.match(E164_FORMAT_ERROR, /must be E\.164/);
+test("Kein Locale-Buendel fuehrt noch Sperrtexte (gates) oder MCP-Texte (mcp)", () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    const gates = localeFor(language).gates;
-    const values = Object.values(gates).map((v) =>
-      typeof v === "function" ? v(...Array.from({ length: v.length }, () => "<arg>")) : v,
-    );
-    assert.ok(
-      !values.includes(E164_FORMAT_ERROR),
-      `${language}: der Formatfehler gehoert NICHT in LOCALES.${language}.gates`,
-    );
+    assert.equal(Object.hasOwn(localeFor(language), "gates"), false, `${language}: LOCALES.${language}.gates gibt es nicht mehr`);
+    assert.equal(Object.hasOwn(localeFor(language), "mcp"), false, `${language}: LOCALES.${language}.mcp gibt es nicht mehr`);
   }
 });
 
-test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit dem E.164-Formattext ab", async () => {
+test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen Gates mit der Kennung invalid_e164 ab", async () => {
   const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
   const gelaufeneGates = [];
   const router = makeCallRoutes({
@@ -284,10 +255,42 @@ test("P15b/C1: die Anruf-Route lehnt eine Nummer mit Fernvorwahl-Null vor allen 
     arm: {},
   });
   const antwort = await mitRoutenServer(router, async (basis) => {
-    const gesendet = await postJson(`${basis}/api/calls`, { to: "+4901737123456", objective: "Termin vereinbaren" });
+    const gesendet = await postJson(`${basis}/api/calls`, { to: "+4901737123456", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") });
     return { status: gesendet.status, inhalt: await gesendet.json() };
   });
   assert.equal(antwort.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(antwort.inhalt, { error: E164_FORMAT_ERROR });
+  assert.deepEqual(antwort.inhalt, { error: E164_KENNUNG }, "die Route antwortet mit der Kennung invalid_e164");
   assert.deepEqual(gelaufeneGates, []);
+});
+
+test("P15b/C3: kein Ablehnungstext nennt einen internen Konfigurations-Bezeichner", async () => {
+  const fehler = [];
+  for (const testCase of CASES) fehler.push({ label: testCase.label, text: (await denialFor(testCase, "de")).body.error });
+  assert.equal(fehler.length, CASES.length, "jede Ablehnung wurde geprueft");
+  const hits = fehler.filter((f) => CONFIG_IDENTIFIER.test(f.text) || !KENNUNG.test(f.text));
+  assert.deepEqual(
+    hits.map((h) => `${h.label}: ${h.text}`),
+    [],
+    "ein Ablehnungstext ist eine Kennung und nennt NIE einen internen Env-/Konfigurationsnamen",
+  );
+});
+
+test("P15b/C3: das Waechter-Muster trifft legitime Kuerzel NICHT (Kalibrierung)", () => {
+  for (const ok of ["KYC", "SMS", "EUR", "E.164", "NaN", "Hermes", "Anruf verweigert."])
+    assert.equal(CONFIG_IDENTIFIER.test(ok), false, `${ok} ist kein Konfigurations-Bezeichner`);
+  for (const bad of ["ALLOWED_COUNTRY_CODES", "MAX_BUDGET_EUR", "OUTBOUND_FROZEN"])
+    assert.equal(CONFIG_IDENTIFIER.test(bad), true, `${bad} muss anschlagen`);
+});
+
+test("Sperrtexte gibt es nicht mehr: weder src/i18n/gate-texts.ts noch SPERRTEXTE in outbound-gates.ts", () => {
+  assert.equal(
+    existsSync(new URL("../../src/i18n/gate-texts.ts", import.meta.url)),
+    false,
+    "die Gate-Tabelle mit de/en/fr ist geloescht",
+  );
+  assert.equal(
+    Object.hasOwn(ausgehendeSperren, "SPERRTEXTE"),
+    false,
+    "jede Sperre setzt error aus ihrem Grund, eine Tabelle mit Sperrtexten gibt es nicht mehr",
+  );
 });

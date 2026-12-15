@@ -7,10 +7,6 @@ import { reconcileOrphanAccounts } from "../src/orphan-account-reconcile.js";
 
 const apply = process.argv.includes("--apply");
 
-if (config.store.storeBackend !== "pg") {
-  console.log("[orphan-accounts] json-Backend: No-Op (keine account-Zeilen lokal).");
-  process.exit(0);
-}
 if (!config.auth.workosManagementApiKey) {
   console.error("[orphan-accounts] WORKOS_MANAGEMENT_API_KEY fehlt - ohne Abfrage kein Abgleich.");
   process.exit(1);

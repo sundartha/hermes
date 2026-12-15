@@ -3,17 +3,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
-import { startServer, DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { terminateAndBillCall, billThunk } from "../../src/telephony/call-termination.ts";
-import { GATE_TEXTS } from "../../src/i18n/gate-texts.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
+const STUNDENLIMIT_KENNUNG = "stundenlimit";
+const ZIEL_LIMIT_KENNUNG = "ziel_limit";
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -73,7 +74,7 @@ function postDe(baseUrl, to, identity) {
         "Content-Type": "application/json",
         ...(identity ? { "X-Internal-Identity": identity } : {}),
       },
-      body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" }),
     },
     { wartezeitMs: LLM_MOCK_DELAY_MS },
   );
@@ -84,7 +85,7 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
   const TOTAL_REQUESTS = HOUR_LIMIT_T1_REQUESTS;
   const llm = startDelayedLlmMock(LLM_MOCK_DELAY_MS);
   await llm.listen();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: { ...briefingEnv(llm.server.address().port), MAX_CALLS_PER_HOUR: String(LIMIT) },
   });
@@ -106,12 +107,12 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
     );
     const deniedRes = responses.find((response) => response.status === HTTP_TOO_MANY);
     const deniedBody = await deniedRes.json();
-    assert.equal(deniedBody.error, GATE_TEXTS.en.hourLimit, "429-Body muss der bisherige hourLimit-Text sein");
+    assert.equal(deniedBody.error, STUNDENLIMIT_KENNUNG, "429-Body nennt in error die Kennung stundenlimit, keinen Satz");
     assert.ok(
       llm.hits >= LIMIT,
       `Positiv-Kontrolle: die LLM-Attrappe muss mindestens ${LIMIT}x getroffen worden sein (hits=${llm.hits}) - sonst war das Rennfenster nicht offen und der Test beweist nichts`,
     );
-    assert.equal(srv.readStore().calls.length, LIMIT, "genau L Datensaetze duerfen entstanden sein");
+    assert.equal((await srv.leseSpeicher()).calls.length, LIMIT, "genau L Datensaetze duerfen entstanden sein");
   } finally {
     await srv.stop();
     await llm.close();
@@ -150,7 +151,7 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
     ],
     profiles: { "tenant-t208-a": { maxCallsPerHour: null }, "tenant-t208-b": { maxCallsPerHour: null } },
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed,
     env: {
       ...briefingEnv(llm.server.address().port, [BOOTSTRAP_TENANT_ID, "tenant-t208-a", "tenant-t208-b"]),
@@ -264,6 +265,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     },
     recordFailureReason: () => {},
     recordCostProfile: () => {},
+    recordCallControlId: async () => {},
     save: () => {},
   });
 }
@@ -324,7 +326,7 @@ function postLocal(baseUrl, to, tenant) {
       "content-type": "application/json",
       ...(tenant ? { "x-test-tenant": tenant } : {}),
     },
-    body: JSON.stringify({ to, objective: OBJECTIVE }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
 
@@ -382,7 +384,7 @@ test("T4: nicht platzierter Anruf behaelt den Slot (Stundenlimit) - Mandant B bl
       "derselbe Mandant muss jetzt am Stundenlimit (1) abgelehnt werden - der gescheiterte Anruf behaelt den Slot",
     );
     const secondBody = await second.json();
-    assert.equal(secondBody.error, GATE_TEXTS.de.hourLimit);
+    assert.equal(secondBody.error, STUNDENLIMIT_KENNUNG, "die Stundenlimit-Sperre nennt in error die Kennung stundenlimit");
 
     const thirdOtherTenant = await postLocal(app.baseUrl, "+491711111112", TENANT_B);
     assert.ok(
@@ -415,7 +417,7 @@ test("T5: Ziel-Cap zaehlt einen beendeten (gescheiterten) Anruf mit - zweiter Ve
     const second = await postLocal(app.baseUrl, target);
     assert.equal(second.status, HTTP_TOO_MANY, "der Ziel-Cap (1) muss jetzt greifen");
     const secondBody = await second.json();
-    assert.equal(secondBody.error, GATE_TEXTS.de.perTargetLimit);
+    assert.equal(secondBody.error, ZIEL_LIMIT_KENNUNG, "die Ziel-Sperre nennt in error die Kennung ziel_limit");
     assert.equal(store.calls.length, 1, "es darf KEIN zweiter Datensatz fuer dasselbe Ziel entstehen");
   } finally {
     await app.close();

@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 
 import { makePgTestStore } from "../pg-helpers.js";
-import { startServer } from "../helpers.js";
-import { messwerte, startEmpfaenger, warteAufExport } from "./otlp-empfaenger.js";
+import { messwerte, startEmpfaenger } from "./otlp-empfaenger.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 
@@ -197,22 +196,5 @@ test("Speichern-Messung 6: ohne Telemetrie laeuft das Speichern unveraendert und
   } finally {
     instrumente.forEach((i) => i.mock.restore());
     warnungen.mock.restore();
-  }
-});
-
-test("Speichern-Messung 7: mit dem JSON-Speicher entstehen beide Metriken nicht", async () => {
-  const empfaenger = await startEmpfaenger();
-  let srv;
-  try {
-    srv = await startServer({
-      env: { METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: TOKEN, METRIKEN_INTERVALL_MS: "50" },
-    });
-    await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
-    const namen = empfaenger.exporte.flatMap(metrikenVon).map((m) => m.name);
-    assert.ok(!namen.includes(DAUER));
-    assert.ok(!namen.includes(FEHLER));
-  } finally {
-    await srv?.stop();
-    await empfaenger.stop();
   }
 });

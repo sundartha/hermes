@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createTtsStore } from "../../src/tts/store.ts";
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from ".././helpers/fake-tts-stream.mjs";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TTL_MS = 60000;
 const SHORT_TTL_MS = 5;
 const TTL_WAIT_MS = 30;
@@ -234,11 +237,12 @@ test("release gibt das Audio in der Ablage frei, auch wenn der Prozess es nicht 
   assert.deepEqual(aufrufe.freigeben, ["fremder-token"]);
 });
 
-test("scheitert das Freigeben in der Ablage, wird es gemeldet und release wirft nicht", async (t) => {
-  const fehlerAus = t.mock.method(console, "error", () => {});
+test("scheitert das Freigeben in der Ablage, wird es gemeldet und release wirft nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aenderungen = new EventEmitter();
+  const fehlerAus = t.mock.method(console, "error", () => aenderungen.emit("aenderung"));
   const bisFreigabe = { ...aufzeichnendeAblage().bisFreigabe, freigeben: async () => { throw new Error("db weg"); } };
   createTtsStore({ ttlMs: TTL_MS, bisFreigabeAblage: bisFreigabe }).release("tok");
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [aenderungen] }, () => fehlerAus.mock.calls.some((aufruf) => aufruf.arguments.join(" ").includes("[tts-store]")));
   const texte = fehlerAus.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
   const meldungen = texte.filter((text) => text.includes("[tts-store]"));
   assert.deepEqual(meldungen, ["[tts-store] Vorspann-Audio nicht in der Ablage: db weg"]);
@@ -266,7 +270,7 @@ test("takeOnce liest ohne einmalige Ablage nur aus der Ablage bis Freigabe und o
   assert.equal(await createTtsStore({ ttlMs: TTL_MS }).takeOnce("tok"), null);
 });
 
-function geteilteAblage({ ablegenScheitert = false } = {}) {
+function geteilteAblage({ ablegenScheitert = false, aenderungen = new EventEmitter() } = {}) {
   const zeilen = new Map();
   return {
     ablegen: async (token, audio) => {
@@ -276,20 +280,22 @@ function geteilteAblage({ ablegenScheitert = false } = {}) {
     lesen: async (token) => zeilen.get(token) ?? null,
     freigeben: async (token) => {
       zeilen.delete(token);
+      aenderungen.emit("aenderung");
     },
   };
 }
 
 const ablageAudio = () => ({ bytes: new Uint8Array([1, 2, 3]), contentType: "audio/mpeg" });
 
-test("nach erfolgreichem Ablegen liefert takeOnce nach release auf einer zweiten Store-Instanz mit derselben Ablage nichts mehr", async () => {
-  const bisFreigabeAblage = geteilteAblage();
+test("nach erfolgreichem Ablegen liefert takeOnce nach release auf einer zweiten Store-Instanz mit derselben Ablage nichts mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aenderungen = new EventEmitter();
+  const bisFreigabeAblage = geteilteAblage({ aenderungen });
   const a = createTtsStore({ ttlMs: 60000, bisFreigabeAblage });
   const b = createTtsStore({ ttlMs: 60000, bisFreigabeAblage });
   const token = await a.put(ablageAudio(), { bisFreigabe: true });
   assert.deepEqual((await b.takeOnce(token)).bytes, new Uint8Array([1, 2, 3]));
   b.release(token);
-  await new Promise((r) => setImmediate(r));
+  await warteBis(t, { quellen: [aenderungen] }, async () => (await bisFreigabeAblage.lesen(token)) === null);
   assert.equal(await a.takeOnce(token), null);
 });
 

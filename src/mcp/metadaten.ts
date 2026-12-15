@@ -1,6 +1,3 @@
-import { UI_META_KEY } from "../ui/contract.ts";
-import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
-
 interface WidgetMeta {
   ui?: { resourceUri?: string | undefined } | undefined;
 }
@@ -139,19 +136,4 @@ export const withOpenAiToolMetadata = <K extends ToolKonfiguration>(
 
 export function widgetResourceOptions(uiHost: { chatgptEgress?: unknown } | null): { chatgptEgress: boolean } {
   return { chatgptEgress: uiHost?.chatgptEgress === true };
-}
-
-export function withWidgetLocale<A extends unknown[], R extends ToolErgebnis>(
-  config: ToolKonfiguration,
-  handler: (...args: A) => Promise<R>,
-  language: string,
-): (...args: A) => Promise<R> {
-  const resourceUri = config._meta?.[UI_META_KEY]?.resourceUri;
-  if (!resourceUri) return handler;
-  const tenantMeta = { [WIDGET_LOCALE_META_KEY]: language, [WIDGET_CONTENT_LOCALE_META_KEY]: language };
-  return async (...args: A) => {
-    const result = await handler(...args);
-    if (result.isError) return result;
-    return { ...result, _meta: { ...tenantMeta, ...result._meta } };
-  };
 }

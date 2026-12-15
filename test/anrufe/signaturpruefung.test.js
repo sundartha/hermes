@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { waitForLog, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { inboundSignatureVerifier } from "../../src/telephony/registry.ts";
@@ -8,6 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const ERWARTETE_SIGNATURZEILEN = 3;
 
 test("telnyx-Header -> Telnyx-Pfad (korrekte Ed25519-Signatur -> true)", () => {
@@ -41,7 +42,7 @@ const post = (srv, path, headers) =>
     body: new URLSearchParams({ From: CALLER_E164 }).toString(),
   });
 
-test("OBS-3: ungueltige Inbound-Signatur -> 403 + PII-freie Logzeile mit Provider-Herkunft", async () => {
+test("OBS-3: ungueltige Inbound-Signatur -> 403 + PII-freie Logzeile mit Provider-Herkunft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
   try {
     const rTelnyx = await post(srv, "/voice/call-control?callId=x", {
@@ -49,18 +50,15 @@ test("OBS-3: ungueltige Inbound-Signatur -> 403 + PII-freie Logzeile mit Provide
       "telnyx-timestamp": BOGUS_TS,
     });
     assert.equal(rTelnyx.status, HTTP_FORBIDDEN);
-    await waitForLog(
-      srv,
-      /\[voice-signature\][^\n]*path=\/voice\/call-control[^\n]*provider=telnyx/,
-    );
+    await srv.warteBis(t, () => /\[voice-signature\][^\n]*path=\/voice\/call-control[^\n]*provider=telnyx/.test(srv.stdout));
 
     const rTwilio = await post(srv, "/voice/incoming", { "x-twilio-signature": BOGUS_TWILIO_SIG });
     assert.equal(rTwilio.status, HTTP_FORBIDDEN);
-    await waitForLog(srv, /\[voice-signature\][^\n]*path=\/voice\/incoming[^\n]*provider=unknown/);
+    await srv.warteBis(t, () => /\[voice-signature\][^\n]*path=\/voice\/incoming[^\n]*provider=unknown/.test(srv.stdout));
 
     const rUnknown = await post(srv, "/voice/status", {});
     assert.equal(rUnknown.status, HTTP_FORBIDDEN);
-    await waitForLog(srv, /\[voice-signature\][^\n]*path=\/voice\/status[^\n]*provider=unknown/);
+    await srv.warteBis(t, () => /\[voice-signature\][^\n]*path=\/voice\/status[^\n]*provider=unknown/.test(srv.stdout));
 
     const lines = srv.stdout.split("\n").filter((zeile) => zeile.includes("[voice-signature]"));
     assert.ok(

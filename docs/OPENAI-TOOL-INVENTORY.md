@@ -156,8 +156,7 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint: true` - the delivery time of a question is set once and never moved
     (`src/store/state-ops.js#markConsultAskDelivered`). The only write that happens on every call is the poll
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
-    it is kept in memory only and not saved (`src/store/json.js#advanceInCallConsult`, `#noteConsultPoll`,
-    `src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
+    it is kept in memory only and not saved (`src/store/pg.js#makePgStore.advanceInCallConsult`, `#makePgStore.noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
 - **answer_consult** (registered `src/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/routes/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
@@ -275,7 +274,8 @@ The input schema is `src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits 
 model in the field description, not a server-side check.
 
 - `to` - the number to dial; checked by the outbound gates before dialling.
-- `objective` - one sentence, read out to the called party right after the AI disclosure.
+- `objective` - one first-person sentence, the goal the agent works towards; it is not spoken as the greeting.
+- `opening_sentence` - the reason for the call as one declarative sentence written by the caller; Hermes speaks it unchanged inside its greeting (required, max. 200 characters, no `?`, no brackets or braces).
 - `briefing` - only the context this call needs, summarised, no secrets or payment data,
   sensitive details only as needed. It reaches the voice agent on both call paths
   (`src/claude.js`, `src/elevenlabs/outbound.js#backgroundText`).

@@ -2,6 +2,7 @@ import { PLAN_CATALOG } from "../plans.ts";
 import { speicherBereiche } from "../store.js";
 import { priceIdForPlan } from "./subscribe.ts";
 import { meldeBetreiberNotiz, meldeVollBefund, type AlarmConfig } from "../telephony/outage-report.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface Alert {
   code: string;
@@ -272,7 +273,7 @@ async function behandleUnwissenheit({
 }
 
 export async function runPriceDriftSweep({
-  store, config, audit, messaging, mailer, lesePreis, anlass, nowMs = Date.now(),
+  store, config, audit, messaging, mailer, lesePreis, anlass, nowMs = jetztMs(),
 }: Sweep & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
   try {
     if (!config.billing.paymentEnabled) return;

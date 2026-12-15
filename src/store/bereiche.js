@@ -17,6 +17,7 @@ import {
   openOutageAlert,
   paidWithoutNumberCandidates,
 } from "./zustand/nummern.ts";
+import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -30,7 +31,7 @@ async function transkriptMitFrist(callId, ergebnis) {
     }
   });
   const ablauf = new Promise((aufgeloest) => {
-    zeitgeber = setTimeout(() => {
+    zeitgeber = stelleWecker(() => {
       abgelaufen = true;
       console.warn("[transkript] schreiben ueber die Frist, Antwort geht ohne Bestaetigung weiter");
       aufgeloest(undefined);
@@ -39,7 +40,7 @@ async function transkriptMitFrist(callId, ergebnis) {
   try {
     return await Promise.race([schreiben, ablauf]);
   } finally {
-    clearTimeout(zeitgeber);
+    loescheWecker(zeitgeber);
   }
 }
 
@@ -157,7 +158,7 @@ async function anrufeFuerBericht(speicher) {
   return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
 }
 
-async function kandidatenImSpiegel(speicher, istKandidat) {
+async function kandidatenGebunden(speicher, istKandidat) {
   const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
   if (!speicher.leseCall) return kandidaten;
   const gebunden = [];
@@ -176,7 +177,7 @@ function kostenabgleichBereich(speicher) {
   };
   return {
     abgleichZustand: async () => kostenabgleich.abgleichZustand(await zustandMitAnrufen()),
-    sweepKandidaten: (istKandidat) => kandidatenImSpiegel(speicher, istKandidat),
+    sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
     querpruefungMonat: async (nowIso) => kostenabgleich.querpruefungMonat(await speicher.costCrossCheckZustand(), nowIso),
     querpruefungSummen: async (eingabe) => kostenabgleich.querpruefungSummen(await zustandMitAnrufen(), eingabe),
   };
@@ -254,12 +255,12 @@ function nummernkaufBereich(speicher) {
   };
 }
 
-function anrufeFuerZustandVon(speicher) {
+function auszugFuerZustandVon(speicher) {
   return async (tenantId, limit) => {
     const auszug = speicher.exportTenantDataGelesen
       ? await speicher.exportTenantDataGelesen(tenantId, { anrufe: limit })
       : await speicher.exportTenantData(tenantId);
-    return auszug.calls.slice(0, limit);
+    return { ...auszug, calls: auszug.calls.slice(0, limit) };
   };
 }
 
@@ -279,6 +280,16 @@ async function nachAbgleich(speicher, filter, aufruf) {
   if (treffer || !speicher.newsletterAbgleichen) return treffer;
   await speicher.newsletterAbgleichen(filter);
   return aufruf();
+}
+
+async function verwaisteSchliessen(speicher, callId, eingabe) {
+  if (speicher.expireOpenConsults) {
+    await speicher.expireOpenConsults(callId, eingabe);
+    return;
+  }
+  if (speicher.leseCall) await speicher.leseCall(callId);
+  const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
+  if (changed) speicher.save();
 }
 
 export function speicherBereiche(speicher) {
@@ -313,6 +324,8 @@ export function speicherBereiche(speicher) {
       noteConsultPoll: async (callId) => speicher.noteConsultPoll(callId),
       markConsultAskDelivered: async (callId, eventId) =>
         speicher.markConsultAskDelivered(callId, eventId),
+      takeLateOpeningAnswer: async (callId) => speicher.takeLateOpeningAnswer(callId),
+      claimOpeningWait: async (callId) => speicher.claimOpeningWait(callId),
       pendingConsult: async (callId, nachEventId) => speicher.pendingConsult(callId, nachEventId),
       timeOutStagedConsult: async (callId, eingabe) =>
         speicher.timeOutStagedConsult(callId, eingabe),
@@ -320,11 +333,7 @@ export function speicherBereiche(speicher) {
     rueckfrageAbschluss: {
       zustellzeitGelesen: async (...args) => speicher.zustellzeitGelesen?.(...args),
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
-      verwaisteSchliessen: async (callId, eingabe) => {
-        if (speicher.leseCall) await speicher.leseCall(callId);
-        const { changed } = expireOrphanedConsults(speicher.load(), callId, eingabe);
-        if (changed) speicher.save();
-      },
+      verwaisteSchliessen: (callId, eingabe) => verwaisteSchliessen(speicher, callId, eingabe),
     },
     recherche: {
       addLookupFacts: async (callId, fakten) => speicher.addLookupFacts(callId, fakten),
@@ -344,7 +353,7 @@ export function speicherBereiche(speicher) {
       numberRecordByE164: async (e164) => nummerSuchen(speicher, e164),
     },
     gespraech: {
-      getCall: async (callId) => speicher.getCall(callId),
+      getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
       countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
@@ -355,11 +364,10 @@ export function speicherBereiche(speicher) {
     mandant: {
       tenantContext: async (tenantId) => speicher.tenantContext(tenantId),
     },
-    zustandAnrufe: { anrufeFuerZustand: anrufeFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
+    zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
     berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
-      exportTenantData: async (tenantId) => speicher.exportTenantData(tenantId),
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => speicher.tenantPrivateNumber(tenantId),
       tenantPrivateNumberLesen: async (tenantId) => speicher.tenantPrivateNumberLesen(tenantId),

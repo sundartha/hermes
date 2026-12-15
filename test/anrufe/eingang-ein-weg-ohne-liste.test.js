@@ -6,17 +6,32 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
+  TELNYX_TEST_TENANT_NUMBER,
   postTelnyxIncoming,
   seedWithTelnyxNumber,
-  startServer,
-  waitForLog,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const ZUGANG_MIN = 32;
 
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
+
+async function starteMitNummernsprache(optionen, { nummer, sprache }) {
+  const gesaet = await starteHermesAufPglite(optionen);
+  try {
+    const { rows } = await gesaet.sql(NUMMERNSPRACHE_SQL, [nummer, sprache]);
+    assert.equal(rows.length, 1, `Nummer ${nummer} traegt die Sprache ${sprache}`);
+    return gesaet;
+  } catch (fehler) {
+    await gesaet.stop();
+    throw fehler;
+  }
+}
+
 async function mitServer(optionen, lauf) {
-  const srv = await startServer(optionen);
+  const srv = await starteMitNummernsprache(optionen, { nummer: TELNYX_TEST_TENANT_NUMBER, sprache: "de" });
   try {
     return await lauf(srv);
   } finally {
@@ -24,7 +39,7 @@ async function mitServer(optionen, lauf) {
   }
 }
 
-const seed = () => seedWithTelnyxNumber({ language: "de" });
+const seed = () => seedWithTelnyxNumber();
 
 const SCHALTER_ENV = Object.freeze({
   ELEVENLABS_INBOUND_SCOPE: "registrierte_dids",
@@ -37,14 +52,14 @@ const UEBERGABE_FAELLE = [
 ];
 
 for (const fall of UEBERGABE_FAELLE) {
-  test(`Eingehender Anruf, ${fall.name}: SIP-Uebergabe an ElevenLabs`, async () => {
+  test(`Eingehender Anruf, ${fall.name}: SIP-Uebergabe an ElevenLabs`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ...fall.env }, seed: seed() }, async (srv) => {
       const res = await postTelnyxIncoming(srv);
       assert.equal(res.status, HTTP_OK);
       const texml = await res.text();
       assert.match(texml, /<Dial[^>]*><Sip /);
       assert.doesNotMatch(texml, /<Hangup\/>|<Gather/);
-      await waitForLog(srv, /\[inbound-path\] inbound_path \{[^}]*"path":"elevenlabs"\}/);
+      await srv.warteBis(t, () => /\[inbound-path\] inbound_path \{[^}]*"path":"elevenlabs"\}/.test(srv.stdout));
       assert.ok(!srv.stdout.includes('"path":"abgewiesen"'));
     });
   });
@@ -75,11 +90,11 @@ for (const luecke of ZUGANG_LUECKEN) {
   });
 }
 
-test("Eingehender Anruf bei erschoepfter Kostendecke: Kostendecke-Abweisung", async () => {
+test("Eingehender Anruf bei erschoepfter Kostendecke: Kostendecke-Abweisung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, MAX_BUDGET_EUR: "0" }, seed: seed() }, async (srv) => {
     const res = await postTelnyxIncoming(srv);
     assert.match(await res.text(), /<Hangup\/>/);
-    await waitForLog(srv, /\[inbound\] kostendecke to=/);
+    await srv.warteBis(t, () => /\[inbound\] kostendecke to=/.test(srv.stdout));
     assert.ok(!srv.stdout.includes('"path":"elevenlabs"'));
   });
 });

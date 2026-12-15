@@ -3,17 +3,17 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { laufendeAusgaben } from "../gemeinsam/instanz-ausgabe.js";
-import { waitUntil } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { anrufAnBis, leseAnrufBis, zeilenBis } from "./hermes-mit-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const HOST = "instanz-sichtbar.agent.test";
 const KURZE_FRIST_MS = 50;
 const ZIEL = "+4915112349999";
-const WAHL_FRIST_MS = 15_000;
 const ANRUF = { streamToken: "tok-s", from: "+4915112340001" };
 
 function gegenstelle(status) {
@@ -67,18 +67,20 @@ async function fristFehler(lauf) {
 const anrufFrist = (sql = async () => ({ rows: [] })) =>
   fristFehler(() => anrufAnBis(sql, { ziel: ZIEL, genug: () => false, fristMs: KURZE_FRIST_MS }));
 
+const einFehler = (t, anbieter) => warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.fehler().length === 1);
+
 const nimmAn = async (anbieter, callId) => {
   assert.equal(await waehle(anbieter, callId), HTTP_OK);
   assert.equal(await waehle(anbieter, callId, "-el"), HTTP_OK);
 };
 
-test("Annahme scheitert: anrufAnBis nennt Anruf, Schritt, Instanz-Ausgabe und den Fehler", async (t) => {
+test("Annahme scheitert: anrufAnBis nennt Anruf, Schritt, Instanz-Ausgabe und den Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await aufgebaut(t, { status: () => HTTP_FEHLER, leseAnruf: async () => ANRUF });
   const ausgabe = { text: "instanz-zeile-sichtbar" };
   laufendeAusgaben.add(ausgabe);
   t.after(() => laufendeAusgaben.delete(ausgabe));
   assert.equal(await waehle(anbieter, "a1"), HTTP_OK);
-  await waitUntil(() => anbieter.fehler().length === 1);
+  await einFehler(t, anbieter);
   assert.match(anbieter.fehler()[0], /^Anruf a1 Schritt Annahme: /);
   const meldung = await anrufFrist();
   assert.match(
@@ -89,7 +91,7 @@ test("Annahme scheitert: anrufAnBis nennt Anruf, Schritt, Instanz-Ausgabe und de
   assert.match(meldung, /\nFehler der Attrappe:\nAnruf a1 Schritt Annahme: /);
 });
 
-test("Bindung scheitert, weil die Zeile nie lesbar wird: Schritt Bindung steht in beiden Frist-Meldungen", async (t) => {
+test("Bindung scheitert, weil die Zeile nie lesbar wird: Schritt Bindung steht in beiden Frist-Meldungen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await aufgebaut(t, {
     status: () => HTTP_OK,
     leseAnruf: async () => {
@@ -97,7 +99,7 @@ test("Bindung scheitert, weil die Zeile nie lesbar wird: Schritt Bindung steht i
     },
   });
   await nimmAn(anbieter, "b1");
-  await waitUntil(() => anbieter.fehler().length === 1);
+  await einFehler(t, anbieter);
   assert.equal(anbieter.fehler()[0], "Anruf b1 Schritt Bindung: zeile fehlt");
   assert.match(
     await anrufFrist(),
@@ -113,38 +115,38 @@ test("Bindung scheitert, weil die Zeile nie lesbar wird: Schritt Bindung steht i
   assert.match(zeilen, /\nFehler der Attrappe:\nAnruf b1 Schritt Bindung: zeile fehlt$/);
 });
 
-test("Ereignis nach der Bindung scheitert: Schritt Ereignis wird genannt", async (t) => {
+test("Ereignis nach der Bindung scheitert: Schritt Ereignis wird genannt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await aufgebaut(t, {
     status: (roh) => (roh.includes("call.playback.ended") ? HTTP_FEHLER : HTTP_OK),
     leseAnruf: async () => ANRUF,
   });
   await nimmAn(anbieter, "e1");
-  await waitUntil(() => anbieter.fehler().length === 1);
+  await einFehler(t, anbieter);
   assert.match(anbieter.fehler()[0], /^Anruf e1 Schritt Ereignis: /);
 });
 
-test("Auflegen scheitert: Schritt Auflegen wird genannt", async (t) => {
+test("Auflegen scheitert: Schritt Auflegen wird genannt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await aufgebaut(t, { status: () => HTTP_FEHLER, leseAnruf: async () => ANRUF });
   assert.equal(await post(`${anbieter.url}/v2/calls/cc_callee_h1/actions/hangup`, {}), HTTP_OK);
-  await waitUntil(() => anbieter.fehler().length === 1);
+  await einFehler(t, anbieter);
   assert.match(anbieter.fehler()[0], /^Anruf h1 Schritt Auflegen: /);
 });
 
 test(
   "EL-Bein wird nie gewaehlt: Schritt EL-Wahl wird genannt",
-  { timeout: WAHL_FRIST_MS * 2 },
+  { timeout: ZEITGRENZE_MS },
   async (t) => {
     const anbieter = await aufgebaut(t, { status: () => HTTP_OK, leseAnruf: async () => ANRUF });
     assert.equal(await waehle(anbieter, "w1"), HTTP_OK);
-    await waitUntil(() => anbieter.fehler().length === 1, { timeoutMs: WAHL_FRIST_MS });
+    await einFehler(t, anbieter);
     assert.match(anbieter.fehler()[0], /^Anruf w1 Schritt EL-Wahl: /);
   },
 );
 
-test("nach schliessen steht der Fehler nicht mehr in der Frist-Meldung", async (t) => {
+test("nach schliessen steht der Fehler nicht mehr in der Frist-Meldung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await aufgebaut(t, { status: () => HTTP_FEHLER, leseAnruf: async () => ANRUF });
   assert.equal(await waehle(anbieter, "s1"), HTTP_OK);
-  await waitUntil(() => anbieter.fehler().length === 1);
+  await einFehler(t, anbieter);
   await anbieter.schliessen();
   assert.doesNotMatch(await anrufFrist(), /Fehler der Attrappe/);
 });

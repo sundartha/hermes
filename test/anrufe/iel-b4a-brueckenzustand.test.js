@@ -1,27 +1,21 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { neuePglite } from "../pglite-helfer.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
-let ops, jsonStore, makePgStore, BOOTSTRAP, publicCall, KOSTENPROFIL;
+let ops, makePgStore, BOOTSTRAP, publicCall, KOSTENPROFIL;
 let BRIDGE_STATE, bridgeStateOf;
-let dataDir;
-let pgZustand;
+let reinerZustand;
 
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-iel-b4a-"));
-  process.env.DATA_DIR = dataDir;
   await import("../../src/config.ts");
   ops = await import("../../src/store/state-ops.js");
-  jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ publicCall } = await import("../../src/store/views.ts"));
   ({ KOSTENPROFIL } = await import("../../src/billing/kostenarten.ts"));
   ({ BRIDGE_STATE, bridgeStateOf } = await import("../../src/elevenlabs/inbound-bridge-state.ts"));
-  pgZustand = (await makePgTestStore()).store.load();
+  reinerZustand = ops.makeDefaultState();
 });
 
 const T0_ISO = "2026-09-14T10:00:00.000Z";
@@ -124,7 +118,7 @@ test("IEL-B4a-4: carrierEndMsOf - kein Marker -> jetzt, Vergangenheit -> Marker,
 });
 
 test("IEL-B4a-5: markInboundElNachlaufStarted ist set-once", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   const erster = ops.markInboundElNachlaufStarted(state, callId, T0_ISO);
   assert.equal(erster.changed, true);
@@ -135,7 +129,7 @@ test("IEL-B4a-5: markInboundElNachlaufStarted ist set-once", () => {
 });
 
 test("IEL-B4a-6: markInboundElFallback ist set-once, unbekannter Call wirft nicht", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   ops.markInboundElFallback(state, callId, T0_ISO);
   const zweiter = ops.markInboundElFallback(state, callId, T1_ISO);
@@ -148,7 +142,7 @@ const NICHT_KANONISCHE_ZEITEN = ["kaputt", undefined, "2026-09-14"];
 
 for (const wert of NICHT_KANONISCHE_ZEITEN) {
   test(`IEL-B4a-7: Marker verwerfen nicht kanonische Zeit (${String(wert)})`, () => {
-    const state = pgZustand;
+    const state = reinerZustand;
     const callId = neuerElInboundCall(state);
     const nachlauf = ops.markInboundElNachlaufStarted(state, callId, wert);
     assert.equal(nachlauf.changed, false);
@@ -160,7 +154,7 @@ for (const wert of NICHT_KANONISCHE_ZEITEN) {
 }
 
 test("IEL-B4a-8: Bindung aus WARTET setzt Conversation-ID und elBoundAt", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   const ergebnis = ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T0_ISO });
   assert.equal(ergebnis.changed, true);
@@ -172,7 +166,7 @@ test("IEL-B4a-8: Bindung aus WARTET setzt Conversation-ID und elBoundAt", () => 
 });
 
 test("IEL-B4a-9: gleiche Conversation-ID erneut ist idempotent", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T0_ISO });
   const erneut = ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T1_ISO });
@@ -182,7 +176,7 @@ test("IEL-B4a-9: gleiche Conversation-ID erneut ist idempotent", () => {
 });
 
 test("IEL-B4a-10: eine zweite, andere Conversation-ID wird verweigert", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T0_ISO });
   const zweite = ops.bindInboundElConversation(state, callId, { conversationId: CONV_B, nowIso: T1_ISO });
@@ -192,7 +186,7 @@ test("IEL-B4a-10: eine zweite, andere Conversation-ID wird verweigert", () => {
 });
 
 test("IEL-B4a-11: Bindung nach Rueckfall wird verweigert", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   ops.markInboundElFallback(state, callId, T0_ISO);
   const ergebnis = ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T1_ISO });
@@ -203,7 +197,7 @@ test("IEL-B4a-11: Bindung nach Rueckfall wird verweigert", () => {
 });
 
 test("IEL-B4a-12: Rueckfall nach Bindung wird gesetzt", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const callId = neuerElInboundCall(state);
   ops.bindInboundElConversation(state, callId, { conversationId: CONV_A, nowIso: T0_ISO });
   const rueckfall = ops.markInboundElFallback(state, callId, T1_ISO);
@@ -212,7 +206,7 @@ test("IEL-B4a-12: Rueckfall nach Bindung wird gesetzt", () => {
 });
 
 test("IEL-B4a-13: Bindung eines Nicht-EL-Inbound-Calls (Budget) wird verweigert", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const call = ops.createCall(state, {
     direction: "inbound",
     from: "+491700000001",
@@ -234,7 +228,7 @@ const UNGUELTIGE_BINDUNGEN = [
 
 for (const eingabe of UNGUELTIGE_BINDUNGEN) {
   test(`IEL-B4a-14: Bindung verwirft ungueltige Eingabe (${JSON.stringify(eingabe)})`, () => {
-    const state = pgZustand;
+    const state = reinerZustand;
     const callId = neuerElInboundCall(state);
     const ergebnis = ops.bindInboundElConversation(state, callId, eingabe);
     assert.equal(ergebnis.bound, false);
@@ -244,7 +238,7 @@ for (const eingabe of UNGUELTIGE_BINDUNGEN) {
 }
 
 test("IEL-B4a-15: createCall initialisiert die drei Bruecken-Felder mit null", () => {
-  const state = pgZustand;
+  const state = reinerZustand;
   const call = ops.createCall(state, {
     direction: "inbound",
     from: "+491700000001",
@@ -271,52 +265,7 @@ test("IEL-B4a-16: publicCall streift die drei Bruecken-Felder, status/id bleiben
   assert.equal("elNachlaufStartedAt" in projiziert, false);
 });
 
-test("IEL-B4a-17: json-Wrapper speichert und liefert das volle Op-Ergebnis", () => {
-  const state = jsonStore.load();
-  const callId = neuerElInboundCall(state);
-  jsonStore.save();
-  const ergebnis = jsonStore.bindInboundElConversation(callId, { conversationId: CONV_A, nowIso: T0_ISO });
-  assert.equal(ergebnis.bound, true);
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  assert.equal(onDisk.calls.find((eintrag) => eintrag.id === callId).elBoundAt, T0_ISO);
-});
-
-test("IEL-B4a-18: Neustart JSON - Zustaende ueberleben einen frischen Import", async () => {
-  const wartetId = neuerElInboundCall(jsonStore.load());
-  jsonStore.save();
-
-  const gebundenId = neuerElInboundCall(jsonStore.load());
-  jsonStore.bindInboundElConversation(gebundenId, { conversationId: CONV_A, nowIso: T0_ISO });
-
-  const rueckfallId = neuerElInboundCall(jsonStore.load());
-  jsonStore.markInboundElFallback(rueckfallId, T0_ISO);
-
-  const reopened = await import("../../src/store/json.js?iel-b4a-neustart");
-  assert.equal(bridgeStateOf(reopened.getCall(wartetId)), BRIDGE_STATE.WARTET);
-  const gebunden = reopened.getCall(gebundenId);
-  assert.equal(bridgeStateOf(gebunden), BRIDGE_STATE.GEBUNDEN);
-  assert.equal(gebunden.elBoundAt, T0_ISO);
-  assert.equal(bridgeStateOf(reopened.getCall(rueckfallId)), BRIDGE_STATE.RUECKFALL);
-});
-
-test("IEL-B4a-19: JSON-Altdatensatz ohne die drei Felder hydriert auf null", async () => {
-  const callId = neuerElInboundCall(jsonStore.load());
-  jsonStore.save();
-  const raw = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const eintrag = raw.calls.find((eintrag) => eintrag.id === callId);
-  delete eintrag.elBoundAt;
-  delete eintrag.elFallbackAt;
-  delete eintrag.elNachlaufStartedAt;
-  fs.writeFileSync(path.join(dataDir, "store.json"), JSON.stringify(raw));
-
-  const reopened = await import("../../src/store/json.js?iel-b4a-altdatensatz");
-  const call = reopened.getCall(callId);
-  assert.equal(call.elBoundAt, null);
-  assert.equal(call.elFallbackAt, null);
-  assert.equal(call.elNachlaufStartedAt, null);
-});
-
-test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reopen, Form gleich json", async () => {
+test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reopen", async () => {
   const { store, runner } = await makePgTestStore();
 
   const wartetCall = store.createCall({
@@ -333,8 +282,8 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(gebundenCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  store.bindInboundElConversation(gebundenCall.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await store.recordCostProfile(gebundenCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  store.bindInboundElConversation(gebundenCall.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await store.leseCall(gebundenCall.id) });
   store.markInboundElNachlaufStarted(gebundenCall.id, T1_ISO);
 
   const rueckfallCall = store.createCall({
@@ -368,8 +317,8 @@ test("IEL-B4a-21: pg - ein Folge-Flush setzt gebundene Marker nicht auf NULL zur
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  store.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await store.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  store.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await store.leseCall(call.id) });
   await store.save();
 
   store.markAnswered(call.id);
@@ -396,8 +345,8 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die drei Spalten bekommt sie pe
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  nachgezogen.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
-  const ergebnis = nachgezogen.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO });
+  await nachgezogen.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  const ergebnis = nachgezogen.bindInboundElConversation(call.id, { conversationId: CONV_A, nowIso: T0_ISO, stand: await nachgezogen.leseCall(call.id) });
   assert.equal(ergebnis.bound, true);
   await nachgezogen.save();
 
@@ -406,8 +355,8 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die drei Spalten bekommt sie pe
   assert.equal((await reopened.leseCall(call.id)).elBoundAt, T0_ISO);
 });
 
-test("IEL-B4a-23: store.js (Fassade, json-Default) reicht die drei Operationen durch", async () => {
-  const facade = await import("../../src/store.js");
+test("IEL-B4a-23: store.js (Fassade) reicht die drei Operationen durch", async () => {
+  const { speicher: facade } = await oeffneFassadeAufPglite();
   assert.equal(typeof facade.bindInboundElConversation, "function");
   assert.equal(typeof facade.markInboundElFallback, "function");
   assert.equal(typeof facade.markInboundElNachlaufStarted, "function");

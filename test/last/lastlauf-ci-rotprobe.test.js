@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
@@ -24,10 +25,29 @@ function ausloeser() {
   return CI.slice(CI.indexOf("\non:"), CI.indexOf("\npermissions:"));
 }
 
-test("H2b CI: Lastlauf-Job laeuft bei push auf master und in der Merge-Queue, nicht am Pull Request", () => {
-  assert.match(ausloeser(), /^ {2}push:\n {4}branches: \[master\]$/m);
+const LASTLAUF_JOB = parse(CI).jobs.lastlauf;
+
+function lastlaufStartet(github) {
+  const bedingung = String(LASTLAUF_JOB.if ?? "true").trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
+  const js = bedingung.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
+  const funktionen = { always: () => true, success: () => true, failure: () => false, cancelled: () => false };
+  return Boolean(new Function("github", ...Object.keys(funktionen), `return ${js};`)(github, ...Object.values(funktionen)));
+}
+
+const LASTLAUF_EREIGNISSE = [
+  ["merge_group", { event_name: "merge_group", event: { action: "checks_requested" } }, true],
+  ["push auf master", { event_name: "push", ref: "refs/heads/master", event: {} }, false],
+  ["pull_request opened", { event_name: "pull_request", event: { action: "opened" } }, false],
+  ["pull_request synchronize", { event_name: "pull_request", event: { action: "synchronize" } }, false],
+  ["pull_request edited", { event_name: "pull_request", event: { action: "edited", changes: { body: { from: "alt" } } } }, false],
+  ["schedule", { event_name: "schedule", ref: "refs/heads/master", event: { schedule: "41 3 * * *" } }, false],
+];
+
+test("H2b CI: Lastlauf-Job laeuft nur in der Merge-Queue, nicht bei push auf master, am Pull Request oder im Tageslauf", () => {
   assert.match(ausloeser(), /^ {2}merge_group:$/m);
-  assert.match(jobText("lastlauf"), /^ {4}if: github\.event_name != 'pull_request'$/m);
+  for (const [name, github, erwartet] of LASTLAUF_EREIGNISSE) {
+    assert.equal(lastlaufStartet(github), erwartet, `Lastlauf bei ${name}: ${erwartet ? "läuft" : "läuft nicht, derselbe Commit lief schon in der Merge-Queue"}`);
+  }
 });
 
 test("H2b CI: k6 kommt aus einer per SHA gepinnten Action in fester Fassung", () => {
@@ -52,7 +72,7 @@ test("H2b CI: Rotprobe-Schritte verlangen ein rotes Urteil mit dem erwarteten Gr
   assert.match(job, /\.urteil\.gruen == false and \(\.urteil\.gruende \| index\(\$grund\) != null\)/);
 });
 
-test("H2b CI: Push auf master startet nur den Lastlauf, die Pflicht-Jobs der Pull Requests bleiben aus", () => {
+test("H2b CI: Push auf master startet die Pflicht-Jobs der Pull Requests nicht", () => {
   for (const name of ["pruefungen", "semgrep", "tests", "webtests"]) {
     assert.match(jobText(name), /^ {4}if: github\.event_name != 'push'$/m, name);
   }
@@ -110,17 +130,21 @@ for (const [name, rotprobe, grund] of ROTPROBEN) {
 }
 
 const JOB_ZEITGRENZEN = {
+  verteilung: 5,
   tests: 20,
-  abdeckung: 20,
+  mutanten: 15,
   mutation: 60,
+  "mutation-nach-merge": 5,
   lastlauf: 30,
   codeql: 20,
   pruefungen: 15,
   semgrep: 10,
   webtests: 10,
-  rotprobe: 25,
-  ci: 5,
-  "vorprobe-node26": 20,
+  wiederholung: 60,
+  testschutz: null,
+  ci: 45,
+  ueberholt: 5,
+  "widget-browser": 30,
 };
 
 test("CI: jeder Job hat auf Job-Ebene genau seine Zeitgrenze, kein Job liegt ausserhalb der Tabelle", () => {
@@ -128,6 +152,6 @@ test("CI: jeder Job hat auf Job-Ebene genau seine Zeitgrenze, kein Job liegt aus
   assert.deepEqual([...jobs].sort(), Object.keys(JOB_ZEITGRENZEN).sort());
   for (const [name, minuten] of Object.entries(JOB_ZEITGRENZEN)) {
     const grenzen = [...jobText(name).matchAll(/^ {4}timeout-minutes: (\d+)$/gm)].map((t) => Number(t[1]));
-    assert.deepEqual(grenzen, [minuten], `Job ${name}`);
+    assert.deepEqual(grenzen, minuten === null ? [] : [minuten], `Job ${name}`);
   }
 });

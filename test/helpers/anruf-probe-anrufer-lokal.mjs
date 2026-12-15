@@ -12,7 +12,7 @@ export const uhr = {
   },
 };
 
-export const anrufer = anruferBauen({
+const gebaut = anruferBauen({
   basis: env.PROBE_LOKALE_BASIS,
   token: env.STAGING_PROBE_TOKEN,
   ziel: env.STAGING_PROBE_ZIEL,
@@ -22,3 +22,5 @@ export const anrufer = anruferBauen({
   abfrage: abrufMitFrist,
   uhr,
 });
+
+export const anrufer = { ...gebaut, vorab: async () => [] };

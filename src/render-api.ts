@@ -1,4 +1,5 @@
 import { HTTP_OK } from "./utils/http.ts";
+import { fristSignal } from "./utils/zeitquelle.ts";
 export const RENDER_API_BASE = "https://api.render.com/v1";
 const RENDER_ABRUF_TIMEOUT_MS = 15000;
 const JSON_TYP = "application/json";
@@ -58,7 +59,7 @@ export function renderAnfrage<K>({ fetchImpl, apiKey, pfad, init = {} }: Anfrage
     method: METHODE_GET,
     ...init,
     headers,
-    signal: AbortSignal.timeout(RENDER_ABRUF_TIMEOUT_MS),
+    signal: fristSignal(RENDER_ABRUF_TIMEOUT_MS),
     fristMs: RENDER_ABRUF_TIMEOUT_MS,
   });
 }

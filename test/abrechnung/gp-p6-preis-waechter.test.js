@@ -7,7 +7,8 @@ import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/price-drift-watc
 import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/plans.ts";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
-import { startServer, startServerExpectExit, makeStripeStub } from "../helpers.js";
+import { makeStripeStub } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
@@ -223,7 +224,7 @@ const PAY_BOOT_ENV = Object.freeze({
 });
 
 test("GP-P6: P6-4 Katalog-Slug ohne Price-Id bei PAYMENT_ENABLED=true -> Boot-Refusal VOR app.listen", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { ...PAY_BOOT_ENV, STRIPE_STARTER_PRICE_ID: "price_a", STRIPE_BUSINESS_PRICE_ID: "" },
   });
   assert.equal(code, 1, `erwartet exit(1), Ausgabe:\n${output}`);
@@ -236,7 +237,7 @@ test("GP-P6: P6-4 Katalog-Slug ohne Price-Id bei PAYMENT_ENABLED=true -> Boot-Re
 });
 
 test("GP-P6: P6-5 ohne aktiven Geldpfad sind leere Price-Ids folgenlos - der Dienst startet", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);

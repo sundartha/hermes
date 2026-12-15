@@ -30,20 +30,18 @@ async function seedForeignActiveCall(runner) {
   return foreign.id;
 }
 
-test("F12: unbekannter, aber aktiver Call wird re-attached und danach von getCall gefunden", async () => {
+test("F12: unbekannter, aber aktiver Call wird re-attached und danach als hier bewacht gefuehrt", async () => {
   const { runner } = await sharedDb();
   const store2 = makePgStore(runner);
   await store2.init();
   const foreignId = await seedForeignActiveCall(runner);
-
-  assert.equal(store2.getCall(foreignId), null, "vor dem Re-Attach im Spiegel unbekannt");
 
   const attached = await store2.attachActiveCall(foreignId);
   assert.ok(attached, "attachActiveCall liefert die aktive Zeile");
   assert.equal(attached.id, foreignId);
   assert.equal(attached.status, "active");
 
-  assert.ok(store2.getCall(foreignId), "nach dem Re-Attach im Spiegel gefunden (idempotenter push)");
+  assert.equal(store2.anrufHierBewacht(foreignId), true, "nach dem Re-Attach als hier bewacht gefuehrt");
 });
 
 test("F12 fail-closed: unbekannte id -> null, completed-Call -> null", async () => {
@@ -56,9 +54,9 @@ test("F12 fail-closed: unbekannte id -> null, completed-Call -> null", async () 
   const store1 = makePgStore(runner);
   await store1.init();
   const done = store1.createCall(outboundCall());
-  store1.endCallRecord(done.id, "completed");
+  await store1.endCallRecord(done.id, "completed");
   await store1.save();
 
   assert.equal(await store2.attachActiveCall(done.id), null, "completed-Call -> null (nur status='active')");
-  assert.equal(store2.getCall(done.id), null, "fail-closed: kein push eines nicht-aktiven Calls");
+  assert.equal(store2.anrufHierBewacht(done.id), false, "fail-closed: ein nicht-aktiver Call wird nicht bewacht");
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { makeLeitungsplaetze, tenantPrivateNumberLesen } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
@@ -140,10 +140,10 @@ async function rufeAn(store, ziel, optionen = {}) {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ziel, objective: AUFTRAG, diagnostic: true }),
+      body: JSON.stringify({ to: ziel, objective: AUFTRAG, opening_sentence: `Es geht um Folgendes: ${AUFTRAG}.`, diagnostic: true }),
     });
     const body = await antwort.json();
-    return { status: antwort.status, call: store.getCall(body.callId), meldungen };
+    return { status: antwort.status, call: await store.leseCall(body.callId), meldungen };
   } finally {
     server.closeAllConnections();
     await new Promise((fertig) => server.close(fertig));
@@ -256,8 +256,4 @@ test("Kriterium 1: ein Mandant ohne Nummer liefert null", async () => {
   const { b } = await zweiInstanzen();
 
   assert.equal(await b.tenantPrivateNumberLesen(TENANT), null);
-});
-
-test("Kriterium 5: der JSON-Speicher liefert fuer einen unbekannten Mandanten null", async () => {
-  assert.equal(await tenantPrivateNumberLesen("t_gibt_es_nicht"), null);
 });

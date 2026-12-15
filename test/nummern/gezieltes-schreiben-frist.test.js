@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
@@ -12,11 +13,12 @@ const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const ABLEHNUNG = "Testaufbau: Nummer gesperrt";
 const NUMMER_ANLEGEN = /^INSERT INTO number/;
-const RUNDEN_HOECHSTENS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 
 const db = await neuePglite();
 const haengende = [];
 const freigaben = [];
+const aenderungen = new EventEmitter();
 let haengtBei = null;
 
 function haengenLoesen() {
@@ -32,10 +34,14 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
     return {
       query(text, params) {
         if (!haengtBei?.test(text)) return client.query(text, params);
-        return new Promise((_erfuellen, ablehnen) => haengende.push(ablehnen));
+        return new Promise((_erfuellen, ablehnen) => {
+          haengende.push(ablehnen);
+          aenderungen.emit("aenderung");
+        });
       },
       release(fehler) {
         freigaben.push(fehler?.message ?? null);
+        aenderungen.emit("aenderung");
         if (!fehler) return;
         db.query("ROLLBACK");
         haengenLoesen();
@@ -47,12 +53,12 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
 Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 await speicher.drainFlushes();
+const { warteBis } = await import("../pg-helpers.js");
 
 const runde = () => new Promise((fertig) => setImmediate(fertig));
 
-async function bisHaengt() {
-  for (let nummer = 0; haengende.length === 0 && nummer < RUNDEN_HOECHSTENS; nummer += 1)
-    await runde();
+async function bisHaengt(t) {
+  await warteBis(t, { quellen: [aenderungen] }, () => haengende.length > 0);
   assert.equal(haengende.length, 1);
 }
 
@@ -79,15 +85,17 @@ function ausgangVon(lauf) {
   ausgang.ende = lauf.then(
     () => {
       ausgang.stand = "geschrieben";
+      aenderungen.emit("aenderung");
     },
     (fehler) => {
       ausgang.stand = fehler.message;
+      aenderungen.emit("aenderung");
     },
   );
   return ausgang;
 }
 
-test("K3: haengt das Schreiben, bricht es nach der Flush-Frist ab, die Verbindung wird verworfen und das folgende Speichern schreibt", async (t) => {
+test("K3: haengt das Schreiben, bricht es nach der Flush-Frist ab, die Verbindung wird verworfen und das folgende Speichern schreibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_frist_haengt";
   await mandantMitUngeschriebenerNummer(tenantId, "num_frist_haengt");
   haengtBei = NUMMER_ANLEGEN;
@@ -95,7 +103,7 @@ test("K3: haengt das Schreiben, bricht es nach der Flush-Frist ab, die Verbindun
   t.mock.timers.enable({ apis: ["setTimeout"] });
 
   const schreiben = ausgangVon(speicher.nummernSichern(tenantId));
-  await bisHaengt();
+  await bisHaengt(t);
   t.after(haengenLoesen);
   haengtBei = null;
   const speichern = ausgangVon(speicher.save());
@@ -107,7 +115,7 @@ test("K3: haengt das Schreiben, bricht es nach der Flush-Frist ab, die Verbindun
   assert.deepEqual(freigaben, []);
 
   t.mock.timers.tick(1);
-  await runde();
+  await warteBis(t, { quellen: [aenderungen] }, () => schreiben.stand !== "offen" && freigaben.length > 0);
   assert.equal(schreiben.stand, FRIST_MELDUNG);
   assert.equal(freigaben[0], FRIST_MELDUNG);
 

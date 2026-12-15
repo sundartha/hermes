@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { test, before } from "node:test";
-
-import { tempDataDir, seedState } from "../helpers.js";
+import { test } from "node:test";
 
 const NAMEN = ["METRIKEN_OTLP_URL", "METRIKEN_OTLP_BENUTZER", "METRIKEN_OTLP_TOKEN", "RENDER_INSTANCE_ID", "METRIKEN_INTERVALL_MS"];
 const LADER = [
@@ -17,10 +15,6 @@ const LADER = [
   () => import("../../src/config.ts?telemetrie=10"),
 ];
 let zaehler = 0;
-
-before(() => {
-  process.env.DATA_DIR = tempDataDir(seedState({}));
-});
 
 async function konfiguration(umgebung) {
   for (const name of NAMEN) delete process.env[name];

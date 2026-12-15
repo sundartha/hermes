@@ -23,7 +23,7 @@ const abfrage = async (_url, optionen) => {
   return { ok: true, status: 200, text: async () => JSON.stringify(rpc) };
 };
 
-export const anrufer = anruferBauen({
+const gebaut = anruferBauen({
   basis: env.STAGING_URL,
   token: env.STAGING_PROBE_TOKEN,
   ziel: env.STAGING_PROBE_ZIEL,
@@ -33,3 +33,5 @@ export const anrufer = anruferBauen({
   abfrage,
   uhr,
 });
+
+export const anrufer = { ...gebaut, vorab: async () => [] };

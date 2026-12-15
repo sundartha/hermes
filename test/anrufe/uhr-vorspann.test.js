@@ -2,19 +2,20 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import konfiguration from "../../eslint.config.js";
-import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState, startServer, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const UHR_START_MS = 1_800_000_000_000;
 const UHR_SCHRITT_MS = 1_000;
 const VORSPANN_UHR = [
   "const echt = Date.now;",
   `let zeit = ${UHR_START_MS};`,
   "Date.now = () => {",
-  "  const aufrufer = new Error().stack.split('\\n')[2] ?? '';",
+  "  const zeilen = new Error().stack.split('\\n'); const aufrufer = (/zeitquelle\\.ts/.test(zeilen[2] ?? '') ? zeilen[3] : zeilen[2]) ?? '';",
   "  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();",
   `  const jetzt = zeit; zeit += ${UHR_SCHRITT_MS}; return jetzt;`,
   "};",
@@ -50,7 +51,7 @@ beforeEach(async () => {
       }),
     ],
   });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -73,30 +74,36 @@ const messwert = (callId, messung, bezug) => {
   const treffer = new RegExp(`${messung} ${bezug}=(-?\\d+) call=${callId}`).exec(ausgabe);
   return treffer ? Number(treffer[1]) : null;
 };
-const gemessen = (callId, messung, bezug) => waitUntil(() => messwert(callId, messung, bezug) !== null, { timeoutMs: WARTE_FRIST_MS });
+const gemessen = (t, { callId, messung, bezug }) => umgebung.srv.warteBis(t, () => messwert(callId, messung, bezug) !== null);
 
-test("uhr-vorspann: die Messwerte des Vorspanns rechnen mit der Uhr des Aufrufers, Brücke und Zeitstempel entstehen", async () => {
+test("uhr-vorspann: die Messwerte des Vorspanns rechnen mit der Uhr des Aufrufers, Brücke und Zeitstempel entstehen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
   await hebeAb(umgebung.srv, umgebung.signer, callId);
-  await gemessen(callId, "playback_start", "ms_seit_abheben");
+  await gemessen(t, { callId, messung: "playback_start", bezug: "ms_seit_abheben" });
   assert.equal(messwert(callId, "playback_start", "ms_seit_abheben"), UHR_SCHRITT_MS);
   await sende(callId, "call.answered", { call_control_id: elVon(callId) });
-  await gemessen(callId, "el_angenommen", "ms_seit_abheben");
+  await gemessen(t, { callId, messung: "el_angenommen", bezug: "ms_seit_abheben" });
   assert.equal(messwert(callId, "el_angenommen", "ms_seit_abheben"), 3 * UHR_SCHRITT_MS);
   await sende(callId, "call.playback.ended", { call_control_id: calleeVon(callId), status: "completed" });
-  await gemessen(callId, "bridge", "ms_seit_vorspann_ende");
+  await gemessen(t, { callId, messung: "bridge", bezug: "ms_seit_vorspann_ende" });
   assert.equal(messwert(callId, "bridge", "ms_seit_vorspann_ende"), 2 * UHR_SCHRITT_MS);
   const { srv } = umgebung;
-  const anrufIn = () => srv.readStore().calls.find((eintrag) => eintrag.id === callId);
-  await waitUntil(() => anrufIn().bridgedAt, { timeoutMs: WARTE_FRIST_MS });
-  assert.equal(anrufIn().bridgedAt, new Date(UHR_START_MS + 7 * UHR_SCHRITT_MS).toISOString());
+  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === callId);
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return anrufIn(zustand).bridgedAt && zustand;
+  });
+  assert.equal(anrufIn(stand).bridgedAt, new Date(UHR_START_MS + 7 * UHR_SCHRITT_MS).toISOString());
 });
 
-test("uhr-vorspann: nach der Brücke ohne Prozesszustand legt das EL-Bein auf, der Anruf endet ohne EL-Vermerk", async () => {
+test("uhr-vorspann: nach der Brücke ohne Prozesszustand legt das EL-Bein auf, der Anruf endet ohne EL-Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
   await sende(BRUECKE_NACHLAUF_ID, "call.hangup", { call_control_id: elVon(BRUECKE_NACHLAUF_ID) });
-  const anrufIn = () => srv.readStore().calls.find((eintrag) => eintrag.id === BRUECKE_NACHLAUF_ID);
-  await waitUntil(() => anrufIn().status === "completed", { timeoutMs: WARTE_FRIST_MS });
-  assert.ok(!anrufIn().failureReason);
-  assert.ok(!anrufIn().elFallbackAt);
+  const anrufIn = (stand) => stand.calls.find((eintrag) => eintrag.id === BRUECKE_NACHLAUF_ID);
+  const stand = await srv.warteBis(t, async () => {
+    const zustand = await srv.leseSpeicher();
+    return anrufIn(zustand).status === "completed" && zustand;
+  });
+  assert.ok(!anrufIn(stand).failureReason);
+  assert.ok(!anrufIn(stand).elFallbackAt);
 });

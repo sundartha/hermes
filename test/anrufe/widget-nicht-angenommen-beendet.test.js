@@ -2,45 +2,53 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import vm from "node:vm";
 
-import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, startServer, toolCall, waitUntil } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const TENANT_ID = seedCall().tenantId;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const ERGEBNIS = "ui/notifications/tool-result";
 const ANRUF = (await ausgelieferteWidgets()).call;
 const SKRIPT_I18N = skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {"));
 const SKRIPT_CALL = skriptbloecke(ANRUF).filter((code) => code.includes("TOOL_GET_STATUS")).at(-1);
 
 const umgebung = {};
-const gespeicherteAnrufe = () => umgebung.srv.readStore().calls;
+const ANRUFSTATUS_SQL = "SELECT status FROM call WHERE id = $1";
+
+const anrufstatusIst = async (callId, status) => {
+  const { rows } = await umgebung.srv.sql(ANRUFSTATUS_SQL, [callId]);
+  return rows[0]?.status === status;
+};
 
 beforeEach(async () => {
   umgebung.attrappe = await starteAttrappe();
   const signer = makeTelnyxSigner();
   const env = {
     ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer, publicUrl: "https://agent.test", kennung: "5179-widget" }),
-    VORSPANN_KLINGEL_FRIST_MS: "300",
+    VORSPANN_KLINGEL_FRIST_MS: "2000",
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
-});
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
+}, GRENZE);
 
 afterEach(async () => {
   await umgebung.srv.stop();
   await umgebung.attrappe.close();
-});
+}, GRENZE);
 
 async function statusAusMcp(callId) {
-  const antwort = await mcpPost(`${umgebung.srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: callId }));
+  const antwort = await mcpPost(`${umgebung.srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: callId, language: "de" }));
   return (await readToolResult(antwort)).structuredContent;
 }
 
-async function statusNachKlingelfrist() {
+async function statusNachKlingelfrist(t) {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(0));
-  await waitUntil(() => gespeicherteAnrufe().find((eintrag) => eintrag.id === callId).status === "failed", { timeoutMs: WARTE_FRIST_MS });
+  await umgebung.srv.warteBis(t, () => anrufstatusIst(callId, "failed"));
   return statusAusMcp(callId);
 }
 
@@ -112,22 +120,22 @@ function widgetImBrowser() {
   vm.runInContext(SKRIPT_CALL, fenster);
   hole('[data-mcp="call_id"]').textContent = "c1";
   const schicke = (inhalt, sprache) =>
-    hoerer.forEach((fn) => fn({ data: { method: ERGEBNIS, params: { structuredContent: inhalt, _meta: { "hermes/locale": sprache, "hermes/content_locale": sprache } } } }));
+    hoerer.forEach((fn) => fn({ data: { method: ERGEBNIS, params: { structuredContent: inhalt, _meta: anrufMeta(sprache) } } }));
   const statusAbfragen = () => gesendet.filter((p) => p.name === "get_call_status").length;
   return { hole, schicke, statusAbfragen, laufendeTakte: () => takte.size, tick: () => [...takte.values()].forEach((fn) => fn()) };
 }
 
-async function zeigeBeendetImWidget(sprache) {
+async function zeigeBeendetImWidget(t, sprache) {
   const widget = widgetImBrowser();
   assert.equal(widget.laufendeTakte(), 1);
-  widget.schicke(await statusNachKlingelfrist(), sprache);
+  widget.schicke(await statusNachKlingelfrist(t), sprache);
   const abfragenNachEnde = widget.statusAbfragen();
   widget.tick();
   return { widget, abfragenNachEnde };
 }
 
-test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfrist im Widget als beendet und das Widget fragt nicht weiter", async () => {
-  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget("en");
+test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfrist im Widget als beendet und das Widget fragt nicht weiter", GRENZE, async (t) => {
+  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "en");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Nobody picked up.");
   assert.equal(widget.hole("[data-failure-display]").textContent, "No answer");
@@ -135,8 +143,8 @@ test("5179: ein nicht angenommener Vorspann-Anruf erscheint nach der Klingelfris
   assert.equal(widget.statusAbfragen(), abfragenNachEnde);
 });
 
-test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen und Nicht erreicht", async () => {
-  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget("de");
+test("5179: dasselbe Widget zeigt den nicht angenommenen Anruf auf Deutsch als Niemand hat abgenommen und Nicht erreicht", GRENZE, async (t) => {
+  const { widget, abfragenNachEnde } = await zeigeBeendetImWidget(t, "de");
 
   assert.equal(widget.hole("[data-hud-phase]").textContent, "Niemand hat abgenommen.");
   assert.equal(widget.hole("[data-failure-display]").textContent, "Nicht erreicht");

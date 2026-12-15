@@ -1,10 +1,9 @@
+import { t } from "../lib/i18n.js";
 import { directSrcFor, reloadIfStale, usesDirectSrc } from "./home-codec.js";
 
-const LABELS = Object.freeze({ en: "Sound", de: "Ton" });
-const STATES = Object.freeze({ en: Object.freeze(["off", "on"]), de: Object.freeze(["aus", "an"]) });
+const STATE_KEYS = Object.freeze(["soundOff", "soundOn"]);
 const SCENE_NUMERAL = /^[IV]+ · /;
 const GESTURES = Object.freeze(["click", "keydown"]);
-const AUDIO_NOTE = Object.freeze({ de: "Ton auf Englisch" });
 const OWN_CONTROLS = ".vsound, .vpause, .vretry";
 
 const pageLang = (doc) => (doc.documentElement.lang === "de" ? "de" : "en");
@@ -40,8 +39,9 @@ function setOrRemove(element, name, value) {
 
 function refreshAudioNote(button, lang) {
   const note = button.querySelector(".vsound-n");
-  if (note) note.hidden = !AUDIO_NOTE[lang];
-  setOrRemove(button, "title", AUDIO_NOTE[lang]);
+  const text = lang === "de" ? t("soundNote", lang) : "";
+  if (note) note.hidden = !text;
+  setOrRemove(button, "title", text);
 }
 
 function sceneSound(doc, button) {
@@ -49,13 +49,13 @@ function sceneSound(doc, button) {
   if (!video) return null;
   const refresh = () => {
     const lang = pageLang(doc);
-    const label = LABELS[lang];
+    const label = t("soundLabel", lang);
     button.setAttribute("aria-pressed", String(!video.muted));
     button.setAttribute("aria-label", `${label}: ${sceneName(button)}`);
     const text = button.querySelector(".vsound-l");
     if (text) text.textContent = label;
     const state = button.querySelector(".vsound-s");
-    if (state) state.textContent = STATES[lang][Number(!video.muted)];
+    if (state) state.textContent = t(STATE_KEYS[Number(!video.muted)], lang);
     refreshAudioNote(button, lang);
   };
   const set = (on) => {

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mcpPost, readToolResult, seedState, startServer, waitForLog, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
   PROBE_ZUGANG_SCHLUESSEL_ZU_KURZ as ZU_KURZ,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const PROBE_AGENT = await probeAgentFuerDatei();
 const PFAD = "/intern/probe/mcp";
@@ -34,7 +37,7 @@ const BETREIBER_NUMMER = Object.freeze({
 const anfrage = (params = SOLL, abweichung = {}) => ({ jsonrpc: "2.0", id: KENNUNG, method: METHODE, params, ...abweichung });
 
 async function mitMandant({ owner = GUT, weitere = [], env = {} }, lauf) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url, ...env },
     seed: seedState({ tenants: [{ id: "owner", ...owner }, ...weitere], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
@@ -151,7 +154,7 @@ const AUSSERHALB = [
   anfrage({ ...SOLL, vorname: ["Anna"] }),
 ];
 
-test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", async () => {
+test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMandant({}, async ({ srv, senden }) => {
     for (const koerper of AUSSERHALB) {
       const antwort = await senden(koerper);
@@ -163,7 +166,7 @@ test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Se
       "vorname_weicht_ab",
     ]);
     await senden(anfrage(), ABWEICHEND);
-    await waitForLog(srv, /auth_failed.*grund=probe_token/);
+    await srv.warteBis(t, () => /auth_failed.*grund=probe_token/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /\[error\]/);
   });
 });

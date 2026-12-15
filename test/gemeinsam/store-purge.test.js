@@ -1,6 +1,8 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 import { purgeTranscript } from "../../src/store/state-ops.js";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -63,17 +65,13 @@ test("purgeTranscript auf bereits leeres Transkript -> false (idempotent, Grenzf
   assert.equal(purgeTranscript(s, "call1"), false, "zweiter Aufruf meldet keine Aenderung");
 });
 
-let store;
-before(async () => {
-  const dataDir = tempDataDir(freshState());
-  process.env.DATA_DIR = dataDir;
-  store = await import("../../src/store.js");
-});
-
-test("json-Persistenz: getCall nach Purge liefert leeres transcript + erhaltene Summary", () => {
-  store.purgeTranscript("call1");
-  const got = store.getCall("call1");
+test("json-Persistenz: getCall nach Purge liefert leeres transcript + erhaltene Summary", async () => {
+  const { store, db } = await makePgTestStore();
+  await saeeBestand(db, freshState());
+  await store.init();
+  await store.purgeTranscript("call1");
+  const got = await store.leseCallUngebunden("call1");
   assert.deepEqual(got.transcript, [], "Lesepfad (API/MCP) liefert leeres Transkript");
   assert.equal(got.summary, "Zusammenfassung 1", "Summary ueberlebt at rest");
-  assert.equal(store.getCall("call2").transcript.length, 1);
+  assert.equal((await store.leseCallUngebunden("call2")).transcript.length, 1);
 });

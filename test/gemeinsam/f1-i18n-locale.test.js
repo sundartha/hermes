@@ -1,6 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { localeFor, LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
@@ -171,7 +173,7 @@ test("Statische Texte: DE-Wortlaut gepinnt (Umlaute seit P1, kein Drift durch da
   );
   assert.equal(
     LOCALES.de.budgetExhaustedHangup,
-    "Das Demo-Budget ist aufgebraucht. Auf Wiederhören.",
+    "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
   );
 });
 
@@ -181,8 +183,9 @@ before(async () => {
     calls: [],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER_NAME }],
   });
-  process.env.DATA_DIR = tempDataDir(seed);
-  await import("../../src/config.ts");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(db, seed);
+  await speicher.zustandNachladen();
   setWorldDefaultLanguageEnabled(true);
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });

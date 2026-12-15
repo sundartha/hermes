@@ -188,7 +188,7 @@ test("AUTH-P6-1: ohne Sitzung -> 401 auf allen sechs Routen, kein Basic-Challeng
     for (const route of OPERATOR_ROUTES) {
       const res = await request(app, route, null);
       assert.equal(res.status, 401, `${route.method} ${route.path}`);
-      assert.deepEqual(await res.json(), { error: "Unauthorized" }, `${route.method} ${route.path}`);
+      assert.deepEqual(await res.json(), { error: "unauthorized" }, `${route.method} ${route.path}: error ist die Kennung unauthorized`);
       assert.equal(
         res.headers.get("www-authenticate"),
         null,
@@ -207,7 +207,7 @@ test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen sechs Routen, keine
     for (const route of OPERATOR_ROUTES) {
       const res = await request(app, route, app.custSession);
       assert.equal(res.status, 403, `${route.method} ${route.path}`);
-      assert.deepEqual(await res.json(), { error: "Forbidden" }, `${route.method} ${route.path}`);
+      assert.deepEqual(await res.json(), { error: "forbidden" }, `${route.method} ${route.path}: error ist die Kennung forbidden`);
     }
     await assertNoSideEffects(app);
   } finally {

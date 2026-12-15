@@ -5,6 +5,7 @@ import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
 import { vorabBauen } from "./vorab.mjs";
@@ -49,10 +50,11 @@ const WIEDERHOLUNG_BIS_MS = ABSTAND_MS + WIEDERHOLUNG_PUFFER_MS;
 const SPRACHE = "de";
 const RICHTUNG = "eingehend";
 const ZIEL_OBJECTIVE = `Staging-Anrufprobe: Verbindung und Begrüßung prüfen, das Gespräch mindestens ${MINDESTDAUER_S} Sekunden führen.`;
+const ZIEL_BEGRUESSUNGSSATZ = "Ich rufe an, um die Verbindung und die Begrüßung zu prüfen.";
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
-const ZUSAMMENFASSUNG_PLATZHALTER = Object.freeze(Object.values(LOCALES).map((locale) => locale.mcp.awaitSummary));
+const ZUSAMMENFASSUNG_PLATZHALTER = Object.freeze(Object.values(LOCALES).map((locale) => locale.anrufAnsicht.awaitSummary));
 export const STIMMEN_NACHLAUF_QUELLEN = Object.freeze({
   versuche: EL_TERMINATION_RESULT_ATTEMPTS,
   abrufFristMs: EL_ABORT_PROVIDER_TIMEOUT_MS,
@@ -98,7 +100,7 @@ const FEHLERKLASSEN = Object.freeze([
 ]);
 const UNKLARE_KLASSE = "unklar";
 const FESTE_TEXTE = Object.freeze(
-  Object.values(LOCALES).flatMap(({ mcp }) => [...Object.entries(mcp.denials), ...Object.entries(mcp.errors)]),
+  Object.values(MCP_TEXTS).flatMap(({ denials, errors }) => [...Object.entries(denials), ...Object.entries(errors)]),
 );
 
 function textTeil(ergebnis) {
@@ -282,13 +284,15 @@ function drossel(uhr, abstandMs) {
   };
 }
 
+const LESE_WERKZEUGE = new Set(["list_calls", "get_call_status", "get_call_result", "get_agent_number"]);
+
 export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vorname, abfrage, uhr = ECHTE_UHR, abstandMs = 0 }) {
   const platz = drossel(uhr, abstandMs);
   const aufruf = async (angaben) => {
     await platz();
     return werkzeug({ abfrage, basis, token, ...angaben });
   };
-  const ruf = (name, argumente) => aufruf({ name, argumente });
+  const ruf = (name, argumente) => aufruf({ name, argumente: LESE_WERKZEUGE.has(name) ? { ...argumente, language: sprache } : argumente });
   const zielNorm = normalisiert(ziel);
   const abbrechen = (callId) => aufruf({ name: "cancel_call", argumente: { call_id: callId }, ohneStruktur: true });
 
@@ -355,6 +359,7 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
       const platziert = await ruf("place_call", {
         to: normalisiert(nummer),
         objective: ZIEL_OBJECTIVE,
+        opening_sentence: ZIEL_BEGRUESSUNGSSATZ,
         language: SPRACHE,
       });
       let beobachtet;

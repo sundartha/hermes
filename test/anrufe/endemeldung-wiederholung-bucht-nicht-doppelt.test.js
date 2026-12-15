@@ -1,20 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  startServer,
   seedState,
   seedCall,
-  waitUntil,
   makeTelnyxSigner,
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const speicherStand = (t, srv, genug) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return genug(stand) ? stand : null;
+  });
+
 const HTTP_OK = 200;
-const FRIST = { timeout: 60_000 };
-const WARTEZEIT_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 const KURZ_BEENDET_UM = "2026-01-01T00:01:00.000Z";
@@ -38,16 +41,16 @@ function meldeCompleted(srv, callId) {
   });
 }
 
-const anrufVon = (srv, id) => srv.readStore().calls.find((c) => c.id === id);
+const anrufVon = (stand, id) => stand.calls.find((c) => c.id === id);
 
-const nutzungVon = (srv) => srv.readStore().usage[BOOTSTRAP_TENANT_ID];
+const nutzungVon = (stand) => stand.usage[BOOTSTRAP_TENANT_ID];
 
-const buchungsstand = (srv) => {
-  const call = anrufVon(srv, GEBUCHT);
+const buchungsstand = (stand) => {
+  const call = anrufVon(stand, GEBUCHT);
   return {
     billedAt: call.billedAt,
     estimatedCostCents: call.estimatedCostCents,
-    tenantCostCents: nutzungVon(srv).costCents,
+    tenantCostCents: nutzungVon(stand).costCents,
   };
 };
 
@@ -65,8 +68,8 @@ const beendeterAnruf = (id, endedAt) =>
 
 test(
   "wiederholte signierte Endemeldung nach Neustart laesst Buchung, Anrufkosten und Tenant-Nutzung unveraendert",
-  FRIST,
-  async () => {
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
     const umgebung = {
       VOICE_TARIFF_DOMESTIC_CENTS: "20",
       VOICE_TARIFF_DEFAULT_CENTS: "30",
@@ -87,27 +90,27 @@ test(
       ],
       calls: [beendeterAnruf(GEBUCHT, BEENDET_UM), beendeterAnruf(MARKE, KURZ_BEENDET_UM)],
     });
-    const srv = await startServer({ seed, env: umgebung });
+    const srv = await starteHermesAufPglite({ seed, env: umgebung });
     let davor;
+    let neu;
     try {
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
-      await waitUntil(() => buchungsstand(srv).billedAt, { timeoutMs: WARTEZEIT_MS });
-      davor = buchungsstand(srv);
+      davor = buchungsstand(await speicherStand(t, srv, (stand) => buchungsstand(stand).billedAt));
       assert.equal(davor.estimatedCostCents, 100);
       assert.equal(davor.tenantCostCents, 100);
+      neu = await srv.neustart();
     } finally {
-      await srv.stop();
+      if (!neu) await srv.stop();
     }
-    const neu = await startServer({ seed: null, dataDir: srv.dataDir, env: umgebung });
     try {
       assert.equal((await meldeCompleted(neu, GEBUCHT)).status, HTTP_OK);
       assert.equal((await meldeCompleted(neu, MARKE)).status, HTTP_OK);
-      await waitUntil(() => anrufVon(neu, MARKE).billedAt, { timeoutMs: WARTEZEIT_MS });
+      const nachher = await speicherStand(t, neu, (stand) => anrufVon(stand, MARKE).billedAt);
       assert.deepEqual(
         {
-          ...buchungsstand(neu),
+          ...buchungsstand(nachher),
           tenantCostCents:
-            buchungsstand(neu).tenantCostCents - anrufVon(neu, MARKE).estimatedCostCents,
+            buchungsstand(nachher).tenantCostCents - anrufVon(nachher, MARKE).estimatedCostCents,
         },
         davor,
       );

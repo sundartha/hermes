@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { startServer } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
@@ -10,6 +11,12 @@ import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaen
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 const EXPORT_INTERVALL_MS = "50";
 const MAX_EVENTLOOP_MS = 1000;
+const ZEITGRENZE_MS = 120_000;
+
+const exportVomServer = (t, { srv, empfaenger }, pruefung) =>
+  warteBis(t, { quellen: [empfaenger.ereignisse, srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () =>
+    empfaenger.exporte.map(messwerte).findLast(pruefung),
+  );
 
 async function mitMessung(umgebung, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -30,9 +37,11 @@ async function mitMessung(umgebung, lauf) {
   }
 }
 
-test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Millisekunden", async () => {
-  await mitMessung({}, async ({ empfaenger }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"] && m["hermes.eventloop.delay.max"]);
+test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Millisekunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const datenbank = await echteDatenbank(t);
+  if (!datenbank) return;
+  await mitMessung(pgStartUmgebung(datenbank.adresse), async ({ srv, empfaenger }) => {
+    const werte = await exportVomServer(t, { srv, empfaenger }, (m) => m["hermes.eventloop.delay.p99"] && m["hermes.eventloop.delay.max"]);
     const p99 = werte["hermes.eventloop.delay.p99"];
     const hoechst = werte["hermes.eventloop.delay.max"];
     assert.equal(p99.einheit, "ms");
@@ -44,26 +53,17 @@ test("Ressourcenmessung S17: Event-Loop-Verzoegerung p99 und Hoechstwert in Mill
   });
 });
 
-test("Ressourcenmessung S19: beim JSON-Speicher gibt es keine Pool-Messwerte", async () => {
-  await mitMessung({}, async ({ empfaenger }) => {
-    await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
-    const alle = empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e)));
-    assert.ok(!alle.includes("hermes.db.pool.open"));
-    assert.ok(!alle.includes("hermes.db.pool.waiting"));
-  });
-});
-
-test("Ressourcenmessung S18: bei Postgres meldet der Export offene und wartende Verbindungen", async (t) => {
+test("Ressourcenmessung S18: bei Postgres meldet der Export offene und wartende Verbindungen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const datenbank = await echteDatenbank(t);
   if (!datenbank) return;
-  await mitMessung(pgStartUmgebung(datenbank.adresse), async ({ empfaenger }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m["hermes.db.pool.open"] && m["hermes.db.pool.waiting"]);
+  await mitMessung(pgStartUmgebung(datenbank.adresse), async ({ srv, empfaenger }) => {
+    const werte = await exportVomServer(t, { srv, empfaenger }, (m) => m["hermes.db.pool.open"] && m["hermes.db.pool.waiting"]);
     assert.ok(wert(werte["hermes.db.pool.open"].punkte) >= 1);
     assert.equal(wert(werte["hermes.db.pool.waiting"].punkte), 0);
   });
 });
 
-test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Messung weiterlaufen", async () => {
+test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Messung weiterlaufen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   let aufrufe = 0;
   const telemetrie = await starteTelemetrie({
@@ -77,7 +77,7 @@ test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Mes
     },
   });
   try {
-    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
+    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"], { t });
     assert.ok(aufrufe > 1);
     assert.ok(wert(werte["hermes.eventloop.delay.p99"].punkte) >= 0);
   } finally {
@@ -86,7 +86,7 @@ test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Mes
   }
 });
 
-test("Ressourcenmessung B5: ein schon beim ersten Aufruf werfender Pool-Zustand verhindert den Start nicht", async () => {
+test("Ressourcenmessung B5: ein schon beim ersten Aufruf werfender Pool-Zustand verhindert den Start nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   let telemetrie;
   try {
@@ -98,7 +98,7 @@ test("Ressourcenmessung B5: ein schon beim ersten Aufruf werfender Pool-Zustand 
         throw new Error("Pool kaputt");
       },
     });
-    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"]);
+    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"], { t });
     assert.equal(werte["hermes.eventloop.delay.p99"].einheit, "ms");
   } finally {
     await telemetrie?.stoppe();

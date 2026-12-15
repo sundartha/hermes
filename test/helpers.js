@@ -131,8 +131,6 @@ export const BASE_ENV = {
   ALLOWED_COUNTRY_CODES: "*",
   MAX_CALLS_PER_HOUR: "100",
   PROFILES_JSON: "",
-  OWNER_NUMBER_SEED: "",
-  OWNER_NUMBER_PROVIDER: "",
   BOOTSTRAP_E164: "",
   BOOTSTRAP_PROVIDER: "",
   PLATFORM_ANI_E164: "",
@@ -187,7 +185,6 @@ export const BASE_ENV = {
   ...EL_INBOUND_ACCESS_BOOT_ENV,
   RENDER_API_KEY: "",
   OPENAI_APPS_CHALLENGE_TOKEN: "",
-  STORE_BACKEND: "json",
   DATABASE_URL: "",
   KENNZAHLEN_DATABASE_URL: "",
   QUEUE_BACKEND: "memory",
@@ -319,12 +316,8 @@ export function mitFesterUhr(testKoerper) {
   };
 }
 
-export function tempDataDir(seedState, rawStore) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
-  if (typeof rawStore === "string") fs.writeFileSync(path.join(dir, "store.json"), rawStore);
-  else if (seedState)
-    fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(seedState, null, 2));
-  return dir;
+export function tempDataDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
 }
 
 export function seedState({
@@ -399,6 +392,10 @@ function ensureOwnerIdentity(tenants) {
   return list;
 }
 
+export function begruessungszeile(zeile) {
+  return { openingLine: zeile, openingLineSha256: stateOps.openingLineHash(zeile) };
+}
+
 export function seedCall(overrides = {}) {
   return {
     id: "call_test1",
@@ -460,16 +457,6 @@ export function assertGateAbsent(res) {
     null,
     "kein www-authenticate -> kein Gate mehr davor",
   );
-}
-
-export async function waitForStoreState(srv, predicate, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate(srv.readStore())) {
-    if (Date.now() > deadline)
-      throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(srv.readStore().calls)}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  return srv.readStore();
 }
 
 const WAIT_UNTIL_DEFAULT_TIMEOUT_MS = 500;
@@ -727,7 +714,7 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   anthropicApiKey: "x",
   publicUrl: "https://example.test",
   mcpAuth: "",
-  storeBackend: "json",
+  databaseUrl: "postgres://x",
   paymentEnabled: false,
 });
 
@@ -771,7 +758,7 @@ export function placeCall(srv, to = TELNYX_TEST_PEER_NUMBER) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
   });
 }
 
@@ -872,7 +859,11 @@ export async function startIdp({ metadataPath = "/.well-known/openid-configurati
     issuer,
     sign,
     wrongKey: wrong.privateKey,
-    close: () => new Promise((r) => server.close(r)),
+    close: () =>
+      new Promise((r) => {
+        server.close(r);
+        server.closeAllConnections();
+      }),
   };
 }
 
@@ -928,14 +919,11 @@ function serverUmgebung(env, dataDir) {
 
 export async function startServerExpectExit({
   env = {},
-  seed,
-  rawStore,
-  ownerNumber,
   dataDir: reuseDataDir,
   timeoutMs = 8000,
 } = {}) {
   const dataDir =
-    reuseDataDir || tempDataDir(rawStore ? seed : ensureOwnerNumber(seed, ownerNumber), rawStore);
+    reuseDataDir || tempDataDir();
   const beginn = performance.now();
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: ROOT,
@@ -962,13 +950,10 @@ export async function startServerExpectExit({
 
 export async function startServer({
   env = {},
-  seed,
-  rawStore,
-  ownerNumber,
   dataDir: reuseDataDir,
 } = {}) {
   const dataDir =
-    reuseDataDir || tempDataDir(rawStore ? seed : ensureOwnerNumber(seed, ownerNumber), rawStore);
+    reuseDataDir || tempDataDir();
   const beginn = performance.now();
   const fahrzeug = await vorspannFuerStart(env);
   const child = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
@@ -985,10 +970,6 @@ export async function startServer({
   };
   child.stdout.on("data", anhaengen);
   child.stderr.on("data", anhaengen);
-  const speicherWache = fs.watch(dataDir, (_art, name) => {
-    if (name === "store.json") ereignisse.emit(EREIGNIS_AENDERUNG, "speicher");
-  });
-  child.once("exit", () => speicherWache.close());
   laufendeAusgaben.add(output);
   child.once("exit", () => laufendeAusgaben.delete(output));
 
@@ -1023,11 +1004,7 @@ export async function startServer({
     get stdout() {
       return output.text;
     },
-    readStore() {
-      return JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-    },
     async stop() {
-      speicherWache.close();
       await fahrzeug.close();
       if (child.exitCode !== null) return;
       const exited = new Promise((resolve) => child.once("exit", resolve));
@@ -1065,12 +1042,7 @@ export function callAttrappenBesitztJedenAnruf(mandant) {
   };
 }
 
-function letzteCallId(srv) {
-  const { calls } = srv.readStore();
-  return calls.at(-1).id;
-}
-
-export function postElRueckfall(srv, { callId = letzteCallId(srv), quelle = "dial_ende" } = {}) {
+export function postElRueckfall(srv, { callId, quelle = "dial_ende" } = {}) {
   return abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=${quelle}`, {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,
@@ -1103,7 +1075,7 @@ const VORSPANN_MESS_UHR_VORLADEN = [
   "const echt = Date.now;",
   "let zeit = 1_800_000_000_000;",
   "Date.now = () => {",
-  '  const aufrufer = new Error().stack.split("\\n")[2] ?? "";',
+  '  const zeilen = new Error().stack.split("\\n"); const aufrufer = (/zeitquelle\\.ts/.test(zeilen[2] ?? "") ? zeilen[3] : zeilen[2]) ?? "";',
   '  if (!/vorspann-(ablauf\\.ts|bruecke\\.ts|ohne-zustand\\.ts)/.test(aufrufer)) return echt();',
   `  const jetzt = zeit; zeit += ${VORSPANN_MESS_UHR_SCHRITT_MS}; return jetzt;`,
   "};",

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startServerExpectExit } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HINT_PATTERN = /\[Sicherheit\] MCP_AUTH ist nicht 'oauth'/;
@@ -8,7 +8,7 @@ const MARKER = "T203-BOOT-MARKER-xyz";
 const HTTP_OK = 200;
 
 test("T2-03-B1: Hosting + MCP_AUTH=token -> Boot-Log enthaelt den Hinweis, nicht den Token-Wert", async () => {
-  const { output } = await startServerExpectExit({
+  const { output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       RENDER_EXTERNAL_URL: "https://agent.onrender.com",
       MCP_AUTH: "token",
@@ -20,7 +20,7 @@ test("T2-03-B1: Hosting + MCP_AUTH=token -> Boot-Log enthaelt den Hinweis, nicht
 });
 
 test("T2-03-B2: Hosting + MCP_AUTH=oauth -> Boot-Log enthaelt den Hinweis NICHT (Positiv-Kontrolle)", async () => {
-  const { output } = await startServerExpectExit({
+  const { output } = await starteHermesAufPgliteBisAbbruch({
     env: {
       RENDER_EXTERNAL_URL: "https://agent.onrender.com",
       MCP_AUTH: "oauth",
@@ -31,7 +31,7 @@ test("T2-03-B2: Hosting + MCP_AUTH=oauth -> Boot-Log enthaelt den Hinweis NICHT 
 });
 
 test("T2-03-B3: Kein Produktionsbegriff ausserhalb RENDER_EXTERNAL_URL -> bootet, /healthz 200, keine Zeile", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { RENDER_EXTERNAL_URL: "", NODE_ENV: "production", MCP_AUTH: "token", MCP_AUTH_TOKEN: "t" },
   });
   try {

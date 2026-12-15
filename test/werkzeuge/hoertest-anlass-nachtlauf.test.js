@@ -75,11 +75,11 @@ test("Nachtlauf rot: hoertest --anlass nachtlauf ersetzt ein offenes Nachtlauf-I
   assert.match(ausgabe, /Nachtlauf-Issue #12: Text ersetzt/);
 });
 
-test("Hörtest ohne Anlass schreibt unverändert das Hörtest-Issue", async () => {
-  const { schreibend, ausgabe } = await aufrufen(["hoertest", "--commit", COMMIT, "--teile", "prompt.begruessung"]);
-  assert.equal(schreibend[0].koerper.title, "Hörtest nötig vor dem Live-Deploy");
-  assert.match(schreibend[0].koerper.body, /Hand-Start/);
-  assert.match(ausgabe, /Hörtest-Issue #9 angelegt/);
+test("Hörtest ohne Anlass wird als Aufruf abgelehnt und schreibt kein Issue", async () => {
+  const { schreibend, ausgabe, code } = await aufrufen(["hoertest", "--commit", COMMIT, "--teile", "prompt.begruessung"]);
+  assert.deepEqual(schreibend, [], "ohne --anlass schreibt hoertest kein Issue");
+  assert.match(ausgabe, /^Aufruf: /m, "ohne --anlass wird hoertest mit dem Aufruftext abgelehnt");
+  assert.equal(code, 1);
 });
 
 test("Der Befehl nachtlauf-melden ist abgelehnt wie jeder unbekannte Befehl", async () => {
@@ -103,7 +103,7 @@ test("Hörtest ohne Pflichtargument --teile wird abgelehnt", async () => {
 });
 
 test("Hörtest mit einem Argumentnamen ohne Wert wird als Aufruf abgelehnt", async () => {
-  const { schreibend, ausgabe } = await aufrufen(["hoertest", "--commit", COMMIT, "--teile"]);
+  const { schreibend, ausgabe } = await aufrufen(["hoertest", "--anlass", "nachtlauf", "--commit", COMMIT, "--teile"]);
   assert.equal(schreibend.length, 0);
   assert.match(ausgabe, /^Aufruf: /m);
 });

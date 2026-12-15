@@ -10,9 +10,9 @@ import {
 } from "../../src/mcp-server-info.js";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -21,6 +21,7 @@ import {
   TOOLS_WITH_OUTPUT_SCHEMA,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const INITIALIZE_BODY = {
   jsonrpc: "2.0",
@@ -37,21 +38,21 @@ function toolResultText(result) {
   return (result?.content || []).map((block) => block.text).join("\n");
 }
 
-test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den lokalisierten Satz, nicht "Output validation error"', async () => {
+test('P4 (T-19/T-20): get_call_result bei laufendem Anruf liefert isError + den englischen Satz, nicht "Output validation error"', async () => {
   const seed = seedState({
     calls: [seedCall({ id: "call_active1" })],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_result", { call_id: "call_active1" }),
+      toolCall("get_call_result", { call_id: "call_active1", language: "de" }),
     );
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "laufender Anruf ist ein Fehlerergebnis im MCP-Sinn");
-    assert.equal(toolResultText(result), MCP_TEXTS.de.callStillRunning);
+    assert.equal(toolResultText(result), MCP_TEXTS.en.callStillRunning, "der Hinweis an die KI ist bei Sitzungssprache de englisch");
     assert.doesNotMatch(toolResultText(result), /Output validation error/);
   } finally {
     await srv.stop();
@@ -116,15 +117,15 @@ const SUCCESS_BODY_OF = new Map([
 ]);
 
 const ARGS_OF = new Map([
-  ["place_call", { to: "+491511234567", objective: "Termin vereinbaren", confirmation_code: "ABC123" }],
+  ["place_call", { to: "+491511234567", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", confirmation_code: "ABC123" }],
   ["await_call_event", { call_id: "call_1" }],
   ["answer_consult", { call_id: "call_1", event_id: "evt_1", status: "final", answers: ["ok"] }],
-  ["get_call_status", { call_id: "call_1" }],
-  ["get_call_result", { call_id: "call_1" }],
-  ["get_agent_number", {}],
-  ["list_calls", {}],
+  ["get_call_status", { call_id: "call_1", language: "en" }],
+  ["get_call_result", { call_id: "call_1", language: "en" }],
+  ["get_agent_number", { language: "en" }],
+  ["list_calls", { language: "en" }],
   ["check_inbox", { include_seen: false }],
-  ["get_agent_status", {}],
+  ["get_agent_status", { language: "en" }],
 ]);
 
 const ERROR_MOCK_OVERRIDE_OF = new Map([
@@ -172,7 +173,7 @@ test("P4 (T-19/T-20 Regel): jedes Werkzeug mit outputSchema liefert in jedem Rue
 
   const getTranscript = withSchema.get("get_call_result").handler;
   await withMock({ body: { status: "active", transcript: [] } }, async () => {
-    const result = await getTranscript({ call_id: "call_1" });
+    const result = await getTranscript({ call_id: "call_1", language: "en" });
     assert.equal(result.isError, true, "get_call_result bei laufendem Anruf bleibt isError");
   });
 });
@@ -195,7 +196,7 @@ test("P4 (T-21 Konstanten): MCP_CONSULT_INSTRUCTIONS traegt den Geld-Satz in den
 });
 
 test("P4 (T-21): initialize ohne Consult-Freigabe traegt den Basis-Block, nicht undefined und nicht den Consult-Text", async () => {
-  const srv = await startServer({ seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ seed: seedState({}) });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, INITIALIZE_BODY);
     const result = await readToolResult(res);
@@ -207,8 +208,25 @@ test("P4 (T-21): initialize ohne Consult-Freigabe traegt den Basis-Block, nicht 
       "ein Tenant ohne Consult-Freigabe bekommt den BASIS-Block, nicht den Consult-Text",
     );
     assert.ok(!result.instructions.includes("await_call_event"));
+    assertSprachAnweisung(result.instructions, "initialize ueber /mcp");
   } finally {
     await srv.stop();
+  }
+});
+
+const ERGEBNIS_IN_NUTZERSPRACHE = /passing on its result_summary text in the user's language/;
+const FEHLERTEXTE_IN_NUTZERSPRACHE =
+  /Error, denial and hint texts from Hermes are in English; pass them on to the user in the user's language\./;
+
+function assertSprachAnweisung(instructions, label) {
+  assert.match(instructions, ERGEBNIS_IN_NUTZERSPRACHE, `${label}: result_summary soll in der Sprache des Nutzers weitergegeben werden`);
+  assert.match(instructions, FEHLERTEXTE_IN_NUTZERSPRACHE, `${label}: Fehlertexte sind englisch und gehen in der Sprache des Nutzers weiter`);
+  assert.doesNotMatch(instructions, /as it is/, `${label}: result_summary wird nicht mehr unveraendert weitergegeben`);
+}
+
+test("Sprache: die Server-Anweisung verlangt Ergebnis und Fehlertexte in der Sprache des Nutzers, mit und ohne Consult-Kanal", () => {
+  for (const consultLoop of [false, true]) {
+    assertSprachAnweisung(mcpServerOptions({ uiEnabled: false, consultLoop }).instructions, `consultLoop=${consultLoop}`);
   }
 });
 
@@ -290,12 +308,12 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
     ],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
   });
-  const srv = await startServer({ seed });
+  const srv = await starteHermesAufPglite({ seed });
   try {
     const res = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_result", { call_id: "call_notplaced1" }),
+      toolCall("get_call_result", { call_id: "call_notplaced1", language: "de" }),
     );
     const result = await readToolResult(res);
     assert.notEqual(
@@ -303,7 +321,9 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
       true,
       "ein NICHT platzierter Anruf ist ein gueltiger get_call_result-Aufruf, kein Fehlerergebnis",
     );
-    const expected = MCP_TEXTS.de.callFailedSummary(failureReason);
+    const ansicht = localeFor("de").anrufAnsicht;
+    assert.ok(ansicht, "localeFor(\"de\").anrufAnsicht traegt den Fehlschlagsatz in der Anrufsprache");
+    const expected = ansicht.callFailedSummary(failureReason);
     assert.equal(
       result.structuredContent.result_summary,
       expected,

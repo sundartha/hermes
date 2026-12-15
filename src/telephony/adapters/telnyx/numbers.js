@@ -4,6 +4,7 @@ import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../store.js";
 import { NummerGekauftIdOffen } from "../../../begriffe/nummern-vergabe.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
+import { stelleWecker } from "../../../utils/zeitquelle.ts";
 
 const AVAILABLE_PATH = "/v2/available_phone_numbers";
 const ORDERS_PATH = "/v2/number_orders";
@@ -17,7 +18,7 @@ const RESOURCE_POLL_INTERVAL_MS = 1000;
 const NUMMERN_LESEN_FRIST_MS = 10_000;
 const NUMMER_FREIGEBEN_FRIST_MS = 15_000;
 const NUMMER_KAUFEN_FRIST_MS = 30_000;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((resolve) => stelleWecker(resolve, ms));
 
 async function resolveNumberId(e164) {
   for (let attempt = 0; attempt < RESOURCE_POLL_ATTEMPTS; attempt++) {

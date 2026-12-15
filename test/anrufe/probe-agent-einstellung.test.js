@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { vorabBauen } from "../../scripts/anruf-probe/vorab.mjs";
-import { mcpPost, seedState, startServer, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { mcpPost, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { agentAntwort, starteProbeAgent, vorlagenKonfiguration } from "../helpers/probe-agent-attrappe.mjs";
 import {
   EL_OUTBOUND_AGENT_ID_BEISPIEL as AGENT_ID,
@@ -58,7 +59,7 @@ function abweichend(paare) {
 
 async function mitDienst({ antworten, owner = GUT }, lauf) {
   const agent = await starteProbeAgent(antworten);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url },
     seed: seedState({ tenants: [{ id: "owner", ...owner }], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
@@ -243,7 +244,7 @@ async function probeAmDienst(antworten) {
         PROBE_ANRUFER_MODUL: fileURLToPath(new URL("../helpers/anruf-probe-anrufer-vorab.mjs", import.meta.url)),
         PROBE_LOKALE_BASIS: srv.localUrl,
       });
-      lauf = { ...ergebnis, anrufe: srv.readStore().calls.length, abrufe: abrufe.length };
+      lauf = { ...ergebnis, anrufe: (await srv.leseSpeicher()).calls.length, abrufe: abrufe.length };
     });
     return { ...lauf, slack: slack.empfangen, github: github.empfangen };
   } finally {

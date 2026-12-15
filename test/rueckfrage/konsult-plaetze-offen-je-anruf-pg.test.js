@@ -4,10 +4,9 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { pgSpeicherKonfiguration, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { startServer } from "../helpers.js";
+import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
 const GRENZEN = Object.freeze({ jeAnruf: 2, jeMandant: 4, haltefristMs: 25_000 });
@@ -16,7 +15,7 @@ const ABLAUF_SQL = "UPDATE konsult_platz SET ablauf_um = now() - interval '1 min
 
 async function oeffnePostgresPlaetze(t) {
   const db = await echteDatenbankMitRolle(t);
-  await (await startServer({ env: pgStartUmgebung(db.adresse) })).stop();
+  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = new pg.Client({ connectionString: db.adresse });
   verwaltung.on("error", () => {});
   await verwaltung.connect();

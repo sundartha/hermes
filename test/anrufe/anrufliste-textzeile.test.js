@@ -27,7 +27,7 @@ async function listeLesen() {
     { identity: null, scopedTenant: "tenant_liste", language: "de" },
   );
   try {
-    return await handlers.get("list_calls")({});
+    return await handlers.get("list_calls")({ language: "de" });
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = vorher;

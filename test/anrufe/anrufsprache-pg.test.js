@@ -28,7 +28,7 @@ async function anrufEinerAnderenInstanz(db, ueber, bindung) {
   const fremd = makePgStore(runner);
   await fremd.init();
   const tenantId = mandant.id;
-  const call = fremd.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL_PORTUGAL, goal: "Test", tenantId, provider: "telnyx", ...ueber });
+  const call = fremd.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL_PORTUGAL, goal: "Test", openingLine: "Es geht um Folgendes: Test.", tenantId, provider: "telnyx", ...ueber });
   Object.assign(call, {
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     answeredAt: "2026-11-28T10:00:00.000Z",

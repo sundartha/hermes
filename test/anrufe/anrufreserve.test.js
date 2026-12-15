@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startServer, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { beinLegtAuf, starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_BAD_GATEWAY = 502;
@@ -14,12 +14,12 @@ const post = (url, to) =>
   abrufMitFrist(`${url}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test", language: "en" }),
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
 
 test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1x402(reserve)", async () => {
   const attrappe = await starteErfolgreicheAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       MAX_BUDGET_EUR: "10",
@@ -40,11 +40,13 @@ test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1
       "genau EIN Grant (200 dialing), EIN reserve-Deny (402)",
     );
     const denied = r1.status === HTTP_PAYMENT_REQUIRED ? r1 : r2;
+    const ablehnung = await denied.json();
     assert.match(
-      (await denied.json()).error,
-      /\d+\.\d{2} EUR short/,
-      "402 kommt vom Reserve-Gate (Fehlbetrag-Text, P5a), nicht vom settled-Budget-Gate",
+      ablehnung.error,
+      /^reserve_(ueber_rest|erschoepft)$/,
+      "402 kommt vom Reserve-Gate (Kennung des Sperrgrunds, P5a), nicht vom settled-Budget-Gate",
     );
+    assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
     const dialed = r1.status === HTTP_OK ? r1 : r2;
     assert.equal((await dialed.json()).status, "dialing");
   } finally {
@@ -55,7 +57,7 @@ test("OUT-05 F2: zwei gleichzeitige place_call gegen engen Cap -> genau 1x200, 1
 
 test("OUT-05 F2: catch-Pfad gibt die Reserve frei (zweiter Call erreicht wieder den Originate)", async () => {
   const attrappe = await starteAbbrechendeAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MAX_BUDGET_EUR: "10",
       VOICE_TARIFF_DOMESTIC_CENTS: "20",
@@ -83,7 +85,7 @@ test("OUT-05 F2: catch-Pfad gibt die Reserve frei (zweiter Call erreicht wieder 
 
 test("OUT-05 F2: Erfolgs-Freigabe ueber finishCall gibt die Reserve frei", async () => {
   const attrappe = await starteErfolgreicheAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       MAX_BUDGET_EUR: "10",
@@ -123,7 +125,7 @@ const INTL = "+12025550123";
 
 test("Reserve-Gate: internationaler Worst-Case -> 402 vor Dial, Inland passiert", async (kontext) => {
   const attrappe = await starteAbbrechendeAttrappe("reserve", [BOOTSTRAP_TENANT_ID]);
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       ...attrappe.env,
@@ -140,11 +142,13 @@ test("Reserve-Gate: internationaler Worst-Case -> 402 vor Dial, Inland passiert"
       async () => {
         const res = await post(srv.localUrl, INTL);
         assert.equal(res.status, HTTP_PAYMENT_REQUIRED, "Worst-Case-Reserve ueberschreitet den Cap -> 402 vor Dial");
-        assert.match(
-          (await res.json()).error,
-          /2\.00 EUR short/,
-          "Reserve-Fehlertext (nicht das nachgelagerte Budget-Gate) nennt den Fehlbetrag",
+        const ablehnung = await res.json();
+        assert.equal(
+          ablehnung.error,
+          "reserve_ueber_rest",
+          "Reserve-Sperre (nicht das nachgelagerte Budget-Gate) nennt ihren Sperrgrund als Kennung",
         );
+        assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       },
     );
 

@@ -1,7 +1,7 @@
 import { planCapCents } from "../../billing/plan-caps.ts";
 import { isKnownPlanSlug } from "../../plans.ts";
 import { tenantsOf } from "./grundlagen.js";
-import { CENTS_PER_EUR, isBookableCents, globalCapCents } from "../../begriffe/abrechnung.ts";
+import { CENTS_PER_EUR, isBookableCents, globalCapCents, USAGE_CORRUPT_REASON } from "../../begriffe/abrechnung.ts";
 import {
   usageFor,
   globalUsageTotals,
@@ -73,6 +73,10 @@ function budgetPeriodUsageCents(bucket) {
 export function stampBudgetPeriod(state, tenantId, periodStartIso) {
   if (!periodStartIso) return { changed: false };
   const bucket = usageFor(state, tenantId);
+  if (!isBookableCents(bucket.costCents)) {
+    console.error(`[budget] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Zeitraum nicht gestempelt, Verbrauch unlesbar`);
+    return { changed: false };
+  }
   if (laterMonotonicKey(bucket.budgetPeriodKey, periodStartIso) !== periodStartIso)
     return { changed: false };
   if (bucket.budgetPeriodKey === periodStartIso) return { changed: false };

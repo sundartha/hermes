@@ -1,43 +1,12 @@
-import { LANG_EVENT, getLang, setLang } from "../lib/i18n.js";
+import { LANG_EVENT, applyStaticTranslations, getLang, setLang, t } from "../lib/i18n.js";
 import { anchorFromHash } from "../lib/home-anchors.js";
 import { wireSwipePages } from "./home-swipe.js";
-import { HOME_GERMAN } from "../lib/home-german.js";
 import { EDGE_PX, keyDirection, sectionTarget } from "../lib/section-nav.js";
 import { wireSound } from "./home-sound.js";
 import { wireProof } from "./home-proof.js";
 import { preloadNearView, scenePlayback, wakePlayback } from "./home-video.js";
 import { offerDecodableAv1, prefersH264Only, useDirectSources } from "./home-codec.js";
 import { videoDiagnosis } from "./home-vdiag.js";
-
-const RUNTIME = {
-  en: {
-    openMenu: "Open menu",
-    closeMenu: "Close menu",
-    pause: "Pause video: ",
-    play: "Play video: ",
-    useCases: "Use cases",
-    setupOptions: "Ways to set up",
-    copied: "Copied",
-    copyFailed: "Copy failed",
-    selectCopy: "Select and copy",
-    liveOk: "Copied to clipboard",
-    liveFail: "Copy failed. Select the text and copy it manually.",
-  },
-  de: {
-    openMenu: "Menü öffnen",
-    closeMenu: "Menü schließen",
-    pause: "Video pausieren: ",
-    play: "Video abspielen: ",
-    useCases: "Anwendungsfälle",
-    setupOptions: "Wege zur Einrichtung",
-    copied: "Kopiert",
-    copyFailed: "Kopieren fehlgeschlagen",
-    selectCopy: "Markieren und kopieren",
-    liveOk: "In die Zwischenablage kopiert",
-    liveFail: "Kopieren hat nicht geklappt. Markier den Text und kopier ihn selbst.",
-    pageTitle: "Hermes — Gib deiner KI eine Telefonnummer",
-  },
-};
 
 const COPY_FEEDBACK_MS = 1500;
 const DESKTOP_MENU_MIN = "(min-width: 1001px)";
@@ -55,61 +24,10 @@ const NATIVE_KEY_TARGETS =
 const MENU_OPEN_CLASS = "menu-open";
 
 let lang = "en";
-let englishTitle = null;
-const rt = (key) => RUNTIME[lang][key];
+const rt = (key) => t(key, lang);
 const refreshers = [];
 const reduceMotion = () =>
   Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-const enChildren = new WeakMap();
-const enAttrs = new WeakMap();
-
-function richNode(part) {
-  if (typeof part === "string") return document.createTextNode(part);
-  const element = document.createElement(part.tag);
-  element.textContent = part.text;
-  if (part.className) element.className = part.className;
-  if (part.href) element.setAttribute("href", part.href);
-  return element;
-}
-
-function germanChildren(value) {
-  if (value === undefined) return null;
-  return (typeof value === "string" ? [value] : value).map(richNode);
-}
-
-function copiesOf(nodes) {
-  return nodes.map((child) => child.cloneNode(true));
-}
-
-function showsChildren(node, children) {
-  return (
-    node.childNodes.length === children.length &&
-    children.every((child, index) => child.isEqualNode(node.childNodes[index]))
-  );
-}
-
-function translateContents(de) {
-  for (const node of document.querySelectorAll("[data-i18n]")) {
-    if (!enChildren.has(node)) enChildren.set(node, copiesOf(Array.from(node.childNodes)));
-    const children = de
-      ? germanChildren(HOME_GERMAN[node.dataset.i18n])
-      : copiesOf(enChildren.get(node));
-    if (children && !showsChildren(node, children)) node.replaceChildren(...children);
-  }
-}
-
-function translateAttrs(node, de) {
-  if (!enAttrs.has(node)) enAttrs.set(node, new Map());
-  const cache = enAttrs.get(node);
-  for (const pair of (node.dataset.i18nAttr || "").split(";")) {
-    const [attr, key] = pair.split(":").map((part) => (part || "").trim());
-    if (!attr || !key) continue;
-    if (!cache.has(attr)) cache.set(attr, node.getAttribute(attr) ?? "");
-    const value = de ? HOME_GERMAN[key] : cache.get(attr);
-    if (typeof value === "string") node.setAttribute(attr, value);
-  }
-}
 
 function translateLegalLinks(de) {
   for (const link of document.querySelectorAll("[data-href-de]")) {
@@ -124,19 +42,12 @@ function markLangButtons() {
   }
 }
 
-function translateTitle(de) {
-  if (englishTitle === null) englishTitle = document.title;
-  document.title = de ? RUNTIME.de.pageTitle : englishTitle;
-}
-
 function applyLang(next) {
   lang = next === "de" ? "de" : "en";
-  const de = lang === "de";
   document.documentElement.lang = lang;
-  translateTitle(de);
-  translateContents(de);
-  for (const node of document.querySelectorAll("[data-i18n-attr]")) translateAttrs(node, de);
-  translateLegalLinks(de);
+  document.title = t("pageTitle", lang);
+  applyStaticTranslations(document, lang);
+  translateLegalLinks(lang === "de");
   markLangButtons();
   for (const refresh of refreshers) refresh();
 }

@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer, startIdp, mcpPost, waitForLog, seedState } from "../helpers.js";
+import { startIdp, mcpPost, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 const METADATEN_FRIST_PUFFER_MS = 5_000;
 
@@ -29,10 +32,10 @@ async function startStummenIdp() {
 
 const oauthEnv = (idp) => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" });
 
-test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bleibt 401 invalid_token", async () => {
+test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bleibt 401 invalid_token", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startStummenIdp();
   const signierer = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedState({}) });
   try {
     const token = await signierer.sign({ sub: "user-1" });
     const res = await abrufMitFrist(
@@ -51,7 +54,7 @@ test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bl
     assert.equal(res.status, HTTP_UNAUTHORIZED);
     assert.match(res.headers.get("www-authenticate"), /error="invalid_token"/);
     assert.deepEqual(await res.json(), { error: "Token-Pruefung fehlgeschlagen" });
-    await waitForLog(srv, /\[audit\] auth_failed .*path=\/mcp grund=TimeoutError/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=TimeoutError/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /grund=23/);
   } finally {
     await srv.stop();
@@ -60,14 +63,14 @@ test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bl
   }
 });
 
-test("2717: string-wertiger code bleibt der Audit-Grund (Signatur falsch)", async () => {
+test("2717: string-wertiger code bleibt der Audit-Grund (Signatur falsch)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await startServer({ env: oauthEnv(idp), seed: seedState({}) });
+  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedState({}) });
   try {
     const token = await idp.sign({ sub: "user-1" }, { key: idp.wrongKey });
     const res = await mcpPost(`${srv.localUrl}/mcp`, token);
     assert.equal(res.status, HTTP_UNAUTHORIZED);
-    await waitForLog(srv, /\[audit\] auth_failed .*path=\/mcp grund=ERR_JWS_SIGNATURE_VERIFICATION_FAILED/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=ERR_JWS_SIGNATURE_VERIFICATION_FAILED/.test(srv.stdout));
   } finally {
     await srv.stop();
     await idp.close();

@@ -6,11 +6,12 @@ import express from "express";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_FEHLER = 500;
@@ -47,13 +48,13 @@ async function mitServer(run) {
 const sende = (srv, body) =>
   abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, { method: "POST", headers: kopf, body: JSON.stringify(body) });
 
-test("6166-K1: Init 200 -> eine Zeile eingang nach der Zuordnung, eine Zeile antwort mit Status, Startsprache und ersten 40 Zeichen first_message", async () => {
+test("6166-K1: Init 200 -> eine Zeile eingang nach der Zuordnung, eine Zeile antwort mit Status, Startsprache und ersten 40 Zeichen first_message", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer(async (srv) => {
     const antwort = await sende(srv, koerper());
     assert.equal(antwort.status, HTTP_OK);
     const agent = (await antwort.json()).conversation_config_override.agent;
     assert.ok(agent.first_message.length > 0);
-    await waitForLog(srv, /\[el-init\] antwort /);
+    await srv.warteBis(t, () => /\[el-init\] antwort /.test(srv.stdout));
     assert.deepEqual(zeilen(srv.stdout, "eingang"), [`[el-init] eingang call=${CALL_ID}`]);
     assert.deepEqual(zeilen(srv.stdout, "antwort"), [
       `[el-init] antwort call=${CALL_ID} status=200 sprache=${agent.language} erste_rede=${JSON.stringify(agent.first_message.replaceAll(INHABER, "***").slice(0, FIRST_MESSAGE_ZEICHEN))}`,
@@ -64,15 +65,15 @@ test("6166-K1: Init 200 -> eine Zeile eingang nach der Zuordnung, eine Zeile ant
   });
 });
 
-test("6166-K1b: Init 404 -> Zeile antwort mit Status 404, mit Anruf nach eingang, ohne Anruf ohne call und ohne Sprache", async () => {
+test("6166-K1b: Init 404 -> Zeile antwort mit Status 404, mit Anruf nach eingang, ohne Anruf ohne call und ohne Sprache", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer(async (srv) => {
     assert.equal((await sende(srv, koerper({ agent_id: "agent_fremd" }))).status, HTTP_NOT_FOUND);
-    await waitForLog(srv, /\[el-init\] antwort /);
+    await srv.warteBis(t, () => /\[el-init\] antwort /.test(srv.stdout));
     assert.deepEqual(zeilen(srv.stdout, "eingang"), [`[el-init] eingang call=${CALL_ID}`]);
     assert.deepEqual(zeilen(srv.stdout, "antwort"), [`[el-init] antwort call=${CALL_ID} status=404`]);
     const unbekannt = await sende(srv, koerper({ sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: "9".padStart(32, "0") } }));
     assert.equal(unbekannt.status, HTTP_NOT_FOUND);
-    await waitForLog(srv, /\[el-init\] antwort status=404/);
+    await srv.warteBis(t, () => /\[el-init\] antwort status=404/.test(srv.stdout));
     assert.equal(zeilen(srv.stdout, "eingang").length, 1);
   });
 });
@@ -150,7 +151,7 @@ test("6166-K2: Startsprache und erste 40 Zeichen first_message als Tabelle, ohne
 });
 
 
-test("6166-K3: eingehender Anruf -> Zeile antwort enthaelt weder Namen des Inhabers noch Vor- oder Nachnamen, stattdessen ***", async () => {
+test("6166-K3: eingehender Anruf -> Zeile antwort enthaelt weder Namen des Inhabers noch Vor- oder Nachnamen, stattdessen ***", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = spawnSeedWartenderElCall({ callId: CALL_ID, bindungsToken: TOKEN, answeredVorS: 1 });
   const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   try {
@@ -158,7 +159,7 @@ test("6166-K3: eingehender Anruf -> Zeile antwort enthaelt weder Namen des Inhab
     assert.equal(antwort.status, HTTP_OK);
     const agent = (await antwort.json()).conversation_config_override.agent;
     assert.ok(agent.first_message.includes(INHABER));
-    await waitForLog(srv, /\[el-init\] antwort /);
+    await srv.warteBis(t, () => /\[el-init\] antwort /.test(srv.stdout));
     const [zeile] = zeilen(srv.stdout, "antwort");
     assert.ok(!zeile.includes("Jonas"), zeile);
     assert.ok(!zeile.includes("Beispiel"), zeile);

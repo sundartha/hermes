@@ -1,14 +1,11 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 let store;
 
 before(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-test-"));
-  store = await import("../../src/store.js");
+  ({ speicher: store } = await oeffneFassadeAufPglite());
 });
 
 function gespeicherterMandant(id, kycLevel) {

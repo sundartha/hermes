@@ -1,32 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { BASE_ENV, tempDataDir } from "../helpers.js";
-import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
-import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { starteHermesAufPostgresBisAustritt } from "../anrufe/hermes-mit-postgres.js";
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BAD_URL = "postgres://baduser:s3cretpass@127.0.0.1:1/nodb";
 
-function spawnServer(envOverride) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["src/server.js"], {
-      cwd: ROOT,
-      env: kindUmgebung({ ...BASE_ENV, ...envOverride, DATA_DIR: tempDataDir() }),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let out = "";
-    child.stdout.on("data", (d) => (out += d.toString()));
-    child.stderr.on("data", (d) => (out += d.toString()));
-    child.on("exit", (code, signal) => resolve({ code, signal, out }));
-  });
-}
-
 test("T-P0-06: Postgres-Speicher + unreachable DATABASE_URL -> exit(1), secret-frei", async () => {
-  const { code, out } = await spawnServer({
-    ...pgSpeicherUmgebung(BAD_URL),
+  const { code, output: out } = await starteHermesAufPostgresBisAustritt(BAD_URL, {
     SESSION_SECRET: "x",
     PORT: "0",
   });

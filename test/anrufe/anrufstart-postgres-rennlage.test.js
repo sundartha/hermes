@@ -171,26 +171,28 @@ async function zeileLesen(runner, callId) {
 }
 
 test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene Konversation in der Zeile call nicht", async (t) => {
-  const { store: instanzA, runner } = await makePgTestStore();
+  const { store: instanzA, runner, db } = await makePgTestStore();
   const gehalten = haltbarMachen(t, runner);
   const instanzB = makePgStore(runner);
   await instanzB.init();
   const anruf = await lauschen(anrufApp({ store: instanzA, gehalten }));
   const init = await lauschen(initApp(instanzB));
   try {
-    const antwort = await abrufMitFrist(`${anruf.url}/api/calls`, {
+    const antwortOffen = abrufMitFrist(`${anruf.url}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
-    assert.equal(antwort.status, HTTP_OK);
-    const { callId } = await antwort.json();
     await gehalten.begonnen;
-    assert.ok(instanzB.getCall(callId) ?? (await instanzB.attachActiveCall(callId)));
-    instanzB.getCall(callId).answeredAt = ANGENOMMEN_ISO;
+    const [{ id: callId }] = await instanzA.anrufeDesMandanten(TENANT);
+    const gelesenB = await instanzB.leseCall(callId);
+    assert.ok(gelesenB);
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [gelesenB.tenantId]);
+    await db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, ANGENOMMEN_ISO]);
+    gelesenB.answeredAt = ANGENOMMEN_ISO;
     await instanzB.persistCall(callId);
     await instanzB.save();
-    const bindungsToken = instanzB.getCall(callId).streamToken;
+    const bindungsToken = gelesenB.streamToken;
     const bindung = await abrufMitFrist(`${init.url}${ELEVENLABS_INIT_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
@@ -203,6 +205,9 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
     });
     assert.equal(bindung.status, HTTP_OK, await bindung.text());
     gehalten.freigeben();
+    const antwort = await antwortOffen;
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal((await antwort.json()).callId, callId);
     await instanzA.drainFlushes();
     await instanzB.drainFlushes();
     assert.deepEqual(await zeileLesen(runner, callId), { status: "active", elevenlabs_conversation_id: KONVERSATION });

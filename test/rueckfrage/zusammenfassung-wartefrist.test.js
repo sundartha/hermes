@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ANRUF = "call_zusammenfassung_wartefrist";
@@ -35,7 +36,7 @@ const abruf = (srv, wartezeitMs = 0) =>
   abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`, {}, { wartezeitMs });
 
 test("zusammenfassung-wartefrist: ohne Zusammenfassung meldet der Abruf nach der Wartefrist done und nicht none", async () => {
-  const srv = await startServer({ env: ENV, seed: seedMit() });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedMit() });
   try {
     const start = Date.now();
     const antwort = await abruf(srv, FRIST_MS);
@@ -49,7 +50,7 @@ test("zusammenfassung-wartefrist: ohne Zusammenfassung meldet der Abruf nach der
 });
 
 test("zusammenfassung-wartefrist: Herunterfahren beantwortet den wartenden Abruf sofort mit done", async () => {
-  const srv = await startServer({ env: ENV, seed: seedMit() });
+  const srv = await starteHermesAufPglite({ env: ENV, seed: seedMit() });
   const offen = abruf(srv).then(
     async (antwort) => (await antwort.json()).event,
     () => null,
@@ -64,7 +65,7 @@ test("zusammenfassung-wartefrist: Herunterfahren beantwortet den wartenden Abruf
 });
 
 test("zusammenfassung-wartefrist: eine offene Rueckfrage kommt sofort, auch wenn die Zusammenfassung fehlt", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: ENV,
     seed: seedMit({
       consults: [

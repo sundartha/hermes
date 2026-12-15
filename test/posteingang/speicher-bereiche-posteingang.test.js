@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+let speicherBereiche;
+
+before(async () => {
+  ({ speicher: { speicherBereiche } } = await oeffneFassadeAufPglite());
+});
 
 const ANRUF = "call_posteingang_1";
 

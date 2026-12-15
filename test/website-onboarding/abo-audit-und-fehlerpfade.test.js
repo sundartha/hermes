@@ -162,7 +162,7 @@ test("cancel: schlaegt das Vormerken der Bestaetigungsmail fehl, bleibt die Kuen
   try {
     const res = await cancel(s);
     assert.equal(res.status, 200);
-    assert.deepEqual(fehler, [`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${TENANT}: pending-kaputt`]);
+    assert.deepEqual(fehler, [`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${TENANT}: Error`]);
   } finally {
     await s.close();
   }

@@ -7,6 +7,7 @@ const STUFE_SCHRITT = 10;
 const STUFE_ENDE = 100;
 const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
+const MS_JE_SEKUNDE = 1000;
 const STUFEN = Object.freeze(Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT));
 const METRIKEN = Object.freeze([
   ["eventloopP99Ms", "hermes_eventloop_delay_p99"],
@@ -38,8 +39,9 @@ function hoechsteRoute(routen) {
   return Math.max(...(routen ?? []).map((route) => route.istMs));
 }
 
-async function messeStufe({ anrufe, fuehreAus, k6Befehl, konfiguration, zugang }) {
-  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, anrufe });
+async function messeStufe({ anrufe, fuehreAus, k6Befehl, konfiguration, signiereWebhooks, jetztMs, zugang }) {
+  const webhooks = signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE));
+  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, webhooks, anrufe });
   const urteil = bewerteLauf(ergebnis);
   const punkt = {
     anrufe,

@@ -93,6 +93,14 @@ function createEndedInboundCall(store, { tenantId, entry, endedAtIso }) {
   return { callId: call.id, ende };
 }
 
+async function legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry, endedAtIso }) {
+  const call = store.createCall({ direction: INBOUND, from: entry.from, to: null, tenantId });
+  await store.persistCall(call.id);
+  await store.recordProviderCallResult(call.id, { summary: entry.summary, objectiveAchieved: null });
+  await store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
+  return call.id;
+}
+
 function addMissingItems(store, callId, texts) {
   return texts.filter((text) => !store.addActionItem(callId, text, ACTION_ITEM_TYPE).duplicate)
     .length;
@@ -116,12 +124,7 @@ function seedCallId(store, tenantId, { step, endedAtIso }) {
 async function seedCallIdGespeichert(store, tenantId, schritt) {
   const { step, endedAtIso } = schritt;
   if (step.callId !== null) return step.callId;
-  const { callId, ende } = createEndedInboundCall(store, {
-    tenantId,
-    entry: step.entry,
-    endedAtIso,
-  });
-  await ende;
+  const callId = await legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry: step.entry, endedAtIso });
   await store.save();
   return callId;
 }

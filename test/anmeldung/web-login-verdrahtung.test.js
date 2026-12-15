@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
@@ -9,12 +10,25 @@ process.env.STRIPE_SECRET_KEY = "sk_test_x";
 
 const { wireWebLogin } = await import("../../src/wiring/web-login.js");
 const { SESSION_COOKIE_NAME } = await import("../../src/web-auth.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
+const { makePgTestStore, warteBis } = await import("../pg-helpers.js");
 
 const echtesFetch = globalThis.fetch;
+const ZEITGRENZE_MS = 120_000;
+const hintergrund = new EventEmitter();
+hintergrund.setMaxListeners(0);
+
+function meldendeListe() {
+  const liste = [];
+  const push = (...eintraege) => {
+    const laenge = Array.prototype.push.apply(liste, eintraege);
+    hintergrund.emit("aenderung");
+    return laenge;
+  };
+  return Object.defineProperty(liste, "push", { value: push, enumerable: false });
+}
 const WORKOS = "https://api.workos.test";
 function neuerStub({ stripeStatus = "active" } = {}) {
-  return { workosUser: null, stripeStatus, stripeAbrufe: [] };
+  return { workosUser: null, stripeStatus, stripeAbrufe: meldendeListe() };
 }
 let stub = neuerStub();
 
@@ -52,7 +66,7 @@ const baseConfig = webLoginBasisKonfiguration(WORKOS);
 
 function makeStore({ tenants = [] } = {}) {
   const state = { tenants, numbers: [], tenantBudgets: [], calls: [] };
-  const log = { saves: 0, calls: [] };
+  const log = { saves: 0, calls: meldendeListe() };
   const base = {
     load: () => state,
     save() {
@@ -92,9 +106,13 @@ function captureConsole() {
   const logs = { out: "", err: "", warn: "" };
   const orig = { log: console.log, error: console.error, warn: console.warn };
   const join = (a) => a.map(String).join(" ") + "\n";
-  console.log = (...a) => (logs.out += join(a));
-  console.error = (...a) => (logs.err += join(a));
-  console.warn = (...a) => (logs.warn += join(a));
+  const anhaengen = (art) => (...a) => {
+    logs[art] += join(a);
+    hintergrund.emit("aenderung");
+  };
+  console.log = anhaengen("out");
+  console.error = anhaengen("err");
+  console.warn = anhaengen("warn");
   return {
     logs,
     restore: () => {
@@ -117,7 +135,7 @@ async function boot(overrides = {}) {
       },
     }),
   );
-  const audits = [];
+  const audits = meldendeListe();
   const deps = {
     app,
     config: baseConfig,
@@ -134,6 +152,7 @@ async function boot(overrides = {}) {
   try {
     result = await wireWebLogin(deps);
     await result.zeitplaeneAnmelden();
+    if (overrides.warten) await bisGeschehen(overrides.warten, { logs: capture.logs, log, stripeAbrufe: stub.stripeAbrufe, audits });
     await hintergrundlaeufeAbwarten();
   } finally {
     capture.restore();
@@ -159,6 +178,10 @@ const ABGABE_RUNDEN = 200;
 
 async function hintergrundlaeufeAbwarten() {
   for (let runde = 0; runde < ABGABE_RUNDEN; runde += 1) await new Promise((fertig) => setImmediate(fertig));
+}
+
+function bisGeschehen({ t, bis }, stand) {
+  return warteBis(t, { quellen: [hintergrund] }, () => bis(stand));
 }
 
 function cookiePairs(res) {
@@ -333,7 +356,7 @@ test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants", as
   }
 });
 
-test("Portal-Status: Lesefehler -> 500 mit Fehlertext und Logeintrag", async () => {
+test("Portal-Status: Lesefehler -> 500 mit der Kennung internal_error und Logeintrag", async () => {
   const runner = await makePgliteRunner();
   const w = await boot({ runner, deps: { config: devConfig } });
   const capture = captureConsole();
@@ -351,7 +374,7 @@ test("Portal-Status: Lesefehler -> 500 mit Fehlertext und Logeintrag", async () 
       );
     const res = await abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
     assert.equal(res.status, 500);
-    assert.deepEqual(await res.json(), { error: "interner Fehler" });
+    assert.deepEqual(await res.json(), { error: "internal_error" }, "error ist die Kennung internal_error");
     assert.match(capture.logs.err, /\[portal\] state db weg/);
   } finally {
     capture.restore();
@@ -417,8 +440,9 @@ test("Neuer Tenant erhaelt das Land aus provisioningCountry", async () => {
   }
 });
 
-test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", async () => {
-  const w = await boot();
+test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gelaufen = ({ log }) => ["tenantsPendingContractEndCleanup", "tenantsPendingCancellationMail"].every((name) => log.calls.some((c) => c[0] === name));
+  const w = await boot({ warten: { t, bis: gelaufen } });
   try {
     const names = w.log.calls.map((c) => c[0]);
     assert.ok(names.includes("tenantsPendingContractEndCleanup"), "Vertragsende-Aufraeumen lief");
@@ -436,10 +460,11 @@ const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
 const mitZahlung = { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } };
 const SWEEP_TAGS = ["did-release", "contract-end", "cancellation-mail", "stripe-reconcile"];
 
-async function zeitVorstellen(t, ms) {
+async function zeitVorstellen(t, ms, bis) {
   const capture = captureConsole();
   try {
     t.mock.timers.tick(ms);
+    if (bis) await bisGeschehen({ t, bis }, capture.logs);
     await hintergrundlaeufeAbwarten();
   } finally {
     capture.restore();
@@ -451,10 +476,12 @@ const anzahl = (calls, name) => calls.filter((c) => c[0] === name).length;
 const vorkommen = (text, teil) => text.split(teil).length - 1;
 const aktiveTimer = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
 
-test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher", async (t) => {
+test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", status: "active" }] });
-  const w = await boot({ fake, stub: { stripeStatus: "canceled" }, deps: { config: mitZahlung } });
+  const laeufe = (zahl) => ({ log, stripeAbrufe }) =>
+    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl && anzahl(log.calls, "tenantsPendingCancellationMail") >= zahl && stripeAbrufe.length >= zahl;
+  const w = await boot({ fake, stub: { stripeStatus: "canceled" }, deps: { config: mitZahlung }, warten: { t, bis: laeufe(1) } });
   try {
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
@@ -463,7 +490,7 @@ test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher", asy
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
     assert.equal(w.stripeAbrufe.length, 1);
-    const logs = await zeitVorstellen(t, 1);
+    const logs = await zeitVorstellen(t, 1, (neue) => laeufe(2)({ log: fake.log, stripeAbrufe: w.stripeAbrufe }) && /heile tenant=t_heil/.test(neue.warn));
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 2);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 2);
     assert.equal(w.stripeAbrufe.length, 2);
@@ -485,7 +512,7 @@ test("Hintergrundlaeufe halten den Prozess nicht am Leben", async () => {
   }
 });
 
-test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen, und der naechste Lauf kommt", async (t) => {
+test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen, und der naechste Lauf kommt", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const fake = makeStore();
   const kaputt = () => {
@@ -494,10 +521,11 @@ test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen,
   fake.store.load = kaputt;
   fake.store.tenantsPendingContractEndCleanup = kaputt;
   fake.store.tenantsPendingCancellationMail = kaputt;
-  const w = await boot({ fake, deps: { config: mitZahlung } });
+  const alleGemeldet = (err) => SWEEP_TAGS.every((tag) => vorkommen(err, `[${tag}] sweep kaputt`) >= 1);
+  const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: ({ logs }) => alleGemeldet(logs.err) } });
   try {
     for (const tag of SWEEP_TAGS) assert.equal(vorkommen(w.logs.err, `[${tag}] sweep kaputt`), 1, tag);
-    const logs = await zeitVorstellen(t, SECHS_STUNDEN_MS);
+    const logs = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
     for (const tag of SWEEP_TAGS) assert.equal(vorkommen(logs.err, `[${tag}] sweep kaputt`), 1, tag);
     const start = await abrufMitFrist(`${w.url}/auth/login`, { redirect: "manual" });
     assert.equal(start.status, 302);
@@ -535,9 +563,15 @@ test("Stripe-Abgleich: ohne PAYMENT_ENABLED wird kein Abo bei Stripe abgefragt",
   }
 });
 
-test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo abgefragt und ein beendetes Abo geheilt", async () => {
+test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", status: "active" }] });
+  const geheilt = ({ logs, log, stripeAbrufe, audits }) =>
+    stripeAbrufe.length >= 1 &&
+    /heile tenant=t_heil/.test(logs.warn) &&
+    log.calls.some((c) => c[0] === "setSuspendedAtIfAbsent" && c[1] === "t_heil") &&
+    audits.some((a) => a[0] === "stripe_webhook_suspend");
   const w = await boot({
+    warten: { t, bis: geheilt },
     fake,
     stub: { stripeStatus: "canceled" },
     deps: { config: { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } } },

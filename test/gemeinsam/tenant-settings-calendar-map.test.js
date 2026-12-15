@@ -1,6 +1,5 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
 import {
   makeDefaultState,
   settingsFor,
@@ -29,14 +28,6 @@ import {
 
 const TENANT_A = "alex";
 const TENANT_B = "maria";
-
-let config;
-let jsonBackend;
-before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  config = (await import("../../src/config.ts")).config;
-  jsonBackend = await import("../../src/store/json.js");
-});
 
 test("settingsFor liefert verschiedene Buckets pro Tenant; updateSettings(B) laesst A unberuehrt", () => {
   const s = makeDefaultState();
@@ -69,80 +60,6 @@ test("neuer Tenant ohne Bucket: settingsFor liefert frische Defaults, calendarFo
   assert.deepEqual(calendarFor(s, TENANT_B), [], "leere Liste (kein Owner-Demo-Kalender)");
 });
 
-async function loadFlatStore(flat, frischLaden) {
-  const dir = tempDataDir();
-  const fs = await import("fs");
-  const path = await import("path");
-  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(flat, null, 2));
-  config.server.dataDir = dir;
-  const mod = await frischLaden();
-  return mod.load();
-}
-
-const FLAT_SETTINGS = {
-  agentName: "Alt-Agent",
-  greeting: "Hallo {owner}",
-  allowCalendar: true,
-  allowBooking: true,
-  allowSummaries: true,
-  allowPersonalData: false,
-  allowBankData: false,
-};
-
-test("Migration: flaches settings + flache calendar-Liste -> owner-keyed Map", async () => {
-  const ev = {
-    id: "ev_old",
-    title: "Alt-Termin",
-    start: "2030-02-01T09:00:00.000Z",
-    end: "2030-02-01T10:00:00.000Z",
-  };
-  const state = await loadFlatStore({ settings: FLAT_SETTINGS, calendar: [ev] }, () => import("../../src/store/json.js?migrate-1"));
-  assert.equal(
-    state.settings[BOOTSTRAP_TENANT_ID].agentName,
-    "Alt-Agent",
-    "altes settings im Owner-Bucket",
-  );
-  assert.equal(state.calendar[BOOTSTRAP_TENANT_ID][0].id, "ev_old", "alter Kalender im Owner-Bucket");
-  assert.equal(
-    typeof state.settings.agentName,
-    "undefined",
-    "settings ist eine Map (kein flaches Feld)",
-  );
-});
-
-test("Migration: leere calendar-Liste -> leerer Owner-Bucket", async () => {
-  const state = await loadFlatStore({ settings: FLAT_SETTINGS, calendar: [] }, () => import("../../src/store/json.js?migrate-2"));
-  assert.deepEqual(state.calendar[BOOTSTRAP_TENANT_ID], [], "leerer Owner-Kalender bleibt leer");
-});
-
-test("Migration ist idempotent: bereits-Map-Shape bleibt unveraendert (Owner-Bucket gleich)", async () => {
-  const mapShape = {
-    settings: { [BOOTSTRAP_TENANT_ID]: FLAT_SETTINGS },
-    calendar: { [BOOTSTRAP_TENANT_ID]: [] },
-  };
-  const state = await loadFlatStore(mapShape, () => import("../../src/store/json.js?migrate-3"));
-  assert.equal(
-    state.settings[BOOTSTRAP_TENANT_ID].agentName,
-    "Alt-Agent",
-    "Owner-Settings unveraendert",
-  );
-  assert.deepEqual(
-    state.calendar[BOOTSTRAP_TENANT_ID],
-    [],
-    "Owner-Kalender unveraendert (leer bleibt leer)",
-  );
-});
-
-test("Migration forward-compat: flaches settings ohne neues Feld -> Default im Owner-Bucket", async () => {
-  const { allowBankData, ...withoutBankData } = FLAT_SETTINGS;
-  const state = await loadFlatStore({ settings: withoutBankData, calendar: [] }, () => import("../../src/store/json.js?migrate-4"));
-  assert.equal(
-    state.settings[BOOTSTRAP_TENANT_ID].allowBankData,
-    defaultSettings().allowBankData,
-    "fehlendes Feld faellt auf den defaultSettings()-Default",
-  );
-});
-
 test("tenantContext(owner).settings/.calendar sind die Owner-Bucket-Referenzen", () => {
   const s = makeDefaultState();
   const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
@@ -156,25 +73,6 @@ test("tenantContext(owner) bei frischem State: settings == defaults, calendar ==
   const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
   assert.deepEqual(ctx.settings, defaultSettings());
   assert.deepEqual(ctx.calendar, demoCalendar());
-});
-
-test("Fassade json.js: addCalendarEvent/findConflict round-trippen ueber tenantId", () => {
-  jsonBackend.addCalendarEvent({
-    tenantId: BOOTSTRAP_TENANT_ID,
-    title: "Fassaden-Termin",
-    startIso: "2031-01-01T10:00:00.000Z",
-    endIso: "2031-01-01T11:00:00.000Z",
-  });
-  const conflict = jsonBackend.findConflict(
-    BOOTSTRAP_TENANT_ID,
-    "2031-01-01T10:30:00.000Z",
-    "2031-01-01T10:45:00.000Z",
-  );
-  assert.ok(conflict, "gebuchter Termin wird als Konflikt gefunden");
-  assert.equal(
-    jsonBackend.getCalendar(BOOTSTRAP_TENANT_ID).some((e) => e.title === "Fassaden-Termin"),
-    true,
-  );
 });
 
 const JAHR = 2027;

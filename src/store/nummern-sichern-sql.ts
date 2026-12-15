@@ -2,6 +2,7 @@ import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { KONTEXT_SQL } from "./offene-auftraege-sql.js";
+import { committeteNeuanlageBehalten } from "./nummern-neuanlage-sql.ts";
 import type { Auftrag, AuftraegeSchreiber, Geschrieben as GeschriebenerAuftrag } from "./auftraege-schreiber-sql.ts";
 import type { MandantAnleger } from "./mandant-anlegen-sql.ts";
 import type { Geschrieben as GeschriebeneNummer, Nummer, NummernSchreiber, Versuch } from "./nummern-schreiber-sql.ts";
@@ -135,6 +136,14 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     zustand.provisioningJobs = zustand.provisioningJobs.filter(bleibt);
   }
 
+  async function zuruecknehmenNachFehler(tenantId: string, beimAufruf: Zustand, fehler: unknown): Promise<void> {
+    const schreiber = { nummernSchreiber, auftraegeSchreiber };
+    const behalten = (client: Client, verwerfen?: Verwerfen): Promise<void> =>
+      innerhalbSchreibfrist(committeteNeuanlageBehalten(client, { ...beimAufruf, tenantId }, schreiber), verwerfen);
+    if (Reflect.get(Object(fehler), "message") === FRIST_ABGELAUFEN && !(await einreihen(behalten).then(() => true, () => false))) return;
+    zuruecknehmen(beimAufruf);
+  }
+
   async function nummernSichern(tenantId: string, optionen?: Sicherung): Promise<void> {
     const beimAufruf = bestand(tenantId);
     try {
@@ -144,7 +153,7 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
         return bestand(tenantId);
       });
     } catch (fehler) {
-      if (optionen?.neuanlageZuruecknehmen === true) zuruecknehmen(beimAufruf);
+      if (optionen?.neuanlageZuruecknehmen === true) await zuruecknehmenNachFehler(tenantId, beimAufruf, fehler);
       fehlgeschlagen.add(tenantId);
       throw fehler;
     }

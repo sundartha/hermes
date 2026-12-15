@@ -3,6 +3,7 @@ import { LLM_PROVIDER, LLM_PROVIDER_VALUES, usableFallbackProvider } from "./pro
 import { anthropicErrors, createAnthropicProvider } from "./adapters/anthropic.ts";
 import { createDeepseekProvider, deepseekErrors } from "./adapters/deepseek.ts";
 import { billingBlocked, markBillingBlocked } from "./billing-latch.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 type AnthropicProvider = ReturnType<typeof createAnthropicProvider>;
 type DeepseekProvider = ReturnType<typeof createDeepseekProvider>;
@@ -73,7 +74,7 @@ function makeLatchRoutedProvider({
   primaryAdapter: AnthropicProvider | DeepseekProvider;
   fallbackAdapter: AnthropicProvider | DeepseekProvider;
 }) {
-  const current = () => (routedProviderId(Date.now()) === primary ? primaryAdapter : fallbackAdapter);
+  const current = () => (routedProviderId(jetztMs()) === primary ? primaryAdapter : fallbackAdapter);
   return {
     complete: (request: Anfrage) => current().complete(request),
     completeStream: (request: Anfrage, sink: Senke) => current().completeStream(request, sink),
@@ -97,7 +98,7 @@ export function createLlmProvider(options: AdapterOptionen = {}): AnthropicProvi
 }
 
 export function activeLlmErrors(): typeof anthropicErrors | typeof deepseekErrors {
-  return adapterEntry(routedProviderId(Date.now())).errors;
+  return adapterEntry(routedProviderId(jetztMs())).errors;
 }
 
 export function latchBillingBlockedProvider(nowMs: number): LatchErgebnis | null {

@@ -2,10 +2,11 @@ import http from "node:http";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
-import { fakeProvisioner, startServer } from "../helpers.js";
+import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { fakeProvisioner } from "../helpers.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
@@ -196,9 +197,9 @@ test(
   "K1b-A1: pgboss und SIGTERM - Warteschlange gestoppt steht vor dem finalen Store-Flush, Exit 0",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const db = await echteDatenbank(t);
+    const db = await echteDatenbankMitRolle(t);
     if (!db) return;
-    const srv = await startServer({ env: { QUEUE_BACKEND: "pgboss", DATABASE_URL: db.adresse } });
+    const srv = await starteHermesAufEchtemPostgres(db.adresse, { QUEUE_BACKEND: "pgboss" });
     t.after(() => srv.stop());
     await srv.stop();
     const gestoppt = srv.stdout.indexOf(GESTOPPT);
@@ -342,7 +343,7 @@ test(
   "K1b-A6: mit memory steht keine Warteschlangen-Zeile im Abschalt-Log, Exit 0",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const srv = await startServer({ env: { QUEUE_BACKEND: "memory" } });
+    const srv = await starteHermesAufPglite({ env: { QUEUE_BACKEND: "memory" } });
     t.after(() => srv.stop());
     await srv.stop();
     assert.ok(srv.stdout.includes(FLUSH_FERTIG), `Abschalten nicht gelaufen:\n${srv.stdout}`);

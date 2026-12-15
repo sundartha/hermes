@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mcpPost, startServer, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { mcpPost, toolCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZIEL = "+4915112345678";
 const OFFENE_FRAGEN = Object.freeze(["Welche Uhrzeit passt genau?", "Darf es auch Freitag sein?"]);
@@ -14,7 +15,7 @@ const ENV = Object.freeze({
 });
 
 async function rufeMitFragen(env) {
-  const srv = await startServer({ env });
+  const srv = await starteHermesAufPglite({ env });
   try {
     const antwort = await mcpPost(
       `${srv.localUrl}/mcp`,
@@ -22,11 +23,13 @@ async function rufeMitFragen(env) {
       toolCall("place_call", {
         to: ZIEL,
         objective: "Haarschnitt fuer Samstag buchen",
+        opening_sentence: satzAusAuftrag("Haarschnitt fuer Samstag buchen"),
         context: { open_questions: OFFENE_FRAGEN },
+        language: "de",
       }),
     );
     await antwort.text();
-    return srv.readStore().calls.find((call) => call.to === ZIEL);
+    return (await srv.leseSpeicher()).calls.find((call) => call.to === ZIEL);
   } finally {
     await srv.stop();
   }

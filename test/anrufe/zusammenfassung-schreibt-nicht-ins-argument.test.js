@@ -7,7 +7,7 @@ import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const TESTFRIST_MS = 60000;
+const ZEITGRENZE_MS = 120_000;
 const ZEILE_SQL = "SELECT summary, objective_achieved, result FROM call WHERE id = $1";
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
@@ -46,7 +46,7 @@ const stub = http.createServer((req, res) => {
 await new Promise((bereit) => stub.listen(0, "127.0.0.1", bereit));
 after(() => stub.close());
 
-async function beendeAnruf() {
+async function beendeAnruf(t) {
   const seed = seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" }],
     numbers: [
@@ -83,11 +83,10 @@ async function beendeAnruf() {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(res.status, HTTP_OK);
-    let { rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]);
-    while (!rows[0].result) {
-      await new Promise((weiter) => setImmediate(weiter));
-      ({ rows } = await srv.sql(ZEILE_SQL, ["zsa_2520"]));
-    }
+    const rows = await srv.warteBis(t, async () => {
+      const { rows: liste } = await srv.sql(ZEILE_SQL, ["zsa_2520"]);
+      return Boolean(liste[0].result) && liste;
+    });
     return {
       summary: rows[0].summary,
       objectiveAchieved: rows[0].objective_achieved,
@@ -98,8 +97,8 @@ async function beendeAnruf() {
   }
 }
 
-test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der gespeicherten Datei", { timeout: TESTFRIST_MS }, async () => {
-  const anruf = await beendeAnruf();
+test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der gespeicherten Datei", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = await beendeAnruf(t);
   assert.equal(anruf.summary, "Termin vereinbart.");
   assert.equal(anruf.objectiveAchieved, "true");
   assert.equal(anruf.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
@@ -108,13 +107,13 @@ test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der
 
 test("ZSA-2: eine unbekannte Anrufkennung aendert nichts", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
+  assert.equal(await store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
 });
 
-test("ZSA-3: nennt das Modell kein Ziel, steht unclear im Speicher", { timeout: TESTFRIST_MS }, async () => {
+test("ZSA-3: nennt das Modell kein Ziel, steht unclear im Speicher", { timeout: ZEITGRENZE_MS }, async (t) => {
   modellAntwort = { ...MODELL_ANTWORT, objective_achieved: undefined };
   try {
-    assert.equal((await beendeAnruf()).objectiveAchieved, "unclear");
+    assert.equal((await beendeAnruf(t)).objectiveAchieved, "unclear");
   } finally {
     modellAntwort = MODELL_ANTWORT;
   }

@@ -1,9 +1,9 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -22,7 +22,7 @@ let makeCallRoutes;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  await oeffneFassadeAufPglite();
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
@@ -168,7 +168,7 @@ async function mitRoute({ leitungsplaetze, lauf }) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-kunde": kunde },
-      body: JSON.stringify({ to: `+4917112345${String(nummer).padStart(2, "0")}`, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: `+4917112345${String(nummer).padStart(2, "0")}`, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     return { status: res.status, body: await res.json() };
   };

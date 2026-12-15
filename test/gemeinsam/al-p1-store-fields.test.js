@@ -1,18 +1,10 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { tempDataDir } from "../helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, jsonStore, views, config, BOOTSTRAP, dataDir;
+let makePgStore, views, BOOTSTRAP;
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-al-p1-store-"));
-  process.env.DATA_DIR = dataDir;
-  ({ config } = await import("../../src/config.ts"));
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  jsonStore = await import("../../src/store/json.js");
   views = await import("../../src/store/views.ts");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
@@ -38,11 +30,10 @@ const newCall = (over = {}) => ({
 test("AL-P1-1: callerTurns round-trippt ueber Re-Hydrierung (Spalte + flush + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.countCallerTurn(created.id);
-  store.countCallerTurn(created.id);
-  store.countCallerTurn(created.id);
-  assert.equal(store.getCall(created.id).callerTurns, 3, "im Spiegel sofort sichtbar");
-  await store.save();
+  await store.countCallerTurn(created.id);
+  await store.countCallerTurn(created.id);
+  await store.countCallerTurn(created.id);
+  assert.equal((await store.leseCall(created.id)).callerTurns, 3, "nach dem Schreiben in der Zeile sichtbar");
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
@@ -55,8 +46,10 @@ test("AL-P1-1: callerTurns round-trippt ueber Re-Hydrierung (Spalte + flush + ro
 test("AL-P1-2: telnyxConversationId round-trippt (Altbestand-Spalte)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.getCall(created.id).telnyxConversationId = "conv-first";
-  await store.save();
+  await store.persistCall(created.id);
+  await runner.withClient((client) =>
+    client.query("UPDATE call SET telnyx_conversation_id = $1 WHERE id = $2", ["conv-first", created.id]),
+  );
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
@@ -64,57 +57,6 @@ test("AL-P1-2: telnyxConversationId round-trippt (Altbestand-Spalte)", async () 
     "conv-first",
     "telnyxConversationId ueberlebt den Reopen",
   );
-});
-
-async function loadLegacyStore(raw, frischLaden) {
-  const dir = tempDataDir(raw);
-  config.server.dataDir = dir;
-  const mod = await frischLaden();
-  return mod.load();
-}
-
-test("AL-P1-3: Bestands-Call ohne die Felder -> null/0, nie undefined (idempotente json-Migration)", async () => {
-  const raw = {
-    tenants: [{ id: BOOTSTRAP, status: "active" }],
-    calls: [{ id: "call_legacy", tenantId: BOOTSTRAP, direction: "outbound", transcript: [], actionItemIds: [] }],
-  };
-  const state = await loadLegacyStore(raw, () => import("../../src/store/json.js?al-p1-store-fields-1"));
-  const call = state.calls.find((c) => c.id === "call_legacy");
-  assert.equal(call.telnyxConversationId, null, "fehlendes Feld -> null, nie undefined");
-  assert.equal(call.callerTurns, 0, "fehlendes Feld -> 0, nie undefined/NaN");
-});
-
-test("AL-P1-3b: Migration ist idempotent - bereits gesetzte Werte (auch 0) bleiben unangetastet", async () => {
-  const raw = {
-    tenants: [{ id: BOOTSTRAP, status: "active" }],
-    calls: [
-      {
-        id: "call_seeded",
-        tenantId: BOOTSTRAP,
-        direction: "outbound",
-        transcript: [],
-        actionItemIds: [],
-        telnyxConversationId: "conv-seeded",
-        callerTurns: 0,
-      },
-    ],
-  };
-  const state = await loadLegacyStore(raw, () => import("../../src/store/json.js?al-p1-store-fields-2"));
-  const call = state.calls.find((c) => c.id === "call_seeded");
-  assert.equal(call.telnyxConversationId, "conv-seeded", "gesetzter Wert bleibt unveraendert");
-  assert.equal(call.callerTurns, 0, "gesetzte 0 bleibt 0 (??= ueberschreibt keine 0)");
-});
-
-test("AL-P1-4: json-Backend persistiert beide Felder auf Platte (echter Disk-Roundtrip)", () => {
-  config.server.dataDir = dataDir;
-  const created = jsonStore.createCall(newCall());
-  jsonStore.getCall(created.id).telnyxConversationId = "conv-json";
-  jsonStore.countCallerTurn(created.id);
-  jsonStore.countCallerTurn(created.id);
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const persisted = onDisk.calls.find((c) => c.id === created.id);
-  assert.equal(persisted.telnyxConversationId, "conv-json", "UUID ueberlebt JSON.stringify/parse");
-  assert.equal(persisted.callerTurns, 2, "Zaehler ueberlebt JSON.stringify/parse");
 });
 
 test("AL-P1-5: publicCall strippt telnyxConversationId und callerTurns", () => {

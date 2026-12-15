@@ -9,14 +9,14 @@ const ENDSTAND = "cancelled";
 export const ZIEL_DER_ANRUFE = neueAnrufe().ziel();
 
 export async function mitZweiSchreibern(t, lauf) {
-  await mitZweiHermesAufPostgres(t, { env: {} }, async (umgebung) => {
+  await mitZweiHermesAufPostgres(t, { env: {}, aenderungen: true }, async (umgebung) => {
     const anrufe = neueAnrufe();
     const gestartet = (anruf) => Boolean(anruf.konversation);
     const platziere = async (instanz, to) => {
       const antwort = await anrufe.rufeAn(instanz, { to });
       assert.equal(antwort.status, HTTP_OK);
       const { callId } = await antwort.json();
-      await anrufAnBis(umgebung.sql, { ziel: to, genug: gestartet });
+      await anrufAnBis(umgebung.sql, { ziel: to, genug: gestartet, t, aenderungen: umgebung.aenderungen });
       return callId;
     };
     await lauf({ ...umgebung, platziere });

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
@@ -10,22 +10,22 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhoo
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
+  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
-  warteAufEreignis,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
-const NUR_LESEN = 0o555;
-const SCHREIBBAR = 0o755;
-const WARTE_FRIST_MS = 5_000;
+const ENDE_SPERRE_FUNKTION_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ende gesperrt'; END $$`;
+const ENDE_SPERRE_SQL = `CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION ende_gesperrt()`;
+const ZEITGRENZE_MS = 120_000;
 const NUMMER_PRAEFIX = "+4915112391";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -38,7 +38,6 @@ const ABSENDER = "+15005550006";
 const ANGERUFENER = "+491737250001";
 const KENNUNG_MENGE = 6;
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -111,7 +110,7 @@ const VERWAISTE = {
   bruecke: verwaist(3, { bridgedAt: new Date().toISOString() }),
   bruecke2: verwaist(4, { bridgedAt: new Date().toISOString() }),
   bruecke3: verwaist(5, { bridgedAt: new Date().toISOString() }),
-  fremd: verwaist(6),
+  fremd: verwaist(6, begruessungszeile("Es geht um Folgendes: Testziel.")),
   unbekannt: verwaist(7),
   ohneBein: verwaist(8, { elCallControlId: null }),
   hangupFehler: verwaist(9),
@@ -145,7 +144,7 @@ beforeEach(async () => {
     tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
     calls: Object.values(VERWAISTE),
   });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -155,7 +154,7 @@ afterEach(async () => {
 
 let zaehler = 0;
 const server = () => umgebung.srv;
-const anrufIn = (id) => server().readStore().calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
 
 function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
@@ -175,7 +174,7 @@ async function neuerAnruf(extra = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", ...extra }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren", extra.language), ...extra }),
   });
   return (await antwort.json()).callId;
 }
@@ -196,24 +195,25 @@ async function init(call, extra = {}) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
-async function angenommenerAnruf(extra) {
+async function angenommenerAnruf(t, extra) {
+  const { attrappe, srv } = umgebung;
   const callId = await neuerAnruf(extra);
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
+  await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
   return callId;
 }
 
 
-test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_gesagt = gesprochener Vorspann-Text", async () => {
-  const callId = await angenommenerAnruf({ language: "en" });
+test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_gesagt = gesprochener Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t, { language: "en" });
   const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
   assert.ok(gesprochen.includes("AI assistant"), gesprochen);
-  const antwort = await init(anrufIn(callId));
+  const antwort = await init(await anrufIn(callId));
   assert.equal(antwort.status, HTTP_OK);
   const { conversation_config_override: override, dynamic_variables: variablen } = antwort.json;
   const { agent } = override;
-  assert.match(agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
+  assert.equal(agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.equal(agent.language, "en");
   assert.deepEqual(Object.keys(agent).sort(), ["first_message", "language"]);
   assert.equal(typeof override.tts.voice_id, "string");
@@ -221,35 +221,36 @@ test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_ges
   assert.equal(variablen.objective, "Termin am Donnerstag vereinbaren");
 });
 
-test("3365-K21: Init eines Vorspann-Anrufs in der Offenlegungssprache -> first_message trotzdem leer", async () => {
-  const callId = await angenommenerAnruf({ language: "de" });
+test("3365-K21: Init eines Vorspann-Anrufs in der Offenlegungssprache -> first_message trotzdem leer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await angenommenerAnruf(t, { language: "de" });
   const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
-  const antwort = await init(anrufIn(callId));
+  const antwort = await init(await anrufIn(callId));
   const { agent } = antwort.json.conversation_config_override;
   assert.equal(agent.language, "de");
-  assert.match(agent.first_message, /Termin am Donnerstag vereinbaren\. \S/);
+  assert.equal(agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, gesprochen);
 });
 
-test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> unveraendert, keine eroeffnung_gesagt", async () => {
+test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> eroeffnung_gesagt ist die erste Nachricht des Agenten", async () => {
   const antwort = await init(VERWAISTE.fremd);
   assert.equal(antwort.status, HTTP_OK);
   const { conversation_config_override: override, dynamic_variables: variablen } = antwort.json;
-  assert.equal(variablen.eroeffnung_gesagt, undefined);
+  assert.ok(variablen.eroeffnung);
+  assert.equal(variablen.eroeffnung_gesagt, variablen.eroeffnung);
   assert.equal(override.agent.first_message, undefined);
   assert.equal(variablen.objective, "Testziel");
 });
 
 const ereignisse = ["call.answered", "call.playback.ended"];
 
-test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgelegt, Logzeile zustand_fehlt, keine Wiedergabe, keine Bruecke, Anruf beendet", async () => {
+test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgelegt, Logzeile zustand_fehlt, keine Wiedergabe, keine Bruecke, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.aufbau.id;
   assert.equal((await sende(callId, ereignisse[0])).status, HTTP_OK);
-  await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
-  await warteAuf(() => srv.stdout.includes(logZeile("zustand_fehlt", callId)));
-  await warteAuf(() => anrufIn(callId).status === "failed");
-  assert.equal(anrufIn(callId).failureReason, "zustand_fehlt");
+  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
+  await srv.warteBis(t, () => srv.stdout.includes(logZeile("zustand_fehlt", callId)));
+  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "failed");
+  assert.equal((await anrufIn(callId)).failureReason, "zustand_fehlt");
   assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, 0);
   assert.equal(bruecken(attrappe, callId).length, 0);
   await sende(callId, ereignisse[1], { status: FERTIG });
@@ -259,16 +260,16 @@ test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgele
   assert.equal(bruecken(attrappe, callId).length, 0);
 });
 
-test("3365-K20: Aufbauphase mit nur einem bekannten Bein -> nur dieses aufgelegt", async () => {
-  const { attrappe } = umgebung;
+test("3365-K20: Aufbauphase mit nur einem bekannten Bein -> nur dieses aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.aufbauNurCallee.id;
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
   await sende(callId, ereignisse[0]);
-  await warteAuf(() => aufleger(attrappe, callId).join() === "1,0");
-  await warteAuf(() => anrufIn(callId).status === "failed");
+  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,0", [attrappe.ereignisse]);
+  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "failed");
 });
 
 test("3365-K20: nach der Bruecke ohne Prozesszustand -> Antwort-Ereignisse werden ignoriert", async () => {
@@ -279,28 +280,28 @@ test("3365-K20: nach der Bruecke ohne Prozesszustand -> Antwort-Ereignisse werde
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   assert.equal(bruecken(attrappe, callId).length, 0);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
   assert.ok(!srv.stdout.includes(logZeile("zustand_fehlt", callId)));
 });
 
-test("3365-K20: nach der Bruecke legt die Gegenstelle auf -> EL-Bein aufgelegt, Anruf completed", async () => {
-  const { attrappe } = umgebung;
+test("3365-K20: nach der Bruecke legt die Gegenstelle auf -> EL-Bein aufgelegt, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.bruecke2.id;
   await sende(callId, "call.hangup");
-  await warteAuf(() => aufleger(attrappe, callId).join() === "0,1");
-  await warteAuf(() => anrufIn(callId).status === "completed");
-  assert.ok(!anrufIn(callId).failureReason);
-  assert.ok(!anrufIn(callId).elFallbackAt);
+  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "0,1", [attrappe.ereignisse]);
+  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "completed");
+  assert.ok(!(await anrufIn(callId)).failureReason);
+  assert.ok(!(await anrufIn(callId)).elFallbackAt);
 });
 
-test("3365-K20: nach der Bruecke legt das EL-Bein auf -> Angerufener aufgelegt, Anruf completed ohne Vermerk", async () => {
-  const { attrappe } = umgebung;
+test("3365-K20: nach der Bruecke legt das EL-Bein auf -> Angerufener aufgelegt, Anruf completed ohne Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.bruecke3.id;
   await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await warteAuf(() => aufleger(attrappe, callId).join() === "1,0");
-  await warteAuf(() => anrufIn(callId).status === "completed");
-  assert.ok(!anrufIn(callId).failureReason);
-  assert.ok(!anrufIn(callId).elFallbackAt);
+  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,0", [attrappe.ereignisse]);
+  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "completed");
+  assert.ok(!(await anrufIn(callId)).failureReason);
+  assert.ok(!(await anrufIn(callId)).elFallbackAt);
 });
 
 test("3365-K20: Ereignis eines fremden Beins ohne Zustand -> ignoriert", async () => {
@@ -309,7 +310,7 @@ test("3365-K20: Ereignis eines fremden Beins ohne Zustand -> ignoriert", async (
   await sende(callId, "call.answered", { bein: "cc_fremd" });
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
 });
 
 test("3365-K20: Ereignis ohne bekannten Typ ohne Zustand -> ignoriert", async () => {
@@ -318,7 +319,7 @@ test("3365-K20: Ereignis ohne bekannten Typ ohne Zustand -> ignoriert", async ()
   await sende(callId, "call.initiated");
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
 });
 
 test("3365-K20: Ereignis ohne Beinkennung ohne Zustand -> ignoriert", async () => {
@@ -327,40 +328,37 @@ test("3365-K20: Ereignis ohne Beinkennung ohne Zustand -> ignoriert", async () =
   await sende(callId, ereignisse[0], { bein: null });
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
 });
 
-test("3365-K20: scheitert das Auflegen eines Beins ohne Zustand -> Fehler im Log, Anruf trotzdem beendet", async () => {
+test("3365-K20: scheitert das Auflegen eines Beins ohne Zustand -> Fehler im Log, Anruf trotzdem beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = umgebung;
   const callId = VERWAISTE.hangupFehler.id;
   hangupFehler.add(calleeVon(callId));
   try {
     await sende(callId, ereignisse[0]);
-    await warteAuf(() => srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}:`));
+    await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}:`));
   } finally {
     hangupFehler.delete(calleeVon(callId));
   }
-  await warteAuf(() => anrufIn(callId).status === "failed");
+  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "failed");
 });
 
-test("3365-K20: scheitert das Speichern des Endes ohne Zustand -> Fehler im Log, beide Beine trotzdem aufgelegt", async () => {
+test("3365-K20: scheitert das Speichern des Endes ohne Zustand -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.speicherFehler.id;
-  fs.chmodSync(srv.dataDir, NUR_LESEN);
-  try {
-    await sende(callId, ereignisse[0]);
-    await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
-    await warteAuf(() => srv.stdout.includes(`[el-vorspann] ende fehlgeschlagen call=${callId}:`));
-  } finally {
-    fs.chmodSync(srv.dataDir, SCHREIBBAR);
-  }
+  await srv.sql(ENDE_SPERRE_FUNKTION_SQL);
+  await srv.sql(ENDE_SPERRE_SQL);
+  await sende(callId, ereignisse[0]);
+  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
+  await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] ende fehlgeschlagen call=${callId}:`));
 });
 
-test("3365-K20: Ereignis eines fremden Beins bei vorhandenem Zustand -> ignoriert", async () => {
+test("3365-K20: Ereignis eines fremden Beins bei vorhandenem Zustand -> ignoriert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await sende(callId, "call.hangup", { bein: "cc_fremd" });
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal(anrufIn(callId).status, "active");
+  assert.equal((await anrufIn(callId)).status, "active");
 });

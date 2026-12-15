@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const CALL_ID = "anruf-takt-1";
 const WIDGET_SKRIPT = skriptbloecke((await ausgelieferteWidgets()).call).find((block) => block.includes("POLL_INTERVAL_MS"));
@@ -128,7 +128,7 @@ test("Abfragetakt: nach dem Endstatus kein Takt mehr, das Ergebnis wird sofort e
   assert.deepEqual(widget.takt(), []);
   assert.equal(widget.ergebnisAbrufe(), 1);
   assert.equal(widget.letzteAnfrage().params.name, "get_call_result");
-  assert.deepEqual({ ...widget.letzteAnfrage().params.arguments }, { call_id: CALL_ID });
+  assert.deepEqual({ ...widget.letzteAnfrage().params.arguments }, { call_id: CALL_ID, language: "en" }, "ohne Sprache von place_call fragt die Karte mit en nach");
 });
 
 test("Abfragetakt: Endstatus failed beendet den Takt", () => {

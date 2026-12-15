@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after } from "node:test";
 
-import { localeFor } from "../../src/i18n/locales.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 
-const EN = localeFor("en").mcp;
-const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" };
+const TEXT_ANTWORT_UNVOLLSTAENDIG = "The phone agent returned an incomplete response. Please try again later.";
+const PLACE_ARGS = { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" };
 
 let gateway;
 
@@ -31,5 +30,5 @@ test("mcp-gateway-unlesbare-antwort: place_call bei Status 200 und nicht lesbare
   const handler = captureToolHandlers({ identity: null, scopedTenant: "tenant_unlesbar", language: "en", consultAllowed: true }).get("place_call");
   const result = await handler(PLACE_ARGS);
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, EN.errors.upstream_incomplete);
+  assert.equal(result.content[0].text, TEXT_ANTWORT_UNVOLLSTAENDIG);
 });

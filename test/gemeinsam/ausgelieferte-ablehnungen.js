@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { seedState, startServer, withFetch } from "../helpers.js";
+import { seedState, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -19,6 +20,7 @@ const OTHER_TARGET = "+12025550177";
 const HOME_COUNTRY_TARGET = "+4915112345678";
 const NICHT_KAUFBARER_ABSENDER = "+33612345678";
 const OBJECTIVE = "Book a table for two";
+const OPENING_SENTENCE = "Here's what I'm calling about: Book a table for two.";
 const MAX_CALLS_PER_HOUR = 100;
 const CAP_FOR_ONE_CALL_CENTS = 60;
 const CAP_NEAR_EXHAUSTED_CENTS = 800;
@@ -122,35 +124,11 @@ const earlierCallRows = (fall, index) =>
 const budgetCases = (faelle) =>
   faelle.map((fall, index) => [fall, index]).filter(([fall]) => fall.cap !== undefined);
 
-function gateSeed(faelle) {
-  return {
-    ...seedState({
-      tenants: faelle.map(tenantRow),
-      numbers: faelle.map(numberRow),
-      profiles: Object.fromEntries(
-        faelle.map((fall, index) => [
-          tenantIdOf(index),
-          { maxCallsPerHour: MAX_CALLS_PER_HOUR, ...fall.profile },
-        ]),
-      ),
-      calls: faelle.flatMap(earlierCallRows),
-    }),
-    usage: Object.fromEntries(
-      budgetCases(faelle).map(([fall, index]) => [tenantIdOf(index), { costCents: fall.spent }]),
-    ),
-    tenantBudgets: budgetCases(faelle).map(([fall, index]) => ({
-      tenantId: tenantIdOf(index),
-      budgetCents: fall.cap,
-      hardCapCents: fall.cap,
-    })),
-  };
-}
-
 async function placeCallAs(srv, tenantId, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": tenantId },
-    body: JSON.stringify({ to, objective: OBJECTIVE, language: "en" }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "en" }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -168,15 +146,55 @@ async function gateRejection(srv, fall, index) {
   return body.error;
 }
 
-export async function gateRejectionTexts() {
+const BUDGET_SQL =
+  "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $2)";
+const VERBRAUCH_SQL = `INSERT INTO usage (tenant_id, cost_eur, spend_month_key, spend_month_cost_cents)
+  VALUES ($1, $2, $3, $4)`;
+const UNLESBARER_VERBRAUCH_SQL = "INSERT INTO usage (tenant_id, cost_eur) VALUES ($1, $2)";
+const UNLESBARER_VERBRAUCH_EUR = -0.004;
+const CENT_JE_EURO = 100;
+const MONAT_ZEICHEN = 7;
+
+const nummerOhneSprache = (fall, index) =>
+  Object.fromEntries(Object.entries(numberRow(fall, index)).filter(([schluessel]) => schluessel !== "language"));
+
+const pgGateSeed = (faelle) =>
+  seedState({
+    tenants: faelle.map(tenantRow),
+    numbers: faelle.map(nummerOhneSprache),
+    profiles: Object.fromEntries(
+      faelle.map((fall, index) => [
+        tenantIdOf(index),
+        { maxCallsPerHour: MAX_CALLS_PER_HOUR, ...fall.profile },
+      ]),
+    ),
+    calls: faelle.flatMap(earlierCallRows),
+  });
+
+async function verbrauchUndDeckenSaeen(srv, faelle, mitUnlesbaremVerbrauch) {
+  const monat = new Date().toISOString().slice(0, MONAT_ZEICHEN);
+  for (const [fall, index] of budgetCases(faelle)) {
+    await srv.sql(BUDGET_SQL, [tenantIdOf(index), fall.cap]);
+    if (mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) {
+      await srv.sql(UNLESBARER_VERBRAUCH_SQL, [tenantIdOf(index), UNLESBARER_VERBRAUCH_EUR]);
+      continue;
+    }
+    await srv.sql(VERBRAUCH_SQL, [tenantIdOf(index), fall.spent / CENT_JE_EURO, monat, fall.spent]);
+  }
+  return srv.neustart();
+}
+
+export async function gateRejectionTextsAufPglite({ mitUnlesbaremVerbrauch = false } = {}) {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
-  const srv = await startServer({
-    seed: gateSeed(GATE_CASES),
+  let srv = await starteHermesAufPglite({
+    seed: pgGateSeed(GATE_CASES),
     env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
   });
   try {
+    srv = await verbrauchUndDeckenSaeen(srv, GATE_CASES, mitUnlesbaremVerbrauch);
     const texts = [];
     for (const [index, fall] of GATE_CASES.entries()) {
+      if (!mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) continue;
       texts.push(await gateRejection(srv, fall, index));
     }
     return texts;
@@ -187,28 +205,29 @@ export async function gateRejectionTexts() {
 
 const TIMEOUT = Symbol("timeout");
 const reply = (status, body) => ({ status, body });
-const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE, language: "en" };
+const PLACE_ARGS = { to: TARGET, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "en" };
 const CALL_ROUTE = "/api/calls/c1";
 const STATE_ROUTE = "/api/state";
 const CONSULT_ROUTE = `${CALL_ROUTE}/consult/answer`;
 const CONSULT_ARGS = { call_id: "c1", event_id: "e1", answers: ["Tuesday"] };
-const CALL_ID = { call_id: "c1" };
+const CALL_ARGS = { call_id: "c1", language: "en" };
+const LIST_ARGS = { language: "en" };
 
 const TOOL_FAILURES = Object.freeze([
-  { tool: "list_calls", routes: { [STATE_ROUTE]: reply(HTTP_OK, null) } },
-  { tool: "list_calls", routes: { [STATE_ROUTE]: reply(HTTP_OK, {}) } },
-  { tool: "list_calls", routes: { [STATE_ROUTE]: TIMEOUT } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_NOT_FOUND, {}) } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_FORBIDDEN, {}) } },
-  { tool: "get_call_status", args: CALL_ID, routes: { [CALL_ROUTE]: reply(HTTP_UNPROCESSABLE, {}) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: reply(HTTP_OK, null) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: reply(HTTP_OK, {}) } },
+  { tool: "list_calls", args: LIST_ARGS, routes: { [STATE_ROUTE]: TIMEOUT } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_NOT_FOUND, {}) } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_FORBIDDEN, {}) } },
+  { tool: "get_call_status", args: CALL_ARGS, routes: { [CALL_ROUTE]: reply(HTTP_UNPROCESSABLE, {}) } },
   {
     tool: "get_call_result",
-    args: CALL_ID,
+    args: CALL_ARGS,
     routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "active", language: "en", transcript: [] }) },
   },
   {
     tool: "get_call_result",
-    args: CALL_ID,
+    args: CALL_ARGS,
     routes: { [CALL_ROUTE]: reply(HTTP_OK, { status: "completed", language: "en", transcript: [] }) },
   },
   {
@@ -250,6 +269,7 @@ const TOOL_FAILURES = Object.freeze([
 
 const FALLBACK_FAILURE = {
   tool: "list_calls",
+  args: LIST_ARGS,
   routes: { [STATE_ROUTE]: reply(HTTP_SERVER_ERROR, {}) },
 };
 

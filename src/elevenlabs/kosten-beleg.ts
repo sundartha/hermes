@@ -52,8 +52,8 @@ export function elBelegBetrag(metadata: unknown): { ablehnung: string } | { mikr
   return mikroCents === null ? { ablehnung: EL_BELEG_ABLEHNUNG.UNKONVERTIERBAR } : { mikroCents };
 }
 
-function recordTelnyxSipErwartet(store: BelegSpeicher, callId: string): void {
-  store.recordCallCostEvidence({ callId, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.ERWARTET });
+function recordTelnyxSipErwartet(store: BelegSpeicher, callId: string): unknown {
+  return store.recordCallCostEvidence({ callId, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.ERWARTET });
 }
 
 function recordElBeleg({ store, callId, conversation, mikroCents, belegNachreifbar, jetzt }: BelegBezug & {
@@ -61,9 +61,9 @@ function recordElBeleg({ store, callId, conversation, mikroCents, belegNachreifb
   mikroCents: number;
   belegNachreifbar: boolean;
   jetzt: () => Date;
-}): void {
+}): unknown {
   const conversationId: unknown = Reflect.get(Object(conversation), "conversation_id");
-  store.recordCallCostEvidence({
+  return store.recordCallCostEvidence({
     callId,
     traeger: KOSTENART.ELEVENLABS_CONVAI,
     reife: REIFE.VORLAEUFIG,
@@ -77,7 +77,7 @@ function recordElBeleg({ store, callId, conversation, mikroCents, belegNachreifb
   });
 }
 
-export function recordElevenLabsKostenBelege({
+export async function recordElevenLabsKostenBelege({
   store,
   callId,
   conversation,
@@ -89,15 +89,17 @@ export function recordElevenLabsKostenBelege({
   belegNachreifbar: boolean;
   erwarteTelnyxSip: boolean;
   jetzt: () => Date;
-}): void {
+}): Promise<void> {
+  const geschrieben: unknown[] = [];
   try {
-    if (erwarteTelnyxSip) recordTelnyxSipErwartet(store, callId);
+    if (erwarteTelnyxSip) geschrieben.push(recordTelnyxSipErwartet(store, callId));
     const ergebnis = elBelegBetrag(Reflect.get(Object(conversation), "metadata"));
     if ("ablehnung" in ergebnis) {
       console.warn(`[el-kosten-beleg] kein EL-Beleg (call=${callId}): grund=${ergebnis.ablehnung}`);
-      return;
+    } else {
+      geschrieben.push(recordElBeleg({ store, callId, conversation, mikroCents: ergebnis.mikroCents, belegNachreifbar, jetzt }));
     }
-    recordElBeleg({ store, callId, conversation, mikroCents: ergebnis.mikroCents, belegNachreifbar, jetzt });
+    await Promise.all(geschrieben);
   } catch (fehler) {
     const art = fehler instanceof Error ? fehler.name : typeof fehler;
     console.error(`[el-kosten-beleg] Belegschreibung fehlgeschlagen (call=${callId}): art=${art}`);

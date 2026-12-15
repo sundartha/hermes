@@ -4,7 +4,7 @@ import { neuePglite } from ".././pglite-helfer.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { makeAccounts } from "../../src/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { checkSubAlreadyMerged, SUB_ALREADY_MERGED_ERROR } from "../../src/onboard-guard.js";
+import { checkSubAlreadyMerged } from "../../src/onboard-guard.js";
 
 const runnerFor = (db) => ({
   withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -69,7 +69,7 @@ test("tenant-prolif-b: Onboard-Guard-Bedingung - resolveTenant(gemergt) != tenan
   );
 });
 
-test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Fehlertext (blockt den Zweit-Tenant-Kauf)", async () => {
+test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Kennung sub_already_merged (blockt den Zweit-Tenant-Kauf)", async () => {
   const db = await neuePglite();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
@@ -83,7 +83,7 @@ test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Fehlertext (blockt den
     tenantId: tenantIdForSubject(SUB_2),
     resolveTenant: reborn.resolveTenant,
   });
-  assert.deepEqual(result, { status: 409, error: SUB_ALREADY_MERGED_ERROR });
+  assert.deepEqual(result, { status: 409, error: "sub_already_merged" }, "Kennung statt Satz");
 });
 
 test("checkSubAlreadyMerged: Primaer-sub (canonical === tenantId) -> null (kein falscher 409)", async () => {
@@ -129,7 +129,7 @@ import { postJson } from ".././anrufe/routen-server.js";
 
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
-const SUB_GEMERGT_TEXT = "Dieser Account ist bereits einem Tenant zugeordnet.";
+const SUB_GEMERGT_KENNUNG = "sub_already_merged";
 const TENANT_2 = tenantIdForSubject(SUB_2);
 
 function onboardKonfiguration({ maxNumbersPerTenant = 1 } = {}) {
@@ -193,13 +193,13 @@ async function frischGeladen(store) {
   return store.load();
 }
 
-test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit dem bisherigen Text, kein Tenant, keine Nummer, kein Nummernkauf", async () => {
+test("[NIE1] Onboarding mit gemergtem Zweit-sub -> 409 mit der Kennung sub_already_merged, kein Tenant, keine Nummer, kein Nummernkauf", async () => {
   const store = await storeMitGemergtemZweitSub();
   const nummernVorher = store.load().numbers.length;
   const onboarding = await onboardingStarten({ store });
   try {
     const antwort = await onboarding.senden("/api/onboard", { idpSubject: SUB_2 });
-    assert.deepEqual(antwort, { status: HTTP_CONFLICT, body: { error: SUB_GEMERGT_TEXT } });
+    assert.deepEqual(antwort, { status: HTTP_CONFLICT, body: { error: SUB_GEMERGT_KENNUNG } }, "Kennung statt Satz");
     assert.equal(store.load().tenants.some((t) => t.id === TENANT_2), false, "kein Zweit-Tenant im Speicher");
     assert.equal(store.load().numbers.length, nummernVorher, "keine Nummer angefragt");
     assert.deepEqual(onboarding.provisioning.aufrufe.queueProvisioning, [], "kein Nummernkauf angestossen");
@@ -234,8 +234,8 @@ test("tenant-prolif-b: Nummer-Anfrage ueber der Tenant-Grenze -> 409, Protokoll 
     const antwort = await onboarding.senden("/api/onboard", { tenantId: "t_grenze" });
     assert.deepEqual(antwort, {
       status: HTTP_CONFLICT,
-      body: { error: "Nummer-Anfrage abgelehnt (tenant_cap)" },
-    });
+      body: { error: "tenant_cap" },
+    }, "error ist der Grund der Ablehnung");
     assert.deepEqual(onboarding.protokoll, [["onboard_denied", "tenant=t_grenze grund=tenant_cap"]]);
     const geladen = await frischGeladen(store);
     assert.equal(
@@ -255,8 +255,8 @@ test("tenant-prolif-b: Retry ohne aktiven, verifizierten Subscriber -> 403 und P
     const antwort = await onboarding.senden("/api/onboard/retry", { tenantId: "t_ohne_abo" });
     assert.deepEqual(antwort, {
       status: HTTP_FORBIDDEN,
-      body: { error: "Kein aktiver, verifizierter Subscriber - kein Nummernkauf." },
-    });
+      body: { error: "no_verified_subscriber" },
+    }, "Kennung statt Satz");
     assert.deepEqual(onboarding.protokoll, [
       ["onboard_retry_denied", "tenant=t_ohne_abo grund=kein_aktiver_subscriber"],
     ]);
@@ -266,7 +266,7 @@ test("tenant-prolif-b: Retry ohne aktiven, verifizierten Subscriber -> 403 und P
   }
 });
 
-test("tenant-prolif-b: abgelehnter Retry ohne eigene Meldung -> 409 mit Grund im Text und Protokoll onboard_retry", async () => {
+test("tenant-prolif-b: abgelehnter Retry ohne eigene Meldung -> 409 mit dem Grund als Kennung und Protokoll onboard_retry", async () => {
   const { store } = await makePgTestStore();
   store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
   const onboarding = await onboardingStarten({
@@ -277,8 +277,8 @@ test("tenant-prolif-b: abgelehnter Retry ohne eigene Meldung -> 409 mit Grund im
     const antwort = await onboarding.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
     assert.deepEqual(antwort, {
       status: HTTP_CONFLICT,
-      body: { error: "Re-Provisioning abgelehnt (already_provisioned)" },
-    });
+      body: { error: "already_provisioned" },
+    }, "error ist der Grund der Ablehnung");
     assert.deepEqual(onboarding.protokoll, [
       ["onboard_retry", `tenant=${BOOTSTRAP_TENANT_ID} ok=false grund=already_provisioned`],
     ]);
@@ -294,7 +294,7 @@ function bestandAus(zustand) {
   };
 }
 
-test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit-sub -> 409 mit dem bisherigen Text, Tenants, Nummern und Nummernkauf bleiben unberuehrt", async () => {
+test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit-sub -> 409 mit der Kennung sub_already_merged, Tenants, Nummern und Nummernkauf bleiben unberuehrt", async () => {
   const store = await storeMitGemergtemZweitSub();
   const bestandVorher = bestandAus(store.load());
   const onboarding = await onboardingStarten({ store });
@@ -306,7 +306,7 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
       privateNumber: "+491701234567",
     });
     assert.equal(antwort.status, HTTP_CONFLICT);
-    assert.deepEqual(antwort.body, { error: SUB_GEMERGT_TEXT });
+    assert.deepEqual(antwort.body, { error: SUB_GEMERGT_KENNUNG }, "Kennung statt Satz");
     assert.deepEqual(
       bestandAus(await frischGeladen(store)),
       bestandVorher,
@@ -319,5 +319,160 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
     );
   } finally {
     await onboarding.close();
+  }
+});
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const KENNUNG = /^[a-z0-9_]+$/;
+
+const ONBOARD_FEHLERTABELLE = [
+  ["tenantId fehlt", { body: {} }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["tenantId mit Leerzeichen", { body: { tenantId: "t mit leer" } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["idpSubject leer", { body: { tenantId: "t_tabelle", idpSubject: "" } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
+  [
+    "privateNumber keine Nummer",
+    { body: { tenantId: "t_tabelle_pn", privateNumber: "not-a-number" } },
+    HTTP_BAD_REQUEST,
+    "invalid_private_number",
+  ],
+  [
+    "Mandantendecke erreicht",
+    { body: { tenantId: "t_tabelle_decke" }, nummern: { maxNumbersPerTenant: 0 } },
+    HTTP_CONFLICT,
+    "tenant_cap",
+  ],
+  [
+    "Plattformdecke erreicht",
+    { body: { tenantId: "t_tabelle_voll" }, nummern: { maxNumbers: 0 } },
+    HTTP_TOO_MANY_REQUESTS,
+    "global_cap",
+  ],
+  [
+    "Warteschlange nimmt den Kauf nicht auf",
+    { body: { tenantId: "t_tabelle_schlange" }, warteschlangeKaputt: true },
+    HTTP_SERVICE_UNAVAILABLE,
+    "persistence_failed",
+  ],
+];
+
+const WIEDERHOLUNG_FEHLERTABELLE = [
+  ["already_provisioned", HTTP_CONFLICT, "already_provisioned"],
+  ["tenant_cap", HTTP_CONFLICT, "tenant_cap"],
+  ["global_cap", HTTP_TOO_MANY_REQUESTS, "global_cap"],
+  ["needs_manual_reconcile", HTTP_CONFLICT, "needs_manual_reconcile"],
+  ["persist_error", HTTP_SERVICE_UNAVAILABLE, "persist_error"],
+  ["grund_den_niemand_kennt", HTTP_BAD_REQUEST, "grund_den_niemand_kennt"],
+  ["Grund mit Leerzeichen", HTTP_BAD_REQUEST, "retry_rejected"],
+];
+
+async function onboardTabellenApp({ store, nummern = {}, warteschlangeKaputt = false, retryErgebnis = null }) {
+  const provisioning = {
+    queueProvisioning: async () =>
+      warteschlangeKaputt ? { ok: false, fehler: "persist_error" } : { ok: true, wert: { jobId: "job_tabelle" } },
+    runProvisioningDrainExclusive: async () => {},
+    triggerTenantProvisioning: async () => retryErgebnis,
+  };
+  const konfiguration = withConfigNamespaces({
+    maxNumbers: 5,
+    maxNumbersPerTenant: 1,
+    provisioningEnabled: true,
+    provisioningCountry: "DE",
+    forceNumberCountry: "",
+    geoEnabled: false,
+    defaultTenantBudgetCents: 0,
+    ...nummern,
+  });
+  const router = makeOnboardRoutes({
+    store,
+    config: konfiguration,
+    audit: () => {},
+    provisioning,
+    operatorAuth: operatorAuthPassThrough(),
+  });
+  const app = await startRouterApp(router);
+  const senden = async (pfad, body) => {
+    const res = await postJson(`${app.base}${pfad}`, body);
+    return { status: res.status, body: await res.json() };
+  };
+  return { senden, close: app.close };
+}
+
+test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung in error", async () => {
+  for (const [fall, { body, ...umgebung }, status, kennung] of ONBOARD_FEHLERTABELLE) {
+    const { store } = await makePgTestStore();
+    const app = await onboardTabellenApp({ store, ...umgebung });
+    try {
+      const antwort = await app.senden("/api/onboard", body);
+      assert.equal(antwort.status, status, `${fall}: Status wie heute`);
+      assert.deepEqual(antwort.body, { error: kennung }, `${fall}: error ist die Kennung ${kennung}`);
+      assert.match(antwort.body.error, KENNUNG, `${fall}: error ist eine Kennung`);
+    } finally {
+      await app.close();
+    }
+  }
+});
+
+test("Fehlertabelle POST /api/onboard: gemergter Zweit-sub gibt 409 mit der Kennung sub_already_merged", async () => {
+  const store = await storeMitGemergtemZweitSub();
+  const app = await onboardTabellenApp({ store });
+  try {
+    const antwort = await app.senden("/api/onboard", { idpSubject: SUB_2 });
+    assert.deepEqual(
+      antwort,
+      { status: HTTP_CONFLICT, body: { error: "sub_already_merged" } },
+      "error ist die Kennung sub_already_merged",
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test("Fehlertabelle POST /api/onboard/retry: ungueltige tenantId und fehlender Subscriber geben Kennungen", async () => {
+  const { store } = await makePgTestStore();
+  const app = await onboardTabellenApp({ store });
+  try {
+    assert.deepEqual(
+      await app.senden("/api/onboard/retry", { tenantId: "t mit leer" }),
+      { status: HTTP_BAD_REQUEST, body: { error: "invalid_tenant_id" } },
+      "ungueltige tenantId: 400 invalid_tenant_id",
+    );
+    assert.deepEqual(
+      await app.senden("/api/onboard/retry", { tenantId: "t_ohne_abo" }),
+      { status: HTTP_FORBIDDEN, body: { error: "no_verified_subscriber" } },
+      "ohne aktiven, verifizierten Subscriber: 403 no_verified_subscriber",
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test("Fehlertabelle POST /api/onboard/retry: je Ablehnungsgrund Status wie heute und der Grund als Kennung", async () => {
+  for (const [grund, status, kennung] of WIEDERHOLUNG_FEHLERTABELLE) {
+    const { store } = await makePgTestStore();
+    store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+    const app = await onboardTabellenApp({ store, retryErgebnis: { ok: false, fehler: grund } });
+    try {
+      const antwort = await app.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
+      assert.equal(antwort.status, status, `${grund}: Status wie heute`);
+      assert.deepEqual(antwort.body, { error: kennung }, `${grund}: error ist die Kennung ${kennung}`);
+      assert.match(antwort.body.error, KENNUNG, `${grund}: error ist eine Kennung`);
+    } finally {
+      await app.close();
+    }
+  }
+});
+
+test("POST /api/onboard/retry: Fehlschlag ohne Grund antwortet 400 mit der Kennung retry_rejected", async () => {
+  const { store } = await makePgTestStore();
+  store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN);
+  const app = await onboardTabellenApp({ store, retryErgebnis: { ok: false, fehler: {} } });
+  try {
+    const antwort = await app.senden("/api/onboard/retry", { tenantId: BOOTSTRAP_TENANT_ID });
+    assert.equal(antwort.status, HTTP_BAD_REQUEST, "Fehlschlag ohne Grund wird mit 400 abgelehnt");
+    assert.deepEqual(antwort.body, { error: "retry_rejected" }, "error ist die Ersatzkennung retry_rejected");
+  } finally {
+    await app.close();
   }
 });

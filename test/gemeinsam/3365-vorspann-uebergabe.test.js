@@ -14,16 +14,18 @@ import {
   seedCall,
   seedState,
   startServer,
-  warteAufEreignis,
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT_ID = seedCall().tenantId;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_FEHLER = 500;
-const WARTE_FRIST_MS = 5_000;
 const NUMMER_PRAEFIX = "+4915112390";
 const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
@@ -34,10 +36,14 @@ const GRUND = "el_uebergabe_gescheitert";
 const FEHLER_DETAIL = "detail-el-geheimnis-3b2a";
 const FEHLER_TITEL = "Call did not connect";
 const SIP_ZUGANG = EL_INBOUND_ACCESS_BOOT_ENV;
-const NUR_LESEN = 0o555;
-const SCHREIBBAR = 0o755;
+const VERMERK_SCHEITERT_SQL = [
+  "CREATE OR REPLACE FUNCTION vermerk_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'vermerk speichern scheitert'; END $$",
+  `CREATE TRIGGER vermerk_speichern_scheitert BEFORE UPDATE OF el_fallback_at ON call FOR EACH ROW
+    WHEN (NEW.el_fallback_at IS DISTINCT FROM OLD.el_fallback_at) EXECUTE FUNCTION vermerk_speichern_scheitert()`,
+];
+const VERMERK_WIEDER_SQL = ["DROP TRIGGER IF EXISTS vermerk_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS vermerk_speichern_scheitert()"];
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -118,7 +124,7 @@ beforeEach(async () => {
     PUBLIC_URL,
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await startServer({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
 afterEach(async () => {
@@ -128,13 +134,17 @@ afterEach(async () => {
 
 let zaehler = 0;
 const server = () => umgebung.srv;
-const anrufIn = (id) => server().readStore().calls.find((eintrag) => eintrag.id === id);
+const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
+
+async function fuehreAus(befehle) {
+  for (const befehl of befehle) await server().sql(befehl);
+}
 async function benachrichtigungen(callId) {
   const { notifications } = await (await abrufMitFrist(`${server().localUrl}/api/state`)).json();
   return notifications.filter((eintrag) => eintrag.callId === callId).map((eintrag) => eintrag.title);
 }
-async function ersteBenachrichtigungen(callId) {
-  await warteAuf(() => server().readStore().notifications.some((eintrag) => eintrag.callId === callId));
+async function ersteBenachrichtigungen(t, callId) {
+  await warteAuf(t, async () => (await server().leseSpeicher()).notifications.some((eintrag) => eintrag.callId === callId));
   return benachrichtigungen(callId);
 }
 const verarbeitet = () => abrufMitFrist(`${server().localUrl}/healthz`);
@@ -161,17 +171,17 @@ async function neuerAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", language: "en" }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Here's what I'm calling about: Termin am Donnerstag vereinbaren.", language: "en" }),
   });
   return (await antwort.json()).callId;
 }
 
-async function angenommenerAnruf() {
+async function angenommenerAnruf(t) {
   const vorher = wahlLogs();
   const callId = await neuerAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => wahlLogs() - vorher >= 2);
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => wahlLogs() - vorher >= 2);
   return callId;
 }
 
@@ -184,119 +194,119 @@ async function mitSteuerung(werte, run) {
   }
 }
 
-async function gescheitertDurchBrueckenfehler() {
-  const callId = await angenommenerAnruf();
+async function gescheitertDurchBrueckenfehler(t) {
+  const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId);
     await elAngenommen(callId);
-    await warteAuf(() => aufleger(umgebung.attrappe, callId).join() === "1,1");
+    await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   });
   return callId;
 }
 
-test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", async () => {
+test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   let callId;
   await mitSteuerung({ elFehler: true }, async () => {
     callId = await neuerAnruf();
     await sende(callId, "call.answered");
-    await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(() => srv.stdout.includes(logZeile("el_fehler", callId)));
+    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
   });
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
-  await warteAuf(() => anrufIn(callId).failureReason === GRUND);
-  assert.ok(anrufIn(callId).elFallbackAt);
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
+  assert.ok((await anrufIn(callId)).elFallbackAt);
 });
 
-test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", async () => {
+test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await elAufgelegt(callId);
-  await warteAuf(() => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => srv.stdout.includes(logZeile("el_nicht_angenommen", callId)));
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, () => srv.stdout.includes(logZeile("el_nicht_angenommen", callId)));
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
   assert.deepEqual(aufleger(attrappe, callId), [1, 0]);
-  await warteAuf(() => anrufIn(callId).status === "failed");
-  assert.equal(anrufIn(callId).failureReason.split(":")[0], GRUND);
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
 });
 
-test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", async () => {
+test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId);
   await elAngenommen(callId);
-  await warteAuf(() => bruecken(attrappe, callId).length === EINMAL);
+  await warteAuf(t, () => bruecken(attrappe, callId).length === EINMAL);
   await elAufgelegt(callId);
-  await warteAuf(() => anrufIn(callId).status === "completed");
-  assert.ok(!anrufIn(callId).failureReason);
-  assert.ok(!anrufIn(callId).elFallbackAt);
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
+  assert.ok(!(await anrufIn(callId)).failureReason);
+  assert.ok(!(await anrufIn(callId)).elFallbackAt);
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", async () => {
-  const callId = await gescheitertDurchBrueckenfehler();
-  await warteAuf(() => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
-  await warteAuf(() => anrufIn(callId).failureReason === GRUND);
-  assert.equal(anrufIn(callId).bridgedAt, undefined);
+test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gescheitertDurchBrueckenfehler(t);
+  await warteAuf(t, () => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
+  assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
-test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", async () => {
-  const callId = await gescheitertDurchBrueckenfehler();
-  await warteAuf(() => anrufIn(callId).failureReason === GRUND);
+test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const callId = await gescheitertDurchBrueckenfehler(t);
+  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   await gegenstelleAufgelegt(callId);
-  await warteAuf(() => anrufIn(callId).status === "failed");
-  const titel = await ersteBenachrichtigungen(callId);
+  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
+  const titel = await ersteBenachrichtigungen(t, callId);
   assert.deepEqual(titel, [FEHLER_TITEL]);
-  assert.equal(anrufIn(callId).failureReason, GRUND);
+  assert.equal((await anrufIn(callId)).failureReason, GRUND);
 });
 
-test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", async () => {
+test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   assert.equal((await abbrechen(callId)).status, HTTP_OK);
-  await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
+  await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
   await elAufgelegt(callId);
   await gegenstelleAufgelegt(callId);
   await verarbeitet();
-  assert.equal(anrufIn(callId).status, "cancelled");
-  assert.ok(!anrufIn(callId).failureReason);
-  assert.ok(!anrufIn(callId).elFallbackAt);
+  assert.equal((await anrufIn(callId)).status, "cancelled");
+  assert.ok(!(await anrufIn(callId)).failureReason);
+  assert.ok(!(await anrufIn(callId)).elFallbackAt);
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", async () => {
+test("3365-D5: scheitert store.save() beim Vermerk der Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf();
+  const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId);
-    await warteAuf(() => anrufIn(callId).transcript.length > 0);
-    fs.chmodSync(srv.dataDir, NUR_LESEN);
+    await warteAuf(t, async () => (await anrufIn(callId)).transcript.length > 0);
+    await fuehreAus(VERMERK_SCHEITERT_SQL);
     try {
       await elAngenommen(callId);
-      await warteAuf(() => aufleger(attrappe, callId).join() === "1,1");
-      await warteAuf(() => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
+      await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
+      await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
     } finally {
-      fs.chmodSync(srv.dataDir, SCHREIBBAR);
+      await fuehreAus(VERMERK_WIEDER_SQL);
     }
   });
   assert.equal(bruecken(attrappe, callId).length, EINMAL);
 });
 
-test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", async () => {
+test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   let antworten;
   let callId;
   await mitSteuerung({ elFehler: true }, async () => {
     callId = await neuerAnruf();
     antworten = [await sende(callId, "call.answered"), await elAufgelegt(callId)];
-    await warteAuf(() => srv.stdout.includes(logZeile("el_fehler", callId)));
+    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
   });
-  const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, anrufIn(callId).streamToken, FEHLER_DETAIL];
+  const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, (await anrufIn(callId)).streamToken, FEHLER_DETAIL];
   for (const antwort of antworten) {
     const text = await antwort.text();
     for (const geheimnis of geheimnisse) assert.ok(!text.includes(geheimnis), "Geheimnis in der Antwort");
@@ -315,9 +325,11 @@ function vorspannDatei(inhalt) {
   return datei;
 }
 
-test("startServer: Abbruch beim Start nennt den Grund des Servers im Fehler", async () => {
+test("startServer: Abbruch beim Start nennt den Grund des Servers im Fehler", async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
   await assert.rejects(
-    startServer({ env: { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" } }),
+    startServer({ env: pgStartUmgebung(db.adresse, { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" }) }),
     (fehler) => {
       assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
       assert.ok(fehler.message.includes(GRUND_START_ABBRUCH), fehler.message);
@@ -326,7 +338,9 @@ test("startServer: Abbruch beim Start nennt den Grund des Servers im Fehler", as
   );
 });
 
-test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung steht, bleibt im Fehler", async () => {
+test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung steht, bleibt im Fehler", async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
   const datei = vorspannDatei(
     [
       'const { spawn } = require("node:child_process");',
@@ -336,7 +350,7 @@ test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung st
       "process.exit(1);",
     ].join("\n"),
   );
-  await assert.rejects(startServer({ env: { NODE_OPTIONS: `--require ${datei}` } }), (fehler) => {
+  await assert.rejects(startServer({ env: pgStartUmgebung(db.adresse, { NODE_OPTIONS: `--require ${datei}` }) }), (fehler) => {
     assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
     assert.ok(fehler.message.includes("FRUEHE-MARKE"), fehler.message);
     assert.ok(fehler.message.includes("SPAETE-MARKE"), fehler.message);
@@ -344,8 +358,10 @@ test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung st
   });
 });
 
-test("startServer: regulärer Start liefert Port und erreichbaren Server", async () => {
-  const server = await startServer();
+test("startServer: regulärer Start liefert Port und erreichbaren Server", async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
+  const server = await startServer({ env: pgStartUmgebung(db.adresse) });
   try {
     assert.ok(server.port > 0);
     assert.equal(server.localUrl, `http://localhost:${server.port}`);

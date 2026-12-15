@@ -10,7 +10,7 @@ import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteCommitRelais } from "./commit-relais.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
-import { postgresVorhanden } from "./hermes-mit-postgres.js";
+import { postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET = "webhook-zustellung-testschluessel-mindestens-32-zeichen";
 const SQL_FRIST_MS = 5_000;
@@ -97,12 +97,15 @@ async function starteInstanzen(anzahl, env) {
   return instanzen;
 }
 
+const quelleWennGewuenscht = (t, db, gewuenscht) => (gewuenscht ? postgresAenderungen(t, db.adresse) : undefined);
+const mitQuelle = (aenderungen) => (aenderungen ? { aenderungen } : {});
+
 async function initialisiereSchema(env) {
   const erste = await startServer({ env });
   await erste.stop();
 }
 
-export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env = {} }, lauf) {
+export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env = {}, aenderungen: gewuenscht }, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
@@ -118,22 +121,25 @@ export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env 
     ...env,
   });
   let instanzen = [];
+  let aenderungen;
   try {
     await initialisiereSchema(umgebung);
     await seedeAnrufe(sql, anrufe);
+    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     instanzen = await starteInstanzen(anzahl, umgebung);
-    return await lauf({ instanzen, sql, signer, modell });
+    return await lauf({ instanzen, sql, signer, modell, ...mitQuelle(aenderungen) });
   } finally {
     instanzen.forEach((instanz, nr) => {
       for (const zeile of ablageZeilen(instanz.stdout)) t.diagnostic(`instanz=${nr} ${zeile}`);
     });
     await Promise.all(instanzen.map((instanz) => instanz.stop()));
     await modell.close();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
 
-export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {} }, lauf) {
+export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {}, aenderungen: gewuenscht }, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
@@ -153,21 +159,24 @@ export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {} }, lauf
     gestartet.push(instanz);
     return instanz;
   };
+  let aenderungen;
   try {
     await initialisiereSchema(umgebung);
     await seedeAnrufe(sql, anrufe);
-    return await lauf({ sql, signer, modell, starte });
+    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
+    return await lauf({ sql, signer, modell, starte, ...mitQuelle(aenderungen) });
   } finally {
     for (const instanz of gestartet) {
       for (const zeile of ablehnungsZeilen(instanz.stdout)) t.diagnostic(zeile);
     }
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await modell.close();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
 
-export async function mitInstanzHinterRelais(t, { anrufe = [], env = {} }, lauf) {
+export async function mitInstanzHinterRelais(t, { anrufe = [], env = {}, aenderungen: gewuenscht }, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const db = await echteDatenbankMitRolle(t);
   const relais = await starteDatenbankRelais(db.adresse);
@@ -183,22 +192,25 @@ export async function mitInstanzHinterRelais(t, { anrufe = [], env = {} }, lauf)
     ...env,
   });
   const gestartet = [];
+  let aenderungen;
   try {
     await initialisiereSchema(umgebung);
     await seedeAnrufe(verwaltung.query.bind(verwaltung), anrufe);
+    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     gestartet.push(await startServer({ env: umgebung }));
     const sql = (text, parameter) => verwaltung.query(text, parameter);
-    return await lauf({ a: gestartet[0], sql, signer, relais, rolle: db.rolle });
+    return await lauf({ a: gestartet[0], sql, signer, relais, rolle: db.rolle, ...mitQuelle(aenderungen) });
   } finally {
     relais.fortsetzen();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await relais.schliessen();
     await modell.close();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
 
-export async function mitZweiInstanzenUndCommitRelais(t, { anrufe = [], relaisBei, env = {} }, lauf) {
+export async function mitZweiInstanzenUndCommitRelais(t, { anrufe = [], relaisBei, env = {}, aenderungen: gewuenscht }, lauf) {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const db = await echteDatenbankMitRolle(t);
   const relais = await starteCommitRelais(db.adresse);
@@ -215,20 +227,23 @@ export async function mitZweiInstanzenUndCommitRelais(t, { anrufe = [], relaisBe
       ...env,
     });
   const gestartet = [];
+  let aenderungen;
   try {
     await initialisiereSchema(umgebungFuer(db.adresse));
     await seedeAnrufe(verwaltung.query.bind(verwaltung), anrufe);
+    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
     for (const name of ["a", "b"]) {
       const adresse = name === relaisBei ? relais.adresse : db.adresse;
       gestartet.push(await startServer({ env: umgebungFuer(adresse) }));
     }
     const sql = (text, parameter) => verwaltung.query(text, parameter);
-    return await lauf({ a: gestartet[0], b: gestartet[1], sql, signer, relais, modell });
+    return await lauf({ a: gestartet[0], b: gestartet[1], sql, signer, relais, modell, ...mitQuelle(aenderungen) });
   } finally {
     relais.fortsetzen();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await relais.schliessen();
     await modell.close();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }

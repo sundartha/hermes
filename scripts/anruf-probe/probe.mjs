@@ -170,8 +170,7 @@ async function ausgangMelden(ergebnis) {
 }
 
 async function vorabGeprueft(anrufer) {
-  if (typeof anrufer.vorab !== "function") return;
-  const maengel = await anrufer.vorab();
+  const maengel = typeof anrufer.vorab === "function" ? await anrufer.vorab() : ["vorab_nicht_lesbar"];
   if (maengel.length === 0) return;
   const grund = maengel.join(",");
   zeile(`Probe rot: ${grund}`);

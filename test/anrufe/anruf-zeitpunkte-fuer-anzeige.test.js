@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp-tools.js";
-import { startServer, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteJsonAttrappe } from "./attrappen-server.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const SECOND_MS = 1000;
@@ -43,7 +43,7 @@ async function mitGateway(antwort, aktion) {
 
 async function statusFuer(record) {
   return mitGateway({ status: "active", transcript: [], ...record }, async (tools) => {
-    const result = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const result = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     return result.structuredContent;
   });
 }
@@ -80,9 +80,9 @@ test("get_call_status beendeter Anruf zaehlt vom Abheben bis zum Ende", async ()
 
 test("get_call_status: zwei Aufrufe nacheinander haben nicht fallende server_time", async () => {
   await mitGateway({ status: "active", startedAt: iso(-TEN_S_MS), transcript: [] }, async (tools) => {
-    const erst = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const erst = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     await new Promise((fertig) => setImmediate(fertig));
-    const zweit = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const zweit = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     const a = Date.parse(erst.structuredContent.server_time);
     const b = Date.parse(zweit.structuredContent.server_time);
     assert.ok(b >= a, `server_time fiel von ${a} auf ${b}`);
@@ -106,7 +106,7 @@ test("get_call_status: ungueltige Zeitstrings ergeben null und duration_s 0", as
 
 test("get_call_status: Text im Antwortinhalt bleibt unveraendert", async () => {
   await mitGateway({ status: "active", startedAt: iso(-TEN_S_MS), transcript: [] }, async (tools) => {
-    const result = await tools.get("get_call_status").handler({ call_id: "call_1" });
+    const result = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
     assert.deepEqual(Object.keys(JSON.parse(result.content[0].text)), [
       "status",
       "duration_s",
@@ -118,7 +118,12 @@ test("get_call_status: Text im Antwortinhalt bleibt unveraendert", async () => {
 test("place_call: erster Push traegt server_time, started_at und answered_at null; Text bleibt", async () => {
   const startedAt = iso(-TEN_S_MS);
   await mitGateway({ ok: true, callId: "call_9", startedAt, deduplicated: false }, async (tools) => {
-    const result = await tools.get("place_call").handler({ to: TARGET, objective: "Termin" });
+    const result = await tools.get("place_call").handler({
+      to: TARGET,
+      objective: "Termin",
+      opening_sentence: "Es geht um Folgendes: Termin.",
+      language: "de",
+    });
     const data = result.structuredContent;
     assert.match(data.server_time, ISO_UTC_MS);
     assert.equal(data.started_at, startedAt);
@@ -147,7 +152,7 @@ test("Ausgabe-Schema: alte Antwort ohne die drei Felder bleibt gueltig, neue Fel
 });
 
 test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: { ALLOWED_COUNTRY_CODES: "*", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) },
   });
@@ -156,12 +161,12 @@ test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async 
       abrufMitFrist(`${srv.localUrl}/api/calls`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: TARGET, objective: "Termin vereinbaren" }),
+        body: JSON.stringify({ to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
       }).then((response) => response.json());
     const erst = await post();
     const zweit = await post();
     assert.equal(zweit.deduplicated, true);
-    const [anruf] = srv.readStore().calls;
+    const [anruf] = (await srv.leseSpeicher()).calls;
     const gespeichert = anruf.startedAt;
     assert.equal(erst.startedAt, gespeichert);
     assert.equal(zweit.startedAt, gespeichert);

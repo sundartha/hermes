@@ -1,3 +1,5 @@
+import { stelleTakt } from "./zeitquelle.ts";
+
 export const SCHADEN_FEHLER = "fehler";
 export const SCHADEN_EVENT_LOOP = "event-loop";
 export const SCHADEN_POOL = "pool";
@@ -31,7 +33,7 @@ export function starteLoopWache({
   let taktImFenster = 0;
   let groessterVerzug = 0;
   let schlechteFenster = 0;
-  setInterval(() => {
+  stelleTakt(() => {
     const aktuell = uhr();
     groessterVerzug = Math.max(groessterVerzug, aktuell - letzterTakt - taktMs);
     letzterTakt = aktuell;

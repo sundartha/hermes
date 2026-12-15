@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { warteBis } from "../pg-helpers.js";
 
-const ZEITGRENZE_MS = 90_000;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
-const MELDEFRIST_MS = 20_000;
 const STATUS_ANTWORTFRIST_MS = 2_000;
 const STATUS_VERSUCHE = 10;
 const STATUS_SCHLUESSEL = "s1c-portal-hoerer-statusschluessel-mindestens-32";
@@ -20,15 +18,13 @@ const PORTAL_MELDUNG = "[pool:portal] Verbindung im Leerlauf verloren";
 const HAUPT_MELDUNG = "[pool:haupt] Verbindung im Leerlauf verloren";
 const VERLUST_ZEILE = /\[pool:\w+\] Verbindung im Leerlauf verloren/g;
 
-function serverUmgebung(adresse) {
-  return pgStartUmgebung(adresse, {
-    HERMES_DEPLOY_TOKEN: "s1c-portal-hoerer-deploy-token-mindestens-32",
-    HERMES_STATUS_TOKEN: STATUS_SCHLUESSEL,
-    SESSION_SECRET: "s1c-portal-hoerer-sitzungsgeheimnis",
-    OIDC_CLIENT_ID: "s1c-client",
-    OIDC_CLIENT_SECRET: "s1c-geheimnis",
-  });
-}
+const SERVER_UMGEBUNG = Object.freeze({
+  HERMES_DEPLOY_TOKEN: "s1c-portal-hoerer-deploy-token-mindestens-32",
+  HERMES_STATUS_TOKEN: STATUS_SCHLUESSEL,
+  SESSION_SECRET: "s1c-portal-hoerer-sitzungsgeheimnis",
+  OIDC_CLIENT_ID: "s1c-client",
+  OIDC_CLIENT_SECRET: "s1c-geheimnis",
+});
 
 function einwilligung(server) {
   return abrufMitFrist(`${server.localUrl}/api/cookie-consent`, {
@@ -60,24 +56,21 @@ function gemeldeteVerluste(server) {
   return server.stdout.match(VERLUST_ZEILE)?.length ?? 0;
 }
 
-async function bisVerlusteGemeldet(server, beendet) {
-  const frist = AbortSignal.timeout(MELDEFRIST_MS);
-  while (!frist.aborted && server.child.exitCode === null && gemeldeteVerluste(server) < beendet) {
-    await once(server.child.stderr, "data", { signal: frist }).catch(() => {});
-  }
-}
-
 test(
   "Pool-Schutz: ein Verbindungsfehler im Leerlauf des Portal-Pools wird protokolliert, und der Server antwortet weiter",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
     if (!db) return;
-    const server = await startServer({ env: serverUmgebung(db.adresse) });
+    const server = await starteHermesAufEchtemPostgres(db.adresse, SERVER_UMGEBUNG);
     try {
       await beidePoolsHaltenLeerlaufVerbindung(server);
       const { rows: beendet } = await db.leerlaufVerbindungenBeenden();
-      await bisVerlusteGemeldet(server, beendet.length);
+      await warteBis(
+        t,
+        { quellen: [server.ereignisse], kind: server.child, ausgabe: () => server.stdout },
+        () => gemeldeteVerluste(server) >= beendet.length,
+      );
       assert.equal(server.child.exitCode, null, server.stdout);
       assert.ok(server.stdout.includes(PORTAL_MELDUNG), server.stdout);
       assert.ok(server.stdout.includes(HAUPT_MELDUNG), server.stdout);

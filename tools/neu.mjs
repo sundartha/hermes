@@ -1,14 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { javascriptPfad } from "./bausteine.mjs";
+import { fachlogikVon, javascriptPfad, karteAus, testZugaenge, zuordnung } from "./bausteine.mjs";
 import { QUERSCHNITT_ORDNER } from "./eslint-rules/tests.js";
 
 const KARTE = "tools/bausteine.json";
-const BEREICHE = "tools/bereiche.json";
-const HINWEISE = "tools/hinweise-erzeugen.mjs";
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const EXIT_FEHLER = 1;
 const EINRUECKUNG = 2;
@@ -134,15 +131,17 @@ function planeFachdatei(wurzel, baustein, name) {
   return { datei, inhalt: ausfuellen(FACHDATEI, werte), karte: { baustein, eingang: false } };
 }
 
-function planeTest(wurzel, bereich, name) {
-  const eintrag = lies(wurzel, BEREICHE).find((kandidat) => kandidat.bereich === bereich);
-  if (!eintrag && QUERSCHNITT_ORDNER.includes(bereich)) {
-    return { datei: `test/${bereich}/${name}.test.js`, inhalt: ausfuellen(QUERSCHNITT_TEST, { NAME: name }) };
-  }
-  if (!eintrag) throw new Abbruch(`Unbekannter Bereich ${bereich}; er steht nicht in ${BEREICHE}.`);
-  const datei = `test/${bereich}/${name}.test.js`;
-  const eingang = [...eintrag.eingaenge, ...eintrag.fachlogik].map((regel) => eingangsDatei(wurzel, regel)).find(Boolean);
-  if (!eingang) throw new Abbruch(`Der Bereich ${bereich} hat in ${BEREICHE} keinen Eingang, über den ein Test laufen kann.`);
+function planeTest(wurzel, ordner, name) {
+  const datei = `test/${ordner}/${name}.test.js`;
+  if (QUERSCHNITT_ORDNER.includes(ordner)) return { datei, inhalt: ausfuellen(QUERSCHNITT_TEST, { NAME: name }) };
+  const roh = lies(wurzel, KARTE);
+  const eintrag = roh.bausteine.find((kandidat) => kandidat.baustein === ordner || kandidat.testordner === ordner);
+  if (!eintrag) throw new Abbruch(`Unbekannter Bereich ${ordner}; er steht nicht in ${KARTE}.`);
+  const karte = karteAus(roh);
+  const eigene = (pfad) => zuordnung(karte, pfad).baustein?.baustein === eintrag.baustein;
+  const regeln = [...testZugaenge(roh), ...fachlogikVon(roh, eintrag.baustein)];
+  const eingang = regeln.map((regel) => eingangsDatei(wurzel, regel)).find((pfad) => pfad && eigene(pfad));
+  if (!eingang) throw new Abbruch(`Der Baustein ${eintrag.baustein} hat in ${KARTE} keinen Eingang, über den ein Test laufen kann.`);
   return { datei, inhalt: ausfuellen(TEST, { NAME: name, ZUM_EINGANG: relativ(datei, eingang) }) };
 }
 
@@ -199,15 +198,11 @@ export function neu(argv) {
   if ([plan.datei, javascriptPfad(plan.datei)].some((pfad) => existsSync(join(wurzel, pfad)))) throw new Abbruch(`${plan.datei} gibt es schon.`);
   mkdirSync(join(wurzel, dirname(plan.datei)), { recursive: true });
   writeFileSync(join(wurzel, plan.datei), plan.inhalt);
-  if (plan.karte) {
-    inKarte(wurzel, plan);
-    const hinweise = spawnSync(process.execPath, [join(wurzel, HINWEISE)], { cwd: wurzel, stdio: "inherit" });
-    if (hinweise.status !== 0) throw new Abbruch(`Hinweise konnten nicht erzeugt werden (${HINWEISE}); ${plan.datei} liegt vor, die Hinweise passen nicht zur Karte.`);
-  }
+  if (plan.karte) inKarte(wurzel, plan);
   return plan.datei;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     console.log(`${neu(process.argv.slice(ARGUMENTE_AB))} angelegt.`);
   } catch (fehler) {

@@ -3,6 +3,7 @@ import { NANOSEKUNDEN_JE_MS } from "./betriebsmessung.ts";
 import { MS_PER_HOUR } from "./timer.ts";
 import type { Telemetrie } from "./telemetrie.ts";
 import type { NextFunction, Request, Response } from "express";
+import { jetztMs, monotonNs } from "./zeitquelle.ts";
 
 const UNBEKANNT = "unbekannt";
 
@@ -34,12 +35,12 @@ function pfadMuster(url: unknown) {
 
 function routenMuster(req: { route?: { path?: unknown }; originalUrl?: unknown }, bekannte: Set<string>) {
   const pfad = req.route?.path;
-  if (typeof pfad === "string") return pfad;
+  if (typeof pfad === "string") return { route: pfad, ohneMuster: false };
   const muster = pfadMuster(req.originalUrl);
-  if (muster === UNBEKANNT || bekannte.has(muster)) return muster;
-  if (bekannte.size >= MAX_MUSTER_OHNE_ROUTE) return ANDERE;
+  if (muster === UNBEKANNT || bekannte.has(muster)) return { route: muster, ohneMuster: true };
+  if (bekannte.size >= MAX_MUSTER_OHNE_ROUTE) return { route: ANDERE, ohneMuster: true };
   bekannte.add(muster);
-  return muster;
+  return { route: muster, ohneMuster: true };
 }
 
 interface Zeit {
@@ -51,7 +52,7 @@ interface Optionen {
   schreibe?: (zeile: string) => void;
 }
 
-export const ECHTE_ZEIT: Zeit = { hrtime: () => process.hrtime.bigint(), jetzt: () => Date.now() };
+export const ECHTE_ZEIT: Zeit = { hrtime: () => monotonNs(), jetzt: () => jetztMs() };
 
 function schreibeInsLog(zeile: string) {
   console.log(zeile);
@@ -81,8 +82,12 @@ export function anfrageMessung(telemetrie: Telemetrie, optionen: Optionen = {}):
     const anteile: Zeitanteile = {};
     res.once("close", () => {
       const dauerMs = Number(zeit.hrtime() - beginn) / NANOSEKUNDEN_JE_MS;
-      const route = routenMuster(req, bekannte);
-      if (telemetrie.aktiv) telemetrie.messeAnfrage({ route, method: req.method, status: res.statusCode, dauerMs });
+      const { route, ohneMuster } = routenMuster(req, bekannte);
+      if (telemetrie.aktiv) {
+        const messwert = { route, method: req.method, status: res.statusCode, dauerMs };
+        telemetrie.messeAnfrage(messwert);
+        if (ohneMuster) telemetrie.messeAnfrageOhneRoute(messwert);
+      }
       if (dauerMs <= LANGSAM_AB_MS) return;
       const nummer = Math.floor(zeit.jetzt() / MS_PER_HOUR);
       if (stunde?.nummer !== nummer) stunde = { nummer, anzahl: 0 };

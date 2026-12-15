@@ -4,10 +4,9 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { postgresVorhanden, seedeMandant, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { startServer, waitUntil } from "../helpers.js";
+import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const DB_FRIST_MS = 5_000;
@@ -55,12 +54,13 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
   await verwaltung.connect();
   const gestartet = [];
   const starte = async (takt = {}) => {
-    const instanz = await startServer({ env: pgStartUmgebung(db.adresse, { ...UMGEBUNG, ...takt }) });
+    const instanz = await starteHermesAufEchtemPostgres(db.adresse, { ...UMGEBUNG, ...takt });
     gestartet.push(instanz);
     return instanz;
   };
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const offene = [];
+  let aenderungen;
   const abruf = ({ instanz, mandant }, anrufId, optionen) =>
     abrufMitFrist(
       `${instanz.localUrl}/api/calls/${anrufId}/consult`,
@@ -76,22 +76,27 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
     (await abruf({ instanz, mandant }, anrufId, { wartezeitMs: DB_FRIST_MS })).json();
   try {
     await (await starte()).stop();
+    aenderungen = await postgresAenderungen(t, db.adresse);
+    const anzahlBis = (anrufId, soll) =>
+      warteBis(t, { quellen: [aenderungen] }, async () => (await sql(ANZAHL_SQL, [anrufId])).rows[0].anzahl === soll);
     for (const mandant of MANDANTEN) await seedeMandant(sql, mandant);
     for (const [id, mandant, status] of anrufe) await sql(ANRUF_SQL, [id, mandant.id, status]);
     const a = await starte(SCHNELLER_TAKT);
     const b = await starte();
-    return await lauf({ a, b, sql, halte, hole });
+    return await lauf({ a, b, sql, halte, hole, anzahlBis });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 }
 
-const anzahlBis = (sql, anrufId, soll) =>
-  zeilenBis(
-    async () => (await sql(ANZAHL_SQL, [anrufId])).rows[0].anzahl,
-    (anzahl) => anzahl === soll,
+const bisAusgabe = (t, instanz, meldung) =>
+  warteBis(
+    t,
+    { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout },
+    () => instanz.stdout.includes(meldung),
   );
 
 test(
@@ -99,10 +104,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, [["call_kp_1", M0, "active"]], async ({ a, b, sql, halte, hole }) => {
+    await mitZweiInstanzen(t, [["call_kp_1", M0, "active"]], async ({ a, b, sql, halte, hole, anzahlBis }) => {
       halte(a, M0, "call_kp_1");
       halte(b, M0, "call_kp_1");
-      await anzahlBis(sql, "call_kp_1", 2);
+      await anzahlBis("call_kp_1", 2);
       const { rest } = (await sql(REST_SQL)).rows[0];
       assert.ok(rest > HALTEFRIST_UNTEN_S && rest <= HALTEFRIST_OBEN_S, `Haltefrist ${rest} s`);
       assert.deepEqual(await hole(a, M0, "call_kp_1"), KEIN_EREIGNIS);
@@ -123,17 +128,17 @@ test(
       ["call_kp_4", M0, "active"],
       ["call_kp_5", M1, "active"],
     ];
-    await mitZweiInstanzen(t, anrufe, async ({ a, b, sql, halte, hole }) => {
+    await mitZweiInstanzen(t, anrufe, async ({ a, b, sql, halte, hole, anzahlBis }) => {
       for (const anrufId of ["call_kp_2", "call_kp_3"]) {
         halte(a, M0, anrufId);
         halte(b, M0, anrufId);
-        await anzahlBis(sql, anrufId, 2);
+        await anzahlBis(anrufId, 2);
       }
       assert.deepEqual(await hole(b, M0, "call_kp_4"), KEIN_EREIGNIS);
       assert.deepEqual(await hole(a, M0, "call_kp_4"), KEIN_EREIGNIS);
       assert.equal((await sql(GESAMT_SQL)).rows[0].anzahl, 4);
       halte(b, M1, "call_kp_5");
-      await anzahlBis(sql, "call_kp_5", 1);
+      await anzahlBis("call_kp_5", 1);
     });
   },
 );
@@ -155,15 +160,15 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, [["call_kp_7", M0, "active"]], async ({ a, b, sql, halte, hole }) => {
+    await mitZweiInstanzen(t, [["call_kp_7", M0, "active"]], async ({ a, b, sql, halte, hole, anzahlBis }) => {
       halte(a, M0, "call_kp_7");
       halte(a, M0, "call_kp_7");
-      await anzahlBis(sql, "call_kp_7", 2);
+      await anzahlBis("call_kp_7", 2);
       const alt = (await sql(IDS_SQL, ["call_kp_7"])).rows.map((zeile) => zeile.platz_id);
       assert.deepEqual(await hole(b, M0, "call_kp_7"), KEIN_EREIGNIS);
       await sql(ABLAUF_SQL);
       halte(b, M0, "call_kp_7");
-      await anzahlBis(sql, "call_kp_7", 1);
+      await anzahlBis("call_kp_7", 1);
       const neu = (await sql(IDS_SQL, ["call_kp_7"])).rows.map((zeile) => zeile.platz_id);
       assert.equal(alt.includes(neu[0]), false);
     });
@@ -215,8 +220,8 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, [["call_kp_10", M0, "active"]], async ({ a, sql }) => {
-      await waitUntil(() => a.stdout.includes(ABFRAGE_MELDUNG), { timeoutMs: FREIGABE_FRIST_MS });
+    await mitZweiInstanzen(t, [["call_kp_10", M0, "active"]], async ({ a, sql, anzahlBis }) => {
+      await bisAusgabe(t, a, ABFRAGE_MELDUNG);
       const abbruch = new AbortController();
       const frage = abrufMitFrist(`${a.localUrl}/webhooks/elevenlabs/consult`, {
         method: "POST",
@@ -225,7 +230,7 @@ test(
         body: JSON.stringify({ conversation_id: "conv_call_kp_10", question: "Darf ich zusagen?" }),
       }).catch(() => null);
       try {
-        await anzahlBis(sql, "call_kp_10", 1);
+        await anzahlBis("call_kp_10", 1);
         const { rest } = (await sql(REST_SQL)).rows[0];
         assert.ok(rest > ANTWORTFRIST_UNTEN_S && rest <= ANTWORTFRIST_OBEN_S, `Haltefrist ${rest} s`);
       } finally {
@@ -236,22 +241,6 @@ test(
   },
 );
 
-const FREIGABE_FRIST_MS = 45_000;
-
-function warteAufMeldung(instanz, meldung) {
-  return new Promise((fertig) => {
-    const kanaele = [instanz.child.stdout, instanz.child.stderr];
-    const signal = AbortSignal.timeout(FREIGABE_FRIST_MS);
-    const pruefe = () => {
-      if (!instanz.stdout.includes(meldung) && !signal.aborted) return;
-      for (const kanal of kanaele) kanal.off("data", pruefe);
-      fertig();
-    };
-    for (const kanal of kanaele) kanal.on("data", pruefe);
-    signal.addEventListener("abort", pruefe, { once: true });
-    pruefe();
-  });
-}
 const MELDUNG_BELEGEN = "[konsult-plaetze] Datenbank nicht erreichbar, kein Platz gewaehrt:";
 const MELDUNG_FREIGEBEN = "[konsult-plaetze] Platz nicht freigegeben, verfaellt mit seiner Haltefrist:";
 
@@ -278,15 +267,15 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, [["call_kp_12", M0, "active"]], async ({ a, sql }) => {
+    await mitZweiInstanzen(t, [["call_kp_12", M0, "active"]], async ({ a, sql, anzahlBis }) => {
       const frage = abrufMitFrist(`${a.localUrl}/api/calls/call_kp_12/consult`, {
         headers: { "X-Internal-Identity": M0.sub },
       }).catch(() => null);
-      await anzahlBis(sql, "call_kp_12", 1);
+      await anzahlBis("call_kp_12", 1);
       await sql("BEGIN");
       await sql("LOCK TABLE konsult_platz IN ACCESS EXCLUSIVE MODE");
       try {
-        await warteAufMeldung(a, MELDUNG_FREIGEBEN);
+        await bisAusgabe(t, a, MELDUNG_FREIGEBEN);
         assert.ok(a.stdout.includes(MELDUNG_FREIGEBEN), a.stdout);
       } finally {
         await sql("COMMIT");

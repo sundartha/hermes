@@ -5,7 +5,7 @@ import { oeffneGelatchteElAnrufe } from "../src/billing/nachlauf-phasenschnitt.t
 const apply = process.argv.includes("--apply");
 
 await store.oeffneSpeicher();
-const report = oeffneGelatchteElAnrufe({ store, apply });
+const report = await oeffneGelatchteElAnrufe({ store, apply });
 if (apply) await store.save();
 
 console.log(

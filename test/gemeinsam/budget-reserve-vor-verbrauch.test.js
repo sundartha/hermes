@@ -5,7 +5,14 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { bisEreignis, postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
+import {
+  postgresVorhanden,
+  seedeMandant,
+  starteAnAnbieter,
+  starteAttrappeMitGespraechsende,
+} from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const MANDANT = { id: "tenant_pruef", sub: "sub-pruef", e164: "+4930555000399" };
 const ENV = Object.freeze({
@@ -21,7 +28,7 @@ const ENV = Object.freeze({
 const KONVERSATION_SQL =
   "SELECT elevenlabs_conversation_id AS id FROM call WHERE elevenlabs_conversation_id IS NOT NULL ORDER BY seq LIMIT 1";
 const RESERVEN_SQL = "SELECT call_id, cents::int AS cents FROM budget_reservierung ORDER BY angelegt_um";
-const SCHREIBER_WARTET_SQL = "SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%usage%'";
+const SCHREIBER_WARTET_SQL = "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%usage%'";
 const VERBRAUCH_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
 
 function adminAdresse(rollenAdresse) {
@@ -39,7 +46,11 @@ const rufeAn = (prozess) => {
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": MANDANT.sub },
-      body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}` }),
+      body: JSON.stringify({
+        to: ziel,
+        objective: `Auftrag ${ziel}`,
+        opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.`,
+      }),
     },
     { wartezeitMs: 60_000 },
   );
@@ -52,44 +63,57 @@ test("Reserve von Anruf A bleibt, bis seine Kosten in usage stehen; Anruf B uebe
   await verwaltung.connect();
   const sperre = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await sperre.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const sql = (text, p) => verwaltung.query(text, p);
   const gestartet = [];
+  let aenderungen;
   const starte = async () => {
-    const i = await starteAnAnbieter(db, anbieter, { ...ENV, ELEVENLABS_INBOUND_TENANT_IDS: MANDANT.id });
+    const i = await starteAnAnbieter({ ...db, t }, anbieter, { ...ENV, ELEVENLABS_INBOUND_TENANT_IDS: MANDANT.id });
     gestartet.push(i);
     return i;
   };
   try {
     await (await starte()).stop();
     await seedeMandant(sql, MANDANT);
+    const sperren = await sperrAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
+    aenderungen = a.aenderungen;
 
     const erste = await rufeAn(a);
     assert.equal(erste.status, 200, await erste.text());
-    const id = (await bisEreignis(async () => (await sql(KONVERSATION_SQL)).rows, (z) => z.length === 1))[0].id;
+    const id = (
+      await warteBis(t, { quellen: [aenderungen] }, async () => {
+        const zeilen = (await sql(KONVERSATION_SQL)).rows;
+        return zeilen.length === 1 && zeilen;
+      })
+    )[0].id;
 
     await sperre.query("BEGIN");
     await sperre.query("LOCK TABLE usage IN EXCLUSIVE MODE");
 
     anbieter.beendeGespraech(id, [{ role: "agent", message: "Auf Wiederhoeren." }]);
 
-    await bisEreignis(async () => (await sql(SCHREIBER_WARTET_SQL)).rows, (z) => z.length > 0);
-        const zweite = rufeAn(b);
+    await warteBis(t, { quellen: [sperren] }, async () => {
+      await sperren.lesen();
+      const { rows } = await sql(SCHREIBER_WARTET_SQL);
+      return rows.length > 0;
+    });
+    const zweite = rufeAn(b);
     const antwortB = await zweite;
     assert.equal((await sql(RESERVEN_SQL)).rows.length, 1, "nur die Reserve von A darf stehen");
     await sperre.query("COMMIT");
 
-    await bisEreignis(
-      async () => (await sql(VERBRAUCH_SQL, [MANDANT.id])).rows,
-      (z) => z.length === 1 && z[0].cent > 0,
-    );
+    await warteBis(t, { quellen: [aenderungen] }, async () => {
+      const zeilen = (await sql(VERBRAUCH_SQL, [MANDANT.id])).rows;
+      return zeilen.length === 1 && zeilen[0].cent > 0 && zeilen;
+    });
     assert.equal(antwortB.status, 402, "B haette abgelehnt werden muessen: Kosten von A + neue Reserve > Decke");
   } finally {
     await sperre.end().catch(() => {});
     await Promise.all(gestartet.map((i) => i.stop()));
     await anbieter.schliessen();
+    await aenderungen?.schliessen();
     await verwaltung.end();
   }
 });

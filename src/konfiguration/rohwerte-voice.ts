@@ -82,11 +82,10 @@ function ausgehend(
     VORSPANN_KLINGEL_FRIST_MS?: string | undefined;
     ANRUFSTART_WARTEFRIST_MS?: string | undefined;
     EL_BRIDGE_START_DEADLINE_MS?: string | undefined;
-    ELEVENLABS_OPENING_LINE_LLM_ENABLED?: string | undefined;
     ELEVENLABS_ENVIRONMENT?: string | undefined;
     ELEVENLABS_ERWARTETER_MEDIENWEG?: string | undefined;
   },
-  { boolEnv, enumEnv, numEnv }: Pick<Helfer, "boolEnv" | "enumEnv" | "numEnv">,
+  { enumEnv, numEnv }: Pick<Helfer, "enumEnv" | "numEnv">,
   zugang: Zugang,
 ): {
   agentId: string;
@@ -97,7 +96,6 @@ function ausgehend(
   bridgeStartDeadlineMs: number;
   apiKey: string;
   apiBase: string;
-  openingLineLlm: boolean;
   environment: string;
   erwarteterMedienweg: string;
 } {
@@ -130,11 +128,6 @@ function ausgehend(
     }),
     apiKey: zugang.apiKey,
     apiBase: zugang.apiBase,
-    openingLineLlm: boolEnv(
-      "ELEVENLABS_OPENING_LINE_LLM_ENABLED",
-      env.ELEVENLABS_OPENING_LINE_LLM_ENABLED,
-      { fallback: true },
-    ),
     environment: enumEnv("ELEVENLABS_ENVIRONMENT", env.ELEVENLABS_ENVIRONMENT, {
       allowed: ["production", "staging"],
       fallback: "production",

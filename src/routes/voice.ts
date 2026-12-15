@@ -1,8 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import zeitgeber from "node:timers/promises";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { EINGANGSSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -11,7 +10,7 @@ import { callTariffCentsPerMin } from "../billing/metering.ts";
 import { say as sayD, hangup as hangupD } from "../telephony/directives.ts";
 import type { VoiceProfile } from "../telephony/directives.ts";
 import { SPEAK_OUTCOME } from "../telephony/adapters/telnyx/speak-events.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext } from "../i18n/kundentext.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
@@ -42,13 +41,13 @@ import { VORSPANN_PFAD } from "../elevenlabs/vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../elevenlabs/inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
-import { sleep } from "../utils/uhr-warten.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../store.js";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -270,7 +269,7 @@ async function wiederanbindenMitWiederholung(callId: string, lifecycle: Lebenszy
     console.error(
       `${STATUS_LOG_PREFIX} Wiederanbindung fehlgeschlagen (callId=${callId}, versuch=${String(versuch)}/${String(STATUS_WIEDERANBINDUNG_VERSUCHE)})`,
     );
-    await sleep(STATUS_WIEDERANBINDUNG_ABSTAND_MS);
+    await schlafe(STATUS_WIEDERANBINDUNG_ABSTAND_MS);
     if (versuch < STATUS_WIEDERANBINDUNG_VERSUCHE) reattached = await lifecycle.reattachActiveCall(callId);
   }
   console.error(`${STATUS_LOG_PREFIX} Statusereignis verworfen (callId=${callId})`);
@@ -351,7 +350,7 @@ async function sendTechnischesEnde(
   { res, call, provider }: { res: Antwort; call: AnrufOderLeer; provider: string },
   { directiveSynth, render }: VoiceDeps,
 ): Promise<void> {
-  const locale = textePaketFuer({ language: call?.language });
+  const locale = kundentext(call?.language, (paket) => paket);
   const errorDirectives = [sayD(locale.turnErrorSpeech, locale.voiceProfile), hangupD()];
   const outDirectives = call
     ? await directiveSynth.synthesizeDirectiveAudio(call, errorDirectives, res.locals.eingangMs)
@@ -379,7 +378,7 @@ async function wiederanbinden(
 }
 
 async function aktiverCallFuer(callId: string, deps: VoiceDeps): Promise<AnrufOderLeer> {
-  const call = deps.store.getCall(callId);
+  const call = await leseCall(deps.store, callId);
   return (await wiederanbinden(deps, call, callId)).call;
 }
 
@@ -389,7 +388,7 @@ function sendAuflegen({ res, call }: { res: Antwort; call: AnrufOderLeer }, { re
 
 async function fehlersatzFuer({ call }: { call: Anruf }, { bereiche }: VoiceDeps) {
   const aufloesung = inboundElLocaleOf({ call });
-  const bundle = textePaketFuer({ language: aufloesung.language });
+  const bundle = kundentext(aufloesung.language, (paket) => paket);
   return {
     text: bundle.inboundFehlersatz((await bereiche.mandant.tenantContext(call.tenantId)).ownerName),
     voiceProfile: bundle.voiceProfile,
@@ -422,7 +421,7 @@ async function sprecheFehlersatz({ res, call, nowMs }: Antwortfall, deps: VoiceD
 async function sendAbweisung({ res, call }: { res: Antwort; call: Anruf }, deps: VoiceDeps): Promise<void> {
   logInboundPath({ callId: call.id, path: INBOUND_PATH.ABGEWIESEN });
   const grund = INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG;
-  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: Date.now() }, deps);
+  const geschrieben = vermerkeUebergabeGescheitert({ callId: call.id, grund, nowMs: jetztMs() }, deps);
   console.log(`${INBOUND_LOG_PREFIX} ${INBOUND_PATH.ABGEWIESEN} grund=${grund} call=${call.id}`);
   await deps.sendVoiceXml(res, call, elFehlersatzDirektiven(await fehlersatzFuer({ call }, deps)));
   await geschrieben;
@@ -451,7 +450,7 @@ function ownerNameBestEffort({ call }: { call: AnrufTeil | null | undefined }, {
 }
 
 function fehlersatzOhneAufloesungXml({ call }: { call: AnrufTeil | null | undefined }, deps: VoiceDeps): string {
-  const bundle = textePaketFuer({ language: call?.language });
+  const bundle = kundentext(call?.language, (paket) => paket);
   const satz = sayD(bundle.inboundFehlersatz(ownerNameBestEffort({ call }, deps)), bundle.voiceProfile);
   return deps.render([satz, hangupD()], call?.provider ?? DEFAULT_PROVIDER);
 }
@@ -487,7 +486,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   let call: AnrufOderLeer = null;
   try {
     call = await aktiverCallFuer(queryText(req.query.callId), deps);
-    const nowMs = Date.now();
+    const nowMs = jetztMs();
     const weg = rueckfallWegFuer(call);
     const entscheidung = weg.entscheide({ call, nowMs });
     console.log(
@@ -509,7 +508,7 @@ async function antworteAufElRueckfall(req: Aufruf, res: Antwort, deps: VoiceDeps
   } catch (err) {
     console.error(EL_RUECKFALL_LOG_PREFIX, fehlerText(err));
     const weg = rueckfallWegFuer(call);
-    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: Date.now(), weg }, deps);
+    const vermerkt = vermerkeNachFehlerBestEffort({ call, nowMs: jetztMs(), weg }, deps);
     weg.antworteNachFehler({ res, call }, deps);
     await vermerkt;
   }
@@ -544,16 +543,19 @@ const leseCallUngebundenBestEffort = async (store: Speicher, callId: string, log
   (await lesenMitFehler((id: string) => leseCallUngebunden(store, id), callId, logPrefix)).call;
 
 const statusCallFinden = (req: Aufruf, store: Speicher): Promise<{ call?: AnrufOderLeer; fehler?: true }> | { call: Anruf } => {
-  const gespiegelt = store.getCall(VOICE_KOERPER.parse(req.body).CallSid);
-  return gespiegelt ? { call: gespiegelt } : leseCallMitFehler(store, queryText(req.query.callId), STATUS_LOG_PREFIX);
+  const callId = queryText(req.query.callId);
+  const callSid = VOICE_KOERPER.parse(req.body).CallSid;
+  const gespiegelt = (!store.leseCall || callId === "") && typeof store.getCall === "function" ? store.getCall(callSid) : null;
+  if (gespiegelt) return { call: gespiegelt };
+  if (callId === "") return lesenMitFehler(() => leseCall(store, callSid ?? ""), callId, STATUS_LOG_PREFIX);
+  return leseCallMitFehler(store, callId, STATUS_LOG_PREFIX);
 };
 
 async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges, webhookEvents }: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   res.sendStatus(HTTP_OK);
   const callId = queryText(req.query.callId);
-  const gespiegelt = store.getCall(callId);
-  const call = gespiegelt ?? (await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX));
+  const call = store.leseCallUngebunden ? await leseCallUngebundenBestEffort(store, callId, EL_BEIN_LOG_PREFIX) : store.getCall(callId);
   if (!call) return;
   const { status } = webhookEvents(call.provider).parseLifecycleEvent(req.body);
   const angenommen = beinAngenommen({ call, status });
@@ -578,7 +580,7 @@ const AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS = 1000;
 
 async function wiederholeAufgelegt(vorspannAblauf: VoiceDeps["vorspannAblauf"], args: Parameters<VoiceDeps["vorspannAblauf"]["behandle"]>[0]): Promise<void> {
   for (let versuch = 0; versuch < AUFLEGEN_WIEDERHOLUNGEN; versuch += 1) {
-    await sleep(AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS);
+    await schlafe(AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS);
     try {
       await vorspannAblauf.behandle(args);
       return;
@@ -713,8 +715,8 @@ export function makeVoiceRoutes({
     store,
     keepAliveXml: (call) => repeatDeliveryXml(call, voiceDeps),
     elPasswort: () => elZugangVon(config).password,
-    jetzt: () => Date.now(),
-    pause: (ms) => zeitgeber.setTimeout(ms),
+    jetzt: () => jetztMs(),
+    pause: (ms) => schlafe(ms),
   });
 
   const liefereTts = async (req: Request<{ token: string }>, res: Antwort): Promise<void> => {
@@ -769,13 +771,14 @@ export function makeVoiceRoutes({
       const numberRecord = await bereiche.anrufe.numberRecordByE164(to);
       if (!numberRecord) {
         audit("inbound_unrouted", req, `to=${to || "-"}`);
-        res.type("text/xml").send(render([sayD("Diese Nummer ist nicht erreichbar. Auf Wiederhören."), hangupD()], provider));
+        const unbekannt = kundentext(EINGANGSSPRACHE, (paket) => paket);
+        res.type("text/xml").send(render([sayD(unbekannt.nummerNichtErreichbar, unbekannt.voiceProfile), hangupD()], provider));
         return;
       }
       const tenantId = numberRecord.tenantId;
       await store.einstellungenNachladen?.(tenantId);
-      const language = STARTSPRACHE;
-      const locale = textePaketFuer({ language });
+      const language = EINGANGSSPRACHE;
+      const locale = kundentext(language, (paket) => paket);
 
       if (store.budgetExceeded(tenantId, config.billing)) {
         sendKostendeckeAbweisung({ res, provider, locale, to }, voiceDeps);

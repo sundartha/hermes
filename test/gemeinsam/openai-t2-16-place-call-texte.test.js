@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MCP_WIRE_PATHS } from "../mcp-draht-pfade.js";
+import { MCP_WIRE_PATHS_PGLITE } from "../mcp-draht-pfade.js";
 import {
   CALL_PURPOSE_EXCLUSIONS,
   CALL_PURPOSE_RULE,
@@ -110,7 +110,7 @@ test("T16-e: volle Zweckregel und Kurzfassung decken dieselbe Ausschluss-Tabelle
   assert.doesNotMatch(CALL_PURPOSE_SHORT_RULE, ENFORCEMENT_WORDS, "Kurzfassung behauptet keine Pruefung");
 });
 
-for (const path of MCP_WIRE_PATHS) {
+for (const path of MCP_WIRE_PATHS_PGLITE) {
   test(`T16-a (${path.label}): kein Markenname, keine fremden Werkzeugklassen, kein Chat-Verlauf, kein zweiter Trichter`, async () => {
     const { tools, instructions } = await snapshotOf(path);
     assert.ok(tools.length > 0, "tools/list ist nicht leer");

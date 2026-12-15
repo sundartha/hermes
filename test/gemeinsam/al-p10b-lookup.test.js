@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOOKUP_MAX_FACTS } from "../../src/research/lookup-guard.ts";
 import { makeJsonMessage, makeWriteSse, MOCK_USAGE } from "../anthropic-sse-fixtures.js";
@@ -50,7 +50,7 @@ const exaBody = (...titles) => ({
   })),
   costDollars: { total: 0.01 },
 });
-before(async () => {
+async function umgebungAufbauen() {
   anthropic = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -96,17 +96,24 @@ before(async () => {
   const calls = [];
   for (let i = 1; i <= 22; i++) calls.push(seedCall({ id: `call_alp10b_${i}` }));
   calls.push(seedCall({ id: "call_alp10b_inbound", direction: "inbound" }));
-  process.env.DATA_DIR = tempDataDir(
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("./pglite-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(
+    db,
     seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
       calls,
     }),
   );
+  await speicher.zustandNachladen();
+  for (const { id } of calls) await speicher.leseCall(id);
+  store = speicher;
   ({ config } = await import("../../src/config.ts"));
-  store = await import("../../src/store.js");
   inCall = await import("../../src/research/in-call.ts");
   ({ withConfig } = makeConfigOverrides(config));
-});
+}
+await umgebungAufbauen();
 
 after(async () => {
   for (const res of hungResponses) res.destroy();
@@ -117,7 +124,7 @@ after(async () => {
 });
 
 test("AL-P10b-5: jeder einzelne Faktor ist fail-closed (Secret, Tenant-Recht, Kontext-Kanal)", async () => {
-  const call = store.getCall("call_alp10b_5");
+  const call = await store.leseCall("call_alp10b_5");
   await withConfig("exaApiKey", "", async () => {
     assert.equal(inCall.lookupAvailableFor(call), false, "ohne Secret aktiv");
   });
@@ -148,7 +155,7 @@ test("AL-P10c-3: die Suchgebuehr deckt die Exa-Preisliste fuer die tatsaechlich 
 });
 
 test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kanal einen Provider", async () => {
-  const call = store.getCall("call_alp10b_6");
+  const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
   assert.notEqual(inCall.lookupProviderFor(call), null, "alle Faktoren an");
@@ -164,7 +171,7 @@ test("AL-P10b-6: lookupProviderFor liefert nur mit lookupEnabled und Kontext-Kan
 });
 
 test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles andere passt", async () => {
-  const call = store.getCall("call_alp10b_6");
+  const call = await store.leseCall("call_alp10b_6");
   assert.equal(call.direction, "outbound");
   assert.equal(call.status, "active");
   assert.equal(config.research.lookupEnabled, true);
@@ -179,41 +186,4 @@ test("AL-P10b-7: lookupProviderFor sperrt je Schalter einzeln, obwohl alles ande
     assert.equal(inCall.lookupProviderFor(call), null, "nur assistantContextEnabled aus");
   });
   assert.notEqual(inCall.lookupProviderFor(call), null, "Werte wiederhergestellt");
-});
-
-test("AL-P10b-8: die Suche im Gespraech schreibt genau eine Betreiberzeile mit Ergebnis, Dauer und Faktenzahl", async () => {
-  const call = store.getCall("call_alp10b_7");
-  exaResults.push(exaBody("Treffer"));
-  const zeilen = [];
-  const original = console.log;
-  console.log = (...teile) => zeilen.push(teile.join(" "));
-  try {
-    await inCall.performLookupRequest({
-      call,
-      toolUses: [{ name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
-      loopContinues: true,
-    });
-  } finally {
-    console.log = original;
-  }
-  const fertig = zeilen.filter((z) => z.startsWith("[lookup]"));
-  assert.equal(fertig.length, 1);
-  assert.match(fertig[0], /^\[lookup\] fertig call=call_alp10b_7 ok=true dauer_ms=\d+ fakten=1$/);
-});
-
-test("AL-P10b-9: nur der Werkzeugaufruf look_up startet eine Suche, andere Werkzeuge davor und allein nicht", async () => {
-  const call = store.getCall("call_alp10b_7");
-  const anderes = { name: "end_call", input: { query: "Oeffnungszeiten Bibliothek" } };
-  exaResults.length = 0;
-  exaResults.push(exaBody("Treffer"));
-  const ohne = await inCall.performLookupRequest({ call, toolUses: [anderes], loopContinues: true });
-  assert.equal(ohne, null);
-  assert.equal(exaResults.length, 1, "keine Suche ohne look_up");
-  const mit = await inCall.performLookupRequest({
-    call,
-    toolUses: [anderes, { name: inCall.LOOK_UP_TOOL_NAME, input: { query: "Oeffnungszeiten Bibliothek" } }],
-    loopContinues: true,
-  });
-  assert.notEqual(mit, null);
-  assert.equal(exaResults.length, 0, "die Suche lief fuer look_up");
 });

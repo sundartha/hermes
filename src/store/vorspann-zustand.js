@@ -15,7 +15,9 @@ const MARKE_SQL = `UPDATE vorspann_zustand SET stand = stand || jsonb_build_obje
   WHERE call_id = $1 AND NOT stand ? $2::text RETURNING stand`;
 const ENTNEHMEN_SQL = `DELETE FROM vorspann_zustand WHERE call_id = $1 RETURNING callee_id, token, text, stand, aufgelegt, abgehoben`;
 const SPEICHERN_SQL = `UPDATE vorspann_zustand SET stand = $2::jsonb || stand, aufgelegt = COALESCE($3::jsonb, aufgelegt) WHERE call_id = $1`;
-const AUFGELEGT_ANLEGEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = CASE WHEN aufgelegt ? $2::text THEN aufgelegt ELSE aufgelegt || to_jsonb($2::text) END WHERE call_id = $1`;
+const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon FROM vorspann_zustand WHERE call_id = $1 FOR UPDATE),
+  neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
+  SELECT NOT COALESCE((SELECT schon FROM alt), false) AS beansprucht`;
 const AUFGELEGT_WEGNEHMEN_SQL = `UPDATE vorspann_zustand SET aufgelegt = aufgelegt - $2::text WHERE call_id = $1`;
 
 const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
@@ -60,62 +62,10 @@ export function makePostgresVorspannZustand(runner) {
     speichere: async ({ tenantId, callId, stand, aufgelegt }) => {
       await imMandanten(tenantId, [[SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]]]);
     },
-    legeAufgelegtAn: async ({ tenantId, callId, bein }) => {
-      await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]);
-    },
+    legeAufgelegtAn: async ({ tenantId, callId, bein }) => (await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
     nimmAufgelegtWeg: async ({ tenantId, callId, bein }) => {
       await imMandanten(tenantId, [[AUFGELEGT_WEGNEHMEN_SQL, [callId, bein]]]);
     },
   };
 }
 
-export function makeSpeicherVorspannZustand() {
-  const zeilen = new Map();
-  const schluessel = ({ tenantId, callId }) => `${tenantId}/${callId}`;
-  const ersetze = (anfrage, aenderung) => {
-    const zeile = zeilen.get(schluessel(anfrage));
-    if (!zeile) return undefined;
-    const neu = { ...zeile, ...aenderung(zeile) };
-    zeilen.set(schluessel(anfrage), neu);
-    return neu;
-  };
-  return {
-    anlegen: async ({ tenantId, callId, token, text }) => {
-      zeilen.set(schluessel({ tenantId, callId }), { calleeId: null, token, text, stand: {}, aufgelegt: [], abgehoben: false });
-    },
-    raeumeAbgelaufene: async () => {},
-    leseText: async (anfrage) => zeilen.get(schluessel(anfrage))?.text,
-    loesche: async (anfrage) => {
-      zeilen.delete(schluessel(anfrage));
-    },
-    lade: async (anfrage) => {
-      const zeile = zeilen.get(schluessel(anfrage));
-      return zeile && structuredClone(zeile);
-    },
-    setzeCallee: async (anfrage) => ersetze(anfrage, (zeile) => ({ calleeId: zeile.calleeId ?? anfrage.calleeId }))?.calleeId,
-    beanspruecheAbgehoben: async (anfrage) => {
-      if (zeilen.get(schluessel(anfrage))?.abgehoben !== false) return false;
-      ersetze(anfrage, () => ({ abgehoben: true }));
-      return true;
-    },
-    beanspruecheMarke: async (anfrage) => {
-      const stand = zeilen.get(schluessel(anfrage))?.stand;
-      if (!stand || anfrage.marke in stand) return undefined;
-      return ersetze(anfrage, () => ({ stand: { ...stand, [anfrage.marke]: anfrage.ms } })).stand;
-    },
-    entnimm: async (anfrage) => {
-      const zeile = zeilen.get(schluessel(anfrage));
-      zeilen.delete(schluessel(anfrage));
-      return zeile;
-    },
-    speichere: async (anfrage) => {
-      ersetze(anfrage, (zeile) => ({ stand: { ...anfrage.stand, ...zeile.stand }, aufgelegt: anfrage.aufgelegt ? [...anfrage.aufgelegt] : zeile.aufgelegt }));
-    },
-    legeAufgelegtAn: async (anfrage) => {
-      ersetze(anfrage, (zeile) => ({ aufgelegt: zeile.aufgelegt.includes(anfrage.bein) ? zeile.aufgelegt : [...zeile.aufgelegt, anfrage.bein] }));
-    },
-    nimmAufgelegtWeg: async (anfrage) => {
-      ersetze(anfrage, (zeile) => ({ aufgelegt: zeile.aufgelegt.filter((bein) => bein !== anfrage.bein) }));
-    },
-  };
-}

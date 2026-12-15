@@ -11,8 +11,13 @@ if (!tenantId || !confirmed) {
 }
 
 await store.oeffneSpeicher();
-const removed = store.eraseTenantData(tenantId);
+const removed = await store.eraseTenantData(tenantId);
 await store.save();
+await store.drainFlushes();
+if ((await store.tenantPrivateNumberLesen(tenantId)) !== null) {
+  console.error(`[erase] Tenant ${tenantId}: eigene Nummer steht noch in der Datenbank, Loeschung unvollstaendig.`);
+  process.exit(1);
+}
 console.log(
   `[erase] Tenant ${tenantId}${tenantId === BOOTSTRAP_TENANT_ID ? " (Owner)" : ""} geloescht:`,
   `calls=${removed.calls} transcriptSegments=${removed.transcriptSegments}`,

@@ -5,7 +5,6 @@ import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "..
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { toolErrorText } from "../../src/mcp-tools.js";
 import {
-  startServer,
   startIdp,
   mcpPost,
   toolCall,
@@ -26,8 +25,9 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TARGET = "+4915112340077";
 const VORSPANN_ENV = vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]);
@@ -370,13 +370,12 @@ const RESTRICTED_ERROR_CODES = [
   MCP_ERROR_CODE.RESTRICTED_CREDENTIAL,
 ];
 
-test("T2: Ablehnungstext nennt Feld, keine Ziffer, keinen Wert - alle Kategorien, alle Sprachen", () => {
-  for (const lang of ["de", "en", "fr"]) {
-    for (const code of RESTRICTED_ERROR_CODES) {
-      const text = toolErrorText({ code, field: "objective" }, MCP_TEXTS[lang]);
-      assert.ok(text.includes("objective"), `${lang}/${code}`);
-      assert.doesNotMatch(text, /\d/, `${lang}/${code}: keine Ziffer`);
-    }
+test("T2: Ablehnungstext ist englisch, nennt Feld, keine Ziffer, keinen Wert - alle Kategorien", () => {
+  for (const code of RESTRICTED_ERROR_CODES) {
+    const text = toolErrorText({ code, field: "objective" });
+    assert.equal(text, MCP_TEXTS.en.errors[code]("objective"), `${code}: Ablehnungstext ist englisch`);
+    assert.ok(text.includes("objective"), code);
+    assert.doesNotMatch(text, /\d/, `${code}: keine Ziffer`);
   }
 });
 
@@ -395,7 +394,7 @@ const ALLOWED_INPUTS = [
 ];
 
 async function withCallServer(run, extraEnv = {}) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...VORSPANN_ENV,
       ALLOWED_COUNTRY_CODES: "*",
@@ -430,7 +429,8 @@ function assertCallStarted(result) {
 test("T3a (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort -> isError, kein Treffer im Text", async () => {
   await withCallServer(async (srv) => {
     for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: input.objective } });
+      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
+      const result = await callTool({ srv, name: "place_call", args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
   });
@@ -439,7 +439,7 @@ test("T3a (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort -> isError, kei
 test("T3b (Draht HTTP Legacy): Fehlalarm-Gegenproben (Zahnarzt, Rückrufnummer ü/ue, IBAN, Datum) -> Anruf startet", async () => {
   await withCallServer(async (srv) => {
     for (const objective of ALLOWED_INPUTS) {
-      assertCallStarted(await callTool({ srv, name: "place_call", args: { to: TARGET, objective } }));
+      assertCallStarted(await callTool({ srv, name: "place_call", args: { to: TARGET, objective, opening_sentence: satzAusAuftrag(objective), language: "de" } }));
     }
   });
 });
@@ -449,7 +449,7 @@ test("T3c (Draht HTTP Legacy): Treffer in context.key_facts nennt den Feldpfad",
     const result = await callTool({
       srv,
       name: "place_call",
-      args: { to: TARGET, objective: "Termin vereinbaren", context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
+      args: { to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de", context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
     });
     assertRejectedWithoutLeak(result, { field: "context.key_facts", leaks: [SSN_VALUE] });
   });
@@ -457,22 +457,22 @@ test("T3c (Draht HTTP Legacy): Treffer in context.key_facts nennt den Feldpfad",
 
 test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> isError, KEIN Anruf-Datensatz", async () => {
   await withCallServer(async (srv) => {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     for (const input of RESTRICTED_INPUTS) {
       const result = await callTool({
         srv,
         name: "place_call",
-        args: { to: TARGET, objective: "Termin vereinbaren", briefing: input.objective },
+        args: { to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de", briefing: input.objective },
       });
       assertRejectedWithoutLeak(result, { field: "briefing", leaks: input.leaks });
     }
-    assert.equal(srv.readStore().calls.length, before, "kein Anruf-Datensatz entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Anruf-Datensatz entstanden");
   });
 });
 
 test("T3e (Draht HTTP Legacy): to selbst Luhn-gueltig mit '+' wird NIE abgelehnt", async () => {
   await withCallServer(async (srv) => {
-    assertCallStarted(await callTool({ srv, name: "place_call", args: { to: "+4791111111111", objective: "Termin" } }));
+    assertCallStarted(await callTool({ srv, name: "place_call", args: { to: "+4791111111111", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" } }));
   });
 });
 
@@ -483,14 +483,14 @@ function tokenLeaks(token) {
 test("T3f (Draht HTTP Legacy): place_call mit sk-proj-/sk-ant-Key, langem JWT, github_pat_ -> isError, kein Token-Rest", async () => {
   await withCallServer(async (srv) => {
     for (const token of Object.values(longTokenFixtures())) {
-      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: "Termin", briefing: `Key ${token}` } });
+      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de", briefing: `Key ${token}` } });
       assertRejectedWithoutLeak(result, { field: "briefing", leaks: tokenLeaks(token) });
     }
   });
 });
 
 test("T4 (Draht HTTP Legacy): answer_consult mit Karte/SSN/Passwort -> Restricted-Text VOR dem Hop", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
   });
   const consultArgs = (answers) => ({ call_id: "call_unbekannt_xyz", event_id: "c0", answers });
@@ -521,7 +521,7 @@ function runningTranscriptCall(transcript) {
     id: SEED_RUNNING_CALL_ID,
     direction: "outbound",
     to: SEED_COUNTERPARTY,
-    status: "in_progress",
+    status: "active",
     startedAt: new Date(Date.now() - CALL_STARTED_MS_AGO).toISOString(),
     answeredAt: new Date(Date.now() - CALL_ANSWERED_MS_AGO).toISOString(),
     transcript,
@@ -581,24 +581,22 @@ function assertMasked(payload) {
 }
 
 test("T5 (Draht HTTP Legacy): alle sechs Ausgabe-Werkzeuge maskieren alle drei Kategorien; IBAN und Rufnummer bleiben; Store bleibt roh", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
     seed: seededTranscriptState([runningRestrictedCall()]),
   });
   try {
-    for (const name of ["get_call_result", "await_call_event"]) {
-      assertMasked(await callTool({ srv, name, args: { call_id: SEED_CALL_ID } }));
-    }
-    assertMasked(await callTool({ srv, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID } }));
-    for (const name of ["list_calls", "list_action_items"]) {
-      assertMasked(await callTool({ srv, name, args: {} }));
-    }
+    assertMasked(await callTool({ srv, name: "get_call_result", args: { call_id: SEED_CALL_ID, language: "en" } }));
+    assertMasked(await callTool({ srv, name: "await_call_event", args: { call_id: SEED_CALL_ID } }));
+    assertMasked(await callTool({ srv, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
+    assertMasked(await callTool({ srv, name: "list_calls", args: { language: "en" } }));
+    assertMasked(await callTool({ srv, name: "list_action_items", args: {} }));
     const inboxResult = await callTool({ srv, name: "check_inbox", args: {} });
     assertMasked(inboxResult);
     const inbox = JSON.stringify(inboxResult);
     assert.ok(inbox.includes(IBAN), "IBAN bleibt unmaskiert");
     assert.ok(inbox.includes(SEED_COUNTERPARTY), "Rufnummer bleibt sichtbar");
-    const rawStore = JSON.stringify(srv.readStore());
+    const rawStore = JSON.stringify(await srv.leseSpeicher());
     for (const leak of [CARD, SSN_VALUE, PASSWORD_VALUE]) assert.ok(rawStore.includes(leak), leak);
   } finally {
     await srv.stop();
@@ -621,10 +619,10 @@ test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_sta
     from: SEED_COUNTERPARTY,
   });
   const running = runningTranscriptCall([{ role: "counterparty", text: `Meine Schluessel: ${tokens.join(" ")}` }]);
-  const srv = await startServer({ seed: seedState({ calls: [call, running] }) });
+  const srv = await starteHermesAufPglite({ seed: seedState({ calls: [call, running] }) });
   try {
     for (const [name, callId] of [["get_call_status", SEED_RUNNING_CALL_ID], ["get_call_result", SEED_CALL_ID]]) {
-      const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId } }));
+      const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId, language: "en" } }));
       for (const token of tokens) {
         for (const leak of tokenLeaks(token)) assert.ok(!whole.includes(leak), `${name}: Token-Rest sichtbar`);
       }
@@ -638,7 +636,7 @@ test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_sta
 test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_call_status maskiert", async () => {
   const idp = await startIdp();
   const OWNER_SUB = "owner-sub-t2-15";
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -653,10 +651,11 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
     for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({ srv, token, name: "place_call", args: { to: TARGET, objective: input.objective } });
+      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
+      const result = await callTool({ srv, token, name: "place_call", args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
-    assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID } }));
+    assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
   } finally {
     await srv.stop();
     await idp.close();
@@ -664,7 +663,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
 });
 
 test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_result maskiert", async () => {
-  const gateway = await startServer({
+  const gateway = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*" },
     seed: seededTranscriptState(),
   });
@@ -673,10 +672,11 @@ test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_r
   try {
     await client.connect(transport);
     for (const input of RESTRICTED_INPUTS) {
-      const result = await client.callTool({ name: "place_call", arguments: { to: TARGET, objective: input.objective } });
+      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
+      const result = await client.callTool({ name: "place_call", arguments: args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
     }
-    assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID } }));
+    assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID, language: "en" } }));
   } finally {
     await client.close();
     await gateway.stop();
@@ -720,7 +720,7 @@ async function withRecordingGateway(run) {
 }
 
 function restrictedText(code, field) {
-  return toolErrorText({ code, field }, MCP_TEXTS.de);
+  return MCP_TEXTS.en.errors[code](field);
 }
 
 function assertRejectedBeforeGateway({ result, requests, code, field }) {
@@ -733,9 +733,9 @@ test("[NIE1] place_call: jede Sperrkategorie in objective, briefing und context 
   await withRecordingGateway(async ({ handlers, requests }) => {
     for (const { code, value } of RESTRICTED_BY_CATEGORY) {
       const placements = [
-        { field: "objective", args: { to: TARGET, objective: value } },
-        { field: "briefing", args: { to: TARGET, objective: "Termin", briefing: value } },
-        { field: "context.key_facts", args: { to: TARGET, objective: "Termin", context: { key_facts: ["ok", value] } } },
+        { field: "objective", args: { to: TARGET, objective: value, language: "de" } },
+        { field: "briefing", args: { to: TARGET, objective: "Termin", language: "de", briefing: value } },
+        { field: "context.key_facts", args: { to: TARGET, objective: "Termin", language: "de", context: { key_facts: ["ok", value] } } },
       ];
       for (const { field, args } of placements) {
         const result = await handlers.get("place_call")(args);
@@ -747,7 +747,7 @@ test("[NIE1] place_call: jede Sperrkategorie in objective, briefing und context 
 
 test("[NIE1] to und language werden nicht durchsucht und erreichen den Anrufstart", async () => {
   const exemptCases = [
-    { tool: "place_call", key: "to", path: CALLS_PATH, args: { to: CARD_COMPACT, objective: "Termin" } },
+    { tool: "place_call", key: "to", path: CALLS_PATH, args: { to: CARD_COMPACT, objective: "Termin", language: "de" } },
     { tool: "place_call", key: "language", path: CALLS_PATH, args: { to: TARGET, objective: "Termin", language: `password: ${PASSWORD_VALUE}` } },
   ];
   for (const { tool, key, path, args } of exemptCases) {

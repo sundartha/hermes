@@ -4,10 +4,11 @@ import { BASE_ENV } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 
 const FREMDE_KENNUNG = "fremd-host:00000000-0000-4000-8000-0000000000f1";
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 10_000;
-const TAKT_FRIST_MS = 30_000;
 const TOTER = "tot-host:00000000-0000-4000-8000-0000000000f2";
 const WARNUNG = "[boot] Konfig-Warnung: SERVER_INSTANCES=1, aber 2 Instanzen leben";
 
@@ -34,6 +35,7 @@ for (const stufe of ["log", "warn", "error"]) {
   };
 }
 store = await import("../../src/store.js");
+const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 const stand = store.load();
 stand.tenants.push({ id: "t_instanz_zahl", status: "active", kycLevel: "card", ownerName: "Instanz Zahl" });
@@ -59,17 +61,13 @@ test("Instanzzahl: zwei lebende Instanzen bei SERVER_INSTANCES=1 geben beim Star
   assert.ok(server.address());
 });
 
-test("Instanzzahl: der Takt, den der Start mit der Warnung aufsetzt, uebernimmt den Anruf einer ausgefallenen Instanz", async () => {
+test("Instanzzahl: der Takt, den der Start mit der Warnung aufsetzt, uebernimmt den Anruf einer ausgefallenen Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
   await db.query(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, instanz)
      VALUES ('call_instanz_zahl', 't_instanz_zahl', 'token', 'outbound', 'active', now()::text, 3600, $1)`,
     [TOTER],
   );
   mock.timers.tick(TAKT_MS);
-  const frist = AbortSignal.timeout(TAKT_FRIST_MS);
-  while ((await besitzerVon("call_instanz_zahl")) === TOTER) {
-    assert.ok(!frist.aborted, "der Takt hat den Anruf nicht uebernommen");
-    await new Promise((fertig) => setImmediate(fertig));
-  }
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await besitzerVon("call_instanz_zahl")) !== TOTER);
   assert.notEqual(await besitzerVon("call_instanz_zahl"), TOTER);
 });

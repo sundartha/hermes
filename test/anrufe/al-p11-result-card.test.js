@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import {
@@ -11,7 +11,7 @@ import {
   stripResultEvidence,
 } from "../../src/call-result.ts";
 import { purgeExpiredResultEvidence, pruneOldData } from "../../src/store/state-ops.js";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
@@ -99,34 +99,38 @@ let lastRequest = null;
 let mockDecision = MOCK_DECISION_WITH_CARD;
 let summarizeCall, store, configModule;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
-    req.on("end", () => {
-      lastRequest = JSON.parse(body);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicMessage(mockDecision)));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    lastRequest = JSON.parse(body);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicMessage(mockDecision)));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls: [
-        seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
-        seedCall({ id: "call_json_migration" }),
-        seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
-      ],
-    }),
-  );
-  configModule = await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  ({ summarizeCall } = await import("../../src/claude.js"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand, leseBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db: datenbank } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  datenbank,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls: [
+      seedCall({ id: CALL_ID, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
+      seedCall({ id: "call_json_migration" }),
+      seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
+    ],
+  }),
+);
+await speicher.zustandNachladen();
+for (const callId of [CALL_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
+configModule = await import("../../src/config.ts");
+store = speicher;
+({ summarizeCall } = await import("../../src/claude.js"));
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -134,8 +138,8 @@ after(async () => {
 
 test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiveAchieved unveraendert", async () => {
   mockDecision = MOCK_DECISION_WITH_CARD;
-  const call = store.getCall(CALL_ID);
-  await summarizeCall(call);
+  await summarizeCall(await store.leseCall(CALL_ID));
+  const call = await store.leseCall(CALL_ID);
   assert.equal(call.summary, "Termin vereinbart.");
   assert.equal(call.objectiveAchieved, true);
   assert.ok(call.result, "call.result muss gesetzt sein");
@@ -144,7 +148,7 @@ test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiv
 });
 
 test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten Prompt", async () => {
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   const originalDays = configModule.config.privacy.evidenceRetentionDays;
 
   configModule.config.privacy.evidenceRetentionDays = 0;
@@ -193,6 +197,59 @@ test("AL-P11-8: purgeExpiredResultEvidence entfernt nur evidence, behaelt outcom
   assert.equal(purgedZero, 1, "days=0 = Feature aus -> jedes beendete Zitat faellt sofort");
 });
 
+const AUFBEWAHRUNG_TAGE = 7;
+const BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST = 1;
+
+test("AL-P11-8b: purgeExpiredResultEvidence laesst das Zitat eines Calls stehen, der vor 1 Tag endete, wenn es 7 Tage aufbewahrt wird", () => {
+  const s = {
+    calls: [
+      {
+        id: "c_recent",
+        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
+        result: { outcome: "Termin fest.", evidence: ["woertliches Zitat"] },
+      },
+    ],
+  };
+  const purged = purgeExpiredResultEvidence(s, AUFBEWAHRUNG_TAGE);
+  const [kuerzlichBeendet] = s.calls;
+  assert.equal(purged, 0, "ein Zitat innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
+  assert.deepEqual(
+    kuerzlichBeendet.result.evidence,
+    ["woertliches Zitat"],
+    "das Zitat eines vor 1 Tag beendeten Calls bleibt bei 7 Tagen Aufbewahrung stehen",
+  );
+});
+
+const ANRUFE_AUFBEWAHRUNG_TAGE = 30;
+
+test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Calls 30 Tage aufbewahrt werden", () => {
+  const s = {
+    calls: [
+      {
+        id: "c_recent_record",
+        status: "completed",
+        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
+        result: { outcome: "x" },
+        diagnostic: false,
+        transcript: [],
+      },
+    ],
+    notifications: [],
+    actionItems: [],
+  };
+  const removed = pruneOldData(s, {
+    retentionDays: ANRUFE_AUFBEWAHRUNG_TAGE,
+    diagnosticRetentionDays: AUFBEWAHRUNG_TAGE,
+    evidenceRetentionDays: AUFBEWAHRUNG_TAGE,
+  });
+  assert.equal(removed.calls, 0, "ein Call innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
+  assert.deepEqual(
+    s.calls.map((call) => call.id),
+    ["c_recent_record"],
+    "der vor 1 Tag beendete Call bleibt bei 30 Tagen Aufbewahrung stehen",
+  );
+});
+
 test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
   const s = {
     calls: [
@@ -213,16 +270,14 @@ test("AL-P11-9: pruneOldData komponiert DREI Durchgaenge (resultEvidence-Zaehler
   assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
 });
 
-test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", () => {
-  const migrated = store.getCall("call_json_migration");
+test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
+  const migrated = await store.leseCall("call_json_migration");
   assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
 });
 
-test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nicht nur im Speicher", async () => {
-  const fs = await import("fs");
-  const path = await import("path");
-  const migrated = store.getCall("call_json_migration");
-  migrated.result = {
+test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
+  const migrated = await store.leseCall("call_json_migration");
+  const result = {
     outcome: "Termin fest.",
     commitments: [],
     counterpartyCommitments: [],
@@ -230,9 +285,11 @@ test("AL-P11-10b: result ueberlebt save() - auf Platte gelesen (store.json), nic
     nextStep: null,
     facts: [],
   };
-  store.save();
+  await store.recordCallAssessment("call_json_migration", { objectiveAchieved: migrated.objectiveAchieved, result });
+  migrated.result = result;
+  await store.drainFlushes();
 
-  const onDisk = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, "store.json"), "utf8"));
+  const onDisk = await leseBestand(await datenbank.clone());
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
@@ -241,8 +298,9 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const ref = pgStore.getCall(call.id);
-  ref.result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
+  await pgStore.persistCall(call.id);
+  const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
+  await pgStore.recordCallAssessment(call.id, { objectiveAchieved: null, result });
   await pgStore.save();
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
@@ -251,7 +309,8 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   await reopened1.init();
   assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt die erste Re-Hydrierung");
 
-  (await reopened1.leseCall(call.id)).twilioSid = "CA-al-p11";
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
+  await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-al-p11"]);
   await reopened1.save();
 
   const runner2 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
@@ -301,7 +360,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
     };
     registerTools(fakeServer, undefined);
     const { handler } = tools.get("get_call_result");
-    const result = await handler({ call_id: "call_1" });
+    const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "call_id",
@@ -335,20 +394,20 @@ const ABGESCHNITTEN = '{"summary": "Der Anrufer wollte';
 
 test("unlesbare Modellantwort: call.summary bleibt null und enthaelt nicht den Antworttext", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   call.summary = null;
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal(store.getCall(CALL_ID).summary, null);
+  assert.equal((await store.leseCall(CALL_ID)).summary, null);
 });
 
 test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
   mockDecision = ABGESCHNITTEN;
-  const call = store.getCall(CALL_ID);
+  const call = await store.leseCall(CALL_ID);
   call.summary = "Anbieter-Text";
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
-  assert.equal(store.getCall(CALL_ID).summary, "Anbieter-Text");
+  assert.equal((await store.leseCall(CALL_ID)).summary, "Anbieter-Text");
 });
 
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
@@ -366,19 +425,19 @@ test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, kein
     mailer: { send: async (...args) => gemeldet.push(args) },
     metrics: { logCallCapacity() {} },
   });
-  const call = store.getCall(INBOUND_ID);
+  const call = await store.leseCall(INBOUND_ID);
   call.summary = null;
   call.status = "completed";
   call.endedAt = new Date().toISOString();
   await finish.finishCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
 
-  assert.equal(store.getCall(INBOUND_ID).summary, null);
+  assert.equal((await store.leseCall(INBOUND_ID)).summary, null);
   assert.ok(!JSON.stringify(gemeldet).includes("Der Anrufer wollte"), JSON.stringify(gemeldet));
 
-  const gwServer = http.createServer((req, res) => {
+  const gwServer = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(store.getCall(INBOUND_ID)));
+    res.end(JSON.stringify(await store.leseCall(INBOUND_ID)));
   });
   await new Promise((r) => gwServer.listen(0, "127.0.0.1", r));
   const prevGatewayUrl = process.env.GATEWAY_URL;
@@ -387,7 +446,7 @@ test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, kein
     const tools = new Map();
     registerTools({ registerTool: (name, config, handler) => tools.set(name, { handler }), registerResource() {} }, undefined);
     for (const name of ["get_call_result", "get_call_status"]) {
-      const antwort = await tools.get(name).handler({ call_id: INBOUND_ID });
+      const antwort = await tools.get(name).handler({ call_id: INBOUND_ID, language: "en" });
       assert.ok(!JSON.stringify(antwort).includes("Der Anrufer wollte"), `${name}: ${JSON.stringify(antwort)}`);
     }
   } finally {

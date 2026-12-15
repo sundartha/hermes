@@ -1,6 +1,8 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from ".././helpers.js";
+import { seedState, seedCall } from ".././helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
+import { saeeBestand } from "./pglite-bestand.js";
 import { eraseTenantData, exportTenantData } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PRICES } from ".././_prices.js";
@@ -138,19 +140,19 @@ test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICH
   assert.equal(s.calls.length, 3, "Export entfernt keine Calls");
 });
 
-let store;
-before(async () => {
-  const dataDir = tempDataDir(freshState());
-  process.env.DATA_DIR = dataDir;
-  store = await import("../../src/store.js");
-});
-
-test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Budget-Gate + Calendar bleiben", () => {
+test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Budget-Gate + Calendar bleiben", async () => {
+  const { store, db } = await makePgTestStore();
+  const bestand = freshState();
+  bestand.tenants = [...(bestand.tenants ?? []), { id: OTHER, status: "active" }];
+  bestand.notifications = bestand.notifications.filter((n) => n.callId);
+  delete bestand.usage[BOOTSTRAP_TENANT_ID].costMicroCentsRem;
+  await saeeBestand(db, bestand);
+  await store.init();
   const gateBefore = store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES);
-  const removed = store.eraseTenantData(BOOTSTRAP_TENANT_ID);
+  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
-  assert.equal(store.getCall("call_owner1"), null, "Owner-Call weg (Lesepfad)");
-  assert.ok(store.getCall("call_other"), "fremder Call bleibt persistiert");
+  assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
+  assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
   assert.equal(
     store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES),
     gateBefore,

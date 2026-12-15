@@ -3,6 +3,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { bootstrapNummerAnlegen, swapKey } from "./zustand/nummern.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 export const ERSATZ_GRUND = Object.freeze({
   ALTE_NICHT_AKTIV: "alte_nummer_nicht_aktiv",
@@ -32,7 +33,7 @@ function spurAnlegen(state, neu, alt) {
     idempotencyKey: schluessel,
     attempts: 1,
     lastError: null,
-    createdAt: new Date().toISOString(),
+    createdAt: jetztDatum().toISOString(),
   });
   return { ok: true };
 }

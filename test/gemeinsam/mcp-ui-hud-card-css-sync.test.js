@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HUD_CARD_CSS } from "../../src/ui/hud-card-css.ts";
-import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";
+import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 
 const CALL_HTML = (await ausgelieferteWidgets()).call;
 

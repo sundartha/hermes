@@ -10,7 +10,7 @@ const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
 });
 
-test("leseCallUngebunden(Anbieter-Kennung) liefert den eigenen Anruf aus dem Spiegel, auch ohne Zeile in der Datenbank", async () => {
+test("leseCallUngebunden(Anbieter-Kennung): ohne Zeile im Schluessel liefert der Speicher keinen Anruf aus einer Kopie", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = makePgStore(runnerFuer(db));
   await store.init();
@@ -21,5 +21,5 @@ test("leseCallUngebunden(Anbieter-Kennung) liefert den eigenen Anruf aus dem Spi
   await store.persistCall(call.id);
   await db.exec("DELETE FROM anruf_schluessel");
   const gelesen = await store.leseCallUngebunden(SID);
-  assert.equal(gelesen?.id, call.id);
+  assert.equal(gelesen, null, "ohne Zeile im Anrufschluessel liefert der Speicher keinen Anruf aus einer Kopie");
 });

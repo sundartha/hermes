@@ -1,21 +1,27 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { anthropicAttrappe, seedState, startServer, waitForStoreState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { anthropicAttrappe, seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
+const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (Kunde)";
 const EL_WEG = Object.freeze({
   ...EL_OUTBOUND_BOOT_ENV,
   ELEVENLABS_AGENT_ID: "agent_lk",
   ELEVENLABS_API_KEY: "el-lk-schluessel",
   ELEVENLABS_RESULT_POLL_MS: "60000",
+  PRECALL_BRIEFING_ENABLED: "true",
+  ASSISTANT_CONTEXT_ENABLED: "true",
 });
 const WAHL_PFAD = "/v2/calls";
 const TARIF_ENV = Object.freeze({ VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30" });
@@ -25,7 +31,7 @@ const kundeVon = (index) => `t_lk_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
 const zielVon = (nummer) => `+1202555${String(5000 + nummer).padStart(4, "0")}`;
 
-function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
+function seedKunden(anzahl, { mitBudget = false } = {}) {
   const indizes = Array.from({ length: anzahl }, (_, index) => index);
   const stand = seedState({
     tenants: indizes.map((index) => ({
@@ -43,14 +49,13 @@ function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_lk_${index}`,
-      language: sprache,
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
   if (!mitBudget) return stand;
   return {
     ...stand,
-    usage: { ...stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
+    usage: { [BOOTSTRAP_TENANT_ID]: stand.usage, ...Object.fromEntries(indizes.map((index) => [kundeVon(index), { costCents: 0 }])) },
     tenantBudgets: indizes.map((index) => ({
       tenantId: kundeVon(index),
       budgetCents: BUDGET_FUER_DREI_ANRUFE_CENTS,
@@ -59,11 +64,28 @@ function seedKunden(anzahl, { sprache = "en", mitBudget = false } = {}) {
   };
 }
 
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING id";
+
+async function starteKunden({ env, anzahl, mitBudget = false, sprache = "en" }) {
+  const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
+  const srv = await starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
+  try {
+    for (let index = 0; index < anzahl; index += 1) {
+      const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, `num_lk_${index}`]);
+      if (rows.length !== 1) throw new Error(`Sprache der Nummer num_lk_${index} nicht gesät`);
+    }
+  } catch (fehler) {
+    await srv.stop();
+    throw fehler;
+  }
+  return srv.neustart();
+}
+
 async function rufeAnMit(srv, index, zusatz) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ objective: AUFTRAG, ...zusatz }),
+    body: JSON.stringify({ objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, zusatz.language), ...zusatz }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -73,9 +95,10 @@ const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 const alleKunden = (anzahl) => vorspannMandantenUmgebung(Array.from({ length: anzahl }, (_, index) => kundeVon(index)));
 
 async function mitKunden(lauf, optionen = {}) {
-  const srv = await startServer({
+  const srv = await starteKunden({
     env: { ...alleKunden(2), ...(optionen.mitBudget ? TARIF_ENV : {}) },
-    seed: seedKunden(2, optionen),
+    anzahl: 2,
+    ...optionen,
   });
   try {
     return await lauf(srv);
@@ -85,9 +108,9 @@ async function mitKunden(lauf, optionen = {}) {
 }
 
 async function mitElWeg(anzahlKunden, lauf, zusatzEnv = {}) {
-  const srv = await startServer({
+  const srv = await starteKunden({
     env: { ...EL_WEG, ...alleKunden(anzahlKunden), ...zusatzEnv },
-    seed: seedKunden(anzahlKunden),
+    anzahl: anzahlKunden,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
   try {
@@ -108,10 +131,7 @@ test("S7: ein Kunde mit zwei laufenden ausgehenden Anrufen bekommt beim dritten 
     const abgelehnt = await rufeAn(srv, 0, zielVon(3));
     assert.equal(abgelehnt.status, HTTP_TOO_MANY);
     assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
-    assert.equal(
-      abgelehnt.body.error,
-      "Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt. Bitte warten, bis ein laufender Anruf endet.",
-    );
+    assert.equal(abgelehnt.body.error, "gleichzeitig_limit", "error ist die Kennung des Sperrgrunds, kein Satz");
     assert.equal((await rufeAn(srv, 1, zielVon(4))).status, HTTP_OK);
   });
 });
@@ -125,40 +145,34 @@ test("S7: ein erneuter Start desselben Ziels beim vollen Kunden meldet weiter de
   });
 });
 
-const HTTP_TEXT = {
-  de: "Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt. Bitte warten, bis ein laufender Anruf endet.",
-  fr: "Ce compte Hermes a déjà atteint le nombre d'appels simultanés autorisé. Veuillez attendre la fin d'un appel en cours.",
-};
+const HTTP_KENNUNG = "gleichzeitig_limit";
 
-for (const [sprache, erwartet] of Object.entries(HTTP_TEXT))
-  test(`S8: die HTTP-Ablehnung gleichzeitig_limit kommt in der Sprache des Kunden (${sprache})`, async () => {
-    const srv = await startServer({ env: alleKunden(1), seed: seedKunden(1, { sprache }) });
+for (const sprache of ["de", "fr"])
+  test(`S8: die HTTP-Ablehnung gleichzeitig_limit nennt auch bei Kundensprache ${sprache} die Kennung`, async () => {
+    const srv = await starteKunden({ env: alleKunden(1), anzahl: 1, sprache });
     try {
       await startePlaetze(srv, 0, 2);
       const abgelehnt = await rufeAnMit(srv, 0, { to: zielVon(3), language: sprache });
       assert.equal(abgelehnt.status, HTTP_TOO_MANY);
-      assert.equal(abgelehnt.body.error, erwartet);
+      assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
     } finally {
       await srv.stop();
     }
   });
 
-const GATEWAY_ABLEHNUNG = {
-  de: "Fuer dieses Hermes-Konto laufen bereits so viele Anrufe gleichzeitig wie erlaubt. Es wurde kein Anruf gestartet. Bitte warten, bis ein laufender Anruf endet.",
-  en: "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.",
-  fr: "Ce compte Hermes a déjà atteint le nombre d'appels simultanés autorisé. Aucun appel n'a été passé. Veuillez attendre la fin d'un appel en cours.",
-};
+const GATEWAY_ABLEHNUNG =
+  "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.";
 
-for (const [sprache, erwartet] of Object.entries(GATEWAY_ABLEHNUNG))
-  test(`S8: place_call meldet gleichzeitig_limit auf ${sprache} mit dem Text des Kunden`, async () => {
+for (const sprache of ["de", "en", "fr"])
+  test(`S8: place_call meldet gleichzeitig_limit bei Auftrag auf ${sprache} mit dem englischen Text`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lk", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "gleichzeitig_limit" }), { status: HTTP_TOO_MANY });
-    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, language: sprache }));
+    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
     assert.equal(ergebnis.isError, true);
-    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), erwartet);
+    assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), GATEWAY_ABLEHNUNG, `${sprache}: der Sperrtext an die KI ist englisch`);
   });
 
-test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", async () => {
+test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz und gibt die Budget-Reserve zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitKunden(
     async (srv) => {
       await startePlaetze(srv, 0, 2);
@@ -167,7 +181,10 @@ test("S9: die Ablehnung gleichzeitig_limit hinterlaesst keinen Anrufdatensatz un
         assert.equal(abgelehnt.status, HTTP_TOO_MANY);
         assert.equal(abgelehnt.body.reason, "gleichzeitig_limit", "die Reserve ist zurueck: kein Budget-Grund beim zweiten Versuch");
       }
-      const stand = await waitForStoreState(srv, (s) => s.calls.length >= 2);
+      const stand = await srv.warteBis(t, async () => {
+        const gelesen = await srv.leseSpeicher();
+        return gelesen.calls.length >= 2 && gelesen;
+      });
       assert.equal(stand.calls.length, 2);
     },
     { mitBudget: true },
@@ -233,7 +250,7 @@ test("Rennen: nehmen zwei Starts den letzten Kundenplatz gleichzeitig, bekommt g
         const abgelehnt = antworten.find((antwort) => antwort.status === HTTP_TOO_MANY);
         assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
         assert.equal(anbieter.starts().length, 2);
-        assert.equal(srv.readStore().calls.length, 2);
+        assert.equal((await srv.leseSpeicher()).calls.length, 2);
       },
       { ANTHROPIC_BASE_URL: modell.url },
     );

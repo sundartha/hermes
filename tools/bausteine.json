@@ -38,11 +38,14 @@
       ],
       "eingaenge": ["src/boot-guard.ts"],
       "nutzt": [],
+      "fachlogik": [
+        "^src/lebenszeichen-regeln\\.[jt]s$"
+      ],
       "importiertJedeDatei": true
     },
     {
       "baustein": "basis",
-      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, Log-Maske, Metriken. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
+      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, Log-Maske, Metriken. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
       "quellen": [
         "src/utils/",
         "src/util.ts",
@@ -56,14 +59,26 @@
         "src/render-api.ts"
       ],
       "eingaenge": "alle",
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/utils/month\\.[jt]s$",
+        "^src/utils/anfrage-kennung\\.[jt]s$",
+        "^src/utils/ergebnis\\.[jt]s$",
+        "^src/utils/pg-pool\\.[jt]s$",
+        "^src/utils/telemetrie\\.[jt]s$",
+        "^src/utils/anfrage-messung\\.[jt]s$",
+        "^src/utils/eingabe-pruefen\\.[jt]s$"
+      ]
     },
     {
       "baustein": "begriffe",
       "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
       "quellen": ["src/begriffe/"],
       "eingaenge": "alle",
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/begriffe/"
+      ]
     },
     {
       "baustein": "konfiguration",
@@ -90,14 +105,23 @@
         "src/store/state-ops.js",
         "src/store/views.ts"
       ],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/store/stripe-ereignis-regeln\\.[jt]s$"
+      ]
     },
     {
       "baustein": "texte",
       "zweck": "Alle Texte und Sprachen.",
       "quellen": ["src/i18n/"],
       "eingaenge": "alle",
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
+        "^src/i18n/locales\\.[jt]s$",
+        "^src/i18n/sprache\\.[jt]s$",
+        "^src/i18n/kundentext\\.[jt]s$"
+      ]
     },
     {
       "baustein": "oberflaeche",
@@ -141,7 +165,10 @@
       "zweck": "Erkennen und Maskieren eingeschränkter Daten.",
       "quellen": ["src/restricted-data.ts"],
       "eingaenge": ["src/restricted-data.ts"],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/restricted-data\\.[jt]s$"
+      ]
     },
     {
       "baustein": "betrieb",
@@ -173,7 +200,10 @@
         "src/consult/in-call.ts",
         "src/conversation/consult-raised.ts"
       ],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/consult/question\\.[jt]s$"
+      ]
     },
     {
       "baustein": "posteingang",
@@ -223,7 +253,11 @@
         "src/plans.ts",
         "src/routes/stripe-webhook.ts"
       ],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/plans\\.[jt]s$",
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|money-events|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome)\\.[jt]s$"
+      ]
     },
     {
       "baustein": "nummern",
@@ -289,11 +323,16 @@
         "src/self-service-routes.js",
         "src/self-service.js"
       ],
-      "nutzt": ["abrechnung", "anmeldung"]
+      "nutzt": ["abrechnung", "anmeldung"],
+      "testordner": "website-onboarding",
+      "fachlogik": [
+        "^src/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
+        "^src/geo/resolve\\.[jt]s$"
+      ]
     },
     {
       "baustein": "anrufe",
-      "zweck": "Anruf führen: Telefonie, ElevenLabs, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Liste fachlogik im Bereich anrufe in tools/bereiche.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
+      "zweck": "Anruf führen: Telefonie, ElevenLabs, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Liste fachlogik des Bausteins anrufe in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
       "quellen": [
         "src/telephony/",
         "src/elevenlabs/",
@@ -319,6 +358,7 @@
         "src/routes/_call-request.ts"
       ],
       "eingaenge": [
+        "src/anrufe/texte-erzeugen.ts",
         "src/call-memory.ts",
         "src/call-result.ts",
         "src/claude.js",
@@ -346,7 +386,16 @@
         "src/telephony/sip-call-id.ts",
         "src/telephony/stt-profile.ts"
       ],
-      "nutzt": ["rueckfrage", "abrechnung"]
+      "nutzt": ["rueckfrage", "abrechnung"],
+      "fachlogik": [
+        "^src/(call-duration|call-memory|call-result|callee-is-owner|diagnostic-retention|turn-budget)\\.[jt]s$",
+        "^src/conversation/agent-stimme\\.[jt]s$",
+        "^src/anrufe/start/anrufstart\\.[jt]s$",
+        "^src/telephony/(anruf-fristen|answered-by|call-dedup|directives|ergebnis-zustand|failure-reason|gates-bestanden|number-denylist|outage-classes|outage-detection|sip-call-id|sprechpfad|stt-profile|voice-locale)\\.[jt]s$",
+        "^src/elevenlabs/(b1-doppelankaendigung|inbound-bridge-state|inbound-path-decision|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$",
+        "^src/llm/(messages|provider|tool-choice|transient-errors)\\.[jt]s$",
+        "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
+      ]
     }
   ],
   "altlast": [
@@ -374,6 +423,31 @@
     { "von": "speicher", "nach": "abrechnung" },
     { "von": "speicher", "nach": "anrufe" },
     { "von": "texte", "nach": "anrufe" }
+  ],
+  "testEingaenge": [
+    "^src/utils/zeitquelle\\.ts$",
+    "^src/routes/api-inbox\\.[jt]s$",
+    "^src/billing/webhook\\.[jt]s$",
+    "^src/billing/stripe-reconcile\\.[jt]s$",
+    "^src/worker/(provisioning-orchestrator|provisioning|nummerntausch)\\.[jt]s$",
+    "^src/elevenlabs/nummern-port\\.ts$",
+    "^src/wiring/web-login\\.[jt]s$",
+    "^src/(auth|web-auth)\\.[jt]s$",
+    "^src/self-service-routes\\.[jt]s$",
+    "^src/telephony/call-finish\\.[jt]s$",
+    "^src/telephony/fristen-lauf\\.[jt]s$",
+    "^src/(server|mcp-server|abschalten)\\.[jt]s$",
+    "^src/app\\.[jt]s$",
+    "^src/middleware\\.[jt]s$",
+    "^src/routes/[^_/][^/]*\\.[jt]s$",
+    "^src/mcp-tools\\.[jt]s$",
+    "^src/mcp-server-info\\.[jt]s$",
+    "^src/store\\.[jt]s$",
+    "^src/config\\.[jt]s$",
+    "^src/boot-guard\\.[jt]s$",
+    "^src/lebenszeichen\\.[jt]s$",
+    "^src/(telephony|elevenlabs|geo|llm|queue|research|ui)/registry\\.[jt]s$",
+    "^src/konfiguration/standardsprache\\.[jt]s$"
   ],
   "javascriptBestand": [
     "src/abschalten.js",
@@ -444,7 +518,6 @@
     "src/store/fristen-sql.js",
     "src/store/greeting-notice-migration.js",
     "src/store/instanz-besitz.js",
-    "src/store/json.js",
     "src/store/kalender-sql.js",
     "src/store/kennzahlen-passwort.js",
     "src/store/kennzahlen.js",

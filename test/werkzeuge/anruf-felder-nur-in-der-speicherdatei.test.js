@@ -10,7 +10,7 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/anruf-felder-nur-in";
 const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
 const ROUTEN = ["src/routes/api-read.ts", "src/routes/api-calls.ts", "src/routes/voice.ts"];
-const SPEICHER = ["src/store.js", "src/store/json.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
+const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/telephony/anruf-abschluss.ts", "src/telephony/call-lifecycle.ts", "src/telephony/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/elevenlabs/vorspann-ablauf.ts", "src/claude.js"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));

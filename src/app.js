@@ -28,7 +28,7 @@ import {
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
 } from "./routes/webhooks-elevenlabs-init.ts";
-import { makeConsultRaised } from "./conversation/consult-raised.ts";
+import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
@@ -57,6 +57,7 @@ import { anfrageMessung } from "./utils/anfrage-messung.ts";
 import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
+import { jetztMs } from "./utils/zeitquelle.ts";
 
 const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
@@ -112,7 +113,7 @@ export function installGlobalMiddleware({
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
   app.use(abschaltweiche);
-  app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(Date.now));
+  app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
 
   const limitJeInstanz = anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen);
   const rateLimiter = createRateLimiter(limitJeInstanz);
@@ -136,6 +137,13 @@ export function installGlobalMiddleware({
   const mcpDrosseln = makeMcpDrosseln({ limitPerMin: limitJeInstanz });
 
   return { mcpDrosseln, limitJeInstanz, mcpBodyParsers: [urlencodedParser, jsonParser] };
+}
+
+function registerInternRoutes({ app, config, store, healthzOptionen = {} }) {
+  app.use(makeInternAnrufeLaufendRoutes({ config, store }));
+  app.use(makeInternAnrufpauseRoutes({ config, store }));
+  app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
 }
 
 export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
@@ -332,13 +340,10 @@ export async function buildApp(deps) {
   });
   registerPublicRoutes({ app, config, store, healthzOptionen });
   registerPathRedirects({ app });
-  app.use(makeInternAnrufeLaufendRoutes({ config, store }));
-  app.use(makeInternAnrufpauseRoutes({ config, store }));
-  app.use(makeInternStatusRoutes({ config, store }));
-  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
+  registerInternRoutes({ app, config, store, healthzOptionen });
 
   let operatorAuth = null;
-  if (config.auth.sessionSecret && config.store.storeBackend === "pg") {
+  if (config.auth.sessionSecret) {
     await guardedBoot("Web-Login/Portal", async () => {
       operatorAuth = await wireWebLogin({
         app,
@@ -385,6 +390,7 @@ export async function buildApp(deps) {
       config,
       consultSlots: consultDelivery,
       onConsultRaised: makeConsultRaised({ store, isDraining: consultDelivery.isDraining }),
+      onOpeningAwaited: makeOpeningWait({ store, isDraining: consultDelivery.isDraining }),
       auditFor: durableAuditFor,
     }),
   );

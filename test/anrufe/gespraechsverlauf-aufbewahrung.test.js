@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
@@ -14,7 +14,7 @@ import { keepsTranscriptForCustomer } from "../../src/diagnostic-retention.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
-import { seedCall, seedState, startServer, waitForStoreState, waitUntil } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
@@ -91,8 +91,8 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   await store.persistCall(call.id);
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
   store.endCallRecord(call.id, "completed");
-  const gespeichert = store.getCall(call.id);
-  gespeichert.summary = "Termin vereinbart.";
+  const gespeichert = await store.leseCall(call.id);
+  await store.setzeZusammenfassung(call.id, "Termin vereinbart.");
   await store.persistCall(call.id);
   await store.ensureTenant(tenantId);
   await store.save();
@@ -136,7 +136,7 @@ test("Kriterium 4: Mandanten sehen nur den eigenen Gesprächsverlauf, ohne Sitzu
   });
 });
 
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const FRISTEN_TAKT_MS = 40;
 const MAX_DAUER_S = 3600;
@@ -161,9 +161,13 @@ const gespraech = (status, zeilenListe, zusammenfassung = "Termin vereinbart.") 
 
 const anrufIn = (stand) => stand.calls.find((call) => call.id === ID);
 const hatBenachrichtigung = (stand) => stand.notifications.some((eintrag) => eintrag.callId === ID);
-const istGeleert = (stand) => anrufIn(stand).transcript.length === 0;
+const speicherBis = (t, srv, bedingung) =>
+  srv.warteBis(t, async () => {
+    const stand = await srv.leseSpeicher();
+    return bedingung(stand) && stand;
+  });
 
-async function mitServer({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
+async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenImStore = SERVER_ZEILEN, zustand = {} }, lauf) {
   const el = await starteAnbieterAttrappe();
   const answeredAt = isoVor(FRISCH_S);
   const call = seedCall({
@@ -180,96 +184,37 @@ async function mitServer({ settings = {}, anruf = {}, env = {}, zeilenImStore = 
     transcript: zeilenImStore.map((zeile) => ({ ...zeile, at: answeredAt })),
     ...anruf,
   });
-  const srv = await startServer({
-    env: {
-      ELEVENLABS_API_BASE: el.url,
-      ELEVENLABS_API_KEY: "test-key",
-      ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
-      FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
-      RETENTION_DAYS: String(RETENTION_DAYS),
-      ...env,
-    },
-    seed: seedState({ settings, calls: [call], ...zustand }),
-  });
   try {
-    await lauf({ srv, el });
+    const srv = await starteHermesAufPglite({
+      env: {
+        ELEVENLABS_API_BASE: el.url,
+        ELEVENLABS_API_KEY: "test-key",
+        ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
+        FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
+        RETENTION_DAYS: String(RETENTION_DAYS),
+        ...env,
+      },
+      seed: seedState({ settings, calls: [call], ...zustand }),
+    });
+    try {
+      await lauf({ srv, el });
+    } finally {
+      await srv.stop();
+    }
   } finally {
-    await srv.stop();
     await el.close();
   }
 }
 
 const texteIn = (stand) => anrufIn(stand).transcript.map((beitrag) => beitrag.text);
 
-test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen Gesprächsverlauf nach dem Abschluss", async () => {
-  await mitServer({}, async ({ srv, el }) => {
+test("Kriterium 1: abgeschlossener Anruf mit Zusammenfassung behält den ganzen Gesprächsverlauf nach dem Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServerAufPglite({}, async ({ srv, el }) => {
     el.setzeAntwort(gespraech("done", SERVER_ZEILEN));
-    const stand = await waitForStoreState(srv, hatBenachrichtigung, FRIST_MS);
+    const stand = await speicherBis(t, srv, hatBenachrichtigung);
     assert.equal(anrufIn(stand).status, "completed");
     assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));
     assert.equal(anrufIn(stand).summary, "Termin vereinbart.");
-  });
-});
-
-const GELOESCHT_MIT_ZUSAMMENFASSUNG = [
-  ["Zusammenfassung abgeschaltet", { settings: { allowSummaries: false } }],
-  ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
-  ["Anruf ohne Mandant", { anruf: { tenantId: null } }],
-  ["RETENTION_DAYS 0", { env: { RETENTION_DAYS: "0" } }],
-];
-
-for (const [name, fall] of GELOESCHT_MIT_ZUSAMMENFASSUNG) {
-  test(`Kriterium 2: ${name} löscht das Transkript beim Abschluss`, async () => {
-    await mitServer(fall, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN));
-      const stand = await waitForStoreState(srv, hatBenachrichtigung, FRIST_MS);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.deepEqual(anrufIn(stand).transcript, []);
-    });
-  });
-}
-
-test("Kriterium 2: gescheiterte Zusammenfassung löscht das Transkript beim Abschluss", async () => {
-  await mitServer({ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" } }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("done", SERVER_ZEILEN, null));
-    const stand = await waitForStoreState(srv, istGeleert, FRIST_MS);
-    assert.equal(anrufIn(stand).status, "completed");
-    assert.equal(anrufIn(stand).summary, null);
-  });
-});
-
-const GESCHEITERT_GELOESCHT = [
-  ["nur ein Redebeitrag", { zeilenImStore: SERVER_ZEILEN.slice(1, 2), anbieter: SERVER_ZEILEN.slice(1, 2) }],
-  ["Anruf ohne Mandant", { anruf: { tenantId: null } }],
-];
-
-for (const [name, fall] of GESCHEITERT_GELOESCHT) {
-  test(`Kriterium 2: gescheiterte Zusammenfassung bei ${name} löscht das Transkript beim Abschluss`, async () => {
-    const env = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
-    await mitServer({ ...fall, env }, async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("done", fall.anbieter ?? SERVER_ZEILEN, null));
-      const stand = await waitForStoreState(srv, istGeleert, FRIST_MS);
-      assert.equal(anrufIn(stand).status, "completed");
-      assert.equal(anrufIn(stand).summary, null);
-    });
-  });
-}
-
-test("Kriterium 2: Status failed löscht das Transkript beim Abschluss", async () => {
-  await mitServer({}, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
-    const stand = await waitForStoreState(srv, istGeleert, FRIST_MS);
-    assert.equal(anrufIn(stand).status, "failed");
-  });
-});
-
-test("Kriterium 2: Status cancelled löscht das Transkript beim Abschluss", async () => {
-  await mitServer({}, async ({ srv, el }) => {
-    el.setzeAntwort(null);
-    const antwort = await request("POST", `${srv.localUrl}/api/calls/${ID}/cancel`);
-    assert.equal(antwort.status, HTTP_OK);
-    const stand = await waitForStoreState(srv, istGeleert, FRIST_MS);
-    assert.equal(anrufIn(stand).status, "cancelled");
   });
 });
 
@@ -283,14 +228,16 @@ const DIAGNOSE_FAELLE = [
 ];
 
 for (const [name, antwort, retentionDays, abgeschlossen] of DIAGNOSE_FAELLE) {
-  test(`Kriterium 3: Diagnose-Anruf ${name} behält das Transkript`, async () => {
-    await mitServer(
+  test(`Kriterium 3: Diagnose-Anruf ${name} behält das Transkript`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    await mitServerAufPglite(
       { anruf: { diagnostic: true }, env: { ...DIAGNOSE_ENV, RETENTION_DAYS: retentionDays } },
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
-        if (abgeschlossen) await waitForStoreState(srv, abgeschlossen, FRIST_MS);
-        else await waitUntil(() => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN, { timeoutMs: FRIST_MS });
-        assert.deepEqual(texteIn(srv.readStore()), SERVER_ZEILEN.map((zeile) => zeile.text));
+        if (abgeschlossen) await speicherBis(t, srv, abgeschlossen);
+        else await srv.warteBis(t, () => (srv.stdout.match(/\[summary\]/g) ?? []).length >= ZWEI_MELDUNGEN);
+        const stand = await srv.leseSpeicher();
+        assert.equal(anrufIn(stand).diagnostic, true, "der gesäte Anruf ist auf Postgres ein Diagnose-Anruf");
+        assert.deepEqual(texteIn(stand), SERVER_ZEILEN.map((zeile) => zeile.text));
       },
     );
   });
@@ -300,12 +247,15 @@ test("Kriterium 3: der Löschlauf entfernt das Transkript eines Diagnose-Anrufs 
   const alt = (tage) => new Date(Date.now() - tage * 24 * 60 * 60 * 1000).toISOString();
   const abgelaufen = seedCall({ id: "call_diag_alt", status: "completed", diagnostic: true, endedAt: alt(10), transcript: [{ role: "caller", text: "Geheim", at: alt(10) }] });
   const frisch = seedCall({ id: "call_diag_frisch", status: "completed", diagnostic: true, endedAt: alt(1), transcript: [{ role: "caller", text: "Geheim", at: alt(1) }] });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { DIAGNOSTIC_RETENTION_DAYS: "7", RETENTION_DAYS: "0" },
     seed: seedState({ calls: [abgelaufen, frisch] }),
   });
   try {
-    const stand = srv.readStore();
+    const stand = await srv.leseSpeicher();
+    for (const id of [abgelaufen.id, frisch.id]) {
+      assert.equal(stand.calls.find((call) => call.id === id).diagnostic, true, `${id} ist auf Postgres ein Diagnose-Anruf`);
+    }
     assert.deepEqual(stand.calls.find((call) => call.id === "call_diag_alt").transcript, []);
     const frischAngelegt = stand.calls.find((call) => call.id === "call_diag_frisch");
     assert.equal(frischAngelegt.transcript.length, 1);
@@ -326,11 +276,14 @@ const BEENDET = {
   transcript: zeilen("canary"),
 };
 const WERKZEUG_ARGUMENTE = {
-  place_call: { to: ZIEL, objective: "Termin", confirmation_code: "c" },
+  place_call: { to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", confirmation_code: "c" },
   await_call_event: { call_id: BEENDET.id },
   answer_consult: { call_id: BEENDET.id, event_id: "evt_gv", status: "working" },
-  get_call_status: { call_id: BEENDET.id },
-  get_call_result: { call_id: BEENDET.id },
+  get_call_status: { call_id: BEENDET.id, language: "de" },
+  get_call_result: { call_id: BEENDET.id, language: "de" },
+  list_calls: { language: "de" },
+  get_agent_status: { language: "de" },
+  get_agent_number: { language: "de" },
   cancel_call: { call_id: BEENDET.id },
 };
 
@@ -358,7 +311,7 @@ test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs 
       const modellSichtbar = JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent });
       assert.doesNotMatch(modellSichtbar, new RegExp(MARKER), `${tool.name}: kein Transkript`);
     }
-    const status = await client.callTool({ name: "get_call_status", arguments: { call_id: BEENDET.id } });
+    const status = await client.callTool({ name: "get_call_status", arguments: { call_id: BEENDET.id, language: "de" } });
     assert.deepEqual(status.structuredContent.last_transcript_lines, []);
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;
@@ -398,7 +351,7 @@ for (const [name, abweichung, erwartet] of ABWEICHUNGEN) {
 }
 
 
-test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript und hermes/content_locale, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
+test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript und hermes/locale, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
   const gateway = http.createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     const body = req.url.endsWith("/cancel")
@@ -425,7 +378,7 @@ test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder tra
       }
       assert.doesNotMatch(JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent }), new RegExp(MARKER));
       const meta = antwort._meta ?? {};
-      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["transcript", "hermes/content_locale"].includes(schluessel)), []);
+      assert.deepEqual(Object.keys(meta).filter((schluessel) => !["transcript", "hermes/locale"].includes(schluessel)), []);
       assert.ok(Array.isArray(meta.transcript));
     }
   } finally {

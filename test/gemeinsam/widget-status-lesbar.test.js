@@ -4,12 +4,11 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const STATUS = (await ausgelieferteWidgets())["agent-status"];
-const WOERTERBUCH = JSON.parse(
-  skriptbloecke(STATUS).find((code) => code.includes("HermesI18n = {")).match(/var WIDGET_DICT = (.*);\n/)[1],
-);
+const WOERTERBUCH = BESCHRIFTUNGEN;
 
 function werkzeuge(kontext) {
   const handler = new Map();
@@ -44,7 +43,7 @@ function zustand([zusammenfassungen, persoenlich, bank], monatsanrufe) {
 
 async function status(sprache, einstellungen, monatsanrufe) {
   return mitGateway(zustand(einstellungen, monatsanrufe), () =>
-    werkzeuge({ identity: null, scopedTenant: `tenant-${sprache}`, language: sprache }).get("get_agent_status")(),
+    werkzeuge({ identity: null, scopedTenant: `tenant-${sprache}`, language: sprache }).get("get_agent_status")({ language: sprache }),
   );
 }
 
@@ -70,13 +69,13 @@ test("widget-status K5: die Berechtigungen stehen als lesbarer Satz in der Sprac
   }
 });
 
-test("widget-status K5: die Textausgabe behält die bisherige Berechtigungszeile", async () => {
+test("widget-status K5: die Textausgabe an die KI behält die Berechtigungszeile, auch bei deutscher Sitzung englisch", async () => {
   const ergebnis = await status("de", [true, false, false]);
   assert.equal(
     ergebnis.content[0].text,
-    "Agent-Nummer: +18643028341\nBesitzer: Antonio\nCalls bisher: 19\n" +
-      "Monatsnutzung: 40 % des Minuten-Kontingents\n" +
-      "Berechtigungen: Summaries=true, PersoenlicheDaten=false, Bankdaten=false",
+    "Agent number: +18643028341\nOwner: Antonio\nCalls so far: 19\n" +
+      "Monthly usage: 40% of your included minutes\n" +
+      "Permissions: Summaries=true, PersonalData=false, BankData=false",
   );
   assert.deepEqual(Object.keys(ergebnis.structuredContent).sort(), [
     "calls",

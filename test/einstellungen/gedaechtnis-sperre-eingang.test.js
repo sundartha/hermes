@@ -43,7 +43,7 @@ const rufeAn = (instanz) =>
   abrufMitFrist(`${instanz.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: `Auftrag an ${ZIEL}` }),
+    body: JSON.stringify({ to: ZIEL, objective: `Auftrag an ${ZIEL}`, opening_sentence: `Es geht um Folgendes: Auftrag an ${ZIEL}.` }),
   });
 
 const traegtGedaechtnis = (system) => system.includes(MEMORY_HEADING) || system.includes(ERGEBNIS);

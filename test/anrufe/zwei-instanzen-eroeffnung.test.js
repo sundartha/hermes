@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { initAuf, platziereAuf } from "./zwei-instanzen-kernwege-hilfen.js";
 import { HTTP_OK, ereignis, mitAnbieter } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const GRUSS = "Hallo,";
-const KI_HINWEIS = "ich bin Hermes, der KI-Assistent von Jonas Beispiel";
-const ANSCHLUSS = "Es geht um Folgendes: Termin am Donnerstag vereinbaren. Bitte sprechen Sie.";
+const KI_HINWEIS = "ich bin der KI-Assistent von Jonas Beispiel";
+const ANSCHLUSS = "";
 const TEXT_SQL = "SELECT text FROM vorspann_zustand WHERE call_id = $1";
 
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
@@ -21,7 +21,7 @@ async function eroeffnungEinmal(t, { vorspannAuf, initAuf: initInstanz }) {
     const vorspann = srv[vorspannAuf];
     const callId = await platziereAuf(vorspann, sql, "de");
     assert.equal((await ereignis(signer, vorspann, { callId, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => aufrufe.wiedergaben, (liste) => liste.length === EINMAL);
+    await srv.warteBis(t, () => aufrufe.wiedergaben.length === EINMAL);
     const { rows } = await sql(TEXT_SQL, [callId]);
     const gesprochen = rows[0].text;
     assert.ok(gesprochen.startsWith(GRUSS), gesprochen);

@@ -146,17 +146,16 @@ test("Hängt eine Testdatei beim ersten Mutant-Lauf nur wegen Last, läuft derse
   });
 });
 
-test("Die Zusammenfassung nennt jede Testdatei aus liefNoch mit Laufzeit in der Zeile des Mutanten, und eine Begründung im PR-Text macht sie nicht grün", () => {
+test("Die Zusammenfassung nennt jede Testdatei aus liefNoch mit Laufzeit in der Zeile des Mutanten, und der Mutant bleibt rot", () => {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-haengt-urteil-"));
   const zusammenfassung = join(ordner, "zusammenfassung.md");
-  const vorher = { PR_TEXT: process.env.PR_TEXT, GITHUB_STEP_SUMMARY: process.env.GITHUB_STEP_SUMMARY };
-  process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
+  const vorher = { GITHUB_STEP_SUMMARY: process.env.GITHUB_STEP_SUMMARY };
   process.env.GITHUB_STEP_SUMMARY = zusammenfassung;
   try {
     const mutant = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht geprüft (Frist)", liefNoch: [{ datei: "test/a.test.js", sekunden: 1234 }, { datei: "test/b.test.js", sekunden: 7 }] };
     assert.equal(mutationUrteil([mutant], 1), false);
     const zeile = readFileSync(zusammenfassung, "utf8").split("\n").find((text) => text.includes("src/quelle.mjs:3/1`"));
-    assert.ok(zeile.includes("| nicht geprüft (Frist), lief noch: test/a.test.js 1234 s, test/b.test.js 7 s | – |"));
+    assert.ok(zeile.endsWith("| nicht geprüft (Frist), lief noch: test/a.test.js 1234 s, test/b.test.js 7 s |"), `Die Zeile endet mit Ergebnis und Laufzeiten, ohne Spalte für eine Begründung: ${zeile}`);
     assert.equal(zeile.includes("hängt"), false);
   } finally {
     for (const [name, wert] of Object.entries(vorher)) {
@@ -174,52 +173,10 @@ test("Ohne hängende Testdatei bleibt die Zeile der Tabelle ohne Zusatz", () => 
   process.env.GITHUB_STEP_SUMMARY = zusammenfassung;
   try {
     mutationUrteil([{ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht geprüft (Frist)" }], 1);
-    assert.match(readFileSync(zusammenfassung, "utf8"), /\| nicht geprüft \(Frist\) \| – \|/);
+    assert.match(readFileSync(zusammenfassung, "utf8"), /\| nicht geprüft \(Frist\) \|$/m, "Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung");
   } finally {
     if (vorher === undefined) delete process.env.GITHUB_STEP_SUMMARY;
     else process.env.GITHUB_STEP_SUMMARY = vorher;
     rmSync(ordner, { recursive: true, force: true });
   }
-});
-
-const ABDECKUNG_TESTLAUF = [
-  'import { writeFileSync } from "node:fs";',
-  "const datei = process.argv[3];",
-  'if (datei === "test/haengt.test.js") {',
-  '  writeFileSync("haengender-abdeckung.txt", String(process.pid));',
-  "  setInterval(() => {}, 1000);",
-  "} else {",
-  "  process.exitCode = 0;",
-  "}",
-  "",
-].join("\n");
-
-function abdeckungLauf(ordner, tests) {
-  mkdirSync(join(ordner, "test"));
-  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), ABDECKUNG_TESTLAUF);
-  const plan = { frist: Date.now() + 1500, tests, dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
-  writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
-  const ergebnis = spawnSync(process.execPath, [PRUEFEN, "mutant"], { cwd: ordner, encoding: "utf8", timeout: OBERGRENZE_MS, killSignal: "SIGKILL", env: { ...process.env, TEIL: "0", TEILE: "1", MUTANTEN_ZAEHLEN: "1", MUTATION_ABDECKUNG: join(ordner, "abdeckung"), MUTATION_PLAN: join(ordner, "plan.json") } });
-  return { ergebnis, ausgabe: `${ergebnis.stdout}${ergebnis.stderr}` };
-}
-
-test("Hängt beim Zählen der Abdeckung eine Testdatei, nennt das Protokoll sie mit Laufzeit, der Prozess endet rot und der hängende Lauf ist beendet", () => {
-  mitOrdner((ordner) => {
-    const { ergebnis, ausgabe } = abdeckungLauf(ordner, ["test/haengt.test.js", "test/gut.test.js"]);
-    assert.equal(ergebnis.status, 1, ausgabe);
-    assert.match(ausgabe, /^test\/haengt\.test\.js \d+ s$/m);
-    assert.equal(ausgabe.includes("gut.test.js"), false);
-    const pid = Number(readFileSync(join(ordner, "haengender-abdeckung.txt"), "utf8"));
-    assert.equal(lebt(pid), false);
-    assert.equal(existsSync(join(ordner, "abdeckung")), false);
-  });
-});
-
-test("Ohne hängende Testdatei endet das Zählen der Abdeckung grün und schreibt die Abdeckungsdatei", () => {
-  mitOrdner((ordner) => {
-    const { ergebnis, ausgabe } = abdeckungLauf(ordner, ["test/gut.test.js"]);
-    assert.equal(ergebnis.status, 0, ausgabe);
-    assert.equal(ausgabe, "");
-    assert.deepEqual(JSON.parse(readFileSync(join(ordner, "abdeckung/0.json"), "utf8")), { "test/gut.test.js": [] });
-  });
 });

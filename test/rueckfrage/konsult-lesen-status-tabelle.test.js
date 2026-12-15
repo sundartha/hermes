@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState, startServer } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const UMGEBUNG = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -12,7 +13,7 @@ const UMGEBUNG = Object.freeze({
 const HALTEZEIT_MS = 1_500;
 
 test("Ein aktiver Anruf ohne Rueckfrage liefert nicht das Ende, der Abruf haelt weiter", async () => {
-  const instanz = await startServer({
+  const instanz = await starteHermesAufPglite({
     env: UMGEBUNG,
     seed: seedState({ calls: [seedCall({ id: "call_klt_a", status: "active" })] }),
   });

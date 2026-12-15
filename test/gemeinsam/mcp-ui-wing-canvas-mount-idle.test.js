@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { HUD_CARD_CSS } from "../../src/ui/hud-card-css.ts";
-import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
 
 const MOUNT_HOST = "[data-wing-canvas]";
 const ANZEIGE_WIDGET = "calls";

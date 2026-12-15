@@ -24,6 +24,7 @@ const HAENGT = "haengt";
 const AGENT_LINKS = "agent_links";
 const AGENT_RECHTS = "agent_rechts";
 const VERSION = "agtvrsn_52";
+const VERSIONSZEILE = /^(links|rechts): begruessungsversion: /;
 const NEIN_LINKS = "links: weicht von der Repo-Vorlage ab: nein";
 const NEIN_RECHTS = "rechts: weicht von der Repo-Vorlage ab: nein";
 const JA_LINKS = "links: weicht von der Repo-Vorlage ab: ja";
@@ -107,7 +108,9 @@ function lauf(parteien, { agentIds = [AGENT_LINKS, AGENT_RECHTS], fristMs, umgeb
   };
   return new Promise((fertig) => {
     const kind = execFile(process.execPath, [SKRIPT], { cwd: REPO, env, encoding: "utf8" }, (fehler, stdout, stderr) => {
-      fertig({ status: fehler ? fehler.code : 0, stdout, stderr, zeilen: stdout.trim().split("\n") });
+      const alle = stdout.trim().split("\n");
+      const versionen = alle.filter((zeile) => VERSIONSZEILE.test(zeile));
+      fertig({ status: fehler ? fehler.code : 0, stdout, stderr, zeilen: alle.filter((zeile) => !VERSIONSZEILE.test(zeile)), versionen });
     });
     kind.stdin.end(JSON.stringify(eingabe));
   });
@@ -172,16 +175,35 @@ describe("staging-live-vergleich: Begruessungsversion und Sprachliste", () => {
     }
   });
 
-  it("verschiedene Versionskennung: eine Zeile mit beiden Werten, Exit 1", async () => {
+  it("verschiedene Versionskennung allein ist keine Abweichung: Exit 0, beide Versionen je Seite genannt", async () => {
     const ergebnis = await vergleiche({ rechts: vorlagenTreuerAgent({ version_id: "agtvrsn_53" }) });
-    assert.deepEqual(ergebnis.zeilen, ["begruessungsversion: links=agtvrsn_52 rechts=agtvrsn_53", NEIN_LINKS, NEIN_RECHTS]);
+    assert.deepEqual(ergebnis.stdout.trim().split("\n"), [
+      "keine Abweichung",
+      NEIN_LINKS,
+      NEIN_RECHTS,
+      "links: begruessungsversion: agtvrsn_52",
+      "rechts: begruessungsversion: agtvrsn_53",
+    ]);
+    assert.equal(ergebnis.status, 0);
+  });
+
+  it("verschiedene Versionskennung neben abweichendem Besitz-Feld: Exit 1, nur das Feld ist Abweichung", async () => {
+    const rechts = vorlagenTreuerAgent({ version_id: "agtvrsn_53", [STIMME]: "stimme-fremd" });
+    const ergebnis = await vergleiche({ rechts });
+    assert.deepEqual(ergebnis.stdout.trim().split("\n"), [
+      'besitz.tts_voice_id: links=wie Vorlage rechts="stimme-fremd"',
+      NEIN_LINKS,
+      JA_RECHTS,
+      "links: begruessungsversion: agtvrsn_52",
+      "rechts: begruessungsversion: agtvrsn_53",
+    ]);
     assert.equal(ergebnis.status, 1);
   });
 
-  it("fehlende Versionskennung wird als fehlt genannt", async () => {
+  it("fehlende Versionskennung wird als fehlt genannt und ist keine Abweichung", async () => {
     const ergebnis = await vergleiche({ rechts: vorlagenTreuerAgent({ version_id: undefined }) });
-    assert.equal(ergebnis.zeilen[0], "begruessungsversion: links=agtvrsn_52 rechts=fehlt");
-    assert.equal(ergebnis.status, 1);
+    assert.deepEqual(ergebnis.versionen, ["links: begruessungsversion: agtvrsn_52", "rechts: begruessungsversion: fehlt"]);
+    assert.equal(ergebnis.status, 0);
   });
 
   it("zusaetzliche Sprache rechts: Sprachliste links und rechts aus Hauptsprache und Presets", async () => {
@@ -264,8 +286,8 @@ describe("staging-live-vergleich: Agent-Werte verraten nichts", () => {
       [`${WERKZEUGE}.0.api_schema.request_headers`]: { authorization: VERGLEICH_WERKZEUG_KOPFWERT },
     });
     const ergebnis = await vergleiche({ rechts });
+    assert.deepEqual(ergebnis.versionen, ["links: begruessungsversion: agtvrsn_52", "rechts: begruessungsversion: <ELEVENLABS_API_KEY>"]);
     assert.deepEqual(ergebnis.zeilen, [
-      "begruessungsversion: links=agtvrsn_52 rechts=<ELEVENLABS_API_KEY>",
       'besitz.tts_voice_id: links=wie Vorlage rechts="<ELEVENLABS_API_KEY> <nummer> <geheim>"',
       "besitz.werkzeug_api_header: links=wie Vorlage rechts=<verborgen>",
       NEIN_LINKS,

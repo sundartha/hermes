@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import { activateSubscriptionFromCheckoutSession } from "../../src/billing/subscribe.ts";
-import * as storeFacade from "../../src/store.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -199,8 +199,9 @@ test("FW1-A6: no_tenant bleibt byte-identisch, kein tenantExists-Aufruf", async 
   assert.equal(calls.tenantExists, 0, "no_tenant-Pfad ohne jeden Store-Zugriff");
 });
 
-test("FW1-A7: store.js re-exportiert tenantExists (sonst TypeError zur Laufzeit)", () => {
-  assert.equal(typeof storeFacade.tenantExists, "function", "tenantExists fehlt in der Fassade");
+test("FW1-A7: der pg-Speicher bietet tenantExists (sonst TypeError zur Laufzeit)", async () => {
+  const { store } = await makePgTestStore();
+  assert.equal(typeof store.tenantExists, "function", "tenantExists fehlt im pg-Speicher");
 });
 
 function stateStore(state) {

@@ -29,7 +29,7 @@ for (const quelltext of VERSTOESSE) {
 
   test(`anrufsprache: in anrufstart.ts und unter src/i18n grün (${quelltext.trim().replaceAll("\n", " ")})`, async () => {
     assert.deepEqual(await meldungen("src/anrufe/start/anrufstart.ts", quelltext), []);
-    assert.deepEqual(await meldungen("src/i18n/texte-paket.ts", quelltext), []);
+    assert.deepEqual(await meldungen("src/i18n/kundentext.ts", quelltext), []);
   });
 }
 
@@ -48,7 +48,7 @@ for (const datei of MANDANTENSPRACHE) {
   });
 }
 
-test("anrufsprache: src hat keinen Leser der Anrufsprache außerhalb von textePaketFuer und anrufstart.ts", async () => {
+test("anrufsprache: src hat keinen Leser der Anrufsprache außerhalb von kundentext und anrufstart.ts", async () => {
   const ergebnisse = await eslint.lintFiles(["src/claude.js", "src/elevenlabs/*.{js,ts}", "src/routes/*.{js,ts}", "src/telephony/*.{js,ts}", "src/consult/*.{js,ts}", "src/research/*.{js,ts}", "src/mcp/*.{js,ts}"]);
   const treffer = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((m) => m.ruleId === "hermes/wort-nur-in" && m.message.startsWith("anrufsprache:")).map((m) => `${ergebnis.filePath}:${m.line}`));
   assert.deepEqual(treffer, []);

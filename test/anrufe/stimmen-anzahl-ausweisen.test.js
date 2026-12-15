@@ -12,15 +12,14 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
-  waitForStoreState,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
-const FRIST_MS = 15000;
+const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
 const META_SCHLUESSEL = "hermes/stimmen_anzahl";
 const TENANT = "t_stimmen";
@@ -30,6 +29,7 @@ const DEUTSCHE_STIMME = "cqPdIo76zSHFDcSZpFov";
 const FREMDE_STIMME = "stimme_des_agenten_beim_anbieter";
 const EINS = 1;
 const ZWEI = 2;
+const GESPRAECH_LAEUFT = "in-progress";
 const AGENT_PFAD = `/v1/convai/agents/${EL_OUTBOUND_AGENT_ID_BEISPIEL}`;
 
 const agent = ({ eigene, ueberschreibbar }) => ({
@@ -37,8 +37,8 @@ const agent = ({ eigene, ueberschreibbar }) => ({
   platform_settings: { overrides: { conversation_config_override: { tts: { voice_id: ueberschreibbar } } } },
 });
 
-async function starteAnbieter(agentAntwort) {
-  const anbieter = { agentGets: 0 };
+async function starteAnbieter(agentAntwort, { zurueckhalten = false } = {}) {
+  const anbieter = { agentGets: 0, gespraechFertig: !zurueckhalten };
   const server = http.createServer((req, res) => {
     req.resume();
     if (req.url === AGENT_PFAD) {
@@ -51,7 +51,8 @@ async function starteAnbieter(agentAntwort) {
       return res.end(JSON.stringify(agentAntwort));
     }
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
-    res.end(JSON.stringify(req.method === "DELETE" ? {} : CONVERSATION_DONE_WITH_ANALYSIS));
+    const gespraech = anbieter.gespraechFertig ? CONVERSATION_DONE_WITH_ANALYSIS : { ...CONVERSATION_DONE_WITH_ANALYSIS, status: GESPRAECH_LAEUFT };
+    res.end(JSON.stringify(req.method === "DELETE" ? {} : gespraech));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   anbieter.url = `http://127.0.0.1:${server.address().port}`;
@@ -83,10 +84,10 @@ function anrufDerRichtung(richtung) {
   });
 }
 
-async function mitAnruf({ richtung, agentAntwort }, lauf) {
+async function mitAnruf(t, { richtung, agentAntwort }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort);
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -103,9 +104,9 @@ async function mitAnruf({ richtung, agentAntwort }, lauf) {
     }),
   });
   const werkzeug = async (name) =>
-    readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID })));
+    readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID, language: "de" })));
   try {
-    await waitForStoreState(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     await lauf({ werkzeug, anbieter });
   } finally {
     await srv.stop();
@@ -122,8 +123,8 @@ const FAELLE = [
 
 for (const richtung of ["outbound", "inbound"]) {
   for (const fall of FAELLE) {
-    test(`get_call_status und get_call_result (${richtung}): ${fall.name}`, async () => {
-      await mitAnruf({ richtung, agentAntwort: fall.agentAntwort }, async ({ werkzeug, anbieter }) => {
+    test(`get_call_status und get_call_result (${richtung}): ${fall.name}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      await mitAnruf(t, { richtung, agentAntwort: fall.agentAntwort }, async ({ werkzeug, anbieter }) => {
         assert.ok(anbieter.agentGets >= EINS, "der Agent wird beim Anbieter gelesen");
         const erwartet = richtung === "inbound" ? (fall.erwartetEingehend ?? fall.erwartet) : fall.erwartet;
         const status = await werkzeug("get_call_status");
@@ -138,19 +139,19 @@ for (const richtung of ["outbound", "inbound"]) {
   }
 }
 
-test("scheitert die Agentenabfrage, endet der Anruf trotzdem und stimmen_anzahl fehlt", async () => {
-  await mitAnruf({ richtung: "outbound", agentAntwort: null }, async ({ werkzeug }) => {
+test("scheitert die Agentenabfrage, endet der Anruf trotzdem und stimmen_anzahl fehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAnruf(t, { richtung: "outbound", agentAntwort: null }, async ({ werkzeug }) => {
     const status = await werkzeug("get_call_status");
     const ergebnis = await werkzeug("get_call_result");
     assert.equal(status.structuredContent.status, "completed");
-    assert.equal("_meta" in status, false);
+    assert.equal(META_SCHLUESSEL in (status._meta ?? {}), false);
     assert.equal(META_SCHLUESSEL in ergebnis._meta, false);
   });
 });
 
-test("keine voice_id steht in der Ausgabe der Werkzeuge", async () => {
+test("keine voice_id steht in der Ausgabe der Werkzeuge", { timeout: ZEITGRENZE_MS }, async (t) => {
   const antwort = agent({ eigene: FREMDE_STIMME, ueberschreibbar: false });
-  await mitAnruf({ richtung: "outbound", agentAntwort: antwort }, async ({ werkzeug }) => {
+  await mitAnruf(t, { richtung: "outbound", agentAntwort: antwort }, async ({ werkzeug }) => {
     for (const name of ["get_call_status", "get_call_result"]) {
       const ausgabe = await werkzeug(name);
       assert.equal(ausgabe._meta[META_SCHLUESSEL], ZWEI);
@@ -166,13 +167,13 @@ for (const [name, antwort] of [
   ["Agent ohne Stimme in der Konfiguration", { conversation_config: { tts: {} } }],
   ["Agent mit leerer Stimmenkennung", { conversation_config: { tts: { voice_id: "" } } }],
 ]) {
-  test(`${name}: stimmen_anzahl fehlt, auch wenn das Override freigegeben ist`, async () => {
+  test(`${name}: stimmen_anzahl fehlt, auch wenn das Override freigegeben ist`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const mitFreigabe = { ...antwort, platform_settings: { overrides: { conversation_config_override: { tts: { voice_id: true } } } } };
     for (const agentAntwort of [antwort, mitFreigabe]) {
-      await mitAnruf({ richtung: "outbound", agentAntwort }, async ({ werkzeug }) => {
+      await mitAnruf(t, { richtung: "outbound", agentAntwort }, async ({ werkzeug }) => {
         const status = await werkzeug("get_call_status");
         const ergebnis = await werkzeug("get_call_result");
-        assert.equal("_meta" in status, false);
+        assert.equal(META_SCHLUESSEL in (status._meta ?? {}), false);
         assert.equal(META_SCHLUESSEL in ergebnis._meta, false);
       });
     }
@@ -181,11 +182,13 @@ for (const [name, antwort] of [
 
 const FRANZOESISCHE_STIMME = "WeAAwKYcS06VmXw086yZ";
 const EIGENE_NUMMER = "+15005550006";
+const NUMMER_ID = "num_stimme";
+const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING language";
 
-async function mitNummerEigenerSprache({ richtung, sprache, agentAntwort }, lauf) {
-  const anbieter = await starteAnbieter(agentAntwort);
+async function mitNummerEigenerSprache(t, { richtung, sprache, agentAntwort }, lauf) {
+  const anbieter = await starteAnbieter(agentAntwort, { zurueckhalten: true });
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -198,14 +201,18 @@ async function mitNummerEigenerSprache({ richtung, sprache, agentAntwort }, lauf
     seed: seedState({
       tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde" }],
       profiles: { [TENANT]: planProfileFor("business") },
-      numbers: [{ id: "num_stimme", e164: EIGENE_NUMMER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null, language: sprache }],
+      numbers: [{ id: NUMMER_ID, e164: EIGENE_NUMMER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null }],
       calls: [{ ...anrufDerRichtung(richtung), language: undefined }],
     }),
+    ownerNumber: null,
   });
   try {
-    await waitForStoreState(srv, (stand) => stand.calls.some((call) => call.id === CALL_ID && call.status === "completed"), FRIST_MS);
+    const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, NUMMER_ID]);
+    if (rows[0]?.language !== sprache) throw new Error(`Sprache ${sprache} nicht an der Nummer gesät`);
+    anbieter.gespraechFertig = true;
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     const token = await idp.sign({ sub: SUB });
-    const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID })));
+    const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID, language: sprache })));
     await frage("get_call_status");
     await lauf((await frage("get_call_result"))._meta[META_SCHLUESSEL]);
   } finally {
@@ -215,17 +222,17 @@ async function mitNummerEigenerSprache({ richtung, sprache, agentAntwort }, lauf
   }
 }
 
-test("get_call_result (outbound): die Nummer des Absenders mit französischer Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", async () => {
+test("get_call_result (outbound): die Nummer des Absenders mit französischer Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache({ richtung: "outbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
+  await mitNummerEigenerSprache(t, { richtung: "outbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
 });
 
-test("get_call_result (outbound): die Nummer des Absenders mit deutscher Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", async () => {
+test("get_call_result (outbound): die Nummer des Absenders mit deutscher Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache({ richtung: "outbound", sprache: "de", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
+  await mitNummerEigenerSprache(t, { richtung: "outbound", sprache: "de", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
 });
 
-test("get_call_result (inbound): die angerufene Nummer mit französischer Sprache gibt eine Stimme aus", async () => {
+test("get_call_result (inbound): die angerufene Nummer mit französischer Sprache gibt eine Stimme aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache({ richtung: "inbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, EINS));
+  await mitNummerEigenerSprache(t, { richtung: "inbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, EINS));
 });

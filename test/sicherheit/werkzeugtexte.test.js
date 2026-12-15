@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-import { CONSULT_ON, legacySnapshot, stdioSnapshot } from "../mcp-draht-pfade.js";
+import { CONSULT_ON, legacySnapshotPglite, stdioSnapshot } from "../mcp-draht-pfade.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -40,7 +40,7 @@ function onlyDifferent(texts, reference) {
 
 async function wireTexts() {
   const withoutConsult = textsByTool((await stdioSnapshot({})).tools);
-  const withConsult = textsByTool((await legacySnapshot(CONSULT_ON)).tools);
+  const withConsult = textsByTool((await legacySnapshotPglite(CONSULT_ON)).tools);
   return {
     "ohne Consult": withoutConsult,
     "mit Consult": onlyDifferent(withConsult, withoutConsult),
@@ -56,6 +56,6 @@ test("SG-12 geänderte Werkzeugbeschreibung ohne Freigabe wird gestoppt: die Tex
   assert.deepEqual(
     actual,
     pinned,
-    `Die Werkzeugtexte am Draht weichen von ${PIN_PATH} ab. Ist die Änderung gewollt, übernimmt „cp ${copy} ${PIN_PATH}“ den neuen Stand; der PR braucht dann das Label verhalten-geaendert, weil der Testschutz die Datei schützt.`,
+    `Die Werkzeugtexte am Draht weichen von ${PIN_PATH} ab. Ist die Änderung gewollt, übernimmt „cp ${copy} ${PIN_PATH}“ den neuen Stand; weil der Testschutz die Datei schützt, gilt dann der Weg aus \`TESTSCHUTZ_AUSWEG\` in \`tools/testschutz.mjs\`.`,
   );
 });

@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { HTTP_OK, baueHarness, beendeAktiveCalls, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
+const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
 const GESPRAECH = {
   conversation_id: "conv_poll_fristabbruch_5113",
@@ -18,7 +21,7 @@ const GESPRAECH = {
   metadata: { call_duration_secs: LAUFZEIT_S, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht gefangen: kein Ende, keine Abrechnung, keine Freigabe, keine Fehlermeldung", async () => {
+test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht gefangen: kein Ende, keine Abrechnung, keine Freigabe, keine Fehlermeldung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const freigegeben = [];
@@ -41,13 +44,17 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
         async () => {
           const ausgabe = console.error;
           let gemeldet = false;
+          const meldungen = new EventEmitter();
           console.error = (...teile) => {
-            if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) gemeldet = true;
+            if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) {
+              gemeldet = true;
+              meldungen.emit("aenderung");
+            }
             ausgabe(...teile);
           };
           try {
             await el.abfrageDurchLauf(call.id);
-            await waitUntil(() => gemeldet);
+            await warteBis(t, { quellen: [meldungen] }, () => gemeldet);
           } finally {
             console.error = ausgabe;
           }
@@ -70,21 +77,27 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
   assert.equal(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert")), false, zeilen.join("\n"));
 });
 
-test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabbruch ist, wird im Nachlauf gemeldet; Anrufende und Freigabe laufen", async () => {
+test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabbruch ist, wird im Nachlauf gemeldet; Anrufende und Freigabe laufen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const freigegeben = [];
+  const freigaben = new EventEmitter();
   const { el, store, gebucht } = baueHarness(state);
   store.addActionItem = () => {
     throw new Error("Zugriffsfrist abgelaufen, aber nur im Text");
   };
-  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  store.leitungsplaetze = {
+    freigeben: (id) => {
+      freigegeben.push(id);
+      freigaben.emit("aenderung");
+    },
+  };
   const zeilen = await fehlerausgabeVonAsync(() =>
     withFetch(
       async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
       async () => {
         await el.abfrageDurchLauf(call.id);
-        await waitUntil(() => freigegeben.length > 0);
+        await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
       },
     ),
   );
@@ -96,19 +109,25 @@ test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabb
 });
 
 for (const [name, ablehnen] of [["null", () => Promise.reject(null)], ["undefined", () => Promise.reject(undefined)]]) {
-  test(`Scheitert das Sichern im Nachlauf mit ${name}, wird es gemeldet; Anrufende und Freigabe laufen`, async () => {
+  test(`Scheitert das Sichern im Nachlauf mit ${name}, wird es gemeldet; Anrufende und Freigabe laufen`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const state = leererZustand();
     const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
     const freigegeben = [];
+    const freigaben = new EventEmitter();
     const { el, store, gebucht } = baueHarness(state);
     store.addActionItem = ablehnen;
-    store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+    store.leitungsplaetze = {
+      freigeben: (id) => {
+        freigegeben.push(id);
+        freigaben.emit("aenderung");
+      },
+    };
     const zeilen = await fehlerausgabeVonAsync(() =>
       withFetch(
         async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
         async () => {
           await el.abfrageDurchLauf(call.id);
-          await waitUntil(() => freigegeben.length > 0);
+          await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
         },
       ),
     );

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { configFingerprint } from "../../src/config-fingerprint.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const FAKE_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
 test("/healthz weist commit aus, configHash NICHT mehr (GAP-36, gehaertet in OpenAI-P10b)", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -20,7 +20,7 @@ test("/healthz weist commit aus, configHash NICHT mehr (GAP-36, gehaertet in Ope
 });
 
 test("/healthz-Antwort traegt genau {commit, ok} und keinen Rohwert, keinen 64-Hex-Hash (GAP-36)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       RENDER_GIT_COMMIT: FAKE_COMMIT,
       ALLOWED_COUNTRY_CODES: "+49,+33",
@@ -43,8 +43,8 @@ test("/healthz-Antwort traegt genau {commit, ok} und keinen Rohwert, keinen 64-H
 });
 
 test("zwei Konfigurationen liefern zwei configHash im Boot-Log (GAP-36)", async () => {
-  const srvA = await startServer({ env: { ALLOWED_COUNTRY_CODES: "+49" } });
-  const srvB = await startServer({ env: { ALLOWED_COUNTRY_CODES: "+49,+33" } });
+  const srvA = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49" } });
+  const srvB = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49,+33" } });
   try {
     const matchA = srvA.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);
     const matchB = srvB.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);

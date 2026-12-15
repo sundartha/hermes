@@ -3,8 +3,9 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { startServer, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const GLOBALE_KENNUNG = "ELEVENLABS_AGENT_PHONE_NUMBER_ID";
 const BOOT_WARNUNG = /\[boot\] Konfig-Warnung.*ELEVENLABS_AGENT_PHONE_NUMBER_ID/;
@@ -30,10 +31,10 @@ test("Kriterium 4: die Konfiguration liest ELEVENLABS_AGENT_PHONE_NUMBER_ID nich
   assert.ok(!schluessel.includes("agentPhoneNumberId"), "die globale Kennung steht nicht mehr in der Konfiguration");
 });
 
-test("Kriterium 4: der Start warnt nicht vor einer leeren globalen Absenderkennung", async () => {
-  const srv = await startServer({ env: { ...EL_OUTBOUND_AN, [GLOBALE_KENNUNG]: "" } });
+test("Kriterium 4: der Start warnt nicht vor einer leeren globalen Absenderkennung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: { ...EL_OUTBOUND_AN, [GLOBALE_KENNUNG]: "" } });
   try {
-    await waitForLog(srv, /laeuft auf/);
+    await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, BOOT_WARNUNG);
   } finally {
     await srv.stop();

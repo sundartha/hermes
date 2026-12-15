@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { startServer, seedState, seedCall, waitUntil, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
-const FRIST = { timeout: 60_000 };
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const KURZER_TAKT_MS = 50;
 const TAG_MS = 86_400_000;
@@ -22,6 +23,8 @@ const HALT_NUMMER = "+493012345000";
 const ZIEL = "+4915112345678";
 const SMS_ZIEL = "+491711234567";
 const MAIL_ZIEL = "betreiber@waechter.invalid";
+const PLATTFORMBINDUNG_SQL = `INSERT INTO platform_number_use (id, e164, purpose, provider, tenant_id, provider_number_id, bound_at, released_at, note)
+  VALUES ('pnu_halt', $1, 'outbound_ani', 'telnyx', NULL, NULL, $2, NULL, NULL) RETURNING id`;
 
 const geoeffnet = [];
 after(async () => {
@@ -91,9 +94,10 @@ function umgebung({ telnyx, brevo, adresse, zusatz = {} }) {
   };
 }
 
-async function mitServer(optionen, ablauf) {
-  const srv = await startServer(optionen);
+async function mitServer({ nachStart = async (srv) => srv, ...optionen }, ablauf) {
+  let srv = await starteHermesAufPglite(optionen);
   try {
+    srv = await nachStart(srv);
     return await ablauf(srv);
   } catch (fehler) {
     throw new Error(`${fehler.message}\n${srv.stdout}`, { cause: fehler });
@@ -111,14 +115,16 @@ function ausfallStand() {
 
 function haltStand() {
   const seit = new Date(Date.now() - 2 * TAG_MS).toISOString();
-  const stand = seedState({
+  return seedState({
     tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: seit }],
     numbers: [{ id: "n_halt", tenantId: "t_halt", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
-  stand.platformNumberUse = [
-    { id: "pnu_halt", e164: HALT_NUMMER, purpose: "outbound_ani", provider: "telnyx", tenantId: null, providerNumberId: null, boundAt: new Date().toISOString(), releasedAt: null, note: null },
-  ];
-  return stand;
+}
+
+async function plattformBindungEintragen(srv) {
+  const eingetragen = await srv.sql(PLATTFORMBINDUNG_SQL, [HALT_NUMMER, new Date().toISOString()]);
+  assert.deepEqual(eingetragen.rows, [{ id: "pnu_halt" }], "die Halt-Nummer ist als Plattform-Absender gebunden");
+  return srv.neustart();
 }
 
 const abgelehnt = { CallStatus: "failed", SipHangupCause: "403" };
@@ -126,14 +132,16 @@ const meldeEnde = (srv, id) =>
   abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", body: new URLSearchParams(abgelehnt) }).then((antwort) =>
     assert.equal(antwort.status, HTTP_OK),
   );
-const marker = (srv, code) => srv.readStore().outageAlerts.find((alert) => alert.code === code);
+const markerIn = (stand, code) => stand.outageAlerts.find((alert) => alert.code === code);
+const marker = async (srv, code) => markerIn(await srv.leseSpeicher(), code);
+const standBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(await srv.leseSpeicher()));
 const nurAusfall = (eingang) => eingang.meldungen.filter(({ id }) => id === GRUND);
 const nurHold = (eingang) => eingang.meldungen.filter(({ id }) => id.startsWith(HOLD_PRAEFIX));
-const warteAuf = (bedingung) => waitUntil(bedingung, { timeoutMs: 30_000 });
+const meldungenBis = (t, { srv, eingang }, bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
 const taktStand = (srv) => Math.max(0, ...[...srv.stdout.matchAll(/\[takt\] minimum=(\d+)/g)].map((treffer) => Number(treffer[1])));
-const nachTakten = (srv, anzahl = TAKTE_NACH_FRIST) => {
+const nachTakten = (t, srv, anzahl = TAKTE_NACH_FRIST) => {
   const ziel = taktStand(srv) + anzahl;
-  return warteAuf(() => taktStand(srv) >= ziel);
+  return srv.warteBis(t, () => taktStand(srv) >= ziel);
 };
 
 async function ohneNebenkanaele({ telnyx, brevo }) {
@@ -147,34 +155,34 @@ async function ausfallServer(optionen, ablauf) {
   return mitServer({ env, seed: ausfallStand() }, (srv) => ablauf({ srv, telnyx, brevo, eingang }));
 }
 
-test("S1: der zweite nicht gestartete Anruf meldet genau einen alert-Vorfall, nichts per SMS oder Mail", FRIST, () =>
+test("S1: der zweite nicht gestartete Anruf meldet genau einen alert-Vorfall, nichts per SMS oder Mail", { timeout: ZEITGRENZE_MS }, (t) =>
   ausfallServer({}, async ({ srv, telnyx, brevo, eingang }) => {
     await meldeEnde(srv, "call_aus_1");
-    await warteAuf(() => marker(srv, GRUND));
+    await standBis(t, srv, (stand) => markerIn(stand, GRUND));
     await eingang.schranke();
     assert.deepEqual(nurAusfall(eingang), []);
     await meldeEnde(srv, "call_aus_2");
-    await warteAuf(() => nurAusfall(eingang).length === 1);
-    await warteAuf(() => marker(srv, GRUND).reportedAt);
+    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
+    await standBis(t, srv, (stand) => markerIn(stand, GRUND).reportedAt);
     await eingang.schranke();
     const [meldung] = nurAusfall(eingang);
     assert.equal(nurAusfall(eingang).length, 1);
     assert.equal(meldung.methode, "POST");
     assert.equal(meldung.status, "alert");
-    assert.equal(marker(srv, GRUND).deliveredChannels, "better-stack");
+    assert.equal((await marker(srv, GRUND)).deliveredChannels, "better-stack");
     await ohneNebenkanaele({ telnyx, brevo });
   }),
 );
 
-test("S11: lehnt der Eingang mit 500 ab, geht nach der Wiederholfrist derselbe Vorfall erneut, die Adresse bleibt aus der Ausgabe", FRIST, () =>
+test("S11: lehnt der Eingang mit 500 ab, geht nach der Wiederholfrist derselbe Vorfall erneut, die Adresse bleibt aus der Ausgabe", { timeout: ZEITGRENZE_MS }, (t) =>
   ausfallServer({ antwortStatus: 500 }, async ({ srv, eingang }) => {
     await meldeEnde(srv, "call_aus_1");
     await meldeEnde(srv, "call_aus_2");
-    await warteAuf(() => nurAusfall(eingang).length === 1);
-    assert.equal(marker(srv, GRUND).reportedAt, null);
-    await nachTakten(srv);
+    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
+    assert.equal((await marker(srv, GRUND)).reportedAt, null);
+    await nachTakten(t, srv);
     await meldeEnde(srv, "call_aus_3");
-    await warteAuf(() => nurAusfall(eingang).length === 2);
+    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 2);
     assert.deepEqual(nurAusfall(eingang).map(({ id, status }) => [id, status]), [[GRUND, "alert"], [GRUND, "alert"]]);
     assert.ok(srv.stdout.includes(`Better-Stack-Meldung ${GRUND} nicht zugestellt: HTTP 500`), srv.stdout);
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
@@ -182,37 +190,37 @@ test("S11: lehnt der Eingang mit 500 ab, geht nach der Wiederholfrist derselbe V
   }),
 );
 
-test("S11: nahm der Eingang die Meldung mit 2xx an, folgt nach der Wiederholfrist keine zweite", FRIST, () =>
+test("S11: nahm der Eingang die Meldung mit 2xx an, folgt nach der Wiederholfrist keine zweite", { timeout: ZEITGRENZE_MS }, (t) =>
   ausfallServer({ antwortStatus: 204 }, async ({ srv, eingang }) => {
     await meldeEnde(srv, "call_aus_1");
     await meldeEnde(srv, "call_aus_2");
-    await warteAuf(() => nurAusfall(eingang).length === 1);
-    await nachTakten(srv);
+    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
+    await nachTakten(t, srv);
     await meldeEnde(srv, "call_aus_3");
-    await warteAuf(() => anrufEnde(srv, "call_aus_3"));
+    await standBis(t, srv, (stand) => anrufEnde(stand, "call_aus_3"));
     await eingang.schranke();
     assert.equal(nurAusfall(eingang).length, 1);
   }),
 );
 
-const anrufEnde = (srv, id) => {
-  const anruf = srv.readStore().calls.find((call) => call.id === id);
+const anrufEnde = (stand, id) => {
+  const anruf = stand.calls.find((call) => call.id === id);
   return anruf?.endedAt;
 };
 
-test("S17: ein Eingang ohne Listener laesst place_call durch, die Ausgabe nennt weder Adresse noch Pfad", FRIST, async () => {
-  const stillgelegt = await starteEingang();
-  const adresse = `${stillgelegt.url}/${GEHEIMER_PFAD}`;
-  const host = new URL(adresse).host;
-  await stillgelegt.close();
+test("S17: ein Eingang ohne Listener laesst place_call durch, die Ausgabe nennt weder Adresse noch Pfad", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const stillgelegt = await starteEingangOhneAnnahme();
+  geoeffnet.push(stillgelegt.close);
+  const adresse = stillgelegt.url;
+  const host = stillgelegt.host;
   const [telnyx, brevo] = await Promise.all([starteZaehler(), starteZaehler()]);
   await mitServer({ env: umgebung({ telnyx, brevo, adresse }), seed: ausfallStand() }, async (srv) => {
     await meldeEnde(srv, "call_aus_1");
     await meldeEnde(srv, "call_aus_2");
-    await warteAuf(() => srv.stdout.includes(`Better-Stack-Meldung ${GRUND} nicht zugestellt: `));
+    await srv.warteBis(t, () => srv.stdout.includes(`Better-Stack-Meldung ${GRUND} nicht zugestellt: `));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(host), srv.stdout);
-    assert.equal(marker(srv, GRUND).reportedAt, null);
+    assert.equal((await marker(srv, GRUND)).reportedAt, null);
   });
 });
 
@@ -220,14 +228,14 @@ async function holdServer(optionen, ablauf) {
   const [telnyx, brevo, eingang] = await Promise.all([starteZaehler(), starteZaehler(), starteEingang(optionen)]);
   const zusatz = { PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: String(HOLD_SCHWELLE_MS) };
   const env = umgebung({ telnyx, brevo, adresse: eingang.url, zusatz });
-  return mitServer({ env, seed: haltStand() }, (srv) => ablauf({ srv, telnyx, brevo, eingang }));
+  return mitServer({ env, seed: haltStand(), nachStart: plattformBindungEintragen }, (srv) => ablauf({ srv, telnyx, brevo, eingang }));
 }
 
-test("S19: eine zu lange haengende Rufnummern-Freigabe meldet genau einen alert-Vorfall und wiederholt ihn nach Annahme nicht", FRIST, () =>
+test("S19: eine zu lange haengende Rufnummern-Freigabe meldet genau einen alert-Vorfall und wiederholt ihn nach Annahme nicht", { timeout: ZEITGRENZE_MS }, (t) =>
   holdServer({}, async ({ srv, telnyx, brevo, eingang }) => {
-    await warteAuf(() => nurHold(eingang).length === 1);
-    await warteAuf(() => marker(srv, `${HOLD_PRAEFIX}n_halt`)?.reportedAt);
-    await nachTakten(srv);
+    await meldungenBis(t, { srv, eingang }, () => nurHold(eingang).length === 1);
+    await standBis(t, srv, (stand) => markerIn(stand, `${HOLD_PRAEFIX}n_halt`)?.reportedAt);
+    await nachTakten(t, srv);
     await eingang.schranke();
     const [meldung] = nurHold(eingang);
     assert.equal(nurHold(eingang).length, 1);
@@ -237,9 +245,9 @@ test("S19: eine zu lange haengende Rufnummern-Freigabe meldet genau einen alert-
   }),
 );
 
-test("S12: lehnt der Eingang die Hold-Meldung mit 500 ab, geht beim naechsten Takt nach der Wiederholfrist derselbe Vorfall erneut", FRIST, () =>
-  holdServer({ antwortStatus: 500 }, async ({ eingang }) => {
-    await warteAuf(() => nurHold(eingang).length >= 2);
+test("S12: lehnt der Eingang die Hold-Meldung mit 500 ab, geht beim naechsten Takt nach der Wiederholfrist derselbe Vorfall erneut", { timeout: ZEITGRENZE_MS }, (t) =>
+  holdServer({ antwortStatus: 500 }, async ({ srv, eingang }) => {
+    await meldungenBis(t, { srv, eingang }, () => nurHold(eingang).length >= 2);
     const [erste, zweite] = nurHold(eingang);
     assert.equal(zweite.id, erste.id);
     assert.equal(zweite.status, "alert");

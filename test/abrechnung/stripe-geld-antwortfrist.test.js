@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite, LOGIN_SUB } from "./server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { waitUntil } from "../helpers.js";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const STRIPE_BASIS = "https://stripe.geld-frist.invalid";
@@ -18,6 +17,7 @@ const KARTE = { customerId: "cus_geld", paymentMethodId: "pm_geld", paymentMetho
 const NUMMER_E164 = "+12025550100";
 const ABGELAUFEN = "Die Frist ist abgelaufen";
 const ZAEHLER_ENDE = "2000-01-01T00:00:00.000Z";
+const ZEITGRENZE_MS = 120_000;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
@@ -153,20 +153,20 @@ const AUFTRAG_ENDE = ["done", "failed"];
 const auftragVon = (nummer) => store.load().provisioningJobs.find((auftrag) => auftrag.numberId === nummer.id);
 const endgueltig = (nummer) => Boolean(nummer && AUFTRAG_ENDE.includes(auftragVon(nummer)?.status));
 
-async function nummerKaufen(stripe, telnyx = telnyxAntwort) {
+async function nummerKaufen(t, stripe, telnyx = telnyxAntwort) {
   const hermes = laufendesHermes();
   const tenantId = await kundeMitKarte();
   const lauf = await mitAussenwelt({ stripe, telnyx }, async () => {
     const antwort = await zahlungSenden(hermes, tenantId);
     assert.equal(antwort.status, HTTP_OK);
-    await waitUntil(() => endgueltig(nummerVon(tenantId)));
+    await hermes.warteBis(t, () => endgueltig(nummerVon(tenantId)));
     return nummerVon(tenantId);
   });
   return { nummer: lauf.ergebnis, anfragen: lauf.anfragen, fristen: lauf.fristen };
 }
 
-test("Geld-Frist: Nummernkauf mit antwortender Gegenseite sendet an Stripe Frist-Signal, Schlüssel und Körper unverändert", async () => {
-  const { nummer, anfragen, fristen } = await nummerKaufen(stripeAntwort);
+test("Geld-Frist: Nummernkauf mit antwortender Gegenseite sendet an Stripe Frist-Signal, Schlüssel und Körper unverändert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { nummer, anfragen, fristen } = await nummerKaufen(t, stripeAntwort);
 
   assert.equal(nummer.status, "active");
   assert.deepEqual(
@@ -196,8 +196,8 @@ for (const [name, ausfall, fehlertext] of [
   ["Fristabbruch", schweigt, ABGELAUFEN],
   ["Netzfehler", netzfehler, "fetch failed"],
 ]) {
-  test(`Geld-Frist: ${name} bei der Haltung -> Nummer scheitert, keine Bestellung, keine zweite Haltung`, async () => {
-    const { nummer, anfragen, fristen } = await nummerKaufen(ausfallBei(["/v1/payment_intents"], ausfall));
+  test(`Geld-Frist: ${name} bei der Haltung -> Nummer scheitert, keine Bestellung, keine zweite Haltung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { nummer, anfragen, fristen } = await nummerKaufen(t, ausfallBei(["/v1/payment_intents"], ausfall));
 
     assert.equal(nummer.status, "failed");
     assert.equal(nummer.e164 ?? null, null, "keine Nummer freigeschaltet");
@@ -216,8 +216,8 @@ for (const [name, ausfall] of [
   ["Fristabbruch", schweigt],
   ["Netzfehler", netzfehler],
 ]) {
-  test(`Geld-Frist: ${name} beim Einziehen -> Nummer gibt zurück, Haltung wird gelöst, kein zweites Einziehen`, async () => {
-    const { nummer, anfragen, fristen } = await nummerKaufen(ausfallBei(["/capture", "/cancel"], ausfall));
+  test(`Geld-Frist: ${name} beim Einziehen -> Nummer gibt zurück, Haltung wird gelöst, kein zweites Einziehen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { nummer, anfragen, fristen } = await nummerKaufen(t, ausfallBei(["/capture", "/cancel"], ausfall));
 
     assert.equal(nummer.status, "released");
     assert.equal(posts(anfragen, "/v1/payment_intents/pi_geld/capture").length, 1, "genau ein Einziehen");
@@ -230,20 +230,15 @@ for (const [name, ausfall] of [
 
 let zaehlerEreignisse = 0;
 
-function ereignisAnlegen() {
+async function ereignisAnlegen() {
   zaehlerEreignisse += 1;
-  store.load().usageEvents.length = 0;
+  store.markMeterEventsSent(store.pendingMeterEvents().map((zeile) => zeile.id));
   const id = `ue_geld_frist_${zaehlerEreignisse}`;
-  store.load().usageEvents.push({
-    id,
-    tenantId: `t_zaehler_${zaehlerEreignisse}`,
-    callId: null,
-    kind: "voice_minute",
-    quantity: 2,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
+  const tenantId = `t_zaehler_${zaehlerEreignisse}`;
+  store.load().tenants.push({ id: tenantId, status: "active" });
+  store.save();
+  await store.drainFlushes();
+  await store.recordUsageEventBestaetigt({ id, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
   return id;
 }
 
@@ -254,7 +249,7 @@ async function zaehlerMelden(stripe) {
     "UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)",
     [LOGIN_SUB],
   );
-  const id = ereignisAnlegen();
+  const id = await ereignisAnlegen();
   const lauf = await mitAussenwelt({ stripe }, async () => {
     const antwort = await hermes.anfrage("/api/billing/flush-meters", {
       method: "POST",

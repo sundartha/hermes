@@ -83,7 +83,7 @@ test("Eigene Nummer: tools/call get_agent_number als POST mit Bearer an /intern/
   assert.equal(aufruf.optionen.headers.accept, "application/json, text/event-stream");
   assert.equal(aufruf.nachricht.jsonrpc, "2.0");
   assert.equal(aufruf.nachricht.method, "tools/call");
-  assert.deepEqual(aufruf.argumente, {});
+  assert.deepEqual(aufruf.argumente, { language: "de" });
 });
 
 test("Eigene Nummer: HTTP-Fehler, Werkzeugfehler und leere Antwort werden zum Fehler", async () => {
@@ -124,7 +124,11 @@ test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erste
   assert.ok(platziert.argumente.objective.length > 0);
   assert.deepEqual(
     von("get_call_status").map((x) => x.argumente),
-    [{ call_id: "c1" }, { call_id: "c1" }, { call_id: "c1" }],
+    [
+      { call_id: "c1", language: "de" },
+      { call_id: "c1", language: "de" },
+      { call_id: "c1", language: "de" },
+    ],
   );
   assert.equal(von("cancel_call").length, 0);
   assert.deepEqual(messung, {

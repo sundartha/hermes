@@ -2,9 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { resolveLocale, WIDGET_DICT, WIDGET_CONTENT_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { WIDGET_LOCALE_META_KEY, WIDGET_SCHLUESSEL, knownLabels, translate } from "../../src/ui/widget-i18n.js";
+import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+
+const INHALTSSPRACHE_META_KEY = "hermes/content_locale";
 
 const HTTP_OK = 200;
+const MINDESTZAHL_GENUTZTER_SCHLUESSEL = 20;
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -44,9 +48,6 @@ async function withGateway(body, fn) {
 }
 
 test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gleichzeitig in einer Karte", async () => {
-  const chromeLocale = resolveLocale(["en-US"], WIDGET_DICT);
-  assert.equal(chromeLocale, "en");
-
   const CALL_FIXTURE = {
     status: "completed",
     startedAt: "2026-06-26T09:59:50.000Z",
@@ -60,8 +61,8 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
 
   await withGateway(CALL_FIXTURE, async () => {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant-fr" });
-    const statusResult = await handlers.get("get_call_status")({ call_id: "call_1" });
-    const transcriptResult = await handlers.get("get_call_result")({ call_id: "call_1" });
+    const statusResult = await handlers.get("get_call_status")({ call_id: "call_1", language: "fr" });
+    const transcriptResult = await handlers.get("get_call_result")({ call_id: "call_1", language: "fr" });
 
     const summary = transcriptResult.structuredContent.result_summary;
     assert.match(summary, /[éèàâîïôûç]/i, "Achse D traegt franzoesische Zeichen (Fixture-Beweis)");
@@ -72,9 +73,8 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     const prefix = calleeLine.split(":")[0];
 
     const dictUniverse = new Set([
-      ...Object.keys(WIDGET_DICT.en ?? {}),
-      ...Object.values(WIDGET_DICT.de),
-      ...Object.values(WIDGET_DICT.fr),
+      ...Object.values(BESCHRIFTUNGEN.de),
+      ...Object.values(BESCHRIFTUNGEN.fr),
     ]);
     assert.ok(
       !dictUniverse.has(prefix),
@@ -83,7 +83,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     );
 
     const handlersOther = captureTools({ identity: null, scopedTenant: "tenant-en-us" });
-    const statusResultOther = await handlersOther.get("get_call_status")({ call_id: "call_1" });
+    const statusResultOther = await handlersOther.get("get_call_status")({ call_id: "call_1", language: "fr" });
     const calleeLineOther = statusResultOther.structuredContent.last_transcript_lines.find((line) =>
       line.includes("Bonjour, de quoi"),
     );
@@ -99,33 +99,34 @@ const FERTIGER_ANRUF = { status: "completed", language: "fr", startedAt: "2026-0
 const ANBIETER_ANRUF = { ...FERTIGER_ANRUF, language: "de", summary: "The AI agent greeted Antonio." };
 const EIGENER_ANRUF = { ...FERTIGER_ANRUF, language: "fr", summary: "Rendez-vous confirmé.", result: { outcome: "Rendez-vous samedi" } };
 
-async function inhaltssprache({ tool, mandant, gateway, args = {} }) {
+async function widgetSprache({ tool, mandant, gateway, args = {} }) {
   return withGateway(gateway, async () => {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant-x", language: mandant, uiHost: { enabled: true } });
     const result = await handlers.get(tool)(args);
-    return { result, tag: result._meta?.[WIDGET_CONTENT_LOCALE_META_KEY], hat: WIDGET_CONTENT_LOCALE_META_KEY in (result._meta ?? {}) };
+    const meta = result._meta ?? {};
+    return { result, tag: meta[WIDGET_LOCALE_META_KEY], hatInhaltssprache: INHALTSSPRACHE_META_KEY in meta };
   });
 }
 
-test("WSP-S1: get_call_result nennt die Sprache seines Ergebnis-Texts - eigene Auswertung in der Anrufsprache, Anbieter-Text unbekannt, Platzhalter in der Anrufsprache, ohne Anrufsprache deutsch", async () => {
+test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, auch bei Anbieter-Text, nie die Sitzungssprache und keine Inhaltssprache", async () => {
   const faelle = [
     { name: "eigene Auswertung (Karte) in Anrufsprache fr", anruf: EIGENER_ANRUF, mandant: "de", erwartet: "fr" },
-    { name: "Anbieter-Zusammenfassung ohne Karte", anruf: ANBIETER_ANRUF, mandant: "de", erwartet: null },
+    { name: "Anbieter-Zusammenfassung ohne Karte bleibt in der Anrufsprache de", anruf: ANBIETER_ANRUF, mandant: "fr", erwartet: "de" },
     { name: "beendet ohne Text -> Platzhalter in Anrufsprache fr", anruf: FERTIGER_ANRUF, mandant: "de", erwartet: "fr" },
-    { name: "beendet ohne Text und ohne Anrufsprache -> Platzhalter deutsch", anruf: { ...FERTIGER_ANRUF, language: undefined }, mandant: "en", erwartet: "de" },
-    { name: "Fehlschlag ohne Text -> Fehlertext in Anrufsprache fr", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "fr" },
+    { name: "beendet ohne Text und ohne Anrufsprache -> deutsch", anruf: { ...FERTIGER_ANRUF, language: undefined }, mandant: "en", erwartet: "de" },
+    { name: "Fehlschlag ohne Text -> Anrufsprache fr", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "fr" },
   ];
   for (const fall of faelle) {
-    const { tag, hat } = await inhaltssprache({ tool: "get_call_result", mandant: fall.mandant, gateway: fall.anruf, args: { call_id: "call_1" } });
-    assert.equal(hat, true, `${fall.name}: Feld vorhanden`);
+    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "get_call_result", mandant: fall.mandant, gateway: fall.anruf, args: { call_id: "call_1", language: fall.erwartet } });
     assert.equal(tag, fall.erwartet, fall.name);
+    assert.equal(hatInhaltssprache, false, `${fall.name}: hermes/content_locale entfaellt`);
   }
 });
 
 test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Anrufsprache, nie fest deutsch", async () => {
   const texte = {};
   for (const sprache of ["de", "en", "fr"]) {
-    const { result } = await inhaltssprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1" } });
+    const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1", language: sprache } });
     texte[sprache] = result.structuredContent.result_summary;
   }
   assert.match(texte.de, /Noch keine Zusammenfassung/);
@@ -135,34 +136,36 @@ test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Anrufspr
   assert.equal(new Set(Object.values(texte)).size, 3, "drei Sprachen, drei Texte");
 });
 
-test("WSP-S3: list_calls nennt die Sprache aller Zusammenfassungen - eine fremde oder unbekannte macht die ganze Liste unbekannt", async () => {
+test("WSP-S3: list_calls nennt die Sprache des neuesten Anrufs als Widget-Sprache, eine leere Liste die Startsprache, nie die Sitzungssprache", async () => {
+  const neuerDe = { ...EIGENER_ANRUF, language: "de", startedAt: "2026-06-27T09:59:50.000Z" };
   const faelle = [
-    { name: "leere Liste -> Mandantensprache", calls: [], erwartet: "en", mandant: "en" },
-    { name: "nur Anrufe ohne Text -> Anrufsprache", calls: [FERTIGER_ANRUF], erwartet: "fr", mandant: "de" },
-    { name: "nur Anrufe ohne Text und Anrufsprache -> Deutsch", calls: [{ ...FERTIGER_ANRUF, language: undefined }], erwartet: "de", mandant: "en" },
-    { name: "alle eigene Auswertung in derselben Sprache", calls: [{ ...EIGENER_ANRUF, language: "de" }, { ...EIGENER_ANRUF, language: "de" }], erwartet: "de" },
-    { name: "ein Anbieter-Text", calls: [{ ...EIGENER_ANRUF, language: "de" }, ANBIETER_ANRUF], erwartet: null },
-    { name: "zwei Anrufsprachen", calls: [{ ...EIGENER_ANRUF, language: "de" }, EIGENER_ANRUF], erwartet: null },
+    { name: "leere Liste -> Startsprache de", calls: [], erwartet: "de", mandant: "en" },
+    { name: "nur ein Anruf ohne Text -> Anrufsprache fr", calls: [FERTIGER_ANRUF], erwartet: "fr", mandant: "de" },
+    { name: "Anruf ohne Anrufsprache -> deutsch", calls: [{ ...FERTIGER_ANRUF, language: undefined }], erwartet: "de", mandant: "en" },
+    { name: "neuester de vor aelterem fr", calls: [neuerDe, EIGENER_ANRUF], erwartet: "de", mandant: "fr" },
+    { name: "neuester mit Anbieter-Text de vor aelterem fr", calls: [{ ...ANBIETER_ANRUF, startedAt: "2026-06-27T09:59:50.000Z" }, EIGENER_ANRUF], erwartet: "de", mandant: "fr" },
+    { name: "neuester fr vor aelterem de", calls: [{ ...EIGENER_ANRUF, startedAt: "2026-06-27T09:59:50.000Z" }, { ...FERTIGER_ANRUF, language: "de" }], erwartet: "fr", mandant: "de" },
   ];
   for (const fall of faelle) {
-    const { tag } = await inhaltssprache({ tool: "list_calls", mandant: fall.mandant ?? "de", gateway: { calls: fall.calls } });
+    const { tag, hatInhaltssprache } = await widgetSprache({ tool: "list_calls", mandant: fall.mandant, gateway: { calls: fall.calls }, args: { language: fall.erwartet } });
     assert.equal(tag, fall.erwartet, fall.name);
+    assert.equal(hatInhaltssprache, false, `${fall.name}: hermes/content_locale entfaellt`);
   }
 });
 
-test("WSP-S4: jedes Widget-Werkzeug nennt Mandantensprache und Inhaltssprache, ohne Widget bleibt das Ergebnis frei davon", async () => {
+test("WSP-S4: Widget-Werkzeuge ohne Anruf nennen die Sitzungssprache, get_call_status nennt die Sprache des Anrufs, keines eine Inhaltssprache", async () => {
   for (const sprache of ["de", "fr"]) {
-    const { result, tag } = await inhaltssprache({ tool: "get_agent_number", mandant: sprache, gateway: { agent: { number: "+4930" } } });
+    const { result, hatInhaltssprache } = await widgetSprache({ tool: "get_agent_number", mandant: sprache, gateway: { agent: { number: "+4930" } }, args: { language: sprache } });
     assert.equal(result._meta["hermes/locale"], sprache);
-    assert.equal(tag, sprache);
+    assert.equal(hatInhaltssprache, false, "hermes/content_locale entfaellt");
   }
-  const ohneWidget = await inhaltssprache({ tool: "get_call_status", mandant: "de", gateway: ANBIETER_ANRUF, args: { call_id: "call_1" } });
-  assert.equal(ohneWidget.hat, false, "get_call_status hat kein Widget");
+  const status = await widgetSprache({ tool: "get_call_status", mandant: "fr", gateway: ANBIETER_ANRUF, args: { call_id: "call_1", language: "de" } });
+  assert.equal(status.tag, "de", "get_call_status traegt die Sprache des Anrufs, nicht die der Sitzung");
 });
 
-test("WSP-S5: list_calls schreibt jeden Anruf in eine eigene Textzeile, eine leere Liste in die Leer-Zeile des Mandanten", async () => {
+test("WSP-S5: list_calls schreibt jeden Anruf in eine eigene Textzeile, eine leere Liste in jeder Mandantensprache in die englische Leer-Zeile", async () => {
   const zeilen = async (calls, mandant = "de") => {
-    const { result } = await inhaltssprache({ tool: "list_calls", mandant, gateway: { calls } });
+    const { result } = await widgetSprache({ tool: "list_calls", mandant, gateway: { calls }, args: { language: mandant } });
     const [{ text }] = result.content;
     return text.split("\n");
   };
@@ -170,18 +173,89 @@ test("WSP-S5: list_calls schreibt jeden Anruf in eine eigene Textzeile, eine lee
   assert.equal(drei.length, 3, "drei Anrufe, drei Zeilen");
   assert.ok(drei.every((zeile) => zeile.trim().length > 0), "keine leere Zeile");
   assert.equal((await zeilen([FERTIGER_ANRUF])).length, 1, "ein Anruf, eine Zeile");
-  const leerzeilen = { de: "Noch keine Anrufe.", en: "No calls yet.", fr: "Aucun appel pour le moment." };
-  for (const [mandant, erwartet] of Object.entries(leerzeilen)) {
-    assert.deepEqual(await zeilen([], mandant), [erwartet], `leere Liste: ${mandant}`);
+  for (const mandant of ["de", "en", "fr"]) {
+    assert.deepEqual(await zeilen([], mandant), ["No calls yet."], `leere Liste: ${mandant}`);
   }
 });
 
 test("WSP-S6: ein Fehlerergebnis eines Widget-Werkzeugs kommt ohne Sprach-Metadaten zurueck, ein Erfolg mit", async () => {
   const unbestaetigt = { confirmed: false, preview: { to: "+4930123456", objective: "Termin" } };
-  const fehler = await inhaltssprache({ tool: "place_call", mandant: "de", gateway: unbestaetigt, args: { to: "+4930123456", objective: "Termin" } });
+  const fehler = await widgetSprache({ tool: "place_call", mandant: "de", gateway: unbestaetigt, args: { to: "+4930123456", objective: "Termin", language: "de" } });
   assert.equal(fehler.result.isError, true, "ohne Bestaetigungscode wird nicht angerufen");
   assert.equal(fehler.result._meta, undefined, "am Fehler haengen keine Sprach-Metadaten");
-  const erfolg = await inhaltssprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } } });
+  const erfolg = await widgetSprache({ tool: "get_agent_number", mandant: "de", gateway: { agent: { number: "+4930" } }, args: { language: "de" } });
   assert.notEqual(erfolg.result.isError, true);
   assert.equal(erfolg.result._meta["hermes/locale"], "de", "der Erfolg traegt die Mandantensprache");
+});
+
+function extractFailureReasonLabels(html) {
+  const match = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
+  if (match === null) throw new Error("FAILURE_REASON_LABELS-Objekt-Literal nicht in call.html gefunden");
+  return new Function(`return ${match[1]};`)();
+}
+
+async function ausgelieferteWidgets() {
+  const leser = [];
+  const fakeServer = {
+    registerTool() {},
+    registerResource(...resourceArgs) {
+      const [, , , readCallback] = resourceArgs;
+      leser.push(readCallback);
+    },
+  };
+  registerTools(fakeServer, { uiHost: { enabled: true }, language: "en" });
+  return Promise.all(leser.map(async (readCallback) => (await readCallback()).contents[0].text));
+}
+
+test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", async () => {
+  const widgets = await ausgelieferteWidgets();
+  const callHtml = widgets.find((html) => html.includes("var FAILURE_REASON_LABELS"));
+  const used = new Set([...Object.values(extractFailureReasonLabels(callHtml)), "Result being evaluated"]);
+  for (const html of widgets) {
+    for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
+    for (const m of html.matchAll(/\bt\("([^"]+)"\)/g)) used.add(m[1]);
+  }
+  assert.ok(used.size >= MINDESTZAHL_GENUTZTER_SCHLUESSEL, `unerwartet wenige Keys gefunden (${used.size}) - Extraktion kaputt?`);
+  for (const key of used) {
+    assert.ok(WIDGET_SCHLUESSEL.includes(key), `Key "${key}" fehlt im Schluesselbestand (wird fuer keine Sprache erzeugt)`);
+  }
+});
+
+test("T-i18n-keys-nicht-leer: kein Schluessel im Bestand ist leer oder nur Leerzeichen, sonst scheitert die Uebersetzung jeder Sprache", () => {
+  WIDGET_SCHLUESSEL.forEach((schluessel, stelle) => {
+    const davor = stelle === 0 ? "Anfang" : `"${WIDGET_SCHLUESSEL[stelle - 1]}"`;
+    assert.notEqual(schluessel.trim(), "", `Schluessel an Stelle ${stelle} (nach ${davor}) ist leer: ${JSON.stringify(schluessel)}`);
+  });
+});
+
+test("T-i18n-known-labels: der Widget-Gastgeber uebernimmt nur eigene Texte zu bekannten Schluesseln, alles andere bleibt englisch und wirft nicht", () => {
+  const faelle = [
+    { name: "null", kandidat: null, erwartet: {} },
+    { name: "undefined", kandidat: undefined, erwartet: {} },
+    { name: "ein Text statt Objekt", kandidat: "Duration", erwartet: {} },
+    { name: "eine Zahl statt Objekt", kandidat: 42, erwartet: {} },
+    { name: "eigene Texte zu bekannten Schluesseln", kandidat: { Duration: "Dauer", Reason: "Grund" }, erwartet: { Duration: "Dauer", Reason: "Grund" } },
+    { name: "eigene Nicht-Texte", kandidat: { Duration: 3, Reason: null, Result: { text: "Ergebnis" } }, erwartet: {} },
+    { name: "nur geerbter Text", kandidat: Object.create({ Duration: "Dauer" }), erwartet: {} },
+    { name: "Text zu unbekanntem Schluessel", kandidat: { "Unbekannter Key": "Unbekannt" }, erwartet: {} },
+  ];
+  for (const fall of faelle) {
+    let beschriftungen;
+    assert.doesNotThrow(() => {
+      beschriftungen = knownLabels(fall.kandidat, WIDGET_SCHLUESSEL);
+    }, `${fall.name}: wirft nicht`);
+    assert.deepEqual(beschriftungen, fall.erwartet, `${fall.name}: genau die erwarteten Beschriftungen`);
+  }
+});
+
+test("T-i18n-translate-tabelle: mit Beschriftung deren Text, ohne Beschriftung der Schluessel selbst, ein Schluessel nur des Prototyps bleibt Schluessel", () => {
+  const faelle = [
+    { name: "mit Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Duration", erwartet: "Dauer" },
+    { name: "ohne Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Call ended", erwartet: "Call ended" },
+    { name: "leere Beschriftungen", beschriftungen: {}, schluessel: "Duration", erwartet: "Duration" },
+    { name: "nur der Prototyp kennt den Schluessel", beschriftungen: {}, schluessel: "toString", erwartet: "toString" },
+  ];
+  for (const fall of faelle) {
+    assert.equal(translate(fall.beschriftungen, fall.schluessel), fall.erwartet, `${fall.name}: t("${fall.schluessel}")`);
+  }
 });

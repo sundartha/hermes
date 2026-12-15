@@ -31,7 +31,7 @@ Never place a call to test the setup. A call is real, billed per minute and cann
 Only when the user asks for it, for themselves or someone they act for: booking, rescheduling, enquiring, complaining. Never telemarketing, unsolicited sales calls, political campaigning, or mass or automated dialling.
 
 1. Pass the number exactly as the user wrote it. The server normalizes it.
-2. Write the `objective` as one speakable first-person sentence. It is read out word for word.
+2. Write the `objective` as one first-person sentence (the goal). Write the `opening_sentence` as one declarative sentence starting like "I am calling to …"; Hermes speaks it word for word in its greeting (max. 200 characters, no question mark, no brackets).
 3. Put background into `briefing`, hard limits into `constraints`, and what the agent may agree to into `mandate`. Never invent a mandate.
 4. Call `place_call` once the user has asked for this call. The call starts at once, with no confirmation step and no confirmation code, and cannot be taken back.
 5. Once you have the `call_id`, call `await_call_event` again and again until it returns `event="done"`.

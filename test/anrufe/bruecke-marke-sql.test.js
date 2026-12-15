@@ -49,7 +49,7 @@ test("BRUECKE-1: recordBridgedAt schreibt bridged_at in die Datenbank und ein zw
   assert.equal(await bridgedAt(db, KUNDE, call.id), null);
   await a.recordBridgedAt(call.id, ERSTER);
   assert.equal(await bridgedAt(db, KUNDE, call.id), ERSTER);
-  a.getCall(call.id).bridgedAt = null;
+  (await a.leseCall(call.id)).bridgedAt = null;
   await a.recordBridgedAt(call.id, ZWEITER);
   assert.equal(await bridgedAt(db, KUNDE, call.id), ERSTER);
 });

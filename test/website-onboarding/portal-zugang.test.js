@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, waitForLog, startIdp } from "../helpers.js";
+import { startIdp } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "../../src/portal-paths.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -9,6 +10,7 @@ const HTTP_FOUND = 302;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const ZEITGRENZE_MS = 120_000;
 
 const GATE_DETEKTOR = { DASHBOARD_PASSWORD: "auth-p7-darf-nichts-mehr-bewirken" };
 const EXTERN = { "X-Forwarded-For": "203.0.113.9" };
@@ -21,8 +23,8 @@ function keineBasicChallenge(res, wo) {
   );
 }
 
-test("AUTH-P7-1: /api/state ohne Sitzung -> 403, nicht 401, nicht 200 (der Datenleck-Fall)", async () => {
-  const srv = await startServer({ env: GATE_DETEKTOR });
+test("AUTH-P7-1: /api/state ohne Sitzung -> 403, nicht 401, nicht 200 (der Datenleck-Fall)", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/state`, { headers: EXTERN });
     assert.equal(res.status, HTTP_FORBIDDEN);
@@ -30,14 +32,14 @@ test("AUTH-P7-1: /api/state ohne Sitzung -> 403, nicht 401, nicht 200 (der Daten
     assert.notEqual(res.status, HTTP_OK, "200 waere der Datenleck-Fall - sofortiger Rollback");
     keineBasicChallenge(res, "GET /api/state");
     assert.ok((await res.json()).error);
-    await waitForLog(srv, /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(srv.stdout));
   } finally {
     await srv.stop();
   }
 });
 
 test("AUTH-P7-2: unbekannter Pfad -> 404, in beiden Raeumen, die frueher das Gate deckte", async () => {
-  const srv = await startServer({ env: GATE_DETEKTOR });
+  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
   try {
     for (const pfad of ["/diese-route-gibt-es-nicht-12345", "/api/gibt-es-nicht-12345"]) {
       const res = await abrufMitFrist(`${srv.localUrl}${pfad}`, { headers: EXTERN });
@@ -56,7 +58,7 @@ test("AUTH-P7-2: unbekannter Pfad -> 404, in beiden Raeumen, die frueher das Gat
 });
 
 test("AUTH-P7-3: die sieben Umleitungen", async () => {
-  const srv = await startServer({ env: GATE_DETEKTOR });
+  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
   try {
     const ERWARTUNG = [
       ["/login", "/auth/login"],
@@ -91,7 +93,7 @@ test("AUTH-P7-3: die sieben Umleitungen", async () => {
 
 test("AUTH-P7-4: keine Antwort traegt eine Basic-Challenge - und die MCP-Bearer-Challenge ueberlebt (Gegenprobe zu B-1)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...GATE_DETEKTOR, MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer },
   });
   try {
@@ -119,7 +121,7 @@ test("AUTH-P7-4: keine Antwort traegt eine Basic-Challenge - und die MCP-Bearer-
 });
 
 test("AUTH-P7-5: Pre-Mortem-Gegenprobe - der In-Process-MCP-Pfad lebt (echter Loopback, kein X-Forwarded-For)", async () => {
-  const srv = await startServer({ env: GATE_DETEKTOR });
+  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/state`);
     assert.equal(res.status, HTTP_OK, "das gesetzte DASHBOARD_PASSWORD bewirkt nichts");
@@ -130,8 +132,8 @@ test("AUTH-P7-5: Pre-Mortem-Gegenprobe - der In-Process-MCP-Pfad lebt (echter Lo
   }
 });
 
-test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", async () => {
-  const srv = await startServer({ env: GATE_DETEKTOR });
+test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
   try {
     const setup = await abrufMitFrist(`${srv.localUrl}/api/billing/setup-checkout`, {
       method: "POST",
@@ -140,10 +142,7 @@ test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", async () => {
     });
     assert.equal(setup.status, HTTP_FORBIDDEN, "extern: POST /api/billing/setup-checkout");
     keineBasicChallenge(setup, "POST /api/billing/setup-checkout");
-    await waitForLog(
-      srv,
-      /\[audit\] auth_failed ip=\S+ path=\/api\/billing\/setup-checkout grund=not_local/,
-    );
+    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/billing\/setup-checkout grund=not_local/.test(srv.stdout));
 
     const ret = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?session_id=cs_1`, {
       headers: EXTERN,
@@ -159,11 +158,11 @@ test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", async () => {
       body: "{}",
     });
     assert.equal(setupLocal.status, HTTP_NOT_FOUND);
-    assert.match((await setupLocal.json()).error, /PAYMENT_ENABLED/);
+    assert.equal((await setupLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
 
     const retLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?session_id=cs_1`);
     assert.equal(retLocal.status, HTTP_NOT_FOUND);
-    assert.match((await retLocal.json()).error, /PAYMENT_ENABLED/);
+    assert.equal((await retLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
   } finally {
     await srv.stop();
   }

@@ -23,7 +23,7 @@ const BUSINESS = 900;
 const STARTER = 300;
 const ZUERST_S = 1000;
 const DANACH_S = 2000;
-const NICHT_ANGEWANDT = { error: "event not applied" };
+const NICHT_ANGEWANDT = { error: "event_not_applied" };
 const KONFIG = { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS } };
 const MANDANT_SQL = `INSERT INTO tenant
   (id, status, owner_name, first_name, kyc_level, stripe_subscription_id, stripe_customer_id, stripe_plan_slug)

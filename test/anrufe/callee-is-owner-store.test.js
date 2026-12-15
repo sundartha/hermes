@@ -1,23 +1,16 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedState, seedCall } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
-const JSON_INDENT = 2;
 
-let createCall, jsonStore, makePgStore, jsonDataDir;
+let createCall, makePgStore;
 
 before(async () => {
-  jsonDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-oc-p1-store-"));
-  process.env.DATA_DIR = jsonDataDir;
   await import("../../src/config.ts");
   ({ createCall } = await import("../../src/store/state-ops.js"));
-  jsonStore = await import("../../src/store/json.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
 });
 
@@ -57,24 +50,6 @@ test('OC-P1-52: Rohwerte ("true", 1, {}) als Parameter -> false, nie der Rohwert
   assert.strictEqual(createCall(state, newCallInput({ calleeIsOwner: "true" })).calleeIsOwner, false);
   assert.strictEqual(createCall(state, newCallInput({ calleeIsOwner: 1 })).calleeIsOwner, false);
   assert.strictEqual(createCall(state, newCallInput({ calleeIsOwner: {} })).calleeIsOwner, false);
-});
-
-test("OC-P1-53: json-Bestandszeile OHNE calleeIsOwner-Feld hydriert ueber load() auf false", () => {
-  const bestandsCall = seedCall({ id: "call_bestand_oc_p1" });
-  assert.ok(!("calleeIsOwner" in bestandsCall), "Vorbedingung: Bestandsform ohne das Feld");
-
-  fs.writeFileSync(
-    path.join(jsonDataDir, "store.json"),
-    JSON.stringify(seedState({ calls: [bestandsCall] }), null, JSON_INDENT),
-  );
-
-  const loaded = jsonStore.load();
-  const call = loaded.calls.find((entry) => entry.id === "call_bestand_oc_p1");
-  assert.strictEqual(call.calleeIsOwner, false, "Bestandszeile hydriert auf false, nie undefined");
-  assert.equal(typeof call.calleeIsOwner, "boolean");
-  assert.ok(!("callerIsOwner" in bestandsCall), "Vorbedingung: Bestandsform ohne das Feld");
-  assert.strictEqual(call.callerIsOwner, false, "Bestandszeile hydriert auf false, nie undefined");
-  assert.equal(typeof call.callerIsOwner, "boolean");
 });
 
 test("OC-P1-54: pg createCall(true) -> save -> Reopen -> calleeIsOwner === true", async () => {
@@ -164,7 +139,7 @@ test("IEP-P6-45: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINE
   const created = store.createCall(newInboundCallInput({ callerIsOwner: false }));
   await store.save();
 
-  store.getCall(created.id).callerIsOwner = true;
+  (await store.leseCall(created.id)).callerIsOwner = true;
   await store.save();
 
   const reopened = makePgStore(runner);
@@ -181,7 +156,7 @@ test("OC-P1-57: pg set-once - eine spaetere In-Memory-Aenderung ueberlebt KEINEN
   const created = store.createCall(newCallInput({ calleeIsOwner: false }));
   await store.save();
 
-  store.getCall(created.id).calleeIsOwner = true;
+  (await store.leseCall(created.id)).calleeIsOwner = true;
   await store.save();
 
   const reopened = makePgStore(runner);

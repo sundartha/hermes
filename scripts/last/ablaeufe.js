@@ -11,6 +11,7 @@ const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNAUTHORIZED = 401;
+const LAST_BEGRUESSUNGSSATZ = "Ich rufe an, um einen Lasttest durchzuführen.";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const ANRUF_FRIST_MS = 90000;
@@ -122,7 +123,7 @@ export function mcpAnmeldung() {
 function warteBisEnde({ ziel, token, anrufId, beginn }) {
   let gemessen = false;
   while (Date.now() - beginn < ANRUF_FRIST_MS) {
-    const argumente = { call_id: anrufId };
+    const argumente = { call_id: anrufId, language: "de" };
     const stand = werkzeugErgebnis({ route: "route_anruf_status", ziel, token, name: "get_call_status", argumente });
     if (stand && !gemessen && stand.status !== "dialing") {
       wartezeit.add(Date.now() - beginn);
@@ -141,13 +142,13 @@ export function anruf() {
   const token = konfig.tokens[(nummer - 1) % konfig.tokens.length];
   const beginn = Date.now();
   const to = `${ZIEL_VORWAHL}${nummer}${String(lauf).padStart(LAUFNUMMER_STELLEN, "0")}`;
-  const argumente = { to, objective: `Lastlauf Auftrag ${to}` };
+  const argumente = { to, objective: `Lastlauf Auftrag ${to}`, language: "de", opening_sentence: LAST_BEGRUESSUNGSSATZ };
   const angelegt = werkzeugErgebnis({ route: "route_place_call", ziel, token, name: "place_call", argumente });
   if (!angelegt) return;
   gestartet.add(1);
   const anrufId = angelegt.call_id;
   const ende = warteBisEnde({ ziel, token, anrufId, beginn });
-  const abfrage = { route: "route_anruf_ergebnis", ziel, token, name: "get_call_result", argumente: { call_id: anrufId } };
+  const abfrage = { route: "route_anruf_ergebnis", ziel, token, name: "get_call_result", argumente: { call_id: anrufId, language: "de" } };
   const ergebnis = werkzeugErgebnis(abfrage);
   if (ende === "completed" && ergebnis && konfig.rotprobe !== "verwerfen") beendet.add(1);
 }

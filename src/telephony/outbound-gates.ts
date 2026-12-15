@@ -7,20 +7,17 @@ import {
   homeCountryCode,
   normalizeDialTarget,
 } from "../begriffe/rufnummern.ts";
-import { eurText, spendMonthEndDate, outboundReserveCents } from "../begriffe/abrechnung.ts";
+import { outboundReserveCents } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { findActiveNumber } from "../store/views.ts";
 import type { Zustand } from "../store/views.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
-import { E164 } from "../begriffe/anruf-pruefung.ts";
-import { invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
+import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "../billing/period.ts";
 import { includedMinutesFor } from "../billing/plan-caps.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
-import { localeFor } from "../i18n/locales.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
@@ -29,6 +26,7 @@ import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type Konfiguration = typeof defaultConfig;
 
@@ -93,7 +91,6 @@ interface Speicher extends PausenSpeicher {
 interface Fehlschlag {
   status: number;
   grund: string;
-  message: string;
   praefix?: string;
 }
 
@@ -133,7 +130,21 @@ interface Kontext extends AblehnungsKontext {
   maxDur: number;
 }
 
-export const E164_FORMAT_ERROR = "'to' must be E.164, e.g. +4917212345678";
+const E164_MIN_ZIFFERN = 7;
+const E164_MAX_ZIFFERN = 15;
+
+function hatE164Form(to: string): boolean {
+  if (!to.startsWith("+")) return false;
+  const anzahl = to.length - 1;
+  if (anzahl < E164_MIN_ZIFFERN || anzahl > E164_MAX_ZIFFERN || to.charAt(1) === "0") return false;
+  for (let index = 1; index < to.length; index += 1) {
+    const code = to.charCodeAt(index);
+    if (code < "0".charCodeAt(0) || code > "9".charCodeAt(0)) return false;
+  }
+  return true;
+}
+
+export const E164_FORMAT_ERROR = "invalid_e164";
 
 const PLATFORM_WARN_EVENT = "platform_spend_warning";
 
@@ -154,11 +165,9 @@ const denialAudit = (grund: string, ctx: { to: string }, detailSuffix = ""): Non
 export async function ausgehendGesperrt(
   config: Konfiguration,
   store: PausenSpeicher,
-): Promise<{ fehler: string; auditZusatz: string } | null> {
-  if (config.safety.outboundFrozen)
-    return { fehler: "Outbound-Anrufe sind derzeit gesperrt (OUTBOUND_FROZEN).", auditZusatz: "" };
-  if (await anrufpauseGilt(store))
-    return { fehler: "Ausgehende Anrufe sind pausiert (Anrufpause).", auditZusatz: " quelle=anrufpause" };
+): Promise<{ auditZusatz: string } | null> {
+  if (config.safety.outboundFrozen) return { auditZusatz: "" };
+  if (await anrufpauseGilt(store)) return { auditZusatz: " quelle=anrufpause" };
   return null;
 }
 
@@ -168,7 +177,7 @@ const liesSperre = async (store: Speicher, tenantId: string) => {
 };
 
 const matchesPrefix = (to: string, codes: readonly string[]) => codes.includes("*") || codes.some((c) => to.startsWith(c));
-const hourWindowStart = () => new Date(Date.now() - MS_PER_HOUR).toISOString();
+const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
 export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
 
@@ -207,7 +216,7 @@ const GATE_CHAIN_LENGTH = 17;
 function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehnung {
   return {
     status: fehler.status,
-    body: { error: fehler.message },
+    body: { error: fehler.grund },
     audit: denialAudit(fehler.grund, ctx, ` requestedBy=${String(ctx.requestedBy)}`),
   };
 }
@@ -221,30 +230,27 @@ export function resolveDialTarget({ store, tenantId, to }: { store: Speicher; te
 }
 
 export function leitungsplatzAblehnung({ ctx, entscheidung }: { ctx: AblehnungsKontext; entscheidung: unknown }): OffeneAblehnung {
-  const gates = gateTexteVon(ctx.language);
   const zusatz = ` tenant=${String(ctx.tenantId)} requestedBy=${String(ctx.requestedBy)}`;
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL)
     return {
       status: HTTP_TOO_MANY_REQUESTS,
-      body: { error: gates.concurrentLimit },
+      body: { error: "gleichzeitig_limit" },
       audit: denialAudit("gleichzeitig_limit", ctx, zusatz),
     };
   return {
     status: HTTP_SERVICE_UNAVAILABLE,
-    body: { error: gates.atCapacity },
+    body: { error: "ausgelastet" },
     audit: denialAudit("ausgelastet", ctx, zusatz),
   };
 }
 
 export const GATE_ERROR_GRUND = "gate_error";
-export const GATE_ERROR_MESSAGE =
-  "Sicherheitspruefung derzeit nicht moeglich. Der Anruf wurde nicht gestartet.";
 
 function torFehlerAblehnung<K extends { to: string }>(gate: Tor<K, OffeneAblehnung>, ctx: K, fehler: unknown): OffeneAblehnung {
   console.error(`[place_call] Gate ${gate.name} fehlgeschlagen:`, Reflect.get(Object(fehler), "message"));
   return {
     status: HTTP_SERVICE_UNAVAILABLE,
-    body: { error: GATE_ERROR_MESSAGE },
+    body: { error: GATE_ERROR_GRUND },
     audit: denialAudit(GATE_ERROR_GRUND, ctx, ` gate=${gate.name}`),
   };
 }
@@ -259,12 +265,10 @@ export async function runOutboundGates<K extends { to: string }>({
   return await fuehreToreAus(gates, ctx, torFehlerAblehnung);
 }
 
-export const gateTexteVon = (language = STARTSPRACHE): ReturnType<typeof localeFor>["gates"] => localeFor(language).gates;
-
 export function klammerImSprechtextAblehnung({ ctx, tenantId }: { ctx: AblehnungsKontext; tenantId: string }): OffeneAblehnung {
   return {
     status: HTTP_BAD_REQUEST,
-    body: { error: gateTexteVon(ctx.language).klammerImSprechtext },
+    body: { error: "klammer_im_sprechtext" },
     audit: denialAudit("klammer_im_sprechtext", ctx, ` tenant=${tenantId}`),
   };
 }
@@ -299,7 +303,6 @@ interface Aufrufer {
 
 interface Verweigerung {
   grund: string;
-  message: string;
 }
 
 export function makeOutboundGates({
@@ -322,7 +325,7 @@ export function makeOutboundGates({
   }
 
   const perTargetWindowStart = () =>
-    new Date(Date.now() - config.safety.perTargetWindowMs).toISOString();
+    new Date(jetztMs() - config.safety.perTargetWindowMs).toISOString();
   async function tenantHourReached(profile: Profil, tenantId: string) {
     const limit =
       profile.maxCallsPerHour == null
@@ -360,7 +363,6 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "kyc",
-      message: gateTexteVon(ctx.language).kycInsufficient,
     };
   }
 
@@ -370,14 +372,12 @@ export function makeOutboundGates({
       return {
         status: 403,
         grund: "abo",
-        message: gateTexteVon(ctx.language).subscriptionInactive,
       };
     const hold = sperre.billingHold();
     if (hold)
       return {
         status: 403,
         grund: "billing_hold",
-        message: gateTexteVon(ctx.language).billingHold,
       };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
@@ -385,7 +385,6 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "allowlist",
-      message: gateTexteVon(ctx.language).notAuthorized,
     };
   }
 
@@ -399,11 +398,11 @@ export function makeOutboundGates({
   }
 
   async function callQuotaError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
-    const { profile, tenantId, ctx } = caller;
+    const { profile, tenantId } = caller;
     if (await tenantHourReached(profile, tenantId))
-      return { status: 429, grund: "stundenlimit", message: gateTexteVon(ctx.language).hourLimit };
+      return { status: 429, grund: "stundenlimit" };
     if (await perTargetCapReached(tenantId, to))
-      return { status: 429, grund: "ziel_limit", message: gateTexteVon(ctx.language).perTargetLimit };
+      return { status: 429, grund: "ziel_limit" };
     return null;
   }
 
@@ -413,21 +412,19 @@ export function makeOutboundGates({
   }
 
   async function numberGateError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
-    const { profile, ctx } = caller;
+    const { profile } = caller;
     const denied = deniedPrefix(to);
     if (denied)
       return {
         status: 403,
         grund: "denylist",
         praefix: denied,
-        message: gateTexteVon(ctx.language).deniedNumber(to),
       };
-    if (!E164.test(to)) return { status: 400, grund: "format", message: E164_FORMAT_ERROR };
+    if (!hatE164Form(to)) return { status: 400, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
         grund: "land",
-        message: gateTexteVon(ctx.language).countryBlocked(to),
       };
     return (await callQuotaError(to, caller)) ?? (await allowlistError(to, caller));
   }
@@ -448,46 +445,20 @@ export function makeOutboundGates({
     return {
       status: 403,
       grund: "herkunft",
-      message:
-        "Outbound blocked: the active number of this tenant is not registered in the destination country.",
     };
   }
 
-  function tenantBudgetDenial(ctx: Kontext): Verweigerung {
-    const snapshot = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-    const texts = gateTexteVon(ctx.language);
-    if (snapshot.spentCents === null)
-      return { grund: "budget_tenant", message: texts.budgetUnreadable };
-    return {
-      grund: "budget_tenant",
-      message: texts.budgetCapReached(eurText(snapshot.spentCents), eurText(snapshot.capCents)),
-    };
-  }
+  const reserveUnreadableDenial = (): Verweigerung => ({ grund: "reserve_erschoepft" });
 
-  const reserveUnreadableDenial = (ctx: Kontext): Verweigerung => ({
-    grund: "reserve_erschoepft",
-    message: gateTexteVon(ctx.language).budgetUnreadable,
-  });
-
-  function tenantReserveDenial(ctx: Kontext, remainingCents: number | null): Verweigerung {
-    const texts = gateTexteVon(ctx.language);
-    if (remainingCents === null) return reserveUnreadableDenial(ctx);
-    const missingEur = eurText(ctx.reserveCents - remainingCents);
-    const monthEnd = spendMonthEndDate(Date.now());
-    if (remainingCents > 0)
-      return {
-        grund: "reserve_ueber_rest",
-        message: texts.reserveOverRemaining(missingEur, monthEnd),
-      };
-    return {
-      grund: "reserve_erschoepft",
-      message: texts.reserveExhausted(missingEur, monthEnd),
-    };
+  function tenantReserveDenial(remainingCents: number | null): Verweigerung {
+    if (remainingCents === null) return reserveUnreadableDenial();
+    if (remainingCents > 0) return { grund: "reserve_ueber_rest" };
+    return { grund: "reserve_erschoepft" };
   }
 
   function claimSpendWarning() {
     try {
-      return store.claimPlatformSpendWarning(config.billing, new Date().toISOString());
+      return store.claimPlatformSpendWarning(config.billing, jetztDatum().toISOString());
     } catch (e) {
       logWarningFailure(e);
       return null;
@@ -498,9 +469,9 @@ export function makeOutboundGates({
     if (store.tryReserveOutboundBudget(ctx.tenantId, ctx.reserveCents, config.billing)) return { reserved: true };
     if (store.reserveExceedsBudget(ctx.tenantId, ctx.reserveCents, config.billing)) {
       const { remainingCents } = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-      return { reserved: false, ...tenantReserveDenial(ctx, remainingCents) };
+      return { reserved: false, ...tenantReserveDenial(remainingCents) };
     }
-    return { reserved: false, ...reserveUnreadableDenial(ctx) };
+    return { reserved: false, ...reserveUnreadableDenial() };
   }
 
   const reserveGraceS = () => Math.ceil(config.safety.reserveReleaseGraceMs / MS_PER_SECOND);
@@ -522,9 +493,9 @@ export function makeOutboundGates({
     if (inDatenbank.grund === RESERVIERUNG_GRUND.DECKE)
       return {
         reserved: false,
-        ...tenantReserveDenial(ctx, inDatenbank.verbleibendCents ?? null),
+        ...tenantReserveDenial(inDatenbank.verbleibendCents ?? null),
       };
-    return { reserved: false, ...reserveUnreadableDenial(ctx) };
+    return { reserved: false, ...reserveUnreadableDenial() };
   }
 
   function emitPlatformSpendWarning(warning: Ausgabenwarnung) {
@@ -559,7 +530,7 @@ export function makeOutboundGates({
         const sperre = await ausgehendGesperrt(config, store);
         return sperre && deny(
           HTTP_FORBIDDEN,
-          { error: sperre.fehler },
+          { error: "frozen" },
           denialAudit("frozen", ctx, sperre.auditZusatz),
         );
       },
@@ -579,7 +550,7 @@ export function makeOutboundGates({
         if (ctx.tenantId !== TENANT_REJECT) return null;
         return deny(
           403,
-          { error: "Kein Tenant fuer diese Identitaet." },
+          { error: "tenant_unbekannt" },
           denialAudit("tenant_unbekannt", ctx, ` requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -609,7 +580,7 @@ export function makeOutboundGates({
         if (!e) return null;
         return deny(
           e.status,
-          { error: e.message },
+          { error: e.grund },
           denialAudit(e.grund, ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -621,7 +592,7 @@ export function makeOutboundGates({
         if (ctx.ownerName) return null;
         return deny(
           403,
-          { error: "Kein registrierter Auftraggeber-Name fuer diesen Tenant." },
+          { error: "keine_identitaet" },
           denialAudit("keine_identitaet", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -638,11 +609,11 @@ export function makeOutboundGates({
       async run(ctx) {
         const e = await numberGateError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
         if (!e) return null;
-        if (e.status === 400) return deny(400, { error: e.message });
+        if (e.status === 400) return deny(400, { error: E164_FORMAT_ERROR });
         const praefix = e.praefix ? ` praefix=${e.praefix}` : "";
         return deny(
           e.status,
-          { error: e.message },
+          { error: e.grund },
           denialAudit(e.grund, ctx, `${praefix} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -655,14 +626,14 @@ export function makeOutboundGates({
           invalidText("briefing", ctx.b.briefing) ??
           invalidText("constraints", ctx.b.constraints);
         if (!err) return null;
-        return deny(400, { error: err });
+        return deny(400, eingabefehlerKoerper(err));
       },
     },
     {
       name: "valid_mandate",
       run(ctx) {
         const r = validateMandate(ctx.b.mandate);
-        if (r.error) return deny(400, { error: r.error });
+        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
         ctx.mandate = r.value;
         return null;
       },
@@ -673,7 +644,7 @@ export function makeOutboundGates({
         ctx.context = null;
         if (!config.tenancy.assistantContextEnabled) return null;
         const r = validateAssistantContext(ctx.b.context);
-        if (r.error) return deny(400, { error: r.error });
+        if (r.error) return deny(400, eingabefehlerKoerper(r.error));
         ctx.context = r.value;
         return null;
       },
@@ -685,7 +656,7 @@ export function makeOutboundGates({
         if (!o) {
           return deny(
             403,
-            { error: "Kein aktive Absendernummer fuer diesen Tenant." },
+            { error: "keine_tenant_nummer" },
             denialAudit("keine_tenant_nummer", ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
           );
         }
@@ -696,7 +667,7 @@ export function makeOutboundGates({
         if (!originError) return null;
         return deny(
           originError.status,
-          { error: originError.message },
+          { error: originError.grund },
           denialAudit(originError.grund, ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
@@ -705,8 +676,7 @@ export function makeOutboundGates({
       name: "budget",
       run(ctx) {
         if (!store.budgetExceeded(ctx.tenantId, config.billing)) return null;
-        const { grund, message } = tenantBudgetDenial(ctx);
-        return deny(402, { error: message }, denialAudit(grund, ctx, ` tenant=${ctx.tenantId}`));
+        return deny(402, { error: "budget_tenant" }, denialAudit("budget_tenant", ctx, ` tenant=${ctx.tenantId}`));
       },
     },
     {
@@ -719,10 +689,7 @@ export function makeOutboundGates({
         if (!planMinutesExhausted(ctx.tenantId)) return null;
         return deny(
           402,
-          {
-            error:
-              "Inkludierte Plan-Minuten aufgebraucht. Bitte Tarif anpassen oder neue Abrechnungsperiode abwarten.",
-          },
+          { error: "minutes" },
           denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`),
         );
       },
@@ -746,7 +713,7 @@ export function makeOutboundGates({
           console.error(`[place_call] reserve fehlgeschlagen tenant=${ctx.tenantId}:`, Reflect.get(Object(e), "message"));
           return deny(
             402,
-            { error: "Reservierung fehlgeschlagen. Bitte erneut versuchen." },
+            { error: "reserve_error" },
             denialAudit("reserve_error", ctx, ` tenant=${ctx.tenantId}`),
           );
         }
@@ -756,7 +723,7 @@ export function makeOutboundGates({
         }
         return deny(
           402,
-          { error: outcome.message },
+          { error: outcome.grund },
           denialAudit(outcome.grund, ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },

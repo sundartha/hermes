@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import express from "express";
 import { config } from "../../src/config.ts";
@@ -26,24 +27,19 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteBis } from "../pg-helpers.js";
 
 const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
 const CONNECTION_ID = "conn_1";
-
-async function until(predicate, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("until: Bedingung nicht innerhalb des Timeouts erfuellt");
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
+const ZEITGRENZE_MS = 120_000;
 
 async function startHangableTelnyxMock(t) {
   let heldRes = null;
   let searchCount = 0;
   const orderRequests = [];
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
@@ -51,6 +47,7 @@ async function startHangableTelnyxMock(t) {
       res.setHeader("content-type", "application/json");
       if (req.url.startsWith("/v2/available_phone_numbers")) {
         searchCount++;
+        ereignisse.emit("aenderung", "suche");
         if (searchCount === 1) {
           heldRes = res;
           return;
@@ -72,6 +69,7 @@ async function startHangableTelnyxMock(t) {
   const mock = {
     url: `http://127.0.0.1:${server.address().port}`,
     orderRequests,
+    ereignisse,
     searchCount: () => searchCount,
     release() {
       if (!heldRes) return;
@@ -106,9 +104,11 @@ async function withTelnyxMock(url, fn) {
 }
 
 function buildOrchestrator(state, configOverrides = {}) {
+  const ereignisse = new EventEmitter();
   const store = {
+    ereignisse,
     load: () => state,
-    save: () => {},
+    save: () => ereignisse.emit("aenderung", "speicher"),
     withStoreLock: (fn) => Promise.resolve().then(fn),
     ensureTenant: async () => {},
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
@@ -181,14 +181,14 @@ async function seedAndEnqueue(state, orchestrator, tenantId) {
   return { numberId: r.wert.number.id, jobId: jobRes.wert.jobId };
 }
 
-test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf (kein Doppelkauf)", async (t) => {
+test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf (kein Doppelkauf)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startHangableTelnyxMock(t);
   await withTelnyxMock(telnyx.url, async () => {
     const state = makeDefaultState();
     const { store, orchestrator, config: cfg } = buildOrchestrator(state);
 
     const hang = await seedAndEnqueue(state, orchestrator, "t_hang");
-    await until(() => telnyx.searchCount() >= 1, 4000);
+    await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
 
     const stuck = await seedAndEnqueue(state, orchestrator, "t_stuck");
     state.tenants.find((tenant) => tenant.id === "t_stuck").status = TENANT_STATUS.ACTIVE;
@@ -206,7 +206,7 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
       assert.equal(retryJson.jobId, stuck.jobId, "derselbe Job, kein Doppel-Enqueue");
 
       telnyx.release();
-      await until(() => findNumber(state, stuck.numberId).status === "active", 4000);
+      await warteBis(t, { quellen: [store.ereignisse] }, () => findNumber(state, stuck.numberId).status === "active");
       const num = findNumber(state, stuck.numberId);
       assert.equal(num.status, "active");
       assert.equal(num.e164, ORDERED_E164);
@@ -252,7 +252,7 @@ function seedTooOldStuck() {
   return s;
 }
 
-test("needs_manual_reconcile: 409 + Runbook-Message bei zu altem stuck-Job, KEIN Kauf", async (t) => {
+test("needs_manual_reconcile: 409 + Kennung needs_manual_reconcile bei zu altem stuck-Job, KEIN Kauf", async (t) => {
   const telnyx = await startHangableTelnyxMock(t);
   await withTelnyxMock(telnyx.url, async () => {
     const state = seedTooOldStuck();
@@ -262,8 +262,7 @@ test("needs_manual_reconcile: 409 + Runbook-Message bei zu altem stuck-Job, KEIN
       const res = await retry(app, "t_old");
       assert.equal(res.status, 409);
       const json = await res.json();
-      assert.match(json.error, /Haengender Nummernkauf/, "Runbook-Hinweis (PROV-01) in der Antwort");
-      assert.match(json.error, /Auto-Retry/);
+      assert.equal(json.error, "needs_manual_reconcile", "Kennung needs_manual_reconcile statt des Runbook-Satzes");
       assert.equal(telnyx.orderRequests.length, 0, "kein Kauf-Versuch");
       assert.equal(
         findNumber(state, "num_old_stuck").status,

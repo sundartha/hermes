@@ -19,7 +19,6 @@ export function rohwerteTenancy(
     EL_CONSULT_ACK_MS?: string | undefined;
     EL_CONSULT_ANSWER_MS?: string | undefined;
     SELF_SERVICE_ENABLED?: string | undefined;
-    PROFILES_JSON?: string | undefined;
   },
   { boolEnv, numEnv }: Pick<ReturnType<typeof umgebungMit>, "boolEnv" | "numEnv">,
 ): {
@@ -35,7 +34,6 @@ export function rohwerteTenancy(
   elConsultAckMs: number;
   elConsultAnswerMs: number;
   selfServiceEnabled: boolean;
-  profilesSeed: string;
 } {
   return {
     multiTenant: boolEnv("MULTI_TENANT", env.MULTI_TENANT, { fallback: false }),
@@ -78,6 +76,5 @@ export function rohwerteTenancy(
     selfServiceEnabled: boolEnv("SELF_SERVICE_ENABLED", env.SELF_SERVICE_ENABLED, {
       fallback: false,
     }),
-    profilesSeed: env.PROFILES_JSON ?? "",
   };
 }

@@ -4,10 +4,6 @@ import * as store from "../src/store.js";
 
 const apply = process.argv.includes("--apply");
 
-if (config.store.storeBackend !== "pg") {
-  console.log("[pm-type] json-Backend: No-Op (keine Bestandsdaten lokal).");
-  process.exit(0);
-}
 if (!config.billing.stripeSecretKey) {
   console.error("[pm-type] STRIPE_SECRET_KEY fehlt - ohne Stripe-Abfrage kein Abgleich.");
   process.exit(1);

@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { consultAllowedForCall } from "../consult/gate.ts";
 import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
 import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../elevenlabs/tenant-tool-token.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
+import { kundentext } from "../i18n/kundentext.ts";
 import { bookLookupSearchFee } from "../llm-usage.js";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.ts";
 import {
@@ -14,7 +15,12 @@ import {
   elevenLabsLookupProviderFor,
 } from "../research/registry.ts";
 import { speicherBereiche } from "../store.js";
-import { consultQuotaUsed, elevenLabsLookupCount } from "../store/state-ops.js";
+import {
+  consultQuotaUsed,
+  elevenLabsLookupCount,
+  klingelRueckfrageWartbar,
+  zustellbareKlingelAntwort,
+} from "../store/state-ops.js";
 import { safeEqual } from "../util.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -26,6 +32,7 @@ import {
 } from "../utils/http.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import type { TranscriptLine } from "../utils/text.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 export const ELEVENLABS_CONSULT_PATH = "/webhooks/elevenlabs/consult";
 export const ELEVENLABS_LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
@@ -81,14 +88,17 @@ interface Anruf {
   to?: unknown;
   transcript?: TranscriptLine[] | null;
   elevenlabsConversationId?: unknown;
+  elBoundAt?: unknown;
+  consults?: unknown;
 }
 
 interface Speicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
+  leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   resolveProfile: (tenantId: string | undefined) => unknown;
-  recordCallLookup(callId: string, query: string): number;
+  recordCallLookup(callId: string, query: string): Promise<number | null> | number | null;
   countCallLookup(callId: string): Promise<number>;
 }
 
@@ -224,6 +234,80 @@ function denyBoundCall({
   });
 }
 
+const ABGEHOLT = z.object({ facts: z.array(z.string()) });
+
+function klingelAntwortZustellbar(call: Anruf, store: Speicher): boolean {
+  const zustellbar = z.array(z.unknown()).parse(zustellbareKlingelAntwort(call));
+  return (
+    call.direction === "outbound" &&
+    zustellbar.length > 0 &&
+    consultAllowedForCall(call, store.resolveProfile(call.tenantId))
+  );
+}
+
+async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<string[]> {
+  return ABGEHOLT.parse(await speicherBereiche(store).rueckfrage.takeLateOpeningAnswer(call.id)).facts;
+}
+
+async function lieferKlingelAntwort(
+  { call, res, store, config }: { call: Anruf; res: Response; store: Speicher; config: Konfiguration },
+): Promise<boolean> {
+  if (!klingelAntwortZustellbar(call, store)) return false;
+  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
+  if (budgetAxis) {
+    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
+    return true;
+  }
+  const facts = await klingelAntwortAbholen(call, store);
+  if (!facts.length) return false;
+  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
+  res.json(consultResponseBody({ kind: CONSULT_RESULT.ANSWERED, facts }, kundentext(call.language, (paket) => paket)));
+  return true;
+}
+
+type KlingelWarten = (anfrage: { callId: string; consultId: string }) => Promise<KonsultErgebnis>;
+
+async function wartetAufKlingelRueckfrage(
+  { call, res, store, config, onOpeningAwaited }: {
+    call: Anruf;
+    res: Response;
+    store: Speicher;
+    config: Konfiguration;
+    onOpeningAwaited: KlingelWarten;
+  },
+): Promise<boolean> {
+  if (call.direction !== "outbound" || !klingelRueckfrageWartbar(call)) return false;
+  if (!consultAllowedForCall(call, store.resolveProfile(call.tenantId))) return false;
+  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
+  if (budgetAxis) {
+    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
+    return true;
+  }
+  const consultId = z.string().nullable().parse(await speicherBereiche(store).rueckfrage.claimOpeningWait(call.id));
+  if (!consultId) return false;
+  const outcome = await onOpeningAwaited({ callId: call.id, consultId });
+  console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_warten_${outcome.kind}`);
+  res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
+  return true;
+}
+
+async function klingelWegBedient(
+  umfeld: { call: Anruf; res: Response; store: Speicher; config: Konfiguration; onOpeningAwaited: KlingelWarten },
+): Promise<boolean> {
+  return (await lieferKlingelAntwort(umfeld)) || (await wartetAufKlingelRueckfrage(umfeld));
+}
+
+async function leseOderAnhaengen(
+  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
+  callId: string,
+): Promise<Anruf | null | undefined> {
+  if (store.leseCall) {
+    const gelesen = await store.leseCall(callId);
+    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
+  }
+  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+}
+
 async function boundCallFor({
   store,
   config,
@@ -244,7 +328,7 @@ async function boundCallFor({
     urteil === TENANT_TOKEN_VERDICT.PASSEND ||
     (urteil === TENANT_TOKEN_VERDICT.FEHLT && config.voice.elevenLabsTenantTokenRequired !== true);
   if (!zugelassen) return { call: null, logGrund: `mandant_${urteil}`, callId: call.id };
-  const angehaengt = store.getCall(call.id) ?? (await store.attachActiveCall(call.id));
+  const angehaengt = await leseOderAnhaengen(store, call.id);
   if (!angehaengt) return { call: null, logGrund: "kein_laufender_anruf", callId: call.id };
   return { call: angehaengt, logGrund: null, callId: call.id };
 }
@@ -307,12 +391,12 @@ async function executeLookup({
     return lookupAnswer(res, { callId: call.id, status: "declined", answer: control.lookUpDeclinedSpoken });
   }
   const bereiche = speicherBereiche(store);
-  const seq = store.recordCallLookup(call.id, query);
+  const seq = await store.recordCallLookup(call.id, query);
   bookLookupSearchFee({ tenantId: call.tenantId });
-  const startedAt = Date.now();
+  const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];
-  const dauerMs = Date.now() - startedAt;
+  const dauerMs = jetztMs() - startedAt;
   await bereiche.recherche.finishCallLookup(call.id, seq, {
     ok: result.ok === true,
     factCount: facts.length,
@@ -386,7 +470,7 @@ async function handleLookup(
       logGrund: "keine_anfrage",
     });
 
-  const control = textePaketFuer(call).prompt.turnControl;
+  const control = kundentext(call.language, (paket) => paket).prompt.turnControl;
   const preflight = preflightLookup({ call, query, control, res });
   if (preflight.done) return preflight.done;
 
@@ -417,12 +501,14 @@ export function makeElevenLabsWebhookRoutes({
   store,
   config,
   onConsultRaised,
+  onOpeningAwaited,
   consultSlots,
   auditFor,
 }: {
   store: Speicher;
   config: Konfiguration;
   onConsultRaised: (anfrage: { callId: string; question: string }) => Promise<KonsultErgebnis>;
+  onOpeningAwaited: KlingelWarten;
   consultSlots: KonsultPlaetze;
   auditFor: AuditFuer;
 }): Router {
@@ -456,6 +542,8 @@ export function makeElevenLabsWebhookRoutes({
         callId: bindung.callId,
       });
     const call = bindung.call;
+
+    if (await klingelWegBedient({ call, res, store, config, onOpeningAwaited })) return undefined;
 
     if (!consultAllowed(call))
       return denyBoundCall({
@@ -500,7 +588,7 @@ export function makeElevenLabsWebhookRoutes({
     const outcome = held.value;
     console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=${outcome.kind}`);
     traceConsultAbort({ call, outcome, auditFor });
-    return res.json(consultResponseBody(outcome, textePaketFuer(call)));
+    return res.json(consultResponseBody(outcome, kundentext(call.language, (paket) => paket)));
   }
 
   router.post(ELEVENLABS_CONSULT_PATH, (req: Request, res: Response, next: NextFunction): void => {

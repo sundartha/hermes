@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { prodEnv } from "../prod-env.js";
 import { normalizePrivateNumber } from "../../src/store/state-ops.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
@@ -15,7 +16,7 @@ test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +4
   const e164 = normalizePrivateNumber("+14155550123", "US");
   assert.equal(e164, "+14155550123");
 
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: prodEnv(),
     seed: seedState({
       tenants: [{ id: "t_e2e05a", status: "active", country: "US", privateNumber: e164 }],
@@ -41,7 +42,7 @@ test("Schritt 1b: Onboard country=US liefert Land und Zeitzone ohne Sprache (ex 
     const geo = tenantGeoForCountry(country);
     assert.deepEqual(geo, { country: "US", timezone: "America/New_York" });
 
-    const srv = await startServer({
+    const srv = await starteHermesAufPglite({
       env: prodEnv({ WORLD_DEFAULT_LANGUAGE_ENABLED: "true" }),
       seed: seedState({
         tenants: [{ id: "t_e2e05b", status: "active", ...geo }],

@@ -60,16 +60,16 @@ async function initAntwort({ store, call }) {
 }
 
 const faelle = [
-  ["Nummer ohne Sprache", { nummerSprache: undefined }, "de"],
-  ["Nummer mit leerer Sprache", { nummerSprache: "" }, "de"],
-  ["Nummer mit Sprache null", { nummerSprache: null }, "de"],
-  ["Nummer ausdruecklich fr", { nummerSprache: "fr" }, "de"],
+  ["Nummer ohne Sprache", { nummerSprache: undefined }, "en"],
+  ["Nummer mit leerer Sprache", { nummerSprache: "" }, "en"],
+  ["Nummer mit Sprache null", { nummerSprache: null }, "en"],
+  ["Nummer ausdruecklich fr", { nummerSprache: "fr" }, "en"],
 ];
 
 for (const [name, eingabe, erwartet] of faelle) {
   test(`5776: Eingang ${name} -> agent.language ${erwartet}`, async () => {
     const agent = await initAntwort(zustand(eingabe));
-    assert.equal(agent.language, erwartet);
-    assert.equal(agent.first_message, LOCALES[erwartet].inboundEroeffnung(OWNER_NAME));
+    assert.equal(agent.language, erwartet, `eingehender Anruf ohne Sprache startet auf ${erwartet}`);
+    assert.equal(agent.first_message, LOCALES[erwartet].inboundEroeffnung(OWNER_NAME), `Eroeffnung auf ${erwartet}`);
   });
 }

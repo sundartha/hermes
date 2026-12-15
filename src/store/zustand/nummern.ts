@@ -35,6 +35,7 @@ import {
   type MandantZustand,
   type Nummer,
 } from "./mandant.ts";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 interface Nummernsatz extends Nummer {
   provider?: string;
@@ -139,7 +140,7 @@ export function tenantHasLiveNumber(state: MitNummern, tenantId: string): boolea
 
 function markNumberProvisionSkipped(tenant: Mandant, reason: string): void {
   tenant.numberProvisionSkipReason = reason;
-  tenant.numberProvisionSkipAt = new Date().toISOString();
+  tenant.numberProvisionSkipAt = jetztDatum().toISOString();
 }
 
 function clearNumberProvisionSkip(tenant: Mandant): void {
@@ -262,7 +263,7 @@ function openReplacement(state: MitNummern & MitJobs, old: Nummernsatz, maxNumbe
     idempotencyKey: swapKey(old.id),
     attempts: 1,
     lastError: null,
-    createdAt: new Date().toISOString(),
+    createdAt: jetztDatum().toISOString(),
   });
   return { ergebnis: ok({ number, purchase: true }), geaendert: true };
 }
@@ -308,7 +309,7 @@ function findOpenBinding(state: MitBindungen, e164: string, purpose: string): Pl
 }
 
 function closingTimestamp(): string {
-  return new Date().toISOString();
+  return jetztDatum().toISOString();
 }
 
 export function platformNumberBindings(state: MitBindungen, e164: Kennung): PlattformBindung[] {
@@ -367,7 +368,7 @@ export function bindPlatformNumber(
   if (open) return open;
   const binding = {
     id: newId("pnu"), e164, purpose, provider, tenantId, providerNumberId,
-    boundAt: new Date().toISOString(), releasedAt: null, note,
+    boundAt: jetztDatum().toISOString(), releasedAt: null, note,
   };
   state.platformNumberUse.push(binding);
   return binding;
@@ -558,7 +559,7 @@ export function activateNumber(
     id: newId("asg"),
     numberId: number.id,
     tenantId: number.tenantId,
-    assignedAt: new Date().toISOString(),
+    assignedAt: jetztDatum().toISOString(),
     releasedAt: null,
   });
   return number;
@@ -584,7 +585,7 @@ export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: strin
   const asg = state.numberAssignments.find(
     (assignment) => assignment.numberId === numberId && !assignment.releasedAt,
   );
-  if (asg) asg.releasedAt = new Date().toISOString();
+  if (asg) asg.releasedAt = jetztDatum().toISOString();
   return number;
 }
 
@@ -603,7 +604,7 @@ export function recordProvisioningJob(
     idempotencyKey,
     attempts: 0,
     lastError: null,
-    createdAt: new Date().toISOString(),
+    createdAt: jetztDatum().toISOString(),
   };
   state.provisioningJobs.push(job);
   return job;

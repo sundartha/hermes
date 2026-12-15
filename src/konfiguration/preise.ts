@@ -1,3 +1,4 @@
+import { jetztDatum } from "../utils/zeitquelle.ts";
 interface Raten {
   inPerMTok: number;
   cacheWritePerMTok: number;
@@ -71,7 +72,7 @@ const ISO_DATE_LENGTH = 10;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, ISO_DATE_LENGTH);
+  return jetztDatum().toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
 function assertScheduleEntry(

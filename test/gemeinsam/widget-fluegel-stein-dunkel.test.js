@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ausgelieferteWidgets } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const MARMOR = [0xf2, 0xec, 0xe3];

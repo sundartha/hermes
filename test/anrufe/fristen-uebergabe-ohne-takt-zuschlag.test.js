@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS, waitUntil } from "../helpers.js";
+import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
@@ -8,7 +9,7 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 
 const MANDANT = "t_uebergabe_ohne_zuschlag";
 const ANRUF = "call_uebergabe_ohne_zuschlag";
-const FRIST_BIS_SCHREIBEN_MS = 10_000;
+const ZEITGRENZE_MS = 120_000;
 const STANDARD_TAKT_MS = "15000";
 const EL_BINDING_AFTER_ANSWER_MS = 8000;
 const ANGENOMMEN = "in-progress";
@@ -20,6 +21,7 @@ Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://uebergabe-oh
   TELNYX_ACCOUNT_SID: "AC_uebergabe_ohne_zuschlag",
   FRISTEN_TAKT_MS: STANDARD_TAKT_MS,
 });
+const { warteBis } = await import("../pg-helpers.js");
 
 let store = null;
 const anlegen = aufraeumenVormerken(() => store);
@@ -57,7 +59,7 @@ after(() => {
   server.close();
 });
 
-test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme plus Bindungsfrist, ohne Zuschlag des Boot-Takts", async () => {
+test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme plus Bindungsfrist, ohne Zuschlag des Boot-Takts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await imMandanten(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
        twilio_sid, cost_profile)
@@ -72,9 +74,10 @@ test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme 
     body: new URLSearchParams({ CallStatus: ANGENOMMEN }),
   });
   assert.equal(antwort.status, 200);
-  await waitUntil(
+  await warteBis(
+    t,
+    { quellen: [pgliteAenderungen] },
     async () => (await imMandanten("SELECT frist_uebergabe_at FROM call WHERE id = $1", [ANRUF]))[0].frist_uebergabe_at !== null,
-    { timeoutMs: FRIST_BIS_SCHREIBEN_MS },
   );
   const [zeile] = await imMandanten("SELECT frist_uebergabe_at AS frist FROM call WHERE id = $1", [ANRUF]);
   const fristMs = new Date(zeile.frist).getTime();

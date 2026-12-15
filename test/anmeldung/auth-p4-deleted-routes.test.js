@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -20,12 +21,12 @@ function assertRouteEntfernt(res) {
 }
 
 test("AUTH-P4-1: POST /api/settings ist entfernt - 404 ohne Handler-Antwort, kein Schreibzugriff", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await postJson(`${srv.localUrl}/api/settings`, { agentName: "Gekapert" });
     assertRouteEntfernt(res);
     assert.equal(
-      srv.readStore().settings[BOOTSTRAP_TENANT_ID].agentName,
+      (await srv.leseSpeicher()).settings[BOOTSTRAP_TENANT_ID].agentName,
       "Hermes",
       "kein Schreibzugriff - der Owner-Bucket bleibt beim Default",
     );
@@ -35,8 +36,9 @@ test("AUTH-P4-1: POST /api/settings ist entfernt - 404 ohne Handler-Antwort, kei
 });
 
 test("AUTH-P4-2: POST /api/action-items/:id/toggle ist entfernt - vorhandenes Item bleibt ungetoggelt", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
+      calls: [seedCall({ id: "call_p4", status: "completed" })],
       actionItems: [
         {
           id: "ai_p4",
@@ -52,7 +54,7 @@ test("AUTH-P4-2: POST /api/action-items/:id/toggle ist entfernt - vorhandenes It
   try {
     const res = await postJson(`${srv.localUrl}/api/action-items/ai_p4/toggle`, {});
     assertRouteEntfernt(res);
-    const item = srv.readStore().actionItems.find((a) => a.id === "ai_p4");
+    const item = (await srv.leseSpeicher()).actionItems.find((a) => a.id === "ai_p4");
     assert.equal(item.done, false, "kein Toggle - das Item bleibt unangetastet");
   } finally {
     await srv.stop();
@@ -60,7 +62,7 @@ test("AUTH-P4-2: POST /api/action-items/:id/toggle ist entfernt - vorhandenes It
 });
 
 test("AUTH-P4-3: POST /api/calendar ist entfernt - kein Termin landet im Store", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await postJson(`${srv.localUrl}/api/calendar`, {
       title: "AUTH-P4-Probe",
@@ -68,7 +70,7 @@ test("AUTH-P4-3: POST /api/calendar ist entfernt - kein Termin landet im Store",
       end: "2026-07-01T11:00:00Z",
     });
     assertRouteEntfernt(res);
-    const events = srv.readStore().calendar[BOOTSTRAP_TENANT_ID] ?? [];
+    const events = (await srv.leseSpeicher()).calendar[BOOTSTRAP_TENANT_ID] ?? [];
     assert.equal(
       events.some((e) => e.title === "AUTH-P4-Probe"),
       false,
@@ -80,7 +82,7 @@ test("AUTH-P4-3: POST /api/calendar ist entfernt - kein Termin landet im Store",
 });
 
 test("AUTH-P4-4: GET /api/profiles ist entfernt", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/profiles`);
     assertRouteEntfernt(res);
@@ -90,7 +92,7 @@ test("AUTH-P4-4: GET /api/profiles ist entfernt", async () => {
 });
 
 test("AUTH-P4-5: POST /api/profiles kann kein unrestricted-Profil mehr anlegen (der geschlossene Vektor)", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await postJson(`${srv.localUrl}/api/profiles`, {
       tenantId: "t_p4_angreifer",
@@ -98,7 +100,7 @@ test("AUTH-P4-5: POST /api/profiles kann kein unrestricted-Profil mehr anlegen (
     });
     assertRouteEntfernt(res);
     assert.equal(
-      "t_p4_angreifer" in srv.readStore().profiles,
+      "t_p4_angreifer" in (await srv.leseSpeicher()).profiles,
       false,
       "kein Profil angelegt - der Vektor ist geschlossen",
     );
@@ -108,14 +110,14 @@ test("AUTH-P4-5: POST /api/profiles kann kein unrestricted-Profil mehr anlegen (
 });
 
 test("AUTH-P4-6: DELETE /api/profiles/:tenantId ist entfernt - vorhandenes Profil bleibt bestehen", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({ profiles: { t_p4_bestand: { unrestricted: false } } }),
   });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/profiles/t_p4_bestand`, { method: "DELETE" });
     assertRouteEntfernt(res);
     assert.equal(
-      "t_p4_bestand" in srv.readStore().profiles,
+      "t_p4_bestand" in (await srv.leseSpeicher()).profiles,
       true,
       "das vorhandene Profil bleibt bestehen",
     );
@@ -125,7 +127,7 @@ test("AUTH-P4-6: DELETE /api/profiles/:tenantId ist entfernt - vorhandenes Profi
 });
 
 test("AUTH-P4-7: der Server bootet nach dem Umzug von validIdentity (kein SyntaxError beim Laden von api-onboard.js)", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(health.status, 200);

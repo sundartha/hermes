@@ -40,10 +40,9 @@ test("AL-P13-PG1: consults UND ein nach dem Create mutiertes context ueberleben 
   const call = store.createCall(newCall());
   assert.equal(call.consults, null, "createCall -> null (json-Parity)");
 
-  store.emitConsult(call.id, QUESTIONS);
-  const answered = store.answerConsult(call.id, { eventId: "c0", facts: [ANSWER] });
+  await store.emitConsult(call.id, QUESTIONS);
+  const answered = await store.answerConsult(call.id, { eventId: "c0", facts: [ANSWER] });
   assert.equal(answered.outcome, CONSULT_ANSWER.ACCEPTED);
-  await store.save();
 
   const reopened = makePgStore(runner);
   await reopened.init();

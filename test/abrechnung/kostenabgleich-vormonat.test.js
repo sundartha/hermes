@@ -1,10 +1,12 @@
 import { test, mock } from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 
 const SWEEP_TAKT_MS = 60_000;
 const ABGLEICH_ZEILE = "[cost-cross-check] monat=";
 const MELDUNG = "Abgleich fragt nicht den Vormonat ab";
+const ZEITGRENZE_MS = 120_000;
 
 process.env.COST_TRUING_SWEEP_INTERVAL_MS = String(SWEEP_TAKT_MS);
 const sweepTakte = [];
@@ -15,11 +17,14 @@ const fabrikIntervall = mock.method(globalThis, "setInterval", (aufruf, takt) =>
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@abgleich.invalid", vorspannWahlAbgelehnt: true });
 fabrikIntervall.mock.restore();
 const abgleichZeilen = [];
+const abgleichMeldungen = new EventEmitter();
 const echtesLog = console.log;
 mock.method(console, "log", (...teile) => {
   const zeile = teile.join(" ");
-  if (zeile.startsWith(ABGLEICH_ZEILE)) abgleichZeilen.push(zeile);
-  else echtesLog(...teile);
+  if (zeile.startsWith(ABGLEICH_ZEILE)) {
+    abgleichZeilen.push(zeile);
+    abgleichMeldungen.emit("aenderung", "abgleich");
+  } else echtesLog(...teile);
 });
 mock.timers.enable({ apis: ["Date"], now: Date.now() });
 const store = await import("../../src/store.js");
@@ -28,7 +33,9 @@ function abgleichIstDurchgelaufen() {
   return new Promise((fertig) => setImmediate(fertig));
 }
 
-async function sweepAm(jetztIso, bisherGeprueft) {
+const gepruefterMonat = async () => (await store.costCrossCheckZustand()).costCrossCheck.lastCheckedMonthKey;
+
+async function sweepTakteAusloesen(jetztIso, bisherGeprueft) {
   laufendesHermes();
   abgleichZeilen.length = 0;
   await laufendesHermes().db.query(
@@ -38,61 +45,73 @@ async function sweepAm(jetztIso, bisherGeprueft) {
   );
   mock.timers.setTime(Date.parse(jetztIso));
   for (const lauf of sweepTakte) lauf();
+}
+
+async function sweepAm(t, jetztIso, bisherGeprueft) {
+  await sweepTakteAusloesen(jetztIso, bisherGeprueft);
+  await laufendesHermes().warteBis(t, async () => (await gepruefterMonat()) !== bisherGeprueft, [abgleichMeldungen]);
+  await store.drainFlushes();
+  return gepruefterMonat();
+}
+
+async function sweepOhneFaelligenMonat(jetztIso, bisherGeprueft) {
+  await sweepTakteAusloesen(jetztIso, bisherGeprueft);
   await abgleichIstDurchgelaufen();
   await store.drainFlushes();
-  return (await store.costCrossCheckZustand()).costCrossCheck.lastCheckedMonthKey;
+  return gepruefterMonat();
 }
 
 function keinAbgleichGelaufen() {
   assert.deepEqual(abgleichZeilen, [], MELDUNG);
 }
 
-test("Kostenabgleich im Sweep-Takt, 01.06.2026 mit geprüftem April: Mai", async () => {
-  assert.equal(await sweepAm("2026-06-01T12:00:00.000Z", "2026-04"), "2026-05", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 01.06.2026 mit geprüftem April: Mai", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2026-06-01T12:00:00.000Z", "2026-04"), "2026-05", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 31.05.2026 mit geprüftem März: April, nie der Mai", async () => {
-  assert.equal(await sweepAm("2026-05-31T12:00:00.000Z", "2026-03"), "2026-04", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 31.05.2026 mit geprüftem März: April, nie der Mai", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2026-05-31T12:00:00.000Z", "2026-03"), "2026-04", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 15.08.2026: Juli", async () => {
-  assert.equal(await sweepAm("2026-08-15T12:00:00.000Z", "2026-06"), "2026-07", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 15.08.2026: Juli", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2026-08-15T12:00:00.000Z", "2026-06"), "2026-07", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 01.01.2027: Dezember 2026", async () => {
-  assert.equal(await sweepAm("2027-01-01T12:00:00.000Z", "2026-11"), "2026-12", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 01.01.2027: Dezember 2026", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2027-01-01T12:00:00.000Z", "2026-11"), "2026-12", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 31.03.2026: Februar, nie der März", async () => {
-  assert.equal(await sweepAm("2026-03-31T12:00:00.000Z", "2026-01"), "2026-02", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 31.03.2026: Februar, nie der März", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2026-03-31T12:00:00.000Z", "2026-01"), "2026-02", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 30.03.2028 (Schaltjahr): Februar", async () => {
-  assert.equal(await sweepAm("2028-03-30T12:00:00.000Z", "2028-01"), "2028-02", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 30.03.2028 (Schaltjahr): Februar", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2028-03-30T12:00:00.000Z", "2028-01"), "2028-02", MELDUNG);
 });
 
-test("Kostenabgleich im Sweep-Takt, 29.03.2028 (Schaltjahr): Februar", async () => {
-  assert.equal(await sweepAm("2028-03-29T12:00:00.000Z", "2028-01"), "2028-02", MELDUNG);
+test("Kostenabgleich im Sweep-Takt, 29.03.2028 (Schaltjahr): Februar", { timeout: ZEITGRENZE_MS }, async (t) => {
+  assert.equal(await sweepAm(t, "2028-03-29T12:00:00.000Z", "2028-01"), "2028-02", MELDUNG);
 });
 
 test("Kostenabgleich im Sweep-Takt, 31.05.2026 mit geprüftem April: nichts fällig", async () => {
-  assert.equal(await sweepAm("2026-05-31T12:00:00.000Z", "2026-04"), "2026-04", MELDUNG);
+  assert.equal(await sweepOhneFaelligenMonat("2026-05-31T12:00:00.000Z", "2026-04"), "2026-04", MELDUNG);
   keinAbgleichGelaufen();
 });
 
 test("Kostenabgleich im Sweep-Takt, 29.03.2026 mit geprüftem Februar: nichts fällig", async () => {
-  assert.equal(await sweepAm("2026-03-29T12:00:00.000Z", "2026-02"), "2026-02", MELDUNG);
+  assert.equal(await sweepOhneFaelligenMonat("2026-03-29T12:00:00.000Z", "2026-02"), "2026-02", MELDUNG);
   keinAbgleichGelaufen();
 });
 
 test("Kostenabgleich im Sweep-Takt, 15.08.2026 mit geprüftem Juli (kein zweites Mal): nichts fällig", async () => {
-  assert.equal(await sweepAm("2026-08-15T12:00:00.000Z", "2026-07"), "2026-07", MELDUNG);
+  assert.equal(await sweepOhneFaelligenMonat("2026-08-15T12:00:00.000Z", "2026-07"), "2026-07", MELDUNG);
   keinAbgleichGelaufen();
 });
 
 const { after } = await import("node:test");
 const { default: http } = await import("node:http");
-const { startServer, seedState, PLAN_PRICE_BOOT_ENV } = await import("../helpers.js");
+const { seedCall, seedState, PLAN_PRICE_BOOT_ENV } = await import("../helpers.js");
+const { starteHermesAufPglite } = await import("../pg-helpers.js");
 const { config } = await import("../../src/config.ts");
 
 const SECHS_STUNDEN_MS = 21_600_000;
@@ -101,8 +120,6 @@ const MS_JE_SEKUNDE = 1000;
 const AUFBEWAHRUNG_TAGE = 30;
 const KIND_SWEEP_TAKT_MS = 61_000;
 const KIND_KURZER_TAKT_MS = 50;
-const AUSGABE_FRIST_MS = 15_000;
-const KIND_FRIST = { timeout: 45_000 };
 const ALTER_ANRUF_ID = "call_aufbewahrung_alt";
 const LOESCHZEILE = "[retention] geloescht: 1 Calls";
 const BOOT_BANNER = "Hermes Gateway laeuft auf";
@@ -134,7 +151,6 @@ const TAKT_SONDE = [
   "};",
 ].join("\n");
 
-const anrufVorlage = structuredClone(store.load().calls[0]);
 let kindHermes = null;
 
 after(async () => {
@@ -159,8 +175,8 @@ async function stripeOhnePreise() {
 async function starteKindprozess() {
   const stripe = await stripeOhnePreise();
   const endeVorFrist = new Date(echteJetztMs() - (AUFBEWAHRUNG_TAGE + 1) * TAG_MS).toISOString();
-  const seed = seedState({ calls: [{ id: ALTER_ANRUF_ID, direction: "inbound", status: "completed", endedAt: endeVorFrist }] });
-  const srv = await startServer({
+  const seed = seedState({ calls: [seedCall({ id: ALTER_ANRUF_ID, direction: "inbound", status: "completed", endedAt: endeVorFrist })] });
+  const srv = await starteHermesAufPglite({
     seed,
     env: {
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
@@ -186,24 +202,6 @@ function hermesImKindprozess() {
   return kindHermes;
 }
 
-function warteAufAusgabe(srv, zeile) {
-  const frist = AbortSignal.timeout(AUSGABE_FRIST_MS);
-  const kanaele = [srv.child.stdout, srv.child.stderr];
-  return new Promise((fertig) => {
-    const beende = () => {
-      for (const kanal of kanaele) kanal.off("data", pruefe);
-      frist.removeEventListener("abort", beende);
-      fertig(srv.stdout.includes(zeile));
-    };
-    const pruefe = () => {
-      if (srv.stdout.includes(zeile)) beende();
-    };
-    for (const kanal of kanaele) kanal.on("data", pruefe);
-    frist.addEventListener("abort", beende);
-    pruefe();
-  });
-}
-
 function takteMitAbstand(ausgabe, abstand) {
   const geloest = new Set([...ausgabe.matchAll(/\[takt-sonde\] unref nr=(\d+)/g)].map(([, nummer]) => nummer));
   return [...ausgabe.matchAll(/\[takt-sonde\] takt nr=(\d+) sekunden=([\d.]+)/g)]
@@ -211,14 +209,17 @@ function takteMitAbstand(ausgabe, abstand) {
     .map(([, nummer]) => ({ nummer, unref: geloest.has(nummer) }));
 }
 
-function anrufGespeichert(anrufId) {
-  return store.load().calls.some((anruf) => anruf.id === anrufId);
+async function anrufGespeichert(anrufId) {
+  return (await store.leseCall(anrufId)) !== null;
 }
 
 async function beendeterAnrufUndUhrUeberFrist(anrufId, endeIso) {
   laufendesHermes();
-  store.load().calls.push({ ...anrufVorlage, id: anrufId, status: "completed", endedAt: endeIso });
-  store.save();
+  const [mandant] = store.load().tenants;
+  const tenantId = mandant.id;
+  store.createCall({ id: anrufId, direction: "outbound", from: "+4930123456", to: "+4930654321", goal: "Aufbewahrung", tenantId });
+  await store.persistCall(anrufId);
+  await store.setCallEndedAt(anrufId, "completed", endeIso);
   await store.drainFlushes();
   mock.timers.setTime(Date.parse(endeIso) + (config.privacy.retentionDays + 1) * TAG_MS);
 }
@@ -234,34 +235,35 @@ async function sechsStundenTakteAufrufen() {
   return aufgerufen;
 }
 
-test("[NIE1] Start mit RETENTION_DAYS 30: Anruf von vor 31 Tagen ist gelöscht, Löschzeile steht vor dem Boot-Banner", KIND_FRIST, async () => {
+test("[NIE1] Start mit RETENTION_DAYS 30: Anruf von vor 31 Tagen ist gelöscht, Löschzeile steht vor dem Boot-Banner", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = await hermesImKindprozess();
+  await srv.warteBis(t, () => srv.stdout.includes(BOOT_BANNER));
   const loeschStelle = srv.stdout.indexOf(LOESCHZEILE);
   assert.notEqual(loeschStelle, -1, `keine Löschzeile beim Start:\n${srv.stdout}`);
   assert.ok(loeschStelle < srv.stdout.indexOf(BOOT_BANNER), `Löschzeile erst nach dem Boot-Banner:\n${srv.stdout}`);
-  assert.equal(srv.readStore().calls.some((anruf) => anruf.id === ALTER_ANRUF_ID), false);
+  assert.equal((await srv.leseSpeicher()).calls.some((anruf) => anruf.id === ALTER_ANRUF_ID), false);
 });
 
 test("[NIE1] nach dem Start löscht der 6-Stunden-Takt bei jedem Lauf erneut abgelaufene Anrufe", async () => {
   assert.ok(config.privacy.retentionDays > 0, "Testaufbau: Aufbewahrung im Testprozess abgeschaltet");
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_lauf1", "2027-04-01T12:00:00.000Z");
   await sechsStundenTakteAufrufen();
-  assert.equal(anrufGespeichert("call_aufbewahrung_lauf1"), false, "erster Lauf nach dem Start löscht nicht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_lauf1"), false, "erster Lauf nach dem Start löscht nicht");
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_lauf2", "2027-06-01T12:00:00.000Z");
   await sechsStundenTakteAufrufen();
-  assert.equal(anrufGespeichert("call_aufbewahrung_lauf2"), false, "zweiter Lauf nach dem Start löscht nicht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_lauf2"), false, "zweiter Lauf nach dem Start löscht nicht");
 });
 
-test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle sieben Wächter", KIND_FRIST, async () => {
+test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle sieben Wächter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = await hermesImKindprozess();
   for (const zeile of ZEILEN_DER_SIEBEN_WAECHTER) {
-    assert.ok(await warteAufAusgabe(srv, zeile), `kein Lauf "${zeile}" im Sweep-Takt:\n${srv.stdout}`);
+    assert.ok(await srv.warteBis(t, () => srv.stdout.includes(zeile)), `kein Lauf "${zeile}" im Sweep-Takt:\n${srv.stdout}`);
   }
 });
 
-test("[NIE3] Aufbewahrungs- und Sweep-Takt halten den Prozess nicht am Leben", KIND_FRIST, async () => {
+test("[NIE3] Aufbewahrungs- und Sweep-Takt halten den Prozess nicht am Leben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = await hermesImKindprozess();
-  assert.ok(await warteAufAusgabe(srv, ZEILEN_DER_SIEBEN_WAECHTER[0]), `Sweep-Takt läuft nicht:\n${srv.stdout}`);
+  assert.ok(await srv.warteBis(t, () => srv.stdout.includes(ZEILEN_DER_SIEBEN_WAECHTER[0])), `Sweep-Takt läuft nicht:\n${srv.stdout}`);
   for (const abstand of [SECHS_STUNDEN_MS, KIND_SWEEP_TAKT_MS]) {
     const takte = takteMitAbstand(srv.stdout, abstand);
     assert.ok(takte.length > 0, `kein Takt mit ${abstand} ms:\n${srv.stdout}`);
@@ -271,7 +273,7 @@ test("[NIE3] Aufbewahrungs- und Sweep-Takt halten den Prozess nicht am Leben", K
 
 test("[NIE4] alle Takte mit 21 600 000 ms, je einmal aufgerufen, löschen den abgelaufenen Anruf", async () => {
   await beendeterAnrufUndUhrUeberFrist("call_aufbewahrung_takt", "2027-09-01T12:00:00.000Z");
-  assert.equal(anrufGespeichert("call_aufbewahrung_takt"), true, "Testaufbau: Anruf schon vor dem Takt gelöscht");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_takt"), true, "Testaufbau: Anruf schon vor dem Takt gelöscht");
   assert.ok((await sechsStundenTakteAufrufen()) > 0, "kein Takt mit 21 600 000 ms");
-  assert.equal(anrufGespeichert("call_aufbewahrung_takt"), false, "kein Takt mit 21 600 000 ms löscht den Anruf");
+  assert.equal(await anrufGespeichert("call_aufbewahrung_takt"), false, "kein Takt mit 21 600 000 ms löscht den Anruf");
 });

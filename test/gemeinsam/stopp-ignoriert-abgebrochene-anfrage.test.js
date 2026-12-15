@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
-import { startServer, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal, mitAntwortfrist } from "./antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const STOPP_FRIST_MS = 2000;
 const TEILFRIST_MS = 10000;
 
@@ -23,8 +24,8 @@ function abbrechbareAnfrage(srv) {
   return { ausgang, abbrechen: () => anfrage.destroy() };
 }
 
-test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Teilfrist auf", async (t) => {
-  const srv = await startServer({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
+test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Teilfrist auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
   t.after(() => {
     if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });
@@ -44,7 +45,7 @@ test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Tei
   });
   const gesendetUm = Date.now();
   srv.child.kill("SIGTERM");
-  await waitForLog(srv, /\[shutdown\] Signal SIGTERM/);
+  await warteBis(t, { quellen: [srv.ereignisse] }, () => /\[shutdown\] Signal SIGTERM/.test(srv.stdout));
   const exitCode = await prozessEnde;
   const dauerMs = Date.now() - gesendetUm;
 

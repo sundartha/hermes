@@ -10,6 +10,7 @@ export const anrufer = {
     throw Object.assign(new Error(FALL.fehler), FALL.felder);
   },
   offeneBeenden: async () => 0,
+  vorab: async () => [],
 };
 
 export const uhr = {

@@ -7,9 +7,17 @@ const KUNDE = "t_h7c1_kunde";
 const ZIEL = "+4915112349966";
 const ABSENDER = "+4930555000366";
 
-const runnerFuer = (db) => ({
-  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-});
+const runnerFuer = (db) => {
+  const sitzung = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
+  let vorige = Promise.resolve();
+  return {
+    withClient: (fn) => {
+      const lauf = vorige.then(() => fn(sitzung));
+      vorige = lauf.catch(() => {});
+      return lauf;
+    },
+  };
+};
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
@@ -65,7 +73,7 @@ test("H7c1-1: ein Anruf, den nur eine andere Instanz aendert, wird vom Flush die
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "Hallo von B"]);
 });
 
-test("H7c1-2: ein Anruf, den diese Instanz aendert, wird beim Flush geschrieben", async () => {
+test("H7c1-2: ein Anruf, den diese Instanz ueber den bestaetigten Schreiber aendert, steht danach auf der Zeile", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   await a.leseCall(callId);
   a.recordFailureReason(callId, "von A");
@@ -73,12 +81,12 @@ test("H7c1-2: ein Anruf, den diese Instanz aendert, wird beim Flush geschrieben"
   assert.equal((await zeileVon(db, callId)).failure_reason, "von A");
 });
 
-test("H7c1-3: eine direkte Aenderung am Spiegel wird beim naechsten Flush geschrieben", async () => {
+test("H7c1-3: eine direkte Aenderung der Zusammenfassung am Spiegel schreibt der Flush nicht auf die Zeile", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   (await a.leseCall(callId)).summary = "direkt im Spiegel";
   await a.save();
   await a.drainFlushes();
-  assert.equal((await zeileVon(db, callId)).summary, "direkt im Spiegel");
+  assert.equal((await zeileVon(db, callId)).summary, null, "die Zusammenfassung schreibt nur ihr bestaetigter Schreiber, nie das Speichern einer Kopie");
 });
 
 test("H7c1-4: nach dem Schreiben ist der Anruf nicht mehr geaendert, ein zweiter Flush ueberschreibt eine fremde Aenderung nicht", async () => {
@@ -92,7 +100,7 @@ test("H7c1-4: nach dem Schreiben ist der Anruf nicht mehr geaendert, ein zweiter
   assert.equal((await zeileVon(db, callId)).failure_reason, "danach von B");
 });
 
-test("H7c1-5: eine neue Transkriptzeile im Spiegel wird beim Flush geschrieben", async () => {
+test("H7c1-5: eine neue Transkriptzeile nur im Spiegel schreibt das Speichern nicht", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   (await a.leseCall(callId)).transcript.push({ role: "callee", text: "direkt", at: new Date().toISOString() });
   await a.save();
@@ -125,7 +133,7 @@ test("H7c1-7: eine noch unbestaetigte Transkriptzeile macht den Anruf fuer den F
   assert.deepEqual(await transkriptVon(db, callId), ["Guten Tag", "gerade eben"]);
 });
 
-test("H7c1-8: ein auf dieser Instanz gebundener Anruf wird beim Flush geschrieben, auch wenn er sich hier nicht geändert hat", async () => {
+test("H7c1-8: ein auf dieser Instanz gebundener Anruf, den sie nicht geaendert hat, ueberschreibt beim Speichern keine fremde Aenderung", async () => {
   const { db, a, callId } = await mitGeladenemAnruf();
   assert.equal((await a.attachActiveCall(callId)).id, callId);
   await a.drainFlushes();

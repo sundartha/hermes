@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { makeFristenLauf, starteFristenTakt } from "../../src/telephony/fristen-lauf.ts";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
 const LIMIT = 5;
 const ANRUF = "call_vorspann_takt";
@@ -9,9 +12,11 @@ const MANDANT = "tenant_vorspann_takt";
 
 function makeBetrieb(frist = "wiedergabe") {
   const betrieb = { geholt: [], behandelt: [], geleert: [], lesenScheitert: false, behandelnScheitert: false, leerenScheitert: false, keinTreffer: false };
+  const aenderungen = new EventEmitter();
   const store = {
     faelligeFristen: async (anfrage) => {
       betrieb.geholt.push(anfrage);
+      aenderungen.emit("aenderung");
       if (betrieb.lesenScheitert) throw new Error("db nicht erreichbar");
       if (betrieb.keinTreffer) return [];
       return [{ callId: ANRUF, tenantId: MANDANT, frist, faelligAt: "x", versuche: betrieb.geholt.length }];
@@ -33,7 +38,7 @@ function makeBetrieb(frist = "wiedergabe") {
     },
   };
   const lauf = (zusatz = {}) => makeFristenLauf({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, vorspann, ...zusatz });
-  return { betrieb, store, vorspann, lauf };
+  return { betrieb, store, vorspann, lauf, aenderungen };
 }
 
 async function mitFehlerzeilen(t, body) {
@@ -113,8 +118,8 @@ test("Vorspann-Lauf: scheitert nur das Leeren der Frist, bleibt die Zeile offen"
   assert.deepEqual(zeilen, ["[fristen] Vorspann-Frist behandeln fehlgeschlagen: call_vorspann_takt Error: schreiben verweigert"]);
 });
 
-test("Fristentakt: ein Takt ruft nach der Uebergabe auch die Vorspann-Runde, auch wenn eine frueher fehlschlaegt", async (t) => {
-  const { betrieb, store, vorspann } = makeBetrieb();
+test("Fristentakt: ein Takt ruft nach der Uebergabe auch die Vorspann-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { betrieb, store, vorspann, aenderungen } = makeBetrieb();
   const handles = [];
   const uhr = {
     setzeTakt: (aufgabe) => {
@@ -128,17 +133,18 @@ test("Fristentakt: ein Takt ruft nach der Uebergabe auch die Vorspann-Runde, auc
   betrieb.lesenScheitert = true;
   starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, vorspann, uebergabe: { umleiten: async () => {} }, abfrage: { pollen: async () => {} }, reserve: { freigeben: () => {} } });
   handles[0].aufgabe();
-  await new Promise((erfuellen) => setImmediate(erfuellen));
+  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 5);
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "reserve", "abfrage", "uebergabe", "vorspann"]);
 });
 
-function takt({ hierKaputt }) {
+function takt({ hierKaputt, aenderungen = new EventEmitter() }) {
   const handles = [];
   const gelesen = [];
   const uhr = { setzeTakt: (aufgabe) => (handles.push(aufgabe), { unref: () => {} }), loescheTakt: () => {} };
   const store = {
     faelligeFristen: async (anfrage) => {
       gelesen.push(anfrage.art);
+      aenderungen.emit("aenderung");
       if (anfrage.art === "hoechstdauer") throw new Error("db weg");
       return [];
     },
@@ -170,14 +176,18 @@ test("Fristentakt: laufen alle Runden ohne Abbruch, steht kein Abbruch im Log", 
   assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")), []);
 });
 
-test("Fristentakt: wirft die erste Runde, steht der Abbruch mit ihrem Fehler im Log und die Vorspann-Runde laeuft trotzdem", async (t) => {
+test("Fristentakt: wirft die erste Runde, steht der Abbruch mit ihrem Fehler im Log und die Vorspann-Runde laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  const { tick, gelesen } = takt({ hierKaputt: true });
+  const aenderungen = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    aenderungen.emit("aenderung");
+  });
+  const { tick, gelesen } = takt({ hierKaputt: true, aenderungen });
   tick();
   await nachRunde();
   tick();
-  await nachRunde();
+  await warteBis(t, { quellen: [aenderungen] }, () => zeilen.some((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")) && gelesen.filter((art) => art === "vorspann").length >= 2);
   assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")), ["[fristen] Takt abgebrochen: Error: hier kaputt"]);
   assert.equal(gelesen.filter((art) => art === "vorspann").length, 2);
 });

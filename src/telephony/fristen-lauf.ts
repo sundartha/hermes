@@ -46,10 +46,20 @@ interface VorspannAbhaengigkeiten {
   bei: (treffer: Treffer) => Promise<unknown>;
 }
 
+function leseAnruf(store: FristenLaufAbhaengigkeiten["store"], callId: string) {
+  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
+}
+
+async function nochBewacht(store: FristenLaufAbhaengigkeiten["store"], callId: string): Promise<boolean> {
+  return store.anrufHierBewacht ? store.anrufHierBewacht(callId) : (await leseAnruf(store, callId))?.status === ANRUF_AKTIV;
+}
+
 interface FristenLaufAbhaengigkeiten {
   store: {
     faelligeFristen: (anfrage: { art: string; limitJeMandant: number; leaseMs: number }) => Promise<Treffer[]>;
-    getCall: (callId: string) => (Anruf & { tenantId: string }) | null | undefined;
+    getCall?: (callId: string) => (Anruf & { tenantId: string }) | null | undefined;
+    anrufHierBewacht?: (callId: string) => boolean;
+    leseCallUngebunden?: (callId: string) => Promise<(Anruf & { tenantId: string }) | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
     setzeReserveFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
@@ -62,6 +72,7 @@ interface FristenLaufAbhaengigkeiten {
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
   vorspann?: VorspannAbhaengigkeiten;
+  nachholen?: () => Promise<unknown>;
   abgelaufeneHier?: () => Anruf[];
   limitJeMandant: number;
   leaseMs: number;
@@ -145,16 +156,17 @@ export function makeFristenLauf({
       const call = await uebernehmeOhneArmierung(callId, store.attachActiveCall);
       if (!call) return "weg";
       await beendeAnruf(call);
+      if (await nochBewacht(store, callId)) return offen(callId, versuche);
     } catch (fehler) {
       console.error(`[fristen] Beenden fehlgeschlagen: ${callId}`, String(fehler));
       return offen(callId, versuche);
     }
-    return store.getCall(callId)?.status === ANRUF_AKTIV ? offen(callId, versuche) : "beendet";
+    return "beendet";
   }
 
   async function gibReserveFrei(wache: ReserveAbhaengigkeiten, { callId, tenantId, versuche }: Treffer): Promise<"beendet" | "offen"> {
     try {
-      await wache.freigeben(store.getCall(callId) ?? { id: callId, tenantId });
+      await wache.freigeben((await leseAnruf(store, callId)) ?? { id: callId, tenantId });
       await store.setzeReserveFrist({ callId, tenantId, faelligAt: null });
     } catch (fehler) {
       console.error(`[fristen] Reserve freigeben fehlgeschlagen: ${callId}`, String(fehler));
@@ -248,12 +260,13 @@ async function alleRunden(lauf: {
   abfrageTakt: () => Promise<unknown>;
   uebergabeTakt: () => Promise<unknown>;
   vorspannTakt: () => Promise<unknown>;
+  nachholenTakt: () => Promise<unknown>;
 }): Promise<void> {
   const abfrage = (): Promise<void> => {
     starteAbfrageRunde(lauf.abfrageTakt);
     return Promise.resolve();
   };
-  const runden = [lauf.takt, lauf.geldTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt];
+  const runden = [lauf.takt, lauf.geldTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {
@@ -275,7 +288,7 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    alleRunden(lauf)
+    alleRunden({ ...lauf, nachholenTakt: async () => abhaengigkeiten.nachholen?.() })
       .catch((fehler: unknown) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
       })

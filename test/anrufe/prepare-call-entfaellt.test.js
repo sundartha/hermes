@@ -7,9 +7,9 @@ import {
   readRpcMessage,
   seedState,
   startIdp,
-  startServer,
   toolCall,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const KYC_CARD = "card";
 const TENANT = "t_pc_paid";
@@ -40,7 +40,7 @@ function seed() {
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -78,6 +78,6 @@ test("W2 tools/call prepare_call scheitert als unbekanntes Werkzeug und startet 
     assert.equal(failed, true, JSON.stringify(message));
     assert.match(JSON.stringify(message), /prepare_call/);
     assert.equal(message.result?.structuredContent, undefined);
-    assert.equal(srv.readStore().calls.length, 0);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0);
   });
 });

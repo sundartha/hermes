@@ -1,0 +1,37 @@
+name: Festes Chromium
+description: Richtet Chrome for Testing (chrome-headless-shell, linux64) in der Version und mit der Prüfsumme aus fest.json ein und setzt CHROME_BIN; die Prüfsumme gilt auch für Treffer aus dem Zwischenspeicher.
+runs:
+  using: composite
+  steps:
+    - name: Feste Version und Prüfsumme lesen
+      id: fest
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "version=$(jq -r .version "$GITHUB_ACTION_PATH/fest.json")" >> "$GITHUB_OUTPUT"
+        echo "sha256=$(jq -r .sha256 "$GITHUB_ACTION_PATH/fest.json")" >> "$GITHUB_OUTPUT"
+
+    - name: Zwischenspeicher
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/chrome-for-testing-zip
+        key: chrome-for-testing-${{ steps.fest.outputs.version }}-${{ steps.fest.outputs.sha256 }}
+
+    - name: Laden, Prüfsumme prüfen und entpacken
+      shell: bash
+      env:
+        VERSION: ${{ steps.fest.outputs.version }}
+        SHA256: ${{ steps.fest.outputs.sha256 }}
+      run: |
+        set -euo pipefail
+        zip="$RUNNER_TEMP/chrome-for-testing-zip/chrome-headless-shell-linux64.zip"
+        if [ ! -f "$zip" ]; then
+          mkdir -p "$(dirname "$zip")"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "$zip" "https://storage.googleapis.com/chrome-for-testing-public/${VERSION}/linux64/chrome-headless-shell-linux64.zip"
+        fi
+        echo "${SHA256}  ${zip}" | sha256sum -c -
+        ziel="$RUNNER_TEMP/chrome-for-testing"
+        rm -rf "$ziel"
+        mkdir -p "$ziel"
+        unzip -q "$zip" -d "$ziel"
+        echo "CHROME_BIN=$ziel/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"

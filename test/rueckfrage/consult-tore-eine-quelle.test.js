@@ -7,13 +7,14 @@ import { planProfileFor } from "../../src/plans.ts";
 import {
   EL_OUTBOUND_BOOT_ENV,
   mcpPost,
+  nowSeconds,
   readRpcMessage,
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "t_tore";
@@ -91,7 +92,7 @@ const FAELLE = [
 
 async function placeCall(f) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -127,7 +128,7 @@ async function placeCall(f) {
       await mcpPost(
         `${srv.localUrl}/mcp`,
         token,
-        toolCall("place_call", { to: TARGET, objective: "Termin" }),
+        toolCall("place_call", { to: TARGET, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" }),
       ),
     );
     const [inhalt] = message.result.content;
@@ -155,28 +156,46 @@ for (const f of FAELLE) {
 
 const HTTP_FORBIDDEN = 403;
 const KOPF = { "x-internal-identity": "alice", "x-internal-tenant": TENANT };
+const WERKZEUG_GEHEIMNIS = "consult-tore-werkzeug-geheimnis";
+const GESPRAECH = "conv_tore";
+const ANBINDEN_FRIST_MS = 3000;
+const MS_JE_S = 1000;
 
 async function antwortStatus(f) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ...vorspannMandantenUmgebung([TENANT]),
       CONSULT_ENABLED: f.master,
       ASSISTANT_CONTEXT_ENABLED: f.kontext,
       IN_CALL_CONSULT_ENABLED: f.inCall,
+      ELEVENLABS_TOOL_TOKEN: WERKZEUG_GEHEIMNIS,
     },
     seed: seedState({
+      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
       calls: [
         seedCall({
           id: "call_tore",
           tenantId: TENANT,
-          status: "completed",
-          endedAt: "2026-01-01T00:00:00.000Z",
+          status: "active",
+          direction: "outbound",
+          maxDurationS: 600,
+          answeredAt: new Date(nowSeconds() * MS_JE_S).toISOString(),
+          elevenlabsConversationId: GESPRAECH,
         }),
       ],
       profiles: { [TENANT]: { allowConsult: f.mandant } },
     }),
   });
   try {
+    await abrufMitFrist(
+      `${srv.localUrl}/webhooks/elevenlabs/consult`,
+      {
+        method: "POST",
+        headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS, "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: GESPRAECH, question: "Welcher Termin passt?" }),
+      },
+      { wartezeitMs: ANBINDEN_FRIST_MS },
+    ).catch(() => null);
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_tore/consult/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...KOPF },

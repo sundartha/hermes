@@ -67,12 +67,12 @@ function signiert(t, mac) {
   return `t=${t},v1=${mac ?? echt}`;
 }
 
-test("Stripe-Route: Signaturkopf fehlt, ist leer oder hat falsche Länge -> 400 invalid signature", async () => {
+test("Stripe-Route: Signaturkopf fehlt, ist leer oder hat falsche Länge -> 400 invalid_signature", async () => {
   const jetzt = Math.floor(Date.now() / MS_PER_SECOND);
   for (const header of [undefined, "", signiert(jetzt, "ab"), signiert(jetzt, "0".repeat(64))]) {
     const res = await stripeAntwort({ "stripe-signature": header });
     assert.equal(res.statusCode, HTTP_BAD_REQUEST, JSON.stringify(header));
-    assert.deepEqual(res.body, { error: "invalid signature" });
+    assert.deepEqual(res.body, { error: "invalid_signature" });
   }
 });
 

@@ -5,7 +5,7 @@ import { DEFAULT_LANGUAGE } from "../../src/konfiguration/standardsprache.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
 
 const BEKANNTE_SPRACHEN = Object.freeze(["de", "fr", "en"]);
-const UNBEKANNTE_SPRACHEN = Object.freeze(["toString", "constructor", "__proto__", "hasOwnProperty", "xx", "", "DE"]);
+const UNBEKANNTE_SPRACHEN = Object.freeze(["toString", "constructor", "__proto__", "hasOwnProperty", "xx", ""]);
 
 test("localeFor: eine bekannte Sprache liefert ihren eigenen Eintrag", () => {
   for (const sprache of BEKANNTE_SPRACHEN) {
@@ -19,4 +19,8 @@ test("localeFor: eine unbekannte Sprache oder ein Vererbungsname liefert den Ein
     assert.equal(localeFor(sprache), LOCALES[DEFAULT_LANGUAGE], sprache);
   }
   assert.equal(localeFor(undefined), LOCALES[DEFAULT_LANGUAGE]);
+});
+
+test("localeFor: eine grossgeschriebene Sprache liefert den Eintrag ihrer Sprache", () => {
+  assert.equal(localeFor("DE"), LOCALES.de, "DE ergibt die deutschen Texte");
 });

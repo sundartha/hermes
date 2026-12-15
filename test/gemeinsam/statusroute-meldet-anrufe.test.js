@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeInternStatusRoutes } from "../../src/routes/intern-status.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { bearer, konfiguration, SCHLUESSEL, STATUS_PATH, mitStatusroute, FALSCHER_SCHLUESSEL } from "./statusroute-hilfe.mjs";
@@ -72,7 +72,7 @@ const ENV_FAELLE = [
 
 for (const [name, zusatz, erwartet] of ENV_FAELLE) {
   test(`Statusroute am laufenden Server meldet die Anruflage aus der Umgebung: ${name}`, async () => {
-    const server = await startServer({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...zusatz } });
+    const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...zusatz } });
     try {
       const antwort = await abrufMitFrist(`${server.localUrl}${STATUS_PATH}`, { headers: { authorization: bearer(SCHLUESSEL) } });
       assert.equal(antwort.status, HTTP_OK);

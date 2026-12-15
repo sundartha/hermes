@@ -29,7 +29,10 @@ export type StartKonfiguration = PruefungenKonfiguration & {
     numberSetupFeeCents: number;
     betterstackAlertUrl: string | undefined;
   };
-  voice: { elevenLabsInbound: { begruessungslautEnabled: boolean } };
+  voice: {
+    elevenLabsInbound: { begruessungslautEnabled: boolean };
+    elevenLabsOutbound: { environment: string };
+  };
   provisioning: { provisioningEnabled: boolean };
   mail: object;
 };
@@ -65,12 +68,12 @@ export interface StartAbhaengigkeiten {
   alertChannelFindings: AlertChannelFindings;
   llmProvider: { DEEPSEEK: string };
   begruessungslautPfad: string;
+  umgebung: { PROFILES_JSON?: string | undefined };
 }
 
 const isPositiveIntegerFee = (cents: number): boolean => Number.isInteger(cents) && cents > 0;
 
-const webLoginInfraReady = (config: StartKonfiguration): boolean =>
-  Boolean(config.auth.sessionSecret) && config.store.storeBackend === "pg";
+const webLoginInfraReady = (config: StartKonfiguration): boolean => Boolean(config.auth.sessionSecret);
 
 const REQUIRED_CONFIG = (
   config: StartKonfiguration,
@@ -93,8 +96,8 @@ const REQUIRED_CONFIG = (
     name: "OAUTH_ISSUER_URL (weil MCP_AUTH=oauth)",
   },
   {
-    fehlt: () => config.store.storeBackend === "pg" && !config.store.databaseUrl,
-    name: "DATABASE_URL (weil STORE_BACKEND=pg)",
+    fehlt: () => !config.store.databaseUrl,
+    name: "DATABASE_URL",
   },
   {
     fehlt: () => config.billing.paymentEnabled && !config.billing.stripeSecretKey,
@@ -159,11 +162,12 @@ function fatalConfigFindings(
     mail: config.mail,
   });
   const { betterstackAlertUrl } = config.billing;
+  const istStaging = config.voice.elevenLabsOutbound.environment === "staging";
   return [
     ...fehlerliste(),
     ...productionFootguns(config, isProduction),
     ...sharedTokenFindings(config.auth),
-    ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction })),
+    ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction, istStaging })),
     ...fatalMessages(alertChannelFindings(alertChannelConfig)),
   ];
 }
@@ -184,16 +188,21 @@ function warnLocalOnlyFootguns(config: StartKonfiguration): void {
     console.error("[Sicherheit] MCP_AUTH=off - /mcp ohne jede Pruefung offen (nur lokale Demos)!");
 }
 
-function warnConfigurationHints(config: StartKonfiguration): void {
+function warnConfigurationHints(
+  config: StartKonfiguration,
+  { umgebung }: StartAbhaengigkeiten,
+): void {
+  if (umgebung.PROFILES_JSON)
+    console.error(
+      "[Hinweis] PROFILES_JSON wird nicht mehr gelesen; Rechteprofile liegen nur noch im Speicher.",
+    );
   if (config.billing.paymentEnabled && !config.provisioning.provisioningEnabled)
     console.error(
       "[Konfiguration] PAYMENT_ENABLED ohne PROVISIONING_ENABLED ist wirkungslos (kein echter Kauf -> kein Capture).",
     );
-  if (config.store.storeBackend !== "pg" && config.auth.sessionSecret)
-    console.error("[Hinweis] Web-Login braucht STORE_BACKEND=pg (Sessions in der DB).");
   if (isSelfServiceLive(config) && !webLoginInfraReady(config))
     console.error(
-      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET + STORE_BACKEND=pg) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
+      "[Hinweis] SELF_SERVICE_ENABLED braucht den Web-Login (SESSION_SECRET) - sonst sind die /api/self-service/*-Routen nicht erreichbar.",
     );
 }
 
@@ -211,7 +220,7 @@ export function pruefungenStartMit(abhaengigkeiten: StartAbhaengigkeiten): {
       const fatal = fatalConfigFindings(config, isProduction, abhaengigkeiten);
       if (missing.length || fatal.length) reportFatalConfig(missing, fatal);
       if (!isProduction) warnLocalOnlyFootguns(config);
-      warnConfigurationHints(config);
+      warnConfigurationHints(config, abhaengigkeiten);
       if (!isProduction && isInsecureHttpIssuer(config.auth.oauthIssuerUrl))
         console.error(
           "[Sicherheit] OAUTH_ISSUER_URL ist nicht https - nur fuer lokale Tests zulaessig (SSRF/MITM-Risiko)!",

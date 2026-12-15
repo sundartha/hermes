@@ -1,8 +1,5 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { neuePglite } from "../pglite-helfer.js";
 
 const CTX = {
@@ -12,13 +9,10 @@ const CTX = {
   key_facts: ["Name Mueller", "bevorzugt vormittags"],
 };
 
-let makePgStore, jsonStore, BOOTSTRAP, dataDir;
+let makePgStore, BOOTSTRAP;
 before(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-ctx-pg-"));
-  process.env.DATA_DIR = dataDir;
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  jsonStore = await import("../../src/store/json.js");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
 
@@ -43,7 +37,8 @@ const newCall = (over = {}) => ({
 test("PG1: context round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)", async () => {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall({ context: CTX }));
-  assert.deepEqual(store.load().calls[0].context, CTX, "im Spiegel sofort sichtbar");
+  await store.persistCall(created.id);
+  assert.deepEqual((await store.leseCall(created.id)).context, CTX, "nach dem Anlegen in der Zeile sichtbar");
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -62,12 +57,4 @@ test("PG2: ohne context -> null, round-trippt als null", async () => {
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(created.id)).context, null, "NULL -> null (json-Parity)");
-});
-
-test("PG3: json-Backend persistiert context auf Platte (Roundtrip-Parity)", () => {
-  const created = jsonStore.createCall(newCall({ context: CTX }));
-  assert.deepEqual(jsonStore.load().calls[0].context, CTX, "json-Spiegel haelt context");
-  const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, "store.json"), "utf8"));
-  const persisted = onDisk.calls.find((c) => c.id === created.id);
-  assert.deepEqual(persisted.context, CTX, "context ueberlebt JSON.stringify/parse auf Platte");
 });

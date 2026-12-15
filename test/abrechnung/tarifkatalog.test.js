@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findPlan } from "../../src/plans.ts";
-import { startServer, externalIp } from "../helpers.js";
+import { externalIp } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const EXTERNAL_IP = externalIp();
@@ -24,7 +25,7 @@ test("S3: findPlan(unbekannt/leer/undefined) -> null (Null-Zweig)", () => {
 });
 
 test("GET /api/plans liefert den Spec-Katalog (oeffentlich, ohne Login)", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/plans`);
     assert.equal(res.status, HTTP_OK);
@@ -49,7 +50,7 @@ test(
   "/api/plans ist ohne Sitzung erreichbar, /api/state nicht (extern ohne Creds)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async (kontext) => {
-    const srv = await startServer({ env: { DASHBOARD_PASSWORD: "s3cret" } });
+    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "s3cret" } });
     try {
       await kontext.test("extern ohne Creds: /api/plans -> 200", async () => {
         const res = await abrufMitFrist(`${srv.externalUrl}/api/plans`);

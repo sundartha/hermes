@@ -279,6 +279,7 @@ async function laufeStoreModus(modus) {
       state,
       saveState: async () => {
         await store.save();
+        await store.drainFlushes();
       },
       el,
       nurNumberId: modus.nur,

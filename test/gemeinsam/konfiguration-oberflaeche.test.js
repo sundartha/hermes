@@ -104,6 +104,8 @@ llm.llmProviderFallback
 llm.llmRequestTimeoutMs
 llm.modelPricesUsd
 llm.summaryTimeoutMs
+llm.texteFristMs
+llm.texteSperrfensterMs
 llm.usdToEur
 mail.brevoApiKey
 mail.mailFrom
@@ -123,8 +125,6 @@ provisioning.geoDbPath
 provisioning.geoEnabled
 provisioning.maxNumbers
 provisioning.maxNumbersPerTenant
-provisioning.ownerNumberProvider
-provisioning.ownerNumberSeed
 provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
@@ -171,8 +171,8 @@ server.webDistDir
 store.databaseUrl
 store.kennzahlenDatabaseUrl
 store.queueBackend
-store.storeBackend
 store.webhookZustellungLoeschtaktMs
+store.webhookZustellungZugriffFristMs
 telemetry.telemetryInstanceId
 telemetry.telemetryIntervalMs
 telemetry.telemetryOtlpToken
@@ -195,7 +195,6 @@ tenancy.inCallConsultEnabled
 tenancy.mcpUiEnabled
 tenancy.multiTenant
 tenancy.precallBriefingEnabled
-tenancy.profilesSeed
 tenancy.selfServiceEnabled
 voice.callerSubstanceMinLen
 voice.elevenLabsInbound
@@ -357,7 +356,6 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
     "platformSpendCapCents",
     "maxCallsPerHour",
     "mcpAuth",
-    "storeBackend",
     "telnyxElevenLabs",
     "telnyxAssistant",
     "elevenLabsPlayTts",

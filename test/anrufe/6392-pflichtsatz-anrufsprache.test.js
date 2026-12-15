@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, seedState, startServer } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 
@@ -16,20 +18,25 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function anrufInit({ to, language }) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
-    seed: seedState({ settings: { language: "de" }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, objective: "Termin vereinbaren (6392)", ...(language === undefined ? {} : { language }) }),
+      body: JSON.stringify({
+        to,
+        objective: "Termin vereinbaren (6392)",
+        opening_sentence: satzAusAuftrag("Termin vereinbaren (6392)", language),
+        ...(language === undefined ? {} : { language }),
+      }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    return await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
   } finally {
     await srv.stop();
   }

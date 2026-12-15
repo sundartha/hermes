@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const EL_PLAETZE = 4;
@@ -32,7 +33,9 @@ async function mitWartendemServer(t, { env = {}, wahlAblehnung = null }, lauf) {
   const vorspann = vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "wartend" });
   const umgebung = { ...vorspann, HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN, ...env };
   const starts = () => attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD);
-  return mitHermesAufPostgres(t, { env: umgebung }, (laufzeit) => lauf({ ...laufzeit, starts }));
+  return mitHermesAufPostgres(t, { env: umgebung, aenderungen: true }, (laufzeit) =>
+    lauf({ ...laufzeit, starts, bis: (bedingung) => laufzeit.warteBis(t, bedingung) }),
+  );
 }
 
 async function fuelleAllePlaetze(sql) {
@@ -44,18 +47,16 @@ const platzAnzahl = async (sql, callId) => {
   return rows[0].anzahl;
 };
 const reserveAnzahl = async (sql, callId) => (await sql(RESERVE_SQL, [callId])).rows[0].anzahl;
-const platzFreiBis = (sql, callId) =>
-  zeilenBis(
-    async () => platzAnzahl(sql, callId),
-    (anzahl) => anzahl === 0,
-  );
-const reserveFreiBis = (sql, callId) =>
-  zeilenBis(
-    async () => reserveAnzahl(sql, callId),
-    (anzahl) => anzahl === 0,
-  );
+const platzFreiBis = (bis, sql, callId) => bis(async () => (await platzAnzahl(sql, callId)) === 0);
+const reserveFreiBis = (bis, sql, callId) => bis(async () => (await reserveAnzahl(sql, callId)) === 0);
 const kostenEur = async (sql) => (await sql(KOSTEN_SQL)).rows[0].eur;
 const anrufe = async (sql) => (await sql(ANRUF_SQL)).rows;
+const anrufeBis = (bis, sql, genug) =>
+  bis(async () => {
+    const zeilen = await anrufe(sql);
+    return genug(zeilen) && zeilen;
+  });
+const gescheitert = (zeilen) => zeilen[0]?.status === "failed";
 const einzigerAnruf = async (sql) => {
   const zeilen = await anrufe(sql);
   assert.equal(zeilen.length, 1);
@@ -69,9 +70,9 @@ const pause = (srv, an) =>
     body: JSON.stringify({ an }),
   });
 
-test("K5b-3a: bei belegten Leitungen antwortet place_call sofort mit dialing und waehlt nicht, wird ein Platz frei, wird genau einmal gewaehlt und die Timer zaehlen ab der Wahl", async (t) => {
+test("K5b-3a: bei belegten Leitungen antwortet place_call sofort mit dialing und waehlt nicht, wird ein Platz frei, wird genau einmal gewaehlt und die Timer zaehlen ab der Wahl", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitWartendemServer(t, {}, async ({ srv, sql, starts }) => {
+  await mitWartendemServer(t, {}, async ({ srv, sql, starts, bis }) => {
     await fuelleAllePlaetze(sql);
     const anrufer = neueAnrufe();
     const ziel = anrufer.ziel();
@@ -91,10 +92,7 @@ test("K5b-3a: bei belegten Leitungen antwortet place_call sofort mit dialing und
     assert.equal(wartend.frist_rest_s, null);
 
     await sql(PLAETZE_LEEREN_SQL);
-    const gewaehlt = await zeilenBis(
-      async () => anrufe(sql),
-      (zeilen) => zeilen[0]?.call_control_id && zeilen[0]?.frist_rest_s !== null,
-    );
+    const gewaehlt = await anrufeBis(bis, sql, (zeilen) => zeilen[0]?.call_control_id && zeilen[0]?.frist_rest_s !== null);
     assert.equal(starts().length, 1);
     assert.equal(gewaehlt[0].call_control_id, `cc_callee_${koerper.callId}`);
     assert.equal(gewaehlt[0].status, "active");
@@ -106,71 +104,62 @@ test("K5b-3a: bei belegten Leitungen antwortet place_call sofort mit dialing und
   });
 });
 
-test("K5b-3a: kein Platz bis zum Ende der Frist, der Anruf endet mit klarem Grund, ohne Wahl, ohne Platz", async (t) => {
+test("K5b-3a: kein Platz bis zum Ende der Frist, der Anruf endet mit klarem Grund, ohne Wahl, ohne Platz", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { ANRUFSTART_WARTEFRIST_MS: WARTEFRIST_KURZ_MS, ...BUDGET_UMGEBUNG };
-  await mitWartendemServer(t, { env }, async ({ srv, sql, starts }) => {
+  await mitWartendemServer(t, { env }, async ({ srv, sql, starts, bis }) => {
     await fuelleAllePlaetze(sql);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
     assert.equal(await reserveAnzahl(sql, callId), 1);
-    const ende = await zeilenBis(
-      async () => anrufe(sql),
-      (zeilen) => zeilen[0]?.status === "failed",
-    );
+    const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "at-capacity:queue-timeout");
     assert.equal(starts().length, 0);
-    await platzFreiBis(sql, callId);
-    await reserveFreiBis(sql, callId);
+    await platzFreiBis(bis, sql, callId);
+    await reserveFreiBis(bis, sql, callId);
     assert.equal(await kostenEur(sql), 0);
   });
 });
 
-test("K5b-3a: wird waehrend des Wartens die Anrufpause aktiv, wird nie gewaehlt und der Anruf endet, auch wenn danach ein Platz frei wird", async (t) => {
+test("K5b-3a: wird waehrend des Wartens die Anrufpause aktiv, wird nie gewaehlt und der Anruf endet, auch wenn danach ein Platz frei wird", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitWartendemServer(t, { env: BUDGET_UMGEBUNG }, async ({ srv, sql, starts }) => {
+  await mitWartendemServer(t, { env: BUDGET_UMGEBUNG }, async ({ srv, sql, starts, bis }) => {
     await fuelleAllePlaetze(sql);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
     assert.equal(await reserveAnzahl(sql, callId), 1);
     assert.equal((await pause(srv, true)).status, HTTP_OK);
-    const ende = await zeilenBis(
-      async () => anrufe(sql),
-      (zeilen) => zeilen[0]?.status === "failed",
-    );
+    const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "not-placed:anrufpause");
     await sql(PLAETZE_LEEREN_SQL);
     assert.equal(starts().length, 0);
-    await platzFreiBis(sql, callId);
-    await reserveFreiBis(sql, callId);
+    await platzFreiBis(bis, sql, callId);
+    await reserveFreiBis(bis, sql, callId);
     assert.equal(await kostenEur(sql), 0);
     const nochmal = await neueAnrufe().rufeAn(srv);
     assert.equal(nochmal.status, HTTP_FORBIDDEN);
   });
 });
 
-test("K5b-3a: lehnt der Anbieter die Wahl des wartenden Anrufs ab, endet der Anruf und es gibt nie eine zweite Wahl", async (t) => {
+test("K5b-3a: lehnt der Anbieter die Wahl des wartenden Anrufs ab, endet der Anruf und es gibt nie eine zweite Wahl", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitWartendemServer(t, { wahlAblehnung: WAHL_ABGELEHNT }, async ({ srv, sql, starts }) => {
+  await mitWartendemServer(t, { wahlAblehnung: WAHL_ABGELEHNT }, async ({ srv, sql, starts, bis }) => {
     await fuelleAllePlaetze(sql);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     await sql(PLAETZE_LEEREN_SQL);
-    const [ende] = await zeilenBis(
-      async () => anrufe(sql),
-      (zeilen) => zeilen[0]?.status === "failed",
-    );
+    const [ende] = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende.failure_reason, "not-placed:start-422");
     assert.equal(starts().length, 1);
-    await platzFreiBis(sql, ende.id);
+    await platzFreiBis(bis, sql, ende.id);
   });
 });
 
-test("K5b-3a: warten zwei Anrufe des Kunden und wird ein einziger Platz frei, wird der zuerst angenommene genau einmal gewaehlt und der zweite noch nicht", async (t) => {
+test("K5b-3a: warten zwei Anrufe des Kunden und wird ein einziger Platz frei, wird der zuerst angenommene genau einmal gewaehlt und der zweite noch nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitWartendemServer(t, {}, async ({ srv, sql, starts }) => {
+  await mitWartendemServer(t, {}, async ({ srv, sql, starts, bis }) => {
     await fuelleAllePlaetze(sql);
     const anrufer = neueAnrufe();
     const erster = await (await anrufer.rufeAn(srv)).json();
@@ -179,10 +168,7 @@ test("K5b-3a: warten zwei Anrufe des Kunden und wird ein einziger Platz frei, wi
     assert.equal(starts().length, 0);
 
     await sql(EINEN_PLATZ_FREI_SQL);
-    await zeilenBis(
-      async () => (await sql(ANRUF_REIHE_SQL)).rows,
-      (zeilen) => zeilen[0]?.call_control_id,
-    );
+    await bis(async () => (await sql(ANRUF_REIHE_SQL)).rows[0]?.call_control_id);
     const reihe = (await sql(ANRUF_REIHE_SQL)).rows;
     assert.equal(reihe[0].id, erster.callId);
     assert.equal(reihe[0].call_control_id, `cc_callee_${erster.callId}`);

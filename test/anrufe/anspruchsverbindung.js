@@ -9,12 +9,12 @@ const ANSPRUCH_MERKMALE = [ANSPRUCH_ANWEISUNG, ZURUECK];
 
 export const anweisungenSeit = (mitschnitt, nr, vorher) => mitschnitt.verbindungen()[nr].slice(vorher[nr]);
 
-export async function warteAufAnspruchsverbindung(mitschnitt, vorher, gehalten) {
+export async function anspruchsverbindungenErkannt(t, mitschnitt, { vorher, gehalten }) {
   const enthaelt = (nr, merkmale) => anweisungenSeit(mitschnitt, nr, vorher).some((text) => merkmale.some((merkmal) => text.includes(merkmal)));
   const istKontextOhneZeitgrenze = (nr) => enthaelt(nr, [TAKT_KONTEXT]) && !enthaelt(nr, [ZEITGRENZE_ANWEISUNG]);
   const istTakt = (nr) => enthaelt(nr, TAKT_MERKMALE) || istKontextOhneZeitgrenze(nr);
   const istFremd = (nr) => !istTakt(nr) && enthaelt(nr, [ZEITGRENZE_ANWEISUNG]) && !enthaelt(nr, [ANSPRUCH_ANWEISUNG]);
   const istAnspruch = (nr) => !istTakt(nr) && !istFremd(nr) && enthaelt(nr, ANSPRUCH_MERKMALE);
-  await mitschnitt.bisBedingung(() => gehalten.every((nr) => istTakt(nr) || istFremd(nr) || istAnspruch(nr)));
+  await mitschnitt.warteBis(t, () => gehalten.every((nr) => istTakt(nr) || istFremd(nr) || istAnspruch(nr)));
   return gehalten.filter(istAnspruch);
 }

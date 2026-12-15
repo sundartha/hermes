@@ -41,7 +41,7 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").mcp.awaitSummary;
+const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").anrufAnsicht.awaitSummary;
 
 function ersterText(kandidaten: unknown[]): string | undefined {
   for (const kandidat of kandidaten) {
@@ -59,7 +59,7 @@ export function pickTranscript(callId: string, call: AnrufAnsicht, texts: AnrufT
     texts && mapStatus(call) === "failed" ? texts.callFailedSummary(call.failureReason) : null;
   return {
     call_id: callId,
-    result_summary: maskRestrictedText(ersterText([call.summary, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
+    result_summary: maskRestrictedText(ersterText([call.result || typeof call.objectiveAchieved === "boolean" ? call.summary : null, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
     objective_achieved: call.objectiveAchieved ?? "unclear",
     ...ergebnisZustand(call),
     ...maskedResultCard(call.result),

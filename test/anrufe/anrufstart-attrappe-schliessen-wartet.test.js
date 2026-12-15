@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { waitUntil } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const HERMES_HOST = "instanz-schliessen.agent.test";
@@ -28,11 +30,14 @@ function angehaltenerLauf() {
   let freigeben;
   const frei = new Promise((aufloesen) => (freigeben = aufloesen));
   const aufrufe = [];
+  const ereignisse = new EventEmitter();
   return {
     aufrufe,
+    ereignisse,
     freigeben,
     leseAnruf: async (callId) => {
       aufrufe.push(callId);
+      ereignisse.emit("aenderung", "lauf");
       await frei;
       return { streamToken: "tok-1", from: "+4915112340001" };
     },
@@ -65,11 +70,11 @@ async function starteAnnahmeKette(t, gegenstelle) {
   anbieter.verbinde({ host: HERMES_HOST, url: gegenstelle.url, agentId: "agent_x", leseAnruf: lauf.leseAnruf });
   assert.equal(await waehle(anbieter, `vorspann-${CALL_ID}`), HTTP_OK);
   assert.equal(await waehle(anbieter, `vorspann-${CALL_ID}-el`), HTTP_OK);
-  await waitUntil(() => lauf.aufrufe.length === 1);
+  await warteBis(t, { quellen: [lauf.ereignisse] }, () => lauf.aufrufe.length === 1);
   return { anbieter, lauf };
 }
 
-test("Attrappe: schliessen kehrt erst zurueck, wenn die Annahme-Kette ihre letzten Ereignisse gesendet hat", async (t) => {
+test("Attrappe: schliessen kehrt erst zurueck, wenn die Annahme-Kette ihre letzten Ereignisse gesendet hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gegenstelle = await starteGegenstelle();
   t.after(() => gegenstelle.close());
   const { anbieter, lauf } = await starteAnnahmeKette(t, gegenstelle);
@@ -81,19 +86,19 @@ test("Attrappe: schliessen kehrt erst zurueck, wenn die Annahme-Kette ihre letzt
   assert.equal(gegenstelle.pfade.at(-1), `/voice/vorspann?callId=${CALL_ID}`);
 });
 
-test("Attrappe: schliessen kehrt erst zurueck, wenn das Auflege-Ereignis gesendet ist", async (t) => {
+test("Attrappe: schliessen kehrt erst zurueck, wenn das Auflege-Ereignis gesendet ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gegenstelle = await starteGegenstelle();
   t.after(() => gegenstelle.close());
   const { anbieter, lauf } = await starteAnnahmeKette(t, gegenstelle);
   lauf.freigeben();
-  await waitUntil(() => gegenstelle.pfade.length === 4);
+  await warteBis(t, { quellen: [gegenstelle.ereignisse] }, () => gegenstelle.pfade.length === 4);
   const vorher = gegenstelle.pfade.length;
   assert.equal(await postStatus(`${anbieter.url}/v2/calls/cc_callee_${CALL_ID}/actions/hangup`, {}), HTTP_OK);
   await anbieter.schliessen();
   assert.equal(gegenstelle.pfade.length, vorher + 1);
 });
 
-test("Attrappe: Fehler der Annahme-Kette werden gemeldet und schliessen wirft nicht", async (t) => {
+test("Attrappe: Fehler der Annahme-Kette werden gemeldet und schliessen wirft nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const gegenstelle = await starteGegenstelle(HTTP_FEHLER);
@@ -102,7 +107,7 @@ test("Attrappe: Fehler der Annahme-Kette werden gemeldet und schliessen wirft ni
   t.after(() => anbieter.schliessen());
   anbieter.verbinde({ host: HERMES_HOST, url: gegenstelle.url, agentId: "agent_x", leseAnruf: async () => null });
   assert.equal(await waehle(anbieter, `vorspann-${TELNYX_ID}`), HTTP_OK);
-  await waitUntil(() => gegenstelle.pfade.length === 1);
+  await warteBis(t, { quellen: [gegenstelle.ereignisse] }, () => gegenstelle.pfade.length === 1);
   await anbieter.schliessen();
   assert.equal(meldungen.length, 1);
   assert.match(meldungen[0], /^\[attrappe\] ereignis: /);

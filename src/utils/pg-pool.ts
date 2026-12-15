@@ -41,11 +41,19 @@ function poolOptionen(connectionString: string, max: number, ueberschreibungen: 
   };
 }
 
+function verlangeAdresse(connectionString: string): void {
+  if (!connectionString) {
+    throw new Error("DATABASE_URL fehlt - ohne Datenbankadresse wird kein Pool angelegt.");
+  }
+}
+
 export function hauptPoolOptionen(connectionString: string, ueberschreibungen?: PoolUeberschreibung): PoolOptionen {
+  verlangeAdresse(connectionString);
   return poolOptionen(connectionString, POOL_GRENZEN.maxHaupt, ueberschreibungen);
 }
 
 export function portalPoolOptionen(connectionString: string, ueberschreibungen?: PoolUeberschreibung): PoolOptionen {
+  verlangeAdresse(connectionString);
   return poolOptionen(connectionString, POOL_GRENZEN.maxPortal, ueberschreibungen);
 }
 

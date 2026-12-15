@@ -6,19 +6,22 @@ import { MANDATE_OUT_OF_SCOPE_DEFAULT } from "./begriffe/anrufe.ts";
 import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
 import { bookTokenUsage } from "./llm-usage.js";
 import { offenlegungssatz } from "./anrufe/start/anrufstart.ts";
-import { textePaketFuer } from "./i18n/texte-paket.ts";
+import { spracheVon } from "./i18n/sprache.ts";
+import { STARTSPRACHE } from "./konfiguration/standardsprache.ts";
+import { kundentext } from "./i18n/kundentext.ts";
 import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./call-result.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-zustand.ts";
 import { budgetedMemoryLines } from "./call-memory.ts";
 import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.ts";
 import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.ts";
+import { jetztDatum } from "./utils/zeitquelle.ts";
 
 const bereiche = speicherBereiche(store);
 
 function promptInputs(call, memory) {
   const ctx = store.tenantContext(call.tenantId);
-  const loc = textePaketFuer(call);
+  const loc = kundentext(call.language, (paket) => paket);
   const timeZone = resolveTimezone(store.tenantTimezone(call.tenantId));
   return {
     call,
@@ -29,7 +32,7 @@ function promptInputs(call, memory) {
     lookupAvailable: lookupAvailableFor(call),
     consultAvailable: consultAvailableFor(call),
     mandateScopeGiven: Boolean(call.mandate && call.mandate.decide_freely),
-    now: new Date().toLocaleString(loc.dateLocale, {
+    now: jetztDatum().toLocaleString(loc.dateLocale, {
       timeZone,
       weekday: "long",
       day: "2-digit",
@@ -150,8 +153,8 @@ function consultRules(p) {
   return p.consultAvailable ? p.loc.prompt.consultRules(p.owner) : "";
 }
 
-export function systemPrompt(call, memory = counterpartyMemoryFor(call)) {
-  const p = promptInputs(call, memory);
+export function systemPrompt(call, memory = counterpartyMemoryFor(call), aufgezeichnet) {
+  const p = { ...promptInputs(call, memory), aufgezeichnet };
   return [
     personaHeader(p),
     p.isInbound ? inboundSituation(p) : outboundSituation(p),
@@ -187,10 +190,10 @@ function recordedItemsBlock({ items, heading, guardrail }) {
   return `${heading}\n${items.map((item) => `- ${item.text}`).join("\n")}\n${guardrail}`;
 }
 
-function recordedMessagesSection({ call, loc }) {
+function recordedMessagesSection({ call, loc, aufgezeichnet }) {
   const b = loc.prompt.recorded;
   return recordedItemsBlock({
-    items: store.callActionItemsGespiegelt(call.id),
+    items: aufgezeichnet ?? store.callActionItemsGespiegelt?.(call.id) ?? [],
     heading: b.heading,
     guardrail: b.guardrail,
   });
@@ -205,7 +208,7 @@ function callMemorySection({ memory, loc }) {
 
 export function disclosureSentence(call) {
   const name = store.tenantContext(call.tenantId).ownerName;
-  return offenlegungssatz(textePaketFuer(call), name);
+  return offenlegungssatz(kundentext(call.language, (paket) => paket), name);
 }
 
 const END_CALL_TOOL_NAME = "end_call";
@@ -221,7 +224,7 @@ export function isSideEffectOnlyTool(name) {
 }
 
 export function toolDefs(language) {
-  const t = textePaketFuer({ language }).prompt.tools;
+  const t = kundentext(language, (paket) => paket).prompt.tools;
   return [
     {
       name: END_CALL_TOOL_NAME,
@@ -245,7 +248,7 @@ export function toolDefs(language) {
 }
 
 function getConsultToolDef(call) {
-  const t = textePaketFuer(call).prompt.tools;
+  const t = kundentext(call.language, (paket) => paket).prompt.tools;
   return {
     name: GET_CONSULT_TOOL_NAME,
     description: t.getConsultDescription,
@@ -265,7 +268,7 @@ export function agentTools(call) {
 }
 
 function lookUpToolDef(call) {
-  const t = textePaketFuer(call).prompt.tools;
+  const t = kundentext(call.language, (paket) => paket).prompt.tools;
   return {
     name: LOOK_UP_TOOL_NAME,
     description: t.lookUpDescription,
@@ -294,6 +297,18 @@ const summaryLlm = createSecondaryLlmClient({
   metrics,
 });
 
+async function ergebnisAbwarten(schreiben) {
+  try {
+    await schreiben();
+  } catch (fehler) {
+    console.error("[claude] Ergebnis schreiben fehlgeschlagen:", fehler.message);
+  }
+}
+
+function sprachKlausel(language) {
+  return ` Write the summary in the language with the BCP-47 code "${language ? spracheVon(language) : STARTSPRACHE}".`;
+}
+
 export async function summarizeCall(call) {
   const ctx = await bereiche.mandant.tenantContext(call.tenantId);
   const s = ctx.settings;
@@ -301,7 +316,7 @@ export async function summarizeCall(call) {
   if (!s.allowSummaries) return null;
   if (!call.transcript.length) return null;
 
-  const loc = textePaketFuer(call);
+  const loc = kundentext(call.language, (paket) => paket);
   const si = loc.prompt.summaryInput;
   const convo = call.transcript
     .map((t) => `${t.role === "agent" ? si.agentRole : si.callerRole}: ${t.text}`)
@@ -331,6 +346,7 @@ export async function summarizeCall(call) {
     maxTokens: SUMMARY_MAX_TOKENS,
     system:
       loc.summarySystem(owner) +
+      sprachKlausel(call.language) +
       loc.summaryNextStepsClause +
       BESTAETIGUNGS_KLAUSEL +
       (evidenceAllowed ? loc.summaryEvidenceClause : ""),
@@ -352,13 +368,13 @@ export async function summarizeCall(call) {
     parsed.summary = "";
   }
 
-  store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null);
+  await ergebnisAbwarten(() => store.setzeZusammenfassung(call.id, parsed.summary || call.summary || null));
   const objectiveAchieved = parsed.objective_achieved ?? "unclear";
   const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
-  store.recordCallAssessment(call.id, { objectiveAchieved, result });
+  await ergebnisAbwarten(() => store.recordCallAssessment(call.id, { objectiveAchieved, result }));
   for (const item of parsed.actionItems || []) await bereiche.posteingang.addActionItem(call.id, item, "todo");
   return { ...parsed, objectiveAchieved, result };
 }

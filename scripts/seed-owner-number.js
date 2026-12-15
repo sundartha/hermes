@@ -19,6 +19,11 @@ if (!aufrufOk) {
   process.exit(1);
 }
 
+async function speichern() {
+  await store.save();
+  await store.drainFlushes();
+}
+
 await store.oeffneSpeicher();
 if (mitErsatz || mitRueckbau) {
   const aufgabe = mitErsatz ? store.ersatzNummerEintragen : store.ersatzSpurEntfernen;
@@ -27,14 +32,14 @@ if (mitErsatz || mitRueckbau) {
     console.error(`[seed-owner-number] Abbruch (${ergebnis.grund}): ${option} ${alteE164} mit ${e164} nicht moeglich, nichts geschrieben.`);
     process.exit(1);
   }
-  if (ergebnis.geaendert !== false) await store.save();
+  if (ergebnis.geaendert !== false) await speichern();
   if (ergebnis.auftragId) await store.nummernSql()?.auftragEntfernen({ tenantId: BOOTSTRAP_TENANT_ID, jobId: ergebnis.auftragId });
   if (mitRueckbau) {
     console.log(`[seed-owner-number] Rueckbau ok: ${alteE164} ist wieder die gewaehlte Absendernummer.`);
     process.exit(0);
   }
 } else {
-  store.seedBootstrapNumber(e164, BOOTSTRAP_TENANT_ID, provider);
-  await store.save();
+  await store.seedBootstrapNumber(e164, BOOTSTRAP_TENANT_ID, provider);
+  await speichern();
 }
 console.log(`[seed-owner-number] Owner-Nummer (${provider}) eingetragen/bestaetigt (idempotent).`);

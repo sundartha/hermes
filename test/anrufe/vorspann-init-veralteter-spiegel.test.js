@@ -5,8 +5,9 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { mitZweiHermesAufPostgres, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -60,7 +61,7 @@ const platziere = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: ZIEL, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
 
 async function init(srv, sql, { callId, konversation = `conv_${callId}` }) {
@@ -94,14 +95,16 @@ async function mitVeraltetemSpiegel(t, lauf) {
     ELEVENLABS_API_BASE: attrappe.url,
     TELNYX_API_BASE: attrappe.url,
   };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, async ({ a, b, sql, aenderungen }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = (await sql("SELECT id FROM call WHERE to_e164 = $1", [ZIEL])).rows[0].id;
     assert.equal((await ereignis(signer, b, { callId, art: "call.initiated" })).status, HTTP_OK);
     assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
-    await zeilenBis(async () => wiedergaben, (liste) => liste.length === 1);
+    await warteBis(t, { quellen: [attrappe.ereignisse] }, () => wiedergaben.length === 1);
     await sql(ABLAUF_SQL, [callId]);
-    await lauf({ a, b, sql, signer, callId });
+    const beendetBis = () =>
+      warteBis(t, { quellen: [aenderungen] }, async () => (await sql(GEBUNDEN_SQL, [callId])).rows[0].status !== "active");
+    await lauf({ a, b, sql, signer, callId, beendetBis });
   });
 }
 
@@ -110,25 +113,25 @@ test("Instanz B mit veraltetem Spiegel bindet beim ersten Init am Stand der Date
   await mitVeraltetemSpiegel(t, async ({ b, sql, callId }) => {
     const antwort = await init(b, sql, { callId });
     assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
     assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
   });
 });
 
 test("Instanz B mit veraltetem Spiegel nimmt die Wiederholung nach dem Init auf Instanz A an", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitVeraltetemSpiegel(t, async ({ a, b, sql, signer, callId }) => {
+  await mitVeraltetemSpiegel(t, async ({ a, b, sql, signer, callId, beendetBis }) => {
     const eigene = await init(a, sql, { callId });
     assert.equal(eigene.status, HTTP_OK);
     const antwort = await init(b, sql, { callId });
     assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
-    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, undefined);
+    assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
     assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
     assert.ok(b.stdout.includes(`[el-init] wiederholung call=${callId}`), meldung(antwort, b));
     const vorher = (await sql(GEBUNDEN_SQL, [callId])).rows[0];
     assert.ok(vorher.el_bound_at);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
-    await zeilenBis(async () => (await sql(GEBUNDEN_SQL, [callId])).rows[0].status, (status) => status !== "active");
+    await beendetBis();
     assert.deepEqual((await sql(GEBUNDEN_SQL, [callId])).rows[0].el_bound_at, vorher.el_bound_at);
   });
 });
@@ -145,9 +148,9 @@ test("Ist der Anruf in der Datenbank an eine andere Konversation gebunden, lehnt
 
 test("Ist der Anruf in der Datenbank beendet, lehnt Instanz B den Init trotz veraltetem Spiegel ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitVeraltetemSpiegel(t, async ({ a, b, sql, signer, callId }) => {
+  await mitVeraltetemSpiegel(t, async ({ a, b, sql, signer, callId, beendetBis }) => {
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
-    await zeilenBis(async () => (await sql("SELECT status FROM call WHERE id = $1", [callId])).rows[0].status, (status) => status !== "active");
+    await beendetBis();
     const antwort = await init(b, sql, { callId });
     assert.equal(antwort.status, HTTP_NICHT_GEFUNDEN);
     assert.match(b.stdout, /\[el-init\] abgelehnt grund=kein_wartender_anruf/);

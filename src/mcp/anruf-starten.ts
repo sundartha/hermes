@@ -1,4 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
+import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -12,9 +13,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
-import { WIDGET_LOCALE_META_KEY, WIDGET_CONTENT_LOCALE_META_KEY } from "../ui/widget-i18n.js";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 
 interface KontextEmpfangen {
   active?: unknown;
@@ -26,8 +25,9 @@ interface KontextEmpfangen {
 
 interface PlaceCallArgumente {
   to?: string;
-  language?: string;
+  language: string;
   recipient_name?: string;
+  opening_sentence: string;
 }
 
 interface Platziert {
@@ -94,13 +94,11 @@ export function registerPlaceCall({
       ...callWidgetUi,
     },
     async (args: PlaceCallArgumente) => {
-      const startsprache = args.language ?? STARTSPRACHE;
-      const loc = textePaketFuer({ language: startsprache });
       let placed: Platziert;
       try {
         placed = await placeCallHopCall(args);
       } catch (err) {
-        return errText(toolErrorText(err, loc.mcp));
+        return errText(toolErrorText(err));
       }
       requireFields(placed, { callId: "string" });
       const data = {
@@ -123,14 +121,14 @@ export function registerPlaceCall({
         .filter(([, offen]) => !offen)
         .map(([tor]) => tor);
       const hinweise = [
-        data.deduplicated ? loc.mcp.callAlreadyRunningHint : null,
-        consultAllowed ? loc.mcp.consultPermissionHint : null,
-        geschlosseneTore.length > 0 ? loc.mcp.consultNotReleasedHint(geschlosseneTore) : null,
+        data.deduplicated ? MCP_TEXTS.en.callAlreadyRunningHint : null,
+        consultAllowed ? MCP_TEXTS.en.consultPermissionHint : null,
+        geschlosseneTore.length > 0 ? MCP_TEXTS.en.consultNotReleasedHint(geschlosseneTore) : null,
       ].filter(Boolean);
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
-        _meta: { [WIDGET_LOCALE_META_KEY]: startsprache, [WIDGET_CONTENT_LOCALE_META_KEY]: startsprache },
+        _meta: await anzeigeSpracheMeta(args.language),
       };
     },
   );

@@ -42,7 +42,7 @@ function verdrahteFinishCall(pgStore) {
   return { store, finishCall: callFinish.finishCall };
 }
 
-function seedeBeendetenCall(store) {
+async function seedeBeendetenCall(store) {
   const call = store.createCall({
     direction: "outbound",
     from: DOMESTIC_FROM,
@@ -50,11 +50,12 @@ function seedeBeendetenCall(store) {
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   call.answeredAt = ANSWERED_AT;
-  store.setCallEndedAt(call.id, "completed", ENDED_AT);
+  await store.setCallEndedAt(call.id, "completed", ENDED_AT);
   return call;
 }
 
-function erwarteteBuchungCents(call) {
+async function erwarteteBuchungCents(store, callId) {
+  const call = await store.leseCall(callId);
   const cents = voiceMinutesOf(call) * callTariffCentsPerMin(call);
   assert.ok(cents > 0, "Messvoraussetzung: eine Buchung muss von null unterscheidbar sein");
   return cents;
@@ -75,22 +76,22 @@ const auflegeEreignis = (store, finishCall, callId) => billThunk(finishCall, sto
 test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einmal", async () => {
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = seedeBeendetenCall(store);
+  const call = await seedeBeendetenCall(store);
 
   await auflegeEreignis(store, finishCall, call.id)();
 
   assert.deepEqual(buchungsachsen(store, call.id), {
-    budgetCents: erwarteteBuchungCents(call),
+    budgetCents: await erwarteteBuchungCents(store, call.id),
     meterBelege: 1,
   });
-  assert.ok(store.getCall(call.id).billedAt, "der Bucht-Riegel steht nach der Buchung");
+  assert.ok((await store.leseCall(call.id)).billedAt, "der Bucht-Riegel steht nach der Buchung");
 });
 
 test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nicht doppelt", async () => {
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = seedeBeendetenCall(store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const call = await seedeBeendetenCall(store);
+  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(store, finishCall, call.id)();
   await auflegeEreignis(store, finishCall, call.id)();
@@ -101,8 +102,8 @@ test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nich
 test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppelt", async () => {
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = seedeBeendetenCall(store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const call = await seedeBeendetenCall(store);
+  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await Promise.all([
     auflegeEreignis(store, finishCall, call.id)(),
@@ -115,8 +116,8 @@ test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppe
 test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereignis nicht erneut", async () => {
   const db = await neuePglite();
   const ersterProzess = verdrahteFinishCall(await oeffneStore(db));
-  const call = seedeBeendetenCall(ersterProzess.store);
-  const einmal = { budgetCents: erwarteteBuchungCents(call), meterBelege: 1 };
+  const call = await seedeBeendetenCall(ersterProzess.store);
+  const einmal = { budgetCents: await erwarteteBuchungCents(ersterProzess.store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(ersterProzess.store, ersterProzess.finishCall, call.id)();
   await ersterProzess.store.save();

@@ -3,7 +3,6 @@ import test from "node:test";
 
 import {
   anrufAnBis,
-  anrufAnBisEreignis,
   mitZweiHermesAufPostgres,
   neueAnrufe,
   postgresVorhanden,
@@ -31,13 +30,13 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const { ziel } = neueAnrufe();
-    await mitZweiHermesAufPostgres(t, { env: WACHE_ENV }, async ({ b, sql }) => {
+    await mitZweiHermesAufPostgres(t, { env: WACHE_ENV, aenderungen: true }, async ({ b, sql, aenderungen }) => {
       const to = ziel();
       assert.equal((await rufeAnMit(b, { to })).status, HTTP_OK);
-      const laufend = await anrufAnBis(sql, { ziel: to, genug: (anruf) => Boolean(anruf.konversation) });
+      const laufend = await anrufAnBis(sql, { ziel: to, genug: (anruf) => Boolean(anruf.konversation), t, aenderungen });
       assert.equal(laufend.status, "active");
       await seedeVerbrauch(sql, DECKE_CENT);
-      const anruf = await anrufAnBisEreignis(sql, { ziel: to, genug: beendet });
+      const anruf = await anrufAnBis(sql, { ziel: to, genug: beendet, t, aenderungen });
       assert.equal(anruf.failure_reason, "budget-exhausted");
     });
   },

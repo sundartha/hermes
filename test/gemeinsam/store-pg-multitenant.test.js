@@ -58,21 +58,24 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
     providerNumberId: null,
   });
 
-  const cb = ops.createCall(s, {
+  await store.save();
+  await store.drainFlushes();
+
+  const cb = store.createCall({
     direction: "inbound",
     from: "+49",
     to: "+49999000111",
     tenantId: TENANT_B,
   });
 
-  const co = ops.createCall(s, {
+  const co = store.createCall({
     direction: "outbound",
     from: "+49",
     to: "+49",
     tenantId: BOOTSTRAP_TENANT_ID,
   });
-
-  await store.save();
+  await store.persistCall(cb.id);
+  await store.persistCall(co.id);
   await store.addActionItem(cb.id, "B-Item");
   await store.addNotification("B-Notif", "x", cb.id);
   await store.addActionItem(co.id, "Owner-Item");

@@ -1,11 +1,15 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 let systemPrompt;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(seedState({ calls: [] }));
+  const { speicher, db } = await oeffneFassadeAufPglite();
+  await saeeBestand(db, seedState({ calls: [] }));
+  await speicher.zustandNachladen();
   await import("../../src/config.ts");
   ({ systemPrompt } = await import("../../src/claude.js"));
 });

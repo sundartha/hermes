@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools, pickTranscript } from "../../src/mcp-tools.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { localeFor } from "../../src/i18n/locales.ts";
 import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/telephony/failure-reason.ts";
 
@@ -11,6 +11,12 @@ const CALL_ID = "call_p2a";
 const AWAIT_SUMMARY_PLACEHOLDER =
   "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)";
 const HTTP_OK = 200;
+
+function anrufAnsicht(sprache) {
+  const ansicht = localeFor(sprache).anrufAnsicht;
+  assert.ok(ansicht, `localeFor("${sprache}").anrufAnsicht traegt Platzhalter und Fehlschlagsatz in der Anrufsprache`);
+  return ansicht;
+}
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -108,7 +114,7 @@ test("4: D-5 unbekanntes Token - der Sammel-Satz erscheint, das Roh-Token NICHT 
     callBody: finishedCall({ failureReason: RAW_TOKEN }),
   });
 
-  assert.equal(data.result_summary, MCP_TEXTS.de.callFailedSummary(RAW_TOKEN));
+  assert.equal(data.result_summary, anrufAnsicht("de").callFailedSummary(RAW_TOKEN));
   assert.ok(!data.result_summary.includes("brandneu-nie-gesehen"));
   assert.ok(!data.result_summary.includes("42"));
   assert.equal(data.failure_reason, failureReasonBase(RAW_TOKEN));
@@ -117,9 +123,9 @@ test("4: D-5 unbekanntes Token - der Sammel-Satz erscheint, das Roh-Token NICHT 
 
 test("5: Sprache - de/fr/en liefern paarweise verschiedene result_summary, je mit ihrer eigenen Phrase", async () => {
   const reason = "not-placed:start-403";
-  const de = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "de" });
-  const fr = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "fr" });
-  const en = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason }), language: "en" });
+  const de = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "de" }) });
+  const fr = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "fr" }) });
+  const en = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "en" }) });
 
   assert.notEqual(de.result_summary, fr.result_summary);
   assert.notEqual(de.result_summary, en.result_summary);
@@ -187,25 +193,27 @@ test("7: MCP_CONSULT_INSTRUCTIONS traegt den not-placed-Wiederhol-Riegel (mit Po
 test("8: abgeschlossener Anruf ohne Zusammenfassung zeigt den Warte-Platzhalter der Sprache, nicht den Fehlschlag-Satz", () => {
   const completedCall = finishedCall({ status: "completed", summary: null, failureReason: null });
 
-  const result = pickTranscript(CALL_ID, completedCall, MCP_TEXTS.en);
+  const englisch = anrufAnsicht("en");
+  const result = pickTranscript(CALL_ID, completedCall, englisch);
 
-  assert.equal(result.result_summary, MCP_TEXTS.en.awaitSummary);
-  assert.notEqual(result.result_summary, MCP_TEXTS.en.callFailedSummary(null));
+  assert.equal(result.result_summary, englisch.awaitSummary);
+  assert.notEqual(result.result_summary, englisch.callFailedSummary(null));
 });
 
 test("8b: abgeschlossener Anruf mit Fehlergrund ohne Zusammenfassung zeigt den Warte-Platzhalter, nicht den Fehlschlag-Satz", () => {
   const budgetEndedCall = finishedCall({ status: "completed", summary: null, failureReason: "budget-exhausted" });
 
-  const result = pickTranscript(CALL_ID, budgetEndedCall, MCP_TEXTS.de);
+  const deutsch = anrufAnsicht("de");
+  const result = pickTranscript(CALL_ID, budgetEndedCall, deutsch);
 
-  assert.equal(result.result_summary, MCP_TEXTS.de.awaitSummary);
-  assert.notEqual(result.result_summary, MCP_TEXTS.de.callFailedSummary("budget-exhausted"));
+  assert.equal(result.result_summary, deutsch.awaitSummary);
+  assert.notEqual(result.result_summary, deutsch.callFailedSummary("budget-exhausted"));
 });
 
 test("9: Anruf ohne Zielangabe meldet objective_achieved als unclear", () => {
   const callWithoutObjective = finishedCall({ status: "completed", objectiveAchieved: undefined });
 
-  const result = pickTranscript(CALL_ID, callWithoutObjective, MCP_TEXTS.de);
+  const result = pickTranscript(CALL_ID, callWithoutObjective, localeFor("de").anrufAnsicht);
 
   assert.equal(result.objective_achieved, "unclear");
 });
@@ -280,7 +288,7 @@ function assertMaskedSummaryAndCard(data) {
 }
 
 test("[NIE1] get_call_result liefert kein Rohtranskript und kein Audio und maskiert Zusammenfassung und Ergebniskarte", async () => {
-  const result = await runToolAgainstCall("get_call_result", { call_id: CALL_ID });
+  const result = await runToolAgainstCall("get_call_result", { call_id: CALL_ID, language: "de" });
 
   assertNoRawTranscriptAudioOrSecrets(result);
   assertMaskedSummaryAndCard(result.structuredContent);
@@ -295,7 +303,7 @@ test("[NIE1] await_call_event liefert kein Rohtranskript und kein Audio und mask
 });
 
 test("[NIE1] get_call_status zeigt nur die letzten sechs Transkriptzeilen, maskiert und ohne Audio", async () => {
-  const result = await runToolAgainstCall("get_call_status", { call_id: CALL_ID }, { status: "active", endedAt: null });
+  const result = await runToolAgainstCall("get_call_status", { call_id: CALL_ID, language: "de" }, { status: "active", endedAt: null });
 
   assertNoRawTranscriptAudioOrSecrets(result);
   assert.equal(result.structuredContent.status, "in_progress");

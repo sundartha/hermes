@@ -6,7 +6,8 @@ import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/metrics.ts";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { startServer, seedState, placeCall, waitForLog } from "../helpers.js";
+import { seedState, placeCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -117,6 +118,7 @@ function makeDeps(o = {}) {
 
 const gateBy = (gates, name) => gates.find((g) => g.name === name);
 const VALID_TO = "+491711234567";
+const ZEITGRENZE_MS = 120_000;
 
 function baseCtx(overrides = {}) {
   return {
@@ -160,7 +162,7 @@ test("jeder auditierte Deny traegt den Grund als eigenes Feld (GAP-35)", async (
   }
 });
 
-test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (GAP-35)", async () => {
+test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (GAP-35)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({
     tenants: [
       {
@@ -172,14 +174,14 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
       },
     ],
   });
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { METRICS_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
     seed,
   });
   try {
     const res = await placeCall(srv, "+12025550143");
     assert.equal(res.status, 403);
-    await waitForLog(srv, /\[metrics\] call_denied /);
+    await srv.warteBis(t, () => /\[metrics\] call_denied /.test(srv.stdout));
     const match = srv.stdout.match(/\[metrics\] call_denied (\{.*\})/);
     assert.ok(match, `call_denied-Zeile nicht gefunden in:\n${srv.stdout}`);
     const payload = JSON.parse(match[1]);

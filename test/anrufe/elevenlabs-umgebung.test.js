@@ -3,14 +3,10 @@ import os from "node:os";
 import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import {
-  placeCall,
-  seedState,
-  startServer,
-  startServerExpectExit,
-  TELNYX_TEST_OWNER_NUMBER,
-} from "../helpers.js";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { placeCall, seedState, TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const BOOT_VERWEIGERT = 1;
@@ -21,7 +17,7 @@ const umgebungsFunde = ({ configFatalErrors }) =>
   configFatalErrors().filter((meldung) => meldung.includes(UMGEBUNG_VAR));
 
 test("EL-UMGEBUNG d: ein unbekannter Wert fuer ELEVENLABS_ENVIRONMENT verweigert den Start und nennt die Einstellung", async () => {
-  const { code, output } = await startServerExpectExit({
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
     env: { ELEVENLABS_ENVIRONMENT: "Staging" },
   });
 
@@ -59,7 +55,7 @@ test("EL-UMGEBUNG e: config.js liest ELEVENLABS_ENVIRONMENT und meldet nur unbek
 });
 
 async function vorspannInitMit(env) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_RESULT_POLL_MS: "60000",
@@ -73,7 +69,7 @@ async function vorspannInitMit(env) {
     const res = await placeCall(srv);
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+    return await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
   } finally {
     await srv.stop();
   }

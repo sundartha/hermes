@@ -309,7 +309,7 @@ test("Schreibfehler: scheitert das Schreiben der Zahlungssperre aus einem Stripe
   zustand.kaputt = false;
 
   assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt das Ereignis erneut zu");
-  assert.deepEqual(antwort.koerper, { error: "event not applied" });
+  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
   assert.ok(protokolliert(fehlerausgabe, "event=evt_sperre_kaputt"), "das Log nennt die Ereignis-ID");
   assert.equal(b.billingHoldActive(tenant), ZAHLUNGSSPERRE);
   assert.equal((await sperreZeile(db, tenant)).stripe_billing_hold, null);

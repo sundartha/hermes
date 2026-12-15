@@ -1,21 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, waitUntil, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedCall, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const FRIST = { timeout: 60_000 };
-const WARTEN = { timeoutMs: 30_000 };
+const ZEITGRENZE_MS = 120_000;
 const ZIEL = "+4915112345678";
 
-const anruf = (srv, id) => srv.readStore().calls.find((call) => call.id === id);
+const anrufIn = (stand, id) => stand.calls.find((call) => call.id === id);
 
-test("Status-Meldungen mit gleichem Koerper und Zeitstempel fuer verschiedene Anrufe wirken beide", FRIST, async () => {
+test("Status-Meldungen mit gleichem Koerper und Zeitstempel fuer verschiedene Anrufe wirken beide", { timeout: ZEITGRENZE_MS }, async (t) => {
   const signer = makeTelnyxSigner();
   const s = seedState();
   const von = { from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL, status: "active" };
   s.calls = ["call_anker_1", "call_anker_2"].map((id) => seedCall({ id, ...von }));
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: s,
   });
@@ -30,7 +30,7 @@ test("Status-Meldungen mit gleichem Koerper und Zeitstempel fuer verschiedene An
     for (const id of ["call_anker_1", "call_anker_2"]) {
       const res = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers, body });
       assert.equal(res.status, HTTP_OK);
-      await waitUntil(() => anruf(srv, id).endedAt, WARTEN);
+      await srv.warteBis(t, async () => anrufIn(await srv.leseSpeicher(), id).endedAt);
     }
   } finally {
     await srv.stop();

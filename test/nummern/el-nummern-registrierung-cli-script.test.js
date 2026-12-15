@@ -2,16 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import http from "node:http";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { neueHermesDatenbank } from "../pg-helpers.js";
+import { pgliteSocketServer } from "../pglite-helfer.js";
 
 const SPAWN_TIMEOUT_MS = 8000;
+const DATENBANK_TIMEOUT_MS = 30_000;
+const UNERREICHBAR = "postgres://127.0.0.1:1/hermes";
 const HTTP_NOT_FOUND = 404;
 
-function runElNummern(args, env) {
+function runElNummern(args, env, timeoutMs = SPAWN_TIMEOUT_MS) {
   const child = spawn(process.execPath, ["scripts/el-nummern-registrierung.mjs", ...args], {
     cwd: ROOT,
     env: kindUmgebung({ NODE_ENV: "test", ...env }),
@@ -24,7 +26,7 @@ function runElNummern(args, env) {
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error(`el-nummern-registrierung.mjs ist nicht rechtzeitig beendet. Output bisher:\n${output}`));
-    }, SPAWN_TIMEOUT_MS);
+    }, timeoutMs);
     child.on("exit", (code) => {
       clearTimeout(timer);
       resolve({ code, output });
@@ -53,8 +55,14 @@ function stopStubServer(server) {
   return new Promise((resolve) => server.close(resolve));
 }
 
-function tempDataDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "el-nummern-cli-"));
+async function mitDatenbank(arbeit) {
+  const server = pgliteSocketServer(await neueHermesDatenbank());
+  await server.start();
+  try {
+    return await arbeit(pgSpeicherUmgebung(`postgres://postgres@${server.getServerConn()}/postgres?sslmode=disable`));
+  } finally {
+    await server.stop();
+  }
 }
 
 test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN Netzzugriff", async () => {
@@ -64,7 +72,7 @@ test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN
     const { code, output } = await runElNummern(["--anlegen"], {
       ELEVENLABS_API_KEY: "stub-key",
       ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
-      DATA_DIR: tempDataDir(),
+      ...pgSpeicherUmgebung(UNERREICHBAR),
     });
     assert.equal(code, 1, `Output:\n${output}`);
     assert.match(output, /Fehler \(fail-closed\)/);
@@ -81,7 +89,7 @@ test("el-nummern-registrierung.mjs: ohne ELEVENLABS_API_KEY -> Exit 1, KEIN Netz
     const { port } = server.address();
     const { code, output } = await runElNummern(["--pruefen"], {
       ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
-      DATA_DIR: tempDataDir(),
+      ...pgSpeicherUmgebung(UNERREICHBAR),
     });
     assert.equal(code, 1, `Output:\n${output}`);
     assert.match(output, /Fehler \(fail-closed\)/);
@@ -102,7 +110,7 @@ test("el-nummern-registrierung.mjs: --anlegen ohne ELEVENLABS_AGENT_ID -> Exit 1
       ELEVENLABS_NUMBER_REGISTRATION_ENABLED: "true",
       TELNYX_SIP_TRUNK_USERNAME: "sip_user",
       TELNYX_SIP_TRUNK_PASSWORD: "sip_pass",
-      DATA_DIR: tempDataDir(),
+      ...pgSpeicherUmgebung(UNERREICHBAR),
     });
     assert.equal(code, 1, `Output:\n${output}`);
     assert.match(output, /Fehler \(fail-closed\)/);
@@ -117,11 +125,13 @@ test("el-nummern-registrierung.mjs: --pruefen gegen lokalen Stub (leerer Store) 
   const { server, treffer } = await startStubServer();
   try {
     const { port } = server.address();
-    const { code, output } = await runElNummern(["--pruefen"], {
-      ELEVENLABS_API_KEY: "stub-key",
-      ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
-      DATA_DIR: tempDataDir(),
-    });
+    const { code, output } = await mitDatenbank((datenbank) =>
+      runElNummern(["--pruefen"], {
+        ELEVENLABS_API_KEY: "stub-key",
+        ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
+        ...datenbank,
+      }, DATENBANK_TIMEOUT_MS),
+    );
     assert.equal(code, 0, `Output:\n${output}`);
     assert.match(output, /0 von 0 aktiven DIDs ohne Registrierung, 0 abweichend, 0 Waise\(n\) beim Anbieter\./);
     assert.ok(treffer.some((url) => url.startsWith("/v1/convai/phone-numbers")), "die Nummernliste muss abgerufen worden sein");

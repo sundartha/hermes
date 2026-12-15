@@ -3,8 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { env } from "node:process";
 
 export const APPROVERS = ["Antonio20045", "jonas986"];
-export const FREIGABE_APP = "sundartha-pruefer[bot]";
-export const REVIEW_FREIGEBER = [...APPROVERS, FREIGABE_APP];
 export const AUTOMATION_LOGIN = "github-actions[bot]";
 const QUEUE_REF = /\/pr-(\d+)-[0-9a-f]+$/;
 const API = "https://api.github.com";
@@ -27,7 +25,7 @@ function holeKopf(pr) {
 function prStand(basisSha) {
   const [, master, pr, weiterer] = git(["rev-list", "--parents", "-n", "1", "HEAD"]).split(" ");
   if (pr === undefined || weiterer !== undefined) return { basis: basisSha, kopf: undefined };
-  return { basis: git(["merge-base", master, pr]), kopf: pr };
+  return { basis: git(["merge-base", master, pr]), kopf: pr, ziel: master };
 }
 
 export function ereignis() {
@@ -36,7 +34,7 @@ export function ereignis() {
   const treffer = QUEUE_REF.exec(daten.merge_group.head_ref ?? "");
   if (!treffer) throw new Error(`Keine PR-Nummer im Ref ${daten.merge_group.head_ref}`);
   const kopf = holeKopf(treffer[1]);
-  return { pr: Number(treffer[1]), basis: git(["merge-base", daten.merge_group.base_sha, kopf]), kopf, gruppenKopf: daten.merge_group.head_sha };
+  return { pr: Number(treffer[1]), basis: git(["merge-base", daten.merge_group.base_sha, kopf]), kopf, ziel: daten.merge_group.base_sha, gruppenKopf: daten.merge_group.head_sha };
 }
 
 async function anfrage(adresse) {
@@ -71,15 +69,6 @@ export async function jobLog(jobId) {
   return antwort.text();
 }
 
-export async function fremdeApi(repo, pfad) {
-  return (await anfrage(`${API}/repos/${repo}${pfad}`)).daten;
-}
-
-export async function gepruefteAdvisories(paketStand) {
-  const abfrage = new URLSearchParams({ ecosystem: "npm", type: "reviewed", affects: paketStand, per_page: String(PER_PAGE) });
-  return (await anfrage(`${API}/advisories?${abfrage}`)).daten;
-}
-
 export async function alleSeiten(pfad) {
   const trenner = pfad.includes("?") ? "&" : "?";
   const alle = [];
@@ -90,14 +79,6 @@ export async function alleSeiten(pfad) {
     adresse = weiter;
   }
   return alle;
-}
-
-export async function queueEintraege(zielBranch) {
-  const refs = await alleSeiten(`/git/matching-refs/heads/gh-readonly-queue/${zielBranch}/pr-`);
-  return refs.flatMap(({ ref, object }) => {
-    const treffer = QUEUE_REF.exec(ref);
-    return treffer ? [{ pr: Number(treffer[1]), sha: object.sha }] : [];
-  });
 }
 
 function bereich(basis, kopf) {

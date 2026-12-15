@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makeInboxRoutes, INBOX_MAX_ENTRIES } from "../../src/routes/api-inbox.ts";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -230,7 +231,7 @@ test("INBOX-P2 A5: include_seen wird fail-closed durchgereicht", async () => {
 });
 
 test("INBOX-P2 R1: erster Poll liefert den qualifizierten Eintrag, zweiter Poll ist leer", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     const first = await poll(srv);
     assert.equal(first.status, HTTP_OK);
@@ -249,10 +250,10 @@ test("INBOX-P2 R1: erster Poll liefert den qualifizierten Eintrag, zweiter Poll 
 });
 
 test("INBOX-P2 R2: der Wrapper persistiert die Als-gesehen-Markierung (save() lief)", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     await poll(srv);
-    const store = srv.readStore();
+    const store = await srv.leseSpeicher();
     const call = store.calls.find((item) => item.id === "call_inbox_ok");
     assert.notEqual(call.inboxSeenAt, null);
   } finally {
@@ -261,11 +262,11 @@ test("INBOX-P2 R2: der Wrapper persistiert die Als-gesehen-Markierung (save() li
 });
 
 test("INBOX-P2 R3: X-Forwarded-For wird als externer Aufrufer abgelehnt (403), kein Konsum", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     const res = await poll(srv, { headers: { "x-forwarded-for": "1.2.3.4" } });
     assert.equal(res.status, HTTP_FORBIDDEN);
-    const store = srv.readStore();
+    const store = await srv.leseSpeicher();
     const call = store.calls.find((item) => item.id === "call_inbox_ok");
     assert.equal(call.inboxSeenAt, null);
   } finally {
@@ -274,7 +275,7 @@ test("INBOX-P2 R3: X-Forwarded-For wird als externer Aufrufer abgelehnt (403), k
 });
 
 test("INBOX-P2 R4: Cross-Tenant - jede Identitaet bekommt und markiert NUR ihre eigene Inbox", async () => {
-  const srv = await startServer({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenantsQualified() });
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenantsQualified() });
   try {
     const ownerRes = await poll(srv, { headers: { "x-internal-identity": SUB_OWNER } });
     assert.equal(ownerRes.status, HTTP_OK);
@@ -283,7 +284,7 @@ test("INBOX-P2 R4: Cross-Tenant - jede Identitaet bekommt und markiert NUR ihre 
     assert.ok(ownerIds.includes("call_owner_inbox"));
     assert.ok(!ownerIds.includes("call_b"));
 
-    const afterOwnerPoll = srv.readStore();
+    const afterOwnerPoll = await srv.leseSpeicher();
     const bCallAfterOwner = afterOwnerPoll.calls.find((item) => item.id === "call_b");
     assert.equal(bCallAfterOwner.inboxSeenAt, null, "Owner-Poll darf B's Marker nicht setzen");
 
@@ -299,10 +300,10 @@ test("INBOX-P2 R4: Cross-Tenant - jede Identitaet bekommt und markiert NUR ihre 
 });
 
 test("INBOX-P2 R5: include_seen liest erneut, ohne einen Marker zu aendern", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     await poll(srv);
-    const afterFirstPoll = srv.readStore();
+    const afterFirstPoll = await srv.leseSpeicher();
     const seenAtAfterFirst = afterFirstPoll.calls.find((item) => item.id === "call_inbox_ok").inboxSeenAt;
 
     const res = await poll(srv, { body: { include_seen: true } });
@@ -311,7 +312,7 @@ test("INBOX-P2 R5: include_seen liest erneut, ohne einen Marker zu aendern", asy
     assert.equal(body.entries.length, 1);
     assert.equal(body.entries[0].call_id, "call_inbox_ok");
 
-    const afterIncludeSeen = srv.readStore();
+    const afterIncludeSeen = await srv.leseSpeicher();
     const seenAtAfter = afterIncludeSeen.calls.find((item) => item.id === "call_inbox_ok").inboxSeenAt;
     assert.equal(seenAtAfter, seenAtAfterFirst);
   } finally {
@@ -320,7 +321,7 @@ test("INBOX-P2 R5: include_seen liest erneut, ohne einen Marker zu aendern", asy
 });
 
 test("INBOX-P2 R6: die Antwort traegt NUR die Whitelist - kein Transkript, keine Zitate, keine internen Marker", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     const res = await poll(srv);
     const body = await res.json();
@@ -350,7 +351,7 @@ test("INBOX-P2 R6: die Antwort traegt NUR die Whitelist - kein Transkript, keine
 });
 
 test("INBOX-P2 R7: die Audit-Zeile traegt NUR Zaehler, keine Rufnummer/Inhalte/Call-ID", async () => {
-  const srv = await startServer({ seed: seedThreeCalls() });
+  const srv = await starteHermesAufPglite({ seed: seedThreeCalls() });
   try {
     await poll(srv);
     assert.match(srv.stdout, /\[audit\] inbox_poll ip=\S+ neu=\d+ rest=\d+/);

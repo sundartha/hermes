@@ -12,8 +12,10 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anrufeSql, mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
@@ -39,7 +41,7 @@ async function mitVorspannWeg(t, env, lauf) {
   t.after(() => attrappe.close());
   const vorspann = vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "vp" });
   const starts = () => attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD);
-  return mitHermesAufPostgres(t, { env: { ...vorspann, ...env } }, (umgebung) => lauf({ ...umgebung, anbieter: { starts } }));
+  return mitHermesAufPostgres(t, { env: { ...vorspann, ...env }, aenderungen: true }, (umgebung) => lauf({ ...umgebung, anbieter: { starts } }));
 }
 
 const rufeAnWartend = (srv) =>
@@ -48,7 +50,7 @@ const rufeAnWartend = (srv) =>
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ziel(1), objective: AUFTRAG }),
+      body: JSON.stringify({ to: ziel(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     },
     { wartezeitMs: DB_WARTEGRENZE_MS },
   );
@@ -64,9 +66,9 @@ test("B3: bei OUTBOUND_FROZEN und voller Plattform antwortet POST /api/calls 403
   });
 });
 
-test("S14: antwortet die Datenbank nicht, weist POST /api/calls mit 503 ausgelastet ab, legt keinen Anruf an und startet nichts beim Anbieter", async (t) => {
+test("S14: antwortet die Datenbank nicht, weist POST /api/calls mit 503 ausgelastet ab, legt keinen Anruf an und startet nichts beim Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitVorspannWeg(t, {}, async ({ srv, anbieter, sql }) => {
+  await mitVorspannWeg(t, {}, async ({ srv, anbieter, sql, aenderungen }) => {
     await sql(SPERRE_NEHMEN_SQL);
     try {
       const antwort = await rufeAnWartend(srv);
@@ -79,7 +81,7 @@ test("S14: antwortet die Datenbank nicht, weist POST /api/calls mit 503 ausgelas
     }
     const spaeter = await neueAnrufe().rufeAn(srv);
     assert.equal(spaeter.status, HTTP_OK);
-    assert.equal((await anrufeSql(sql, 1)).length, 1);
+    assert.equal((await anrufeSql(sql, 1, { t, aenderungen })).length, 1);
   });
 });
 
@@ -177,7 +179,7 @@ async function starteRoute(leitungsplaetze) {
     const res = await abrufMitFrist(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to, objective: AUFTRAG }),
+      body: JSON.stringify({ to, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG) }),
     });
     return { status: res.status, body: await res.json() };
   };
@@ -229,7 +231,7 @@ test("T2: die Ablehnung bei voller Plattform gibt die Budget-Reserve genau einma
     await belegeAllePlaetze(platz);
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.match(abgelehnt.body.error, /nicht gewaehlt/);
+    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
     assert.deepEqual(route.zaehler.zurueck, []);
   });
 });
@@ -238,7 +240,7 @@ test("T2: meldet die Datenbank beim Pruefen anbieter_voll, kommt 503 ausgelastet
   await mitRoute(pruefenMeldetVoll, async ({ route }) => {
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.match(abgelehnt.body.error, /nicht gewaehlt/);
+    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
     assert.deepEqual(route.zaehler.zurueck, []);
   });
 });

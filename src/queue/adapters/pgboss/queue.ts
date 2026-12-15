@@ -1,6 +1,7 @@
 import type { Clock, ConstructorOptions, Job, PgBoss } from "pg-boss";
 import { ANRUFSTART_JOB } from "../../../begriffe/anrufe.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "../../../utils/timer.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../../../utils/zeitquelle.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
 import { fuehreLaufAus, normalisiereLauf, type Lauf, type LaufMitMeldung } from "../../../utils/zeitplan-im-prozess.ts";
@@ -210,7 +211,7 @@ async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, start: () =>
   const namen = [...geplant.keys()];
   let frist: NodeJS.Timeout | undefined;
   const abgelaufen = new Promise<boolean[]>((resolve) => {
-    frist = setTimeout(() => {
+    frist = stelleWecker(() => {
       resolve(namen.map(() => true));
     }, ZEITPLAN_ABFRAGE_FRIST_MS);
   });
@@ -219,7 +220,7 @@ async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, start: () =>
     const ueberfaellig = await Promise.race([abfrage, abgelaufen]);
     return namen.filter((_name, index) => ueberfaellig[index]);
   } finally {
-    clearTimeout(frist);
+    loescheWecker(frist);
   }
 }
 
@@ -238,7 +239,7 @@ export function makePgBossQueue({
   let starting: Promise<PgBoss> | null = null;
   const ensured = new Map<string, Promise<void>>();
   const geplant: GeplanteZeitplaene = new Map();
-  const jetzt = () => (clock ? clock.now() : Date.now());
+  const jetzt = () => (clock ? clock.now() : jetztMs());
 
   function start() {
     starting ??= createBoss({

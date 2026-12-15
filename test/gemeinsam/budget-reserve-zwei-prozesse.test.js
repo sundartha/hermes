@@ -12,14 +12,13 @@ import {
   neueAnrufe,
   postgresVorhanden,
   rufeAnMit,
-  zeilenBis,
 } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
 const SPERRFRIST_MELDUNG = /lock timeout|statement timeout/;
-const ENDE_FRIST_MS = 25_000;
 const DECKE_CENT = "100";
 const TARIF_CENT = "30";
 const NACHLAUF_MS = 2_500;
@@ -37,8 +36,13 @@ const RESERVE_ENV = Object.freeze({
   RESERVE_RELEASE_GRACE_MS: String(NACHLAUF_MS),
 });
 const beendet = (anruf) => anruf.status !== "active";
-const einAnruf = async (sql) =>
-  (await zeilenBis(async () => (await sql("SELECT id FROM call")).rows, (zeilen) => zeilen.length === 1))[0];
+const einAnruf = async (sql, { t, aenderungen }) =>
+  (
+    await warteBis(t, { quellen: [aenderungen] }, async () => {
+      const zeilen = (await sql("SELECT id FROM call")).rows;
+      return zeilen.length === 1 && zeilen;
+    })
+  )[0];
 const summe = async (sql) => (await sql(SUMME_SQL)).rows[0].summe;
 
 test(
@@ -47,14 +51,16 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const { ziel } = neueAnrufe();
-    await mitZweiHermesAufPostgres(t, { env: RESERVE_ENV }, async ({ a, b, anbieter, sql }) => {
+    await mitZweiHermesAufPostgres(t, { env: RESERVE_ENV, aenderungen: true }, async ({ a, b, anbieter, sql, aenderungen }) => {
       const antworten = await Promise.all([a, b].map((prozess) => rufeAnMit(prozess, { to: ziel() })));
       assert.deepEqual(antworten.map((antwort) => antwort.status).sort(), [HTTP_OK, HTTP_PAYMENT_REQUIRED]);
       const abgelehnt = antworten.find((antwort) => antwort.status === HTTP_PAYMENT_REQUIRED);
-      assert.match((await abgelehnt.json()).error, /0\.20 EUR/);
+      const ablehnung = await abgelehnt.json();
+      assert.equal(ablehnung.error, "reserve_ueber_rest", "error nennt den Sperrgrund der Decke, keinen Betrag");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.equal(anbieter.starts().length, 1, "ElevenLabs sieht genau einen Start");
       assert.equal(await summe(sql), 60);
-      const anruf = await einAnruf(sql);
+      const anruf = await einAnruf(sql, { t, aenderungen });
       const { rows } = await sql(ZEILEN_SQL);
       assert.deepEqual(rows, [{ call_id: anruf.id, tenant_id: MANDANT, cents: 60 }]);
     });
@@ -67,7 +73,7 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const { ziel } = neueAnrufe();
-    await mitZweiHermesAufPostgres(t, { env: RESERVE_ENV }, async ({ a, b, sql }) => {
+    await mitZweiHermesAufPostgres(t, { env: RESERVE_ENV, aenderungen: true }, async ({ a, b, sql, aenderungen }) => {
       const erster = ziel();
       assert.equal((await rufeAnMit(a, { to: erster })).status, HTTP_OK);
       const { rows } = await sql(
@@ -75,9 +81,9 @@ test(
       );
       assert.deepEqual(rows, [{ frist_s: BREMSE_BEI_DECKE_S + NACHLAUF_AUFGERUNDET_S }]);
       assert.equal((await rufeAnMit(b, { to: ziel() })).status, HTTP_PAYMENT_REQUIRED);
-      await hoechstdauerFaellig(sql, erster);
-      await anrufAnBis(sql, { ziel: erster, genug: beendet, fristMs: ENDE_FRIST_MS });
-      await zeilenBis(async () => summe(sql), (wert) => wert === 0);
+      await hoechstdauerFaellig(sql, erster, { t, aenderungen });
+      await anrufAnBis(sql, { ziel: erster, genug: beendet, t, aenderungen });
+      await warteBis(t, { quellen: [aenderungen] }, async () => (await summe(sql)) === 0);
       assert.equal((await rufeAnMit(b, { to: ziel() })).status, HTTP_OK);
       assert.equal(await summe(sql), 60);
     });
@@ -96,9 +102,9 @@ test(
       assert.equal((await rufeAnMit(b, { to: ziel() })).status, HTTP_OK);
       const dritter = await rufeAnMit(a, { to: ziel() });
       assert.equal(dritter.status, HTTP_PAYMENT_REQUIRED);
-      const text = (await dritter.json()).error;
-      assert.match(text, /erschoepft|exhausted|épuisé/);
-      assert.match(text, /0\.60 EUR/);
+      const ablehnung = await dritter.json();
+      assert.equal(ablehnung.error, "reserve_erschoepft", "error nennt den Sperrgrund der erschoepften Decke, keinen Betrag");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.equal(await summe(sql), 120);
     });
   },
@@ -111,10 +117,10 @@ test(
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     const { ziel } = neueAnrufe();
     const env = { ...RESERVE_ENV, DEFAULT_TENANT_BUDGET_CENTS: "200" };
-    await mitZweiHermesAufPostgres(t, { env }, async ({ a, sql }) => {
+    await mitZweiHermesAufPostgres(t, { env, aenderungen: true }, async ({ a, sql, aenderungen }) => {
       const to = ziel();
       assert.equal((await rufeAnMit(a, { to })).status, HTTP_OK);
-      const anruf = await einAnruf(sql);
+      const anruf = await einAnruf(sql, { t, aenderungen });
       const doppelt = await rufeAnMit(a, { to });
       assert.equal(doppelt.status, HTTP_OK);
       assert.equal((await doppelt.json()).deduplicated, true);
@@ -139,7 +145,7 @@ test(
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ to: ziel(), objective: "Auftrag" }),
+            body: JSON.stringify({ to: ziel(), objective: "Auftrag", opening_sentence: "Es geht um Folgendes: Auftrag." }),
           },
           { wartezeitMs: ZEITGRENZE_MS },
         );
@@ -147,7 +153,9 @@ test(
         await sql("COMMIT");
       }
       assert.equal(blockiert.status, HTTP_PAYMENT_REQUIRED);
-      assert.match((await blockiert.json()).error, /lesbar|unreadable|illisible/);
+      const ablehnung = await blockiert.json();
+      assert.equal(ablehnung.error, "reserve_erschoepft", "unlesbare Reservierung sperrt mit dem Sperrgrund als Kennung");
+      assert.equal(ablehnung.error, ablehnung.reason, "error ist gleich reason");
       assert.match(srv.stdout, /\[budget-reservierung\] Datenbank nicht erreichbar, abgelehnt:/);
       assert.match(srv.stdout, SPERRFRIST_MELDUNG, "die Datenbank beendet das Warten selbst mit ihrer Sperrfrist");
       assert.equal(anbieter.starts().length, 0, "ElevenLabs wurde nie angerufen");

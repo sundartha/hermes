@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { wacklerAuswerten, wacklerErfassen } from "../../tools/testschutz.mjs";
+import { fakeGithub as fakeWackelGithub, issue as wackelIssue, neulauf } from "../helpers/wackel-github.js";
 
 const LAUF_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/2";
 const ALTER_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/1";
@@ -220,6 +221,7 @@ test("Die Eltern-Erkennung gilt je Testdatei", () => {
 const NOT_OK_LOG = `${LOG}\n`;
 const PR_TEXT_JOBS = [
   ["Rotprobe mit not-ok-Zeilen", { id: 11, name: "Rotprobe", conclusion: "failure" }],
+  ["Wiederholung 3/10 mit not-ok-Zeilen", { id: 11, name: "Wiederholung 3/10", conclusion: "failure" }],
   ["Mutation 3/14 mit not-ok-Zeilen", { id: 11, name: "Mutation 3/14", conclusion: "failure" }],
   ["Mutation 12/20 ohne Basis-rot-Zeile", { id: 11, name: "Mutation 12/20", conclusion: "failure" }],
 ];
@@ -242,6 +244,12 @@ test("Ein Job, dessen Name nur mit Rotprobe oder Mutation beginnt, wird weiter g
   assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: Rotprobe extra", "Wackelig: Mutation 1/2 x"]);
 });
 
+test("Ein Job Wiederholung extra wird weiter gewertet", () => {
+  const jobs = [{ id: 11, name: "Wiederholung extra", conclusion: "failure" }];
+  const ergebnis = auswerten({ versuche: [versuch(jobs)], logs: { 11: "x\n" } });
+  assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), ["Wackelig: Wiederholung extra"], "Nur Wiederholung <Nummer>/<Zahl> ist ausgenommen");
+});
+
 test("Tests n/12 mit not-ok-Zeilen bleibt Wackler-Quelle", () => {
   const ergebnis = auswerten({ versuche: [versuch([{ id: 11, name: "Tests 12/12", conclusion: "failure" }])], logs: { 11: NOT_OK_LOG } });
   assert.deepEqual(ergebnis.map(({ anlegen }) => anlegen.title), [TITEL]);
@@ -254,3 +262,22 @@ test("Basis-rot-Zeile mit Zeitstempel und CRLF ergibt in Mutations- und Testjob 
   assert.deepEqual(titel({ id: 14, name: "Mutation 14/14", conclusion: "failure" }), erwartet);
   assert.deepEqual(titel({ id: 11, name: "Tests 3/12", conclusion: "failure" }), erwartet);
 });
+
+async function wacklerMitAbgeschlossenen(daten) {
+  const github = fakeWackelGithub(daten);
+  await wacklerErfassen(github, UMGEBUNG);
+  return github.gesendet;
+}
+
+test("Offenes und geschlossenes Issue zum selben Titel: nur das offene wird kommentiert, auch wenn es von Hand stammt", async () => {
+  const issues = [wackelIssue({ number: 42, state: "closed", state_reason: "completed" }), wackelIssue({ number: 50, autor: "jonas986" })];
+  const gesendet = await wacklerMitAbgeschlossenen({ issues, kommentare: { 42: [neulauf(1, 400), neulauf(2, 300)], 50: [neulauf(1, 20)] } });
+  assert.deepEqual(gesendet.map(({ pfad, methode, koerper }) => [pfad, methode, koerper.body]), [["/issues/50/comments", "POST", `Neulauf-Wackler Nr. 3: ${LAUF_LINK}`]], "nichts wird wiedereroeffnet");
+});
+
+for (const autor of ["sundartha-agent[bot]", "jonas986"]) {
+  test(`Nur ein geschlossenes Issue von ${autor} zum selben Titel: neues Issue wie heute, das alte bleibt unberuehrt`, async () => {
+    const gesendet = await wacklerMitAbgeschlossenen({ issues: [wackelIssue({ number: 42, autor, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } });
+    assert.deepEqual(gesendet, [{ pfad: "/issues", methode: "POST", koerper: { title: TITEL, labels: ["wackelig"], body: `Neulauf-Wackler Nr. 1: ${LAUF_LINK}` } }], "fremde Issues werden weder wiedereroeffnet noch kommentiert");
+  });
+}

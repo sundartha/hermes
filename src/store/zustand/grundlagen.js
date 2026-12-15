@@ -1,3 +1,5 @@
+import { jetztMs } from "../../utils/zeitquelle.ts";
+
 const ID_RADIX = 36;
 const ID_RANDOM_START = 2;
 const ID_RANDOM_END = 6;
@@ -6,7 +8,7 @@ let letzteMillisekunde = 0;
 let vergebeneIds = new Set();
 
 export function newId(prefix) {
-  const jetzt = Date.now();
+  const jetzt = jetztMs();
   const basis = (
     prefix +
     "_" +

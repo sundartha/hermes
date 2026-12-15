@@ -14,7 +14,11 @@ function schliesse(server) {
   return new Promise((resolve) => server.close(resolve));
 }
 
-export async function starteAnbieterWeiche({ verzugMs = 0 } = {}) {
+export async function starteAnbieterWeiche({
+  verzugMs = 0,
+  jetzt = () => performance.now(),
+  plane = setTimeout,
+} = {}) {
   const gesehen = [];
   let verzug = verzugMs;
   const server = http.createServer((req, res) => {
@@ -24,13 +28,12 @@ export async function starteAnbieterWeiche({ verzugMs = 0 } = {}) {
       schluessel: req.headers[API_SCHLUESSEL_KOPF] ?? null,
       beantwortetNachMs: null,
     };
-    const start = performance.now();
+    const start = jetzt();
     gesehen.push(aufruf);
-    setTimeout(() => {
+    plane(() => {
+      aufruf.beantwortetNachMs = Math.round(jetzt() - start);
       res.writeHead(HTTP_NICHT_ERREICHBAR, { "content-type": "application/json" });
-      res.end(JSON.stringify({ detail: "ausfallprobe: Anbieter gestoert" }), () => {
-        aufruf.beantwortetNachMs = Math.round(performance.now() - start);
-      });
+      res.end(JSON.stringify({ detail: "ausfallprobe: Anbieter gestoert" }));
     }, verzug);
   });
   const port = await lausche(server);
@@ -81,6 +84,8 @@ export async function starteDatenbankWeiche({ zielHost, zielPort }) {
   const zaehler = { angenommen: 0, gekappt: 0, abgewiesen: 0 };
   const offene = new Set();
   let abweisen = false;
+  let meldeErste;
+  const ersteVerbindung = new Promise((resolve) => void (meldeErste = resolve));
   const server = net.createServer((aussen) => {
     if (abweisen) {
       zaehler.abgewiesen += 1;
@@ -89,11 +94,13 @@ export async function starteDatenbankWeiche({ zielHost, zielPort }) {
     }
     zaehler.angenommen += 1;
     verbinde(aussen, { zielHost, zielPort }, offene);
+    meldeErste();
   });
   const port = await lausche(server);
   return {
     port,
     zaehler,
+    ersteVerbindung,
     async stoere(abweisenMs) {
       abweisen = true;
       zaehler.gekappt += offene.size;

@@ -1,8 +1,8 @@
-import { makeLeitungsplaetze } from "../../src/store.js";
 import { test, before, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -11,13 +11,15 @@ import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemei
 const TENANT = "T";
 const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const HTTP_SERVICE_UNAVAILABLE = 503;
 
 let makeCallRoutes;
+let makeLeitungsplaetze;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufPglite());
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
@@ -95,7 +97,7 @@ async function postCall({ store, config, wurf, audit = () => {} }) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE }),
+      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length };
   } finally {

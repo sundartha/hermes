@@ -1,10 +1,10 @@
-import { realpathSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, realpathSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { APPROVERS, IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
+import { IMPORT_PRAEFIX, QUELLDATEI, alleSeiten, api, apiSenden, entfernteZeilen, ereignis, geaenderteDateien, inhaltAn, jobLog } from "./github.mjs";
 
-const LABEL = "verhalten-geaendert";
 const GESCHUETZT = /^test\//;
 const AUSGENOMMEN = new Set(["test/testbaenke-run.mjs"]);
 const GELOESCHT = "D";
@@ -72,27 +72,128 @@ function verschobeneDateien(dateien, basis, kopf) {
   return verschoben;
 }
 
-export function testschutzBefunde(basis, kopf) {
+function befundeJeDatei(basis, kopf) {
   const dateien = geaenderteDateien(basis, kopf);
   const verschoben = verschobeneDateien(dateien, basis, kopf);
   return dateien
     .filter(({ pfad }) => GESCHUETZT.test(pfad) && !AUSGENOMMEN.has(pfad) && !verschoben.has(pfad))
     .flatMap(({ status, pfad }) => {
-      if (status === GELOESCHT) return [`${pfad}: bestehende Testdatei gelöscht`];
+      if (status === GELOESCHT) return [{ pfad, text: `${pfad}: bestehende Testdatei gelöscht`, entfernt: [] }];
       if (status === NEU) return [];
-      if (status !== GEAENDERT) return [`${pfad}: bestehende Testdatei durch etwas anderes ersetzt (Status ${status})`];
+      if (status !== GEAENDERT) return [{ pfad, text: `${pfad}: bestehende Testdatei durch etwas anderes ersetzt (Status ${status})`, entfernt: [] }];
       const entfernt = entfernteZeilen(basis, pfad, kopf);
-      return entfernt.length === 0 ? [] : [`${pfad}: ${entfernt.length} bestehende Zeilen geändert oder entfernt`];
+      return entfernt.length === 0 ? [] : [{ pfad, text: `${pfad}: ${entfernt.length} bestehende Zeilen geändert oder entfernt`, entfernt }];
     });
 }
 
-export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR absichtlich Verhalten, setzt ${APPROVERS.join(" oder ")} das Label ${LABEL} am PR.`;
+export function testschutzBefunde(basis, kopf) {
+  return befundeJeDatei(basis, kopf).map(({ text }) => text);
+}
 
-async function freigegebenVon(pr) {
-  const ereignisse = await alleSeiten(`/issues/${pr}/events`);
-  const letztes = ereignisse.filter(({ label }) => label?.name === LABEL).at(-1);
-  if (letztes?.event !== "labeled") return null;
-  return APPROVERS.includes(letztes.actor?.login) ? letztes.actor.login : null;
+export const TEST_APP = "sundartha-agent[bot]";
+export const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
+const TEST_COMMIT_TITEL = /^Tests für #\d+ Häppchen \d+ \(rot\)$/;
+
+export const TESTSCHUTZ_AUSWEG = `Bestehende Tests dürfen nur ergänzt werden. Ändert der PR sie absichtlich, kommt die Änderung aus dem Test-Commit des Testschritts ("Tests für #<Issue> Häppchen <k> (rot)") in einem PR der App ${TEST_APP}, auf dem aktuellen Stand von master; die CI listet jede Änderung in der Zusammenfassung des Jobs Testschutz, das KI-Urteil der Prüf-Rolle prüft, dass sie aus dem Issue folgt.`;
+
+function gitText(argumente) {
+  return execFileSync("git", argumente, { encoding: "utf8" });
+}
+
+function istVorfahre(elter, basis) {
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", elter, basis], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function blob(rev, pfad) {
+  try {
+    return gitText(["rev-parse", "--verify", "--quiet", `${rev}:${pfad}`]).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function findeTestCommit(basis, kopf) {
+  const zeilen = gitText(["log", "--first-parent", "--format=%H%x00%P%x00%an%x00%ae%x00%s", `${basis}..${kopf ?? "HEAD"}`]).split("\n").filter((zeile) => zeile !== "");
+  const kandidaten = zeilen.map((zeile) => {
+    const [commit, eltern, name, mail, titel] = zeile.split("\0");
+    return { commit, elter: eltern.split(" ")[0], name, mail, titel };
+  });
+  const treffer = kandidaten.filter(({ name, mail, titel }) => name === TEST_APP && mail === TEST_APP_MAIL && TEST_COMMIT_TITEL.test(titel)).reverse();
+  if (treffer.length === 0 || !istVorfahre(treffer[0].elter, basis)) return undefined;
+  return treffer.map(({ commit, elter }) => ({ commit, elter }));
+}
+
+function sammlePfade(tests) {
+  const deckung = new Set();
+  const erster = new Map();
+  const letzter = new Map();
+  for (const test of tests) {
+    const ausgabe = gitText(["diff-tree", "-r", "--no-renames", "--name-status", test.elter, test.commit, "--", "test"]);
+    for (const zeile of ausgabe.split("\n").filter((eintrag) => eintrag !== "")) {
+      const [status, pfad] = zeile.split("\t");
+      if (AUSGENOMMEN.has(pfad)) continue;
+      if (status === "M" || status === "D") deckung.add(pfad);
+      if (!erster.has(pfad)) erster.set(pfad, test.elter);
+      letzter.set(pfad, test.commit);
+    }
+  }
+  return { deckung, erster, letzter };
+}
+
+function testCommitDeckt(basis, kopf, befundeneDateien) {
+  const tests = findeTestCommit(basis, kopf);
+  if (tests === undefined) return { ok: false, abweichend: befundeneDateien.map((pfad) => `${pfad}: kein gültiger Test-Commit des Testschritts`) };
+  const { deckung, erster, letzter } = sammlePfade(tests);
+  const stand = kopf ?? "HEAD";
+  const abweichend = befundeneDateien.filter((pfad) => !deckung.has(pfad)).map((pfad) => `${pfad}: nicht vom Test-Commit geändert`);
+  for (const pfad of deckung) {
+    if (blob(basis, pfad) !== blob(erster.get(pfad), pfad)) abweichend.push(`${pfad}: master hat die Datei seit dem Test-Commit geändert, Testschritt neu laufen lassen`);
+    else if (blob(stand, pfad) !== blob(letzter.get(pfad), pfad)) abweichend.push(`${pfad}: weicht vom Stand des Test-Commits ab`);
+  }
+  return { ok: abweichend.length === 0, abweichend };
+}
+
+function urteilText({ basis, kopf }, { ok, abweichend }, appPr) {
+  const rot = !(ok && appPr);
+  const text = uebersicht(basis, kopf);
+  const zeilen = abweichend.map((zeile) => `- ${zeile}`).join("\n");
+  const zusatz = abweichend.length === 0 ? "" : `\n\nAbweichend vom Test-Commit:\n${zeilen}`;
+  return { text: rot ? `${text}${zusatz}\n\n${TESTSCHUTZ_AUSWEG}` : text, rot };
+}
+
+const UEBERSICHT_KOPF = "## Geänderte bestehende Tests";
+const ZUSAMMENFASSUNG_GRENZE = 900_000;
+
+export function uebersicht(basis, kopf) {
+  const zeilen = befundeJeDatei(basis, kopf).map(({ text, entfernt }) => [`- ${text}`, ...entfernt.map((zeile) => `  - \`${zeile.trim().replaceAll("`", "'")}\``)].join("\n"));
+  if (zeilen.length === 0) return undefined;
+  return `${UEBERSICHT_KOPF}\n\nDie CI hat diese Änderungen an bestehenden Tests gefunden; entfernte Zeilen stehen darunter.\n\n${zeilen.join("\n")}`.slice(0, ZUSAMMENFASSUNG_GRENZE);
+}
+
+function pruefeDeckung(basis, kopf) {
+  const befunde = befundeJeDatei(basis, kopf);
+  if (befunde.length === 0) return undefined;
+  return testCommitDeckt(basis, kopf, befunde.map(({ pfad }) => pfad));
+}
+
+const NUR_ERGAENZT = { text: "Testschutz: bestehende Tests nur ergänzt.", rot: false };
+
+export async function testschutzUrteil(basis, kopf, prAutor) {
+  const deckung = pruefeDeckung(basis, kopf);
+  if (deckung === undefined) return NUR_ERGAENZT;
+  const appPr = deckung.ok && (await prAutor?.()) === TEST_APP;
+  return urteilText({ basis, kopf }, deckung, appPr);
+}
+
+export function testschutzUrteilLokal(basis, kopf) {
+  const deckung = pruefeDeckung(basis, kopf);
+  if (deckung === undefined) return NUR_ERGAENZT;
+  return urteilText({ basis, kopf }, deckung, deckung.ok);
 }
 
 const WACKELIG = "wackelig";
@@ -100,9 +201,15 @@ const SAMMEL_JOB = "CI";
 const ROT = "failure";
 const ROTPROBE_JOB = "Rotprobe";
 const MUTATION_PRAEFIX = "Mutation ";
+const WIEDERHOLUNG_PRAEFIX = "Wiederholung ";
 const MUTATION_TEILE = 2;
 const LAUF_ZAEHLER = /^Neulauf-Wackler Nr\. \d+: /;
 const ERSTES_VORKOMMEN_ZAEHLT_MIT = 2;
+const STABIL_SCHWELLE = 229;
+const BOT_AUTOR = "github-actions[bot]";
+const TITEL_PRAEFIX = "Wackelig: ";
+const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
+const LAEUFE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
 const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
@@ -156,7 +263,8 @@ function istZahl(teil) {
 
 function istPrTextJob(name) {
   if (name === ROTPROBE_JOB) return true;
-  const teile = name.startsWith(MUTATION_PRAEFIX) ? name.slice(MUTATION_PRAEFIX.length).split("/") : [];
+  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => name.startsWith(kandidat));
+  const teile = praefix ? name.slice(praefix.length).split("/") : [];
   return teile.length === MUTATION_TEILE && teile.every(istZahl);
 }
 
@@ -174,20 +282,88 @@ function wacklerTitel(versuche, logs) {
   return [...titel];
 }
 
-export function wacklerAuswerten({ versuche, logs, offeneIssues, laufLink }) {
+function istBotWackelIssue(issue) {
+  return issue.user?.login === BOT_AUTOR && issue.title.startsWith(TITEL_PRAEFIX);
+}
+
+function neuesterBotIssue(issues, title) {
+  const treffer = issues.filter((issue) => issue.title === title);
+  return treffer.reduce((neuester, issue) => (neuester === undefined || issue.number > neuester.number ? issue : neuester), undefined);
+}
+
+function folgeKommentar(issue, laufLink) {
+  return `Neulauf-Wackler Nr. ${issue.laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT}: ${laufLink}`;
+}
+
+export function wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues = [], laufLink }) {
   return wacklerTitel(versuche, logs).map((title) => {
     const offen = offeneIssues.find((issue) => issue.title === title);
-    if (offen === undefined) return { anlegen: { title, labels: [WACKELIG], body: `Neulauf-Wackler Nr. 1: ${laufLink}` } };
-    return { kommentieren: { nummer: offen.number, body: `Neulauf-Wackler Nr. ${offen.laeufe + ERSTES_VORKOMMEN_ZAEHLT_MIT}: ${laufLink}` } };
+    if (offen !== undefined) return { kommentieren: { nummer: offen.number, body: folgeKommentar(offen, laufLink) } };
+    const geschlossen = neuesterBotIssue(geschlosseneIssues, title);
+    if (geschlossen !== undefined) return { wiedereroeffnen: { nummer: geschlossen.number, body: folgeKommentar(geschlossen, laufLink) } };
+    return { anlegen: { title, labels: [WACKELIG], body: `Neulauf-Wackler Nr. 1: ${laufLink}` } };
   });
+}
+
+async function mitLaeufen(github, { number, title }) {
+  const kommentare = await github.alleSeiten(`/issues/${number}/comments`);
+  return { number, title, laeufe: kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).length };
 }
 
 async function offeneWackler(github) {
   const offene = await github.alleSeiten(`/issues?state=open&labels=${WACKELIG}`);
-  return Promise.all(offene.map(async ({ number, title }) => {
-    const kommentare = await github.alleSeiten(`/issues/${number}/comments`);
-    return { number, title, laeufe: kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).length };
-  }));
+  return Promise.all(offene.map((issue) => mitLaeufen(github, issue)));
+}
+
+async function geschlosseneWackler(github, titel) {
+  const geschlossene = (await github.alleSeiten(`/issues?state=closed&labels=${WACKELIG}`)).filter(istBotWackelIssue);
+  const treffer = titel.map((title) => neuesterBotIssue(geschlossene, title)).filter((issue) => issue !== undefined);
+  return Promise.all(treffer.map((issue) => mitLaeufen(github, issue)));
+}
+
+function letzterVorfall({ issue, kommentare, ereignisse }) {
+  const zeiten = [
+    issue.created_at,
+    ...kommentare.filter(({ body }) => LAUF_ZAEHLER.test(body)).map(({ created_at }) => created_at),
+    ...ereignisse.filter(({ event, actor }) => event === "reopened" && actor?.login !== BOT_AUTOR).map(({ created_at }) => created_at),
+  ];
+  return Math.max(...zeiten.map((zeit) => Date.parse(zeit)));
+}
+
+export function stabilAuswerten({ kandidaten, laeufe, schwelle = STABIL_SCHWELLE }) {
+  const zeiten = laeufe.map(({ created_at }) => Date.parse(created_at));
+  return kandidaten.flatMap(({ nummer, vorfall }) => {
+    const anzahl = zeiten.filter((zeit) => zeit > vorfall).length;
+    if (anzahl < schwelle) return [];
+    const zahl = anzahl === zeiten.length ? `mindestens ${anzahl}` : String(anzahl);
+    return [{ nummer, body: `Stabil: ${zahl} grüne Läufe auf master seit dem letzten Vorfall (Schwellwert ${schwelle}).` }];
+  });
+}
+
+async function masterLaeufe(github, bis) {
+  const laeufe = [];
+  for (let nummer = 1; ; nummer += 1) {
+    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
+    laeufe.push(...seite);
+    if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
+  }
+}
+
+async function stabilKandidat(github, issue) {
+  const [kommentare, ereignisse] = await Promise.all([github.alleSeiten(`/issues/${issue.number}/comments`), github.alleSeiten(`/issues/${issue.number}/events`)]);
+  return { nummer: issue.number, vorfall: letzterVorfall({ issue, kommentare, ereignisse }) };
+}
+
+export async function stabileWacklerSchliessen(github) {
+  const offene = await github.alleSeiten(`/issues?state=open&labels=${WACKELIG}`);
+  const anwaerter = offene.filter((issue) => istBotWackelIssue(issue) && !PR_JOBTITEL.test(issue.title));
+  if (anwaerter.length === 0) return;
+  const kandidaten = await Promise.all(anwaerter.map((issue) => stabilKandidat(github, issue)));
+  const laeufe = await masterLaeufe(github, Math.min(...kandidaten.map(({ vorfall }) => vorfall)));
+  for (const { nummer, body } of stabilAuswerten({ kandidaten, laeufe })) {
+    await github.senden(`/issues/${nummer}/comments`, "POST", { body });
+    await github.senden(`/issues/${nummer}`, "PATCH", { state: "closed", state_reason: "completed" });
+  }
 }
 
 async function fruehereVersuche(github, umgebung) {
@@ -207,32 +383,155 @@ export async function wacklerErfassen(github, umgebung) {
     for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && name !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
   }
   const laufLink = `${umgebung.GITHUB_SERVER_URL}/${umgebung.GITHUB_REPOSITORY}/actions/runs/${umgebung.GITHUB_RUN_ID}/attempts/${umgebung.GITHUB_RUN_ATTEMPT}`;
-  const aktionen = wacklerAuswerten({ versuche, logs, offeneIssues: await offeneWackler(github), laufLink });
-  for (const { anlegen, kommentieren } of aktionen) {
-    if (anlegen === undefined) await github.senden(`/issues/${kommentieren.nummer}/comments`, "POST", { body: kommentieren.body });
-    else await github.senden("/issues", "POST", anlegen);
+  const offeneIssues = await offeneWackler(github);
+  const geschlosseneIssues = await geschlosseneWackler(github, wacklerTitel(versuche, logs));
+  const aktionen = wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues, laufLink });
+  for (const { anlegen, kommentieren, wiedereroeffnen } of aktionen) {
+    if (anlegen !== undefined) await github.senden("/issues", "POST", anlegen);
+    if (wiedereroeffnen !== undefined) await github.senden(`/issues/${wiedereroeffnen.nummer}`, "PATCH", { state: "open" });
+    const kommentar = kommentieren ?? wiedereroeffnen;
+    if (kommentar !== undefined) await github.senden(`/issues/${kommentar.nummer}/comments`, "POST", { body: kommentar.body });
   }
 }
 
+const NACH_MERGE_TITEL = "Mutation nach dem Merge: #";
+const NACH_MERGE_LABELS = ["bau:los", "bereich:tests"];
+const ZAEHL_JOB = "Mutanten zählen";
+const TEIL_JOB = /^Mutation \d+\/\d+$/;
+const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
+const NUR_NULLEN = /^0+$/;
+const LOG_FEHLT = /HTTP 404$/;
+const COMMITS_PRO_SEITE = 100;
+const NICHT_GETOETET = /^\| `(src\/[^`|\s]+):(\d+)\/(\d+)` \| `([^`|]*)` \| (überlebt|nicht geprüft \(Frist\)|ohne Ergebnis)/;
+
+async function pushCommits(github, { PUSH_VORHER: vorher, PUSH_NACHHER: nachher }) {
+  if (NUR_NULLEN.test(vorher)) return [nachher];
+  const shas = [];
+  for (let seite = 1; ; seite += 1) {
+    const { total_commits: gesamt, commits } = await github.lesen(`/compare/${vorher}...${nachher}?per_page=${COMMITS_PRO_SEITE}&page=${seite}`);
+    shas.push(...commits.map(({ sha }) => sha));
+    if (commits.length === 0 || shas.length >= gesamt) return shas;
+  }
+}
+
+function istAufMasterGemergt({ merged_at: gemergt, base }) {
+  return Boolean(gemergt) && base.ref === "master";
+}
+
+async function gemergtePrs(github, umgebung) {
+  if (umgebung.GITHUB_EVENT_NAME === "pull_request") return [await github.lesen(`/pulls/${umgebung.PR_NUMMER}`)].filter(istAufMasterGemergt);
+  const jeNummer = new Map();
+  for (const sha of await pushCommits(github, umgebung)) {
+    for (const pr of await github.alleSeiten(`/commits/${sha}/pulls`)) jeNummer.set(pr.number, pr);
+  }
+  return [...jeNummer.values()].filter(istAufMasterGemergt);
+}
+
+async function letzterPrLauf(github, kopf) {
+  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/ci.yml/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
+  return laeufe.toSorted((erster, zweiter) => Date.parse(zweiter.created_at) - Date.parse(erster.created_at))[0];
+}
+
+async function logOderLeer(github, jobId) {
+  try {
+    return await github.log(jobId);
+  } catch (fehler) {
+    if (!LOG_FEHLT.test(fehler.message)) throw fehler;
+    return "";
+  }
+}
+
+function ohneErgebnis({ name, conclusion }) {
+  return { ausfall: `- ${name}: kein Ergebnis (${conclusion})` };
+}
+
+function mutantenBefund(zeile) {
+  const treffer = NICHT_GETOETET.exec(zeile);
+  if (treffer === null) return [];
+  const [, datei, nummer, id, mutation, ergebnis] = treffer;
+  return [{ mutant: `| \`${datei}:${nummer}/${id}\` | \`${datei}\` | ${nummer} | \`${mutation}\` | ${ergebnis} |` }];
+}
+
+async function jobBefunde(github, job) {
+  if (job.name === ZAEHL_JOB) return ZAEHLEN_OHNE_BEFUND.has(job.conclusion) ? [] : [ohneErgebnis(job)];
+  const zeilen = (await logOderLeer(github, job.id)).split("\n").map(bereinigteZeile);
+  const kopf = zeilen.findLastIndex((zeile) => zeile.startsWith(`### ${job.name} `));
+  if (kopf >= 0) return zeilen.slice(kopf).flatMap(mutantenBefund);
+  return job.conclusion === "success" ? [] : [ohneErgebnis(job)];
+}
+
+function nachMergeText(pr, lauf, befunde) {
+  const mutanten = befunde.flatMap(({ mutant }) => mutant ?? []);
+  const ausfaelle = befunde.flatMap(({ ausfall }) => ausfall ?? []);
+  return [
+    `Kurz: Nach dem Merge von #${pr.number} ist offen, ob die Tests jede geänderte Zeile wirklich prüfen.`,
+    "",
+    `PR: ${pr.html_url}`,
+    `Mutationslauf auf dem letzten Stand: ${lauf.html_url}`,
+    "",
+    ...(mutanten.length > 0 ? ["| Schlüssel | Datei | Zeile | Mutation | Ergebnis |", "|---|---|---|---|---|", ...mutanten, ""] : []),
+    ...(ausfaelle.length > 0 ? [...ausfaelle, ""] : []),
+    "Auftrag: Für jeden überlebenden Mutanten einen Test schreiben, der ihn tötet, oder feststellen, dass er harmlos ist. Danach dieses Issue schließen.",
+  ].join("\n");
+}
+
+async function issueNummern(github, title) {
+  const issues = await github.alleSeiten(`/issues?state=all&creator=${encodeURIComponent(BOT_AUTOR)}`);
+  return issues.filter((issue) => issue.pull_request === undefined && issue.title === title).map(({ number }) => number);
+}
+
+async function issueEinmalAnlegen(github, title, body) {
+  if ((await issueNummern(github, title)).length > 0) return;
+  const { number } = await github.senden("/issues", "POST", { title, labels: NACH_MERGE_LABELS, body });
+  const aelteste = Math.min(number, ...(await issueNummern(github, title)));
+  if (aelteste === number) return;
+  await github.senden(`/issues/${number}/comments`, "POST", { body: `Doppelt zu #${aelteste}` });
+  await github.senden(`/issues/${number}`, "PATCH", { state: "closed", state_reason: "not_planned" });
+}
+
+async function prNachMergeAuswerten(github, umgebung, pr) {
+  const imPrLauf = umgebung.GITHUB_EVENT_NAME === "pull_request";
+  const lauf = await letzterPrLauf(github, pr.head.sha);
+  if (lauf === undefined || (imPrLauf && String(lauf.id) !== umgebung.GITHUB_RUN_ID)) return;
+  const { jobs } = await github.lesen(`/actions/runs/${lauf.id}/jobs?per_page=100&filter=latest`);
+  const mutationsJobs = jobs.filter(({ name }) => name === ZAEHL_JOB || TEIL_JOB.test(name));
+  if (!imPrLauf && mutationsJobs.some(({ status }) => status !== "completed")) return;
+  const befunde = (await Promise.all(mutationsJobs.map((job) => jobBefunde(github, job)))).flat();
+  if (befunde.length > 0) await issueEinmalAnlegen(github, `${NACH_MERGE_TITEL}${pr.number}`, nachMergeText(pr, lauf, befunde));
+}
+
+export async function mutationNachMerge(github, umgebung) {
+  const fehler = [];
+  for (const pr of await gemergtePrs(github, umgebung)) {
+    try {
+      await prNachMergeAuswerten(github, umgebung, pr);
+    } catch (ursache) {
+      fehler.push(new Error(`#${pr.number}: ${ursache.message}`, { cause: ursache }));
+    }
+  }
+  if (fehler.length > 0) throw new AggregateError(fehler, `Mutation nach dem Merge gescheitert bei ${fehler.map(({ message }) => message).join("; ")}`);
+}
+
 async function main() {
+  if (process.argv.includes("--mutation-nach-merge")) {
+    await mutationNachMerge({ lesen: api, alleSeiten, senden: apiSenden, log: jobLog }, env);
+    return;
+  }
   if (process.argv.includes("--wackler")) {
     await wacklerErfassen({ lesen: api, alleSeiten, senden: apiSenden, log: jobLog }, env);
     return;
   }
-  const { pr, basis, kopf } = ereignis();
-  const befunde = testschutzBefunde(basis, kopf);
-  if (befunde.length === 0) {
-    console.log("Testschutz: bestehende Tests nur ergänzt.");
+  if (process.argv.includes("--stabil")) {
+    await stabileWacklerSchliessen({ lesen: api, alleSeiten, senden: apiSenden });
     return;
   }
-  for (const befund of befunde) console.log(befund);
-  const wer = await freigegebenVon(pr);
-  if (wer !== null) {
-    console.log(`Testschutz: Änderung bestehender Tests freigegeben von ${wer} (Label ${LABEL}).`);
-    return;
-  }
-  console.log(`Testschutz: ${TESTSCHUTZ_AUSWEG}`);
-  process.exitCode = EXIT_ROT;
+  const { basis, kopf, pr } = ereignis();
+  const daten = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+  const prAutor = daten.merge_group ? async () => (await api(`/pulls/${pr}`)).user?.login : () => daten.pull_request.user?.login;
+  const { text, rot } = await testschutzUrteil(basis, kopf, prAutor);
+  console.log(text);
+  if (rot) process.exitCode = EXIT_ROT;
+  if (env.GITHUB_STEP_SUMMARY !== undefined && text.startsWith(UEBERSICHT_KOPF)) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

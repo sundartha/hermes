@@ -3,6 +3,7 @@ import { safeEqual } from "../../util.ts";
 import { MS_PER_DAY } from "../../utils/timer.ts";
 import { tenantsOf } from "./grundlagen.js";
 import { findTenant } from "./mandant.ts";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 export function allTenantIds(state) {
   return tenantsOf(state).map((tenant) => tenant.id);
@@ -89,7 +90,7 @@ export function setNewsletterConsent(state, tenantId, consent) {
   const tenant = findTenant(state, tenantId);
   if (!tenant) throw new Error(`setNewsletterConsent: Tenant ${tenantId} nicht gefunden`);
   tenant.newsletterConsent = consent;
-  tenant.newsletterConsentAt = new Date().toISOString();
+  tenant.newsletterConsentAt = jetztDatum().toISOString();
   return tenant;
 }
 
@@ -117,7 +118,7 @@ export function dailyNewsletterConfirmMailCount(state, tenantId, sinceIso) {
 export function addNewsletterRecipient(state, tenantId, { email, tokenHash, tokenExpiresAt, unsubToken, now }) {
   const tenant = findTenant(state, tenantId);
   if (!tenant) throw new Error(`addNewsletterRecipient: Tenant ${tenantId} nicht gefunden`);
-  const nowIso = now ?? new Date().toISOString();
+  const nowIso = now ?? jetztDatum().toISOString();
   tenant.newsletterRecipients ??= [];
   tenant.newsletterRecipients.push({
     email,

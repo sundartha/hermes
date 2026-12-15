@@ -1,9 +1,12 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ALTER_S = 5;
 const GESPRAECH_OHNE_ANNAHME = {
   conversation_id: "conv_4755_k2",
@@ -13,12 +16,18 @@ const GESPRAECH_OHNE_ANNAHME = {
   metadata: { call_duration_secs: 0, error: null },
 };
 
-test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keinen Buchungsanker mehr", async () => {
+test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keinen Buchungsanker mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
   const freigegeben = [];
+  const freigaben = new EventEmitter();
   const { el, store } = baueHarness(state);
-  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  store.leitungsplaetze = {
+    freigeben: (id) => {
+      freigegeben.push(id);
+      freigaben.emit("aenderung", "freigabe");
+    },
+  };
   const ankerBeimEnde = [];
   for (const schreiber of ["endCallRecord", "setCallEndedAt"]) {
     const original = store[schreiber];
@@ -33,7 +42,7 @@ test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keine
     async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH_OHNE_ANNAHME }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => freigegeben.length > 0);
+      await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
     },
   );
 
@@ -45,12 +54,18 @@ test("4755 K2: ein beendeter Anruf ohne Annahme traegt im Moment des Endes keine
   assert.equal(call.answeredAt, null);
 });
 
-test("4755 K2: ein beendeter Anruf mit Gespraech schreibt den Buchungsanker genau einmal und erst nach dem Ende", async () => {
+test("4755 K2: ein beendeter Anruf mit Gespraech schreibt den Buchungsanker genau einmal und erst nach dem Ende", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
   const freigegeben = [];
+  const freigaben = new EventEmitter();
   const { el, store } = baueHarness(state);
-  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  store.leitungsplaetze = {
+    freigeben: (id) => {
+      freigegeben.push(id);
+      freigaben.emit("aenderung", "freigabe");
+    },
+  };
   const schritte = [];
   const nachziehen = store.trueUpAnsweredAt;
   store.trueUpAnsweredAt = (...args) => {
@@ -71,7 +86,7 @@ test("4755 K2: ein beendeter Anruf mit Gespraech schreibt den Buchungsanker gena
     }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => freigegeben.length > 0);
+      await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
     },
   );
 

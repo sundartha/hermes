@@ -6,6 +6,7 @@ import {
   LEBENSZEICHEN_LOESCHALTER_MIN,
   LEBENSZEICHEN_TAKT_MS,
 } from "../begriffe/speicher.ts";
+import { loescheTakt, stelleTakt } from "../utils/zeitquelle.ts";
 
 export const EIGENE_KENNUNG = `${config.telemetry.telemetryInstanceId}:${randomUUID()}`;
 
@@ -104,11 +105,11 @@ export function makeInstanzTakt(runner, { nachMeldung = async () => {}, nachschr
     async starten() {
       meldeLauf = melden();
       await meldeLauf;
-      timer = setInterval(takt, LEBENSZEICHEN_TAKT_MS);
+      timer = stelleTakt(takt, LEBENSZEICHEN_TAKT_MS);
       timer.unref();
     },
     async stoppen() {
-      clearInterval(timer);
+      loescheTakt(timer);
       await Promise.all([meldeLauf, uebernahme.ende(), nachschrift.ende()]);
     },
     nachschreiben,

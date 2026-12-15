@@ -1,7 +1,7 @@
-import { test, before, after, beforeEach } from "node:test";
+import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 
@@ -50,56 +50,56 @@ let lastRequest = null;
 let server;
 let config, store, systemPrompt, fetchPrecallBriefing, withConfig;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
-      requestCount += 1;
-      lastRequest = JSON.parse(body);
-      if (mode === "error500") {
-        res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
-        res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
-        return;
-      }
-      if (mode === "error400") {
-        res.writeHead(HTTP_BAD_REQUEST, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "bad" } }),
-        );
-        return;
-      }
-      if (mode === "delay") {
-        setTimeout(() => {
-          res.setHeader("content-type", "application/json");
-          try {
-            res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
-          } catch {
-          }
-        }, DELAY_BEYOND_TIMEOUT_MS);
-        return;
-      }
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    requestCount += 1;
+    lastRequest = JSON.parse(body);
+    if (mode === "error500") {
+      res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
+      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
+      return;
+    }
+    if (mode === "error400") {
+      res.writeHead(HTTP_BAD_REQUEST, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "bad" } }),
+      );
+      return;
+    }
+    if (mode === "delay") {
+      setTimeout(() => {
+        res.setHeader("content-type", "application/json");
+        try {
+          res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
+        } catch {
+        }
+      }, DELAY_BEYOND_TIMEOUT_MS);
+      return;
+    }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
   });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-p8-key";
-  process.env.PRECALL_BRIEFING_ENABLED = "true";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(BRIEFING_TEST_TIMEOUT_MS);
-  process.env.LLM_BREAKER_THRESHOLD = "100";
-  process.env.DATA_DIR = tempDataDir(
-    seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }),
-  );
-  config = (await import("../../src/config.ts")).config;
-  store = await import("../../src/store.js");
-  ({ systemPrompt } = await import("../../src/claude.js"));
-  ({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
-  ({ withConfig } = makeConfigOverrides(config));
 });
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-p8-key";
+process.env.PRECALL_BRIEFING_ENABLED = "true";
+process.env.ASSISTANT_CONTEXT_ENABLED = "true";
+process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(BRIEFING_TEST_TIMEOUT_MS);
+process.env.LLM_BREAKER_THRESHOLD = "100";
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
+await speicher.zustandNachladen();
+config = (await import("../../src/config.ts")).config;
+store = speicher;
+({ systemPrompt } = await import("../../src/claude.js"));
+({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
+({ withConfig } = makeConfigOverrides(config));
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));

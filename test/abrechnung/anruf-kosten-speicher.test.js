@@ -44,7 +44,7 @@ test("Die Buchung belegt Anrufzeile und Nutzung in einem Zug, mit den Ankern der
   assert.deepEqual(anruf, { kosten: KOSTEN_CENT, monat: nutzung.monat, zeitraum: ZEITRAUM });
   assert.equal(nutzung.cent, KOSTEN_CENT);
   assert.equal(store.usageOf(MANDANT).spendMonthCostCents, KOSTEN_CENT);
-  const gespiegelt = store.getCall(callId);
+  const gespiegelt = await store.leseCall(callId);
   assert.deepEqual(
     [gespiegelt.estimatedCostCents, gespiegelt.estimatedCostSpendMonthKey, gespiegelt.estimatedCostPeriodKey],
     [KOSTEN_CENT, nutzung.monat, ZEITRAUM],
@@ -64,7 +64,7 @@ test("Eine zweite Instanz bucht denselben Anruf nicht noch einmal und übernimmt
 
   const { anruf, nutzung } = await zeilen(db, callId);
   assert.equal(nutzung.cent, KOSTEN_CENT);
-  const gespiegelt = zweite.getCall(callId);
+  const gespiegelt = await zweite.leseCall(callId);
   assert.deepEqual(
     [gespiegelt.estimatedCostCents, gespiegelt.estimatedCostSpendMonthKey, gespiegelt.estimatedCostPeriodKey],
     [KOSTEN_CENT, anruf.monat, ZEITRAUM],

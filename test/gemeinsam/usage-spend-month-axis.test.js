@@ -1,7 +1,5 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import {
   makeDefaultState,
   usageFor,
@@ -18,8 +16,6 @@ import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { tempDataDir } from "../helpers.js";
-import { ladeNachNeustart } from "../gemeinsam/speicher-neustart.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const TENANT_A = "tenant_a";
@@ -33,18 +29,6 @@ const REMAINDER_AFTER_TRANSFER = 450_000;
 
 const TOKENS_SUBCENT = tokensOf(1_000, 0);
 const MICRO_PER_SUBCENT_TURN = 93_000;
-
-let config;
-before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  config = (await import("../../src/config.ts")).config;
-});
-
-async function freshJsonStore() {
-  const dir = tempDataDir();
-  config.server.dataDir = dir;
-  return { mod: await import("../../src/store.js"), dir };
-}
 
 async function reopen(db) {
   const runner = {
@@ -135,29 +119,24 @@ test("(f) emptyUsage() traegt die neuen Felder mit dem inerten Default (null/0)"
   assert.equal(bucket.spendMonthCostCents, 0);
 });
 
-test("(g) json-Rundlauf: spendMonthKey/spendMonthCostCents ueberleben Reload, costMicroCentsRem bleibt ephemer", async () => {
-  const { mod, dir } = await freshJsonStore();
-  mod.load();
-  mod.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
-  const before = mod.usageOf(BOOTSTRAP_TENANT_ID);
+test("(g) Rundlauf: spendMonthKey/spendMonthCostCents ueberleben Reload, costMicroCentsRem bleibt ephemer", async () => {
+  const { store, db } = await makePgTestStore();
+  store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
+  const before = store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.match(before.spendMonthKey, /^\d{4}-\d{2}$/, "erste Buchung stempelt den laufenden Kalendermonat");
   assert.equal(before.spendMonthCostCents, CENT_TRANSFER);
+  assert.equal(before.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "vor dem Reload traegt der Bucket den Sub-Cent-Rest");
+  await store.save();
 
-  const raw = JSON.parse(fs.readFileSync(path.join(dir, "store.json"), "utf8"));
-  const rawBucket = raw.usage[BOOTSTRAP_TENANT_ID];
-  assert.equal("costMicroCentsRem" in rawBucket, false, "Sub-Cent-Rest bleibt ephemer, wie vor P4");
-  assert.equal(rawBucket.spendMonthCostCents, CENT_TRANSFER, "die neue Achse WIRD persistiert (bewusste Asymmetrie, s. schema.sql)");
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
+  const [rawBucket] = (await db.query("SELECT * FROM usage WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID])).rows;
+  assert.equal("cost_micro_cents_rem" in rawBucket, false, "Sub-Cent-Rest bleibt ephemer, wie vor P4");
+  assert.equal(Number(rawBucket.spend_month_cost_cents), CENT_TRANSFER, "die neue Achse WIRD persistiert (bewusste Asymmetrie, s. schema.sql)");
 
-  const reloaded = (await ladeNachNeustart(dir)).usage[BOOTSTRAP_TENANT_ID];
+  const reloaded = (await reopen(db)).usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(reloaded.spendMonthKey, before.spendMonthKey);
   assert.equal(reloaded.spendMonthCostCents, CENT_TRANSFER);
-});
-
-test("(h) json-Bestandszeile ohne die neuen Felder hydriert null/0 (keine eigene Migration noetig)", async () => {
-  const legacyBucket = { inputTokens: 5, outputTokens: 2, costEur: 0.01, calls: 1 };
-  const state = await ladeNachNeustart(tempDataDir({ usage: { [BOOTSTRAP_TENANT_ID]: legacyBucket } }));
-  assert.equal(state.usage[BOOTSTRAP_TENANT_ID].spendMonthKey, null);
-  assert.equal(state.usage[BOOTSTRAP_TENANT_ID].spendMonthCostCents, 0);
+  assert.equal(reloaded.costMicroCentsRem, 0, "der Sub-Cent-Rest ueberlebt den Reload nicht");
 });
 
 test("(i) pg-Rundlauf (PGlite): trackUsage -> save -> reopen -> Schluessel+Cents hydriert", async () => {

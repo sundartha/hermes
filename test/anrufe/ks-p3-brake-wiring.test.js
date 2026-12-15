@@ -4,7 +4,8 @@ import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { config } from "../../src/config.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { startServer, seedState, OWNER_TEST_NUMBER } from "../helpers.js";
+import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -73,7 +74,7 @@ test("KS-P3: unlesbares Guthaben (D7) gibt die Obergrenze, sperrt aber weiterhin
 });
 
 test("KS-P3: /voice/incoming persistiert eine guthaben-abgeleitete maxDurationS (Bestand: null)", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       numbers: [
@@ -84,7 +85,6 @@ test("KS-P3: /voice/incoming persistiert eine guthaben-abgeleitete maxDurationS 
           provider: "telnyx",
           status: "active",
           country: "US",
-          language: "en",
         },
       ],
     }),
@@ -99,7 +99,7 @@ test("KS-P3: /voice/incoming persistiert eine guthaben-abgeleitete maxDurationS 
       }),
     });
     assert.equal(res.status, 200);
-    const [call] = srv.readStore().calls;
+    const [call] = (await srv.leseSpeicher()).calls;
     assert.ok(call, "Vorbedingung: der Inbound-Call ist angelegt");
     assert.ok(
       Number.isInteger(call.maxDurationS) && call.maxDurationS > 0,

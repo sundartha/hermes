@@ -1,4 +1,5 @@
 import { config } from "../config.ts";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.ts";
@@ -51,6 +52,7 @@ type Speicher = Record<string, unknown>;
 interface Bereiche {
   rueckfrage: {
     emitConsult: (callId: string, fragen: string[]) => Promise<Anruf | null | undefined>;
+    takeLateOpeningAnswer: (callId: string) => Promise<{ facts: string[] }>;
     timeOutStagedConsult: (
       callId: string,
       eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
@@ -75,9 +77,8 @@ const EL_CONSULT_STAGES = Object.freeze({
   answerDeadlineMs: config.tenancy.elConsultAnswerMs,
 });
 
+const ABLAUF_SCHREIBEN_FEHLER = "[consult-raised] Ablauf der Rueckfrage schreiben fehlgeschlagen:";
 const ZUSTELLZEIT_FEHLER = "[consult-raised] Zustellzeit lesen fehlgeschlagen:";
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rejected = (reason: string): Konsultergebnis => ({ kind: CONSULT_RESULT.REJECTED, facts: [], reason });
 const timedOut = (reason: string, abortTrace: AbbruchSpur | null = null): Konsultergebnis => ({
@@ -169,8 +170,19 @@ export function makeConsultRaised({
     }
   }
 
+  async function ablaufSchreiben(
+    callId: string,
+    eingabe: { consultId: string; reason: string; nowMs: number; stageMs: number },
+  ): Promise<void> {
+    try {
+      await bereiche.rueckfrage.timeOutStagedConsult(callId, eingabe);
+    } catch (fehler) {
+      console.error(ABLAUF_SCHREIBEN_FEHLER, fehlerText(fehler));
+    }
+  }
+
   async function awaitAnswer({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
-    const startedAtMs = Date.now();
+    const startedAtMs = jetztMs();
     for (;;) {
       const call = await bereiche.gespraech.getCall(callId);
       if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
@@ -181,11 +193,11 @@ export function makeConsultRaised({
       if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
       const gelesen = await zustellzeitLesen(call, consult);
       if (gelesen) consult.askDeliveredAt = gelesen;
-      const nowMs = Date.now();
+      const nowMs = jetztMs();
       const ageMs = nowMs - startedAtMs;
       const stage = expiredStage(consult, ageMs, stages);
       if (stage) {
-        await bereiche.rueckfrage.timeOutStagedConsult(callId, {
+        await ablaufSchreiben(callId, {
           consultId,
           reason: stage.reason,
           nowMs,
@@ -200,7 +212,7 @@ export function makeConsultRaised({
         });
         return timedOut("drain");
       }
-      await sleep(tickMs);
+      await schlafe(tickMs);
     }
   }
 
@@ -213,5 +225,37 @@ export function makeConsultRaised({
     if (!consult) return rejected("nicht_emittiert");
     logConsultRaised(callId, consult.id, stages);
     return awaitAnswer({ callId, consultId: consult.id });
+  };
+}
+
+export function makeOpeningWait({
+  store,
+  isDraining = () => false,
+  stages = EL_CONSULT_STAGES,
+  tickMs = CONSULT_POLL_TICK_MS,
+}: {
+  store: Speicher;
+  isDraining?: () => boolean;
+  stages?: Stufen;
+  tickMs?: number;
+}) {
+  const bereiche: Bereiche = speicherBereiche(store);
+
+  return async function awaitOpening({ callId, consultId }: { callId: string; consultId: string }): Promise<Konsultergebnis> {
+    const startedAtMs = jetztMs();
+    for (;;) {
+      const call = await bereiche.gespraech.getCall(callId);
+      if (call?.status !== ANRUF_AKTIV) return timedOut("anruf_beendet");
+      const consult = consultById(call, consultId);
+      if (!consult) return timedOut("consult_verschwunden");
+      if (consult.status === CONSULT_STATUS.ANSWERED) {
+        const { facts } = await bereiche.rueckfrage.takeLateOpeningAnswer(callId);
+        return facts.length ? { kind: CONSULT_RESULT.ANSWERED, facts } : timedOut("bereits_zugestellt");
+      }
+      if (consult.status !== CONSULT_STATUS.OPEN) return timedOut(consult.status);
+      if (jetztMs() - startedAtMs >= stages.answerDeadlineMs) return timedOut(CONSULT_TIMEOUT_REASON.TIMEOUT);
+      if (isDraining()) return timedOut("drain");
+      await schlafe(tickMs);
+    }
   };
 }

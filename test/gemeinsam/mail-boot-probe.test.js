@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { probeMailBoot } from "../../src/mail-boot-probe.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { startServer, waitForLog } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pruefeNaht } from "./naht-frist.mjs";
+
+const ZEITGRENZE_MS = 120_000;
 
 function fakeLogger() {
   const logLines = [];
@@ -257,7 +259,7 @@ test("Pflichttest 6c: err.message (kann Nutzer/Adresse/Anbieterdetails tragen) l
 });
 
 test("Boot-Integration: nichts konfiguriert (Auslieferungszustand) -> Sonden-Zeile, Boot laeuft durch", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -271,8 +273,8 @@ test("Boot-Integration: nichts konfiguriert (Auslieferungszustand) -> Sonden-Zei
   }
 });
 
-test("Boot-Integration: nur SMTP konfiguriert, Server nicht erreichbar -> Fehlschlag-Zeile mit Code, Boot laeuft TROTZDEM durch", async () => {
-  const srv = await startServer({
+test("Boot-Integration: nur SMTP konfiguriert, Server nicht erreichbar -> Fehlschlag-Zeile mit Code, Boot laeuft TROTZDEM durch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({
     env: {
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT: "1",
@@ -286,7 +288,7 @@ test("Boot-Integration: nur SMTP konfiguriert, Server nicht erreichbar -> Fehlsc
     assert.equal(res.status, 200);
     assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
 
-    await waitForLog(srv, /\[mail\] SMTP konfiguriert .* Verbindung\/Anmeldung fehlgeschlagen \(code=/);
+    await srv.warteBis(t, () => /\[mail\] SMTP konfiguriert .* Verbindung\/Anmeldung fehlgeschlagen \(code=/.test(srv.stdout));
     assert.doesNotMatch(
       srv.stdout,
       /smtp-boot-probe-test-password-should-not-leak/,

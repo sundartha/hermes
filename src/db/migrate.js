@@ -7,6 +7,7 @@ import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../billing/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUSGANG_NAME = "0001_ausgang.sql";
@@ -48,6 +49,9 @@ const ANRUF_FEHLERSERIE_NAME = "0036_anruf_fehlerserie.sql";
 const ANRUF_SPRACHE_AUSDRUECKLICH_NAME = "0037_anruf_sprache_ausdruecklich.sql";
 const WIDERRUF_BEGINN_NAME = "0038_widerruf_beginn.sql";
 const WIDERRUF_BESTAETIGUNG_NAME = "0039_widerruf_bestaetigung.sql";
+const METER_VORMERKUNG_NAME = "0040_meter_vormerkung.sql";
+const ANRUF_EMPFAENGERNAME_NAME = "0041_anruf_empfaengername.sql";
+const TEXTE_ERZEUGT_NAME = "0042_texte_erzeugt.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -224,6 +228,18 @@ const MIGRATION_READERS = [
   {
     name: WIDERRUF_BESTAETIGUNG_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", WIDERRUF_BESTAETIGUNG_NAME), "utf8"),
+  },
+  {
+    name: METER_VORMERKUNG_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", METER_VORMERKUNG_NAME), "utf8"),
+  },
+  {
+    name: ANRUF_EMPFAENGERNAME_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_EMPFAENGERNAME_NAME), "utf8"),
+  },
+  {
+    name: TEXTE_ERZEUGT_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", TEXTE_ERZEUGT_NAME), "utf8"),
   },
 ];
 
@@ -432,7 +448,7 @@ const DEMO_EVENTS = [
 ];
 
 function nextWeekday(daysAhead, hour) {
-  const day = new Date();
+  const day = jetztDatum();
   day.setDate(day.getDate() + daysAhead);
   const wholeHours = Math.floor(hour);
   const minutes = (hour % 1) * MINUTES_PER_HOUR;

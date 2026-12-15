@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { config } from "../../src/config.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp-tools.js";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_JE_KUNDE, makeAnrufstartMarker, makeLeitungsplaetze } from "../../src/store.js";
-import { legacySnapshot } from "../mcp-draht-pfade.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_JE_KUNDE, makeAnrufstartMarker, makePostgresLeitungsplaetze } from "../../src/store.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const MS_JE_SEKUNDE = 1000;
 const NEUE_HOP_FRIST_MS = 60 * MS_JE_SEKUNDE;
@@ -22,7 +23,7 @@ test("Hop-Frist von place_call: eine Minute, weil der Anbieterstart nicht mehr i
 });
 
 test("Werkzeugtext place_call: Antwort sofort mit der Anruf-ID, Wartezeit hoechstens 2 Minuten, ohne Wahl und ohne Kosten", async () => {
-  const { tools } = await legacySnapshot({});
+  const { tools } = await legacySnapshotPglite({});
   const beschreibung = tools.find((werkzeug) => werkzeug.name === "place_call").description;
   assert.match(beschreibung, /returns at once with the call_id/);
   assert.match(beschreibung, /waits up to 2 minutes/);
@@ -68,7 +69,8 @@ test("SG-37 Wartender Anruf ohne freie Leitung wird nach der Wartefrist nie gewa
 });
 
 test("SG-37 Wartende sind je Kunde begrenzt, der naechste wird abgewiesen statt eingereiht", async () => {
-  const plaetze = makeLeitungsplaetze();
+  const { runner } = await makePgTestStore();
+  const plaetze = makePostgresLeitungsplaetze(runner);
   for (let nummer = 0; nummer < WARTENDE_JE_KUNDE; nummer += 1)
     assert.equal(await plaetze.belegenWartend({ callId: `w_${nummer}`, tenantId: "kunde_sg37" }), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
   assert.equal(await plaetze.belegenWartend({ callId: "w_zuviel", tenantId: "kunde_sg37" }), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL);

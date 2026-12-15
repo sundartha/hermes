@@ -1,6 +1,6 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from ".././helpers.js";
+import { makePgStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -12,11 +12,19 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const A = "tenant_a";
 const SUB = "sub_voucher_b";
 
-let jsonBackend;
-before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  jsonBackend = await import("../../src/store/json.js");
-});
+const { speicher: fassade, db } = await oeffneFassadeAufPglite();
+
+async function neuGeoeffnet() {
+  await fassade.drainFlushes();
+  const abzug = await db.clone();
+  const runner = {
+    withClient: (fn) =>
+      fn({ query: (text, werte) => abzug.query(text, werte), exec: (sql) => abzug.exec(sql) }),
+  };
+  const speicher = makePgStore(runner, { prepareSchema: async () => {} });
+  await speicher.init();
+  return { speicher, schliessen: () => abzug.close() };
+}
 
 test("selektiver Patch: numberSetupFeeExempt setzen; Folge-Patch (subscriptionId) laesst es unberuehrt", () => {
   const s = makeDefaultState();
@@ -42,11 +50,13 @@ test("selektiver Patch: numberSetupFeeExempt=false explizit setzbar (Grenzfall, 
   assert.equal(tenantSubscription(s, A).numberSetupFeeExempt, false);
 });
 
-test("json-Round-Trip: setTenantSubscription via Fassade persistiert -> tenantSubscription liest numberSetupFeeExempt", () => {
-  jsonBackend.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
+test("pg-Round-Trip: setTenantSubscription via Fassade persistiert -> tenantSubscription liest numberSetupFeeExempt", async (t) => {
+  fassade.setTenantSubscription(BOOTSTRAP_TENANT_ID, {
     subscriptionId: SUB,
     planSlug: "starter",
     numberSetupFeeExempt: true,
   });
-  assert.equal(jsonBackend.tenantSubscription(BOOTSTRAP_TENANT_ID).numberSetupFeeExempt, true);
+  const { speicher, schliessen } = await neuGeoeffnet();
+  t.after(schliessen);
+  assert.equal(speicher.tenantSubscription(BOOTSTRAP_TENANT_ID).numberSetupFeeExempt, true);
 });

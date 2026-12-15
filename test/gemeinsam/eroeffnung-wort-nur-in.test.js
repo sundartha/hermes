@@ -41,7 +41,7 @@ for (const [name, quelltext] of VERSTOESSE) {
 
   test(`${name}: unter src/i18n grün (${quelltext.trim()})`, async () => {
     assert.deepEqual(await meldungen("src/i18n/locales.ts", quelltext), []);
-    assert.deepEqual(await meldungen("src/i18n/texte-paket.ts", quelltext), []);
+    assert.deepEqual(await meldungen("src/i18n/kundentext.ts", quelltext), []);
   });
 }
 

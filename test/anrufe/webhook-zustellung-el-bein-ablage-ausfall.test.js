@@ -5,12 +5,13 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { nowSeconds } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ANTWORT_FRIST_MS = 3_000;
-const FRIST_BIS_UMLEITUNG_MS = 20_000;
 const EINE_UMLEITUNG = 1;
 const ABLAGE_TABELLE = "webhook_zustellung";
 const KONTO = "acct_beinaus";
@@ -42,22 +43,7 @@ function signierterBeinStatus(signer, anruf) {
   };
 }
 
-function warteBis(bedingung, quellen) {
-  if (bedingung()) return Promise.resolve(true);
-  return new Promise((fertig) => {
-    const frist = AbortSignal.timeout(FRIST_BIS_UMLEITUNG_MS);
-    const ende = () => {
-      frist.removeEventListener("abort", ende);
-      for (const quelle of quellen) quelle.off("data", pruefe);
-      fertig(bedingung());
-    };
-    const pruefe = () => bedingung() && ende();
-    frist.addEventListener("abort", ende);
-    for (const quelle of quellen) quelle.on("data", pruefe);
-  });
-}
-
-const ausgabenVon = (instanzen) => instanzen.flatMap((instanz) => [instanz.child.stdout, instanz.child.stderr]);
+const ausgabenVon = (instanzen) => instanzen.map((instanz) => instanz.ereignisse);
 
 function starteTelnyxAttrappe(anruf, umleitungen, ereignisse) {
   return starteAttrappe((anfrage, antwort) => {
@@ -65,7 +51,7 @@ function starteTelnyxAttrappe(anruf, umleitungen, ereignisse) {
     anfrage.on("end", () => {
       if (anfrage.url === umleitungsPfad(anruf)) {
         umleitungen.push(anfrage.url);
-        ereignisse.emit("data");
+        ereignisse.emit("aenderung", "telnyx");
       }
       antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
       antwort.end("{}");
@@ -87,6 +73,7 @@ async function mitBeinAnruf(t, anruf, lauf) {
   await mitDatenbankVorDemStart(t, { anrufe: [anruf], env }, async ({ sql, signer, starte }) => {
     await sql(KOSTENPROFIL_SQL, [anruf, sidVon(anruf)]);
     await lauf({
+      t,
       sql,
       instanz: await starte(),
       zustellung: signierterBeinStatus(signer, anruf),
@@ -96,19 +83,20 @@ async function mitBeinAnruf(t, anruf, lauf) {
   });
 }
 
-async function sendeUndWarteAufUmleitung({ instanz, zustellung, umleitungen, ereignisse }, logZeile) {
+async function sendeUndWarteAufUmleitung({ t, instanz, zustellung, umleitungen, ereignisse }, logZeile) {
   const beginn = Date.now();
   const antwort = await abrufMitFrist(`${instanz.localUrl}${zustellung.pfad}`, zustellung.optionen);
   assert.ok(Date.now() - beginn < ANTWORT_FRIST_MS, "el-bein antwortet innerhalb von 3 s");
   assert.equal(antwort.status, HTTP_OK);
   await warteBis(
+    t,
+    { quellen: [ereignisse, ...ausgabenVon([instanz])], kind: instanz.child, ausgabe: () => instanz.stdout },
     () => umleitungen.length > 0 && instanz.stdout.includes(logZeile),
-    [ereignisse, ...ausgabenVon([instanz])],
   );
   assert.equal(umleitungen.length, EINE_UMLEITUNG);
 }
 
-test("el-bein bei gesperrter Ablage: Antwort 200 binnen 3 s, genau eine Umleitung, grund=frist", async (t) => {
+test("el-bein bei gesperrter Ablage: Antwort 200 binnen 3 s, genau eine Umleitung, grund=frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeinAnruf(t, "call_beinfrist", async (ctx) => {
     await ctx.sql("BEGIN");
     try {
@@ -124,7 +112,7 @@ test("el-bein bei gesperrter Ablage: Antwort 200 binnen 3 s, genau eine Umleitun
   });
 });
 
-test("el-bein bei fehlender Ablage: Antwort 200, genau eine Umleitung, grund=fehler statt frist", async (t) => {
+test("el-bein bei fehlender Ablage: Antwort 200, genau eine Umleitung, grund=fehler statt frist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeinAnruf(t, "call_beinfehler", async (ctx) => {
     await ctx.sql(`DROP TABLE ${ABLAGE_TABELLE}`);
     await sendeUndWarteAufUmleitung(ctx, `${OHNE_ERKENNUNG_ZEILE} grund=fehler`);

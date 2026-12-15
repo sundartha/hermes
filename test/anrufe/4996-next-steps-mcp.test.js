@@ -64,7 +64,7 @@ async function getCallResult(callBody) {
   return withGateway(callBody, async () => {
     const tools = captureTools({ identity: null, scopedTenant: "tenant_4996", consultAllowed: true, language: "de" });
     const { config, handler } = tools.get("get_call_result");
-    const reply = await handler({ call_id: CALL_ID });
+    const reply = await handler({ call_id: CALL_ID, language: "de" });
     return { config, reply };
   });
 }

@@ -7,16 +7,19 @@ import express from "express";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import * as speicher from "../../src/store.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { seedState, startServer, waitForStoreState } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const KUNDEN = 4;
 const PLAETZE = 4;
 const WAHL_PFAD = "/v2/calls";
+const NUMMERNSPRACHE = "en";
+const RESERVE_SQL = "SELECT cents FROM budget_reservierung WHERE call_id = $1";
 const BUDGET_UMGEBUNG = { MAX_BUDGET_EUR: "10", VOICE_TARIFF_DOMESTIC_CENTS: "20", VOICE_TARIFF_DEFAULT_CENTS: "20", ALLOWED_COUNTRY_CODES: "*" };
 const kundeVon = (index) => `t_queued_${index}`;
 const absenderVon = (index) => `+1202555${String(3100 + index).padStart(4, "0")}`;
@@ -40,7 +43,6 @@ function seedKunden() {
       status: "active",
       providerNumberId: null,
       providerAgentPhoneNumberId: `phnum_queued_${index}`,
-      language: "en",
     })),
     profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
   });
@@ -52,7 +54,7 @@ async function rufeAn(srv, index, ziel) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: kopf(index),
-    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)" }),
+    body: JSON.stringify({ to: ziel, objective: "Tisch fuer zwei reservieren (queued sichtbar)", opening_sentence: "Es geht um Folgendes: Tisch fuer zwei reservieren (queued sichtbar)." }),
   });
   assert.equal(res.status, HTTP_OK);
   return res.json();
@@ -64,7 +66,7 @@ const lies = async ({ srv, index, pfad, methode = "GET" }) => {
   return res.json();
 };
 
-async function mitVollerPlattform(lauf) {
+async function mitVollerPlattform(t, lauf) {
   const attrappe = await starteAttrappe();
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
   const env = {
@@ -74,11 +76,12 @@ async function mitVollerPlattform(lauf) {
   };
   let srv = null;
   try {
-    srv = await startServer({ env, seed: seedKunden() });
+    srv = await starteHermesAufPglite({ env, seed: seedKunden() });
+    await srv.sql("UPDATE number SET language = $1 WHERE id LIKE $2", [NUMMERNSPRACHE, "num_queued_%"]);
     const laufende = [];
     for (let nummer = 0; nummer < PLAETZE; nummer += 1) laufende.push((await rufeAn(srv, nummer, zielVon(nummer))).callId);
     const wartend = (await rufeAn(srv, KUNDEN - 1, zielVon(900))).callId;
-    await waitForStoreState(srv, (s) => s.calls.length >= PLAETZE + 1);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.length >= PLAETZE + 1);
     const gewaehlt = () => attrappe.pfade.filter((pfad) => pfad === WAHL_PFAD).length;
     await lauf({ srv, laufende, wartend, gewaehlt });
   } finally {
@@ -87,8 +90,8 @@ async function mitVollerPlattform(lauf) {
   }
 }
 
-test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anrufliste als queued, ein laufender nicht", async () => {
-  await mitVollerPlattform(async ({ srv, laufende, wartend }) => {
+test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anrufliste als queued, ein laufender nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitVollerPlattform(t, async ({ srv, laufende, wartend }) => {
     const einzeln = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}` });
     assert.equal(einzeln.status, "active");
     assert.equal(einzeln.queued, true);
@@ -100,13 +103,14 @@ test("queued: ein wartender Anruf steht in der Anrufabfrage und in der Anruflist
   });
 });
 
-test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne Wahl, und er steht danach nicht mehr als queued da", async () => {
-  await mitVollerPlattform(async ({ srv, wartend, gewaehlt }) => {
+test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne Wahl, und er steht danach nicht mehr als queued da", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitVollerPlattform(t, async ({ srv, wartend, gewaehlt }) => {
     assert.equal(gewaehlt(), PLAETZE);
-    const eintragVon = () => srv.readStore().calls.find((eintrag) => eintrag.id === wartend);
-    const reserveCents = eintragVon().reserveCents;
+    const reserveVon = async () => (await srv.sql(RESERVE_SQL, [wartend])).rows;
+    const reserveFreigegeben = async () => (await reserveVon()).length === 0;
+    const reserveCents = Number((await reserveVon())[0]?.cents ?? 0);
     assert.ok(reserveCents > 0);
-    assert.equal(eintragVon().reserveReleased, false);
+    assert.equal(await reserveFreigegeben(), false);
     const antwort = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}/cancel`, methode: "POST" });
     assert.equal(antwort.status, "cancelled");
     const danach = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}` });
@@ -114,7 +118,7 @@ test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne
     assert.equal(danach.queued, undefined);
     assert.equal(danach.callControlId ?? null, null);
     assert.equal(gewaehlt(), PLAETZE);
-    assert.equal(eintragVon().reserveReleased, true);
+    assert.equal(await reserveFreigegeben(), true);
   });
 });
 
@@ -154,9 +158,9 @@ for (const { name, zusatz, erwartet } of FAELLE) {
   test(`queued: get_call_status und list_calls melden einen ${name}en Anruf als ${erwartet}`, async () => {
     const antworten = { "/api/calls/call_q": { ...EINTRAG, ...zusatz }, "/api/state": { calls: [{ ...EINTRAG, ...zusatz }] } };
     await mitGateway(antworten, async (handlers) => {
-      const status = await handlers.get("get_call_status")({ call_id: "call_q" });
+      const status = await handlers.get("get_call_status")({ call_id: "call_q", language: "de" });
       assert.equal(status.structuredContent.status, erwartet);
-      const [eintrag] = (await handlers.get("list_calls")({})).structuredContent.calls;
+      const [eintrag] = (await handlers.get("list_calls")({ language: "de" })).structuredContent.calls;
       assert.equal(eintrag.status, erwartet);
     });
   });
@@ -251,7 +255,7 @@ test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher un
 test("queued: get_call_status zeigt bei einem wartenden Anruf die letzten Transkriptzeilen", async () => {
   const eintrag = { ...EINTRAG, status: "active", queued: true, transcript: [{ role: "counterparty", text: "Hallo?" }] };
   await mitGateway({ "/api/calls/call_q": eintrag }, async (handlers) => {
-    const status = (await handlers.get("get_call_status")({ call_id: "call_q" })).structuredContent;
+    const status = (await handlers.get("get_call_status")({ call_id: "call_q", language: "de" })).structuredContent;
     assert.equal(status.status, "queued");
     assert.equal(status.last_transcript_lines.length, 1);
     assert.ok(status.last_transcript_lines[0].endsWith(": Hallo?"));

@@ -355,7 +355,6 @@ export interface Variablenauftrag extends Anredeangaben {
   call: Gespraechsauftrag;
   openingLine: string;
   eroeffnung?: string | undefined;
-  voicemailOpening?: string | undefined;
   time: Zeitangaben;
   consultAllowed?: unknown;
   lookupAllowed?: unknown;

@@ -18,7 +18,8 @@ import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { EL_STICHPROBE, STICHPROBEN_ENDE_MS, eigenCentQuelleJeAnruf, elVollkostenState } from "../fixtures/kostenv2-vollkosten-stichprobe.js";
 import { makeCostTruing, SWEEP_TRIGGER } from "../../src/billing/cost-truing.ts";
 import { makeStubStore, fakeConfig, fakeSpies } from "../cost-truing-harness.js";
-import { startServer, seedState, BASE_ENV } from "../helpers.js";
+import { seedState, BASE_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
 
@@ -225,7 +226,7 @@ test("KV2-10 (d2): gedeckter Tarif (Minutensatz 20) -> KEINE Mail, KEINE SMS, nu
 });
 
 test("KV2-10 (e): der Boot meldet das Tarifpaar - [boot] Tarifpaar: im Spawn-stdout, /healthz 200", async () => {
-  const srv = await startServer({ seed: seedState({ calls: [] }) });
+  const srv = await starteHermesAufPglite({ seed: seedState({ calls: [] }) });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);

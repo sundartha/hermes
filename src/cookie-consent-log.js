@@ -2,6 +2,7 @@ import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "./utils/ht
 import express from "express";
 import { z } from "zod";
 import { MS_PER_DAY } from "./utils/timer.ts";
+import { stelleTakt } from "./utils/zeitquelle.ts";
 
 export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
 
@@ -88,7 +89,7 @@ export function scheduleCookieConsentRetention(consentLog) {
         console.error("[cookie-consent] Aufbewahrungs-Sweep fehlgeschlagen:", err.message),
       );
   run();
-  setInterval(run, RETENTION_SWEEP_INTERVAL_MS).unref();
+  stelleTakt(run, RETENTION_SWEEP_INTERVAL_MS).unref();
 }
 
 export function makeCookieConsentRoutes({ consentLog }) {
@@ -97,13 +98,13 @@ export function makeCookieConsentRoutes({ consentLog }) {
     const site = siteFromOrigin(req.get("origin"));
     const record = parseConsentRecord(req.body);
     if (!site || !record)
-      return res.status(HTTP_BAD_REQUEST).json({ error: "ungueltiger Einwilligungs-Datensatz" });
+      return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_consent_record" });
     try {
       await consentLog.record({ ...record, site });
       res.status(HTTP_NO_CONTENT).end();
     } catch (err) {
       console.error("[cookie-consent] Protokoll-Schreibfehler:", err.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "interner Fehler" });
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
     }
   }
   router.post(

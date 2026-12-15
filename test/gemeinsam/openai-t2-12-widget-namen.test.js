@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { startServer, seedState, mcpPost, readToolResult } from "../helpers.js";
+import { seedState, mcpPost, readToolResult } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BIND_SCRIPT, signalUiReady } from "../../src/ui/widget-bind.js";
 
 const UI_ENV = { MCP_UI_ENABLED: "true" };
@@ -192,7 +193,7 @@ function notInToolsListMessage(name) {
 }
 
 test("T12-d: Call-Widget vom Draht - jeder gesendete tools/call-Name steht in tools/list desselben Servers", async () => {
-  const srv = await startServer({ seed: seedState({}), env: UI_ENV });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: UI_ENV });
   try {
     const { tools, html } = await fetchToolsAndCallWidget(srv.localUrl + "/mcp");
     const toolNames = new Set(tools.map((tool) => tool.name));
@@ -206,7 +207,7 @@ test("T12-d: Call-Widget vom Draht - jeder gesendete tools/call-Name steht in to
 });
 
 test("T12-d Gegenprobe: wird der alte Name wieder eingesetzt, wird die Pruefung von oben tatsaechlich rot", async () => {
-  const srv = await startServer({ seed: seedState({}), env: UI_ENV });
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: UI_ENV });
   try {
     const { tools, html } = await fetchToolsAndCallWidget(srv.localUrl + "/mcp");
     const toolNames = new Set(tools.map((tool) => tool.name));

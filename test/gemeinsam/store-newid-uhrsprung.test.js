@@ -1,9 +1,14 @@
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { newId } from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const FESTER_ZUFALL = 0.123456789;
 const UHR_MS = 1_900_000_000_000;
+
+before(async () => {
+  await oeffneFassadeAufPglite();
+});
 
 test("newId bleibt eindeutig, wenn die Uhr zwischen zwei Aufrufen springt", (t) => {
   t.mock.method(Math, "random", () => FESTER_ZUFALL);

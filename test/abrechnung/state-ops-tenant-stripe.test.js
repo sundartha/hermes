@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -11,10 +11,9 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const A = "tenant_a";
 
-let jsonBackend;
+let pgSpeicher;
 before(async () => {
-  process.env.DATA_DIR = tempDataDir();
-  jsonBackend = await import("../../src/store/json.js");
+  ({ store: pgSpeicher } = await makePgTestStore());
 });
 
 test("selektiver Patch: customerId setzen laesst paymentMethodId unberuehrt; spaeterer Patch setzt nur PM", () => {
@@ -65,20 +64,20 @@ test("tenantStripe: Tenant ohne Referenzen -> alle drei null (Grenzfall, nie und
   });
 });
 
-test("json-Roundtrip: setTenantStripe via Fassade persistiert -> tenantStripe liest beide Felder", () => {
-  jsonBackend.setTenantStripe(BOOTSTRAP_TENANT_ID, {
+test("pg-Roundtrip: setTenantStripe via Fassade persistiert -> tenantStripe liest beide Felder", () => {
+  pgSpeicher.setTenantStripe(BOOTSTRAP_TENANT_ID, {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
     paymentMethodType: "card",
   });
-  assert.deepEqual(jsonBackend.tenantStripe(BOOTSTRAP_TENANT_ID), {
+  assert.deepEqual(pgSpeicher.tenantStripe(BOOTSTRAP_TENANT_ID), {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
     paymentMethodType: "card",
   });
 });
 
-test("json-Fassade exportiert setTenantStripe + tenantStripe (Re-Export-Landmine)", () => {
-  assert.equal(typeof jsonBackend.setTenantStripe, "function", "json.setTenantStripe fehlt");
-  assert.equal(typeof jsonBackend.tenantStripe, "function", "json.tenantStripe fehlt");
+test("pg-Speicher bietet setTenantStripe + tenantStripe (Re-Export-Landmine)", () => {
+  assert.equal(typeof pgSpeicher.setTenantStripe, "function", "pg.setTenantStripe fehlt");
+  assert.equal(typeof pgSpeicher.tenantStripe, "function", "pg.tenantStripe fehlt");
 });

@@ -1,17 +1,11 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { tempDataDir, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { BASE_ENV } from "../helpers.js";
 
 let inCall;
 
 before(async () => {
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
-      calls: [],
-    }),
-  );
+  Object.assign(process.env, BASE_ENV);
   await import("../../src/config.ts");
   inCall = await import("../../src/consult/in-call.ts");
 });

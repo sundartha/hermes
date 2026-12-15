@@ -1,7 +1,6 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const QUESTION = "Darf ich den Termin auch auf Freitag legen?";
@@ -21,10 +20,9 @@ const textOnly = (text) => message([{ type: "text", text }], "end_turn");
 let server;
 let queue = [];
 let bodies = [];
-let store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
-let callSeq = 0;
+let db, store, defaults, claude, inCall, delivery, config, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
+async function vorbereiten() {
   server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -40,32 +38,25 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 30; i++) {
-    calls.push(seedCall({ id: `call_gqp2_${i}`, direction: "outbound", answeredAt: null }));
-  }
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
-      calls,
-    }),
-  );
   ({ config } = await import("../../src/config.ts"));
-  store = await import("../../src/store.js");
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  ({ speicher: store, db } = await oeffneFassadeAufPglite());
+  await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
   inCall = await import("../../src/consult/in-call.ts");
   delivery = await import("../../src/consult/delivery.ts");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
-});
+}
+
+await vorbereiten();
 
 after(async () => {
   await new Promise((r) => server.close(r));
 });
 
 function nextCall() {
-  callSeq += 1;
-  return store.getCall(`call_gqp2_${callSeq}`);
+  return store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
 }
 
 function inCallReadyCall() {
@@ -74,54 +65,59 @@ function inCallReadyCall() {
   return call;
 }
 
+const ANNAHME_UND_FRAGE_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2,
+  consults = jsonb_set(consults, '{0,askedAt}', to_jsonb($3::text)) WHERE id = $1`;
+
+async function rueckfrageGestellt(call, askedAt) {
+  await store.emitConsult(call.id, [QUESTION]);
+  await store.drainFlushes();
+  const gelesen = await store.leseCall(call.id);
+  const askedAtDerZeile = askedAt ?? gelesen.consults[0].askedAt;
+  await db.query(ANNAHME_UND_FRAGE_AUF_ZEILE_SQL, [call.id, call.answeredAt ?? null, askedAtDerZeile]);
+  return store.leseCall(call.id);
+}
+
 function endCall(call) {
-  call.status = "ended";
+  call.status = "completed";
   return call;
 }
 
-test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", () => {
+test("GQ-P2-1: eine Antwort nach ~10 s wird angenommen und landet im HINTERGRUND", async () => {
   const call = inCallReadyCall();
-  store.emitConsult(call.id, [QUESTION]);
-  const stored = store.getCall(call.id);
-  stored.consults[0].askedAt = new Date(Date.now() - 10_000).toISOString();
+  const stored = await rueckfrageGestellt(call, new Date(Date.now() - 10_000).toISOString());
   const eventId = stored.consults[0].id;
-  const { outcome, mergedFacts } = inCall.acceptConsultAnswer(stored, {
+  const { outcome, mergedFacts } = await inCall.acceptConsultAnswer(stored, {
     eventId,
     facts: ["Freitag passt auch"],
   });
   assert.equal(outcome, defaults.CONSULT_ANSWER.ACCEPTED);
   assert.ok(mergedFacts >= 1);
-  assert.match(claude.systemPrompt(store.getCall(call.id)), /Freitag passt auch/);
+  assert.match(claude.systemPrompt(await store.leseCall(call.id)), /Freitag passt auch/);
 
   const call2 = inCallReadyCall();
-  store.emitConsult(call2.id, [QUESTION]);
-  const stored2 = store.getCall(call2.id);
-  stored2.consults[0].askedAt = new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString();
+  const stored2 = await rueckfrageGestellt(call2, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
   const eventId2 = stored2.consults[0].id;
   const before = JSON.stringify(stored2.context?.key_facts || []);
-  const rejected = inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
+  const rejected = await inCall.acceptConsultAnswer(stored2, { eventId: eventId2, facts: ["Zu spaet"] });
   assert.equal(rejected.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
   assert.equal(rejected.mergedFacts, 0);
-  assert.equal(JSON.stringify(store.getCall(call2.id).context?.key_facts || []), before);
-  endCall(store.getCall(call.id));
-  endCall(store.getCall(call2.id));
+  assert.equal(JSON.stringify((await store.leseCall(call2.id)).context?.key_facts || []), before);
+  endCall(call);
+  endCall(call2);
 });
 
-test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", () => {
+test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-closed)", async () => {
   const call = inCallReadyCall();
-  store.emitConsult(call.id, [QUESTION]);
-  const stored = store.getCall(call.id);
-  stored.consults[0].askedAt = new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString();
-  const res = inCall.acceptConsultAnswer(stored, {
+  const stored = await rueckfrageGestellt(call, new Date(Date.now() - inCall.CONSULT_OPEN_MS - 1).toISOString());
+  const res = await inCall.acceptConsultAnswer(stored, {
     eventId: stored.consults[0].id,
     facts: ["X"],
   });
   assert.equal(res.outcome, defaults.CONSULT_ANSWER.DEADLINE_PASSED);
 
   const call2 = inCallReadyCall();
-  store.emitConsult(call2.id, [QUESTION]);
-  const stored2 = store.getCall(call2.id);
-  const res2 = store.answerConsult(stored2.id, {
+  const stored2 = await rueckfrageGestellt(call2);
+  const res2 = await store.answerConsult(stored2.id, {
     eventId: stored2.consults[0].id,
     facts: ["Y"],
     nowMs: Date.now(),
@@ -131,20 +127,18 @@ test("GQ-P2-2: nach Ablauf der Offen-Frist bleibt die Antwort draussen (fail-clo
 
   const call3 = nextCall();
   const askedBeforePickup = new Date(Date.now() - 3_600_000).toISOString();
-  store.emitConsult(call3.id, [QUESTION]);
-  const stored3 = store.getCall(call3.id);
-  stored3.consults[0].askedAt = askedBeforePickup;
-  stored3.answeredAt = new Date().toISOString();
-  const res3 = store.answerConsult(stored3.id, {
+  call3.answeredAt = new Date().toISOString();
+  const stored3 = await rueckfrageGestellt(call3, askedBeforePickup);
+  const res3 = await store.answerConsult(stored3.id, {
     eventId: stored3.consults[0].id,
     facts: ["Ring-Time-Antwort"],
     nowMs: Date.now(),
     openMs: 1,
   });
   assert.equal(res3.outcome, defaults.CONSULT_ANSWER.ACCEPTED);
-  endCall(store.getCall(call.id));
-  endCall(store.getCall(call2.id));
-  endCall(store.getCall(call3.id));
+  endCall(call);
+  endCall(call2);
+  endCall(call3);
 });
 
 const FALSE_CAPABILITY_DENYLIST =
@@ -211,7 +205,7 @@ test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Ang
     assert.equal(inCall.consultAvailableFor(call), false);
     config.tenancy.inCallConsultEnabled = true;
     assert.equal(inCall.consultAvailableFor(call), true);
-    store.emitConsult(call.id, [QUESTION]);
+    await rueckfrageGestellt(call);
     assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
     config.tenancy.inCallConsultEnabled = false;
     assert.equal(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
@@ -249,7 +243,7 @@ const abgelehnt = () => {
   return { accepted: false, toolResult: turnControl.consultDeclined };
 };
 
-const gestellteRueckfragen = (call) => (store.getCall(call.id).consults ?? []).length;
+const gestellteRueckfragen = async (call) => ((await store.leseCall(call.id)).consults ?? []).length;
 
 const FRAGE_AUFRUF = () => ({ name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
 
@@ -257,7 +251,7 @@ test("6585: ein einzelner Rueckfrage-Aufruf wird angenommen und mit dem Fuelltex
   const call = pollendeCall(1000);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
   assert.deepEqual(entscheid, { accepted: true, speech: LOCALES.de.consultFillerSpeech });
-  assert.equal(gestellteRueckfragen(call), 1);
+  assert.equal(await gestellteRueckfragen(call), 1);
   endCall(call);
 });
 
@@ -265,7 +259,7 @@ test("6585: zwei Werkzeugaufrufe gleichzeitig werden abgelehnt, ohne dass eine R
   const call = pollendeCall(1000);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF(), { name: "look_up", input: {} }]);
   assert.deepEqual(entscheid, abgelehnt());
-  assert.equal(gestellteRueckfragen(call), 0);
+  assert.equal(await gestellteRueckfragen(call), 0);
   endCall(call);
 });
 
@@ -273,7 +267,7 @@ test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", as
   const call = pollendeCall(60_000 - inCall.CONSULT_WAIT_MS / 2);
   const entscheid = await inCall.decideConsultRequest(call, [FRAGE_AUFRUF()]);
   assert.deepEqual(entscheid, abgelehnt());
-  assert.equal(gestellteRueckfragen(call), 0);
+  assert.equal(await gestellteRueckfragen(call), 0);
   endCall(call);
 });
 

@@ -14,7 +14,6 @@ const REIHENFOLGE = [
   "instanz-tod",
   "deploy-bei-anruf",
 ];
-const POSTGRES_PROBEN = ["postgres-neustart", "instanz-tod", "deploy-bei-anruf"];
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 
 function rotBericht(lauf) {
@@ -44,7 +43,7 @@ let mitLauf = null;
 const mit = () =>
   (mitLauf ??= fuehreAus({ [POSTGRES_VARIABLE]: process.env[POSTGRES_VARIABLE] }));
 
-test("alle: ohne Postgres sind genau die Postgres-Proben rot, Gesamt-Exit 1", async () => {
+test("alle: ohne Postgres sind alle fuenf Proben rot, Gesamt-Exit 1", async () => {
   const lauf = await ohne();
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
   const einzel = lauf.zeilen.slice(0, REIHENFOLGE.length);
@@ -53,11 +52,9 @@ test("alle: ohne Postgres sind genau die Postgres-Proben rot, Gesamt-Exit 1", as
     REIHENFOLGE,
   );
   for (const zeile of einzel) {
-    const erwartet = POSTGRES_PROBEN.includes(zeile.probe) ? "rot" : "gruen";
-    assert.equal(zeile.ergebnis, erwartet, `${zeile.probe}: ${zeile.grund}`);
+    assert.equal(zeile.ergebnis, "rot", `${zeile.probe} ohne Postgres muss rot sein: ${zeile.grund}`);
+    assert.equal(zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt", zeile.probe);
   }
-  for (const zeile of einzel.filter((z) => z.ergebnis === "rot"))
-    assert.equal(zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");
 });
 
 test("alle: die letzte Zeile fasst zusammen und ist rot, wenn eine Probe rot ist", async () => {
@@ -68,7 +65,8 @@ test("alle: die letzte Zeile fasst zusammen und ist rot, wenn eine Probe rot ist
   assert.equal(letzte.ergebnis, "rot");
   assert.deepEqual(
     letzte.proben.map((p) => [p.probe, p.ergebnis]),
-    REIHENFOLGE.map((probe) => [probe, POSTGRES_PROBEN.includes(probe) ? "rot" : "gruen"]),
+    REIHENFOLGE.map((probe) => [probe, "rot"]),
+    "ohne Postgres ist jede Probe rot",
   );
   assert.ok(letzte.grund.length > 0);
 });

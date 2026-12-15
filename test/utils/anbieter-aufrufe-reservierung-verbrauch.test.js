@@ -15,6 +15,7 @@ const INTENT = "pi_reservierung";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-reservierung@example.test";
 const FLUSH_STICHTAG = "2000-01-01T00:00:00.000Z";
 const JSON_KOPF = { "content-type": "application/json" };
+const ZEITGRENZE_MS = 120_000;
 
 const stripeAntworten = { abweichung: null };
 const stripeStub = http.createServer((req, res) => {
@@ -52,7 +53,6 @@ process.env.STRIPE_API_BASE = `http://127.0.0.1:${stripeStub.address().port}`;
 process.env.STRIPE_SECRET_KEY = STRIPE_RESERVIERUNG_SCHLUESSEL;
 
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const { waitUntil } = await import("../helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
@@ -88,7 +88,7 @@ async function betreiberAnfrage(hermes, pfad, optionen = {}) {
   });
 }
 
-async function onboardLauf({ bestell }) {
+async function onboardLauf(t, { bestell }) {
   bestellStatus = bestell;
   const hermes = laufendesHermes();
   Object.assign(config.billing, { paymentEnabled: true, numberSetupFeeCents: 500, paymentCurrency: "eur" });
@@ -112,7 +112,7 @@ async function onboardLauf({ bestell }) {
   const antwort = await res.json();
   const { numberId } = antwort;
   const jobVon = () => store.load().provisioningJobs.find((job) => job.numberId === numberId);
-  await waitUntil(() => jobVon() && jobVon().status !== JOB_OFFEN);
+  await hermes.warteBis(t, () => jobVon() && jobVon().status !== JOB_OFFEN);
   const koerper = { country: antwort.country, language: antwort.language, provisioning: antwort.provisioning, status: antwort.status };
   const nummer = store.load().numbers.find((n) => n.id === numberId);
   const nummerStatus = nummer.status;
@@ -126,24 +126,17 @@ async function verbrauchLauf() {
   const tenantId = `${TENANT}_${tenantZaehler++}`;
   store.load().tenants.push({ id: tenantId, status: "active" });
   for (const altes of store.load().usageEvents) altes.stripeMeterSent = true;
-  store.load().usageEvents.push({
-    id: `ue_${tenantId}`,
-    tenantId,
-    callId: null,
-    kind: "voice_minute",
-    quantity: 2,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
+  store.save();
+  await store.drainFlushes();
+  await store.recordUsageEventBestaetigt({ id: `ue_${tenantId}`, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
   const res = await betreiberAnfrage(hermes, "/api/billing/flush-meters", { method: "POST" });
   return { status: res.status, koerper: await res.json() };
 }
 
 const FAELLE = [
-  { vorgang: "reservierung-anlegen", lauf: () => onboardLauf({ bestell: HTTP_OK }) },
-  { vorgang: "reservierung-einziehen", lauf: () => onboardLauf({ bestell: HTTP_OK }) },
-  { vorgang: "reservierung-freigeben", lauf: () => onboardLauf({ bestell: HTTP_FEHLER }) },
+  { vorgang: "reservierung-anlegen", lauf: (t) => onboardLauf(t, { bestell: HTTP_OK }) },
+  { vorgang: "reservierung-einziehen", lauf: (t) => onboardLauf(t, { bestell: HTTP_OK }) },
+  { vorgang: "reservierung-freigeben", lauf: (t) => onboardLauf(t, { bestell: HTTP_FEHLER }) },
   { vorgang: "verbrauch-melden", lauf: verbrauchLauf },
 ];
 
@@ -155,16 +148,16 @@ async function gemessen(lauf) {
   });
 }
 
-const ruf = async (fall, abweichung) => {
+const ruf = async (t, fall, abweichung) => {
   stripeAntworten.abweichung = abweichung ? { ziel: ZIEL[fall.vorgang], ...abweichung } : null;
-  return gemessen(fall.lauf);
+  return gemessen(() => fall.lauf(t));
 };
 const zaehlungVon = (exporte, vorgang) => zaehlerPunkte(exporte).filter((p) => p.vorgang === vorgang);
 const dauerVon = (exporte, vorgang) => dauerPunkte(exporte).filter((p) => p.attribute.vorgang === vorgang);
 
 for (const fall of FAELLE) {
-  test(`${fall.vorgang}: Erfolg zaehlt ok, genau ein Dauer-Eintrag mit nur anbieter und vorgang`, async () => {
-    const { exporte } = await ruf(fall);
+  test(`${fall.vorgang}: Erfolg zaehlt ok, genau ein Dauer-Eintrag mit nur anbieter und vorgang`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { exporte } = await ruf(t, fall);
     assert.deepEqual(zaehlungVon(exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "ok", wert: 1 },
     ]);
@@ -173,19 +166,19 @@ for (const fall of FAELLE) {
     ]);
   });
 
-  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, Stripe 429 zaehlt 429`, async () => {
-    const fehler = await ruf(fall, { status: HTTP_FEHLER, text: "kaputt" });
+  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, Stripe 429 zaehlt 429`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const fehler = await ruf(t, fall, { status: HTTP_FEHLER, text: "kaputt" });
     assert.deepEqual(zaehlungVon(fehler.exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "fehler", wert: 1 },
     ]);
-    const gedrosselt = await ruf(fall, { status: HTTP_ZU_VIELE, text: "zu viele" });
+    const gedrosselt = await ruf(t, fall, { status: HTTP_ZU_VIELE, text: "zu viele" });
     assert.deepEqual(zaehlungVon(gedrosselt.exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "429", wert: 1 },
     ]);
   });
 
-  test(`${fall.vorgang}: 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export`, async () => {
-    const { exporte } = await ruf(fall, { status: HTTP_FEHLER, text: FEHLERTEXT_MIT_429 });
+  test(`${fall.vorgang}: 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { exporte } = await ruf(t, fall, { status: HTTP_FEHLER, text: FEHLERTEXT_MIT_429 });
     assert.deepEqual(zaehlungVon(exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "fehler", wert: 1 },
     ]);
@@ -195,12 +188,12 @@ for (const fall of FAELLE) {
   });
 }
 
-test("Antwort und Ausgang bleiben mit und ohne Messung gleich, bei Erfolg und bei Stripe 429", async () => {
+test("Antwort und Ausgang bleiben mit und ohne Messung gleich, bei Erfolg und bei Stripe 429", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const fall of FAELLE) {
     for (const abweichung of [undefined, { status: HTTP_ZU_VIELE, text: "zu viele" }]) {
       stripeAntworten.abweichung = abweichung ? { ziel: ZIEL[fall.vorgang], ...abweichung } : null;
-      const ohne = await fall.lauf();
-      const { ergebnis } = await ruf(fall, abweichung);
+      const ohne = await fall.lauf(t);
+      const { ergebnis } = await ruf(t, fall, abweichung);
       assert.deepEqual(ergebnis, ohne, fall.vorgang);
       if (abweichung && fall.vorgang === "reservierung-anlegen") {
         assert.equal(ohne.jobFehler, "Stripe placeHold fehlgeschlagen: HTTP 429");
@@ -209,16 +202,16 @@ test("Antwort und Ausgang bleiben mit und ohne Messung gleich, bei Erfolg und be
   }
 });
 
-test("Wirft das Erfassen, bleiben Antwort und Ausgang gleich und die Logzeilen nennen nur anbieter und vorgang", async () => {
+test("Wirft das Erfassen, bleiben Antwort und Ausgang gleich und die Logzeilen nennen nur anbieter und vorgang", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const fall of FAELLE) {
     stripeAntworten.abweichung = null;
-    const ohne = await fall.lauf();
+    const ohne = await fall.lauf(t);
     const { ergebnis } = await gemessen(async (telemetrie) => {
       mock.method(telemetrie, "messeAnbieter", () => {
         throw new Error("Erfassen kaputt kunde-reservierung@example.test");
       });
       const warnung = mock.method(console, "warn", () => {});
-      const res = await fall.lauf();
+      const res = await fall.lauf(t);
       const zeilen = warnung.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
       warnung.mock.restore();
       return { res, zeilen: zeilen.filter((z) => z.includes("anbieter=stripe")) };

@@ -6,15 +6,17 @@ import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { anrufpause } from "../../tools/deploy-weg/deploy.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const SCHLAEFT = 503;
+const AUFWACH_GRENZE_MINUTEN = 5;
 const server = [];
 
 after(() => {
   for (const eintrag of server) eintrag.close();
 });
 
-async function produktionStarten() {
+async function produktionStarten({ schlaeftBisAbruf = 0 } = {}) {
   const anfragen = [];
-  const stand = { an: false };
+  const stand = { an: false, healthzAbrufe: 0 };
   const antwort = createServer((anfrage, rueckgabe) => {
     const pfad = new URL(anfrage.url, "http://127.0.0.1").pathname;
     anfragen.push(`${anfrage.method} ${pfad}`);
@@ -24,8 +26,10 @@ async function produktionStarten() {
       let status = 404;
       let koerper = {};
       if (pfad === "/healthz") {
-        status = 200;
-        koerper = { ok: true, commit: "a".repeat(40) };
+        stand.healthzAbrufe += 1;
+        const wach = stand.healthzAbrufe > schlaeftBisAbruf;
+        status = wach ? 200 : SCHLAEFT;
+        koerper = wach ? { ok: true, commit: "a".repeat(40) } : {};
       }
       if (pfad === "/intern/anrufpause") {
         if (anfrage.method === "POST") stand.an = JSON.parse(Buffer.concat(teile).toString()).an;
@@ -39,6 +43,31 @@ async function produktionStarten() {
   server.push(antwort);
   await new Promise((fertig) => antwort.listen(0, "127.0.0.1", fertig));
   return { adresse: `http://127.0.0.1:${antwort.address().port}`, anfragen };
+}
+
+function testuhr() {
+  const stand = { t: 0 };
+  return {
+    jetzt: () => stand.t,
+    warten: async (ms) => {
+      stand.t += ms;
+    },
+  };
+}
+
+async function pauseAnfordern(produktion) {
+  const zeilen = [];
+  const ergebnis = await anrufpause({
+    einstellungen: {
+      produktionUrl: produktion.adresse,
+      deployToken: NACHKONTROLLE_LAUF_TOKEN,
+      inActions: false,
+    },
+    an: true,
+    uhr: testuhr(),
+    ausgabe: ausgabeAnlegen((zeile) => zeilen.push(zeile)),
+  });
+  return { ergebnis, zeilen };
 }
 
 test("Anrufpause setzt und liest die Pause und fragt keine laufenden Anrufe ab", async () => {
@@ -70,4 +99,29 @@ test("Anrufpause setzt und liest die Pause und fragt keine laufenden Anrufe ab",
     zeilen.some((zeile) => zeile.includes("Laufende Anrufe")),
     false,
   );
+});
+
+test("Anrufpause bei schlafender Produktion weckt sie, meldet frisch geweckt und setzt die Pause", async () => {
+  const produktion = await produktionStarten({ schlaeftBisAbruf: 1 });
+  const { ergebnis, zeilen } = await pauseAnfordern(produktion);
+  assert.equal(ergebnis, true);
+  assert.equal(zeilen.includes("Produktion hat geschlafen und ist frisch geweckt"), true);
+  assert.equal(produktion.anfragen.includes("POST /intern/anrufpause"), true);
+  assert.equal(
+    zeilen.some((zeile) => zeile.includes("Anrufpause in Produktion: ja")),
+    true,
+  );
+});
+
+test("Anrufpause bei Produktion, die bis zur Zeitgrenze nicht aufwacht, endet rot und setzt keine Pause", async () => {
+  const produktion = await produktionStarten({ schlaeftBisAbruf: Infinity });
+  const { ergebnis, zeilen } = await pauseAnfordern(produktion);
+  assert.equal(ergebnis, false);
+  assert.equal(
+    zeilen.includes(
+      `Rot: Produktion ist im Schritt anrufpause nach ${AUFWACH_GRENZE_MINUTEN} Minuten nicht aufgewacht`,
+    ),
+    true,
+  );
+  assert.equal(produktion.anfragen.includes("POST /intern/anrufpause"), false);
 });

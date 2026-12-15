@@ -25,11 +25,19 @@ export interface VergabeNummernkauf {
   legeAuftragAn: (eingabe: JobEingabe & { number: Nummer; jetztIso: string }) => Promise<Bereitstellung | null>;
 }
 
+interface Monatsbilanz {
+  faellig: number;
+  gebucht: number;
+  ohnePreis: number;
+  fehler: number;
+  abgelehnt?: PromiseRejectedResult | undefined;
+}
+
 export interface VergabeMessung {
   recordDueNumberMonthMeters: (
     zustand: Zustand,
     eingabe: { nowIso: string; tenantId: string | null },
-  ) => Promise<{ faellig: number; gebucht: number; ohnePreis: number; fehler: number }>;
+  ) => Monatsbilanz & { bestaetigt?: Promise<Monatsbilanz> };
 }
 
 export interface Vergabe {
@@ -98,25 +106,32 @@ export function makeProvisioningVergabe({
       });
   }
 
-  async function settleDueNumberMonthMeters({ tenantId = null }: { tenantId?: string | null } = {}) {
-    if (!config.billing.paymentEnabled) return { gebucht: 0 };
+  async function bucheFaelligeMonate(tenantId: string | null): Promise<Monatsbilanz> {
     try {
-      const bilanz = await store.withStoreLock(() =>
+      const gestellt = await store.withStoreLock(() =>
         metering.recordDueNumberMonthMeters(store.load(), {
           nowIso: new Date(jetzt()).toISOString(),
           tenantId,
         }),
       );
+      const bilanz = await (gestellt.bestaetigt ?? gestellt);
       if (bilanz.faellig)
         console.log(
           `[number-month] faellig=${String(bilanz.faellig)} gebucht=${String(bilanz.gebucht)} ` +
             `ohne_preis=${String(bilanz.ohnePreis)} fehler=${String(bilanz.fehler)}`,
         );
-      return { gebucht: bilanz.gebucht };
+      return bilanz;
     } catch (fehler) {
       console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
-      return { gebucht: 0 };
+      return { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
     }
+  }
+
+  async function settleDueNumberMonthMeters({ tenantId = null }: { tenantId?: string | null } = {}) {
+    if (!config.billing.paymentEnabled) return { gebucht: 0 };
+    const { gebucht, abgelehnt } = await bucheFaelligeMonate(tenantId);
+    if (abgelehnt) throw abgelehnt.reason;
+    return { gebucht };
   }
 
   return { queueProvisioning, settleDueNumberMonthMeters };
@@ -200,7 +215,9 @@ export function makeProvisioningAusloeser({
 
   async function triggerTenantProvisioning(tenantId: string): Promise<Triggerergebnis> {
     await bereiche.nummernkauf.ensureTenant(tenantId);
-    await settleDueNumberMonthMeters({ tenantId });
+    await settleDueNumberMonthMeters({ tenantId }).catch((fehler: unknown) => {
+      console.error("[number-month]", Reflect.get(Object(fehler), "message"));
+    });
     const numberResult = await store
       .withStoreLock(async () => {
         const zustand = store.load();

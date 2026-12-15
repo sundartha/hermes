@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { waitUntil } from "../helpers.js";
-import { zweiProzesse } from "../gemeinsam/zwei-prozesse.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { warteBis } from "../pg-helpers.js";
+import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
@@ -41,13 +42,13 @@ async function mitSitzung(t, arbeit) {
   }
   const rolle = await echteDatenbankMitRolle(t);
   if (!rolle) return;
-  const prozesse = await zweiProzesse(t, { ...UMGEBUNG, DATABASE_URL: rolle.adresse });
+  const prozesse = await zweiProzesseAnAdresse(t, rolle.adresse, UMGEBUNG);
   const kontrolle = await abruf(prozesse.a, "203.0.113.200");
   assert.equal(kontrolle.status, HTTP_FOUND, "Positiv-Kontrolle: /auth/login leitet um");
   const meldungen = { text: "" };
   const { stderr } = prozesse.a.child;
   stderr.on("data", (stueck) => (meldungen.text += stueck.toString()));
-  await arbeit({ adresse: rolle.adresse, a: prozesse.a, meldungen });
+  await arbeit({ adresse: rolle.adresse, a: prozesse.a, meldungen, wartendeBis: wartendeBisIn(t, prozesse.a) });
 }
 
 async function sperreSetzen(adresse) {
@@ -70,26 +71,22 @@ async function sperreSetzen(adresse) {
 function wartendeZaehlungen(adresse) {
   return mitVerbindung(adresse, async (verbindung) => {
     const { rows } = await verbindung.query(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%login_bremse%'",
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%login_bremse%'",
     );
     return rows[0].n;
   });
 }
 
-async function wartendeBis(adresse, ziel) {
+const wartendeBisIn = (t, prozess) => async (adresse, ziel) => {
+  const sperren = await sperrAenderungen(t, adresse);
   let gelesen = -1;
-  let laeuft = true;
-  const leser = (async () => {
-    while (laeuft && gelesen !== ziel) gelesen = await wartendeZaehlungen(adresse);
-  })();
-  try {
-    await waitUntil(() => gelesen === ziel, { timeoutMs: ZEITGRENZE_MS / 2 });
-  } finally {
-    laeuft = false;
-    await leser;
-  }
+  await warteBis(t, { quellen: [sperren], kind: prozess.child, ausgabe: () => prozess.stdout }, async () => {
+    await sperren.lesen();
+    gelesen = await wartendeZaehlungen(adresse);
+    return gelesen === ziel;
+  });
   return gelesen;
-}
+};
 
 function sofortigeAntworten(anfragen, anzahl) {
   const frueh = [];
@@ -129,7 +126,7 @@ test(
   "Login-Bremse: bei gesperrter Tabelle zählen 4 von 60 gleichzeitigen Anfragen auf Verbindungen, 32 warten und 24 bekommen sofort 503",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen }) => {
+    mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
       const sperre = await sperreSetzen(adresse);
       const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
       const abgewiesen = await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);

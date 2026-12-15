@@ -26,6 +26,16 @@ const wartePunkt = (status) => `new Promise((fertig) => {
   pruefe();
 })`;
 
+const warteGroesse = () => `new Promise((fertig) => {
+  const start = performance.now();
+  const pruefe = () => {
+    if (window.innerWidth === ${VIEWPORT.width} && window.innerHeight === ${VIEWPORT.height}) fertig(true);
+    else if (performance.now() - start > ${SUCHE_MAX_MS}) fertig(false);
+    else setTimeout(pruefe, 20);
+  };
+  pruefe();
+})`;
+
 const ruhe = () => `new Promise((fertig) => setTimeout(() => fertig(true), ${RUHE_MS}))`;
 
 async function auswerten(werkzeug, ausdruck) {
@@ -46,6 +56,7 @@ function pfadeVon({ ordner, name }, zustand, status) {
 
 async function belegeZustand(werkzeug, pfade) {
   await werkzeug.send("Emulation.setDeviceMetricsOverride", VIEWPORT, werkzeug.sessionId);
+  if (!(await auswerten(werkzeug, warteGroesse()))) throw new Error("Seite hat die Größe des Overrides nicht übernommen");
   const dateien = [await schiesse(werkzeug, pfade.bild)];
   if (pfade.ring) dateien.push(await schiesse(werkzeug, pfade.ring, await auswerten(werkzeug, RING_RECHTECK)));
   return dateien;

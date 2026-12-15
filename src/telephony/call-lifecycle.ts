@@ -10,6 +10,7 @@ import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
@@ -55,6 +56,8 @@ type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 interface Store extends Endespeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
+  anrufHierBewacht?: (callId: string) => boolean;
+  bewachteAnrufe?: () => Call[];
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
@@ -130,7 +133,7 @@ interface FristZiel {
 }
 
 function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: number): void {
-  const faelligAt = new Date(Date.now() + ms).toISOString();
+  const faelligAt = new Date(jetztMs() + ms).toISOString();
   Promise.resolve(schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt })).catch((fehler: unknown) => {
     console.error(fehlerText, call.id, String(fehler));
   });
@@ -159,12 +162,17 @@ async function loescheOhneAuflegeweg(
   await geschrieben;
 }
 
+function nochBewacht(store: Store, callId: string, hierBewacht: boolean | undefined): boolean {
+  return hierBewacht ?? store.getCall(callId)?.status === ANRUF_AKTIV;
+}
+
 function activeCallsOf(store: Store): Call[] {
+  if (store.bewachteAnrufe) return store.bewachteAnrufe();
   return store.load().calls.filter((call) => call.status === ANRUF_AKTIV);
 }
 
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
-  const nowMs = Date.now();
+  const nowMs = jetztMs();
   return activeCallsOf(store).filter((call) => classifyCallTime(call, nowMs, MAX_CALL_DURATION_CAP_S).expired);
 }
 
@@ -221,15 +229,16 @@ export function makeCallLifecycle({
       if (!gelesen) return;
       const { call } = gelesen;
       if (call?.status !== ANRUF_AKTIV) return;
+      const hierBewacht = store.anrufHierBewacht?.(callId);
       if (await inDatenbankBeendet(callId, store.attachActiveCall, call.tenantId)) {
-        if (store.getCall(callId)?.status === ANRUF_AKTIV) {
-          const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: new Date().toISOString() };
+        if (nochBewacht(store, callId, hierBewacht)) {
+          const ende = { endstatus: status, fehlergrund: failureReason, zeitpunkt: jetztDatum().toISOString() };
           await beendeOhneAbrechnung({ id: callId }, ende, { store });
         }
         return;
       }
       const endedAtIso = new Date(
-        cappedEndedAtMs(call, carrierEndMs(call, Date.now()), MAX_CALL_DURATION_CAP_S),
+        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), MAX_CALL_DURATION_CAP_S),
       ).toISOString();
       await beendeAnruf(
         { id: callId },
@@ -262,7 +271,7 @@ export function makeCallLifecycle({
   async function terminateExpiredCall(call: Call): Promise<void> {
     if (call.bridgedAt) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
     await ohneWeg(call, CAP_FAILURE_REASON);
-    const zombie = classifyCallTime(call, Date.now() - ZOMBIE_ALTER_MS, MAX_CALL_DURATION_CAP_S).expired;
+    const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, MAX_CALL_DURATION_CAP_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 

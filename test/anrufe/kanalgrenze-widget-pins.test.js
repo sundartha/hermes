@@ -7,12 +7,12 @@ import { widgetPins } from "../../src/ui/registry.ts";
 const AUSGELASTET = "at-capacity";
 const AUSGELASTET_BESCHRIFTUNG = "At capacity";
 const ALLE_WIDGETS = ["agent-status", "my-number", "calls", "call"];
-const NAECHSTE_VERSION = { "agent-status": "36", "my-number": "37", calls: "37", call: "55" };
+const NAECHSTE_VERSION = { "agent-status": "40", "my-number": "42", calls: "41", call: "60" };
 const LETZTER_BESTEHENDER_PIN = {
-  "agent-status": ["35", "b38000d5998ddc576c96161c984029eaa3bed37f0e75b7e6063beee713a54476"],
-  "my-number": ["36", "32da2998b905f0443253c8dd9452ece8140539e95ecdb7a457c674224411bb16"],
-  calls: ["36", "04241f7268d659d929367aa0533a2d32bb072457e4e697a413aa7f3eabf3a170"],
-  call: ["54", "80c5fcb804fd03feb9b421bdb1046d5dec11ea2908182594271655e4082e244b"],
+  "agent-status": ["39", "0cf7c18bd15fd685e14d421441795bc4f16adecad43ff2464092b26efd87c78d"],
+  "my-number": ["41", "1fd3ab34e4355fa7cac01d59a90ce4203e86a14e910c045a9787e988181189a3"],
+  calls: ["40", "3dd021ed2e2fc21bdf73f8a1a1be1ff93c181068eccd4dc1f0ff6953431ca479"],
+  call: ["59", "7684a010456499a449f400ee32c938ca25f6763f7885db77e22e61d6ab79351e"],
 };
 
 async function ausgelieferteWidgets() {

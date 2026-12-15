@@ -4,7 +4,8 @@ import { test } from "node:test";
 import express from "express";
 
 import { planProfileFor } from "../../src/plans.ts";
-import { mcpPost, readToolResult, seedState, startIdp, startServer, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { disclosurePrefixFor, LOCALES } from "../../src/i18n/locales.ts";
@@ -12,7 +13,9 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoute
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_startsprache";
 const SUB = "sub-startsprache";
@@ -27,32 +30,47 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
+const SPRACHE_SPEICHERN_SQL = Object.freeze([
+  "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id",
+  "UPDATE number SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id",
+]);
+
 function seed() {
-  return seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
-    settings: { [TENANT]: { language: GESPEICHERT } },
-    profiles: { [TENANT]: planProfileFor("business") },
-    numbers: [
-      {
-        id: `num_${TENANT}`,
-        e164: SENDER,
-        tenantId: TENANT,
-        provider: "telnyx",
-        status: "active",
-        providerNumberId: null,
-        providerAgentPhoneNumberId: "phnum_h2t1_1",
-        language: GESPEICHERT,
-      },
-    ],
-  });
+  return {
+    ...seedState({
+      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
+      profiles: { [TENANT]: planProfileFor("business") },
+      numbers: [
+        {
+          id: `num_${TENANT}`,
+          e164: SENDER,
+          tenantId: TENANT,
+          provider: "telnyx",
+          status: "active",
+          providerNumberId: null,
+          providerAgentPhoneNumberId: "phnum_h2t1_1",
+        },
+      ],
+    }),
+    settings: { [TENANT]: {} },
+  };
+}
+
+async function speichereSprache(srv) {
+  for (const sql of SPRACHE_SPEICHERN_SQL) {
+    const { rows } = await srv.sql(sql, [TENANT, GESPEICHERT]);
+    if (rows.length !== 1) throw new Error(`${sql} speichert ${GESPEICHERT} fuer ${TENANT} nicht`);
+  }
 }
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const gesaet = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...VORSPANN_ENV, ...vorspannMandantenUmgebung([TENANT]) },
     seed: seed(),
   });
+  await speichereSprache(gesaet);
+  const srv = await gesaet.neustart();
   const toMcp = async (body) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
   try {
     await lauf({ srv, toMcp });
@@ -63,23 +81,26 @@ async function mitServer(lauf) {
 }
 
 async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
-  const eingabe = { to: ziel, objective: "Termin vereinbaren", ...(sprache === undefined ? {} : { language: sprache }) };
+  const eingabe = { to: ziel, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), ...(sprache === undefined ? {} : { language: sprache }) };
   const result = await toMcp(toolCall("place_call", eingabe));
   assert.notEqual(result.isError, true, JSON.stringify(result));
-  return initInhaltFuer(srv, { callId: result.structuredContent.call_id });
+  return initInhaltAufPglite(srv, { callId: result.structuredContent.call_id });
 }
 
-test("SA-1: place_call ohne language startet auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
+test("SA-1: place_call ohne language wird abgelehnt, mit de startet er auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp });
+    const abgelehnt = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }));
+    assert.equal(abgelehnt.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(abgelehnt)}`);
+    assert.equal((await srv.leseSpeicher()).calls.length, 0, "ohne language wird kein Anruf angelegt");
+    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de" });
     assert.equal(inhalt.conversation_config_override.agent.language, "de");
     assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
   });
 });
 
-test("SA-3: ohne language und ohne Landessprache des Ziels sprechen Anbietersprache und Offenlegung Deutsch", async () => {
+test("SA-3: mit language de und ohne Landessprache des Ziels sprechen Anbietersprache und Offenlegung Deutsch", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp }, { ziel: ZIEL_OHNE_LANDESSPRACHE });
+    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de", ziel: ZIEL_OHNE_LANDESSPRACHE });
     assert.equal(inhalt.conversation_config_override.agent.language, "de");
     assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
   });
@@ -89,7 +110,7 @@ test("SA-2: place_call mit language es startet in der Anbietersprache es", async
   await mitServer(async ({ srv, toMcp }) => {
     const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "es" });
     assert.equal(inhalt.conversation_config_override.agent.language, "es");
-    const { calls } = srv.readStore();
+    const { calls } = await srv.leseSpeicher();
     assert.equal(calls.at(-1).language, "es");
     const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
     assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
@@ -118,7 +139,7 @@ const eingehendConfig = {
   telnyx: { telnyxElevenLabs: { voiceId: "" } },
 };
 
-test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
+test("SA-4: eingehender Anruf startet auf Englisch, egal was fuer Mandant, Einstellungen und Nummer gespeichert ist", async () => {
   const { call, store } = baueInitZustand();
   const state = store.load();
   state.tenants[0].ownerName = OWNER_NAME;
@@ -138,9 +159,9 @@ test("SA-4: eingehender Anruf startet auf Deutsch, egal was fuer Mandant, Einste
     });
     assert.equal(res.status, HTTP_OK);
     const agent = JSON.parse(await res.text()).conversation_config_override.agent;
-    assert.equal(agent.language, "de");
-    assert.equal(agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME));
-    assert.notEqual(agent.first_message, LOCALES.fr.inboundEroeffnung(OWNER_NAME));
+    assert.equal(agent.language, "en", "eingehender Anruf ohne Sprache startet auf Englisch");
+    assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
+    assert.notEqual(agent.first_message, LOCALES[GESPEICHERT].inboundEroeffnung(OWNER_NAME));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

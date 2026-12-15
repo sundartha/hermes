@@ -14,6 +14,7 @@ import { createRateLimiter } from "../middleware.ts";
 import { internalOnly } from "../wiring/internal-only.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { HTTP_FORBIDDEN, HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 const CARD_ON_FILE_STATUS = "card_on_file";
 const KARTENABLAUF_ABRUFE_PRO_MINUTE = 10;
@@ -35,6 +36,7 @@ type Speicher = KartenBindung["store"] & {
   save: () => unknown;
   nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
   markMeterEventsSent?: (ids: string[]) => number;
+  meterVormerkung?: (() => unknown) | undefined;
 };
 type Abrechner = KartenBindung["billing"] & {
   createSetupCheckoutSession: (args: {
@@ -72,7 +74,7 @@ interface Kostenabgleich {
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
 const meldeVerbrauch: (
   state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void },
+  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void; vormerkung: unknown },
 ) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
@@ -100,7 +102,7 @@ async function zeigePlattformkosten({
   bereiche: Bereiche;
   res: Response;
 }): Promise<void> {
-  const nowIso = new Date().toISOString();
+  const nowIso = jetztDatum().toISOString();
   const activeNumbers = (await bereiche.nummern.aktiveNummern()).length;
   const elevenLabsUsdCents = config.billing.platformFixedCostUsdCentsPerMonth;
   const elevenLabsCents =
@@ -109,7 +111,7 @@ async function zeigePlattformkosten({
     antworteFehler(
       res,
       HTTP_SERVER_ERROR,
-      "ElevenLabs-Fixkosten nicht berechenbar: Produkt aus PLATFORM_FIXED_COST_CENTS_PER_MONTH und PROVIDER_TO_BUCKET_RATE_MICRO ueberschreitet den sicheren Ganzzahlbereich",
+      "fixed_costs_not_computable",
     );
     return;
   }
@@ -145,12 +147,13 @@ export function makeBillingRoutes({
   const rueckkehrBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
 
   operator.post("/api/billing/flush-meters", async (req: Request, res: Response) => {
-    if (!requirePaymentEnabled(res, config, "metering disabled (PAYMENT_ENABLED)")) return;
+    if (!requirePaymentEnabled(res, config)) return;
     await store.nutzungsereignisseNachladen?.();
     const result = await meldeVerbrauch(store.load(), {
       billing,
       flushEpochIso: config.billing.flushEpochIso,
       gesendet: (ids: string[]) => void store.markMeterEventsSent?.(ids),
+      vormerkung: store.meterVormerkung?.(),
     });
     await store.save();
     audit(
@@ -209,7 +212,7 @@ export function makeBillingRoutes({
   const zeigeKostenDeckung = async (res: Response): Promise<void> => {
     const state = await bereiche.kostenabgleich.abgleichZustand();
     res.json(kostenBuchBericht({
-      state, billing: config.billing, nowMs: Date.now(),
+      state, billing: config.billing, nowMs: jetztMs(),
       deckungFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
     }));
   };
@@ -222,14 +225,14 @@ export function makeBillingRoutes({
     if (!requirePaymentEnabled(res, config)) return;
     const tenant = requireTenant(req, res);
     if (!tenant) return;
-    const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id ist Pflicht" }, req.query);
+    const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
     if (abfrage === undefined) return;
     const sessionId = abfrage.session_id;
 
     const { ok } = await bindCardFromSession({ store, billing, tenant, sessionId });
     if (!ok) {
       audit("billing_card_mismatch", req, `tenant=${tenant}`);
-      antworteFehler(res, HTTP_FORBIDDEN, "Customer-Mismatch");
+      antworteFehler(res, HTTP_FORBIDDEN, "customer_mismatch");
       return;
     }
     audit("billing_card_saved", req, `tenant=${tenant}`);

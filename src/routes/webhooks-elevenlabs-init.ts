@@ -1,3 +1,4 @@
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -19,6 +20,7 @@ import { normNum } from "../begriffe/rufnummern.ts";
 import { safeEqual } from "../util.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { jetztDatum, jetztMs, stelleWecker } from "../utils/zeitquelle.ts";
 
 interface Anruf {
   id: string;
@@ -57,6 +59,7 @@ interface Bindung {
 interface Speicher extends InitiationsSpeicher {
   aktiveAnrufeAlle(): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
+  leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
   numberRecordByE164(e164: string): NummernSatz;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
@@ -166,7 +169,7 @@ function makeDrosselungsMelder({ now, fensterMs }: { now: () => number; fensterM
 export function initTokenSchranke({
   config,
   zaehler,
-  now = Date.now,
+  now = jetztMs,
 }: {
   config: Konfiguration;
   zaehler: Zaehler;
@@ -280,7 +283,7 @@ function bindungsLogZeile({
   if (!bindung.changed) return `[${INIT_LOG_TAG}] wiederholung call=${call.id}`;
   const zeile = `[${INIT_LOG_TAG}] gebunden call=${call.id} ms_seit_annahme=${String(msSeitAnnahme(call, nowMs))}`;
   if (!istOutboundElProfil(call)) return zeile;
-  return `${zeile} ms_bearbeitung=${String(Math.round(performance.now() - eingangMs))}`;
+  return `${zeile} ms_bearbeitung=${String(Math.round(jetztMs() - eingangMs))}`;
 }
 
 function meldeBindung({
@@ -316,7 +319,7 @@ async function outboundAntwortFuer({
 
 async function bindungDauerhaft({ dauerhaft, fristMs }: { dauerhaft: unknown; fristMs: number }): Promise<boolean> {
   const abgelaufen = new Promise<never>((_ignoriert, abbrechen) => {
-    setTimeout(() => {
+    stelleWecker(() => {
       abbrechen(new Error(`Frist von ${String(fristMs)} ms abgelaufen`));
     }, fristMs).unref();
   });
@@ -345,8 +348,19 @@ async function bindungUebernommen({
   return true;
 }
 
+async function leseOderAnhaengen(
+  store: Pick<Speicher, "getCall" | "attachActiveCall" | "leseCall">,
+  callId: string,
+): Promise<Anruf | null | undefined> {
+  if (store.leseCall) {
+    const gelesen = await store.leseCall(callId);
+    return gelesen?.status === ANRUF_AKTIV ? gelesen : null;
+  }
+  return store.getCall(callId) ?? (await store.attachActiveCall(callId));
+}
+
 async function handleInit({ req, res, deps }: { req: Request; res: Response; deps: Abhaengigkeiten }): Promise<unknown> {
-  const eingangMs = performance.now();
+  const eingangMs = jetztMs();
   const { store, config, bridges, now, outboundInitInhalt, vorspannText, speicherFristMs } = deps;
   if (!initTokenGueltig(config, req)) return verweigern(res);
 
@@ -362,7 +376,8 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call });
 
-  if (!(store.getCall(call.id) ?? (await store.attachActiveCall(call.id))))
+  const angehaengt = await leseOderAnhaengen(store, call.id);
+  if (!angehaengt)
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
 
   const bindung = store.bindInboundElConversation(call.id, {
@@ -376,7 +391,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
     return keinAnruf({ res, body, grund: INIT_GRUND.KEIN_WARTENDER_ANRUF, callId: call.id });
   meldeBindung({ bindung, call, nowMs, eingangMs, outboundAntwort });
 
-  const antwort = outboundAntwort ?? buildInitiationResponse({ store, config, call: bindung.call, jetzt: () => new Date() });
+  const antwort = outboundAntwort ?? buildInitiationResponse({ store, config, call: bindung.call, jetzt: () => jetztDatum() });
   return sendeAntwort({ res, status: HTTP_OK, antwort });
 }
 
@@ -399,7 +414,7 @@ export function makeElevenLabsInitWebhookRoutes({
   store,
   config,
   bridges,
-  now = Date.now,
+  now = jetztMs,
   speicherFristMs = EL_INIT_SPEICHERN_FRIST_MS,
   outboundInitInhalt,
   vorspannText,

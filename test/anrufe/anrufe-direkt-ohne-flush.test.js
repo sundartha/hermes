@@ -72,21 +72,25 @@ test("Anrufe direkt: Instanz B liest den beendeten Anruf von Instanz A ohne Neus
   assert.equal((await zeilen(db))[0].failure_reason, "von-aussen");
 });
 
-test("Anrufe direkt: ein abgelehntes Schreiben meldet den Fehler, haelt den anderen Mandanten nicht auf und wird beim naechsten Speichern wiederholt", async (t) => {
+test("Anrufe direkt: ein abgelehntes Schreiben meldet den Fehler dem Aufrufer, haelt den anderen Mandanten nicht auf und wird vom Speichern nicht wiederholt", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const { store: basis, db, runner } = await makePgTestStore();
   await legeMandantAn(basis, FREMDER_MANDANT);
   let ablehnen = false;
+  const mitschrift = [];
   const grundAbgelehnt = (text, params) => text.includes("SET failure_reason") && params?.[0] === BOOTSTRAP_TENANT_ID;
-  const a = await instanz(runnerMit(runner, { abgelehnt: (text, params) => ablehnen && (grundAbgelehnt(text, params) || (text.includes("INSERT INTO call") && params?.[1] === BOOTSTRAP_TENANT_ID)) }));
+  const a = await instanz(runnerMit(runner, { mitschrift, abgelehnt: (text, params) => ablehnen && (grundAbgelehnt(text, params) || (text.includes("INSERT INTO call") && params?.[1] === BOOTSTRAP_TENANT_ID)) }));
   const fremd = await neuerAnruf(a, FREMDER_MANDANT);
   const eigen = await neuerAnruf(a);
   ablehnen = true;
   await a.recordFailureReason(fremd.id, "sip-neu");
   await assert.rejects(() => a.recordFailureReason(eigen.id, "sip-neu"), /Anruf abgelehnt/);
+  mitschrift.length = 0;
   a.save();
-  await assert.rejects(() => a.drainFlushes(), /Anruf abgelehnt/);
-  assert.ok(log.mock.calls.some((aufruf) => String(aufruf.arguments[0]).startsWith("[pg] Anrufe speichern fehlgeschlagen:")));
+  const speicherFehler = await a.drainFlushes().then(() => null, (fehler) => fehler.message);
+  assert.equal(speicherFehler, null, "das Speichern schreibt keinen Anruf und scheitert deshalb nicht am abgelehnten Anruf-Schreiben");
+  assert.deepEqual(mitschrift.filter((text) => /INSERT INTO call\b/.test(text)), [], "das Speichern wiederholt das abgelehnte Anruf-Schreiben nicht");
+  assert.equal(log.mock.calls.some((aufruf) => String(aufruf.arguments[0]).startsWith("[pg] Anrufe speichern fehlgeschlagen:")), false);
   const beiFehler = Object.fromEntries((await zeilen(db)).map((zeile) => [zeile.id, zeile.failure_reason === "sip-neu"]));
   assert.deepEqual(beiFehler, { [fremd.id]: true, [eigen.id]: false });
   ablehnen = false;
@@ -131,7 +135,7 @@ test("Anrufe direkt: eine beendete Anrufzeile, die in der Datenbank fehlt, wird 
   await a.endCallRecord(call.id, "completed");
   await a.save();
   await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
-  a.recordFailureReason(call.id, "sip-nach-loeschen");
+  await a.recordFailureReason(call.id, "sip-nach-loeschen");
   await a.save();
   assert.deepEqual(await zeilen(db), []);
   assert.equal(a.load().calls.includes(call), false);
@@ -144,7 +148,7 @@ test("Anrufe direkt: ein laufender Anruf, dessen Mandantendaten eine andere Inst
   const call = await neuerAnruf(b);
   await b.save();
   assert.deepEqual((await a.eraseTenantData(BOOTSTRAP_TENANT_ID)).calls, 1);
-  b.recordFailureReason(call.id, "sip-nach-loeschen");
+  await b.recordFailureReason(call.id, "sip-nach-loeschen");
   await b.save();
   assert.deepEqual(await zeilen(db), []);
   assert.equal(b.load().calls.includes(call), false);

@@ -148,8 +148,8 @@ test("Nachzuschreibende Aktionspunkte und Benachrichtigungen werden in der Reihe
   const zustand = store.load();
   neuerPunkt(zustand, { callId: call.id, id: "ai_1", text: "Erster" });
   neuerPunkt(zustand, { callId: call.id, id: "ai_2", text: "Zweiter" });
-  neueMeldung(zustand, { callId: call.id, id: "nt_1", title: "Erste" });
-  neueMeldung(zustand, { callId: call.id, id: "nt_2", title: "Zweite" });
+  neueMeldung(zustand, { callId: null, id: "nt_1", title: "Erste" });
+  neueMeldung(zustand, { callId: null, id: "nt_2", title: "Zweite" });
   await store.save();
   assert.deepEqual(await punkte(db), []);
   assert.deepEqual((await meldungen(db)).map((zeile) => zeile.title), ["Erste", "Zweite"]);
@@ -212,7 +212,8 @@ test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest kein Speichern 
   meldung.mock.restore();
   assert.equal(await store.addActionItem(call.id, "Rueckruf bei Meier", "todo"), null);
   abgelehnt = false;
-  await assert.rejects(() => store.drainFlushes(), /Anruf abgelehnt/);
+  await assert.rejects(() => store.persistCall(call.id), /Anruf abgelehnt/, "das abgelehnte Anlegen meldet persistCall");
+  await store.drainFlushes();
   assert.deepEqual(await punkte(db), []);
 });
 

@@ -13,7 +13,8 @@ function capsMarkersOf(text) {
 const EXPECTED_MARKERS = {
   place_call: ["NOT", "NOT", "ALWAYS"],
   "place_call.to": ["EXACTLY", "NEVER"],
-  "place_call.objective": ["ONE", "VERBATIM", "BEFORE", "NO", "ALWAYS", "FIRST", "NOT"],
+  "place_call.objective": ["ONE", "NO", "ALWAYS", "FIRST", "NOT"],
+  "place_call.opening_sentence": ["ONE", "VERBATIM", "NO", "NO", "NO", "NO", "NO", "NO", "ONLY"],
   "place_call.recipient_name": [],
   "place_call.briefing": ["SUMMARISE", "NO", "KNOW"],
   "place_call.constraints": [],
@@ -27,20 +28,25 @@ const EXPECTED_MARKERS = {
   "place_call.context.recipient_relationship": [],
   "place_call.context.desired_outcome": [],
   "place_call.context.open_questions": ["BEFORE"],
-  "place_call.language": ["SPEAKS", "REJECTED"],
+  "place_call.language": ["REQUIRED", "REJECTED"],
   "place_call.diagnostic": ["OWN", "NOT", "ONLY"],
   get_call_status: [],
   "get_call_status.call_id": [],
+  "get_call_status.language": ["REQUIRED", "REJECTED"],
   get_call_result: ["NEVER"],
   "get_call_result.call_id": [],
+  "get_call_result.language": ["REQUIRED", "REJECTED"],
   cancel_call: ["NOT"],
   "cancel_call.call_id": [],
   get_agent_number: [],
+  "get_agent_number.language": ["REQUIRED", "REJECTED"],
   list_calls: [],
+  "list_calls.language": ["REQUIRED", "REJECTED"],
   check_inbox: ["CONSUMING", "NOT", "NOT"],
   "check_inbox.include_seen": ["NO"],
   list_action_items: [],
   get_agent_status: [],
+  "get_agent_status.language": ["REQUIRED", "REJECTED"],
 };
 
 test("O14: keine der MCP-Tool-/Feld-Beschreibungen enthaelt noch deutschen Text", () => {
@@ -72,7 +78,7 @@ test("O14: die Negativ-Beispiele der Qualitaets-Kette stehen woertlich in der EN
   const descriptions = captureToolDescriptions();
   const objective = descriptions.get("place_call.objective");
   assert.match(objective, /NO bare-infinitive stub like 'Book an appointment'/);
-  assert.match(objective, /read out VERBATIM/);
+  assert.match(objective, /not spoken as the greeting/);
   assert.match(objective, /ask the user FIRST/);
   const decideFreely = descriptions.get("place_call.mandate.decide_freely");
   assert.match(decideFreely, /Hard prohibitions do NOT belong here/);

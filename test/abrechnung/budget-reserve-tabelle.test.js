@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { budgetReservierung, makePostgresBudgetReserve } from "../../src/store.js";
+import { makePostgresBudgetReserve } from "../../src/store.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "owner";
@@ -158,9 +158,4 @@ test("freigeben: fehlt die Tabelle, bleibt der Fehler im Log und nichts wird gew
   const [aufruf] = fehler.mock.calls;
   const [kopf] = aufruf.arguments;
   assert.equal(kopf, "[budget-reservierung] Reserve nicht freigegeben, bleibt bis zum Ablauf:");
-});
-
-test("ohne geoeffneten Postgres-Speicher reserviert die Fassade ohne Datenbank und gibt nichts frei", async () => {
-  assert.deepEqual(await budgetReservierung.reservieren(anfrage()), { reserviert: true });
-  assert.equal(await budgetReservierung.freigeben({ callId: "call_a", tenantId: MANDANT }), undefined);
 });

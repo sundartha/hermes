@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { mock, test } from "node:test";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -51,6 +48,11 @@ async function legeAn(store, tenantId, extra = {}) {
   return call;
 }
 
+async function setzeAnbieterKennungAufZeile(db, { id, tenantId }, sid) {
+  await setzeKontext(db, tenantId);
+  await db.query(`UPDATE call SET twilio_sid = $2 WHERE id = $1`, [id, sid]);
+}
+
 async function schluesselZeilen(db, tenantId) {
   await setzeKontext(db, tenantId);
   const { rows } = await db.query(`SELECT art, wert_hash, call_id, tenant_id FROM anruf_schluessel ORDER BY art`);
@@ -68,7 +70,7 @@ test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Toke
   const nachSid = await c.attachActiveCall(SID, NACH_SID);
   assert.equal(nachSid.id, call.id);
   assert.equal(nachSid.streamToken, call.streamToken);
-  assert.equal(c.getCall(call.id).id, call.id);
+  assert.equal((await c.leseCall(call.id)).id, call.id);
 });
 
 test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht nicht alle Mandanten durch", async () => {
@@ -105,7 +107,6 @@ test("SCHLUESSEL-4: ein Schluesseleintrag, der auf einen fremden Mandanten zeigt
   const call = await legeAn(a, FREMD);
   await db.query(`UPDATE anruf_schluessel SET tenant_id = $1 WHERE call_id = $2`, [KUNDE, call.id]);
   assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-  assert.equal(b.getCall(call.id), null);
 });
 
 test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern null", async () => {
@@ -113,7 +114,7 @@ test("SCHLUESSEL-5: ein beendeter Anruf und ein unbekannter Schluessel liefern n
   await mitMandanten(db);
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
-  a.endCallRecord(call.id, "completed");
+  await a.endCallRecord(call.id, "completed");
   await a.save();
   await a.drainFlushes();
   assert.equal(await b.attachActiveCall(call.streamToken, NACH_TOKEN), null);
@@ -133,7 +134,6 @@ test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht ge
   const { calls } = fehlerlog.mock;
   const [meldung] = calls[0].arguments;
   assert.match(meldung, /^\[pg\] attachActiveCall nach Schluessel fehlgeschlagen:$/);
-  assert.equal(b.getCall(call.id), null);
 });
 
 test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die alte nicht mehr", async () => {
@@ -144,13 +144,11 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   const call = await legeAn(anlegen, KUNDE);
   assert.equal(await vorher.attachActiveCall(SID, NACH_SID), null);
   assert.equal((await schluesselZeilen(db, KUNDE)).length, 1);
+  await setzeAnbieterKennungAufZeile(db, call, SID);
   call.twilioSid = SID;
-  anlegen.save();
-  await anlegen.drainFlushes();
   assert.equal((await danach.attachActiveCall(SID, NACH_SID)).id, call.id);
+  await setzeAnbieterKennungAufZeile(db, call, NEUE_SID);
   call.twilioSid = NEUE_SID;
-  anlegen.save();
-  await anlegen.drainFlushes();
   assert.equal(await spaeter.attachActiveCall(SID, NACH_SID), null);
   assert.equal((await jetzt.attachActiveCall(NEUE_SID, NACH_SID)).id, call.id);
   assert.equal((await schluesselZeilen(db, KUNDE)).length, 2);
@@ -176,19 +174,6 @@ test("SCHLUESSEL-9: ohne Schluesselart sucht attachActiveCall weiter nach der An
   assert.equal(await b.attachActiveCall("call_gibt_es_nicht"), null);
 });
 
-test("SCHLUESSEL-10: der JSON-Speicher findet einen laufenden Anruf nach Stream-Token und Anbieter-Kennung, einen beendeten nicht", async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-schluessel-"));
-  await import("../../src/config.ts");
-  const store = await import("../../src/store.js");
-  const call = store.createCall({ direction: "outbound", from: "+4930123456", to: ZIEL, tenantId: KUNDE, twilioSid: SID });
-  assert.equal((await store.attachActiveCall(call.streamToken, NACH_TOKEN)).id, call.id);
-  assert.equal((await store.attachActiveCall(SID, NACH_SID)).id, call.id);
-  assert.equal(await store.attachActiveCall("gibt-es-nicht", NACH_TOKEN), null);
-  store.endCallRecord(call.id, "completed");
-  assert.equal(await store.attachActiveCall(call.streamToken, NACH_TOKEN), null);
-  assert.equal((await store.attachActiveCall(call.id)).id, call.id);
-});
-
 test("SCHLUESSEL-11: zwei gleichzeitige Suchen nach demselben Anruf liefern denselben Eintrag", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
@@ -199,5 +184,5 @@ test("SCHLUESSEL-11: zwei gleichzeitige Suchen nach demselben Anruf liefern dens
     b.attachActiveCall(call.streamToken, NACH_TOKEN),
     b.attachActiveCall(SID, NACH_SID),
   ]);
-  assert.equal(ersteSuche, zweiteSuche);
+  assert.deepEqual([ersteSuche.id, ersteSuche.status], [zweiteSuche.id, zweiteSuche.status]);
 });

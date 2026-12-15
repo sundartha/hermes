@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,6 +27,7 @@ const ausgehend = seedCall({
   answeredAt: new Date().toISOString(),
   costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
   streamToken: bindungsToken(1),
+  ...begruessungszeile("Es geht um Folgendes: Testziel."),
 });
 
 function seed() {

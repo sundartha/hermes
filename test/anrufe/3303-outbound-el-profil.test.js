@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, startServer, waitForLog } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/elevenlabs/inbound-bridge-state.ts";
 import { AUSFALL_KLASSE } from "../../src/telephony/outage-classes.ts";
 import { outageWindow } from "../../src/telephony/outage-detection.ts";
@@ -32,13 +33,14 @@ for (const { fall, call, soll, gescheitert } of BRUECKENZUSTAND) {
 
 const KLINGELT_ID = "call_3303_klingelt";
 const ABGEHOBEN_ID = "call_3303_abgehoben";
-const LOG_FRIST_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const FRIST_UEBERSCHRITTEN_MS = 35000;
 const MAX_DAUER_S = 600;
 const FRISTEN_TAKT_MS = 40;
 
+const ABGEHOBEN_SEIT = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
+
 function neustartSeed() {
-  const abgehobenAt = new Date(Date.now() - FRIST_UEBERSCHRITTEN_MS).toISOString();
   const gemeinsam = { direction: "outbound", provider: "telnyx", maxDurationS: MAX_DAUER_S, costProfile: OUTBOUND_EL };
   return seedState({
     settings: { allowSummaries: false },
@@ -48,16 +50,15 @@ function neustartSeed() {
         ...gemeinsam,
         id: ABGEHOBEN_ID,
         twilioSid: "v3:abgehoben",
-        answeredAt: abgehobenAt,
-        startedAt: abgehobenAt,
-        fristUebergabeAt: abgehobenAt,
+        answeredAt: ABGEHOBEN_SEIT,
+        startedAt: ABGEHOBEN_SEIT,
       }),
     ],
   });
 }
 
-test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der klingelnde loest keine Umleitung aus", async () => {
-  const srv = await startServer({
+test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der klingelnde loest keine Umleitung aus", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
@@ -68,7 +69,9 @@ test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der kl
     seed: neustartSeed(),
   });
   try {
-    await waitForLog(srv, new RegExp(`\\[el-inbound\\] frist_abgelaufen call=${ABGEHOBEN_ID}`), LOG_FRIST_MS);
+    await srv.sql("UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2", [ABGEHOBEN_SEIT, ABGEHOBEN_ID]);
+    const abgelaufen = new RegExp(`\\[el-inbound\\] frist_abgelaufen call=${ABGEHOBEN_ID}`);
+    await srv.warteBis(t, () => abgelaufen.test(srv.stdout));
     assert.ok(!srv.stdout.includes(`call=${KLINGELT_ID}`), "der klingelnde Anruf darf keine el-inbound-Zeile erzeugen");
   } finally {
     await srv.stop();

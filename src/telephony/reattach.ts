@@ -2,6 +2,7 @@ import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { classifyCallTime } from "../store/state-ops.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface AktiverAnruf {
   id: string;
@@ -44,7 +45,7 @@ async function runReattach(
     return { call: null, logUnknown: false, fehlgeschlagen: true };
   }
   if (call?.status !== ANRUF_AKTIV) return { call: null, logUnknown: true };
-  const { remaining, expired } = classifyCallTime(call, Date.now(), maxCallDurationS);
+  const { remaining, expired } = classifyCallTime(call, jetztMs(), maxCallDurationS);
   if (expired) {
     await terminateCappedCall(call.id, call.twilioSid, "failed");
     return { call: null, logUnknown: false };

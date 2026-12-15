@@ -23,7 +23,7 @@ Angerufenes Handy ◄──Mobilfunknetz──► Telnyx ◄──── Budget-
 | Kosten pro Call    | ~0,5–2 Cent Claude + Telnyx-Guthaben |
 | Voraussetzungen    | nur Claude-Key                       |
 
-Audio läuft **niemals durch MCP**. Call-Records liegen in `data/store.json` (bewusst ohne Datenbank).
+Audio läuft **niemals durch MCP**. Call-Records liegen in Postgres (`DATABASE_URL` ist Pflicht).
 
 ## C-Telnyx — AI-Assistant-Engine (Barge-in, optional)
 
@@ -102,7 +102,7 @@ Beide Laeufe partitionieren dieselbe Suite automatisch nach Katalog-ID im Testna
 Der Arbeitsweg steht in `CLAUDE.md` (Abschnitt „Arbeitsweg“). Einrichtung:
 
 1. Node 22 (Fassung aus `engines` in `package.json`), dann `npm ci`.
-2. `git fetch` auf das Remote von `sundartha/hermes`: `npm run pruefen` vergleicht mit dessen `master` und fährt nur den schnellen Teilsatz (Lint, Bestände, Typen, Architektur, Bedrohungskatalog, Testschutz, direkt betroffene Tests mit 2 Prozessen); Semgrep, alle Tests und Mutation laufen nur in der CI.
+2. `git fetch` auf das Remote von `sundartha/hermes`: `npm run pruefen` vergleicht mit dessen `master` und fährt nur den schnellen Teilsatz (Lint, Bestände, Typen, Architektur, Bedrohungskatalog, Testschutz, die im Zweig geänderten Testdateien mit 2 Prozessen); alle übrigen Tests, Semgrep und Mutation laufen nur in der CI.
 3. Postgres in der Hauptversion aus `tools/basis/squawk.toml` starten und `HERMES_TEST_POSTGRES_URL=postgres://<nutzer>:<port>/postgres` setzen.
 4. Optional semgrep 1.177.0 in den `PATH` bringen, um `node tools/pruefen.mjs semgrep` einzeln zu fahren; sonst prüft nur die CI es.
 5. `gh auth login`.
@@ -155,13 +155,13 @@ Du gehst nicht ran → Agent übernimmt → du bekommst SMS mit Summary + Action
 
 | Tool              | Parameter                                                                                                                                                        | Rückgabe                                                                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `place_call`      | `to` (E.164; serverseitige Safety-Gates), `objective` (Pflicht), `briefing?`, `constraints?`, `language?` (Default de), `caller_name?` | `{call_id, status:"dialing"}`                                                                                                                                      |
-| `get_call_status` | `call_id`                                                                                                                                                        | `{status: dialing\|in_progress\|completed\|failed\|cancelled, duration_s, last_transcript_lines[]}`                                                                |
-| `get_call_result`  | `call_id`                                                                                                                                                        | `{result_summary, objective_achieved: true\|false\|unclear}` (Roh-Transkript wird nach der Summary geloescht, `transcript[]` daher leer fuer abgeschlossene Calls) |
+| `place_call`      | `to` (E.164; serverseitige Safety-Gates), `objective` (Pflicht), `opening_sentence` (Pflicht; Begrüßungssatz, höchstens 200 Zeichen, kein `?`), `briefing?`, `constraints?`, `language?` (Default de), `caller_name?` | `{call_id, status:"dialing"}`                                                                                                                                      |
+| `get_call_status` | `call_id`, `language`                                                                                                                                            | `{status: dialing\|in_progress\|completed\|failed\|cancelled, duration_s, last_transcript_lines[]}`                                                                |
+| `get_call_result`  | `call_id`, `language`                                                                                                                                            | `{result_summary, objective_achieved: true\|false\|unclear}` (Roh-Transkript wird nach der Summary geloescht, `transcript[]` daher leer fuer abgeschlossene Calls) |
 | `cancel_call`     | `call_id`                                                                                                                                                        | `{status:"cancelled"}`                                                                                                                                             |
-| `get_agent_number`   | —                                                                                                                                                                | `{number}`                                                                                                                                                         |
+| `get_agent_number`   | `language`                                                                                                                                                       | `{number}`                                                                                                                                                         |
 
-Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_status`.
+Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_status`. `list_calls` und `get_agent_status` verlangen wie die übrigen Lese-Werkzeuge der Tabelle `language`, die Sprache der Anzeige (Quelle: `src/mcp/schemata.ts#anzeigeSpracheField`).
 
 ## Demo-Drehbuch (5 Minuten)
 
@@ -182,7 +182,7 @@ Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_
 
 - **ngrok Free:** URL wechselt bei jedem Start → `PUBLIC_URL` + Connector-Eintrag aktualisieren.
 - **Latenz:** Budget-Engine bleibt Turn-basiert (1–3 s).
-- **Frische Demo:** `data/store.json` löschen setzt Calls/Items/Budgetzähler zurück.
+- **Frische Demo:** eine frische, leere Datenbank (neue `DATABASE_URL`) setzt Calls/Items/Budgetzähler zurück.
 
 ## Typabdeckung
 

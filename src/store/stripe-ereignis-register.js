@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { sleep } from "../utils/uhr-warten.ts";
 import { STRIPE_EREIGNIS_ABFRAGE_FRIST_MS, STRIPE_EREIGNIS_SPERRE_ABLAUF_MS } from "../begriffe/speicher.ts";
 import { wartenBisFrei } from "./stripe-ereignis-regeln.js";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const NEHMEN_SQL = `
@@ -46,7 +46,7 @@ export function makeStripeEreignisRegister(runner) {
   async function nehmen(schluessel, inhaber) {
     const versuch = async () =>
       (await abfrage(NEHMEN_SQL, [schluessel, inhaber, STRIPE_EREIGNIS_SPERRE_ABLAUF_MS])).rows[0];
-    return wartenBisFrei({ versuch, jetzt: Date.now, schlafen: sleep });
+    return wartenBisFrei({ versuch, jetzt: jetztMs, schlafen: schlafe });
   }
 
   return {

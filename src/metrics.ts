@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { config } from "./config.ts";
 import { LOG_PREFIX } from "./utils/messzeilen-marke.ts";
+import { jetztMs } from "./utils/zeitquelle.ts";
 
 export { LOG_PREFIX };
 
@@ -58,7 +59,7 @@ interface Metrics {
 export function createMetrics({
   enabled = METRICS_KONFIG.parse(config).metrics.metricsEnabled,
   log = defaultLog,
-  now = Date.now,
+  now = jetztMs,
   maxTrackedCalls = MAX_TRACKED_CALLS,
 }: MetricsOptions = {}): Metrics {
   const lastRenderAt = new Map<unknown, number>();

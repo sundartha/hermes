@@ -3,6 +3,7 @@ import { z } from "zod";
 import { config } from "../../../config.ts";
 import { publicKeyOrNull } from "./schluessel.ts";
 import { MS_PER_SECOND } from "../../../utils/timer.ts";
+import { jetztMs } from "../../../utils/zeitquelle.ts";
 
 const SIGNATUR_KONFIG = z.object({ telephony: z.object({ telnyxPublicKey: z.string().catch("") }) });
 
@@ -19,7 +20,7 @@ export function verifyInboundSignature({ headers, rawBody }: { headers: Record<s
   if (!sig || !ts || !rawBody) return false;
   const tsNum = Number(ts);
   if (!Number.isFinite(tsNum)) return false;
-  if (Math.abs(Date.now() / MS_PER_SECOND - tsNum) > REPLAY_WINDOW_S) return false;
+  if (Math.abs(jetztMs() / MS_PER_SECOND - tsNum) > REPLAY_WINDOW_S) return false;
   try {
     const signed = Buffer.concat([Buffer.from(`${ts}|`), rawBody]);
     return crypto.verify(null, signed, key, Buffer.from(sig, "base64"));

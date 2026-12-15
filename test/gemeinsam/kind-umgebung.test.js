@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { startServer } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 
 const MUTANT = "__STRYKER_ACTIVE_MUTANT__";
@@ -28,7 +28,7 @@ async function serverMitTestprozessUmgebung(werte) {
   const optionen = `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(vorladeDatei).href}`.trim();
   try {
     return await mitUmgebung({ ...werte, NODE_OPTIONS: optionen }, async () => {
-      const server = await startServer();
+      const server = await starteHermesAufPglite();
       await server.stop();
       return JSON.parse(readFileSync(spur, "utf8"));
     });

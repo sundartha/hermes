@@ -37,9 +37,9 @@ async function zweiInstanzen() {
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  a.emitConsult(call.id, ["Passt Donnerstag?"]);
+  await a.emitConsult(call.id, ["Passt Donnerstag?"]);
   await a.persistCall(call.id);
-  const { consults } = a.getCall(call.id);
+  const { consults } = await a.leseCall(call.id);
   const eventId = consults[0].id;
   return { db, a, b, call, eventId };
 }
@@ -124,7 +124,6 @@ test("H6c2-1b: der naechste Speichervorgang der Instanz A setzt den auf B abgebr
   });
   const beendetAm = (await zeile(db, call.id)).ended_at;
   assert.ok(beendetAm);
-  assert.equal(a.getCall(call.id).status, "active");
   await a.save();
   await a.drainFlushes();
   const danach = await zeile(db, call.id);
@@ -171,18 +170,6 @@ for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
   });
 }
 
-test("H6c2-1c: beendet die Instanz den Anruf nur im Spiegel, schreibt ihr Speichern Status und Ende in die aktive Zeile", async () => {
-  const { db, a, call } = await zweiInstanzen();
-  const eigener = a.getCall(call.id);
-  eigener.status = "completed";
-  eigener.endedAt = "2030-01-02T03:04:05.000Z";
-  await a.save();
-  await a.drainFlushes();
-  const danach = await zeile(db, call.id);
-  assert.equal(danach.status, "completed");
-  assert.equal(danach.ended_at, "2030-01-02T03:04:05.000Z");
-});
-
 test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async () => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
@@ -200,12 +187,12 @@ test("H6c2-3: cancel eines unbekannten Anrufs und eines fremden Mandanten antwor
   await mitServer(routen(b, KUNDE), async (post) => {
     const unbekannt = await post("/api/calls/call_gibt_es_nicht/cancel");
     assert.equal(unbekannt.status, 404);
-    assert.deepEqual(JSON.parse(unbekannt.text), { error: "not found" });
+    assert.deepEqual(JSON.parse(unbekannt.text), { error: "not_found" });
   });
   await mitServer(routen(b, FREMD), async (post) => {
     const fremd = await post(`/api/calls/${call.id}/cancel`);
     assert.equal(fremd.status, 404);
-    assert.deepEqual(JSON.parse(fremd.text), { error: "not found" });
+    assert.deepEqual(JSON.parse(fremd.text), { error: "not_found" });
   });
 });
 

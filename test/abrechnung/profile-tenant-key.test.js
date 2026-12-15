@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, startIdp, mcpPost, toolCall, waitForLog } from "../helpers.js";
+import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { makeDefaultState, setProfile, resolveProfile } from "../../src/store/state-ops.js";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/plans.ts";
+
+const ZEITGRENZE_MS = 120_000;
 
 const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 const oauthEnv = (idp, extra = {}) => ({
@@ -25,9 +28,9 @@ function subscriberTenant(id, idpSubject) {
   };
 }
 
-test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, NICHT stundenlimit", async () => {
+test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, NICHT stundenlimit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     seed: seedState({
       tenants: [subscriberTenant("t_sub", "sub-sub")],
@@ -36,15 +39,13 @@ test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, N
   });
   try {
     const token = await idp.sign({ sub: "sub-sub" });
-    const placeCallArgs = { to: "+4915123123201", objective: "Termin" };
+    const placeCallArgs = { to: "+4915123123201", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
-    await waitForLog(
-      srv,
-      new RegExp(
-        `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123201"))} grund=keine_tenant_nummer tenant=t_sub`,
-      ),
+    const auditZeile = new RegExp(
+      `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123201"))} grund=keine_tenant_nummer tenant=t_sub`,
     );
+    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
     assert.equal(srv.stdout.includes("4915123123201"), false);
     assert.ok(
       !/grund=stundenlimit/.test(srv.stdout),
@@ -56,23 +57,20 @@ test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, N
   }
 });
 
-test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)", async () => {
+test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp, { OWNER_IDP_SUBJECT: "owner-sub" }),
   });
   try {
     const token = await idp.sign({ sub: "owner-sub" });
-    const placeCallArgs = { to: "+4915123123202", objective: "Termin" };
+    const placeCallArgs = { to: "+4915123123202", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
-    await waitForLog(
-      srv,
-      new RegExp(
-        `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123202"))} call=\\S+ provider=\\S+ requestedBy=owner-sub`,
-      ),
-      15000,
+    const auditZeile = new RegExp(
+      `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123202"))} call=\\S+ provider=\\S+ requestedBy=owner-sub`,
     );
+    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
     assert.equal(srv.stdout.includes("4915123123202"), false);
     assert.ok(
       !/grund=stundenlimit/.test(srv.stdout),
@@ -84,9 +82,9 @@ test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)"
   }
 });
 
-test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)", async () => {
+test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: oauthEnv(idp),
     seed: seedState({
       tenants: [subscriberTenant("t_np", "sub-np")],
@@ -94,15 +92,13 @@ test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)
   });
   try {
     const token = await idp.sign({ sub: "sub-np" });
-    const placeCallArgs = { to: "+4915123123203", objective: "Termin" };
+    const placeCallArgs = { to: "+4915123123203", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     assert.notEqual(res.status, 401);
-    await waitForLog(
-      srv,
-      new RegExp(
-        `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123203"))} grund=stundenlimit requestedBy=sub-np`,
-      ),
+    const auditZeile = new RegExp(
+      `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123203"))} grund=stundenlimit requestedBy=sub-np`,
     );
+    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
     assert.equal(srv.stdout.includes("4915123123203"), false);
   } finally {
     await srv.stop();

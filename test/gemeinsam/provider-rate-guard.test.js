@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { providerRateOutOfBand, PROVIDER_RATE_FINDING } from "../../src/boot-guard.ts";
-import { startServer, startServerExpectExit } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 test("F1-01: 920 (Zehnerpotenz-Vertipper) -> genau ein Befund, code+fatal", () => {
@@ -26,14 +26,14 @@ test("F1-04: Bandraender - 459999 und 1840001 -> je ein Befund (ausserhalb)", ()
 });
 
 test("F2-01: PROVIDER_TO_BUCKET_RATE_MICRO=920 -> Boot-Refusal (LCT P4: der Kurs bewegt jetzt Geld)", async () => {
-  const { code, output } = await startServerExpectExit({ env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920" } });
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920" } });
   assert.equal(code, 1);
   assert.match(output, /Start abgebrochen/);
   assert.doesNotMatch(output, /Gateway laeuft/);
 });
 
 test("F2-02: Gegenprobe PROVIDER_TO_BUCKET_RATE_MICRO=920000 -> keine WARN-Zeile", async () => {
-  const srv = await startServer({ env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920000" } });
+  const srv = await starteHermesAufPglite({ env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920000" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);

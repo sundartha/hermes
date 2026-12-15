@@ -231,22 +231,6 @@ test("Kriterium 5: ein Lesefehler wirft bei offenerMarker und offeneAusfallZusta
   await assert.rejects(b.ausfall.offeneAusfallZustand(), /Lesen weg/);
 });
 
-test("Kriterium 6: auf dem JSON-Backend der Fassade laufen offeneAusfallZustand und urteilClaimen ohne Fehler", async () => {
-  const fassade = await import("../../src/store.js");
-  const ausfall = fassade.speicherBereiche(fassade).ausfall;
-
-  const offen = await ausfall.offeneAusfallZustand();
-  const geclaimt = await ausfall.urteilClaimen({
-    bucket: "fassade-json-bucket",
-    nowMs: JETZT_MS,
-    beurteile: () => ({ urteil: "ok" }),
-    istAlarm: () => false,
-  });
-
-  assert.ok(offen && typeof offen === "object");
-  assert.equal(typeof geclaimt, "object");
-});
-
 test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, liefert sendeplatzReservieren false und es bleibt eine offene Zeile", async () => {
   const zustand = { angelegt: false, code: "" };
   const { b, code } = await zweiInstanzen(async (text) => {

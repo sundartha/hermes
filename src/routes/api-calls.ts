@@ -5,10 +5,10 @@ import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
-import { RECIPIENT_NAME_MAX_LENGTH } from "../begriffe/anrufe.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
-import { validateAssistantContext } from "../i18n/anruf-eingabe-texte.ts";
+import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../i18n/anruf-eingabe-texte.ts";
 import { consultAllowedFor } from "../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
 import { CONSULT_EVENT } from "../consult/delivery.ts";
@@ -22,7 +22,6 @@ import {
 } from "../store.js";
 import {
   E164_FORMAT_ERROR,
-  gateTexteVon,
   isTrunkZeroFormatError,
   klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
@@ -43,16 +42,14 @@ import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
-import { fetchOpeningLine } from "../elevenlabs/opening-line-llm.ts";
-import { textePaketFuer } from "../i18n/texte-paket.ts";
-import { sprachcodeOf } from "../i18n/sprachcode.ts";
-import { sprachwahlOf } from "../i18n/sprachwahl.ts";
+import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
+import { sprachangabeOf } from "../i18n/sprache.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
 import { metrics } from "../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import { sleep } from "../utils/uhr-warten.ts";
+import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";
 import {
@@ -68,7 +65,7 @@ import {
 } from "../utils/http.ts";
 
 
-export type WaehleAnruf = (call: Anruf, bestanden: GatesBestanden) => Promise<Wahlausgang>;
+export type WaehleAnruf = (call: Anruf, bestanden: GatesBestanden, vorlauf?: Vorlauf) => Promise<Wahlausgang>;
 
 type WegAufruf = Parameters<typeof outboundWegFuer>[0];
 
@@ -80,13 +77,6 @@ const vorabBriefing: (args: {
   to: string;
   tenantId: string | undefined;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
-const anrufSprache = elevenlabsOutbound().callLocaleOf;
-const eroeffnungHolen: (args: {
-  objective: unknown;
-  tenantId: string | undefined;
-  locale: ReturnType<typeof textePaketFuer>;
-  calleeIsOwner: boolean;
-}) => Promise<{ line: string; source: string }> = fetchOpeningLine;
 const hatKlammerImSprechtext: (anfrage: {
   store: Speicher;
   tenantId: string;
@@ -173,6 +163,7 @@ interface Koerper {
   briefing?: unknown;
   constraints?: unknown;
   diagnostic?: unknown;
+  opening_sentence?: unknown;
   recipient_name?: string | null | undefined;
 }
 
@@ -202,6 +193,7 @@ interface Speicher extends Endespeicher {
   resolveProfile: (tenantId: string | undefined) => unknown;
   einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
+  recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
   anrufpauseAktiv?: () => unknown;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
@@ -357,6 +349,8 @@ const GEGENSTELLE_NAME = GEGENSTELLE_TEXT.transform((name) => name || null)
   .nullish()
   .catch(null);
 const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({});
+const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema() });
+const OPENING_SENTENCE_MELDUNG = "invalid_opening_sentence";
 const PFAD_KENNUNG_MAX = 128;
 const PFAD_KENNUNG = z.object({ id: z.string().max(PFAD_KENNUNG_MAX) });
 function pfadKennung(res: Response, params: unknown): string | undefined {
@@ -373,7 +367,7 @@ export function endFailedCallWithReason(store: Speicher, callId: string, provide
     store,
     callId,
     reason: startRejectionReason(providerStatus),
-    endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
+    endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: startRejectionReason(providerStatus) }, store),
   });
 }
 
@@ -394,7 +388,7 @@ const ANRUFSTART_UNVERDRAHTET: Required<Omit<Anrufstart, "abschaltend">> = Objec
   einreihen: anrufstartNichtVerdrahtet,
   macheAuftrag: null,
   verdrahtung: null,
-  uhr: Object.freeze({ jetztMs: Date.now, warte: sleep }),
+  uhr: Object.freeze({ jetztMs, warte: schlafe }),
 });
 
 function callQuotaDenialNotWired(): never {
@@ -433,15 +427,15 @@ async function ackWorkingConsult({ bereiche, audit, req, res, call, eventId }: K
 }
 
 async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, answers }: KonsultAnfrage & { answers: unknown }) {
-  const validated: { value: AnrufKontext | null } | { error: string } = validateAssistantContext({ key_facts: answers });
-  if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json({ error: validated.error });
+  const validated: { value: AnrufKontext | null } | { error: Eingabefehler } = validateAssistantContext({ key_facts: answers });
+  if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json(eingabefehlerKoerper(validated.error));
   const fakten = validated.value?.key_facts;
   if (!Array.isArray(fakten) || !fakten.length)
     return res.status(HTTP_BAD_REQUEST).json({ error: "answers ist Pflicht" });
   const { outcome, mergedFacts } = await bereiche.rueckfrage.answerConsult(call.id, {
     eventId,
     facts: fakten,
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
     openMs: KONSULT_OFFEN_MS,
   });
   audit(
@@ -523,7 +517,7 @@ const platzAnfrage = ({ tenantId }: { tenantId?: string | undefined }) => ({
 async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher; leitungsplaetze: Leitungsplaetze; ctx: Kontext }): Promise<Anspruch | Wartet | null> {
   const laeuftSchon = findDuplicateOutboundCall(await store.activeCallsForSql(ctx.tenantId), {
     to: ctx.to,
-    nowMs: Date.now(),
+    nowMs: jetztMs(),
   });
   if (laeuftSchon) return null;
   const entscheidung = await leitungsplaetze.pruefenAusgehend(platzAnfrage(ctx));
@@ -564,6 +558,8 @@ async function claimCallRecord({
   nowMs,
   callQuotaDenial,
   wartet,
+  vorlauf,
+  stoppeSperre,
 }: {
   store: Speicher;
   leitungsplaetze: Leitungsplaetze;
@@ -572,6 +568,8 @@ async function claimCallRecord({
   nowMs: number;
   callQuotaDenial: (ctx: Kontext) => Promise<Ablehnung | null | undefined>;
   wartet: boolean;
+  vorlauf: Vorlauf;
+  stoppeSperre: () => void;
 }): Promise<Anspruch> {
   const vorab = await store.withStoreLock(async (): Promise<Anspruch | null> => {
     const laufender = findDuplicateOutboundCall(await store.activeCallsForSql(ctx.tenantId), {
@@ -583,14 +581,17 @@ async function claimCallRecord({
     return denial ? { denial, created: false } : null;
   });
   if (vorab) return vorab;
-  const platz = await belegePlatzOderWarte({ leitungsplaetze, ctx, felder, wartet });
+  stoppeSperre();
+  const platz = await vorlauf.teil("ms_platz", () => belegePlatzOderWarte({ leitungsplaetze, ctx, felder, wartet }));
   if (platz.abgelehnt)
     return { denial: leitungsplatzAblehnung({ ctx, entscheidung: platz.abgelehnt }), created: false };
-  const call = await store.withStoreLock(async () => {
-    const angelegt = store.createCall(felder);
-    await store.persistCall(angelegt.id);
-    return angelegt;
-  });
+  const call = await vorlauf.teil("ms_speichern", () =>
+    store.withStoreLock(async () => {
+      const angelegt = store.createCall(felder);
+      await store.persistCall(angelegt.id);
+      return angelegt;
+    }),
+  );
   zaehleAnrufGestartet("outbound");
   return { call, created: true, wartet: platz.wartet };
 }
@@ -721,7 +722,7 @@ export function makeCallRoutes({
       store,
       callId,
       reason,
-      endCall: () => endeSchreiben(callId, { endstatus: "failed" }, store),
+      endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: reason }, store),
     });
     const ende = async () => {
       await leseAnruf(store, callId);
@@ -735,18 +736,32 @@ export function makeCallRoutes({
     return res.status(HTTP_CONFLICT).json({ ...vorWahlAbgebrochenBody(call.id), grund });
   }
 
-  const waehleAnruf: WaehleAnruf = async (call, bestanden) => {
+  async function haltKennungFest(call: Anruf, callControlId: string) {
+    try {
+      await store.recordCallControlId(call.id, callControlId);
+    } catch (fehler) {
+      await voiceControl(call.provider)
+        .endCallViaCallControl(callControlId)
+        .catch((auflegeFehler: unknown) => {
+          console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
+        });
+      throw fehler;
+    }
+  }
+
+  const waehleAnruf: WaehleAnruf = async (call, bestanden, vorlauf = beginneVorlauf(uhr.jetztMs)) => {
     if (!bestanden.gilt) throw new TypeError("Wählen ohne bestandene Gates");
     const wahl = outboundWegFuer({ config, store, call });
     meldeOutboundWeg({ callId: call.id, wahl });
     if (!wahl.weg) return { abbruch: { grund: wahl.grund } };
     await bereiche.einstellungen.recordCostProfile(call.id, KOSTENPROFIL_FUER_WEG[wahl.weg]);
     const messung = beginneAnrufstartMessung(uhr.jetztMs);
-    const vorspann = await messung.teil("ms_tts", () => bereiteVorspannVor(call));
+    const vorspann = await messung.teil("ms_tts", () => vorlauf.teil("ms_tts", () => bereiteVorspannVor(call)));
     if ((await messung.teil("ms_pruefe", () => vorspannAblauf.pruefe({ call }))).grund) return { abbruch: {} };
     if (vorspann.rueckfall) return { abbruch: { grund: vorspann.rueckfall } };
     const gewaehlt = await messung.teil("ms_waehle", () => vorspannAblauf.waehle({ call, vorspann }));
     messung.melde(call);
+    await haltKennungFest(call, gewaehlt.callControlId);
     return { callControlId: gewaehlt.callControlId };
   };
 
@@ -798,9 +813,6 @@ export function makeCallRoutes({
     const { abbruch } = ausgang;
     if (abbruch?.grund) await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${abbruch.grund}`);
     if (abbruch) throw new Error(`[anrufstart] nicht gewaehlt (call=${call.id})`);
-    const aufzeichnung = await leseAnruf(store, call.id);
-    if (aufzeichnung) aufzeichnung.callControlId = ausgang.callControlId;
-    store.save();
   }
 
   async function belegePlatzFuer(call: Anruf) {
@@ -834,8 +846,7 @@ export function makeCallRoutes({
     } catch (fehler) {
       console.error(`[place_call] Warteschlange nicht erreichbar call=${call.id}:`, nachrichtOf(fehler));
       await beendeOhneAnbieter(call.id, `${NOT_PLACED}:${GRUND_WARTESCHLANGE}`);
-      const { queueUnavailable } = gateTexteVon(ctx.language);
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: queueUnavailable });
+      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "queue_unavailable" });
     }
     return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
   }
@@ -854,14 +865,21 @@ export function makeCallRoutes({
   }
 
   const legeAnrufAn = async (req: Request, res: Response) => {
+    const vorlauf = beginneVorlauf(uhr.jetztMs);
     const b: Koerper = ANRUF_KOERPER.parse(pruefeKoerper(res, { schema: ANRUF_KOERPER }, req.body));
     const to = normNum(b.to);
     let objective = b.goal;
     if (b.objective) objective = b.objective;
-    if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to und objective sind Pflicht" });
+    if (!to || !objective) return res.status(HTTP_BAD_REQUEST).json({ error: "to_and_objective_required" });
+    const satzGeprueft = pruefeKoerper(
+      res,
+      { schema: OPENING_SENTENCE_KOERPER, meldung: OPENING_SENTENCE_MELDUNG },
+      { opening_sentence: b.opening_sentence },
+    );
+    if (satzGeprueft === undefined) return res;
     if (isTrunkZeroFormatError(to)) return res.status(HTTP_BAD_REQUEST).json({ error: E164_FORMAT_ERROR });
 
-    const gewaehlt = b.language ? sprachcodeOf(b.language) : null;
+    const gewaehlt = b.language ? sprachangabeOf(b.language) : null;
     if (gewaehlt && !gewaehlt.ok) return res.status(HTTP_BAD_REQUEST).json(invalidLanguageBody());
     const requestedLanguage = gewaehlt?.wert;
 
@@ -880,10 +898,6 @@ export function makeCallRoutes({
       if (vorab?.denial) return await antwortOhneAnruf({ claim: vorab, ctx, req, res, store, budgetReservierung, audit, config });
       wartet = vorab?.wartet === true;
       await store.einstellungenNachladen?.(ctx.tenantId);
-      const { language } = ctx;
-      const wahl = sprachwahlOf(language);
-      const { code, texte } = wahl.ok ? wahl.wert : wahl.fehler;
-      console.log(`[startsprache] startsprache=${code} texte=${texte}`);
       const { diagnostic, calleeIsOwnerOfThisCall } = await resolveCallPrivacyFlags({
         bereiche,
         audit,
@@ -891,33 +905,22 @@ export function makeCallRoutes({
         ctx,
       });
 
-      if (!ctx.context) {
-        const briefed = await vorabBriefing({
-          objective: ctx.objective,
-          ownerNotes: b.briefing,
-          constraints: b.constraints,
-          to: ctx.to,
-          tenantId: ctx.tenantId,
-        });
-        if (briefed) {
-          ctx.context = briefed.context;
-          ctx.mandate = ctx.mandate ?? briefed.mandate;
-        }
+      const briefed = ctx.context
+        ? null
+        : await vorlauf.briefing(() =>
+            vorabBriefing({
+              objective: ctx.objective,
+              ownerNotes: b.briefing,
+              constraints: b.constraints,
+              to: ctx.to,
+              tenantId: ctx.tenantId,
+            }),
+          );
+      if (briefed) {
+        ctx.context = briefed.context;
+        ctx.mandate = ctx.mandate ?? briefed.mandate;
       }
-
-      const { ownerName } = await bereiche.mandant.tenantContext(ctx.tenantId);
-      const callLocale = anrufSprache({
-        call: { language: requestedLanguage },
-        ownerName,
-      });
-      const opening = await eroeffnungHolen({
-        objective: ctx.objective,
-        tenantId: ctx.tenantId,
-        locale: textePaketFuer({ language: callLocale.language }),
-        calleeIsOwner: calleeIsOwnerOfThisCall,
-      });
-      const openingLine = opening.line;
-      console.log(`[opening-line] quelle=${opening.source} zeichen=${String(openingLine.length)}`);
+      const openingLine = satzGeprueft.opening_sentence;
 
       const felder = {
         id: callId,
@@ -941,9 +944,10 @@ export function makeCallRoutes({
         diagnostic,
         calleeIsOwner: calleeIsOwnerOfThisCall,
       };
+      const stoppeSperre = vorlauf.starte("ms_sperre");
       const claim = await jeSchluessel(String(ctx.tenantId), () =>
         mitAnrufSperre(ctx.tenantId, () =>
-          claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: Date.now(), callQuotaDenial, wartet }),
+          claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
         ),
       );
       if (!claim.created) return await antwortOhneAnruf({ claim, ctx, req, res, store, budgetReservierung, audit, config });
@@ -960,15 +964,13 @@ export function makeCallRoutes({
     }
 
     await emitOpeningConsult({ req, call, context: ctx.context, tenantId: ctx.tenantId });
-    if (wartet) return await reiheWartendenAnrufEin({ call, ctx, res });
+    if (wartet) return await vorlauf.bisWahl(call.id, () => reiheWartendenAnrufEin({ call, ctx, res }));
 
     try {
-      const ausgang = await waehleAnruf(call, ergebnis);
+      const ausgang = await vorlauf.bisWahl(call.id, () => waehleAnruf(call, ergebnis, vorlauf));
       const { abbruch } = ausgang;
       if (abbruch?.grund) return await brichVorWahlAb({ call, grund: abbruch.grund, res });
       if (abbruch) return res.status(HTTP_CONFLICT).json(vorWahlAbgebrochenBody(call.id));
-      call.callControlId = ausgang.callControlId;
-      store.save();
       armeTimer(call);
       return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
     } catch (err) {
@@ -995,9 +997,9 @@ export function makeCallRoutes({
         (await anrufVonAndererInstanz(store, callId, tenantId)),
       tenantId,
     );
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
-      return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+      return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     await bereiche.rueckfrage.noteConsultPoll(call.id);
     const event = await consultDelivery.waitForEvent({
       callId: call.id,
@@ -1007,8 +1009,8 @@ export function makeCallRoutes({
     });
     const { eventId } = event;
     if (event.event === CONSULT_EVENT.CONSULT && eventId) {
-      await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
       await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
+      await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
     }
     return res.json(event);
   }
@@ -1022,8 +1024,8 @@ export function makeCallRoutes({
     if (callId === undefined) return undefined;
     const tenantId = requireTenant(req, res);
     if (!tenantId) return undefined;
-    const call = sichtbarerAnruf(store.getCall(callId), tenantId);
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    const call = sichtbarerAnruf(await leseAnruf(store, callId), tenantId);
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
       return res
         .status(HTTP_FORBIDDEN)
@@ -1050,7 +1052,7 @@ export function makeCallRoutes({
     const callId = pfadKennung(res, req.params);
     if (callId === undefined) return undefined;
     const call = sichtbarerAnruf(await leseAnruf(store, callId), requestTenant(req));
-    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
     audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
     const providerHangUp = hangUpAction(voiceControl, call, call.twilioSid);
@@ -1061,7 +1063,7 @@ export function makeCallRoutes({
       call,
       {
         ende: elevenlabsOutbound().endeSchreiberFuer({
-          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: Date.now(),
+          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: jetztMs(),
         }),
         auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
         beiAuflegefehler: (e) => {

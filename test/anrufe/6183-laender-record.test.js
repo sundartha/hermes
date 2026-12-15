@@ -3,9 +3,13 @@ import { describe, it } from "node:test";
 
 import { LANGUAGE_FOR_COUNTRY, SUPPORTED_LANGUAGES, disclosurePrefixFor, languageForCountry } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, seedState, startServer } from "../helpers.js";
+import { BASE_ENV, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+
+process.env.WORLD_DEFAULT_LANGUAGE_ENABLED = BASE_ENV.WORLD_DEFAULT_LANGUAGE_ENABLED;
+const { starteHermesAufPglite } = await import("../pg-helpers.js");
+const { initInhaltAufPglite } = await import("./init-inhalt-pglite.js");
 
 const HTTP_OK = 200;
 const ISO_ANZAHL = 249;
@@ -25,9 +29,9 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function mitServer(lauf, zusatzEnv = {}) {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ...zusatzEnv },
-    seed: seedState({ settings: { language: "de" }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
@@ -41,11 +45,11 @@ async function anrufInhalt(srv, to, language) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, ...(language === undefined ? {} : { language }) }),
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
   });
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, antwort);
-  return initInhaltFuer(srv, { callId: JSON.parse(antwort).callId });
+  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
 
 describe("LANGUAGE_FOR_COUNTRY: ein Eintrag je ISO-3166-Alpha-2-Land", () => {

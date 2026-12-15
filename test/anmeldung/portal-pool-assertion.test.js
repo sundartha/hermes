@@ -6,6 +6,11 @@ import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausg
 import { neuePglite } from "../pglite-helfer.js";
 import { assertNoBypassRls, createPortalRunner } from "../../src/portal-pool.js";
 import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
+import { config } from "../../src/config.ts";
+import { makeConfigOverrides } from "../helpers.js";
+
+const PORTAL_PLATZHALTER_ADRESSE = "postgres://portal-attrappe.invalid/hermes";
+const { withConfig } = makeConfigOverrides(config);
 
 function stubClient(rows) {
   return { query: async () => ({ rows }) };
@@ -146,8 +151,8 @@ test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen st
       };
     }
   };
-  const runner = await createPortalRunner();
-  assert.deepEqual(runner._pool.optionen, portalPoolOptionen(process.env.DATABASE_URL || ""));
+  const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
+  assert.deepEqual(runner._pool.optionen, portalPoolOptionen(PORTAL_PLATZHALTER_ADRESSE));
   const zeilen = fehlerausgabeVon(() =>
     runner._pool.emit("error", new Error("terminating connection")),
   );
@@ -195,7 +200,7 @@ test("Portal-Client: Verbindungsabbruch waehrend withClient meldet den Verlust u
     return Promise.reject(new Error("Connection terminated"));
   });
   installierePortalPoolMitClients(t, [neuerPortalClient(PORTAL_PRUEFUNG), arbeitsClient]);
-  const runner = await createPortalRunner();
+  const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
   let abfrageFehler;
   const zeilen = await fehlerausgabeVonAsync(async () => {
     await runner.withClient((c) => c.query("SELECT 1", [])).catch((fehler) => (abfrageFehler = fehler));
@@ -207,7 +212,7 @@ test("Portal-Client: Verbindungsabbruch waehrend withClient meldet den Verlust u
 test("Portal-Client: nach dem Release haengt kein Fehlerhoerer mehr am Client", async (t) => {
   const arbeitsClient = neuerPortalClient(async () => ({ rows: [] }));
   installierePortalPoolMitClients(t, [neuerPortalClient(PORTAL_PRUEFUNG), arbeitsClient]);
-  const runner = await createPortalRunner();
+  const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
   let waehrend;
   await runner.withClient(async (c) => {
     waehrend = arbeitsClient.listenerCount("error");

@@ -79,25 +79,27 @@ async function setup() {
 const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
-function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, notificationTitle }) {
-  const call = ops.createCall(store.load(), {
+async function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, notificationTitle }) {
+  await store.save();
+  await store.drainFlushes();
+  const call = store.createCall({
     direction: "outbound",
     from: "+491701234000",
     to: "+491701234999",
     tenantId,
   });
-  call.summary = summary;
-  call.objectiveAchieved = objectiveAchieved;
-  call.status = "completed";
-  store.addNotification(notificationTitle, `${summary}`, call.id);
-  store.save();
+  await store.persistCall(call.id);
+  await store.setzeZusammenfassung(call.id, summary);
+  await store.recordCallAssessment(call.id, { objectiveAchieved });
+  await store.endCallRecord(call.id, "completed");
+  await store.addNotification(notificationTitle, `${summary}`, call.id);
   return call;
 }
 
 test("P2a-1: /api/self-service/state liefert die Notifications des eigenen Tenants", async () => {
   const s = await setup();
   try {
-    const call = seedFinishedCall(s.store, {
+    const call = await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Termin fuer naechsten Dienstag vereinbart.",
       objectiveAchieved: true,
@@ -121,13 +123,13 @@ test("P2a-1: /api/self-service/state liefert die Notifications des eigenen Tenan
 test("P2a-2: NIE die Notification eines fremden Tenants (H3-Scope)", async () => {
   const s = await setup();
   try {
-    seedFinishedCall(s.store, {
+    await seedFinishedCall(s.store, {
       tenantId: TENANT_A,
       summary: "A's vertrauliches Anliegen.",
       objectiveAchieved: false,
       notificationTitle: "A-exklusive Meldung",
     });
-    const bCall = seedFinishedCall(s.store, {
+    const bCall = await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "B's Anliegen.",
       objectiveAchieved: true,
@@ -150,7 +152,7 @@ test("P2a-2: NIE die Notification eines fremden Tenants (H3-Scope)", async () =>
 test("P2a-3: summary + objectiveAchieved ueberleben publicCall (Datenvertrag der UI)", async () => {
   const s = await setup();
   try {
-    seedFinishedCall(s.store, {
+    await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Ruecktritt vom Vertrag angekuendigt.",
       objectiveAchieved: true,
@@ -170,7 +172,7 @@ test("P2a-3: summary + objectiveAchieved ueberleben publicCall (Datenvertrag der
 test("P2a-4: ohne Session-Cookie kein Notification-Body (fail-closed)", async () => {
   const s = await setup();
   try {
-    seedFinishedCall(s.store, {
+    await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Vertraulicher Gespraechsinhalt.",
       objectiveAchieved: true,

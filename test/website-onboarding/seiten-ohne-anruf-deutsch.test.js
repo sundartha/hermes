@@ -2,13 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import fs from "node:fs";
-import path from "node:path";
-import { tempDataDir } from "../helpers.js";
-import { ladeNachNeustart } from "../gemeinsam/speicher-neustart.js";
 import { localeFor } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -96,16 +92,16 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
 });
 
 test("Seite ohne Anruf: Eroeffnungs-Migration setzt den deutschen Pflichtsatz, auch bei altem defaultLanguage=es", async () => {
-  const dir = tempDataDir();
-  const flat = {
-    tenants: [{ id: "t_es", defaultLanguage: "es" }],
-    settings: { t_es: { greeting: "Hola, soy Hermes." } },
-    calendar: [],
-    numbers: [],
-  };
-  fs.writeFileSync(path.join(dir, "store.json"), JSON.stringify(flat));
-  const geladen = await ladeNachNeustart(dir);
-  const { greeting } = geladen.settings.t_es;
+  const { store, db, runner } = await makePgTestStore();
+  await legeMandantAn(store, "t_es");
+  await db.query(`UPDATE tenant SET default_language = 'es' WHERE id = 't_es'`);
+  await db.query(
+    `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
+     VALUES ('t_es', 'Hermes', 'Hola, soy Hermes.', false, false, false, false, false)`,
+  );
+  const geoeffnet = makePgStore(runner);
+  await geoeffnet.init();
+  const { greeting } = geoeffnet.load().settings.t_es;
   assert.ok(greeting.startsWith(deNotice), greeting);
 });
 

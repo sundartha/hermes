@@ -9,6 +9,7 @@ function zeile(text) {
 }
 
 export const anrufer = {
+  vorab: async () => [],
   eigeneNummer: async () => FALL.eigeneNummer,
   tagesstand: async () => {
     if (FALL.stand === "unklar") throw new Error("nicht lesbar");

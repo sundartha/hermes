@@ -8,7 +8,7 @@ import {
   NO_CHARGE_ANCHORS,
   convertProviderMicroToBucketCents,
 } from "../../src/store/state-ops.js";
-import { emptyUsage } from "../../src/store.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { isBookableCents, isCorrectionCents, USAGE_CORRUPT_REASON } from "../../src/begriffe/abrechnung.ts";
 import { fehlerausgabeVon } from ".././gemeinsam/fehlerausgabe.js";
 
@@ -18,7 +18,7 @@ const JULY_ISO = "2026-07-19T10:00:00.000Z";
 const NEUTRAL_RATE = 1_000_000;
 
 function seedUsage(s, tenantId, overrides = {}) {
-  s.usage[tenantId] = { ...emptyUsage(), ...overrides };
+  s.usage[tenantId] = { ...makeDefaultState().usage[BOOTSTRAP_TENANT_ID], ...overrides };
   return usageFor(s, tenantId);
 }
 

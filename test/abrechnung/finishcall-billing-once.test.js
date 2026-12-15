@@ -1,12 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  startServer,
-  seedState,
-  seedCall,
-  waitForStoreState,
-  DOMESTIC_TEST_NUMBER,
-} from "../helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -30,19 +25,14 @@ const postStatus = (srv, callId, fields) =>
     body: new URLSearchParams(fields),
   });
 
-function abschlussMeldungen(store, callId) {
-  return store.notifications.filter((notification) => notification.callId === callId).length;
-}
-
 async function completeCall(srv, callId) {
-  const meldungenVorher = abschlussMeldungen(srv.readStore(), callId);
   const res = await postStatus(srv, callId, { CallStatus: "completed" });
   assert.equal(res.status, HTTP_OK);
-  await waitForStoreState(srv, (store) => abschlussMeldungen(store, callId) > meldungenVorher);
+  await srv.abschlussAbwarten();
 }
 
-function ownerCostCents(srv) {
-  const { usage } = srv.readStore();
+async function ownerCostCents(srv) {
+  const { usage } = await srv.leseSpeicher();
   return usage[BOOTSTRAP_TENANT_ID].costCents;
 }
 
@@ -61,33 +51,28 @@ test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart h
     ],
   });
 
-  const srv1 = await startServer({ env: TARIFF_ENV, seed });
+  const srv1 = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   const expectedCostCents = BILLED_MINUTES * DOMESTIC_TARIFF_CENTS;
-  let dataDir;
+  let laufend = srv1;
   try {
     await completeCall(srv1, CALL_ID);
-    assert.equal(ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inlandstarif");
-    const persisted = srv1.readStore().calls.find((call) => call.id === CALL_ID);
+    assert.equal(await ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inlandstarif");
+    const persisted = (await srv1.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
     assert.equal(
       Object.prototype.hasOwnProperty.call(persisted, "_finished"),
       false,
       "_finished ist strukturell ephemer und landet nie auf Platte",
     );
     assert.ok(persisted.billedAt, "billedAt ist der persistierte, prozessuebergreifende Marker");
-    dataDir = srv1.dataDir;
-  } finally {
-    await srv1.stop();
-  }
-
-  const srv2 = await startServer({ env: TARIFF_ENV, dataDir });
-  try {
+    const srv2 = await srv1.neustart();
+    laufend = srv2;
     await completeCall(srv2, CALL_ID);
     assert.equal(
-      ownerCostCents(srv2),
+      await ownerCostCents(srv2),
       expectedCostCents,
       "zweiter /voice/status-Callback nach Restart bucht NICHT erneut (bleibt X, nicht 2X)",
     );
   } finally {
-    await srv2.stop();
+    await laufend.stop();
   }
 });

@@ -191,6 +191,31 @@ test("POST mit Schreibfehler -> 500 ohne Fehlerdetail", async () => {
   }
 });
 
+const SCHREIBFEHLER_LOG = Object.freeze({
+  record: async () => Promise.reject(new Error("db weg: geheime Details")),
+});
+const COOKIE_CONSENT_FEHLERANTWORTEN = Object.freeze([
+  { fall: "ohne Origin", log: null, anfrage: { origin: null }, status: HTTP_BAD_REQUEST, kennung: "invalid_consent_record" },
+  { fall: "kaputter Body", log: null, anfrage: { body: "{kaputt" }, status: HTTP_BAD_REQUEST, kennung: "invalid_consent_record" },
+  { fall: "Schreibfehler", log: SCHREIBFEHLER_LOG, anfrage: {}, status: HTTP_SERVER_ERROR, kennung: "internal_error" },
+]);
+
+for (const { fall, log, anfrage, status, kennung } of COOKIE_CONSENT_FEHLERANTWORTEN) {
+  test(`POST ${fall} -> ${status} mit der Kennung ${kennung}`, async () => {
+    const { error } = console;
+    console.error = () => {};
+    try {
+      await withServer(log ?? recordingLog(), async (url) => {
+        const res = await beacon(url, anfrage);
+        assert.equal(res.status, status);
+        assert.deepEqual(await res.json(), { error: kennung }, `error ist die Kennung ${kennung}`);
+      });
+    } finally {
+      console.error = error;
+    }
+  });
+}
+
 test("[NIE1] die Aufbewahrungs-Bereinigung laeuft genau einmal je 86 400 000 ms", async (t) => {
   const { db, log } = await freshLog();
   const remaining = async () => {

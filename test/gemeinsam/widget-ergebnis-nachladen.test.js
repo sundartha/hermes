@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
 
@@ -108,7 +108,7 @@ async function platzhalterAusMcp(sprache) {
       { tool() {}, registerResource() {}, registerTool: (name, _konfig, handler) => werkzeuge.set(name, handler) },
       { uiHost: { enabled: true }, language: sprache },
     );
-    const ergebnis = await werkzeuge.get("get_call_result")({ call_id: "call_1" });
+    const ergebnis = await werkzeuge.get("get_call_result")({ call_id: "call_1", language: sprache });
     assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");
     return ergebnis.structuredContent.result_summary;
   } finally {

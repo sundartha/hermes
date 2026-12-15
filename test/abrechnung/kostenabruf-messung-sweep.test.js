@@ -31,7 +31,7 @@ process.env.TELNYX_API_KEY = TELNYX_MESSZEILE_SCHLUESSEL;
 process.env.TELNYX_CONNECTION_ID = "conn_sweep";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: ALARM_POSTFACH });
-const { makeDueOutboundCall } = await import("../cost-truing-harness.js");
+const { legeFaelligenAusgehendenAnrufAn } = await import("../cost-truing-harness.js");
 const store = await import("../../src/store.js");
 const { config } = await import("../../src/config.ts");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
@@ -55,10 +55,7 @@ function belegeFuer(call) {
 }
 
 async function anrufAnlegen(hermes) {
-  const state = store.load();
-  const call = makeDueOutboundCall(state, { nowMs: Date.now(), estimatedCostCents: GESCHAETZT_CENT });
-  store.save();
-  await store.drainFlushes();
+  const call = await legeFaelligenAusgehendenAnrufAn(store, hermes.db, { nowMs: Date.now(), estimatedCostCents: GESCHAETZT_CENT });
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)", [BETREIBER_SUB]);
   return call;
 }
@@ -74,8 +71,8 @@ async function sweepLaufen(hermes, sitzung) {
   }
 }
 
-const gebucht = (callId) => {
-  const call = store.load().calls.find((c) => c.id === callId);
+const gebucht = async (callId) => {
+  const call = await store.leseCall(callId);
   return {
     actualCostMicroCents: call.actualCostMicroCents ?? null,
     costTruedSource: call.costTruedSource ?? null,
@@ -91,7 +88,7 @@ async function sweepAnEinemAnruf(hermes, sitzung, { mitMessung }) {
   const vorher = JSON.stringify(nutzungVorher);
   const lauf = async (exporte) => {
     const ergebnis = await sweepLaufen(hermes, sitzung);
-    return { ergebnis, exporte: exporte(), ...gebucht(call.id), nutzungGeaendert: JSON.stringify(store.usageOf(call.tenantId)) !== vorher };
+    return { ergebnis, exporte: exporte(), ...(await gebucht(call.id)), nutzungGeaendert: JSON.stringify(store.usageOf(call.tenantId)) !== vorher };
   };
   if (!mitMessung) return lauf(() => []);
   return mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
@@ -136,4 +133,22 @@ test("B8 ueber die Route: ohne Telnyx-Schluessel geht beim Sweep keine Anfrage r
   } finally {
     config.telephony.telnyxApiKey = schluessel;
   }
+});
+
+test("Sweep ueber die Route: ohne Detailsatz zum Anruf versucht der Lauf keinen Sweep-Beleg, protokolliert keine Belegzeile und bucht keinen Beleg", async () => {
+  const hermes = laufendesHermes();
+  const { sessionCookie: sitzung } = await hermes.anmelden();
+  const call = await anrufAnlegen(hermes);
+  belege.aktuell = {};
+  const warnungen = mock.method(console, "warn", () => {});
+  const fehler = mock.method(console, "error", () => {});
+  try {
+    await sweepLaufen(hermes, sitzung);
+    const zeilen = [...warnungen.mock.calls, ...fehler.mock.calls].map((aufruf) => String(aufruf.arguments[0]));
+    assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[sweep-kostenbeleg]")), [], "ohne Messung gibt es keinen Belegversuch und keine Belegzeile im Protokoll");
+  } finally {
+    warnungen.mock.restore();
+    fehler.mock.restore();
+  }
+  assert.deepEqual(store.callCostEvidence(call.id), [], "ohne Messung entsteht kein Sweep-Beleg zum Anruf");
 });

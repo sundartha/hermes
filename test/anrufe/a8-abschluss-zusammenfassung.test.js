@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { waitUntil } from "../conversation-driver-contract.js";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_DATA_COLLECTION } from "../fixtures/elevenlabs-conversations.js";
 
+const ZEITGRENZE_MS = 120_000;
 const APPOINTMENT_DATE = "March 3";
 const APPOINTMENT_TIME = "2:30 PM";
 
@@ -56,15 +58,17 @@ function makeCapturingStore(conversationId) {
   return { call, store, captured };
 }
 
-test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", async () => {
+test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, store, captured } = makeCapturingStore(CONVERSATION_DONE_WITH_DATA_COLLECTION.conversation_id);
   let billed = false;
+  const abrechnung = new EventEmitter();
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test" } }),
     terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
+      abrechnung.emit("aenderung", "abrechnung");
     },
     finishCall: () => {},
   });
@@ -77,7 +81,7 @@ test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Erg
         : { ok: true, status: HTTP_OK },
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await waitUntil(() => billed);
+      await warteBis(t, { quellen: [abrechnung] }, () => billed);
     },
   );
 

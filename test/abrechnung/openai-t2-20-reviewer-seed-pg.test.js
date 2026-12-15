@@ -89,12 +89,17 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
 
 test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitpunkt werden verweigert, nichts geschrieben", async () => {
   const { store } = await seededStore();
-  const callsBefore = store.load().calls.length;
+  const anzahlAnrufe = async () => {
+    await store.drainFlushes();
+    const jeMandant = await Promise.all(store.load().tenants.map((mandant) => store.anrufeDesMandanten(mandant.id)));
+    return jeMandant.flat().length;
+  };
+  const callsBefore = await anzahlAnrufe();
   assert.throws(() => applyReviewerSeed(store, BOOTSTRAP_TENANT_ID, ENDED_AT), /Betreiber/);
   assert.throws(() => applyReviewerSeed(store, "tenant_unbekannt", ENDED_AT), /unbekannt/);
   assert.throws(() => applyReviewerSeed(store, "", ENDED_AT), /Mandanten-Kennung fehlt/);
   assert.throws(() => applyReviewerSeed(store, REVIEWER_TENANT), /Ende-Zeitpunkt/);
-  assert.equal(store.load().calls.length, callsBefore);
+  assert.equal(await anzahlAnrufe(), callsBefore);
 });
 
 const SEED_ROLE = "seed_role";

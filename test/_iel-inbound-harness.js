@@ -206,9 +206,14 @@ export function beendeAktiveCalls(state) {
   for (const call of state.calls.filter((eintrag) => eintrag.status === "active")) ops.endCallRecord(state, call.id, "completed");
 }
 
-export async function beendeSchleifen(state, anbieter) {
+export async function beendeSchleifen(state, anbieter, t = undefined) {
   beendeAktiveCalls(state);
-  await waitUntil(() => anbieter.offen === 0, WARTE);
+  if (t) {
+    const { warteBis } = await import("./pg-helpers.js");
+    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 0);
+  } else {
+    await waitUntil(() => anbieter.offen === 0, WARTE);
+  }
   await ruhe(RUHE_TAKTE);
 }
 

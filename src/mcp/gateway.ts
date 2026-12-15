@@ -23,6 +23,10 @@ interface HopFehler extends Error {
   httpStatus?: number;
   reason?: string;
   inputHint?: string;
+  inputError?: string;
+  inputField?: string;
+  inputMax?: number;
+  inputAllowed?: string[];
 }
 
 interface HopAntwort {
@@ -35,6 +39,21 @@ const anfrage: (
   url: string,
   optionen: { method: string; headers: Record<string, string>; body: string | null; fristMs: number },
 ) => Promise<HopAntwort> = anfrageJs;
+
+const KENNUNG = /^[a-z0-9_]+$/;
+
+function eingabehinweis(json: unknown, hinweis: string): Partial<HopFehler> {
+  if (!KENNUNG.test(hinweis)) return { inputHint: hinweis };
+  const field = feld(json, "field");
+  const max = feld(json, "max");
+  const allowed = feld(json, "allowed");
+  return {
+    inputError: hinweis,
+    ...(typeof field === "string" ? { inputField: field } : {}),
+    ...(typeof max === "number" ? { inputMax: max } : {}),
+    ...(Array.isArray(allowed) ? { inputAllowed: allowed.map(String) } : {}),
+  };
+}
 
 async function api({ method, path, body, identity, scopedTenant, timeoutMs }: HopAnfrage & { timeoutMs: number }): Promise<unknown> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -53,7 +72,7 @@ async function api({ method, path, body, identity, scopedTenant, timeoutMs }: Ho
     const reason = feld(json, "reason");
     const hinweis = feld(json, "error");
     if (typeof reason === "string") err.reason = reason;
-    else if (res.status === BAD_REQUEST_STATUS && typeof hinweis === "string") err.inputHint = hinweis;
+    else if (res.status === BAD_REQUEST_STATUS && typeof hinweis === "string") Object.assign(err, eingabehinweis(json, hinweis));
     throw err;
   }
   return json;

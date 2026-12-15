@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, startIdp } from "../helpers.js";
+import { seedState, startIdp } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_NOT_FOUND = 404;
@@ -23,7 +24,7 @@ function subscriberTenant(id, idpSubject) {
 
 test("DID-07 (Mechanismus gruen, Regressions-Pin): proxied ohne Admin-Sitzung -> 404, auch fuer einen zahlenden Subscriber", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: env(idp),
     seed: seedState({ tenants: [subscriberTenant("t_did07", "sub-did07")] }),
   });

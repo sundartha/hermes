@@ -76,7 +76,7 @@ test("Mandant loeschen: ein Datenbankfehler wirft und laesst Zustand und Anrufe 
   kaputt = false;
 
   assert.equal(await anzahl(db, "call", BOOTSTRAP_TENANT_ID), 1);
-  assert.ok(store.load().calls.some((call) => call.id === eigener.id));
+  assert.ok(await store.leseCall(eigener.id));
 });
 
 test("Mandant loeschen: ohne Anrufe zaehlt die Datenbank null", async () => {

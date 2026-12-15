@@ -3,6 +3,7 @@ import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys } from "../utils/object.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Nummer {
   id: string;
@@ -113,5 +114,5 @@ export async function upcomingCalendar(
   store: { getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]> },
   tenantId: string,
 ): Promise<{ end: string }[]> {
-  return (await store.getCalendar(tenantId)).filter((event) => event.end >= new Date().toISOString());
+  return (await store.getCalendar(tenantId)).filter((event) => event.end >= jetztDatum().toISOString());
 }

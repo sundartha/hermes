@@ -2,10 +2,14 @@ import fs from "node:fs";
 import pg from "pg";
 
 import { starteElternwaechter } from "../gemeinsam/elternwaechter.mjs";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { aenderungAnEltern } from "../helpers/speicher-aenderung-melden.js";
 import { aufraeumenVormerken } from "../pglite-helfer.js";
+import { liesAlsMandant } from "./nachbuchlauf-hilfen.js";
 import { poolAufPglite, serverImportieren } from "./server-mit-testdatenbank.js";
 
 starteElternwaechter({ sanft: true });
+pgliteAenderungen.on("aenderung", aenderungAnEltern(process));
 
 const abzugLesen = new Blob([fs.readFileSync(process.argv[2])]);
 const db = await aufraeumenVormerken()(abzugLesen);
@@ -14,11 +18,7 @@ poolAufPglite(db);
 const pool = new pg.Pool();
 
 const AUFTRAEGE = Object.freeze({
-  lies: ({ mandant, text, werte }) =>
-    db.transaction(async (transaktion) => {
-      await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
-      return (await transaktion.query(text, werte)).rows;
-    }),
+  lies: (auftrag) => liesAlsMandant(db, auftrag),
   fuehreAus: ({ text }) => db.exec(text),
   async zieheAb({ ziel }) {
     const abzug = await db.dumpDataDir("none");
@@ -37,7 +37,7 @@ async function inEigenerSitzung(auftrag) {
 
 process.on("message", (auftrag) => {
   inEigenerSitzung(auftrag).then(
-    (ergebnis) => process.send({ ergebnis }),
+    (ergebnis) => process.send({ ergebnis: ergebnis ?? null }),
     (fehler) => process.send({ fehler: fehler.message }),
   );
 });

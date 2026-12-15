@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, startServerExpectExit } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const ERWARTETER_FEHLER = "Start mit gleichem Status- und Deploy-Schluessel wird nicht verweigert";
@@ -14,7 +14,7 @@ const LAEUFT_NOCH = "laeuft noch";
 
 async function startMitSchluesseln(statusWert, deployWert, mehr = {}) {
   const env = { HERMES_STATUS_TOKEN: statusWert, HERMES_DEPLOY_TOKEN: deployWert, ...mehr };
-  return startServerExpectExit({ env }).catch((fehler) => ({
+  return starteHermesAufPgliteBisAbbruch({ env }).catch((fehler) => ({
     code: LAEUFT_NOCH,
     output: fehler.message,
   }));
@@ -28,7 +28,7 @@ function nenntBeideNamenOhneWert(output, wert) {
 }
 
 async function healthzBeiSchluesseln(env) {
-  const srv = await startServer({ env });
+  const srv = await starteHermesAufPglite({ env });
   try {
     return (await abrufMitFrist(`${srv.localUrl}/healthz`)).status;
   } finally {
@@ -102,7 +102,7 @@ test("[NIE2] die Abbruchmeldung bei gleichen Schluesseln nennt beide Namen, aber
 });
 
 test("[NIE3] verschiedene Schluessel starten und Status- und Deploy-Weg pruefen je ihren eigenen Schluessel", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { HERMES_STATUS_TOKEN: STATUS_SCHLUESSEL, HERMES_DEPLOY_TOKEN: DEPLOY_SCHLUESSEL },
   });
   try {

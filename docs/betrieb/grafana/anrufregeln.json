@@ -10,19 +10,40 @@
           "from": 21600,
           "to": 0
         },
-        "datasourceUid": "prometheus",
+        "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
           "expr": "(sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[1h])) / sum(increase(hermes_call_ended_total[1h])) > 0.144 and sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[5m])) / sum(increase(hermes_call_ended_total[5m])) > 0.144 and sum(increase(hermes_call_started_total[1h])) >= 20) or (sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[6h])) / sum(increase(hermes_call_ended_total[6h])) > 0.06 and sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[30m])) / sum(increase(hermes_call_ended_total[30m])) > 0.06 and sum(increase(hermes_call_started_total[6h])) >= 20)"
         }
       },
       {
+        "refId": "B",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
+        "datasourceUid": "__expr__",
+        "model": {
+          "refId": "B",
+          "type": "reduce",
+          "expression": "A",
+          "reducer": "last",
+          "settings": {
+            "mode": "dropNN"
+          }
+        }
+      },
+      {
         "refId": "C",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
         "datasourceUid": "__expr__",
         "model": {
           "refId": "C",
           "type": "threshold",
-          "expression": "A",
+          "expression": "B",
           "conditions": [
             {
               "evaluator": {
@@ -68,19 +89,40 @@
           "from": 21600,
           "to": 0
         },
-        "datasourceUid": "prometheus",
+        "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
           "expr": "((sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[1h])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[1h]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[1h])) > 0.144 and (sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[5m])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[5m]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[1h])) >= 20) or ((sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[6h])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[6h]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[6h])) > 0.06 and (sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[30m])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[30m]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[6h])) >= 20)"
         }
       },
       {
+        "refId": "B",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
+        "datasourceUid": "__expr__",
+        "model": {
+          "refId": "B",
+          "type": "reduce",
+          "expression": "A",
+          "reducer": "last",
+          "settings": {
+            "mode": "dropNN"
+          }
+        }
+      },
+      {
         "refId": "C",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
         "datasourceUid": "__expr__",
         "model": {
           "refId": "C",
           "type": "threshold",
-          "expression": "A",
+          "expression": "B",
           "conditions": [
             {
               "evaluator": {
@@ -127,19 +169,40 @@
           "from": 21600,
           "to": 0
         },
-        "datasourceUid": "prometheus",
+        "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
           "expr": "(sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[1h])) / sum(increase(hermes_call_ended_total[1h])) > 0.144 and sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[5m])) / sum(increase(hermes_call_ended_total[5m])) > 0.144 and sum(increase(hermes_call_started_total[1h])) >= 20) or (sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[6h])) / sum(increase(hermes_call_ended_total[6h])) > 0.06 and sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[30m])) / sum(increase(hermes_call_ended_total[30m])) > 0.06 and sum(increase(hermes_call_started_total[6h])) >= 20)"
         }
       },
       {
+        "refId": "B",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
+        "datasourceUid": "__expr__",
+        "model": {
+          "refId": "B",
+          "type": "reduce",
+          "expression": "A",
+          "reducer": "last",
+          "settings": {
+            "mode": "dropNN"
+          }
+        }
+      },
+      {
         "refId": "C",
+        "relativeTimeRange": {
+          "from": 0,
+          "to": 0
+        },
         "datasourceUid": "__expr__",
         "model": {
           "refId": "C",
           "type": "threshold",
-          "expression": "A",
+          "expression": "B",
           "conditions": [
             {
               "evaluator": {

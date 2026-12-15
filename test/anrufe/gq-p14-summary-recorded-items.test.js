@@ -1,7 +1,7 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -32,41 +32,45 @@ let server;
 let lastRequest = null;
 let store, claude, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
-  server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
-    req.on("end", () => {
-      lastRequest = JSON.parse(body);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(anthropicMessage()));
-    });
+server = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    lastRequest = JSON.parse(body);
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(anthropicMessage()));
   });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-
-  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
-
-  const calls = [
-    seedCall({ id: "call_gqp14_items", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_empty", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_split", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
-    seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
-    seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
-    seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
-  ];
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
-      calls,
-    }),
-  );
-  await import("../../src/config.ts");
-  store = await import("../../src/store.js");
-  claude = await import("../../src/claude.js");
-  ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 });
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
+
+const calls = [
+  seedCall({ id: "call_gqp14_items", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_empty", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_split", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
+  seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
+  seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
+  seedCall({ id: "call_gqp14_format", goal: GOAL, transcript: TRANSCRIPT }),
+];
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
+    calls,
+  }),
+);
+await speicher.zustandNachladen();
+for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
+await import("../../src/config.ts");
+store = await import("../../src/store.js");
+claude = await import("../../src/claude.js");
+({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 
 after(async () => {
   await new Promise((r) => server.close(r));
@@ -76,9 +80,9 @@ const userContent = () => lastRequest.messages[0].content;
 const rec = (lang = "de") => LOCALES[lang].prompt.recorded;
 
 test("GQ-P14-1: zwei notierte Nachrichten stehen wortgetreu im Zusammenfassungs-Prompt", async () => {
-  const call = store.getCall("call_gqp14_items");
-  store.addActionItem(call.id, FIRST, "todo");
-  store.addActionItem(call.id, REPHRASED, "todo");
+  const call = await store.leseCall("call_gqp14_items");
+  await store.addActionItem(call.id, FIRST, "todo");
+  await store.addActionItem(call.id, REPHRASED, "todo");
 
   await claude.summarizeCall(call);
 
@@ -88,7 +92,7 @@ test("GQ-P14-1: zwei notierte Nachrichten stehen wortgetreu im Zusammenfassungs-
 });
 
 test("GQ-P14-2: nichts notiert -> der Zusammenfassungs-Prompt ist byte-identisch zum Bestand", async () => {
-  const call = store.getCall("call_gqp14_empty");
+  const call = await store.leseCall("call_gqp14_empty");
   const si = LOCALES.de.prompt.summaryInput;
   const convo = TRANSCRIPT.map(
     (t) => `${t.role === "agent" ? si.agentRole : si.callerRole}: ${t.text}`,
@@ -104,8 +108,8 @@ test("GQ-P14-2: nichts notiert -> der Zusammenfassungs-Prompt ist byte-identisch
 
 for (const lang of ["de", "en", "fr"]) {
   test(`GQ-P14-3 ${lang}: der Block rendert in der Sprache des Calls`, async () => {
-    const call = store.getCall(`call_gqp14_${lang}`);
-    store.addActionItem(call.id, FIRST, "todo");
+    const call = await store.leseCall(`call_gqp14_${lang}`);
+    await store.addActionItem(call.id, FIRST, "todo");
 
     await claude.summarizeCall(call);
 
@@ -118,10 +122,10 @@ for (const lang of ["de", "en", "fr"]) {
 }
 
 test("GQ-P14-4: der Block haengt an der ZUSAMMENFASSUNG, nicht am Gespraechs-Systemprompt", async () => {
-  const call = store.getCall("call_gqp14_split");
-  store.addActionItem(call.id, FIRST, "todo");
+  const call = await store.leseCall("call_gqp14_split");
+  await store.addActionItem(call.id, FIRST, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
   assert.ok(prompt.includes(rec().guardrail), "Gespraechs-Guardrail fehlt im Systemprompt");
@@ -154,11 +158,11 @@ test("GQ-P14-5: jede Sprache traegt einen eigenen Nachbereitungs-Hinweis", () =>
 });
 
 test("GQ-P14-6: Gespraech und Zusammenfassung zeigen DIESELBE Liste in derselben Form", async () => {
-  const call = store.getCall("call_gqp14_format");
-  store.addActionItem(call.id, FIRST, "todo");
-  store.addActionItem(call.id, REPHRASED, "todo");
+  const call = await store.leseCall("call_gqp14_format");
+  await store.addActionItem(call.id, FIRST, "todo");
+  await store.addActionItem(call.id, REPHRASED, "todo");
 
-  const prompt = claude.systemPrompt(call);
+  const prompt = claude.systemPrompt(call, undefined, await store.callActionItems(call.id));
   await claude.summarizeCall(call);
 
   const lines = `- ${FIRST}\n- ${REPHRASED}`;
@@ -167,7 +171,7 @@ test("GQ-P14-6: Gespraech und Zusammenfassung zeigen DIESELBE Liste in derselben
 });
 
 test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf angelegt, in Reihenfolge", async () => {
-  const call = store.getCall("call_gqp14_empty");
+  const call = await store.leseCall("call_gqp14_empty");
   MOCK.actionItems = ["Morgen zurueckrufen", "Angebot per Mail senden"];
   try {
     await claude.summarizeCall(call);
@@ -175,7 +179,7 @@ test("GQ-P14-7: die Aktionspunkte der Zusammenfassung werden als todo am Anruf a
     MOCK.actionItems = [];
   }
   assert.deepEqual(
-    store.callActionItems(call.id).map((item) => [item.text, item.type, item.done]),
+    (await store.callActionItems(call.id)).map((item) => [item.text, item.type, item.done]),
     [
       ["Morgen zurueckrufen", "todo", false],
       ["Angebot per Mail senden", "todo", false],
@@ -189,7 +193,7 @@ async function eingabeFuer(call, startedAt, createdAt) {
 }
 
 test("6028-1: Datum und Zeitzone des Anrufs stehen als eigene Zeile zwischen Auftrag und Transkript", async () => {
-  const call = store.getCall("call_gqp14_de");
+  const call = await store.leseCall("call_gqp14_de");
   const inhalt = await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined);
   assert.equal(
     inhalt,
@@ -198,14 +202,14 @@ test("6028-1: Datum und Zeitzone des Anrufs stehen als eigene Zeile zwischen Auf
 });
 
 test("6028-1b: die Beschriftung der Zeile folgt der Sprache des Anrufs", async () => {
-  const en = await eingabeFuer(store.getCall("call_gqp14_en"), "2026-03-10T08:30:00Z", undefined);
+  const en = await eingabeFuer(await store.leseCall("call_gqp14_en"), "2026-03-10T08:30:00Z", undefined);
   assert.ok(en.includes("\nCall date: 2026-03-10 (Europe/Berlin)\n"));
-  const fr = await eingabeFuer(store.getCall("call_gqp14_fr"), "2026-03-10T08:30:00Z", undefined);
+  const fr = await eingabeFuer(await store.leseCall("call_gqp14_fr"), "2026-03-10T08:30:00Z", undefined);
   assert.ok(fr.includes("\nDate de l'appel : 2026-03-10 (Europe/Berlin)\n"));
 });
 
 test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {
-  const call = store.getCall("call_gqp14_de");
+  const call = await store.leseCall("call_gqp14_de");
   const mitErstellung = await eingabeFuer(call, undefined, "2026-03-10T08:30:00Z");
   assert.ok(mitErstellung.includes("\nAnrufdatum: 2026-03-10 (Europe/Berlin)\n"));
   const ohne = await eingabeFuer(call, undefined, undefined);
@@ -214,7 +218,7 @@ test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", a
 });
 
 test("6028-3: das Datum wird in der Zeitzone des Mandanten berechnet", async () => {
-  const call = store.getCall("call_gqp14_de");
+  const call = await store.leseCall("call_gqp14_de");
   const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z", undefined);
   assert.ok(berlin.includes("Anrufdatum: 2026-03-11 (Europe/Berlin)"));
   store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });

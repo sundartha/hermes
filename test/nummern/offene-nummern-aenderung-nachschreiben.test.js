@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { LEBENSZEICHEN_TAKT_MS } from "../../src/begriffe/speicher.ts";
 import {
+  anweisungGehalten,
   auftrag,
   db,
   gehalteneAnweisungen,
@@ -15,8 +17,11 @@ import {
   sperren,
   statusIn,
 } from "./nummern-speicher-hilfen.js";
+import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 
-const RUNDEN_HOECHSTENS = 10_000;
+const { warteBis } = await import("../pg-helpers.js");
+
+const ZEITGRENZE_MS = 120_000;
 const RUNDEN_BEOBACHTET = 100;
 const GESAMTFRIST_MS = 10_000;
 const TAKT_LOG = "[instanz] Nachschreiben offener Nummern fehlgeschlagen:";
@@ -25,14 +30,9 @@ const NOCH_OFFEN = "[pg] gezieltes Schreiben der Nummern: noch ungeschrieben bei
 const FLUSH_FEHLER = "[shutdown] Finaler Store-Flush FEHLGESCHLAGEN - Datenverlust moeglich: ";
 
 const runde = () => new Promise((fertig) => setImmediate(fertig));
+const aenderungen = new EventEmitter();
 
-async function bis(bedingung, beschreibung) {
-  for (let versuch = 0; versuch < RUNDEN_HOECHSTENS; versuch += 1) {
-    if (await bedingung()) return;
-    await runde();
-  }
-  assert.fail(beschreibung);
-}
+const warte = (t, bedingung) => warteBis(t, { quellen: [aenderungen, anweisungGehalten, pgliteAenderungen] }, bedingung);
 
 const mandantZeilen = async (tenantId) =>
   (await db.query("SELECT id FROM tenant WHERE id = $1", [tenantId])).rows.length;
@@ -45,8 +45,12 @@ async function gescheiterteAenderung(tenantId, zeile) {
 }
 
 function protokoll(t) {
-  const fehler = t.mock.method(console, "error", () => {});
-  return () => fehler.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
+  const zeilen = [];
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    aenderungen.emit("aenderung");
+  });
+  return () => [...zeilen];
 }
 
 async function laufenderTakt(t, optionen) {
@@ -63,7 +67,7 @@ async function laufenderTakt(t, optionen) {
 const mitStatus = (tenantId, erwartet) => async () =>
   JSON.stringify(await statusIn(tenantId)) === JSON.stringify(erwartet);
 
-test("K5: eine gescheiterte Aenderung wird binnen eines Lebenszeichen-Takts nachgeschrieben, auch waehrend eine Uebernahme laeuft", async (t) => {
+test("K5: eine gescheiterte Aenderung wird binnen eines Lebenszeichen-Takts nachgeschrieben, auch waehrend eine Uebernahme laeuft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_takt_uebernahme";
   const [zeile] = await geschriebeneNummern(tenantId, "num_takt_a");
   let uebernahmen = 0;
@@ -72,13 +76,14 @@ test("K5: eine gescheiterte Aenderung wird binnen eines Lebenszeichen-Takts nach
   await laufenderTakt(t, {
     nachMeldung: () => {
       uebernahmen += 1;
+      aenderungen.emit("aenderung");
       return new Promise((fertig) => {
         uebernahmeBeenden = fertig;
       });
     },
   });
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
-  await bis(() => uebernahmen === 1, "die Uebernahme laeuft");
+  await warte(t, () => uebernahmen === 1);
 
   const aufheben = await gescheiterteAenderung(tenantId, zeile);
   await aufheben();
@@ -87,7 +92,7 @@ test("K5: eine gescheiterte Aenderung wird binnen eines Lebenszeichen-Takts nach
   assert.deepEqual(await statusIn(tenantId), [["num_takt_a", "requested"]]);
 
   mock.timers.tick(1);
-  await bis(mitStatus(tenantId, [["num_takt_a", "provisioning"]]), "der Takt schreibt die Aenderung nach");
+  await warte(t, mitStatus(tenantId, [["num_takt_a", "provisioning"]]));
   assert.equal(uebernahmen, 1);
   uebernahmeBeenden();
 });
@@ -172,7 +177,7 @@ test("K5: Nummer und Auftrag bleiben offen, bis beide nachgeschrieben sind, jede
   assert.deepEqual(await statusIn(zweiter), [["num_takt_h", "provisioning"]]);
 });
 
-test("K5: ein weiter scheiterndes Nachschreiben steht im Log und der naechste Takt versucht es erneut", async (t) => {
+test("K5: ein weiter scheiterndes Nachschreiben steht im Log und der naechste Takt versucht es erneut", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_takt_bleibt";
   const [zeile] = await geschriebeneNummern(tenantId, "num_takt_f");
   const aufheben = await gescheiterteAenderung(tenantId, zeile);
@@ -180,20 +185,20 @@ test("K5: ein weiter scheiterndes Nachschreiben steht im Log und der naechste Ta
   await laufenderTakt(t, {});
 
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
-  await bis(() => meldungen().some((text) => text.startsWith(TAKT_LOG)), "das Scheitern steht im Log");
+  await warte(t, () => meldungen().some((text) => text.startsWith(TAKT_LOG)));
   assert.deepEqual(meldungen(), [
     `${MANDANT_LOG}${tenantId}: gesperrt_num_takt_f`,
     `${TAKT_LOG} ${NOCH_OFFEN}${tenantId}`,
   ]);
 
   await aufheben();
-  await bis(async () => {
+  await warte(t, async () => {
     mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
     return mitStatus(tenantId, [["num_takt_f", "provisioning"]])();
-  }, "ein spaeterer Takt schreibt die Aenderung");
+  });
 });
 
-test("K5: ein haengendes Nachschreiben wird nicht ein zweites Mal gestartet, und das Stoppen wartet darauf", async (t) => {
+test("K5: ein haengendes Nachschreiben wird nicht ein zweites Mal gestartet, und das Stoppen wartet darauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_takt_haengt";
   const [zeile] = await geschriebeneNummern(tenantId, "num_takt_g");
   const aufheben = await gescheiterteAenderung(tenantId, zeile);
@@ -203,7 +208,7 @@ test("K5: ein haengendes Nachschreiben wird nicht ein zweites Mal gestartet, und
   halteNaechste(/^UPDATE number/);
 
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
-  await bis(() => gehalteneAnweisungen() === 1, "das Nachschreiben haengt");
+  await warte(t, () => gehalteneAnweisungen() === 1);
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
   let gestoppt = false;
   const stopp = takt.stoppen().then(() => {

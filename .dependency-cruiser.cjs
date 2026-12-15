@@ -1,8 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BEREICHE_DATEI = path.join(__dirname, "tools/bereiche.json");
-const BEREICHE = fs.existsSync(BEREICHE_DATEI) ? require(BEREICHE_DATEI) : [];
+const KARTE_DATEI = path.join(__dirname, "tools/bausteine.json");
+const KARTE = fs.existsSync(KARTE_DATEI) ? require(KARTE_DATEI) : {};
+const BAUSTEINE = KARTE.bausteine ?? [];
+const fachlogikVon = (baustein) => BAUSTEINE.filter((eintrag) => eintrag.baustein === baustein).flatMap((eintrag) => eintrag.fachlogik ?? []);
 const vorhanden = (datei) => fs.existsSync(path.join(__dirname, datei));
 const vorhandenesModul = (modul) => {
   const zwilling = modul.replace(/\.js$/, ".ts");
@@ -14,11 +16,8 @@ const SERVER_PFLICHT_MODULE = [
   ["preisdrift", "src/billing/price-drift-watch.ts"],
   ["bereitstellung-wiederholen", "src/billing/provision-retry-sweep.ts"],
 ].map(([name, modul]) => [name, vorhandenesModul(modul)]);
-const TEST_ZIELE_ERLAUBT = BEREICHE.flatMap(({ eingaenge, fachlogik }) => [
-  ...eingaenge,
-  ...fachlogik,
-]);
-const ANRUFE_FACHLOGIK = BEREICHE.filter(({ bereich }) => bereich === "anrufe").flatMap(({ fachlogik }) => fachlogik);
+const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];
+const ANRUFE_FACHLOGIK = fachlogikVon("anrufe");
 
 module.exports = {
   forbidden: [
@@ -36,7 +35,7 @@ module.exports = {
       comment:
         "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen.",
       from: { path: "^src/", pathNot: "^src/elevenlabs/" },
-      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.js|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
+      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.(js|ts)|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
     },
     {
       name: "speicher-nur-ueber-fassade",
@@ -59,7 +58,7 @@ module.exports = {
       name: "tests-nur-ueber-eingaenge",
       severity: "error",
       comment:
-        "Tests greifen nur über die öffentlichen Eingänge eines Bereichs zu (MCP-Werkzeug, HTTP-Route, Anbieter-Webhook, Fassade, Port, Registry, Konfiguration) oder prüfen reine Fachlogik als Tabelle. Interne Module nicht direkt importieren. Schreibe den Test über den Eingang des Bereichs (die Eingänge stehen je Bereich unter eingaenge in tools/bereiche.json). Die Liste ändert nur Engineering; hilft der Eingang nicht weiter, halte an und melde es im Issue.",
+        "Tests greifen nur über die öffentlichen Eingänge eines Bereichs zu (MCP-Werkzeug, HTTP-Route, Anbieter-Webhook, Fassade, Port, Registry, Konfiguration) oder prüfen reine Fachlogik als Tabelle. Interne Module nicht direkt importieren. Schreibe den Test über den Eingang des Bereichs (die Test-Zugänge stehen unter testEingaenge und die Fachlogik je Baustein unter fachlogik in tools/bausteine.json). Die Liste ändert nur Engineering; hilft der Eingang nicht weiter, halte an und melde es im Issue.",
       from: { path: "^test/" },
       to: { path: "^src/", pathNot: TEST_ZIELE_ERLAUBT },
     },
@@ -67,7 +66,7 @@ module.exports = {
       name: "anrufe-fachlogik-ohne-aussenwelt",
       severity: "error",
       comment:
-        "Fachlogik des Anrufbereichs (Liste fachlogik im Bereich anrufe in tools/bereiche.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store.js, src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
+        "Fachlogik des Anrufbereichs (Liste fachlogik des Bausteins anrufe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store.js, src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
       from: { path: ANRUFE_FACHLOGIK },
       to: { path: "^src/(store\\.[jt]s$|store/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
     },

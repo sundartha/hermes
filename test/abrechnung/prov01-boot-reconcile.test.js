@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { startServer, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
@@ -14,6 +14,8 @@ const PROVISION_KEY = `provision_${NUMBER_ID}`;
 const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
+const ZEITGRENZE_MS = 120_000;
+const HOLD_ZU_ALT = /\[provision-reconcile\] hold .*grund=too_old/;
 
 async function startTelnyxOrderIdempotentMock({ seedPreOrder = false } = {}) {
   const orders = new Map();
@@ -88,7 +90,7 @@ async function startStripeHoldCaptureMock() {
 }
 
 function seedStuck(jobOverrides = {}) {
-  const s = makeDefaultState();
+  const s = {};
   s.tenants = [
     {
       id: "t_user1",
@@ -142,32 +144,22 @@ const PAY_ENV = {
   ...PLAN_PRICE_BOOT_ENV,
 };
 
-async function pollNumberStatus(srv, id, status, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const num = srv.readStore().numbers.find((n) => n.id === id);
-    if (num && num.status === status) return num;
-    if (Date.now() > deadline) return num;
-    await new Promise((r) => setTimeout(r, 25));
-  }
+async function nummerMitStatus(srv, id, status) {
+  const num = (await srv.leseSpeicher()).numbers.find((n) => n.id === id);
+  return num && num.status === status ? num : null;
 }
 
-async function pollJobStatus(srv, id, status, timeoutMs = 4000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const job = srv.readStore().provisioningJobs.find((j) => j.id === id);
-    if (job && job.status === status) return job;
-    if (Date.now() > deadline) return job;
-    await new Promise((r) => setTimeout(r, 25));
-  }
+async function auftragMitStatus(srv, id, status) {
+  const job = (await srv.leseSpeicher()).provisioningJobs.find((j) => j.id === id);
+  return job && job.status === status ? job : null;
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 400));
 
-test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order + EIN captured PI trotz Vor-Order", async () => {
+test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order + EIN captured PI trotz Vor-Order", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,
@@ -177,7 +169,8 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
     },
   });
   try {
-    const num = await pollNumberStatus(srv, NUMBER_ID, "active");
+    const num = await srv.warteBis(t, () => nummerMitStatus(srv, NUMBER_ID, "active"));
+    await srv.warteBis(t, () => auftragMitStatus(srv, "job_x", "done"));
     assert.equal(num.status, "active");
     assert.equal(num.e164, ORDERED_E164);
     assert.equal(num.providerNumberId, PROVIDER_NUMBER_ID);
@@ -185,7 +178,7 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
     assert.equal(Object.keys(telnyx.orderCreations).length, 1, "keine zweite (neue-numberId-)Order");
     assert.equal(telnyx.orderPosts.length, 1, "single-flight: genau EIN Order-POST");
     assert.equal(stripe.captured.size, 1, "genau EIN captured PI");
-    assert.equal(srv.readStore().provisioningJobs.find((j) => j.id === "job_x").status, "done");
+    assert.equal((await srv.leseSpeicher()).provisioningJobs.find((j) => j.id === "job_x").status, "done");
   } finally {
     await srv.stop();
     await telnyx.close();
@@ -193,10 +186,10 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
   }
 });
 
-test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", async () => {
+test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,
@@ -206,8 +199,8 @@ test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", a
     },
   });
   try {
-    await settle();
-    assert.equal(srv.readStore().numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    await srv.warteBis(t, () => HOLD_ZU_ALT.test(srv.stdout));
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
     assert.equal(telnyx.orderPosts.length, 0, "keine Order");
     assert.equal(stripe.captured.size, 0, "kein Capture");
     assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
@@ -218,10 +211,10 @@ test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", a
   }
 });
 
-test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf", async () => {
+test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedStuck({ createdAt: new Date(Date.now() - 2 * ONE_HOUR_MS).toISOString() }),
     env: {
       ...PAY_ENV,
@@ -231,8 +224,8 @@ test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf
     },
   });
   try {
-    await settle();
-    assert.equal(srv.readStore().numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    await srv.warteBis(t, () => HOLD_ZU_ALT.test(srv.stdout));
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);
     assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
@@ -243,13 +236,13 @@ test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf
   }
 });
 
-test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call", async () => {
+test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
   const seed = seedStuck();
   seed.numbers[0].status = NUMBER_STATUS.ACTIVE;
   seed.numbers[0].e164 = ORDERED_E164;
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed,
     env: {
       ...PAY_ENV,
@@ -259,9 +252,9 @@ test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call
     },
   });
   try {
-    const job = await pollJobStatus(srv, "job_x", "done");
+    const job = await srv.warteBis(t, () => auftragMitStatus(srv, "job_x", "done"));
     assert.equal(job.status, "done", "gegenstandsloser Job wird geschlossen statt nachgekauft");
-    assert.equal(srv.readStore().numbers.find((n) => n.id === NUMBER_ID).status, "active");
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "active");
     assert.equal(telnyx.orderPosts.length, 0, "kein Nachkauf fuer eine bereits aktive Nummer");
     assert.equal(stripe.captured.size, 0, "kein Doppel-Capture fuer eine bereits aktive Nummer");
   } finally {
@@ -274,7 +267,7 @@ test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call
 test("Dry-Run (PROVISIONING_ENABLED=false): Sweep No-op, KEIN Provider-Call", async () => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,
@@ -286,7 +279,7 @@ test("Dry-Run (PROVISIONING_ENABLED=false): Sweep No-op, KEIN Provider-Call", as
   });
   try {
     await settle();
-    assert.equal(srv.readStore().numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);
   } finally {

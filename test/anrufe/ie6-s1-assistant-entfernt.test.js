@@ -1,12 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  startServer,
-  postTelnyxIncoming,
-  seedWithTelnyxNumber,
-  tempDataDir,
-  normalizeIncomingTexml,
-} from "../helpers.js";
+import { postTelnyxIncoming, seedWithTelnyxNumber, normalizeIncomingTexml } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_NOT_FOUND = 404;
@@ -22,7 +17,7 @@ const ALTE_ASSISTANT_SCHALTER_AN = Object.freeze({
 });
 
 test("IE6-S1-1: POST /v1/chat/completions ist entfernt - 404 unabhaengig von Env, kein Pflichtbefund", async () => {
-  const srv = await startServer({ env: { ...ALTE_ASSISTANT_SCHALTER_AN } });
+  const srv = await starteHermesAufPglite({ env: { ...ALTE_ASSISTANT_SCHALTER_AN } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/v1/chat/completions`, {
       method: "POST",
@@ -42,10 +37,8 @@ test("IE6-S1-1: POST /v1/chat/completions ist entfernt - 404 unabhaengig von Env
 });
 
 test("IE6-S1-3: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu einem Server ohne sie", async () => {
-  const dataDir = tempDataDir(seedWithTelnyxNumber());
-  const srvAlt = await startServer({ env: { ...ALTE_ASSISTANT_SCHALTER_AN }, dataDir });
-  const dataDir2 = tempDataDir(seedWithTelnyxNumber());
-  const srvClean = await startServer({ dataDir: dataDir2 });
+  const srvAlt = await starteHermesAufPglite({ env: { ...ALTE_ASSISTANT_SCHALTER_AN }, seed: seedWithTelnyxNumber() });
+  const srvClean = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   try {
     const resAlt = await postTelnyxIncoming(srvAlt, { callSid: "v3:ie6s1" });
     const resClean = await postTelnyxIncoming(srvClean, { callSid: "v3:ie6s1" });
@@ -59,7 +52,7 @@ test("IE6-S1-3: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu ein
       "TeXML byte-identisch nach callId-Normalisierung",
     );
 
-    const altCalls = srvAlt.readStore().calls;
+    const altCalls = (await srvAlt.leseSpeicher()).calls;
     const callAlt = altCalls.find((eintrag) => eintrag.twilioSid === "v3:ie6s1");
     assert.equal(callAlt.callControlId, null);
 
@@ -74,7 +67,7 @@ test("IE6-S1-3: Inbound bei gesetzten Alt-Schaltern bleibt byte-identisch zu ein
 });
 
 test("IE6-S1-4: POST /voice/call-control existiert nicht mehr (404)", async () => {
-  const srv = await startServer({});
+  const srv = await starteHermesAufPglite({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/call-control?callId=x`, { method: "POST" });
     assert.equal(res.status, HTTP_NOT_FOUND);
@@ -84,7 +77,7 @@ test("IE6-S1-4: POST /voice/call-control existiert nicht mehr (404)", async () =
 });
 
 test("IE6-S1-5: das Boot-Banner enthaelt keine entfernten Assistant-Zeilen mehr", async () => {
-  const srv = await startServer({ env: { ...ALTE_ASSISTANT_SCHALTER_AN } });
+  const srv = await starteHermesAufPglite({ env: { ...ALTE_ASSISTANT_SCHALTER_AN } });
   try {
     for (const zeile of ["Assistant-Pfad:", "Inbound-Handoff:", "Pro-Call-Transkription:", "Token-Streaming:"]) {
       assert.ok(!srv.stdout.includes(zeile), `Boot-Banner darf "${zeile}" nicht mehr enthalten`);

@@ -7,11 +7,12 @@ import {
   readToolResult,
   seedState,
   startIdp,
-  startServer,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_sf_mcp";
 const SUB = "sub-sf-mcp";
@@ -39,7 +40,7 @@ function seed() {
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -79,10 +80,10 @@ test("SM-1: der Werkzeugtext von language nennt keine Sprachliste und erlaubt je
 
 test("SM-2: place_call mit language es ueber MCP wird angenommen und der Anruf traegt es", async () => {
   await mitServer(async ({ srv, toMcp }) => {
-    const result = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", language: "es" }));
+    const result = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", "es"), language: "es" }));
     assert.notEqual(result.isError, true, JSON.stringify(result));
     assert.equal(result.structuredContent.status, "dialing");
-    const { calls } = srv.readStore();
+    const { calls } = await srv.leseSpeicher();
     assert.equal(calls.at(-1).language, "es");
   });
 });

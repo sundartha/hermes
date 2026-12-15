@@ -2,15 +2,18 @@ import { makeLeitungsplaetze } from "../../src/store.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "T";
 const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
+const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const HTTP_OK = 200;
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -20,13 +23,12 @@ const WURF_MARKER = "interner-datenquellen-defekt";
 let makeCallRoutes;
 let makeOutboundGates;
 let GATE_ERROR_GRUND;
-let GATE_ERROR_MESSAGE;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
+  await oeffneFassadeAufPglite();
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-  ({ makeOutboundGates, GATE_ERROR_GRUND, GATE_ERROR_MESSAGE } = await import(
+  ({ makeOutboundGates, GATE_ERROR_GRUND } = await import(
     "../../src/telephony/outbound-gates.ts"
   ));
 });
@@ -67,6 +69,7 @@ function kettenStore(overrides = {}) {
     persistCall: async () => {},
     createCall: (felder) => ({ id: "call_secp6", ...felder }),
     recordCostProfile: () => {},
+    recordCallControlId: async () => {},
     save: () => {},
     ...overrides,
   };
@@ -108,7 +111,7 @@ function testConfig(overrides = {}) {
   });
 }
 
-async function postCall({ store, aufrufe, config, audit = () => {} }) {
+async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl = () => ({}) }) {
   const attrappe = vorspannDiAttrappe();
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
@@ -130,7 +133,7 @@ async function postCall({ store, aufrufe, config, audit = () => {} }) {
       audit,
       outboundGates,
       callQuotaDenial,
-      voiceControl: () => ({}),
+      voiceControl,
       terminateAndBillCall: async () => {},
       hangUpAction: () => null,
       billThunk: () => () => {},
@@ -153,7 +156,7 @@ async function postCall({ store, aufrufe, config, audit = () => {} }) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE }),
+      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, aufrufe };
   } finally {
@@ -219,6 +222,7 @@ const NICHT_KETTEN_QUELLEN = Object.freeze([
   "createCall",
   "persistCall",
   "recordCostProfile",
+  "recordCallControlId",
   "save",
 ]);
 
@@ -283,7 +287,7 @@ test("SEC-P6-4: stirbt die Metrik-Dimension (tenantGeo) mit, wird trotzdem geant
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(body.error, GATE_ERROR_MESSAGE);
+  assert.equal(body.error, GATE_ERROR_GRUND, "error traegt den Sperrgrund gate_error als Kennung");
   assert.equal(wahlversuche, 0);
 });
 
@@ -335,7 +339,63 @@ test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im S
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(body.error, GATE_ERROR_MESSAGE);
+  assert.equal(body.error, GATE_ERROR_GRUND, "error traegt den Sperrgrund gate_error als Kennung");
   assert.equal(body.reason, GATE_ERROR_GRUND);
   assert.equal(wahlversuche, 0);
+});
+
+test("6759: lehnt der Speicher die Call-Control-ID des gewaehlten Beins ab, antwortet der Anruf nicht mit 200", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const abgelehnt = kettenStore({
+    recordCallControlId: async () => {
+      throw new Error("Kennung abgelehnt");
+    },
+  });
+  const { store, aufrufe } = zaehlenderStore(abgelehnt);
+  const ergebnis = await postCall({ store, aufrufe, config: testConfig() });
+  assert.equal(ergebnis.wahlversuche, 1);
+  assert.equal(aufrufe.get("recordCallControlId"), 1);
+  assert.ok(ergebnis.status >= HTTP_CLIENT_ERROR, String(ergebnis.status));
+});
+
+async function postMitAbgelehnterKennung({ auflegenGelingt }) {
+  let aufgelegt = 0;
+  let callId = null;
+  const abgelehnt = kettenStore({
+    recordCallControlId: async (id) => {
+      callId = id;
+      throw new Error("Kennung abgelehnt");
+    },
+  });
+  const { store, aufrufe } = zaehlenderStore(abgelehnt);
+  const zeilen = await fehlerausgabeVonAsync(async () => {
+    const ergebnis = await postCall({
+      store,
+      aufrufe,
+      config: testConfig(),
+      voiceControl: () => ({
+        endCallViaCallControl: async () => {
+          aufgelegt += 1;
+          if (!auflegenGelingt) throw new Error("Auflegen abgelehnt");
+        },
+      }),
+    });
+    assert.ok(ergebnis.status >= HTTP_CLIENT_ERROR, String(ergebnis.status));
+  });
+  return { zeilen, aufgelegt, callId };
+}
+
+test("6759: scheitert nach abgelehnter Kennung auch das Auflegen, wird es genau einmal mit Call-Id gemeldet", async () => {
+  const { zeilen, aufgelegt, callId } = await postMitAbgelehnterKennung({ auflegenGelingt: false });
+  assert.equal(aufgelegt, 1);
+  const meldungen = zeilen.filter((zeile) => zeile.includes("Auflegen nach abgelehnter Kennung fehlgeschlagen"));
+  assert.equal(meldungen.length, 1, zeilen.join(" | "));
+  assert.ok(meldungen[0].includes(`call=${callId}:`), meldungen[0]);
+  assert.ok(meldungen[0].includes("Auflegen abgelehnt"), meldungen[0]);
+});
+
+test("6759: gelingt nach abgelehnter Kennung das Auflegen, wird nichts gemeldet", async () => {
+  const { zeilen, aufgelegt } = await postMitAbgelehnterKennung({ auflegenGelingt: true });
+  assert.equal(aufgelegt, 1);
+  assert.equal(zeilen.filter((zeile) => zeile.includes("Auflegen nach abgelehnter Kennung")).length, 0);
 });

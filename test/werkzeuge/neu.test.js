@@ -14,6 +14,10 @@ const ALTE_ROUTE = "src/routes/intern-anrufpause.js";
 const ROUTE = "src/routes/intern-anrufpause.ts";
 const FACHDATEI = "src/billing/probe-abruf.ts";
 const TEST = "test/rueckfrage/probe-test.test.js";
+const FESTE_FACHLOGIK = {
+  rueckfrage: ["^src/consult/question\\.[jt]s$"],
+  anrufe: ["^src/telephony/anruf-fristen\\.[jt]s$"],
+};
 const ALLE = [ROUTE, FACHDATEI, TEST];
 const EXIT_OK = 0;
 const EXIT_FEHLER = 1;
@@ -46,8 +50,17 @@ function wegwerfWurzel() {
       if (Array.isArray(baustein[schluessel])) baustein[schluessel] = baustein[schluessel].filter((pfad) => pfad !== ALTE_ROUTE);
     }
   }
+  karte.testEingaenge = [];
+  for (const baustein of karte.bausteine) baustein.fachlogik = FESTE_FACHLOGIK[baustein.baustein] ?? [];
   writeFileSync(join(root, KARTE), JSON.stringify(karte, undefined, 2));
   return root;
+}
+
+function ordnerHinweise(root) {
+  return readdirSync(join(root, "src"), { recursive: true })
+    .filter((pfad) => pfad.endsWith("CLAUDE.md"))
+    .sort()
+    .map((pfad) => [pfad, inhalt(root, join("src", pfad))]);
 }
 
 function inhalt(root, datei) {
@@ -90,12 +103,10 @@ test("die Datei der Art route steht in der Bausteinkarte unter quellen und einga
   assert.ok(betrieb.eingaenge.includes(ROUTE));
 });
 
-test("die Datei in einem Ordner des Bausteins braucht keinen Kartenzusatz, Hinweise und Karte passen zusammen", () => {
+test("die Datei in einem Ordner des Bausteins braucht keinen Kartenzusatz", () => {
   const karte = JSON.parse(inhalt(wurzel, KARTE));
   const abrechnung = karte.bausteine.find(({ baustein }) => baustein === "abrechnung");
   assert.ok(!abrechnung.quellen.includes(FACHDATEI));
-  const hinweise = lauf(process.execPath, [join(wurzel, "tools/hinweise-erzeugen.mjs")], wurzel);
-  assert.match(hinweise.stdout, /0 Dateien geändert/);
 });
 
 test("alle erzeugten Dateien bestehen ESLint mit der Konfiguration des Projekts", () => {
@@ -136,7 +147,6 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     [["fachdatei", "abrechnung", "GrossName"], /muss klein geschrieben/],
     [["route", "betrieb", "intern-status"], /gibt es schon/],
     [["fachdatei", "betrieb", "x-y"], /keinen Ordner/],
-    [["test", "werkzeuge", "x-y"], /keinen Eingang/],
   ];
   for (const [argumente, meldung] of faelle) {
     const ergebnis = neu(root, ...argumente);
@@ -148,22 +158,16 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
   assert.equal(readdirSync(join(root, "src/billing")).includes("x-y.js"), false);
 });
 
-test("scheitert die Hinweis-Erzeugung, bricht neu mit Meldung und Exit 1 ab und meldet kein angelegt", () => {
+test("ohne tools/hinweise-erzeugen.mjs legt neu die Route an, meldet angelegt, endet mit Exit 0 und schreibt keine CLAUDE.md", () => {
   const root = wegwerfWurzel();
-  writeFileSync(join(root, "tools/hinweise-erzeugen.mjs"), "process.exit(3);\n");
+  const vorher = ordnerHinweise(root);
   const ergebnis = neu(root, "route", "betrieb", "intern-anrufpause");
-  assert.equal(ergebnis.status, EXIT_FEHLER);
-  assert.match(ergebnis.stderr, /Hinweise konnten nicht erzeugt werden/);
-  assert.doesNotMatch(ergebnis.stdout + ergebnis.stderr, /angelegt/);
-});
-
-test("ist die Hinweis-Erzeugung nicht startbar, bricht neu mit Exit 1 ab", () => {
-  const root = wegwerfWurzel();
-  rmSync(join(root, "tools/hinweise-erzeugen.mjs"));
-  const ergebnis = neu(root, "route", "betrieb", "intern-anrufpause");
-  assert.equal(ergebnis.status, EXIT_FEHLER);
-  assert.match(ergebnis.stderr, /Hinweise konnten nicht erzeugt werden/);
-  assert.doesNotMatch(ergebnis.stdout + ergebnis.stderr, /angelegt/);
+  assert.equal(ergebnis.status, EXIT_OK, `neu braucht keine Hinweis-Erzeugung mehr: ${ergebnis.stderr}`);
+  assert.match(ergebnis.stdout + ergebnis.stderr, /angelegt/);
+  assert.ok(inhalt(root, ROUTE).length > 0);
+  const betrieb = JSON.parse(inhalt(root, KARTE)).bausteine.find(({ baustein }) => baustein === "betrieb");
+  assert.ok(betrieb.quellen.includes(ROUTE));
+  assert.deepEqual(ordnerHinweise(root), vorher, "neu darf keine CLAUDE.md anlegen oder ändern");
 });
 
 test("die Art fachdatei gibt ein Ergebnis zurück und nennt ok() aus ergebnis.ts", () => {

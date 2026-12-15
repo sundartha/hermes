@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import crypto from "node:crypto";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { ausgelieferteWidgets, skriptbloecke } from "./ausgelieferte-widgets.js";
+import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
+const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 35, "my-number": 36, calls: 36, call: 54 };
+const LETZTE_VERSION_VORHER = { "agent-status": 39, "my-number": 41, calls: 40, call: 59 };
 
 function erstesKind(h) {
   return h.kinder[0];
@@ -185,10 +189,11 @@ test("widget-nummer-entwurf K6: bei prefers-reduced-motion laufen keine Animatio
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.nummer i,\.strich span\{animation:none !important\}\}/);
 });
 
-test("widget-nummer-entwurf K7: der Satz auf Glas steht in en, de und fr im Wörterbuch", () => {
+test("widget-nummer-entwurf K7: der Satz auf Glas steht englisch im Markup und im Schlüsselbestand, keine eingecheckte Übersetzung im Widget", () => {
   assert.match(NUMMER, new RegExp('<p data-i18n="' + SATZ + '">' + SATZ + "</p>"));
-  assert.ok(NUMMER.includes("Unter dieser Nummer nimmt Hermes Anrufe für dich an und ruft in deinem Auftrag an."));
-  assert.ok(NUMMER.includes("À ce numéro, Hermes prend vos appels et appelle en votre nom."));
+  assert.ok(WIDGET_SCHLUESSEL.includes(SATZ));
+  assert.ok(!NUMMER.includes("Unter dieser Nummer nimmt Hermes Anrufe für dich an und ruft in deinem Auftrag an."), "keine deutsche Tabelle im ausgelieferten Widget");
+  assert.ok(!NUMMER.includes("À ce numéro, Hermes prend vos appels et appelle en votre nom."), "keine französische Tabelle im ausgelieferten Widget");
 });
 
 test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, die alten Pins bleiben", () => {
@@ -205,4 +210,56 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
     pins["my-number"]["21"],
     "d65c61b63d009b8c7727dbd1cf2512fee37a9c7d9e76ae2dc007e84020cc1d09",
   );
+});
+
+const NEUE_VERSION_NUMMER = "42";
+const LETZTER_PIN_NUMMER_VORHER = ["41", "1fd3ab34e4355fa7cac01d59a90ce4203e86a14e910c045a9787e988181189a3"];
+const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 40, calls: 41, call: 60 };
+
+function ziffernVon(gruppen) {
+  return gruppen.join("").replace(/\D/g, "");
+}
+
+test("widget-nummer-entwurf #4144: Luxemburger Nummer +352661234567 hat die Vorwahl +352 als erste Gruppe", () => {
+  const lux = gruppenNach("+352661234567");
+  assert.deepEqual(lux.gruppen, ["+352", "661", "234", "567"], "die Ländervorwahl +352 steht dreistellig als erste Gruppe");
+  assert.equal(lux.label, "+352 661 234 567", "das aria-label liest die Vorwahl +352 vor");
+  assert.deepEqual(lux.verzoegerung, ["0ms", "70ms", "140ms", "210ms"]);
+  assert.equal(ziffernVon(lux.gruppen), "352661234567");
+});
+
+test("widget-nummer-entwurf #4144: irische +353 und tschechische +420 Nummer bekommen ihre dreistellige Vorwahl", () => {
+  const irland = gruppenNach("+353871234567");
+  assert.deepEqual(irland.gruppen, ["+353", "871", "234", "567"], "die Ländervorwahl +353 steht dreistellig als erste Gruppe");
+  assert.equal(irland.label, "+353 871 234 567");
+  const tschechien = gruppenNach("+420601234567");
+  assert.deepEqual(tschechien.gruppen, ["+420", "601", "234", "567"], "die Ländervorwahl +420 steht dreistellig als erste Gruppe, nicht +42");
+  assert.equal(tschechien.label, "+420 601 234 567");
+});
+
+test("widget-nummer-entwurf #4144: eine Nummer mit +0 bleibt ungegliedert statt einer erfundenen Vorwahl", () => {
+  const ohneVorwahl = gruppenNach("+0123456789");
+  assert.deepEqual(ohneVorwahl.gruppen, ["+0123456789"], "mit 0 beginnt keine Ländervorwahl, die Nummer bleibt ungegliedert");
+  assert.equal(ohneVorwahl.label, "+0123456789");
+});
+
+test("widget-nummer-entwurf #4144: russische Nummer +79161234567 behält die einstellige Vorwahl +7", () => {
+  const russland = gruppenNach("+79161234567");
+  assert.deepEqual(russland.gruppen, ["+7", "916", "123", "45", "67"]);
+  assert.equal(russland.label, "+7 916 123 45 67");
+});
+
+test("widget-nummer-entwurf #4144: my-number hat die nächste freie Version mit dem Pin des ausgelieferten HTML, bestehende Pins bleiben", async () => {
+  const pins = widgetPins();
+  const [alteVersion, alterPin] = LETZTER_PIN_NUMMER_VORHER;
+  assert.equal(pins["my-number"][alteVersion], alterPin, "my-number v" + alteVersion + " bleibt unverändert");
+  const sha = crypto.createHash("sha256").update(NUMMER, "utf8").digest("hex");
+  assert.equal(pins["my-number"][NEUE_VERSION_NUMMER], sha, "my-number v" + NEUE_VERSION_NUMMER + " ist der SHA-256 des ausgelieferten HTML");
+  assert.equal(Object.keys(pins["my-number"]).length, Number(NEUE_VERSION_NUMMER), "my-number: genau eine neue Version");
+  for (const [id, anzahl] of Object.entries(VERSIONEN_DER_ANDEREN_WIDGETS)) {
+    assert.equal(Object.keys(pins[id]).length, anzahl, id + " behält seine Versionen");
+  }
+  const { inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+  const uris = Object.keys(inhalte).filter((uri) => uri.startsWith("ui://hermes/my-number/"));
+  assert.deepEqual(uris, ["ui://hermes/my-number/v" + NEUE_VERSION_NUMMER + ".html"], "die Ressourcen-URI nennt die neue Version");
 });

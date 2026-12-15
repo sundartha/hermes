@@ -1,5 +1,6 @@
 import { liveVoiceSpendCents } from "./billing/metering.ts";
 import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "./begriffe/speicher.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "./utils/zeitquelle.ts";
 
 export const BUDGET_AXIS = Object.freeze({
   TENANT: "budget_tenant",
@@ -8,7 +9,7 @@ export const BUDGET_AXIS = Object.freeze({
 const BUDGET_AXIS_VALUES = Object.freeze(new Set(Object.values(BUDGET_AXIS)));
 
 function axisOf({ store, billing, tenantId, activeCalls }) {
-  const liveCents = liveVoiceSpendCents(activeCalls, Date.now());
+  const liveCents = liveVoiceSpendCents(activeCalls, jetztMs());
   return store.liveBudgetExceeded(tenantId, liveCents, billing) ? BUDGET_AXIS.TENANT : null;
 }
 
@@ -19,12 +20,12 @@ export function blockingBudgetAxis({ store, billing, tenantId }) {
 async function laufendeAnrufeBinnenFrist(store, tenantId) {
   let uhr;
   const abgelaufen = new Promise((fertig) => {
-    uhr = setTimeout(() => fertig(null), NUTZUNG_AUFFRISCHEN_FRIST_MS);
+    uhr = stelleWecker(() => fertig(null), NUTZUNG_AUFFRISCHEN_FRIST_MS);
   });
   const lesen = Promise.resolve()
     .then(() => store.activeCallsForSql(tenantId))
     .catch(() => null);
-  const gelesen = await Promise.race([lesen, abgelaufen]).finally(() => clearTimeout(uhr));
+  const gelesen = await Promise.race([lesen, abgelaufen]).finally(() => loescheWecker(uhr));
   if (gelesen) return gelesen;
   console.error("[budget] laufende Anrufe nicht binnen der Frist gelesen, Pruefung mit dem Stand des Prozesses");
   return store.activeCallsFor(tenantId);

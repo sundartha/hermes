@@ -52,7 +52,7 @@ function anruf(abweichung) {
 async function ergebnisVon(callBody) {
   return withGateway(callBody, async () => {
     const tools = captureTools({ identity: null, scopedTenant: "tenant_4059", consultAllowed: true, language: "de" });
-    const reply = await tools.get("get_call_result").handler({ call_id: CALL_ID });
+    const reply = await tools.get("get_call_result").handler({ call_id: CALL_ID, language: "de" });
     const text = JSON.parse(reply.content[0].text);
     assert.equal(reply.structuredContent.result_state, text.result_state);
     assert.equal(reply.structuredContent.result_reason, text.result_reason);

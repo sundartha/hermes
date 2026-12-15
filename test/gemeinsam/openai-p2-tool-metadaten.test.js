@@ -8,7 +8,6 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
-  startServer,
   seedState,
   mcpPost,
   readToolResult,
@@ -16,6 +15,7 @@ import {
   TOOL_COUNT_WITHOUT_CONSULT,
   TOOLS_WITH_OUTPUT_SCHEMA,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const OPENAI_INVOKING_KEY = "openai/toolInvocation/invoking";
 const OPENAI_INVOKED_KEY = "openai/toolInvocation/invoked";
@@ -66,7 +66,7 @@ function assertPlaceCallWidgetMetaSurvives(tools) {
 }
 
 test("P2 (T-18/T-22): tools/list ueber die echte /mcp-Route traegt title + toolInvocation, Widget-_meta bleibt neben ihnen erhalten", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { MCP_UI_ENABLED: "true", CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
   });
@@ -90,7 +90,7 @@ test("P2 (T-18/T-22): tools/list ueber die echte /mcp-Route traegt title + toolI
 });
 
 test("P2 (T-18 Rest): tools/list liefert eindeutige Namen, description/inputSchema an allen - und die outputSchema-Bilanz genau 9 von 11", async () => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({}),
     env: { MCP_UI_ENABLED: "true", CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" },
   });

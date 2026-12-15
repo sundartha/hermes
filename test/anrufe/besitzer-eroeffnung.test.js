@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState, startServer } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
-import { initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
@@ -31,7 +31,7 @@ const FAELLE = [
     frage: "Wie kann ich dir helfen?",
     anlass: "Es geht um Folgendes: Termin vereinbaren.",
     drittSatz:
-      "Hallo, es geht um Folgendes: Termin vereinbaren – ich bin Hermes, der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
+      "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
   },
   {
     sprache: "en",
@@ -41,7 +41,7 @@ const FAELLE = [
     frage: "How can I help you?",
     anlass: "Here's what I'm calling about: arrange an appointment.",
     drittSatz:
-      "Hello, here's what I'm calling about: arrange an appointment – I am Hermes, the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
+      "Hello, this is Hermes. Here's what I'm calling about: arrange an appointment – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
   },
   {
     sprache: "fr",
@@ -51,15 +51,14 @@ const FAELLE = [
     frage: "Comment je peux t'aider ?",
     anlass: "Voici l'objet de mon appel : prendre rendez-vous.",
     drittSatz:
-      "Bonjour, voici l'objet de mon appel : prendre rendez-vous – je suis Hermes, l'assistant IA de Jonas Beispiel, et je résume cette conversation pour Jonas.",
+      "Bonjour, ici Hermes. Voici l'objet de mon appel : prendre rendez-vous – je suis l'assistant IA de Jonas Beispiel, et je résume cette conversation pour Jonas.",
   },
 ];
 
-async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname = OWNER_TEST_FIRST_NAME) {
-  const srv = await startServer({
+async function ausgehenderAnruf({ sprache, nummer, auftrag, anlass }, allowlist, vorname = OWNER_TEST_FIRST_NAME) {
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: allowlist },
     seed: seedState({
-      settings: { language: sprache },
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: vorname, privateNumber: nummer },
       ],
@@ -69,12 +68,12 @@ async function ausgehenderAnruf({ sprache, nummer, auftrag }, allowlist, vorname
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: nummer, objective: auftrag, language: sprache }),
+      body: JSON.stringify({ to: nummer, objective: auftrag, opening_sentence: anlass, language: sprache }),
     });
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     const { callId } = JSON.parse(antwort);
-    return await initInhaltFuer(srv, { callId });
+    return await initInhaltAufPglite(srv, { callId });
   } finally {
     await srv.stop();
   }
@@ -87,7 +86,7 @@ async function eingehenderAnruf({ sprache, callerIsOwner, vorname = OWNER_TEST_F
   seed.tenants = [
     { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: vorname },
   ];
-  const srv = await startServer({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
+  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
       method: "POST",
@@ -110,21 +109,21 @@ for (const fall of FAELLE) {
   test(`Besitzer-Anruf ausgehend (${fall.sprache}): Hermes mit KI-Kennzeichnung, dann der Anlass, ohne Offenlegungs- und Transkriptions-Hinweis`, async () => {
     const daten = await ausgehenderAnruf(fall, BOOTSTRAP_TENANT_ID);
     const erster = daten.dynamic_variables.eroeffnung_gesagt;
-    assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+    assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(erster, `${fall.kopf} ${fall.anlass}`);
     assert.equal(daten.dynamic_variables.eroeffnung, "");
   });
 
   test(`Besitzer-Anruf ausgehend (${fall.sprache}): ohne Eintrag auf der Allowlist gilt der volle Dritt-Satz`, async () => {
     const daten = await ausgehenderAnruf(fall, "t_fremd");
-    assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+    assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.equal(daten.dynamic_variables.eroeffnung, "");
     assert.equal(daten.dynamic_variables.eroeffnung_gesagt, fall.drittSatz);
   });
 
   test(`Besitzer-Anruf ausgehend (${fall.sprache}): ein Platzhalter als Vorname fällt auf den vollen Dritt-Satz zurück`, async () => {
     const daten = await ausgehenderAnruf(fall, BOOTSTRAP_TENANT_ID, "{{owner_name}}");
-    assert.match(daten.conversation_config_override.agent.first_message, /\. (Bitte sprechen Sie|Please go ahead|Je vous écoute)\.$/);
+    assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
     assert.ok(!daten.dynamic_variables.eroeffnung_gesagt.includes("{{"));
     assert.match(daten.dynamic_variables.eroeffnung_gesagt, /Hermes/);
     assert.ok(daten.dynamic_variables.eroeffnung_gesagt.includes("Jonas Beispiel"));

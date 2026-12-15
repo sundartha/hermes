@@ -60,7 +60,7 @@ test("FELDER-1: Versandmarken und Abrechnungsmarke stehen nach dem Warten in der
     const erster = (await zeile(db, KUNDE, call.id))[spalte];
     assert.equal(erster, ergebnis[feld], name);
     assert.match(erster, ISO, name);
-    a.getCall(call.id)[feld] = null;
+    (await a.leseCall(call.id))[feld] = null;
     await a[name](call.id);
     assert.equal((await zeile(db, KUNDE, call.id))[spalte], erster, name);
   }
@@ -84,7 +84,7 @@ test("FELDER-3: recordWebhookAnchors haengt neue Anker an, ohne Doppelte, und di
   await a.recordWebhookAnchors(call.id, ["anker-1"]);
   await a.recordWebhookAnchors(call.id, ["anker-1", "anker-2"]);
   assert.deepEqual((await zeile(db, KUNDE, call.id)).webhook_anchors, ["anker-1", "anker-2"]);
-  assert.deepEqual(a.getCall(call.id).webhookAnchors, ["anker-1", "anker-2"]);
+  assert.deepEqual((await a.leseCall(call.id)).webhookAnchors, ["anker-1", "anker-2"]);
 });
 
 test("FELDER-4: recordCallEstimatedCostCents schreibt Betrag und Buchungsanker einmal", async () => {
@@ -140,7 +140,7 @@ test("FELDER-7: eine zweite Instanz sieht die Felder sofort, und Mandant Fremd s
   assert.equal((await b.attachActiveCall(call.id)).billedAt, ergebnis.billedAt);
 });
 
-test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder her", async () => {
+test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
@@ -151,7 +151,8 @@ test("FELDER-8: ein Schreibfehler wirft und stellt jedes Feld im Spiegel wieder 
   await assert.rejects(a.recordCallEstimatedCostCents(call.id, { costCents: 5, chargeAnchors: { spendMonthKey: "m", periodKey: "p" } }));
   await assert.rejects(a.recordCallCostTruingResult(call.id, { source: "incomplete", actualCostMicroCents: 7, closedAt: "2030-01-02T03:04:05.000Z" }));
   await assert.rejects(a.recordElDetectorCounts(call.id, { elTags: 1, elB1: 1 }));
-  const danach = a.getCall(call.id);
+  await db.exec("ALTER TABLE call_versteckt RENAME TO call");
+  const danach = await a.leseCall(call.id);
   assert.deepEqual(
     [
       danach.summarySmsSentAt, danach.summaryMailSentAt, danach.notPlacedMailSentAt, danach.billedAt, danach.inboxEntryAt,

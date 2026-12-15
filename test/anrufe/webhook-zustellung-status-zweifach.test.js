@@ -3,14 +3,14 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import {
   WEBHOOK_ZUSTELLUNG_SECRET,
   mitDatenbankVorDemStart,
   mitInstanzHinterRelais,
-  zeilenBis,
 } from "./zwei-instanzen-postgres.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const ANRUF = "call_status1";
 const ANRUF_HAENGT = "call_status2";
@@ -45,33 +45,35 @@ const senden = async (instanz, zustellung) => {
   return { status: antwort.status, text: await antwort.text() };
 };
 
-test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die Zusammenfassung entsteht genau einmal", async (t) => {
+test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die Zusammenfassung entsteht genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(
     t,
-    { anrufe: [ANRUF, ...ZAUN_ANRUFE], env: { WEBHOOK_ZUSTELLUNG_SECRET } },
-    async ({ sql, signer, modell, starte }) => {
+    { anrufe: [ANRUF, ...ZAUN_ANRUFE], env: { WEBHOOK_ZUSTELLUNG_SECRET }, aenderungen: true },
+    async ({ sql, signer, modell, starte, aenderungen }) => {
       for (const anruf of [ANRUF, ...ZAUN_ANRUFE]) {
         await sql(SEGMENT_SQL, [anruf, BOOTSTRAP_TENANT_ID, "caller", "Ich moechte einen Termin"]);
         await sql(SEGMENT_SQL, [anruf, BOOTSTRAP_TENANT_ID, "agent", "Gern, wann passt es Ihnen?"]);
       }
       const [a, b] = [await starte(), await starte()];
       const vorher = modell.count();
+      const quellen = { quellen: [aenderungen, a.ereignisse, b.ereignisse] };
+      const zusammenfassungenBis = (anzahl) => warteBis(t, quellen, () => modell.count() - vorher >= anzahl);
       const zustellung = signierterEndstatus(signer, ANRUF);
       const [vonA, vonB] = await Promise.all([senden(a, zustellung), senden(b, zustellung)]);
       assert.equal(vonA.status, HTTP_OK);
       assert.deepEqual(vonB, vonA);
-      await zeilenBis(async () => modell.count() - vorher, (anzahl) => anzahl >= EINE_ZUSAMMENFASSUNG);
+      await zusammenfassungenBis(EINE_ZUSAMMENFASSUNG);
       for (const [nr, anruf] of ZAUN_ANRUFE.entries()) {
         assert.equal((await senden([a, b][nr], signierterEndstatus(signer, anruf))).status, HTTP_OK);
       }
-      await zeilenBis(async () => modell.count() - vorher, (anzahl) => anzahl >= ZUSAMMENFASSUNGEN_MIT_ZAUN);
+      await zusammenfassungenBis(ZUSAMMENFASSUNGEN_MIT_ZAUN);
       assert.equal(modell.count() - vorher, ZUSAMMENFASSUNGEN_MIT_ZAUN);
     },
   );
 });
 
-test("Status-Endzustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", async (t) => {
-  await mitInstanzHinterRelais(t, { anrufe: [ANRUF_HAENGT] }, async ({ a, sql, signer, relais }) => {
+test("Status-Endzustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzHinterRelais(t, { anrufe: [ANRUF_HAENGT], aenderungen: true }, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
     const beginn = Date.now();
     const antwort = await senden(a, signierterEndstatus(signer, ANRUF_HAENGT));
@@ -79,10 +81,10 @@ test("Status-Endzustellung bei hängender Ablage: die Instanz verarbeitet sie tr
     assert.ok(Date.now() - beginn <= ANTWORT_FRIST_MS);
     assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
-    const stand = await zeilenBis(
-      async () => (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0].status,
-      (status) => status === "completed",
-    );
+    const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {
+      const { status } = (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0];
+      return status === "completed" && status;
+    });
     assert.equal(stand, "completed");
   });
 });

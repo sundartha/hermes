@@ -1,7 +1,8 @@
-import { startServer, waitUntil } from "../helpers.js";
+import { startServer } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
+import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
-const WARTE_FRIST_MS = 3000;
 const LOG_VORSILBE = "[lebenszeichen]";
 
 export const MELDE_TOKEN = "erfundenes-lebenszeichen-token";
@@ -14,13 +15,13 @@ export const antwortetMit = (status) => (antwort) => {
 
 export const antwortetNie = () => {};
 
-export async function wirdWahr(bedingung) {
-  try {
-    await waitUntil(bedingung, { timeoutMs: WARTE_FRIST_MS });
-    return true;
-  } catch {
-    return false;
-  }
+export function quellenVon(dienst, ...weitere) {
+  return { quellen: [dienst.ereignisse, ...weitere], kind: dienst.child, ausgabe: () => dienst.stdout };
+}
+
+export async function wirdWahr(t, quellen, bedingung) {
+  await warteBis(t, quellen, bedingung);
+  return true;
 }
 
 export function lebenszeichenZeilen(dienst) {
@@ -46,12 +47,14 @@ export async function mitEmpfaenger(antworte, pruefung) {
   const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
     vermerke({ pfad: req.url, zeitMs: performance.now() });
     res.once("close", () => {
-      if (!res.writableFinished) verbindungen.abgebrochen += 1;
+      if (res.writableFinished) return;
+      verbindungen.abgebrochen += 1;
+      attrappe.ereignisse.emit("aenderung");
     });
     antworte(res);
   });
   try {
-    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, verbindungen });
+    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, verbindungen, ereignisse: attrappe.ereignisse });
   } finally {
     await attrappe.close();
   }
@@ -65,8 +68,25 @@ export async function mitGemeldetemDienst({ antworte, umgebung }, pruefung) {
   );
 }
 
-export async function unerreichbaresMeldeZiel() {
-  const attrappe = await starteAnbieterServer(() => {});
-  await attrappe.close();
-  return meldeZiel(attrappe.url);
+const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = 2;
+
+export function meldeZielOhneLauscher() {
+  return meldeZiel(`http://127.0.0.1:${PRIVILEGIERTER_PORT_OHNE_LAUSCHER}`);
+}
+
+export async function mitLebenszeichenDienstAufPostgres(umgebung, pruefung) {
+  const dienst = await starteHermesAufEchtemPostgres(umgebung.DATABASE_URL, umgebung);
+  try {
+    await pruefung(dienst);
+  } finally {
+    await dienst.stop();
+  }
+}
+
+export async function mitGemeldetemDienstAufPostgres({ antworte, umgebung }, pruefung) {
+  await mitEmpfaenger(antworte, (empfaenger) =>
+    mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: empfaenger.adresse, ...umgebung }, (dienst) =>
+      pruefung(dienst, empfaenger),
+    ),
+  );
 }

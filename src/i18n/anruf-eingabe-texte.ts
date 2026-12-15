@@ -6,33 +6,42 @@ interface Grenzen {
   maxLen: number;
 }
 type Felder = Record<string, unknown>;
-type Teilobjekt = { value: Felder | null; error?: undefined } | { error: string; value?: undefined };
+export interface Eingabefehler {
+  code: string;
+  field: string;
+  max?: number;
+  allowed?: readonly string[];
+}
+type Teilobjekt = { value: Felder | null; error?: undefined } | { error: Eingabefehler; value?: undefined };
 
 const OPEN_QUESTIONS_LIMITS = { maxItems: 10, maxLen: 300 };
 
-export function invalidText(name: TextName, value: unknown): string | null {
+export function eingabefehlerKoerper({ code, ...einzelheiten }: Eingabefehler): { error: string } & Omit<Eingabefehler, "code"> {
+  return { error: code, ...einzelheiten };
+}
+
+export function invalidText(name: TextName, value: unknown): Eingabefehler | null {
   if (value == null) return null;
-  if (typeof value !== "string") return `${name} muss ein String sein`;
-  if (value.length > TEXT_LIMITS[name])
-    return `${name} ist zu lang (max. ${String(TEXT_LIMITS[name])} Zeichen)`;
+  if (typeof value !== "string") return { code: "not_a_string", field: name };
+  if (value.length > TEXT_LIMITS[name]) return { code: "too_long", field: name, max: TEXT_LIMITS[name] };
   return null;
 }
 
-export function invalidStringArray(name: string, value: unknown, { maxItems, maxLen }: Grenzen): string | null {
+export function invalidStringArray(name: string, value: unknown, { maxItems, maxLen }: Grenzen): Eingabefehler | null {
   if (value == null) return null;
-  if (!Array.isArray(value)) return `${name} muss eine Liste sein`;
-  if (value.length > maxItems) return `${name} hat zu viele Eintraege (max. ${String(maxItems)})`;
+  if (!Array.isArray(value)) return { code: "not_a_list", field: name };
+  if (value.length > maxItems) return { code: "too_many_entries", field: name, max: maxItems };
   for (const entry of value) {
-    if (typeof entry !== "string") return `${name} darf nur Texte enthalten`;
-    if (entry.length > maxLen) return `${name}: Eintrag zu lang (max. ${String(maxLen)} Zeichen)`;
+    if (typeof entry !== "string") return { code: "list_entry_not_a_string", field: name };
+    if (entry.length > maxLen) return { code: "list_entry_too_long", field: name, max: maxLen };
   }
   return null;
 }
 
-export function invalidEnum(name: string, value: unknown, allowed: readonly string[]): string | null {
+export function invalidEnum(name: string, value: unknown, allowed: readonly string[]): Eingabefehler | null {
   if (value == null) return null;
-  if (typeof value !== "string") return `${name} muss ein String sein`;
-  if (!allowed.includes(value)) return `${name} muss einer von ${allowed.join(", ")} sein`;
+  if (typeof value !== "string") return { code: "not_a_string", field: name };
+  if (!allowed.includes(value)) return { code: "not_allowed_value", field: name, allowed };
   return null;
 }
 
@@ -51,10 +60,10 @@ function validateSubObject({
   name: string;
   raw: unknown;
   fields: readonly string[];
-  checkFields: (felder: Felder) => string | null;
+  checkFields: (felder: Felder) => Eingabefehler | null;
 }): Teilobjekt {
   if (raw == null) return { value: null };
-  if (typeof raw !== "object" || Array.isArray(raw)) return { error: `${name} muss ein Objekt sein` };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { error: { code: "not_an_object", field: name } };
   const value = pickKnownFields(raw, fields);
   if (value == null) return { value: null };
   const error = checkFields(value);

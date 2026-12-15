@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -6,6 +7,7 @@ import { attrappenFehler } from "../gemeinsam/instanz-ausgabe.js";
 import { hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, nowSeconds, waitUntil } from "../helpers.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
+import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
@@ -27,11 +29,43 @@ let ereignisZaehler = 0;
 const meldeFehler = (fehler) => console.error("[attrappe] ereignis:", fehler.message);
 const AUFLEGEN_SCHRITT = "Auflegen";
 
-function festhalten(eigeneFehler, fehler) {
+function zaehlendesWarten(kontext, wartestellen, ereignisse) {
+  return async ({ name, callId }, optionen, bedingung) => {
+    const stelle = { name, callId, pruefungen: 0, ereignisse: 0 };
+    const zaehle = () => (stelle.ereignisse += 1);
+    for (const quelle of optionen.quellen) quelle.on("aenderung", zaehle);
+    try {
+      return await warteBis(kontext, optionen, () => {
+        stelle.pruefungen += 1;
+        return bedingung();
+      });
+    } finally {
+      for (const quelle of optionen.quellen) quelle.off("aenderung", zaehle);
+      wartestellen.push(stelle);
+      ereignisse.emit("aenderung", "attrappe");
+    }
+  };
+}
+
+function warteKontext(t, wartestellen, ereignisse) {
+  if (!t) return { kontext: null, schluss: null };
+  const schluss = new AbortController();
+  const kontext = { signal: AbortSignal.any([t.signal, schluss.signal]) };
+  kontext.zaehle = zaehlendesWarten(kontext, wartestellen, ereignisse);
+  return { kontext, schluss };
+}
+
+function festhalten(eigeneFehler, fehler, ereignisse) {
   eigeneFehler.push(fehler.message);
   attrappenFehler.add(fehler.message);
   hebeAusgabenAuf();
   meldeFehler(fehler);
+  ereignisse.emit("aenderung", "attrappe");
+}
+
+function warteAufElWahl({ kontext, ereignisse, callId }, elGewaehlt) {
+  if (!kontext) return waitUntil(() => elGewaehlt(callId), { timeoutMs: WARTE_FRIST_MS });
+  return kontext.zaehle({ name: "EL-Wahl", callId }, { quellen: [ereignisse] }, () => elGewaehlt(callId));
 }
 
 async function mitSchritt(callId, schritt, lauf) {
@@ -91,7 +125,23 @@ function beendetBeimAnbieter(anfragen, callId) {
   return anfragen.some((a) => (a.methode === "DELETE" && a.pfad === konversationPfad) || beinPfade.includes(a.pfad));
 }
 
-export async function starteAnrufstartAttrappe({ signer } = {}) {
+function gespraechBeendetBeimAnbieter(anfragen, konversation) {
+  assert.ok(konversation, "ohne Gespraechs-ID laesst sich das Beenden keinem Anruf zuordnen");
+  const callId = konversation.slice(KONVERSATION_VORSATZ.length);
+  const beinPfade = [calleeVon(callId), elVon(callId)].map((bein) => `/v2/calls/${bein}/actions/hangup`);
+  return anfragen.some(
+    (a) => (a.methode === "DELETE" && a.pfad === KONVERSATION_PFAD + konversation) || beinPfade.includes(a.pfad),
+  );
+}
+
+const startsVon = (anfragen) =>
+  anfragen.filter(
+    (a) =>
+      a.methode === "POST" &&
+      (a.pfad.startsWith(START_PFAD) || (a.pfad === WAHL_PFAD && !gewaehlterBefehl(a).endsWith(EL_BEIN_ENDUNG))),
+  );
+
+export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
   const instanzen = new Map();
@@ -99,6 +149,10 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
   const aufgelegteAnrufe = new Set();
   const laeufe = new Set();
   const eigeneFehler = [];
+  const ereignisse = new EventEmitter();
+  const wartestellen = [];
+  let fristBeimSchliessenAbgelaufen = null;
+  const { kontext, schluss } = warteKontext(t, wartestellen, ereignisse);
   const besitzerVon = (callId) => besitzer.get(callId) ?? [...instanzen.values()].at(-1);
   const elGewaehlt = (callId) =>
     anfragen.some((a) => a.pfad === WAHL_PFAD && gewaehlterBefehl(a) === `vorspann-${callId}${EL_BEIN_ENDUNG}`);
@@ -106,7 +160,7 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
   function imHintergrund(lauf) {
     const festgehalten = new Promise((fertig) => setImmediate(fertig))
       .then(lauf)
-      .catch((fehler) => festhalten(eigeneFehler, fehler))
+      .catch((fehler) => festhalten(eigeneFehler, fehler, ereignisse))
       .finally(() => laeufe.delete(festgehalten));
     laeufe.add(festgehalten);
   }
@@ -114,8 +168,9 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
   async function nimmAn(callId, hermes) {
     const schritt = (name, lauf) => mitSchritt(callId, name, lauf);
     await schritt("Annahme", () => sende(hermes.url, callId, { typ: "call.answered", bein: calleeVon(callId) }));
-    await schritt("EL-Wahl", () => waitUntil(() => elGewaehlt(callId), { timeoutMs: WARTE_FRIST_MS }));
-    await schritt("Bindung", async () => bindeGespraech(hermes, callId, await hermes.leseAnruf(callId)));
+    await schritt("EL-Wahl", () => warteAufElWahl({ kontext, ereignisse, callId }, elGewaehlt));
+    const leseAnruf = () => (kontext ? hermes.leseAnruf(callId, kontext) : hermes.leseAnruf(callId));
+    await schritt("Bindung", async () => bindeGespraech(hermes, callId, await leseAnruf()));
     await schritt("Ereignis", () => sendeNachBindung(sende, hermes.url, callId));
   }
 
@@ -166,24 +221,15 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
       const anfrage = { methode: req.method, pfad: req.url, body: JSON.parse(roh || "{}") };
       anfragen.push(anfrage);
       beantworte(anfrage, res);
+      ereignisse.emit("aenderung", "attrappe");
     });
   });
   return {
     url: attrappe.url,
-    starts: () =>
-      anfragen.filter(
-        (a) =>
-          a.methode === "POST" &&
-          (a.pfad.startsWith(START_PFAD) || (a.pfad === WAHL_PFAD && !gewaehlterBefehl(a).endsWith(EL_BEIN_ENDUNG))),
-      ),
-    beendetGespraech: (konversation) => {
-      assert.ok(konversation, "ohne Gespraechs-ID laesst sich das Beenden keinem Anruf zuordnen");
-      const callId = konversation.slice(KONVERSATION_VORSATZ.length);
-      const beinPfade = [calleeVon(callId), elVon(callId)].map((bein) => `/v2/calls/${bein}/actions/hangup`);
-      return anfragen.some(
-        (a) => (a.methode === "DELETE" && a.pfad === KONVERSATION_PFAD + konversation) || beinPfade.includes(a.pfad),
-      );
-    },
+    ereignisse,
+    wartestellen: () => wartestellen.map((stelle) => ({ ...stelle })),
+    starts: () => startsVon(anfragen),
+    beendetGespraech: (konversation) => gespraechBeendetBeimAnbieter(anfragen, konversation),
     beendetAnruf: (callId) => beendetBeimAnbieter(anfragen, callId),
     verbinde: (ziel) => instanzen.set(ziel.host, ziel),
     legtAuf: (konversation) => {
@@ -191,8 +237,12 @@ export async function starteAnrufstartAttrappe({ signer } = {}) {
       return sende(besitzerVon(callId).url, callId, { typ: "call.hangup", bein: calleeVon(callId) });
     },
     fehler: () => [...eigeneFehler],
+    schliessenVorWarteFrist: () => fristBeimSchliessenAbgelaufen === false,
     schliessen: async () => {
+      schluss?.abort();
+      const frist = AbortSignal.timeout(WARTE_FRIST_MS);
       while (laeufe.size > 0) await Promise.allSettled([...laeufe]);
+      fristBeimSchliessenAbgelaufen = frist.aborted;
       eigeneFehler.forEach((meldung) => attrappenFehler.delete(meldung));
       await attrappe.close();
     },

@@ -1,12 +1,15 @@
 import "./process-guards.js";
 import { config } from "./config.ts";
 import * as store from "./store.js";
-import { fruehwarnung } from "./routes/intern-anrufe-laufend.js";
+import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
+import { texteFuer } from "./anrufe/texte-erzeugen.ts";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
+import { endeSchreiben } from "./telephony/anruf-abschluss.ts";
+import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
@@ -64,6 +67,7 @@ import { zaehleAbschluesse } from "./abschalten.js";
 import { anfrage } from "./utils/anfrage.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
 import { starteTelemetrie } from "./utils/telemetrie.ts";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 await store.oeffneSpeicher();
 
@@ -113,7 +117,7 @@ const inboundTrunkSweep = makeTrunkSweep({
   elRead,
   reparatur: elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config),
   mitStartSperre: store.mitStartSperre,
-  jetzt: () => new Date(),
+  jetzt: jetztDatum,
 });
 
 const paidWithoutNumberWatch = makePaidWithoutNumberWatch({ store, config, audit: durableAudit });
@@ -127,6 +131,13 @@ const priceDriftWatch = makePriceDriftWatch({
   lesePreis: (priceId) => stripeBilling.retrievePriceAmount(priceId),
 });
 
+const gebeFrei = async (call) => {
+  store.leitungsplaetze?.freigeben(call.id);
+  await callFinishOhneUrteil.releaseReserve(call);
+};
+
+const nachholliste = makeNachholliste({ store, abrechnen: (call, nachbuchung) => callFinishOhneUrteil.settleBilling(call, nachbuchung), schreibeEnde: (callId, ende) => endeSchreiben(callId, ende, store), nachAbschluss: gebeFrei });
+
 const callFinishOhneUrteil = makeCallFinish({
   store,
   config,
@@ -139,6 +150,8 @@ const callFinishOhneUrteil = makeCallFinish({
   metrics,
   leitungsplaetze: store.leitungsplaetze,
   budgetReservierung: store.budgetReservierung,
+  fremdeTexte: texteFuer,
+  nachholliste,
 });
 
 const abschluesse = zaehleAbschluesse();
@@ -149,10 +162,10 @@ const callFinish = {
   ),
 };
 
-const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: Date.now });
+const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
-const endCarrierCall = (callId, gelesen) => {
-  const call = store.getCall(callId) ?? gelesen;
+const endCarrierCall = async (callId, gelesen) => {
+  const call = (await store.leseCall(callId)) ?? gelesen;
   const auflegen = call ? hangUpAction(voiceControl, call, call.twilioSid) : null;
   return auflegen?.();
 };
@@ -185,7 +198,7 @@ const lifecycle = makeCallLifecycle({
 
 const inboundBridges = makeInboundBridges({
   store,
-  now: Date.now,
+  now: jetztMs,
   umleiten: ({ call, rueckfallUrl }) =>
     umleitenOderAuflegen({ voiceControl, endCarrierCall, call, url: `${config.server.publicUrl}${rueckfallUrl}` }),
 });
@@ -224,8 +237,8 @@ const provisionRetryWatch = makeProvisionRetryWatch({
 
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,
-  ablage: config.store.storeBackend === "pg" ? store.ttsAblage : null,
-  bisFreigabeAblage: config.store.storeBackend === "pg" ? makeAblageBisFreigabe(store.ttsAblage) : null,
+  ablage: store.ttsAblage,
+  bisFreigabeAblage: makeAblageBisFreigabe(store.ttsAblage),
 });
 
 const TTS_QUOTA_WARN_EVENT = "tts_quota_warning";
@@ -233,7 +246,7 @@ const TTS_QUOTA_SMS_PREFIX = "[Hermes] ElevenLabs-Kontingent-Warnschwelle erreic
 function onTtsQuotaWarning(warning) {
   const detail = `zeichen=${warning.characters}/${warning.quota} zyklus=${warning.cycleKey}`;
   audit(TTS_QUOTA_WARN_EVENT, null, detail);
-  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: () => new Date() });
+  sendBootstrapAlertSms({ messaging, config, store, prefix: TTS_QUOTA_SMS_PREFIX, detail, logTag: TTS_QUOTA_WARN_EVENT, jetzt: jetztDatum });
 }
 
 const directiveSynth = makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning: onTtsQuotaWarning });
@@ -251,8 +264,9 @@ const vorspannAblauf = makeVorspannAblauf({
   awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   billThunk,
   finishCall: callFinish.finishCall,
+  beiEndefehler: nachholliste.merkeEnde,
   ausgehendGesperrt: () => ausgehendGesperrt(config, store),
-  now: Date.now,
+  now: jetztMs,
 });
 
 const consultDelivery = makeConsultDelivery({ store, webhookHoldMs: config.tenancy.elConsultAnswerMs });
@@ -297,6 +311,7 @@ const deps = {
   provisionRetryWatch,
   priceDriftWatch,
   nachbuchlauf,
+  nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -309,7 +324,7 @@ const deps = {
   abschaltweiche: makeAbschaltweiche(),
   healthzOptionen: {
     zeitplaene: provisioning.ueberfaelligeZeitplaene,
-    fruehwarnung: () => fruehwarnung(store, Date.now()),
+    fruehwarnung: macheFruehwarnung({ store }),
   },
 };
 const { app, auditStore, zeitplaeneAnmelden } = await buildApp(deps);

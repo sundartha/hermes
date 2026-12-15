@@ -3,20 +3,21 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState, startServer, warteAufEreignis } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5_000;
+const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const NUMMER_PRAEFIX = "+4915112392";
 const AUDIO_BYTES = 200_000;
 const GRUND = "el_uebergabe_gescheitert";
 const INSTANZ = "inst-6125";
 
-const warteAuf = (bedingung) => warteAufEreignis([umgebung.srv.ereignisse, umgebung.attrappe.ereignisse], bedingung, { timeoutMs: WARTE_FRIST_MS });
+const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -86,7 +87,7 @@ beforeEach(async () => {
     PUBLIC_URL: "https://agent.test",
     RENDER_INSTANCE_ID: INSTANZ,
   };
-  umgebung.srv = await startServer({ env, seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }) });
+  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }) });
 });
 
 afterEach(async () => {
@@ -95,10 +96,8 @@ afterEach(async () => {
 });
 
 let zaehler = 0;
-const anrufIn = (id) => {
-  const { calls } = umgebung.srv.readStore();
-  return calls.find((eintrag) => eintrag.id === id);
-};
+const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
+const aktuellerAnruf = async (id) => anrufIn(await umgebung.srv.leseSpeicher(), id);
 
 function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
   const roh = JSON.stringify({ data: { id: `evt-6122-${(zaehler += EINMAL)}`, event_type: typ, payload: { call_control_id: bein, status: "completed", ...zusatz } } });
@@ -110,24 +109,24 @@ function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
   });
 }
 
-async function angenommenerAnruf() {
+async function angenommenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren" }),
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
   const { callId } = await antwort.json();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(() => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await warteAuf(() => anrufIn(callId).elCallControlId === elVon(callId));
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).elCallControlId === elVon(callId));
   return callId;
 }
 
-async function elLegtAuf(callId, zusatz) {
+async function elLegtAuf(t, callId, zusatz) {
   await sende(callId, "call.hangup", { bein: elVon(callId), zusatz });
-  await warteAuf(() => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(() => anrufIn(callId).status === "failed");
+  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status === "failed");
 }
 
 for (const [name, zusatz, erwartet] of [
@@ -137,9 +136,9 @@ for (const [name, zusatz, erwartet] of [
   ["keiner", { hangup_source: "callee" }, `${GRUND}:hangup_cause=- sip_hangup_cause=- hangup_source=callee instanz=${INSTANZ}`],
   ["unsicher", { hangup_cause: "x y;z" }, `${GRUND}:hangup_cause=- sip_hangup_cause=- hangup_source=- instanz=${INSTANZ}`],
 ]) {
-  test(`6122-B5: Ursache des EL-Beins im failureReason, ${name}`, async () => {
-    const callId = await angenommenerAnruf();
-    await elLegtAuf(callId, zusatz);
-    assert.equal(anrufIn(callId).failureReason, erwartet);
+  test(`6122-B5: Ursache des EL-Beins im failureReason, ${name}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const callId = await angenommenerAnruf(t);
+    await elLegtAuf(t, callId, zusatz);
+    assert.equal((await aktuellerAnruf(callId)).failureReason, erwartet);
   });
 }

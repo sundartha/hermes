@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
@@ -83,19 +84,19 @@ function placeCall(srv, identity, body = {}) {
       "Content-Type": "application/json",
       ...(identity ? { "X-Internal-Identity": identity } : {}),
     },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", language: "en", ...body }),
+    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en", ...body }),
   });
 }
 
-const outboundCallsTo = (srv) =>
-  srv.readStore().calls.filter((c) => c.direction === "outbound" && c.to === TO);
+const outboundCallsTo = async (srv) =>
+  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 async function tryOutbound(env, seed, identity) {
   const attrappe = await starteAbbrechendeAttrappe("quota", seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await startServer({ env: { ...attrappe.env, ...env }, seed });
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...attrappe.env, ...env }, seed });
   try {
     const res = await placeCall(srv, identity);
-    return { status: res.status, body: await res.text(), callCount: outboundCallsTo(srv).length };
+    return { status: res.status, body: await res.text(), callCount: (await outboundCallsTo(srv)).length };
   } finally {
     await srv.stop();
     await attrappe.close();
@@ -109,7 +110,7 @@ test("erschoepfte Plan-Minuten blocken den Outbound (402 grund=minutes), KEIN Ca
   });
   const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
   assert.equal(status, 402, "Minuten erschoepft -> geblockt");
-  assert.match(body, /Plan-Minuten/, "Minuten-Meldung (eigene Achse)");
+  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre (eigene Achse)");
   assert.equal(callCount, 0, "Block VOR createCall -> kein Call-Record");
 });
 
@@ -121,7 +122,7 @@ test("Minuten- und Budget-Achse sind getrennt (verschiedene 402-Meldungen)", asy
   });
   const budgetRes = await tryOutbound(PAY_ENV, budgetSeed, SUB_A);
   assert.equal(budgetRes.status, 402, "Budget erschoepft -> geblockt");
-  assert.match(budgetRes.body, /budget limit/, "Budget-Gate feuert VOR dem Minuten-Gate");
+  assert.equal(JSON.parse(budgetRes.body).error, "budget_tenant", "Budget-Gate feuert VOR dem Minuten-Gate");
 
   const minutesSeed = seedQuota({
     subscription: STARTER_SUB,
@@ -129,7 +130,7 @@ test("Minuten- und Budget-Achse sind getrennt (verschiedene 402-Meldungen)", asy
   });
   const minutesRes = await tryOutbound(PAY_ENV, minutesSeed, SUB_A);
   assert.equal(minutesRes.status, 402, "Minuten erschoepft -> geblockt");
-  assert.match(minutesRes.body, /Plan-Minuten/, "eigenes Minuten-Gate, getrenntes if");
+  assert.equal(JSON.parse(minutesRes.body).error, "minutes", "eigenes Minuten-Gate, getrenntes if");
 });
 
 test("Owner/Bootstrap nie minuten-gesperrt (kein Plan) -> erreicht Originate (500)", async () => {
@@ -143,7 +144,7 @@ test("fail-closed: aktiver Subscriber OHNE Plan -> 402 grund=minutes (absichtlic
   const seed = seedQuota({ subscription: {}, usageEvents: [] });
   const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
   assert.equal(status, 402, "kein Plan -> fail-closed blocken");
-  assert.match(body, /Plan-Minuten/, "fail-closed ueber das Minuten-Gate");
+  assert.equal(JSON.parse(body).error, "minutes", "fail-closed ueber das Minuten-Gate");
   assert.equal(callCount, 0, "kein Call");
 });
 
@@ -164,7 +165,7 @@ test("PAYMENT_ENABLED=false: Minuten-Gate ist No-Op -> erreicht Originate (500)"
 
 test("Inbound nicht minuten-gegated: erschoepfte Minuten -> normale Begruessung (200)", async () => {
   const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const srv = await startServer({ env: PAY_ENV, seed });
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: PAY_ENV, seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

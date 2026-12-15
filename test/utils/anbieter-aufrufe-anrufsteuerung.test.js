@@ -1,4 +1,5 @@
 import { test, mock, after } from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
@@ -20,6 +21,7 @@ const FEHLERTEXT_SUCHE = `Number ${NUMMER_IM_FEHLERTEXT} rate limited`;
 const BELEG_MIKRO_CENT = 5_000_000;
 const SOLL_RUFNUMMER = "+4930123456";
 const HOECHSTDAUER_S = 60;
+const ZEITGRENZE_MS = 120_000;
 
 const telnyx = {
   anfragen: [],
@@ -49,24 +51,27 @@ process.env.TELNYX_ACCOUNT_SID = "acct_test";
 process.env.PROVIDER_CURRENCY = "USD";
 
 const helfer = await import("../helpers.js");
-const { seedCall, seedState, tempDataDir, schalteNebenkanaeleAb, waitUntil } = helfer;
+const { seedCall, seedState, schalteNebenkanaeleAb } = helfer;
 const MANDANT = seedCall().tenantId;
 schalteNebenkanaeleAb();
-process.env.DATA_DIR = tempDataDir(
+const { makePgTestStore, oeffneFassadeAufPglite, warteBis } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
   seedState({
     calls: ["b13", "b14"].map((kennung) =>
       seedCall({ id: `anruf_${kennung}`, twilioSid: `CA_${kennung}`, provider: "telnyx", maxDurationS: HOECHSTDAUER_S }),
     ),
   }),
 );
+await store.zustandNachladen();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
 const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengigkeiten.js");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");
-const store = await import("../../src/store.js");
 const { config: hermesConfig } = await import("../../src/config.ts");
 const telephonie = hermesConfig.telephony;
 const ANRUF_FUER = (nummer) => `anruf_${nummer}`;
@@ -347,18 +352,22 @@ test("B13: eine haengende Messung haelt cancel_call nicht auf", async (t) => {
   assert.ok(ergebnis.dauerMs < GRENZE_ABBRUCH_MS, `dauerte ${ergebnis.dauerMs} ms`);
 });
 
-test("B14: eine haengende Messung haelt die Abrechnung nach einem gescheiterten Auflegen nicht auf", async (t) => {
+test("B14: eine haengende Messung haelt die Abrechnung nach einem gescheiterten Auflegen nicht auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   zuruecksetzen();
   telnyx.auflegen = { status: HTTP_FEHLER, koerper: {} };
   const abgerechnet = [];
+  const abrechnungen = new EventEmitter();
   const ergebnis = await mitTelemetrie(async ({ telemetrie }) => {
     haengtBeimErfassen(telemetrie);
     return mitAnrufApp(
       t,
-      (anruf) => abgerechnet.push(anruf.id),
+      (anruf) => {
+        abgerechnet.push(anruf.id);
+        abrechnungen.emit("aenderung", "abrechnung");
+      },
       async (url) => {
         const antwort = await bricheAb(url, "b14");
-        await waitUntil(() => abgerechnet.length > 0);
+        await warteBis(t, { quellen: [abrechnungen] }, () => abgerechnet.length > 0);
         return antwort;
       },
     );
@@ -367,5 +376,5 @@ test("B14: eine haengende Messung haelt die Abrechnung nach einem gescheiterten 
   assert.deepEqual(ergebnis.koerper, { status: "cancelled" });
   assert.ok(ergebnis.dauerMs < GRENZE_ABBRUCH_MS, `dauerte ${ergebnis.dauerMs} ms`);
   assert.deepEqual(abgerechnet, [ANRUF_FUER("b14")]);
-  assert.equal(store.getCall(ANRUF_FUER("b14")).status, "cancelled");
+  assert.equal((await store.leseCall(ANRUF_FUER("b14"))).status, "cancelled");
 });

@@ -7,10 +7,9 @@ import { NOT_PLACED, failureReasonBase } from "../../src/telephony/failure-reaso
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
 import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
-import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  startServer,
   seedState,
   seedCall,
   mcpPost,
@@ -18,10 +17,15 @@ import {
   readToolResult,
   stdioServerTransport,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const CALL_ID = "call_p5b";
 const HTTP_OK = 200;
+const HINWEIS_WERKZEUG_BERECHTIGUNG =
+  "Note: live questions during the call only reach this chat if the connector's tool " +
+  "permission is granted.";
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -80,7 +84,7 @@ function finishedCall(overrides = {}) {
 async function getCallStatusFailureReason(failureReason) {
   return withGateway({ callBody: finishedCall({ failureReason }) }, async () => {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_p5b", language: "de" });
-    const result = await handlers.get("get_call_status")({ call_id: CALL_ID });
+    const result = await handlers.get("get_call_status")({ call_id: CALL_ID, language: "de" });
     return result.structuredContent.failure_reason;
   });
 }
@@ -98,7 +102,7 @@ test("P5b (O-13 Teil 2, Fall A): get_call_status UND await_call_event liefern nu
       language: "de",
     });
 
-    const statusResult = await handlers.get("get_call_status")({ call_id: CALL_ID });
+    const statusResult = await handlers.get("get_call_status")({ call_id: CALL_ID, language: "de" });
     assert.equal(statusResult.structuredContent.failure_reason, NOT_PLACED);
 
     const eventResult = await handlers.get("await_call_event")({
@@ -128,7 +132,7 @@ test("P5b (O-13 Teil 2, Fall E): detailfreie Token reisen unveraendert durch - d
 
 test("P5b (O-13 Teil 2, Fall B, HTTP): der echte Serverprozess kuerzt failure_reason im Tool-Output, /api/calls/:id traegt das volle Token weiter", async () => {
   const rohesToken = `${NOT_PLACED}:start-403`;
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
         seedCall({
@@ -149,7 +153,7 @@ test("P5b (O-13 Teil 2, Fall B, HTTP): der echte Serverprozess kuerzt failure_re
     const toolRes = await mcpPost(
       `${srv.localUrl}/mcp`,
       null,
-      toolCall("get_call_status", { call_id: CALL_ID }),
+      toolCall("get_call_status", { call_id: CALL_ID, language: "en" }),
     );
     const toolResult = await readToolResult(toolRes);
     assert.notEqual(toolResult.isError, true, "Erfolgslauf ist kein Fehler");
@@ -175,7 +179,7 @@ test("P5b (O-13 Teil 2, Fall C, stdio): der echte stdio-Kindprozess kuerzt failu
     await client.connect(transport);
     const result = await client.callTool({
       name: "get_call_status",
-      arguments: { call_id: CALL_ID },
+      arguments: { call_id: CALL_ID, language: "en" },
     });
     assert.notEqual(result.isError, true, `Erfolgslauf ist kein Fehler (stderr: ${stderr.text})`);
     assert.equal(result.structuredContent.failure_reason, NOT_PLACED);
@@ -231,17 +235,18 @@ async function placeCallText({ consultAllowed, language }) {
     const result = await handlers.get("place_call")({
       to: "+4915112345678",
       objective: "Test",
+      opening_sentence: satzAusAuftrag("Test", language),
       language,
     });
     return result.content[0].text;
   });
 }
 
-test("P5b (O-27 Teil 2, Fall F): der Hinweis haengt weiterhin an jedem place_call-Ergebnis mit Consult, in JEDER unterstuetzten Sprache", async () => {
+test("P5b (O-27 Teil 2, Fall F): der Hinweis haengt weiterhin an jedem place_call-Ergebnis mit Consult, in JEDER unterstuetzten Sprache englisch", async () => {
+  const hint = HINWEIS_WERKZEUG_BERECHTIGUNG;
   for (const language of SUPPORTED_LANGUAGES) {
-    const hint = localeFor(language).mcp.consultPermissionHint;
     const withConsult = await placeCallText({ consultAllowed: true, language });
-    assert.ok(withConsult.includes(hint), `Sprache ${language}: Hinweis vorhanden mit Consult`);
+    assert.ok(withConsult.includes(hint), `Sprache ${language}: englischer Hinweis vorhanden mit Consult`);
     const withoutConsult = await placeCallText({ consultAllowed: false, language });
     assert.ok(
       !withoutConsult.includes(hint),
@@ -274,7 +279,7 @@ const SACHINFORMATION_MARKER = {
   fr: "autorisation",
 };
 
-test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung, mit Positiv-Kontrolle gegen den Bestand", () => {
+test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung, mit Positiv-Kontrolle gegen den Bestand", async () => {
   assert.deepEqual(
     Object.keys(AUFFORDERUNGS_MARKER).sort(),
     [...SUPPORTED_LANGUAGES].sort(),
@@ -292,13 +297,9 @@ test("P5b (O-27 Teil 2, Fall G): keine Aufforderung in irgendeiner Sprachfassung
       `${language}: Positiv-Kontrolle Modalverb im Bestandstext`,
     );
 
-    const neu = localeFor(language).mcp.consultPermissionHint;
+    const neu = await placeCallText({ consultAllowed: true, language });
     assert.ok(!neu.includes(wertLabel), `${language}: kein Wert-Label 'Zulassen'/'Allow'/...`);
     assert.ok(!neu.includes(modalverb), `${language}: kein Modalverb 'muss'/'needs to be set'/...`);
-
-    assert.ok(
-      neu.includes(SACHINFORMATION_MARKER[language]),
-      `${language}: Gegenstand (Berechtigung/permission/autorisation) bleibt genannt`,
-    );
+    assert.ok(neu.includes(SACHINFORMATION_MARKER.en), `${language}: Gegenstand (permission) bleibt genannt`);
   }
 });

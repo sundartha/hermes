@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-const karte = JSON.parse(readFileSync(fileURLToPath(new URL("../../tools/bereiche.json", import.meta.url)), "utf8"));
+import { karteAus, zuordnung } from "../../tools/bausteine.mjs";
+import { echteKarte, fachlogikMuster } from "../helpers/bausteinkarte.js";
 
-function treffer(bereich, liste, datei) {
-  const eintrag = karte.find((e) => e.bereich === bereich);
-  return eintrag[liste].some((muster) => new RegExp(muster).test(datei));
+const roh = echteKarte();
+const karte = karteAus(roh);
+
+function treffer(baustein, liste, datei) {
+  if (liste === "fachlogik") return fachlogikMuster(roh, baustein).some((muster) => muster.test(datei));
+  return zuordnung(karte, datei).baustein?.baustein === baustein;
 }
 
 const NUMBERS = "src/telephony/adapters/telnyx/numbers.js";

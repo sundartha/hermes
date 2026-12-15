@@ -8,10 +8,10 @@ import { ROOT } from "../helpers.js";
 import { WIDGET_CALL, widgetHtml, widgetVersion } from "../../src/ui/widget-catalog.ts";
 import { widgetPins } from "../../src/ui/registry.ts";
 import {
-  legacySnapshot,
-  oauthSnapshot,
+  legacySnapshotPglite,
+  oauthSnapshotPglite,
   stdioSnapshot,
-  tokenSnapshot,
+  tokenSnapshotPglite,
   CONSULT_ON,
   OAUTH_SUBJECT,
   NO_TENANT_SUBJECT,
@@ -46,26 +46,26 @@ const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG
 const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: VERTRAG.veroeffentlichte_widget_uris });
 
 const PROFILE = Object.freeze([
-  { id: "http-legacy", messen: () => legacySnapshot({}, MIT_RESSOURCEN) },
-  { id: "http-legacy-consult", messen: () => legacySnapshot(CONSULT_ON, MIT_RESSOURCEN) },
-  { id: "http-legacy-ui", ui: true, messen: () => legacySnapshot(UI_ON, MIT_RESSOURCEN) },
-  { id: "http-token", messen: () => tokenSnapshot({}, MIT_RESSOURCEN) },
-  { id: "http-oauth", messen: () => oauthSnapshot({ subject: OAUTH_SUBJECT, ...MIT_RESSOURCEN }) },
+  { id: "http-legacy", messen: () => legacySnapshotPglite({}, MIT_RESSOURCEN) },
+  { id: "http-legacy-consult", messen: () => legacySnapshotPglite(CONSULT_ON, MIT_RESSOURCEN) },
+  { id: "http-legacy-ui", ui: true, messen: () => legacySnapshotPglite(UI_ON, MIT_RESSOURCEN) },
+  { id: "http-token", messen: () => tokenSnapshotPglite({}, MIT_RESSOURCEN) },
+  { id: "http-oauth", messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, ...MIT_RESSOURCEN }) },
   {
     id: "http-oauth-consult",
-    messen: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: CONSULT_ON, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: CONSULT_ON, ...MIT_RESSOURCEN }),
   },
   {
     id: "http-oauth-consult-ui",
     ui: true,
-    messen: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON }, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON }, ...MIT_RESSOURCEN }),
   },
-  { id: "http-oauth-ui", ui: true, messen: () => oauthSnapshot({ subject: OAUTH_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }) },
-  { id: "http-oauth-ohne-mandant", messen: () => oauthSnapshot({ subject: NO_TENANT_SUBJECT, ...MIT_RESSOURCEN }) },
+  { id: "http-oauth-ui", ui: true, messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }) },
+  { id: "http-oauth-ohne-mandant", messen: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT, ...MIT_RESSOURCEN }) },
   {
     id: "http-oauth-ohne-mandant-ui",
     ui: true,
-    messen: () => oauthSnapshot({ subject: NO_TENANT_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }),
   },
   { id: "stdio", messen: () => stdioSnapshot({}, MIT_RESSOURCEN) },
   { id: "stdio-consult-env", messen: () => stdioSnapshot(CONSULT_ON, MIT_RESSOURCEN) },

@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
-import { waitUntil, withFetch } from "../helpers.js";
+import { withFetch } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
+const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
 const NAECHSTER_SCHRITT = "Bring the vehicle registration to the appointment on March 3.";
 const GESPRAECH = {
@@ -19,15 +22,21 @@ const GESPRAECH = {
   metadata: { call_duration_secs: LAUFZEIT_S, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wird gemeldet, Anrufende und Leitungsplatz-Freigabe laufen trotzdem", async () => {
+test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wird gemeldet, Anrufende und Leitungsplatz-Freigabe laufen trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const freigegeben = [];
+  const freigaben = new EventEmitter();
   const { el, store, gebucht } = baueHarness(state);
   store.addActionItem = () => {
     throw new Error("db weg 5113");
   };
-  store.leitungsplaetze = { freigeben: (id) => freigegeben.push(id) };
+  store.leitungsplaetze = {
+    freigeben: (id) => {
+      freigegeben.push(id);
+      freigaben.emit("aenderung");
+    },
+  };
   const unbehandelt = [];
   const zaehler = (grund) => unbehandelt.push(String(grund));
   process.on("unhandledRejection", zaehler);
@@ -38,7 +47,7 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
         async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
         async () => {
           await el.abfrageDurchLauf(call.id);
-          await waitUntil(() => freigegeben.length > 0);
+          await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
         },
       ),
     );

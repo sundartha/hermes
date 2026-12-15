@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
-import { hoechstdauerFaellig, mitHermesAufPostgres, neueAnrufe, postgresVorhanden, rufeAnMit, zeilenBis } from "./hermes-mit-postgres.js";
+import { hoechstdauerFaellig, mitHermesAufPostgres, neueAnrufe, postgresVorhanden, rufeAnMit } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const EL_PLAETZE = 4;
 const GEHEIMNIS = "kappung-werkzeug-geheimnis";
@@ -22,8 +24,10 @@ const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:
 
 async function starteKonto(gespraech) {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = createServer((req, res) => {
     anfragen.push({ methode: req.method, url: req.url });
+    ereignisse.emit("aenderung", "konto");
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     if (req.method === "DELETE") return res.end("{}");
     if (req.url.includes("?")) return res.end(JSON.stringify({ conversations: [{ conversation_id: KONVERSATION }], has_more: false }));
@@ -33,11 +37,12 @@ async function starteKonto(gespraech) {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     anfragen,
+    ereignisse,
     close: () => new Promise((fertig) => server.close(fertig)),
   };
 }
 
-test("Abgleich-Anruf: nach der Uebernahme beendet der echte Fristen-Takt ihn mit max-duration-cap und der Anbieter bekommt das DELETE auf genau seine Konversation", async (t) => {
+test("Abgleich-Anruf: nach der Uebernahme beendet der echte Fristen-Takt ihn mit max-duration-cap und der Anbieter bekommt das DELETE auf genau seine Konversation", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   let gespraech = null;
   const konto = await starteKonto(() => gespraech);
@@ -51,7 +56,7 @@ test("Abgleich-Anruf: nach der Uebernahme beendet der echte Fristen-Takt ihn mit
     ELEVENLABS_RESULT_POLL_MS: "60000",
     FRISTEN_TAKT_MS: "40",
   };
-  await mitHermesAufPostgres(t, { env }, async ({ srv, sql }) => {
+  await mitHermesAufPostgres(t, { env, aenderungen: true }, async ({ srv, sql, aenderungen, warteBis }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
     const antwort = await rufeAnMit(srv, { to: neueAnrufe().ziel() });
     assert.equal(antwort.status, HTTP_OK);
@@ -62,21 +67,18 @@ test("Abgleich-Anruf: nach der Uebernahme beendet der echte Fristen-Takt ihn mit
     };
     await sql(MARKER_SQL, [callId, mandant]);
     await sql("DELETE FROM leitungsplatz");
-    await hoechstdauerFaellig(sql, ziel);
-    const [ende] = await zeilenBis(
-      async () => (await sql(STATUS_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.status === "completed" || zeilen[0]?.status === "failed",
-    );
+    await hoechstdauerFaellig(sql, ziel, { t, aenderungen });
+    const [ende] = await warteBis(t, async () => {
+      const zeilen = (await sql(STATUS_SQL, [callId])).rows;
+      return zeilen[0]?.status === "completed" || zeilen[0]?.status === "failed" ? zeilen : null;
+    });
     assert.deepEqual(
       { status: ende.status, failure_reason: ende.failure_reason },
       { status: "completed", failure_reason: "max-duration-cap" },
     );
     assert.equal(ende.id, KONVERSATION);
     assert.equal(attrappe.pfade.filter((pfad) => pfad === "/v2/calls").length, 0);
-    await zeilenBis(
-      async () => konto.anfragen.filter((anfrage) => anfrage.methode === "DELETE"),
-      (loeschungen) => loeschungen.length >= 1,
-    );
+    await warteBis(t, () => konto.anfragen.some((anfrage) => anfrage.methode === "DELETE"), [konto.ereignisse]);
     const loeschungen = konto.anfragen.filter((anfrage) => anfrage.methode === "DELETE");
     assert.deepEqual(loeschungen[0], { methode: "DELETE", url: KONVERSATION_PFAD });
   });

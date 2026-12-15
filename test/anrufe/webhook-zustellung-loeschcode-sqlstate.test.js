@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mitDatenbankVorDemStart, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { warteBis } from "../pg-helpers.js";
+import { mitDatenbankVorDemStart } from "./zwei-instanzen-postgres.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const LOESCHFEHLER_ZEILE = "[webhook-zustellung] loeschen_fehlgeschlagen";
 const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500" };
@@ -21,11 +24,12 @@ const FAELLE = [
 ];
 
 for (const { sqlstate, erwartet } of FAELLE) {
-  test(`AK1: scheitert das Löschen mit SQLSTATE ${sqlstate}, steht ${erwartet} im Log`, async (t) => {
+  test(`AK1: scheitert das Löschen mit SQLSTATE ${sqlstate}, steht ${erwartet} im Log`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitDatenbankVorDemStart(t, { env: ENV_KURZER_TAKT }, async ({ sql, starte }) => {
       await sql(FALLTUER_SQL(sqlstate));
       const instanz = await starte();
-      const log = await zeilenBis(async () => instanz.stdout, (text) => loeschfehlerIn(text).length > 0);
+      const quellen = { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout };
+      const log = await warteBis(t, quellen, () => loeschfehlerIn(instanz.stdout).length > 0 && instanz.stdout);
       const zeilen = loeschfehlerIn(log);
       assert.ok(zeilen.length > 0, `Fehlerzeile fehlt:\n${log}`);
       for (const zeile of zeilen) assert.ok(zeile.endsWith(` ${erwartet}`), `falscher Code: ${zeile}`);

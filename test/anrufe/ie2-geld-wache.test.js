@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import {
   makeCallLifecycle,
   BUDGET_FAILURE_REASON,
@@ -11,7 +12,9 @@ import { blockingBudgetAxis, BUDGET_AXIS } from "../../src/budget-gate.js";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { warteBis } from "../pg-helpers.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
 const TAKT_AUS = 0;
 const MAX_DURATION_S = 180;
@@ -253,13 +256,17 @@ test("Frist beim Anrufstart: armMaxDurationTimer schreibt Anruf, Mandant und Jet
   assert.deepEqual(geschrieben, [{ callId: "call_frist", tenantId: "tenant_frist", faelligAt: "2031-01-01T00:01:30.000Z" }]);
 });
 
-test("Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Anrufstart laeuft weiter", async (t) => {
+test("Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Anrufstart laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  const aenderungen = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    aenderungen.emit("aenderung");
+  });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { lifecycle, call } = fristHarness(() => Promise.reject(new Error("schreiben verweigert")));
   lifecycle.armMaxDurationTimer(call, call.twilioSid);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [aenderungen] }, () => zeilen.some((zeile) => zeile.startsWith("[fristen]")));
   assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen]")), ["[fristen] Hoechstdauer-Frist schreiben fehlgeschlagen: call_frist Error: schreiben verweigert"]);
 });
 
@@ -283,11 +290,12 @@ function fristBetrieb({ el = false, ohneCarrier = false, unbeantwortet = false, 
     maxDurationS: MAX_DURATION_S,
     ...(el ? fristEl({ ohneKonversation }) : {}),
   };
-  return { row, hangups: [], rechnungen: [], elEnden: [], elFehler: false };
+  return { row, hangups: [], rechnungen: [], elEnden: [], elFehler: false, aenderungen: new EventEmitter() };
 }
 
 function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
   const spiegel = [];
+  const melde = () => betrieb.aenderungen.emit("aenderung");
   const store = {
     load: () => ({ calls: spiegel }),
     getCall: (id) => spiegel.find((call) => call.id === id) ?? null,
@@ -300,10 +308,12 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
       const call = spiegel.find((eintrag) => eintrag.id === id);
       Object.assign(call, { status, endedAt: endedAtIso });
       if (betrieb.row.status === "active") Object.assign(betrieb.row, { status, endedAt: endedAtIso });
+      melde();
     },
     recordFailureReason: (id, reason) => {
       spiegel.find((eintrag) => eintrag.id === id).failureReason = reason;
       if (!betrieb.row.failureReason) Object.assign(betrieb.row, { failureReason: reason });
+      melde();
     },
     activeCallsFor: () => [],
     liveBudgetExceeded: () => false,
@@ -313,11 +323,13 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
     config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: TAKT_MS }),
     finishCall: (call) => {
       betrieb.rechnungen.push(call.id);
+      melde();
     },
     releaseReserve: () => {},
     voiceControl: () => ({
       async endCall(sid) {
         betrieb.hangups.push(sid);
+        melde();
       },
     }),
     terminateAndBillCall,
@@ -326,6 +338,7 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
     endActiveCall: elEndeVerdrahtet
       ? async (id) => {
           betrieb.elEnden.push(id);
+          melde();
           if (betrieb.elFehler) throw new Error("el weg");
         }
       : null,
@@ -338,28 +351,28 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
   return { store, lifecycle };
 }
 
-async function fristAbgelaufen(betrieb, optionen) {
+async function fristAbgelaufen(t, betrieb, { bedingung, ...optionen }) {
   const prozess = fristProzess(betrieb, optionen);
   const call = await prozess.store.attachActiveCall("call_ende");
   await prozess.lifecycle.terminateExpiredCall(call);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [betrieb.aenderungen] }, bedingung);
   return prozess;
 }
 
-test("Frist-Ende: ein abgelaufener Anruf endet als failed mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", async () => {
+test("Frist-Ende: ein abgelaufener Anruf endet als failed mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb();
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.row.status === "failed" && betrieb.hangups.length >= 1 && betrieb.rechnungen.length >= 1 });
   assert.equal(betrieb.row.status, "failed");
   assert.equal(betrieb.row.failureReason, "max-duration-cap");
   assert.deepEqual(betrieb.hangups, ["CA_ende"]);
   assert.deepEqual(betrieb.rechnungen, ["call_ende"]);
 });
 
-test("Frist-Ende: hat der Lauf eines anderen Prozesses den Anruf beendet, loest der Timer des Besitzers keinen zweiten Hangup und keine zweite Abrechnung aus", async () => {
+test("Frist-Ende: hat der Lauf eines anderen Prozesses den Anruf beendet, loest der Timer des Besitzers keinen zweiten Hangup und keine zweite Abrechnung aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb();
   const besitzer = fristProzess(betrieb);
   const call = await besitzer.store.attachActiveCall("call_ende");
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.rechnungen.length >= 1 });
   await besitzer.lifecycle.terminateExpiredCall(call);
   await new Promise((fertig) => setImmediate(fertig));
   assert.deepEqual(betrieb.hangups, ["CA_ende"]);
@@ -378,20 +391,23 @@ test("Frist-Ende: ist die Datenbank beim Beenden nicht lesbar, endet der Anruf t
   assert.deepEqual(betrieb.hangups, ["CA_ende"]);
 });
 
-test("Frist-Ende: ausgehender EL-Anruf ohne Auflegeweg zum Netz loescht die EL-Konversation, der Anruf endet", async () => {
+test("Frist-Ende: ausgehender EL-Anruf ohne Auflegeweg zum Netz loescht die EL-Konversation, der Anruf endet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true });
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.elEnden.length >= 1 && betrieb.row.status === "failed" && betrieb.rechnungen.length >= 1 });
   assert.deepEqual(betrieb.elEnden, ["call_ende"]);
   assert.equal(betrieb.row.status, "failed");
   assert.deepEqual(betrieb.rechnungen, ["call_ende"]);
 });
 
-test("Frist-Ende: scheitert das Loeschen der EL-Konversation, steht der Fehler mit Anruf-ID im Log und der Anruf endet trotzdem", async (t) => {
+test("Frist-Ende: scheitert das Loeschen der EL-Konversation, steht der Fehler mit Anruf-ID im Log und der Anruf endet trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true });
   betrieb.elFehler = true;
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  await fristAbgelaufen(betrieb);
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    betrieb.aenderungen.emit("aenderung");
+  });
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.row.status === "failed" && zeilen.some((zeile) => zeile.startsWith("[fristen]")) });
   assert.equal(betrieb.row.status, "failed");
   assert.deepEqual(
     zeilen.filter((zeile) => zeile.startsWith("[fristen]")),
@@ -399,48 +415,48 @@ test("Frist-Ende: scheitert das Loeschen der EL-Konversation, steht der Fehler m
   );
 });
 
-test("Frist-Ende: ein EL-Anruf mit Weg zum Netz wird dort aufgelegt, die EL-Konversation loescht der Lauf nicht selbst", async () => {
+test("Frist-Ende: ein EL-Anruf mit Weg zum Netz wird dort aufgelegt, die EL-Konversation loescht der Lauf nicht selbst", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true });
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.hangups.length >= 1 });
   assert.deepEqual(betrieb.hangups, ["CA_ende"]);
   assert.deepEqual(betrieb.elEnden, []);
 });
 
-test("Frist-Ende: ein Anruf ohne EL-Konversation und ohne Auflegeweg endet, ohne dass eine EL-Konversation geloescht wird", async () => {
+test("Frist-Ende: ein Anruf ohne EL-Konversation und ohne Auflegeweg endet, ohne dass eine EL-Konversation geloescht wird", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true, ohneKonversation: true });
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.row.status === "failed" });
   assert.deepEqual(betrieb.elEnden, []);
   assert.equal(betrieb.row.status, "failed");
 });
 
-test("Frist-Ende: ein EL-Anruf, den der EL-Weg selbst auflegt, wird genau einmal ueber ihn beendet", async () => {
+test("Frist-Ende: ein EL-Anruf, den der EL-Weg selbst auflegt, wird genau einmal ueber ihn beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true, unbeantwortet: true });
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.elEnden.length >= 1 && betrieb.row.status === "failed" });
   assert.deepEqual(betrieb.elEnden, ["call_ende"]);
   assert.equal(betrieb.row.status, "failed");
 });
 
-test("Frist-Ende: ohne verdrahtetes EL-Ende endet der Anruf ohne Weg zum Netz trotzdem", async () => {
+test("Frist-Ende: ohne verdrahtetes EL-Ende endet der Anruf ohne Weg zum Netz trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true });
-  await fristAbgelaufen(betrieb, { elEndeVerdrahtet: false });
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.row.status === "failed", elEndeVerdrahtet: false });
   assert.equal(betrieb.row.status, "failed");
 });
 
-test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, steht er beim Besitzer nicht mehr als aktiv und es gab genau einen Hangup", async () => {
+test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, steht er beim Besitzer nicht mehr als aktiv und es gab genau einen Hangup", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb();
   const besitzer = fristProzess(betrieb);
   const call = await besitzer.store.attachActiveCall("call_ende");
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.rechnungen.length >= 1 });
   await besitzer.lifecycle.terminateExpiredCall(call);
   assert.notEqual(besitzer.store.getCall("call_ende").status, "active");
   assert.equal(betrieb.hangups.length, 1);
 });
 
-test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, stehen beim Besitzer Endstatus, Kappungsgrund und Endezeit, die Datenbankzeile bleibt", async () => {
+test("Frist-Ende: hat ein anderer Prozess den Anruf beendet, stehen beim Besitzer Endstatus, Kappungsgrund und Endezeit, die Datenbankzeile bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb();
   const besitzer = fristProzess(betrieb);
   const call = await besitzer.store.attachActiveCall("call_ende");
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => betrieb.rechnungen.length >= 1 });
   const zeile = { ...betrieb.row };
   const vorher = Date.now();
   await besitzer.lifecycle.terminateExpiredCall(call);
@@ -730,13 +746,17 @@ test("Reserve-Frist beim Anrufstart: ein Anruf ohne eigene Hoechstdauer bekommt 
   assert.deepEqual(geschrieben, [{ callId: "call_rf", tenantId: "tenant_rf", faelligAt: "2031-01-01T00:30:45.000Z" }]);
 });
 
-test("Reserve-Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Timer bleibt gestellt", async (t) => {
+test("Reserve-Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Timer bleibt gestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  const aenderungen = new EventEmitter();
+  t.mock.method(console, "error", (...teile) => {
+    zeilen.push(teile.join(" "));
+    aenderungen.emit("aenderung");
+  });
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { lifecycle, call, freigaben } = reserveHarness(() => Promise.reject(new Error("schreiben verweigert")));
   lifecycle.armReserveReleaseTimer(call);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [aenderungen] }, () => zeilen.some((zeile) => zeile.startsWith("[fristen]")));
   assert.deepEqual(
     zeilen.filter((zeile) => zeile.startsWith("[fristen]")),
     ["[fristen] Reserve-Frist schreiben fehlgeschlagen: call_rf Error: schreiben verweigert"],
@@ -859,7 +879,7 @@ test("Hoechstdauer: wirft der Leser, plant der Prozess keinen neuen Versuch, der
   assert.equal(versuche, 2);
 });
 
-test("Frist-Ende: hat ein anderer Prozess den Anruf mit anderem Status und Grund beendet, behaelt der Spiegel des Besitzers die Werte der Datenbankzeile und die Pruefung fragt im Mandanten des Anrufs", async () => {
+test("Frist-Ende: hat ein anderer Prozess den Anruf mit anderem Status und Grund beendet, behaelt der Spiegel des Besitzers die Werte der Datenbankzeile und die Pruefung fragt im Mandanten des Anrufs", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb();
   const besitzer = fristProzess(betrieb);
   const call = await besitzer.store.attachActiveCall("call_ende");
@@ -868,10 +888,11 @@ test("Frist-Ende: hat ein anderer Prozess den Anruf mit anderem Status und Grund
     abfragen.push(optionen);
     Object.assign(betrieb.row, { status: "completed", endedAt: "2026-01-01T00:05:00.000Z", failureReason: "budget-exhausted" });
     Object.assign(call, betrieb.row);
+    betrieb.aenderungen.emit("aenderung");
     return null;
   };
   await besitzer.lifecycle.terminateExpiredCall(call);
-  await new Promise((fertig) => setImmediate(fertig));
+  await warteBis(t, { quellen: [betrieb.aenderungen] }, () => abfragen.length >= 1 && besitzer.store.getCall("call_ende")?.status === "completed");
   assert.deepEqual(abfragen, [{ mandant: "tenant_ende" }]);
   const spiegel = besitzer.store.getCall("call_ende");
   assert.equal(spiegel.status, "completed");
@@ -939,10 +960,10 @@ test("6579: kennt der Prozess den in der Datenbank beendeten Anruf nicht mehr, s
   assert.deepEqual(harness.order, []);
 });
 
-test("6759: ohne Auflegeweg steht der Kappungsgrund schon am Anruf, wenn die EL-Konversation geloescht wird", async () => {
+test("6759: ohne Auflegeweg steht der Kappungsgrund schon am Anruf, wenn die EL-Konversation geloescht wird", { timeout: ZEITGRENZE_MS }, async (t) => {
   const betrieb = fristBetrieb({ el: true, ohneCarrier: true });
   const grundBeimLoeschen = [];
   betrieb.elEnden.push = () => grundBeimLoeschen.push(betrieb.row.failureReason);
-  await fristAbgelaufen(betrieb);
+  await fristAbgelaufen(t, betrieb, { bedingung: () => grundBeimLoeschen.length >= 1 });
   assert.deepEqual(grundBeimLoeschen, [CAP_FAILURE_REASON]);
 });

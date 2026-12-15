@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import express from "express";
 
@@ -6,8 +7,9 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { waitUntil as warteBis } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const KUNDE = "t_h6b_kunde";
 const ZIEL = "+4915112349955";
@@ -44,10 +46,13 @@ const reparieren = (db) => db.exec("ALTER TABLE anruf_schluessel_versteckt RENAM
 
 const neuesProtokoll = () => ({ wiederaufnahmen: [], audits: [] });
 
-function appMit(store, protokoll, ankuenfte = []) {
+const neueAnkuenfte = () => ({ liste: [], ereignisse: new EventEmitter() });
+
+function appMit(store, protokoll, ankuenfte = neueAnkuenfte()) {
   const app = express();
   app.use((_req, _res, next) => {
-    ankuenfte.push(Date.now());
+    ankuenfte.liste.push(Date.now());
+    ankuenfte.ereignisse.emit("aenderung", "ankunft");
     next();
   });
   app.use(express.urlencoded({ extended: false }));
@@ -157,7 +162,7 @@ test("H6b-6: /voice/incoming mit Lesefehler antwortet 500, verarbeitet nichts, u
   assert.deepEqual(laeufe, neuesProtokoll());
 });
 
-test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet eine zeitgleich wartende Zustellung ebenfalls mit 500", async () => {
+test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet eine zeitgleich wartende Zustellung ebenfalls mit 500", { timeout: ZEITGRENZE_MS }, async (t) => {
   const freigaben = [];
   let ablehnen;
   const lesen = new Promise((_ok, fehler) => {
@@ -179,13 +184,13 @@ test("H6b-7: ein Lesefehler gibt die Annahme in der Ablage frei und beantwortet 
     },
   };
   const laeufe = neuesProtokoll();
-  const ankuenfte = [];
+  const ankuenfte = neueAnkuenfte();
   const zeilen = await ohneLog(() =>
     mitServer(appMit(store, laeufe, ankuenfte), async (post) => {
       const erste = post("/voice/incoming", { CallSid: "CA_h6b_7" });
-      await warteBis(() => ankuenfte.length === 1);
+      await warteBis(t, { quellen: [ankuenfte.ereignisse] }, () => ankuenfte.liste.length === 1);
       const zweite = post("/voice/incoming", { CallSid: "CA_h6b_7" });
-      await warteBis(() => ankuenfte.length === 2);
+      await warteBis(t, { quellen: [ankuenfte.ereignisse] }, () => ankuenfte.liste.length === 2);
       await new Promise((resolve) => setImmediate(resolve));
       ablehnen(new Error("lesen kaputt"));
       const ersteAntwort = await erste;

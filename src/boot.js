@@ -49,7 +49,6 @@ import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
 import { START_ROUTINE } from "./begriffe/speicher.ts";
 import { STRIPE_METER_EVENT_NAME } from "./billing/stripe.ts";
 import {
-  expireOrphanedConsults as expireOrphanedConsultsOp,
   hasPrunedSomething,
   pendingConsult,
   tenantsOf,
@@ -75,6 +74,7 @@ import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitst
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
 export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -620,14 +620,14 @@ async function heileUnterSperre({ config, store, messaging }) {
     prefix: BOOTSTRAP_HEAL_SMS_PREFIX,
     detail: "leerer Store beim Boot aus den Deploy-Parametern geheilt",
     logTag: "bootstrap-heal",
-    jetzt: () => new Date(),
+    jetzt: jetztDatum,
   });
   return true;
 }
 
 async function warteAufHeilungDerAnderenInstanz(store, sperreBelegt) {
-  const frist = Date.now() + HEILUNG_WARTE_FRIST_MS;
-  while (sperreBelegt && !(await store.nummernVorhanden()) && Date.now() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
+  const frist = jetztMs() + HEILUNG_WARTE_FRIST_MS;
+  while (sperreBelegt && !(await store.nummernVorhanden()) && jetztMs() < frist) await sleep(HEILUNG_WARTE_TAKT_MS);
   await store.zustandNachladen();
 }
 
@@ -698,7 +698,7 @@ async function uebernimmAnrufVonAusgefallenem(store, call) {
 }
 
 async function expireOrphanedConsults(store) {
-  const nowMs = Date.now();
+  const nowMs = jetztMs();
   const lage = await store.besitzLage();
   const fremde = (await store.aktiveAnrufeAlle()).filter(
     (call) =>
@@ -710,12 +710,11 @@ async function expireOrphanedConsults(store) {
   for (const call of fremde) if (await uebernimmAnrufVonAusgefallenem(store, call)) uebernommen.push(call);
   const orphaned = uebernommen.filter((call) => pendingConsult({ calls: [call] }, call.id));
   if (!orphaned.length) return;
-  for (const call of orphaned) await store.leseCall(call.id);
-  const state = store.load();
   let freed = 0;
-  for (const call of orphaned)
-    freed += expireOrphanedConsultsOp(state, call.id, { nowMs, openMs: CONSULT_OPEN_MS }).orphaned;
-  store.save();
+  for (const call of orphaned) {
+    const { orphaned: frei } = await store.expireOpenConsults(call.id, { nowMs, openMs: CONSULT_OPEN_MS });
+    freed += frei;
+  }
   console.log(
     `[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe, ` +
       `${freed} mit freigegebenem Kontingent`,
@@ -741,7 +740,7 @@ export async function bootServer({
   paidWithoutNumberWatch,
   provisionRetryWatch,
   priceDriftWatch,
-  nachbuchlauf,
+  nachbuchlauf, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -800,7 +799,7 @@ export async function bootServer({
     provisioning,
   );
 
-  starteFristenTakt({ store, lifecycle, config, fristen: fristenEinstellungen, abfrage: { pollen: elevenLabsOutbound.abfrageDurchLauf }, uebergabe: { umleiten: inboundBridges.uebergabeDurchLauf }, vorspann: { bei: vorspannAblauf.beiFrist } });
+  starteFristenTakt({ store, lifecycle, config, fristen: fristenEinstellungen, abfrage: { pollen: elevenLabsOutbound.abfrageDurchLauf }, uebergabe: { umleiten: inboundBridges.uebergabeDurchLauf }, vorspann: { bei: vorspannAblauf.beiFrist }, nachholen: nachholliste.nachholen });
 
   const uebernimmVerwaisteArbeit = async () => {
     await provisioning.reconcileOrphanedProvisioning();

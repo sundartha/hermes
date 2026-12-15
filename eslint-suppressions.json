@@ -26,7 +26,7 @@
   },
   "apps/web/src/lib/api.js": {
     "id-length": {
-      "count": 6
+      "count": 4
     }
   },
   "apps/web/src/lib/i18n.js": {
@@ -63,7 +63,7 @@
   },
   "apps/web/src/lib/subscribe.js": {
     "id-length": {
-      "count": 4
+      "count": 3
     },
     "no-magic-numbers": {
       "count": 1
@@ -478,7 +478,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 11
+      "count": 10
     }
   },
   "src/store/portal.js": {
@@ -717,11 +717,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/call-actual-cost-roundtrip.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/abrechnung/cost-calibration.test.js": {
     "max-params": {
       "count": 1
@@ -753,9 +748,6 @@
     }
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
-    "max-params": {
-      "count": 2
-    },
     "no-restricted-syntax": {
       "count": 5
     }
@@ -884,11 +876,6 @@
       "count": 5
     }
   },
-  "test/gemeinsam/assistant-context-persist-pg.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "test/gemeinsam/b4a-model-prices.test.js": {
     "no-restricted-syntax": {
       "count": 2
@@ -920,11 +907,6 @@
   "test/gemeinsam/config-shape.test.js": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "test/gemeinsam/cq-p6-mandate-persist.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
@@ -1002,12 +984,7 @@
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 7
-    }
-  },
-  "test/gemeinsam/tenant-settings-calendar-map.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 6
     }
   },
   "test/gemeinsam/usage-correction-booking.test.js": {

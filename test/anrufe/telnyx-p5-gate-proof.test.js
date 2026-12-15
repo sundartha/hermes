@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState, seedCall, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
@@ -52,16 +53,16 @@ const voiceMinuteEvent = (tenantId, quantity) => ({
 });
 
 const REQUEST_OBJECTIVE = "Termin vereinbaren (P5-Gate-Beweis)";
-async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO, status, grund }) {
-  const srv = await startServer({ env: { ...GATE_PROOF_ENV, ...env }, seed, ownerNumber });
+async function placeCallFlagOn({ env = {}, seed, ownerNumber, identity, to = TO, status, grund, starter = starteHermesAufPglite }) {
+  const srv = await starter({ env: { ...GATE_PROOF_ENV, ...env }, seed, ownerNumber });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(identity ? { "X-Internal-Identity": identity } : {}) },
-      body: JSON.stringify({ to, objective: REQUEST_OBJECTIVE, language: "en" }),
+      body: JSON.stringify({ to, objective: REQUEST_OBJECTIVE, opening_sentence: `Here's what I'm calling about: ${REQUEST_OBJECTIVE}.`, language: "en" }),
     });
     assert.equal(res.status, status, `erwartete Deny-Antwort fuer Gate "${grund}"`);
-    const created = srv.readStore().calls.filter((c) => c.goal === REQUEST_OBJECTIVE);
+    const created = (await srv.leseSpeicher()).calls.filter((c) => c.goal === REQUEST_OBJECTIVE);
     assert.equal(created.length, 0, `Gate "${grund}": Origination nicht erreicht -> kein Call-Record`);
     return res;
   } finally {
@@ -77,7 +78,7 @@ test("Gate 0 FROZEN: OUTBOUND_FROZEN=true blockt (403)", async () => {
     status: 403,
     grund: "frozen",
   });
-  assert.match((await res.json()).error, /gesperrt|OUTBOUND_FROZEN/);
+  assert.equal((await res.json()).error, "frozen", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 1 TENANT_REJECT: unbekannte Identitaet blockt (403)", async () => {
@@ -109,7 +110,7 @@ test("Gate 3 ownerName: fehlender Auftraggeber-Name blockt (403)", async () => {
     status: 403,
     grund: "keine_identitaet",
   });
-  assert.match((await res.json()).error, /Auftraggeber-Name/);
+  assert.equal((await res.json()).error, "keine_identitaet", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 4 Denylist: Notruf-Kurzwahl blockt (403)", async () => {
@@ -120,7 +121,7 @@ test("Gate 4 Denylist: Notruf-Kurzwahl blockt (403)", async () => {
     status: 403,
     grund: "denylist",
   });
-  assert.match((await res.json()).error, /is blocked/);
+  assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
 });
 
 test("Gate 5 E.164: nicht-E.164-Ziel blockt (400)", async () => {
@@ -142,7 +143,7 @@ test("Gate 6 Land: Ziel ausserhalb ALLOWED_COUNTRY_CODES blockt (403)", async ()
     status: 403,
     grund: "land",
   });
-  assert.match((await res.json()).error, /Country code/);
+  assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
 });
 
 test("Gate 7 Stundenlimit: MAX_CALLS_PER_HOUR erreicht blockt (429)", async () => {
@@ -152,7 +153,7 @@ test("Gate 7 Stundenlimit: MAX_CALLS_PER_HOUR erreicht blockt (429)", async () =
     status: 429,
     grund: "stundenlimit",
   });
-  assert.match((await res.json()).error, /Hourly limit/);
+  assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
 });
 
 test("Gate 8 Profil-Limit 0: profil-loser Tenant (DEFAULT=0) blockt (429)", async () => {
@@ -163,7 +164,7 @@ test("Gate 8 Profil-Limit 0: profil-loser Tenant (DEFAULT=0) blockt (429)", asyn
     status: 429,
     grund: "stundenlimit",
   });
-  assert.match((await res.json()).error, /Hourly limit/);
+  assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
 });
 
 test("Gate 9 Cooldown: per-(Tenant,Ziel)-Cap erreicht blockt (429)", async () => {
@@ -174,7 +175,7 @@ test("Gate 9 Cooldown: per-(Tenant,Ziel)-Cap erreicht blockt (429)", async () =>
     status: 429,
     grund: "ziel_limit",
   });
-  assert.match((await res.json()).error, /Repeat limit/);
+  assert.equal((await res.json()).error, "ziel_limit", "error ist die Kennung ziel_limit, kein Satz");
 });
 
 test("Gate 10 Verifikation: suspendierter Tenant blockt (403, Defense-in-depth)", async () => {
@@ -185,7 +186,7 @@ test("Gate 10 Verifikation: suspendierter Tenant blockt (403, Defense-in-depth)"
     status: 403,
     grund: "abo",
   });
-  assert.match((await res.json()).error, /Subscription inactive|blocked/i);
+  assert.equal((await res.json()).error, "abo", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 11 Budget: erschoepftes Tenant-Budget blockt (402)", async () => {
@@ -198,7 +199,7 @@ test("Gate 11 Budget: erschoepftes Tenant-Budget blockt (402)", async () => {
     status: 402,
     grund: "budget",
   });
-  assert.match((await res.json()).error, /budget limit/);
+  assert.equal((await res.json()).error, "budget_tenant", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
@@ -221,8 +222,9 @@ test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
     identity: SUB_A,
     status: 402,
     grund: "minutes",
+    starter: starteHermesAufPgliteMitNutzungsereignissen,
   });
-  assert.match((await res.json()).error, /Plan-Minuten/);
+  assert.equal((await res.json()).error, "minutes", "error ist die Kennung des Sperrgrunds");
 });
 
 test("Gate 13 Reserve: Worst-Case-Reserve > Cap blockt (402)", async () => {
@@ -234,5 +236,5 @@ test("Gate 13 Reserve: Worst-Case-Reserve > Cap blockt (402)", async () => {
     status: 402,
     grund: "reserve_ueber_rest",
   });
-  assert.match((await res.json()).error, /\d+\.\d{2} EUR short/);
+  assert.equal((await res.json()).error, "reserve_ueber_rest", "error ist die Kennung des Sperrgrunds, kein Betrag");
 });

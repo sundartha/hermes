@@ -4,8 +4,9 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { mitInstanzHinterRelais, zeilenBis } from "./zwei-instanzen-postgres.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { postgresAenderungen } from "./hermes-mit-postgres.js";
+import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
 
 const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID };
 
@@ -87,7 +88,7 @@ test("LEBENSLAUF-4: endCallRecord schliesst einmal ab und laesst offene Rueckfra
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
-  a.getCall(call.id).consults = [{ id: "k1", status: "open" }];
+  await a.emitConsult(call.id, ["Passt Donnerstag?"]);
   const ergebnis = await a.endCallRecord(call.id, "failed");
   assert.equal(ergebnis.status, "failed");
   const erste = await zeile(db, KUNDE, call.id);
@@ -129,13 +130,17 @@ test("LEBENSLAUF-7: ein Schreibfehler wirft und laesst den Anruf unveraendert", 
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.markAnswered(call.id);
-  const vorher = a.getCall(call.id).answeredAt;
+  const vorher = (await zeile(db, KUNDE, call.id)).answered_at;
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(a.trueUpAnsweredAt(call.id, SPAETER));
   await assert.rejects(a.endCallRecord(call.id, "failed"));
-  assert.equal(a.getCall(call.id).answeredAt, vorher);
-  assert.equal(a.getCall(call.id).status, "active");
-  assert.equal(a.getCall(call.id).endedAt ?? null, null);
+  await db.exec("ALTER TABLE call_versteckt RENAME TO call");
+  const gelesen = await a.leseCall(call.id);
+  assert.equal(gelesen.answeredAt, vorher);
+  assert.equal(gelesen.status, "active");
+  assert.equal(gelesen.endedAt ?? null, null);
+  const danach = await zeile(db, KUNDE, call.id);
+  assert.deepEqual([danach.answered_at, danach.status, danach.ended_at], [vorher, "active", null]);
 });
 
 test("LEBENSLAUF-8: ein unbekannter Anruf liefert wie bisher nichts und schreibt nichts", async () => {
@@ -166,43 +171,37 @@ test("LEBENSLAUF-9: eine Instanz mit altem Stand ueberschreibt weder Abheben, Gr
   );
 });
 
-test("LEBENSLAUF-10: ein zweites Ende auf eine schon beendete Zeile wirft bei gesperrter Tabelle nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  await a.endCallRecord(call.id, "completed");
-  await db.exec("ALTER TABLE call RENAME TO call_versteckt");
-  const zweites = await a.endCallRecord(call.id, "completed");
-  assert.equal(zweites.id, call.id);
-  assert.equal(zweites.status, "completed");
-});
-
-test("LEBENSLAUF-13: scheitert das Schreiben, stellt jede Anrufart ihre Felder im Spiegel wieder her", async () => {
+test("LEBENSLAUF-13: scheitert das Schreiben, laesst jede Anrufart ihre Felder auf der Zeile unveraendert", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const eins = await legeAn(a);
   const zwei = await legeAn(a);
   const drei = await legeAn(a);
   const vierzig = await legeAn(a);
-  a.getCall(vierzig.id).consults = [{ id: "k1", status: "open" }];
+  await a.emitConsult(vierzig.id, ["Passt Donnerstag?"]);
   await a.markAnswered(zwei.id);
-  const abgehoben = a.getCall(zwei.id).answeredAt;
+  const abgehoben = (await zeile(db, KUNDE, zwei.id)).answered_at;
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(a.markAnswered(eins.id));
   await assert.rejects(a.trueUpAnsweredAt(zwei.id, SPAETER));
   await assert.rejects(a.recordAnsweredUnclearReason(drei.id, "stille"));
   await assert.rejects(a.setCallEndedAt(vierzig.id, "failed", SPAETER));
-  assert.equal(a.getCall(eins.id).answeredAt ?? null, null);
-  assert.equal(a.getCall(zwei.id).answeredAt, abgehoben);
-  assert.equal(a.getCall(drei.id).answeredUnclearReason ?? null, null);
+  await db.exec("ALTER TABLE call_versteckt RENAME TO call");
+  assert.equal((await zeile(db, KUNDE, eins.id)).answered_at, null);
+  assert.equal((await zeile(db, KUNDE, zwei.id)).answered_at, abgehoben);
+  assert.equal((await zeile(db, KUNDE, drei.id)).answered_unclear_reason, null);
+  const nachSetzen = await zeile(db, KUNDE, vierzig.id);
   assert.deepEqual(
-    [a.getCall(vierzig.id).status, a.getCall(vierzig.id).endedAt ?? null, a.getCall(vierzig.id).consults],
-    ["active", null, [{ id: "k1", status: "open" }]],
+    [nachSetzen.status, nachSetzen.ended_at, nachSetzen.consults.map((rueckfrage) => rueckfrage.status)],
+    ["active", null, ["open"]],
   );
+  await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(a.endCallRecord(vierzig.id, "failed"));
+  await db.exec("ALTER TABLE call_versteckt RENAME TO call");
+  const nachEnde = await zeile(db, KUNDE, vierzig.id);
   assert.deepEqual(
-    [a.getCall(vierzig.id).status, a.getCall(vierzig.id).endedAt ?? null, a.getCall(vierzig.id).consults],
-    ["active", null, [{ id: "k1", status: "open" }]],
+    [nachEnde.status, nachEnde.ended_at, nachEnde.consults.map((rueckfrage) => rueckfrage.status)],
+    ["active", null, ["open"]],
   );
 });
 
@@ -210,6 +209,13 @@ const EINGANG_NUMMER = "+15005550006";
 const EINGANG_ANRUFER = "+4915112345678";
 const ABHEBEN_LOG = "[voice] abheben schreiben fehlgeschlagen";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
+
+const instanzWarten = (instanz, weitereQuellen = []) => ({
+  quellen: [instanz.ereignisse, ...weitereQuellen],
+  kind: instanz.child,
+  ausgabe: () => instanz.stdout,
+});
 
 const ABHEBEN_SPERRE_SQL = [
   `CREATE FUNCTION abheben_sperre() RETURNS trigger AS $$ BEGIN IF current_query() LIKE 'UPDATE call SET answered_at = %' THEN RAISE EXCEPTION 'abheben gesperrt'; END IF; NEW.answered_at := NULL; RETURN NEW; END $$ LANGUAGE plpgsql`,
@@ -230,46 +236,38 @@ function signierterEingang(signer, callSid, felder = {}) {
   };
 }
 
-test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
 
     const res = await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, "CAlebenslauf_abheben"));
 
     assert.equal(res.status, HTTP_OK);
     assert.match(await res.text(), /<Dial/);
-    const log = await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes(ABHEBEN_LOG),
-    );
+    const log = await warteBis(t, instanzWarten(a), () => (a.stdout.includes(ABHEBEN_LOG) ? a.stdout : null));
     assert.match(log, /\[voice\] abheben schreiben fehlgeschlagen call_[^ ]+ abheben gesperrt/);
   });
 });
 
-test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
+test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer, relais }) => {
+    const aenderungen = await postgresAenderungen(t, relais.adresse);
     for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
     const sid = "CAlebenslauf_abgerechnet";
     await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, sid));
-    await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes(ABHEBEN_LOG),
-    );
+    await warteBis(t, instanzWarten(a), () => a.stdout.includes(ABHEBEN_LOG));
 
     const ende = await abrufMitFrist(
       `${a.localUrl}/voice/status`,
       signierterEingang(signer, sid, { CallStatus: "completed" }),
     );
     assert.equal(ende.status, HTTP_OK);
-    await zeilenBis(
-      async () => a.stdout,
-      (text) => text.includes('"status":"completed"'),
-    );
+    await warteBis(t, instanzWarten(a), () => a.stdout.includes('"status":"completed"'));
 
-    const rows = await zeilenBis(
-      async () => (await sql(`SELECT id FROM call WHERE estimated_cost_cents IS NOT NULL`)).rows,
-      (zeilen) => zeilen.length > 0,
-    );
+    const rows = await warteBis(t, instanzWarten(a, [aenderungen]), async () => {
+      const zeilen = (await sql(`SELECT id FROM call WHERE estimated_cost_cents IS NOT NULL`)).rows;
+      return zeilen.length > 0 ? zeilen : null;
+    });
     assert.equal(rows.length, 1);
   });
 });

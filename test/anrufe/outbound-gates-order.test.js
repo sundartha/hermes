@@ -133,8 +133,8 @@ test("outbound_frozen: config.outboundFrozen -> 403 grund=frozen, kein requested
   assert.equal(requestTenantCalls, 0, "outbound_frozen feuert VOR resolve_identity");
 });
 
-const PAUSENTEXT = "Ausgehende Anrufe sind pausiert (Anrufpause).";
-const SPERRTEXT = "Outbound-Anrufe sind derzeit gesperrt (OUTBOUND_FROZEN).";
+const PAUSENTEXT = "frozen";
+const SPERRTEXT = "frozen";
 const SPERRFAELLE = [
   { fall: "nur Anrufpause", frozen: false, pause: true, text: PAUSENTEXT, zusatz: " quelle=anrufpause" },
   { fall: "nur OUTBOUND_FROZEN", frozen: true, pause: false, text: SPERRTEXT, zusatz: "" },
@@ -363,7 +363,7 @@ test("budget: store.budgetExceeded -> 402 grund=budget_tenant tenant=..., kein r
   );
   const denial = await gateBy(gates, "budget").run(baseCtx());
   assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "Dein Budget-Limit ist erreicht: 3.50 von 10.00 EUR verbraucht.");
+  assert.equal(denial.body.error, "budget_tenant", "error ist der Sperrgrund, ohne Betrag");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
 });
 
@@ -376,6 +376,7 @@ test("minutes: Plan-Minuten erschoepft -> 402 grund=minutes tenant=..., kein req
   );
   const denial = await gateBy(gates, "minutes").run(baseCtx());
   assert.equal(denial.status, 402);
+  assert.equal(denial.body.error, "minutes", "error ist der Sperrgrund, kein Satz");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=minutes tenant=T`);
 });
 
@@ -391,6 +392,7 @@ test("reserve_budget: Store-Throw -> 402 grund=reserve_error, kein requestedBy (
   );
   const denial = await gateBy(gates, "reserve_budget").run(baseCtx({ reserveCents: 100 }));
   assert.equal(denial.status, 402);
+  assert.equal(denial.body.error, "reserve_error", "error ist der Sperrgrund, kein Satz");
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=reserve_error tenant=T`);
 });
 

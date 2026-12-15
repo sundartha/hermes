@@ -105,11 +105,12 @@ const keineSelbstaufruf = {
 
 const TESTDATEI_ENDUNGEN = [".test.js", ".test.ts", ".test.mjs", ".test.cjs", ".test.mts", ".test.cts"];
 const FLACHE_PFADTEILE = 2;
-export const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "helpers", "last", "mandant", "sicherheit", "start", "utils"];
-const BEREICHE_DATEI = join(import.meta.dirname, "..", "bereiche.json");
+export const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "gemeinsam", "helpers", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"];
+const KARTE_DATEI = join(import.meta.dirname, "..", "bausteine.json");
 
 function bereichsNamen() {
-  return JSON.parse(readFileSync(BEREICHE_DATEI, "utf8")).map((eintrag) => eintrag.bereich);
+  const bausteine = JSON.parse(readFileSync(KARTE_DATEI, "utf8")).bausteine;
+  return [...new Set(bausteine.flatMap((eintrag) => [eintrag.baustein, eintrag.testordner].filter(Boolean)))];
 }
 
 function falscherOrt(pfad, bereiche) {
@@ -121,7 +122,7 @@ function falscherOrt(pfad, bereiche) {
 }
 
 const testdateiImBereich = {
-  meta: { type: "problem", schema: [], messages: { flach: "Testdatei nicht in einem gültigen Ordner unter test/: Jeder Test liegt in einem Bereichsordner test/<bereich>/<name>.test.js. Bereiche aus tools/bereiche.json: {{bereiche}}. Hilfs- und Querschnittsordner: {{querschnitt}}." } },
+  meta: { type: "problem", schema: [], messages: { flach: "Testdatei nicht in einem gültigen Ordner unter test/: Jeder Test liegt in einem Bereichsordner test/<bereich>/<name>.test.js. Bausteine aus tools/bausteine.json: {{bereiche}}. Hilfs- und Querschnittsordner: {{querschnitt}}." } },
   create(context) {
     return {
       Program(node) {
@@ -173,6 +174,8 @@ const WACKEL_MUSTER = {
   "fester-port": { name: "fester Port", weg: "listen(0) und den Port aus address().port lesen, nach dem Test schließen." },
   "harter-abschuss": { name: "harter Abschuss", weg: "vorher auf den Datenbankstand oder das Ereignis warten, dann beenden (kill mit SIGTERM)." },
   "geteilter-zustand": { name: "geteilter Zustand", weg: "je Test eigenen Zustand anlegen oder im afterEach zurücksetzen." },
+  "echte-uhr": { name: "echte Uhr", weg: "Uhr einspeisen (jumpClock aus test/fake-clock.js) statt Date.now() oder new Date() zu lesen." },
+  "feste-wartezeit": { name: "feste Wartezeit", weg: "auf Ereignis warten (Zustand abfragen, bis er erreicht ist) statt eine Zahl abzuwarten." },
 };
 const TEST_NAMEN = new Set(["test", "it"]);
 const ZURUECKSETZEN_NAMEN = new Set(["beforeEach", "afterEach"]);
@@ -211,44 +214,124 @@ function geteilteVariablen(sourceCode) {
   return modul.variables.filter(wirdGeteilt).map((variable) => variable.identifiers[0]);
 }
 
+const VERBINDUNGS_NAMEN = new Set(["listen", "connect", "createConnection"]);
 const SIGKILL_NUMMER = 9;
 const HARTE_SIGNALE = new Set(["SIGKILL", SIGKILL_NUMMER]);
+const WARTE_NAMEN = new Set(["sleep", "delay"]);
+const FRIST_NAMEN = new Set(["setTimeout", "setInterval"]);
 
-function festerPortArgument(argument) {
-  if (argument?.type === "Literal") return typeof argument.value === "number" && argument.value !== 0;
-  if (argument?.type !== "ObjectExpression") return false;
-  return argument.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(eigenschaft.value));
+function festeZahl(sourceCode, argument) {
+  const zahl = wert(sourceCode, argument)?.value;
+  return typeof zahl === "number" && zahl > 0;
+}
+
+function festeFrist(sourceCode, aufruf) {
+  const name = aufrufName(aufruf);
+  if (WARTE_NAMEN.has(name)) return festeZahl(sourceCode, aufruf.arguments[0]);
+  return aufruf.callee.type === "MemberExpression" && FRIST_NAMEN.has(name) && festeZahl(sourceCode, aufruf.arguments[1]);
+}
+
+function istGlobalDate(knoten) {
+  return knoten?.type === "MemberExpression" && knoten.object.name === "globalThis" && zugriffsName(knoten) === "Date";
+}
+
+function echteUhr(knoten) {
+  if (knoten.type === "NewExpression") return istGlobalDate(knoten.callee) && knoten.arguments.length === 0;
+  return knoten.type === "CallExpression" && istGlobalDate(knoten.callee.object) && zugriffsName(knoten.callee) === "now";
+}
+
+function festerPortArgument(sourceCode, argument) {
+  const knoten = wert(sourceCode, argument);
+  if (knoten?.type === "ObjectExpression") return knoten.properties.some((eigenschaft) => schluesselName(eigenschaft) === "port" && festerPortArgument(sourceCode, eigenschaft.value));
+  const port = knoten?.value;
+  return (typeof port === "number" || typeof port === "string") && Number(port) > 0;
 }
 
 function wackelFunde(sourceCode) {
   const aufrufe = alleKnoten(sourceCode).filter((knoten) => knoten.type === "CallExpression");
+  const uhrKnoten = alleKnoten(sourceCode).filter(echteUhr);
   const harteSignale = (aufruf) => aufruf.arguments.some((argument) => HARTE_SIGNALE.has(argument.type === "Literal" ? argument.value : festerText(argument)));
   return [
     ...geteilteVariablen(sourceCode).map((knoten) => ({ knoten, muster: "geteilter-zustand" })),
-    ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "listen" && festerPortArgument(aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
+    ...aufrufe.filter((aufruf) => VERBINDUNGS_NAMEN.has(aufrufName(aufruf)) && festerPortArgument(sourceCode, aufruf.arguments[0])).map((knoten) => ({ knoten, muster: "fester-port" })),
     ...aufrufe.filter((aufruf) => aufrufName(aufruf) === "kill" && harteSignale(aufruf)).map((knoten) => ({ knoten, muster: "harter-abschuss" })),
+    ...uhrKnoten.map((knoten) => ({ knoten, muster: "echte-uhr" })),
+    ...aufrufe.filter((aufruf) => festeFrist(sourceCode, aufruf)).map((knoten) => ({ knoten, muster: "feste-wartezeit" })),
   ];
 }
 
 const keinWackelMuster = {
   meta: {
     type: "problem",
-    schema: [{ type: "object", properties: { bestand: { type: "string" } }, required: ["bestand"], additionalProperties: false }],
+    schema: [{ type: "object", properties: { bestand: { type: "string" }, zusatz: { type: "object" } }, required: ["bestand"], additionalProperties: false }],
     messages: {
       gefunden: "Wackel-Muster „{{ name }}“: Der Test wird zufällig rot. Richtig: {{ weg }}",
       streichen: "Datei aus Liste streichen: {{ datei }} hat das Muster {{ muster }} nicht mehr.",
+      senken: "Zahl in der Liste senken: {{ datei }} hat das Muster {{ muster }} nur noch {{ stellen }}-mal, gelistet sind {{ zahl }}.",
     },
   },
   create(context) {
-    const [{ bestand }] = context.options;
+    const [{ bestand, zusatz = {} }] = context.options;
     return {
       Program(programm) {
         const datei = pfadInDerWurzel(context.cwd, context.filename);
         const pfad = join(context.cwd, bestand);
-        const gelistet = (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei] ?? [];
+        const gelistet = { ...(existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : {})[datei], ...zusatz[datei] };
         const funde = wackelFunde(context.sourceCode);
-        for (const muster of gelistet.filter((name) => !funde.some((fund) => fund.muster === name))) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
-        for (const { knoten, muster } of funde.filter((fund) => !gelistet.includes(fund.muster))) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+        const stellenVon = (muster) => funde.filter((fund) => fund.muster === muster).length;
+        for (const [muster, zahl] of Object.entries(gelistet)) {
+          const stellen = stellenVon(muster);
+          if (stellen === 0) context.report({ node: programm, messageId: "streichen", data: { datei, muster } });
+          else if (stellen < zahl) context.report({ node: programm, messageId: "senken", data: { datei, muster, stellen, zahl } });
+        }
+        const ueberzaehlig = funde.filter((fund) => stellenVon(fund.muster) > (gelistet[fund.muster] ?? 0));
+        for (const { knoten, muster } of ueberzaehlig) context.report({ node: knoten, messageId: "gefunden", data: WACKEL_MUSTER[muster] });
+      },
+    };
+  },
+};
+
+const GEMESSEN_NAME = /Ms$|^gemessen$/;
+const OBERGRENZE_OPERATOREN = new Map([["<", "links"], ["<=", "links"], [">", "rechts"], [">=", "rechts"]]);
+const AUSFALLPROBEN_ORDNER = "test/ausfallproben/";
+
+function gemessenerName(knoten) {
+  if (knoten.type === "Identifier") return knoten.name;
+  return knoten.type === "MemberExpression" ? zugriffsName(knoten) : undefined;
+}
+
+function festeObergrenzen(sourceCode) {
+  return alleKnoten(sourceCode)
+    .filter((knoten) => knoten.type === "BinaryExpression" && OBERGRENZE_OPERATOREN.has(knoten.operator))
+    .filter((knoten) => {
+      const gemessenLinks = OBERGRENZE_OPERATOREN.get(knoten.operator) === "links";
+      const grenze = wert(sourceCode, gemessenLinks ? knoten.right : knoten.left);
+      return GEMESSEN_NAME.test(gemessenerName(gemessenLinks ? knoten.left : knoten.right) ?? "") && grenze.type === "Literal" && typeof grenze.value === "number";
+    })
+    .sort(nachAnfang);
+}
+
+const keineWanduhrObergrenze = {
+  meta: {
+    type: "problem",
+    schema: [{ type: "object", properties: { ausnahmen: { type: "object", additionalProperties: { type: "integer", minimum: 1 } } }, required: ["ausnahmen"], additionalProperties: false }],
+    messages: {
+      gefunden: "Feste Wanduhr-Obergrenze: Die Messung schwankt unter Runner-Last und macht den Test zufällig rot. Richtig: die Uhr einspeisen (Vorbild test/ausfallproben/ausfallprobe-instanz-tod-laststabil.test.js) und den genauen Wert prüfen, oder den Abstand zur Last messen statt einer festen Obergrenze.",
+      streichen: "Datei aus Liste streichen: {{ datei }} hat keine feste Wanduhr-Obergrenze mehr.",
+      "zahl-senken": "Zahl senken: {{ datei }} hat nur noch {{ ist }} feste Wanduhr-Obergrenzen, geführt sind {{ soll }} (eslint.config.js, WANDUHR_OBERGRENZE_AUSNAHMEN).",
+    },
+  },
+  create(context) {
+    const [{ ausnahmen }] = context.options;
+    return {
+      Program(programm) {
+        const datei = pfadInDerWurzel(context.cwd, context.filename);
+        if (!datei.startsWith(AUSFALLPROBEN_ORDNER)) return;
+        const funde = festeObergrenzen(context.sourceCode);
+        const soll = ausnahmen[datei] ?? 0;
+        if (soll > 0 && funde.length === 0) context.report({ node: programm, messageId: "streichen", data: { datei } });
+        else if (funde.length < soll) context.report({ node: programm, messageId: "zahl-senken", data: { datei, ist: funde.length, soll } });
+        funde.slice(soll).forEach((knoten) => context.report({ node: knoten, messageId: "gefunden" }));
       },
     };
   },
@@ -265,5 +348,6 @@ export default {
     "testdatei-im-bereich": testdateiImBereich,
     "kein-echt-warten": keinEchtWarten,
     "kein-wackel-muster": keinWackelMuster,
+    "keine-wanduhr-obergrenze": keineWanduhrObergrenze,
   },
 };

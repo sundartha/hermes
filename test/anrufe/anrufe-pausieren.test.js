@@ -1,29 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {
-  startServer,
   seedState,
   mcpPost,
   toolCall,
   readToolResult,
   makeTelnyxSigner,
   nowSeconds,
-  waitForStoreState,
-  waitForLog,
 } from "../helpers.js";
 import { starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { makePgTestStore, BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const NUR_LESEN = 0o555;
-const LESEN_SCHREIBEN = 0o755;
 const DEPLOY_TOKEN = "v6-anrufpause-deploy-token-mindestens-32";
 const FALSCHES_TOKEN = "v6-anrufpause-falsches-token-mindestens-32";
 const TELNYX_NR = "+13125550100";
@@ -34,9 +30,11 @@ const PAUSE_PFAD = "/intern/anrufpause";
 const LAUFEND_PFAD = "/intern/anrufe-laufend";
 const ZWEI_MINUTEN_MS = 120_000;
 const PAUSENTEXT =
-  "Ausgehende Anrufe sind derzeit vom Hermes-Betreiber pausiert. Es wurde kein Anruf gestartet. Bitte spaeter erneut versuchen.";
-const AUFTRAG = { to: ZIEL, objective: "Termin vereinbaren" };
-const REST_PAUSENFEHLER = { error: "Ausgehende Anrufe sind pausiert (Anrufpause).", reason: "frozen" };
+  "Outbound calls are temporarily paused by the Hermes operator. No call was placed. Please try again later.";
+const AUFTRAG = { to: ZIEL, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") };
+const PAUSE_TABELLE_WEG = "ALTER TABLE platform_anrufpause RENAME TO platform_anrufpause_weg";
+const PAUSE_TABELLE_ZURUECK = "ALTER TABLE platform_anrufpause_weg RENAME TO platform_anrufpause";
+const REST_PAUSENFEHLER = { error: "frozen", reason: "frozen" };
 
 const telnyxEnv = (attrappe) => ({
   ...vorspannUmgebung({ attrappe, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "pause" }),
@@ -75,29 +73,34 @@ async function pauseSetzen(srv, an) {
   assert.equal(res.status, HTTP_OK);
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.deepEqual(await res.json(), { an });
-  assert.equal(srv.readStore().anrufpause, an, "die Antwort kommt erst nach dem Schreiben");
+  assert.equal((await srv.leseSpeicher()).anrufpause, an, "die Antwort kommt erst nach dem Schreiben");
 }
 
 async function placeCallUeberMcp(srv) {
-  const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", AUFTRAG));
+  const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", { ...AUFTRAG, language: "de" }));
   return readToolResult(res);
 }
 
 function assertPausiert(result) {
   assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, PAUSENTEXT);
+  assert.equal(result.content[0].text, PAUSENTEXT, "der Pausentext an die KI ist auch bei deutschem Auftrag englisch");
 }
 
 async function mitTelnyx(lauf) {
   const attrappe = await starteTelnyxAttrappe();
   const servers = [];
   const starte = async (optionen = {}) => {
-    const srv = await startServer({ env: telnyxEnv(attrappe), ownerNumber: TELNYX_OWNER, ...optionen });
+    const srv = await starteHermesAufPglite({ env: telnyxEnv(attrappe), ownerNumber: TELNYX_OWNER, ...optionen });
     servers.push(srv);
     return srv;
   };
+  const neustarten = async (srv) => {
+    const neu = await srv.neustart();
+    servers.splice(servers.indexOf(srv), 1, neu);
+    return neu;
+  };
   try {
-    await lauf({ attrappe, starte });
+    await lauf({ attrappe, starte, neustarten });
   } finally {
     for (const srv of servers) await srv.stop();
     await attrappe.schliesse();
@@ -110,19 +113,19 @@ test("V6 Anrufpause: an sperrt place_call vor dem Anbieter, aus laesst genau ein
     assert.equal(await pauseLesen(srv), false, "Standard ist aus");
     await pauseSetzen(srv, true);
     assert.equal(await pauseLesen(srv), true);
-    const vorher = srv.readStore().calls.length;
+    const vorher = (await srv.leseSpeicher()).calls.length;
     assertPausiert(await placeCallUeberMcp(srv));
     assert.equal(attrappe.starts(), 0, "kein Anrufstart beim Anbieter");
-    assert.equal(srv.readStore().calls.length, vorher, "kein Anruf-Datensatz");
+    assert.equal((await srv.leseSpeicher()).calls.length, vorher, "kein Anruf-Datensatz");
     await pauseSetzen(srv, false);
     const erlaubt = await placeCallUeberMcp(srv);
     assert.notEqual(erlaubt.isError, true, JSON.stringify(erlaubt));
     assert.equal(attrappe.starts(), 1, "genau ein Anrufstart beim Anbieter");
-    assert.equal(srv.readStore().calls.length, vorher + 1);
+    assert.equal((await srv.leseSpeicher()).calls.length, vorher + 1);
   });
 });
 
-test("V6 Anrufpause: ohne, mit falschem oder zu kurzem Token 401 und der Wert bleibt", async () => {
+test("V6 Anrufpause: ohne, mit falschem oder zu kurzem Token 401 und der Wert bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelnyx(async ({ starte }) => {
     const srv = await starte();
     const koerper = JSON.stringify({ an: true });
@@ -135,12 +138,12 @@ test("V6 Anrufpause: ohne, mit falschem oder zu kurzem Token 401 und der Wert bl
       }
     }
     assert.equal(await pauseLesen(srv), false);
-    await waitForLog(srv, /\[audit\] auth_failed .*path=\/intern\/anrufpause grund=deploy_token/);
+    await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/intern\/anrufpause grund=deploy_token/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /anrufpause_gesetzt/);
   });
 });
 
-test("V6 Anrufpause: ungueltiger Koerper 400 und der Wert bleibt", async () => {
+test("V6 Anrufpause: ungueltiger Koerper 400 und der Wert bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelnyx(async ({ starte }) => {
     const srv = await starte();
     await pauseSetzen(srv, true);
@@ -161,20 +164,19 @@ test("V6 Anrufpause: ungueltiger Koerper 400 und der Wert bleibt", async () => {
       assert.equal(res.status, HTTP_BAD_REQUEST, `Koerper ${koerper}`);
     }
     assert.equal(await pauseLesen(srv), true);
-    await waitForLog(srv, /\[audit\] anrufpause_gesetzt ip=system an=true/);
+    await srv.warteBis(t, () => /\[audit\] anrufpause_gesetzt ip=system an=true/.test(srv.stdout));
   });
 });
 
 test("V6 Anrufpause: die Pause uebersteht einen Neustart mit demselben Datenordner", async () => {
-  await mitTelnyx(async ({ attrappe, starte }) => {
+  await mitTelnyx(async ({ attrappe, starte, neustarten }) => {
     const erster = await starte();
     await pauseSetzen(erster, true);
-    await erster.stop();
-    const zweiter = await starte({ dataDir: erster.dataDir });
+    const zweiter = await neustarten(erster);
     assert.equal(await pauseLesen(zweiter), true);
     assertPausiert(await placeCallUeberMcp(zweiter));
     assert.equal(attrappe.starts(), 0);
-    assert.equal(zweiter.readStore().calls.length, 0);
+    assert.equal((await zweiter.leseSpeicher()).calls.length, 0);
   });
 });
 
@@ -192,7 +194,7 @@ function auflegenMelden(srv, signer, callId) {
   });
 }
 
-test("V6 Anrufpause: ein laufender Anruf bleibt unberuehrt und sein Auflegen wird verarbeitet", async () => {
+test("V6 Anrufpause: ein laufender Anruf bleibt unberuehrt und sein Auflegen wird verarbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const laufender = {
     id: "call_v6_laufend",
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -223,21 +225,22 @@ test("V6 Anrufpause: ein laufender Anruf bleibt unberuehrt und sein Auflegen wir
     const anfragenVorher = umschaltAnfragen();
     await pauseSetzen(srv, true);
     assert.deepEqual(await laufend(), { laufend: 1 });
-    const call = srv.readStore().calls.find((anruf) => anruf.id === laufender.id);
+    const call = (await srv.leseSpeicher()).calls.find((anruf) => anruf.id === laufender.id);
     assert.equal(call.status, "active");
     assert.equal(umschaltAnfragen(), anfragenVorher, "kein Anbieteraufruf beim Umschalten");
     const res = await auflegenMelden(srv, signer, laufender.id);
     assert.equal(res.status, HTTP_OK);
-    const nachher = await waitForStoreState(srv, (zustand) =>
-      zustand.calls.some((anruf) => anruf.id === laufender.id && anruf.status === "completed"),
-    );
+    const nachher = await srv.warteBis(t, async () => {
+      const zustand = await srv.leseSpeicher();
+      return zustand.calls.some((anruf) => anruf.id === laufender.id && anruf.status === "completed") && zustand;
+    });
     assert.ok(nachher.calls.find((anruf) => anruf.id === laufender.id).endedAt, "Ende vermerkt");
     assert.deepEqual(await laufend(), { laufend: 0 });
     assert.equal(await pauseLesen(srv), true, "die Pause bleibt nach dem Auflegen an");
   });
 });
 
-test("V6 Anrufpause: REST nennt die Anrufpause statt OUTBOUND_FROZEN, Audit mit quelle", async () => {
+test("V6 Anrufpause: REST nennt die Anrufpause statt OUTBOUND_FROZEN, Audit mit quelle", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelnyx(async ({ attrappe, starte }) => {
     const srv = await starte();
     await pauseSetzen(srv, true);
@@ -249,30 +252,30 @@ test("V6 Anrufpause: REST nennt die Anrufpause statt OUTBOUND_FROZEN, Audit mit 
     assert.equal(res.status, HTTP_FORBIDDEN);
     assert.deepEqual(await res.json(), REST_PAUSENFEHLER);
     assert.equal(attrappe.starts(), 0);
-    await waitForLog(srv, /\[audit\] place_call_denied ip=\S+ to=\S+ grund=frozen quelle=anrufpause/);
+    await srv.warteBis(t, () => /\[audit\] place_call_denied ip=\S+ to=\S+ grund=frozen quelle=anrufpause/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /OUTBOUND_FROZEN\)/);
     assert.equal(srv.stdout.includes(ZIEL.slice(1)), false, "keine volle Nummer im Log");
   });
 });
 
-test("V6 Anrufpause: scheitert das Schreiben, 503 und der alte Wert gilt weiter", async () => {
+test("V6 Anrufpause: scheitert das Schreiben, 503 und der alte Wert gilt weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitTelnyx(async ({ attrappe, starte }) => {
     const srv = await starte();
     await pauseSetzen(srv, true);
-    fs.chmodSync(srv.dataDir, NUR_LESEN);
+    await srv.sql(PAUSE_TABELLE_WEG);
     let res;
     try {
       res = await pauseAnfrage(srv, { methode: "POST", koerper: JSON.stringify({ an: false }) });
     } finally {
-      fs.chmodSync(srv.dataDir, LESEN_SCHREIBEN);
+      await srv.sql(PAUSE_TABELLE_ZURUECK);
     }
     assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
     assert.equal(res.headers.get("cache-control"), "no-store");
     assert.deepEqual(await res.json(), { error: "persist_failed" });
-    await waitForLog(srv, /\[audit\] anrufpause_fehlgeschlagen ip=system an=false\n/);
+    await srv.warteBis(t, () => /\[audit\] anrufpause_fehlgeschlagen ip=system an=false\n/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /anrufpause_gesetzt ip=system an=false/);
     assert.equal(await pauseLesen(srv), true, "der Wert im Speicher ist zurueckgesetzt");
-    assert.equal(srv.readStore().anrufpause, true);
+    assert.equal((await srv.leseSpeicher()).anrufpause, true);
     assertPausiert(await placeCallUeberMcp(srv));
     assert.equal(attrappe.starts(), 0, "place_call folgt dem alten Wert");
   });

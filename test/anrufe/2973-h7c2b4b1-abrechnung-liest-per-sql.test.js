@@ -31,12 +31,19 @@ async function anrufEinerAnderenInstanz(db) {
   const tenantId = ersterMandant();
   const call = fremd.createCall({ direction: "outbound", from: ANRUF_ABSENDER, to: ANRUF_ZIEL, goal: "Test", tenantId });
   await fremd.persistCall(call.id);
-  const angelegt = fremd.getCall(call.id);
+  const angelegt = await fremd.leseCall(call.id);
   angelegt.status = "completed";
   angelegt.answeredAt = new Date(Date.now() - (ALT_MIN + 1) * MS_JE_MIN).toISOString();
   angelegt.endedAt = new Date(Date.now() - ALT_MIN * MS_JE_MIN).toISOString();
   fremd.save();
   await fremd.drainFlushes();
+  await kontext(db, tenantId);
+  await db.query("UPDATE call SET status = $2, answered_at = $3, ended_at = $4 WHERE id = $1", [
+    call.id,
+    angelegt.status,
+    angelegt.answeredAt,
+    angelegt.endedAt,
+  ]);
   return call.id;
 }
 

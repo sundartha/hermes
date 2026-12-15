@@ -35,7 +35,7 @@ async function legeAn(store) {
   return call;
 }
 
-const texteImSpeicher = (store, callId) => store.getCall(callId).transcript.map((zeile) => zeile.text);
+const texteImAnruf = async (store, callId) => (await store.leseCall(callId)).transcript.map((zeile) => zeile.text);
 
 async function zeilenInDatenbank(db, tenantId, callId) {
   await setzeKontext(db, tenantId);
@@ -84,7 +84,7 @@ test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und eine sp
   await a.drainFlushes();
   const zeilen = await zeilenInDatenbank(db, KUNDE, call.id);
   assert.equal(zeilen.length, 1);
-  assert.deepEqual(texteImSpeicher(a, call.id), [zeilen[0].text]);
+  assert.deepEqual(await texteImAnruf(a, call.id), [zeilen[0].text]);
   assert.equal(zeilen[0].text, "Hallo Welt");
 });
 
@@ -98,7 +98,7 @@ test("TRANSKRIPT-4: Loeschen leert die Datenbank auch fuer Zeilen, die eine ande
   await a.addTranscript(call.id, "caller", "Zwei");
   await b.purgeTranscript(call.id);
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), []);
-  assert.deepEqual(b.getCall(call.id).transcript, []);
+  assert.deepEqual((await b.leseCall(call.id)).transcript, []);
 });
 
 test("TRANSKRIPT-5: ein Schreibfehler wirft und laesst die Zeile weder im Speicher noch als unbekannten Anruf zurueck", async () => {
@@ -108,9 +108,12 @@ test("TRANSKRIPT-5: ein Schreibfehler wirft und laesst die Zeile weder im Speich
   await a.addTranscript(call.id, "agent", "Bleibt");
   await db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_versteckt");
   await assert.rejects(a.addTranscript(call.id, "caller", "Geht nicht"));
-  assert.deepEqual(texteImSpeicher(a, call.id), ["Bleibt"]);
+  await db.exec("ALTER TABLE transcript_segment_versteckt RENAME TO transcript_segment");
+  assert.deepEqual(await texteImAnruf(a, call.id), ["Bleibt"]);
+  await db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_versteckt");
   await assert.rejects(a.purgeTranscript(call.id));
-  assert.deepEqual(texteImSpeicher(a, call.id), ["Bleibt"]);
+  await db.exec("ALTER TABLE transcript_segment_versteckt RENAME TO transcript_segment");
+  assert.deepEqual(await texteImAnruf(a, call.id), ["Bleibt"]);
 });
 
 test("TRANSKRIPT-6: ein unbekannter Anruf wird still uebergangen wie bisher", async () => {
@@ -120,13 +123,12 @@ test("TRANSKRIPT-6: ein unbekannter Anruf wird still uebergangen wie bisher", as
   await a.purgeTranscript("call_gibt_es_nicht");
 });
 
-test("TRANSKRIPT-7: die Zeile des Anrufers steht sofort im Anruf, auch wenn die Datenbank noch nicht bestaetigt hat", async () => {
+test("TRANSKRIPT-7: die Zeile des Anrufers steht nach dem bestaetigten Schreiben im Anruf und in der Datenbank", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
-  const schreiben = a.addTranscript(call.id, "caller", "Ich moechte Montag");
-  assert.deepEqual(texteImSpeicher(a, call.id), ["Ich moechte Montag"]);
-  await schreiben;
+  await a.addTranscript(call.id, "caller", "Ich moechte Montag");
+  assert.deepEqual(await texteImAnruf(a, call.id), ["Ich moechte Montag"]);
   assert.equal((await zeilenInDatenbank(db, KUNDE, call.id)).length, 1);
 });
 
@@ -139,7 +141,7 @@ test("TRANSKRIPT-8: scheitert das Schreiben, verschwindet genau diese Zeile und 
   const gut = a.addTranscript(call.id, "caller", "Danach");
   await assert.rejects(kaputt);
   await gut;
-  assert.deepEqual(texteImSpeicher(a, call.id), ["Vorher", "Danach"]);
+  assert.deepEqual(await texteImAnruf(a, call.id), ["Vorher", "Danach"]);
   assert.deepEqual(
     (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
     ["Vorher", "Danach"],
@@ -174,7 +176,7 @@ test("TRANSKRIPT-10: scheitert das Schreiben hinter einer wartenden Sicherung, s
   await assert.rejects(schreiben);
   await sicherung;
   await a.persistCall(call.id);
-  assert.deepEqual(texteImSpeicher(a, call.id), []);
+  assert.deepEqual(await texteImAnruf(a, call.id), []);
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), []);
 });
 

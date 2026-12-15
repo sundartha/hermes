@@ -3,9 +3,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
 
-import pg from "pg";
-
 import { ROOT } from "../helpers.js";
+import { mitVerbindung } from "./echtes-postgres.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
@@ -32,25 +31,24 @@ test("Vorspann-Fristen auf echtem Postgres: zwei Prozesse gleichzeitig holen jed
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
   assert.deepEqual(await lauf(db.adresse), []);
-  const verbindung = new pg.Client({ connectionString: db.adresse });
-  await verbindung.connect();
-  verbindung.on("error", () => {});
-  t.after(() => verbindung.end());
-  await verbindung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [A]);
-  await verbindung.query("BEGIN");
-  await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [A]);
-  for (const id of ["z1", "z2", "z3", "z4"]) {
+  await mitVerbindung(db.adresse, async (verbindung) => {
+    verbindung.on("error", () => {});
+    await verbindung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [A]);
+    await verbindung.query("BEGIN");
+    await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [A]);
+    for (const id of ["z1", "z2", "z3", "z4"]) {
+      await verbindung.query(
+        `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, frist_klingel_at, frist_el_bein_at)
+         VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour', now() - interval '1 minute', now() - interval '1 minute')`,
+        [id, A],
+      );
+    }
     await verbindung.query(
-      `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, frist_klingel_at, frist_el_bein_at)
-       VALUES ($1, $2, 'tok', 'satz', now() + interval '1 hour', now() - interval '1 minute', now() - interval '1 minute')`,
-      [id, A],
+      "INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ('z_ohne', $1, 'tok', 'satz', now() + interval '1 hour')",
+      [A],
     );
-  }
-  await verbindung.query(
-    "INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ('z_ohne', $1, 'tok', 'satz', now() + interval '1 hour')",
-    [A],
-  );
-  await verbindung.query("COMMIT");
+    await verbindung.query("COMMIT");
+  });
   const [erster, zweiter] = await Promise.all([lauf(db.adresse), lauf(db.adresse)]);
   const alle = ["z1", "z2", "z3", "z4"].flatMap((id) => [`${id}:klingel`, `${id}:elBein`]).sort();
   assert.deepEqual([...erster, ...zweiter].sort(), alle);

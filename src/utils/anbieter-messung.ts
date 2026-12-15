@@ -1,6 +1,7 @@
 import { addiereZeitanteil } from "./anfrage-zeitanteile.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "./http.ts";
 import { anbieterMesser } from "./telemetrie.ts";
+import { monotonNs } from "./zeitquelle.ts";
 
 const NANOSEKUNDEN_JE_MS = 1_000_000;
 const TELNYX_DROSSEL_CODE = "10011";
@@ -104,8 +105,8 @@ function gemessen<F extends (...argumente: unknown[]) => unknown>(
   original: F,
 ) {
   return async function gemessenerAufruf(...argumente: Parameters<F>) {
-    const beginn = process.hrtime.bigint();
-    const dauerMs = () => Number(process.hrtime.bigint() - beginn) / NANOSEKUNDEN_JE_MS;
+    const beginn = monotonNs();
+    const dauerMs = () => Number(monotonNs() - beginn) / NANOSEKUNDEN_JE_MS;
     let ergebnis;
     try {
       ergebnis = await Reflect.apply(original, objekt, argumente);

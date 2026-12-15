@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
-import { startServer, externalIp, ROOT } from "../helpers.js";
+import { externalIp, ROOT } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makeDeployInfoRoutes, DEPLOY_INFO_PATH } from "../../src/routes/api-deploy-info.js";
 import { SECURITY_TXT_PATH, SECURITY_CONTACT } from "../../src/app.js";
@@ -57,7 +58,7 @@ test(
   "P10b: ohne Admin-Sitzungs-Infra ist deploy-info nicht gemountet (404)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await startServer({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
     try {
       const res = await abrufMitFrist(`${srv.externalUrl}${DEPLOY_INFO_PATH}`);
       assert.equal(res.status, HTTP_NOT_FOUND);
@@ -70,7 +71,7 @@ test(
 );
 
 test("P10b: /healthz bleibt 200 und gibt keinen configHash mehr preis", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);
@@ -84,7 +85,7 @@ test("P10b: /healthz bleibt 200 und gibt keinen configHash mehr preis", async ()
 });
 
 test("P10b: security.txt liefert 200 text/plain mit Contact und Expires", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${SECURITY_TXT_PATH}`);
     assert.equal(res.status, HTTP_OK);
@@ -116,7 +117,7 @@ test("P10b: security.txt-Kontakt ist die im Impressum veroeffentlichte Adresse",
 });
 
 test("P10b: POST auf security.txt wird nicht bedient", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${SECURITY_TXT_PATH}`, { method: "POST" });
     assert.notEqual(res.status, HTTP_OK);

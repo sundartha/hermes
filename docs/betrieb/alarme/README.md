@@ -13,7 +13,7 @@ Ein Mensch führt die Probe nach dem Merge des Einspiel-Jobs aus, sobald Grafana
 
 ## Betriebs-Regeln
 
-`docs/betrieb/grafana/betriebsregeln.json` enthält die Regeln zu Heartbeat, Alter der Warteschlange, Leitungskapazität und gescheitertem Speichern. Jede Regel hat eine Seite in diesem Ordner; `npm run betrieb-pruefen` prüft Seiten, Kennzahlnamen im Ausdruck und Schwelle, Dauer und `noDataState` gegen das Feld `soll`. Die Schwellen sind ein Vorschlag, der durch Messung zu bestätigen ist. Der Job `grafana-einspielen` in `.github/workflows/live.yml` spielt nur die Regeldateien ein, die in seinen Schritten stehen; eine dort fehlende Datei alarmiert nicht.
+`docs/betrieb/grafana/betriebsregeln.json` enthält die Regeln zu Heartbeat, Alter der Warteschlange, Leitungskapazität und gescheitertem Speichern. Jede Regel hat eine Seite in diesem Ordner; `npm run betrieb-pruefen` prüft Seiten, Kennzahlnamen im Ausdruck und Schwelle, Dauer und `noDataState` gegen das Feld `soll`. Die Schwellen sind ein Vorschlag, der durch Messung zu bestätigen ist. Die Regeldateien werden von Hand in Grafana importiert (Import-Funktion von Grafana); eine nicht importierte Datei alarmiert nicht.
 
 ## Anruf-Regeln
 

@@ -2,26 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 
+import { nebenherBis, starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
-import { parallelStarten } from "../gemeinsam/parallelstart.js";
-import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, startServerExpectExit, waitUntil } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const EINMAL = 1;
 const HALTE_SCHLUESSEL = 7_001;
-const UEBERSPRINGEN_FRIST_MS = 60_000;
 const GLEICHSTAND_TABELLE = "platform_anrufpause";
-const GLEICHSTAND_FRIST_MS = 60_000;
 const BEIDE = 2;
-const SWEEP_LAEUFT_FRIST_MS = 30_000;
 const HEIL_SMS = /geheilt/;
 const HEILUNG_FERTIG = "[bootstrap-heal] Leerer Store aus den Deploy-Parametern geheilt";
-const HEILUNG_FRIST_MS = 60_000;
 const FREMDER_MANDANT = "tenant_start_sperre_fremd";
 const HEILUNG_UEBERSPRUNGEN = "[bootstrap-heal] uebersprungen: andere Instanz";
 const SWEEP_UEBERSPRUNGEN = "[el-trunk] sweep uebersprungen grund=andere_instanz";
@@ -71,10 +68,6 @@ function ausgaben(instanzen) {
   return instanzen.map((instanz, nr) => `--- Instanz ${nr + 1} ---\n${instanz.ausgabe()}`).join("\n");
 }
 
-function abgeben() {
-  return new Promise((fertig) => setImmediate(fertig));
-}
-
 async function gleichstandHerstellen(db) {
   const verbindung = await db.verbinden();
   await verbindung.query("BEGIN");
@@ -85,24 +78,26 @@ async function gleichstandHerstellen(db) {
 async function wartendeAufGleichstand(verbindung) {
   const { rows } = await verbindung.query(
     `SELECT count(*)::int AS anzahl FROM pg_locks
-      WHERE relation = $1::regclass AND NOT granted`,
+      WHERE relation = $1::regclass AND NOT granted
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
     [GLEICHSTAND_TABELLE],
   );
   return rows[0].anzahl;
 }
 
-async function gleichstandFreigeben(verbindung) {
-  const frist = Date.now() + GLEICHSTAND_FRIST_MS;
-  while ((await wartendeAufGleichstand(verbindung)) < BEIDE && Date.now() < frist) {
-    await abgeben();
-  }
-  const wartende = await wartendeAufGleichstand(verbindung);
-  await verbindung.query("COMMIT");
+async function gleichstandFreigeben(t, { gleichstand, leser, sperren, instanzen }) {
+  await nebenherBis(
+    t,
+    { instanzen, quellen: [sperren] },
+    async () => Boolean(await sperren.lesen()) && (await wartendeAufGleichstand(leser)) >= BEIDE,
+  );
+  const wartende = await wartendeAufGleichstand(leser);
+  await gleichstand.query("COMMIT");
   return wartende;
 }
 
 async function schemaVorbereiten(db, nachher = async () => {}) {
-  const erstStart = await startServerExpectExit({ env: pgSpeicherUmgebung(db.adresse) });
+  const erstStart = await starteHermesAufPostgresBisAustritt(db.adresse);
   assert.match(erstStart.output, /Keine aktive Nummer im Store/, "Vorlauf legt nur das Schema an");
   const verbindung = await db.verbinden();
   const { rows } = await verbindung.query("SELECT id FROM tenant");
@@ -140,10 +135,11 @@ async function starteElAttrappe(t, { halten = false } = {}) {
   const abfragen = [];
   const gehalten = [];
   let offen = !halten;
-  const attrappe = await starteAnbieterServer(({ req, res }) => {
+  const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
     const registrierung = req.url.split("/").pop();
     const nummer = DIDS.find((did) => did.registrierung === registrierung);
     abfragen.push(registrierung);
+    vermerke(registrierung);
     const antwort = {
       phone_number: nummer?.e164,
       assigned_agent: { agent_id: AGENT_ID },
@@ -184,37 +180,17 @@ async function nummerEinfuegenAnhalten(verbindung) {
     FOR EACH ROW EXECUTE FUNCTION start_sperre_test_verzoegern()`);
 }
 
-async function zaehleSperren(verbindung, bedingung, parameter = []) {
-  const { rows } = await verbindung.query(
-    `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND ${bedingung}`,
-    parameter,
-  );
-  return rows[0].anzahl;
+async function bisHeilungDieSperreFreigibt(t, { verbindung, instanz }) {
+  await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes(HEILUNG_FERTIG));
+  await verbindung.query("SELECT pg_advisory_lock($1, $2)", [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG]);
+  await verbindung.query("SELECT pg_advisory_unlock($1, $2)", [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG]);
 }
 
-async function bisErfuellt(pruefung, fristMs, was) {
-  const frist = Date.now() + fristMs;
-  while (!(await pruefung())) {
-    assert.ok(Date.now() < frist, `nicht erreicht: ${was}`);
-    await abgeben();
-  }
-}
-
-function bisHeilungDieSperreFreigibt(verbindung, instanz) {
-  return bisErfuellt(
-    async () =>
-      instanz.ausgabe().includes(HEILUNG_FERTIG) &&
-      (await zaehleSperren(verbindung, `objsubid = ${ZWEI_SCHLUESSEL_FORM} AND granted`)) === 0,
-    HEILUNG_FRIST_MS,
-    "A hat geheilt, committet und die Startsperre freigegeben",
-  );
-}
-
-function bisAmGleichstand(verbindung) {
-  return bisErfuellt(
-    async () => (await wartendeAufGleichstand(verbindung)) > 0,
-    GLEICHSTAND_FRIST_MS,
-    "B hat die Nummern geladen und wartet vor der Startsperre",
+function bisAmGleichstand(t, { leser, sperren, instanz }) {
+  return nebenherBis(
+    t,
+    { instanzen: [instanz], quellen: [sperren] },
+    async () => Boolean(await sperren.lesen()) && (await wartendeAufGleichstand(leser)) > 0,
   );
 }
 
@@ -243,11 +219,13 @@ test(
       await schemaVorbereiten(db, nummerEinfuegenAnhalten);
       const halter = await db.verbinden();
       await halter.query("SELECT pg_advisory_lock($1)", [HALTE_SCHLUESSEL]);
+      const leser = await db.verbinden();
+      const sperren = await sperrAenderungen(t, db.adresse);
       const umgebung = heilUmgebung(sms, vorfaelle);
       const gleichstand = await gleichstandHerstellen(db);
-      const instanzen = parallelStarten(t, db.adresse, [umgebung, umgebung]);
-      const amGleichstand = await gleichstandFreigeben(gleichstand);
-      await waitUntil(() => zaehleZeilen(instanzen, HEILUNG_UEBERSPRUNGEN) > 0, { timeoutMs: UEBERSPRINGEN_FRIST_MS }).catch(() => {});
+      const instanzen = starteHermesNebenher(t, db.adresse, [umgebung, umgebung]);
+      const amGleichstand = await gleichstandFreigeben(t, { gleichstand, leser, sperren, instanzen });
+      await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, HEILUNG_UEBERSPRUNGEN) > 0);
       await halter.query("SELECT pg_advisory_unlock($1)", [HALTE_SCHLUESSEL]);
       await Promise.all(instanzen.map((instanz) => instanz.bereit));
       await vorfaelle.schranke();
@@ -268,14 +246,15 @@ test(
       const vorfaelle = await starteVorfallAttrappe(t);
       await schemaVorbereiten(db);
       const verwaltung = await db.verbinden();
+      const sperren = await sperrAenderungen(t, db.adresse);
       const umgebung = heilUmgebung(sms, vorfaelle);
       const gleichstand = await gleichstandHerstellen(db);
-      const [b] = parallelStarten(t, db.adresse, [umgebung]);
-      await bisAmGleichstand(gleichstand);
+      const [b] = starteHermesNebenher(t, db.adresse, [umgebung]);
+      await bisAmGleichstand(t, { leser: verwaltung, sperren, instanz: b });
       b.anhalten();
       await gleichstand.query("COMMIT");
-      const [a] = parallelStarten(t, db.adresse, [umgebung]);
-      await bisHeilungDieSperreFreigibt(verwaltung, a);
+      const [a] = starteHermesNebenher(t, db.adresse, [umgebung]);
+      await bisHeilungDieSperreFreigibt(t, { verbindung: verwaltung, instanz: a });
       b.fortsetzen();
       await Promise.all([a.bereit, b.bereit]);
       await vorfaelle.schranke();
@@ -296,13 +275,14 @@ test(
       const vorfaelle = await starteVorfallAttrappe(t);
       await schemaVorbereiten(db);
       const verwaltung = await db.verbinden();
+      const sperren = await sperrAenderungen(t, db.adresse);
       const gleichstand = await gleichstandHerstellen(db);
-      const [b] = parallelStarten(t, db.adresse, [heilUmgebung(sms, vorfaelle)]);
-      await bisAmGleichstand(gleichstand);
+      const [b] = starteHermesNebenher(t, db.adresse, [heilUmgebung(sms, vorfaelle)]);
+      await bisAmGleichstand(t, { leser: verwaltung, sperren, instanz: b });
       await verwaltung.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMDER_MANDANT]);
       await nummernEinfuegen(verwaltung, FREMDER_MANDANT);
       await gleichstand.query("COMMIT");
-      await bisErfuellt(async () => b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN) || b.ausgabe().includes(HEILUNG_FERTIG), HEILUNG_FRIST_MS, "B entscheidet ueber die Heilung");
+      await nebenherBis(t, { instanzen: [b] }, () => b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN) || b.ausgabe().includes(HEILUNG_FERTIG));
       await vorfaelle.schranke();
       const belege = `\n${ausgaben([b])}`;
       assert.ok(b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN), `B meldet das Ueberspringen${belege}`);
@@ -319,15 +299,15 @@ test(
       const el = await starteElAttrappe(t, { halten: true });
       const mandant = await schemaVorbereiten(db, nummernEinfuegen);
       const umgebung = sweepUmgebung(el, mandant);
-      const instanzen = parallelStarten(t, db.adresse, [umgebung, umgebung]);
-      await waitUntil(() => zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN) >= EINMAL, { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
+      const instanzen = starteHermesNebenher(t, db.adresse, [umgebung, umgebung]);
+      await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN) >= EINMAL);
       el.freigeben();
       assert.deepEqual(
         await Promise.all(instanzen.map((instanz) => instanz.bereit)),
         [true, true],
         `beide Instanzen laufen:\n${instanzen.map((instanz) => instanz.ausgabe()).join("\n---\n")}`,
       );
-      await waitUntil(() => zaehleZeilen(instanzen, "[el-trunk] sweep fertig") >= EINMAL, { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
+      await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, "[el-trunk] sweep fertig") >= EINMAL);
       assert.deepEqual([...el.abfragen].sort(), DIDS.map((did) => did.registrierung), "je aktiver Nummer genau eine Abfrage");
       assert.equal(zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN), EINMAL, "die andere Instanz meldet das Ueberspringen");
     }),
@@ -344,9 +324,9 @@ test(
       for (const wert of ["anmeldung@example.test", mandant, "2"]) {
         await halter.query("SELECT pg_advisory_lock(hashtext($1))", [wert]);
       }
-      const [instanz] = parallelStarten(t, db.adresse, [sweepUmgebung(el, mandant)]);
+      const [instanz] = starteHermesNebenher(t, db.adresse, [sweepUmgebung(el, mandant)]);
       assert.equal(await instanz.bereit, true, instanz.ausgabe());
-      await waitUntil(() => el.abfragen.length > 0, { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
+      await nebenherBis(t, { instanzen: [instanz], quellen: [el.ereignisse] }, () => el.abfragen.length > 0);
       const { rows } = await halter.query(
         `SELECT 1 FROM pg_locks
           WHERE locktype = 'advisory' AND objsubid = ${ZWEI_SCHLUESSEL_FORM} AND granted
@@ -354,7 +334,7 @@ test(
       );
       assert.equal(rows.length, EINMAL, "der Sweep haelt genau eine Sperre in der Zwei-Schluessel-Form");
       el.freigeben();
-      await waitUntil(() => instanz.ausgabe().includes("[el-trunk] sweep fertig"), { timeoutMs: SWEEP_LAEUFT_FRIST_MS });
+      await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes("[el-trunk] sweep fertig"));
       assert.deepEqual([...el.abfragen].sort(), DIDS.map((did) => did.registrierung), "je aktiver Nummer genau eine Abfrage");
     }),
 );

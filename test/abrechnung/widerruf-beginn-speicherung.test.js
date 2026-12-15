@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { before, test } from "node:test";
+import { test } from "node:test";
 
-import { seedState, tempDataDir } from "../helpers.js";
+import { speicherBereiche } from "../../src/store.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const FREMD = "t_widerruf_gibt_es_nicht";
 const JETZT_MS = Date.parse("2026-12-01T10:00:00.000Z");
@@ -29,32 +28,40 @@ const OHNE = "t_wb_ohne";
 const UNBERUEHRT = "t_wb_unberuehrt";
 const PLATTE = "t_wb_platte";
 
-let bereiche;
+const MANDANTEN = [
+  ...TABELLE.map((z) => ({ id: z.id, widerrufBeginnAt: z.at, widerrufBeginnVersion: z.version })),
+  { id: OHNE },
+  { id: UNBERUEHRT },
+  { id: PLATTE },
+];
+const BEGINN_SQL = "SELECT widerruf_beginn_at, widerruf_beginn_version FROM tenant WHERE id = $1";
+const ZAEHLER_EINRICHTEN = `
+  CREATE TABLE schreibzaehler (n int NOT NULL);
+  INSERT INTO schreibzaehler VALUES (0);
+  CREATE FUNCTION schreibzaehler_fn() RETURNS trigger AS $$
+  BEGIN UPDATE schreibzaehler SET n = n + 1; RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER schreibzaehler_tr BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION schreibzaehler_fn();`;
+const ZAEHLER_SQL = "SELECT n FROM schreibzaehler";
 
-before(async () => {
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [
-        ...TABELLE.map((z) => ({
-          id: z.id,
-          status: "active",
-          widerrufBeginnAt: z.at,
-          widerrufBeginnVersion: z.version,
-        })),
-        { id: OHNE, status: "active" },
-        { id: UNBERUEHRT, status: "active" },
-        { id: PLATTE, status: "active" },
-      ],
-    }),
-  );
-  const store = await import("../../src/store.js");
-  await store.oeffneSpeicher();
-  bereiche = store.speicherBereiche(store);
-});
+async function aufbau() {
+  const { store, db } = await makePgTestStore();
+  for (const mandant of MANDANTEN) {
+    await legeMandantAn(store, mandant.id);
+    await db.query("UPDATE tenant SET widerruf_beginn_at = $2, widerruf_beginn_version = $3 WHERE id = $1", [
+      mandant.id,
+      mandant.widerrufBeginnAt ?? null,
+      mandant.widerrufBeginnVersion ?? null,
+    ]);
+    store.load().tenants.push({ status: "active", ...mandant });
+  }
+  await db.exec(ZAEHLER_EINRICHTEN);
+  return { bereiche: speicherBereiche(store), db };
+}
 
 const EINGABE = { nowMs: JETZT_MS, version: VERSION };
 
 test("ohne Vorgaenger: Zeitpunkt kommt aus der uebergebenen Uhr, wird mit Version am Mandanten gespeichert", async () => {
+  const { bereiche } = await aufbau();
   assert.equal(await bereiche.widerruf.tenantWiderrufBeginn(OHNE), null);
   const ergebnis = await bereiche.widerruf.erfassen(OHNE, EINGABE);
   assert.deepEqual(ergebnis, { beginn: { at: JETZT_ISO, version: VERSION }, neu: true });
@@ -64,6 +71,7 @@ test("ohne Vorgaenger: Zeitpunkt kommt aus der uebergebenen Uhr, wird mit Versio
 
 for (const fall of TABELLE) {
   test(`Wiederverwendung: ${fall.name}`, async () => {
+    const { bereiche } = await aufbau();
     const ergebnis = await bereiche.widerruf.erfassen(fall.id, EINGABE);
     const erwartet = fall.neu ? { at: JETZT_ISO, version: VERSION } : { at: fall.at, version: fall.version };
     assert.deepEqual(ergebnis, { beginn: erwartet, neu: fall.neu });
@@ -72,17 +80,22 @@ for (const fall of TABELLE) {
 }
 
 test("unbekannter Mandant: Erfassen wirft, nichts wird ohne Nachweis angenommen", async () => {
+  const { bereiche } = await aufbau();
   await assert.rejects(bereiche.widerruf.erfassen(FREMD, EINGABE), /nicht gefunden/);
   assert.equal(await bereiche.widerruf.tenantWiderrufBeginn(FREMD), null);
 });
 
-test("neu erfasster Zeitpunkt steht mit Version auf der Platte, Wiederverwendung schreibt nichts", async () => {
-  const datei = path.join(process.env.DATA_DIR, "store.json");
-  fs.rmSync(datei);
+test("neu erfasster Zeitpunkt steht mit Version in der Datenbank, Wiederverwendung schreibt nichts", async () => {
+  const { bereiche, db } = await aufbau();
+  const schreibvorgaenge = async () => {
+    const { rows } = await db.query(ZAEHLER_SQL);
+    return rows[0].n;
+  };
   await bereiche.widerruf.erfassen("t_wb_1ms", EINGABE);
-  assert.equal(fs.existsSync(datei), false);
+  assert.equal(await schreibvorgaenge(), 0);
   await bereiche.widerruf.erfassen(PLATTE, EINGABE);
-  const gespeichert = JSON.parse(fs.readFileSync(datei, "utf8")).tenants.find((t) => t.id === PLATTE);
-  assert.equal(gespeichert.widerrufBeginnAt, JETZT_ISO);
-  assert.equal(gespeichert.widerrufBeginnVersion, VERSION);
+  assert.equal(await schreibvorgaenge(), 1);
+  const { rows } = await db.query(BEGINN_SQL, [PLATTE]);
+  assert.equal(rows[0].widerruf_beginn_at, JETZT_ISO);
+  assert.equal(rows[0].widerruf_beginn_version, VERSION);
 });

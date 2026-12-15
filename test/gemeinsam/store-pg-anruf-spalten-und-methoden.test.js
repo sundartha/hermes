@@ -35,14 +35,14 @@ const EINDEUTIGE_ANRUFWERTE = {
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, lookups: 6302, consultPolledAtMs: 1760000000063,
+  recipientName: "empfaenger-eindeutig-64",
 };
 
 async function speichernUndNeuLaden() {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const imSpeicher = Object.assign(store.getCall(angelegt.id), EINDEUTIGE_ANRUFWERTE);
-  await store.save();
-  await store.drainFlushes();
+  const imSpeicher = Object.assign(angelegt, EINDEUTIGE_ANRUFWERTE);
+  await store.persistCall(angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
   assert.notEqual(geladen, imSpeicher, "init baut ein neues Objekt aus den Zeilen auf");
@@ -71,6 +71,7 @@ test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den gepruefte
   assert.deepStrictEqual(
     Object.keys(geladen).sort(),
     [...Object.keys(EINDEUTIGE_ANRUFWERTE), "id", "streamToken", ...ANRUF_FELDER_OHNE_SPALTE].sort(),
+    "nach dem Neuladen traegt der Anruf genau die geprueften Felder, auch recipientName",
   );
 });
 
@@ -88,7 +89,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "applyCostCorrectionCents", "attachActiveCall",
   "ausfallSql",
   "billingHoldActive", "bindInboundElConversation",
-  "bindSubToTenant", "bootstrapTenant", "budgetExceeded", "callActionItems", "callActionItemsGespiegelt", "callCostEvidence",
+  "bindSubToTenant", "bootstrapTenant", "budgetExceeded", "callActionItems", "callCostEvidence",
   "cancellationMailPending", "claimPlatformSpendWarning", "clearBillingHold", "clearNoSpeechStreak",
   "clearNumberElInboundTrunkBeleg", "clearSuspendedAt", "confirmNewsletterRecipientByToken",
   "confirmedNewsletterRecipients", "contractEndCleanupPending", "costCrossCheckZustand", "countCallLookup", "countCallerTurn",
@@ -98,7 +99,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "dailyNewsletterConfirmMailCount", "deleteProfile", "drainFlushes", "emitConsult",
   "endCallRecord", "ensureTenant", "eraseTenantData", "ersatzNummerAnfordern", "expireOpenConsults", "exportTenantData", "exportTenantDataGelesen", "findConflict",
   "findTenantByCustomer", "findTenantByNumber", "findTenantBySubscription", "finishCallLookup", "getCalendar",
-  "getCall", "init", "kycReached",
+  "init", "kycReached",
   "leseCall",
   "leseCallAusDatenbank",
   "leseCallUngebunden",
@@ -123,7 +124,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "seedBootstrapNumber", "setBillingHold", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
   "setSuspendedAtIfAbsent", "setTenantBudget", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
-  "setzeAnrufpause", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "tenantActiveSubscriber", "tenantBudgetSnapshot",
+  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "takeLateOpeningAnswer", "tenantActiveSubscriber", "tenantBudgetSnapshot",
   "tenantContext", "tenantExists", "tenantGeo", "tenantIdpSubject", "tenantInactive",
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
@@ -138,6 +139,7 @@ ERWARTETE_SPEICHER_METHODEN.push("callCostEvidenceNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nutzungsereignisseNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("auftragAlsGelesen");
+ERWARTETE_SPEICHER_METHODEN.push("beendeAnrufEinmal");
 ERWARTETE_SPEICHER_METHODEN.push("widerrufBeginnErfassen");
 ERWARTETE_SPEICHER_METHODEN.push("tenantWiderrufBeginn");
 ERWARTETE_SPEICHER_METHODEN.push("tenantAboBestaetigung");
@@ -146,6 +148,10 @@ ERWARTETE_SPEICHER_METHODEN.push("nummernSichern");
 ERWARTETE_SPEICHER_METHODEN.push("offeneSprachminuten");
 ERWARTETE_SPEICHER_METHODEN.push("recordCallAssessment");
 ERWARTETE_SPEICHER_METHODEN.push("nummernWiederholen");
+ERWARTETE_SPEICHER_METHODEN.push("recordCallControlId", "recordElCallControlId");
+ERWARTETE_SPEICHER_METHODEN.push("bewachteAnrufe");
+ERWARTETE_SPEICHER_METHODEN.push("claimOpeningWait");
+ERWARTETE_SPEICHER_METHODEN.push("beendeAnrufMitGrund");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
 test("Speicher-Methodenliste: der Teststore liefert genau diese Schluessel, keinen doppelt", async () => {
@@ -171,9 +177,8 @@ test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speiche
 test("Anruf-Spalten: diagnostic, calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
   const { store } = await makePgTestStore();
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(store.getCall(angelegt.id), { diagnostic: true, calleeIsOwner: false, callerIsOwner: true });
-  await store.save();
-  await store.drainFlushes();
+  Object.assign(angelegt, { diagnostic: true, calleeIsOwner: false, callerIsOwner: true });
+  await store.persistCall(angelegt.id);
   await store.init();
   const geladen = await store.leseCall(angelegt.id);
 
@@ -188,8 +193,8 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   await store.save();
   await store.drainFlushes();
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  store.getCall(angelegt.id).summary = "neu-gespeichert";
-  store.getCall(angelegt.id).fromSource = "neu-quelle";
+  await store.setzeZusammenfassung(angelegt.id, "neu-gespeichert");
+  await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
   await store.save();
   await store.drainFlushes();
 

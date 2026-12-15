@@ -1,3 +1,4 @@
+import { z } from "zod";
 export const MAX_CALL_DURATION_CAP_S = 1800;
 
 export const MANDATE_OUT_OF_SCOPE = Object.freeze({
@@ -15,6 +16,14 @@ export const MANDATE_OUT_OF_SCOPE_VALUES = Object.freeze(Object.values(MANDATE_O
 export const ANRUFSTART_JOB = "anrufstart";
 
 export const RECIPIENT_NAME_MAX_LENGTH = 80;
+
+export const OPENING_SENTENCE_MAX_LENGTH = 200;
+
+export const OPENING_SENTENCE_MUSTER = /^[^?[\]{}]*$/;
+
+export function openingSentenceSchema(): z.ZodString {
+  return z.string().max(OPENING_SENTENCE_MAX_LENGTH).regex(OPENING_SENTENCE_MUSTER);
+}
 
 export const ANRUFSTART_WARTEFRIST_MAX_MS = 120_000;
 

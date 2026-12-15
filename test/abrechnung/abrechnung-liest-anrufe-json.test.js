@@ -1,32 +1,22 @@
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
+import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedCall, seedState, tempDataDir } from "../helpers.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const FREMDER_MANDANT = "t_bericht_json_ohne_eintrag";
 
-let bereiche;
+const { speicher, db } = await oeffneFassadeAufPglite();
+await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMDER_MANDANT]);
+const anrufe = [BOOTSTRAP_TENANT_ID, FREMDER_MANDANT].map((tenantId) =>
+  speicher.createCall({ direction: "outbound", from: "+4930111111", to: "+4930222222", tenantId }),
+);
+for (const anruf of anrufe) await speicher.persistCall(anruf.id);
+const bereiche = speicher.speicherBereiche(speicher);
 
-before(async () => {
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
-      calls: [
-        seedCall({ id: "call_bericht_json_1" }),
-        seedCall({ id: "call_bericht_json_2", tenantId: FREMDER_MANDANT }),
-      ],
-    }),
-  );
-  const store = await import("../../src/store.js");
-  const { speicherBereiche } = store;
-  await store.oeffneSpeicher();
-  bereiche = speicherBereiche(store);
-});
-
-test("BERICHT-JSON: der Berichts-Leser liefert im JSON-Betrieb alle Anrufe, auch die eines Mandanten ohne Eintrag", async () => {
-  const anrufe = await bereiche.berichtAnrufe.anrufeFuerBericht();
-  assert.deepEqual(anrufe.map((anruf) => anruf.id).sort(), ["call_bericht_json_1", "call_bericht_json_2"]);
+test("BERICHT-JSON: der Berichts-Leser liefert alle Anrufe, auch die eines Mandanten ohne Eintrag", async () => {
+  const gelesen = await bereiche.berichtAnrufe.anrufeFuerBericht();
+  assert.deepEqual(gelesen.map((anruf) => anruf.id).sort(), anrufe.map((anruf) => anruf.id).sort());
 });
 
 test("BERICHT-JSON: der Abgleich-Zustand enthaelt dieselben Anrufe", async () => {

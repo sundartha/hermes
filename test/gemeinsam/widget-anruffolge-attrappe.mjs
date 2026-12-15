@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { beschriftungenFuer } from "../helpers/widget-beschriftungen-de-fr.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
 
 const DONE_BINDING = "hermesAnruffolgeFertig";
@@ -82,7 +83,7 @@ export const SZENARIEN = Object.freeze({
       next_step: "Attendre l'anticonstitutionnellement-longue confirmation",
     }),
   }),
-  ohne_woerterbuch_es: fall(["es", "es", "en"], {
+  ohne_woerterbuch_es: fall(["es", "es", "es"], {
     zeilen: NORMALE_ZEILEN.es,
     ergebnis: ergebnis("completed", {
       objective_achieved: true,
@@ -91,7 +92,7 @@ export const SZENARIEN = Object.freeze({
       next_step: "Esperar la confirmación por correo",
     }),
   }),
-  mismatch_de_en: fall(["de", "en", "en"], {
+  mismatch_de_en: fall(["de", "en", "de"], {
     zeilen: NORMALE_ZEILEN.en,
     ergebnis: ergebnis("completed", {
       objective_achieved: true,
@@ -121,9 +122,8 @@ export function statusZu(szenario, simMs, uhrNachAbgehoben) {
 
 export function sprachHinweis(szenario) {
   const { locale, inhaltssprache, erwartet } = szenario;
-  const fallback = erwartet !== locale || erwartet !== inhaltssprache;
-  const grund = locale === inhaltssprache ? `Locale ${locale} ohne Wörterbuch` : `Inhalt ${inhaltssprache} passt nicht zur Locale ${locale}`;
-  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis: fallback ? `${grund}: Karte fällt auf ${erwartet} zurück` : `Karte in ${erwartet}` };
+  const hinweis = inhaltssprache === locale ? `Karte in ${erwartet}` : `Inhalt ${inhaltssprache} ändert die Anrufsprache ${locale} nicht: Karte in ${erwartet}`;
+  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis };
 }
 
 const HOST_SCRIPT = `
@@ -134,7 +134,7 @@ const serverStart = performance.now();
 const statusZu = ${statusZu.toString()};
 let pushed = false;
 let beendet = false;
-const meta = { "hermes/content_locale": KONFIG.szenario.inhaltssprache };
+const meta = { "hermes/locale": KONFIG.szenario.locale, "hermes/labels": KONFIG.beschriftungen, "hermes/content_locale": KONFIG.szenario.inhaltssprache };
 function jetzt() { return Math.round((performance.now() - serverStart) * 10) / 10; }
 function simMs() { return (performance.now() - serverStart) / KONFIG.tempo; }
 function inhaltVon(message) {
@@ -202,7 +202,7 @@ frame.src = "/widget";
 `;
 
 function hostSeite(konfig) {
-  const json = JSON.stringify({ antwortVerzugMs: REPLY_DELAY_MS, ...konfig }).replaceAll("<", "\\u003c");
+  const json = JSON.stringify({ antwortVerzugMs: REPLY_DELAY_MS, beschriftungen: beschriftungenFuer(konfig.szenario.locale), ...konfig }).replaceAll("<", "\\u003c");
   const script = HOST_SCRIPT.replace("__KONFIG__", () => json);
   const style = `border:0;width:${konfig.szenario.breite}px;height:${CARD_HEIGHT_PX}px`;
   return `<!doctype html><html><body style="margin:0"><iframe id="f" style="${style}"></iframe><script>${script}</script></body></html>`;

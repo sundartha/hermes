@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { konsultPlaetze, makeKonsultPlaetze } from "../../src/store.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+
+const { speicher: { konsultPlaetze, makeKonsultPlaetze } } = await oeffneFassadeAufPglite();
 
 const GRENZEN = Object.freeze({ jeAnruf: 2, jeMandant: 4, haltefristMs: 25_000 });
 const ANRUF = (callId, tenantId = "tenant_a") => ({ callId, tenantId, ...GRENZEN });
@@ -49,17 +51,18 @@ test("Ein Platz verfaellt genau mit seiner Haltefrist, eine Millisekunde davor z
   assert.equal(plaetze.offenJeAnruf("c1"), 1);
 });
 
-test("Die Platzablage der Fassade vergibt ohne geoeffnetes Backend Plaetze und zaehlt sie je Anruf", async () => {
+test("Die Platzablage der Fassade vergibt mit geoeffnetem Postgres Plaetze und zaehlt sie je Anruf", async () => {
   const erster = await konsultPlaetze.belegen(ANRUF("fassade-c1"));
   const zweiter = await konsultPlaetze.belegen(ANRUF("fassade-c1"));
-  assert.equal(typeof erster, "number");
-  assert.equal(typeof zweiter, "number");
-  assert.equal(konsultPlaetze.offenJeAnruf("fassade-c1"), 2);
-  assert.equal(konsultPlaetze.offenJeAnruf("fassade-anderer"), 0);
+  assert.notEqual(erster, null);
+  assert.notEqual(zweiter, null);
+  assert.notEqual(erster, zweiter);
+  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 2);
+  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-anderer"), 0);
   await konsultPlaetze.freigeben(erster);
-  assert.equal(konsultPlaetze.offenJeAnruf("fassade-c1"), 1);
+  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 1);
   await konsultPlaetze.freigeben(zweiter);
-  assert.equal(konsultPlaetze.offenJeAnruf("fassade-c1"), 0);
+  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 0);
 });
 
 test("Platzkennungen zaehlen aufwaerts ab 1", async () => {

@@ -6,7 +6,6 @@ export interface PruefungenKonfiguration {
     oauthAudience: string | undefined;
   };
   safety: { skipTwilioSignatureCheck: boolean };
-  store: { storeBackend: string };
   server: { publicUrl: string; publicUrlExplicit: boolean };
   tenancy: { selfServiceEnabled: boolean | undefined; multiTenant: boolean | undefined };
 }
@@ -63,11 +62,6 @@ const PRODUCTION_FOOTGUNS = (
   {
     trifftZu: (cfg) => isInsecureHttpIssuer(cfg.auth.oauthIssuerUrl),
     befund: "OAUTH_ISSUER_URL ist nicht https - SSRF/MITM-Footgun (im Hosting unzulaessig).",
-  },
-  {
-    trifftZu: (cfg) => cfg.store.storeBackend !== "pg",
-    befund:
-      "STORE_BACKEND ist nicht 'pg' - der json-Store liegt auf Renders fluechtigem Dateisystem (Datenverlust bei jedem Deploy/Neustart). Im Hosting STORE_BACKEND=pg + DATABASE_URL Pflicht.",
   },
   {
     trifftZu: (cfg) =>

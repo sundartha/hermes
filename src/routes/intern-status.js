@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { AUTH_FAILED_GRUND } from "../util.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
-import { fruehwarnung } from "./intern-anrufe-laufend.js";
+import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
+import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export const STATUS_PATH = "/intern/status";
 export const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -25,7 +26,7 @@ function statusSchluesselAbgewiesen(config, req, res) {
 function innerhalbDerFrist(versuche, fristMs) {
   let zeitgeber;
   const ablauf = new Promise((fertig) => {
-    zeitgeber = setTimeout(fertig, fristMs, false);
+    zeitgeber = stelleWecker(() => fertig(false), fristMs);
   });
   const ergebnisse = versuche.map((versuch) =>
     Promise.race([
@@ -36,7 +37,7 @@ function innerhalbDerFrist(versuche, fristMs) {
       ablauf,
     ]),
   );
-  return Promise.all(ergebnisse).finally(() => clearTimeout(zeitgeber));
+  return Promise.all(ergebnisse).finally(() => loescheWecker(zeitgeber));
 }
 
 function eigeneAdresse(adresse, standard) {
@@ -52,7 +53,12 @@ async function anrufLage(config) {
   return attrappe ? "attrappe" : "echt";
 }
 
-export function makeInternStatusRoutes({ config, store, datenbankFristMs = DATENBANK_FRIST_MS }) {
+export function makeInternStatusRoutes({
+  config,
+  store,
+  datenbankFristMs = DATENBANK_FRIST_MS,
+  fruehwarnung = () => spiegelFruehwarnung(store, jetztMs()),
+}) {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
   const probeDerDatenbank = makeKeyedSingleFlight(async () => store.pruefeVerbindung());
@@ -64,7 +70,7 @@ export function makeInternStatusRoutes({ config, store, datenbankFristMs = DATEN
     const [datenbank, flush] = await innerhalbDerFrist([probeDerDatenbank(), flushAbfrage], datenbankFristMs);
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
-    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...fruehwarnung(store, Date.now()) };
+    return { datenbank, flush, commit: config.server.deployedCommit, telnyxSignaturSchluessel, ...(await Promise.resolve(fruehwarnung())) };
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {

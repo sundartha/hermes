@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startServer } from "../helpers.js";
-import { makePgStore } from "../pg-helpers.js";
+import { makePgStore, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
-import { parallelStarten } from "./parallelstart.js";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
+import { nebenherBis, starteHermesAufEchtemPostgres, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const SPERRE_KLASSE = 72;
 const SPERRE_OBJEKT = 1;
 const SPERRE_SITZUNG = 2;
-const MELDUNG_FRIST_MS = 5_000;
-const FREIGABE_FRIST_MS = 30_000;
 const ERSTE_VERSION = 1;
 const PORT_ZEILE = /localhost:(\d+)/;
 const WARTEMELDUNG = "[migrate] Migrationssperre belegt, warte auf die andere Instanz";
@@ -24,8 +21,6 @@ const SPERRE_ABFRAGE = `SELECT count(*)::int AS anzahl FROM pg_locks
   WHERE locktype = 'advisory' AND classid = $1 AND objid = $2 AND objsubid = $3 AND granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 
-const abgeben = () => new Promise((fertig) => setImmediate(fertig));
-
 async function sperreGehalten(verbindung) {
   const { rows } = await verbindung.query(SPERRE_ABFRAGE, [
     SPERRE_KLASSE,
@@ -33,14 +28,6 @@ async function sperreGehalten(verbindung) {
     SPERRE_SITZUNG,
   ]);
   return rows[0].anzahl > 0;
-}
-
-async function bis(bedingung, frist) {
-  const grenze = AbortSignal.timeout(frist);
-  while (!(await bedingung())) {
-    assert.ok(!grenze.aborted, "Bedingung nicht innerhalb der Frist erreicht");
-    await abgeben();
-  }
 }
 
 async function healthzStatus(instanz) {
@@ -55,12 +42,11 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const umgebung = pgStartUmgebung(db.adresse, TOKEN);
     const verbindung = await db.verbinden();
 
     const gestartet = await Promise.all([
-      startServer({ env: umgebung }),
-      startServer({ env: umgebung }),
+      starteHermesAufEchtemPostgres(db.adresse, TOKEN),
+      starteHermesAufEchtemPostgres(db.adresse, TOKEN),
     ]);
     t.after(() => Promise.all(gestartet.map((prozess) => prozess.stop())));
 
@@ -85,14 +71,14 @@ test(
     const halter = await db.verbinden();
     await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
 
-    const [instanz] = parallelStarten(t, db.adresse, [pgStartUmgebung(db.adresse, TOKEN)]);
-    await bis(() => instanz.ausgabe().includes(WARTEMELDUNG), MELDUNG_FRIST_MS);
+    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
+    await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes(WARTEMELDUNG));
     assert.ok(instanz.ausgabe().includes(WARTEMELDUNG), instanz.ausgabe());
     assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "wartend darf der Start nicht antworten");
 
     await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
     assert.equal(await instanz.bereit, true, instanz.ausgabe());
-    await bis(() => PORT_ZEILE.test(instanz.ausgabe()), FREIGABE_FRIST_MS);
+    await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
     assert.equal(await healthzStatus(instanz), HTTP_OK);
   },
 );
@@ -103,23 +89,28 @@ test(
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const umgebung = pgStartUmgebung(db.adresse, TOKEN);
-    await (await startServer({ env: umgebung })).stop();
+    await (await starteHermesAufEchtemPostgres(db.adresse, TOKEN)).stop();
     const beobachter = await db.verbinden();
     const bremse = await db.verbinden();
     await bremse.query("BEGIN");
     await bremse.query("LOCK TABLE tenant IN ACCESS EXCLUSIVE MODE");
+    const sperren = await sperrAenderungen(t, db.adresse);
 
-    const [instanz] = parallelStarten(t, db.adresse, [umgebung]);
-    await bis(() => sperreGehalten(beobachter), FREIGABE_FRIST_MS);
+    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
+    await nebenherBis(
+      t,
+      { instanzen: [instanz], quellen: [sperren] },
+      async () => Boolean(await sperren.lesen()) && (await sperreGehalten(beobachter)),
+    );
     assert.equal(await sperreGehalten(beobachter), true);
     assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "der Lauf ist noch nicht fertig");
 
     await bremse.query("COMMIT");
     assert.equal(await instanz.bereit, true, instanz.ausgabe());
-    await bis(() => PORT_ZEILE.test(instanz.ausgabe()), FREIGABE_FRIST_MS);
+    await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
     assert.equal(await healthzStatus(instanz), HTTP_OK);
-    await bis(async () => !(await sperreGehalten(beobachter)), MELDUNG_FRIST_MS);
+    await bremse.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
+    await bremse.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
     assert.equal(await sperreGehalten(beobachter), false);
   },
 );
@@ -141,11 +132,12 @@ test(
         }),
     };
     const store = makePgStore(runner);
+    const sperren = await sperrAenderungen(t, db.adresse);
     const log = t.mock.method(console, "log");
 
     const lauf = store.init();
     const gemeldet = () => log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
-    await bis(gemeldet, MELDUNG_FRIST_MS);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && gemeldet());
     assert.ok(gemeldet());
 
     await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);

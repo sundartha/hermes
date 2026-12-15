@@ -1,8 +1,11 @@
-import { createWriteStream, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { abdeckungVerdichten, ARBEITSORDNER_VARIABLE, gemeinsamerOrdner } from "../tools/abdeckung-zuordnung.mjs";
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
 import { gruppenlauf } from "./gemeinsam/testgruppe.mjs";
 import { extraArgsFrom, parseNodeSummary } from "./i18n-catalog-run.mjs";
@@ -19,6 +22,13 @@ const TEST_GLOB = `test/${TEST_FILES_IN_DIRECTORY}`;
 const WITHOUT_TOOL_TESTS_OPTION = "--ohne-werkzeugtests";
 export const TOOL_TEST_DIRECTORY = "test/werkzeuge/";
 export const TOOL_TEST_GLOB = `${TOOL_TEST_DIRECTORY}${TEST_FILES_IN_DIRECTORY}`;
+const WITHOUT_SKIPS_OPTION = "--ohne-ueberspringen";
+const CHROME_CHECK_OPTION = "--chrome-pruefen";
+const CHROME_CHECK_MODE = "chrome-pruefen";
+const OWN_OPTIONS = [WITHOUT_TOOL_TESTS_OPTION, WITHOUT_SKIPS_OPTION, CHROME_CHECK_OPTION];
+const CHROME_FIXED_FILE = ".github/actions/chromium/fest.json";
+const CHROME_INSTALL_DIRECTORY = "chrome-for-testing";
+const CHROME_VERSION_TIMEOUT_MS = 30_000;
 const NO_FILES_FOR_PATH = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei unter `;
 const NO_FILES_WITHOUT_TOOL_TESTS = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei außerhalb von ${TOOL_TEST_DIRECTORY} ausgewählt.`;
 const FIRST_FILE_ARGUMENT = 3;
@@ -27,9 +37,13 @@ const MIGRATED_LIST = new URL("./abnahme-ausgewandert.json", import.meta.url);
 const PROTOCOL_DIR = ".pruefung";
 const SECOND_RUN_VARIABLE = "TESTS_ZWEITER_LAUF";
 export const FAILURE_FILE_VARIABLE = "TESTFEHLER_DATEI";
+const DURATION_FILE_VARIABLE = "TESTDAUER_DATEI";
+const COVERAGE_FILE_VARIABLE = "TESTABDECKUNG_DATEI";
+const BASE_VARIABLE = "BASIS";
+const COVERAGE_PRELOAD = new URL("../tools/abdeckung-vorladen.mjs", import.meta.url);
+const RESULT_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/ergebnis-bericht.mjs", import.meta.url));
 const FAILURE_FIELDS = ["error", "expected", "actual"];
 const OPTION_PREFIX = "-";
-const MAX_LIGHT_FILES = 20;
 const TIMEOUT_FAILURE_TYPE = "testTimeoutFailure";
 const TIMEOUT_PREFIX = "Zeitgrenze überschritten (Datei hängt oder ist zu langsam): ";
 
@@ -58,6 +72,9 @@ const COMMENT_PREFIX = "# ";
 const SUBTEST_PREFIX = "# Subtest: ";
 const MAX_DETAIL_LENGTH = 200;
 const MS_PER_SECOND = 1000;
+const SKIPPED_REASON_SEPARATOR = "; ";
+const REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/uebersprungen-bericht.mjs", import.meta.url));
+const DURATION_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/dauer-bericht.mjs", import.meta.url));
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE");
 
 const REASON_LINE = /\|\s*ROT WEIL:([^|]*)\|\s*FIX:([\s\S]*)$/;
@@ -138,7 +155,7 @@ function fileArguments(argv) {
 }
 
 function testFilesFrom(argv) {
-  const files = fileArguments(argv).filter((file) => file !== WITHOUT_TOOL_TESTS_OPTION);
+  const files = fileArguments(argv).filter((file) => !OWN_OPTIONS.includes(file));
   return files.length > 0 ? files : [TEST_GLOB];
 }
 
@@ -173,13 +190,79 @@ function selectedFiles(argv, requested) {
   return skipsToolTests ? withoutToolTests(requested) : { files: requested };
 }
 
+function realPathOrNull(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function reportedVersion(chromeBin) {
+  const run = spawnSync(chromeBin, ["--version"], { encoding: "utf8", timeout: CHROME_VERSION_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (run.error) return { failure: run.error.code === "ETIMEDOUT" ? `antwortet nicht innerhalb von ${CHROME_VERSION_TIMEOUT_MS} ms` : `startet nicht (${run.error.code})` };
+  if (run.status !== 0) return { failure: `endet mit ${run.status ?? run.signal}` };
+  return { output: run.stdout };
+}
+
+export function chromeProblem(environment = process.env) {
+  const chromeBin = environment.CHROME_BIN;
+  if (!chromeBin) return `${CHROME_CHECK_OPTION}: CHROME_BIN ist leer, das feste Chromium wurde nicht eingerichtet.`;
+  const { version } = JSON.parse(readFileSync(CHROME_FIXED_FILE, "utf8"));
+  const installed = realPathOrNull(join(environment.RUNNER_TEMP ?? "", CHROME_INSTALL_DIRECTORY));
+  const browser = realPathOrNull(chromeBin);
+  if (installed === null || browser === null || !browser.startsWith(`${installed}${sep}`)) {
+    return `${CHROME_CHECK_OPTION}: CHROME_BIN (${chromeBin}) zeigt nicht auf das eingerichtete Chrome for Testing unter ${join(environment.RUNNER_TEMP ?? "", CHROME_INSTALL_DIRECTORY)}.`;
+  }
+  const exact = new RegExp(`(?<![\\d.])${version.replaceAll(".", "\\.")}(?![\\d.])`);
+  const { output, failure } = reportedVersion(chromeBin);
+  if (failure !== undefined) return `${CHROME_CHECK_OPTION}: CHROME_BIN (${chromeBin}) ${failure}.`;
+  if (exact.test(output)) return null;
+  return `${CHROME_CHECK_OPTION}: CHROME_BIN meldet nicht genau die feste Version ${version} (${CHROME_FIXED_FILE}).`;
+}
+
 function isPatternOrDirectory(file) {
   return PATTERN_CHARACTERS.test(file) || statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
 }
 
-function nodeTestArguments(mode, extraArgs, files) {
+function durationReporterArguments(target) {
+  return target ? [`--test-reporter=${DURATION_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
+}
+
+function resultReporterArguments(target) {
+  return target ? [`--test-reporter=${RESULT_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
+}
+
+function nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }) {
   const { options, paths } = optionsAndPaths(files);
-  return ["--test", "--test-reporter=tap", ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+  const reporters = [
+    "--test-reporter=tap",
+    "--test-reporter-destination=stdout",
+    `--test-reporter=${REPORTER_MODULE}`,
+    `--test-reporter-destination=${skippedPath}`,
+    ...durationReporterArguments(process.env[DURATION_FILE_VARIABLE]),
+    ...resultReporterArguments(resultPath),
+  ];
+  return ["--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+}
+
+function readSkipped(path) {
+  const text = readFileSync(path, { encoding: "utf8", flag: "a+" });
+  rmSync(dirname(path), { recursive: true, force: true });
+  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+export function skippedLines(skipped) {
+  const byFile = new Map();
+  for (const { file, reason } of skipped) {
+    const entry = byFile.get(file) ?? { count: 0, reasons: [] };
+    entry.count += 1;
+    if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
+    byFile.set(file, entry);
+  }
+  return [...byFile].map(
+    ([file, { count, reasons }]) => `übersprungen: ${file} (${count}): ${reasons.join(SKIPPED_REASON_SEPARATOR)}`,
+  );
 }
 
 function runNodeTest(
@@ -189,14 +272,16 @@ function runNodeTest(
     files,
     protocolName = mode,
     environment,
+    resultPath,
   },
 ) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
   const protocolPath = join(PROTOCOL_DIR, `${protocolName}.log`);
+  const skippedPath = join(mkdtempSync(join(tmpdir(), "uebersprungen-")), "bericht");
   const protocol = createWriteStream(protocolPath);
   return new Promise((resolve) => {
     const { kind: child, ende: finished } = gruppenlauf(
-      nodeTestArguments(mode, extraArgs, files),
+      nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }),
       { stdio: ["inherit", "pipe", "pipe"], env: environment },
     );
     let buffered = "";
@@ -207,7 +292,9 @@ function runNodeTest(
     });
     child.stderr.pipe(protocol, { end: false });
     finished.then(({ code }) => {
-      protocol.end(() => resolve({ code: code ?? 1, tapText: buffered, protocolPath }));
+      protocol.end(() =>
+        resolve({ code: code ?? 1, tapText: buffered, protocolPath, skipped: readSkipped(skippedPath) }),
+      );
     });
   });
 }
@@ -240,6 +327,13 @@ function scalarOf(field) {
 function messageOf(field) {
   const firstBlockLine = field?.block.find((line) => line.trim() !== "");
   return scalarOf(field) ?? firstBlockLine?.trim() ?? "ohne Meldung";
+}
+
+function moreErrorLines(field) {
+  if (!field || scalarOf(field) !== null) return [];
+  const filled = field.block.map((line) => line.trim()).filter((line) => line !== "");
+  const more = filled.slice(1, MAX_ERROR_LINES);
+  return more.map((line) => `    ${line.slice(0, MAX_ERROR_LINE_LENGTH)}`);
 }
 
 function detailOf(fields) {
@@ -298,6 +392,7 @@ export function resultsIn(tapText) {
         failed: directive === null && status !== PASSED_STATUS,
         location: locationOf(fields),
         detail: detailOf(fields),
+        moreLines: moreErrorLines(fields.error),
         message: fullMessageOf(fields),
         type: scalarOf(fields.type),
         failureType: scalarOf(fields.failureType),
@@ -329,28 +424,30 @@ function failureLines(failures, tapText = "") {
   const shown = failures.slice(0, MAX_SHOWN_FAILURES);
   const hidden = failures.length - shown.length;
   const more = hidden > 0 ? [`… und ${hidden} weitere rote Tests`] : [];
-  const listed = shown.flatMap(({ name, location, detail }) => [
+  const listed = shown.flatMap(({ name, location, detail, moreLines }) => [
     `✗ ${name} (${location})`,
     `  ${detail}`,
+    ...moreLines,
     ...(detail === BARE_FAILURE_DETAIL ? errorTailLines(tapText, name) : []),
   ]);
   return [...listed, ...more];
 }
 
-function summaryLine(counts, elapsedMs) {
+function summaryLine(counts, elapsedMs, skippedCount) {
   const red = counts.fail + counts.cancelled;
   const seconds = Math.round(elapsedMs / MS_PER_SECOND);
-  return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s`;
+  const skipped = `${COUNT_FORMAT.format(skippedCount)} übersprungen`;
+  return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s, ${skipped}`;
 }
 
-function printReport(mode, { code, tapText, protocolPath }, elapsedMs) {
+function printReport(mode, { code, tapText, protocolPath, skipped }, elapsedMs) {
   const counts = correctedCounts(tapText, mode);
   const head = counts
-    ? summaryLine(counts, elapsedMs)
+    ? summaryLine(counts, elapsedMs, skipped.length)
     : `Testlauf ohne Ergebnis abgebrochen (Exit ${code})`;
   const green = code === 0 && counts !== null;
   const details = green ? [] : [...failureLines(failuresIn(tapText), tapText), `Protokoll: ${protocolPath}`];
-  for (const line of [head, ...details]) console.log(line);
+  for (const line of [head, ...skippedLines(skipped), ...details]) console.log(line);
 }
 
 function writeResult(mode, tapText, recovered) {
@@ -370,44 +467,86 @@ function environmentWithout(names, environment = process.env) {
   return Object.fromEntries(Object.entries(environment).filter(([name]) => !names.includes(name)));
 }
 
+function prepareCoverage() {
+  const target = process.env[COVERAGE_FILE_VARIABLE];
+  if (!target) return null;
+  const work = mkdtempSync(join(tmpdir(), "abdeckung-"));
+  const options = `${process.env.NODE_OPTIONS ?? ""} --import=${COVERAGE_PRELOAD.href}`.trim();
+  const environment = { NODE_OPTIONS: options, [ARBEITSORDNER_VARIABLE]: work, NODE_V8_COVERAGE: gemeinsamerOrdner(work) };
+  return { target, work, resultPath: join(work, "ergebnis.json"), environment };
+}
+
+function condenseCoverage({ target, work, resultPath }) {
+  try {
+    const results = JSON.parse(readFileSync(resultPath, "utf8"));
+    abdeckungVerdichten({ arbeit: work, ergebnisse: results, basis: process.env[BASE_VARIABLE], ziel: target });
+  } catch (error) {
+    console.error(`Abdeckung nicht geschrieben: ${error.message}`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function testEnvironmentFor(coverage) {
+  const hidden = [SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE, DURATION_FILE_VARIABLE, COVERAGE_FILE_VARIABLE, ...(coverage ? [BASE_VARIABLE] : [])];
+  return { ...environmentWithout(hidden), ...coverage?.environment };
+}
+
 function printAbnahmeScore(tapText) {
   const line = abnahmeScoreLine(tapText, migratedCriteriaCount());
   console.log(line ?? "# Abnahme-Bahn abgebrochen - keine belastbare Zahl");
 }
 
+function exitOnProblem(problem, endsOk = true) {
+  if (problem !== null) console.error(problem);
+  if (problem !== null || endsOk) process.exit(problem === null ? 0 : 1);
+}
+
+function finish(mode, run, { elapsedMs, withoutSkips }) {
+  printReport(mode, run, elapsedMs);
+  writeFailureMessages(run.tapText);
+  writeResult(mode, run.tapText, 0);
+  if (mode === MODE_ABNAHME) printAbnahmeScore(run.tapText);
+  const skippedRed = withoutSkips && run.skipped.length > 0;
+  if (skippedRed) console.error(`${WITHOUT_SKIPS_OPTION}: ${run.skipped.length} Tests übersprungen, das ist rot.`);
+  process.exit(skippedRed && run.code === 0 ? 1 : run.code);
+}
+
+function takeLocalLock() {
+  if (schwerErlaubt() || tiefe() !== 0) return;
+  const sperre = nimmLaufSperre(PROTOCOL_DIR);
+  if (sperre.genommen) return;
+  console.error(`Ein lokaler Testlauf läuft schon (PID ${sperre.pid}, Sperre ${PROTOCOL_DIR}/lauf.pid): höchstens ein Lauf je Worktree, warte bis er endet.`);
+  process.exit(1);
+}
+
 async function main() {
   const mode = process.argv[2];
+  if (mode === CHROME_CHECK_MODE) exitOnProblem(chromeProblem());
   if (!MODES.includes(mode)) {
     console.error(
       `Nutzung: node test/testbaenke-run.mjs <${MODES.join("|")}> [${WITHOUT_TOOL_TESTS_OPTION}] [<Testdatei> ...] [-- <node --test-Flags>]`,
     );
     process.exit(1);
   }
+  const wanted = (option) => fileArguments(process.argv).includes(option);
+  if (wanted(CHROME_CHECK_OPTION)) exitOnProblem(chromeProblem(), false);
   const requested = testFilesFrom(process.argv);
   const { files, error } = selectedFiles(process.argv, requested);
   if (error !== undefined) {
     console.error(error);
     process.exit(1);
   }
-  if (requested.some(isPatternOrDirectory) || requested.length > MAX_LIGHT_FILES) {
-    nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder mehr als ${MAX_LIGHT_FILES} Dateien)`);
+  if (requested.some(isPatternOrDirectory)) {
+    nimmSperreAuchFuerKindprozesse(`npm test (${mode}, Muster, Ordner oder ganze Suite)`);
   }
-  if (!schwerErlaubt() && tiefe() === 0) {
-    const sperre = nimmLaufSperre(PROTOCOL_DIR);
-    if (!sperre.genommen) {
-      console.error(`Ein lokaler Testlauf läuft schon (PID ${sperre.pid}, Sperre ${PROTOCOL_DIR}/lauf.pid): höchstens ein Lauf je Worktree, warte bis er endet.`);
-      process.exit(1);
-    }
-  }
-  const testEnvironment = environmentWithout([SECOND_RUN_VARIABLE, FAILURE_FILE_VARIABLE]);
+  takeLocalLock();
+  const coverage = prepareCoverage();
+  const testEnvironment = testEnvironmentFor(coverage);
   const startedAt = Date.now();
-  const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment });
-  const elapsedMs = Date.now() - startedAt;
-  printReport(mode, run, elapsedMs);
-  writeFailureMessages(run.tapText);
-  writeResult(mode, run.tapText, 0);
-  if (mode === MODE_ABNAHME) printAbnahmeScore(run.tapText);
-  process.exit(run.code);
+  const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment, resultPath: coverage?.resultPath });
+  if (coverage) condenseCoverage(coverage);
+  finish(mode, run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });
 }
 
 const isMainModule = import.meta.url === pathToFileURL(process.argv[1]).href;

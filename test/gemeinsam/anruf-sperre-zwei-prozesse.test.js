@@ -5,8 +5,10 @@ import test from "node:test";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { BASE_ENV, EL_OUTBOUND_BOOT_ENV, tempDataDir } from "../helpers.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
+import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
+import { EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -41,10 +43,10 @@ async function mitZweiProzessen(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const gestartet = [];
   const starte = async () => {
-    const instanz = await starteAnAnbieter(db, anbieter, EL_WEG);
+    const instanz = await starteAnAnbieter({ ...db, t }, anbieter, EL_WEG);
     gestartet.push(instanz);
     return instanz;
   };
@@ -52,9 +54,10 @@ async function mitZweiProzessen(t, lauf) {
   try {
     await (await starte()).stop();
     for (const mandant of MANDANTEN) await seedeMandant(sql, mandant);
+    const sperren = await sperrAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    return await lauf({ a, b, anbieter, sql });
+    return await lauf({ a, b, anbieter, sql, warten: { t, sql, sperren } });
   } finally {
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await anbieter.schliessen();
@@ -68,7 +71,7 @@ async function rufeAn(prozess, mandant, ziel) {
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": mandant.sub },
-      body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}` }),
+      body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}`, opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.` }),
     },
     { wartezeitMs: ANTWORT_FRIST_MS },
   );
@@ -77,6 +80,21 @@ async function rufeAn(prozess, mandant, ziel) {
 
 const wartendeNachArt = async (sql) =>
   Object.fromEntries((await sql(WARTENDE_SQL)).rows.map((zeile) => [zeile.locktype, zeile.anzahl]));
+
+async function wartendeImAbbild(sperren) {
+  const nachArt = {};
+  for (const { locktype } of (await sperren.lesen()).sperren) nachArt[locktype] = (nachArt[locktype] ?? 0) + 1;
+  return nachArt;
+}
+
+const wartendeBis = ({ t, sperren }, genug) =>
+  warteBis(t, { quellen: [sperren] }, async () => genug(await wartendeImAbbild(sperren)));
+
+const mandantWartendeBis = ({ t, sql, sperren }, mandant, anzahl) =>
+  warteBis(t, { quellen: [sperren] }, async () => {
+    await sperren.lesen();
+    return (await wartendeAufMandantSperre(sql, mandant)) === anzahl;
+  });
 
 async function mitTabellensperre(sql, arbeit) {
   await sql("BEGIN");
@@ -88,20 +106,15 @@ async function mitTabellensperre(sql, arbeit) {
   }
 }
 
-const UEBERLAPP_HOECHSTENS_MS = 1_500;
-
-async function bisZweiteWartet(sql, mandant) {
-  await zeilenBis(() => wartendeAufMandantSperre(sql, mandant), (anzahl) => anzahl === 2, UEBERLAPP_HOECHSTENS_MS).catch(() => {});
-}
-
-async function gleichzeitig(sql, mandant, [ersterAuftrag, zweiterAuftrag]) {
+async function gleichzeitig(warten, mandant, [ersterAuftrag, zweiterAuftrag]) {
+  const { sql } = warten;
   await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, mandant.id]);
   let antworten;
   try {
     const erste = ersterAuftrag();
-    await zeilenBis(() => wartendeAufMandantSperre(sql, mandant), (anzahl) => anzahl === 1);
+    await mandantWartendeBis(warten, mandant, 1);
     const zweite = zweiterAuftrag();
-    await bisZweiteWartet(sql, mandant);
+    await mandantWartendeBis(warten, mandant, 2);
     antworten = Promise.all([erste, zweite]);
   } finally {
     await sql(MANDANT_SPERRE_GEBEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, mandant.id]);
@@ -116,9 +129,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, b, anbieter, sql }) => {
+    await mitZweiProzessen(t, async ({ a, b, anbieter, sql, warten }) => {
       const antworten = await gleichzeitig(
-        sql,
+        warten,
         MANDANTEN[0],
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_A)],
       );
@@ -137,12 +150,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, b, anbieter, sql }) => {
+    await mitZweiProzessen(t, async ({ a, b, anbieter, sql, warten }) => {
       const antworten = await mitTabellensperre(sql, async () => {
         const erste = rufeAn(a, MANDANTEN[0], ZIEL_A);
-        await zeilenBis(() => wartendeNachArt(sql), (wartende) => wartende.relation === 1);
+        await wartendeBis(warten, (wartende) => wartende.relation === 1);
         const zweite = rufeAn(b, MANDANTEN[1], ZIEL_A);
-        await zeilenBis(() => wartendeNachArt(sql), (gezaehlt) => summe(gezaehlt) >= 2, UEBERLAPP_HOECHSTENS_MS).catch(() => {});
+        await wartendeBis(warten, (gezaehlt) => summe(gezaehlt) >= 2);
         const wartende = await wartendeNachArt(sql);
         assert.equal(wartende.advisory, undefined, "der zweite Mandant wartet nicht auf die Sperre des ersten");
         return { antworten: Promise.all([erste, zweite]) };
@@ -164,9 +177,9 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, b, sql }) => {
+    await mitZweiProzessen(t, async ({ a, b, sql, warten }) => {
       const antworten = await gleichzeitig(
-        sql,
+        warten,
         MANDANTEN[0],
         [() => rufeAn(a, MANDANTEN[0], ZIEL_A), () => rufeAn(b, MANDANTEN[0], ZIEL_B)],
       );
@@ -200,7 +213,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, anbieter, sql }) => {
+    await mitZweiProzessen(t, async ({ a, anbieter, sql, warten }) => {
       await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
       const beginn = await datenbankUhr(sql);
       let blockiert;
@@ -217,7 +230,7 @@ test(
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
       assert.equal((await rufeAn(a, MANDANTEN[0], ZIEL_A)).status, HTTP_OK);
-      await zeilenBis(async () => (await sql(WARTENDE_SQL)).rows, (zeilen) => zeilen.length === 0);
+      await wartendeBis(warten, (wartende) => summe(wartende) === 0);
     });
   },
 );
@@ -244,12 +257,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, sql }) => {
+    await mitZweiProzessen(t, async ({ a, sql, warten }) => {
       await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
       let wartender;
       try {
         wartender = rufeAn(a, MANDANTEN[0], ZIEL_A);
-        await zeilenBis(() => wartendeAufMandantSperre(sql, MANDANTEN[0]), (anzahl) => anzahl === 1);
+        await mandantWartendeBis(warten, MANDANTEN[0], 1);
         const anderer = await rufeAn(a, MANDANTEN[1], ZIEL_B);
         assert.equal(anderer.status, HTTP_OK);
         assert.equal(anderer.body.deduplicated, false);
@@ -269,10 +282,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, anbieter, sql }) => {
+    await mitZweiProzessen(t, async ({ a, anbieter, sql, warten }) => {
       const antwort = await mitTabellensperre(sql, async () => {
         const anruf = rufeAn(a, MANDANTEN[0], ZIEL_A);
-        await zeilenBis(() => wartendeNachArt(sql), (wartende) => wartende.relation === 1);
+        await wartendeBis(warten, (wartende) => wartende.relation === 1);
         for (const { pid } of (await sql(SPERRE_HALTER_SQL)).rows) await sql("SELECT pg_terminate_backend($1)", [pid]);
         return { antwort: anruf };
       }).then(({ antwort: anruf }) => anruf);
@@ -286,16 +299,3 @@ test(
     });
   },
 );
-
-test("JSON-Speicher: die Sperre fuehrt die Arbeit ohne Datenbank aus und reicht ihr Ergebnis und ihren Fehler durch", async () => {
-  Object.assign(process.env, BASE_ENV, { DATA_DIR: tempDataDir(), STORE_BACKEND: "json" });
-  const store = await import("../../src/store.js?anruf-sperre-json");
-  await store.oeffneSpeicher();
-  assert.equal(await store.mitAnrufSperre(MANDANTEN[0].id, async () => "ergebnis"), "ergebnis");
-  await assert.rejects(
-    store.mitAnrufSperre(MANDANTEN[0].id, async () => {
-      throw new Error("arbeit kaputt");
-    }),
-    /arbeit kaputt/,
-  );
-});

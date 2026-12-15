@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { EL_BEIN, HTTP_OK, ZUSTAND_FEHLT, mitAnbieter, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -24,12 +24,12 @@ function aufgelegt(signer, srv, callId) {
 test("Legt das EL-Bein vor der Bruecke auf der nicht aufbauenden Instanz auf, stehen Grund und Endstatus zusammen in der Datenbank, ohne zustand_fehlt und ohne Fristumleitung", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
-    const { callId } = await platziereUndHebeAb(srv);
+    const { callId } = await platziereUndHebeAb(t, srv);
     assert.equal((await aufgelegt(srv.signer, srv.b, callId)).status, HTTP_OK);
-    const zeilen = await zeilenBis(
-      async () => (await srv.sql(BINDUNG_SQL, [callId])).rows,
-      (liste) => liste[0].failure_reason !== null && liste[0].status !== "active",
-    );
+    const zeilen = await srv.warteBis(t, async () => {
+      const liste = (await srv.sql(BINDUNG_SQL, [callId])).rows;
+      return liste[0].failure_reason !== null && liste[0].status !== "active" ? liste : null;
+    });
     assert.ok(zeilen[0].failure_reason.startsWith("el_uebergabe_gescheitert"));
     assert.equal(zeilen[0].status, "failed");
     assert.notEqual(zeilen[0].el_fallback_at, null);

@@ -5,28 +5,20 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools, toolErrorText } from "../../src/mcp-tools.js";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
-import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
-import { startServer, startIdp, mcpPost, toolCall, readToolResult, PLAN_PRICE_BOOT_ENV, stdioServerTransport } from "../helpers.js";
-import { makeDefaultState, settingsFor } from "../../src/store/state-ops.js";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { seedState, startIdp, mcpPost, toolCall, readToolResult, PLAN_PRICE_BOOT_ENV, stdioServerTransport } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
+import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FROZEN = 403;
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_SERVER_ERROR = 500;
-
-const BEKANNTE_ABLEHNUNGSGRUENDE = ["minutes", "frozen", "gate_error", "reserve_error"];
-
-test("T1b: jede Sprache fuehrt genau die Ablehnungsgruende der englischen Tabelle", () => {
-  const englisch = Object.keys(MCP_TEXTS.en.denials).sort();
-  for (const bekannt of BEKANNTE_ABLEHNUNGSGRUENDE) assert.ok(englisch.includes(bekannt), `en: Grund "${bekannt}" fehlt`);
-  for (const lang of SUPPORTED_LANGUAGES) {
-    assert.deepEqual(Object.keys(MCP_TEXTS[lang].denials).sort(), englisch, `${lang}: andere Ablehnungsgruende als en`);
-  }
-});
 
 const FORBIDDEN_WORDS =
   /tarif|upgrade|\bplans?\b|pricing|price|preis|\babo\b|abonn|subscri|forfait/i;
@@ -42,54 +34,52 @@ function assertNeutralText(text, label) {
   assert.doesNotMatch(text, /\d/, `${label}: enthaelt eine Ziffer`);
 }
 
-test("T2: jeder Ablehnungstext und die fuenf neuen Fehlertexte sind neutral (alle Sprachen)", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
-      assertNeutralText(txt, `${lang}.denials.${grund}`);
-    for (const code of [
-      MCP_ERROR_CODE.DENIAL_UNKNOWN,
-      MCP_ERROR_CODE.NOT_FOUND,
-      MCP_ERROR_CODE.NOT_PERMITTED,
-      MCP_ERROR_CODE.REQUEST_REJECTED,
-      MCP_ERROR_CODE.CALL_START_REJECTED,
-    ])
-      assertNeutralText(MCP_TEXTS[lang].errors[code], `${lang}.errors.${code}`);
-  }
-  for (const lang of ["en", "fr"]) {
-    for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS[lang]))
-      assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `${lang}.denials.${grund}: deutsches Signalwort`);
-  }
+test("T2: jeder Ablehnungstext (nur Englisch) und die fuenf neuen englischen Fehlertexte sind neutral", () => {
+  assert.deepEqual(Object.keys(MCP_DENIAL_TEXTS), ["en"], "MCP_DENIAL_TEXTS hat nur noch den Schluessel en");
+  for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS.en))
+    assertNeutralText(txt, `en.denials.${grund}`);
+  for (const code of [
+    MCP_ERROR_CODE.DENIAL_UNKNOWN,
+    MCP_ERROR_CODE.NOT_FOUND,
+    MCP_ERROR_CODE.NOT_PERMITTED,
+    MCP_ERROR_CODE.REQUEST_REJECTED,
+    MCP_ERROR_CODE.CALL_START_REJECTED,
+  ])
+    assertNeutralText(MCP_TEXTS.en.errors[code], `en.errors.${code}`);
+  for (const [grund, txt] of Object.entries(MCP_DENIAL_TEXTS.en))
+    assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `en.denials.${grund}: deutsches Signalwort`);
 });
 
-test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert den neutralen Text, kein Env-Name", async () => {
-  const srv = await startServer({
+test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert bei franzoesischem Auftrag den neutralen englischen Text, kein Env-Name", async () => {
+  const srv = await starteHermesAufPglite({
     env: { OUTBOUND_FROZEN: "true" },
   });
   try {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     const placeCallArgs = {
       to: "+4915112345678",
       objective: "Termin vereinbaren",
-      language: "en",
+      opening_sentence: satzAusAuftrag("Termin vereinbaren", "fr"),
+      language: "fr",
     };
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", placeCallArgs));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "frozen ist ein Fehlerergebnis");
     const text = result.content[0].text;
-    assert.equal(text, MCP_TEXTS.en.denials.frozen, "die Startsprache des Anrufs bestimmt den Text");
+    assert.equal(text, MCP_TEXTS.en.denials.frozen, "der Sperrtext an die KI ist in jeder Startsprache englisch");
     assert.doesNotMatch(text, /OUTBOUND_FROZEN/, "kein Env-Name im Tool-Text");
-    assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Call entstanden");
 
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+4915112345678", objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(apiRes.status, HTTP_FROZEN);
     const apiBody = await apiRes.json();
-    assert.match(apiBody.error, /OUTBOUND_FROZEN/, "REST-error bleibt wie im Bestand");
+    assert.equal(apiBody.error, "frozen", "REST-error ist die Kennung des Sperrgrunds");
     assert.equal(apiBody.reason, "frozen", "REST traegt additiv den Grund");
-    assert.equal(srv.readStore().calls.length, before, "auch die direkte REST-Ablehnung erzeugt keinen Call");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "auch die direkte REST-Ablehnung erzeugt keinen Call");
   } finally {
     await srv.stop();
   }
@@ -107,42 +97,49 @@ const T4_PERIOD_START_SEC =
 const T4_STARTER_MIN = findPlan("starter").includedMinutes;
 
 function t4MinutesExhaustedSeed() {
-  const state = makeDefaultState();
-  state.tenants.push({
-    id: T4_TENANT,
-    status: "active",
-    idpSubject: T4_SUB,
-    ownerName: "T2-09 OAuth Tenant",
-    kycLevel: "card",
-    stripePlanSlug: "starter",
-    stripeCurrentPeriodStart: T4_PERIOD_START_SEC,
+  const state = seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      {
+        id: T4_TENANT,
+        status: "active",
+        idpSubject: T4_SUB,
+        ownerName: "T2-09 OAuth Tenant",
+        kycLevel: "card",
+        stripePlanSlug: "starter",
+        stripeCurrentPeriodStart: T4_PERIOD_START_SEC,
+      },
+    ],
+    numbers: [
+      {
+        id: "num_t4_oauth",
+        e164: T4_NUMBER,
+        tenantId: T4_TENANT,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: null,
+      },
+    ],
+    profiles: { [T4_TENANT]: { maxCallsPerHour: null } },
   });
-  state.numbers.push({
-    id: "num_t4_oauth",
-    e164: T4_NUMBER,
-    tenantId: T4_TENANT,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: null,
-  });
-  state.profiles[T4_TENANT] = { maxCallsPerHour: null };
-  state.usageEvents.push({
-    id: "ue_t4_oauth",
-    tenantId: T4_TENANT,
-    callId: null,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: T4_STARTER_MIN,
-    costCents: 0,
-    occurredAt: new Date().toISOString(),
-    stripeMeterSent: false,
-  });
-  settingsFor(state, T4_TENANT).language = "en";
+  state.usageEvents = [
+    {
+      id: "ue_t4_oauth",
+      tenantId: T4_TENANT,
+      callId: null,
+      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+      quantity: T4_STARTER_MIN,
+      costCents: 0,
+      occurredAt: new Date().toISOString(),
+      stripeMeterSent: false,
+    },
+  ];
   return state;
 }
 
 test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten -> isError mit dem Tabellentext, REST 402 reason=minutes, kein Call", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPgliteMitNutzungsereignissen({
     env: {
       ...PLAN_PRICE_BOOT_ENV,
       MULTI_TENANT: "true",
@@ -157,9 +154,9 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
     seed: t4MinutesExhaustedSeed(),
   });
   try {
-    const before = srv.readStore().calls.length;
+    const before = (await srv.leseSpeicher()).calls.length;
     const token = await idp.sign({ sub: T4_SUB });
-    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", language: "en" };
+    const placeCallArgs = { to: T4_TARGET, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "erschoepfte Minuten -> Fehlerergebnis");
@@ -168,18 +165,18 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
       MCP_TEXTS.en.denials.minutes,
       "Wortlaut-Pin gegen den Tabellentext (Startsprache en, deterministisch gesetzt)",
     );
-    assert.equal(srv.readStore().calls.length, before, "kein Call entstanden");
+    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Call entstanden");
 
     const apiRes = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json", "X-Internal-Identity": T4_SUB },
-      body: JSON.stringify({ to: T4_TARGET, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: T4_TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
     assert.equal(apiRes.status, HTTP_PAYMENT_REQUIRED);
     const apiBody = await apiRes.json();
     assert.equal(apiBody.reason, "minutes", "REST traegt additiv den Grund");
     assert.equal(
-      srv.readStore().calls.length,
+      (await srv.leseSpeicher()).calls.length,
       before,
       "auch die direkte REST-Ablehnung erzeugt keinen Call",
     );
@@ -190,7 +187,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
 });
 
 test("S1 (REST): ein reiner 400-Formfehler (fehlendes Pflichtfeld) traegt KEIN reason-Feld", async () => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -247,7 +244,7 @@ async function withStdioClient(gatewayUrl, run) {
   }
 }
 
-test("T5 (Draht stdio, echter Kindprozess): Gate-Grund, unbekannter Grund, Netzfehler, 500, 400-Durchreichung, Item-ID", async () => {
+test("T5 (Draht stdio, echter Kindprozess, deutscher Auftrag): Gate-Grund englisch, unbekannter Grund, Netzfehler, 500, 400-Durchreichung, Item-ID", async () => {
   const responses = [
     {
       status: HTTP_PAYMENT_REQUIRED,
@@ -273,20 +270,21 @@ test("T5 (Draht stdio, echter Kindprozess): Gate-Grund, unbekannter Grund, Netzf
       const place = () =>
         client.callTool({
           name: "place_call",
-          arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
+          arguments: { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", "de"), language: "de" },
         });
 
       const minutesResult = await place();
       assert.equal(minutesResult.isError, true);
-      assert.equal(minutesResult.content[0].text, MCP_TEXTS.en.denials.minutes);
+      assert.equal(minutesResult.content[0].text, MCP_TEXTS.en.denials.minutes, "der Sperrtext ist auch bei deutschem Auftrag englisch");
 
       const frozenResult = await place();
       assert.equal(frozenResult.isError, true);
       assert.doesNotMatch(frozenResult.content[0].text, /OUTBOUND_FROZEN/);
+      assert.equal(frozenResult.content[0].text, MCP_TEXTS.en.denials.frozen, "der Pausentext ist auch bei deutschem Auftrag englisch");
 
       const unknownResult = await place();
       assert.equal(unknownResult.isError, true);
-      assert.equal(unknownResult.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN]);
+      assert.equal(unknownResult.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN], "der unbekannte Grund ist auch bei deutschem Auftrag englisch");
       assert.match(
         stderrOf(),
         /unbekannter Ablehnungsgrund.*voellig_neu/,
@@ -316,11 +314,11 @@ test("T5 (Draht stdio, echter Kindprozess): Gate-Grund, unbekannter Grund, Netzf
   }
 });
 
-test("T5 (Draht stdio, (d) Gateway unerreichbar): kein 'fetch failed' im Client-Text", async () => {
+test("T5 (Draht stdio, (d) Gateway unerreichbar, franzoesischer Auftrag): englischer Text, kein 'fetch failed' im Client-Text", async () => {
   await withStdioClient("http://127.0.0.1:1", async (client) => {
     const result = await client.callTool({
       name: "place_call",
-      arguments: { to: "+4915112345678", objective: "Termin vereinbaren", language: "en" },
+      arguments: { to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", "fr"), language: "fr" },
     });
     assert.equal(result.isError, true);
     assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
@@ -358,28 +356,28 @@ async function withFixedGateway(response, run) {
   }
 }
 
-test("T6: 404 -> NOT_FOUND, 403 ohne reason -> NOT_PERMITTED, 409 ausserhalb answer_consult -> REQUEST_REJECTED", async () => {
+test("T6: 404 -> NOT_FOUND, 403 ohne reason -> NOT_PERMITTED, 409 ausserhalb answer_consult -> REQUEST_REJECTED, in jeder Sitzungssprache englisch", async () => {
   const NOT_FOUND = 404;
   const NOT_PERMITTED = 403;
   const CONFLICT = 409;
   for (const lang of SUPPORTED_LANGUAGES) {
     await withFixedGateway({ status: NOT_FOUND, body: { error: "nicht gefunden" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "does-not-exist" });
+      const result = await handlers.get("get_call_status")({ call_id: "does-not-exist", language: lang });
       assert.equal(result.isError, true);
-      assert.equal(result.content[0].text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.NOT_FOUND]);
+      assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.NOT_FOUND], `${lang}: Fehlertext ist englisch`);
     });
     await withFixedGateway({ status: NOT_PERMITTED, body: { error: "verboten" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "x" });
+      const result = await handlers.get("get_call_status")({ call_id: "x", language: lang });
       assert.equal(result.isError, true);
-      assert.equal(result.content[0].text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.NOT_PERMITTED]);
+      assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.NOT_PERMITTED], `${lang}: Fehlertext ist englisch`);
     });
     await withFixedGateway({ status: CONFLICT, body: { error: "konflikt" } }, async () => {
       const handlers = captureTools({ language: lang });
-      const result = await handlers.get("get_call_status")({ call_id: "x" });
+      const result = await handlers.get("get_call_status")({ call_id: "x", language: lang });
       assert.equal(result.isError, true);
-      assert.equal(result.content[0].text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.REQUEST_REJECTED]);
+      assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.REQUEST_REJECTED], `${lang}: Fehlertext ist englisch`);
     });
   }
 });
@@ -389,7 +387,7 @@ const ORIGINATE_FAILED_STATUS = 500;
 const GATE_ERROR_STATUS = 503;
 const NO_RETRY_INVITATION = /try again|erneut versuchen|réessayer/i;
 
-test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJECTED, verweist auf list_calls statt auf sofortiges Wiederholen", async () => {
+test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> englischer CALL_START_REJECTED in jeder Sprache, verweist auf list_calls statt auf sofortiges Wiederholen", async () => {
   for (const lang of SUPPORTED_LANGUAGES) {
     for (const status of [ORIGINATE_FAILED_STATUS, PROVIDER_REJECTED_STATUS]) {
       await withFixedGateway(
@@ -399,11 +397,12 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
           const result = await handlers.get("place_call")({
             to: "+4915112345678",
             objective: "Termin vereinbaren",
+            opening_sentence: satzAusAuftrag("Termin vereinbaren", lang),
             language: lang,
           });
           assert.equal(result.isError, true, `status=${status}`);
           const text = result.content[0].text;
-          assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.CALL_START_REJECTED], `status=${status}`);
+          assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.CALL_START_REJECTED], `${lang} status=${status}: Fehlertext ist englisch`);
           assertNeutralText(text, `${lang}.CALL_START_REJECTED (status=${status})`);
           assert.doesNotMatch(
             text,
@@ -420,12 +419,35 @@ test("T7 (Draht, lokaler Harness): place_call-5xx ohne reason -> CALL_START_REJE
         const result = await handlers.get("place_call")({
           to: "+4915112345678",
           objective: "Termin vereinbaren",
+          opening_sentence: satzAusAuftrag("Termin vereinbaren", lang),
           language: lang,
         });
         assert.equal(result.isError, true);
-        assert.equal(result.content[0].text, MCP_TEXTS[lang].denials.gate_error);
+        assert.equal(result.content[0].text, MCP_TEXTS.en.denials.gate_error, `${lang}: Sperrtext ist englisch`);
       },
     );
+  }
+});
+
+const UNBEKANNTE_ANRUF_ID = "call_gibt_es_nicht";
+const ANRUF_NICHT_GEFUNDEN =
+  "No call with this ID was found for your account. list_calls shows the recent calls.";
+
+test("get_call_result mit unbekannter ID: ueber /mcp (Sitzungssprache de) und ueber stdio derselbe englische Text", async () => {
+  const srv = await starteHermesAufPglite();
+  try {
+    const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID, language: "de" }));
+    const ueberHttp = await readToolResult(res);
+    assert.equal(ueberHttp.isError, true);
+    assert.equal(ueberHttp.content[0].text, ANRUF_NICHT_GEFUNDEN, "/mcp mit deutscher Sitzungssprache liefert den englischen Fehlertext");
+
+    await withStdioClient(srv.localUrl, async (client) => {
+      const ueberStdio = await client.callTool({ name: "get_call_result", arguments: { call_id: UNBEKANNTE_ANRUF_ID, language: "en" } });
+      assert.equal(ueberStdio.isError, true);
+      assert.equal(ueberStdio.content[0].text, ANRUF_NICHT_GEFUNDEN, "stdio liefert denselben englischen Fehlertext");
+    });
+  } finally {
+    await srv.stop();
   }
 });
 
@@ -433,11 +455,11 @@ const UNREACHABLE_GATEWAY_URL = "http://127.0.0.1:1";
 const LAST_RESORT_TEXT = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
 const NETWORK_ERROR = new TypeError("fetch failed");
 
-async function networkErrorText(ctx) {
+async function networkErrorText(ctx, antwortsprache) {
   const prev = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = UNREACHABLE_GATEWAY_URL;
   try {
-    const result = await captureTools(ctx).get("get_agent_number")();
+    const result = await captureTools(ctx).get("get_agent_number")({ language: antwortsprache });
     assert.equal(result.isError, true);
     return result.content[0].text;
   } finally {
@@ -446,37 +468,22 @@ async function networkErrorText(ctx) {
   }
 }
 
-test("T8a: Netzwerkfehler folgt der Tenant-Sprache, fehlende/unbekannte Sprache faellt auf den Weltdefault", async () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const text = await networkErrorText({ language: lang });
-    assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], lang);
-    assertNeutralText(text, `${lang}.UPSTREAM_UNREACHABLE`);
-  }
-  const worldDefaultText = localeFor(undefined).mcp.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
-  for (const [language, erwartet] of [
-    [undefined, worldDefaultText],
-    ["xx", localeFor("en").mcp.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]],
-  ]) {
-    const text = await networkErrorText({ language });
-    assert.equal(text, erwartet, `language=${language}`);
+test("T8a: Netzfehler ist in jeder Sitzungssprache englisch, auch ohne oder mit unbekannter Sprache", async () => {
+  const englisch = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE];
+  for (const language of [...SUPPORTED_LANGUAGES, undefined, "xx"]) {
+    const antwortsprache = SUPPORTED_LANGUAGES.includes(language) ? language : "en";
+    const text = await networkErrorText({ language }, antwortsprache);
+    assert.equal(text, englisch, `language=${language}: Fehlertext ist englisch`);
     assertNeutralText(text, `language=${language}`);
   }
 });
 
-test("T8b: fehlende Uebersetzung oder fehlendes Text-Buendel -> neutraler EN-Rueckfall, kein Wurf", () => {
-  const missingCode = { errors: { ...MCP_TEXTS.de.errors, [MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]: undefined } };
-  const emptyText = { errors: { [MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]: "  " }, denials: {} };
-  for (const [label, texts] of [
-    ["kein Buendel", undefined],
-    ["leeres Buendel", {}],
-    ["fehlender Code", missingCode],
-    ["leerer Text", emptyText],
-  ]) {
-    const text = toolErrorText(NETWORK_ERROR, texts);
-    assert.equal(text, LAST_RESORT_TEXT, label);
-    assertNeutralText(text, label);
-  }
-  assert.equal(toolErrorText({ reason: "frozen" }, undefined), LAST_RESORT_TEXT);
+test("T8b: ohne Text-Buendel liefern Netzfehler und Sperrgrund den englischen Text, kein Wurf", (t) => {
+  t.mock.method(console, "error", () => {});
+  const text = toolErrorText(NETWORK_ERROR);
+  assert.equal(text, LAST_RESORT_TEXT);
+  assertNeutralText(text, "Netzfehler");
+  assert.equal(toolErrorText({ reason: "frozen" }), MCP_TEXTS.en.denials.frozen, "der Sperrgrund kommt aus der englischen Tabelle");
 });
 
 const UNKNOWN_ERROR_MESSAGE = "connect ECONNREFUSED 10.20.30.40:5432 geheim-intern";
@@ -499,19 +506,17 @@ function assertNoErrorInternals(text, label) {
   assert.doesNotMatch(text, /ECONNREFUSED|geheim|\/srv\//, `${label}: Interna im Text`);
 }
 
-test("[NIE1] ein unbekannter Werkzeugfehler zeigt in jeder Sprache nur den neutralen UPSTREAM_UNREACHABLE-Text", (t) => {
+test("[NIE1] ein unbekannter Werkzeugfehler zeigt nur den neutralen englischen UPSTREAM_UNREACHABLE-Text", (t) => {
   t.mock.method(console, "error", () => {});
-  for (const lang of SUPPORTED_LANGUAGES) {
-    const text = toolErrorText(unknownToolError(), MCP_TEXTS[lang]);
-    assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], lang);
-    assertNoErrorInternals(text, lang);
-  }
+  const text = toolErrorText(unknownToolError());
+  assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
+  assertNoErrorInternals(text, "en");
 });
 
-test("[NIE1] ein unerreichbares Gateway zeigt dem Modell ueber registerTools weder Meldung, Stapel noch Adresse", async () => {
+test("[NIE1] ein unerreichbares Gateway zeigt dem Modell ueber registerTools in jeder Sprache den englischen Text, weder Meldung, Stapel noch Adresse", async () => {
   for (const lang of SUPPORTED_LANGUAGES) {
-    const text = await networkErrorText({ language: lang });
-    assert.equal(text, MCP_TEXTS[lang].errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], lang);
+    const text = await networkErrorText({ language: lang }, lang);
+    assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], `${lang}: Fehlertext ist englisch`);
     assert.doesNotMatch(
       text,
       /fetch failed|ECONNREFUSED|127\.0\.0\.1|\n\s+at /,
@@ -522,7 +527,7 @@ test("[NIE1] ein unerreichbares Gateway zeigt dem Modell ueber registerTools wed
 
 const RAW_DENIAL_ERROR = "Interner Ablehnungsgrund (OUTBOUND_FROZEN, HTTP 402, Tarif starter).";
 
-test("[NIE1] ein Ablehnungsgrund des Servers wird ueber registerTools zum Tabellentext der Aufrufersprache, nie roh", async () => {
+test("[NIE1] ein Ablehnungsgrund des Servers wird ueber registerTools in jeder Sprache zum englischen Tabellentext, nie roh", async () => {
   for (const reason of Object.keys(MCP_TEXTS.en.denials)) {
     await withFixedGateway(
       { status: HTTP_PAYMENT_REQUIRED, body: { error: RAW_DENIAL_ERROR, reason } },
@@ -530,10 +535,11 @@ test("[NIE1] ein Ablehnungsgrund des Servers wird ueber registerTools zum Tabell
         for (const lang of SUPPORTED_LANGUAGES) {
           const result = await captureTools({ language: lang }).get("get_call_status")({
             call_id: "x",
+            language: lang,
           });
           assert.equal(result.isError, true, `${lang}/${reason}`);
           const text = result.content[0].text;
-          assert.equal(text, MCP_TEXTS[lang].denials[reason], `${lang}/${reason}`);
+          assert.equal(text, MCP_TEXTS.en.denials[reason], `${lang}/${reason}: Sperrtext ist englisch`);
           assert.ok(!text.includes(RAW_DENIAL_ERROR), `${lang}/${reason}: Rohtext durchgereicht`);
           assert.notEqual(text, reason, `${lang}/${reason}: rohe Kennung durchgereicht`);
         }
@@ -547,27 +553,20 @@ const UNKNOWN_DENIAL_LOGGED = "voellig_neux_ablehnung_mit_sehr_langer_i";
 const UNKNOWN_DENIAL_LOG_PREFIX = "[mcp] unbekannter Ablehnungsgrund:";
 const UNKNOWN_ERROR_LOG_PREFIX = "[mcp] Tool-Fehler ohne bekannte Kennung:";
 
-test("toolErrorText: unbekannter Ablehnungsgrund -> DENIAL_UNKNOWN der Aufrufersprache, bereinigte Kennung im Server-Log", (t) => {
+test("toolErrorText: unbekannter Ablehnungsgrund -> englischer DENIAL_UNKNOWN, bereinigte Kennung im Server-Log", (t) => {
   const warn = t.mock.method(console, "warn", () => {});
-  const text = toolErrorText(
-    { reason: UNKNOWN_DENIAL_RAW, httpStatus: HTTP_PAYMENT_REQUIRED },
-    MCP_TEXTS.de,
-  );
-  assert.equal(text, MCP_TEXTS.de.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN]);
+  const text = toolErrorText({ reason: UNKNOWN_DENIAL_RAW, httpStatus: HTTP_PAYMENT_REQUIRED });
+  assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.DENIAL_UNKNOWN], "der unbekannte Grund ist englisch");
   assert.deepEqual(
     warn.mock.calls.map((call) => call.arguments),
     [[UNKNOWN_DENIAL_LOG_PREFIX, UNKNOWN_DENIAL_LOGGED]],
   );
 });
 
-test("toolErrorText: ohne Fehlerobjekt neutraler Text der Aufrufersprache, kein Wurf, Log ohne Inhalt", (t) => {
+test("toolErrorText: ohne Fehlerobjekt neutraler englischer Text, kein Wurf, Log ohne Inhalt", (t) => {
   const error = t.mock.method(console, "error", () => {});
   for (const err of [undefined, null]) {
-    assert.equal(
-      toolErrorText(err, MCP_TEXTS.de),
-      MCP_TEXTS.de.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE],
-      String(err),
-    );
+    assert.equal(toolErrorText(err), MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE], String(err));
   }
   assert.deepEqual(
     error.mock.calls.map((call) => call.arguments),
@@ -580,8 +579,8 @@ test("toolErrorText: ohne Fehlerobjekt neutraler Text der Aufrufersprache, kein 
 
 test("toolErrorText: ein unbekannter Fehler landet mit Name und Meldung nur im Server-Log", (t) => {
   const error = t.mock.method(console, "error", () => {});
-  const text = toolErrorText(new TypeError("fetch failed"), MCP_TEXTS.de);
-  assert.equal(text, MCP_TEXTS.de.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
+  const text = toolErrorText(new TypeError("fetch failed"));
+  assert.equal(text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
   assert.deepEqual(
     error.mock.calls.map((call) => call.arguments),
     [[UNKNOWN_ERROR_LOG_PREFIX, "TypeError", "fetch failed"]],
@@ -602,12 +601,12 @@ const STATUS_TEXT_CASES = [
   [String(MIDDLE_CLIENT_ERROR_STATUS), MCP_ERROR_CODE.UPSTREAM_UNREACHABLE],
 ];
 
-test("toolErrorText: HTTP-Status ohne Grund -> REQUEST_REJECTED genau fuer Zahlen von 400 bis 499", (t) => {
+test("toolErrorText: HTTP-Status ohne Grund -> englischer REQUEST_REJECTED genau fuer Zahlen von 400 bis 499", (t) => {
   t.mock.method(console, "error", () => {});
   for (const [httpStatus, code] of STATUS_TEXT_CASES) {
     assert.equal(
-      toolErrorText({ httpStatus }, MCP_TEXTS.de),
-      MCP_TEXTS.de.errors[code],
+      toolErrorText({ httpStatus }),
+      MCP_TEXTS.en.errors[code],
       `httpStatus=${JSON.stringify(httpStatus)}`,
     );
   }
@@ -617,7 +616,7 @@ const INPUT_HINT = "objective ist zu lang (max. 300 Zeichen).";
 
 test("toolErrorText: ein 400-Eingabehinweis des Servers geht wortgleich an das Modell", () => {
   assert.equal(
-    toolErrorText({ httpStatus: HTTP_BAD_REQUEST, inputHint: INPUT_HINT }, MCP_TEXTS.de),
+    toolErrorText({ httpStatus: HTTP_BAD_REQUEST, inputHint: INPUT_HINT }),
     INPUT_HINT,
   );
 });

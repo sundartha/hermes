@@ -2,16 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makeAnrufstartMarker } from "../../src/store.js";
+import { makePostgresAnrufstartMarker } from "../../src/store.js";
+import { seedCall, seedState } from "../helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const ANGELEGT_MS = Date.parse("2026-11-17T10:00:00.000Z");
 const WARTEFRIST_MS = 120 * 1000;
 const CALL_ID = "call_frist_vor_platz";
 
-function aufbau(jetzt) {
+async function markerAufPostgres(call) {
+  const { db, runner } = await makePgTestStore();
+  await saeeBestand(db, seedState({ tenants: [{ id: call.tenantId, status: "active" }], calls: [seedCall(call)] }));
+  return makePostgresAnrufstartMarker(runner);
+}
+
+async function aufbau(jetzt) {
   const spur = [];
   const call = { id: CALL_ID, tenantId: "t_frist", to: "+4915112340077", status: "active", startedAt: new Date(ANGELEGT_MS).toISOString() };
-  const marker = makeAnrufstartMarker();
+  const marker = await markerAufPostgres(call);
   const auftrag = makeAnrufstartAuftrag({
     store: { leseCall: async () => call, load: () => ({ calls: [call] }), anderesAnrufMitKonversation: async () => false, anrufstartMarker: marker },
     starte: async () => spur.push("starte"),
@@ -37,14 +46,14 @@ function aufbau(jetzt) {
 }
 
 test("Platz frei, aber Frist abgelaufen: keine Wahl, kein Platz belegt, Anruf endet nach der Wartefrist", async () => {
-  const bau = aufbau(ANGELEGT_MS + WARTEFRIST_MS + 5000);
+  const bau = await aufbau(ANGELEGT_MS + WARTEFRIST_MS + 5000);
   assert.equal(await bau.auftrag({ payload: { callId: CALL_ID } }), ANRUFSTART_AUSGANG.ABGELAUFEN);
   assert.deepEqual(bau.spur, [`frist-ende:${CALL_ID}`]);
   assert.equal(await bau.marker.lies(CALL_ID), null);
 });
 
 test("Platz frei, Frist gerade noch nicht abgelaufen: der Anruf wird gewaehlt", async () => {
-  const bau = aufbau(ANGELEGT_MS + WARTEFRIST_MS - 1);
+  const bau = await aufbau(ANGELEGT_MS + WARTEFRIST_MS - 1);
   assert.equal(await bau.auftrag({ payload: { callId: CALL_ID } }), ANRUFSTART_AUSGANG.GESTARTET);
   assert.deepEqual(bau.spur, ["belege", "starte", "timer"]);
 });

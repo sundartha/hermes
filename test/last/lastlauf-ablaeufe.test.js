@@ -9,7 +9,8 @@ import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { baueWebhooks } from "../../scripts/last/umgebung.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
+import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
@@ -70,7 +71,7 @@ test("H2a Auswertung: Wartezeit in Sekunden, Anrufverlust als Differenz, Routen 
 
 test("H2a Webhooks: gueltig signierter Telnyx-Webhook wird angenommen, falsch signierter mit 403 abgewiesen", { timeout: ZEITGRENZE_MS }, async () => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {

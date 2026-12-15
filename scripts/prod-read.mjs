@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-import { config } from "../src/config.ts";
 import { createPortalRunner } from "../src/portal-pool.js";
-
-export function pgBackendActive() {
-  return config.store.storeBackend === "pg";
-}
 
 export async function readAcrossTenants(readRows, { runner } = {}) {
   const active = runner ?? (await createPortalRunner());

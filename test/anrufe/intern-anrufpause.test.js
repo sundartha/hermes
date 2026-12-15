@@ -1,5 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,16 +16,17 @@ import {
 } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { echtWarten } from "../echt-warten.js";
+import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ANTWORT_FRIST_MS = 2000;
-const FRIST_VOR_FREIGABE_MS = 100;
-const NUR_LESEN = 0o500;
-const VOLLZUGRIFF = 0o700;
+const ZEITGRENZE_MS = 120_000;
+const PAUSEN_TABELLE = "platform_anrufpause";
+const PAUSEN_TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
+const GESPEICHERTE_PAUSE_SQL = `SELECT an FROM ${PAUSEN_TABELLE} WHERE id = 1`;
 const TOKEN = "p".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 const FALSCHES_TOKEN = "q".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 const AUFRUFER_IP = "127.0.0.1";
@@ -53,22 +55,13 @@ const STANDIN_NAMEN = [
 ].flatMap((zeile) => zeile.split(" "));
 
 const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "intern-anrufpause-"));
-const SPEICHERDATEI = path.join(DATENORDNER, "store.json");
-const SPEICHERSTAND_OHNE_PAUSE = Object.freeze({
-  settings: {},
-  calls: [],
-  numbers: [],
-  notifications: [],
-});
-fs.writeFileSync(SPEICHERDATEI, JSON.stringify(SPEICHERSTAND_OHNE_PAUSE));
 const { config } = await import("../../src/config.ts");
 Object.assign(config.server, { dataDir: DATENORDNER, webDistDir: path.join(DATENORDNER, "web") });
 config.auth.deployToken = TOKEN;
-const speicher = await import("../../src/store.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
 const { buildApp } = await import("../../src/app.js");
 
 after(() => {
-  fs.chmodSync(DATENORDNER, VOLLZUGRIFF);
   fs.rmSync(DATENORDNER, { recursive: true, force: true });
 });
 
@@ -77,9 +70,15 @@ const standIn = new Proxy(function standIn() {}, {
   apply: () => standIn,
 });
 
-function gespeicherterWert() {
-  return JSON.parse(fs.readFileSync(SPEICHERDATEI, "utf8")).anrufpause;
+async function gespeicherterWert() {
+  const { rows } = await db.query(GESPEICHERTE_PAUSE_SQL);
+  return rows[0]?.an ?? false;
 }
+
+const pausenTabelleVerstecken = () =>
+  db.exec(`ALTER TABLE ${PAUSEN_TABELLE} RENAME TO ${PAUSEN_TABELLE_VERSTECKT}`);
+const pausenTabelleWiederherstellen = () =>
+  db.exec(`ALTER TABLE ${PAUSEN_TABELLE_VERSTECKT} RENAME TO ${PAUSEN_TABELLE}`);
 
 async function mitMitschnitt(arbeit) {
   const zeilen = [];
@@ -93,12 +92,13 @@ async function mitMitschnitt(arbeit) {
 }
 
 function attrappenSpeicher({ wirft = false } = {}) {
-  const attrappe = { an: false, aufrufe: [], freigeben: null };
+  const attrappe = { an: false, aufrufe: [], freigeben: null, ereignisse: new EventEmitter() };
   attrappe.anrufpauseAktiv = () => attrappe.an;
   attrappe.setzeAnrufpause = (an) => {
     attrappe.aufrufe.push(an);
     return new Promise((fertig, scheitern) => {
       attrappe.freigeben = () => (wirft ? scheitern(new Error(FEHLERDETAIL)) : fertig(an));
+      attrappe.ereignisse.emit("aenderung", "setzen");
     }).then(() => {
       attrappe.an = an;
     });
@@ -162,18 +162,23 @@ function setzen(store, koerper, authorization) {
   );
 }
 
-async function setzenUndFreigeben(store, koerper) {
+async function setzenUndFreigeben(t, store, koerper) {
   return mitMitschnitt(() =>
     mitRoutenServer(routen(store), async (basis) => {
       let vorFreigabe;
       const laeuft = aufruf(basis, { method: "POST", koerper }).then(pausenAntwort);
       laeuft.then((antwort) => {
         vorFreigabe = antwort;
+        store.ereignisse.emit("aenderung", "antwort");
       });
-      while (store.freigeben === null && vorFreigabe === undefined)
-        await new Promise((weiter) => setImmediate(weiter));
-      const frueheAntwort =
-        vorFreigabe ?? (await Promise.race([laeuft, echtWarten(FRIST_VOR_FREIGABE_MS)]));
+      await warteBis(
+        t,
+        { quellen: [store.ereignisse] },
+        () => store.freigeben !== null || vorFreigabe !== undefined,
+      );
+      const zweiteAnfrage = await aufruf(basis, { method: "GET" }).then(pausenAntwort);
+      assert.equal(zweiteAnfrage.status, HTTP_OK, "die zweite Anfrage ist vollstaendig beantwortet");
+      const frueheAntwort = vorFreigabe;
       store.freigeben?.();
       return { antwort: await laeuft, vorFreigabe: frueheAntwort };
     }),
@@ -238,10 +243,10 @@ test("Anrufpause: GET mit falschem Token gibt 401 mit no-store", async () => {
   assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
 });
 
-test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} und schreibt eine Audit-Zeile", async () => {
+test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} und schreibt eine Audit-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const an of [true, false]) {
     const store = attrappenSpeicher();
-    const { ergebnis, zeilen } = await setzenUndFreigeben(store, { an });
+    const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an });
     assert.equal(ergebnis.vorFreigabe, undefined);
     assert.deepEqual(store.aufrufe, [an]);
     assert.equal(ergebnis.antwort.status, HTTP_OK);
@@ -253,9 +258,9 @@ test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} u
   }
 });
 
-test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed ohne Fehlerdetails", async () => {
+test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed ohne Fehlerdetails", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = attrappenSpeicher({ wirft: true });
-  const { ergebnis, zeilen } = await setzenUndFreigeben(store, { an: true });
+  const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an: true });
   assert.equal(ergebnis.vorFreigabe, undefined);
   assert.equal(ergebnis.antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(ergebnis.antwort.koerper, NICHT_GESPEICHERT);
@@ -269,25 +274,22 @@ test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed oh
   );
 });
 
-test("Anrufpause: eine store.json ohne Feld anrufpause gilt als nicht pausiert und bekommt beim Speichern false", () => {
-  assert.equal(
-    Object.hasOwn(JSON.parse(fs.readFileSync(SPEICHERDATEI, "utf8")), "anrufpause"),
-    false,
-  );
+test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert und bleibt beim Speichern false", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
   assert.equal(speicher.load().anrufpause, false);
   speicher.save();
-  assert.equal(gespeicherterWert(), false);
+  await speicher.drainFlushes();
+  assert.equal(await gespeicherterWert(), false);
 });
 
-test("Anrufpause: der Speicher zaehlt nur echtes true als Pause und schreibt sie in store.json", async () => {
+test("Anrufpause: der Speicher zaehlt nur echtes true als Pause und schreibt sie in die Datenbank", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
   assert.equal(await speicher.setzeAnrufpause(true), true);
   assert.equal(speicher.anrufpauseAktiv(), true);
-  assert.equal(gespeicherterWert(), true);
+  assert.equal(await gespeicherterWert(), true);
   await speicher.setzeAnrufpause(false);
   assert.equal(speicher.anrufpauseAktiv(), false);
-  assert.equal(gespeicherterWert(), false);
+  assert.equal(await gespeicherterWert(), false);
   for (const fremderWert of ["ja", 1, "true"]) {
     speicher.load().anrufpause = fremderWert;
     assert.equal(speicher.anrufpauseAktiv(), false, JSON.stringify(fremderWert));
@@ -342,13 +344,16 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
   await speicher.setzeAnrufpause(false);
 });
 
-test("Anrufpause: ist der Datenordner schreibgeschuetzt, wirft das Setzen und der alte Wert bleibt", async (kontext) => {
+test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und der alte Wert bleibt", async () => {
   assert.equal(speicher.anrufpauseAktiv(), false);
-  fs.chmodSync(DATENORDNER, NUR_LESEN);
-  kontext.after(() => fs.chmodSync(DATENORDNER, VOLLZUGRIFF));
-  await assert.rejects(() => speicher.setzeAnrufpause(true));
+  await pausenTabelleVerstecken();
+  try {
+    await assert.rejects(() => speicher.setzeAnrufpause(true));
+  } finally {
+    await pausenTabelleWiederherstellen();
+  }
   assert.equal(speicher.anrufpauseAktiv(), false);
-  assert.equal(gespeicherterWert(), false);
+  assert.equal(await gespeicherterWert(), false);
 });
 
 const crypto = await import("node:crypto");
@@ -366,13 +371,10 @@ const VIELE = 1000;
 const KEINE = 0;
 const MS_JE_SEKUNDE = 1000;
 const NEGATIVER_OFFSET = -1;
-const IDENTITAET_HOECHSTLAENGE = 254;
 const KEINE_TENANT_ZUORDNUNG = { error: "Keine Tenant-Zuordnung fuer diese Identitaet." };
-const UNGUELTIGE_TENANT_ID = {
-  error: `tenantId ist Pflicht (nicht leer, ohne Whitespace, <=${IDENTITAET_HOECHSTLAENGE} Zeichen)`,
-};
-const PERSISTENZ_FEHLGESCHLAGEN = { error: "Persistenz fehlgeschlagen" };
-const KEIN_SUBSCRIBER = { error: "Kein aktiver, verifizierter Subscriber - kein Nummernkauf." };
+const UNGUELTIGE_TENANT_ID = { error: "invalid_tenant_id" };
+const PERSISTENZ_FEHLGESCHLAGEN = { error: "persistence_failed" };
+const KEIN_SUBSCRIBER = { error: "no_verified_subscriber" };
 const STRIPE_GEHEIMNIS = "whsec_fehlerantwort_test";
 const DURCHLASS = (_anfrage, _antwort, weiter) => weiter();
 const OPERATOR_FREI = { webAuthMw: DURCHLASS, adminMw: DURCHLASS };
@@ -490,7 +492,7 @@ test("Onboarding: scheitert die Warteschlange, antwortet POST /api/onboard mit 5
   assert.deepEqual(ergebnis, {
     status: HTTP_SERVICE_UNAVAILABLE,
     koerper: PERSISTENZ_FEHLGESCHLAGEN,
-  });
+  }, "Kennung statt Satz");
   assert.deepEqual(
     auditZeilen.map(([ereignis]) => ereignis),
     ["onboard_request"],
@@ -514,14 +516,14 @@ test("Onboarding: steht der Kauf in der Warteschlange, protokolliert POST /api/o
   ]);
 });
 
-test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit dem bisherigen Text", async () => {
+test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Kennung no_verified_subscriber", async () => {
   const { router } = onboardRouten();
   const tenantId = "t_fehlerantwort_fremd";
   const ergebnis = await onboardAntwort(router, "/api/onboard/retry", { tenantId });
-  assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER });
+  assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER }, "Kennung statt Satz");
 });
 
-test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit dem bisherigen Text", async () => {
+test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit ihrer Kennung", async () => {
   const router = billingRouten({
     billing: { getCheckoutSessionResult: async () => ({ customerId: "cus_fremd" }) },
   });
@@ -531,8 +533,8 @@ test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 4
     await antwortVon(await abrufMitFrist(`${basis}${adresse}?session_id=cs_x`)),
   ]);
   assert.deepEqual(ergebnisse, [
-    { status: HTTP_BAD_REQUEST, koerper: { error: "session_id ist Pflicht" } },
-    { status: HTTP_FORBIDDEN, koerper: { error: "Customer-Mismatch" } },
+    { status: HTTP_BAD_REQUEST, koerper: { error: "session_id_required" } },
+    { status: HTTP_FORBIDDEN, koerper: { error: "customer_mismatch" } },
   ]);
 });
 
@@ -544,8 +546,8 @@ test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 
     const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
     assert.deepEqual(
       ergebnis,
-      { status: erwartet, koerper: { error: `Nummer-Anfrage abgelehnt (${grund})` } },
-      grund,
+      { status: erwartet, koerper: { error: grund } },
+      `error ist der Grund ${grund}`,
     );
   }
 });
@@ -561,7 +563,7 @@ test("[NIE1] eine abgelehnte Wiederholung behaelt 409, 429, 503 und 400 je Grund
   }
 });
 
-test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit dem bisherigen Text und legt nichts an", async () => {
+test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tenant_id und legt nichts an", async () => {
   const kaeufe = [];
   const provisioning = {
     queueProvisioning: async (...auftrag) => {
@@ -574,7 +576,7 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit dem bisherigen Text und 
   const tenantId = "t_fehlerantwort nie2";
   const nummernVorher = speicher.load().numbers.length;
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
-  assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID });
+  assert.deepEqual(ergebnis, { status: HTTP_BAD_REQUEST, koerper: UNGUELTIGE_TENANT_ID }, "Kennung statt Satz");
   assert.deepEqual(
     tenantListe().filter((tenant) => tenant.id === tenantId),
     [],
@@ -630,12 +632,11 @@ test("[NIE3] die Statuscodes der Onboarding-Routen kommen unveraendert an", asyn
   }
 });
 
-test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", async (kontext) => {
+test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", async () => {
   const abhaengigkeiten = { config: { auth: { deployToken: TOKEN } }, store: speicher };
   const router = express.Router();
   router.use(makeInternAnrufeLaufendRoutes(abhaengigkeiten));
   router.use(makeInternAnrufpauseRoutes(abhaengigkeiten));
-  kontext.after(() => fs.chmodSync(DATENORDNER, VOLLZUGRIFF));
   const pauseSetzen = async (adresse, koerper) =>
     (
       await abrufMitFrist(adresse, {
@@ -653,9 +654,8 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
         })
       ).status;
       const ungueltig = await pauseSetzen(pause, { an: "ja" });
-      fs.chmodSync(DATENORDNER, NUR_LESEN);
-      const nichtGespeichert = await pauseSetzen(pause, { an: true });
-      fs.chmodSync(DATENORDNER, VOLLZUGRIFF);
+      await pausenTabelleVerstecken();
+      const nichtGespeichert = await pauseSetzen(pause, { an: true }).finally(pausenTabelleWiederherstellen);
       return [abgewiesen, ungueltig, nichtGespeichert];
     }),
   );
@@ -664,8 +664,7 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
 });
 
 test("[NIE3] eine Identitaet ohne Tenant bekommt am laufenden Server 403 mit dem bisherigen Text", async () => {
-  const { startServer } = await import("../helpers.js");
-  const server = await startServer();
+  const server = await starteHermesAufPglite();
   try {
     const antwort = await abrufMitFrist(`${server.localUrl}/api/inbox/poll`, {
       method: "POST",

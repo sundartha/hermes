@@ -46,20 +46,19 @@ async function aufbau() {
   return { db, a, b, zustandB };
 }
 
-async function anrufMitOffenerFrage(store, tenantId) {
+async function anrufMitOffenerFrage(db, store, tenantId) {
   const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId });
   await store.persistCall(call.id);
-  const angelegt = store.getCall(call.id);
-  angelegt.answeredAt = new Date(Date.now() - VOR_MS).toISOString();
-  store.emitConsult(call.id, ["Passt Donnerstag?"]);
-  store.save();
-  await store.drainFlushes();
+  await kontext(db, tenantId);
+  await db.query(`UPDATE call SET answered_at = $1 WHERE id = $2`, [new Date(Date.now() - VOR_MS).toISOString(), call.id]);
+  await store.emitConsult(call.id, ["Passt Donnerstag?"]);
   return call.id;
 }
 
 async function frageStatus(db, tenantId, callId) {
   await kontext(db, tenantId);
   const { rows } = await db.query(`SELECT consults FROM call WHERE id = $1`, [callId]);
+  assert.ok(Array.isArray(rows[0]?.consults), "die Rueckfrage steht nach dem abgewarteten Schreiben auf der Zeile");
   const [frage] = rows[0].consults;
   return frage.status;
 }
@@ -69,17 +68,16 @@ const abschluss = (store, callId) =>
 
 test("H7c2b4a-1: verwaisteSchliessen schliesst die offene Rueckfrage eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, a, b } = await aufbau();
-  const eigener = await anrufMitOffenerFrage(a, KUNDE);
-  const fremder = await anrufMitOffenerFrage(a, FREMD);
+  const eigener = await anrufMitOffenerFrage(db, a, KUNDE);
+  const fremder = await anrufMitOffenerFrage(db, a, FREMD);
   await abschluss(b, eigener);
-  await b.drainFlushes();
   assert.equal(await frageStatus(db, KUNDE, eigener), "expired");
   assert.equal(await frageStatus(db, FREMD, fremder), "open");
 });
 
 test("H7c2b4a-2: verwaisteSchliessen wirft bei Lesefehler und schliesst nichts, nie als nicht gefunden", async () => {
   const { db, a, b, zustandB } = await aufbau();
-  const callId = await anrufMitOffenerFrage(a, KUNDE);
+  const callId = await anrufMitOffenerFrage(db, a, KUNDE);
   zustandB.lesenKaputt = true;
   await assert.rejects(abschluss(b, callId), { message: LESEFEHLER });
   zustandB.lesenKaputt = false;

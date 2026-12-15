@@ -1,5 +1,6 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -8,6 +9,7 @@ import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { makeConfigOverrides } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
@@ -15,6 +17,7 @@ const KIND = "provision_number";
 const NUMBER = { REQUESTED: "requested", ACTIVE: "active", FAILED: "failed" };
 const JOB = { QUEUED: "queued", DONE: "done", FAILED: "failed" };
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 30_000;
 const MINUTE_MS = 60_000;
 const ABLAUF_MS = 30 * MINUTE_MS;
@@ -249,7 +252,7 @@ test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach
   assert.equal(handler.aufrufe, 1, "der erledigte Auftrag wird nicht noch einmal gekauft");
 });
 
-test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der nächste Takt arbeitet den Auftrag ab", async (t) => {
+test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der nächste Takt arbeitet den Auftrag ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, numberId } = zustandMitNummer();
   const handler = zaehlenderHandler();
   const { queue, zustand } = await wackeligeWarteschlange(t);
@@ -262,9 +265,15 @@ test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der
   const merken = (grund) => unbehandelt.push(grund);
   process.on("unhandledRejection", merken);
   t.after(() => process.off("unhandledRejection", merken));
-  const fehlerLog = t.mock.method(console, "error", () => {});
+  const gemeldet = [];
+  const zeilenGemeldet = new EventEmitter();
+  const fehlerLog = t.mock.method(console, "error", (...teile) => {
+    gemeldet.push(teile.join(" "));
+    zeilenGemeldet.emit("aenderung");
+  });
   zustand.ausfall = true;
   await taktenUndAbwarten(betrieb.beobachter);
+  await warteBis(t, { quellen: [zeilenGemeldet] }, () => gemeldet.some((zeile) => zeile.startsWith(TAKT_PRAEFIX)));
   const zeilen = fehlerLog.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
   assert.ok(
     zeilen.some((zeile) => zeile.startsWith(TAKT_PRAEFIX)),

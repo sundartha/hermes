@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, warteBis } from "../pg-helpers.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ZIEL = "+4915112349944";
 const ABSENDER = "+4930555000310";
 
@@ -24,13 +26,13 @@ function runnerFuer(pool) {
 async function mitSpeicher(t, arbeit) {
   const datenbank = await echteDatenbankMitRolle(t);
   if (!datenbank) return;
-  await t.test("Ablauf", async (ablauf) => {
+  await t.test("Ablauf", { timeout: ZEITGRENZE_MS }, async (ablauf) => {
     const pool = new pg.Pool({ connectionString: datenbank.adresse });
     ablauf.after(() => pool.end());
     pool.on("error", () => {});
     const store = makePgStore(runnerFuer(pool));
     await store.init();
-    await arbeit({ store, pool });
+    await arbeit({ store, pool, t: ablauf });
     await store.save();
   });
 }
@@ -75,8 +77,10 @@ test("ERÖFFNUNG-1: ein nicht angenommener, abgebrochener Anruf ist danach nicht
 const LEERLAUF_BEENDEN =
   "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND usename = current_user AND state = 'idle'";
 
-test("ERÖFFNUNG-4: beendet die Datenbank eine Leerlauf-Verbindung des Pools, bleibt die Datei grün und der Pool arbeitet weiter", async (t) => {
-  await mitSpeicher(t, async ({ store, pool }) => {
+test("ERÖFFNUNG-4: beendet die Datenbank eine Leerlauf-Verbindung des Pools, bleibt die Datei grün und der Pool arbeitet weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitSpeicher(t, async ({ store, pool, t: ablauf }) => {
+    const poolAenderungen = new EventEmitter();
+    pool.on("remove", () => poolAenderungen.emit("aenderung", "pool"));
     const call = await legeAn(store);
     const halter = await pool.connect();
     const leerlauf = await pool.connect();
@@ -84,7 +88,7 @@ test("ERÖFFNUNG-4: beendet die Datenbank eine Leerlauf-Verbindung des Pools, bl
     const { rows: beendet } = await halter.query(LEERLAUF_BEENDEN);
     halter.release();
     assert.ok(beendet.length >= 1);
-    while (pool.idleCount > 1) await new Promise((weiter) => setImmediate(weiter));
+    await warteBis(ablauf, { quellen: [poolAenderungen] }, () => pool.idleCount <= 1);
     assert.equal((await zeile(pool, call.id)).status, "active");
   });
 });

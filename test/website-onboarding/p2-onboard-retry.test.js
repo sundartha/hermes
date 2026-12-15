@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { startServer, seedState, startIdp } from "../helpers.js";
+import { seedState, startIdp } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -139,7 +140,7 @@ const retry = (srv, body, headers = {}) =>
 
 test("(d) proxied ohne Admin-Sitzung -> 404 (Route ohne operatorAuth nicht gemountet)", async () => {
   const idp = await startIdp();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: env(idp),
     seed: seedState({ tenants: [subscriberTenant("t_auth", "sub-a")] }),
   });

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  startServer,
   seedState,
   seedCall,
   makeTelnyxSigner,
   nowSeconds,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -49,7 +49,7 @@ async function pruefeUebergebenesBein(srv, signer) {
   assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
   assert.doesNotMatch(xml, /<Gather|<Say|<Play|<Hangup/);
 
-  const calls = srv.readStore().calls;
+  const calls = (await srv.leseSpeicher()).calls;
   assert.equal(
     calls.filter((call) => call.id === "call_ie4_uebergeben").length,
     ANRUF_DATENSAETZE_ERWARTET,
@@ -68,7 +68,7 @@ async function pruefeUnbelegtesProfil(srv, signer) {
 
 test("IE4-3/4/5: Wiederholungs-Antwort auf /voice/incoming - pfadgerecht je Kostenprofil", async (ctx) => {
   const signer = makeTelnyxSigner();
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: seedState({
       calls: [

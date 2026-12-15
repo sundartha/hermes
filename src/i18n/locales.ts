@@ -1,11 +1,11 @@
 import { DEFAULT_LANGUAGE } from "../konfiguration/standardsprache.ts";
+import { spracheVon } from "./sprache.ts";
 import { WELTSPRACHE_JE_LAND, type Land } from "./laender.ts";
 import { INBOUND_NOTICES, withInboundNotice } from "./inbound-notice.ts";
 import { PROMPT_DE } from "./prompts/de.ts";
 import { PROMPT_FR } from "./prompts/fr.ts";
 import { PROMPT_EN } from "./prompts/en.ts";
-import { MCP_TEXTS } from "./mcp-texts.ts";
-import { GATE_TEXTS } from "./gate-texts.ts";
+import { ANRUF_ANSICHT_TEXTE, STATUS_ANSICHT_TEXTE } from "./mcp-texts.ts";
 import { afterGreeting, besitzerEroeffnung, besitzerFrage } from "./eroeffnung.ts";
 import { FAILURE_REASON_TEXTS, makeStatusBody } from "./failure-reason-texts.ts";
 
@@ -139,10 +139,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_DE,
     speechClause: "Nur natürlich gesprochenes Deutsch.",
     styleClause: makeStyleClause(STYLE_CLAUSES_DE, NEUTRAL_ADDRESS_CLAUSE_DE),
-    bridgePhrase: (goal: string) =>
-      /^ich\b/i.test(goal) ? `${goal}.` : `Es geht um Folgendes: ${goal}.`,
-    openingQuestion: "Wie sieht es damit aus?",
-    openingReasonFallback: "Ich rufe an, um ein kurzes Anliegen zu klären.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Guten Tag, hier spricht ein KI-Assistent im Auftrag von ${ownerName}. ${SUMMARY_NOTICE.de}`,
@@ -168,7 +164,8 @@ export const LOCALES = Object.freeze({
       "Ich kann Sie leider nicht hören. Ich versuche es später noch einmal. Auf Wiederhören.",
     capFarewellSpeech:
       "Ich muss das Gespräch jetzt leider beenden. Vielen Dank für Ihre Zeit. Auf Wiederhören.",
-    budgetExhaustedHangup: "Das Demo-Budget ist aufgebraucht. Auf Wiederhören.",
+    budgetExhaustedHangup: "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
+    nummerNichtErreichbar: "Diese Nummer ist nicht erreichbar. Auf Wiederhören.",
     greetingDefault: DEFAULT_GREETING,
     inboundNotice: INBOUND_NOTICES.de,
     inboundGrussSatz: makeInboundGrussSatz("de"),
@@ -177,8 +174,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("de"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("de"),
     inboundFehlersatz: makeInboundFehlersatz("de"),
-    mcp: MCP_TEXTS.de,
-    gates: GATE_TEXTS.de,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.de,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.de,
     greetingVariants: Object.freeze([
       "Guten Tag, Sie sprechen mit dem KI-Assistenten von {owner}. Ich nehme Ihre Nachricht für {owner} auf. Wie kann ich helfen?",
       "Hallo! Der KI-Assistent von {owner} hier. Wie kann ich Ihnen weiterhelfen?",
@@ -220,10 +217,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_FR,
     speechClause: "Réponds exclusivement en français parlé et naturel.",
     styleClause: makeStyleClause(STYLE_CLAUSES_FR, NEUTRAL_ADDRESS_CLAUSE_FR),
-    bridgePhrase: (goal: string) =>
-      /^(je\b|j')/i.test(goal) ? `${goal}.` : `Voici l'objet de mon appel : ${goal}.`,
-    openingQuestion: "Qu'en est-il ?",
-    openingReasonFallback: "J'appelle pour régler une petite demande.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Bonjour, ceci est un assistant IA mandaté par ${ownerName}. ${SUMMARY_NOTICE.fr}`,
@@ -248,7 +241,8 @@ export const LOCALES = Object.freeze({
       "Je ne vous entends malheureusement pas. Je réessaierai plus tard. Au revoir.",
     capFarewellSpeech:
       "Je dois malheureusement terminer l'appel maintenant. Merci pour votre temps. Au revoir.",
-    budgetExhaustedHangup: "Le budget de démonstration est épuisé. Au revoir.",
+    budgetExhaustedHangup: "Ce numéro n'est pas joignable pour le moment. Veuillez rappeler plus tard. Au revoir.",
+    nummerNichtErreichbar: "Ce numéro n'est pas joignable. Au revoir.",
     greetingDefault:
       "Bonjour, vous êtes en relation avec l'assistant IA de {owner}. {owner} n'est pas disponible pour le moment. Je peux prendre un message pour {owner}. Comment puis-je vous aider ?",
     inboundNotice: INBOUND_NOTICES.fr,
@@ -258,8 +252,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("fr"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("fr"),
     inboundFehlersatz: makeInboundFehlersatz("fr"),
-    mcp: MCP_TEXTS.fr,
-    gates: GATE_TEXTS.fr,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.fr,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.fr,
     greetingVariants: Object.freeze([
       "Bonjour, vous êtes bien en ligne avec l'assistant IA de {owner}. Je prends note de votre message pour {owner}. Comment puis-je vous aider ?",
       "Bonjour ! Ici l'assistant IA de {owner}. Comment puis-je vous aider ?",
@@ -301,10 +295,6 @@ export const LOCALES = Object.freeze({
     voiceProfile: VOICE_PROFILE_EN,
     speechClause: "Reply only in natural, spoken English.",
     styleClause: makeStyleClause(STYLE_CLAUSES_EN, NEUTRAL_ADDRESS_CLAUSE_EN),
-    bridgePhrase: (goal: string) =>
-      /^i\b/i.test(goal) ? `${goal}.` : `Here's what I'm calling about: ${goal}.`,
-    openingQuestion: "How does that look on your side?",
-    openingReasonFallback: "I am calling to sort out a small matter with you.",
     disclosure: makeDisclosure(
       (ownerName: string) =>
         `Hello, this is an AI assistant calling on behalf of ${ownerName}. ${SUMMARY_NOTICE.en}`,
@@ -327,7 +317,8 @@ export const LOCALES = Object.freeze({
     noSpeechRepromptAgain: "I still can't hear you. Are you still there?",
     noSpeechFarewell: "I'm afraid I can't hear you. I'll try again later. Goodbye.",
     capFarewellSpeech: "I have to end the call now. Thank you for your time. Goodbye.",
-    budgetExhaustedHangup: "The demo budget has been used up. Goodbye.",
+    budgetExhaustedHangup: "This line is currently unavailable. Please try again later. Goodbye.",
+    nummerNichtErreichbar: "This number is not available. Goodbye.",
     greetingDefault:
       "Hi, this is the AI assistant of {owner}. {owner} can't take the call right now. I can take a message for {owner}. How can I help?",
     inboundNotice: INBOUND_NOTICES.en,
@@ -337,8 +328,8 @@ export const LOCALES = Object.freeze({
     inboundEroeffnung: makeInboundEroeffnung("en"),
     inboundEroeffnungOwner: makeInboundEroeffnungOwner("en"),
     inboundFehlersatz: makeInboundFehlersatz("en"),
-    mcp: MCP_TEXTS.en,
-    gates: GATE_TEXTS.en,
+    anrufAnsicht: ANRUF_ANSICHT_TEXTE.en,
+    statusAnsicht: STATUS_ANSICHT_TEXTE.en,
     greetingVariants: Object.freeze([
       "Hello, you're through to {owner}'s AI assistant. I'll take a message for {owner}. How can I help?",
       "Hi there! This is {owner}'s AI assistant. How can I help you?",
@@ -406,5 +397,5 @@ const LOCALE_BY_LANGUAGE = new Map<string | undefined, (typeof LOCALES)[Sprache]
 
 export function localeFor(language: string | null | undefined): (typeof LOCALES)[Sprache] {
   if (!language) return LOCALES[DEFAULT_LANGUAGE];
-  return LOCALE_BY_LANGUAGE.get(language) ?? LOCALES.en;
+  return LOCALE_BY_LANGUAGE.get(spracheVon(language)) ?? LOCALES.en;
 }

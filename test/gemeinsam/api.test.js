@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startServer, seedState, seedCall } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { defaultSettings } from "../../src/store.js";
 import { makeDefaultState, updateSettings } from "../../src/store/state-ops.js";
@@ -14,7 +15,7 @@ const postJson = (url, body) =>
   });
 
 test("Body-Size-Limit 100kb", async (t) => {
-  const srv = await startServer();
+  const srv = await starteHermesAufPglite();
   try {
     await t.test("POST mit 200kb-Body -> 413", async () => {
       const res = await postJson(`${srv.localUrl}/api/calls`, {
@@ -45,7 +46,7 @@ test("Body-Size-Limit 100kb", async (t) => {
 });
 
 test("Eingabe-Validierung /api/calls", async (t) => {
-  const srv = await startServer({ env: { ALLOWED_NUMBERS: "+4915112345678" } });
+  const srv = await starteHermesAufPglite({ env: { ALLOWED_NUMBERS: "+4915112345678" } });
   const call = (body) => postJson(`${srv.localUrl}/api/calls`, body);
   try {
     await t.test("fehlende Pflichtfelder -> 400", async () => {
@@ -56,25 +57,25 @@ test("Eingabe-Validierung /api/calls", async (t) => {
 
     await t.test("ungueltige Nummern -> 400 mit Fehlertext", async () => {
       for (const to of ["12345", "+012345678", "+49abc123456", "+4915112345678901234", "+49"]) {
-        const res = await call({ to, objective: "Termin" });
+        const res = await call({ to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 400, `Nummer ${to} muss abgelehnt werden`);
-        assert.match((await res.json()).error, /E\.164/);
+        assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
       }
     });
 
     await t.test(
       "Nummer wird normalisiert (Spaces/Bindestriche), Gate bleibt (Denylist -> 403)",
       async () => {
-        const res = await call({ to: "+49 900 1234-5678", objective: "Termin" });
+        const res = await call({ to: "+49 900 1234-5678", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." });
         assert.equal(res.status, 403);
       },
     );
 
     await t.test("Overlong-Strings -> 400", async () => {
-      const base = { to: "+4915112345678" };
+      const base = { to: "+4915112345678", opening_sentence: "Es geht um Folgendes: Termin." };
       assert.equal((await call({ ...base, objective: "x".repeat(501) })).status, 400);
       assert.equal(
-        (await call({ ...base, objective: "Termin", briefing: "x".repeat(2001) })).status,
+        (await call({ ...base, objective: "Termin", briefing: "x".repeat(5001) })).status,
         400,
       );
       assert.equal(
@@ -107,7 +108,7 @@ test("Settings-Whitelist (Store-Ebene, updateSettings)", () => {
 });
 
 test("GET /api/tenant-data/export liefert Owner-Daten ohne streamToken", async (t) => {
-  const srv = await startServer({
+  const srv = await starteHermesAufPglite({
     seed: seedState({
       calls: [
         seedCall({

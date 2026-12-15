@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { MS_PER_DAY, MS_PER_HOUR } from "./utils/timer.ts";
 import { fehler, ok, type Ergebnis } from "./utils/ergebnis.ts";
+import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export const MAX_NEWSLETTER_RECIPIENTS = 5;
 
@@ -33,7 +34,7 @@ interface NewsletterTokens {
   unsubToken: string;
 }
 
-export function newNewsletterTokens(nowMs: number = Date.now()): NewsletterTokens {
+export function newNewsletterTokens(nowMs: number = jetztMs()): NewsletterTokens {
   const confirmToken = randomToken();
   return {
     confirmToken,
@@ -53,7 +54,7 @@ export function planAddNewsletterRecipient({
   tenantId,
   rawEmail,
   accountEmail,
-  now = new Date(),
+  now = jetztDatum(),
 }: {
   store: RecipientStore;
   tenantId: string;

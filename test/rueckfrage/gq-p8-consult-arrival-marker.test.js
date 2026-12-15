@@ -1,7 +1,6 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { tempDataDir, seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 function textOnly(text) {
@@ -20,10 +19,9 @@ function textOnly(text) {
 let server;
 let queue = [];
 let bodies = [];
-let store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
-let callSeq = 0;
+let db, store, defaults, claude, LOCALES, SUPPORTED_LANGUAGES;
 
-before(async () => {
+async function vorbereiten() {
   server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (d) => (raw += d));
@@ -39,29 +37,23 @@ before(async () => {
   process.env.IN_CALL_CONSULT_ENABLED = "true";
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
-  const calls = [];
-  for (let i = 1; i <= 12; i++)
-    calls.push(seedCall({ id: `call_gqp8_${i}`, direction: "outbound", answeredAt: null }));
-  process.env.DATA_DIR = tempDataDir(
-    seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }],
-      calls,
-    }),
-  );
   await import("../../src/config.ts");
-  store = await import("../../src/store.js");
+  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+  ({ speicher: store, db } = await oeffneFassadeAufPglite());
+  await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   claude = await import("../../src/claude.js");
   ({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
-});
+}
+
+await vorbereiten();
 
 after(async () => {
   await new Promise((r) => server.close(r));
 });
 
 function callWithArrivedAnswer(consultOverrides = {}) {
-  callSeq += 1;
-  const call = store.getCall(`call_gqp8_${callSeq}`);
+  const call = store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
   call.answeredAt = new Date(Date.now() - 600_000).toISOString();
   call.consults = [
     {
@@ -79,22 +71,31 @@ function callWithArrivedAnswer(consultOverrides = {}) {
   return call;
 }
 
+const ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL = `UPDATE call SET answered_at = $2, consults = $3::jsonb WHERE id = $1`;
+
+async function aufZeileGespeichert(call) {
+  await store.persistCall(call.id);
+  await store.drainFlushes();
+  await db.query(ANNAHME_UND_RUECKFRAGEN_AUF_ZEILE_SQL, [call.id, call.answeredAt, JSON.stringify(call.consults)]);
+  return call;
+}
+
 const arrivalMarker = () => LOCALES.de.prompt.turnControl.consultAnswered;
 
-test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (statt NONE)", () => {
-  const call = callWithArrivedAnswer();
-  const wait = store.advanceInCallConsult(call.id, {
+test("GQ-P8-1: eingetroffene Antwort -> advanceInCallConsult meldet ANSWERED (statt NONE)", async () => {
+  const call = await aufZeileGespeichert(callWithArrivedAnswer());
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,
   });
   assert.equal(wait, defaults.CONSULT_WAIT.ANSWERED);
-  assert.equal(store.getCall(call.id).consults[0].deliveredAt, undefined);
+  assert.equal((await store.leseCall(call.id)).consults[0].deliveredAt, undefined);
 });
 
-test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", () => {
-  const call = callWithArrivedAnswer({ deliveredAt: new Date().toISOString() });
-  const wait = store.advanceInCallConsult(call.id, {
+test("GQ-P8-2: bereits ausgelieferte Antwort meldet KEIN ANSWERED mehr", async () => {
+  const call = await aufZeileGespeichert(callWithArrivedAnswer({ deliveredAt: new Date().toISOString() }));
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,
@@ -110,7 +111,7 @@ test("GQ-P8-4: der Steuertext verbietet die drei live gemessenen Fehlreaktionen"
   assert.match(marker, /KEINE Nachricht/, "kein take_message darueber");
 });
 
-test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerkere Zustand", () => {
+test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerkere Zustand", async () => {
   const call = callWithArrivedAnswer();
   call.consults.push({
     id: "c1",
@@ -119,7 +120,8 @@ test("GQ-P8-5: das Signal steht VOR pending/timeout - die Ankunft ist der staerk
     askedAt: new Date().toISOString(),
     held: true,
   });
-  const wait = store.advanceInCallConsult(call.id, {
+  await aufZeileGespeichert(call);
+  const wait = await store.advanceInCallConsult(call.id, {
     nowMs: Date.now(),
     waitMs: 1_000,
     openMs: 300_000,

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { ELEVENLABS_CONSULT_PATH } from "../../src/routes/webhooks-elevenlabs.ts";
-import { seedCall, seedState, startServer } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FORBIDDEN = 403;
@@ -22,7 +23,7 @@ const elevenLabsCall = ({ id, conversation }, status) =>
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await startServer({
+  hermes.srv = await starteHermesAufPglite({
     env: {
       ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
       CONSULT_ENABLED: "true",
@@ -59,8 +60,8 @@ function askOwner(conversationId, token) {
   });
 }
 
-function consultsAt({ id }) {
-  const { calls } = hermes.srv.readStore();
+async function consultsAt({ id }) {
+  const { calls } = await hermes.srv.leseSpeicher();
   return calls.find((stored) => stored.id === id).consults?.length ?? 0;
 }
 
@@ -71,11 +72,11 @@ test("SG-06 ElevenLabs-Webhook ohne gültiges Werkzeug-Token wird abgelehnt", as
     const res = await askOwner(RUNNING_FOR_SG06.conversation, guess);
     assert.equal(res.status, HTTP_FORBIDDEN, `Token ${JSON.stringify(guess)}`);
   }
-  assert.equal(consultsAt(RUNNING_FOR_SG06), 0);
+  assert.equal(await consultsAt(RUNNING_FOR_SG06), 0);
 
   const genuine = await askOwner(RUNNING_FOR_SG06.conversation, TOOL_TOKEN);
   assert.equal(genuine.ok, true);
-  assert.equal(consultsAt(RUNNING_FOR_SG06), 1);
+  assert.equal(await consultsAt(RUNNING_FOR_SG06), 1);
 });
 
 test("SG-11 Werkzeug-Webhook ohne laufenden gebundenen Anruf wird abgelehnt", async () => {
@@ -83,9 +84,9 @@ test("SG-11 Werkzeug-Webhook ohne laufenden gebundenen Anruf wird abgelehnt", as
     const res = await askOwner(conversation, TOOL_TOKEN);
     assert.equal(res.status, HTTP_NOT_FOUND, conversation);
   }
-  assert.equal(consultsAt(ENDED), 0);
+  assert.equal(await consultsAt(ENDED), 0);
 
   const bound = await askOwner(RUNNING_FOR_SG11.conversation, TOOL_TOKEN);
   assert.equal(bound.ok, true);
-  assert.equal(consultsAt(RUNNING_FOR_SG11), 1);
+  assert.equal(await consultsAt(RUNNING_FOR_SG11), 1);
 });

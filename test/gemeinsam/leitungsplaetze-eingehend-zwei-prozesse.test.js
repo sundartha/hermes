@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden, zeilenBis } from "../anrufe/hermes-mit-postgres.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { waitForLog } from "../helpers.js";
+import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -37,7 +36,7 @@ async function nimmAn(prozess, nummer, fristMs) {
 }
 
 async function mitBelegterLeitung(t, lauf) {
-  await mitZweiHermesAufPostgres(t, { mandantGepinnt: false }, async (ctx) => {
+  await mitZweiHermesAufPostgres(t, { mandantGepinnt: false, aenderungen: true }, async (ctx) => {
     const { rows } = await ctx.sql(NUMMER_SQL, [BOOTSTRAP_TENANT_ID]);
     await ctx.sql(BELEGEN_SQL, ["alt_aus_", "ausgehend", AUSGEHEND_BELEGT]);
     await ctx.sql(BELEGEN_SQL, ["alt_ein_", "eingehend", EINGEHEND_BELEGT]);
@@ -50,11 +49,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitBelegterLeitung(t, async ({ a, b, sql, nummer }) => {
+    await mitBelegterLeitung(t, async ({ a, b, sql, nummer, aenderungen }) => {
       assert.equal((await nimmAn(a, nummer)).status, HTTP_OK);
-      await zeilenBis(
-        async () => (await sql(EINGEHEND_SQL)).rows[0].anzahl,
-        (anzahl) => anzahl === EINGEHEND_BELEGT + PLAETZE_JE_EL_UEBERGABE,
+      await warteBis(
+        t,
+        { quellen: [aenderungen] },
+        async () => (await sql(EINGEHEND_SQL)).rows[0].anzahl === EINGEHEND_BELEGT + PLAETZE_JE_EL_UEBERGABE,
       );
       const antwort = await neueAnrufe().rufeAn(b);
       assert.equal(antwort.status, HTTP_OK);
@@ -77,7 +77,9 @@ test(
       let antwort;
       try {
         antwort = await nimmAn(a, nummer);
-        await waitForLog(a, /\[leitungsplaetze\] Eingehend nicht gezaehlt:/, LOG_FRIST_MS);
+        await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
+          /\[leitungsplaetze\] Eingehend nicht gezaehlt:/.test(a.stdout),
+        );
       } finally {
         await sql("COMMIT");
       }

@@ -30,7 +30,7 @@ async function statusFor(callBody) {
   process.env.GATEWAY_URL = `http://127.0.0.1:${server.address().port}`;
   try {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_4282", consultAllowed: true, language: "de" });
-    const result = await handlers.get("get_call_status")({ call_id: "call_4282" });
+    const result = await handlers.get("get_call_status")({ call_id: "call_4282", language: "de" });
     return { structured: result.structuredContent, text: JSON.parse(result.content[0].text) };
   } finally {
     if (previous === undefined) delete process.env.GATEWAY_URL;

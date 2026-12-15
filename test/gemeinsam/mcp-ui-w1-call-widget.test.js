@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { BIND_SCRIPT, signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widget-bind.js";
-import { I18N_SCRIPT, WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const SLOT_NAMES = [
   "status",
@@ -346,7 +347,7 @@ test("T-W1-call-F1-tick: ein Poll-Tick postet GENAU EINE Nachricht, Methode tool
   assert.equal(env.posted.length, 1, "genau ein Versuch pro Tick");
   assert.equal(env.posted[0].method, "tools/call");
   assert.equal(env.posted[0].params.name, "get_call_status");
-  assert.deepEqual(crossRealmPlain(env.posted[0].params.arguments), { call_id: "call_1" });
+  assert.deepEqual(crossRealmPlain(env.posted[0].params.arguments), { call_id: "call_1", language: "en" }, "ohne Sprache von place_call fragt die Karte mit en nach");
 });
 
 test("T-W1-call-F2: kein tools/call vor dem Handshake - erst das ready-Signal startet das Polling", () => {
@@ -686,7 +687,7 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
     jsonrpc: "2.0",
     method: "ui/notifications/tool-result",
     params: {
-      _meta: { [WIDGET_LOCALE_META_KEY]: "de" },
+      _meta: anrufMeta("de"),
       structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: [], failure_reason: null },
     },
   });

@@ -4,7 +4,8 @@ import { warteBereit } from "../../scripts/ausfallproben/hermes-kind.mjs";
 import { BEREIT_FRIST_MS } from "../../scripts/ausfallproben/schwellen.mjs";
 
 const NICHT_DA = { status: null, schaden: null, ms: 0 };
-const OK = { status: 200, schaden: null, ms: 10 };
+const KENNUNG = "eigenes-kind";
+const OK = { status: 200, schaden: null, ms: 10, instanz: KENNUNG };
 
 function lauf(kind, antwort) {
   const uhr = { jetzt: 0, messungen: 0 };
@@ -19,7 +20,7 @@ function lauf(kind, antwort) {
   return warteBereit(kind, optionen).then((bereit) => ({ bereit, uhr }));
 }
 
-const lebt = () => ({ url: "x", prozess: { exitCode: null } });
+const lebt = () => ({ url: "x", kennung: KENNUNG, prozess: { exitCode: null } });
 
 test("kind-bereit: ein lebendes Kind, das erst nach 45 s Uhr-Zeit 200 liefert, ist bereit", async () => {
   const { bereit } = await lauf(lebt(), (jetzt) => (jetzt >= 45_000 ? OK : NICHT_DA));

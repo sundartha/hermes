@@ -8,13 +8,14 @@ import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
 import { monthStart } from "../utils/month.ts";
 import { speicherBereiche } from "../store.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Speicher {
   load: () => Zustand;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => { inputTokens: number; outputTokens: number; calls: number };
   getCall: (id: string | undefined) => unknown;
-  leseCallUngebunden: (id: string, optionen?: { fuerAnzeige?: boolean }) => Promise<AnrufSicht | null | undefined>;
+  leseCallUngebunden: (id: string) => Promise<AnrufSicht | null | undefined>;
   einstellungenNachladen?: (tenantId: string) => unknown;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
@@ -32,11 +33,10 @@ interface Bereiche {
     tenantContext: (tenantId: string) => Promise<{ settings: unknown; ownerName: unknown }>;
   };
   zustandAnrufe: {
-    anrufeFuerZustand: (tenantId: string, limit: number) => Promise<AnrufSicht[]>;
+    auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   konto: {
-    exportTenantData: (tenantId: string) => Promise<AnrufAuszug>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
@@ -112,23 +112,22 @@ async function zeigeZustand({
   res: Response;
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
-  const scoped = await bereiche.konto.exportTenantData(tenantId);
-  const anrufe = await bereiche.zustandAnrufe.anrufeFuerZustand(tenantId, STATE_CALLS);
-  const jetzt = new Date();
+  const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
+  const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
   const s = store.load();
   res.json({
     settings: ctx.settings,
-    calls: await markiereWartende(store, anrufe.map(publicCall)),
-    actionItems: scoped.actionItems.slice(0, STATE_ACTION_ITEMS),
+    calls: await markiereWartende(store, auszug.calls.map(publicCall)),
+    actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
       usage: store.usageOf(tenantId),
       quota: tenantQuotaView(store, tenantId),
       callsThisMonth,
     }),
-    notifications: scoped.notifications.slice(0, STATE_NOTIFICATIONS),
+    notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),
     agent: {
       number: aktiveNummerVon(s, tenantId),
       numberStatus: numberStatusFor(s, tenantId),
@@ -152,9 +151,9 @@ async function zeigeAnruf({
   tenantId: string;
   res: Response;
 }): Promise<void> {
-  const call = await store.leseCallUngebunden(callId, { fuerAnzeige: true });
+  const call = await store.leseCallUngebunden(callId);
   if (!call || !tenant.tenantOwnsCall(call, tenantId)) {
-    antworteFehler(res, HTTP_NOT_FOUND, "not found");
+    antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
   const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;

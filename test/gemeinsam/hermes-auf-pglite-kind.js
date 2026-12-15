@@ -1,11 +1,14 @@
 import { once } from "node:events";
+import fs from "node:fs";
 import pg from "pg";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
+const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 
 async function rolleEinrichten(db) {
   await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -42,14 +45,72 @@ function alsDienst(db, { mandant, text, werte }) {
   });
 }
 
+const beobachter = new Map();
+const melden = aenderungAnEltern(process);
+const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
+let bereitGemeldet = false;
+const nachBereitMelden = () => {
+  if (bereitGemeldet) melden();
+};
+
+function zaehlen(text, werte) {
+  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (werte ?? []).includes(wert));
+  for (const eintrag of treffer) eintrag.anzahl += 1;
+  if (treffer.length > 0) gezaehlteAnfrageMelden();
+}
+
+function anfragenBeobachten() {
+  const Unbeobachtet = pg.Pool;
+  pg.Pool = class BeobachteterPool extends Unbeobachtet {
+    async connect() {
+      const verbindung = await super.connect();
+      const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
+      return {
+        ...verbindung,
+        query: (text, werte) => {
+          zaehlen(text, werte);
+          return abfrage(text, werte);
+        },
+      };
+    }
+  };
+  return Unbeobachtet;
+}
+
 const AUFTRAEGE = Object.freeze({
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
   sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag)),
+  async abbild({ db, pool }, { datei }) {
+    const { drainFlushes } = await import("../../src/store.js");
+    await drainFlushes();
+    const abzug = await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.dumpDataDir("none")));
+    fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
+    return datei;
+  },
+  async abschlussAbwarten() {
+    const { warteAufOffeneAbrechnungen } = await import("../../src/telephony/call-finish.ts");
+    await warteAufOffeneAbrechnungen();
+  },
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
     await drainFlushes();
     return leseBestand(await inEigenerSitzung(pool, () => alsEigentuemer(db, () => db.clone())));
+  },
+  async uhrAnhalten() {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "anhalten" });
+  },
+  async uhrVorstellen(_datenbank, { ms }) {
+    const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "vorstellen", ms });
+  },
+  async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
+    beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
+    return kennung;
+  },
+  async anfragenGezaehlt(_datenbank, { kennung }) {
+    return beobachter.get(kennung).anzahl;
   },
 });
 
@@ -65,14 +126,17 @@ function bediene(datenbank) {
 async function starten() {
   const bestellt = once(process, "message");
   process.send({ art: "wartet" });
-  const [{ bestand }] = await bestellt;
+  const [{ bestand, vorStart = [] }] = await bestellt;
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
+  for (const { text, werte } of vorStart) await db.query(text, werte);
   await rolleEinrichten(db);
-  poolAufPglite(db);
+  poolAufPglite(db, { exklusiv: !POOL_GETEILT });
+  const Unbeobachtet = anfragenBeobachten();
   const server = await serverImportieren();
-  bediene({ db, pool: new pg.Pool() });
+  bediene({ db, pool: new Unbeobachtet() });
   process.send({ art: "bereit", port: server.address().port });
+  bereitGemeldet = true;
 }
 
 starteElternwaechter({ sanft: true });

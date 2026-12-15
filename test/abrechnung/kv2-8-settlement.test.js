@@ -16,9 +16,10 @@ import {
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { COST_TRUING_SOURCE, REIFE, istBeweisendeHerkunft } from "../../src/begriffe/abrechnung.ts";
-import { emptyUsage } from "../../src/store.js";
 import { makeStubStore, fakeConfig, fakeVoiceControl, isoMinutesAgo } from "../cost-truing-harness.js";
 import { captureConsole } from "../helpers.js";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const MINUTEN_JE_STUNDE = 60;
 const DEADLINE_H = 48;
@@ -563,4 +564,65 @@ test("(e) B1-Regression: kein Schaetzbetrag UND unvollstaendiges Buch ergibt NIE
   );
   assert.equal(korrekturAufrufe.length, 0, "ohne Schaetzbetrag wird nichts korrigiert");
   assert.equal(usageFor(state, BOOTSTRAP_TENANT_ID).costCents, VORHER_COST_CENTS);
+});
+
+function sweepMitVerzoegertemBeleg({ state, nowMs, control, belegSchreiben }) {
+  const store = makeStubStore(state, { nowMs });
+  const buchen = store.recordCallCostEvidence.bind(store);
+  store.recordCallCostEvidence = (eingabe) => belegSchreiben(() => buchen(eingabe));
+  const { runCostTruingSweep } = makeCostTruing({
+    store, config: testConfig(), voiceControl: fakeVoiceControl({ telnyx: control }), audit: () => {}, now: () => nowMs,
+  });
+  return runCostTruingSweep({ trigger: SWEEP_TRIGGER.MANUAL });
+}
+
+const naechsterDurchlauf = () => new Promise((weiter) => setImmediate(weiter));
+
+test("6759 K9 (9a): der Kostenabruf-Lauf wartet, bis der Sweep-Beleg geschrieben ist, und der Abschluss liest ihn", async () => {
+  const nowMs = Date.now();
+  const state = makeDefaultState();
+  seedUsageCents(state, VORHER_COST_CENTS);
+  const call = beendeterCall(state, { nowMs, profil: KOSTENPROFIL.TELNYX_BUDGET, legRef: { callControlId: "cc_1" } });
+  const belegSchreiben = async (buchen) => {
+    await naechsterDurchlauf();
+    return buchen();
+  };
+
+  const logs = await captureConsole(async () =>
+    sweepMitVerzoegertemBeleg({ state, nowMs, control: poolMit(vollerPool({ mikroCents: IST_HOCH_MIKRO })), belegSchreiben }),
+  );
+
+  const abschlussZeile = logs.find((eintrag) => eintrag.startsWith(`[cost-truing] abschluss call=${call.id} `));
+  assert.ok(abschlussZeile?.includes(`zustand=${ENDZUSTAND.VOLLSTAENDIG}`), `der Abschluss liest den erst spaeter geschriebenen Sweep-Beleg: ${abschlussZeile}`);
+  assert.equal(call.costTruedSource, COST_TRUING_SOURCE.KOSTENBUCH_VOLLBELEG, "der Anruf wird mit dem Sweep-Beleg voll belegt geschlossen");
+  assert.notEqual(call.costTruedAt, null);
+});
+
+test("6759 K9 (9a): lehnt das Schreiben des Sweep-Belegs ab, steht genau eine Zeile im Log und der Lauf macht weiter", async () => {
+  const nowMs = Date.now();
+  const state = makeDefaultState();
+  seedUsageCents(state, VORHER_COST_CENTS);
+  const call = beendeterCall(state, { nowMs, profil: KOSTENPROFIL.TELNYX_BUDGET, legRef: { callControlId: "cc_1" } });
+  const belegSchreiben = async () => {
+    await naechsterDurchlauf();
+    throw new Error("Anrufzeile fehlt");
+  };
+  const fehlerZeilen = [];
+  const echterFehler = console.error;
+  console.error = (...teile) => fehlerZeilen.push(teile.map(String).join(" "));
+  let ergebnis;
+  try {
+    await captureConsole(async () => {
+      ergebnis = await sweepMitVerzoegertemBeleg({ state, nowMs, control: poolMit(vollerPool({ mikroCents: IST_HOCH_MIKRO })), belegSchreiben });
+    });
+  } finally {
+    console.error = echterFehler;
+  }
+
+  assert.deepEqual(
+    fehlerZeilen.filter((zeile) => zeile.startsWith("[sweep-kostenbeleg]")),
+    [`[sweep-kostenbeleg] Belegschreibung fehlgeschlagen (call=${call.id}): art=Error`],
+    "genau eine Logzeile zur abgelehnten Belegschreibung",
+  );
+  assert.equal(ergebnis.failed, 0, "der Lauf zaehlt den Anruf nicht als gescheitert und macht weiter");
 });

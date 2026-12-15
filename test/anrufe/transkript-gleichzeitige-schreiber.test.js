@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
-import { seedCall, seedState, waitUntil } from "../helpers.js";
+import { seedCall, seedState } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import {
   CONV_ID,
   RUHE_TAKTE,
-  WARTE,
   baueElMitStore,
   baueStore,
   isoVor,
@@ -15,6 +16,8 @@ import {
   okAntwort,
   ruhe,
 } from "../_iel-inbound-harness.js";
+
+const ZEITGRENZE_MS = 120_000;
 
 const ZEILEN = [
   { role: "agent", message: "Guten Tag." },
@@ -36,6 +39,7 @@ function baueAsyncEl(state, { gesperrt }) {
   const beobachtung = { detektorZaehlungen: [] };
   const basis = baueStore(state, beobachtung);
   const schreibversuche = [];
+  const versuche = new EventEmitter();
   const offene = [];
   const belege = [];
   const store = {
@@ -45,6 +49,7 @@ function baueAsyncEl(state, { gesperrt }) {
     },
     addTranscript: async (callId, role, text) => {
       schreibversuche.push(text);
+      versuche.emit("aenderung");
       if (sperre) await new Promise((freigeben) => offene.push(freigeben));
       return basis.addTranscript(callId, role, text);
     },
@@ -65,7 +70,7 @@ function baueAsyncEl(state, { gesperrt }) {
     sperre = false;
     for (const freigeben of offene.splice(0)) freigeben();
   };
-  return { el, schreibversuche, belege, gibFreiBis, sperreAuf };
+  return { el, schreibversuche, versuche, belege, gibFreiBis, sperreAuf };
 }
 
 const elBeleg = (belege) => belege.find((beleg) => beleg.quelle === "elevenlabs_conversation");
@@ -87,14 +92,14 @@ function gespeichert(state, call) {
   return transcript.map((zeile) => zeile.text);
 }
 
-test("transkript-gleichzeitige-schreiber: zwei gleichzeitige Abrufe schreiben die Zeilen eines Anrufs nacheinander und je einmal", async () => {
+test("transkript-gleichzeitige-schreiber: zwei gleichzeitige Abrufe schreiben die Zeilen eines Anrufs nacheinander und je einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, state } = seedLaufenden();
   const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
-  const { el, schreibversuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
+  const { el, schreibversuche, versuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
   await mitAnbieter({ state, anbieter }, async () => {
     try {
       const beide = Promise.all([el.endActiveCall(call.id), el.endActiveCall(call.id)]);
-      await waitUntil(() => schreibversuche.length >= 1, WARTE);
+      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 1);
       await ruhe(RUHE_TAKTE);
       assert.deepEqual(schreibversuche, ["Guten Tag."]);
       await gibFreiBis(beide);
@@ -106,18 +111,18 @@ test("transkript-gleichzeitige-schreiber: zwei gleichzeitige Abrufe schreiben di
   assert.deepEqual(schreibversuche, ["Guten Tag.", "Hallo."]);
 });
 
-test("transkript-gleichzeitige-schreiber: ein dritter Abruf wartet auf den zweiten, auch wenn der erste schon fertig ist", async () => {
+test("transkript-gleichzeitige-schreiber: ein dritter Abruf wartet auf den zweiten, auch wenn der erste schon fertig ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, state } = seedLaufenden();
   const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
-  const { el, schreibversuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
+  const { el, schreibversuche, versuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
   await mitAnbieter({ state, anbieter }, async () => {
     try {
       const erster = el.endActiveCall(call.id);
-      await waitUntil(() => schreibversuche.length >= 1, WARTE);
+      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 1);
       anbieter.setzeAntwort(async () => okAntwort(gespraech(3)));
       const zweiter = el.endActiveCall(call.id);
       await gibFreiBis(erster);
-      await waitUntil(() => schreibversuche.length >= 3, WARTE);
+      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 3);
       const dritter = el.endActiveCall(call.id);
       await ruhe(RUHE_TAKTE);
       assert.deepEqual(schreibversuche, ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);

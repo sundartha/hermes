@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { pinCall, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -107,7 +107,7 @@ describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
   });
 
   it("Deckel erreicht (lookupLog voll) -> unavailable trotz Recht", async () => {
-    const call = pinCall();
+    const call = pinCallMitZeile();
     call.lookupLog = [
       { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z" },
       { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z" },
@@ -147,19 +147,14 @@ describe("Wert von opening_line am Anrufstart", () => {
     assert.equal(await openingLineBei(call), LINE_NACH_GRUSS);
   });
 
-  it("ROTPROBE A6: mutierte Zeile (Hash passt nicht) wird NIE gesendet - Rueckfall greift", async () => {
+  it("ROTPROBE A6: mutierte Zeile (Hash passt nicht) wird NIE gesendet - der Anrufstart bricht ab", async () => {
     const call = pinCall();
     call.openingLine = "Ich rufe an, um einen Termin zur Bremsenpruefung zu vereinbaren.";
     call.openingLineSha256 = openingLineHash(LINE);
-    const gesendet = await openingLineBei(call);
-    assert.notEqual(gesendet, call.openingLine);
-    assert.equal(gesendet, "es geht um Folgendes: Termin vereinbaren.");
+    await assert.rejects(openingLineBei(call), "eine veraenderte Zeile startet keinen Anruf und wird durch keinen Ersatzsatz ersetzt");
   });
 
-  it("Alt-Datensatz ohne Zeile -> deterministischer Rueckfall aus dem Auftrag, NIE roh unbegrenzt", async () => {
-    assert.equal(
-      await openingLineBei(pinCall()),
-      "es geht um Folgendes: Termin vereinbaren.",
-    );
+  it("Alt-Datensatz ohne Zeile -> der Anrufstart bricht ab, kein Rueckfall aus dem Auftrag", async () => {
+    await assert.rejects(openingLineBei(pinCall()), "ohne gespeicherte Zeile startet kein Anruf und es wird kein Ersatzsatz gebildet");
   });
 });

@@ -101,23 +101,22 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
   assert.equal(protokoll.includes("ROLLBACK"), false);
 });
 
-test("Ohne Anrufkennung oder bei unbekanntem Anruf bleibt es beim Spiegel wie bisher", async () => {
+test("Ohne Anrufkennung bleibt es beim Spiegel, zu einem unbekannten Anruf entsteht nichts", async () => {
   const { store, db } = await makePgTestStore();
   await store.addNotification("Ohne Anruf", "b", null);
   await store.addNotification("Unbekannt", "b", "call_unbekannt");
-  assert.deepEqual(store.load().notifications.map((n) => n.title), ["Unbekannt", "Ohne Anruf"]);
+  assert.deepEqual(store.load().notifications.map((n) => n.title), ["Ohne Anruf"]);
   await store.drainFlushes();
   assert.deepEqual(await titel(db), ["Ohne Anruf"]);
 });
 
-test("Anruf nicht in der Datenbank: die Benachrichtigung steht im Spiegel und loest kein eigenes Speichern aus", async () => {
+test("Anruf nicht in der Datenbank: die Benachrichtigung entsteht nicht und loest kein eigenes Speichern aus", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.drainFlushes();
   await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
   await store.addNotification("Spaeter", "b", call.id);
-  const [neueste] = store.load().notifications;
-  assert.equal(neueste.title, "Spaeter");
+  assert.deepEqual(store.load().notifications, []);
   await store.drainFlushes();
   assert.deepEqual(await titel(db), []);
   assert.deepEqual((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows, []);

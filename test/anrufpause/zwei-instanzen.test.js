@@ -10,7 +10,7 @@ const HTTP_FORBIDDEN = 403;
 const STATEMENT_FRIST_MS = 30_000;
 const DEPLOY_TOKEN = "anrufpause-zwei-instanzen-token-0123456789";
 const PAUSE_PFAD = "/intern/anrufpause";
-const PAUSENTEXT = "Ausgehende Anrufe sind pausiert (Anrufpause).";
+const PAUSENTEXT = "frozen";
 const PAUSEN_AUDIT = "grund=frozen quelle=anrufpause";
 const TABELLE = "platform_anrufpause";
 const TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
@@ -113,7 +113,11 @@ test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Stateme
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ to: "+491511234999", objective: "Auftrag Frist" }),
+          body: JSON.stringify({
+            to: "+491511234999",
+            objective: "Auftrag Frist",
+            opening_sentence: "Es geht um Folgendes: Auftrag Frist.",
+          }),
         },
         { wartezeitMs: STATEMENT_FRIST_MS },
       );

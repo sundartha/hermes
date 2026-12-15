@@ -2,10 +2,12 @@ import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -15,9 +17,12 @@ const FROM = "+491700000000";
 
 let makeCallRoutes;
 
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({}));
+await speicher.zustandNachladen();
+
 before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
@@ -63,8 +68,8 @@ async function baueStore(protokoll) {
   return mitSperreGelesen(Object.assign(echt, basis));
 }
 
-async function postBeiVollerPlattformOhneWarteschlange(sprache) {
-  const protokoll = { angelegt: [], gruende: [] };
+async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
+  const protokoll = { angelegt: [], gruende: [], eingereiht: 0 };
   const attrappe = vorspannDiAttrappe();
   const voll = LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
   const app = express();
@@ -76,7 +81,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
       leitungsplaetze: {
         pruefenAusgehend: async () => voll,
         belegenAusgehend: async () => ({ entscheidung: voll }),
-        belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
+        belegenWartend: async () => warteplatz,
         freigeben: () => {},
       },
       config: withConfigNamespaces({
@@ -125,7 +130,12 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
       billThunk: () => () => {},
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
-      anrufstart: { einreihen: async () => false },
+      anrufstart: {
+        einreihen: async () => {
+          protokoll.eingereiht += 1;
+          return false;
+        },
+      },
       tenant: { requestTenant: () => TENANT, requireTenant: () => TENANT, tenantOwnsCall: () => true },
       consultDelivery: { waitForEvent: async () => ({}) },
       internalIdentity: () => null,
@@ -139,7 +149,7 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache) {
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", language: sprache }),
+      body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
     });
     return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, protokoll };
   } finally {
@@ -151,19 +161,33 @@ function nummerRecord() {
   return { e164: FROM, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" };
 }
 
+const WARTESCHLANGE_KENNUNG = "queue_unavailable";
 const ERWARTET = [
-  ["Warteschlange nicht erreichbar, Tenant en: englischer Text ohne Wahl und ohne Kosten", "en", "The call could not be created. No call was dialled and you will not be charged."],
-  ["Warteschlange nicht erreichbar, Tenant fr: franzoesischer Text ohne Wahl und ohne Kosten", "fr", "L'appel n'a pas pu être créé. Aucun numéro n'a été composé et aucun frais ne sera facturé."],
-  ["Warteschlange nicht erreichbar, Tenant de: deutscher Text bleibt wortgleich", "de", "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten."],
+  ["Warteschlange nicht erreichbar, Tenant en: Kennung queue_unavailable ohne Wahl und ohne Kosten", "en", WARTESCHLANGE_KENNUNG],
+  ["Warteschlange nicht erreichbar, Tenant fr: Kennung queue_unavailable ohne Wahl und ohne Kosten", "fr", WARTESCHLANGE_KENNUNG],
+  ["Warteschlange nicht erreichbar, Tenant de: Kennung queue_unavailable ohne Wahl und ohne Kosten", "de", WARTESCHLANGE_KENNUNG],
 ];
 
-for (const [name, sprache, text] of ERWARTET)
+for (const [name, sprache, kennung] of ERWARTET)
   test(name, async (t) => {
     t.mock.method(console, "error", () => {});
     const ergebnis = await postBeiVollerPlattformOhneWarteschlange(sprache);
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.equal(ergebnis.body.error, text);
+    assert.equal(ergebnis.body.error, kennung, "error ist in jeder Startsprache die Kennung queue_unavailable, kein Satz");
     assert.equal(ergebnis.wahlversuche, 0);
     const [angelegt] = ergebnis.protokoll.angelegt;
     assert.deepEqual(ergebnis.protokoll.gruende, [[angelegt.id, "not-placed:warteschlange"]]);
   });
+
+test("Warteschlange voll, Tenant en: 503 mit der Kennung ausgelastet, ohne Wahl und ohne Einreihen", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const ergebnis = await postBeiVollerPlattformOhneWarteschlange("en", LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL);
+  assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
+  assert.equal(
+    ergebnis.body.error,
+    "ausgelastet",
+    "bei voller Warteschlange ist error die Kennung ausgelastet, kein Satz",
+  );
+  assert.equal(ergebnis.wahlversuche, 0);
+  assert.equal(ergebnis.protokoll.eingereiht, 0);
+});

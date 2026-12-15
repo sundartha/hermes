@@ -27,7 +27,7 @@ async function resultFor(callBody) {
   process.env.GATEWAY_URL = `http://127.0.0.1:${server.address().port}`;
   try {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant_5078", consultAllowed: true, language: "de" });
-    const result = await handlers.get("get_call_result")({ call_id: "call_5078" });
+    const result = await handlers.get("get_call_result")({ call_id: "call_5078", language: "de" });
     if (result.isError) return { fehler: result.content[0].text };
     return { structured: result.structuredContent, content: result.content, meta: result._meta };
   } finally {
@@ -64,7 +64,7 @@ test("get_call_result liefert bei laufendem Anruf kein Transkript", async () => 
     transcript: THREE_TURNS,
   });
   assert.equal(result.structured, undefined);
-  assert.ok(result.fehler.includes("Anruf laeuft noch"));
+  assert.ok(result.fehler.includes("Call is still running"), `der Hinweis an die KI ist englisch, war: ${result.fehler}`);
 });
 
 test("get_call_result benennt eine fremde Rolle als Gegenueber", async () => {

@@ -3,6 +3,7 @@ import type { Lauf, LaufMitMeldung } from "../utils/zeitplan-im-prozess.ts";
 import { PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import { speicherBereiche } from "../store.js";
+import { jetztMs, stelleTakt } from "../utils/zeitquelle.ts";
 import {
   makeProvisioningAbgleich,
   type Bereitstellung,
@@ -129,7 +130,7 @@ export function makeProvisioningOrchestrator({
     findNumber,
     recordProvisioningJob,
     einreihen,
-    jetzt: Date.now,
+    jetzt: jetztMs,
   });
 
   const runProvisioningDrain = makeProvisioningLauf({
@@ -143,7 +144,7 @@ export function makeProvisioningOrchestrator({
     markProvisioningJob,
     findNumber,
     istGestoppt: () => gestoppt,
-    jetzt: Date.now,
+    jetzt: jetztMs,
   });
 
   const runProvisioningDrainExclusive = makeSingleFlight(runProvisioningDrain);
@@ -167,7 +168,7 @@ export function makeProvisioningOrchestrator({
     settleDueNumberMonthMeters,
     redriveProvisioningJobs,
     runProvisioningDrainExclusive,
-    jetzt: Date.now,
+    jetzt: jetztMs,
   });
 
   const reconcileOrphanedProvisioning = makeProvisioningAbgleich({
@@ -177,7 +178,7 @@ export function makeProvisioningOrchestrator({
     classifyQueuedProvisioningJobs,
     markProvisioningJob,
     redriveProvisioningJobs,
-    jetzt: Date.now,
+    jetzt: jetztMs,
   });
 
   const plane = (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => queue.plane(name, intervallMs, lauf);
@@ -192,7 +193,7 @@ export function makeProvisioningOrchestrator({
       queue,
       anrufstartHandler,
       runProvisioningDrainExclusive,
-      starteTakt: setInterval,
+      starteTakt: stelleTakt,
       merkeStopp: () => {
         gestoppt = true;
       },

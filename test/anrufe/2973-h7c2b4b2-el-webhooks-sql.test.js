@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import express from "express";
 
 process.env.CONSULT_ENABLED = "true";
@@ -17,7 +17,7 @@ const { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes
 const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, H7C2B4B2_FEHLER_NACH_DEM_SENDEN, H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN, H7C2B4B2_BINDUNGS_TOKEN, H7C2B4B2_FREMDER_BINDUNGS_TOKEN, H7C2B4B2_ERFUNDENES_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon } = await import("../pg-helpers.js");
+const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -47,6 +47,10 @@ config.research.lookupEnabled = true;
 config.research.exaApiKey = EXA_SCHLUESSEL_BEISPIEL;
 config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
 config.voice.elevenLabsOutbound.agentId = AGENT_ID;
+
+before(async () => {
+  await oeffneFassadeAufPglite();
+});
 
 const profilFreigegeben = (store) =>
   Object.assign(Object.create(store), {
@@ -371,7 +375,7 @@ test("H7c2b4b2-13: ein Anruf, den Instanz B beendet hat, wird auf A bei Consult,
   });
   assert.equal((await b.attachActiveCall(call.id)).id, call.id);
   await b.endCallRecord(call.id);
-  assert.equal(a.getCall(call.id).status, "active");
+  assert.equal(a.anrufHierBewacht(call.id), true);
   const gefragt = [];
   await mitExaZaehler(async (anfragen) => {
     await mitServer(werkzeugRouter(a, gefragt), async (url) => {
@@ -415,9 +419,9 @@ test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon b
   for (const [weg, konversation] of Object.entries(konversationen))
     anrufe[weg] = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation });
   const spaeterBeendet = Object.assign(Object.create(b), {
-    attachActiveCall: async (id) => {
+    leseCall: async (id) => {
       await a.endCallRecord(id);
-      return b.attachActiveCall(id);
+      return b.leseCall(id);
     },
   });
   const gefragt = [];
@@ -546,9 +550,9 @@ test("H7c2b4b2-20: ist der Anruf in der Liste, beim Anhängen aber schon beendet
     ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN },
   });
   const spaeterBeendet = Object.assign(Object.create(b), {
-    attachActiveCall: async (id) => {
+    leseCall: async (id) => {
       await a.endCallRecord(id);
-      return b.attachActiveCall(id);
+      return b.leseCall(id);
     },
   });
   await mitServer(initRouter(spaeterBeendet), async (url) => {

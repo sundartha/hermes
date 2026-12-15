@@ -40,7 +40,7 @@ window.addEventListener("message", (event) => {
   const m = event.data;
   if (event.source !== frame.contentWindow || !m || typeof m !== "object") return;
   if (m.method === "ui/initialize") send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "attrappe", version: "0" }, hostCapabilities: {}, hostContext: {} } });
-  if (m.method === "ui/notifications/initialized") send({ method: "ui/notifications/tool-result", params: { structuredContent: { calls: anrufe } } });
+  if (m.method === "ui/notifications/initialized") send({ method: "ui/notifications/tool-result", params: { structuredContent: { calls: anrufe }, _meta: { "hermes/locale": "en" } } });
 });
 frame.src = "/widget";
 </script></body></html>`;

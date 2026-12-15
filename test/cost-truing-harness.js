@@ -98,7 +98,41 @@ function makeDueCall(state, { direction, nowMs, tenantId = BOOTSTRAP_TENANT_ID, 
 }
 
 export const makeDueOutboundCall = (state, opts = {}) => makeDueCall(state, { ...opts, direction: "outbound" });
+
 export const makeDueInboundCall = (state, opts = {}) => makeDueCall(state, { ...opts, direction: "inbound" });
+
+const FAELLIG_SEIT_MINUTEN = 200;
+const FAELLIGE_ZEILE_SQL = `UPDATE call SET status = $2, answered_at = $3, ended_at = $4, call_control_id = $5,
+  estimated_cost_cents = $6 WHERE id = $1 RETURNING id`;
+const MANDANT_LESEN_SQL = "SELECT current_setting('app.current_tenant', true) AS mandant";
+const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
+
+async function imMandanten(db, tenantId, arbeit) {
+  const [{ mandant: vorher }] = (await db.query(MANDANT_LESEN_SQL)).rows;
+  await db.query(MANDANT_SETZEN_SQL, [tenantId]);
+  try {
+    return await arbeit();
+  } finally {
+    await db.query(MANDANT_SETZEN_SQL, [vorher ?? ""]);
+  }
+}
+
+export async function legeFaelligenAusgehendenAnrufAn(speicher, db, { nowMs, estimatedCostCents = null, legRef = { callControlId: "cc_1" } }) {
+  const call = speicher.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await speicher.persistCall(call.id);
+  const felder = {
+    status: "completed",
+    answeredAt: isoMinutesAgo(nowMs, FAELLIG_SEIT_MINUTEN + 1),
+    endedAt: isoMinutesAgo(nowMs, FAELLIG_SEIT_MINUTEN),
+    callControlId: legRef.callControlId,
+    estimatedCostCents,
+  };
+  const werte = [call.id, felder.status, felder.answeredAt, felder.endedAt, felder.callControlId, felder.estimatedCostCents];
+  const { rows } = await imMandanten(db, call.tenantId, () => db.query(FAELLIGE_ZEILE_SQL, werte));
+  if (rows.length !== 1) throw new Error(`faelliger Anruf ${call.id} steht nicht in der Datenbank`);
+  Object.assign(call, felder);
+  return call;
+}
 
 export function fakeVoiceControl(byProvider) {
   return (provider) => {

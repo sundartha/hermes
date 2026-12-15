@@ -3,6 +3,7 @@ import { before, test } from "node:test";
 
 import pgTreiber from "pg";
 
+import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { PRICES } from "../_prices.js";
@@ -23,7 +24,7 @@ let poolAufPglite;
 
 before(async () => {
   [pg, speicher, { poolAufPglite }] = await importNachUmgebung(
-    { VOICE_TARIFF_DEFAULT_CENTS: "6", STORE_BACKEND: "pg", DATABASE_URL: "postgres://attrappe.invalid/hermes" },
+    { VOICE_TARIFF_DEFAULT_CENTS: "6", ...pgSpeicherUmgebung("postgres://attrappe.invalid/hermes") },
     () => import("../pg-helpers.js"),
     () => import("../../src/store.js"),
     () => import("./server-mit-testdatenbank.js"),

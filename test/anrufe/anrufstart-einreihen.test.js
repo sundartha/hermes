@@ -2,13 +2,15 @@ import { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, tempDataDir, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { WARTEFRIST_REASON } from "../../src/telephony/failure-reason.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "T";
 const VALID_TO = "+491711234567";
@@ -19,9 +21,12 @@ const UHR_TOLERANZ_MS = 5000;
 
 let makeCallRoutes;
 
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({}));
+await speicher.zustandNachladen();
+
 before(async () => {
-  schalteNebenkanaeleAb();
-  process.env.DATA_DIR = tempDataDir(seedState({}));
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
@@ -65,6 +70,10 @@ async function baueStore(protokoll) {
       return angelegt;
     },
     recordCostProfile: () => {},
+    recordCallControlId: (callId, callControlId) => {
+      const call = protokoll.angelegt.find((eintrag) => eintrag.id === callId);
+      if (call) call.callControlId = callControlId;
+    },
     leseCall: async (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     getCall: (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     anrufpauseAktiv: () => protokoll.pause,
@@ -168,7 +177,7 @@ async function postBeiVollerPlattform({
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: "Termin vereinbaren" }),
+      body: JSON.stringify({ to: VALID_TO, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
     });
     const ergebnis = { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config };
     await vorbereitung(ergebnis);
@@ -199,7 +208,7 @@ for (const fall of FEHLSCHLAEGE)
     const [angelegt] = ergebnis.protokoll.angelegt;
     const anrufId = angelegt.id;
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.match(ergebnis.body.error, /Es wurde nicht gewaehlt, es entstehen keine Kosten/);
+    assert.equal(ergebnis.body.error, "queue_unavailable");
     assert.equal(ergebnis.wahlversuche, 0);
     assert.deepEqual(ergebnis.protokoll.gruende, [[anrufId, "not-placed:warteschlange"]]);
     assert.deepEqual(ergebnis.protokoll.enden, [[anrufId, "failed"]]);
@@ -350,7 +359,7 @@ test("Wartender Anruf: der Auftrag waehlt ueber die Wahlfolge der Route genau ei
   assert.deepEqual(ergebnis.gewaehlt, []);
   const gespeichertVorher = ergebnis.protokoll.gespeichert.length;
   await verbindung.starte(anruf);
-  assert.equal(ergebnis.protokoll.gespeichert.length, gespeichertVorher + 1);
+  assert.equal(ergebnis.protokoll.gespeichert.length, gespeichertVorher);
   assert.deepEqual(ergebnis.gewaehlt, [anruf.id]);
   assert.equal(anruf.callControlId, `cc_callee_${anruf.id}`);
   assert.deepEqual(ergebnis.protokoll.gruende, []);

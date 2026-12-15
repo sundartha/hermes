@@ -22,6 +22,7 @@ import {
   isTerminalMaturity,
 } from "../cost-evidence.ts";
 import { newId, getCall } from "./grundlagen.js";
+import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 export function usageFor(state, tenantId) {
   return (state.usage[tenantId] ||= emptyUsage());
@@ -36,10 +37,14 @@ export function globalUsageTotals(state) {
     outputTokens = 0,
     calls = 0,
     microTotal = 0;
-  for (const bucket of Object.values(state.usage)) {
+  for (const [tenantId, bucket] of Object.entries(state.usage)) {
     inputTokens += bucket.inputTokens;
     outputTokens += bucket.outputTokens;
     calls += bucket.calls;
+    if (!isBookableCents(bucket.costCents)) {
+      console.error(`[usage] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Kosten nicht in der Plattform-Summe`);
+      continue;
+    }
     microTotal += bucket.costCents * MICRO_CENTS_PER_CENT + (bucket.costMicroCentsRem || 0);
   }
   return {
@@ -55,7 +60,7 @@ export function inputTokensOf(tokens) {
   return tokens.inputUncachedTokens + tokens.inputCacheWriteTokens + tokens.inputCacheReadTokens;
 }
 
-export function recordUsageEvent(
+export function baueUsageEvent(
   state,
   {
     id = null,
@@ -66,7 +71,7 @@ export function recordUsageEvent(
     quantity,
     costCents,
     costMicroCents = null,
-    occurredAt = new Date().toISOString(),
+    occurredAt = jetztDatum().toISOString(),
   },
 ) {
   if (!Object.values(USAGE_EVENT_KIND).includes(kind))
@@ -85,7 +90,12 @@ export function recordUsageEvent(
     occurredAt,
     stripeMeterSent: false,
   };
-  state.usageEvents.push(event);
+  return event;
+}
+
+export function recordUsageEvent(state, eingabe) {
+  const event = baueUsageEvent(state, eingabe);
+  if (!state.usageEvents.includes(event)) state.usageEvents.push(event);
   return event;
 }
 
@@ -306,6 +316,8 @@ function creditHitsBudgetPeriod(bucket, periodKey) {
 function applyCreditCents(state, { tenantId, deltaCents, chargeAnchors, nowIso }) {
   const usage = usageFor(state, tenantId);
   const vorher = usage.costCents;
+  if (!isBookableCents(vorher))
+    return discardCorruptWrite(usage, `applyCreditCents tenant:${tenantId}`, deltaCents);
   usage.costCents = Math.max(0, vorher + deltaCents);
   const wirksam = usage.costCents - vorher;
   if (creditHitsSpendMonth(usage, chargeAnchors.spendMonthKey, nowIso))

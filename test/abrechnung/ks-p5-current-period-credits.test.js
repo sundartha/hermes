@@ -16,13 +16,14 @@ import {
   usageFor,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { emptyUsage } from "../../src/store.js";
 import { USAGE_CORRUPT_REASON } from "../../src/begriffe/abrechnung.ts";
 import { callTariffCentsPerMin, makeMetering } from "../../src/billing/metering.ts";
 import { makeCostTruing, SWEEP_TRIGGER } from "../../src/billing/cost-truing.ts";
 import { makeStubStore, fakeConfig, makeDueOutboundCall } from "../cost-truing-harness.js";
 import { PRICES } from "../_prices.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
+
+const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const TENANT = "tenant_ks_p5";
 const NACHBAR_TENANT = "tenant_ks_p5_nachbar";

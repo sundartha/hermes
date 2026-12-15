@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
 
 const dsPath = fileURLToPath(new URL("../../design-system/components/brand/wing-canvas-engine.js", import.meta.url));
 

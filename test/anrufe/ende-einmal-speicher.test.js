@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+
+async function instanz(runner) {
+  const store = makePgStore(runner);
+  await store.init();
+  return store;
+}
+
+async function neuerAnruf(store) {
+  const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915112399001", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
+  return call;
+}
+
+const zeile = async (db, callId) => (await db.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId])).rows[0];
+
+test("Beenden einmal: von zwei Instanzen, die den Anruf als aktiv im Spiegel haben, gewinnt die erste, die zweite meldet verloren und aendert die Zeile nicht", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const b = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await b.leseCall(call.id);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed"), true);
+  assert.equal(await b.beendeAnrufEinmal(call.id, "failed"), false);
+  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
+
+test("Beenden einmal: ein zweiter Aufruf auf derselben Instanz und ein unbekannter Anruf melden verloren", async () => {
+  const { runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), false);
+  assert.equal(await a.beendeAnrufEinmal("call_gibt_es_nicht", "completed", null), false);
+});
+
+test("Beenden einmal: nur der Gewinner schreibt den Grund, der Verlierer aendert failure_reason nicht", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const b = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await b.leseCall(call.id);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "el_nicht_angenommen"), true);
+  assert.equal(await b.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ohne Grund des Gewinners bleibt failure_reason leer, auch wenn der Verlierer einen nennt", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const b = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await b.leseCall(call.id);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.equal(await b.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
+
+const spiegel = async (store, callId) => {
+  const { status, failureReason } = await store.leseCall(callId);
+  return { status, failureReason };
+};
+
+test("Beenden einmal: der Gewinner traegt Status und Grund im Spiegel und in der Zeile", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "el_nicht_angenommen"), true);
+  assert.deepEqual(await spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ein Aufruf mit Grund nach dem Ende setzt keinen failureReason im Spiegel", async () => {
+  const { runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", null), true);
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), false);
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
+});
+
+test("Beenden einmal: ein vor dem Ende gesetzter failureReason bleibt beim Gewinner erhalten", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await a.recordFailureReason(call.id, "el_nicht_angenommen");
+  assert.equal(await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), true);
+  assert.deepEqual(await spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
+});
+
+test("Beenden einmal: ein leerer Grund laesst failureReason im Spiegel und in der Zeile ohne Wert", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  assert.equal(await a.beendeAnrufEinmal(call.id, "completed", ""), true);
+  assert.deepEqual(await spiegel(a, call.id), { status: "completed", failureReason: null });
+  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
+
+const ENDE_SPERRE_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ende gesperrt'; END $$;
+  CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION ende_gesperrt()`;
+
+test("Beenden einmal: lehnt die Datenbank das Ende ab, bleibt der Anruf im Spiegel aktiv und ohne Grund", async () => {
+  const { db, runner } = await makePgTestStore();
+  const a = await instanz(runner);
+  const call = await neuerAnruf(a);
+  await db.exec(ENDE_SPERRE_SQL);
+  await assert.rejects(a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"), /ende gesperrt/);
+  assert.deepEqual(await spiegel(a, call.id), { status: "active", failureReason: null });
+});

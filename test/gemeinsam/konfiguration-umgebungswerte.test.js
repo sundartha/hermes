@@ -739,11 +739,11 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
   assert.deepEqual(ist.metrics, { metricsEnabled: false, logRequestId: false });
   assert.deepEqual(ist.werkzeug, { renderApiKey: "" });
   assert.deepEqual(ist.store, {
-    storeBackend: "json",
     databaseUrl: "",
     kennzahlenDatabaseUrl: "",
     queueBackend: "memory",
     webhookZustellungLoeschtaktMs: 60000,
+    webhookZustellungZugriffFristMs: 1000,
   });
   assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
   assert.deepEqual(ist.mail, {
@@ -785,7 +785,6 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     METRICS_ENABLED: "true",
     LOG_REQUEST_ID: "true",
     RENDER_API_KEY: "  render-key ",
-    STORE_BACKEND: "Postgres",
     DATABASE_URL: "postgres://db.test/x",
     KENNZAHLEN_DATABASE_URL: "postgres://kennzahlen.test/x",
     QUEUE_BACKEND: "Redis",
@@ -826,11 +825,11 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   assert.deepEqual(ist.metrics, { metricsEnabled: true, logRequestId: true });
   assert.deepEqual(ist.werkzeug, { renderApiKey: "render-key" });
   assert.deepEqual(ist.store, {
-    storeBackend: "postgres",
     databaseUrl: "postgres://db.test/x",
     kennzahlenDatabaseUrl: "postgres://kennzahlen.test/x",
     queueBackend: "redis",
     webhookZustellungLoeschtaktMs: 500,
+    webhookZustellungZugriffFristMs: 1000,
   });
   assert.deepEqual(ist.privacy, { retentionDays: 11, diagnosticRetentionDays: 12, evidenceRetentionDays: 13 });
   assert.deepEqual(ist.mail, {
@@ -1002,7 +1001,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     mcpUiEnabled: true,
     assistantContextEnabled: true,
     selfServiceEnabled: false,
-    profilesSeed: "",
     precallBriefingEnabled: false,
     consultEnabled: false,
     inCallConsultEnabled: false,
@@ -1024,8 +1022,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     geoEnabled: false,
     geoDbPath: "",
     worldDefaultLanguageEnabled: false,
-    ownerNumberSeed: "",
-    ownerNumberProvider: "",
     bootstrapE164: "",
     bootstrapProvider: "",
   });
@@ -1063,8 +1059,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     GEO_ENABLED: "true",
     GEO_DB_PATH: "/geo.db",
     WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
-    OWNER_NUMBER_SEED: "+4915100000001",
-    OWNER_NUMBER_PROVIDER: "TeLnYx",
     BOOTSTRAP_E164: "+4915100000002",
     BOOTSTRAP_PROVIDER: "telnyx",
   });
@@ -1082,7 +1076,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     mcpUiEnabled: false,
     assistantContextEnabled: false,
     selfServiceEnabled: true,
-    profilesSeed: "[]",
     precallBriefingEnabled: true,
     consultEnabled: true,
     inCallConsultEnabled: true,
@@ -1104,8 +1097,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     geoEnabled: true,
     geoDbPath: "/geo.db",
     worldDefaultLanguageEnabled: true,
-    ownerNumberSeed: "+4915100000001",
-    ownerNumberProvider: "telnyx",
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
   });
@@ -1272,7 +1263,7 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.llmProviderFallback, "");
   assert.equal(ist.llm.llmBillingLatchCooldownMs, 900000);
   assert.equal(ist.llm.briefingModel, "claude-sonnet-5");
-  assert.equal(ist.llm.briefingTimeoutMs, 6000);
+  assert.equal(ist.llm.briefingTimeoutMs, 3000);
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
 });
 
@@ -1372,7 +1363,7 @@ const AUTH_LLM_AM_MINIMUM = {
   LLM_BREAKER_WINDOW_MS: ["1", 10000],
   LLM_BREAKER_COOLDOWN_MS: ["1", 30000],
   LLM_BILLING_LATCH_COOLDOWN_MS: ["1", 900000],
-  PRECALL_BRIEFING_TIMEOUT_MS: ["1", 6000],
+  PRECALL_BRIEFING_TIMEOUT_MS: ["1", 3000],
   CALL_SUMMARY_TIMEOUT_MS: ["1", 20000],
 };
 
@@ -1488,7 +1479,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     bridgeStartDeadlineMs: 30000,
     apiKey: "",
     apiBase: EL_STANDARD_BASIS,
-    openingLineLlm: true,
     environment: "production",
     erwarteterMedienweg: "livekit",
   });
@@ -1539,7 +1529,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   VORSPANN_KLINGEL_FRIST_MS: "250",
   ANRUFSTART_WARTEFRIST_MS: "500",
   EL_BRIDGE_START_DEADLINE_MS: "400",
-  ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
   ELEVENLABS_ENVIRONMENT: "staging",
   ELEVENLABS_ERWARTETER_MEDIENWEG: " sipgo ",
   STT_SPEECH_TIMEOUT_SEC: "5",
@@ -1593,7 +1582,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     bridgeStartDeadlineMs: 400,
     apiKey: "el-key",
     apiBase: "https://el.test",
-    openingLineLlm: false,
     environment: "staging",
     erwarteterMedienweg: "sipgo",
   });
@@ -1688,7 +1676,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
     "FAKE_ORIGINATE",
     "ELEVENLABS_PLAY_TTS_ENABLED",
     "ELEVENLABS_TENANT_TOKEN_REQUIRED",
-    "ELEVENLABS_OPENING_LINE_LLM_ENABLED",
     "THINKING_SIGNAL_ENABLED",
     "TOOL_FOLLOW_UP_ENABLED",
     "OWNER_SELF_CALL_ENABLED",
@@ -1706,7 +1693,6 @@ test("Rohwerte Sicherheit und Stimme: ungueltige Schalter und Umgebungswahl meld
   assert.equal(ist.safety.mcpOriginEnforce, true);
   assert.equal(ist.safety.skipTwilioSignatureCheck, false);
   assert.equal(ist.safety.fakeOriginate, false);
-  assert.equal(ist.voice.elevenLabsOutbound.openingLineLlm, true);
   assert.equal(ist.voice.elevenLabsOutbound.environment, "production");
   assert.equal(ist.voice.elevenLabsOutbound.erwarteterMedienweg, "");
 });
@@ -1898,10 +1884,9 @@ test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden
   }
 });
 
-test("Rohwerte: leere Werte für EXA_API_BASE, STORE_BACKEND, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
-  const klein = ladeRohwerte({ EXA_API_BASE: "", STORE_BACKEND: "", QUEUE_BACKEND: "" });
+test("Rohwerte: leere Werte für EXA_API_BASE, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
+  const klein = ladeRohwerte({ EXA_API_BASE: "", QUEUE_BACKEND: "" });
   assert.equal(klein.research.exaApiBase, "https://api.exa.ai");
-  assert.equal(klein.store.storeBackend, "json");
   assert.equal(klein.store.queueBackend, "memory");
   const gross = ladeGrosseRohwerte({ TELNYX_API_BASE: "" });
   assert.equal(gross.telephony.telnyxApiBase, "https://api.telnyx.com");

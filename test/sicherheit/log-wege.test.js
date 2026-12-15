@@ -7,7 +7,8 @@ import readline from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BASE_ENV, startServer, waitForLog, MCP_STDIO_ARGS } from "../helpers.js";
+import { BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskRestrictedText } from "../../src/restricted-data.ts";
 import { hashEmail, maskNumber, maskNumbersInText } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -33,6 +34,7 @@ const KERNZIFFERN = "1511234";
 const TRENNER = /[ ()/-]|%20/g;
 const LAUF_LAENGE = 10;
 const EXPRESS_SCHREIBER = 1;
+const ZEITGRENZE_MS = 120_000;
 
 const lauf = (zeichen) => zeichen.repeat(LAUF_LAENGE);
 
@@ -159,18 +161,18 @@ test("SG-13 jeder Logweg kommt maskiert an", async () => {
   }
 });
 
-test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext", async () => {
-  const srv = await startServer();
+test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite();
   try {
     const abgelehnt = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: PREMIUM_NUMMER, objective: "Termin" }),
+      body: JSON.stringify({ to: PREMIUM_NUMMER, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin." }),
     });
     assert.equal(abgelehnt.status, HTTP_FORBIDDEN);
     await abrufMitFrist(`${srv.localUrl}/api/calls/${SERVER_TOKEN}~${EMAIL}%E0%A4%A`);
-    await waitForLog(srv, /place_call_denied/);
-    await waitForLog(srv, /URIError/);
+    await srv.warteBis(t, () => /place_call_denied/.test(srv.stdout));
+    await srv.warteBis(t, () => /URIError/.test(srv.stdout));
     const log = srv.stdout;
     assert.equal(log.includes(`to=${maskNumber(PREMIUM_NUMMER)}`), true, "Nummer fehlt in maskierter Form");
     assert.equal(maskNumbersInText(log) === log, true, "Nummern-Muster trifft im Server-Log");

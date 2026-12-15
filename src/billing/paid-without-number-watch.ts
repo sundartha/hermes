@@ -2,6 +2,7 @@ import { speicherBereiche } from "../store.js";
 import { meldeBetreiberNotiz } from "../telephony/outage-report.ts";
 import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import { schliesseMarker as schliesseMarkerUntypisiert } from "./price-drift-watch.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface Store {
   load: () => { outageAlerts: { code: string; closedAt: string | null; lastSeenAt?: string | null }[] };
@@ -103,7 +104,7 @@ export async function runPaidWithoutNumberSweep({
   store,
   config,
   audit,
-  nowMs = Date.now(),
+  nowMs = jetztMs(),
 }: {
   store: Store;
   config: Config;

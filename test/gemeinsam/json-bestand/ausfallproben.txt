@@ -1,2 +1,0 @@
-obergrenze 1
-test/ausfallproben/ausfallprobe-meldet-gruen-oder-rot-und-bleibt-lokal.test.js

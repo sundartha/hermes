@@ -10,10 +10,11 @@ import {
   seedCall,
   seedState,
   startIdp,
-  startServer,
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -56,7 +57,7 @@ const hermes = {};
 
 before(async () => {
   hermes.idp = await startIdp();
-  hermes.srv = await startServer({
+  hermes.srv = await starteHermesAufPglite({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: hermes.idp.issuer,
@@ -70,8 +71,8 @@ before(async () => {
       profiles: { [TENANT_A]: planProfileFor("business"), [TENANT_B]: planProfileFor("business") },
       numbers: [ownNumber],
       calls: [
-        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A }),
-        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B }),
+        seedCall({ id: CALL_A, tenantId: TENANT_A, status: "completed", summary: SUMMARY_A, result: { outcome: "Termin bestaetigt", nextStep: null } }),
+        seedCall({ id: CALL_B, tenantId: TENANT_B, status: "completed", summary: SUMMARY_B, result: { outcome: "Termin bestaetigt", nextStep: null } }),
       ],
     }),
   });
@@ -84,7 +85,7 @@ after(async () => {
 
 const toMcp = (token, body) => mcpPost(`${hermes.srv.localUrl}/mcp`, token, body);
 const useTool = async (token, name, args) => readToolResult(await toMcp(token, toolCall(name, args)));
-const storedCalls = () => hermes.srv.readStore().calls;
+const storedCalls = async () => (await hermes.srv.leseSpeicher()).calls;
 
 test("SG-01 Token mit fremder Audience wird an /mcp mit 401 abgelehnt", async () => {
   const foreignAudience = await hermes.idp.sign({ sub: SUB_A }, { aud: FOREIGN_AUDIENCE });
@@ -99,8 +100,8 @@ test("SG-01 Token mit fremder Audience wird an /mcp mit 401 abgelehnt", async ()
 test("SG-02 Anruf eines anderen Mandanten ist per Kennung nicht abrufbar", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
 
-  const foreign = await useTool(tokenA, "get_call_result", { call_id: CALL_B });
-  const own = await useTool(tokenA, "get_call_result", { call_id: CALL_A });
+  const foreign = await useTool(tokenA, "get_call_result", { call_id: CALL_B, language: "en" });
+  const own = await useTool(tokenA, "get_call_result", { call_id: CALL_A, language: "en" });
 
   assert.equal(foreign.isError, true);
   assert.equal(JSON.stringify(foreign).includes(SUMMARY_B), false);
@@ -123,17 +124,17 @@ test("SG-03 Token ohne verlangte Scopes wird an /mcp abgelehnt", async () => {
 
 test("SG-10 place_call ohne Anmeldung oder mit Sperrdaten im Anruf-Argument löst keinen Anruf aus", async () => {
   const tokenA = await hermes.idp.sign({ sub: SUB_A });
-  const request = { to: TARGET, objective: OBJECTIVE };
-  const callsBefore = storedCalls().length;
+  const request = { to: TARGET, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE), language: "de" };
+  const callsBefore = (await storedCalls()).length;
 
   const anonymous = await toMcp(null, toolCall("place_call", request));
   const withCardData = await useTool(tokenA, "place_call", { ...request, briefing: `Karte ${CARD_NUMBER}` });
 
   assert.equal(anonymous.status, HTTP_UNAUTHORIZED);
   assert.equal(withCardData.isError, true);
-  assert.equal(storedCalls().length, callsBefore);
+  assert.equal((await storedCalls()).length, callsBefore);
 
   const placed = await useTool(tokenA, "place_call", request);
   assert.notEqual(placed.isError, true);
-  assert.equal(storedCalls().length, callsBefore + 1);
+  assert.equal((await storedCalls()).length, callsBefore + 1);
 });

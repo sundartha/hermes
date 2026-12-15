@@ -14,6 +14,7 @@ import {
 } from "./hermes-mit-postgres.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_INTERNAL = 500;
 const MANDANT_A = Object.freeze({ id: "tenant_exp_a", sub: "sub-exp-a", e164: "+4930555000201" });
 const MANDANT_B = Object.freeze({ id: "tenant_exp_b", sub: "sub-exp-b", e164: "+4930555000202" });
@@ -80,11 +81,11 @@ test("EXPORT-SQL-MANDANT: der Export von B enthaelt weder Anruf noch Transkriptz
   });
 });
 
-test("EXPORT-SQL-LESEFEHLER: bei gesperrter Datenbank antwortet der Export mit 500, ohne Export und ohne Audit-Eintrag", async (t) => {
+test("EXPORT-SQL-LESEFEHLER: bei gesperrter Datenbank antwortet der Export mit 500, ohne Export und ohne Audit-Eintrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitHermesAufPostgres(t, {}, async ({ srv, db, sql }) => {
+  await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, db, sql, aenderungen }) => {
     await neueAnrufe().rufeAn(srv);
-    assert.equal((await anrufeSql(sql, 1)).length, 1);
+    assert.equal((await anrufeSql(sql, 1, { t, aenderungen })).length, 1);
     await sperreDatenbank(sql, db);
     try {
       const antwort = await abrufMitFrist(`${srv.localUrl}/api/tenant-data/export`);

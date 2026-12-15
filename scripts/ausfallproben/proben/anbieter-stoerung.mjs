@@ -1,3 +1,4 @@
+import { legeDatenbankAn, lokaleDatenbank } from "../datenbank.mjs";
 import {
   legeDatenVerzeichnisAn,
   messeHealthz,
@@ -22,33 +23,58 @@ async function warteAufAnbieterAufruf(weiche, SCHWELLE) {
   return weiche.gesehen.length > 0;
 }
 
-async function messeWaehrendDerStoerung(url, SCHWELLE) {
+export async function messeWaehrendDerStoerung(url, SCHWELLE, optionen = {}) {
+  const { messe = messeHealthz, pause = warte } = optionen;
   const messungen = [];
   for (let i = 0; i < SCHWELLE.messungen; i += 1) {
-    const messung = await messeHealthz(url);
+    let messung = await messe(url);
+    if (messung.status === HTTP_OK && messung.ms > SCHWELLE.healthzMs) messung = await messe(url);
     messungen.push(messung);
     if (messung.status !== HTTP_OK || messung.ms > SCHWELLE.healthzMs) break;
-    await warte(SCHWELLE.messTaktMs);
+    await pause(SCHWELLE.messTaktMs);
   }
   return messungen;
 }
 
-async function startePhaseEins({ weiche, datenVerzeichnis }) {
-  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis });
+export function urteile(messungen, SCHWELLE, beleg = {}) {
+  const gemessen = Math.max(...messungen.map((messung) => messung.ms));
+  if (messungen.some((messung) => messung.status === null))
+    return rot(SCHWELLE, "Keine Antwort von /healthz", beleg);
+  if (messungen.some((messung) => messung.status !== HTTP_OK))
+    return rot(SCHWELLE, "/healthz war nicht 200", beleg);
+  if (gemessen > SCHWELLE.healthzMs)
+    return { ...rot(SCHWELLE, "/healthz zu langsam", beleg), gemessen };
+  return {
+    ergebnis: "gruen",
+    schwelle: SCHWELLE.healthzMs,
+    gemessen,
+    grund: "/healthz blieb waehrend der Anbieter-Stoerung 200",
+    ...beleg,
+  };
+}
+
+async function startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl }) {
+  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   const bereit = await warteBereit(kind);
   await stoppeKind(kind);
   return bereit;
 }
 
 export async function anbieterStoerung(kontext, SCHWELLE) {
+  if (!kontext.postgresUrl) return rot(SCHWELLE, "HERMES_TEST_POSTGRES_URL fehlt");
+  const url = lokaleDatenbank(kontext.postgresUrl);
+  if (!url) return rot(SCHWELLE, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
+  const datenbank = await legeDatenbankAn(url);
+  kontext.aufraeumer.push(() => datenbank.loesche());
+  const datenbankUrl = datenbank.adresseUeber(datenbank.port);
   const weiche = await starteAnbieterWeiche({ verzugMs: SCHWELLE.antwortVerzugMs });
   kontext.aufraeumer.push(() => weiche.beende());
   const datenVerzeichnis = legeDatenVerzeichnisAn();
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
-  if (!(await startePhaseEins({ weiche, datenVerzeichnis })))
+  if (!(await startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl })))
     return rot(SCHWELLE, "Hermes wurde nicht bereit");
-  if (!kontext.ohneSaat) saeNummer(datenVerzeichnis);
-  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis });
+  if (!kontext.ohneSaat) await saeNummer(datenbankUrl);
+  const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   kontext.aufraeumer.push(() => stoppeKind(kind));
   if (!(await warteBereit(kind))) return rot(SCHWELLE, "Hermes wurde nicht bereit");
   const messweiche = await starteMessweiche({
@@ -71,18 +97,5 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
       schluessel: weiche.gesehen[0].schluessel,
     },
   };
-  const gemessen = Math.max(...messungen.map((messung) => messung.ms));
-  if (messungen.some((messung) => messung.status === null))
-    return rot(SCHWELLE, "Keine Antwort von /healthz", beleg);
-  if (messungen.some((messung) => messung.status !== HTTP_OK))
-    return rot(SCHWELLE, "/healthz war nicht 200", beleg);
-  if (gemessen > SCHWELLE.healthzMs)
-    return { ...rot(SCHWELLE, "/healthz zu langsam", beleg), gemessen };
-  return {
-    ergebnis: "gruen",
-    schwelle: SCHWELLE.healthzMs,
-    gemessen,
-    grund: "/healthz blieb waehrend der Anbieter-Stoerung 200",
-    ...beleg,
-  };
+  return urteile(messungen, SCHWELLE, beleg);
 }

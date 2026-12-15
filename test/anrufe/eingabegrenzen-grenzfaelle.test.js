@@ -21,9 +21,9 @@ async function placeCall(body) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", ...body }),
+    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...body }),
   });
-  return { status: res.status, error: res.status === 400 ? (await res.json()).error : null };
+  return { status: res.status, body: res.status === 400 ? await res.json() : null };
 }
 
 const TEXTE = [
@@ -40,7 +40,7 @@ for (const [objekt, feld, name, grenze] of TEXTE) {
     assert.notEqual(genau.status, 400);
     const zuLang = await placeCall({ [objekt]: { [feld]: lang(grenze + 1) } });
     assert.equal(zuLang.status, 400);
-    assert.equal(zuLang.error, `${name} ist zu lang (max. ${String(grenze)} Zeichen)`);
+    assert.deepEqual(zuLang.body, { error: "too_long", field: name, max: grenze }, "die Höchstlänge steht als Kennung mit Feld und Grenze");
   });
 }
 
@@ -55,9 +55,9 @@ for (const [feld, name, maxItems, maxLen] of LISTEN) {
     assert.notEqual((await placeCall({ context: { [feld]: genau } })).status, 400);
     const zuViele = await placeCall({ context: { [feld]: [...genau, "x"] } });
     assert.equal(zuViele.status, 400);
-    assert.equal(zuViele.error, `${name} hat zu viele Eintraege (max. ${String(maxItems)})`);
+    assert.deepEqual(zuViele.body, { error: "too_many_entries", field: name, max: maxItems }, "die Höchstzahl steht als Kennung mit Feld und Grenze");
     const zuLang = await placeCall({ context: { [feld]: [lang(maxLen + 1)] } });
     assert.equal(zuLang.status, 400);
-    assert.equal(zuLang.error, `${name}: Eintrag zu lang (max. ${String(maxLen)} Zeichen)`);
+    assert.deepEqual(zuLang.body, { error: "list_entry_too_long", field: name, max: maxLen }, "die Eintragslänge steht als Kennung mit Feld und Grenze");
   });
 }

@@ -7,6 +7,7 @@ import {
   macheStauPruefung,
   starteLoopWache,
 } from "./lokale-gesundheit.ts";
+import { monotonMs } from "./zeitquelle.ts";
 
 const HEALTHZ_PATH = "/healthz";
 
@@ -18,7 +19,7 @@ const HEALTHZ_SCHWELLEN = Object.freeze({
   poolStauMs: 300_000,
 });
 
-const MONOTONE_UHR = () => performance.now();
+const MONOTONE_UHR = () => monotonMs();
 
 function macheFruehwarnungsFelder() {
   let zuletztGeloggt = null;
@@ -71,8 +72,8 @@ export function makeHealthzRoutes({
       return;
     }
     zeitplaene()
-      .then((ueberfaellig) => {
-        const warnung = fruehwarnungsFelder(fruehwarnung());
+      .then(async (ueberfaellig) => {
+        const warnung = fruehwarnungsFelder(await fruehwarnung());
         if (ueberfaellig.length > 0) console.error(`[zeitplan] Herzschlag überfällig: ${ueberfaellig.join(", ")}`);
         const felder = ueberfaellig.length > 0 ? { zeitplaeneUeberfaellig: ueberfaellig.length } : {};
         const instanz = config.telemetry?.telemetryInstanceId;

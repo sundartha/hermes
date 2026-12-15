@@ -8,6 +8,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {
   anrufAnBis,
   mandantenAbruf,
+  postgresAenderungen,
   postgresVorhanden,
   seedeMandant,
   starteAnAnbieter,
@@ -75,7 +76,7 @@ async function mitZweiProzessen(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const env = {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
     ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
@@ -92,9 +93,10 @@ async function mitZweiProzessen(t, lauf) {
   try {
     await (await starte()).stop();
     for (const mandant of [MANDANT_A, MANDANT_B]) await seedeMandant(sql, mandant);
+    const aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    await lauf({ a, b, starte, sql, db, anbieter });
+    await lauf({ t, a, b, starte, sql, db, anbieter, aenderungen });
   } finally {
     await Promise.all(gestartetProzesse.map((prozess) => prozess.stop()));
     await anbieter.schliessen();
@@ -102,14 +104,14 @@ async function mitZweiProzessen(t, lauf) {
   }
 }
 
-async function legeAnrufInAAn({ a, sql, anbieter }) {
+async function legeAnrufInAAn({ t, a, sql, anbieter, aenderungen }) {
   const antwort = await mandantenAbruf(a, MANDANT_A.sub).rufeAn(ZIEL);
   assert.equal(antwort.status, HTTP_OK);
-  const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet });
-  await transkriptSql(sql, angelegt, VORSPANN_ZEILEN);
+  const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet, t, aenderungen });
+  await transkriptSql(sql, angelegt, { anzahl: VORSPANN_ZEILEN, t, aenderungen });
   anbieter.beendeGespraech(angelegt.konversation, GESPRAECH_ANBIETER);
-  const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet });
-  await transkriptSql(sql, fertig, GESPRAECH_ANBIETER.length + VORSPANN_ZEILEN);
+  const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet, t, aenderungen });
+  await transkriptSql(sql, fertig, { anzahl: GESPRAECH_ANBIETER.length + VORSPANN_ZEILEN, t, aenderungen });
   return fertig.id;
 }
 

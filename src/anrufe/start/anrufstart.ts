@@ -1,10 +1,3 @@
-import { z } from "zod";
-
-const NICHT_LEER = z.string().min(1).brand<"NichtLeer">();
-export type NichtLeer = z.infer<typeof NICHT_LEER>;
-
-export const nichtLeer = (text: string): NichtLeer => NICHT_LEER.parse(text);
-
 export interface Sprachwahl {
   language: string;
   voiceProfile: string;
@@ -48,7 +41,6 @@ export interface AnrufStartEingabe {
   dritt: string;
   ownerEroeffnung: string;
   eroeffnungGesagt: boolean;
-  folgesatz: string;
   eingehend?: boolean | undefined;
 }
 
@@ -66,7 +58,7 @@ interface Gemeinsam {
 }
 
 export type AnrufStart =
-  | (Gemeinsam & { sprecher: "vorspann"; folgesatz: NichtLeer })
+  | (Gemeinsam & { sprecher: "vorspann" })
   | (Gemeinsam & { sprecher: "agent" });
 
 function overrideVon({ language, voiceId }: { language: string; voiceId: string }, firstMessage: string | null): Override {
@@ -76,12 +68,11 @@ function overrideVon({ language, voiceId }: { language: string; voiceId: string 
   };
 }
 
-export function anrufStart({ sprachen, dritt, ownerEroeffnung, eroeffnungGesagt, folgesatz, eingehend }: AnrufStartEingabe): AnrufStart {
+export function anrufStart({ sprachen, dritt, ownerEroeffnung, eroeffnungGesagt, eingehend }: AnrufStartEingabe): AnrufStart {
   const gemeinsam = { sprache: sprachen.language, offenlegungssprache: sprachen.disclosureLanguage };
   const providerSprache = { language: sprachen.providerLanguage, voiceId: sprachen.voiceId };
   if (eroeffnungGesagt) {
-    const nachVorspann = nichtLeer(folgesatz);
-    return { ...gemeinsam, sprecher: "vorspann", folgesatz: nachVorspann, eroeffnung: "", firstMessage: nachVorspann, override: overrideVon(providerSprache, nachVorspann) };
+    return { ...gemeinsam, sprecher: "vorspann", eroeffnung: "", firstMessage: "", override: overrideVon(providerSprache, "") };
   }
   const gleicheSprache = sprachen.providerLanguage === sprachen.disclosureLanguage && !eingehend;
   const erste = ownerEroeffnung || (gleicheSprache ? "" : dritt) || null;

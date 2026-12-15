@@ -1,4 +1,4 @@
-import { attemptReachedProvider, createSecondaryLlmClient } from "./llm.js";
+import { attemptReachedProvider, createSecondaryLlmClient, isFristAblauf } from "./llm.js";
 import { config } from "./config.ts";
 import { metrics } from "./metrics.ts";
 import {
@@ -14,7 +14,9 @@ import { MANDATE_OUT_OF_SCOPE, MANDATE_OUT_OF_SCOPE_VALUES } from "./begriffe/an
 import * as store from "./store.js";
 import { speicherBereiche } from "./store.js";
 import { omitKeys } from "./utils/object.ts";
-import { precallResearchProvider } from "./research/registry.ts";
+import { fehlerText } from "./utils/fehler-text.ts";
+import { precallResearchProvider, inCallSearchProvider } from "./research/registry.ts";
+import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
 const bereiche = speicherBereiche(store);
@@ -92,7 +94,14 @@ function briefingActive() {
   return config.tenancy.precallBriefingEnabled && config.tenancy.assistantContextEnabled;
 }
 
-function briefingSystem(toolNames, researching) {
+const OHNE_NACHSCHLAGEN = `Er kann nichts
+  nachschlagen, niemanden`;
+const MIT_NACHSCHLAGEN = `Er kann im Gespräch
+  öffentlich prüfbare Fakten nachschlagen, aber nichts über Personen. Er kann
+  niemanden`;
+
+function briefingSystem({ toolNames, researching, lookupAvailable }) {
+  const tools = lookupAvailable ? [...toolNames, LOOK_UP_TOOL_NAME] : toolNames;
   const base = `Du bereitest einen Telefonanruf vor, den ein KI-Telefonassistent gleich im
 Auftrag eines Nutzers führen wird. Du sprichst nicht selbst und formulierst
 keine Sätze, die gesprochen werden.
@@ -103,8 +112,7 @@ Halte zusätzlich in open_questions fest, was der Auftrag offen lässt -
 kurze Fragen, keine Vermutungen.
 
 Harte Grenzen:
-- Der Assistent hat NUR diese Werkzeuge: ${toolNames.join(", ")}. Er kann nichts
-  nachschlagen, niemanden weiterverbinden, nicht später zurückrufen, keinen
+- Der Assistent hat NUR diese Werkzeuge: ${tools.join(", ")}. ${lookupAvailable ? MIT_NACHSCHLAGEN : OHNE_NACHSCHLAGEN} weiterverbinden, nicht später zurückrufen, keinen
   Kalender lesen und KEINE Termine eintragen oder buchen. Schreibe nie einen
   Hintergrund, der so etwas voraussetzt. Ein Terminwunsch ist für ihn eine
   Nachricht, die er mitbringt - kein Vorgang, den er abschliesst.
@@ -188,7 +196,13 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
   const provider = precallResearchProvider({
     tenantAllows: mandant.settings.allowResearch === true,
   });
-  const system = briefingSystem(agentToolNames(), Boolean(provider));
+  const profile = await bereiche.einstellungen.resolveProfile(tenantId);
+  const lookupProvider = inCallSearchProvider({ tenantAllows: profile.allowLookup === true });
+  const system = briefingSystem({
+    toolNames: agentToolNames(),
+    researching: Boolean(provider),
+    lookupAvailable: Boolean(lookupProvider),
+  });
   const userText = provider
     ? ownerMessage(researchEgressInput({ objective, ownerNotes, constraints }))
     : ownerMessage({ objective, ownerNotes, constraints, to });
@@ -207,7 +221,8 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
     bookAbortedAttempt({ err, tenantId, promptChars: system.length + userText.length });
     if (attemptReachedProvider(err))
       bookResearchSearchFee({ tenantId, searches: searchesToBook(provider, undefined) });
-    console.warn(`[precall-briefing] uebersprungen: ${err?.message || String(err)}`);
+    const grund = isFristAblauf(err) ? "timeout" : fehlerText(err) || String(err);
+    console.warn(`[precall-briefing] uebersprungen: ${grund}`);
     return null;
   }
   bookTokenUsage({ tenantId, callId: null, usage: turn.usage });

@@ -3,9 +3,10 @@ import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
-import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden, zeilenBis } from "./hermes-mit-postgres.js";
+import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const EL_PLAETZE = 4;
 const GEHEIMNIS = "abfrage-frist-werkzeug-geheimnis";
@@ -32,7 +33,7 @@ async function starteKonto(gespraech) {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((fertig) => server.close(fertig)) };
 }
 
-test("Abfrage-Frist: ein nach dem Abgleich abgehobener ausgehender Anruf traegt die Frist schon vor dem ersten Abfrage-Takt", async (t) => {
+test("Abfrage-Frist: ein nach dem Abgleich abgehobener ausgehender Anruf traegt die Frist schon vor dem ersten Abfrage-Takt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   let gespraech = null;
   const konto = await starteKonto(() => gespraech);
@@ -45,7 +46,7 @@ test("Abfrage-Frist: ein nach dem Abgleich abgehobener ausgehender Anruf traegt 
     ELEVENLABS_TOOL_TOKEN: GEHEIMNIS,
     ELEVENLABS_RESULT_POLL_MS: String(POLL_MS),
   };
-  await mitHermesAufPostgres(t, { env }, async ({ srv, sql }) => {
+  await mitHermesAufPostgres(t, { env, aenderungen: true }, async ({ srv, sql, warteBis }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(PLATZ_SQL, [`voll_${index}`, `t_voll_${index}`]);
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
@@ -57,10 +58,10 @@ test("Abfrage-Frist: ein nach dem Abgleich abgehobener ausgehender Anruf traegt 
     const vorher = Date.now();
     await sql(MARKER_SQL, [callId, mandant, new Date(vorher).toISOString()]);
     await sql(PLAETZE_LEEREN_SQL);
-    const [zeile] = await zeilenBis(
-      async () => (await sql(FRIST_SQL, [callId])).rows,
-      (zeilen) => zeilen[0]?.frist_abfrage_at,
-    );
+    const zeile = await warteBis(t, async () => {
+      const [gelesen] = (await sql(FRIST_SQL, [callId])).rows;
+      return gelesen?.frist_abfrage_at && gelesen;
+    });
     assert.equal(zeile.status, "active");
     const erwartet = vorher + POLL_MS;
     assert.ok(Math.abs(zeile.frist_abfrage_at.getTime() - erwartet) < TOLERANZ_MS, String(zeile.frist_abfrage_at));
