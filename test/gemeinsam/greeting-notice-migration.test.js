@@ -5,7 +5,7 @@ import { INBOUND_NOTICES } from "../../src/i18n/inbound-notice.ts";
 import { makePgStore } from "../../src/store/pg.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
-test("backfillGreetingNotices: markerlose Greetings bekommen den sprachrichtigen Satz voran, Rueckgabe = beide tenantIds", () => {
+test("backfillGreetingNotices: markerlose Greetings bekommen den englischen Satz voran, Rueckgabe = beide tenantIds", () => {
   const s = {
     settings: {
       de_tenant: { greeting: "Hallo, hier ist Hermes." },
@@ -19,8 +19,14 @@ test("backfillGreetingNotices: markerlose Greetings bekommen den sprachrichtigen
   };
   const changed = backfillGreetingNotices(s);
   assert.deepEqual(changed.sort(), ["de_tenant", "en_tenant"]);
-  assert.ok(s.settings.de_tenant.greeting.startsWith(INBOUND_NOTICES.de));
-  assert.ok(s.settings.en_tenant.greeting.startsWith(INBOUND_NOTICES.de));
+  assert.ok(
+    s.settings.de_tenant.greeting.startsWith(INBOUND_NOTICES.en),
+    `ohne Sprache steht der englische Hinweis vorn: ${s.settings.de_tenant.greeting}`,
+  );
+  assert.ok(
+    s.settings.en_tenant.greeting.startsWith(INBOUND_NOTICES.en),
+    `ohne Sprache steht der englische Hinweis vorn: ${s.settings.en_tenant.greeting}`,
+  );
 });
 
 test("backfillGreetingNotices: idempotent, zweiter Lauf aendert nichts", () => {
@@ -30,6 +36,20 @@ test("backfillGreetingNotices: idempotent, zweiter Lauf aendert nichts", () => {
   const changed = backfillGreetingNotices(s);
   assert.deepEqual(changed, []);
   assert.equal(s.settings.t.greeting, afterFirst);
+});
+
+test("backfillGreetingNotices: Greeting mit Hinweis in irgendeiner Sprache bleibt unveraendert", () => {
+  const s = {
+    settings: {
+      de_tenant: { greeting: `${INBOUND_NOTICES.de} Hallo, hier ist Hermes.` },
+      fr_tenant: { greeting: `${INBOUND_NOTICES.fr} Bonjour, ici Hermes.` },
+      en_tenant: { greeting: `${INBOUND_NOTICES.en} Hi, this is Hermes.` },
+    },
+  };
+  const vorher = structuredClone(s.settings);
+  const changed = backfillGreetingNotices(s);
+  assert.deepEqual(changed, []);
+  assert.deepEqual(s.settings, vorher);
 });
 
 test("backfillGreetingNotices: Nicht-String-Greeting bleibt unberuehrt (kein Crash, kein Write)", () => {
@@ -58,7 +78,7 @@ test("backfillGreetingNotices: init() auf pg schreibt den Pflichtsatz in die DB-
     BOOTSTRAP_TENANT_ID,
   ]);
   assert.ok(
-    rows[0].greeting.includes(INBOUND_NOTICES.de),
-    `DB-Zeile traegt den Pflichtsatz NICHT (FORCE-RLS-Schreibpfad kaputt): ${rows[0].greeting}`,
+    rows[0].greeting.startsWith(INBOUND_NOTICES.en),
+    `DB-Zeile traegt den englischen Pflichtsatz NICHT vorn (FORCE-RLS-Schreibpfad kaputt): ${rows[0].greeting}`,
   );
 });

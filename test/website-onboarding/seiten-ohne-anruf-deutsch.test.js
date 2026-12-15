@@ -53,15 +53,34 @@ async function setup() {
 const de = localeFor("de");
 const es = localeFor("es");
 const deNewsletter = de.newsletter;
-const deNotice = de.inboundNotice;
 
-test("Seite ohne Anruf: Self-Service-Zustand eines Mandanten mit altem defaultLanguage=es ist deutsch", async () => {
+const zustand = async (s, abfrage) =>
+  JSON.parse((await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie })).body);
+
+test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch, auch bei altem defaultLanguage=es", async () => {
   const s = await setup();
   try {
-    const res = await request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
-    const body = JSON.parse(res.body);
-    assert.equal(body.language, "de");
-    assert.equal(body.formatLocale, de.dateLocale);
+    const body = await zustand(s, "");
+    assert.equal(body.language, "en", "ohne Abfrage sprache gilt der Rueckfall Englisch");
+    assert.equal(body.formatLocale, localeFor("en").dateLocale);
+  } finally {
+    await s.close();
+  }
+});
+
+test("Seite ohne Anruf: Self-Service-Zustand folgt der Abfrage sprache, unbekannte Sprache wird Englisch", async () => {
+  const s = await setup();
+  try {
+    for (const [abfrage, erwartet] of [
+      ["?sprache=de", "de"],
+      ["?sprache=fr", "fr"],
+      ["?sprache=en", "en"],
+      ["?sprache=xx", "en"],
+    ]) {
+      const body = await zustand(s, abfrage);
+      assert.equal(body.language, erwartet, `${abfrage}: Sprache der Seite`);
+      assert.equal(body.formatLocale, localeFor(erwartet).dateLocale, `${abfrage}: Datumsformat der Seite`);
+    }
   } finally {
     await s.close();
   }
@@ -95,7 +114,7 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
   }
 });
 
-test("Seite ohne Anruf: Eroeffnungs-Migration setzt den deutschen Pflichtsatz, auch bei altem defaultLanguage=es", async () => {
+test("Seite ohne Anruf: Eroeffnungs-Migration setzt den englischen Pflichtsatz, auch bei altem defaultLanguage=es", async () => {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, "t_es");
   await db.query(`UPDATE tenant SET default_language = 'es' WHERE id = 't_es'`);
@@ -106,7 +125,7 @@ test("Seite ohne Anruf: Eroeffnungs-Migration setzt den deutschen Pflichtsatz, a
   const geoeffnet = makePgStore(runner);
   await geoeffnet.init();
   const { greeting } = geoeffnet.load().settings.t_es;
-  assert.ok(greeting.startsWith(deNotice), greeting);
+  assert.ok(greeting.startsWith(localeFor("en").inboundNotice), `ohne Sprache steht der englische Hinweis vorn: ${greeting}`);
 });
 
 test("Seite ohne Anruf: Fehlerseiten bei ungueltigem Newsletter-Token sind deutsch", async () => {

@@ -156,7 +156,7 @@ test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, 
       "Owner-Call NICHT enthalten",
     );
     assert.equal("streamToken" in body.calls[0], false, "streamToken NIE geleakt (publicCall)");
-    assert.deepEqual(body.greetingTemplates, greetingTemplatesFor("de"), "Vorlagen mitgeliefert in der Sprache des Tenants");
+    assert.deepEqual(body.greetingTemplates, greetingTemplatesFor("en"), "Vorlagen ohne Sprache englisch");
     assert.deepEqual(
       body.calendar.map((e) => e.title),
       ["B-Termin"],
@@ -174,11 +174,11 @@ test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attrib
     const tenantB = tenants.find((t) => t.id === TENANT_B);
     tenantB.country = "US";
     const en = JSON.parse((await getState(s)).body);
-    assert.equal(en.language, "de");
-    assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("de"), "eine Aufloesung fuer beides (G5)");
+    assert.equal(en.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
+    assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("en"), "eine Aufloesung fuer beides (G5)");
     tenantB.country = "FR";
     const fr = JSON.parse((await getState(s)).body);
-    assert.equal(fr.language, "de");
+    assert.equal(fr.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
   } finally {
     await s.close();
   }
