@@ -35,12 +35,17 @@ const WIEDERHOLUNG_MINDESTFRIST_MINUTEN = 15;
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
-export const SEMGREP_AUSNAHME = {
+export const SEMGREP_AUSNAHMEN = [{
   datei: "src/tts/directive-synth.ts",
   regel: "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack",
   zeile: "token === null",
   grund: "token === null vergleicht mit dem Rückgabewert null bei Fristablauf von ergebnisOderNull, kein Geheimnis",
-};
+}, {
+  datei: "src/telephony/outbound-gates.ts",
+  regel: "ajinabraham.njsscan.dos.regex_dos.regex_dos",
+  zeile: "E164.test(to)",
+  grund: "Fehlalarm: Regex ohne verschachtelte Wiederholung, linear gemessen; vom Inhaber freigegeben am 14.12.2026 (#7915)",
+}];
 export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
@@ -167,7 +172,7 @@ function zeileDesBefunds(befund, lies) {
 }
 
 export function semgrepOhneAusnahme(befunde, lies = (pfad) => readFileSync(pfad, "utf8")) {
-  return befunde.filter((befund) => befund.path !== SEMGREP_AUSNAHME.datei || befund.check_id !== SEMGREP_AUSNAHME.regel || !zeileDesBefunds(befund, lies).includes(SEMGREP_AUSNAHME.zeile));
+  return befunde.filter((befund) => !SEMGREP_AUSNAHMEN.some((eintrag) => befund.path === eintrag.datei && befund.check_id === eintrag.regel && zeileDesBefunds(befund, lies).includes(eintrag.zeile)));
 }
 
 export function basisAus(argv) {

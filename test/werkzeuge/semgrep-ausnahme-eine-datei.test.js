@@ -17,9 +17,18 @@ const lies = () => QUELLE;
 
 const befund = (path, check_id, line = path === DATEI ? AUSNAHME_ZEILE : 7) => ({ path, check_id, start: { line }, extra: { message: "Treffer", lines: "requires login" } });
 
+const TOR_DATEI = "src/telephony/outbound-gates.ts";
+const REGEX_REGEL = "ajinabraham.njsscan.dos.regex_dos.regex_dos";
+
 test("Die Ausnahme gilt nur fuer die Datei der Ablage und die Timing-Regel", () => {
-  assert.equal(pruefen.SEMGREP_AUSNAHME.datei, DATEI);
-  assert.equal(pruefen.SEMGREP_AUSNAHME.regel, REGEL);
+  assert.ok(Array.isArray(pruefen.SEMGREP_AUSNAHMEN), "SEMGREP_AUSNAHMEN ist eine Liste von Ausnahmen");
+  assert.deepEqual(
+    pruefen.SEMGREP_AUSNAHMEN.map(({ datei, regel }) => ({ datei, regel })),
+    [
+      { datei: DATEI, regel: REGEL },
+      { datei: TOR_DATEI, regel: REGEX_REGEL },
+    ],
+  );
 });
 
 test("Befund der Timing-Regel in der Ablage-Datei wird nicht gemeldet", () => {
