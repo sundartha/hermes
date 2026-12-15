@@ -188,20 +188,23 @@ test("Kriterium 12 (body): die Benachrichtigung eines Mailbox-Anrufs traegt kein
   assert.equal(meldung.body, `Anruf bei ${ZIEL}: ${MAILBOX_ZUSAMMENFASSUNG}`, `nur Gegenstelle und Zusammenfassung: ${meldung.body}`);
 });
 
-test("Kriterium 4: get_call_result in es liefert die Zusammenfassung wortgleich und den Grund als Kennwort, die Karte haengt den Grundsatz in es an", async () => {
+test("Kriterium 4: get_call_result in es liefert die Zusammenfassung in es und den Grund als Kennwort, die Karte haengt den Grundsatz in es an", async () => {
   const { ergebnis, zeile } = await karteFuer(MAILBOX_ANRUF, "es");
-  assert.equal(ergebnis.structuredContent.result_summary, MAILBOX_ZUSAMMENFASSUNG, "result_summary ist die gespeicherte Zusammenfassung ohne Satz");
+  const zusammenfassung = uebersetzung(MAILBOX_ZUSAMMENFASSUNG, "es");
+  assert.equal(ergebnis.structuredContent.result_summary, zusammenfassung, "result_summary ist die Uebersetzung der gespeicherten Zusammenfassung ohne Satz");
   assert.equal(ergebnis.structuredContent.result_reason, "mailbox");
-  assert.equal(zeile, `${MAILBOX_ZUSAMMENFASSUNG} ${uebersetzung(MAILBOX_SATZ_EN, "es")}`, `die Karte zeigt Zusammenfassung und Grundsatz aus hermes/labels in es: ${zeile}`);
+  assert.equal(zeile, `${zusammenfassung} ${uebersetzung(MAILBOX_SATZ_EN, "es")}`, `die Karte zeigt Zusammenfassung und Grundsatz aus hermes/labels in es: ${zeile}`);
 });
+
+const zusammenfassungIn = (zusammenfassung, sprache) => (sprache === "de" ? zusammenfassung : uebersetzung(zusammenfassung, sprache));
 
 for (const sprache of ["de", "fr"]) {
   test(`Kriterium 6: die Karte in ${sprache} zeigt den geprueften Grundsatz und den offenen Termin, ohne das Uebersetzungsmodell fuer den Bestand ergebnis`, async () => {
     for (const durchgang of [1, 2]) {
       const mailbox = await karteFuer(MAILBOX_ANRUF, sprache);
-      assert.equal(mailbox.zeile, `${MAILBOX_ZUSAMMENFASSUNG} ${MAILBOX_SATZ[sprache]}`, `Durchgang ${String(durchgang)}: Grundsatz in ${sprache}: ${mailbox.zeile}`);
+      assert.equal(mailbox.zeile, `${zusammenfassungIn(MAILBOX_ZUSAMMENFASSUNG, sprache)} ${MAILBOX_SATZ[sprache]}`, `Durchgang ${String(durchgang)}: Grundsatz in ${sprache}: ${mailbox.zeile}`);
       const offen = await karteFuer(kennung("offen"), sprache);
-      assert.equal(offen.zeile, `${TERMIN_ZUSAMMENFASSUNG} ${TERMIN_OFFEN[sprache]}`, `Durchgang ${String(durchgang)}: offener Termin in ${sprache}: ${offen.zeile}`);
+      assert.equal(offen.zeile, `${zusammenfassungIn(TERMIN_ZUSAMMENFASSUNG, sprache)} ${TERMIN_OFFEN[sprache]}`, `Durchgang ${String(durchgang)}: offener Termin in ${sprache}: ${offen.zeile}`);
       assert.deepEqual(ergebnisAnfragen.filter((angefragt) => angefragt === sprache), [], `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
     }
   });
@@ -227,7 +230,7 @@ const TERMINSAETZE = Object.freeze([
 for (const [name, sprache, satz] of TERMINSAETZE) {
   test(`Kriterium 5: die Karte zeigt fuer den Termin ${name} in ${sprache} "${satz}"`, async () => {
     const { zeile } = await karteFuer(kennung(name), sprache);
-    assert.equal(zeile, `${TERMIN_ZUSAMMENFASSUNG} ${satz}`, `Terminsatz in ${sprache} aus appointment: ${zeile}`);
+    assert.equal(zeile, `${zusammenfassungIn(TERMIN_ZUSAMMENFASSUNG, sprache)} ${satz}`, `Terminsatz in ${sprache} aus appointment: ${zeile}`);
   });
 }
 
