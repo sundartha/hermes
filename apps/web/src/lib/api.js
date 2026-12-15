@@ -62,7 +62,7 @@ async function apiRequest(path, { method = "GET", parseJson = true, body } = {})
 }
 
 export function fetchTenantState() {
-  return apiRequest("/api/self-service/state");
+  return apiRequest(`/api/self-service/state?sprache=${encodeURIComponent(getLang())}`);
 }
 
 export async function logout() {

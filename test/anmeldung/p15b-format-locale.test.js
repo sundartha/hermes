@@ -70,23 +70,38 @@ async function setup() {
   };
 }
 
-function getState(s, cookie) {
-  return request("GET", `${s.base}/api/self-service/state`, { cookie });
+function getState(s, cookie, abfrage = "") {
+  return request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie });
 }
 
-test("P15b/C2: /api/self-service/state liefert formatLocale = localeFor(language).dateLocale", async () => {
+test("P15b/C2: /api/self-service/state ohne Sprache liefert Englisch, formatLocale = localeFor(language).dateLocale", async () => {
   const s = await setup();
   try {
     for (const tenant of TENANTS) {
       const res = await getState(s, s.cookies[tenant.tenantId]);
       assert.equal(res.status, 200);
       const body = JSON.parse(res.body);
-      assert.equal(body.language, "de", `${tenant.tenantId}: Seite ohne Anruf ist deutsch`);
+      assert.equal(body.language, "en", `${tenant.tenantId}: Seite ohne Sprache ist englisch`);
       assert.equal(
         body.formatLocale,
         localeFor(body.language).dateLocale,
         `${tenant.tenantId}: formatLocale stammt aus DERSELBEN Aufloesung wie language`,
       );
+      assert.equal(body.formatLocale, "en-GB", `${tenant.tenantId}: konkreter Wert`);
+    }
+  } finally {
+    await s.close();
+  }
+});
+
+test("P15b/C2: /api/self-service/state mit sprache=de liefert Deutsch, unabhaengig vom Mandanten", async () => {
+  const s = await setup();
+  try {
+    for (const tenant of TENANTS) {
+      const res = await getState(s, s.cookies[tenant.tenantId], "?sprache=de");
+      assert.equal(res.status, 200);
+      const body = JSON.parse(res.body);
+      assert.equal(body.language, "de", `${tenant.tenantId}: die deutsche Seite fragt mit sprache=de und bekommt Deutsch`);
       assert.equal(body.formatLocale, "de-DE", `${tenant.tenantId}: konkreter Wert`);
     }
   } finally {

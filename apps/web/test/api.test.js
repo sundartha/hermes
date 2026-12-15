@@ -55,7 +55,7 @@ test("fetchTenantState gibt JSON bei 200 zurueck und ruft same-origin ohne Auth-
     assert.deepEqual(data, payload);
     assert.equal(f.calls.length, 1);
     const { path, options } = f.calls[0];
-    assert.equal(path, "/api/self-service/state");
+    assert.equal(path, `/api/self-service/state?sprache=${getLang()}`, "der Zustand wird in der Sprache der Seite abgefragt");
     assert.equal(options.credentials, "same-origin");
     assert.equal(options.method, "GET");
     assert.equal(options.headers.Authorization, undefined);
