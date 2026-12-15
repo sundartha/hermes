@@ -7,6 +7,8 @@ import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 const ZEITGRENZE_MS = 120_000;
 const EIGENE_AKTION = "warte_auf_protokoll_ereignis_eigene_aktion";
 const ANDERE_AKTION = "warte_auf_protokoll_ereignis_andere_aktion";
+const VORHANDENE_AKTION = "warte_auf_protokoll_ereignis_vorhandene_aktion";
+const OHNE_TESTKONTEXT = /braucht den Testkontext/;
 const NOCH_OFFEN = Symbol("noch offen");
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
@@ -35,4 +37,11 @@ test("warteAufProtokoll mit Kontext: ein fremder Eintrag lässt das Warten offen
   const treffer = await warten;
   assert.equal(treffer.length, 1, "warteAufProtokoll endet mit genau dem einen passenden Eintrag");
   assert.equal(treffer[0].detail, "passend");
+});
+
+test("warteAufProtokoll ohne Testkontext scheitert sofort, auch wenn der passende Eintrag schon da ist", { timeout: ZEITGRENZE_MS }, async () => {
+  const hermes = laufendesHermes();
+  await protokollieren(hermes, VORHANDENE_AKTION, "vorhanden");
+
+  await assert.rejects(async () => hermes.warteAufProtokoll(VORHANDENE_AKTION), OHNE_TESTKONTEXT, "warteAufProtokoll verlangt den Testkontext, statt auf eine eigene Frist auszuweichen");
 });

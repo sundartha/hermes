@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { echtWarten } from "../echt-warten.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -34,8 +33,6 @@ const FINGERABDRUCK_ZEICHEN = 16;
 const UNBELEGTE_KOSTEN_CENT = 20;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const KOSTENQUELLE_NICHT_VERFUEGBAR = "unavailable";
-const PROTOKOLL_FRIST_MS = 3000;
-const PROTOKOLL_TAKT_MS = 20;
 const ANFRAGE_FRIST_MS = 5000;
 export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
@@ -367,18 +364,10 @@ function protokollWege(db, ereignisse) {
   }
 
   async function warteAufProtokoll(action, passt = () => true, t = undefined) {
-    if (t) {
-      return warteBis(t, async () => {
-        const treffer = await protokollTreffer(action, passt);
-        return treffer.length > 0 && treffer;
-      });
-    }
-    const frist = Date.now() + PROTOKOLL_FRIST_MS;
-    for (;;) {
+    return warteBis(t, async () => {
       const treffer = await protokollTreffer(action, passt);
-      if (treffer.length > 0 || Date.now() > frist) return treffer;
-      await echtWarten(PROTOKOLL_TAKT_MS);
-    }
+      return treffer.length > 0 && treffer;
+    });
   }
 
   return { warteBis, warteAufProtokoll };

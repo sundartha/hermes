@@ -1,68 +1,20 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import * as helfer from "../helpers.js";
+import { startServer } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 
-const FRIST_MS = 30_000;
-const FEHLER_FRIST = "Bedingung nicht innerhalb der Testfrist erreicht";
+const ZEITGRENZE_MS = 120_000;
 
-test("warte-auf-ereignis: eine schon erfuellte Bedingung kehrt ohne Ereignis zurueck", async () => {
-  assert.equal(typeof helfer.warteAufEreignis, "function");
-  await helfer.warteAufEreignis([new EventEmitter()], () => true, { timeoutMs: FRIST_MS });
-});
-
-test("warte-auf-ereignis: die Bedingung wird erst nach dem Ereignis erneut geprueft, das sie erfuellt", async () => {
-  const quelle = new EventEmitter();
-  let zustand = 0;
-  let geprueft = 0;
-  let fertig = false;
-  const warten = helfer
-    .warteAufEreignis([quelle], () => (geprueft += 1) > 0 && zustand === 2, { timeoutMs: FRIST_MS })
-    .then(() => (fertig = true));
-  zustand = 1;
-  quelle.emit("aenderung");
-  await Promise.resolve();
-  assert.equal(fertig, false, "Zustand 1 reicht nicht");
-  zustand = 2;
-  quelle.emit("aenderung");
-  await warten;
-  assert.equal(geprueft, 3, "einmal am Anfang, einmal je Ereignis");
-  assert.equal(quelle.listenerCount("aenderung"), 0, "Zuhoerer sind abgemeldet");
-});
-
-test("warte-auf-ereignis: jede der Quellen weckt die Pruefung", async () => {
-  const erste = new EventEmitter();
-  const zweite = new EventEmitter();
-  let bereit = false;
-  const warten = helfer.warteAufEreignis([erste, zweite], () => bereit, { timeoutMs: FRIST_MS });
-  bereit = true;
-  zweite.emit("aenderung");
-  await warten;
-  assert.equal(erste.listenerCount("aenderung"), 0);
-  assert.equal(zweite.listenerCount("aenderung"), 0);
-});
-
-test("warte-auf-ereignis: ohne Ereignis endet die Gesamtfrist mit derselben Meldung wie waitUntil", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const quelle = new EventEmitter();
-  const warten = helfer.warteAufEreignis([quelle], () => false, { timeoutMs: FRIST_MS });
-  t.mock.timers.tick(FRIST_MS - 1);
-  quelle.emit("aenderung");
-  t.mock.timers.tick(1);
-  await assert.rejects(warten, { message: FEHLER_FRIST });
-  assert.equal(quelle.listenerCount("aenderung"), 0);
-});
-
-test("warte-auf-ereignis: eine Logzeile des Testservers meldet das Ereignis log", async (t) => {
+test("warte-auf-ereignis: eine Logzeile des Testservers meldet das Ereignis log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
-  const srv = await helfer.startServer({ env: pgStartUmgebung(db.adresse) });
+  const srv = await startServer({ env: pgStartUmgebung(db.adresse) });
   try {
     const arten = [];
     srv.ereignisse.on("aenderung", (art) => arten.push(art));
@@ -74,7 +26,7 @@ test("warte-auf-ereignis: eine Logzeile des Testservers meldet das Ereignis log"
   }
 });
 
-test("warte-auf-ereignis: die Better-Stack-Attrappe meldet jede eingegangene Meldung als Ereignis", async () => {
+test("warte-auf-ereignis: die Better-Stack-Attrappe meldet jede eingegangene Meldung als Ereignis", { timeout: ZEITGRENZE_MS }, async (t) => {
   const eingang = await starteBetterStackAttrappe();
   try {
     const gesehen = [];
@@ -84,16 +36,14 @@ test("warte-auf-ereignis: die Better-Stack-Attrappe meldet jede eingegangene Mel
       body: JSON.stringify({ incident: { id: "a", status: "alert" }, text: "t" }),
     });
     assert.equal(antwort.status, 200);
-    await helfer.warteAufEreignis([eingang.ereignisse], () => gesehen.length === 1, {
-      timeoutMs: FRIST_MS,
-    });
+    await warteBis(t, { quellen: [eingang.ereignisse] }, () => gesehen.length === 1);
     assert.deepEqual(gesehen, [1]);
   } finally {
     await eingang.close();
   }
 });
 
-test("warte-auf-ereignis: die Anbieter-Attrappe meldet jede vermerkte Anfrage als Ereignis", async () => {
+test("warte-auf-ereignis: die Anbieter-Attrappe meldet jede vermerkte Anfrage als Ereignis", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await starteAnbieterServer(({ req, body, res, vermerke }) => {
     vermerke({ pfad: req.url, koerper: body });
     res.writeHead(200).end();
@@ -103,9 +53,7 @@ test("warte-auf-ereignis: die Anbieter-Attrappe meldet jede vermerkte Anfrage al
     anbieter.ereignisse.on("aenderung", () => gesehen.push(anbieter.anfragen.length));
     const antwort = await abrufMitFrist(`${anbieter.url}/v2/messages`, { method: "POST", body: "x" });
     assert.equal(antwort.status, 200);
-    await helfer.warteAufEreignis([anbieter.ereignisse], () => gesehen.length === 1, {
-      timeoutMs: FRIST_MS,
-    });
+    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => gesehen.length === 1);
     assert.deepEqual(gesehen, [1]);
   } finally {
     await anbieter.close();

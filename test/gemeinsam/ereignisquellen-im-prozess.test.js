@@ -31,6 +31,11 @@ function zaehleMeldungen(t, quelle) {
   return zaehler;
 }
 
+const MESSWERT_EXPORT = {
+  resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: MESSWERT, unit: "1", gauge: { dataPoints: [{ asInt: GEMELDETER_WERT }] } }] }] }],
+};
+const OHNE_TESTKONTEXT = /braucht den Testkontext/;
+
 const nochOffen = async (versprechen) => (await Promise.race([versprechen, Promise.resolve(NOCH_OFFEN)])) === NOCH_OFFEN;
 
 test("pglite: Lesen und SELECT … FOR UPDATE melden nichts, ein INSERT meldet genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -161,4 +166,19 @@ test("beendeSchleifen mit Kontext: bei einer offenen Anfrage endet es erst, nach
   await anfrage;
   await beenden;
   assert.equal(ablauf.beantwortetBeimEnde, true, "beendeSchleifen endet erst nach der Antwort auf die offene Anfrage");
+});
+
+test("warteAufExport ohne Testkontext scheitert sofort, auch wenn der passende Export schon da ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await startEmpfaenger();
+  t.after(() => empfaenger.stop());
+  empfaenger.exporte.push(MESSWERT_EXPORT);
+
+  await assert.rejects(async () => warteAufExport(empfaenger, (messung) => messung[MESSWERT]), OHNE_TESTKONTEXT, "warteAufExport verlangt den Testkontext, statt auf eine eigene Frist auszuweichen");
+});
+
+test("beendeSchleifen ohne Testkontext scheitert sofort, auch wenn keine Anfrage offen ist", { timeout: ZEITGRENZE_MS }, async () => {
+  const anbieter = makeAnbieter(() => okAntwort({}));
+  assert.equal(anbieter.offen, 0);
+
+  await assert.rejects(async () => beendeSchleifen(leererZustand(), anbieter), OHNE_TESTKONTEXT, "beendeSchleifen verlangt den Testkontext, statt auf eine eigene Frist auszuweichen");
 });

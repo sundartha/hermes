@@ -11,14 +11,12 @@ import { billThunk, terminateAndBillCall } from "../src/telephony/call-terminati
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, storeOpsFacade, waitUntil, withFetch } from "./helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, storeOpsFacade, withFetch } from "./helpers.js";
 
 export const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 export const CONV_ID = "conv_iel_b4";
 export const POLL_MS = 5;
 export const HTTP_OK = 200;
-const WARTE_FRIST_MS = 5000;
-export const WARTE = { timeoutMs: WARTE_FRIST_MS };
 const EREIGNIS_AENDERUNG = "aenderung";
 export const RUHE_TAKTE = 4;
 export const TRAEGER_SID = "v3:inbound-leg-sid";
@@ -206,14 +204,10 @@ export function beendeAktiveCalls(state) {
   for (const call of state.calls.filter((eintrag) => eintrag.status === "active")) ops.endCallRecord(state, call.id, "completed");
 }
 
-export async function beendeSchleifen(state, anbieter, t = undefined) {
+export async function beendeSchleifen(state, anbieter, t) {
   beendeAktiveCalls(state);
-  if (t) {
-    const { warteBis } = await import("./pg-helpers.js");
-    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 0);
-  } else {
-    await waitUntil(() => anbieter.offen === 0, WARTE);
-  }
+  const { warteBis } = await import("./pg-helpers.js");
+  await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 0);
   await ruhe(RUHE_TAKTE);
 }
 

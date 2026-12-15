@@ -178,6 +178,7 @@ test("Staging-Stresslauf frisch signiert: jede Stufe traegt Webhooks mit dem Zei
 
 test(
   "Lastlauf frisch signiert, echter Weg: die echte Umgebung nimmt frisch signierte Webhooks an, lehnt falsch signierte ab und die Wiederholung signiert mit der verschobenen Uhr",
+  POSTGRES_TESTFRIST,
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitAblage(async (ablage) => {
@@ -211,5 +212,4 @@ test(
       assert.ok(!("webhooks" in gestartet[0].konfiguration), "starteLokaleUmgebung liefert keine fertig signierten konfiguration.webhooks");
     });
   },
-  POSTGRES_TESTFRIST,
 );

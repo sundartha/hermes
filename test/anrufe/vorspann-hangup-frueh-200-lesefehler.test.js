@@ -114,7 +114,7 @@ async function mitAnbieter(t, lauf) {
       a = await starte();
       return a;
     };
-    await lauf({ a, neustart, sql, signer, aufrufe, relais, aenderungen });
+    await lauf({ a, neustart, sql, signer, aufrufe, relais, aenderungen, nochEinVersuch: nochEinVersuchMit(t) });
   } finally {
     relais.fortsetzen();
     await a.stop();
@@ -136,7 +136,7 @@ const zaehle = (text, marke) => text.split(marke).length - 1;
 const ausgabeBis = (t, srv, bedingung) =>
   warteBis(t, { quellen: [srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => bedingung(srv.stdout));
 
-async function nochEinVersuch(t, srv, anzahl = VERSUCHE_INSGESAMT + 1) {
+const nochEinVersuchMit = (t) => async (srv, anzahl = VERSUCHE_INSGESAMT + 1) => {
   const fenster = { signal: AbortSignal.any([t.signal, AbortSignal.timeout(NACHLAUF_MS)]) };
   try {
     await ausgabeBis(fenster, srv, (ausgabe) => zaehle(ausgabe, LESEFEHLER_LOG) >= anzahl);
@@ -144,7 +144,7 @@ async function nochEinVersuch(t, srv, anzahl = VERSUCHE_INSGESAMT + 1) {
     if (!fenster.signal.aborted) throw fehler;
     throw new Error(`${anzahl} Lesefehler im Fenster von ${NACHLAUF_MS} ms nicht erreicht`, { cause: fehler });
   }
-}
+};
 
 async function fruehes200MitLesefehler({ srv, sql, relais, signer, callId, art }) {
   relais.anhalten();
@@ -174,13 +174,13 @@ test("Ist der Zustand nach dem frühen 200 beim Auflegen kurz nicht lesbar, wird
 
 test("Bleibt der Zustand nach dem frühen 200 beim Auflegen unlesbar, bleibt der Anruf aktiv und die Versuche sind begrenzt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, neustart, sql, signer, aufrufe, relais }) => {
+  await mitAnbieter(t, async ({ a, neustart, sql, signer, aufrufe, relais, nochEinVersuch }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     const frisch = await neustart();
     await fruehes200MitLesefehler({ srv: frisch, sql, relais, signer, callId, art: "call.hangup" });
     await ausgabeBis(t, frisch, (ausgabe) => zaehle(ausgabe, LESEFEHLER_LOG) >= VERSUCHE_INSGESAMT);
-    await assert.rejects(nochEinVersuch(t, frisch), /nicht erreicht/);
+    await assert.rejects(nochEinVersuch(frisch), /nicht erreicht/);
     assert.equal(zaehle(frisch.stdout, LESEFEHLER_LOG), VERSUCHE_INSGESAMT);
     assert.equal(zaehle(frisch.stdout, PROZESS_LOG), VERSUCHE_INSGESAMT);
     assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
@@ -191,13 +191,13 @@ test("Bleibt der Zustand nach dem frühen 200 beim Auflegen unlesbar, bleibt der
 
 test("Andere Ereignisse als Auflegen werden nach dem frühen 200 nicht wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, neustart, sql, signer, relais }) => {
+  await mitAnbieter(t, async ({ a, neustart, sql, signer, relais, nochEinVersuch }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     const frisch = await neustart();
     await fruehes200MitLesefehler({ srv: frisch, sql, relais, signer, callId, art: "call.answered" });
     await ausgabeBis(t, frisch, (ausgabe) => ausgabe.includes(LESEFEHLER_LOG));
-    await assert.rejects(nochEinVersuch(t, frisch, 2), /nicht erreicht/);
+    await assert.rejects(nochEinVersuch(frisch, 2), /nicht erreicht/);
     assert.equal(zaehle(frisch.stdout, LESEFEHLER_LOG), 1);
     assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
   });
