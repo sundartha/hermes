@@ -71,13 +71,14 @@ async function mitInstanzen(datenbank, lauf) {
   }
 }
 
-test("Anruf mit begonnenem Nachlauf zeigt sofort completed ohne Transkriptzeilen und mit Platzhalter-Ergebnis", async () => {
+test("Anruf mit begonnenem Nachlauf zeigt sofort completed ohne Transkriptzeilen und mit wartendem Ergebnis", async () => {
   const datenbank = new Map([[CALL_ID, anruf({ elNachlaufStartedAt: NACHLAUF_BEGINN })]]);
   await mitInstanzen(datenbank, async (a) => {
     const { status, ergebnis } = await werkzeuge(a);
     assert.equal(status.status, "completed");
     assert.deepEqual(status.last_transcript_lines, []);
-    assert.match(ergebnis.result_summary, /Noch keine Zusammenfassung/);
+    assert.equal(ergebnis.result_summary, null, "ohne ausgewertetes Ergebnis liefert get_call_result keinen Wartetext");
+    assert.equal(ergebnis.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   });
 });
 

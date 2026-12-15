@@ -142,28 +142,32 @@ async function zusammenfassungen(anruf, sitzungssprache) {
   const werkzeuge = werkzeugeDerSitzung(sitzungssprache);
   const ereignis = await werkzeuge.get("await_call_event")({ call_id: CALL_ID, after_event_id: undefined });
   const ergebnis = await werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "en" });
-  return { warten: ereignis.structuredContent.result_summary, ergebnis: ergebnis.structuredContent.result_summary };
+  return { warten: ereignis.structuredContent, ergebnis: ergebnis.structuredContent };
 }
 
 const RUECKFRAGE_FAELLE = [
-  { name: "fehlgeschlagener fr-Anruf in einer de-Sitzung", anruf: { ...FEHLGESCHLAGEN, language: "fr" }, sitzung: "de" },
-  { name: "fr-Anruf ohne Zusammenfassung in einer de-Sitzung", anruf: { ...OHNE_ZUSAMMENFASSUNG, language: "fr" }, sitzung: "de" },
-  { name: "fehlgeschlagener Anruf ohne Sprache in einer fr-Sitzung", anruf: FEHLGESCHLAGEN, sitzung: "fr" },
-  { name: "Anruf ohne Sprache und ohne Zusammenfassung in einer fr-Sitzung", anruf: OHNE_ZUSAMMENFASSUNG, sitzung: "fr" },
+  { name: "fehlgeschlagener fr-Anruf in einer de-Sitzung", anruf: { ...FEHLGESCHLAGEN, language: "fr" }, sitzung: "de", wartet: false },
+  { name: "fr-Anruf ohne Zusammenfassung in einer de-Sitzung", anruf: { ...OHNE_ZUSAMMENFASSUNG, language: "fr" }, sitzung: "de", wartet: true },
+  { name: "fehlgeschlagener Anruf ohne Sprache in einer fr-Sitzung", anruf: FEHLGESCHLAGEN, sitzung: "fr", wartet: false },
+  { name: "Anruf ohne Sprache und ohne Zusammenfassung in einer fr-Sitzung", anruf: OHNE_ZUSAMMENFASSUNG, sitzung: "fr", wartet: true },
 ];
 
 for (const fall of RUECKFRAGE_FAELLE) {
-  test(`Kriterium 9 (${fall.name}): await_call_event nimmt den Satz aus dem Textpaket der Anrufsprache wie get_call_result`, async () => {
+  test(`Kriterium 9 (${fall.name}): await_call_event liefert wie get_call_result Kennwoerter statt eines Satzes`, async () => {
     const { warten, ergebnis } = await zusammenfassungen(fall.anruf, fall.sitzung);
-    assert.equal(typeof warten, "string", "await_call_event liefert einen Satz");
-    assert.equal(warten, ergebnis, "await_call_event zeigt denselben Satz wie get_call_result, die Sitzung wirkt nicht");
+    assert.equal(warten.result_summary, null, "await_call_event liefert keinen Satz");
+    assert.equal(ergebnis.result_summary, null, "get_call_result liefert keinen Satz");
+    assert.equal(warten.result_pending, fall.wartet, "await_call_event meldet result_pending");
+    assert.equal(ergebnis.result_pending, fall.wartet, "get_call_result meldet dasselbe result_pending");
   });
 }
 
-test("Kriterium 9: fr- und deutscher Anruf bekommen bei await_call_event verschiedene Saetze, unabhaengig von der Sitzung", async () => {
+test("Kriterium 9: fr- und deutscher Anruf bekommen bei await_call_event dasselbe Kennwort, unabhaengig von der Sitzung", async () => {
   const franzoesisch = await zusammenfassungen({ ...FEHLGESCHLAGEN, language: "fr" }, "de");
-  const ohneSprache = await zusammenfassungen(FEHLGESCHLAGEN, "de");
-  assert.notEqual(franzoesisch.warten, ohneSprache.warten, "der Satz des fr-Anrufs ist nicht der deutsche");
+  const ohneSprache = await zusammenfassungen(FEHLGESCHLAGEN, "fr");
+  assert.equal(franzoesisch.warten.failure_reason, "not-placed", "der fr-Anruf traegt das Kennwort des Fehlschlags");
+  assert.equal(ohneSprache.warten.failure_reason, franzoesisch.warten.failure_reason, "Anrufsprache und Sitzung aendern das Kennwort nicht");
+  assert.equal(franzoesisch.warten.result_summary, ohneSprache.warten.result_summary, "kein Satz in einer Sprache");
 });
 
 for (const sitzungssprache of ["de", "fr"]) {

@@ -22,7 +22,6 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(KARTE);
 const SKRIPTE = skriptbloecke(KARTE);
 const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
 const KARTEN_SKRIPT = SKRIPTE.find((code) => code.includes("function init()"));
-const PLATZHALTER = "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)";
 const ZEILE = '[data-row="state"]';
 const WERT = "[data-state-display]";
 
@@ -141,13 +140,13 @@ for (const sprache of ["en", "de", "fr"]) {
 test("Anrufkarte 4059: waehrend die Auswertung aussteht, steht dort nicht unbestaetigt", () => {
   const karte = oeffneKarte("de", "completed");
   karte.ergebnis({ result_summary: "Kurz.", result_state: "done_confirmed", result_reason: null });
-  karte.ergebnis({ result_summary: PLATZHALTER, objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
-  assert.equal(karte.sichtbar(), "none");
+  karte.ergebnis({ result_summary: null, result_pending: true, objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
+  assert.equal(karte.sichtbar(), "none", "bei result_pending zeigt die Karte nicht unbestaetigt");
 });
 
 test("Anrufkarte 4059: ein feststehendes nicht erledigt erscheint auch vor der Auswertung", () => {
   const karte = oeffneKarte("de", "completed");
-  karte.ergebnis({ result_summary: PLATZHALTER, objective_achieved: "unclear", result_state: "not_done", result_reason: "menu-only" });
+  karte.ergebnis({ result_summary: null, result_pending: true, objective_achieved: "unclear", result_state: "not_done", result_reason: "menu-only" });
   assert.equal(karte.sichtbar(), "");
   assert.equal(karte.text(), TEXTE.menue.de);
 });

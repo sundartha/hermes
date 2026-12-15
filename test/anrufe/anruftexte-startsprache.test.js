@@ -64,27 +64,30 @@ async function ergebnisVon(anruf) {
   });
 }
 
-test("get_call_result: ein Anruf mit language=fr bekommt die französische Platzhalter-Zusammenfassung und Widget-Sprache fr", async () => {
+test("get_call_result: ein Anruf mit language=fr bekommt kein Platzhaltertext, sondern result_pending, und Widget-Sprache fr", async () => {
   const antwort = await ergebnisVon(abgeschlossen({ language: "fr" }));
-  assert.equal(antwort.structuredContent.result_summary, anrufAnsicht("fr").awaitSummary);
-  assert.match(antwort.structuredContent.result_summary, /^\(Pas encore de résumé disponible/, "der Platzhalter bleibt französisch");
+  assert.equal(antwort.structuredContent.result_summary, null, "ohne ausgewertetes Ergebnis steht kein franzoesischer Platzhalter in result_summary");
+  assert.equal(antwort.structuredContent.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   assert.equal(antwort._meta[WIDGET_SPRACHE_META], "fr");
   assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
-test("get_call_result: ein Anruf ohne language bekommt die deutsche Platzhalter-Zusammenfassung und Widget-Sprache de", async () => {
+test("get_call_result: ein Anruf ohne language bekommt kein Platzhaltertext, sondern result_pending, und Widget-Sprache de", async () => {
   const antwort = await ergebnisVon(abgeschlossen({}));
-  assert.equal(antwort.structuredContent.result_summary, anrufAnsicht("de").awaitSummary);
+  assert.equal(antwort.structuredContent.result_summary, null, "ohne ausgewertetes Ergebnis steht kein deutscher Platzhalter in result_summary");
+  assert.equal(antwort.structuredContent.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");
   assert.equal(INHALTSSPRACHE_META in antwort._meta, false, "hermes/content_locale entfaellt");
 });
 
-test("get_call_result: fehlgeschlagener Anruf mit language=fr trägt den französischen Fehlertext, ohne language den deutschen", async () => {
+test("get_call_result: fehlgeschlagener Anruf mit language=fr und ohne language trägt nur das Kennwort failure_reason, keinen Fehlertext", async () => {
   const fr = await ergebnisVon(abgeschlossen({ status: "failed", failureReason: "no_answer", language: "fr" }));
   const de = await ergebnisVon(abgeschlossen({ status: "failed", failureReason: "no_answer" }));
-  assert.equal(fr.structuredContent.result_summary, anrufAnsicht("fr").callFailedSummary("no_answer"));
-  assert.equal(de.structuredContent.result_summary, anrufAnsicht("de").callFailedSummary("no_answer"));
-  assert.notEqual(fr.structuredContent.result_summary, de.structuredContent.result_summary);
+  for (const antwort of [fr, de]) {
+    assert.equal(antwort.structuredContent.result_summary, null, "ein gescheiterter Anruf traegt keinen Fehlschlagsatz in der Anrufsprache");
+    assert.equal(antwort.structuredContent.failure_reason, "no_answer");
+    assert.equal(antwort.structuredContent.result_pending, false);
+  }
 });
 
 test("get_call_result: laufender Anruf meldet 'noch aktiv' in jeder Startsprache englisch", async () => {

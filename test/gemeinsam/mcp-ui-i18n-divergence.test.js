@@ -53,6 +53,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     startedAt: "2026-06-26T09:59:50.000Z",
     endedAt: "2026-06-26T10:02:00.000Z",
     summary: "Rendez-vous confirmé pour samedi à onze heures.",
+    objectiveAchieved: true,
     transcript: [
       { role: "agent", text: "Bonjour, ici Hermes." },
       { role: "callee", text: "Bonjour, de quoi s'agit-il ?" },
@@ -112,7 +113,7 @@ test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, a
   const faelle = [
     { name: "eigene Auswertung (Karte) in Anrufsprache fr", anruf: EIGENER_ANRUF, mandant: "de", erwartet: "fr" },
     { name: "Anbieter-Zusammenfassung ohne Karte bleibt in der Anrufsprache de", anruf: ANBIETER_ANRUF, mandant: "fr", erwartet: "de" },
-    { name: "beendet ohne Text -> Platzhalter in Anrufsprache fr", anruf: FERTIGER_ANRUF, mandant: "de", erwartet: "fr" },
+    { name: "beendet ohne Text -> wartendes Ergebnis in Anrufsprache fr", anruf: FERTIGER_ANRUF, mandant: "de", erwartet: "fr" },
     { name: "beendet ohne Text und ohne Anrufsprache -> deutsch", anruf: { ...FERTIGER_ANRUF, language: undefined }, mandant: "en", erwartet: "de" },
     { name: "Fehlschlag ohne Text -> Anrufsprache fr", anruf: { ...FERTIGER_ANRUF, status: "failed", failureReason: "no-answer" }, mandant: "en", erwartet: "fr" },
   ];
@@ -123,17 +124,15 @@ test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, a
   }
 });
 
-test("WSP-S2: der Platzhalter 'noch keine Zusammenfassung' steht in der Anrufsprache, nie fest deutsch", async () => {
-  const texte = {};
+test("WSP-S2: ein wartendes Ergebnis liefert in keiner Sprache einen Platzhaltertext, sondern result_pending", async () => {
   for (const sprache of ["de", "en", "fr"]) {
     const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1", language: sprache } });
-    texte[sprache] = result.structuredContent.result_summary;
+    assert.equal(result.structuredContent.result_summary, null, `${sprache}: kein Wartetext in result_summary`);
+    assert.equal(result.structuredContent.result_pending, true, `${sprache}: das Ergebnis meldet result_pending`);
+    const text = result.content.map((teil) => teil.text).join("\n");
+    assert.match(text, /"result_pending":true/, `${sprache}: der Text an das Modell nennt result_pending`);
+    assert.doesNotMatch(text, /No summary available yet|Noch keine Zusammenfassung|Pas encore de résumé/, `${sprache}: kein Wartetext im Text an das Modell`);
   }
-  assert.match(texte.de, /Noch keine Zusammenfassung/);
-  assert.doesNotMatch(texte.en, /Noch keine|Zusammenfassung/);
-  assert.match(texte.en, /summary/i);
-  assert.match(texte.fr, /résumé/i);
-  assert.equal(new Set(Object.values(texte)).size, 3, "drei Sprachen, drei Texte");
 });
 
 test("WSP-S3: list_calls nennt die Sprache des neuesten Anrufs als Widget-Sprache, eine leere Liste die Startsprache, nie die Sitzungssprache", async () => {

@@ -36,7 +36,9 @@ const NEXT_STEP_OUTPUT = z.object({
 export const CALL_RESULT_OUTPUT = {
   call_id: z.string(),
   ...CALL_SUBJECT_OUTPUT,
-  result_summary: z.string(),
+  result_summary: z.string().nullable(),
+  result_pending: z.boolean(),
+  failure_reason: z.string().nullable(),
   objective_achieved: z.union([z.boolean(), z.string()]),
   result_state: z.string(),
   result_reason: z.string().nullable(),
@@ -51,6 +53,7 @@ export const AWAIT_EVENT_OUTPUT = {
   status: z.string().nullable(),
   failure_reason: z.string().nullable(),
   result_summary: z.string().nullable(),
+  result_pending: z.boolean().nullable(),
   objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
   result_state: z.string().nullable(),
   result_reason: z.string().nullable(),

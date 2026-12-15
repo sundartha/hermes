@@ -258,8 +258,8 @@ test("Die Anrufansicht ist fuer jede unterstuetzte Sprache vollstaendig", () => 
     assert.ok(ansicht, `localeFor(${language}).anrufAnsicht fehlt`);
     assert.ok(ansicht.roleAgent, `roleAgent fehlt fuer ${language}`);
     assert.ok(ansicht.roleCounterparty, `roleCounterparty fehlt fuer ${language}`);
-    assert.ok(ansicht.awaitSummary, `awaitSummary fehlt fuer ${language}`);
-    assert.equal(typeof ansicht.callFailedSummary, "function", `callFailedSummary fehlt fuer ${language}`);
+    assert.equal(ansicht.awaitSummary, undefined, `${language}: das Ergebnis meldet result_pending, die Anrufansicht traegt keinen Wartetext`);
+    assert.equal(ansicht.callFailedSummary, undefined, `${language}: das Ergebnis meldet failure_reason, die Anrufansicht traegt keinen Fehlschlagsatz`);
   }
 });
 
@@ -486,18 +486,3 @@ test("MCP-Texte en: Hinweise, Zählformen, Nutzung und Sperrtexte stehen wörtli
     [WORTLAUT_EN.karte, WORTLAUT_EN.ausweis, WORTLAUT_EN.zugang],
   );
 });
-
-const FEHLSCHLAGSATZ_JE_SPRACHE = {
-  de: ["Der Anruf ist nicht zustande gekommen. Grund: die Leitung war besetzt", "Der Anruf ist nicht zustande gekommen."],
-  en: ["The call did not go through. reason: the line was busy", "The call did not go through."],
-  fr: ["L'appel n'a pas abouti. motif : la ligne était occupée", "L'appel n'a pas abouti."],
-};
-
-for (const sprache of ["de", "en", "fr"]) {
-  test(`Anrufansicht ${sprache}: der Fehlschlagsatz steht wörtlich fest`, () => {
-    const ansicht = localeFor(sprache).anrufAnsicht;
-    assert.ok(ansicht, `localeFor(${sprache}).anrufAnsicht traegt den Fehlschlagsatz in der Anrufsprache`);
-    assert.deepEqual([ansicht.callFailedSummary("busy"), ansicht.callFailedSummary("weird")], FEHLSCHLAGSATZ_JE_SPRACHE[sprache]);
-    assert.equal(ansicht.callFailedSummary(null), null);
-  });
-}

@@ -36,14 +36,16 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   "delivered. Pass after_event_id so you do not receive the same question twice.";
 
 export const CALL_RESULT_DESCRIPTION =
-  "After the call has ended, returns call_id, result_summary, objective_achieved and the " +
+  "After the call has ended, returns call_id, result_summary, result_pending, failure_reason, objective_achieved and the " +
   "result card: outcome, commitments, counterparty_commitments, open_points, next_step, and next_steps (a list of {type, text, at} follow-ups agreed in the call; \"at\" is an optional date or date-time; Hermes enters nothing into any calendar), " +
   "result_state (done_confirmed, not_done or unconfirmed) and result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null). " +
   "This tool NEVER returns the raw transcript - the user keeps seeing the conversation " +
   "transcript in their own customer area for the retention period (30 days by default), " +
   "and place_call's diagnostic field only switches off the separate diagnostic retention, " +
   "independent of this response. Call this once get_call_status reports a final status - completed, " +
-  "failed or cancelled, not only completed - it carries the result summary for those too.";
+  "failed or cancelled, not only completed. result_pending=true means the result is still being " +
+  "evaluated: call again in a few seconds. For a failed call failure_reason names what went wrong " +
+  "and result_summary may be null.";
 
 export const AGENT_STATUS_DESCRIPTION =
   "Returns the status of the phone agent with these fields: number (the agent's phone " +

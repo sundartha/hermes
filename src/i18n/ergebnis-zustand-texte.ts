@@ -1,4 +1,3 @@
-import { FAILURE_REASON_TEXTS, FEHLSCHLAG_ANFANG, makeFailureSentence } from "./failure-reason-texts.ts";
 import { localeFor } from "./locales.ts";
 import { sprachangabeOf, spracheVon } from "./sprache.ts";
 
@@ -85,7 +84,6 @@ export function terminSatz(
 
 export type FremdTexte = Readonly<Record<string, string>>;
 
-const FEHLSCHLAG_GRUENDE = FAILURE_REASON_TEXTS.en;
 const TERMIN_BESTAETIGT_VORLAGE = "Confirmed by {who}. Appointment date: {date}. Time: {time}.";
 
 export const ERGEBNIS_BESTAND = Object.freeze({
@@ -96,9 +94,6 @@ export const ERGEBNIS_BESTAND = Object.freeze({
     TERMIN_TEXTE.en.gegenseite,
     TERMIN_TEXTE.en.fehlt,
     TERMIN_BESTAETIGT_VORLAGE,
-    FEHLSCHLAG_ANFANG,
-    FEHLSCHLAG_GRUENDE.reasonLabel,
-    ...Object.values(FEHLSCHLAG_GRUENDE.phrases),
   ]),
 });
 
@@ -142,15 +137,6 @@ function bestaetigterTermin(texte: FremdTexte, sprache: string, lage: TerminLage
 export function terminSatzAusTexten(texte: FremdTexte, sprache: string, lage: TerminLage | null): string | null {
   if (!lage) return null;
   return lage.bestaetigt ? bestaetigterTermin(texte, sprache, lage) : (texte[TERMIN_TEXTE.en.offen] ?? null);
-}
-
-export function fehlschlagSatzAusTexten(texte: FremdTexte, failureReason: string | null | undefined): string | null {
-  const anfang = texte[FEHLSCHLAG_ANFANG];
-  if (!failureReason || anfang === undefined) return null;
-  const phrase = makeFailureSentence(FEHLSCHLAG_GRUENDE)(failureReason);
-  const grund = phrase ? texte[phrase] : undefined;
-  const marke = texte[FEHLSCHLAG_GRUENDE.reasonLabel];
-  return grund !== undefined && marke !== undefined ? `${anfang} ${marke} ${grund}` : anfang;
 }
 
 export type Anrufsprache = { eigen: true; sprache: Sprache } | { eigen: false; code: string };

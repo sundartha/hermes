@@ -4,7 +4,6 @@ import { EL_ABORT_PROVIDER_TIMEOUT_MS, EL_TERMINATION_RESULT_ATTEMPTS } from "..
 import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
-import { LOCALES } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
@@ -54,7 +53,6 @@ const ZIEL_BEGRUESSUNGSSATZ = "Ich rufe an, um die Verbindung und die Begrüßun
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
-const ZUSAMMENFASSUNG_PLATZHALTER = Object.freeze(Object.values(LOCALES).map((locale) => locale.anrufAnsicht.awaitSummary));
 export const STIMMEN_NACHLAUF_QUELLEN = Object.freeze({
   versuche: EL_TERMINATION_RESULT_ATTEMPTS,
   abrufFristMs: EL_ABORT_PROVIDER_TIMEOUT_MS,
@@ -320,7 +318,7 @@ export function anruferBauen({ basis, token, ziel, sprache, auftraggeber, vornam
     for (;;) {
       const ergebnis = await ruf("get_call_result", { call_id: callId }).catch(() => undefined);
       const text = ergebnis?.result_summary;
-      if (typeof text === "string" && text.trim() !== "" && !ZUSAMMENFASSUNG_PLATZHALTER.includes(text)) return true;
+      if (ergebnis?.result_pending !== true && typeof text === "string" && text.trim() !== "") return true;
       if (uhr.jetzt() - beginn >= ERGEBNIS_FRIST_MS) return false;
       await uhr.warte(TAKT_MS);
     }

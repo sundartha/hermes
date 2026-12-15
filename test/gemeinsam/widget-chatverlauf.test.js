@@ -105,7 +105,6 @@ function widgetImBrowser(sprache, status) {
 }
 
 const ERGEBNIS = { call_id: "call_1", outcome: null, next_step: null, result_summary: "Termin gebucht.", objective_achieved: true };
-const PLATZHALTER = "(No summary available yet - wait about 5 seconds and call again if needed.)";
 const DREI = [
   { role: "agent", text: "Guten Tag, hier ist Hermes." },
   { role: "counterparty", text: "Ja, bitte?" },
@@ -167,7 +166,7 @@ test("Chatverlauf: ungueltige Eintraege fallen weg, gueltige bleiben in Reihenfo
 
 test("Chatverlauf: eine neue Antwort ersetzt die alten Blasen", () => {
   const widget = widgetImBrowser("de", "completed");
-  const unfertig = { ...ERGEBNIS, result_summary: PLATZHALTER, objective_achieved: "unclear" };
+  const unfertig = { ...ERGEBNIS, result_summary: null, result_pending: true, objective_achieved: "unclear" };
   widget.beantworte("get_call_result", { structuredContent: unfertig, content: [], _meta: { transcript: DREI } });
   assert.equal(widget.blasen().length, 3);
   widget.naechsterAbruf();

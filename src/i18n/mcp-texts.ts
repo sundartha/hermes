@@ -1,6 +1,4 @@
-import { FAILURE_REASON_TEXTS, FEHLSCHLAG_ANFANG, makeCallFailedSummary } from "./failure-reason-texts.ts";
 import { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
-import { AWAIT_SUMMARY } from "./platzhalter/warte-texte.ts";
 
 function countedText(lang: string, singular: (count: number) => string, plural: (count: number) => string) {
   return (count: number) => (new Intl.PluralRules(lang).select(count) === "one" ? singular(count) : plural(count));
@@ -123,20 +121,14 @@ export const ANRUF_ANSICHT_TEXTE = Object.freeze({
   de: Object.freeze({
     roleAgent: "Agent",
     roleCounterparty: "Gegenseite",
-    awaitSummary: AWAIT_SUMMARY.de,
-    callFailedSummary: makeCallFailedSummary("Der Anruf ist nicht zustande gekommen.", FAILURE_REASON_TEXTS.de),
   }),
   en: Object.freeze({
     roleAgent: "Agent",
     roleCounterparty: "Other party",
-    awaitSummary: AWAIT_SUMMARY.en,
-    callFailedSummary: makeCallFailedSummary(FEHLSCHLAG_ANFANG, FAILURE_REASON_TEXTS.en),
   }),
   fr: Object.freeze({
     roleAgent: "Agent",
     roleCounterparty: "Interlocuteur",
-    awaitSummary: AWAIT_SUMMARY.fr,
-    callFailedSummary: makeCallFailedSummary("L'appel n'a pas abouti.", FAILURE_REASON_TEXTS.fr),
   }),
 });
 
