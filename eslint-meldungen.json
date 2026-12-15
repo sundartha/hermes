@@ -120,6 +120,7 @@
   "@typescript-eslint/no-unsafe-argument": {"absicht":"any gelangt sonst unbemerkt in Funktionen.","weg":"Den Wert vorher mit src/utils/eingabe-pruefen.ts prüfen."},
   "@typescript-eslint/no-unsafe-assignment": {"absicht":"any gelangt sonst unbemerkt in Variablen.","weg":"Den Wert vorher mit src/utils/eingabe-pruefen.ts prüfen."},
   "@typescript-eslint/no-unsafe-call": {"absicht":"Aufrufe von any sind ungeprüft.","weg":"Den Wert vorher mit src/utils/eingabe-pruefen.ts prüfen."},
+  "@typescript-eslint/no-unsafe-class-instance-assignment": {"absicht":"Ein Wert mit unbekanntem Typ gelangt sonst unbemerkt in ein Feld einer Klasse.","weg":"Den Wert vorher mit src/utils/eingabe-pruefen.ts prüfen."},
   "@typescript-eslint/no-unsafe-declaration-merging": {"absicht":"Zusammengeführte Deklarationen verwirren.","weg":"Klasse und Schnittstelle getrennt benennen."},
   "@typescript-eslint/no-unsafe-enum-assignment": {"absicht":"Beliebige Werte passen nicht zu Enums.","weg":"Einen Enum-Eintrag verwenden."},
   "@typescript-eslint/no-unsafe-enum-comparison": {"absicht":"Vergleiche mit Enums brauchen Enum-Werte.","weg":"Mit dem Enum-Eintrag vergleichen."},
