@@ -147,15 +147,15 @@ for (const [fall, inhalt] of [
   });
 }
 
-for (const [fall, testCommit] of [
-  ["anderer Autor", { titel: TEST_COMMIT_TITEL, autor: FREMDER_AUTOR }],
-  ["Titel ohne (rot)", { titel: "Tests für #12 Häppchen 1", autor: APP_AUTOR }],
+for (const [fall, testCommit, erwartet] of [
+  ["anderer Autor", { titel: TEST_COMMIT_TITEL, autor: FREMDER_AUTOR }, 0],
+  ["Titel ohne (rot)", { titel: "Tests für #12 Häppchen 1", autor: APP_AUTOR }, 1],
 ]) {
-  test(`App-PR: Commit weicht vom Test-Commit ab (${fall}) → Exit-Code 1`, () => {
+  test(`App-PR: Commit weicht vom Test-Commit ab (${fall}) → Exit-Code ${erwartet}`, () => {
     mitStand((stand) => {
       const basis = grundstand(stand, testCommit);
       const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
-      assert.equal(lauf.status, 1, lauf.ausgabe);
+      assert.equal(lauf.status, erwartet, `Der Testschutz prüft nur Titel und Lage des Test-Commits, die Herkunft prüft src-Herkunft:\n${lauf.ausgabe}`);
     });
   });
 }
@@ -174,11 +174,11 @@ for (const [fall, login] of [
   ["anderer PR-Autor", "Antonio20045"],
   ["PR-Autor fehlt", undefined],
 ]) {
-  test(`Gültiger Test-Commit, aber ${fall} → Exit-Code 1`, () => {
+  test(`Gültiger Test-Commit, aber ${fall} → Exit-Code 0`, () => {
     mitStand((stand) => {
       const basis = grundstand(stand);
       const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login });
-      assert.equal(lauf.status, 1, lauf.ausgabe);
+      assert.equal(lauf.status, 0, `Der Testschutz liest keinen PR-Autor, die Herkunft prüft src-Herkunft:\n${lauf.ausgabe}`);
     });
   });
 }
@@ -195,6 +195,7 @@ for (const login of [APP_LOGIN, "Antonio20045"]) {
 
 test("TESTSCHUTZ_AUSWEG nennt den Test-Commit des Testschritts in einem PR der App als Weg, nicht mehr den Trailer", () => {
   assert.ok(!TESTSCHUTZ_AUSWEG.includes("Testerwartung-geaendert"), `TESTSCHUTZ_AUSWEG nennt den Trailer nicht mehr: ${TESTSCHUTZ_AUSWEG}`);
+  assert.ok(!TESTSCHUTZ_AUSWEG.includes("verhalten-geaendert"), `TESTSCHUTZ_AUSWEG nennt das Label nicht: ${TESTSCHUTZ_AUSWEG}`);
   assert.ok(TESTSCHUTZ_AUSWEG.includes("Tests für #<Issue> Häppchen <k> (rot)"), `TESTSCHUTZ_AUSWEG nennt den Titel des Test-Commits: ${TESTSCHUTZ_AUSWEG}`);
   assert.ok(TESTSCHUTZ_AUSWEG.includes(APP_LOGIN), `TESTSCHUTZ_AUSWEG nennt die App ${APP_LOGIN}: ${TESTSCHUTZ_AUSWEG}`);
 });
@@ -245,24 +246,27 @@ test("testschutzUrteil: Test-Commit und synchroner PR-Autor der App → nicht ro
   });
 });
 
-test("testschutzUrteil: Test-Commit, asynchroner PR-Autor ist ein Mensch → rot", async () => {
+test("testschutzUrteil: Test-Commit, asynchroner PR-Autor ist ein Mensch → nicht rot", async () => {
   await mitStandAsync(async (stand) => {
     const basis = grundstand(stand);
     const ergebnis = await urteilIn(stand, { basis, prAutor: async () => "Antonio20045" });
-    assert.equal(ergebnis.rot, true, ergebnis.text);
+    assert.equal(ergebnis.rot, false, `Der Testschutz prüft die Herkunft nicht mehr, das tut src-Herkunft:\n${ergebnis.text}`);
   });
 });
 
-test("testschutzUrteil: PR-Autor lässt sich nicht lesen → wirft oder rot, nie grün", async () => {
+test("testschutzUrteil: PR-Autor wird nicht gelesen, auch mit Test-Commit", async () => {
   await mitStandAsync(async (stand) => {
     const basis = grundstand(stand);
+    let aufrufe = 0;
     const ergebnis = await urteilIn(stand, {
       basis,
       prAutor: async () => {
-        throw new Error("HTTP 502");
+        aufrufe += 1;
+        return "Antonio20045";
       },
-    }).catch((fehler) => ({ rot: true, text: String(fehler) }));
-    assert.equal(ergebnis.rot, true, ergebnis.text);
+    });
+    assert.equal(aufrufe, 0, "Der Testschutz ruft den dritten Parameter von testschutzUrteil nicht auf");
+    assert.equal(ergebnis.rot, false, `Ein gedeckter Test-Commit ist im Testschutz grün, ohne PR-Autor:\n${ergebnis.text}`);
   });
 });
 
@@ -401,12 +405,12 @@ for (const [fall, inhalt] of [
   });
 }
 
-test("App-PR: zweiter Commit mit Test-Titel, aber fremdem Autor ändert die Testdatei → Exit-Code 1 und nennt die Datei", () => {
+test("App-PR: zweiter Commit mit Test-Titel, aber fremdem Autor ändert die Testdatei → Exit-Code 0, die Herkunft prüft src-Herkunft", () => {
   mitStand((stand) => {
     const basis = zweiTestCommits(stand, { titel: TEST_COMMIT_TITEL, autor: FREMDER_AUTOR });
     const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: APP_LOGIN });
-    assert.equal(lauf.status, 1, `Nur Commits der Test-App sind Test-Commits:\n${lauf.ausgabe}`);
-    assert.ok(lauf.ausgabe.includes(A), lauf.ausgabe);
+    assert.equal(lauf.status, 0, `Der Testschutz prüft nur Titel und Lage, nicht den Autor:\n${lauf.ausgabe}`);
+    assert.ok(lauf.zusammenfassung.includes(A), lauf.zusammenfassung);
   });
 });
 
@@ -462,11 +466,11 @@ test("App-PR: beide Commits mit Titel und Autor des Test-Commits sitzen nach ein
   });
 });
 
-test("App-PR: zwei Test-Commits, aber PR-Autor ist ein Mensch → Exit-Code 1", () => {
+test("App-PR: zwei Test-Commits, aber PR-Autor ist ein Mensch → Exit-Code 0", () => {
   mitStand((stand) => {
     const basis = zweiTestCommits(stand);
     const lauf = stand.testschutz({ basis, kopf: kopfVon(stand), login: "Antonio20045" });
-    assert.equal(lauf.status, 1, lauf.ausgabe);
+    assert.equal(lauf.status, 0, `Der Testschutz liest keinen PR-Autor:\n${lauf.ausgabe}`);
   });
 });
 
@@ -483,4 +487,9 @@ test("testschutzUrteil: zwei Test-Commits und PR-Autor der App → nicht rot", a
     const ergebnis = await urteilIn(stand, { basis, prAutor: () => APP_LOGIN });
     assert.equal(ergebnis.rot, false, `testschutzUrteil wertet alle Test-Commits der App:\n${ergebnis.text}`);
   });
+});
+
+test("TESTSCHUTZ_AUSWEG verweist für die Herkunft auf den Check src-Herkunft", () => {
+  assert.ok(TESTSCHUTZ_AUSWEG.includes("src-Herkunft"), `TESTSCHUTZ_AUSWEG nennt den Check src-Herkunft für die Herkunft: ${TESTSCHUTZ_AUSWEG}`);
+  assert.ok(TESTSCHUTZ_AUSWEG.includes("tools/src-herkunft.mjs"), `TESTSCHUTZ_AUSWEG nennt tools/src-herkunft.mjs: ${TESTSCHUTZ_AUSWEG}`);
 });
