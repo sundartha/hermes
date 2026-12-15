@@ -117,21 +117,6 @@ export const MCP_TEXTS = Object.freeze({
   }),
 });
 
-export const ANRUF_ANSICHT_TEXTE = Object.freeze({
-  de: Object.freeze({
-    roleAgent: "Agent",
-    roleCounterparty: "Gegenseite",
-  }),
-  en: Object.freeze({
-    roleAgent: "Agent",
-    roleCounterparty: "Other party",
-  }),
-  fr: Object.freeze({
-    roleAgent: "Agent",
-    roleCounterparty: "Interlocuteur",
-  }),
-});
-
 export const STATUS_ANSICHT_TEXTE = Object.freeze({
   de: Object.freeze({
     permissionItems: Object.freeze({

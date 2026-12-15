@@ -18,8 +18,6 @@ const ROUTE_AUFRUFE_JE_MINUTE = 30;
 const ROUTE_PUFFER_MS = 100;
 export const ROUTEN_ABSTAND_MS = (SEKUNDEN_JE_MINUTE * MS_JE_SEKUNDE) / ROUTE_AUFRUFE_JE_MINUTE + ROUTE_PUFFER_MS;
 const ENDSTATUS = Object.freeze(["completed", "failed", "cancelled", "no_answer", "busy"]);
-const GEGENSEITE = Object.freeze(["Gegenseite: ", "Other party: ", "Interlocuteur: "]);
-const AGENT = "Agent: ";
 const MIT_TEXT = /[\p{L}\p{N}]/u;
 const WORTGRENZE = /\P{L}+/u;
 const MIN_FREMDWOERTER = 2;
@@ -157,8 +155,7 @@ async function werkzeug({ abfrage, basis, token, name, argumente, ohneStruktur =
 }
 
 function gegenseitenText(zeile) {
-  const vorspann = GEGENSEITE.find((rolle) => zeile.startsWith(rolle));
-  return vorspann === undefined ? undefined : zeile.slice(vorspann.length);
+  return zeile?.role === "counterparty" ? String(zeile.text) : undefined;
 }
 
 function begruessungStelle(zeilen) {
@@ -167,12 +164,12 @@ function begruessungStelle(zeilen) {
 
 function rauschzeileBeantwortet(vorBegruessung) {
   return vorBegruessung.some(
-    (zeile, index) => gegenseitenText(zeile) !== undefined && vorBegruessung[index + 1]?.startsWith(AGENT),
+    (zeile, index) => gegenseitenText(zeile) !== undefined && vorBegruessung[index + 1]?.role === "agent",
   );
 }
 
 function fremdsprachig(zeile) {
-  const gesagt = zeile.toLowerCase().split(WORTGRENZE);
+  const gesagt = String(zeile.text).toLowerCase().split(WORTGRENZE);
   if (gesagt.some((wort) => DEUTSCH.has(wort))) return false;
   return FREMDSPRACHEN.some((liste) => gesagt.filter((wort) => liste.has(wort)).length >= MIN_FREMDWOERTER);
 }
@@ -191,7 +188,7 @@ function befundeVon(zeilen, stand) {
 
 function ueberlappung(bisher, fenster) {
   for (let laenge = Math.min(bisher.length, fenster.length); laenge > 0; laenge -= 1) {
-    if (bisher.slice(-laenge).every((zeile, index) => zeile === fenster[index])) return laenge;
+    if (bisher.slice(-laenge).every((zeile, index) => zeile.role === fenster[index].role && zeile.text === fenster[index].text)) return laenge;
   }
   return 0;
 }

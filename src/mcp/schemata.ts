@@ -15,7 +15,7 @@ export const CALL_STATUS_OUTPUT = {
   server_time: z.string().optional(),
   started_at: z.string().nullable().optional(),
   answered_at: z.string().nullable().optional(),
-  last_transcript_lines: z.array(z.string()),
+  last_transcript_lines: z.array(z.object({ role: z.string(), text: z.string() })),
   failure_reason: z.string().nullable(),
 };
 

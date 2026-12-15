@@ -56,9 +56,9 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v62.html",
+        "place_call": "ui://hermes/call/v63.html",
         "get_agent_number": "ui://hermes/my-number/v43.html",
-        "list_calls": "ui://hermes/calls/v42.html",
+        "list_calls": "ui://hermes/calls/v43.html",
         "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
@@ -67,11 +67,11 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v62.html",
+          "uri": "ui://hermes/call/v63.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v42.html",
+          "uri": "ui://hermes/calls/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -459,9 +459,9 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v62.html",
+        "place_call": "ui://hermes/call/v63.html",
         "get_agent_number": "ui://hermes/my-number/v43.html",
-        "list_calls": "ui://hermes/calls/v42.html",
+        "list_calls": "ui://hermes/calls/v43.html",
         "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
@@ -470,11 +470,11 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v62.html",
+          "uri": "ui://hermes/call/v63.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v42.html",
+          "uri": "ui://hermes/calls/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -588,9 +588,9 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v62.html",
+        "place_call": "ui://hermes/call/v63.html",
         "get_agent_number": "ui://hermes/my-number/v43.html",
-        "list_calls": "ui://hermes/calls/v42.html",
+        "list_calls": "ui://hermes/calls/v43.html",
         "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
@@ -599,11 +599,11 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v62.html",
+          "uri": "ui://hermes/call/v63.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v42.html",
+          "uri": "ui://hermes/calls/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -824,9 +824,9 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v62.html",
+        "place_call": "ui://hermes/call/v63.html",
         "get_agent_number": "ui://hermes/my-number/v43.html",
-        "list_calls": "ui://hermes/calls/v42.html",
+        "list_calls": "ui://hermes/calls/v43.html",
         "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
@@ -835,11 +835,11 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v62.html",
+          "uri": "ui://hermes/call/v63.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v42.html",
+          "uri": "ui://hermes/calls/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -894,9 +894,9 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v62.html",
+        "place_call": "ui://hermes/call/v63.html",
         "get_agent_number": "ui://hermes/my-number/v43.html",
-        "list_calls": "ui://hermes/calls/v42.html",
+        "list_calls": "ui://hermes/calls/v43.html",
         "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
@@ -905,11 +905,11 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v62.html",
+          "uri": "ui://hermes/call/v63.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v42.html",
+          "uri": "ui://hermes/calls/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -1679,7 +1679,20 @@
           "last_transcript_lines": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "text"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
             }
           },
           "failure_reason": {
@@ -1928,7 +1941,20 @@
           "last_transcript_lines": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "text"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
             }
           },
           "failure_reason": {
@@ -2398,6 +2424,12 @@
       "art": "bruch",
       "begruendung": "#7882 Haeppchen 2: get_call_result und await_call_event liefern den Termin als Daten (appointment mit confirmed, at, confirmed_by) statt eines angehaengten Terminsatzes; Grund und Termin setzt das Widget aus Kennwoertern zusammen, alle vier Widget-URIs bekommen ihre naechste Version (agent-status 41, my-number 43, calls 42, call 62). Noch nichts veroeffentlicht.",
       "stand_sha256": "de91dc4eba6f3faf7bf2c1e34277598aeffce69d6401cb1ab95f4e5bb22f033b"
+    },
+    {
+      "datum": "2026-12-15",
+      "art": "bruch",
+      "begruendung": "#7882 Haeppchen 3: last_transcript_lines liefert Objekte mit role (agent oder counterparty) und text statt Zeilen mit Rollenvorsatz; list_calls liefert startedAt als ISO-Zeit statt eines formatierten Datums; die Widget-URIs call und calls bekommen ihre naechste Version (calls 43, call 63). Noch nichts veroeffentlicht.",
+      "stand_sha256": "d6bb7e09c2bbf38278091e6ab6b67a0648acd16794f3ce3feba4f84c3dbf73ff"
     }
   ]
 }
