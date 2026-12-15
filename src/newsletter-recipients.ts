@@ -9,14 +9,19 @@ export const NEWSLETTER_CONFIRM_MAIL_DAILY_CAP = 10;
 
 export const NEWSLETTER_CONFIRM_TOKEN_TTL_MS = 48 * MS_PER_HOUR;
 
-const EMAIL_FORMAT_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const KEIN_LEERRAUM_ODER_AT = /^[^\s@]+$/;
 
 export function normalizeEmail(raw: string | number | null | undefined): string {
   return String(raw ?? "").trim().toLowerCase();
 }
 
 export function isValidEmailFormat(email: string): boolean {
-  return EMAIL_FORMAT_PATTERN.test(email);
+  const at = email.indexOf("@");
+  if (at < 1) return false;
+  const lokal = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (!KEIN_LEERRAUM_ODER_AT.test(lokal) || !KEIN_LEERRAUM_ODER_AT.test(domain)) return false;
+  return domain.slice(1, -1).includes(".");
 }
 
 function randomToken(): string {
