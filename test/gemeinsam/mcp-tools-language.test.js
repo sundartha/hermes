@@ -8,7 +8,6 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { config } from "../../src/config.ts";
 import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -160,25 +159,20 @@ test("get_agent_status-Textblock nennt ueberhaupt keine Waehrung mehr (ex MCP-08
 });
 
 test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite als Kennwort, auch bei scharfem Weltdefault", async () => {
-  setWorldDefaultLanguageEnabled(true);
-  try {
-    await withGateway({}, async () => {
-      const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-      const callsResult = await handlers.get("list_calls")({ language: "de" });
-      assert.equal(
-        toolText(callsResult),
-        MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
-        "der Fehlertext an die KI ist englisch",
-      );
-    });
-    await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
-      const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-      const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "de" });
-      assert.deepEqual(result.structuredContent.last_transcript_lines[1], { role: "counterparty", text: "Hi, what is this about?" }, "die Gegenseite steht als Kennwort counterparty");
-    });
-  } finally {
-    setWorldDefaultLanguageEnabled(false);
-  }
+  await withGateway({}, async () => {
+    const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
+    const callsResult = await handlers.get("list_calls")({ language: "de" });
+    assert.equal(
+      toolText(callsResult),
+      MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
+      "der Fehlertext an die KI ist englisch",
+    );
+  });
+  await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
+    const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
+    const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "de" });
+    assert.deepEqual(result.structuredContent.last_transcript_lines[1], { role: "counterparty", text: "Hi, what is this about?" }, "die Gegenseite steht als Kennwort counterparty");
+  });
 });
 
 test("leere oder unbekannte Sprache liefert den englischen Fehlertext", async () => {
@@ -344,15 +338,10 @@ test("get_agent_status-Textblock: Feldnamen sind in jeder Sprache englisch (P15/
 });
 
 test("registerTools ohne language-Argument nutzt den Weltdefault (P15/T3a)", async () => {
-  setWorldDefaultLanguageEnabled(true);
-  try {
-    await withGateway({ calls: [] }, async () => {
-      const result = await captureTools({}).get("list_calls")({ language: "en" });
-      assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls);
-    });
-  } finally {
-    setWorldDefaultLanguageEnabled(false);
-  }
+  await withGateway({ calls: [] }, async () => {
+    const result = await captureTools({}).get("list_calls")({ language: "en" });
+    assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls);
+  });
 });
 
 test("Bestandstests der MCP-Schicht decken ein EN-Sprachszenario ab (ex MCP-12)", () => {

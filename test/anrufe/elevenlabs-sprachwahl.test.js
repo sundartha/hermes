@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
 
 const BEKANNTE_SPRACHEN = Object.freeze(["de", "fr", "en"]);
@@ -21,14 +20,9 @@ test("localeFor: eine unbekannte Sprache oder ein Vererbungsname liefert den eng
   assert.equal(localeFor(undefined), LOCALES.en);
 });
 
-test("localeFor: ohne Sprache (undefined, null, leer) liefert den englischen Eintrag, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {
-  setWorldDefaultLanguageEnabled(false);
-  try {
-    for (const sprache of [undefined, null, ""]) {
-      assert.equal(localeFor(sprache), LOCALES.en, `localeFor(${JSON.stringify(sprache)}) liefert LOCALES.en, unabhaengig vom Schalter`);
-    }
-  } finally {
-    setWorldDefaultLanguageEnabled(true);
+test("localeFor: ohne Sprache (undefined, null, leer) liefert den englischen Eintrag", () => {
+  for (const sprache of [undefined, null, ""]) {
+    assert.equal(localeFor(sprache), LOCALES.en, `localeFor(${JSON.stringify(sprache)}) liefert LOCALES.en`);
   }
 });
 

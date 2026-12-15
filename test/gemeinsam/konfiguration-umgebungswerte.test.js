@@ -1021,7 +1021,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     provisioningCountry: "DE",
     geoEnabled: false,
     geoDbPath: "",
-    worldDefaultLanguageEnabled: false,
     bootstrapE164: "",
     bootstrapProvider: "",
   });
@@ -1096,7 +1095,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     provisioningCountry: "AT",
     geoEnabled: true,
     geoDbPath: "/geo.db",
-    worldDefaultLanguageEnabled: true,
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
   });
@@ -1196,10 +1194,12 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ungueltige Schalter melden 
     IN_CALL_CONSULT_ENABLED: false,
     PROVISIONING_ENABLED: false,
     GEO_ENABLED: false,
-    WORLD_DEFAULT_LANGUAGE_ENABLED: false,
   };
-  const ist = ladeGrosseRohwerte(Object.fromEntries(Object.keys(schalter).map((name) => [name, "kaputt"])));
-  assert.equal(ist.fehler.length, 10);
+  const ist = ladeGrosseRohwerte({
+    ...Object.fromEntries(Object.keys(schalter).map((name) => [name, "kaputt"])),
+    WORLD_DEFAULT_LANGUAGE_ENABLED: "kaputt",
+  });
+  assert.equal(ist.fehler.length, 9, "WORLD_DEFAULT_LANGUAGE_ENABLED wird nicht mehr gelesen und meldet keinen Fehler");
   for (const name of Object.keys(schalter)) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }

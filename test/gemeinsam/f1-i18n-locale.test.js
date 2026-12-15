@@ -4,7 +4,6 @@ import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "./pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { localeFor, LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 
 const OWNER_NAME = "Jonas Beispiel";
@@ -20,16 +19,16 @@ test("localeFor: bekannte Sprache liefert das passende Locale (de/fr/en)", () =>
   assert.equal(localeFor("en").language, "en");
 });
 
-test("Charakterisierung: localeFor faellt fail-safe auf DEFAULT_LANGUAGE zurueck (R7)", () => {
-  assert.equal(localeFor("xx").language, DEFAULT_LANGUAGE);
-  assert.equal(localeFor(undefined).language, DEFAULT_LANGUAGE);
-  assert.equal(localeFor(null).language, DEFAULT_LANGUAGE);
-  assert.equal(localeFor("").language, DEFAULT_LANGUAGE);
+test("Charakterisierung: localeFor faellt fail-safe auf Englisch zurueck (R7)", () => {
+  assert.equal(localeFor("xx").language, "en");
+  assert.equal(localeFor(undefined).language, "en");
+  assert.equal(localeFor(null).language, "en");
+  assert.equal(localeFor("").language, "en");
 });
 
 test("localeFor und styleClause: Namen aus der Objekt-Kette sind weder Sprache noch Stil", () => {
   for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
-    assert.equal(localeFor(name).language, DEFAULT_LANGUAGE, `Sprache ${name}`);
+    assert.equal(localeFor(name).language, "en", `Sprache ${name}`);
     for (const lang of SUPPORTED_LANGUAGES) {
       const klausel = LOCALES[lang].styleClause(name);
       assert.equal(typeof klausel, "string", `Stil ${name} (${lang}) ist kein Text`);
@@ -194,7 +193,6 @@ before(async () => {
   const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(db, seed);
   await speicher.zustandNachladen();
-  setWorldDefaultLanguageEnabled(true);
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 

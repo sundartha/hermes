@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 
@@ -14,7 +13,6 @@ const TO = "+4915112345678";
 const OWNER_FR_NUMBER = "+33123456789";
 const abbrechend = await starteAbbrechendeAttrappe("sprache", [BOOTSTRAP_TENANT_ID]);
 after(() => abbrechend.close());
-setWorldDefaultLanguageEnabled(true);
 
 function ownerSeed({ numberLanguage, settingsLanguage } = {}) {
   const number = {

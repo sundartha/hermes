@@ -5,7 +5,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { prodEnv } from "../prod-env.js";
 import { normalizePrivateNumber } from "../../src/store/state-ops.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +49-Gate scheitern (ex E2E-05)", async () => {
@@ -31,30 +30,25 @@ test("Schritt 1a: Onboard country=US + passende US-Privatnummer darf nicht am +4
 });
 
 test("Schritt 1b: Onboard country=US liefert Land und Zeitzone ohne Sprache (ex E2E-05)", async () => {
-  setWorldDefaultLanguageEnabled(true);
-  try {
-    const country = resolveOnboardCountry({
-      userCountry: "US",
-      proposedCountry: null,
-      fallbackCountry: "DE",
-    });
-    assert.equal(country, "US");
-    const geo = tenantGeoForCountry(country);
-    assert.deepEqual(geo, { country: "US", timezone: "America/New_York" });
+  const country = resolveOnboardCountry({
+    userCountry: "US",
+    proposedCountry: null,
+    fallbackCountry: "DE",
+  });
+  assert.equal(country, "US");
+  const geo = tenantGeoForCountry(country);
+  assert.deepEqual(geo, { country: "US", timezone: "America/New_York" });
 
-    const srv = await starteHermesAufPglite({
-      env: prodEnv({ WORLD_DEFAULT_LANGUAGE_ENABLED: "true" }),
-      seed: seedState({
-        tenants: [{ id: "t_e2e05b", status: "active", ...geo }],
-      }),
-    });
-    try {
-      const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.equal(health.status, 200, "Server bootet unter Produktionswerten mit einem US-Tenant");
-    } finally {
-      await srv.stop();
-    }
+  const srv = await starteHermesAufPglite({
+    env: prodEnv(),
+    seed: seedState({
+      tenants: [{ id: "t_e2e05b", status: "active", ...geo }],
+    }),
+  });
+  try {
+    const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
+    assert.equal(health.status, 200, "Server bootet unter Produktionswerten mit einem US-Tenant");
   } finally {
-    setWorldDefaultLanguageEnabled(true);
+    await srv.stop();
   }
 });
