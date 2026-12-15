@@ -290,21 +290,21 @@ test("place_call (MCP): eine 400-Kennung ohne Eintrag in der Tabelle zeigt den T
   });
 });
 
-test("place_call (MCP): ein 400 mit einem Satz in error zeigt den Satz wie heute", async () => {
+test("place_call (MCP): ein 400 mit einem Satz in error zeigt den Text von request_rejected, nie den Satz", async () => {
   const satz = "Dieser Hinweis kommt von einer Route, die noch nicht umgestellt ist.";
   await mitAntwortendemGateway({ error: satz }, async (handlers) => {
     const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
     assert.equal(ergebnis.isError, true);
-    assert.equal(mcpTextOf(ergebnis), satz);
+    assert.equal(mcpTextOf(ergebnis), MCP_ANFRAGE_ABGELEHNT, "MCP reicht keinen 400-Text mehr wörtlich durch");
   });
 });
 
-test("place_call (MCP): ein 400 mit einem Satz ohne Schlusspunkt, der auf Kleinbuchstaben endet, zeigt den Satz", async () => {
+test("place_call (MCP): ein 400 mit einem Satz ohne Schlusspunkt, der auf Kleinbuchstaben endet, zeigt den Text von request_rejected", async () => {
   const satz = "Bitte die Rufnummer pruefen";
   await mitAntwortendemGateway({ error: satz }, async (handlers) => {
     const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
     assert.equal(ergebnis.isError, true);
-    assert.equal(mcpTextOf(ergebnis), satz, "ein Satz mit Leerzeichen gilt nie als Kennung, auch ohne Schlusspunkt");
+    assert.equal(mcpTextOf(ergebnis), MCP_ANFRAGE_ABGELEHNT, "ein Satz mit Leerzeichen erscheint nie wörtlich in MCP");
   });
 });
 

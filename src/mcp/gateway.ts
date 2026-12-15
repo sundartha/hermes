@@ -22,7 +22,6 @@ interface HopAnfrage {
 interface HopFehler extends Error {
   httpStatus?: number;
   reason?: string;
-  inputHint?: string;
   inputError?: string;
   inputField?: string;
   inputMax?: number;
@@ -43,7 +42,7 @@ const anfrage: (
 const KENNUNG = /^[a-z0-9_]+$/;
 
 function eingabehinweis(json: unknown, hinweis: string): Partial<HopFehler> {
-  if (!KENNUNG.test(hinweis)) return { inputHint: hinweis };
+  if (!KENNUNG.test(hinweis)) return {};
   const field = feld(json, "field");
   const max = feld(json, "max");
   const allowed = feld(json, "allowed");

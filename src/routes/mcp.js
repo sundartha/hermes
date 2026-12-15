@@ -36,7 +36,7 @@ function auditNoTenant(scopedTenant, req) {
 
 function rejectIfNoTenant(scopedTenant, req, res) {
   if (scopedTenant !== TENANT_REJECT || req.auth) return false;
-  res.status(HTTP_FORBIDDEN).json({ error: "Keine Tenant-Zuordnung fuer diese Identitaet." });
+  res.status(HTTP_FORBIDDEN).json({ error: "no_tenant_linked" });
   return true;
 }
 

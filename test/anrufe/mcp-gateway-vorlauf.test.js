@@ -101,7 +101,7 @@ const STATUS_FAELLE = [
   { status: 500, body: { reason: "frozen" }, erwartet: TEXT_ANRUFPAUSE },
   { status: 499, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
   { status: 600, body: {}, erwartet: FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
-  { status: 400, body: { error: "objective ist zu lang." }, erwartet: "objective ist zu lang." },
+  { status: 400, body: { error: "objective ist zu lang." }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
   { status: 400, body: { error: 5 }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.REQUEST_REJECTED] },
   { status: 404, body: { error: "versteckt" }, erwartet: FEHLERTEXT[MCP_ERROR_CODE.NOT_FOUND] },
   { status: 400, body: { error: "versteckt", reason: "frozen" }, erwartet: TEXT_ANRUFPAUSE },

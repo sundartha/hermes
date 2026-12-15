@@ -80,7 +80,7 @@ const isClientError = (err) => err?.status >= HTTP_BAD_REQUEST && err.status < H
 function respondToParserError(err, res, next) {
   if (!err) return next();
   if (!isClientError(err)) return next(err);
-  res.status(err.status).json({ error: err.type || "bad request" });
+  res.status(err.status).json({ error: err.type ? err.type.replaceAll(".", "_") : "bad_request" });
 }
 
 function logRejectedVoiceBody(err, req) {

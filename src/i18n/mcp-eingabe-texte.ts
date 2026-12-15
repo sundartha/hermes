@@ -22,6 +22,7 @@ export const MCP_EINGABE_TEXTE: Readonly<Record<string, EingabeText>> = Object.f
   invalid_language: () => "language must be an ISO language code such as de, es or pt-br",
   invalid_event_id: () => "event_id is invalid",
   invalid_status: () => "status is invalid",
+  invalid_offset: () => "offset must be a whole number of 0 or more",
   answers_required: () => "answers is required",
   invalid_opening_sentence: () =>
     "opening_sentence is invalid: at most 200 characters, no question mark, no square or curly brackets",
