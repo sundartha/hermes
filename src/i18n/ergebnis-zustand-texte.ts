@@ -1,4 +1,10 @@
-import { ERGEBNIS_SAETZE, ERGEBNIS_SCHLUESSEL } from "../ui/widget-i18n.js";
+interface ErgebnisSaetze {
+  grund: Readonly<Record<string, string>>;
+  terminOffen: string;
+  terminBestaetigt: string;
+  gegenseite: string;
+  nichtGenannt: string;
+}
 
 const GRUND_DE: Readonly<Record<string, string>> = {
   "menu-only": "Nicht erledigt: Erreicht wurde nur eine Menü-Ansage, keine Person.",
@@ -37,22 +43,20 @@ const TERMIN_FR: TerminTexte = {
   fehlt: "non précisée",
 };
 
-function vorbefuellt(grund: Readonly<Record<string, string>>, termin: TerminTexte): Record<string, string> {
+function inSprache(saetze: ErgebnisSaetze, grund: Readonly<Record<string, string>>, termin: TerminTexte): Record<string, string> {
   const texte: Record<string, string> = {
-    [ERGEBNIS_SAETZE.terminOffen]: termin.offen,
-    [ERGEBNIS_SAETZE.terminBestaetigt]: termin.bestaetigt,
-    [ERGEBNIS_SAETZE.gegenseite]: termin.gegenseite,
-    [ERGEBNIS_SAETZE.nichtGenannt]: termin.fehlt,
+    [saetze.terminOffen]: termin.offen,
+    [saetze.terminBestaetigt]: termin.bestaetigt,
+    [saetze.gegenseite]: termin.gegenseite,
+    [saetze.nichtGenannt]: termin.fehlt,
   };
-  for (const [kennwort, original] of Object.entries(ERGEBNIS_SAETZE.grund)) texte[original] = grund[kennwort] ?? "";
+  for (const [kennwort, original] of Object.entries(saetze.grund)) texte[original] = grund[kennwort] ?? "";
   return texte;
 }
 
-export const ERGEBNIS_BESTAND = Object.freeze({
-  name: "ergebnis",
-  schluessel: ERGEBNIS_SCHLUESSEL,
-  vorbefuellt: Object.freeze({
-    de: vorbefuellt(GRUND_DE, TERMIN_DE),
-    fr: vorbefuellt(GRUND_FR, TERMIN_FR),
-  }),
-});
+export function ergebnisVorbefuellung(saetze: ErgebnisSaetze): Readonly<Record<string, Readonly<Record<string, string>>>> {
+  return Object.freeze({
+    de: inSprache(saetze, GRUND_DE, TERMIN_DE),
+    fr: inSprache(saetze, GRUND_FR, TERMIN_FR),
+  });
+}
