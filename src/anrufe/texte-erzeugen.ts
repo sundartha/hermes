@@ -5,7 +5,7 @@ import { createSecondaryLlmClient } from "../llm.js";
 import { metrics } from "../metrics.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../restricted-data.ts";
-import { anrufSpracheVon, spracheVon } from "../i18n/sprache.ts";
+import { spracheVon } from "../i18n/sprache.ts";
 import { forcedTool } from "../llm/tool-choice.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
@@ -209,7 +209,7 @@ async function zusammenfassungErzeugen({ anfrage, von, nach, schluessel }: { anf
 }
 
 export async function zusammenfassungIn(anfrage: ZusammenfassungAnfrage): Promise<string | null> {
-  const von = anrufSpracheVon(anfrage.von);
+  const von = spracheVon(anfrage.von);
   const nach = spracheVon(anfrage.nach);
   if (von === nach || SPRACHNAMEN.of(nach) === undefined) return null;
   const schluessel = `zusammenfassung:${anfrage.callId}:${nach}`;
