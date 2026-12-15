@@ -1,41 +1,63 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
+import express from "express";
 
-import { makeAuditStore } from "../../src/audit-store.js";
-import { runCancellationMailSweep } from "../../src/billing/cancellation-mail.ts";
-import * as ops from "../../src/store/state-ops.js";
-import {
-  request,
-  express,
-  makePgTestStore,
-  SESSION_COOKIE_NAME,
-  webAuth,
-  makeAccounts,
-  makeSessions,
-  signValue,
-  makeSelfServiceRoutes,
-  withConfigNamespaces,
-} from "../gemeinsam/kuendigung-importkopf.js";
+import request from "../gemeinsam/testserver-anfrage.mjs";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { makeStripeStub } from "../helpers.js";
+import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
+import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { config } from "../../src/config.ts";
+import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { wireWebLogin } from "../../src/wiring/web-login.js";
 
-const SECRET = "kuendigung-sprache-web-secret-0123456789";
 const SUB = "sub-kuendigung-sprache";
 const TENANT = "t_sub-kuendigung-sprache";
 const ACCOUNT_EMAIL = "kunde@kuendigung-sprache.invalid";
 const PUBLIC_URL = "https://kuendigung-sprache.example";
+const ABO = "sub_kuendigung_sprache";
 const PLAN_SLUG = "starter";
 const PLAN_NAME = "Starter";
 const ALTES_PERIODENENDE = 1893456000;
 const NEUES_PERIODENENDE = 1896134400;
 const MS_PER_SECOND = 1000;
 const HTTP_OK = 200;
-const SITZUNG_S = 3600;
+const HTTP_CREATED = 201;
+const HTTP_NICHT_GEFUNDEN = 404;
+const HTTP_ANBIETER_WEG = 503;
 const VERMERK_AUS_ALTER_ZEIT = "2026-08-12T10:15:00.000Z";
+const STRIPE_ORIGIN = "https://api.stripe.test";
+const BREVO_ORIGIN = "https://api.brevo.com";
 
 const BETREFF_DEUTSCH = "Bestätigung deiner Kündigung";
 const BETREFF_ENGLISCH = "Confirmation of your cancellation";
 const SIEZEN = /\b(Sie|Ihre|Ihrer|Ihr)\b/;
 
 const SPRACHE_SQL = "SELECT cancellation_mail_language FROM tenant WHERE id = $1";
+const VERSANDT_SQL = "SELECT 1 FROM audit_log WHERE tenant_id = $1 AND action = 'cancellation_mail_sent'";
+
+const mitStripe = makeStripeStub(config, STRIPE_LESEN_SCHLUESSEL);
+
+function konfiguration() {
+  const basis = webLoginBasisKonfiguration("https://api.workos.test");
+  return {
+    ...basis,
+    tenancy: { selfServiceEnabled: true, multiTenant: true },
+    auth: { ...basis.auth, devLoginEnabled: true, workosManagementApiKey: "" },
+    server: { ...basis.server, publicUrl: PUBLIC_URL },
+    billing: {
+      paymentEnabled: true,
+      stripeStarterPriceId: "price_starter",
+      stripeBusinessPriceId: "price_business",
+      paymentCurrency: "eur",
+      stripeCustomerRetryDelayMs: 0,
+      numberSetupFeeCents: 0,
+    },
+    provisioning: { releaseGraceMs: 0, provisioningCountry: "DE" },
+    mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
+  };
+}
 
 function wirkungsdatum(locale) {
   return new Intl.DateTimeFormat(locale, { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(
@@ -43,86 +65,98 @@ function wirkungsdatum(locale) {
   );
 }
 
-function abrechnung() {
-  return {
-    scheduleCancellation: async (params) => ({
-      subscriptionId: params.subscriptionId,
-      cancelAtPeriodEnd: true,
-      currentPeriodEnd: NEUES_PERIODENENDE,
-    }),
+function anbieter(echtesFetch) {
+  const zustand = { erreichbar: true };
+  const brevo = {
+    mails: [],
+    faelltAus: () => (zustand.erreichbar = false),
+    istZurueck: () => (zustand.erreichbar = true),
   };
+  const fetch = async (adresse, optionen = {}) => {
+    const ziel = new URL(String(adresse));
+    if (ziel.origin === BREVO_ORIGIN) {
+      if (!zustand.erreichbar) return Response.json({}, { status: HTTP_ANBIETER_WEG });
+      const koerper = JSON.parse(optionen.body);
+      brevo.mails.push({ subject: koerper.subject, text: koerper.textContent });
+      return Response.json({}, { status: HTTP_CREATED });
+    }
+    if (ziel.origin === STRIPE_ORIGIN) {
+      if ((optionen.method ?? "GET") === "POST" && ziel.pathname === `/v1/subscriptions/${ABO}`) {
+        return Response.json({ id: ABO, cancel_at_period_end: true, current_period_end: NEUES_PERIODENENDE });
+      }
+      return Response.json({}, { status: HTTP_NICHT_GEFUNDEN });
+    }
+    return echtesFetch(adresse, optionen);
+  };
+  return { brevo, fetch };
 }
 
-function sammelnderMailer({ ersterVersuchScheitert = false } = {}) {
-  const mails = [];
-  let versuche = 0;
+function beobachteterRunner(runner, aenderungen) {
   return {
-    mails,
-    sendMail: async (mail) => {
-      versuche++;
-      if (ersterVersuchScheitert && versuche === 1) throw new Error("connect ECONNREFUSED 127.0.0.1:465");
-      mails.push(mail);
+    ...runner,
+    withClient: async (fn) => {
+      try {
+        return await runner.withClient(fn);
+      } finally {
+        aenderungen.emit("aenderung", "datenbank");
+      }
     },
   };
 }
 
-async function aufbau(t, { mailer }) {
-  const { store, db, runner } = await makePgTestStore();
-  const accounts = makeAccounts(runner);
-  const sessions = makeSessions(runner);
-  const auditStore = makeAuditStore(runner);
-  const zustand = store.load();
-  ops.registerTenant(zustand, TENANT, { firstName: "Kunde", lastName: "Sprache" });
-  zustand.tenants.find((x) => x.id === TENANT).idpSubject = SUB;
-  await accounts.upsertOnFirstLogin({ sub: SUB, email: ACCOUNT_EMAIL });
-  await accounts.setStatus(TENANT, "active");
-  const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_S });
-  store.setTenantSubscription(TENANT, {
-    subscriptionId: "sub_kuendigung_sprache",
-    planSlug: PLAN_SLUG,
-    currentPeriodEnd: ALTES_PERIODENENDE,
-  });
-  const config = withConfigNamespaces({ paymentEnabled: true, publicUrl: PUBLIC_URL });
+async function starte(t, { store, runner, aenderungen }) {
+  const laeufe = new Map();
   const app = express();
   app.use(express.json());
-  app.use(
-    makeSelfServiceRoutes({
-      store,
-      webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
-      webAuthPendingMw: webAuth({ secret: SECRET, sessions, accounts }),
-      audit: () => {},
-      config,
-      billing: abrechnung(),
-      accounts,
-      provision: async () => {},
-      auditStore,
-      mailer,
-    }),
-  );
-  const server = await new Promise((fertig) => {
-    const sv = app.listen(0, "127.0.0.1", () => fertig(sv));
-  });
-  t.after(() => new Promise((fertig) => server.close(fertig)));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sessionId, SECRET))}`;
-  return {
+  const verdrahtet = await wireWebLogin({
+    app,
+    config: konfiguration(),
     store,
-    kuendigen: (body) => request("POST", `${base}/api/self-service/billing/cancel`, { cookie, body }),
-    nachversand: (nachversandMailer) =>
-      runCancellationMailSweep({
-        store,
-        mailer: nachversandMailer,
-        accounts,
-        config,
-        auditStore,
-        logger: { log: () => {}, warn: () => {} },
-      }),
-    spracheInDatenbank: async () => {
-      await store.drainFlushes();
-      const { rows } = await db.query(SPRACHE_SQL, [TENANT]).catch(() => ({ rows: [{}] }));
-      return rows[0]?.cancellation_mail_language;
-    },
-  };
+    audit: () => {},
+    provision: async () => ({ ok: true, wert: { reason: "dry_run" } }),
+    createPortalRunner: () => beobachteterRunner(runner, aenderungen),
+    stripeWebhookPath: "/webhooks/stripe",
+    appPath: "/app",
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => laeufe.set(name, lauf) },
+  });
+  const server = await new Promise((fertig) => {
+    const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));
+  });
+  t.after(() => new Promise((zu) => server.close(zu)));
+  return { ...verdrahtet, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function anmelden(base, accounts) {
+  const res = await request("POST", `${base}/auth/dev-login`, { body: { sub: SUB, email: ACCOUNT_EMAIL } });
+  const cookie = (res.cookies ?? []).find((zeile) => zeile.startsWith(`${SESSION_COOKIE_NAME}=`));
+  assert.ok(cookie, `Testaufbau: Anmeldung ohne Sitzung (${res.status})`);
+  await accounts.setStatus(TENANT, "active");
+  return cookie.split(";")[0];
+}
+
+async function mitHermes(t, lauf) {
+  const { brevo, fetch } = anbieter(globalThis.fetch);
+  await mitStripe(fetch, async () => {
+    const { store, db, runner } = await makePgTestStore();
+    const aenderungen = new EventEmitter();
+    const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
+    const cookie = await anmelden(base, accounts);
+    store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
+    await lauf({
+      store,
+      brevo,
+      kuendigen: (body) => request("POST", `${base}/api/self-service/billing/cancel`, { cookie, body }),
+      nachversand: async () => {
+        await zeitplaeneAnmelden();
+        await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
+      },
+      spracheInDatenbank: async () => {
+        await store.drainFlushes();
+        const { rows } = await db.query(SPRACHE_SQL, [TENANT]).catch(() => ({ rows: [{}] }));
+        return rows[0]?.cancellation_mail_language;
+      },
+    });
+  });
 }
 
 function pruefeEnglischeMail(mail) {
@@ -139,25 +173,23 @@ function pruefeDeutscheMail(mail) {
 }
 
 test("Kündigung auf der englischen Seite: die Bestätigung kommt sofort englisch", async (t) => {
-  const mailer = sammelnderMailer();
-  const hermes = await aufbau(t, { mailer });
+  await mitHermes(t, async ({ brevo, kuendigen }) => {
+    const antwort = await kuendigen({ sprache: "en" });
 
-  const antwort = await hermes.kuendigen({ sprache: "en" });
-
-  assert.equal(antwort.status, HTTP_OK);
-  assert.equal(mailer.mails.length, 1);
-  pruefeEnglischeMail(mailer.mails[0]);
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal(brevo.mails.length, 1);
+    pruefeEnglischeMail(brevo.mails[0]);
+  });
 });
 
 test("Kündigung auf der deutschen Seite: die Bestätigung kommt sofort deutsch und duzt", async (t) => {
-  const mailer = sammelnderMailer();
-  const hermes = await aufbau(t, { mailer });
+  await mitHermes(t, async ({ brevo, kuendigen }) => {
+    const antwort = await kuendigen({ sprache: "de" });
 
-  const antwort = await hermes.kuendigen({ sprache: "de" });
-
-  assert.equal(antwort.status, HTTP_OK);
-  assert.equal(mailer.mails.length, 1);
-  pruefeDeutscheMail(mailer.mails[0]);
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal(brevo.mails.length, 1);
+    pruefeDeutscheMail(brevo.mails[0]);
+  });
 });
 
 const KEINE_GUELTIGE_SPRACHE = [
@@ -170,16 +202,15 @@ const KEINE_GUELTIGE_SPRACHE = [
 
 for (const [fall, body] of KEINE_GUELTIGE_SPRACHE) {
   test(`Kündigung ${fall}: die Kündigung gilt, die Bestätigung kommt englisch`, async (t) => {
-    const mailer = sammelnderMailer();
-    const hermes = await aufbau(t, { mailer });
+    await mitHermes(t, async ({ store, brevo, kuendigen }) => {
+      const antwort = await kuendigen(body);
 
-    const antwort = await hermes.kuendigen(body);
-
-    assert.equal(antwort.status, HTTP_OK, "die Kündigung scheitert nie an der Sprachangabe");
-    assert.equal(JSON.parse(antwort.body).cancelAtPeriodEnd, true);
-    assert.equal(hermes.store.tenantSubscription(TENANT).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
-    assert.equal(mailer.mails.length, 1);
-    pruefeEnglischeMail(mailer.mails[0]);
+      assert.equal(antwort.status, HTTP_OK, "die Kündigung scheitert nie an der Sprachangabe");
+      assert.equal(JSON.parse(antwort.body).cancelAtPeriodEnd, true);
+      assert.equal(store.tenantSubscription(TENANT).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
+      assert.equal(brevo.mails.length, 1);
+      pruefeEnglischeMail(brevo.mails[0]);
+    });
   });
 }
 
@@ -190,36 +221,38 @@ const NACHVERSAND = [
 
 for (const [sprache, pruefeMail] of NACHVERSAND) {
   test(`Nachversand nach gescheitertem ersten Versand: die Sprache "${sprache}" steht am offenen Auftrag und verfällt nach dem Versand`, async (t) => {
-    const mailer = sammelnderMailer({ ersterVersuchScheitert: true });
-    const hermes = await aufbau(t, { mailer });
+    await mitHermes(t, async ({ store, brevo, kuendigen, nachversand, spracheInDatenbank }) => {
+      brevo.faelltAus();
 
-    assert.equal((await hermes.kuendigen({ sprache })).status, HTTP_OK);
-    assert.equal(mailer.mails.length, 0, "der erste Versand ist gescheitert");
-    assert.equal(hermes.store.cancellationMailPending(TENANT).pending, true, "der Versandauftrag bleibt offen");
-    assert.equal(await hermes.spracheInDatenbank(), sprache, "solange der Versand offen ist, steht die Sprache am Mandanten");
+      assert.equal((await kuendigen({ sprache })).status, HTTP_OK);
+      assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
+      assert.equal(store.cancellationMailPending(TENANT).pending, true, "der Versandauftrag bleibt offen");
+      assert.equal(await spracheInDatenbank(), sprache, "solange der Versand offen ist, steht die Sprache am Mandanten");
 
-    await hermes.nachversand(mailer);
+      brevo.istZurueck();
+      await nachversand();
 
-    assert.equal(mailer.mails.length, 1, "der Nachversand hat die Bestätigung verschickt");
-    pruefeMail(mailer.mails[0]);
-    const vermerk = hermes.store.cancellationMailPending(TENANT);
-    assert.deepEqual(
-      { pending: vermerk.pending, sprache: vermerk.sprache },
-      { pending: false, sprache: null },
-      "nach dem Versand ist der Auftrag erledigt und die Sprache gelöscht",
-    );
-    assert.equal(await hermes.spracheInDatenbank(), null, "nach dem Versand steht keine Sprache mehr in der Datenbank");
+      assert.equal(brevo.mails.length, 1, "der Nachversand hat die Bestätigung verschickt");
+      pruefeMail(brevo.mails[0]);
+      const vermerk = store.cancellationMailPending(TENANT);
+      assert.deepEqual(
+        { pending: vermerk.pending, sprache: vermerk.sprache },
+        { pending: false, sprache: null },
+        "nach dem Versand ist der Auftrag erledigt und die Sprache gelöscht",
+      );
+      assert.equal(await spracheInDatenbank(), null, "nach dem Versand steht keine Sprache mehr in der Datenbank");
+    });
   });
 }
 
 test("Nachversand eines alten offenen Vermerks ohne Sprache: die Bestätigung kommt englisch", async (t) => {
-  const hermes = await aufbau(t, { mailer: null });
-  hermes.store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: true, currentPeriodEnd: NEUES_PERIODENENDE });
-  hermes.store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
-  const mailer = sammelnderMailer();
+  await mitHermes(t, async ({ store, brevo, nachversand }) => {
+    store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: true, currentPeriodEnd: NEUES_PERIODENENDE });
+    store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
 
-  await hermes.nachversand(mailer);
+    await nachversand();
 
-  assert.equal(mailer.mails.length, 1);
-  pruefeEnglischeMail(mailer.mails[0]);
+    assert.equal(brevo.mails.length, 1);
+    pruefeEnglischeMail(brevo.mails[0]);
+  });
 });
