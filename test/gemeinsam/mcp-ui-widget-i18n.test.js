@@ -11,9 +11,8 @@ import {
   widgetHtml,
   withI18nScript,
 } from "../../src/ui/widget-catalog.ts";
-import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { makeDefaultState, registerTenant, setTenantGeo, tenantGeo } from "../../src/store/state-ops.js";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { registerTools } from "../../src/mcp-tools.js";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/telephony/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
@@ -281,13 +280,7 @@ test("UI-13 (Sicherungs-Invariante, gruen) - kein Markup-Schreibpfad im ausgelie
 });
 
 test("UI-15 (Mechanismus, gruen) - der Widget-Fallback ist EN-verankert, unabhaengig vom Weltdefault", () => {
-  try {
-    setWorldDefaultLanguageEnabled(false);
-    const { listeners, sandbox } = runI18nScriptInSandbox();
-    sendLocaleMessage(listeners, "xx");
-    assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
-    assert.equal(localeFor("xx").language, "de", "Kontrast: die Sprach-Achse faellt (Vor-Flip) auf de zurueck");
-  } finally {
-    setWorldDefaultLanguageEnabled(true);
-  }
+  const { listeners, sandbox } = runI18nScriptInSandbox();
+  sendLocaleMessage(listeners, "xx");
+  assert.equal(sandbox.window.HermesI18n.t("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
 });

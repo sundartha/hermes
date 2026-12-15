@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -53,8 +52,7 @@ const postJson = (app, body) =>
     body: JSON.stringify(body),
   });
 
-test("WORLD_DEFAULT_LANGUAGE_ENABLED=true (Default): Onboard mit country=ES -> Antwort ohne language", async () => {
-  setWorldDefaultLanguageEnabled(true);
+test("Onboard mit country=ES -> Antwort ohne language", async () => {
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, { tenantId: "t_es_on", country: "ES" });
@@ -63,21 +61,6 @@ test("WORLD_DEFAULT_LANGUAGE_ENABLED=true (Default): Onboard mit country=ES -> A
     assert.equal(json.country, "ES");
     assert.equal("language" in json, false);
   } finally {
-    await app.close();
-  }
-});
-
-test("WORLD_DEFAULT_LANGUAGE_ENABLED=false: Onboard mit country=ES -> Antwort ohne language", async () => {
-  setWorldDefaultLanguageEnabled(false);
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, { tenantId: "t_es_off", country: "ES" });
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.country, "ES");
-    assert.equal("language" in json, false);
-  } finally {
-    setWorldDefaultLanguageEnabled(true);
     await app.close();
   }
 });

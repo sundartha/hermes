@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 
 import { startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-
-const vorherigeStandardsprache = DEFAULT_LANGUAGE;
-before(() => setWorldDefaultLanguageEnabled(true));
-after(() => setWorldDefaultLanguageEnabled(vorherigeStandardsprache === "en"));
 
 const ZEITGRENZE_MS = 120_000;
 const HINWEIS_ANRUF_LAEUFT = "Call is still running. Please poll get_call_status and try again later.";

@@ -84,7 +84,7 @@
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/"],
-      "eingaenge": ["src/config.ts", "src/konfiguration/standardsprache.ts"],
+      "eingaenge": ["src/config.ts"],
       "nutzt": []
     },
     {
@@ -446,8 +446,7 @@
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
     "^src/lebenszeichen\\.[jt]s$",
-    "^src/(telephony|elevenlabs|geo|llm|queue|research|ui)/registry\\.[jt]s$",
-    "^src/konfiguration/standardsprache\\.[jt]s$"
+    "^src/(telephony|elevenlabs|geo|llm|queue|research|ui)/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
     "src/abschalten.js",

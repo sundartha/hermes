@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makePgStore } from "../../src/store/pg.js";
@@ -11,7 +11,6 @@ import {
   findTenant,
 } from "../../src/store/state-ops.js";
 import { DEFAULT_TIMEZONE, resolveTimezone } from "../../src/begriffe/sprache-zeit.ts";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { timezoneForCountry, tenantGeoForCountry } from "../../src/geo/resolve.ts";
 
 const A = "tenant_a";
@@ -24,10 +23,6 @@ async function reopen(db) {
   await store.init();
   return store;
 }
-
-before(async () => {
-  setWorldDefaultLanguageEnabled(true);
-});
 
 test("timezoneForCountry: bekannte Laender -> ihre Zone, unbekannt/leer -> DEFAULT_TIMEZONE", () => {
   assert.equal(timezoneForCountry("DE"), "Europe/Berlin");

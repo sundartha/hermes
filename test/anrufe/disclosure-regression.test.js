@@ -4,7 +4,6 @@ import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const DISCLOSURE_PREFIX = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von ";
@@ -24,7 +23,6 @@ before(async () => {
     }),
   );
   await speicher.zustandNachladen();
-  setWorldDefaultLanguageEnabled(true);
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
 });
 
@@ -50,16 +48,6 @@ test("P10-S1-1: disclosureSentence ohne language faellt auf Englisch (LOCALES.en
     sentence.startsWith("Hello, this is an AI assistant"),
     `EN-Weltdefault-Wortlaut fehlt: ${sentence}`,
   );
-});
-
-test("P10-S1-1b: disclosureSentence ohne language ist auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false englisch", () => {
-  setWorldDefaultLanguageEnabled(false);
-  try {
-    const sentence = disclosureSentence({ tenantId: BOOTSTRAP_TENANT_ID });
-    assert.equal(sentence, LOCALES.en.disclosure(OWNER_NAME), `ohne Sprache kommt der englische Offenlegungssatz, unabhaengig vom Schalter: ${sentence}`);
-  } finally {
-    setWorldDefaultLanguageEnabled(true);
-  }
 });
 
 test("T-P2-10: Outbound-Prompt weist den LLM an, die LLM-frei gesprochene Offenlegung NICHT zu wiederholen (G2)", () => {
