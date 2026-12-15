@@ -141,3 +141,18 @@ test("Seite ohne Anruf: Fehlerseiten bei ungueltigem Newsletter-Token sind deuts
     await s.close();
   }
 });
+
+test("Seite ohne Anruf: Self-Service-Zustand mit doppelter Sprachangabe ist englisch und scheitert nicht", async () => {
+  const s = await setup();
+  try {
+    for (const abfrage of ["?sprache=de&sprache=fr", "?sprache=de&sprache=de"]) {
+      const res = await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie });
+      assert.equal(res.status, 200, `${abfrage}: die Kontoseite laedt trotz doppelter Sprachangabe`);
+      const body = JSON.parse(res.body);
+      assert.equal(body.language, "en", `${abfrage}: eine Liste ist keine Sprache, es gilt Englisch`);
+      assert.equal(body.formatLocale, localeFor("en").dateLocale, `${abfrage}: englisches Datumsformat`);
+    }
+  } finally {
+    await s.close();
+  }
+});
