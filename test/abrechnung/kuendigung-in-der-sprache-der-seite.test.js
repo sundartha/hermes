@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { makePgStoreMitSperre, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -29,6 +29,7 @@ const HTTP_ANBIETER_WEG = 503;
 const VERMERK_AUS_ALTER_ZEIT = "2026-08-12T10:15:00.000Z";
 const STRIPE_ORIGIN = "https://api.stripe.test";
 const BREVO_ORIGIN = "https://api.brevo.com";
+const ANBIETERZEILE_ENGLISCH = "Sundartha — provider of the phone assistant Hermes";
 
 const BETREFF_DEUTSCH = "Bestätigung deiner Kündigung";
 const BETREFF_ENGLISCH = "Confirmation of your cancellation";
@@ -62,6 +63,12 @@ function konfiguration() {
 function wirkungsdatum(locale) {
   return new Intl.DateTimeFormat(locale, { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(
     new Date(NEUES_PERIODENENDE * MS_PER_SECOND),
+  );
+}
+
+function eingangEnglisch(zeitpunkt) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(zeitpunkt),
   );
 }
 
@@ -142,13 +149,24 @@ async function mitHermes(t, lauf) {
     const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
     const cookie = await anmelden(base, accounts);
     store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
+    const nachversandMit = (anmeldenVon) => async () => {
+      await anmeldenVon();
+      await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
+    };
     await lauf({
       store,
       brevo,
       kuendigen: (body) => request("POST", `${base}/api/self-service/billing/cancel`, { cookie, body }),
-      nachversand: async () => {
-        await zeitplaeneAnmelden();
-        await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
+      nachversand: nachversandMit(zeitplaeneAnmelden),
+      neustart: async () => {
+        await store.drainFlushes();
+        const neu = makePgStoreMitSperre(runner);
+        const { zustandsFunktionen } = await import("../../src/store.js");
+        Object.assign(neu, zustandsFunktionen(neu));
+        await neu.init();
+        t.after(() => neu.drainFlushes());
+        const neuVerdrahtet = await starte(t, { store: neu, runner, aenderungen });
+        return { store: neu, nachversand: nachversandMit(neuVerdrahtet.zeitplaeneAnmelden) };
       },
       spracheInDatenbank: async () => {
         await store.drainFlushes();
@@ -257,5 +275,75 @@ test("Nachversand eines alten offenen Vermerks ohne Sprache: die Bestätigung ko
 
     assert.equal(brevo.mails.length, 1);
     pruefeEnglischeMail(brevo.mails[0]);
+  });
+});
+
+test("Nachversand ohne bekannten Tarif und ohne Periodenende: die englische Bestätigung nennt die Rückfälle, den Eingang mit Uhrzeit und den Anbieter", async (t) => {
+  await mitHermes(t, async ({ store, brevo, nachversand }) => {
+    store.setTenantSubscription(TENANT, { planSlug: null, currentPeriodEnd: null, cancelAtPeriodEnd: true });
+    store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT });
+
+    await nachversand();
+
+    assert.equal(brevo.mails.length, 1);
+    const { text } = brevo.mails[0];
+    assert.ok(text.includes("Cancelled contract: your plan"), "ohne Tarif nennt die Mail „your plan“");
+    assert.ok(
+      text.includes("It takes effect on the end of the current billing period."),
+      "ohne Periodenende wird die Kündigung zum Ende des laufenden Abrechnungszeitraums wirksam",
+    );
+    assert.ok(
+      text.includes(`of ${eingangEnglisch(VERMERK_AUS_ALTER_ZEIT)} (Berlin time).`),
+      "der Eingang steht mit Datum, Uhrzeit und „(Berlin time)“",
+    );
+    assert.ok(text.includes(ANBIETERZEILE_ENGLISCH), "die englische Mail nennt den Anbieter Sundartha");
+  });
+});
+
+const ABSAETZE_UND_WIRKUNGSDATUM = [
+  ["en", undefined, (text) => text.includes(`It takes effect on ${wirkungsdatum("en-GB")}.`), /Cancelled contract: Starter\n\nThis is an ordinary cancellation/],
+  ["de", "de", (text) => text.includes(`wird wirksam zum ${wirkungsdatum("de-DE")}.`), /Hallo,\n\nhiermit bestätigen/],
+];
+
+for (const [fall, sprache, wirkungsdatumOhneUhrzeit, absatz] of ABSAETZE_UND_WIRKUNGSDATUM) {
+  test(`Nachversand "${fall}" mit Tarif und Periodenende: das Wirkungsdatum steht ohne Uhrzeit, Absätze trennt genau eine Leerzeile`, async (t) => {
+    await mitHermes(t, async ({ store, brevo, nachversand }) => {
+      store.setTenantSubscription(TENANT, { cancelAtPeriodEnd: true, currentPeriodEnd: NEUES_PERIODENENDE });
+      store.setCancellationMailPending(TENANT, { pending: true, receivedAt: VERMERK_AUS_ALTER_ZEIT, sprache });
+
+      await nachversand();
+
+      assert.equal(brevo.mails.length, 1);
+      const { text } = brevo.mails[0];
+      assert.ok(wirkungsdatumOhneUhrzeit(text), "das Wirkungsdatum steht ohne Uhrzeit direkt vor dem Satzpunkt");
+      assert.match(text, absatz, "zwischen den Absätzen steht genau eine Leerzeile");
+    });
+  });
+}
+
+test("Neustart aus Postgres: der offene Versandauftrag behält die Sprache, und der Nachversand kommt deutsch", async (t) => {
+  await mitHermes(t, async ({ store, brevo, kuendigen, neustart }) => {
+    brevo.faelltAus();
+    assert.equal((await kuendigen({ sprache: "de" })).status, HTTP_OK);
+    assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
+    const eingangVorDemNeustart = store.cancellationMailPending(TENANT).receivedAt;
+
+    const neu = await neustart();
+
+    const vermerk = neu.store.cancellationMailPending(TENANT);
+    assert.deepEqual(
+      { pending: vermerk.pending, sprache: vermerk.sprache },
+      { pending: true, sprache: "de" },
+      "nach dem Neustart ist der Auftrag weiter offen und kennt die Sprache der Seite",
+    );
+    assert.ok(vermerk.receivedAt, "der offene Auftrag hat nach dem Neustart einen Eingangszeitpunkt");
+    assert.equal(new Date(vermerk.receivedAt).toISOString(), new Date(eingangVorDemNeustart).toISOString());
+
+    brevo.istZurueck();
+    await neu.nachversand();
+
+    assert.equal(brevo.mails.length, 1, "der Nachversand der neuen Instanz hat die Bestätigung verschickt");
+    pruefeDeutscheMail(brevo.mails[0]);
+    assert.equal(neu.store.cancellationMailPending(TENANT).pending, false, "nach dem Versand ist der Auftrag erledigt");
   });
 });
