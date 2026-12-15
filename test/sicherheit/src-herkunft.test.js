@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { FREMDER_AUTOR, TEST_COMMIT_TITEL, gitStand } from "../helpers/testschutz-test-commit-stand.mjs";
+
 const WERKZEUG = new URL("../../tools/src-herkunft.mjs", import.meta.url);
 const WORKFLOW = new URL("../../.github/workflows/src-herkunft.yml", import.meta.url);
 const REPO = "sundartha/hermes";
@@ -34,7 +36,7 @@ function kurz(sha) {
 }
 
 function botCommit(sha) {
-  return { sha, autorMail: BOT_MAIL, committerMail: BOT_MAIL };
+  return { sha, autorName: BOT, autorMail: BOT_MAIL, committerMail: BOT_MAIL };
 }
 
 function pull({ oeffner = BOT, kopfRepo = REPO } = {}) {
@@ -206,4 +208,161 @@ test("SG-21 der Lauf in Actions ohne bestimmbaren Kopf endet rot, bevor er GitHu
   });
   assert.notEqual(lauf.status, 0, "erwartet: fehlt der Kopf, endet der Lauf mit einem Fehlercode");
   assert.match(`${lauf.stdout}${lauf.stderr}`, /Kopf/, "erwartet: die Ausgabe nennt den fehlenden Kopf");
+});
+
+const TESTDATEI = "test/anrufe/a.test.js";
+const FREMDER_TEST_COMMIT = "4".repeat(40);
+
+function fremderCommit(sha) {
+  return { sha, autorName: "jonas", autorMail: FREMDE_MAIL, committerMail: FREMDE_MAIL };
+}
+
+function nurTestQuellen({ dateien = [TESTDATEI], commit = fremderCommit(FREMDER_TEST_COMMIT), pushes = [push(FREMDER_TEST_COMMIT, BOT, 1)], pr = pull() } = {}) {
+  return quellen({ commits: [commit], dateien: { [FREMDER_TEST_COMMIT]: dateien }, pushes, pr, enthaelt: (sha, after) => sha === after });
+}
+
+test("SG-21 fremder Autor ändert eine Datei unter test/ → rot mit kurzem SHA und Pfad", async () => {
+  const gefunden = await befunde(nurTestQuellen());
+  assert.equal(gefunden.length, 1, "erwartet: ein fremder Commit unter test/ ist ein Befund, Tests kommen nur vom Bausystem");
+  assert.ok(gefunden[0].includes(kurz(FREMDER_TEST_COMMIT)), `erwartet: der Befund nennt den kurzen SHA: ${gefunden[0]}`);
+  assert.ok(gefunden[0].includes(TESTDATEI), `erwartet: der Befund nennt die betroffene Testdatei: ${gefunden[0]}`);
+  assert.match(gefunden[0], /Bausystem/);
+});
+
+test("SG-21 Commit unter test/ mit Bot-Mail, aber von einem anderen Konto gepusht → rot und nennt Pusher und Pfad", async () => {
+  const gefunden = await befunde(nurTestQuellen({ commit: botCommit(FREMDER_TEST_COMMIT), pushes: [push(FREMDER_TEST_COMMIT, FREMDER, 1)] }));
+  assert.equal(gefunden.length, 1, "erwartet: auch für Tests muss der früheste Push vom Bot kommen");
+  assert.ok(gefunden[0].includes(FREMDER), `erwartet: der Befund nennt das Konto, das gepusht hat: ${gefunden[0]}`);
+  assert.ok(gefunden[0].includes(TESTDATEI), `erwartet: der Befund nennt die Testdatei: ${gefunden[0]}`);
+});
+
+test("SG-21 Commit unter test/ ohne gefundenen Push → rot", async () => {
+  const gefunden = await befunde(nurTestQuellen({ commit: botCommit(FREMDER_TEST_COMMIT), pushes: [] }));
+  assert.equal(gefunden.length, 1, "erwartet: ohne Push für einen Commit unter test/ ist der Check fail-closed rot");
+  assert.ok(gefunden[0].includes(kurz(FREMDER_TEST_COMMIT)), gefunden[0]);
+});
+
+test("SG-21 Commit mit Bot-Mail, aber anderem Autor-Namen ändert src/ oder test/ → rot", async (t) => {
+  for (const pfad of ["src/config.ts", TESTDATEI]) {
+    await t.test(pfad, async () => {
+      const commit = { ...botCommit(FREMDER_TEST_COMMIT), autorName: "jonas" };
+      const gefunden = await befunde(nurTestQuellen({ commit, dateien: [pfad] }));
+      assert.equal(gefunden.length, 1, `erwartet: der Autor-Name muss ${BOT} sein, die Mail allein reicht nicht (${pfad})`);
+      assert.ok(gefunden[0].includes(pfad), `erwartet: der Befund nennt ${pfad}: ${gefunden[0]}`);
+    });
+  }
+});
+
+test("SG-21 Bot-Commit unter test/, vom Bot gepusht, PR vom Bot geöffnet → grün", async () => {
+  assert.deepEqual(await befunde(nurTestQuellen({ commit: botCommit(FREMDER_TEST_COMMIT) })), [], "erwartet: Tests des Bausystems sind ohne Befund");
+});
+
+test("SG-21 PR mit Änderung unter test/, nicht vom Bausystem geöffnet → rot und nennt PR, Öffner und Datei", async () => {
+  const gefunden = await befunde(nurTestQuellen({ commit: botCommit(FREMDER_TEST_COMMIT), pr: pull({ oeffner: FREMDER }) }));
+  const befund = gefunden.find((zeile) => zeile.includes(FREMDER));
+  assert.ok(befund, `erwartet: ein PR mit Teständerung, den nicht das Bausystem geöffnet hat, ist rot und nennt den Öffner: ${gefunden.join(" | ")}`);
+  assert.ok(befund.includes(String(PR)), `erwartet: der Befund nennt die PR-Nummer: ${befund}`);
+  assert.ok(befund.includes(TESTDATEI), `erwartet: der Befund nennt eine betroffene Datei: ${befund}`);
+});
+
+test("SG-21 PR aus einem Fork mit Änderung unter apps/web/test/ → rot und nennt Fork und Datei", async () => {
+  const webTest = "apps/web/test/x.test.js";
+  const gefunden = await befunde(nurTestQuellen({ commit: botCommit(FREMDER_TEST_COMMIT), dateien: [webTest], pr: pull({ kopfRepo: "fremd/hermes" }) }));
+  const befund = gefunden.find((zeile) => /Fork/.test(zeile));
+  assert.ok(befund, `erwartet: ein Fork-PR mit Teständerung ist rot mit Grund Fork: ${gefunden.join(" | ")}`);
+  assert.ok(befund.includes(webTest), `erwartet: der Befund nennt eine betroffene Datei: ${befund}`);
+});
+
+test("SG-21 Herkunftspfade: jeder Pfad, den der Testschutz schützt, wird geprüft, andere nicht", async (t) => {
+  const faelle = [
+    ["test/a/b.test.js", true],
+    ["test/helpers/x.mjs", true],
+    ["apps/web/test/x.test.js", true],
+    ["test/testbaenke-run.mjs", true],
+    ["apps/web/tests/a.test.js", false],
+    ["x/apps/web/test/a.test.js", false],
+    ["docs/x.md", false],
+  ];
+  for (const [pfad, geprueft] of faelle) {
+    await t.test(pfad, async () => {
+      const gefunden = await befunde(nurTestQuellen({ dateien: [pfad] }));
+      assert.equal(gefunden.length > 0, geprueft, `erwartet: ein fremder Commit auf ${pfad} ist ${geprueft ? "ein" : "kein"} Befund: ${gefunden.join(" | ")}`);
+    });
+  }
+});
+
+async function befundeImGitStand(stand, { basis, pushes }) {
+  const { echteQuellen, srcHerkunftBefunde } = await werkzeug();
+  const echt = echteQuellen();
+  const vorher = process.cwd();
+  process.chdir(stand.ordner);
+  try {
+    const kopf = stand.git("rev-parse", "HEAD");
+    const lokaleQuellen = { ...echt, pull: async () => pull(), pushes: async () => pushes(kopf) };
+    return { kopf, gefunden: await srcHerkunftBefunde({ repo: REPO, pr: PR, basis, kopf, quellen: lokaleQuellen }) };
+  } finally {
+    process.chdir(vorher);
+  }
+}
+
+function commitAls(stand, { name, mail }, { pfad, inhalt, titel }) {
+  writeFileSync(join(stand.ordner, pfad), inhalt);
+  stand.git("add", "-A");
+  stand.git("-c", `user.name=${name}`, "-c", `user.email=${mail}`, "commit", "-q", "-m", titel);
+  return stand.git("rev-parse", "HEAD");
+}
+
+test("SG-21 Commit mit dem Titel des Test-Commits, aber fremdem Autor, ändert eine bestehende Testdatei → rot in src-Herkunft", async () => {
+  const stand = gitStand();
+  try {
+    const basis = stand.commit({ [TESTDATEI]: "erwartung alt\n" }, { titel: "basis" });
+    stand.commit({ [TESTDATEI]: "erwartung schwach\n" }, { titel: TEST_COMMIT_TITEL, autor: FREMDER_AUTOR });
+    const { kopf, gefunden } = await befundeImGitStand(stand, { basis, pushes: (sha) => [push(sha, BOT, 1)] });
+    assert.ok(gefunden.length >= 1, "erwartet: der Titel des Test-Commits gibt einem fremden Autor keine Herkunft vom Bausystem");
+    assert.ok(gefunden.some((zeile) => zeile.includes(kurz(kopf)) && zeile.includes(TESTDATEI)), `erwartet: der Befund nennt SHA und Testdatei: ${gefunden.join(" | ")}`);
+  } finally {
+    stand.aufraeumen();
+  }
+});
+
+test("SG-21 echter Bot-Commit (Name, Autor- und Committer-Mail) auf eine Testdatei → grün in src-Herkunft", async () => {
+  const stand = gitStand();
+  try {
+    const basis = stand.commit({ [TESTDATEI]: "erwartung alt\n" }, { titel: "basis" });
+    commitAls(stand, { name: BOT, mail: BOT_MAIL }, { pfad: TESTDATEI, inhalt: "erwartung neu\n", titel: TEST_COMMIT_TITEL });
+    const { gefunden } = await befundeImGitStand(stand, { basis, pushes: (sha) => [push(sha, BOT, 1)] });
+    assert.deepEqual(gefunden, [], "erwartet: ein Commit, den das Bausystem geschrieben und gepusht hat, ist ohne Befund");
+  } finally {
+    stand.aufraeumen();
+  }
+});
+
+test("SG-21 Commit mit Bot-Mail, aber anderem Autor-Namen im echten Git-Stand → rot", async () => {
+  const stand = gitStand();
+  try {
+    const basis = stand.commit({ [TESTDATEI]: "erwartung alt\n" }, { titel: "basis" });
+    commitAls(stand, { name: "jonas", mail: BOT_MAIL }, { pfad: TESTDATEI, inhalt: "erwartung neu\n", titel: TEST_COMMIT_TITEL });
+    const { gefunden } = await befundeImGitStand(stand, { basis, pushes: (sha) => [push(sha, BOT, 1)] });
+    assert.equal(gefunden.length, 1, `erwartet: die Prüfung liest den Autor-Namen aus git und verlangt ${BOT}: ${gefunden.join(" | ")}`);
+  } finally {
+    stand.aufraeumen();
+  }
+});
+
+test("SG-21 Merge-Commit eines fremden Kontos mit dem Titel des Test-Commits bringt Test-Änderungen eines anderen Zweigs mit → rot, nennt den Pusher", async () => {
+  const stand = gitStand();
+  try {
+    const basis = stand.commit({ [TESTDATEI]: "erwartung alt\n" }, { titel: "basis" });
+    stand.wechsle(basis, "anderer");
+    const mitgebracht = commitAls(stand, { name: BOT, mail: BOT_MAIL }, { pfad: TESTDATEI, inhalt: "erwartung anderer zweig\n", titel: "Tests für #99 Häppchen 1 (rot)" });
+    stand.wechsle(basis, "paket/7900-h1");
+    stand.git("merge", "-q", "--no-ff", "-m", TEST_COMMIT_TITEL, "anderer");
+    const { gefunden } = await befundeImGitStand(stand, { basis, pushes: (sha) => [push(sha, FREMDER, 1)] });
+    const befund = gefunden.find((zeile) => zeile.includes(kurz(mitgebracht)));
+    assert.ok(befund, `erwartet: der mitgebrachte Test-Commit ist vom fremden Konto gepusht und ein Befund: ${gefunden.join(" | ")}`);
+    assert.ok(befund.includes(FREMDER), `erwartet: der Befund nennt das Konto, das gepusht hat: ${befund}`);
+    assert.ok(befund.includes(TESTDATEI), `erwartet: der Befund nennt die Testdatei: ${befund}`);
+  } finally {
+    stand.aufraeumen();
+  }
 });

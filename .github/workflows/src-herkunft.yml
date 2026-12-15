@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Code unter src/ nur vom Bausystem
+      - name: Code unter src/ und Tests nur vom Bausystem
         env:
           GITHUB_TOKEN: ${{ github.token }}
         shell: bash
