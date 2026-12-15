@@ -1,6 +1,4 @@
-import { DEFAULT_LANGUAGE } from "../konfiguration/standardsprache.ts";
 import { spracheVon } from "./sprache.ts";
-import { WELTSPRACHE_JE_LAND, type Land } from "./laender.ts";
 import { INBOUND_NOTICES, withInboundNotice } from "./inbound-notice.ts";
 import { PROMPT_DE } from "./prompts/de.ts";
 import { PROMPT_FR } from "./prompts/fr.ts";
@@ -158,12 +156,6 @@ export const LOCALES = Object.freeze({
       "Entschuldigung, ich kann Ihr Anliegen gerade nicht bearbeiten. Ich melde mich, sobald es wieder möglich ist. Auf Wiederhören.",
     turnErrorSpeech:
       "Entschuldigung, da ist ein technisches Problem aufgetreten. Bitte versuchen Sie es später erneut.",
-    noSpeechReprompt: "Können Sie das bitte wiederholen?",
-    noSpeechRepromptAgain: "Ich höre Sie leider immer noch nicht. Sind Sie noch in der Leitung?",
-    noSpeechFarewell:
-      "Ich kann Sie leider nicht hören. Ich versuche es später noch einmal. Auf Wiederhören.",
-    capFarewellSpeech:
-      "Ich muss das Gespräch jetzt leider beenden. Vielen Dank für Ihre Zeit. Auf Wiederhören.",
     budgetExhaustedHangup: "Dieser Anschluss ist gerade nicht erreichbar. Auf Wiederhören.",
     nummerNichtErreichbar: "Diese Nummer ist nicht erreichbar. Auf Wiederhören.",
     greetingDefault: DEFAULT_GREETING,
@@ -179,12 +171,7 @@ export const LOCALES = Object.freeze({
       "Guten Tag, Sie sprechen mit dem KI-Assistenten von {owner}. Ich nehme Ihre Nachricht für {owner} auf. Wie kann ich helfen?",
       "Hallo! Der KI-Assistent von {owner} hier. Wie kann ich Ihnen weiterhelfen?",
     ]),
-    turnFallbackSpeech: {
-      inbound: "Alles klar, vielen Dank für Ihren Anruf. Auf Wiederhören!",
-      outbound: "Alles klar, vielen Dank für Ihre Zeit. Auf Wiederhören!",
-    },
     consultFillerSpeech: "Einen kleinen Moment, ich prüfe das kurz. Sind Sie noch dran?",
-    consultHoldSpeech: "Einen Moment noch, bitte. Ich bin gleich für Sie da.",
     prompt: PROMPT_DE,
     postCall: Object.freeze({
       cancelledTitle: "Anruf abgebrochen",
@@ -234,12 +221,6 @@ export const LOCALES = Object.freeze({
     llmDegradedSpeech:
       "Désolé, je ne peux pas traiter votre demande pour le moment. Je vous recontacte dès que possible. Au revoir.",
     turnErrorSpeech: "Désolé, un problème technique est survenu. Veuillez réessayer plus tard.",
-    noSpeechReprompt: "Pouvez-vous répéter ?",
-    noSpeechRepromptAgain: "Je ne vous entends toujours pas. Êtes-vous encore en ligne ?",
-    noSpeechFarewell:
-      "Je ne vous entends malheureusement pas. Je réessaierai plus tard. Au revoir.",
-    capFarewellSpeech:
-      "Je dois malheureusement terminer l'appel maintenant. Merci pour votre temps. Au revoir.",
     budgetExhaustedHangup: "Ce numéro n'est pas joignable pour le moment. Veuillez rappeler plus tard. Au revoir.",
     nummerNichtErreichbar: "Ce numéro n'est pas joignable. Au revoir.",
     greetingDefault:
@@ -256,12 +237,7 @@ export const LOCALES = Object.freeze({
       "Bonjour, vous êtes bien en ligne avec l'assistant IA de {owner}. Je prends note de votre message pour {owner}. Comment puis-je vous aider ?",
       "Bonjour ! Ici l'assistant IA de {owner}. Comment puis-je vous aider ?",
     ]),
-    turnFallbackSpeech: {
-      inbound: "Très bien, merci pour votre appel. Au revoir !",
-      outbound: "Très bien, merci pour votre temps. Au revoir !",
-    },
     consultFillerSpeech: "Un petit instant, je vérifie cela. Vous êtes toujours là ?",
-    consultHoldSpeech: "Encore un instant, s'il vous plaît. Je reviens tout de suite.",
     prompt: PROMPT_FR,
     postCall: Object.freeze({
       cancelledTitle: "Appel annulé",
@@ -311,10 +287,6 @@ export const LOCALES = Object.freeze({
     llmDegradedSpeech:
       "Sorry, I can't handle your request right now. I'll get back to you as soon as possible. Goodbye.",
     turnErrorSpeech: "Sorry, a technical problem occurred. Please try again later.",
-    noSpeechReprompt: "Could you repeat that?",
-    noSpeechRepromptAgain: "I still can't hear you. Are you still there?",
-    noSpeechFarewell: "I'm afraid I can't hear you. I'll try again later. Goodbye.",
-    capFarewellSpeech: "I have to end the call now. Thank you for your time. Goodbye.",
     budgetExhaustedHangup: "This line is currently unavailable. Please try again later. Goodbye.",
     nummerNichtErreichbar: "This number is not available. Goodbye.",
     greetingDefault:
@@ -331,12 +303,7 @@ export const LOCALES = Object.freeze({
       "Hello, you're through to {owner}'s AI assistant. I'll take a message for {owner}. How can I help?",
       "Hi there! This is {owner}'s AI assistant. How can I help you?",
     ]),
-    turnFallbackSpeech: {
-      inbound: "Alright, thank you for calling. Goodbye!",
-      outbound: "Alright, thank you for your time. Goodbye!",
-    },
     consultFillerSpeech: "One moment, I'm just checking that. Are you still there?",
-    consultHoldSpeech: "Just one more moment, please. I'll be right with you.",
     prompt: PROMPT_EN,
     postCall: Object.freeze({
       cancelledTitle: "Call cancelled",
@@ -371,24 +338,6 @@ export function disclosurePrefixFor(language: string): string {
 }
 
 export { afterGreeting };
-
-export const EIGENE_SPRACHE_JE_LAND: Readonly<Record<string, Sprache>> = Object.freeze({
-  DE: "de",
-  AT: "de",
-  CH: "de",
-  FR: "fr",
-  GB: "en",
-  IE: "en",
-});
-
-export const LANGUAGE_FOR_COUNTRY: Readonly<Record<Land, Sprache>> = Object.freeze({
-  ...WELTSPRACHE_JE_LAND,
-  ...EIGENE_SPRACHE_JE_LAND,
-});
-
-export function languageForCountry(country: string | number | boolean | null | undefined): string {
-  return EIGENE_SPRACHE_JE_LAND[String(country).toUpperCase()] ?? DEFAULT_LANGUAGE;
-}
 
 const LOCALE_BY_LANGUAGE = new Map<string | undefined, (typeof LOCALES)[Sprache]>(Object.entries(LOCALES));
 
