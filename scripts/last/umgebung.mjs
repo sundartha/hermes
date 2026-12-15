@@ -4,7 +4,7 @@ import { LASTLAUF_WERKZEUG_TOKEN, WEB_SITZUNGS_GEHEIMNIS } from "../../test/geme
 import { POSTGRES_VARIABLE } from "../../test/gemeinsam/echtes-postgres.js";
 import { verwaltungsAdresse } from "../../test/gemeinsam/verwaltungsadresse.js";
 import { echteDatenbankMitRolle } from "../../test/gemeinsam/test-rolle.js";
-import { seedeMandant, starteAnAnbieter } from "../../test/anrufe/hermes-mit-postgres.js";
+import { mitKontext, seedeMandant, starteAnAnbieter } from "../../test/anrufe/hermes-mit-postgres.js";
 import { makeTelnyxSigner, startIdp } from "../../test/helpers.js";
 import { starteLastAttrappe } from "./attrappe.mjs";
 import { baueWebhooks, WEBHOOKS_JE_LAUF } from "./webhooks.mjs";
@@ -43,13 +43,20 @@ async function audienzVon(prozess) {
   return (await antwort.json()).resource;
 }
 
-export async function starteLokaleUmgebung({ rotprobe } = {}) {
+export async function starteLokaleUmgebung({ rotprobe, signal } = {}) {
   const aufraeumen = [];
+  const schluss = new AbortController();
   const merke = (schliessen) => aufraeumen.push(schliessen);
-  const kontext = { after: merke, diagnostic: () => undefined, skip: () => undefined };
+  const kontext = {
+    after: merke,
+    diagnostic: () => undefined,
+    skip: () => undefined,
+    signal: signal ? AbortSignal.any([signal, schluss.signal]) : schluss.signal,
+  };
   const schliessen = async () => {
+    schluss.abort();
     for (const aufgabe of aufraeumen.reverse()) {
-      await aufgabe().catch((fehler) => console.error("[lastlauf] aufraeumen:", fehler.message));
+      await Promise.resolve().then(aufgabe).catch((fehler) => console.error("[lastlauf] aufraeumen:", fehler.message));
     }
   };
   try {
@@ -61,13 +68,13 @@ export async function starteLokaleUmgebung({ rotprobe } = {}) {
     const idp = await startIdp();
     merke(() => idp.close());
     const signer = makeTelnyxSigner();
-    const anbieter = await starteLastAttrappe({ signer });
+    const anbieter = await starteLastAttrappe({ signer, kontext });
     merke(() => anbieter.close());
     const env = prozessUmgebung({ idp, signer });
-    const erster = await starteAnAnbieter(db, anbieter, env);
+    const erster = await starteAnAnbieter(mitKontext(db, kontext), anbieter, env);
     await erster.stop();
     for (const mandant of MANDANTEN) await seedeMandant((text, werte) => verwaltung.query(text, werte), mandant);
-    const prozesse = [await starteAnAnbieter(db, anbieter, env), await starteAnAnbieter(db, anbieter, env)];
+    const prozesse = [await starteAnAnbieter(mitKontext(db, kontext), anbieter, env), await starteAnAnbieter(mitKontext(db, kontext), anbieter, env)];
     merke(() => Promise.all(prozesse.map((prozess) => prozess.stop())));
     const audiences = await Promise.all(prozesse.map(audienzVon));
     const tokens = await Promise.all(

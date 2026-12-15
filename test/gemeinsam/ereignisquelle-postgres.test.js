@@ -150,7 +150,7 @@ test("echtes Postgres: nach schliessen() und nach pg_terminate_backend meldet di
 });
 
 test("Anrufstart-Attrappe: eine beantwortete Anfrage meldet genau ein Ereignis, und warteBis auf starts().length === 1 endet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anbieter = await starteAnrufstartAttrappe();
+  const anbieter = await starteAnrufstartAttrappe({ t });
   t.after(() => anbieter.schliessen());
   const zaehler = zaehleMeldungen(anbieter.ereignisse);
   const gewartet = warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.starts().length === 1);

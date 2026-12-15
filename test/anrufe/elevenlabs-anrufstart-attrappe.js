@@ -5,7 +5,7 @@ import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.j
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { attrappenFehler } from "../gemeinsam/instanz-ausgabe.js";
 import { hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV, nowSeconds, waitUntil } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, nowSeconds } from "../helpers.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -48,7 +48,9 @@ function zaehlendesWarten(kontext, wartestellen, ereignisse) {
 }
 
 function warteKontext(t, wartestellen, ereignisse) {
-  if (!t) return { kontext: null, schluss: null };
+  if (!t?.signal) {
+    throw new Error("Die Anrufstart-Attrappe braucht den Testkontext t mit t.signal: die Zeitgrenze des Tests ist die einzige Frist");
+  }
   const schluss = new AbortController();
   const kontext = { signal: AbortSignal.any([t.signal, schluss.signal]) };
   kontext.zaehle = zaehlendesWarten(kontext, wartestellen, ereignisse);
@@ -64,7 +66,6 @@ function festhalten(eigeneFehler, fehler, ereignisse) {
 }
 
 function warteAufElWahl({ kontext, ereignisse, callId }, elGewaehlt) {
-  if (!kontext) return waitUntil(() => elGewaehlt(callId), { timeoutMs: WARTE_FRIST_MS });
   return kontext.zaehle({ name: "EL-Wahl", callId }, { quellen: [ereignisse] }, () => elGewaehlt(callId));
 }
 
@@ -141,6 +142,8 @@ const startsVon = (anfragen) =>
       (a.pfad.startsWith(START_PFAD) || (a.pfad === WAHL_PFAD && !gewaehlterBefehl(a).endsWith(EL_BEIN_ENDUNG))),
   );
 
+export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
+
 export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
   const anfragen = [];
@@ -169,8 +172,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
     const schritt = (name, lauf) => mitSchritt(callId, name, lauf);
     await schritt("Annahme", () => sende(hermes.url, callId, { typ: "call.answered", bein: calleeVon(callId) }));
     await schritt("EL-Wahl", () => warteAufElWahl({ kontext, ereignisse, callId }, elGewaehlt));
-    const leseAnruf = () => (kontext ? hermes.leseAnruf(callId, kontext) : hermes.leseAnruf(callId));
-    await schritt("Bindung", async () => bindeGespraech(hermes, callId, await leseAnruf()));
+    await schritt("Bindung", async () => bindeGespraech(hermes, callId, await hermes.leseAnruf(callId, kontext)));
     await schritt("Ereignis", () => sendeNachBindung(sende, hermes.url, callId));
   }
 
@@ -239,7 +241,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
     fehler: () => [...eigeneFehler],
     schliessenVorWarteFrist: () => fristBeimSchliessenAbgelaufen === false,
     schliessen: async () => {
-      schluss?.abort();
+      schluss.abort();
       const frist = AbortSignal.timeout(WARTE_FRIST_MS);
       while (laeufe.size > 0) await Promise.allSettled([...laeufe]);
       fristBeimSchliessenAbgelaufen = frist.aborted;

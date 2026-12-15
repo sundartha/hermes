@@ -5,8 +5,6 @@ import { afterEach } from "node:test";
 import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
-import { echtWarten } from "../echt-warten.js";
-import { attrappenFehlerText, fristAblaufMeldung, instanzAusgabeText } from "../gemeinsam/instanz-ausgabe.js";
 import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { BASE_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, ROOT, startServer, startServerExpectExit, tempDataDir } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -22,8 +20,7 @@ import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
-const SQL_FRIST_MS = 30_000;
-const SQL_TAKT_MS = 50;
+const TRENNEN_FRIST_MS = 30_000;
 const ZIEL_VORWAHL = "+49151123401";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
@@ -79,7 +76,15 @@ export async function postgresAenderungen(t, adresse) {
   return quelle;
 }
 
+const OHNE_KONTEXT = "braucht den Testkontext t mit t.signal: die Zeitgrenze des Tests ist die einzige Frist";
+
+function verlangeKontext(name, kontext) {
+  if (!kontext?.t?.signal) throw new Error(`${name} ${OHNE_KONTEXT}`);
+  return kontext;
+}
+
 function leseAnrufMitKontext({ db, srv, aenderungen }, callId, kontext) {
+  if (!kontext?.signal || !aenderungen) throw new Error(`leseAnruf fuer ${callId} ${OHNE_KONTEXT} und die Quelle aenderungen`);
   const bedingung = async () => {
     const { rows } = await mitVerbindung(adminAdresse(db.adresse), (verwaltung) =>
       verwaltung.query(ANRUF_TOKEN_SQL, [callId]),
@@ -97,10 +102,7 @@ const einzelnWarten = (aenderungen, aktuell) => (t, bedingung, weitereQuellen = 
   return warteBis(t, { quellen, kind: srv.child, ausgabe: () => srv.stdout }, bedingung);
 };
 
-const mitQuelle = (aenderungen, aktuell) =>
-  aenderungen ? { aenderungen, warteBis: einzelnWarten(aenderungen, aktuell) } : {};
-
-const quelleWennGewuenscht = (t, db, gewuenscht) => (gewuenscht ? postgresAenderungen(t, db.adresse) : undefined);
+const mitQuelle = (aenderungen, aktuell) => ({ aenderungen, warteBis: einzelnWarten(aenderungen, aktuell) });
 
 const anbieterQuellen = new Map();
 
@@ -113,8 +115,10 @@ function anbieterQuelle(t, db) {
   return anbieterQuellen.get(db.adresse);
 }
 
+export const mitKontext = (db, kontext) => ({ ...db, t: kontext });
+
 export async function starteAnAnbieter(db, anbieter, env) {
-  if (!db.t) return starteMitWarten({ db, anbieter, env });
+  if (!db.t?.signal) throw new Error(`starteAnAnbieter ${OHNE_KONTEXT} (Feld t im ersten Argument)`);
   const warten = { t: db.t };
   const srv = await starteMitWarten({ db, anbieter, env, warten });
   warten.aenderungen = await anbieterQuelle(db.t, db);
@@ -137,15 +141,7 @@ async function starteMitWarten({ db, anbieter, env, warten }) {
     host,
     url: srv.localUrl,
     agentId: env.ELEVENLABS_AGENT_ID ?? EL_WEG.ELEVENLABS_AGENT_ID,
-    leseAnruf: (callId, kontext) =>
-      warten?.aenderungen && kontext
-        ? leseAnrufMitKontext({ db, srv, aenderungen: warten.aenderungen }, callId, kontext)
-        : leseAnrufBis(async () => {
-        const { rows } = await mitVerbindung(adminAdresse(db.adresse), (verwaltung) =>
-          verwaltung.query(ANRUF_TOKEN_SQL, [callId]),
-        );
-        return rows;
-      }, callId),
+    leseAnruf: (callId, kontext) => leseAnrufMitKontext({ db, srv, aenderungen: warten?.aenderungen }, callId, kontext),
   });
   return srv;
 }
@@ -217,16 +213,6 @@ export function nebenherBis(t, { instanzen, quellen = [] }, bedingung) {
   });
 }
 
-export async function leseAnrufBis(lies, callId, fristMs = SQL_FRIST_MS) {
-  const start = Date.now();
-  for (;;) {
-    const rows = await lies();
-    if (rows[0]) return { streamToken: rows[0].stream_token, from: rows[0].from_e164 };
-    assert.ok(Date.now() - start < fristMs, `Zeile des Anrufs ${callId} nach ${Date.now() - start} ms nicht lesbar`);
-    await echtWarten(SQL_TAKT_MS);
-  }
-}
-
 export function postgresVorhanden() {
   if (process.env[POSTGRES_VARIABLE]) return true;
   assert.ok(
@@ -255,11 +241,11 @@ async function seedeBootstrapMandant(sql) {
   assert.equal(rowCount, 1, "der Bootstrap-Mandant hat genau eine Nummer zum Seeden");
 }
 
-export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt, aenderungen: gewuenscht }, lauf) {
+export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe(gewuenscht ? { t } : {});
+  const anbieter = await starteAnrufstartAttrappe({ t });
   const starte = (warten) => starteMitWarten({ db, anbieter, env: mitPinnung(env, mandantGepinnt), warten });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   let srv = await starte();
@@ -267,8 +253,8 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt, aender
   try {
     await srv.stop();
     await seedeBootstrapMandant(sql);
-    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
-    srv = await starte(aenderungen && { aenderungen });
+    aenderungen = await postgresAenderungen(t, db.adresse);
+    srv = await starte({ aenderungen });
     return await lauf({ srv, anbieter, db, sql, ...mitQuelle(aenderungen, () => ({ srv, anbieter })) });
   } finally {
     await srv.stop();
@@ -278,11 +264,11 @@ export async function mitHermesAufPostgres(t, { env = {}, mandantGepinnt, aender
   }
 }
 
-export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, aenderungen: gewuenscht }, lauf) {
+export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAnrufstartAttrappe(gewuenscht ? { t } : {});
+  const anbieter = await starteAnrufstartAttrappe({ t });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const warten = {};
@@ -294,11 +280,10 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, ae
   try {
     await (await starte()).stop();
     await seedeBootstrapMandant(sql);
-    warten.aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
+    warten.aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    const quelle = warten.aenderungen ? { aenderungen: warten.aenderungen } : {};
-    return await lauf({ a, b, starte, anbieter, db, sql, ...quelle });
+    return await lauf({ a, b, starte, anbieter, db, sql, aenderungen: warten.aenderungen });
   } catch (fehler) {
     gibInstanzAusgabeAus(gestartet);
     throw fehler;
@@ -310,36 +295,6 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, mandantGepinnt, ae
   }
 }
 
-export async function zeilenBis(lies, genug, fristMs = SQL_FRIST_MS) {
-  const start = Date.now();
-  const ende = start + fristMs;
-  let zeilen = await lies();
-  while (!genug(zeilen)) {
-    if (Date.now() >= ende) throw new Error(fristAblaufMeldung(zeilen, Date.now() - start));
-    await echtWarten(SQL_TAKT_MS);
-    zeilen = await lies();
-  }
-  return zeilen;
-}
-
-export async function bisEreignis(lies, genug, { signal } = {}) {
-  let stand = await lies();
-  while (!genug(stand)) {
-    if (signal?.aborted) throw new Error(`Abgebrochen, zuletzt gelesen: ${JSON.stringify(stand)}`);
-    await echtWarten(SQL_TAKT_MS);
-    stand = await lies();
-  }
-  return stand;
-}
-
-export async function logBis(srv, muster, { signal } = {}) {
-  await bisEreignis(
-    () => srv.stdout,
-    (ausgabe) => muster.test(ausgabe),
-    { signal },
-  );
-}
-
 function zeilenMitKontext({ t, aenderungen }, lies, genug) {
   assert.ok(aenderungen, "Testaufbau: Warten mit Kontext braucht die Quelle aenderungen");
   return warteBis(t, { quellen: [aenderungen] }, async () => {
@@ -348,10 +303,9 @@ function zeilenMitKontext({ t, aenderungen }, lies, genug) {
   });
 }
 
-const zeilenWarten = (kontext) => (kontext?.t ? (lies, genug) => zeilenMitKontext(kontext, lies, genug) : zeilenBis);
-
-export function anrufeSql(sql, anzahl, kontext) {
-  return zeilenWarten(kontext)(
+export async function anrufeSql(sql, anzahl, kontext) {
+  return zeilenMitKontext(
+    verlangeKontext("anrufeSql", kontext),
     async () => (await sql(ANRUFE_SQL)).rows,
     (zeilen) => zeilen.length >= anzahl,
   );
@@ -370,12 +324,10 @@ export function neueAnrufe() {
 }
 
 async function starteLauf(db, env, warten) {
-  const anbieter = await starteAnrufstartAttrappe(warten ? { t: warten.t } : {});
+  const anbieter = await starteAnrufstartAttrappe({ t: warten.t });
   const srv = await starteMitWarten({ db, anbieter, env, warten });
   return { srv, anbieter };
 }
-
-const wartenFuer = (t, aenderungen) => (aenderungen ? { t, aenderungen } : undefined);
 
 async function beendeLauf({ srv, anbieter }) {
   if (srv.child.exitCode === null && srv.child.signalCode === null) await srv.stop();
@@ -389,18 +341,18 @@ async function beendeHart({ srv, anbieter }) {
   await anbieter.schliessen();
 }
 
-export async function mitHermesAufPostgresHartNeustartbar(t, { env = {}, aenderungen: gewuenscht }, lauf) {
+export async function mitHermesAufPostgresHartNeustartbar(t, { env = {} }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  let aktuell = await starteLauf(db, env);
+  let aktuell = await starteLauf(db, env, { t });
   let aenderungen;
   try {
     await beendeLauf(aktuell);
     await seedeBootstrapMandant(sql);
-    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
-    const warten = wartenFuer(t, aenderungen);
+    aenderungen = await postgresAenderungen(t, db.adresse);
+    const warten = { t, aenderungen };
     aktuell = await starteLauf(db, env, warten);
     const neustartHart = async () => {
       await beendeHart(aktuell);
@@ -433,42 +385,20 @@ export function rufeAnMit(srv, auftrag) {
   });
 }
 
-export async function anrufAnBis(sql, { ziel, genug, fristMs = SQL_FRIST_MS, t, aenderungen }) {
-  if (t) {
-    assert.ok(aenderungen, "Testaufbau: anrufAnBis mit t braucht die Quelle aenderungen");
-    return warteBis(t, { quellen: [aenderungen] }, async () => {
-      const [stand] = (await sql(ANRUF_AN_SQL, [ziel])).rows;
-      return stand && genug(stand) ? stand : null;
-    });
-  }
-  const start = Date.now();
-  const ende = start + fristMs;
-  let [anruf] = (await sql(ANRUF_AN_SQL, [ziel])).rows;
-  while (!anruf || !genug(anruf)) {
-    assert.ok(
-      Date.now() < ende,
-      `Anruf an ${ziel} per SQL nach ${Date.now() - start} ms nicht erreicht: ${JSON.stringify(anruf)}\n${instanzAusgabeText()}${attrappenFehlerText()}`,
-    );
-    await echtWarten(SQL_TAKT_MS);
-    [anruf] = (await sql(ANRUF_AN_SQL, [ziel])).rows;
-  }
-  return anruf;
-}
-
-export async function anrufAnBisEreignis(sql, { ziel, genug, signal }) {
-  const anruf = await bisEreignis(
-    async () => (await sql(ANRUF_AN_SQL, [ziel])).rows[0],
-    (stand) => Boolean(stand) && genug(stand),
-    { signal },
-  );
-  return anruf;
+export async function anrufAnBis(sql, { ziel, genug, ...kontext }) {
+  const { t, aenderungen } = verlangeKontext("anrufAnBis", kontext);
+  assert.ok(aenderungen, "Testaufbau: anrufAnBis mit t braucht die Quelle aenderungen");
+  return warteBis(t, { quellen: [aenderungen] }, async () => {
+    const [stand] = (await sql(ANRUF_AN_SQL, [ziel])).rows;
+    return stand && genug(stand) ? stand : null;
+  });
 }
 
 const FRIST_FAELLIG_SQL = `UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second'
   WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL RETURNING id`;
 
 export async function hoechstdauerFaellig(sql, ziel, kontext) {
-  await zeilenWarten(kontext)(async () => (await sql(FRIST_FAELLIG_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+  await zeilenMitKontext(verlangeKontext("hoechstdauerFaellig", kontext), async () => (await sql(FRIST_FAELLIG_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
 }
 
 export async function seedeVerbrauch(sql, cent) {
@@ -481,17 +411,17 @@ export async function seedeLaufendenAnruf(sql, { ziel, laeuftSeitMs, maxDuration
   await sql(LAUFENDER_ANRUF_SQL, [...parameter, `Laufender Anruf ${ziel}`, beginn, maxDurationS]);
 }
 
-export async function mitHermesAufPostgresGeseedet(t, { env = {}, seed, aenderungen: gewuenscht }, lauf) {
+export async function mitHermesAufPostgresGeseedet(t, { env = {}, seed }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  let aktuell = await starteLauf(db, env);
+  let aktuell = await starteLauf(db, env, { t });
   let aenderungen;
   const starteNach = async (vorbereitung) => {
     await vorbereitung(sql);
-    if (gewuenscht) aenderungen ??= await postgresAenderungen(t, db.adresse);
-    aktuell = await starteLauf(db, env, wartenFuer(t, aenderungen));
+    aenderungen ??= await postgresAenderungen(t, db.adresse);
+    aktuell = await starteLauf(db, env, { t, aenderungen });
     return aktuell;
   };
   try {
@@ -588,21 +518,22 @@ export function mandantenAbruf(srv, sub) {
   };
 }
 
-export function transkriptSql(sql, anruf, anzahlOderWarten) {
-  const { anzahl, ...kontext } = typeof anzahlOderWarten === "number" ? { anzahl: anzahlOderWarten } : anzahlOderWarten;
-  return zeilenWarten(kontext)(
+export async function transkriptSql(sql, anruf, warten) {
+  const { anzahl, ...kontext } = verlangeKontext("transkriptSql", warten);
+  return zeilenMitKontext(
+    kontext,
     async () => (await sql(ZEILEN_SQL, [anruf.id])).rows,
     (zeilen) => zeilen.length >= anzahl,
   );
 }
 
 async function starteLaufMitGespraechsende(db, env, warten) {
-  const anbieter = await starteAttrappeMitGespraechsende(warten ? { t: warten.t } : {});
+  const anbieter = await starteAttrappeMitGespraechsende({ t: warten.t });
   const srv = await starteMitWarten({ db, anbieter, env, warten });
   return { srv, anbieter };
 }
 
-export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, mandanten, aenderungen: gewuenscht }, lauf) {
+export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, mandanten }, lauf) {
   const env = {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, ...mandanten.map((mandant) => mandant.id)].join(","),
     ...zusatz,
@@ -611,13 +542,13 @@ export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, ma
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  let aktuell = await starteLaufMitGespraechsende(db, env);
+  let aktuell = await starteLaufMitGespraechsende(db, env, { t });
   let aenderungen;
   try {
     await beendeLauf(aktuell);
     for (const mandant of mandanten) await seedeMandant(sql, mandant);
-    aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
-    const warten = wartenFuer(t, aenderungen);
+    aenderungen = await postgresAenderungen(t, db.adresse);
+    const warten = { t, aenderungen };
     aktuell = await starteLaufMitGespraechsende(db, env, warten);
     const neustartHart = async () => {
       await beendeHart(aktuell);
@@ -632,9 +563,7 @@ export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, ma
   }
 }
 
-const FREMDE_VERBINDUNGEN_SQL = `SELECT pid FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid()`;
-const TRENNEN_SQL = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+const TRENNEN_SQL = `SELECT pid, pg_terminate_backend(pid, $1) AS beendet FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid()`;
 
 function setzeZugang(db, erlaubt) {
@@ -655,11 +584,9 @@ async function rolleKommtNichtRein(db) {
 
 export async function sperreDatenbank(sql, db) {
   await setzeZugang(db, false);
-  await sql(TRENNEN_SQL);
-  await zeilenBis(
-    async () => (await sql(FREMDE_VERBINDUNGEN_SQL)).rows,
-    (zeilen) => zeilen.length === 0,
-  );
+  const { rows } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
+  const offen = rows.filter((zeile) => !zeile.beendet);
+  if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
   await rolleKommtNichtRein(db);
 }
 
@@ -685,11 +612,11 @@ const VORSPANN_ABGESPIELT_SQL = `SELECT v.call_id FROM vorspann_zustand v JOIN c
   WHERE c.to_e164 = $1 AND v.stand ? 'WIEDERGABE'`;
 
 export async function vorspannAbgespielt(sql, ziel, kontext) {
-  await zeilenWarten(kontext)(async () => (await sql(VORSPANN_ABGESPIELT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+  await zeilenMitKontext(verlangeKontext("vorspannAbgespielt", kontext), async () => (await sql(VORSPANN_ABGESPIELT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
 }
 
 export async function hoechstdauerGespeichert(sql, ziel, kontext) {
-  await zeilenWarten(kontext)(async () => (await sql(FRIST_GESPEICHERT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
+  await zeilenMitKontext(verlangeKontext("hoechstdauerGespeichert", kontext), async () => (await sql(FRIST_GESPEICHERT_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
 }
 
 afterEach((t) => {

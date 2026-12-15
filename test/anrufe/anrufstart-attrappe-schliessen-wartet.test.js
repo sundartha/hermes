@@ -61,7 +61,7 @@ const waehle = (anbieter, befehl) =>
   });
 
 async function starteAnnahmeKette(t, gegenstelle) {
-  const anbieter = await starteAnrufstartAttrappe();
+  const anbieter = await starteAnrufstartAttrappe({ t });
   const lauf = angehaltenerLauf();
   t.after(async () => {
     lauf.freigeben();
@@ -103,7 +103,7 @@ test("Attrappe: Fehler der Annahme-Kette werden gemeldet und schliessen wirft ni
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const gegenstelle = await starteGegenstelle(HTTP_FEHLER);
   t.after(() => gegenstelle.close());
-  const anbieter = await starteAnrufstartAttrappe();
+  const anbieter = await starteAnrufstartAttrappe({ t });
   t.after(() => anbieter.schliessen());
   anbieter.verbinde({ host: HERMES_HOST, url: gegenstelle.url, agentId: "agent_x", leseAnruf: async () => null });
   assert.equal(await waehle(anbieter, `vorspann-${TELNYX_ID}`), HTTP_OK);

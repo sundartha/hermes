@@ -190,7 +190,7 @@ test(
       };
       const gestartet = [];
       const starte = async (optionen) => {
-        const umgebung = await starteLokaleUmgebung(optionen);
+        const umgebung = await starteLokaleUmgebung({ ...optionen, signal: t.signal });
         gestartet.push(umgebung);
         const zusatz = { ablage, ergebnisse: [nurFehlerquoteRot(), gut()], sendeWebhooks: true };
         return { ...umgebung, konfiguration: { ...umgebung.konfiguration, ...zusatz } };

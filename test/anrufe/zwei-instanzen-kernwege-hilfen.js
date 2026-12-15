@@ -70,7 +70,7 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN });
   const env = {
     ANTHROPIC_BASE_URL: modell.url,
@@ -82,7 +82,7 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
   };
   const gestartet = [];
   const starte = async () => {
-    gestartet.push(await starteAnAnbieter(db, anbieter, env));
+    gestartet.push(await starteAnAnbieter({ ...db, t }, anbieter, env));
     return gestartet.at(-1);
   };
   const sql = (text, parameter) => verwaltung.query(text, parameter);
@@ -132,7 +132,7 @@ export async function mitZweiInstanzenMitKostendecke(t, { tarifCent, deckeCent }
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende();
+  const anbieter = await starteAttrappeMitGespraechsende({ t });
   const env = {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT.id].join(","),
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
@@ -144,10 +144,10 @@ export async function mitZweiInstanzenMitKostendecke(t, { tarifCent, deckeCent }
   const gestartet = [];
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   try {
-    gestartet.push(await starteAnAnbieter(db, anbieter, env));
+    gestartet.push(await starteAnAnbieter({ ...db, t }, anbieter, env));
     await gestartet[0].stop();
     await seedeMandant(sql, MANDANT);
-    const [a, b] = [await starteAnAnbieter(db, anbieter, env), await starteAnAnbieter(db, anbieter, env)];
+    const [a, b] = [await starteAnAnbieter({ ...db, t }, anbieter, env), await starteAnAnbieter({ ...db, t }, anbieter, env)];
     gestartet.push(a, b);
     const rufeAn = (instanz, to) => mandantenAbruf(instanz, MANDANT.sub).rufeAn(to);
     await lauf({ a, b, sql, rufeAn, anbieter });
