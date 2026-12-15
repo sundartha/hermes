@@ -55,6 +55,7 @@ const TEXTE_ERZEUGT_NAME = "0042_texte_erzeugt.sql";
 const BENACHRICHTIGUNG_GRUND_NAME = "0043_benachrichtigung_grund.sql";
 const KUENDIGUNGSMAIL_SPRACHE_NAME = "0044_kuendigungsmail_sprache.sql";
 const ZUSAMMENFASSUNG_UEBERSETZT_NAME = "0045_zusammenfassung_uebersetzt.sql";
+const ANRUF_KOSTEN_NAME = "0046_anruf_kosten.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -255,6 +256,10 @@ const MIGRATION_READERS = [
   {
     name: ZUSAMMENFASSUNG_UEBERSETZT_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ZUSAMMENFASSUNG_UEBERSETZT_NAME), "utf8"),
+  },
+  {
+    name: ANRUF_KOSTEN_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_KOSTEN_NAME), "utf8"),
   },
 ];
 

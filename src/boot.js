@@ -70,7 +70,7 @@ import { starteNummerntausch } from "./worker/nummerntausch.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
-import { starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
@@ -727,6 +727,15 @@ const stoppeQueueMitAbrechnungen = (provisioning) => async () => {
   return gestoppt;
 };
 
+function ladeStoreOderBeende(store) {
+  try {
+    store.load();
+  } catch (err) {
+    console.error(`[boot] Store nicht ladbar - fail-closed, kein Start: ${err.message}`);
+    process.exit(1);
+  }
+}
+
 export async function bootServer({
   app,
   config,
@@ -740,7 +749,7 @@ export async function bootServer({
   paidWithoutNumberWatch,
   provisionRetryWatch,
   priceDriftWatch,
-  nachbuchlauf, nachholliste,
+  nachbuchlauf, anrufkostenLauf, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -751,12 +760,7 @@ export async function bootServer({
   abschaltweiche, abschluesse,
   zeitplaeneAnmelden,
 }) {
-  try {
-    store.load();
-  } catch (err) {
-    console.error(`[boot] Store nicht ladbar - fail-closed, kein Start: ${err.message}`);
-    process.exit(1);
-  }
+  ladeStoreOderBeende(store);
 
   await healBootstrapStore({ config, store, messaging });
   const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store }));
@@ -783,6 +787,7 @@ export async function bootServer({
 
   await store.starteZustellungsLoeschtakt(provisioning);
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
+  await starteAnrufkosten(anrufkostenLauf, provisioning);
 
   await starteSweepTakt(
     config,

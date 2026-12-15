@@ -23,6 +23,7 @@ import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeProvisionRetryWatch } from "./billing/provision-retry-sweep.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
+import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
 import { makeElConfigRead } from "./telephony/outbound-config-soll.ts";
 import { umleitenOderAuflegen } from "./elevenlabs/inbound-bridges.ts";
 import { makeInboundBridges } from "./elevenlabs/inbound-fristen.ts";
@@ -102,6 +103,20 @@ const elKostenRead = {
   fetchConversation: (conversationId) =>
     elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId }),
 };
+
+const ANRUFKOSTEN_ABRUF_FRIST_MS = 10_000;
+
+const anrufkostenLauf = macheAnrufkostenLauf({
+  speicher: store.anrufkosten,
+  leseGespraech: (conversationId) =>
+    elevenlabsConvai().fetchConversation({
+      fetchImpl: anfrage,
+      account: config.voice.elevenLabsOutbound,
+      conversationId,
+      timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
+    }),
+  jetzt: jetztMs,
+});
 
 const costTruing = makeCostTruing({
   store, config, voiceControl, audit: durableAudit, messaging, mailer, elKostenRead,
@@ -309,6 +324,7 @@ const deps = {
   provisionRetryWatch,
   priceDriftWatch,
   nachbuchlauf,
+  anrufkostenLauf,
   nachholliste,
   messaging,
   consultDelivery,
