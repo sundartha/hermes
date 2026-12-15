@@ -1,3 +1,4 @@
+import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { SWEEP_TRIGGER } from "./billing/cost-truing.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./telephony/fristen-lauf.ts";
@@ -12,6 +13,13 @@ const RETENTION_SWEEP_INTERVAL_MS = RETENTION_SWEEP_INTERVAL_HOURS * MINUTES_PER
 export async function starteAufbewahrung(aufraeumen, zeitplan) {
   await aufraeumen();
   await zeitplan.plane(RETENTION_SWEEP_NAME, RETENTION_SWEEP_INTERVAL_MS, aufraeumen);
+}
+
+export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
+  await zeitplan.plane("anrufkosten", ANRUFKOSTEN_TAKT_MS, {
+    lauf: () => anrufkostenLauf.sammeln(),
+    beiFehler: (err) => console.error("[anrufkosten]", err.message),
+  });
 }
 
 const TEILLAEUFE = [
