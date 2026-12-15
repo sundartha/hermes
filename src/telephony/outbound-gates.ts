@@ -1,6 +1,7 @@
 import { config as defaultConfig } from "../config.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import {
+  E164,
   countryForE164,
   hatKaufbareVorwahl,
   hasTrunkZeroAfterCountryCode,
@@ -128,20 +129,6 @@ interface Kontext extends AblehnungsKontext {
   context: unknown;
   reserveCents: number;
   maxDur: number;
-}
-
-const E164_MIN_ZIFFERN = 7;
-const E164_MAX_ZIFFERN = 15;
-
-function hatE164Form(to: string): boolean {
-  if (!to.startsWith("+")) return false;
-  const anzahl = to.length - 1;
-  if (anzahl < E164_MIN_ZIFFERN || anzahl > E164_MAX_ZIFFERN || to.charAt(1) === "0") return false;
-  for (let index = 1; index < to.length; index += 1) {
-    const code = to.charCodeAt(index);
-    if (code < "0".charCodeAt(0) || code > "9".charCodeAt(0)) return false;
-  }
-  return true;
 }
 
 export const E164_FORMAT_ERROR = "invalid_e164";
@@ -420,7 +407,7 @@ export function makeOutboundGates({
         grund: "denylist",
         praefix: denied,
       };
-    if (!hatE164Form(to)) return { status: 400, grund: "format" };
+    if (!E164.test(to)) return { status: 400, grund: "format" };
     if (!countryGateAllowed(to, profile))
       return {
         status: 403,
