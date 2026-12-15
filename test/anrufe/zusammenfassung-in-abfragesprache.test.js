@@ -33,7 +33,10 @@ const MODELL = Object.freeze({
   OHNE_WERKZEUG: "ohneWerkzeug",
   LEERER_TEXT: "leererText",
   SCHWEIGT: "schweigt",
+  FREMDES_WERKZEUG: "fremdesWerkzeug",
 });
+
+const FREMDER_WERKZEUGNAME = "anderes_werkzeug";
 
 const TRANSKRIPT = Object.freeze([
   { role: "agent", text: "Guten Tag, hier spricht die KI-Assistentin von Jonas Beispiel.", at: ANGENOMMEN_UM },
@@ -57,6 +60,9 @@ const ANRUFE = Object.freeze({
   abgelaufen: { summary: "Abgelaufen: Termin wurde abgesagt." },
   frisch: { summary: "Nicht abgelaufen: Termin bleibt bestehen." },
   fremd: { summary: "Mandant ohne Zusammenfassungen: Paket ist angekommen.", tenantId: OHNE_ZUSAMMENFASSUNGEN.id },
+  leer: { summary: "" },
+  ohne: { summary: null },
+  fremdesWerkzeug: { summary: "Fremdes Werkzeug: Abholung am Mittwoch bestaetigt." },
 });
 
 const kennung = (name) => `call_7884_${name}`;
@@ -108,7 +114,7 @@ function modellAntwort(anfrage, art, texte) {
   const nachricht = makeJsonMessage("msg_7884_uebersetzung");
   if (art === MODELL.OHNE_WERKZEUG || !werkzeugName) return nachricht([text(texte.map((eintrag) => uebersetzt(eintrag, sprache)).join("\n"))]);
   const antworten = Object.fromEntries(texte.map((eintrag) => [eintrag, art === MODELL.LEERER_TEXT ? "" : uebersetzt(eintrag, sprache)]));
-  return nachricht([toolUse(werkzeugName, { texte: antworten })]);
+  return nachricht([toolUse(art === MODELL.FREMDES_WERKZEUG ? FREMDER_WERKZEUGNAME : werkzeugName, { texte: antworten })]);
 }
 
 function beantworte({ anfrage, res }) {
@@ -349,4 +355,24 @@ test("Kriterium 11: eine gespeicherte Uebersetzung ist an Mandant und Anruf gebu
   assert.ok(!JSON.stringify(fremd).includes(ersteUebersetzung), "ein anderer Mandant sieht die Uebersetzung nicht");
   assert.equal(await zusammenfassungIn("zweiterAnruf", "es"), uebersetzt(zusammenfassungVon("zweiterAnruf"), "es"), "ein anderer Anruf desselben Mandanten bekommt seine eigene Uebersetzung");
   assert.equal(await zusammenfassungIn("deutsch", "es"), ersteUebersetzung, "der erste Anruf behaelt seine Uebersetzung");
+});
+
+test("Mutant api-read 174: ein ausgewerteter Anruf mit leerer oder fehlender Zusammenfassung liefert in es null ohne Modellanfrage und ohne gespeicherte Uebersetzung", async () => {
+  for (const name of ["leer", "ohne"]) {
+    const anfragenVorher = modell.anfragen.length;
+    assert.equal(await zusammenfassungIn(name, "es"), null, `${name}: result_summary ist null, kein erfundener Text`);
+    assert.equal(modell.anfragen.length, anfragenVorher, `${name}: ohne Zusammenfassung geht keine Anfrage ans Modell`);
+    assert.deepEqual(await gespeicherteUebersetzungen(name), [], `${name}: nichts gespeichert`);
+  }
+});
+
+test("Mutant texte-erzeugen 187: die Antwort eines Werkzeugs mit anderem Namen gilt nicht als Uebersetzung", async () => {
+  verhalten.set(maskRestrictedText(zusammenfassungVon("fremdesWerkzeug")), MODELL.FREMDES_WERKZEUG);
+  try {
+    assert.equal(await zusammenfassungIn("fremdesWerkzeug", "es"), zusammenfassungVon("fremdesWerkzeug"), "es kommt die Zusammenfassung in der Auftragssprache, nicht die Antwort des fremden Werkzeugs");
+    assert.equal(anfragenZu("fremdesWerkzeug").length, 1, "das Modell wird genau einmal gefragt");
+    assert.deepEqual(await gespeicherteUebersetzungen("fremdesWerkzeug"), [], "die Antwort des fremden Werkzeugs wird nicht gespeichert");
+  } finally {
+    verhalten.clear();
+  }
 });
