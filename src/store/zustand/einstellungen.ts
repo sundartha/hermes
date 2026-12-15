@@ -115,13 +115,14 @@ export function calendarFor(state: EinstellungenZustand, tenantId: string): Term
 
 export function benachrichtigungHinzufuegen(
   state: EinstellungenZustand,
-  { title, body, callId }: { title: string; body: string; callId: string },
+  { title, body, callId, reason = null }: { title: string; body: string; callId: string; reason?: string | null },
 ): void {
   state.notifications.unshift({
     id: newId("nt"),
     title,
     body,
     callId: callId || null,
+    reason,
     at: jetztDatum().toISOString(),
   });
   state.notifications.splice(MAX_NOTIFICATIONS);

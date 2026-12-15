@@ -10,14 +10,14 @@ const LESEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at 
   WHERE tenant_id = $1 AND call_id = $2 ORDER BY seq`;
 const MANDANT_PUNKTE_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at AS "createdAt" FROM action_item
   WHERE tenant_id = $1 ORDER BY seq DESC`;
-const MANDANT_MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", at FROM notification
+const MANDANT_MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", reason, at FROM notification
   WHERE tenant_id = $1 ORDER BY seq DESC`;
 const ANLEGEN_SQL = `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
   SELECT $1, tenant_id, id, $2, $3, false, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE RETURNING id`;
-const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
-  SELECT $1, tenant_id, $2, $3, id, $4 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
-const MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
-  SELECT $1, id, $2, $3, NULL, $4 FROM tenant WHERE id = $5 ON CONFLICT (id) DO NOTHING`;
+const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at, reason)
+  SELECT $1, tenant_id, $2, $3, id, $4, $7 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
+const MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at, reason)
+  SELECT $1, id, $2, $3, NULL, $4, $6 FROM tenant WHERE id = $5 ON CONFLICT (id) DO NOTHING`;
 const ERLEDIGT_SQL = `UPDATE action_item SET done = $1 WHERE id = $2 AND tenant_id = $3`;
 const MELDUNG_DA_SQL = `SELECT 1 FROM notification WHERE id = $1 AND tenant_id = $2`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
@@ -39,7 +39,7 @@ async function nurGeschriebene(client, eintraege, { sql, tenantId }) {
 
 async function ausstehendeSchreiben(client, tenantId, meldungen) {
   for (const meldung of meldungen.toReversed()) {
-    await client.query(MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, tenantId]);
+    await client.query(MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, tenantId, meldung.reason ?? null]);
   }
   await client.query(MELDUNG_KUERZEN_SQL, [tenantId, MAX_NOTIFICATIONS]);
   return nurGeschriebene(client, meldungen, { sql: MELDUNG_DA_SQL, tenantId });
@@ -88,7 +88,7 @@ async function einfuegen(client, anruf, item) {
 async function meldungEinfuegen(client, anruf, meldung) {
   await client.query(KONTEXT_SQL, [anruf.tenantId]);
   await client.query(MANDANT_SPERRE_SQL, [anruf.tenantId]);
-  const { rows } = await client.query(MELDUNG_ANLEGEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, anruf.callId, anruf.tenantId]);
+  const { rows } = await client.query(MELDUNG_ANLEGEN_SQL, [meldung.id, meldung.title, meldung.body, meldung.at, anruf.callId, anruf.tenantId, meldung.reason ?? null]);
   await client.query(MELDUNG_KUERZEN_SQL, [anruf.tenantId, MAX_NOTIFICATIONS]);
   return rows.length > 0;
 }
@@ -99,8 +99,8 @@ export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }) {
     return anruf ? arbeit(anruf) : null;
   };
   return {
-    benachrichtigen: async (state, { title, body, callId }) => {
-      ops.addNotification(state, title, body, callId);
+    benachrichtigen: async (state, { title, body, callId, reason }) => {
+      ops.addNotification(state, title, body, callId, reason);
       const meldung = state.notifications[0];
       const verwerfen = () => state.notifications.splice(state.notifications.indexOf(meldung), 1);
       try {

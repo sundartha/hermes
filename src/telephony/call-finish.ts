@@ -56,7 +56,7 @@ type Ergebnisspeicher = Parameters<typeof ergebnisSchreiben> extends [unknown, u
 interface Speicher extends Ergebnisspeicher {
   callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
-  addNotification: (title: string, body: string, callId: string) => Promise<unknown>;
+  addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => { settings: Einstellungen };
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   releaseOutboundReserve: (call: Anruf) => Promise<unknown>;
@@ -268,14 +268,16 @@ function fehlerEinzelheiten(err: Fehlerangaben): string[] {
   return zeilen.length ? [zeilen.join(" ")] : [];
 }
 
-async function notifySafely(store: Speicher, eintrag: { title: string; body: string; callId: string }): Promise<void> {
+async function notifySafely(store: Speicher, eintrag: { title: string; body: string; callId: string; reason?: string | null }): Promise<void> {
   try {
-    await store.addNotification(eintrag.title, eintrag.body, eintrag.callId);
+    await store.addNotification(eintrag.title, eintrag.body, { callId: eintrag.callId, reason: eintrag.reason ?? null });
   } catch (err) {
     if (err instanceof Error) console.error("[notification]", err.message, ...fehlerEinzelheiten(err));
     else console.error("[notification]", String(err));
   }
 }
+
+const grundZu = (call: Anruf): string | null => (call.direction === "outbound" ? ergebnisZustand(call).result_reason : null);
 
 async function abbruchErgebnisSichern({ store, call }: { store: Speicher; call: Anruf }): Promise<void> {
   if (!anbieterAbbruchAus(call.failureReason)) return;
@@ -294,6 +296,7 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
     body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
+    reason: grundZu(call),
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
@@ -354,7 +357,7 @@ export function makeCallFinish({
     if (!kept) await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
-    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id });
+    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id, reason: grundZu(aktuell) });
   }
 
   async function finishCompletedCall(call: Anruf, texts: Texte): Promise<void> {
