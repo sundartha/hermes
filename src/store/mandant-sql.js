@@ -31,6 +31,7 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   workosDeletePending: "workos_delete_pending",
   cancellationMailPending: "cancellation_mail_pending",
   cancellationMailReceivedAt: "cancellation_mail_received_at",
+  cancellationMailLanguage: "cancellation_mail_language",
 });
 
 const SPERRE_SPALTEN = ["status", ...Object.values(SPALTE_JE_SCHLUESSEL), "stand"].join(", ");

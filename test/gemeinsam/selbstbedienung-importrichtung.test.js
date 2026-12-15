@@ -32,5 +32,9 @@ test("selbstbedienung-importrichtung: geo/resolve nutzt dieselbe Tabelle", async
 test("selbstbedienung-importrichtung: die Newsletter-Links liegen in begriffe und tragen den Token", async () => {
   const { newsletterConfirmUrl, newsletterUnsubscribeUrl } = await import("../../src/begriffe/newsletter-links.ts");
   assert.equal(newsletterUnsubscribeUrl("https://x.example", "tok"), "https://x.example/newsletter/unsubscribe?token=tok");
-  assert.equal(newsletterConfirmUrl("https://x.example", "tok"), "https://x.example/newsletter/confirm?token=tok");
+  assert.equal(
+    newsletterConfirmUrl("https://x.example", "tok", "en"),
+    "https://x.example/newsletter/confirm?token=tok&sprache=en",
+    "der Bestätigungslink trägt die Sprache der Seite",
+  );
 });

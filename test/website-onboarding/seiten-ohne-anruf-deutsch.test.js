@@ -73,17 +73,21 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
   try {
     await request("POST", `${s.base}/api/self-service/newsletter-recipients`, {
       cookie: s.cookie,
-      body: { email: "freund@example.test" },
+      body: { email: "freund@example.test", sprache: "de" },
     });
     const [mail] = s.sent;
     assert.equal(mail.subject, deNewsletter.confirmMailSubject);
     const token = mail.text.match(/newsletter\/confirm\?token=([a-f0-9]+)/)[1];
-    const confirmed = await request("GET", `${s.base}/newsletter/confirm?token=${token}`);
+    assert.ok(
+      mail.text.includes(`/newsletter/confirm?token=${token}&sprache=de`),
+      "der Bestätigungslink trägt die Sprache der Seite",
+    );
+    const confirmed = await request("GET", `${s.base}/newsletter/confirm?token=${token}&sprache=de`);
     assert.match(confirmed.body, /<html lang="de">/);
     assert.ok(confirmed.body.includes(deNewsletter.confirmedPageTitle));
     const [empfaenger] = s.recordOf().newsletterRecipients;
     const unsubToken = empfaenger.unsubToken;
-    const unsub = await request("GET", `${s.base}/newsletter/unsubscribe?token=${unsubToken}`);
+    const unsub = await request("GET", `${s.base}/newsletter/unsubscribe?token=${unsubToken}&sprache=de`);
     assert.match(unsub.body, /<html lang="de">/);
     assert.ok(unsub.body.includes(deNewsletter.unsubscribedPageTitle));
   } finally {
@@ -109,7 +113,7 @@ test("Seite ohne Anruf: Fehlerseiten bei ungueltigem Newsletter-Token sind deuts
   const s = await setup();
   try {
     for (const pfad of ["confirm", "unsubscribe"]) {
-      const res = await request("GET", `${s.base}/newsletter/${pfad}?token=${"0".repeat(64)}`);
+      const res = await request("GET", `${s.base}/newsletter/${pfad}?token=${"0".repeat(64)}&sprache=de`);
       assert.equal(res.status, 400);
       assert.match(res.body, /<html lang="de">/);
       assert.ok(res.body.includes(deNewsletter.invalidPageTitle));

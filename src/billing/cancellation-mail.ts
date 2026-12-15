@@ -1,6 +1,7 @@
 import { findPlan } from "../plans.ts";
 import { speicherBereiche } from "../store.js";
 import { MS_PER_SECOND } from "../utils/timer.ts";
+import { seitenSprache, type Seitensprache } from "./subscribe.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 
 const AUDIT_ACTION = Object.freeze({
@@ -9,15 +10,16 @@ const AUDIT_ACTION = Object.freeze({
   MAIL_SEND_SKIPPED: "cancellation_mail_send_skipped",
 });
 
-const RECEIVED_FORMAT = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const EFFECTIVE_DATE_FORMAT = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin",
-  dateStyle: "medium",
-});
+const ZEITZONE = "Europe/Berlin";
+const FORMAT_LOCALE = { de: "de-DE", en: "en-GB" } as const;
+
+function datumFormat(sprache: Seitensprache, mitUhrzeit: boolean): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(FORMAT_LOCALE[sprache], {
+    timeZone: ZEITZONE,
+    dateStyle: "medium",
+    ...(mitUhrzeit ? { timeStyle: "short" as const } : {}),
+  });
+}
 
 interface Logger {
   warn: (message: string) => void;
@@ -36,13 +38,17 @@ interface Accounts {
 }
 
 interface Store {
-  cancellationMailPending: (tenantId: string) => { pending: boolean; receivedAt: string | number };
+  cancellationMailPending: (tenantId: string) => {
+    pending: boolean;
+    receivedAt: string | number;
+    sprache?: string | null;
+  };
   tenantSubscription: (tenantId: string) => {
     planSlug?: string | null;
     currentPeriodEnd?: number | null;
     cancelAtPeriodEnd?: boolean | null;
   };
-  setCancellationMailPending: (tenantId: string, patch: { pending: boolean }) => unknown;
+  setCancellationMailPending: (tenantId: string, patch: { pending: boolean; receivedAt?: string; sprache?: string }) => unknown;
   tenantsPendingCancellationMail: () => { id: string }[];
 }
 
@@ -50,7 +56,7 @@ interface Bereiche {
   konto: { tenantSubscription: (tenantId: string) => Promise<ReturnType<Store["tenantSubscription"]>> };
   kuendigung: {
     cancellationMailPending: (tenantId: string) => Promise<ReturnType<Store["cancellationMailPending"]>>;
-    setCancellationMailPending: (tenantId: string, patch: { pending: boolean }) => Promise<unknown>;
+    setCancellationMailPending: (tenantId: string, patch: { pending: boolean; receivedAt?: string; sprache?: string }) => Promise<unknown>;
     tenantsPendingCancellationMail: () => Promise<{ id: string }[]>;
   };
 }
@@ -79,48 +85,84 @@ export function fehlerKennung(err: unknown): string {
   return kennungText(code) || kennungText(name) || "error";
 }
 
-function formatReceivedAt(receivedAt: string | number) {
-  return `${RECEIVED_FORMAT.format(new Date(receivedAt))} Uhr`;
+interface MailVorlage {
+  subject: string;
+  fallbackPlan: string;
+  fallbackEnde: string;
+  receivedText: (zeit: string) => string;
+  text: (teile: { receivedText: string; planName: string; effectiveText: string; impressumUrl: string }) => string[];
 }
+
+const DEUTSCH: MailVorlage = {
+  subject: "Bestätigung deiner Kündigung",
+  fallbackPlan: "dein Tarif",
+  fallbackEnde: "dem Ende des laufenden Abrechnungszeitraums",
+  receivedText: (zeit) => `${zeit} Uhr`,
+  text: ({ receivedText, planName, effectiveText, impressumUrl }) => [
+    "Hallo,",
+    "",
+    `hiermit bestätigen wir den Eingang deiner Kündigung vom ${receivedText}.`,
+    "",
+    `Gekündigter Vertrag: ${planName}`,
+    "",
+    "Es handelt sich um eine ordentliche Kündigung zum Ende des laufenden " +
+      `Abrechnungszeitraums. Die Kündigung wird wirksam zum ${effectiveText}.`,
+    "",
+    "Bis zu diesem Zeitpunkt kannst du den Dienst unverändert weiter nutzen.",
+    "",
+    "Viele Grüße",
+    "Sundartha — Anbieter des Telefon-Assistenten Hermes",
+    `Anbieterangaben: ${impressumUrl}`,
+  ],
+};
+
+const ENGLISCH: MailVorlage = {
+  subject: "Confirmation of your cancellation",
+  fallbackPlan: "your plan",
+  fallbackEnde: "the end of the current billing period",
+  receivedText: (zeit) => `${zeit} (Berlin time)`,
+  text: ({ receivedText, planName, effectiveText, impressumUrl }) => [
+    "Hello,",
+    "",
+    `We hereby confirm receipt of your cancellation of ${receivedText}.`,
+    "",
+    `Cancelled contract: ${planName}`,
+    "",
+    "This is an ordinary cancellation at the end of the current billing period. " +
+      `It takes effect on ${effectiveText}.`,
+    "",
+    "Until then, you can continue to use the service as before.",
+    "",
+    "Kind regards",
+    "Sundartha — provider of the phone assistant Hermes",
+    `Provider information: ${impressumUrl}`,
+  ],
+};
 
 export function buildCancellationMailText({
   planSlug,
   currentPeriodEnd,
   receivedAt,
   publicUrl,
+  sprache,
 }: {
   planSlug?: string | null | undefined;
   currentPeriodEnd?: number | null | undefined;
   receivedAt: string | number;
   publicUrl: string;
+  sprache?: unknown;
 }): { subject: string; text: string } {
-  const planName = (planSlug == null ? null : findPlan(planSlug))?.name ?? planSlug ?? "Ihr Tarif";
-  const receivedText = formatReceivedAt(receivedAt);
+  const seite = seitenSprache(sprache);
+  const vorlage = seite === "de" ? DEUTSCH : ENGLISCH;
+  const planName = (planSlug == null ? null : findPlan(planSlug))?.name ?? planSlug ?? vorlage.fallbackPlan;
+  const receivedText = vorlage.receivedText(datumFormat(seite, true).format(new Date(receivedAt)));
   const effectiveText =
     currentPeriodEnd != null
-      ? EFFECTIVE_DATE_FORMAT.format(new Date(currentPeriodEnd * MS_PER_SECOND))
-      : "dem Ende des laufenden Abrechnungszeitraums";
+      ? datumFormat(seite, false).format(new Date(currentPeriodEnd * MS_PER_SECOND))
+      : vorlage.fallbackEnde;
   const impressumUrl = `${publicUrl}/impressum`;
-
-  const subject = "Bestätigung Ihrer Kündigung";
-  const text = [
-    "Hallo,",
-    "",
-    `hiermit bestätigen wir den Eingang Ihrer Kündigung vom ${receivedText}.`,
-    "",
-    `Gekündigter Vertrag: ${planName}`,
-    "",
-    "Es handelt sich um eine ordentliche Kündigung zum Ende des laufenden " +
-      `Abrechnungszeitraums. Sie wird wirksam zum ${effectiveText}.`,
-    "",
-    "Bis zu diesem Zeitpunkt können Sie den Dienst unverändert weiter nutzen.",
-    "",
-    "Mit freundlichen Grüßen",
-    "Sundartha — Anbieter des Telefon-Assistenten Hermes",
-    `Anbieterangaben: ${impressumUrl}`,
-  ].join("\n");
-
-  return { subject, text };
+  const text = vorlage.text({ receivedText, planName, effectiveText, impressumUrl }).join("\n");
+  return { subject: vorlage.subject, text };
 }
 
 async function attemptSend({
@@ -133,7 +175,7 @@ async function attemptSend({
   tenantId,
 }: SendDeps & { tenantId: string }): Promise<boolean> {
   const bereiche: Bereiche = speicherBereiche(store);
-  const { pending, receivedAt } = await bereiche.kuendigung.cancellationMailPending(tenantId);
+  const { pending, receivedAt, sprache } = await bereiche.kuendigung.cancellationMailPending(tenantId);
   if (!pending) return false;
 
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd } = await bereiche.konto.tenantSubscription(tenantId);
@@ -165,6 +207,7 @@ async function attemptSend({
     currentPeriodEnd,
     receivedAt,
     publicUrl: config.server.publicUrl,
+    sprache,
   });
 
   try {

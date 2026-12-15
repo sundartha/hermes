@@ -957,6 +957,7 @@ const AUFRAEUMEN_SCHLUESSEL = [
 const KUENDIGUNGSMAIL_SCHLUESSEL = [
   ["pending", "cancellationMailPending"],
   ["receivedAt", "cancellationMailReceivedAt"],
+  ["sprache", "cancellationMailLanguage"],
 ];
 
 function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
@@ -1011,7 +1012,9 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
     setCancellationMailPending(tenantId, patch) {
       const tenant = ops.setCancellationMailPending(requireState(), tenantId, patch);
       save();
-      const schluessel = KUENDIGUNGSMAIL_SCHLUESSEL.filter(([feld]) => patch?.[feld] !== undefined);
+      const schluessel = KUENDIGUNGSMAIL_SCHLUESSEL.filter(
+        ([feld]) => patch?.[feld] !== undefined || (feld === "sprache" && patch?.pending !== undefined),
+      );
       if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
       return tenant;
     },
@@ -1294,7 +1297,7 @@ const TENANT_COLUMNS =
   "suspended_at, stripe_activation_pending, stripe_billing_hold, stripe_billing_hold_due_at, " +
   "stripe_period_credit_revoked, stripe_cancel_at_period_end, " +
   "number_release_pending, workos_delete_pending, " +
-  "cancellation_mail_pending, cancellation_mail_received_at, " +
+  "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language, " +
   "newsletter_consent, newsletter_consent_at, " +
   "widerruf_beginn_at, widerruf_beginn_version, widerruf_bestaetigt_abo, " +
   "newsletter_recipients, newsletter_confirm_mail_log";
@@ -1336,6 +1339,7 @@ function rowToTenant(r) {
   if (r.cancellation_mail_pending != null) tenant.cancellationMailPending = r.cancellation_mail_pending;
   if (r.cancellation_mail_received_at != null)
     tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;
+  if (r.cancellation_mail_language != null) tenant.cancellationMailLanguage = r.cancellation_mail_language;
   if (r.newsletter_consent != null) tenant.newsletterConsent = r.newsletter_consent;
   if (r.newsletter_consent_at != null) tenant.newsletterConsentAt = r.newsletter_consent_at;
   if (r.widerruf_beginn_at != null) tenant.widerrufBeginnAt = r.widerruf_beginn_at;

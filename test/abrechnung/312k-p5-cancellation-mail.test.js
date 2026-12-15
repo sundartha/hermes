@@ -111,9 +111,10 @@ test("buildCancellationMailText: enthaelt Eingang, Tarifname, Wirkungsdatum, Nut
     currentPeriodEnd: PERIOD_END,
     receivedAt: RECEIVED_AT,
     publicUrl: PUBLIC_URL,
+    sprache: "de",
   });
 
-  assert.match(subject, /Kündigung/);
+  assert.equal(subject, "Bestätigung deiner Kündigung", "deutscher Betreff in du-Form");
   assert.match(text, /Starter/, "Tarifname aus dem Plan-Katalog");
   assert.match(text, /ordentliche Kündigung zum Ende des laufenden Abrechnungszeitraums/);
   assert.match(text, /unverändert.*nutzen/s, "Hinweis: Dienst bleibt bis dahin nutzbar");
@@ -365,11 +366,15 @@ test("Integration: Kuendigung ueber die echte Route loest den Versand mit der ec
   const mailer = successfulMailer();
   const s = await setupIntegration({ mailer });
   try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/cancel`, { cookie: s.cookie });
+    const res = await request("POST", `${s.base}/api/self-service/billing/cancel`, {
+      cookie: s.cookie,
+      body: { sprache: "de" },
+    });
     assert.equal(res.status, 200);
 
     assert.equal(mailer.calls.length, 1);
     assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL, "die ECHTE, ueber accounts.accountByTenant gelesene Adresse");
+    assert.equal(mailer.calls[0].subject, "Bestätigung deiner Kündigung", "deutsche Seite ergibt deutschen Betreff in du-Form");
     assert.match(mailer.calls[0].text, /Starter/);
     const expectedEffective = new Intl.DateTimeFormat("de-DE", {
       timeZone: "Europe/Berlin",
@@ -545,14 +550,15 @@ async function h4aSendeMitFehler(fehler) {
   return logger.lines.join("\n");
 }
 
-test("h4a: Mail ohne Tarif nennt 'Ihr Tarif' als gekündigten Vertrag", () => {
+test("h4a: Mail ohne Tarif nennt 'dein Tarif' als gekündigten Vertrag", () => {
   const { text } = buildCancellationMailText({
     planSlug: null,
     currentPeriodEnd: null,
     receivedAt: "2026-08-12T10:15:00.000Z",
     publicUrl: "https://sundartha.example",
+    sprache: "de",
   });
-  assert.match(text, /Gekündigter Vertrag: Ihr Tarif\n/);
+  assert.match(text, /Gekündigter Vertrag: dein Tarif\n/, "Rückfall-Tarifname in du-Form");
   assert.match(text, /dem Ende des laufenden Abrechnungszeitraums/);
 });
 

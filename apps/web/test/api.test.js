@@ -26,6 +26,7 @@ import {
   BILLING_SETUP_CHECKOUT_PATH,
 } from "../src/lib/api.js";
 import { withLang } from "./lang-helper.js";
+import { getLang } from "../src/lib/i18n.js";
 import { NUMBER_DISPLAY_STATUS } from "../../../src/store/views.ts";
 
 function stubFetch(responder) {
@@ -427,7 +428,7 @@ test("subscriptionFrom: fehlendes Feld/fehlender Block -> neutrale Defaults, can
   });
 });
 
-test("startBillingCancel postet same-origin ohne Body, KEIN Authorization-Header", async () => {
+test("startBillingCancel postet same-origin die Sprache der Seite, KEIN Authorization-Header", async () => {
   const f = stubFetch(() =>
     fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: true, currentPeriodEnd: 123 } }),
   );
@@ -438,7 +439,11 @@ test("startBillingCancel postet same-origin ohne Body, KEIN Authorization-Header
     assert.equal(path, "/api/self-service/billing/cancel");
     assert.equal(options.method, "POST");
     assert.equal(options.credentials, "same-origin");
-    assert.equal(options.body, undefined, "kein Body -- Identitaet kommt aus der Session");
+    assert.deepEqual(
+      JSON.parse(options.body ?? "null"),
+      { sprache: getLang() },
+      "nur die Sprache der Seite -- Identitaet kommt aus der Session",
+    );
     assert.equal(options.headers.Authorization, undefined);
   } finally {
     f.restore();
@@ -475,7 +480,7 @@ test("startBillingResume postet same-origin ohne Body", async () => {
   }
 });
 
-test("addNewsletterRecipient postet {email} same-origin, KEIN Authorization-Header", async () => {
+test("addNewsletterRecipient postet {email, sprache} same-origin, KEIN Authorization-Header", async () => {
   const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: { ok: true, status: "pending" } }));
   try {
     const result = await addNewsletterRecipient("freund@example.test");
@@ -484,7 +489,11 @@ test("addNewsletterRecipient postet {email} same-origin, KEIN Authorization-Head
     assert.equal(path, "/api/self-service/newsletter-recipients");
     assert.equal(options.method, "POST");
     assert.equal(options.credentials, "same-origin");
-    assert.deepEqual(JSON.parse(options.body), { email: "freund@example.test" });
+    assert.deepEqual(
+      JSON.parse(options.body),
+      { email: "freund@example.test", sprache: getLang() },
+      "die Sprache der Seite geht mit",
+    );
     assert.equal(options.headers.Authorization, undefined);
   } finally {
     f.restore();
