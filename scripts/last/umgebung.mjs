@@ -56,7 +56,7 @@ export async function starteLokaleUmgebung({ rotprobe, signal } = {}) {
   const schliessen = async () => {
     schluss.abort();
     for (const aufgabe of aufraeumen.reverse()) {
-      await aufgabe().catch((fehler) => console.error("[lastlauf] aufraeumen:", fehler.message));
+      await Promise.resolve().then(aufgabe).catch((fehler) => console.error("[lastlauf] aufraeumen:", fehler.message));
     }
   };
   try {
