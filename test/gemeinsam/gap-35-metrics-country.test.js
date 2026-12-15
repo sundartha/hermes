@@ -187,7 +187,7 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
     const payload = JSON.parse(match[1]);
     assert.equal(payload.grund, "land");
     assert.equal(payload.country, "DE");
-    assert.equal(payload.language, "de");
+    assert.equal(payload.language, "en", "ein Auftrag ohne Sprache wird mit dem Rueckfall en gezaehlt");
     assert.ok(!match[1].includes("+12025550143"), "Zielnummer darf nicht in der call_denied-Zeile stehen");
   } finally {
     await srv.stop();

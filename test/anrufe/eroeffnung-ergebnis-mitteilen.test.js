@@ -21,6 +21,7 @@ const EL_WEG = Object.freeze({
 const FAELLE = [
   {
     sprache: "de",
+    anrufsprache: "de",
     nummer: "+491713920012",
     auftrag: "Ich möchte dir die Ergebnisse der Analyse sagen.",
     satz: "Ich möchte dir die Ergebnisse der Analyse sagen.",
@@ -29,6 +30,7 @@ const FAELLE = [
   },
   {
     sprache: "de",
+    anrufsprache: "de",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",
     satz: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen.",
@@ -127,6 +129,7 @@ test("4394-3: ohne Vornamen entfaellt die Besitzer-Begruessung, der Anruf bleibt
 test("4394-4: weicht die Gespraechssprache von der Offenlegungssprache ab, spricht die erste Ansage nur eine Sprache", async () => {
   const daten = await ausgehenderAnruf({
     sprache: "en",
+    anrufsprache: "de",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",
     satz: "Es geht um Folgendes: Ergebnisse der Analyse mitteilen.",

@@ -52,10 +52,11 @@ describe("6392: Pflichtsatz in der Anrufsprache, nie nach Landesnummer", () => {
     ["USA", "+15125550143"],
   ];
   for (const [land, to] of OHNE_SPRACHE) {
-    it(`ohne language, Ziel ${land}: Gespraech und Pflichtsatz deutsch`, async () => {
+    it(`ohne language, Ziel ${land}: Gespraech und Pflichtsatz englisch`, async () => {
       const inhalt = await anrufInit({ to });
-      assert.equal(inhalt.conversation_config_override.agent.language, "de");
-      assert.ok(sagtPflichtsatz(inhalt, "de"), JSON.stringify(inhalt.dynamic_variables.eroeffnung_gesagt));
+      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne language spricht der Anruf Englisch");
+      assert.ok(sagtPflichtsatz(inhalt, "en"), `ohne language kommt der englische Pflichtsatz: ${JSON.stringify(inhalt.dynamic_variables.eroeffnung_gesagt)}`);
+      assert.ok(!sagtPflichtsatz(inhalt, "de"));
       assert.ok(!sagtPflichtsatz(inhalt, "fr"));
     });
   }

@@ -1,7 +1,7 @@
 import { SUPPORTED_LANGUAGES } from "../i18n/locales.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
-import { spracheVon } from "../i18n/sprache.ts";
-import { EINGANGSSPRACHE, STARTSPRACHE } from "../konfiguration/standardsprache.ts";
+import { RUECKFALL_SPRACHE, spracheVon } from "../i18n/sprache.ts";
+import { EINGANGSSPRACHE } from "../konfiguration/standardsprache.ts";
 import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 import { ersteAeusserung } from "../anrufe/start/anrufstart.ts";
 
@@ -21,7 +21,7 @@ const sprachwahlFuer = (language: string) => kundentext(language, (paket) => pak
 const OFFENLEGUNG_OHNE_LANDESTEXT = "en";
 
 function conversationLanguageOf(callLanguage: string | undefined): string {
-  return callLanguage ? spracheVon(callLanguage) : STARTSPRACHE;
+  return callLanguage ? spracheVon(callLanguage) : RUECKFALL_SPRACHE;
 }
 
 function disclosureLanguageOf(callLanguage: string | undefined): string {
@@ -60,7 +60,7 @@ export interface LocaleAnruf {
 export function callLocaleOf({ call, ownerName }: { call: LocaleAnruf; ownerName: string | null }): AnrufSprache {
   return callLocaleFor({
     ownerName,
-    callLanguage: call.language ?? STARTSPRACHE,
+    callLanguage: call.language ?? RUECKFALL_SPRACHE,
     anbieterSpracheDurchreichen: true,
   });
 }

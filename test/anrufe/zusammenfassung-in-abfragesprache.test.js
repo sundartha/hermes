@@ -221,12 +221,20 @@ test("Kriterium 1: ein deutscher Anruf, abgefragt in de, liefert die gespeichert
   assert.deepEqual(await gespeicherteUebersetzungen("deutsch"), [], "in der Auftragssprache wird nichts gespeichert");
 });
 
-test("Kriterium 2: ein Anruf mit leerer Sprachangabe und ein Anruf in de-AT, abgefragt in de, liefern die Zusammenfassung unveraendert ohne Modellanfrage", async () => {
-  for (const name of ["ohneSprache", "oesterreich"]) {
-    assert.equal(await zusammenfassungIn(name, "de"), zusammenfassungVon(name), `${name}: die Zusammenfassung bleibt unveraendert`);
-    assert.equal(anfragenZu(name).length, 0, `${name}: gleiche Sprache nach der Regel der Erzeugung, das Modell wird nicht gefragt`);
-    assert.deepEqual(await gespeicherteUebersetzungen(name), [], `${name}: nichts gespeichert`);
-  }
+test("Kriterium 2: ein Anruf in de-AT, abgefragt in de, liefert die Zusammenfassung unveraendert ohne Modellanfrage", async () => {
+  assert.equal(await zusammenfassungIn("oesterreich", "de"), zusammenfassungVon("oesterreich"), "oesterreich: die Zusammenfassung bleibt unveraendert");
+  assert.equal(anfragenZu("oesterreich").length, 0, "oesterreich: gleiche Sprache nach der Regel der Erzeugung, das Modell wird nicht gefragt");
+  assert.deepEqual(await gespeicherteUebersetzungen("oesterreich"), [], "oesterreich: nichts gespeichert");
+});
+
+test("Kriterium 2 (Rueckfall Englisch): ein Anruf mit leerer Sprachangabe gilt als englisch, in en unveraendert ohne Modellanfrage, in de uebersetzt", async () => {
+  assert.equal(await zusammenfassungIn("ohneSprache", "en"), zusammenfassungVon("ohneSprache"), "in en bleibt die Zusammenfassung eines Anrufs ohne Sprache unveraendert");
+  assert.equal(anfragenZu("ohneSprache").length, 0, "in en wird das Modell fuer einen Anruf ohne Sprache nicht gefragt, die Quellsprache gilt als en");
+  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [], "in en wird nichts gespeichert");
+  const erwartet = uebersetzt(zusammenfassungVon("ohneSprache"), "de");
+  assert.equal(await zusammenfassungIn("ohneSprache", "de"), erwartet, "in de wird die Zusammenfassung eines Anrufs ohne Sprache uebersetzt");
+  assert.equal(anfragenZu("ohneSprache").length, 1, "fuer de wird das Modell genau einmal gefragt");
+  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [{ sprache: "de", text: erwartet }]);
 });
 
 test("Kriterium 3: in es wird die Zusammenfassung einmal uebersetzt, gespeichert und danach auch nach dem Neustart aus der Datenbank geliefert", { timeout: ZEITGRENZE_MS }, async () => {

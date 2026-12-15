@@ -121,15 +121,15 @@ describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprac
       assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
     });
 
-  it("ohne Anrufsprache folgt der Pflichtsatz nicht der Landessprache der Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  it("ohne Anrufsprache folgt der Pflichtsatz nicht der Landessprache der Nummer, sondern dem Rueckfall Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
     const inhalt = await startInhalt(t, { to: FR_ZIEL });
-    assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
-    assert.equal(inhalt.conversation_config_override.agent.language, "de");
+    assert.match(gesagt(inhalt), KI_HINWEIS.en, `ohne Anrufsprache kommt der englische Pflichtsatz: ${JSON.stringify(gesagt(inhalt))}`);
+    assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne Anrufsprache spricht der Anruf Englisch");
   });
 
-  it("ohne Anrufsprache bei Mandantensprache en an eine +49-Nummer: Pflichtsatz und agent.language in derselben Sprache de", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, mandantSprache: "en" });
-    assert.equal(inhalt.conversation_config_override.agent.language, "de");
-    assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
+  it("ohne Anrufsprache bei Mandantensprache de an eine +49-Nummer: Pflichtsatz und agent.language in derselben Sprache en", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, mandantSprache: "de" });
+    assert.equal(inhalt.conversation_config_override.agent.language, "en", "die gespeicherte Mandantensprache bestimmt die Anrufsprache nicht, es gilt der Rueckfall Englisch");
+    assert.match(gesagt(inhalt), KI_HINWEIS.en, `ohne Anrufsprache kommt der englische Pflichtsatz: ${JSON.stringify(gesagt(inhalt))}`);
   });
 });

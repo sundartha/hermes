@@ -53,7 +53,7 @@ after(async () => {
 });
 
 function callWithArrivedAnswer(consultOverrides = {}) {
-  const call = store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
+  const call = store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID, language: "de" });
   call.answeredAt = new Date(Date.now() - 600_000).toISOString();
   call.consults = [
     {

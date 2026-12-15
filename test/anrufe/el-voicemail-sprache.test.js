@@ -7,7 +7,7 @@ import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { enthaeltBisAufErstenBuchstaben } from "../gemeinsam/erster-buchstabe.mjs";
 
-import { sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { pinCallMitZeile, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const OWNER_NAME = "Pin Testowner";
 
@@ -25,7 +25,11 @@ function englishBausteine() {
 }
 
 test("Voicemail-Sprache: bei Anrufsprache de traegt voicemail_line den DEUTSCHEN Text und keinen englischen Baustein", async () => {
-  const variablen = await sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall });
+  const variablen = await sendeAnrufstart({
+    makeElevenLabsOutbound,
+    consultAllowedForCall,
+    call: { ...pinCallMitZeile(), language: "de" },
+  });
 
   assert.ok(
     variablen.voicemail_line.startsWith(LOCALES.de.disclosure(OWNER_NAME)),

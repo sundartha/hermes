@@ -3,7 +3,6 @@ import { makeKeyedChainMutex } from "../chain-mutex.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
@@ -43,7 +42,7 @@ import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../ele
 import { meldeVorspannBereit, meldeVorspannRueckfall } from "../elevenlabs/vorspann-erzeugen.ts";
 import { beginneAnrufstartMessung } from "../elevenlabs/anrufstart-messung.ts";
 import { beginneVorlauf, type Vorlauf } from "../telephony/anruf-vorlauf.ts";
-import { sprachangabeOf } from "../i18n/sprache.ts";
+import { RUECKFALL_SPRACHE, sprachangabeOf } from "../i18n/sprache.ts";
 import { fetchPrecallBriefing } from "../precall-briefing.js";
 import { metrics } from "../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
@@ -883,7 +882,7 @@ export function makeCallRoutes({
     const requestedLanguage = gewaehlt?.wert;
 
     const callId = newId("call");
-    const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? STARTSPRACHE };
+    const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const tenantId = requestTenant(req);
     const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
     if (klammer) return lehneAb({ denial: klammer, tenantId, language: ctx.language, req, res });
