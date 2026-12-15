@@ -89,7 +89,7 @@ async function getCallStatusFailureReason(failureReason) {
   });
 }
 
-test("P5b (O-13 Teil 2, Fall A): get_call_status UND await_call_event liefern nur noch das Basis-Token, result_summary bleibt die volle Phrase", async () => {
+test("P5b (O-13 Teil 2, Fall A): get_call_status UND await_call_event liefern nur noch das Basis-Token, result_summary ist leer", async () => {
   const rohesToken = `${NOT_PLACED}:invite-403-D51`;
   const callBody = finishedCall({ failureReason: rohesToken });
   assert.equal(callBody.failureReason, rohesToken, "Mock traegt das volle Diagnose-Token");
@@ -114,11 +114,9 @@ test("P5b (O-13 Teil 2, Fall A): get_call_status UND await_call_event liefern nu
     assert.ok(!textBlock.includes("invite-403"), "Textblock traegt das SIP-Detail nicht");
     assert.ok(!textBlock.includes("D51"), "Textblock traegt den Carrier-Code nicht");
 
-    assert.ok(
-      eventResult.structuredContent.result_summary.includes(
-        FAILURE_REASON_TEXTS.de.phrases[NOT_PLACED],
-      ),
-    );
+    assert.equal(eventResult.structuredContent.result_summary, null, "das Ende eines gescheiterten Anrufs traegt keinen Satz, nur das Kennwort");
+    assert.equal(eventResult.structuredContent.result_pending, false);
+    assert.ok(!textBlock.includes(FAILURE_REASON_TEXTS.de.phrases[NOT_PLACED]), "kein Fehlschlagsatz im Textblock");
   });
 });
 
