@@ -59,6 +59,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "44", name: "0044_kuendigungsmail_sprache" },
   { version: "45", name: "0045_zusammenfassung_uebersetzt" },
   { version: "46", name: "0046_anruf_kosten" },
+  { version: "47", name: "0047_anruf_ki_kosten" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -192,6 +193,7 @@ test(
         "0044_kuendigungsmail_sprache",
         "0045_zusammenfassung_uebersetzt",
         "0046_anruf_kosten",
+        "0047_anruf_ki_kosten",
       ],
       "ein Name je Datei: 0001_ausgang",
     );
