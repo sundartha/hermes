@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { localeFor } from "../../src/i18n/locales.ts";
 import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -63,22 +62,24 @@ async function zeilenDerSeite(startsprache, mandantensprache) {
   }
 }
 
-async function beideSeitenAntwortenIn(startsprache, { staging, live }) {
-  const texte = localeFor(startsprache).anrufAnsicht;
-  assert.ok(texte, `localeFor("${startsprache}").anrufAnsicht traegt die Sprecherrollen in der Anrufsprache`);
-  const erwartet = [`${texte.roleAgent}: ${AGENT_SATZ}`, `${texte.roleCounterparty}: ${GEGEN_SATZ}`];
-  assert.deepEqual(await zeilenDerSeite(startsprache, staging), erwartet, `Staging, Mandantensprache ${staging}`);
-  assert.deepEqual(await zeilenDerSeite(startsprache, live), erwartet, `Live, Mandantensprache ${live}`);
+const ERWARTETE_ZEILEN = Object.freeze([
+  { role: "agent", text: AGENT_SATZ },
+  { role: "counterparty", text: GEGEN_SATZ },
+]);
+
+async function beideSeitenGleich(startsprache, { staging, live }) {
+  assert.deepEqual(await zeilenDerSeite(startsprache, staging), ERWARTETE_ZEILEN, `Staging, Mandantensprache ${staging}: Rolle als Kennwort, Text ohne Vorsatz`);
+  assert.deepEqual(await zeilenDerSeite(startsprache, live), ERWARTETE_ZEILEN, `Live, Mandantensprache ${live}: Rolle als Kennwort, Text ohne Vorsatz`);
 }
 
-test("Zustandsabfrage zu einem franzoesisch gestarteten Anruf antwortet auf beiden Seiten franzoesisch, nicht in der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("fr", { staging: "de", live: "en" });
+test("Zustandsabfrage zu einem franzoesisch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {
+  await beideSeitenGleich("fr", { staging: "de", live: "en" });
 });
 
-test("Zustandsabfrage zu einem deutsch gestarteten Anruf antwortet auf beiden Seiten deutsch, nicht in der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("de", { staging: "en", live: "fr" });
+test("Zustandsabfrage zu einem deutsch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {
+  await beideSeitenGleich("de", { staging: "en", live: "fr" });
 });
 
-test("Zustandsabfrage zu einem englisch gestarteten Anruf antwortet auf beiden Seiten englisch, nicht in der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("en", { staging: "de", live: "fr" });
+test("Zustandsabfrage zu einem englisch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {
+  await beideSeitenGleich("en", { staging: "de", live: "fr" });
 });

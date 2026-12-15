@@ -11,6 +11,8 @@ import {
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 import { KLINGELN_GRENZE_S, urteilen } from "../../scripts/anruf-probe/urteil.mjs";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const JETZT = Date.parse("2026-11-22T10:00:00.000Z");
@@ -79,7 +81,7 @@ function stand(abweichung = {}) {
     duration_s: 30,
     started_at: new Date(JETZT).toISOString(),
     answered_at: new Date(JETZT + 4000).toISOString(),
-    last_transcript_lines: [`Gegenseite: ${GRUSS}`],
+    last_transcript_lines: [gegenseite(GRUSS)],
     ...abweichung,
   };
 }

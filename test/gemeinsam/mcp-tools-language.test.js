@@ -96,26 +96,25 @@ test("requireFields-Fehler ist in jeder Tenant-Sprache englisch (ex MCP-04)", as
   });
 });
 
-test("Transkript-Rollen-Praefix folgt der Tenant-Sprache (ex MCP-06)", async () => {
-  const cases = [
-    ["en", "Other party:"],
-    ["fr", "Interlocuteur:"],
-    ["de", "Gegenseite:"],
+test("Transkript-Rollen stehen in jeder Tenant-Sprache als Kennwort ohne Praefix (ex MCP-06)", async () => {
+  const erwartet = [
+    { role: "agent", text: "Hello, this is Hermes." },
+    { role: "counterparty", text: "Hi, what is this about?" },
   ];
-  for (const [language, prefix] of cases) {
+  for (const language of ["en", "fr", "de"]) {
     await withGateway({ ...RICH_CALL(CALL_LINES_EN), language }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${language}`, language });
       const result = await handlers.get("get_call_status")({ call_id: "call_1", language });
-      const lines = result.structuredContent.last_transcript_lines;
-      assert.ok(
-        lines.some((line) => line.startsWith(prefix)),
-        `Sprache ${language} muss das Rollen-Praefix "${prefix}" tragen`,
+      assert.deepEqual(
+        result.structuredContent.last_transcript_lines,
+        erwartet,
+        `Sprache ${language}: Rolle als Kennwort agent/counterparty, Text ohne Rollen-Praefix`,
       );
     });
   }
 });
 
-test("list_calls formatiert startedAt nach dateLocale der Anrufsprache, nicht der Sitzungssprache (ex FMT-03)", async () => {
+test("list_calls liefert startedAt als ISO-Zeit, gleich in welcher Sprache Anruf und Sitzung sind (ex FMT-03)", async () => {
   const calls = [
     { id: "c1", direction: "outbound", to: "+491511234", status: "completed", language: "de", startedAt: "2026-06-26T09:59:50.000Z" },
     { id: "c3", direction: "outbound", to: "+491511235", status: "completed", language: "en", startedAt: "2026-06-26T09:59:50.000Z" },
@@ -124,14 +123,13 @@ test("list_calls formatiert startedAt nach dateLocale der Anrufsprache, nicht de
     for (const sitzung of ["de", "en", "fr"]) {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
       const result = await handlers.get("list_calls")({ language: sitzung });
-      const [startedAtDe, startedAtEn] = result.structuredContent.calls.map((eintrag) => eintrag.startedAt);
-      assert.match(startedAtDe, /\d{2}\.\d{2}\./, `Sitzung ${sitzung}: der de-Anruf nutzt das de-DE-Format mit Punkt-Trenner`);
-      assert.match(startedAtEn, /\d{2}\/\d{2}/, `Sitzung ${sitzung}: der en-Anruf nutzt das en-GB-Format mit Schraegstrich-Trenner`);
+      const beginn = result.structuredContent.calls.map((eintrag) => eintrag.startedAt);
+      assert.deepEqual(beginn, ["2026-06-26T09:59:50.000Z", "2026-06-26T09:59:50.000Z"], `Sitzung ${sitzung}: startedAt als ISO-Zeit, kein Datumstext`);
     }
   });
 });
 
-test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt das Datum in der Anrufsprache (ex PROMPT-09)", async () => {
+test("die Textzeile von list_calls traegt das Datum als ISO-Zeit (ex PROMPT-09)", async () => {
   const calls = [
     { id: "c2", direction: "inbound", to: "+491517654", status: "missed", language: "de", startedAt: "2026-12-03T15:04:00.000Z" },
     { id: "c4", direction: "inbound", to: "+491517655", status: "missed", language: "en", startedAt: "2026-12-03T15:04:00.000Z" },
@@ -140,9 +138,8 @@ test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt d
     for (const sitzung of ["de", "en"]) {
       const handlers = captureTools({ identity: null, scopedTenant: `tenant-${sitzung}`, language: sitzung });
       const text = toolText(await handlers.get("list_calls")({ language: sitzung }));
-      assert.match(text, /\[c2\].*03\.12\./, `Sitzung ${sitzung}: die Zeile des de-Anrufs traegt das de-DE-Datum`);
-      assert.match(text, /\[c4\].*03\/12/, `Sitzung ${sitzung}: die Zeile des en-Anrufs traegt das en-GB-Datum`);
-      assert.doesNotMatch(text, /\[c4\][^\n]*\d{2}\.\d{2}\./, `Sitzung ${sitzung}: in der Zeile des en-Anrufs steht kein de-DE-Datum`);
+      assert.match(text, /\[c2\][^\n]*\| 2026-12-03T15:04:00\.000Z/, `Sitzung ${sitzung}: die Zeile des de-Anrufs traegt die ISO-Zeit`);
+      assert.match(text, /\[c4\][^\n]*\| 2026-12-03T15:04:00\.000Z/, `Sitzung ${sitzung}: die Zeile des en-Anrufs traegt die ISO-Zeit`);
     }
   });
 });
@@ -164,7 +161,7 @@ test("get_agent_status-Textblock nennt ueberhaupt keine Waehrung mehr (ex MCP-08
   });
 });
 
-test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite deutsch, auch bei scharfem Weltdefault", async () => {
+test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite als Kennwort, auch bei scharfem Weltdefault", async () => {
   setWorldDefaultLanguageEnabled(true);
   try {
     await withGateway({}, async () => {
@@ -179,7 +176,11 @@ test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite deu
     await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
       const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
       const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "de" });
-      assert.ok(result.structuredContent.last_transcript_lines.some((line) => line.startsWith("Gegenseite:")));
+      assert.deepEqual(
+        result.structuredContent.last_transcript_lines.map((zeile) => zeile.role),
+        ["agent", "counterparty"],
+        "die Gegenseite steht als Kennwort counterparty, nicht als deutscher Vorsatz",
+      );
     });
   } finally {
     setWorldDefaultLanguageEnabled(false);
@@ -252,12 +253,11 @@ test("MCP_TEXTS hat nur noch Englisch und ist vollstaendig", () => {
   assertAgentStatusTextsComplete(texts, "en");
 });
 
-test("Die Anrufansicht ist fuer jede unterstuetzte Sprache vollstaendig", () => {
+test("Das Textpaket keiner unterstuetzten Sprache traegt Sprecherrollen, Wartetext oder Fehlschlagsatz fuer die Anrufansicht", () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    const ansicht = localeFor(language).anrufAnsicht;
-    assert.ok(ansicht, `localeFor(${language}).anrufAnsicht fehlt`);
-    assert.ok(ansicht.roleAgent, `roleAgent fehlt fuer ${language}`);
-    assert.ok(ansicht.roleCounterparty, `roleCounterparty fehlt fuer ${language}`);
+    const ansicht = localeFor(language).anrufAnsicht ?? {};
+    assert.equal(ansicht.roleAgent, undefined, `${language}: die Rolle steht als Kennwort agent, das Textpaket traegt keinen Vorsatz dafuer`);
+    assert.equal(ansicht.roleCounterparty, undefined, `${language}: die Rolle steht als Kennwort counterparty, das Textpaket traegt keinen Vorsatz dafuer`);
     assert.equal(ansicht.awaitSummary, undefined, `${language}: das Ergebnis meldet result_pending, die Anrufansicht traegt keinen Wartetext`);
     assert.equal(ansicht.callFailedSummary, undefined, `${language}: das Ergebnis meldet failure_reason, die Anrufansicht traegt keinen Fehlschlagsatz`);
   }
@@ -272,9 +272,10 @@ test("/mcp loest die Sprache aus dem Startsprache-Feld des Anrufs auf (Wiring, S
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: "call_test1", language: "en" }));
     assert.equal(res.status, HTTP_OK);
     const result = await readToolResult(res);
-    const lines = result.structuredContent.last_transcript_lines;
-    assert.ok(lines.some((line) => line.startsWith("Other party: ")));
-    assert.ok(!lines.some((line) => line.includes("Gegenseite")));
+    assert.deepEqual(result.structuredContent.last_transcript_lines, [
+      { role: "agent", text: "Hello" },
+      { role: "counterparty", text: "Hi" },
+    ], "die Rollen stehen als Kennwort, der Text ohne Vorsatz");
   } finally {
     await srv.stop();
   }

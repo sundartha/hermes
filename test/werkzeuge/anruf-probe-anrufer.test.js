@@ -10,6 +10,9 @@ import {
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 import { urteilen } from "../../scripts/anruf-probe/urteil.mjs";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+const agent = (text) => ({ role: "agent", text });
+
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const AUFTRAGGEBER = "Probe GmbH";
@@ -105,7 +108,7 @@ function gruenerAblauf(zusatz = {}) {
     get_call_status: (argumente, nummer) => {
       if (nummer === 0) return antwort(stand({ last_transcript_lines: [] }));
       if (nummer === 1) {
-        return antwort(stand({ last_transcript_lines: [`Gegenseite: ${GRUSS}`, "Agent: Hallo"] }));
+        return antwort(stand({ last_transcript_lines: [gegenseite(GRUSS), agent("Hallo")] }));
       }
       return antwort(stand({ status: "completed", duration_s: 31 }));
     },
@@ -148,31 +151,29 @@ test("Anruf: place_call mit Ziel, 60 s und Deutsch, Messung aus Status und erste
   assert.deepEqual(urteilen(messung), { gruen: false, gerissen: ["keine_antwort"] });
 });
 
-test("Anruf: Gegenseitenzeile in jeder Sprache der Rolle, Agentenzeilen zählen nicht, die erste gewinnt", async () => {
-  for (const rolle of ["Gegenseite", "Other party", "Interlocuteur"]) {
-    const { anrufer } = attrappe(
-      gruenerAblauf({
-        get_call_status: (argumente, nummer) => {
-          if (nummer === 0) return antwort(stand({ last_transcript_lines: ["Agent: Zuerst der Agent"] }));
-          if (nummer === 1) {
-            return antwort(stand({ last_transcript_lines: ["Agent: Zuerst der Agent", `${rolle}: erste`] }));
-          }
-          if (nummer === 2) {
-            return antwort(stand({ last_transcript_lines: [`${rolle}: erste`, `${rolle}: zweite`] }));
-          }
-          return antwort(stand({ status: "completed", duration_s: 5 }));
-        },
-      }),
-    );
-    assert.equal((await anrufer.anrufen({ ziel: ZIEL })).begruessung, "erste");
-  }
+test("Anruf: Gegenseitenzeile an der Rolle counterparty erkannt, Agentenzeilen zählen nicht, die erste gewinnt", async () => {
+  const { anrufer } = attrappe(
+    gruenerAblauf({
+      get_call_status: (argumente, nummer) => {
+        if (nummer === 0) return antwort(stand({ last_transcript_lines: [agent("Zuerst der Agent")] }));
+        if (nummer === 1) {
+          return antwort(stand({ last_transcript_lines: [agent("Zuerst der Agent"), gegenseite("erste")] }));
+        }
+        if (nummer === 2) {
+          return antwort(stand({ last_transcript_lines: [gegenseite("erste"), gegenseite("zweite")] }));
+        }
+        return antwort(stand({ status: "completed", duration_s: 5 }));
+      },
+    }),
+  );
+  assert.equal((await anrufer.anrufen({ ziel: ZIEL })).begruessung, "erste");
 });
 
 test("Anruf: keine Gegenseitenzeile ergibt keine Begrüßung und rotes Urteil begruessung", async () => {
   const { anrufer } = attrappe(
     gruenerAblauf({
       get_call_status: (argumente, nummer) =>
-        antwort(nummer === 0 ? stand({ last_transcript_lines: ["Agent: x", "Gegenseiteix: y"] }) : stand({ status: "completed", duration_s: 5 })),
+        antwort(nummer === 0 ? stand({ last_transcript_lines: [agent("x"), { role: "counterpartyx", text: "y" }] }) : stand({ status: "completed", duration_s: 5 })),
     }),
   );
   const messung = await anrufer.anrufen({ ziel: ZIEL });

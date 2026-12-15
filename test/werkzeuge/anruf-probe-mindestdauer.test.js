@@ -5,6 +5,9 @@ import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js"
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 import * as urteil from "../../scripts/anruf-probe/urteil.mjs";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+const agent = (text) => ({ role: "agent", text });
+
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const JETZT = Date.parse("2026-11-22T08:01:00.000Z");
@@ -104,12 +107,12 @@ async function messen(zeilen) {
 }
 
 test("Mindestdauer Anrufer: weitere Gegenseite-Zeile nach dem Gruß ergibt begruessungAntwort true", async () => {
-  const { messung } = await messen([`Gegenseite: ${GRUSS}`, "Agent: Hallo", "Gegenseite: Ja, gern."]);
+  const { messung } = await messen([gegenseite(GRUSS), agent("Hallo"), gegenseite("Ja, gern.")]);
   assert.equal(messung.begruessungAntwort, true);
 });
 
 test("Mindestdauer Anrufer: nur der Gruß ergibt begruessungAntwort false", async () => {
-  const { messung } = await messen([`Gegenseite: ${GRUSS}`, "Agent: Hallo"]);
+  const { messung } = await messen([gegenseite(GRUSS), agent("Hallo")]);
   assert.equal(messung.begruessungAntwort, false);
 });
 

@@ -258,7 +258,14 @@ const ANRUFFOLGEN = Object.freeze({
   gelungen: [
     { ...STATUS, status: "queued", last_transcript_lines: [] },
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
-    { ...STATUS, status: "in_progress", last_transcript_lines: ["Agente: Hola."] },
+    {
+      ...STATUS,
+      status: "in_progress",
+      last_transcript_lines: [
+        { role: "agent", text: "Hola." },
+        { role: "counterparty", text: "Dígame." },
+      ],
+    },
     { ...STATUS, status: "completed", last_transcript_lines: [] },
     AUSWERTUNG,
   ],
@@ -303,6 +310,10 @@ for (const sprache of TESTSPRACHEN) {
       for (const [schritt, daten] of folge.entries()) {
         ergebnis(karte, anrufMeta(sprache), daten);
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
+        const zeilen = karte.wurzel.querySelector('[data-mcp="last_transcript_lines"]').textContent;
+        for (const { text } of daten.last_transcript_lines ?? []) {
+          assert.ok(zeilen.includes(text), `${sprache}, Schritt ${String(schritt + 1)}: die letzte Zeile zeigt den gesprochenen Text "${text}": ${zeilen}`);
+        }
       }
       if (folge.at(-1).appointment) {
         const zeile = karte.wurzel.querySelector('[data-mcp="result_summary"]').textContent;

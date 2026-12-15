@@ -158,34 +158,34 @@ test("Kriterium 2: nach place_call mit fr tragen place_call, get_call_status, ge
   });
 });
 
-test("Kriterium 5: list_calls zeigt startedAt je Eintrag im Datumsformat der Sprache dieses Anrufs, in derselben Liste", async () => {
+test("Kriterium 5: list_calls liefert startedAt je Eintrag als ISO-Zeit, gleich in welcher Sprache der Anruf lief, in derselben Liste", async () => {
   const anrufe = [beendeterAnruf("call_liste_fr", "fr", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
     const liste = await werkzeug("list_calls", { language: "de" });
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
-    assert.equal(beginn.call_liste_fr, "jeu. 10/12 14:30", "der franzoesische Anruf im franzoesischen Format");
+    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf mit ISO-Zeit, nicht im Datumsformat seiner Sprache");
+    assert.equal(beginn.call_liste_fr, AM_10_12_UM_14_30_ORTSZEIT, "der franzoesische Anruf mit ISO-Zeit, nicht im Datumsformat seiner Sprache");
   });
 });
 
-test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) zeigt startedAt im Datumsformat dieser Sprache, nicht englisch", async () => {
+test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) liefert startedAt als ISO-Zeit", async () => {
   const anrufe = [beendeterAnruf("call_liste_es", "es", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
     const liste = await werkzeug("list_calls", { language: "de" });
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_es, "jue, 10/12, 14:30", "der spanische Anruf im spanischen Format, nicht im englischen");
-    assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
+    assert.equal(beginn.call_liste_es, AM_10_12_UM_14_30_ORTSZEIT, "der spanische Anruf mit ISO-Zeit, nicht im Datumsformat seiner Sprache");
+    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf mit ISO-Zeit");
   });
 });
 
-test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), laesst list_calls nicht scheitern, startedAt kommt im Format der Hauptsprache zh", async () => {
+test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), laesst list_calls nicht scheitern, startedAt kommt als ISO-Zeit", async () => {
   const anrufe = [beendeterAnruf("call_liste_yue", "zh-yue", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
   await mitServer(anrufe, async ({ werkzeug }) => {
     const liste = await werkzeug("list_calls", { language: "de" });
     assert.notEqual(liste.isError, true, `list_calls darf an zh-yue nicht scheitern: ${JSON.stringify(liste)}`);
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_yue, "12/10周四 14:30", "der Anruf mit zh-yue im Format der Hauptsprache zh");
-    assert.equal(beginn.call_liste_de, "Do., 10.12., 14:30", "der deutsche Anruf im deutschen Format");
+    assert.equal(beginn.call_liste_yue, AM_10_12_UM_14_30_ORTSZEIT, "der Anruf mit zh-yue mit ISO-Zeit, nicht im Format der Hauptsprache zh");
+    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf mit ISO-Zeit");
   });
 });
 
@@ -199,7 +199,7 @@ test("Kriterium 6: eine gespeicherte Mandantensprache fr aendert bei einem Anruf
     const liste = await werkzeug("list_calls", { language: "de" });
     assert.equal(liste._meta?.[WIDGET_SPRACHE], "de", "list_calls");
     const [eintrag] = liste.structuredContent.calls;
-    assert.equal(eintrag.startedAt, "Do., 10.12., 14:30", "startedAt im deutschen Format");
+    assert.equal(eintrag.startedAt, AM_10_12_UM_14_30_ORTSZEIT, "startedAt als ISO-Zeit, die gespeicherte Mandantensprache aendert sie nicht");
 
     const platziert = await anrufen(werkzeug, { language: "de" });
     assert.equal(platziert._meta?.[WIDGET_SPRACHE], "de", "place_call");

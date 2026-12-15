@@ -57,6 +57,10 @@ function makeFakeElement() {
   };
 }
 
+function sichtbarerText(element) {
+  return element._text + element.children.map(sichtbarerText).join("");
+}
+
 function makeFakeDocument() {
   const bySelector = new Map();
   for (const name of SLOT_NAMES) bySelector.set(`[data-mcp="${name}"]`, makeFakeElement());
@@ -240,12 +244,14 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
         call_id: "call_1",
         status: "in_progress",
         duration_s: 5,
-        last_transcript_lines: ["Agent: hallo"],
+        last_transcript_lines: [{ role: "agent", text: "hallo" }],
         failure_reason: null,
       },
     },
   });
   assert.equal(doc.slot("status").textContent, "in_progress");
+  const zeile = sichtbarerText(doc.slot("last_transcript_lines"));
+  assert.ok(zeile.includes("Hermes") && zeile.includes("hallo"), `die Zeile des Agenten zeigt "Hermes" und den gesprochenen Text: ${zeile}`);
   assert.equal(doc.row("lines").style.display, "", "Transkriptzeilen sichtbar bei in_progress");
   assert.equal(doc.cancelButton().disabled, false, "Cancel bleibt aktiv, nicht terminal");
   assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);

@@ -9,15 +9,19 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+const agent = (text) => ({ role: "agent", text });
+
 const PROBE_AGENT = await probeAgentFuerDatei();
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-vorab.mjs", import.meta.url));
 const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const COMMIT = "d".repeat(40);
 const START = Date.parse("2026-11-26T07:00:00.000Z");
-const GRUSS =
-  "Gegenseite: Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
-const GESPRAECH = [GRUSS, "Agent: Guten Tag.", "Gegenseite: Ja, gern."];
+const GRUSS = gegenseite(
+  "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?",
+);
+const GESPRAECH = [GRUSS, agent("Guten Tag."), gegenseite("Ja, gern.")];
 const LAUF_FRIST_MS = 60_000;
 const KEIN_ANRUF = "Es fand kein Anruf statt.";
 const LEER = Object.freeze({ status: 200, koerper: { jsonrpc: "2.0", id: 1, result: { maengel: [] } } });

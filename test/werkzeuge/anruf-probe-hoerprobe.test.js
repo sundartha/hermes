@@ -8,6 +8,9 @@ import { PROBE_STAGING_TEST_TOKEN, PROBE_TELNYX_SCHLUESSEL } from "../gemeinsam/
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
 import { urteilen } from "../../scripts/anruf-probe/urteil.mjs";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+const agent = (text) => ({ role: "agent", text });
+
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const JETZT = Date.parse("2026-11-17T10:00:00.000Z");
@@ -104,13 +107,13 @@ async function messen(fensterJeAbfrage) {
   return { messung, aufgelegt };
 }
 
-const G = `Gegenseite: ${GRUSS}`;
+const G = gegenseite(GRUSS);
 
 test("Hörprobe Anrufer: sich überlappende Fenster derselben Eröffnung zählen einmal, Urteil grün", async () => {
   const { messung } = await messen((n) => {
     if (n === 0) return [];
     if (n === 1 || n === 2) return [G];
-    if (n === 3) return [G, "Agent: Hallo"];
+    if (n === 3) return [G, agent("Hallo")];
     return "ende";
   });
   assert.deepEqual(messung.gegenseite, [GRUSS]);
@@ -124,7 +127,7 @@ test("Hörprobe Anrufer: zwei Eröffnungen hintereinander werden beide gesammelt
     if (n === 0) return [];
     if (n === 1) return [G];
     if (n === 2) return [G, G];
-    if (n === 3) return [G, G, "Agent: Hallo"];
+    if (n === 3) return [G, G, agent("Hallo")];
     return "ende";
   });
   assert.deepEqual(messung.gegenseite, [GRUSS, GRUSS]);
@@ -132,9 +135,9 @@ test("Hörprobe Anrufer: zwei Eröffnungen hintereinander werden beide gesammelt
 });
 
 test("Hörprobe Anrufer: Stillstand zählt von der ersten Eröffnung bis zur nächsten Zeile jeder Rolle", async () => {
-  const frueh = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n === 2 ? [G, "Agent: Hallo"] : "ende"));
+  const frueh = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n === 2 ? [G, agent("Hallo")] : "ende"));
   assert.equal(frueh.messung.stillstandSekunden, 2);
-  const spaet = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n < 12 ? [G] : n === 12 ? [G, "Agent: Hallo"] : "ende"));
+  const spaet = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n < 12 ? [G] : n === 12 ? [G, agent("Hallo")] : "ende"));
   assert.equal(spaet.messung.stillstandSekunden, 22);
   assert.deepEqual(urteilen(spaet.messung).gerissen, ["stillstand", "keine_antwort"]);
 });
@@ -156,7 +159,7 @@ test("Hörprobe Anrufer: läuft der Anruf stumm bis zum harten Auflegen, ist der
 });
 
 test("Hörprobe Anrufer: ohne Gegenseitenzeile bleibt der Stillstand ungemessen", async () => {
-  const { messung } = await messen((n) => (n === 0 ? [] : n === 1 ? ["Agent: Hallo"] : "ende"));
+  const { messung } = await messen((n) => (n === 0 ? [] : n === 1 ? [agent("Hallo")] : "ende"));
   assert.deepEqual(messung.gegenseite, []);
   assert.equal(messung.stillstandSekunden, undefined);
 });

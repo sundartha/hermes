@@ -257,7 +257,6 @@ test("queued: get_call_status zeigt bei einem wartenden Anruf die letzten Transk
   await mitGateway({ "/api/calls/call_q": eintrag }, async (handlers) => {
     const status = (await handlers.get("get_call_status")({ call_id: "call_q", language: "de" })).structuredContent;
     assert.equal(status.status, "queued");
-    assert.equal(status.last_transcript_lines.length, 1);
-    assert.ok(status.last_transcript_lines[0].endsWith(": Hallo?"));
+    assert.deepEqual(status.last_transcript_lines, [{ role: "counterparty", text: "Hallo?" }], "die Zeile traegt die Rolle als Kennwort und den Text ohne Vorsatz");
   });
 });

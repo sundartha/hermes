@@ -6,6 +6,8 @@ import { afterEach, test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN, PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const gegenseite = (text) => ({ role: "counterparty", text });
+
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer.mjs", import.meta.url));
 const BASIS = "https://hermes-staging-erpv.onrender.com";
@@ -194,8 +196,8 @@ test("Anrufer: nach vollem Tagesstand bleibt die echte Pause von 10 s unter der 
     }
     const seit = platziertMs === undefined ? 0 : (jetzt - platziertMs) / MS;
     const zeilen = [
-      ...(seit >= ERSTE_ZEILE_S ? ["Gegenseite: Hallo"] : []),
-      ...(seit >= ZWEITE_ZEILE_S ? ["Gegenseite: Ja, bitte"] : []),
+      ...(seit >= ERSTE_ZEILE_S ? [gegenseite("Hallo")] : []),
+      ...(seit >= ZWEITE_ZEILE_S ? [gegenseite("Ja, bitte")] : []),
     ];
     const start = platziertMs ?? (call_id === "alt-0" ? START_MS - TAG_MS : START_MS);
     return antwort({

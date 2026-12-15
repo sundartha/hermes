@@ -35,15 +35,14 @@ async function listeLesen() {
   }
 }
 
-test("list_calls: jede Textzeile nennt Richtung, Gegenstelle, Status und Zeit, die Zusammenfassung nur wenn sie da ist", async () => {
+test("list_calls: jede Textzeile nennt Richtung, Gegenstelle, Status und Zeit als ISO-Zeit, die Zusammenfassung nur wenn sie da ist", async () => {
   const antwort = await listeLesen();
   const [inhalt] = antwort.content;
   const zeilen = inhalt.text.split("\n");
-  const [c1, c2, c3, c4] = antwort.structuredContent.calls;
   assert.deepEqual(zeilen, [
-    `[c1] -> +4917212345678 | completed | ${c1.startedAt} | Termin gebucht.`,
-    `[c2] <- +49170000000 | completed | ${c2.startedAt}`,
-    `[c3] -> null | completed | ${c3.startedAt}`,
-    `[c4] <- null | completed | ${c4.startedAt}`,
-  ]);
+    "[c1] -> +4917212345678 | completed | 2026-11-18T10:00:00.000Z | Termin gebucht.",
+    "[c2] <- +49170000000 | completed | 2026-11-18T11:00:00.000Z",
+    "[c3] -> null | completed | 2026-11-18T12:00:00.000Z",
+    "[c4] <- null | completed | 2026-11-18T13:00:00.000Z",
+  ], "die Zeit steht in jeder Textzeile als ISO-Zeit, nicht als Datumstext");
 });
