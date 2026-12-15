@@ -111,11 +111,12 @@ ohne die Var bricht der Build ab).
    Render-Dashboard; so kommt kein neuer Code live. Bis dahin lehnt die
    Produktion die Anrufpause von `notfall` mit HTTP 401 ab.
 
-## Abhaengigkeits-Updates (automatisch, Issue #3458)
+## Abhaengigkeits-Updates (Issue #3458)
 
 Zweck: npm-Pakete im Wurzelpaket und in `apps/web`, GitHub Actions und die
-Node-Hauptversion werden erkannt, nach einer Wartezeit geprueft und bei Gruen
-gemergt. Der Deploy geht den ueblichen Weg (`staging`, dann Handstart der
+Node-Hauptversion werden erkannt und nach einer Wartezeit als PR geoeffnet.
+Update-PRs werden nicht automatisch gemergt: Sie bleiben offen, bis Antonio sie
+ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy geht den ueblichen Weg (`staging`, dann Handstart der
 Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
@@ -126,9 +127,9 @@ einem PR gewinnt die hoechste Art; ein Sammel-PR mit einem Major gilt als
 
 | Art | Wartezeit (Quelle) | Urteil und Merge |
 |---|---|---|
-| `patch` | `.github/dependabot.yml` (`cooldown`), Mindestalter in `tools/lockfile-alter.mjs` | automatisch bei Gruen |
-| `minor` | wie `patch` | Prueferurteil mit Changelog-Auszug, dann automatisch bei Gruen |
-| `major` | wie `patch`, ein PR je Major | Prueferurteil mit Migrationspruefung muss PASS sein, dann automatisch bei Gruen |
+| `patch` | `.github/dependabot.yml` (`cooldown`), Mindestalter in `tools/lockfile-alter.mjs` | bleibt offen bis Antonio |
+| `minor` | wie `patch` | bleibt offen bis Antonio; Merge durch Antonio |
+| `major` | wie `patch`, ein PR je Major | bleibt offen bis Antonio; Merge durch Antonio |
 | `actions` | `.github/dependabot.yml` (`github-actions`), Wartezeit nur dort | wie `patch`; ein Sprung der Hauptversion zaehlt als `major` |
 
 Die Werte der Wartezeiten stehen nur in ihren Quellen
