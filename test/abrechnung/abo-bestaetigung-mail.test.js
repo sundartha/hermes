@@ -154,6 +154,27 @@ test("Tarif Pro: Name und Preis stehen in der Mail", async () => {
 
 const zeilenVon = (text) => text.split("\n");
 
+function englischeMail({ tarif, preis, version }) {
+  return [
+    "Hello,",
+    "",
+    "Thank you for your booking. We hereby confirm your contract on a durable medium.",
+    "",
+    `Plan: ${tarif}`,
+    `Price: ${preis} per month`,
+    "",
+    `Your express consent to the start of service before the withdrawal period expires, given on 2026-12-01 10:07 UTC (text version ${version}):`,
+    "",
+    `“${STRINGS.en.widerrufBeginnLabel}”`,
+    "",
+    "Terms and cancellation policy: https://test.local/agb",
+    "",
+    "Kind regards",
+    "Sundartha — provider of the phone assistant Hermes",
+    "Provider information: https://test.local/impressum",
+  ].join("\n");
+}
+
 test("Zustimmung auf Englisch: englischer Betreff, Preis, wörtliches englisches Zitat und Textfassung", async () => {
   const s = await setup({ beginn: { version: "widerruf-beginn-v1-en" } });
   try {
@@ -168,6 +189,15 @@ test("Zustimmung auf Englisch: englischer Betreff, Preis, wörtliches englisches
     );
     assert.ok(text.includes("(text version widerruf-beginn-v1-en)"), "englische Textfassung genannt");
     for (const wort of ["Tarif", "Preis", "Zustimmung"]) assert.ok(!text.includes(wort), `kein deutsches Wort: ${wort}`);
+    assert.deepEqual(
+      s.gesendet[0],
+      {
+        to: EMAIL,
+        subject: BETREFF_EN,
+        text: englischeMail({ tarif: "Starter", preis: "4.99 EUR", version: "widerruf-beginn-v1-en" }),
+      },
+      "die ganze englische Mail mit Leerzeilen und dem Link auf AGB und Widerrufsbelehrung",
+    );
   } finally {
     await s.close();
   }
