@@ -975,7 +975,7 @@ export function makeCallRoutes({
     } catch (err) {
       const providerStatus = await beendeNachStartFehler(call, err);
       const body = providerStatus
-        ? { error: "provider_rejected", providerStatus }
+        ? { error: "provider_rejected", providerStatus: Number(providerStatus) }
         : { error: "call_start_failed" };
       return res.status(providerStatus ? HTTP_BAD_GATEWAY : HTTP_SERVER_ERROR).json(body);
     }
