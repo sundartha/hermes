@@ -4,13 +4,15 @@ import { env, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { alleSeiten, api, ereignis } from "./github.mjs";
-import { TEST_APP, TEST_APP_MAIL } from "./testschutz.mjs";
 
 const EXIT_ROT = 1;
 const GIT_EXIT_NEIN = 1;
 const KURZE_SHA_LAENGE = 7;
 const GIT_PUFFER_BYTES = 268_435_456;
 const SRC = "src/";
+export const TEST_APP = "sundartha-agent[bot]";
+export const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
+export const TESTBEREICH = /^(?:apps\/web\/)?test\//;
 const MERGE_ELTERN = 2;
 const NULL_SHA = /^0+$/;
 const IM_VORAUS = new Set(["ahead", "identical"]);
@@ -32,8 +34,8 @@ export function eigeneDateien(sha) {
 
 function commitsLesen(basis, kopf) {
   return pfade(git(["rev-list", "--reverse", `${basis}..${kopf}`])).map((sha) => {
-    const [autorMail, committerMail] = git(["log", "-1", "--format=%ae%n%ce", sha]).split("\n");
-    return { sha, autorMail, committerMail };
+    const [autorName, autorMail, committerMail] = git(["log", "-1", "--format=%an%n%ae%n%ce", sha]).split("\n");
+    return { sha, autorName, autorMail, committerMail };
   });
 }
 
@@ -62,17 +64,22 @@ function fehlerText(fehler) {
   return String(fehler?.message ?? fehler).split("\n")[0];
 }
 
+function imPruefbereich(pfad) {
+  return pfad.startsWith(SRC) || TESTBEREICH.test(pfad);
+}
+
 async function srcCommits(quellen, basis, kopf) {
   const gefunden = [];
   for (const commit of await quellen.commits(basis, kopf)) {
-    if ((await quellen.eigeneDateien(commit.sha)).some((pfad) => pfad.startsWith(SRC))) gefunden.push(commit);
+    const pfad = (await quellen.eigeneDateien(commit.sha)).find(imPruefbereich);
+    if (pfad !== undefined) gefunden.push({ ...commit, pfad });
   }
   return gefunden;
 }
 
-function schreiberBefund({ sha, autorMail, committerMail }) {
-  if (autorMail === TEST_APP_MAIL && committerMail === TEST_APP_MAIL) return undefined;
-  return `Commit ${kurz(sha)} ändert src/ und stammt nicht vom Bausystem (Autor ${autorMail}, Committer ${committerMail}).`;
+function schreiberBefund({ sha, pfad, autorName, autorMail, committerMail }) {
+  if (autorName === TEST_APP && autorMail === TEST_APP_MAIL && committerMail === TEST_APP_MAIL) return undefined;
+  return `Commit ${kurz(sha)} ändert ${pfad} und stammt nicht vom Bausystem (Autor ${autorName} ${autorMail}, Committer ${committerMail}).`;
 }
 
 async function pusherBefund(commit, pushes, enthaelt) {
@@ -81,16 +88,16 @@ async function pusherBefund(commit, pushes, enthaelt) {
   for (const { after, actor } of eintraege) {
     if (!(await enthaelt(commit.sha, after))) continue;
     if (actor?.login === TEST_APP) return undefined;
-    return `Commit ${kurz(commit.sha)} ändert src/, gepusht von ${actor?.login}, nicht vom Bausystem.`;
+    return `Commit ${kurz(commit.sha)} ändert ${commit.pfad}, gepusht von ${actor?.login}, nicht vom Bausystem.`;
   }
-  return `Commit ${kurz(commit.sha)} ändert src/, aber kein Push dafür gefunden; Herkunft nicht belegbar.`;
+  return `Commit ${kurz(commit.sha)} ändert ${commit.pfad}, aber kein Push dafür gefunden; Herkunft nicht belegbar.`;
 }
 
-function pullBefunde(pull, repo, pr) {
+function pullBefunde({ pull, repo, pr, pfad }) {
   const fork = pull.head?.repo?.full_name;
-  if (fork !== repo) return { stopp: true, befunde: [`PR aus einem Fork (${fork}) ändert src/.`] };
+  if (fork !== repo) return { stopp: true, befunde: [`PR aus einem Fork (${fork}) ändert ${pfad}.`] };
   const oeffner = pull.user?.login;
-  return { stopp: false, befunde: oeffner === TEST_APP ? [] : [`PR ${pr} ändert src/ und wurde von ${oeffner} geöffnet, nicht vom Bausystem.`] };
+  return { stopp: false, befunde: oeffner === TEST_APP ? [] : [`PR ${pr} ändert ${pfad} und wurde von ${oeffner} geöffnet, nicht vom Bausystem.`] };
 }
 
 async function commitBefunde(commits, pushes, enthaelt) {
@@ -107,7 +114,7 @@ async function pruefeHerkunft({ repo, pr, basis, kopf, quellen }) {
   const commits = await srcCommits(quellen, basis, kopf);
   if (commits.length === 0) return [];
   const pull = await quellen.pull(pr);
-  const { stopp, befunde } = pullBefunde(pull, repo, pr);
+  const { stopp, befunde } = pullBefunde({ pull, repo, pr, pfad: commits[0].pfad });
   if (stopp) return befunde;
   const pushes = await quellen.pushes(pull.head.ref);
   return [...befunde, ...(await commitBefunde(commits, pushes, quellen.enthaelt))];
