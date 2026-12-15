@@ -102,40 +102,29 @@ test("P5-B2: alertChannelFindings(nummer) -> [] (Kanal besetzt, kein Befund)", (
   assert.deepEqual(alertChannelFindings({ platformAlertSmsTo: "+491234567890" }), []);
 });
 
-test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal + Buchung + Warnschwelle>0 -> genau ein FATALER Befund", () => {
+test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal + Warnschwelle>0 -> genau ein FATALER Befund", () => {
   const findings = alertChannelFindings({
     platformAlertSmsTo: "",
-    paymentEnabled: true,
     platformSpendWarnPercent: 80,
   });
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING);
+  assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING, "eine Warnschwelle ohne Empfaenger sperrt den Start");
   assert.equal(findings[0].fatal, true);
 });
 
-test("Alarmkanal-Wahrheitstabelle (GAP-07): Warnschwelle 0 bzw. keine Buchung -> WARN statt FATAL", () => {
+test("Alarmkanal-Wahrheitstabelle (GAP-07): Warnschwelle 0 -> WARN statt FATAL", () => {
   const warnOff = alertChannelFindings({
     platformAlertSmsTo: "",
-    paymentEnabled: true,
     platformSpendWarnPercent: 0,
   });
   assert.equal(warnOff.length, 1);
   assert.equal(warnOff[0].fatal, false, "abgeschaltete Warnschwelle braucht keinen Empfaenger");
-
-  const noPayment = alertChannelFindings({
-    platformAlertSmsTo: "",
-    paymentEnabled: false,
-    platformSpendWarnPercent: 80,
-  });
-  assert.equal(noPayment.length, 1);
-  assert.equal(noPayment[0].fatal, false, "ohne Buchung ist der Dienst blind, nicht unsicher");
 });
 
 test("Alarmkanal-Wahrheitstabelle (GAP-07): besetzter Kanal liefert auch bei scharfer Warnung [] (Nummer wird nie geloggt)", () => {
   assert.deepEqual(
     alertChannelFindings({
       platformAlertSmsTo: "+491234567890",
-      paymentEnabled: true,
       platformSpendWarnPercent: 80,
     }),
     [],
@@ -233,16 +222,16 @@ test("alertChannelFindings: mit Fenster ueber null und ohne Kanal ist der Start 
   );
 });
 
-test("alertChannelFindings: ohne Warnschwelle und ohne Kanal bleibt die Zahlung ohne fatalen Befund", () => {
+test("alertChannelFindings: mit Warnschwelle null und ohne Kanal bleibt es bei der Warnung", () => {
   assert.deepEqual(
-    alertChannelFindings({ ...ohneKanal, paymentEnabled: true }).map(({ code, fatal }) => ({ code, fatal })),
+    alertChannelFindings({ ...ohneKanal, platformSpendWarnPercent: 0 }).map(({ code, fatal }) => ({ code, fatal })),
     [{ code: ALERT_CHANNEL_FINDING.UNSET, fatal: false }],
   );
 });
 
-test("alertChannelFindings: mit Warnschwelle ueber null, Zahlung und ohne Kanal ist der Start fatal", () => {
+test("alertChannelFindings: mit Warnschwelle ueber null und ohne Kanal ist der Start fatal", () => {
   assert.deepEqual(
-    alertChannelFindings({ ...ohneKanal, paymentEnabled: true, platformSpendWarnPercent: 1 }).map(({ code, fatal }) => ({ code, fatal })),
+    alertChannelFindings({ ...ohneKanal, platformSpendWarnPercent: 1 }).map(({ code, fatal }) => ({ code, fatal })),
     [{ code: ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING, fatal: true }],
   );
 });

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "./helpers.js";
+import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, PLAN_PRICE_BOOT_ENV } from "./helpers.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./gemeinsam/erfundene-geheimnisse.js";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,10 +52,15 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
   PROFILES_JSON: "",
   PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
   ...EL_INBOUND_ACCESS_BOOT_ENV,
+  STRIPE_SECRET_KEY: BASE_ENV.STRIPE_SECRET_KEY,
+  STRIPE_WEBHOOK_SECRET: BASE_ENV.STRIPE_WEBHOOK_SECRET,
+  ...PLAN_PRICE_BOOT_ENV,
 });
 
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
   DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
+  STRIPE_API_BASE: "der Blueprint nennt das echte Stripe, ein Test erreicht es nie",
+  NUMBER_SETUP_FEE_CENTS: "Blueprint-Wert ist 0 (= Boot-Refusal)",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
   COST_TRUING_REQUIRED_RECORD_TYPES:
     "Blueprint-Wert ist leer (= Boot-Refusal), exakter Live-Wert aus keinem Log ablesbar",

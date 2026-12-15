@@ -3,7 +3,7 @@ import http from "node:http";
 import { EventEmitter, once } from "node:events";
 import { createHash } from "node:crypto";
 import pg from "pg";
-import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, tempDataDir } from "../helpers.js";
+import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
@@ -50,6 +50,7 @@ function umgebungSetzen(alarmPostfach) {
   process.env.COST_TRUING_REQUIRED_RECORD_TYPES = BASE_ENV.COST_TRUING_REQUIRED_RECORD_TYPES;
   process.env.ELEVENLABS_API_BASE = BASE_ENV.ELEVENLABS_API_BASE;
   Object.assign(process.env, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV);
+  for (const [name, wert] of Object.entries(STRIPE_BOOT_ENV)) process.env[name] ??= wert;
   Object.assign(process.env, pgSpeicherUmgebung("postgres://kv2-attrappe.invalid/hermes"));
   process.env.SESSION_SECRET = "kv2-test-signierwert";
   process.env.WORKOS_API_BASE = WORKOS_BASIS;
@@ -58,6 +59,7 @@ function umgebungSetzen(alarmPostfach) {
   process.env.MAIL_FROM = "alarm@kv2.invalid";
   process.env.PLATFORM_ALERT_MAIL_TO = alarmPostfach;
   process.env.PLATFORM_ALERT_SMS_TO = "";
+  process.env.PLATFORM_SPEND_WARN_PERCENT ??= BASE_ENV.PLATFORM_SPEND_WARN_PERCENT;
   process.env.OUTAGE_ALERT_WINDOW_MS = BASE_ENV.OUTAGE_ALERT_WINDOW_MS;
 }
 

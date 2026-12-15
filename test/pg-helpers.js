@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter, on, once } from "node:events";
@@ -360,7 +361,7 @@ export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
   );
   await kindBeenden(child, vorbereitet.fahrzeug);
   const [code] = await geschlossen;
-  if (gestartet) throw new Error(`Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
+  assert.equal(gestartet, false, `Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };
 }
 

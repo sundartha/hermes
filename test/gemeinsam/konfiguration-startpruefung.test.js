@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
-import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
+import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from "../helpers.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
@@ -13,21 +13,18 @@ const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
 
 const REQUIRED_OK = {
   ...CONFIG_REQUIRED_OK,
-  paymentEnabled: true,
-  stripeSecretKey: "x",
-  stripeWebhookSecret: "x",
   platformAlertSmsTo: "+15005550006",
 };
 
-test("assertConfig: NaN NUMBER_SETUP_FEE_CENTS bei PAYMENT_ENABLED ist fail-closed (KORR1)", () => {
+test("assertConfig: NaN NUMBER_SETUP_FEE_CENTS ist fail-closed (KORR1)", () => {
   withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: NaN }, () => {
-    assert.equal(assertConfig(), false);
+    assert.equal(assertConfig(), false, "ohne gueltige Einrichtungsgebuehr kein Start");
   });
 });
 
 test("assertConfig: nicht-ganzzahliges NUMBER_SETUP_FEE_CENTS ist fail-closed", () => {
   withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: 5.5 }, () => {
-    assert.equal(assertConfig(), false);
+    assert.equal(assertConfig(), false, "eine gebrochene Einrichtungsgebuehr sperrt den Start");
   });
 });
 
@@ -37,9 +34,9 @@ test("assertConfig: gueltiges ganzzahliges NUMBER_SETUP_FEE_CENTS > 0 ist ok", (
   });
 });
 
-test("assertConfig: PAYMENT_ENABLED ohne STRIPE_WEBHOOK_SECRET ist fail-closed (W4)", () => {
+test("assertConfig: ohne STRIPE_WEBHOOK_SECRET ist fail-closed (W4)", () => {
   withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: 100, stripeWebhookSecret: "" }, () => {
-    assert.equal(assertConfig(), false);
+    assert.equal(assertConfig(), false, "ohne STRIPE_WEBHOOK_SECRET kein Start");
   });
 });
 
@@ -141,7 +138,8 @@ function withProdEnv(fn) {
 
 const REQUIRED_OK_PROD = {
   anthropicApiKey: "x",
-  publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, ...AUF_POSTGRES, paymentEnabled: false,
+  publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, ...AUF_POSTGRES, ...STRIPE_KONFIGURATION_OK,
+  platformSpendWarnPercent: 0,
   mcpAuth: "", skipTwilioSignatureCheck: false, oauthIssuerUrl: "", dashboardPassword: "",
 };
 
@@ -252,7 +250,7 @@ const WEB_REQUIRED_OK = {
   publicUrl: "https://example.test",
   mcpAuth: "",
   ...AUF_POSTGRES,
-  paymentEnabled: false,
+  ...STRIPE_KONFIGURATION_OK,
   platformAlertSmsTo: "+15005550006",
 };
 const WEB_DIST_MSG = "WEB_DIST_DIR-Build";
@@ -347,31 +345,21 @@ const PFLICHT_FAELLE = [
     "fehlt/ungueltig: DATABASE_URL",
   ],
   [
-    "Zahlung ohne Stripe-Schluessel",
-    {
-      paymentEnabled: true,
-      stripeSecretKey: "",
-      stripeWebhookSecret: "x",
-      numberSetupFeeCents: 100,
-    },
-    "fehlt/ungueltig: STRIPE_SECRET_KEY (weil PAYMENT_ENABLED=true)",
+    "ohne Stripe-Schluessel",
+    { stripeSecretKey: "" },
+    "fehlt/ungueltig: STRIPE_SECRET_KEY",
   ],
   [
-    "Zahlung ungueltige Einrichtungsgebuehr",
-    {
-      paymentEnabled: true,
-      stripeSecretKey: "x",
-      stripeWebhookSecret: "x",
-      numberSetupFeeCents: 0,
-    },
-    "fehlt/ungueltig: NUMBER_SETUP_FEE_CENTS (weil PAYMENT_ENABLED=true, muss ganzzahlig > 0 sein)",
+    "ungueltige Einrichtungsgebuehr",
+    { numberSetupFeeCents: 0 },
+    "fehlt/ungueltig: NUMBER_SETUP_FEE_CENTS",
   ],
 ];
 
 for (const [name, ueberschreibung, erwartet] of PFLICHT_FAELLE) {
   test(`assertConfig: Pflichtangabe ${name} verweigert den Boot mit Klartext`, () => {
     const { ergebnis, text } = lauf(ueberschreibung);
-    assert.equal(ergebnis, false);
+    assert.equal(ergebnis, false, `der Start wird verweigert: ${erwartet}`);
     assert.ok(text.includes(`  - ${erwartet}\n`) || text.includes(`  - ${erwartet}`), text);
     assert.match(text, /\[Konfiguration fatal\] Boot wird verweigert:/);
     assert.match(text, /\(\.env pruefen; \.env\.example kopieren: cp \.env\.example \.env\)/);
@@ -449,28 +437,12 @@ test("assertConfig: unsicherer http-Issuer wird lokal gewarnt, Loopback nicht", 
   assert.ok(!lokal.text.includes(warnung), lokal.text);
 });
 
-test("assertConfig: Hinweise zu Zahlung, Web-Login und Self-Service", () => {
-  const zahlung = lauf({
-    paymentEnabled: true,
-    stripeSecretKey: "x",
-    stripeWebhookSecret: "x",
-    numberSetupFeeCents: 100,
-    provisioningEnabled: false,
-  });
-  assert.ok(
-    zahlung.text.includes(
-      "[Konfiguration] PAYMENT_ENABLED ohne PROVISIONING_ENABLED ist wirkungslos (kein echter Kauf -> kein Capture).",
-    ),
-    zahlung.text,
-  );
-  const mitProvisioning = lauf({
-    paymentEnabled: true,
-    stripeSecretKey: "x",
-    stripeWebhookSecret: "x",
-    numberSetupFeeCents: 100,
-    provisioningEnabled: true,
-  });
-  assert.ok(!mitProvisioning.text.includes("PROVISIONING_ENABLED ist wirkungslos"));
+test("assertConfig: ausgeschalteter Nummernkauf sperrt den Start nicht", () => {
+  assert.equal(lauf({ provisioningEnabled: false }).ergebnis, true);
+  assert.equal(lauf({ provisioningEnabled: true }).ergebnis, true);
+});
+
+test("assertConfig: Hinweise zu Web-Login und Self-Service", () => {
   const selfService = lauf({ selfServiceEnabled: true, multiTenant: true });
   assert.ok(
     selfService.text.includes(
@@ -551,12 +523,7 @@ test("assertConfig: im Hosting erscheinen die Nur-lokal-Warnungen nicht", () => 
 });
 
 test("assertConfig: Pflichtangabe Stripe-Webhook-Geheimnis verweigert den Boot mit Klartext", () => {
-  const { ergebnis, text } = lauf({
-    paymentEnabled: true,
-    stripeSecretKey: "x",
-    stripeWebhookSecret: "",
-    numberSetupFeeCents: 100,
-  });
-  assert.equal(ergebnis, false);
-  assert.ok(text.includes("  - fehlt/ungueltig: STRIPE_WEBHOOK_SECRET (weil PAYMENT_ENABLED=true)"), text);
+  const { ergebnis, text } = lauf({ stripeWebhookSecret: "" });
+  assert.equal(ergebnis, false, "ohne STRIPE_WEBHOOK_SECRET wird der Start verweigert");
+  assert.ok(text.includes("  - fehlt/ungueltig: STRIPE_WEBHOOK_SECRET"), text);
 });

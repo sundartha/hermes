@@ -6,11 +6,8 @@ import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
-const MIT_ZAHLUNG = {
+const MIT_ALARMKANAL = {
   ...CONFIG_REQUIRED_OK,
-  paymentEnabled: true,
-  stripeSecretKey: "x",
-  stripeWebhookSecret: "x",
   platformAlertSmsTo: "+15005550006",
 };
 
@@ -27,15 +24,9 @@ const FAELLE = [
 ];
 
 for (const [cents, erwartet] of FAELLE) {
-  test(`Einrichtungsgebuehr ${cents} Cent bei aktiver Zahlung: Start ${erwartet ? "erlaubt" : "gesperrt"}`, () => {
-    withConfigOverrides({ ...MIT_ZAHLUNG, numberSetupFeeCents: cents }, () => {
-      assert.equal(assertConfig(), erwartet);
+  test(`Einrichtungsgebuehr ${cents} Cent: Start ${erwartet ? "erlaubt" : "gesperrt"}`, () => {
+    withConfigOverrides({ ...MIT_ALARMKANAL, numberSetupFeeCents: cents }, () => {
+      assert.equal(assertConfig(), erwartet, "nur eine ganzzahlige Einrichtungsgebuehr > 0 laesst den Start zu");
     });
   });
 }
-
-test("Einrichtungsgebuehr 0 Cent ohne aktive Zahlung: Start erlaubt", () => {
-  withConfigOverrides({ ...MIT_ZAHLUNG, paymentEnabled: false, numberSetupFeeCents: 0 }, () => {
-    assert.equal(assertConfig(), true);
-  });
-});
