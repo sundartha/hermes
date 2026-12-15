@@ -1,64 +1,87 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
-import { STRIPE_LESEN_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
+import { STRIPE_LESEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
+import { SESSION_COOKIE_NAME } from "../../src/web-auth.js";
+import { wireWebLogin } from "../../src/wiring/web-login.js";
 
-const SUB = "sub-abo-sprache";
-const TENANT = "t_sub-abo-sprache";
-const CUSTOMER = "cus_abo_sprache";
-const CONFIG = {
-  paymentEnabled: true,
-  publicUrl: "https://test.local",
-  stripeStarterPriceId: "price_starter",
-  stripeBusinessPriceId: "price_business",
-  stripeCustomerRetryDelayMs: 0,
+const KUNDE = "cus_abo_sprache";
+const basis = webLoginBasisKonfiguration("https://api.workos.test");
+const KONFIGURATION = {
+  ...basis,
+  tenancy: { selfServiceEnabled: true, multiTenant: true },
+  auth: { ...basis.auth, devLoginEnabled: true },
+  billing: {
+    paymentEnabled: true,
+    stripeStarterPriceId: "price_starter",
+    stripeBusinessPriceId: "price_business",
+    paymentCurrency: "eur",
+    stripeCustomerRetryDelayMs: 0,
+    numberSetupFeeCents: 0,
+  },
+  provisioning: { releaseGraceMs: 0, provisioningCountry: "DE" },
 };
 
 const withStripeStub = makeStripeStub(config, STRIPE_LESEN_SCHLUESSEL);
 
-const sessionAntwort = () => ({
-  ok: true,
-  status: 200,
-  json: async () => ({ id: "cs_sprache", url: "https://stripe.test/c/cs_sprache" }),
-});
+function stripeAntwort(url) {
+  if (url.endsWith("/v1/customers")) return Response.json({ id: KUNDE });
+  return Response.json({ id: "cs_sprache", url: "https://stripe.test/c/cs_sprache" });
+}
+
+async function starteServer() {
+  const { store, runner } = await makePgTestStore();
+  const app = express();
+  app.use(express.json());
+  await wireWebLogin({
+    app,
+    config: KONFIGURATION,
+    store,
+    audit: () => {},
+    provision: async () => ({ ok: true, wert: { reason: "queued" } }),
+    createPortalRunner: () => runner,
+    stripeWebhookPath: "/webhooks/stripe",
+    appPath: "/app",
+  });
+  const server = await new Promise((fertig) => {
+    const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));
+  });
+  return {
+    base: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((zu) => server.close(zu)),
+  };
+}
+
+async function anmelden(base) {
+  const res = await request("POST", `${base}/auth/dev-login`);
+  const cookie = (res.cookies ?? []).find((zeile) => zeile.startsWith(`${SESSION_COOKIE_NAME}=`));
+  assert.ok(cookie, `Testaufbau: Anmeldung ohne Sitzung (${res.status})`);
+  return cookie.split(";")[0];
+}
 
 async function stripeAufrufe(body) {
-  const { store, runner } = await makePgTestStore();
-  store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.setTenantStripe(TENANT, { customerId: CUSTOMER });
-  const app = await starteSelfServiceApp({
-    store,
-    runner,
-    secret: WEB_SITZUNGS_GEHEIMNIS,
-    sub: SUB,
-    tenantId: TENANT,
-    email: "sprache@kunde.de",
-    audit: () => {},
-    config: withConfigNamespaces(CONFIG),
-    billing: stripeBilling,
-    provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-  });
   const aufrufe = [];
+  const server = await starteServer();
   try {
     await withStripeStub(
       async (url, opts) => {
         aufrufe.push({ url: String(url), body: new URLSearchParams(opts.body) });
-        return sessionAntwort();
+        return stripeAntwort(String(url));
       },
       async () => {
-        const res = await request("POST", `${app.base}/api/self-service/billing/setup-checkout`, { cookie: app.cookie, body });
+        const cookie = await anmelden(server.base);
+        const res = await request("POST", `${server.base}/api/self-service/billing/setup-checkout`, { cookie, body });
         assert.equal(res.status, 200, res.body);
       },
     );
   } finally {
-    await app.close();
+    await server.close();
   }
   return aufrufe;
 }
@@ -70,6 +93,7 @@ function sessionKoerper(aufrufe) {
 }
 
 function ohneSpracheAmKunden(aufrufe) {
+  assert.ok(aufrufe.some(({ url }) => url.endsWith("/v1/customers")), "der Stripe-Kunde wird in diesem Ablauf angelegt");
   for (const { url, body } of aufrufe) {
     const felder = [...body.keys()].filter((feld) => feld.startsWith("preferred_locales"));
     assert.deepEqual(felder, [], `kein preferred_locales an ${url}`);
