@@ -36,7 +36,6 @@ import {
   upcomingCalendar,
   NUMBER_DISPLAY_STATUS,
 } from "./store/views.ts";
-import { STARTSPRACHE } from "./konfiguration/standardsprache.ts";
 import { tenantGeo } from "./store/state-ops.js";
 import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
 import { kauflandFuer, speicherBereiche } from "./store.js";
@@ -206,6 +205,7 @@ async function finishCardOnlyReturn({ store, provision, config, audit, req, tena
   audit("self_service_card_saved", req, `tenant=${tenant} wiederanlauf=${outcome}`);
 }
 
+const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown() });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
@@ -266,6 +266,8 @@ export function makeSelfServiceRoutes({
   const bereiche = speicherBereiche(store);
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
+    const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
+    if (!abfrage) return;
     const tenant = req.tenant.tenantId;
     await store.einstellungenNachladen?.(tenant);
     let data;
@@ -276,7 +278,7 @@ export function makeSelfServiceRoutes({
     }
     const ctx = await bereiche.mandant.tenantContext(tenant);
     const agentState = store.load();
-    const language = STARTSPRACHE;
+    const language = localeFor(abfrage.sprache).language;
     let accountEmail = null;
     if (accounts) {
       try {
