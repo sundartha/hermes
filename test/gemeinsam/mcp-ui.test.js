@@ -386,6 +386,7 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
     assert.deepEqual(
       Object.keys(textObj).sort(),
       [
+        "appointment",
         "commitments",
         "counterparty_commitments",
         "failure_reason",
@@ -404,6 +405,7 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
 
     assert.ok(result.structuredContent, "structuredContent vorhanden");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
+      "appointment",
       "call_id",
       "commitments",
       "counterparty_commitments",
@@ -475,6 +477,7 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
       assert.ok(!serialized.includes(leak), `kein Leck von "${leak}" im Tool-Result`);
     }
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
+      "appointment",
       "call_id",
       "commitments",
       "counterparty_commitments",

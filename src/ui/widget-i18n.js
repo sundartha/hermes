@@ -92,6 +92,28 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Not done: the other side declined",
 ]);
 
+export const ERGEBNIS_SAETZE = Object.freeze({
+  grund: Object.freeze({
+    "menu-only": "Not done: only an automated menu was reached, no person.",
+    "mailbox": "Not done: only a voicemail box was reached, no person.",
+    "declined": "Not done: the other side declined.",
+    "content-guardrail": "Not done: the call was ended by the voice service's content check.",
+    "provider-error": "Not done: the voice service ended the call because of an error.",
+  }),
+  terminOffen: "Nothing was confirmed about the appointment. Next step: check the status directly with the other side.",
+  terminBestaetigt: "Confirmed by {who}. Appointment date: {date}. Time: {time}.",
+  gegenseite: "the other side",
+  nichtGenannt: "not stated",
+});
+
+export const ERGEBNIS_SCHLUESSEL = Object.freeze([
+  ...Object.values(ERGEBNIS_SAETZE.grund),
+  ERGEBNIS_SAETZE.terminOffen,
+  ERGEBNIS_SAETZE.terminBestaetigt,
+  ERGEBNIS_SAETZE.gegenseite,
+  ERGEBNIS_SAETZE.nichtGenannt,
+]);
+
 export const WIDGET_LOCALE_META_KEY = "hermes/locale";
 export const WIDGET_LABELS_META_KEY = "hermes/labels";
 export const STIMMEN_ANZAHL_META_KEY = "hermes/stimmen_anzahl";
@@ -124,6 +146,8 @@ function buildI18nScript() {
     '"use strict";',
     `var DEFAULT_LOCALE = ${JSON.stringify(DEFAULT_LOCALE)};`,
     `var WIDGET_SCHLUESSEL = ${JSON.stringify(WIDGET_SCHLUESSEL)};`,
+    `var ERGEBNIS_SAETZE = ${JSON.stringify(ERGEBNIS_SAETZE)};`,
+    `var ERGEBNIS_SCHLUESSEL = ${JSON.stringify(ERGEBNIS_SCHLUESSEL)};`,
     `var METHOD_TOOL_RESULT = ${JSON.stringify(METHOD_TOOL_RESULT)};`,
     `var WIDGET_LOCALE_META_KEY = ${JSON.stringify(WIDGET_LOCALE_META_KEY)};`,
     `var WIDGET_LABELS_META_KEY = ${JSON.stringify(WIDGET_LABELS_META_KEY)};`,
@@ -144,11 +168,11 @@ function buildI18nScript() {
     "  if (!isObject(meta) || typeof meta[WIDGET_LOCALE_META_KEY] !== \"string\") return;",
     "  callTag = meta[WIDGET_LOCALE_META_KEY];",
     "  locale = primaryLanguage(callTag) || DEFAULT_LOCALE;",
-    "  labels = knownLabels(meta[WIDGET_LABELS_META_KEY], WIDGET_SCHLUESSEL);",
+    "  labels = knownLabels(meta[WIDGET_LABELS_META_KEY], WIDGET_SCHLUESSEL.concat(ERGEBNIS_SCHLUESSEL));",
     "  window.HermesI18n.locale = locale;",
     "  localizeDocument();",
     "}",
-    "window.HermesI18n = { locale: locale, t: t, observe: observe };",
+    "window.HermesI18n = { locale: locale, t: t, observe: observe, ERGEBNIS_SAETZE: ERGEBNIS_SAETZE };",
     'if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", localizeDocument);',
     "else localizeDocument();",
     "window.addEventListener(\"message\", function (event) {",

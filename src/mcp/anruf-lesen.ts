@@ -144,6 +144,7 @@ async function callResultReply({ call_id: callId, language }: AnrufAbfrage, call
     result_summary: data.result_summary,
     result_pending: data.result_pending,
     failure_reason: data.failure_reason,
+    appointment: data.appointment,
     objective_achieved: data.objective_achieved,
     result_state: data.result_state,
     result_reason: data.result_reason,

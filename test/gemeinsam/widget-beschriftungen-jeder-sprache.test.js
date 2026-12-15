@@ -3,11 +3,14 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
 
+import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
+const ERGEBNIS_SCHLUESSEL = ergebnisbestandAus(WIDGETS.call);
+const ALLE_SCHLUESSEL = [...WIDGET_SCHLUESSEL, ...ERGEBNIS_SCHLUESSEL];
 const ERGEBNIS = "ui/notifications/tool-result";
 const HOST_KONTEXT_GEAENDERT = "ui/notifications/host-context-changed";
 const UI_INITIALIZE_ID = 1;
@@ -24,7 +27,7 @@ const TESTSPRACHEN = Object.keys(WORT_JE_SPRACHE);
 function beschriftungenFuer(sprache) {
   const wort = WORT_JE_SPRACHE[sprache];
   return Object.fromEntries(
-    WIDGET_SCHLUESSEL.map((schluessel, nummer) => {
+    ALLE_SCHLUESSEL.map((schluessel, nummer) => {
       const platzhalter = schluessel.match(PLATZHALTER) ?? [];
       return [schluessel, [`${wort}${String(nummer)}`, ...platzhalter].join(" ")];
     }),
@@ -35,7 +38,7 @@ const anrufMeta = (sprache) => ({ [SPRACHE]: sprache, [BESCHRIFTUNGEN]: beschrif
 
 const ENGLISCHE_STUECKE = [
   ...new Set(
-    WIDGET_SCHLUESSEL.flatMap((schluessel) => schluessel.split(PLATZHALTER))
+    ALLE_SCHLUESSEL.flatMap((schluessel) => schluessel.split(PLATZHALTER))
       .map((stueck) => stueck.trim())
       .filter((stueck) => stueck.length >= KURZESTES_ENGLISCHES_STUECK && /[A-Za-z]/.test(stueck)),
   ),
@@ -264,10 +267,33 @@ const ANRUFFOLGEN = Object.freeze({
     { ...STATUS, status: "failed", failure_reason: "no-answer", last_transcript_lines: [] },
     { ...AUSWERTUNG, objective_achieved: false, result_state: "not_done", result_reason: "no-answer" },
   ],
+  mailboxMitTermin: [
+    { ...STATUS, status: "in_progress", last_transcript_lines: [] },
+    { ...STATUS, status: "completed", last_transcript_lines: [] },
+    {
+      ...AUSWERTUNG,
+      objective_achieved: false,
+      result_state: "not_done",
+      result_reason: "mailbox",
+      appointment: { confirmed: true, at: "2026-12-20T15:00", confirmed_by: null },
+    },
+  ],
+  terminBestaetigt: [
+    { ...STATUS, status: "completed", last_transcript_lines: [] },
+    { ...AUSWERTUNG, appointment: { confirmed: true, at: "2026-12-20", confirmed_by: "Frau Lehmann" } },
+  ],
+  terminOffen: [
+    { ...STATUS, status: "completed", last_transcript_lines: [] },
+    { ...AUSWERTUNG, result_state: "unconfirmed", appointment: { confirmed: false, at: "2026-12-20T15:00", confirmed_by: null } },
+  ],
   abgebrochen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
     { ...STATUS, status: "cancelled", last_transcript_lines: [] },
   ],
+});
+
+test("Ergebnisbestand: die Anrufkarte bringt die englischen Ergebnissaetze als zweiten Schluesselbestand mit", () => {
+  assert.ok(ERGEBNIS_SCHLUESSEL.length > 0, "im ausgelieferten Widget steht var ERGEBNIS_SCHLUESSEL mit den englischen Ergebnissaetzen");
 });
 
 for (const sprache of TESTSPRACHEN) {
@@ -277,6 +303,10 @@ for (const sprache of TESTSPRACHEN) {
       for (const [schritt, daten] of folge.entries()) {
         ergebnis(karte, anrufMeta(sprache), daten);
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
+      }
+      if (folge.at(-1).appointment) {
+        const zeile = karte.wurzel.querySelector('[data-mcp="result_summary"]').textContent;
+        assert.ok(zeile.startsWith(`${AUSWERTUNG.result_summary} ${WORT_JE_SPRACHE[sprache]}`), `${sprache}: an die Zusammenfassung haengt die Karte Grund- und Terminsatz aus hermes/labels an: ${zeile}`);
       }
     });
   }

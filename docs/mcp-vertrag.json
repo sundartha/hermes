@@ -56,26 +56,26 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v61.html",
-        "get_agent_number": "ui://hermes/my-number/v42.html",
-        "list_calls": "ui://hermes/calls/v41.html",
-        "get_agent_status": "ui://hermes/agent-status/v40.html"
+        "place_call": "ui://hermes/call/v62.html",
+        "get_agent_number": "ui://hermes/my-number/v43.html",
+        "list_calls": "ui://hermes/calls/v42.html",
+        "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
         {
-          "uri": "ui://hermes/agent-status/v40.html",
+          "uri": "ui://hermes/agent-status/v41.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v61.html",
+          "uri": "ui://hermes/call/v62.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v41.html",
+          "uri": "ui://hermes/calls/v42.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/my-number/v42.html",
+          "uri": "ui://hermes/my-number/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         }
       ]
@@ -459,26 +459,26 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v61.html",
-        "get_agent_number": "ui://hermes/my-number/v42.html",
-        "list_calls": "ui://hermes/calls/v41.html",
-        "get_agent_status": "ui://hermes/agent-status/v40.html"
+        "place_call": "ui://hermes/call/v62.html",
+        "get_agent_number": "ui://hermes/my-number/v43.html",
+        "list_calls": "ui://hermes/calls/v42.html",
+        "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
         {
-          "uri": "ui://hermes/agent-status/v40.html",
+          "uri": "ui://hermes/agent-status/v41.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v61.html",
+          "uri": "ui://hermes/call/v62.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v41.html",
+          "uri": "ui://hermes/calls/v42.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/my-number/v42.html",
+          "uri": "ui://hermes/my-number/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         }
       ]
@@ -588,26 +588,26 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v61.html",
-        "get_agent_number": "ui://hermes/my-number/v42.html",
-        "list_calls": "ui://hermes/calls/v41.html",
-        "get_agent_status": "ui://hermes/agent-status/v40.html"
+        "place_call": "ui://hermes/call/v62.html",
+        "get_agent_number": "ui://hermes/my-number/v43.html",
+        "list_calls": "ui://hermes/calls/v42.html",
+        "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
         {
-          "uri": "ui://hermes/agent-status/v40.html",
+          "uri": "ui://hermes/agent-status/v41.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v61.html",
+          "uri": "ui://hermes/call/v62.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v41.html",
+          "uri": "ui://hermes/calls/v42.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/my-number/v42.html",
+          "uri": "ui://hermes/my-number/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         }
       ]
@@ -824,26 +824,26 @@
         ]
       },
       "widgets": {
-        "place_call": "ui://hermes/call/v61.html",
-        "get_agent_number": "ui://hermes/my-number/v42.html",
-        "list_calls": "ui://hermes/calls/v41.html",
-        "get_agent_status": "ui://hermes/agent-status/v40.html"
+        "place_call": "ui://hermes/call/v62.html",
+        "get_agent_number": "ui://hermes/my-number/v43.html",
+        "list_calls": "ui://hermes/calls/v42.html",
+        "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
         {
-          "uri": "ui://hermes/agent-status/v40.html",
+          "uri": "ui://hermes/agent-status/v41.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v61.html",
+          "uri": "ui://hermes/call/v62.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v41.html",
+          "uri": "ui://hermes/calls/v42.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/my-number/v42.html",
+          "uri": "ui://hermes/my-number/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         }
       ]
@@ -894,26 +894,26 @@
       ],
       "sicherheitsschemata": {},
       "widgets": {
-        "place_call": "ui://hermes/call/v61.html",
-        "get_agent_number": "ui://hermes/my-number/v42.html",
-        "list_calls": "ui://hermes/calls/v41.html",
-        "get_agent_status": "ui://hermes/agent-status/v40.html"
+        "place_call": "ui://hermes/call/v62.html",
+        "get_agent_number": "ui://hermes/my-number/v43.html",
+        "list_calls": "ui://hermes/calls/v42.html",
+        "get_agent_status": "ui://hermes/agent-status/v41.html"
       },
       "ressourcen": [
         {
-          "uri": "ui://hermes/agent-status/v40.html",
+          "uri": "ui://hermes/agent-status/v41.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/call/v61.html",
+          "uri": "ui://hermes/call/v62.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v41.html",
+          "uri": "ui://hermes/calls/v42.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/my-number/v42.html",
+          "uri": "ui://hermes/my-number/v43.html",
           "mimeType": "text/html;profile=mcp-app"
         }
       ]
@@ -996,6 +996,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "appointment",
           "commitments",
           "counterparty_commitments",
           "event",
@@ -1051,6 +1052,39 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "appointment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "at",
+                  "confirmed",
+                  "confirmed_by"
+                ],
+                "properties": {
+                  "confirmed": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "confirmed_by": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "objective_achieved": {
@@ -1415,6 +1449,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "appointment",
           "call_id",
           "commitments",
           "counterparty_commitments",
@@ -1458,6 +1493,39 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "appointment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "at",
+                  "confirmed",
+                  "confirmed_by"
+                ],
+                "properties": {
+                  "confirmed": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "confirmed_by": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "objective_achieved": {
@@ -2324,6 +2392,12 @@
       "art": "bruch",
       "begruendung": "#7882 Haeppchen 1: get_call_result liefert result_pending und failure_reason statt Warte- und Fehlschlagsatz, result_summary ist jetzt nullable; await_call_event bekommt result_pending. Widget-URI call v61. Noch nichts veroeffentlicht.",
       "stand_sha256": "c89aeaf42d3b0aafbcb5693415d0b831ee9155bc6aef46f4d9d5ff9143d59435"
+    },
+    {
+      "datum": "2026-12-15",
+      "art": "bruch",
+      "begruendung": "#7882 Haeppchen 2: get_call_result und await_call_event liefern den Termin als Daten (appointment mit confirmed, at, confirmed_by) statt eines angehaengten Terminsatzes; Grund und Termin setzt das Widget aus Kennwoertern zusammen, alle vier Widget-URIs bekommen ihre naechste Version (agent-status 41, my-number 43, calls 42, call 62). Noch nichts veroeffentlicht.",
+      "stand_sha256": "de91dc4eba6f3faf7bf2c1e34277598aeffce69d6401cb1ab95f4e5bb22f033b"
     }
   ]
 }

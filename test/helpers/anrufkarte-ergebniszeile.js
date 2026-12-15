@@ -1,0 +1,95 @@
+import vm from "node:vm";
+
+import { skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
+
+const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
+const SPRACHE_META_KEY = "hermes/locale";
+const ERGEBNISZEILE = '[data-mcp="result_summary"]';
+const ERGEBNISBESTAND_IM_SKRIPT = /var ERGEBNIS_SCHLUESSEL = (\[.*?\]);/;
+
+export function ergebnisbestandAus(html) {
+  const treffer = ERGEBNISBESTAND_IM_SKRIPT.exec(html);
+  return treffer ? Object.freeze(JSON.parse(treffer[1])) : Object.freeze([]);
+}
+
+function element() {
+  const attribute = new Map();
+  const knoten = {
+    eigenerText: "",
+    kinder: [],
+    className: "",
+    style: {},
+    get textContent() {
+      return knoten.eigenerText + knoten.kinder.map((kind) => kind.textContent).join("");
+    },
+    set textContent(wert) {
+      knoten.eigenerText = String(wert);
+      knoten.kinder = [];
+    },
+    get children() {
+      return knoten.kinder;
+    },
+    get firstChild() {
+      return knoten.kinder[0] ?? null;
+    },
+    getAttribute: (name) => attribute.get(name) ?? null,
+    setAttribute: (name, wert) => attribute.set(name, String(wert)),
+    removeAttribute: (name) => attribute.delete(name),
+    appendChild: (kind) => {
+      knoten.kinder.push(kind);
+      return kind;
+    },
+    removeChild: (kind) => {
+      knoten.kinder.splice(knoten.kinder.indexOf(kind), 1);
+      return kind;
+    },
+    addEventListener() {},
+  };
+  return knoten;
+}
+
+export function anrufkarte(html) {
+  const elemente = new Map();
+  const hole = (selektor) => {
+    if (!elemente.has(selektor)) elemente.set(selektor, element());
+    return elemente.get(selektor);
+  };
+  const hoerer = [];
+  const nichts = () => 1;
+  const fenster = { __hermesUiReady: true, parent: { postMessage() {} }, setInterval: nichts, clearInterval: nichts, setTimeout: nichts, clearTimeout: nichts };
+  fenster.window = fenster;
+  fenster.addEventListener = (art, fn) => art === "message" && hoerer.push(fn);
+  fenster.dispatchEvent = nichts;
+  fenster.CustomEvent = class {};
+  fenster.document = {
+    documentElement: { lang: "" },
+    readyState: "complete",
+    body: element(),
+    querySelector: hole,
+    querySelectorAll: () => [],
+    createElement: element,
+    createTextNode: (text) => Object.assign(element(), { eigenerText: String(text) }),
+    addEventListener() {},
+  };
+  vm.createContext(fenster);
+  const skripte = skriptbloecke(html);
+  vm.runInContext(skripte.find((code) => code.includes("HermesI18n = {")), fenster);
+  vm.runInContext(skripte.find((code) => code.includes("function init()")), fenster);
+  hole('[data-mcp="call_id"]').textContent = "anruf_karte";
+  const melde = ({ _meta, structuredContent }) => {
+    for (const fn of hoerer) fn({ data: { method: WERKZEUGERGEBNIS, params: { _meta, structuredContent } } });
+  };
+  return {
+    melde,
+    ergebniszeile: () => hole(ERGEBNISZEILE).textContent,
+    sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
+  };
+}
+
+export function ergebniszeileDerKarte(html, { meta, status = "completed", ergebnis }) {
+  const karte = anrufkarte(html);
+  const sprache = meta?.[SPRACHE_META_KEY];
+  karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", status, duration_s: 5, last_transcript_lines: [], failure_reason: null } });
+  karte.melde({ _meta: meta, structuredContent: { call_id: "anruf_karte", ...ergebnis } });
+  return { text: karte.ergebniszeile(), sprache, sichtbar: karte.sichtbar("summary") };
+}

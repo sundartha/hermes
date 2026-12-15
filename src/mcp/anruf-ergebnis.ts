@@ -2,7 +2,7 @@ import { STIMMEN_ANZAHL_META_KEY } from "../ui/widget-i18n.js";
 import { mapStatus, resultCardView } from "../call-result.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { failureReasonBase } from "../telephony/failure-reason.ts";
-import { ergebnisZustand } from "../telephony/ergebnis-zustand.ts";
+import { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";
 
 export { mapStatus };
 
@@ -13,6 +13,7 @@ type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
   status: string;
   queued?: boolean;
   summary?: unknown;
+  direction?: string;
   stimmenAnzahl?: unknown;
   result?: Ergebnis;
 };
@@ -43,13 +44,22 @@ function ausgewertet(call: AnrufAnsicht): boolean {
   return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
 }
 
-export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown } {
+interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
+
+export function terminAlsDaten(call: AnrufAnsicht): TerminDaten | null {
+  const lage = call.direction === "outbound" ? terminLage(call) : null;
+  if (!lage) return null;
+  return { confirmed: lage.bestaetigt, at: lage.at, confirmed_by: maskedOrNull(lage.confirmedBy) };
+}
+
+export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
   const ergebnisDa = ausgewertet(call);
   return {
     call_id: callId,
     result_summary: ergebnisDa && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
     result_pending: !ergebnisDa && mapStatus(call) !== "failed",
     objective_achieved: call.objectiveAchieved ?? "unclear",
+    appointment: terminAlsDaten(call),
     ...ergebnisZustand(call),
     ...maskedResultCard(call.result),
   };

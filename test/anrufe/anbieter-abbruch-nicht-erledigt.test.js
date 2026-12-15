@@ -48,12 +48,6 @@ const FEHLER_SATZ = {
   fr: "Non effectué : le service vocal a interrompu l'appel à cause d'une erreur.",
 };
 
-const NICHT_ZUSTANDE_GEKOMMEN = {
-  de: "Der Anruf ist nicht zustande gekommen.",
-  en: "The call did not go through.",
-  fr: "L'appel n'a pas abouti.",
-};
-
 const SCHUTZREGEL_PHRASE = {
   de: "die Inhaltsprüfung des Sprachdienstes hat den Anruf beendet",
   en: "the voice service's content check ended the call",
@@ -208,20 +202,20 @@ for (const sprache of ["de", "en", "fr"]) {
     assert.equal((await listenEintragVon(name))?.status, "failed", "der abgebrochene Anruf steht als failed in der Liste");
   });
 
-  test(`7656 K2: ausgehend, Schutzregel (${sprache}) -> result_summary nennt den Grund-Satz, nicht 'nicht zustande gekommen'`, async () => {
-    const { result_summary: zusammenfassung } = await ergebnisVon(name);
-    assert.ok(
-      String(zusammenfassung).includes(SCHUTZREGEL_SATZ[sprache]),
-      `result_summary nennt die Inhaltsprüfung, war: ${zusammenfassung}`,
-    );
-    assert.ok(!String(zusammenfassung).includes(NICHT_ZUSTANDE_GEKOMMEN[sprache]), `kein 'nicht zustande gekommen': ${zusammenfassung}`);
-    assert.ok(!String(zusammenfassung).includes(SCHUTZREGEL_TEXT), "der Anbieter-Freitext erscheint nicht");
+  test(`7656 K2: ausgehend, Schutzregel (${sprache}) -> result_summary ist leer, der Grund steht als Kennwort in result_reason`, async () => {
+    const ergebnis = await ergebnisVon(name);
+    assert.equal(anrufVon(name).summary ?? null, null, `die gespeicherte Zusammenfassung bleibt leer, war: ${anrufVon(name).summary}`);
+    assert.equal(ergebnis.result_summary, null, `result_summary traegt keinen angehaengten Grundsatz, war: ${ergebnis.result_summary}`);
+    assert.equal(ergebnis.objective_achieved, false);
+    assert.equal(ergebnis.result_pending, false);
+    assert.equal(ergebnis.result_reason, "content-guardrail");
   });
 
   test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> Fehlergrund content-guardrail und Benachrichtigung nennt die Phrase`, async () => {
     assert.equal((await statusVon(name)).failure_reason, "content-guardrail", "get_call_status nennt den festen Hermes-Grund");
     const hinweis = hinweisVon(name)?.body ?? "";
     assert.ok(hinweis.includes(SCHUTZREGEL_PHRASE[sprache]), `die Benachrichtigung nennt die Inhaltsprüfung, war: ${hinweis}`);
+    assert.ok(!hinweis.includes(SCHUTZREGEL_SATZ[sprache]), `die Benachrichtigung enthaelt nur den Statustext ohne angehaengten Grundsatz, war: ${hinweis}`);
     assert.ok(!hinweis.includes(SCHUTZREGEL_TEXT), "der Anbieter-Freitext erscheint nicht in der Benachrichtigung");
   });
 
@@ -238,16 +232,14 @@ for (const sprache of ["de", "en", "fr"]) {
     assert.equal(ergebnis.result_state, "not_done", "ein vom Anbieter abgebrochener Anruf ist nicht erledigt");
     assert.equal(ergebnis.result_reason, "provider-error", "der Grund nennt den Fehler des Sprachdienstes");
     assert.equal(ergebnis.objective_achieved, false, "das Ziel gilt nicht als erreicht");
-    assert.ok(
-      String(ergebnis.result_summary).includes(FEHLER_SATZ[sprache]),
-      `result_summary nennt den Fehler des Sprachdienstes, war: ${ergebnis.result_summary}`,
-    );
+    assert.equal(ergebnis.result_summary, null, `result_summary traegt keinen angehaengten Grundsatz, war: ${ergebnis.result_summary}`);
     assert.equal((await statusVon(name)).failure_reason, "provider-error", "get_call_status nennt den festen Hermes-Grund");
   });
 
   test(`7656 K4: ausgehend, Anbieter meldet failed nach der Annahme (${sprache}) -> Benachrichtigung nennt den Fehler des Sprachdienstes`, () => {
     const hinweis = hinweisVon(name)?.body ?? "";
     assert.ok(hinweis.includes(FEHLER_PHRASE[sprache]), `die Benachrichtigung nennt den Fehler des Sprachdienstes, war: ${hinweis}`);
+    assert.ok(!hinweis.includes(FEHLER_SATZ[sprache]), `die Benachrichtigung enthaelt nur den Statustext ohne angehaengten Grundsatz, war: ${hinweis}`);
     assert.ok(!hinweis.includes(ANBIETER_FEHLER_TEXT), "der Anbieter-Freitext erscheint nicht in der Benachrichtigung");
   });
 }

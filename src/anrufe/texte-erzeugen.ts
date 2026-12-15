@@ -21,6 +21,7 @@ const SPRACHNAMEN = new Intl.DisplayNames(["en"], { type: "language", fallback: 
 export interface Bestand {
   name: string;
   schluessel: readonly string[];
+  vorbefuellt?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 type Texte = Record<string, string>;
@@ -123,7 +124,8 @@ async function erzeugen({ bestand, sprache, schluessel, ort }: Lauf): Promise<Te
   try {
     const vorhanden = await texteErzeugt.lesen(ort);
     if (vorhanden) return vorhanden;
-    const texte = await vomModell(bestand, sprache);
+    const texte =
+      pruefeUebersetzung(bestand.schluessel, bestand.vorbefuellt?.[sprache]) ?? (await vomModell(bestand, sprache));
     if (!texte) {
       console.warn(`[texte-erzeugen] unbrauchbare Antwort (bestand=${bestand.name}, sprache=${sprache})`);
       return sperren(schluessel);

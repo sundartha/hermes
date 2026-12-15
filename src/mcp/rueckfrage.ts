@@ -44,14 +44,15 @@ interface AntwortAbfrage {
 const KEIN_ENDE = Object.freeze({
   result_summary: null,
   result_pending: null,
+  appointment: null,
   objective_achieved: null,
   result_state: null,
   result_reason: null,
 });
 
 function endeFelder(done: Ende | null) {
-  const { result_summary, result_pending, objective_achieved, result_state, result_reason } = done ?? KEIN_ENDE;
-  return { result_summary, result_pending, objective_achieved, result_state, result_reason };
+  const { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason } = done ?? KEIN_ENDE;
+  return { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason };
 }
 
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
