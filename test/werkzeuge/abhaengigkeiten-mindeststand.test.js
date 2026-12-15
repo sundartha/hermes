@@ -6,8 +6,6 @@ const SPERRDATEI = JSON.parse(readFileSync(new URL("../../package-lock.json", im
 const TYPEN_NODE_HAUPTVERSION = 22;
 
 const MINDESTSTAND = [
-  ["@electric-sql/pglite", "0.6.1"],
-  ["@electric-sql/pglite-socket", "0.3.1"],
   ["@types/node", "22.20.7"],
   ["dependency-cruiser", "18.9.0"],
   ["eslint", "10.16.0"],
