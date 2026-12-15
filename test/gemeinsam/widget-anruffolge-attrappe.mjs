@@ -8,16 +8,20 @@ const CALL_ID = "attrappe-anruf-1";
 const CARD_HEIGHT_PX = 640;
 const DEFAULT_WIDTH_PX = 420;
 
+function zeilen(agentText, gegenseiteText) {
+  return [{ role: "agent", text: agentText }, { role: "counterparty", text: gegenseiteText }];
+}
+
 const LANGE_ZEILEN = {
-  de: [{ role: "agent", text: "Gesamtkostenabrechnungsvorschlagsbestätigung" }, { role: "counterparty", text: "Haftpflichtversicherungsvertragsänderungsmitteilung" }],
-  fr: [{ role: "agent", text: "Responsabilité-contractuelle-extracontractuelle" }, { role: "counterparty", text: "Dénomination-institutionnelle-complémentaire" }],
+  de: zeilen("Gesamtkostenabrechnungsvorschlagsbestätigung", "Haftpflichtversicherungsvertragsänderungsmitteilung"),
+  fr: zeilen("Responsabilité-contractuelle-extracontractuelle", "Dénomination-institutionnelle-complémentaire"),
 };
 
 const NORMALE_ZEILEN = {
-  de: [{ role: "agent", text: "Guten Tag, ich rufe im Auftrag an." }, { role: "counterparty", text: "Ja, bitte." }],
-  en: [{ role: "agent", text: "Hello, I am calling on behalf of a customer." }, { role: "counterparty", text: "Yes, go ahead." }],
-  fr: [{ role: "agent", text: "Bonjour, j'appelle de la part d'un client." }, { role: "counterparty", text: "Oui, allez-y." }],
-  es: [{ role: "agent", text: "Hola, llamo de parte de un cliente." }, { role: "counterparty", text: "Sí, dígame." }],
+  de: zeilen("Guten Tag, ich rufe im Auftrag an.", "Ja, bitte."),
+  en: zeilen("Hello, I am calling on behalf of a customer.", "Yes, go ahead."),
+  fr: zeilen("Bonjour, j'appelle de la part d'un client.", "Oui, allez-y."),
+  es: zeilen("Hola, llamo de parte de un cliente.", "Sí, dígame."),
 };
 
 function ergebnis(status, felder) {
