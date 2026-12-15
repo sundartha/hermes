@@ -580,11 +580,15 @@
       return String(doc.documentElement.lang || "").split("-")[0] || undefined;
     }
 
+    function localDate(year, month, day, hour, minute) {
+      return new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
+    }
+
     function localDay(at) {
       var day = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(at);
       if (!day) return null;
       var hasTime = day[4] !== undefined;
-      var local = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), hasTime ? Number(day[4]) : 0, hasTime ? Number(day[5]) : 0);
+      var local = localDate(day[1], day[2], day[3], day[4] || 0, day[5] || 0);
       var usable = Number(day[1]) > 0 && !isNaN(local.getTime());
       return { date: usable ? local : null, hasTime: hasTime, rawDay: day[1] + "-" + day[2] + "-" + day[3], rawTime: hasTime ? day[4] + ":" + day[5] : null };
     }
@@ -600,7 +604,7 @@
     function nextStepTime(at) {
       var day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(at);
       if (day) {
-        var local = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+        var local = localDate(day[1], day[2], day[3], 0, 0);
         return local.toLocaleDateString(pageLanguage(), { dateStyle: "medium" });
       }
       var date = new Date(at);
