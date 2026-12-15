@@ -12,7 +12,13 @@ const MINUTE_MS = 60_000;
 const TAKT_MS = 15 * MINUTE_MS;
 const FRIST_MS = TAKT_MS + 15 * MINUTE_MS;
 const START_MS = Date.UTC(2026, 10, 1, 8, 5);
-const ERSTER_LAUF_MS = Date.UTC(2026, 10, 1, 8, 15, 30);
+const ZEITPLAN_JOB = `zeitplan_${NAME}`;
+
+async function letzterAbschluss(db) {
+  const { rows } = await db.abfragen("SELECT max(completed_on) AS zuletzt FROM pgboss.job WHERE name = $1 AND state = 'completed'", [ZEITPLAN_JOB]);
+  assert.ok(rows[0].zuletzt, "ein erfolgreicher Lauf des Takts ist abgeschlossen");
+  return new Date(rows[0].zuletzt).getTime();
+}
 
 async function ersterLauf(t, lauf) {
   const clock = neueUhr();
@@ -25,18 +31,21 @@ async function ersterLauf(t, lauf) {
 }
 
 test("Herzschlag-1: nach erfolgreichem Lauf ist der Takt bis Takt plus Reserve nach dem Lauf nicht überfällig, danach schon", async (t) => {
-  const { clock, queue } = await ersterLauf(t, async () => undefined);
-  await clock.setTime(ERSTER_LAUF_MS + FRIST_MS);
+  const { clock, queue, db } = await ersterLauf(t, async () => undefined);
+  const abschluss = await letzterAbschluss(db);
+  await clock.setTime(abschluss + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
-  await clock.setTime(ERSTER_LAUF_MS + FRIST_MS + 1);
+  await clock.setTime(abschluss + FRIST_MS + 1);
   assert.deepEqual(await queue.ueberfaellige(), [NAME]);
 });
 
 test("Herzschlag-7: bei mehreren erfolgreichen Läufen zählt der letzte", async (t) => {
-  const { clock, queue } = await ersterLauf(t, async () => undefined);
+  const { clock, queue, db } = await ersterLauf(t, async () => undefined);
+  const ersterAbschluss = await letzterAbschluss(db);
   await clock.tick(15 * MINUTE_MS);
   await clock.tick(15 * MINUTE_MS);
-  const letzterLauf = ERSTER_LAUF_MS + 2 * TAKT_MS;
+  const letzterLauf = await letzterAbschluss(db);
+  assert.ok(letzterLauf > ersterAbschluss + TAKT_MS, "der letzte Lauf ist der dritte, mehr als einen Takt nach dem ersten");
   await clock.setTime(letzterLauf + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
   await clock.setTime(letzterLauf + FRIST_MS + 1);
@@ -55,14 +64,14 @@ test("Herzschlag-2: schlägt der Lauf fehl, setzt er keinen Herzschlag und der T
 
 test("Herzschlag-3: ein Lauf, der auf der anderen Instanz erfolgreich war, zählt für beide Instanzen", async (t) => {
   const clock = neueUhr();
-  const { queue, weitereQueue } = await pgBossUmgebung(t, { clock });
+  const { queue, weitereQueue, db } = await pgBossUmgebung(t, { clock });
   const andere = weitereQueue();
   await clock.setTime(START_MS);
   await queue.plane(NAME, TAKT_MS, async () => undefined);
   await andere.plane(NAME, TAKT_MS, async () => undefined);
   await clock.tick(11 * MINUTE_MS);
   await clock.tick(MINUTE_MS);
-  await clock.setTime(ERSTER_LAUF_MS + FRIST_MS);
+  await clock.setTime((await letzterAbschluss(db)) + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
   assert.deepEqual(await andere.ueberfaellige(), []);
 });
