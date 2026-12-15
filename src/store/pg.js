@@ -1107,7 +1107,8 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
     },
     newsletterAbgleichen: (filter) => mandant.listenAbgleichen(filter),
 
-    addNotification(title, body, callId, reason = null) {
+    addNotification(title, body, bezug) {
+      const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
       const state = requireState();
       if (callId) return posteingang.benachrichtigen(state, { title, body, callId, reason });
       ops.addNotification(state, title, body, callId, reason);

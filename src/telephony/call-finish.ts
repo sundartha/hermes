@@ -56,7 +56,7 @@ type Ergebnisspeicher = Parameters<typeof ergebnisSchreiben> extends [unknown, u
 interface Speicher extends Ergebnisspeicher {
   callActionItems: (callId: string) => Promise<{ text: string }[]>;
   purgeTranscript: (callId: string) => Promise<unknown>;
-  addNotification: (title: string, body: string, callId: string, reason?: string | null) => Promise<unknown>;
+  addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => { settings: Einstellungen };
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
   releaseOutboundReserve: (call: Anruf) => Promise<unknown>;
@@ -270,7 +270,7 @@ function fehlerEinzelheiten(err: Fehlerangaben): string[] {
 
 async function notifySafely(store: Speicher, eintrag: { title: string; body: string; callId: string; reason?: string | null }): Promise<void> {
   try {
-    await store.addNotification(eintrag.title, eintrag.body, eintrag.callId, eintrag.reason ?? null);
+    await store.addNotification(eintrag.title, eintrag.body, { callId: eintrag.callId, reason: eintrag.reason ?? null });
   } catch (err) {
     if (err instanceof Error) console.error("[notification]", err.message, ...fehlerEinzelheiten(err));
     else console.error("[notification]", String(err));
