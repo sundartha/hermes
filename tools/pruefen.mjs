@@ -28,10 +28,6 @@ const BROWSERSUCHE = /findChrome|CHROME_BIN/;
 const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "testschutz", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
-const WIEDERHOLUNG_SEKUNDEN_JE_DATEI = 10;
-const SEKUNDEN_JE_MINUTE = 60;
-const WIEDERHOLUNG_PUFFER_MINUTEN = 5;
-const WIEDERHOLUNG_MINDESTFRIST_MINUTEN = 15;
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
 export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
@@ -1185,18 +1181,10 @@ function wiederholungPruefen(basis) {
   const aufrufe = wiederholungsAufrufe(dateien);
   console.log(`Wiederholung: ${dateien.length} Testdateien`);
   if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
-    console.log("Wiederholung rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache, nicht die Frist.");
+    console.log("Wiederholung rot: Ein Test, der mit demselben Code mal rot und mal grün ist, wackelt. Behebe die Ursache.");
     return false;
   }
   console.log(`Wiederholung: ${dateien.length} Testdateien grün.`);
-  return true;
-}
-
-export function wiederholungFrist(basis) {
-  const dateien = wiederholungsTests(geaendert(basis));
-  const sekunden = dateien.length * WIEDERHOLUNG_SEKUNDEN_JE_DATEI;
-  const minuten = Math.max(WIEDERHOLUNG_MINDESTFRIST_MINUTEN, Math.ceil(sekunden / SEKUNDEN_JE_MINUTE) + WIEDERHOLUNG_PUFFER_MINUTEN);
-  console.log(String(minuten));
   return true;
 }
 
@@ -1212,7 +1200,7 @@ async function rotePruefschritte(namen, basis) {
 async function main() {
   pruefeTiefe("tools/pruefen.mjs");
   const [, , gewuenscht] = process.argv;
-  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), wiederholung: () => wiederholungPruefen(basisAus(process.argv)), "wiederholung-frist": () => wiederholungFrist(basisAus(process.argv)) }[gewuenscht];
+  const mutation = { "widget-browser": () => widgetBrowserAusgeben(process.argv), mutant: mutantPruefen, mutation: () => mutationTeil(process.argv), wiederholung: () => wiederholungPruefen(basisAus(process.argv)) }[gewuenscht];
   if (mutation !== undefined) {
     if (!(await mutation())) process.exitCode = EXIT_ROT;
     return;

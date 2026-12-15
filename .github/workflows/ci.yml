@@ -347,14 +347,8 @@ jobs:
         if: steps.widget.outputs.betroffen == 'true'
         run: node test/testbaenke-run.mjs chrome-pruefen
 
-      - name: Frist für Testwiederholung berechnen
-        id: wiederholung_frist
-        if: steps.tests.outputs.geaendert
-        run: echo "minuten=$(node tools/pruefen.mjs wiederholung-frist --basis "$BASIS")" >> "$GITHUB_OUTPUT"
-
       - name: Neue und geänderte Tests wiederholen
         if: steps.tests.outputs.geaendert
-        timeout-minutes: ${{ fromJSON(steps.wiederholung_frist.outputs.minuten) }}
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
 
   testschutz:
