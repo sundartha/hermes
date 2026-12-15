@@ -12,8 +12,7 @@ import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { config } from "../../src/config.ts";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP_MANDANT } from "../../src/begriffe/mandant.ts";
 
 const BOOTSTRAP_NUMMER = "+15005550006";
@@ -28,14 +27,10 @@ const HALT_ZWECK = "bootstrap_number_hold";
 const HALT_NOTIZ = "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)";
 const ABO = "sub_bootstrap_halt";
 const STRIPE_KUNDE = "cus_bootstrap_halt";
-const STRIPE_BASIS = "https://stripe.bootstrap-halt.invalid";
 const STRIPE_KONFIG = {
-  stripeSecretKey: "sk_test_bootstrap_halt",
-  stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: "price_starter_bootstrap_halt",
   stripeBusinessPriceId: "price_business_bootstrap_halt",
 };
-Object.assign(config.billing, STRIPE_KONFIG);
 const KUENDIGUNG_ZUM_S = 1767225600;
 const GEKUENDIGTE_KOPIE = { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" };
 const beendetesAbo = () => ({
@@ -47,20 +42,7 @@ const beendetesAbo = () => ({
   items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: STRIPE_KONFIG.stripeStarterPriceId }, current_period_end: KUENDIGUNG_ZUM_S }] },
 });
 
-async function mitBeendetemAbo(ablauf) {
-  const echtesFetch = globalThis.fetch;
-  globalThis.fetch = async (ziel) => {
-    const adresse = new URL(String(ziel));
-    if (adresse.origin !== STRIPE_BASIS) throw new Error(`Testaufbau: unerwartete Anfrage an ${adresse.origin}`);
-    if (adresse.pathname === "/v1/subscriptions") return Response.json({ object: "list", data: [beendetesAbo()], has_more: false });
-    return Response.json(beendetesAbo());
-  };
-  try {
-    return await ablauf();
-  } finally {
-    globalThis.fetch = echtesFetch;
-  }
-}
+const stripeMitBeendetemAbo = stripeAboAttrappe(() => [beendetesAbo()]);
 
 const NUTZUNG_SQL = `SELECT id, e164, purpose, provider, tenant_id AS "tenantId", note,
   bound_at::text AS "boundAt", released_at::text AS "releasedAt"
@@ -185,7 +167,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     audit: () => {},
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },
-    billing: stripeBilling,
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
     workos: null,
@@ -193,7 +175,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   });
   const anfrage = aboEnde();
   const antwort = { statusCode: null, status(code) { this.statusCode = code; return this; }, json() { return this; } };
-  await mitBeendetemAbo(() => handler({ rawBody: Buffer.from(anfrage.body), headers: anfrage.headers }, antwort));
+  await handler({ rawBody: Buffer.from(anfrage.body), headers: anfrage.headers }, antwort);
   const nachher = store.load();
   const mandant = nachher.tenants.find((eintrag) => eintrag.id === BOOTSTRAP_MANDANT);
   const nummer = nachher.numbers.find((eintrag) => eintrag.id === "num_halt");
@@ -298,7 +280,7 @@ async function kuendigeMitStartzeilen(gestartet) {
     auditStore: { record: (eintrag) => { eintraege.push(eintrag); return Promise.resolve(); } },
     store,
     workos: null,
-    billing: stripeBilling,
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     sessions: { invalidateByTenant: async () => {} },
     accounts: { setStatus: async () => {} },
@@ -307,7 +289,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   });
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
-  await mitBeendetemAbo(() => handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort));
+  await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
   return { nachher: store.load(), provisioner, eintraege, alertOffenVorher: vorher };
 }
 

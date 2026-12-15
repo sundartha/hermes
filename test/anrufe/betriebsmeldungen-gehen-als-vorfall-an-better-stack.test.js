@@ -3,24 +3,20 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { config } from "../../src/config.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const BETTERSTACK_FRIST_MS = 5000;
 const MELDEZEILE_MAX_ZEICHEN = 1000;
 const KUNDE = "cus_vorfall1";
-const STRIPE_BASIS = "https://stripe.vorfall.invalid";
 const STARTER_PREIS = "price_starter_vorfall";
 const STRIPE_KONFIG = {
-  stripeSecretKey: "sk_test_vorfall",
-  stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_vorfall",
 };
@@ -31,7 +27,6 @@ const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, str
   VALUES ($1, 'suspended', 'Kunde Vorfall', 'Kunde', $2) ON CONFLICT (id) DO NOTHING`;
 const echtesFetch = globalThis.fetch;
 
-Object.assign(config.billing, STRIPE_KONFIG);
 const speicher = await makePgTestStore();
 
 const aktivesAbo = () => ({
@@ -40,26 +35,13 @@ const aktivesAbo = () => ({
   customer: KUNDE,
   status: "active",
   cancel_at_period_end: false,
-  latest_invoice: { total: 0 },
   items: { object: "list", data: [{ id: "si_vorfall1", price: { id: STARTER_PREIS } }] },
 });
 
-function stripeAntwort(adresse) {
-  if (adresse.pathname === "/v1/subscriptions") return Response.json({ object: "list", data: [aktivesAbo()], has_more: false });
-  if (adresse.pathname.startsWith("/v1/subscriptions/")) return Response.json(aktivesAbo());
-  return Response.json({}, { status: 404 });
-}
+const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
 
 const weiterreichen = (ziel, init) =>
   echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
-
-function stripeOderSonst(sonst = weiterreichen) {
-  return async (ziel, init) => {
-    const adresse = URL.canParse(String(ziel)) ? new URL(String(ziel)) : null;
-    if (adresse?.origin === STRIPE_BASIS) return stripeAntwort(adresse);
-    return sonst(ziel, init);
-  };
-}
 
 const kundeVon = (mandant) => `${KUNDE}_${mandant}`;
 
@@ -107,7 +89,6 @@ async function mitAttrappe(t, optionen, ablauf) {
   });
   const fehlerzeilen = [];
   mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
-  mock.method(globalThis, "fetch", stripeOderSonst());
   return ablauf(attrappe, fehlerzeilen);
 }
 
@@ -180,13 +161,9 @@ test("Antwort 2xx: keine Fehlerzeile", FRIST, async (t) => {
 
 test("leere Adresse: nichts gesendet, kein Wurf, keine Fehlerzeile", FRIST, async (t) => {
   await mitAttrappe(t, {}, async (_attrappe, fehlerzeilen) => {
-    const sendeversuche = [];
-    mock.method(globalThis, "fetch", stripeOderSonst(async (ziel) => {
-      sendeversuche.push(ziel);
-      return new Response(null);
-    }));
+    const sendeversuche = mock.method(globalThis, "fetch", async () => new Response(null));
     await melde({ adresse: "" });
-    assert.equal(sendeversuche.length, 0);
+    assert.equal(sendeversuche.mock.callCount(), 0);
     assert.deepEqual(fehlerzeilen, []);
   });
 });
@@ -206,11 +183,11 @@ test("die Frist des POST betraegt 5000 Millisekunden", FRIST, async (t) => {
     const original = AbortSignal.timeout.bind(AbortSignal);
     const fristenDesPost = [];
     const fristen = mock.method(AbortSignal, "timeout", (millisekunden) => original(millisekunden));
-    mock.method(globalThis, "fetch", stripeOderSonst((ziel, init) => {
+    mock.method(globalThis, "fetch", (ziel, init) => {
       const letzteFrist = fristen.mock.calls.at(-1);
       fristenDesPost.push(letzteFrist.arguments);
       return weiterreichen(ziel, init);
-    }));
+    });
     await melde({ adresse: attrappe.url });
     fristen.mock.restore();
     await attrappe.aufMeldungen(1);
@@ -223,7 +200,7 @@ test("ein Abbruch ohne Fehlerobjekt wird eine Logzeile und laesst den Prozess we
   const fehlerzeile = new Promise((bereit) => {
     mock.method(console, "error", (...teile) => bereit(teile.join(" ")));
   });
-  mock.method(globalThis, "fetch", stripeOderSonst(() => Promise.reject(undefined)));
+  mock.method(globalThis, "fetch", () => Promise.reject(undefined));
   await melde({ adresse: `https://eingang.example.test/${GEHEIMER_PFAD}` });
   const zeile = await fehlerzeile;
   assert.match(zeile, /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: undefined$/);

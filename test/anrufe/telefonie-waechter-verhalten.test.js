@@ -3,13 +3,12 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { config } from "../../src/config.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { STRIPE_ALARM_GEHEIMNIS, TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -244,37 +243,17 @@ const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt"
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
 await speicher.zustandNachladen();
-const STRIPE_BASIS = "https://stripe.waechter.invalid";
 const STARTER_PREIS = "price_starter_waechter";
-const STRIPE_KONFIG = { stripeSecretKey: "sk_test_waechter", stripeApiBase: STRIPE_BASIS, stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
-Object.assign(config.billing, STRIPE_KONFIG);
+const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
 const aktivesAbo = () => ({
   id: "sub_waechter",
   object: "subscription",
   customer: "cus_waechter",
   status: "active",
   cancel_at_period_end: false,
-  latest_invoice: { total: 0 },
   items: { object: "list", data: [{ id: "si_waechter", price: { id: STARTER_PREIS } }] },
 });
-function stripeAntwort(adresse) {
-  if (adresse.pathname === "/v1/subscriptions") return Response.json({ object: "list", data: [aktivesAbo()], has_more: false });
-  if (adresse.pathname.startsWith("/v1/subscriptions/")) return Response.json(aktivesAbo());
-  return Response.json({}, { status: 404 });
-}
-async function mitStripeAbo(ablauf) {
-  const echtesFetch = globalThis.fetch;
-  globalThis.fetch = async (ziel, init) => {
-    const adresse = new URL(String(ziel));
-    if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
-    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
-  };
-  try {
-    return await ablauf();
-  } finally {
-    globalThis.fetch = echtesFetch;
-  }
-}
+const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
 let ereignisNr = 0;
 async function sendeAktivierungOhneNummer(messaging, betterstackAlertUrl) {
   ereignisNr += 1;
@@ -294,7 +273,7 @@ async function sendeAktivierungOhneNummer(messaging, betterstackAlertUrl) {
     messaging,
   });
   const res = { json: (antwort) => antwort, status: () => res };
-  await mitStripeAbo(() => route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, res));
+  await route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, res);
 }
 async function mitMeldungen(ablauf) {
   const zeilen = [];

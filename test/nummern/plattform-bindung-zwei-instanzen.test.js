@@ -7,8 +7,7 @@ import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { config } from "../../src/config.ts";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { TAUSCH_ERGEBNIS } from "../../src/store.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -29,14 +28,10 @@ const MS_JE_SEKUNDE = 1_000;
 const JETZT_MS = Date.parse("2026-11-24T10:00:00.000Z");
 const NUMMERN_OBERGRENZE = 50;
 const STRIPE_KUNDE = "cus_pnu_kunde";
-const STRIPE_BASIS = "https://stripe.pnu.invalid";
 const STRIPE_KONFIG = {
-  stripeSecretKey: "sk_test_pnu",
-  stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: "price_starter_pnu",
   stripeBusinessPriceId: "price_business_pnu",
 };
-Object.assign(config.billing, STRIPE_KONFIG);
 const KUENDIGUNG_ZUM_S = JETZT_MS / MS_JE_SEKUNDE;
 const beendetesAbo = () => ({
   id: ABO,
@@ -47,20 +42,7 @@ const beendetesAbo = () => ({
   items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: STRIPE_KONFIG.stripeStarterPriceId }, current_period_end: KUENDIGUNG_ZUM_S }] },
 });
 
-async function mitBeendetemAbo(ablauf) {
-  const echtesFetch = globalThis.fetch;
-  globalThis.fetch = async (ziel) => {
-    const adresse = new URL(String(ziel));
-    if (adresse.origin !== STRIPE_BASIS) throw new Error(`Testaufbau: unerwartete Anfrage an ${adresse.origin}`);
-    if (adresse.pathname === "/v1/subscriptions") return Response.json({ object: "list", data: [beendetesAbo()], has_more: false });
-    return Response.json(beendetesAbo());
-  };
-  try {
-    return await ablauf();
-  } finally {
-    globalThis.fetch = echtesFetch;
-  }
-}
+const stripeMitBeendetemAbo = stripeAboAttrappe(() => [beendetesAbo()]);
 
 const KONFIGURATION = withConfigNamespaces({
   provisioningEnabled: true,
@@ -128,7 +110,7 @@ async function kuendigen(t, store) {
     audit: () => {},
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },
-    billing: stripeBilling,
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
     workos: null,
@@ -136,7 +118,7 @@ async function kuendigen(t, store) {
   });
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
-  await mitBeendetemAbo(() => handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort));
+  await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
   await store.drainFlushes();
   const mandant = store.load().tenants.find((eintrag) => eintrag.id === KUNDE);
   return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), mandant };

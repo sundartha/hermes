@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { after, before, test } from "node:test";
+import { before, test } from "node:test";
 
 import express from "express";
 import pgTreiber from "pg";
 
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const PFAD = "/webhooks/stripe";
 const MS_JE_SEKUNDE = 1000;
@@ -24,12 +25,9 @@ const STARTER = 300;
 const ZUERST_S = 1000;
 const DANACH_S = 2000;
 const NICHT_ANGEWANDT = { error: "event_not_applied" };
-const STRIPE_BASIS = "https://stripe.webhook-decke.invalid";
 const STARTER_PREIS = "price_starter_webhook_decke";
 const BUSINESS_PREIS = "price_business_webhook_decke";
 const STRIPE_KONFIG = {
-  stripeSecretKey: "sk_test_webhook_decke",
-  stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: BUSINESS_PREIS,
 };
@@ -43,9 +41,8 @@ const DECKEN_LESEN_SQL = "SELECT hard_cap_cents::int AS decke FROM tenant_budget
 let pg;
 let makeStripeWebhookRoute;
 let poolAufPglite;
-let stripeBilling;
 let stripeAbos = [];
-const echtesFetch = globalThis.fetch;
+const stripeBilling = stripeAboAttrappe((kunde) => (kunde === KUNDE ? stripeAbos : []));
 
 const starterAbo = () => ({
   id: ABO,
@@ -53,37 +50,16 @@ const starterAbo = () => ({
   customer: KUNDE,
   status: "active",
   cancel_at_period_end: false,
-  latest_invoice: { total: 0 },
   items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: STARTER_PREIS } }] },
 });
 
-function stripeAntwort(adresse) {
-  if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === KUNDE)
-    return Response.json({ object: "list", data: stripeAbos, has_more: false });
-  if (adresse.pathname === `/v1/subscriptions/${ABO}`) return Response.json(starterAbo());
-  return Response.json({}, { status: 404 });
-}
-
 before(async () => {
-  let config;
-  [pg, { poolAufPglite }, { makeStripeWebhookRoute }, { stripeBilling }, { config }] = await importNachUmgebung(
+  [pg, { poolAufPglite }, { makeStripeWebhookRoute }] = await importNachUmgebung(
     pgStartUmgebung("postgres://attrappe.invalid/hermes", { VOICE_TARIFF_DEFAULT_CENTS: "6" }),
     () => import("../pg-helpers.js"),
     () => import("./server-mit-testdatenbank.js"),
     () => import("../../src/routes/stripe-webhook.ts"),
-    () => import("../../src/billing/stripe.ts"),
-    () => import("../../src/config.ts"),
   );
-  Object.assign(config.billing, STRIPE_KONFIG);
-  globalThis.fetch = async (ziel, init) => {
-    const adresse = new URL(String(ziel));
-    if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
-    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
-  };
-});
-
-after(() => {
-  globalThis.fetch = echtesFetch;
 });
 
 async function alsMandant(db, sql, werte) {

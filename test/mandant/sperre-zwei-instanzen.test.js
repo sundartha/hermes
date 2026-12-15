@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { config } from "../../src/config.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
@@ -26,17 +25,13 @@ const KYC_BOOTSTRAP = "id_verified";
 const KYC_ZEILE_SQL = `SELECT kyc_level FROM tenant WHERE id = $1`;
 const ABO_ENDE = "customer.subscription.deleted";
 const SUSPENDIERUNG_SCHREIBEN = /^UPDATE tenant SET suspended_at = /;
-const STRIPE_BASIS = "https://stripe.sperre-zwei.invalid";
 const STARTER_PREIS = "price_starter_sperre_zwei";
 const STRIPE_KONFIG = {
-  stripeSecretKey: "sk_test_sperre_zwei",
-  stripeApiBase: STRIPE_BASIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_sperre_zwei",
 };
 const KOPIE_SPALTE_SQL = "SELECT 1 FROM information_schema.columns WHERE table_name = 'tenant' AND column_name = 'abo_zustand'";
 const KOPIE_LESEN_SQL = "SELECT abo_zustand FROM tenant WHERE id = $1";
-Object.assign(config.billing, STRIPE_KONFIG);
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -258,22 +253,6 @@ function aboBeiStripe(ereignis) {
   };
 }
 
-async function mitStripeAbo(abo, ablauf) {
-  const echtesFetch = globalThis.fetch;
-  globalThis.fetch = async (ziel) => {
-    const adresse = new URL(String(ziel));
-    if (adresse.origin !== STRIPE_BASIS) throw new Error(`Testaufbau: unerwartete Anfrage an ${adresse.origin}`);
-    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === abo.customer)
-      return Response.json({ object: "list", data: [abo], has_more: false });
-    return Response.json(abo);
-  };
-  try {
-    return await ablauf();
-  } finally {
-    globalThis.fetch = echtesFetch;
-  }
-}
-
 async function kopieInDatenbank(db, tenantId) {
   const { rows } = await db.query(KOPIE_SPALTE_SQL);
   assert.equal(rows.length, 1, "die Spalte abo_zustand trägt die Kopie des Kundenzustands");
@@ -283,6 +262,7 @@ async function kopieInDatenbank(db, tenantId) {
 
 async function webhookAntwort(speicher, ereignis, dienste = {}) {
   const { rumpf, signatur } = signiert(ereignis);
+  const abo = aboBeiStripe(ereignis);
   const antwort = {};
   const res = {
     status(code) {
@@ -299,12 +279,10 @@ async function webhookAntwort(speicher, ereignis, dienste = {}) {
     config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG } },
     store: speicher,
     audit: () => {},
-    billing: stripeBilling,
+    billing: stripeAboAttrappe((kunde) => (kunde === abo.customer ? [abo] : [])),
     ...dienste,
   });
-  await mitStripeAbo(aboBeiStripe(ereignis), () =>
-    route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res),
-  );
+  await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
   return antwort;
 }
 
