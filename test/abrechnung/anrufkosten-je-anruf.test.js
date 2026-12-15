@@ -68,7 +68,7 @@ const ZEITEN_SETZEN = `WITH basis AS (SELECT now() - make_interval(secs => $2::f
   FROM basis WHERE call.id = $1`;
 
 const ZEILEN_LESEN = `SELECT call_id, tenant_id, elevenlabs_mikro_usd::float8 AS elevenlabs_mikro_usd,
-    elevenlabs_geprueft_am IS NOT NULL AS geprueft, telnyx_minuten, telnyx_mikro_usd::float8 AS telnyx_mikro_usd
+    elevenlabs_geprueft_am IS NOT NULL AS geprueft, telnyx_minuten::float8 AS telnyx_minuten, telnyx_mikro_usd::float8 AS telnyx_mikro_usd
   FROM anruf_kosten ORDER BY call_id`;
 
 function gespraech(costFiat, dauerSekunden = GESPRAECH_61_S) {
