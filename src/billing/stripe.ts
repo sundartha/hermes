@@ -14,6 +14,7 @@ const anfrage: (
   optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
+const ABO_LISTE = z.array(z.unknown()).catch([]);
 const STRIPE_KONFIG = z.object({
   billing: z.object({
     stripeSecretKey: z.string().catch(""),
@@ -41,6 +42,7 @@ interface StripeAbo {
 
 interface StripeAntwort extends FehlerKoerper {
   id?: string;
+  data?: unknown;
   url?: string;
   customer?: string;
   setup_intent?: { payment_method?: unknown } | null;
@@ -87,6 +89,8 @@ const CUSTOMER_PARAM = "customer";
 
 const AUTHENTICATION_REQUIRED_CODE = "authentication_required";
 
+export const STRIPE_API_VERSION = "2026-05-27.dahlia";
+
 const STRIPE_LESEN_FRIST_MS = 10_000;
 const STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
@@ -101,6 +105,7 @@ function authHeaders(extra: Kopfzeilen = {}): Kopfzeilen {
   return {
     Authorization: `Bearer ${stripeSecretKey}`,
     "Content-Type": "application/x-www-form-urlencoded",
+    "Stripe-Version": STRIPE_API_VERSION,
     ...extra,
   };
 }
@@ -458,6 +463,18 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     await assertOkClassified(res, "createSubscription");
     const json = await leseJsonKoerper(res);
     return { subscriptionId: json.id, ...periodFieldsVon(json) };
+  },
+
+  async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method`;
+    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}?${abfrage}`, {
+      method: "GET",
+      headers: authHeaders(),
+      fristMs: STRIPE_LESEN_FRIST_MS,
+    });
+    assertOk(res, "listCustomerSubscriptions");
+    const json: StripeAntwort = await res.json().catch(() => ({}));
+    return ABO_LISTE.parse(json.data);
   },
 
   async retrieveSubscription(subscriptionId: string) {

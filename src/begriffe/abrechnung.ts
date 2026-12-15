@@ -7,6 +7,13 @@ export const USAGE_EVENT_KIND = Object.freeze({
   NUMBER_MONTH: "number_month",
 });
 
+export const KUNDENZUSTAND = Object.freeze({
+  OHNE_ABO: "ohne_abo",
+  AKTIV: "aktiv",
+  ZAHLUNG_OFFEN: "zahlung_offen",
+  BEENDET: "beendet",
+});
+
 export const COST_TRUING_SOURCE = Object.freeze({
   DETAIL_RECORDS: "telnyx_detail_records",
   KOSTENBUCH_VOLLBELEG: "kostenbuch_vollbeleg",

@@ -24,6 +24,7 @@ export interface Mandant extends MandantRef {
   stripePaymentMethodType?: string | null;
   stripeSubscriptionId?: string | null;
   stripeActivationPending?: boolean;
+  stripeAboZustand?: string | null;
   numberProvisionSkipReason?: string | null;
   numberProvisionSkipAt?: string | null;
   numberReleasePending?: boolean;
@@ -125,6 +126,10 @@ export function tenantActiveSubscriber(state: MandantZustand, tenantId: string, 
   return KYC_ORDER.indexOf(tenant.kycLevel) >= KYC_ORDER.indexOf(minLevel);
 }
 
+export function tenantAboZustand(state: MandantZustand, tenantId: string): string | null {
+  return findTenant(state, tenantId)?.stripeAboZustand ?? null;
+}
+
 export function tenantInactive(state: MandantZustand, tenantId: string): boolean {
   const tenant = findTenant(state, tenantId);
   return !!tenant && tenant.status !== TENANT_STATUS.ACTIVE;
@@ -201,6 +206,8 @@ export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Objec
   activationPending: "stripeActivationPending",
   periodCreditRevoked: "stripePeriodCreditRevoked",
   cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
+  zustand: "stripeAboZustand",
+  endetAm: "stripeEndetAm",
 });
 
 const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Object.freeze({
@@ -212,6 +219,8 @@ const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Obj
   activationPending: false,
   periodCreditRevoked: false,
   cancelAtPeriodEnd: false,
+  zustand: null,
+  endetAm: null,
 });
 
 function assertKnownPlanSlugIfSet(planSlug: string | null | undefined): void {

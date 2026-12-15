@@ -2,6 +2,7 @@ import { listenLesen } from "./newsletter-liste-sql.ts";
 import {
   billingHoldActive,
   findTenant,
+  tenantAboZustand,
   kycReached,
   tenantActiveSubscriber,
   tenantInactive,
@@ -25,6 +26,8 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
   stripePeriodCreditRevoked: "stripe_period_credit_revoked",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
+  stripeAboZustand: "abo_zustand",
+  stripeEndetAm: "stripe_endet_am",
   numberProvisionSkipReason: "number_provision_skip_reason",
   numberProvisionSkipAt: "number_provision_skip_at",
   numberReleasePending: "number_release_pending",
@@ -50,6 +53,7 @@ function zeileZuSperre(zeile) {
     stripeActivationPending: zeile.stripe_activation_pending,
     billingHold: zeile.stripe_billing_hold,
     billingHoldDueAt: zeile.stripe_billing_hold_due_at,
+    stripeAboZustand: zeile.abo_zustand,
   };
 }
 
@@ -59,6 +63,7 @@ function sperreAusZustand(zustand, tenantId) {
     inactive: () => tenantInactive(zustand, tenantId),
     billingHold: () => billingHoldActive(zustand, tenantId, jetztDatum().toISOString()),
     activeSubscriber: (minLevel) => tenantActiveSubscriber(zustand, tenantId, minLevel),
+    aboZustand: () => tenantAboZustand(zustand, tenantId),
   };
 }
 

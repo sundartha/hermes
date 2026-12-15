@@ -8,7 +8,7 @@ import {
   homeCountryCode,
   normalizeDialTarget,
 } from "../begriffe/rufnummern.ts";
-import { outboundReserveCents } from "../begriffe/abrechnung.ts";
+import { KUNDENZUSTAND, outboundReserveCents } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { findActiveNumber } from "../store/views.ts";
@@ -35,6 +35,7 @@ interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
   inactive: () => boolean;
   billingHold: () => unknown;
+  aboZustand: () => string | null;
   activeSubscriber: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
 }
 
@@ -356,6 +357,12 @@ export function makeOutboundGates({
   async function allowlistError(to: string, { profile, ctx }: Aufrufer): Promise<Fehlschlag | null> {
     const sperre = await sperreVon(ctx);
     if (sperre.inactive())
+      return {
+        status: 403,
+        grund: "abo",
+      };
+    const aboZustand = sperre.aboZustand();
+    if (aboZustand === KUNDENZUSTAND.ZAHLUNG_OFFEN || aboZustand === KUNDENZUSTAND.BEENDET)
       return {
         status: 403,
         grund: "abo",
