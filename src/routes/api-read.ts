@@ -8,7 +8,6 @@ import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
 import { monthStart } from "../utils/month.ts";
 import { anrufAusgewertet } from "../call-result.ts";
-import { zusammenfassungIn } from "../anrufe/texte-erzeugen.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { speicherBereiche } from "../store.js";
@@ -49,6 +48,16 @@ interface Konfiguration {
   llm: { claudeModel: string };
   voice: { voiceEngine: string };
 }
+
+export interface ZusammenfassungAnfrage {
+  tenantId: string;
+  callId: string;
+  text: string;
+  von: unknown;
+  nach: unknown;
+}
+
+type ZusammenfassungUebersetzen = (anfrage: ZusammenfassungAnfrage) => Promise<string | null>;
 
 type Protokoll = (aktion: string, req: Request, detail: string) => unknown;
 
@@ -149,11 +158,13 @@ const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
 
 async function uebersetzteZusammenfassung({
   bereiche,
+  uebersetzen,
   call,
   tenantId,
   language,
 }: {
   bereiche: Bereiche;
+  uebersetzen: ZusammenfassungUebersetzen;
   call: AnrufAnsicht;
   tenantId: string;
   language: string | undefined;
@@ -163,12 +174,13 @@ async function uebersetzteZusammenfassung({
   if (typeof summary !== "string" || summary === "") return null;
   const { settings } = await bereiche.mandant.tenantContext(tenantId);
   if (!ZUSAMMENFASSUNG_ERLAUBT.safeParse(settings).success) return null;
-  return zusammenfassungIn({ tenantId, callId: String(call["id"]), text: summary, von: call["language"], nach: language });
+  return uebersetzen({ tenantId, callId: String(call["id"]), text: summary, von: call["language"], nach: language });
 }
 
 async function zeigeAnruf({
   store,
   bereiche,
+  uebersetzen,
   tenant,
   callId,
   tenantId,
@@ -177,6 +189,7 @@ async function zeigeAnruf({
 }: {
   store: Speicher;
   bereiche: Bereiche;
+  uebersetzen: ZusammenfassungUebersetzen;
   tenant: Mandant;
   callId: string;
   tenantId: string;
@@ -190,7 +203,7 @@ async function zeigeAnruf({
   }
   const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;
   const [antwort] = await markiereWartende(store, [publicCall(sichtbar)]);
-  const uebersetzt = await uebersetzteZusammenfassung({ bereiche, call, tenantId, language });
+  const uebersetzt = await uebersetzteZusammenfassung({ bereiche, uebersetzen, call, tenantId, language });
   res.json(uebersetzt === null ? antwort : { ...antwort, summary: uebersetzt });
 }
 
@@ -225,12 +238,14 @@ export function makeReadRoutes({
     (_req: Request, _res: Response, next: NextFunction) => {
       next();
     },
+  zusammenfassungUebersetzen = (): Promise<null> => Promise.resolve(null),
 }: {
   store: Speicher;
   config: Konfiguration;
   audit: Protokoll;
   tenant: Mandant;
   neuerBegrenzer?: () => RequestHandler;
+  zusammenfassungUebersetzen?: ZusammenfassungUebersetzen;
 }): Router {
   const { requestTenant, requireTenant } = tenant;
   const router = Router();
@@ -256,7 +271,7 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, bereiche, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, bereiche, uebersetzen: zusammenfassungUebersetzen, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {
