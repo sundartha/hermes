@@ -186,7 +186,7 @@ test("billing/status: die Nummern-Einrichtungsgebuehr kommt mit Zahlung aus der 
   assert.equal(await gebuehr(false), 0);
 });
 
-test("newsletter/confirm und unsubscribe: die Seite ist deutsch, auch bei einem Mandanten aus den USA", async () => {
+test("newsletter/confirm und unsubscribe: die Seite folgt der Sprachangabe, nicht dem Land des Mandanten", async () => {
   const state = zustand();
   state.tenants[0].country = "US";
   state.numbers = [];
@@ -195,7 +195,7 @@ test("newsletter/confirm und unsubscribe: die Seite ist deutsch, auch bei einem 
     unsubscribeNewsletterRecipientByToken: () => ({ tenantId: "t_a", email: "a@example.com" }),
   });
   await mitSelbstbedienung({ store, zahlung: false }, async (basis) => {
-    for (const pfad of ["/newsletter/confirm?token=abc", "/newsletter/unsubscribe?token=abc"]) {
+    for (const pfad of ["/newsletter/confirm?token=abc&sprache=de", "/newsletter/unsubscribe?token=abc&sprache=de"]) {
       const antwort = await abrufMitFrist(`${basis}${pfad}`);
       assert.equal(antwort.status, 200, pfad);
       assert.match(await antwort.text(), /<html lang="de">/, pfad);

@@ -87,8 +87,11 @@ const addRecipient = (s, email, cookie = s.cookie) =>
 const removeRecipient = (s, email, cookie = s.cookie) =>
   request("DELETE", `${s.base}/api/self-service/newsletter-recipients`, { cookie, body: { email } });
 const getState = (s, cookie = s.cookie) => request("GET", `${s.base}/api/self-service/state`, { cookie });
-const confirmToken = (s, token) => request("GET", `${s.base}/newsletter/confirm?token=${token}`);
-const unsubscribeToken = (s, token) => request("GET", `${s.base}/newsletter/unsubscribe?token=${token}`);
+const confirmToken = (s, token, zusatz = "") =>
+  request("GET", `${s.base}/newsletter/confirm?token=${token}${zusatz}`);
+const unsubscribeToken = (s, token, zusatz = "") =>
+  request("GET", `${s.base}/newsletter/unsubscribe?token=${token}${zusatz}`);
+const DEUTSCH = "&sprache=de";
 
 async function auditRows(s, action) {
   const { rows } = await s.db.query(`SELECT action, tenant_id, detail FROM audit_log WHERE action=$1`, [action]);
@@ -233,7 +236,7 @@ test("(h) Confirm mit gueltigem Token -> 200 HTML, Eintrag confirmed, durabler P
     await addRecipient(s, "freund@example.test");
     const token = confirmUrlFromMail(s.mailer.sent[0]);
 
-    const res = await confirmToken(s, token);
+    const res = await confirmToken(s, token, DEUTSCH);
     assert.equal(res.status, 200);
     assert.match(res.headers["content-type"], /text\/html/);
     assert.match(res.body, /best.tigt/i);
@@ -255,7 +258,7 @@ test("(i) Confirm mit falschem Token -> 400, neutrale Fehlseite, KEIN Zustandswe
   const s = await setup();
   try {
     await addRecipient(s, "freund@example.test");
-    const res = await confirmToken(s, "komplett-falscher-token");
+    const res = await confirmToken(s, "komplett-falscher-token", DEUTSCH);
     assert.equal(res.status, 400);
     assert.match(res.body, /ung.ltig/i);
     assert.equal(s.recordOf().newsletterRecipients[0].status, "pending", "kein Zustandswechsel");
@@ -282,7 +285,7 @@ test("(k) Unsubscribe entfernt den Eintrag (auch bereits bestaetigt), idempotent
     await confirmToken(s, confirmLink);
 
     const unsubToken = s.recordOf().newsletterRecipients[0].unsubToken;
-    const res = await unsubscribeToken(s, unsubToken);
+    const res = await unsubscribeToken(s, unsubToken, DEUTSCH);
     assert.equal(res.status, 200);
     assert.match(res.body, /abgemeldet/i);
     assert.equal((s.recordOf().newsletterRecipients ?? []).length, 0);

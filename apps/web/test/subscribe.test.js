@@ -989,7 +989,11 @@ test("wireNewsletterRecipientAdd: submit postet {email} (getrimmt), leert das Fe
     await form.submit();
     assert.equal(f.calls[0].path, "/api/self-service/newsletter-recipients");
     assert.equal(f.calls[0].options.method, "POST");
-    assert.deepEqual(JSON.parse(f.calls[0].options.body), { email: "freund@example.test" });
+    assert.deepEqual(
+      JSON.parse(f.calls[0].options.body),
+      { email: "freund@example.test", sprache: getLang() },
+      "die Sprache der Seite geht mit",
+    );
     assert.equal(input.value, "");
     assert.deepEqual(messages, [{ text: NEWSLETTER_RECIPIENT_MESSAGES.added, ok: true }]);
     assert.equal(addedCount, 1);

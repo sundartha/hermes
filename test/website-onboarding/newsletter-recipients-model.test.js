@@ -293,10 +293,32 @@ test("setCancellationMailPending: setzt nur die uebergebenen Felder, unbekannter
 
 test("cancellationMailPending: Standard false/null, sonst die gespeicherten Werte", () => {
   const zustand = freshTenantState();
-  assert.deepEqual(cancellationMailPending(zustand, UNBEKANNT), { pending: false, receivedAt: null });
-  assert.deepEqual(cancellationMailPending(zustand, TENANT), { pending: false, receivedAt: null });
+  assert.deepEqual(
+    cancellationMailPending(zustand, UNBEKANNT),
+    { pending: false, receivedAt: null, sprache: null },
+    "ohne Vermerk keine Sprache",
+  );
+  assert.deepEqual(cancellationMailPending(zustand, TENANT), { pending: false, receivedAt: null, sprache: null });
   setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z" });
-  assert.deepEqual(cancellationMailPending(zustand, TENANT), { pending: true, receivedAt: "2026-08-14T10:00:00.000Z" });
+  assert.deepEqual(cancellationMailPending(zustand, TENANT), {
+    pending: true,
+    receivedAt: "2026-08-14T10:00:00.000Z",
+    sprache: null,
+  });
+  setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z", sprache: "de" });
+  assert.deepEqual(cancellationMailPending(zustand, TENANT), {
+    pending: true,
+    receivedAt: "2026-08-14T10:00:00.000Z",
+    sprache: "de",
+  });
+  setCancellationMailPending(zustand, TENANT, { pending: true, receivedAt: "2026-08-14T10:00:00.000Z", sprache: "en" });
+  assert.deepEqual(cancellationMailPending(zustand, TENANT).sprache, "en");
+  setCancellationMailPending(zustand, TENANT, { pending: false });
+  assert.deepEqual(
+    cancellationMailPending(zustand, TENANT),
+    { pending: false, receivedAt: "2026-08-14T10:00:00.000Z", sprache: null },
+    "mit dem erledigten Versandauftrag verfällt die Sprache",
+  );
 });
 
 test("tenantsPendingCancellationMail: nur Tenants mit ausstehender Kuendigungsmail", () => {

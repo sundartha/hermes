@@ -29,7 +29,7 @@ const SITZUNG_S = 3600;
 const ALT = 111;
 const STARTER = 300;
 const BUCHUNG_BETREFF = "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn";
-const KUENDIGUNG_BETREFF = "Bestätigung Ihrer Kündigung";
+const KUENDIGUNG_BETREFF = "Confirmation of your cancellation";
 const NICHT_ERREICHBAR = { error: "billing_unavailable" };
 const INTERNER_FEHLER = { error: "internal_error" };
 const KONFIG = {
@@ -372,7 +372,7 @@ test("Kündigen: scheitert das Schreiben der Decke, antwortet die Route 502, Nac
 
   assert.deepEqual(inhalt(antwort), { status: HTTP_BAD_GATEWAY, inhalt: NICHT_ERREICHBAR });
   assert.ok(hermes.nachweise.includes("self_service_cancel_scheduled"));
-  assert.deepEqual(hermes.mails, [KUENDIGUNG_BETREFF]);
+  assert.deepEqual(hermes.mails, [KUENDIGUNG_BETREFF], "ohne Sprachangabe geht die Bestätigung englisch raus");
   assert.ok(hermes.meldungen.includes("self_service_cancel"));
   assert.deepEqual(await decken(db), [ALT]);
 });
