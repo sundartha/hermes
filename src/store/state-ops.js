@@ -1237,8 +1237,8 @@ export function recordTtsCharacters(s, chars, cfg, nowIso) {
   return result;
 }
 
-export function addNotification(s, title, body, callId) {
-  benachrichtigungHinzufuegen(s, { title, body, callId });
+export function addNotification(s, title, body, callId, reason = null) {
+  benachrichtigungHinzufuegen(s, { title, body, callId, reason });
 }
 
 function pruneExpiredRecords(s, days) {

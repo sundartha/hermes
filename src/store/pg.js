@@ -1107,10 +1107,10 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
     },
     newsletterAbgleichen: (filter) => mandant.listenAbgleichen(filter),
 
-    addNotification(title, body, callId) {
+    addNotification(title, body, callId, reason = null) {
       const state = requireState();
-      if (callId) return posteingang.benachrichtigen(state, { title, body, callId });
-      ops.addNotification(state, title, body, callId);
+      if (callId) return posteingang.benachrichtigen(state, { title, body, callId, reason });
+      ops.addNotification(state, title, body, callId, reason);
       save();
     },
 
@@ -1757,7 +1757,7 @@ function rowToUsage(r, tenantId) {
 }
 
 function rowToNotification(r) {
-  return { id: r.id, title: r.title, body: r.body, callId: r.call_id, at: r.at };
+  return { id: r.id, title: r.title, body: r.body, callId: r.call_id, reason: r.reason ?? null, at: r.at };
 }
 
 async function flush(client, state, { preFlush, anleger }) {
