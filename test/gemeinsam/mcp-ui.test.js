@@ -130,7 +130,7 @@ const callStatusOutput = z.object({
   call_id: z.string(),
   status: z.string(),
   duration_s: z.number(),
-  last_transcript_lines: z.array(z.string()),
+  last_transcript_lines: z.array(z.object({ role: z.string(), text: z.string() })),
   failure_reason: z.string().nullable(),
 });
 
@@ -952,7 +952,6 @@ const FALLBACK_CASES = {
   "stdio (uiHost=null)": null,
   "Master-Schalter aus trotz Capability": { enabled: false, capabilities: CAPABLE_CAPS },
 };
-const isFormattedNotIso = (value) => typeof value === "string" && value.length > 0 && !/\dT\d/.test(value);
 
 test("T-Wb-MY-AC1: Stufe 0 - Backward-Compat-Text {number} + schema-validiertes structuredContent", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
@@ -1037,7 +1036,7 @@ test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls
     assert.equal(listedCalls[0].counterparty, "+4917212345678", "outbound -> to");
     assert.equal(listedCalls[1].counterparty, "+49170000000", "inbound -> from");
     assert.equal(listedCalls[1].status, "dialing", "mapStatus: active ohne answeredAt");
-    assert.ok(isFormattedNotIso(listedCalls[0].startedAt), "startedAt server-formatiert (kein ISO)");
+    assert.equal(listedCalls[0].startedAt, "2026-06-26T09:59:50.000Z", "startedAt als ISO-Zeit");
     assert.doesNotThrow(() => callsOutput.parse(result.structuredContent));
   });
 });
