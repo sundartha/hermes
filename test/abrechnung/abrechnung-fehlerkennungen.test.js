@@ -85,20 +85,29 @@ function antwortAttrappe() {
   return res;
 }
 
+const STRIPE_KUNDE = "cus_fehlerkennung";
+
 const ABO_ENDE = JSON.stringify({
   id: "evt_fehlerkennung",
   type: "customer.subscription.deleted",
-  data: { object: { id: "sub_fehlerkennung", customer: "cus_fehlerkennung", metadata: { tenant: MANDANT } } },
+  data: { object: { id: "sub_fehlerkennung", customer: STRIPE_KUNDE, metadata: { tenant: MANDANT } } },
 });
 
-function auditScheitert() {
-  throw new Error("Audit-Ziel nicht erreichbar");
+const STRIPE_SCHEITERT = {
+  listCustomerSubscriptions: async () => {
+    throw new Error("Stripe nicht erreichbar");
+  },
+};
+
+function kundeAnlegen(store) {
+  store.load().tenants.push({ id: MANDANT, status: "active" });
+  store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE });
 }
 
 const WEBHOOK_FAELLE = [
-  { ausloeser: "falsche Signatur", konfig: EINGESCHALTET, auditScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "invalid_signature" },
-  { ausloeser: "unlesbarer Körper", konfig: EINGESCHALTET, auditScheitert: false, rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "bad_payload" },
-  { ausloeser: "Anwenden wirft, Ereignis nicht angewendet", konfig: EINGESCHALTET, auditScheitert: true, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_UNAVAILABLE, kennung: "event_not_applied" },
+  { ausloeser: "falsche Signatur", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "invalid_signature" },
+  { ausloeser: "unlesbarer Körper", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "bad_payload" },
+  { ausloeser: "Stripe nicht erreichbar, Ereignis nicht angewendet", konfig: EINGESCHALTET, stripeScheitert: true, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_UNAVAILABLE, kennung: "event_not_applied" },
 ];
 
 for (const fall of WEBHOOK_FAELLE) {
@@ -106,13 +115,14 @@ for (const fall of WEBHOOK_FAELLE) {
     const { store } = await makePgTestStore();
     t.mock.method(console, "error", () => {});
     t.mock.timers.enable({ apis: ["Date"], now: FESTE_ZEIT_MS });
+    kundeAnlegen(store);
     const route = makeStripeWebhookRoute({
       config: withConfigNamespaces(fall.konfig),
       store,
-      audit: fall.auditScheitert ? auditScheitert : () => {},
+      audit: () => {},
       accounts: {},
       sessions: {},
-      billing: {},
+      billing: fall.stripeScheitert ? STRIPE_SCHEITERT : {},
       provision: async () => {},
     });
     const req = {

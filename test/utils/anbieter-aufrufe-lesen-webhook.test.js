@@ -20,8 +20,10 @@ const WEBHOOK_PFAD = "/webhooks/stripe";
 
 const ABO_PFAD = "/v1/subscriptions/";
 const KARTEN_PFAD = "/v1/payment_methods/";
+const ABO_LISTE = "/v1/subscriptions";
+const STARTER_PREIS = "price_starter_lesen";
 
-const stripeAntworten = { abweichung: null, anfragen: [] };
+const stripeAntworten = { abweichung: null, anfragen: [], aboBeiStripe: null };
 const stripeStub = http.createServer((req, res) => {
   req.resume();
   const pfad = new URL(req.url, "http://stub").pathname;
@@ -29,6 +31,8 @@ const stripeStub = http.createServer((req, res) => {
   const abweichung = stripeAntworten.abweichung;
   if (abweichung && pfad.startsWith(abweichung.ziel))
     return res.writeHead(abweichung.status, JSON_KOPF).end(JSON.stringify({ error: { message: abweichung.text } }));
+  if (pfad === ABO_LISTE)
+    return res.writeHead(HTTP_OK, JSON_KOPF).end(JSON.stringify({ object: "list", data: [stripeAntworten.aboBeiStripe], has_more: false }));
   const body =
     pfad.startsWith(ABO_PFAD)
       ? { status: "active", cancel_at_period_end: true, metadata: { plan_slug: "starter" }, latest_invoice: { total: 0 } }
@@ -53,20 +57,35 @@ after(async () => {
 
 let zaehler = 0;
 
+const kundeVon = (tenantId) => `${KUNDE}_${tenantId}`;
+
+function aboBeiStripe({ tenantId, abo }) {
+  return {
+    id: `${ABO}_${tenantId}`,
+    object: "subscription",
+    customer: kundeVon(tenantId),
+    status: "active",
+    cancel_at_period_end: abo,
+    default_payment_method: abo ? null : `${KARTE}_${tenantId}`,
+    items: { object: "list", data: [{ id: `si_${tenantId}`, price: { id: STARTER_PREIS } }] },
+  };
+}
+
 function ereignis({ id, tenantId, abo }) {
-  const gemeinsam = { id: `${ABO}_${tenantId}`, status: "active", metadata: { tenant_ref: tenantId, plan_slug: "starter" } };
+  const gemeinsam = { id: `${ABO}_${tenantId}`, customer: kundeVon(tenantId), status: "active", metadata: { tenant_ref: tenantId, plan_slug: "starter" } };
   const objekt = abo
     ? { ...gemeinsam, cancel_at_period_end: true }
-    : { ...gemeinsam, customer: KUNDE, default_payment_method: `${KARTE}_${tenantId}` };
+    : { ...gemeinsam, default_payment_method: `${KARTE}_${tenantId}` };
   return JSON.stringify({ id, type: "customer.subscription.updated", created: Math.floor(Date.now() / MS_JE_SEKUNDE), data: { object: objekt } });
 }
 
 async function webhookLauf({ abo }) {
-  Object.assign(config.billing, { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS });
+  Object.assign(config.billing, { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, stripeStarterPriceId: STARTER_PREIS });
   zaehler += 1;
   const tenantId = `${TENANT}_${zaehler}`;
+  stripeAntworten.aboBeiStripe = aboBeiStripe({ tenantId, abo });
   store.load().tenants.push({ id: tenantId, status: "active" });
-  store.setTenantStripe(tenantId, { customerId: KUNDE });
+  store.setTenantStripe(tenantId, { customerId: kundeVon(tenantId) });
   store.save();
   await store.drainFlushes();
   const body = ereignis({ id: `evt_lesen_${zaehler}`, tenantId, abo });

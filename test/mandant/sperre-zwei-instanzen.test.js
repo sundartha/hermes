@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { stripeBilling } from "../../src/billing/stripe.ts";
+import { config } from "../../src/config.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -11,7 +13,6 @@ const HTTP_UNAVAILABLE = 503;
 const MS_JE_SEKUNDE = 1_000;
 const PAUSIERT = "customer.subscription.paused";
 const ZAHLUNG_OFFEN = "invoice.payment_action_required";
-const FRIST_SQL = `SELECT stripe_billing_hold, stripe_billing_hold_due_at FROM tenant WHERE id = $1`;
 const TENANT = "t_sperre";
 const KYC_ZIEL = "card";
 const ZAHLUNGSSPERRE = "paused";
@@ -21,11 +22,21 @@ const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 const NICHT_GESCHRIEBEN = /Mandanten-Sperre nicht in die Datenbank geschrieben/;
 const SPERRE_SCHREIBEN = /^UPDATE tenant SET stripe_billing_hold = /;
 const UNBEKANNTER_MANDANT = "t_sperre_unbekannt";
-const SPAETERE_SPERRE = "payment_action";
 const KYC_BOOTSTRAP = "id_verified";
 const KYC_ZEILE_SQL = `SELECT kyc_level FROM tenant WHERE id = $1`;
 const ABO_ENDE = "customer.subscription.deleted";
 const SUSPENDIERUNG_SCHREIBEN = /^UPDATE tenant SET suspended_at = /;
+const STRIPE_BASIS = "https://stripe.sperre-zwei.invalid";
+const STARTER_PREIS = "price_starter_sperre_zwei";
+const STRIPE_KONFIG = {
+  stripeSecretKey: "sk_test_sperre_zwei",
+  stripeApiBase: STRIPE_BASIS,
+  stripeStarterPriceId: STARTER_PREIS,
+  stripeBusinessPriceId: "price_business_sperre_zwei",
+};
+const KOPIE_SPALTE_SQL = "SELECT 1 FROM information_schema.columns WHERE table_name = 'tenant' AND column_name = 'abo_zustand'";
+const KOPIE_LESEN_SQL = "SELECT abo_zustand FROM tenant WHERE id = $1";
+Object.assign(config.billing, STRIPE_KONFIG);
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -44,6 +55,8 @@ async function instanz(runner) {
   return speicher;
 }
 
+const stripeKunde = (tenantId) => `cus_${tenantId}`;
+
 async function migrierteDatenbank() {
   const db = await pgliteAlsRolleOhneSuperuser();
   await instanz(runnerFuer(db));
@@ -58,9 +71,9 @@ async function zweiInstanzen({ kyc = KYC_ZIEL } = {}, vorQuery) {
   laufendeNummer += 1;
   const tenant = `${TENANT}_${laufendeNummer}`;
   await db.query(
-    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
-     VALUES ($1, 'active', 'Mandant Test', 'Mandant', $2)`,
-    [tenant, kyc],
+    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, stripe_customer_id)
+     VALUES ($1, 'active', 'Mandant Test', 'Mandant', $2, $3)`,
+    [tenant, kyc, stripeKunde(tenant)],
   );
   const runner = runnerFuer(db);
   const a = await instanz(runner);
@@ -228,8 +241,45 @@ const pausiertEreignis = (id, tenantId, type = PAUSIERT) => ({
   id,
   type,
   created: Math.floor(Date.now() / MS_JE_SEKUNDE),
-  data: { object: { id: `sub_${id}`, metadata: { tenant_ref: tenantId } } },
+  data: { object: { id: `sub_${id}`, customer: stripeKunde(tenantId), metadata: { tenant_ref: tenantId } } },
 });
+
+const STRIPE_STATUS_JE_EREIGNIS = { [PAUSIERT]: "paused", [ZAHLUNG_OFFEN]: "past_due", [ABO_ENDE]: "canceled" };
+
+function aboBeiStripe(ereignis) {
+  const { id, customer } = ereignis.data.object;
+  return {
+    id,
+    object: "subscription",
+    customer,
+    status: STRIPE_STATUS_JE_EREIGNIS[ereignis.type],
+    cancel_at_period_end: false,
+    items: { object: "list", data: [{ id: `si_${id}`, price: { id: STARTER_PREIS } }] },
+  };
+}
+
+async function mitStripeAbo(abo, ablauf) {
+  const echtesFetch = globalThis.fetch;
+  globalThis.fetch = async (ziel) => {
+    const adresse = new URL(String(ziel));
+    if (adresse.origin !== STRIPE_BASIS) throw new Error(`Testaufbau: unerwartete Anfrage an ${adresse.origin}`);
+    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === abo.customer)
+      return Response.json({ object: "list", data: [abo], has_more: false });
+    return Response.json(abo);
+  };
+  try {
+    return await ablauf();
+  } finally {
+    globalThis.fetch = echtesFetch;
+  }
+}
+
+async function kopieInDatenbank(db, tenantId) {
+  const { rows } = await db.query(KOPIE_SPALTE_SQL);
+  assert.equal(rows.length, 1, "die Spalte abo_zustand trägt die Kopie des Kundenzustands");
+  const [zeile] = (await db.query(KOPIE_LESEN_SQL, [tenantId])).rows;
+  return zeile.abo_zustand;
+}
 
 async function webhookAntwort(speicher, ereignis, dienste = {}) {
   const { rumpf, signatur } = signiert(ereignis);
@@ -246,12 +296,15 @@ async function webhookAntwort(speicher, ereignis, dienste = {}) {
     },
   };
   const route = makeStripeWebhookRoute({
-    config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS } },
+    config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG } },
     store: speicher,
     audit: () => {},
+    billing: stripeBilling,
     ...dienste,
   });
-  await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
+  await mitStripeAbo(aboBeiStripe(ereignis), () =>
+    route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res),
+  );
   return antwort;
 }
 
@@ -299,7 +352,7 @@ test("Schreibfehler: scheitert das Schreiben einer Suspendierung, bekommt der Au
   assert.ok(b.tenantSuspendedAt(tenant), "die Kopie behaelt die Suspendierung");
 });
 
-test("Schreibfehler: scheitert das Schreiben der Zahlungssperre aus einem Stripe-Ereignis, antwortet der Webhook 503 und protokolliert die Ereignis-ID", async (t) => {
+test("Schreibfehler: scheitert das Schreiben des Zustands zahlung_offen aus einem Stripe-Ereignis, antwortet der Webhook 503 und protokolliert die Ereignis-ID", async (t) => {
   const zustand = { kaputt: false };
   const { db, b, tenant } = await zweiInstanzen(undefined, schreibenKaputtBei(zustand));
   const fehlerausgabe = t.mock.method(console, "error", () => {});
@@ -311,12 +364,11 @@ test("Schreibfehler: scheitert das Schreiben der Zahlungssperre aus einem Stripe
   assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt das Ereignis erneut zu");
   assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
   assert.ok(protokolliert(fehlerausgabe, "event=evt_sperre_kaputt"), "das Log nennt die Ereignis-ID");
-  assert.equal(b.billingHoldActive(tenant), ZAHLUNGSSPERRE);
-  assert.equal((await sperreZeile(db, tenant)).stripe_billing_hold, null);
+  assert.equal(await kopieInDatenbank(db, tenant), null);
 
   const erneut = await webhookAntwort(b, pausiertEreignis("evt_sperre_kaputt", tenant));
   assert.equal(erneut.status, HTTP_OK, "die erneute Zustellung wird angewendet");
-  assert.equal((await sperreZeile(db, tenant)).stripe_billing_hold, ZAHLUNGSSPERRE);
+  assert.equal(await kopieInDatenbank(db, tenant), "zahlung_offen");
 });
 
 const aboEndeDienste = {
@@ -385,15 +437,13 @@ test("Schreibfehler: scheitert das Aufheben einer Suspendierung, hebt der naechs
   assert.equal((await sperreZeile(db, tenant)).suspended_at, null);
 });
 
-test("Kriterium 15: eine Zahlung, die eine Aktion verlangt, schreibt die Sperre mit Frist in die Datenbank", async () => {
+test("Kriterium 15: eine Zahlung, die eine Aktion verlangt, schreibt den Zustand zahlung_offen aus dem Abo bei Stripe in die Datenbank", async () => {
   const { db, b, tenant } = await zweiInstanzen();
 
   const antwort = await webhookAntwort(b, pausiertEreignis("evt_sperre_frist", tenant, ZAHLUNG_OFFEN));
 
   assert.equal(antwort.status, HTTP_OK);
-  const { rows } = await db.query(FRIST_SQL, [tenant]);
-  assert.equal(rows[0].stripe_billing_hold, SPAETERE_SPERRE);
-  assert.ok(rows[0].stripe_billing_hold_due_at, "die Frist steht in der Datenbank");
+  assert.equal(await kopieInDatenbank(db, tenant), "zahlung_offen");
 });
 
 async function bootstrapKyc(db) {

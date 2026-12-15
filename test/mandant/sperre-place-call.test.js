@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import http from "node:http";
+import { once } from "node:events";
 
 import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -38,12 +40,39 @@ function signiert(ereignis) {
   return { rumpf, signatur: `t=${zeit},v1=${pruefsumme}` };
 }
 
+const STRIPE_KUNDE = "cus_sperre_zwei";
+const PAUSIERTES_ABO = "sub_sperre_zwei";
+const KUNDE_SETZEN_SQL = "UPDATE tenant SET stripe_customer_id = $2 WHERE id = $1";
+
 const pausiertEreignis = (id, tenantId) => ({
   id,
   type: "customer.subscription.paused",
   created: Math.floor(Date.now() / MS_JE_SEKUNDE),
-  data: { object: { id: `sub_${id}`, metadata: { tenant_ref: tenantId } } },
+  data: { object: { id: PAUSIERTES_ABO, customer: STRIPE_KUNDE, metadata: { tenant_ref: tenantId } } },
 });
+
+const pausiertesAbo = () => ({
+  id: PAUSIERTES_ABO,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status: "paused",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: `si_${PAUSIERTES_ABO}`, price: { id: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID } }] },
+});
+
+async function stripeMitPausiertemAbo(t) {
+  const server = http.createServer((anfrage, antwort) => {
+    const adresse = new URL(anfrage.url, "http://stripe.invalid");
+    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === STRIPE_KUNDE)
+      return antwort.end(JSON.stringify({ object: "list", data: [pausiertesAbo()], has_more: false }));
+    return antwort.end(JSON.stringify(pausiertesAbo()));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((zu) => server.close(zu)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
 
 async function abgelehntMit(instanz, { rufeAn, anbieter }, { status, audit }) {
   const vorher = anbieter.starts().length;
@@ -69,10 +98,13 @@ test("Kriterium 15 und 17: eine Zahlungssperre in der Datenbank lehnt B ab, aufg
   });
 });
 
-test("Kriterium 15: ein signiertes Stripe-Ereignis setzt auf A die Zahlungssperre, B lehnt place_call ab", async (t) => {
+test("Kriterium 15: ein signiertes Stripe-Ereignis weckt A, Stripe meldet das Abo pausiert, B lehnt place_call mit Grund abo ab", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiHermesAufPostgres(t, { env: ZAHLUNG_AN }, async ({ a, b, anbieter }) => {
+  const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitPausiertemAbo(t) };
+  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
+    await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, STRIPE_KUNDE]);
+    const a = await starte();
     const { rumpf, signatur } = signiert(pausiertEreignis("evt_sperre_zwei", BOOTSTRAP_TENANT_ID));
 
     const eingang = await abrufMitFrist(`${a.localUrl}${WEBHOOK_PFAD}`, {
@@ -82,7 +114,7 @@ test("Kriterium 15: ein signiertes Stripe-Ereignis setzt auf A die Zahlungssperr
     });
     assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
 
-    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=billing_hold" });
+    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
     assert.equal(anbieter.starts().length, 0);
   });
 });

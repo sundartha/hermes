@@ -142,11 +142,14 @@ function signiert(koerper) {
 function webhookMitWurf(wurf) {
   return makeStripeWebhookRoute({
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
-    store: {
-      tenantExists: () => {
-        throw wurf;
+    store: new Proxy(
+      {},
+      {
+        get: () => () => {
+          throw wurf;
+        },
       },
-    },
+    ),
     audit: () => {},
     accounts: {},
     sessions: {},
@@ -164,7 +167,7 @@ async function webhookAufrufen(t, wurf, ereignis) {
   return zeilen;
 }
 
-const AENDERUNG = { type: "customer.subscription.updated", data: { object: { id: "sub_h11", status: "active", metadata: { tenant_ref: "t_h11", plan_slug: "starter" } } } };
+const AENDERUNG = { type: "customer.subscription.updated", data: { object: { id: "sub_h11", customer: "cus_h11", status: "active", metadata: { tenant_ref: "t_h11", plan_slug: "starter" } } } };
 
 test("h11 stripe-webhook: ein Fehler beim Anwenden steht mit Ereignis-Kennung und Meldung im Log", async (t) => {
   const zeilen = await webhookAufrufen(t, new Error("kaputt"), { id: "evt_h11", ...AENDERUNG });

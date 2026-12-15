@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const STARTER_PREIS = "price_starter_zuordnung";
+const BUSINESS_PREIS = "price_business_zuordnung";
+const FREMDER_PREIS = "price_fremd_zuordnung";
+const TARIF_ZU_PREIS = Object.freeze({ starter: STARTER_PREIS, business: BUSINESS_PREIS });
+const WEISS_NICHT = "weiss_nicht";
+const ZWEI_LAUFENDE = "zwei_laufende";
+
+async function kundenzustandAus(abos, optionen) {
+  let modul = null;
+  try {
+    modul = await import("../../src/billing/kundenzustand.ts");
+  } catch (fehler) {
+    if (fehler?.code !== "ERR_MODULE_NOT_FOUND") throw fehler;
+  }
+  assert.equal(typeof modul?.kundenzustandAus, "function", "src/billing/kundenzustand.ts führt kundenzustandAus aus");
+  return modul.kundenzustandAus(abos, optionen);
+}
+
+function abo(id, status, preis = STARTER_PREIS) {
+  return {
+    id,
+    object: "subscription",
+    customer: "cus_zuordnung",
+    status,
+    cancel_at_period_end: false,
+    cancel_at: null,
+    items: { object: "list", data: [{ id: `si_${id}`, price: { id: preis } }] },
+  };
+}
+
+const ZUORDNUNG = [
+  { fall: "genau ein Abo active", abos: [abo("sub_1", "active")], ergebnis: "aktiv" },
+  { fall: "genau ein Abo trialing", abos: [abo("sub_1", "trialing")], ergebnis: "aktiv" },
+  { fall: "genau ein Abo past_due", abos: [abo("sub_1", "past_due")], ergebnis: "zahlung_offen" },
+  { fall: "genau ein Abo unpaid", abos: [abo("sub_1", "unpaid")], ergebnis: "zahlung_offen" },
+  { fall: "genau ein Abo incomplete", abos: [abo("sub_1", "incomplete")], ergebnis: "zahlung_offen" },
+  { fall: "genau ein Abo paused", abos: [abo("sub_1", "paused")], ergebnis: "zahlung_offen" },
+  { fall: "genau ein Abo canceled", abos: [abo("sub_1", "canceled")], ergebnis: "beendet" },
+  { fall: "genau ein Abo incomplete_expired", abos: [abo("sub_1", "incomplete_expired")], ergebnis: "beendet" },
+  { fall: "Business-Preis active", abos: [abo("sub_1", "active", BUSINESS_PREIS)], ergebnis: "aktiv" },
+  { fall: "leere Liste", abos: [], ergebnis: WEISS_NICHT },
+  { fall: "unbekannter Status", abos: [abo("sub_1", "bogus")], ergebnis: WEISS_NICHT },
+  { fall: "Preis gehört zu keinem Tarif", abos: [abo("sub_1", "active", FREMDER_PREIS)], ergebnis: WEISS_NICHT },
+  { fall: "zwei laufende Abos active und past_due", abos: [abo("sub_1", "active"), abo("sub_2", "past_due")], ergebnis: ZWEI_LAUFENDE },
+];
+
+test("Kriterium 1: jeder Stripe-Status eines einzelnen Abos ergibt genau einen Kundenzustand, Zweifel ergibt weiß nicht", async () => {
+  for (const { fall, abos, ergebnis } of ZUORDNUNG) {
+    const zustand = await kundenzustandAus(abos, { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.equal(zustand.ergebnis, ergebnis, `${fall}: ergibt ${ergebnis}`);
+  }
+});
+
+test("Kriterium 1: altes Abo canceled und neues Abo active ergibt aktiv mit der Kennung des neuen Abos", async () => {
+  for (const kennungInKopie of [null, "sub_alt", "sub_neu"]) {
+    const zustand = await kundenzustandAus([abo("sub_alt", "canceled"), abo("sub_neu", "active")], {
+      tarifZuPreis: TARIF_ZU_PREIS,
+      kennungInKopie,
+    });
+    assert.equal(zustand.ergebnis, "aktiv", `Kopie ${kennungInKopie}: das laufende Abo gilt`);
+    assert.equal(zustand.aboKennung, "sub_neu", `Kopie ${kennungInKopie}: Kennung des neuen Abos`);
+  }
+});
+
+test("beendet nur für genau das Abo aus der Kopie: ein anderes beendetes Abo ergibt weiß nicht", async () => {
+  const optionen = (kennungInKopie) => ({ tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie });
+  const eigenes = await kundenzustandAus([abo("sub_alt", "canceled")], optionen("sub_alt"));
+  assert.equal(eigenes.ergebnis, "beendet");
+  assert.equal(eigenes.aboKennung, "sub_alt");
+
+  const ohneKennung = await kundenzustandAus([abo("sub_alt", "canceled")], optionen(null));
+  assert.equal(ohneKennung.ergebnis, "beendet", "Kopie ohne Abo-Kennung: das beendete Abo gilt");
+  assert.equal(ohneKennung.aboKennung, "sub_alt");
+
+  const fremdes = await kundenzustandAus([abo("sub_alt", "canceled")], optionen("sub_neu"));
+  assert.equal(fremdes.ergebnis, WEISS_NICHT, "Kopie nennt ein Abo, das Stripe nicht als beendet liefert");
+});

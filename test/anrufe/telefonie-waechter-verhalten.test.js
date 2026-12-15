@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { stripeBilling } from "../../src/billing/stripe.ts";
+import { config } from "../../src/config.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { STRIPE_ALARM_GEHEIMNIS, TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -242,18 +244,57 @@ const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt"
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
 await speicher.zustandNachladen();
+const STRIPE_BASIS = "https://stripe.waechter.invalid";
+const STARTER_PREIS = "price_starter_waechter";
+const STRIPE_KONFIG = { stripeSecretKey: "sk_test_waechter", stripeApiBase: STRIPE_BASIS, stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
+Object.assign(config.billing, STRIPE_KONFIG);
+const aktivesAbo = () => ({
+  id: "sub_waechter",
+  object: "subscription",
+  customer: "cus_waechter",
+  status: "active",
+  cancel_at_period_end: false,
+  latest_invoice: { total: 0 },
+  items: { object: "list", data: [{ id: "si_waechter", price: { id: STARTER_PREIS } }] },
+});
+function stripeAntwort(adresse) {
+  if (adresse.pathname === "/v1/subscriptions") return Response.json({ object: "list", data: [aktivesAbo()], has_more: false });
+  if (adresse.pathname.startsWith("/v1/subscriptions/")) return Response.json(aktivesAbo());
+  return Response.json({}, { status: 404 });
+}
+async function mitStripeAbo(ablauf) {
+  const echtesFetch = globalThis.fetch;
+  globalThis.fetch = async (ziel, init) => {
+    const adresse = new URL(String(ziel));
+    if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
+    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+  };
+  try {
+    return await ablauf();
+  } finally {
+    globalThis.fetch = echtesFetch;
+  }
+}
 let ereignisNr = 0;
-async function sendeRueckbuchung(messaging, betterstackAlertUrl) {
+async function sendeAktivierungOhneNummer(messaging, betterstackAlertUrl) {
   ereignisNr += 1;
-  const koerper = JSON.stringify({ id: `evt_waechter_${ereignisNr}`, type: "charge.dispute.created", data: { object: { customer: "cus_waechter" } } });
+  const abo = { id: "sub_waechter", object: "subscription", status: "active", customer: "cus_waechter" };
+  const ereignis = { id: `evt_waechter_${ereignisNr}`, type: "customer.subscription.updated", data: { object: { ...abo, metadata: { tenant_ref: "t_waechter", plan_slug: "starter" } } } };
+  const koerper = JSON.stringify(ereignis);
   const zeit = Math.floor(Date.now() / 1000);
   const mac = crypto.createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${koerper}`).digest("hex");
   const route = makeStripeWebhookRoute({
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, platformAlertSmsTo: SMS_ZIEL, betterstackAlertUrl }),
-    store: speicher, audit: () => {}, accounts: {}, sessions: {}, billing: {}, provision: async () => {}, messaging,
+    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, platformAlertSmsTo: SMS_ZIEL, betterstackAlertUrl, ...STRIPE_KONFIG }),
+    store: speicher,
+    audit: () => {},
+    accounts: { setStatus: async () => {} },
+    sessions: { invalidateByTenant: async () => {} },
+    billing: stripeBilling,
+    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
+    messaging,
   });
   const res = { json: (antwort) => antwort, status: () => res };
-  await route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, res);
+  await mitStripeAbo(() => route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, res));
 }
 async function mitMeldungen(ablauf) {
   const zeilen = [];
@@ -276,12 +317,12 @@ test("Alarm-SMS an den Betreiber: ohne Bootstrap-Nummer nur die Warnung, mit Num
     const betterStack = await starteBetterStackAttrappe({ antwortStatus: 500 });
     const versendet = [];
     try {
-      await sendeRueckbuchung(() => ({ sendSms: async (sms) => versendet.push(sms) }), betterStack.url);
+      await sendeAktivierungOhneNummer(() => ({ sendSms: async (sms) => versendet.push(sms) }), betterStack.url);
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 1);
       assert.deepEqual(versendet, []);
       await warteBis(t, { quellen: [ereignisse] }, () => zeilen.some((zeile) => /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: HTTP 500$/.test(zeile)));
       speicher.load().numbers.push({ id: "num_boot", e164: SENDER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active" });
-      await sendeRueckbuchung(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
+      await sendeAktivierungOhneNummer(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 2);
       assert.ok(!zeilen.includes(WARNUNG_OHNE_BOOTSTRAP), "kein SMS-Weg mehr");
       assert.ok(!zeilen.includes(GELD_WARNUNG), "kein SMS-Weg mehr");

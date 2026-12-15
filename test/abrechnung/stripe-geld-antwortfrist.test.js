@@ -13,7 +13,8 @@ const LANGE_FRIST_GRENZE_MS = 15_000;
 const MS_PER_S = 1000;
 const NUMMERN_OBERGRENZE = 100;
 const HTTP_OK = 200;
-const KARTE = { customerId: "cus_geld", paymentMethodId: "pm_geld", paymentMethodType: "card" };
+const KARTE = { paymentMethodId: "pm_geld", paymentMethodType: "card" };
+const STARTER_PREIS = "price_starter_geld";
 const NUMMER_E164 = "+12025550100";
 const ABGELAUFEN = "Die Frist ist abgelaufen";
 const ZEITGRENZE_MS = 120_000;
@@ -28,6 +29,7 @@ Object.assign(config.billing, {
   stripeApiBase: STRIPE_BASIS,
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   numberSetupFeeCents: 300,
+  stripeStarterPriceId: STARTER_PREIS,
 });
 Object.assign(config.telephony, { telnyxApiKey: "KEYtest-geld-frist", telnyxApiBase: TELNYX_BASIS });
 Object.assign(config.provisioning, {
@@ -61,7 +63,20 @@ function telnyxAntwort(ziel, init) {
   return json({}, 404);
 }
 
+function aboListe(ziel) {
+  const kunde = new URL(ziel).searchParams.get("customer");
+  const posten = { object: "list", data: [{ id: "si_geld", price: { id: STARTER_PREIS } }] };
+  const abo = { id: "sub_geld", object: "subscription", customer: kunde, status: "active", cancel_at_period_end: false, items: posten };
+  return json({ object: "list", data: [abo], has_more: false });
+}
+
+const istAboListe = (ziel, init) => pfadVon(ziel) === "/v1/subscriptions" && (init.method ?? "GET") === "GET";
+
 function stripeAntwort(ziel, init) {
+  return istAboListe(ziel, init) ? aboListe(ziel) : stripeEinzelAntwort(ziel, init);
+}
+
+function stripeEinzelAntwort(ziel, init) {
   const pfad = pfadVon(ziel);
   if (pfad === "/v1/payment_intents") return json({ id: "pi_geld" });
   if (pfad === "/v1/payment_intents/pi_geld/capture") return json({});
@@ -113,11 +128,18 @@ const ausfallBei = (pfadEnden, ausfall) => (ziel, init) =>
     : stripeAntwort(ziel, init);
 const posts = (anfragen, pfad) => anfragen.filter((a) => a.methode === "POST" && a.pfad === pfad);
 
+const stripeKunde = (tenantId) => `cus_${tenantId}`;
+
 function zahlungsEreignis(tenantId) {
   return JSON.stringify({
     type: "customer.subscription.created",
     data: {
-      object: { id: "sub_geld", status: "active", metadata: { tenant_ref: tenantId, plan_slug: "starter" } },
+      object: {
+        id: "sub_geld",
+        customer: stripeKunde(tenantId),
+        status: "active",
+        metadata: { tenant_ref: tenantId, plan_slug: "starter" },
+      },
     },
   });
 }
@@ -139,7 +161,7 @@ async function kundeMitKarte() {
   kundenZaehler += 1;
   const tenantId = `t_geld_frist_${kundenZaehler}`;
   store.load().tenants.push({ id: tenantId, status: "suspended", firstName: "Kunde", ownerName: "Kunde Geld" });
-  store.setTenantStripe(tenantId, KARTE);
+  store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId), ...KARTE });
   store.save();
   await store.drainFlushes();
   return tenantId;
@@ -181,7 +203,7 @@ test("Geld-Frist: Nummernkauf mit antwortender Gegenseite sendet an Stripe Frist
   assert.equal(halten.init.headers["Idempotency-Key"], `hold_${nummer.id}`);
   const haltung = new URLSearchParams(String(halten.init.body));
   assert.equal(haltung.get("capture_method"), "manual");
-  assert.equal(haltung.get("customer"), KARTE.customerId);
+  assert.equal(haltung.get("customer"), stripeKunde(nummer.tenantId));
   assert.equal(haltung.get("payment_method"), KARTE.paymentMethodId);
   assert.equal(haltung.get("metadata[tenant_ref]"), nummer.tenantId);
   assert.equal(new URLSearchParams(String(einziehen.init.body)).get("amount_to_capture"), haltung.get("amount"));

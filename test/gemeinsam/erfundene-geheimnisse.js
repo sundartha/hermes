@@ -145,3 +145,4 @@ export const STRIPE_START_TEST_SCHLUESSEL = "sk_test_erfunden_startpruefung";
 export const STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT = "rk_test_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL = "sk_live_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT = "rk_live_erfunden_startpruefung";
+export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
