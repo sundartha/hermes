@@ -11,7 +11,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const TENANT = "t_7892_ohne_sprache";
+const TENANT = seedCall().tenantId;
 const ANRUF = "call_7892_ohne_sprache";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const BEENDET_UM = "2026-01-01T00:05:00.000Z";
