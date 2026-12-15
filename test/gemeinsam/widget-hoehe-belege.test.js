@@ -32,7 +32,7 @@ const mitSchritten = (html, anzahl) => {
 
 const mitSchrittText = (name, nextStep) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_step: nextStep } });
 
-const livezeilen = () => Array.from({ length: LANGE_ZEILEN }, (_, i) => `${i % 2 ? "Gegenüber" : "Agent"}: ${SATZ}`);
+const livezeilen = () => Array.from({ length: LANGE_ZEILEN }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
 
 const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   direction: i % 2 ? "inbound" : "outbound",

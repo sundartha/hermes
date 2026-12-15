@@ -8,7 +8,7 @@ import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 42;
+const NEUE_VERSION = 43;
 const ERGEBNIS = "ui/notifications/tool-result";
 const WOERTERBUCH = BESCHRIFTUNGEN;
 
@@ -250,9 +250,10 @@ test("widget-anrufliste K9: vor dem ersten Ergebnis bleibt die ruhige Überschri
 
 test("widget-anrufliste K3: beobachtet werden nur die Zeilen der Liste und das Sprachattribut der Seite", () => {
   const s = seite();
-  assert.deepEqual(s.beobachter.map((b) => b.ziel), [s.liste, s.dokument.documentElement]);
+  assert.deepEqual(s.beobachter.map((b) => b.ziel), [s.liste, s.dokument.documentElement, s.dokument.documentElement]);
   assert.deepEqual(s.beobachter.map((b) => JSON.stringify(b.optionen)), [
     '{"childList":true}',
+    '{"attributes":true,"attributeFilter":["lang"]}',
     '{"attributes":true,"attributeFilter":["lang"]}',
   ]);
 });
