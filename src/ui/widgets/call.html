@@ -576,16 +576,70 @@
 
     var NEXT_STEP_KEYS = { appointment: "Appointment", callback: "Callback", task: "Task" };
 
+    function pageLanguage() {
+      return String(doc.documentElement.lang || "").split("-")[0] || undefined;
+    }
+
+    function localDay(at) {
+      var day = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(at);
+      if (!day) return null;
+      var hasTime = day[4] !== undefined;
+      var local = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), hasTime ? Number(day[4]) : 0, hasTime ? Number(day[5]) : 0);
+      var usable = Number(day[1]) > 0 && !isNaN(local.getTime());
+      return { date: usable ? local : null, hasTime: hasTime, rawDay: day[1] + "-" + day[2] + "-" + day[3], rawTime: hasTime ? day[4] + ":" + day[5] : null };
+    }
+
+    function intlText(date, options) {
+      try {
+        return date.toLocaleString(pageLanguage(), options);
+      } catch (e) {
+        return null;
+      }
+    }
+
     function nextStepTime(at) {
-      var lang = String(doc.documentElement.lang || "").split("-")[0] || undefined;
       var day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(at);
       if (day) {
         var local = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
-        return local.toLocaleDateString(lang, { dateStyle: "medium" });
+        return local.toLocaleDateString(pageLanguage(), { dateStyle: "medium" });
       }
       var date = new Date(at);
       if (isNaN(date.getTime())) return at;
-      return date.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+      return date.toLocaleString(pageLanguage(), { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    var ERGEBNIS_SAETZE = (window.HermesI18n && window.HermesI18n.ERGEBNIS_SAETZE) || { grund: {} };
+
+    function fillTemplate(template, values) {
+      return template.split(/(\{who\}|\{date\}|\{time\})/).map(function (part) {
+        var name = part.slice(1, -1);
+        return /^\{(who|date|time)\}$/.test(part) ? values[name] : part;
+      }).join("");
+    }
+
+    function appointmentSentence(appointment) {
+      if (!isRecord(appointment)) return "";
+      if (appointment.confirmed !== true) return t(ERGEBNIS_SAETZE.terminOffen);
+      var at = typeof appointment.at === "string" ? appointment.at : "";
+      var parsed = localDay(at);
+      var missing = t(ERGEBNIS_SAETZE.nichtGenannt);
+      var date = missing;
+      var time = missing;
+      if (parsed) {
+        date = (parsed.date && intlText(parsed.date, { dateStyle: "medium" })) || parsed.rawDay;
+        if (parsed.hasTime) time = (parsed.date && intlText(parsed.date, { timeStyle: "short" })) || parsed.rawTime;
+      } else if (at) date = at.split("T")[0];
+      var who = typeof appointment.confirmed_by === "string" && appointment.confirmed_by.length > 0 ? appointment.confirmed_by : t(ERGEBNIS_SAETZE.gegenseite);
+      return fillTemplate(t(ERGEBNIS_SAETZE.terminBestaetigt), { who: who, date: date, time: time });
+    }
+
+    function resultReasonSentence(reason) {
+      return typeof reason === "string" && Object.prototype.hasOwnProperty.call(ERGEBNIS_SAETZE.grund, reason) ? t(ERGEBNIS_SAETZE.grund[reason]) : "";
+    }
+
+    function resultLine(data) {
+      var summary = typeof data.result_summary === "string" ? data.result_summary : "";
+      return [summary, resultReasonSentence(data.result_reason), appointmentSentence(data.appointment)].filter(Boolean).join(" ");
     }
 
     function nextStepRow(step) {
@@ -677,7 +731,7 @@
 
     function applySummaryRow(data, awaiting) {
       if (awaiting) setKeyedText(slot("result_summary"), "Result being evaluated");
-      else if ("result_summary" in data) setKeyedText(slot("result_summary"), null, data.result_summary);
+      else if ("result_summary" in data) setKeyedText(slot("result_summary"), null, resultLine(data));
       setRowVisible("summary", currentStatus === "completed");
     }
 

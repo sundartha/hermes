@@ -1,7 +1,6 @@
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
 import type { Nachbuchung } from "../billing/metering.ts";
 import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
-import { grundUndTerminSatz, type FremdeTexte } from "./ergebnis-saetze.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
@@ -44,7 +43,7 @@ interface Anruf {
 }
 
 interface Zusammenfassung {
-  summary: string;
+  summary?: string | null;
   actionItems: string[];
 }
 
@@ -252,25 +251,6 @@ async function summaryOf({ store, config, summarizeCall, call }: {
   }
 }
 
-const mitGrundSatz = (text: string | null, grundSatz: string | null): string => [text, grundSatz].filter(Boolean).join(" ");
-
-async function grundSatzZu(call: Anruf, fremdeTexte: FremdeTexte): Promise<string | null> {
-  if (call.direction !== "outbound") return null;
-  return grundUndTerminSatz(call, fremdeTexte);
-}
-
-async function zusammenfassungMitGrund({ store, call, summary, grundSatz }: {
-  store: Speicher;
-  call: Anruf;
-  summary: string;
-  grundSatz: string | null;
-}): Promise<string> {
-  if (!grundSatz) return summary;
-  const ergaenzt = mitGrundSatz(summary, grundSatz);
-  await ergebnisSchreiben(call.id, { summary: ergaenzt, objectiveAchieved: call.objectiveAchieved }, store);
-  return ergaenzt;
-}
-
 interface Fehlerangaben extends Error {
   code?: unknown;
   detail?: unknown;
@@ -297,24 +277,22 @@ async function notifySafely(store: Speicher, eintrag: { title: string; body: str
   }
 }
 
-async function abbruchErgebnisSichern({ store, call, grundSatz }: { store: Speicher; call: Anruf; grundSatz: string | null }): Promise<void> {
+async function abbruchErgebnisSichern({ store, call }: { store: Speicher; call: Anruf }): Promise<void> {
   if (!anbieterAbbruchAus(call.failureReason)) return;
-  await ergebnisSchreiben(call.id, { summary: mitGrundSatz(null, grundSatz), objectiveAchieved: false }, store);
+  await ergebnisSchreiben(call.id, { summary: null, objectiveAchieved: false }, store);
 }
 
-async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics, fremdeTexte }: Abschlusskontext & {
+async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics }: Abschlusskontext & {
   texts: Texte;
-  fremdeTexte: FremdeTexte;
 }): Promise<void> {
-  const grundSatz = await grundSatzZu(call, fremdeTexte);
-  await abbruchErgebnisSichern({ store, call, grundSatz });
+  await abbruchErgebnisSichern({ store, call });
   if (call.transcript.length && !keepsTranscriptForDiagnosis(call, config.privacy)) {
     await store.purgeTranscript(call.id);
   }
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
     title: call.status === "cancelled" ? texts.cancelledTitle : texts.failedTitle,
-    body: mitGrundSatz(texts.statusBody(target, call.status, call.failureReason), grundSatz),
+    body: texts.statusBody(target, call.status, call.failureReason),
     callId: call.id,
   });
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
@@ -332,7 +310,6 @@ export function makeCallFinish({
   metrics,
   leitungsplaetze,
   budgetReservierung,
-  fremdeTexte = () => Promise.resolve(null),
   nachholliste,
 }: {
   store: Speicher;
@@ -346,7 +323,6 @@ export function makeCallFinish({
   metrics: Metriken;
   leitungsplaetze?: Leitungsplaetze | null;
   budgetReservierung?: BudgetReservierung | null;
-  fremdeTexte?: FremdeTexte;
   nachholliste?: { merke: (vermerk: { callId: string }) => void };
 }): Abschluss {
   const finishedCalls = new Set<string>();
@@ -373,14 +349,12 @@ export function makeCallFinish({
   async function deliverSummary(call: Anruf, texts: Texte): Promise<void> {
     const result = await summaryOf({ store, config, summarizeCall, call });
     const aktuell = await neuGelesen(store, call);
-    const grundSatz = await grundSatzZu(aktuell, fremdeTexte);
     const kept =
       keepsTranscriptForDiagnosis(call, config.privacy) || keepsForCustomer({ store, config, call: aktuell, summaryCreated: Boolean(result) });
     if (!kept) await store.purgeTranscript(call.id);
     if (!result) return;
     const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
-    const summary = await zusammenfassungMitGrund({ store, call: aktuell, summary: result.summary, grundSatz });
-    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${summary}`, callId: call.id });
+    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id });
   }
 
   async function finishCompletedCall(call: Anruf, texts: Texte): Promise<void> {
@@ -421,7 +395,7 @@ export function makeCallFinish({
     }
 
     if (call.status !== "completed" || !call.transcript.length) {
-      await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics, fremdeTexte });
+      await reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics });
       return;
     }
 
