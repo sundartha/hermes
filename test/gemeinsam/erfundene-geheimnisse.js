@@ -138,3 +138,8 @@ export const VERGLEICH_WERKZEUG_KOPFWERT = "vergleich-werkzeug-kopf-erfunden-01"
 export const TESTSCHUTZ_GITHUB_TOKEN = "testschutz-github-token-erfunden";
 export const KLINGEL_WERKZEUG_TOKEN = "klingel-erfundenes-werkzeug-token-7658";
 export const DEPLOY_WEG_GITHUB_TOKEN = "ghs_erfunden_deploy_weg_nicht_echt";
+
+export const STRIPE_START_TEST_SCHLUESSEL = "sk_test_erfunden_startpruefung";
+export const STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT = "rk_test_erfunden_startpruefung";
+export const STRIPE_START_LIVE_SCHLUESSEL = "sk_live_erfunden_startpruefung";
+export const STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT = "rk_live_erfunden_startpruefung";

@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { assertConfig, config } from "../../src/config.ts";
+import {
+  STRIPE_START_LIVE_SCHLUESSEL,
+  STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT,
+  STRIPE_START_TEST_SCHLUESSEL,
+  STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT,
+} from "../gemeinsam/erfundene-geheimnisse.js";
+import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { CONFIG_REQUIRED_OK, makeConfigOverrides } from "../helpers.js";
+import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+
+const HOSTING_ADRESSE = "https://agent.onrender.com";
+const ALARM_ADRESSE = "https://in.logs.betterstack.com/erfundener-eingang";
+const ERFUNDENER_TEIL = "erfunden_startpruefung";
+const BOOT_VERWEIGERT = /Boot wird verweigert/;
+const TESTMODUS_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Testmodus).*$/m;
+const LIVE_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Live-Schlüssel)(?=.*Staging).*$/m;
+
+const HOSTING_UMGEBUNG = {
+  RENDER_EXTERNAL_URL: HOSTING_ADRESSE,
+  DASHBOARD_PASSWORD: "prod-geheim",
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+  BETTERSTACK_ALERT_URL: ALARM_ADRESSE,
+};
+
+const { withConfigOverrides } = makeConfigOverrides(config);
+
+async function startversuch(env) {
+  try {
+    return await starteHermesAufPgliteBisAbbruch({ env: { ...HOSTING_UMGEBUNG, ...env } });
+  } catch (fehler) {
+    return { code: null, output: fehler.message };
+  }
+}
+
+function pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey }) {
+  const vorher = process.env.RENDER_EXTERNAL_URL;
+  process.env.RENDER_EXTERNAL_URL = hosting ? HOSTING_ADRESSE : "";
+  let erlaubt;
+  try {
+    const zeilen = fehlerausgabeVon(() => {
+      erlaubt = withConfigOverrides(
+        {
+          ...CONFIG_REQUIRED_OK,
+          ...pgSpeicherKonfiguration("postgres://x"),
+          dashboardPassword: "prod-geheim",
+          skipTwilioSignatureCheck: false,
+          publicUrlExplicit: true,
+          betterstackAlertUrl: ALARM_ADRESSE,
+          stripeSecretKey,
+          elevenLabsOutbound: { ...config.voice.elevenLabsOutbound, environment: elevenLabsUmgebung },
+        },
+        () => assertConfig(),
+      );
+    });
+    return { erlaubt, ausgabe: zeilen.join("\n") };
+  } finally {
+    if (vorher === undefined) delete process.env.RENDER_EXTERNAL_URL;
+    else process.env.RENDER_EXTERNAL_URL = vorher;
+  }
+}
+
+const STARTABBRUCH = [
+  ["Live-Hosting mit Testschlüssel", { STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL }, TESTMODUS_BEFUND],
+  [
+    "Staging mit Live-Schlüssel",
+    { ELEVENLABS_ENVIRONMENT: "staging", STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL },
+    LIVE_BEFUND,
+  ],
+];
+
+for (const [name, env, befund] of STARTABBRUCH) {
+  test(`${name}: der Dienst startet nicht und nennt den Grund ohne den Schlüssel`, async () => {
+    const { code, output } = await startversuch(env);
+    assert.ok(code !== null && code !== 0, `erwartet: Hermes beendet sich mit Exit ungleich 0, erhalten Exit ${code}:\n${output}`);
+    assert.match(output, BOOT_VERWEIGERT);
+    assert.match(output, befund);
+    assert.ok(!output.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+  });
+}
+
+const VERWEIGERT = [
+  ["production", STRIPE_START_TEST_SCHLUESSEL, "sk_test_", TESTMODUS_BEFUND],
+  ["production", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT, "rk_test_", TESTMODUS_BEFUND],
+  ["staging", STRIPE_START_LIVE_SCHLUESSEL, "sk_live_", LIVE_BEFUND],
+  ["staging", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT, "rk_live_", LIVE_BEFUND],
+];
+
+for (const [elevenLabsUmgebung, stripeSecretKey, muster, befund] of VERWEIGERT) {
+  test(`Hosting (${elevenLabsUmgebung}) mit ${muster}…: Startprüfung verweigert`, () => {
+    const { erlaubt, ausgabe } = pruefeStart({ hosting: true, elevenLabsUmgebung, stripeSecretKey });
+    assert.equal(erlaubt, false, `erwartet: ein Schlüssel ${muster}… verhindert den Start in ${elevenLabsUmgebung}`);
+    assert.match(ausgabe, BOOT_VERWEIGERT);
+    assert.match(ausgabe, befund);
+    assert.ok(!ausgabe.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+  });
+}
+
+const ERLAUBT = [
+  ["Hosting live mit sk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL],
+  ["Hosting live mit rk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT],
+  ["Hosting live mit leerem Schlüssel", true, "production", ""],
+  ["Staging mit sk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL],
+  ["Staging mit rk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT],
+  ["Staging mit leerem Schlüssel", true, "staging", ""],
+  ["lokal mit sk_test_…", false, "production", STRIPE_START_TEST_SCHLUESSEL],
+  ["lokal in der Staging-Umgebung mit sk_live_…", false, "staging", STRIPE_START_LIVE_SCHLUESSEL],
+  ["lokal mit leerem Schlüssel", false, "production", ""],
+];
+
+for (const [name, hosting, elevenLabsUmgebung, stripeSecretKey] of ERLAUBT) {
+  test(`${name}: Startprüfung ohne Befund zum Stripe-Schlüssel`, () => {
+    const { erlaubt, ausgabe } = pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey });
+    assert.equal(erlaubt, true, ausgabe);
+    assert.doesNotMatch(ausgabe, /STRIPE_SECRET_KEY/);
+  });
+}
