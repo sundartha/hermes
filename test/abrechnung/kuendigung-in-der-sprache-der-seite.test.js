@@ -228,6 +228,8 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
       assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
       assert.equal(store.cancellationMailPending(TENANT).pending, true, "der Versandauftrag bleibt offen");
       assert.equal(await spracheInDatenbank(), sprache, "solange der Versand offen ist, steht die Sprache am Mandanten");
+      const eingangVorDemVersand = store.cancellationMailPending(TENANT).receivedAt;
+      assert.ok(eingangVorDemVersand, "der offene Auftrag hat einen Eingangszeitpunkt");
 
       brevo.istZurueck();
       await nachversand();
@@ -241,6 +243,7 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
         "nach dem Versand ist der Auftrag erledigt und die Sprache gelöscht",
       );
       assert.equal(await spracheInDatenbank(), null, "nach dem Versand steht keine Sprache mehr in der Datenbank");
+      assert.equal(vermerk.receivedAt, eingangVorDemVersand, "receivedAt bleibt nach dem Versand stehen");
     });
   });
 }
