@@ -542,7 +542,16 @@
       for (var i = 0; i < lines.length; i++) {
         var div = doc.createElement("div");
         div.className = "turn";
-        div.textContent = String(lines[i]);
+        var line = lines[i];
+        if (!isChatTurn(line)) continue;
+        var who = doc.createElement("span");
+        who.className = "who";
+        if (line.role === "agent") who.textContent = "Hermes";
+        else setKeyedText(who, "Other party");
+        var said = doc.createElement("span");
+        said.textContent = line.text;
+        div.appendChild(who);
+        div.appendChild(said);
         container.appendChild(div);
       }
     }

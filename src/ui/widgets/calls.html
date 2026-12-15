@@ -99,10 +99,30 @@
       zeile.classList.add("rise");
       zeile.style.animationDelay = index * STEP_MS + "ms";
     }
+    function startzeit(zeile) {
+      var zelle = feld(zeile, "startedAt");
+      if (!zelle) return;
+      var gezeigt = zelle.getAttribute("data-gezeigt");
+      var iso = gezeigt !== null && zelle.textContent === gezeigt ? zelle.getAttribute("data-iso") : zelle.textContent;
+      var datum = new Date(iso);
+      if (!iso || isNaN(datum.getTime())) return;
+      var sprache = document.documentElement.lang || undefined;
+      var text;
+      try {
+        text = datum.toLocaleString(sprache, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      } catch (fehler) {
+        return;
+      }
+      zelle.setAttribute("data-iso", iso);
+      zelle.setAttribute("data-gezeigt", text);
+      zelle.textContent = text;
+    }
     function zeilen() {
       Array.prototype.forEach.call(liste.children, markiere);
+      Array.prototype.forEach.call(liste.children, startzeit);
     }
     new MutationObserver(zeilen).observe(liste, { childList: true });
+    new MutationObserver(zeilen).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     new MutationObserver(kopf).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     window.addEventListener("message", function (event) {
       var nachricht = event && event.data;

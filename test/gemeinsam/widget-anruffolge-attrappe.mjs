@@ -9,15 +9,15 @@ const CARD_HEIGHT_PX = 640;
 const DEFAULT_WIDTH_PX = 420;
 
 const LANGE_ZEILEN = {
-  de: ["Agent: Gesamtkostenabrechnungsvorschlagsbestätigung", "Gegenüber: Haftpflichtversicherungsvertragsänderungsmitteilung"],
-  fr: ["Agent: Responsabilité-contractuelle-extracontractuelle", "Interlocuteur: Dénomination-institutionnelle-complémentaire"],
+  de: [{ role: "agent", text: "Gesamtkostenabrechnungsvorschlagsbestätigung" }, { role: "counterparty", text: "Haftpflichtversicherungsvertragsänderungsmitteilung" }],
+  fr: [{ role: "agent", text: "Responsabilité-contractuelle-extracontractuelle" }, { role: "counterparty", text: "Dénomination-institutionnelle-complémentaire" }],
 };
 
 const NORMALE_ZEILEN = {
-  de: ["Agent: Guten Tag, ich rufe im Auftrag an.", "Gegenüber: Ja, bitte."],
-  en: ["Agent: Hello, I am calling on behalf of a customer.", "Counterparty: Yes, go ahead."],
-  fr: ["Agent: Bonjour, j'appelle de la part d'un client.", "Interlocuteur: Oui, allez-y."],
-  es: ["Agent: Hola, llamo de parte de un cliente.", "Contraparte: Sí, dígame."],
+  de: [{ role: "agent", text: "Guten Tag, ich rufe im Auftrag an." }, { role: "counterparty", text: "Ja, bitte." }],
+  en: [{ role: "agent", text: "Hello, I am calling on behalf of a customer." }, { role: "counterparty", text: "Yes, go ahead." }],
+  fr: [{ role: "agent", text: "Bonjour, j'appelle de la part d'un client." }, { role: "counterparty", text: "Oui, allez-y." }],
+  es: [{ role: "agent", text: "Hola, llamo de parte de un cliente." }, { role: "counterparty", text: "Sí, dígame." }],
 };
 
 function ergebnis(status, felder) {
