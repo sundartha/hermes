@@ -83,9 +83,15 @@ describe("Offenlegung mit Render-Standard WORLD_DEFAULT_LANGUAGE_ENABLED=false",
 });
 
 describe("Offenlegung ohne Startsprache", () => {
-  it("SO-5: ohne Startsprache, Land ohne Eintrag (ES), Auftraggeber de -> Offenlegung deutsch, nicht englisch", async () => {
+  it("SO-5: ohne Startsprache, Land ohne Eintrag (ES) -> Offenlegung englisch, nicht deutsch", async () => {
     const eroeffnung = await eroeffnungFuer({ to: ES_NUMMER });
-    assert.ok(eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
-    assert.ok(!eroeffnung.includes("the AI assistant of"), JSON.stringify(eroeffnung));
+    assert.match(eroeffnung, /AI assistant/, `ohne Startsprache traegt die Eroeffnung die englische Offenlegung: ${JSON.stringify(eroeffnung)}`);
+    assert.ok(!eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
+  });
+
+  it("SO-7: ohne Startsprache bei Render-Standard WORLD_DEFAULT_LANGUAGE_ENABLED=false -> Offenlegung englisch", async () => {
+    const eroeffnung = await eroeffnungFuer({ to: ES_NUMMER, env: { WORLD_DEFAULT_LANGUAGE_ENABLED: "false" } });
+    assert.match(eroeffnung, /AI assistant/, `der Schalter aendert den Rueckfall Englisch nicht: ${JSON.stringify(eroeffnung)}`);
+    assert.ok(!eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
   });
 });

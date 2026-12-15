@@ -135,6 +135,7 @@ test("Probe-MCP list_calls: Leerliste ohne Anruf ist englisch, auch bei Weltstan
 const FREMDES_ZIEL = "+15551234567";
 const ERLAUBTES_ZIEL = "+4915112345678";
 const HTTP_ABBRUCH_VOR_WAHL = 409;
+const ZWEI_ABLEHNUNGEN = 2;
 
 async function postAnruf(srv, zusatz) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
@@ -156,8 +157,10 @@ test("Land-Gate ueber /api/calls: die Ablehnung nennt in jeder Startsprache die 
     assert.equal(ohne.body.error, "land", "ohne Startsprache: error ist die Kennung land ohne Zielnummer");
     assert.equal(fr.body.reason, "land");
     assert.equal(ohne.body.reason, "land");
-    await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"fr"/.test(srv.stdout));
-    await srv.warteBis(t, () => /call_denied \{[^}]*"grund":"land"[^}]*"language":"de"/.test(srv.stdout));
+    const landAblehnungen = () => srv.stdout.match(/call_denied \{[^}]*"grund":"land"[^}]*\}/g) ?? [];
+    await srv.warteBis(t, () => landAblehnungen().length >= ZWEI_ABLEHNUNGEN);
+    const sprachen = landAblehnungen().map((zeile) => /"language":"([^"]*)"/.exec(zeile)?.[1]);
+    assert.deepEqual(sprachen, ["fr", "en"], "die Ablehnung zaehlt den franzoesischen Auftrag mit fr und den Auftrag ohne Startsprache mit dem Rueckfall en");
     const frei = await postAnruf(srv, { to: ERLAUBTES_ZIEL, language: "fr" });
     assert.equal(frei.status, HTTP_ABBRUCH_VOR_WAHL, "ohne Sperrgrund passiert derselbe Aufbau alle Gates");
     assert.equal(frei.body.grund, "tts_fehler");

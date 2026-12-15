@@ -21,6 +21,7 @@ const HTTP_OK = 200;
 const ABSENDER = "+4930555000330";
 const ZIEL_PORTUGAL = "+351912345678";
 const KI_HINWEIS_DE = /KI-Assistent/;
+const KI_HINWEIS_EN = /AI assistant/;
 
 async function anrufEinerAnderenInstanz(db, ueber, bindung) {
   const [mandant] = store.load().tenants;
@@ -62,9 +63,11 @@ test("anrufsprache-pg-1: ein ausdruecklich gewaehltes de an +351 hat nach dem La
   assert.match(antwort.dynamic_variables.eroeffnung, KI_HINWEIS_DE, JSON.stringify(antwort.dynamic_variables));
 });
 
-test("anrufsprache-pg-2: ohne ausdrueckliche Wahl folgt der Pflichtsatz nach dem Laden aus Postgres der Startsprache de, nicht der Mandantensprache en", async () => {
+test("anrufsprache-pg-2: ohne ausdrueckliche Wahl wird der Anruf mit language en angelegt und der Pflichtsatz ist nach dem Laden aus Postgres englisch", async () => {
   const hermes = laufendesHermes();
-  await anrufEinerAnderenInstanz(hermes.db, {}, `${H7C2B4B2_BINDUNGS_TOKEN}-ohne-wahl`);
+  const call = await anrufEinerAnderenInstanz(hermes.db, {}, `${H7C2B4B2_BINDUNGS_TOKEN}-ohne-wahl`);
+  assert.equal(call.language, "en", "ein Anruf ohne Sprache wird im Speicher mit language en angelegt");
   const antwort = await initAntwort(hermes, `${H7C2B4B2_BINDUNGS_TOKEN}-ohne-wahl`);
-  assert.match(antwort.dynamic_variables.eroeffnung, KI_HINWEIS_DE, JSON.stringify(antwort.dynamic_variables));
+  assert.match(antwort.dynamic_variables.eroeffnung, KI_HINWEIS_EN, `ohne ausdrueckliche Wahl kommt der englische Pflichtsatz: ${JSON.stringify(antwort.dynamic_variables)}`);
+  assert.equal(antwort.conversation_config_override.agent.language, "en", "ohne ausdrueckliche Wahl spricht der Anruf Englisch");
 });

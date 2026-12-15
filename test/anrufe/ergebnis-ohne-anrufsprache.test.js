@@ -26,12 +26,21 @@ const AUF_BAND = [
   { role: "caller", text: "Sie sind mit der Mailbox verbunden.", at: ANGENOMMEN_UM },
 ];
 
+const RUECKFALL_SPRACHE = "en";
+
 let modell;
 let srv;
 let anruf;
+const modellAnfragen = [];
+
+function systemTextDer(anfrage) {
+  const { system } = JSON.parse(anfrage);
+  return typeof system === "string" ? system : system.map((block) => block.text).join("");
+}
 
 before(async (t) => {
-  modell = await starteAnbieterServer(({ res }) => {
+  modell = await starteAnbieterServer(({ body, res }) => {
+    modellAnfragen.push(body);
     const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], mailbox_only: true });
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(makeJsonMessage("msg_7892")([text(antwort)])));
@@ -89,4 +98,14 @@ test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung b
   const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
   assert.equal(karte.text, `${ZUSAMMENFASSUNG} ${MAILBOX_SATZ_DEUTSCH}`, `die Karte haengt den deutschen Mailbox-Satz an: ${karte.text}`);
   assert.ok(!karte.text.includes(MAILBOX_SATZ_ENGLISCH), `die Karte zeigt den englischen Mailbox-Satz nicht: ${karte.text}`);
+});
+
+test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {
+  const systemTexte = modellAnfragen.map(systemTextDer).filter((systemText) => systemText.includes("Write the summary in the language"));
+  assert.equal(systemTexte.length, 1, `genau eine Anfrage fuer die Zusammenfassung: ${modellAnfragen.length} Anfragen`);
+  const [systemText] = systemTexte;
+  assert.ok(
+    systemText.includes(`the BCP-47 code "${RUECKFALL_SPRACHE}"`),
+    `die Zusammenfassung eines Anrufs ohne Sprache wird in ${RUECKFALL_SPRACHE} angefordert: ${systemText}`,
+  );
 });

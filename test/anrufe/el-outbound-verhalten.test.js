@@ -133,7 +133,7 @@ const DE_PFLICHT = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse d
 
 test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbeantworter-Text exakt, keine first_message", async () => {
   await mitVorspann({}, async ({ srv }) => {
-    const inhalt = await vorspannInit(srv, { objective: "Termin zur Bremsenprüfung vereinbaren" });
+    const inhalt = await vorspannInit(srv, { objective: "Termin zur Bremsenprüfung vereinbaren", language: "de" });
     assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"));
     assert.match((await letzterAnruf(srv)).to, /^\+49151123\d{5}$/);
     const v = variablenVon(inhalt);
@@ -157,7 +157,7 @@ test("3395-R5: Fremdziel gleicher Sprache - Eroeffnung, Offenlegung und Anrufbea
 
 test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Gespraech deutsch", async () => {
   await mitVorspann({}, async ({ srv }) => {
-    const inhalt = await vorspannInit(srv, { to: FR_ZIEL, objective: "Ist der Tisch frei?" });
+    const inhalt = await vorspannInit(srv, { to: FR_ZIEL, objective: "Ist der Tisch frei?", language: "de" });
     const gesprochen = `Hallo, hier ist Hermes. Ich rufe an, um ein kurzes Anliegen zu klären – ${DE_PFLICHT}`;
     assert.equal(ueberVon(inhalt).agent.language, "de");
     assert.equal(ueberVon(inhalt).agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");

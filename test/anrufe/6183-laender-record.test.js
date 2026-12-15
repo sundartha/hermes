@@ -87,19 +87,23 @@ describe("Offenlegung en fuer Ziele ohne eigenen Text, ueber POST /api/calls", (
     });
   });
 
-  it("ohne Startsprache und Ziel +55: Offenlegung und Gespraech in der Sprache des Auftraggebers", async () => {
+  it("ohne Startsprache und Ziel +55: Offenlegung und Gespraech auf Englisch", async () => {
     await mitServer(async (srv) => {
       const inhalt = await anrufInhalt(srv, BRASILIEN);
-      assert.equal(inhalt.conversation_config_override.agent.language, "de");
-      assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.includes("KI-Assistent von Jonas Beispiel"));
+      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne Startsprache spricht der Anruf Englisch");
+      const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+      assert.match(eroeffnung, /AI assistant/, `ohne Startsprache traegt die Eroeffnung die englische Offenlegung: ${eroeffnung}`);
+      assert.ok(!eroeffnung.includes("KI-Assistent"), `ohne Startsprache keine deutsche Offenlegung: ${eroeffnung}`);
     });
   });
 
-  it("Ziel +1 und +81 ohne Startsprache: Offenlegung in der Sprache des Auftraggebers", async () => {
+  it("Ziel +1 und +81 ohne Startsprache: Offenlegung auf Englisch", async () => {
     await mitServer(async (srv) => {
       for (const ziel of [USA, JAPAN]) {
         const inhalt = await anrufInhalt(srv, ziel);
-        assert.ok(inhalt.dynamic_variables.eroeffnung_gesagt.includes("KI-Assistent von Jonas Beispiel"), ziel);
+        const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+        assert.match(eroeffnung, /AI assistant/, `${ziel}: ohne Startsprache traegt die Eroeffnung die englische Offenlegung: ${eroeffnung}`);
+        assert.ok(!eroeffnung.includes("KI-Assistent"), `${ziel}: ohne Startsprache keine deutsche Offenlegung: ${eroeffnung}`);
       }
     });
   });

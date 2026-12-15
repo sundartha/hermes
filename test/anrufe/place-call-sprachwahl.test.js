@@ -119,22 +119,24 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     });
   });
 
-  it("P4a-A5: ohne language, DE-Ziel, Tenant de -> agent.language=de UND first_message leer, die Eroeffnung steht in eroeffnung_gesagt (I-3/Abnahme 4)", async () => {
+  it("P4a-A5: ohne language, DE-Ziel -> call.language=en, agent.language=en UND first_message leer, die Eroeffnung steht in eroeffnung_gesagt (I-3/Abnahme 4)", async () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv);
-      assert.equal(inhalt.conversation_config_override.agent.language, "de");
+      assert.equal((await outboundCall(srv)).language, "en", "ein Anruf ohne language wird auf Englisch angelegt");
+      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ein Anruf ohne language startet an ElevenLabs auf Englisch");
       assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       assert.equal(inhalt.dynamic_variables.eroeffnung, "", "nach dem Vorspann traegt die Eroeffnungsvariable keinen Satz");
     });
   });
 
-  it("P4a-A6: ohne language, FR-Ziel, Tenant de -> Gespraech DEUTSCH (F-2 Punkt 2), Offenlegung FRANZOESISCH (E-2/Abnahme 5)", async () => {
+  it("P4a-A6: ohne language, FR-Ziel -> Gespraech ENGLISCH, Offenlegung ENGLISCH (eine Sprache je Anruf)", async () => {
     await withVorspann(async ({ srv }) => {
       const inhalt = await vorspannInit(srv, { to: FR_TARGET });
-      assert.equal(inhalt.conversation_config_override.agent.language, "de", "die Gespraechssprache folgt dem Auftraggeber");
+      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne language gilt der Rueckfall Englisch, nicht das Land des Angerufenen");
       assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
       const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.match(eroeffnung, /KI-Assistent/, `eroeffnung_gesagt traegt nicht den deutschen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
+      assert.match(eroeffnung, /AI assistant/, `eroeffnung_gesagt traegt nicht den englischen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
+      assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
     });
   });
 });
@@ -153,10 +155,10 @@ describe("P4a-B: callLocaleFor trennt Gespraechs- und Offenlegungssprache rein",
     assert.equal(ergebnis.voiceId, "cqPdIo76zSHFDcSZpFov");
   });
 
-  it("P4a-B2: ohne callLanguage, Ziel DE -> language=de, disclosureLanguage=de", () => {
+  it("P4a-B2: ohne callLanguage, Ziel DE -> language=en, disclosureLanguage=en", () => {
     const ergebnis = callLocaleFor({ ...basis, to: DE_NUMMER });
-    assert.equal(ergebnis.language, "de");
-    assert.equal(ergebnis.disclosureLanguage, "de");
+    assert.equal(ergebnis.language, "en", "ohne callLanguage spricht der Anruf Englisch");
+    assert.equal(ergebnis.disclosureLanguage, "en", "ohne callLanguage ist die Offenlegung englisch");
   });
 
   it("P4a-B3: Positiv-Kontrolle - Gespraechs- und Offenlegungssprache sind unterscheidbar", () => {
@@ -323,24 +325,24 @@ describe("Eroeffnung-Gate: KI-Hinweis in der Eroeffnung", () => {
 describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
   const OPTIONEN = { ownerName: "Owen Barrett" };
   const FAELLE = [
-    { name: "Angerufener in Deutschland", to: "+4915123456789", erwartet: "de" },
-    { name: "Angerufener in Frankreich", to: FR_TARGET, erwartet: "de" },
-    { name: "Angerufener in Grossbritannien", to: "+447911123456", erwartet: "de" },
-    { name: "Land ohne Sprachtabelle faellt auf die Startsprache", to: "+819012345678", erwartet: "de" },
-    { name: "+1 faellt auf die Startsprache", to: "+15125550143", erwartet: "de" },
-    { name: "keine Nummer faellt auf die Startsprache", to: null, erwartet: "de" },
-    { name: "unbrauchbare Nummer faellt auf die Startsprache", to: "keine", erwartet: "de" },
+    { name: "Angerufener in Deutschland faellt auf Englisch", to: "+4915123456789", erwartet: "en" },
+    { name: "Angerufener in Frankreich faellt auf Englisch", to: FR_TARGET, erwartet: "en" },
+    { name: "Angerufener in Grossbritannien faellt auf Englisch", to: "+447911123456", erwartet: "en" },
+    { name: "Land ohne Sprachtabelle faellt auf Englisch", to: "+819012345678", erwartet: "en" },
+    { name: "+1 faellt auf Englisch", to: "+15125550143", erwartet: "en" },
+    { name: "keine Nummer faellt auf Englisch", to: null, erwartet: "en" },
+    { name: "unbrauchbare Nummer faellt auf Englisch", to: "keine", erwartet: "en" },
   ];
 
-  it("Offenlegungssprache: Sprache des Angerufenen, sonst die Startsprache", () => {
+  it("Offenlegungssprache ohne angegebene Sprache: unabhaengig vom Angerufenen Englisch", () => {
     for (const fall of FAELLE)
       assert.equal(callLocaleFor({ ...OPTIONEN, to: fall.to }).disclosureLanguage, fall.erwartet, fall.name);
   });
 
-  it("Gespraechssprache: angegebene Sprache vor Startsprache, leere Angabe zaehlt als fehlend", () => {
+  it("Gespraechssprache: angegebene Sprache vor Rueckfall Englisch, leere Angabe zaehlt als fehlend", () => {
     assert.equal(callLocaleFor({ ...OPTIONEN, to: null, callLanguage: "fr" }).language, "fr");
-    assert.equal(callLocaleFor({ ...OPTIONEN, to: null, callLanguage: "" }).language, "de");
-    assert.equal(callLocaleFor({ ...OPTIONEN, to: null }).language, "de");
+    assert.equal(callLocaleFor({ ...OPTIONEN, to: null, callLanguage: "" }).language, "en", "leere Sprachangabe faellt auf Englisch");
+    assert.equal(callLocaleFor({ ...OPTIONEN, to: null }).language, "en", "fehlende Sprachangabe faellt auf Englisch");
   });
 });
 
