@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS anruf_kosten (
   tenant_id TEXT NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
   elevenlabs_mikro_usd BIGINT NOT NULL CHECK (elevenlabs_mikro_usd >= 0),
   elevenlabs_geprueft_am TIMESTAMPTZ,
-  telnyx_minuten INTEGER NOT NULL CHECK (telnyx_minuten >= 0),
+  telnyx_minuten BIGINT NOT NULL CHECK (telnyx_minuten >= 0),
   telnyx_mikro_usd BIGINT NOT NULL CHECK (telnyx_mikro_usd >= 0),
   gesammelt_am TIMESTAMPTZ NOT NULL DEFAULT now()
 );
