@@ -300,7 +300,7 @@ const KOPF_TOOL_CALLS = [
   ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}`]],
   ["answer_consult", { call_id: KOPF_CALL_ID, event_id: "e_kopf", status: "working" }, [`POST /api/calls/${KOPF_CALL_ID}/consult/answer`]],
   ["get_call_status", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
-  ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
+  ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}?language=de`]],
   ["cancel_call", { call_id: KOPF_CALL_ID }, [`POST /api/calls/${KOPF_CALL_ID}/cancel`]],
   ["get_agent_number", { language: "de" }, ["GET /api/state"]],
   ["list_calls", { language: "de" }, ["GET /api/state"]],
