@@ -38,7 +38,7 @@ function vieleAnrufe() {
 }
 
 function laufenderAnruf() {
-  const normale = Array.from({ length: ZEILEN_LAUFEND }, (_, i) => `${i % 2 ? "Gegenüber" : "Agent"}: ${SATZ}`);
+  const normale = Array.from({ length: ZEILEN_LAUFEND }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
   const zeilen = [...normale.slice(0, 10), ...SZENARIEN.lang_de_320.zeilen, ...normale.slice(10)];
   return { ...SZENARIEN.lang_de_320, waehlenS: 0, gespraechS: 3600, zeilen };
 }
