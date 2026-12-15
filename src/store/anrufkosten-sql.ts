@@ -28,13 +28,13 @@ interface KiZeile {
   id: string;
   tenant_id: string;
   call_id: string;
-  zweck: string;
+  zweck: KiZweck;
   modell: string;
   eingabe_tokens: string | number;
   cache_schreib_tokens: string | number;
   cache_lese_tokens: string | number;
   ausgabe_tokens: string | number;
-  grund: string;
+  grund: KiGrund;
   erfasst_am: string | Date;
 }
 
@@ -51,7 +51,7 @@ interface Zeile {
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Array<Zeile & KiZeile> }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: (Zeile & KiZeile)[] }>;
 }
 
 interface Runner {
@@ -135,13 +135,13 @@ const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
   id: zeile.id,
   tenantId: zeile.tenant_id,
   callId: zeile.call_id,
-  zweck: zeile.zweck as KiZweck,
+  zweck: zeile.zweck,
   modell: zeile.modell,
   eingabeTokens: Number(zeile.eingabe_tokens),
   cacheSchreibTokens: Number(zeile.cache_schreib_tokens),
   cacheLeseTokens: Number(zeile.cache_lese_tokens),
   ausgabeTokens: Number(zeile.ausgabe_tokens),
-  grund: zeile.grund as KiGrund,
+  grund: zeile.grund,
   erfasstAm: new Date(zeile.erfasst_am).toISOString(),
 });
 
@@ -151,7 +151,7 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
       await client.query(KONTEXT_SQL, [tenantId]);
       await client.query(abfrage, werte);
     });
-  const inTransaktion = (tenantId: string, schritte: Array<[string, unknown[]]>) =>
+  const inTransaktion = (tenantId: string, schritte: [string, unknown[]][]) =>
     runner.withClient(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       await client.query("BEGIN");
