@@ -45,7 +45,6 @@ billing.costTruingRequiredRecordTypes
 billing.costTruingSweepIntervalMs
 billing.defaultTenantBudgetCents
 billing.elEvidenceMinAgeMinutes
-billing.flushEpochIso
 billing.inboundOutageAlertFailSharePercent
 billing.inboundOutageAlertMinAttempts
 billing.inboundOutageAlertMinFailures

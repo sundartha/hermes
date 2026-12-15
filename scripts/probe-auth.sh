@@ -67,7 +67,6 @@ sitzung|GET|/api/tenant-data/export|403|internal|internalOnly - Transkripte
 sitzung|POST|/api/inbox/poll|403|internal|internalOnly - Gespraechsergebnisse
 sitzung|POST|/api/billing/setup-checkout|403|internal|internalOnly (AUTH-P7, P9 loescht) - Geld-Route
 sitzung|GET|/api/billing/checkout-return|403|internal|internalOnly (AUTH-P7, P9 loescht)
-sitzung|POST|/api/billing/flush-meters|401|webauth|webAuth vor adminOnly - 401 vor 403, Geld-Route
 sitzung|POST|/api/billing/cost-truing/sweep|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|GET|/api/billing/cost-drift|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|GET|/api/billing/platform-costs|401|webauth|webAuth vor adminOnly - 401 vor 403

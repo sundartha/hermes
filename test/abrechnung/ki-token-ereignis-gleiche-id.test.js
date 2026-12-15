@@ -6,21 +6,14 @@ import { after, test } from "node:test";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const VERLOREN_LOG = "[billing] ki-token-ereignis verloren:";
-const METER_EREIGNIS = "ai_tokens";
 const HTTP_OK = 200;
 const MENGE_VORHANDEN = 1200;
 const MENGE_ZWEITER_VERSUCH = 3400;
 const CENT = 7;
 
-const meterMeldungen = [];
-
 const stripe = http.createServer((anfrage, antwort) => {
-  let koerper = "";
-  anfrage.on("data", (teil) => {
-    koerper += teil;
-  });
+  anfrage.resume();
   anfrage.on("end", () => {
-    if (anfrage.url === "/v1/billing/meter_events") meterMeldungen.push(Object.fromEntries(new URLSearchParams(koerper)));
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end("{}");
   });
@@ -39,7 +32,6 @@ Object.assign(process.env, {
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: "price_starter_gleiche_id",
   STRIPE_BUSINESS_PRICE_ID: "price_business_gleiche_id",
-  BILLING_FLUSH_EPOCH: "2000-01-01T00:00:00.000Z",
   NUMBER_SETUP_FEE_CENTS: "500",
   PLATFORM_SPEND_WARN_PERCENT: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "6",
@@ -64,33 +56,23 @@ let eingerichtet;
 
 async function einrichten() {
   const hermes = laufendesHermes();
-  const { sessionCookie } = await hermes.anmelden();
+  await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   await hermes.db.exec(STOERUNG_SQL);
-  return { hermes, tenantId, sessionCookie };
+  return { hermes, tenantId };
 }
 
 async function aufbau(t) {
   eingerichtet ??= einrichten();
-  const { hermes, tenantId, sessionCookie } = await eingerichtet;
+  const { hermes, tenantId } = await eingerichtet;
   const { db } = hermes;
   await db.query(AUSFALL_AUS_SQL);
 
-  async function zaehlerLauf() {
-    meterMeldungen.length = 0;
-    const antwort = await hermes.anfrage("/api/billing/flush-meters", { method: "POST", headers: { cookie: sessionCookie } });
-    assert.equal(antwort.status, HTTP_OK);
-    await antwort.arrayBuffer();
-    await store.drainFlushes();
-    return meterMeldungen.filter((meldung) => meldung.event_name === METER_EREIGNIS).map((meldung) => Number(meldung["payload[value]"]));
-  }
-
   const eingabe = (id, quantity) => ({ id, tenantId, kind: "ai_token", quantity, costCents: CENT });
-  const ausstehend = (id) =>
-    store
-      .pendingMeterEvents()
-      .filter((ereignis) => ereignis.id === id)
-      .map((ereignis) => ereignis.quantity);
+  const imSpiegel = (id) => {
+    const { usageEvents } = store.load();
+    return usageEvents.filter((ereignis) => ereignis.id === id).map((ereignis) => ereignis.quantity);
+  };
   const zeilen = (id) =>
     db.transaction(async (transaktion) => {
       await transaktion.query(MANDANT_SQL, [tenantId]);
@@ -105,23 +87,19 @@ async function aufbau(t) {
   const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
   const verlustZeile = (quantity) => [VERLOREN_LOG, `mandant=${tenantId} anruf=null menge=${quantity} cost_cents=${CENT}`, "Datenbank weg"];
 
-  await zaehlerLauf();
   const stoeren = () => db.query(AUSFALL_AN_SQL);
-  const heilen = () => db.query(AUSFALL_AUS_SQL);
-  return { eingabe, ausstehend, zeilen, vormerken, verloren, verlustZeile, zaehlerLauf, stoeren, heilen };
+  return { eingabe, imSpiegel, zeilen, vormerken, verloren, verlustZeile, stoeren };
 }
 
-test("Scheitert das Einmal-Schreiben mit der Id eines ungemeldeten Ereignisses, bleibt dieses genau einmal vorgemerkt und wird gemeldet", async (t) => {
+test("Scheitert das Einmal-Schreiben mit der Id eines ungemeldeten Ereignisses, bleibt dieses genau einmal im Spiegel", async (t) => {
   const lauf = await aufbau(t);
   await lauf.vormerken("ue_gleiche_id_ausfall");
   await lauf.stoeren();
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_ausfall", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.ausstehend("ue_gleiche_id_ausfall"), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.imSpiegel("ue_gleiche_id_ausfall"), [MENGE_VORHANDEN]);
   assert.deepEqual(lauf.verloren(), []);
-  await lauf.heilen();
-  assert.deepEqual(await lauf.zaehlerLauf(), [MENGE_VORHANDEN]);
 });
 
 test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, steht es nicht im Spiegel und genau eine Logzeile nennt den Verlust", async (t) => {
@@ -130,18 +108,17 @@ test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, steht es nicht im 
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_ausfall", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.ausstehend("ue_neu_ausfall"), []);
+  assert.deepEqual(lauf.imSpiegel("ue_neu_ausfall"), []);
   assert.deepEqual(lauf.verloren(), [lauf.verlustZeile(MENGE_ZWEITER_VERSUCH)]);
 });
 
-test("Gelingt das Einmal-Schreiben, steht das Ereignis genau einmal im Spiegel und in der Datenbank und wird gemeldet", async (t) => {
+test("Gelingt das Einmal-Schreiben, steht das Ereignis genau einmal im Spiegel und in der Datenbank", async (t) => {
   const lauf = await aufbau(t);
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_gelingt", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.ausstehend("ue_neu_gelingt"), [MENGE_ZWEITER_VERSUCH]);
+  assert.deepEqual(lauf.imSpiegel("ue_neu_gelingt"), [MENGE_ZWEITER_VERSUCH]);
   assert.deepEqual(await lauf.zeilen("ue_neu_gelingt"), [MENGE_ZWEITER_VERSUCH]);
-  assert.deepEqual(await lauf.zaehlerLauf(), [MENGE_ZWEITER_VERSUCH]);
   assert.deepEqual(lauf.verloren(), []);
 });
 
@@ -151,11 +128,11 @@ test("Gelingt das Einmal-Schreiben mit vorhandener Id, bleibt es bei dem einen v
 
   await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_gelingt", MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(lauf.ausstehend("ue_gleiche_id_gelingt"), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.imSpiegel("ue_gleiche_id_gelingt"), [MENGE_VORHANDEN]);
   assert.deepEqual(await lauf.zeilen("ue_gleiche_id_gelingt"), [MENGE_VORHANDEN]);
 });
 
-test("Zweimal dieselbe Id gebucht ergibt ein vorgemerktes Ereignis mit der ersten Menge", async (t) => {
+test("Zweimal dieselbe Id gebucht ergibt ein Ereignis im Spiegel mit der ersten Menge", async (t) => {
   const lauf = await aufbau(t);
 
   const erstes = store.recordUsageEvent(lauf.eingabe("ue_doppelt_gebucht", MENGE_VORHANDEN));
@@ -163,5 +140,5 @@ test("Zweimal dieselbe Id gebucht ergibt ein vorgemerktes Ereignis mit der erste
   await store.drainFlushes();
 
   assert.equal(zweites, erstes);
-  assert.deepEqual(lauf.ausstehend("ue_doppelt_gebucht"), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.imSpiegel("ue_doppelt_gebucht"), [MENGE_VORHANDEN]);
 });

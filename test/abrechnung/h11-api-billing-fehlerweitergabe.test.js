@@ -20,12 +20,12 @@ function stubStore() {
   };
 }
 
-async function mitApp(billing, ablauf, { audit = () => {}, store = stubStore(), costTruing, flushEpochIso } = {}) {
+async function mitApp(billing, ablauf, { audit = () => {}, store = stubStore(), costTruing } = {}) {
   const app = express();
   app.use(express.json());
   app.use(
     makeBillingRoutes({
-      config: withConfigNamespaces({ paymentEnabled: true, publicUrl: "https://agent.test", flushEpochIso }),
+      config: withConfigNamespaces({ paymentEnabled: true, publicUrl: "https://agent.test" }),
       store,
       audit,
       billing,
@@ -113,19 +113,6 @@ test("h11 setup-checkout: die Karten-Session bekommt die Sprache der Seite, ohne
     ["de", "en", "de", "en", "en", "en"],
     "locale der Seite an Stripe, sonst en",
   );
-});
-
-test("h11 flush-meters: Audit nennt die Zaehler und ohne Grund einen Strich", async () => {
-  const audits = [];
-  const store = { load: () => ({ usageEvents: [] }), save: () => {} };
-  await mitApp(
-    {},
-    async (base) => {
-      await abrufMitFrist(`${base}/api/billing/flush-meters`, { method: "POST" });
-    },
-    { audit: (aktion, _req, detail) => audits.push([aktion, detail]), store, flushEpochIso: "2000-01-01T00:00:00.000Z" },
-  );
-  assert.deepEqual(audits, [["meter_flush", "sent=0 failed=0 skipped=0 grund=-"]]);
 });
 
 test("h11 cost-truing sweep: Audit nennt uebersprungen und Deckung, ohne Deckung einen Strich", async () => {

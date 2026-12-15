@@ -124,7 +124,6 @@ Die Art ist `Werkzeug` für ein registriertes MCP-Werkzeug, `Webhook` für eine 
 | Route | GET /api/calls/:id | SG-02, SG-24 |
 | Route | GET /api/tenant-data/export | SG-02, SG-13, SG-24 |
 | Route | POST /api/inbox/poll | SG-02, SG-10 |
-| Route | POST /api/billing/flush-meters | SG-03, SG-17 |
 | Route | POST /api/billing/setup-checkout | SG-03, SG-09 |
 | Route | POST /api/billing/cost-truing/sweep | SG-03, SG-17 |
 | Route | GET /api/billing/cost-drift | SG-03 |

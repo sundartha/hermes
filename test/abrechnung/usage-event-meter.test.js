@@ -4,12 +4,9 @@ import {
   makeDefaultState,
   numbersDueForMonthMeter,
   recordUsageEvent,
-  pendingMeterEvents,
 } from "../../src/store/state-ops.js";
-import { aggregateMeterEvents, flushMeters } from "../../src/billing/meter.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { fakeBilling } from ".././helpers.js";
 
 const TENANT_A = "tenant_a";
 const TENANT_B = "tenant_b";
@@ -18,7 +15,6 @@ const NUMBER_ID_B = "num_b";
 const MIETE_CENTS = 92;
 const JANUAR = "2026-01-15T09:00:00.000Z";
 const FEBRUAR = "2026-02-15T09:00:00.000Z";
-const FLUSH_EPOCH_WEIT_VOR_FIXTURES = "2000-01-01T00:00:00.000Z";
 
 test("INV(6): recordUsageEvent speichert Cents als Ganzzahl + setzt Defaults", () => {
   const s = makeDefaultState();
@@ -160,166 +156,6 @@ test("numbersDueForMonthMeter: Beleg OHNE numberId sperrt keine Nummer (Bestands
   });
 
   assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A]);
-});
-
-test("INV(4): aggregateMeterEvents summiert je (tenant,kind), Tenants getrennt", () => {
-  const s = makeDefaultState();
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 2,
-    costCents: 100,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c2",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 3,
-    costCents: 150,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c3",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 1,
-    costCents: 50,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.AI_TOKEN,
-    quantity: 1000,
-    costCents: 7,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c2",
-    kind: USAGE_EVENT_KIND.AI_TOKEN,
-    quantity: 2000,
-    costCents: 14,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_B,
-    callId: "c9",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 5,
-    costCents: 250,
-  });
-
-  const aggs = aggregateMeterEvents(pendingMeterEvents(s));
-  assert.equal(aggs.length, 3, "3 Aggregate: A/voice, A/ai_token, B/voice");
-
-  const aVoice = aggs.find(
-    (a) => a.tenantId === TENANT_A && a.kind === USAGE_EVENT_KIND.VOICE_MINUTE,
-  );
-  assert.equal(aVoice.quantity, 6, "A voice quantity summiert (2+3+1)");
-  assert.equal(aVoice.costCents, 300, "A voice costCents summiert (100+150+50)");
-  assert.equal(aVoice.eventIds.length, 3);
-
-  const aTok = aggs.find((a) => a.tenantId === TENANT_A && a.kind === USAGE_EVENT_KIND.AI_TOKEN);
-  assert.equal(aTok.quantity, 3000);
-  assert.equal(aTok.costCents, 21);
-
-  const bVoice = aggs.find((a) => a.tenantId === TENANT_B);
-  assert.equal(bVoice.quantity, 5, "B getrennt vom A-Aggregat");
-});
-
-test("INV(5): flushMeters meldet je Aggregat EINMAL + ist idempotent (zweiter Flush 0x)", async () => {
-  const s = makeDefaultState();
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 2,
-    costCents: 100,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.AI_TOKEN,
-    quantity: 500,
-    costCents: 4,
-  });
-  const billing = fakeBilling();
-
-  const first = await flushMeters(s, { billing, flushEpochIso: FLUSH_EPOCH_WEIT_VOR_FIXTURES });
-  assert.deepEqual(first, { sent: 2, failed: 0, skipped: 0, skipReason: null });
-  assert.equal(billing.log.length, 2, "EIN reportMeter je Aggregat");
-  assert.equal(pendingMeterEvents(s).length, 0, "alle Events als gesendet markiert");
-
-  const second = await flushMeters(s, { billing, flushEpochIso: FLUSH_EPOCH_WEIT_VOR_FIXTURES });
-  assert.deepEqual(
-    second,
-    { sent: 0, failed: 0, skipped: 0, skipReason: null },
-    "zweiter Flush sendet nichts",
-  );
-  assert.equal(billing.log.length, 2, "billing.log unveraendert (kein Doppelversand)");
-});
-
-test("INV(5b): wirft reportMeter fuer EIN Aggregat -> dessen Events bleiben pending, andere gesendet", async () => {
-  const s = makeDefaultState();
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 2,
-    costCents: 100,
-  });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.AI_TOKEN,
-    quantity: 500,
-    costCents: 4,
-  });
-  const billing = fakeBilling({
-    async reportMeter(args) {
-      billing.log.push(["reportMeter", args]);
-      if (args.kind === USAGE_EVENT_KIND.AI_TOKEN) throw new Error("simulierter Stripe-Fehler");
-    },
-  });
-
-  const r1 = await flushMeters(s, { billing, flushEpochIso: FLUSH_EPOCH_WEIT_VOR_FIXTURES });
-  assert.equal(r1.sent, 1, "ein Aggregat (voice) gesendet");
-  assert.equal(r1.failed, 1, "ein Aggregat (ai_token) gescheitert");
-  assert.equal(r1.skipped, 0);
-  const stillPending = pendingMeterEvents(s);
-  assert.equal(stillPending.length, 1, "nur das ai_token-Event bleibt pending");
-  assert.equal(stillPending[0].kind, USAGE_EVENT_KIND.AI_TOKEN);
-
-  const r2 = await flushMeters(s, {
-    billing: fakeBilling(),
-    flushEpochIso: FLUSH_EPOCH_WEIT_VOR_FIXTURES,
-  });
-  assert.equal(r2.sent, 1, "Retry holt das vorher gescheiterte Aggregat nach");
-  assert.equal(pendingMeterEvents(s).length, 0);
-});
-
-test("INV(5c): idempotencyKey stabil je Aggregat (meter_<tenant>_<kind>_<minEventId>)", async () => {
-  const s = makeDefaultState();
-  const e1 = recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 2,
-    costCents: 100,
-  });
-  const e2 = recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    callId: "c2",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 3,
-    costCents: 150,
-  });
-  const billing = fakeBilling();
-  await flushMeters(s, { billing, flushEpochIso: FLUSH_EPOCH_WEIT_VOR_FIXTURES });
-  const [, args] = billing.log[0];
-  const minId = [e1.id, e2.id].sort()[0];
-  assert.equal(args.idempotencyKey, `meter_${TENANT_A}_${USAGE_EVENT_KIND.VOICE_MINUTE}_${minId}`);
-  assert.equal(args.tenantRef, TENANT_A);
-  assert.equal(args.quantity, 5);
-  assert.equal(args.costCents, 250);
 });
 
 test("numbersDueForMonthMeter: ein Beleg anderer Art mit numberId sperrt die Nummer nicht", () => {

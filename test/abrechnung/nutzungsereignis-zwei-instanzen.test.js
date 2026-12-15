@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import express from "express";
-
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nutzung_a";
@@ -40,7 +34,6 @@ const minute = (tenantId, menge = 1) => ({
 });
 
 const idsDerTabelle = async (zeilen) => (await zeilen()).map((zeile) => zeile.id);
-const gesendet = async (zeilen) => (await zeilen()).map((zeile) => zeile.stripe_meter_sent);
 
 test("Ein Nutzungsereignis steht nach dem Buchen ohne save() mit allen Spalten in der Tabelle", async () => {
   const { a, zeilen } = await zweiInstanzen();
@@ -131,45 +124,6 @@ test("Nachladen ohne Mandant holt die Ereignisse aller Mandanten", async () => {
   assert.deepEqual(mandantenDerKopie(b), [MANDANT, ANDERER].sort());
 });
 
-test("Ein gesendetes Ereignis springt nicht auf ungesendet zurueck, wenn die andere Instanz speichert", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  const ereignis = a.recordUsageEvent(minute(MANDANT));
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen(MANDANT);
-  assert.equal(a.markMeterEventsSent([ereignis.id]), 1);
-  await a.drainFlushes();
-  assert.deepEqual(await gesendet(zeilen), [true]);
-  b.save();
-  b.recordUsageEvent(minute(MANDANT));
-  await b.drainFlushes();
-  const gesetzt = (await zeilen()).find((zeile) => zeile.id === ereignis.id);
-  assert.equal(gesetzt.stripe_meter_sent, true);
-});
-
-test("Instanz B sieht nach dem Nachladen ein von A gesendetes Ereignis nicht mehr als offen", async () => {
-  const { a, b } = await zweiInstanzen();
-  const ereignis = a.recordUsageEvent(minute(MANDANT));
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen(MANDANT);
-  assert.equal(b.pendingMeterEvents().length, 1);
-  a.markMeterEventsSent([ereignis.id]);
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen(MANDANT);
-  assert.deepEqual(b.pendingMeterEvents(), []);
-});
-
-test("Als gesendet markiert wird nur das genannte Ereignis, nicht das daneben", async () => {
-  const { a, zeilen } = await zweiInstanzen();
-  const erstes = a.recordUsageEvent(minute(MANDANT));
-  const zweites = a.recordUsageEvent(minute(ANDERER));
-  await a.drainFlushes();
-  a.markMeterEventsSent([erstes.id]);
-  await a.drainFlushes();
-  const nachId = Object.fromEntries((await zeilen()).map((zeile) => [zeile.id, zeile.stripe_meter_sent]));
-  assert.deepEqual(nachId, { [erstes.id]: true, [zweites.id]: false });
-  assert.equal(a.markMeterEventsSent([erstes.id]), 0);
-});
-
 const mandantenDerKopie = (store) => {
   const { usageEvents } = store.load();
   return usageEvents.map((ereignis) => ereignis.tenantId).sort();
@@ -231,106 +185,6 @@ test("Faellt die Datenbank beim Nachladen aus, bleibt die Kopie unveraendert und
   assert.deepEqual(b.load().usageEvents, []);
 });
 
-function meterAttrappe() {
-  const meldungen = [];
-  return { meldungen, reportMeter: async (meldung) => void meldungen.push(meldung) };
-}
-
-async function mitMeterRoute(store, arbeit) {
-  const billing = meterAttrappe();
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeBillingRoutes({
-      config: withConfigNamespaces({ paymentEnabled: true, flushEpochIso: PERIODE_START }),
-      store,
-      audit: () => {},
-      billing,
-      tenant: {},
-      operatorAuth: operatorAuthPassThrough(),
-    }),
-  );
-  const server = await new Promise((fertig) => {
-    const s = app.listen(0, "127.0.0.1", () => fertig(s));
-  });
-  try {
-    return await arbeit(`http://127.0.0.1:${server.address().port}`, billing);
-  } finally {
-    await new Promise((fertig) => server.close(fertig));
-  }
-}
-
-test("Der Zaehlerlauf meldet das Ereignis einer anderen Instanz und merkt es in der Tabelle als gesendet", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  a.recordUsageEvent(minute(MANDANT, 4));
-  a.recordUsageEvent(minute(ANDERER, 6));
-  await a.drainFlushes();
-  await mitMeterRoute(b, async (basis, billing) => {
-    const antwort = await abrufMitFrist(`${basis}/api/billing/flush-meters`, { method: "POST" });
-    assert.deepEqual(await antwort.json(), { sent: 2, failed: 0, skipped: 0, skipReason: null });
-    assert.deepEqual(
-      billing.meldungen.map((m) => [m.tenantRef, m.kind, m.quantity]).sort(),
-      [[MANDANT, "voice_minute", 4], [ANDERER, "voice_minute", 6]],
-    );
-  });
-  assert.deepEqual(await gesendet(zeilen), [true, true]);
-  await a.nutzungsereignisseNachladen();
-  assert.deepEqual(a.pendingMeterEvents(), []);
-});
-
-test("Der Zaehlerlauf mit einem Speicher ohne Nachladen und ohne Markieren laeuft wie bisher", async () => {
-  const { b } = await zweiInstanzen();
-  const ereignis = b.recordUsageEvent(minute(MANDANT, 2));
-  const schlicht = { load: () => b.load(), save: () => b.save() };
-  await mitMeterRoute(schlicht, async (basis) => {
-    const antwort = await abrufMitFrist(`${basis}/api/billing/flush-meters`, { method: "POST" });
-    assert.deepEqual(await antwort.json(), { sent: 1, failed: 0, skipped: 0, skipReason: null });
-  });
-  assert.equal(ereignis.stripeMeterSent, true);
-});
-
-test("Ein von A gesendetes Ereignis, das B nachgeladen hat, schreibt B beim Markieren nicht noch einmal", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  const ereignis = a.recordUsageEvent(minute(MANDANT));
-  await a.drainFlushes();
-  a.markMeterEventsSent([ereignis.id]);
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen(MANDANT);
-  const zugriffe = mock.method(runner, "withClient");
-  try {
-    b.markMeterEventsSent([ereignis.id]);
-    await b.drainFlushes();
-    assert.equal(zugriffe.mock.callCount(), 0);
-  } finally {
-    zugriffe.mock.restore();
-  }
-});
-
-test("Nachladen setzt ein Ereignis, das bei der anderen Instanz noch offen ist, nicht auf gesendet", async () => {
-  const { a, b } = await zweiInstanzen();
-  a.recordUsageEvent(minute(MANDANT));
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen(MANDANT);
-  await b.nutzungsereignisseNachladen(MANDANT);
-  assert.equal(b.pendingMeterEvents().length, 1);
-});
-
-test("Markieren schreibt nur das genannte Ereignis, nicht die Ereignisse anderer Mandanten", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  const erstes = a.recordUsageEvent(minute(MANDANT));
-  a.recordUsageEvent(minute(ANDERER));
-  await a.drainFlushes();
-  await b.nutzungsereignisseNachladen();
-  const zugriffe = mock.method(runner, "withClient");
-  try {
-    b.markMeterEventsSent([erstes.id]);
-    await b.drainFlushes();
-    assert.equal(zugriffe.mock.callCount(), 1);
-  } finally {
-    zugriffe.mock.restore();
-  }
-});
-
 test("Das Schreiben setzt den Mandanten-Kontext je Mandant der vorgemerkten Ereignisse", async () => {
   const { a, runner } = await zweiInstanzen();
   const original = runner.withClient;
@@ -390,81 +244,4 @@ test("Nachladen ohne Periodenbeginn holt keine Zeile und schreibt das eigene ges
   await b.nutzungsereignisseNachladen(MANDANT, { abIso: null });
   assert.deepEqual(idsDerKopie(b), [offen.id]);
   assert.deepEqual(await idsDerTabelle(zeilen), [vonA.id]);
-});
-
-async function buchenUndWaehrendDesErstschreibensMarkieren(store, runner, weitereZugriffe) {
-  const { withClient: echt } = runner;
-  const datenbank = mock.method(runner, "withClient", weitereZugriffe);
-  let ereignis;
-  let markiert;
-  datenbank.mock.mockImplementationOnce((arbeit) =>
-    echt((client) =>
-      arbeit({
-        ...client,
-        query: (text, parameter) => {
-          if (text.startsWith("INSERT INTO usage_event")) markiert = store.markMeterEventsSent([ereignis.id]);
-          return client.query(text, parameter);
-        },
-      }),
-    ),
-  );
-  try {
-    ereignis = store.recordUsageEvent(minute(MANDANT, 4));
-    await store.drainFlushes();
-    assert.equal(markiert, 1);
-    assert.equal(datenbank.mock.callCount(), 2);
-  } finally {
-    datenbank.mock.restore();
-  }
-  return ereignis;
-}
-
-async function markierSchreibenScheitert(store, runner) {
-  const meldungen = mock.method(console, "error", () => {});
-  try {
-    const ereignis = await buchenUndWaehrendDesErstschreibensMarkieren(store, runner, () =>
-      Promise.reject(new Error("db weg")),
-    );
-    assert.deepEqual(erstesArgument(meldungen), [SCHREIBFEHLER_LOG, "db weg"]);
-    return ereignis;
-  } finally {
-    meldungen.mock.restore();
-  }
-}
-
-test("Scheitert das Markier-Schreiben nach einer Marke im laufenden Erstschreiben, schreibt das Nachladen die Marke nicht nach", async () => {
-  const { a, runner, zeilen } = await zweiInstanzen();
-  await markierSchreibenScheitert(a, runner);
-  assert.deepEqual(await gesendet(zeilen), [false]);
-  await a.nutzungsereignisseNachladen(MANDANT);
-  assert.deepEqual(await gesendet(zeilen), [false]);
-});
-
-test("Nach einem gescheiterten Markier-Schreiben meldet der Zaehlerlauf der anderen Instanz das alte Ereignis mit dem neuen", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  await markierSchreibenScheitert(a, runner);
-  a.recordUsageEvent(minute(MANDANT, 6));
-  await a.drainFlushes();
-  await mitMeterRoute(b, async (basis, billing) => {
-    const antwort = await abrufMitFrist(`${basis}/api/billing/flush-meters`, { method: "POST" });
-    assert.deepEqual(await antwort.json(), { sent: 1, failed: 0, skipped: 0, skipReason: null });
-    assert.deepEqual(
-      billing.meldungen.map((m) => m.quantity),
-      [10],
-    );
-  });
-});
-
-test("Gelingen Erstschreiben und Markier-Schreiben im Wettlauf, ist die Marke gespeichert und nichts bleibt vorgemerkt", async () => {
-  const { a, runner, zeilen } = await zweiInstanzen();
-  const ereignis = await buchenUndWaehrendDesErstschreibensMarkieren(a, runner, runner.withClient);
-  assert.deepEqual(await gesendet(zeilen), [true]);
-  const zugriffe = mock.method(runner, "withClient");
-  try {
-    assert.equal(a.markMeterEventsSent([ereignis.id]), 0);
-    await a.drainFlushes();
-    assert.equal(zugriffe.mock.callCount(), 0);
-  } finally {
-    zugriffe.mock.restore();
-  }
 });

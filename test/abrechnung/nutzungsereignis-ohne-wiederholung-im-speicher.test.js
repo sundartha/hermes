@@ -39,8 +39,6 @@ async function beiAusfall(runner, arbeit) {
 async function nachAusfallAlleWegeLaufen(store) {
   const eigenes = store.recordUsageEvent(minute(2));
   await store.drainFlushes();
-  store.markMeterEventsSent([eigenes.id]);
-  await store.drainFlushes();
   await store.nutzungsereignisseNachladen(MANDANT);
   return eigenes;
 }
@@ -69,7 +67,7 @@ test("Nachladen schreibt ein gescheitertes Pflicht-Ereignis nicht aus dem Speich
   assert.deepEqual(await ids(), []);
 });
 
-test("Ein gescheitertes Buchen ueber recordUsageEvent wird weder beim Markieren noch beim Nachladen nachgeschrieben", async () => {
+test("Ein gescheitertes Buchen ueber recordUsageEvent wird weder beim naechsten Buchen noch beim Nachladen nachgeschrieben", async () => {
   const { store, runner, ids } = await bereit();
   const verloren = await beiAusfall(runner, async (wiederherstellen) => {
     const ereignis = store.recordUsageEvent(minute());
@@ -78,8 +76,6 @@ test("Ein gescheitertes Buchen ueber recordUsageEvent wird weder beim Markieren 
     return ereignis;
   });
   const eigenes = store.recordUsageEvent(minute(2));
-  await store.drainFlushes();
-  store.markMeterEventsSent([eigenes.id]);
   await store.drainFlushes();
   await store.nutzungsereignisseNachladen(MANDANT);
   assert.deepEqual(await ids(), [eigenes.id]);

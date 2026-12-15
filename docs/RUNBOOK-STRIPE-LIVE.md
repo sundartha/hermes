@@ -40,19 +40,9 @@ Dashboard -> Produktkatalog -> Produkt anlegen (2x):
 
 **Check:** Beide Preise erscheinen im Live-Produktkatalog als "Wiederkehrend / Monatlich".
 
-## 3. Stripe Live: die 3 Meter anlegen
+## 3. (entfaellt)
 
-Dashboard -> Abrechnung/Billing -> Zaehler (Meters) -> 3 Meter anlegen. Der
-**event_name muss EXAKT** so heissen (Mapping in `src/billing/stripe.ts`,
-`STRIPE_METER_EVENT_NAME` — sonst HTTP 400 beim Meter-Flush):
-
-| Meter (Anzeigename frei) | event_name (exakt) | Aggregation |
-|---|---|---|
-| Voice-Minuten | `voice_minutes` | Summe (sum) ueber `value` |
-| AI-Tokens | `ai_tokens` | Summe (sum) ueber `value` |
-| Nummern-Monate | `number_months` | Summe (sum) ueber `value` |
-
-**Check:** `POST /api/billing/flush-meters` (Schritt 8) meldet `failed: 0`.
+Hermes meldet keinen Verbrauch an Stripe; es gibt keine Meter im Stripe-Dashboard anzulegen.
 
 ## 4. Stripe Live: Webhook-Endpoint anlegen
 
@@ -112,7 +102,7 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
 4. Nummern-Onboarding: Hold ueber `NUMBER_SETUP_FEE_CENTS` erscheint als PaymentIntent (`requires_capture`), nach Nummernkauf `succeeded` mit `livemode: true`.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
-6. `POST /api/billing/flush-meters` (Admin-Session im Browser; Basic-Auth reicht seit AUTH-P6 nicht mehr) -> `{ sent: >0, failed: 0 }`; Meter-Events im Stripe-Dashboard sichtbar.
+6. (entfaellt: Hermes meldet keinen Verbrauch an Stripe.)
 7. Aufraeumen: Test-Abo im Stripe-Dashboard kuendigen, Zahlung(en) refunden, ggf. Nummer wieder freigeben.
 
 ## 8. Rollback

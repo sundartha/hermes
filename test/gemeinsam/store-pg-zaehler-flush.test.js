@@ -7,8 +7,6 @@ const KEIN_ZYKLUS_DATUM = "kein-datum";
 const PLATFORM_CHARS = 238;
 const TENANT_CHARS = 729;
 const MONATSSCHLUESSEL = "2026-10";
-const VOICE_MINUTE_KIND = "voice_minute";
-const VOICE_MINUTEN = 3;
 
 async function mitFlushZaehler() {
   const { store, runner } = await makePgTestStore();
@@ -109,41 +107,4 @@ test("markCostCrossCheckAttempted schreibt beim zweiten Aufruf mit unveraenderte
     store.markCostCrossCheckAttempted(MONATSSCHLUESSEL),
   );
   assert.equal(flushes, 1);
-});
-
-test("markMeterEventsSent persistiert die Meter-Markierung ueber einen Neustart", async () => {
-  const { store, runner } = await mitFlushZaehler();
-  const ereignis = store.recordUsageEvent({
-    tenantId: BOOTSTRAP_TENANT_ID,
-    kind: VOICE_MINUTE_KIND,
-    quantity: VOICE_MINUTEN,
-    costCents: 0,
-  });
-  await store.drainFlushes();
-
-  const gesendet = store.markMeterEventsSent([ereignis.id]);
-  await store.drainFlushes();
-
-  assert.equal(gesendet, 1);
-  const geoeffnet = await neuGeoeffnet(runner);
-  assert.deepEqual(geoeffnet.pendingMeterEvents(), []);
-});
-
-test("markMeterEventsSent flusht bei bereits gesendetem oder unbekanntem Ereignis nicht", async () => {
-  const { store, zaehler } = await mitFlushZaehler();
-  const ereignis = store.recordUsageEvent({
-    tenantId: BOOTSTRAP_TENANT_ID,
-    kind: VOICE_MINUTE_KIND,
-    quantity: VOICE_MINUTEN,
-    costCents: 0,
-  });
-  store.markMeterEventsSent([ereignis.id]);
-
-  const bereitsGesendet = await flushesDurch(store, zaehler, () => store.markMeterEventsSent([ereignis.id]));
-  const unbekannt = await flushesDurch(store, zaehler, () => store.markMeterEventsSent(["ue_unbekannt"]));
-
-  assert.equal(bereitsGesendet.ergebnis, 0);
-  assert.equal(bereitsGesendet.flushes, 0);
-  assert.equal(unbekannt.ergebnis, 0);
-  assert.equal(unbekannt.flushes, 0);
 });

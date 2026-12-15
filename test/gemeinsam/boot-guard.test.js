@@ -4,7 +4,6 @@ import express from "express";
 import {
   guardedBoot,
   fakeOriginateBootBlocked,
-  meterMappingGaps,
   alertChannelFindings,
   bootstrapHealDecision,
   sttProfileFindings,
@@ -90,20 +89,6 @@ test("OUT-05 F2: fakeOriginateBootBlocked-Wahrheitstabelle", () => {
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: true, skipTwilioSignatureCheck: true }), false);
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: false, skipTwilioSignatureCheck: false }), false);
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: false, skipTwilioSignatureCheck: true }), false);
-});
-
-test("S1-7: meterMappingGaps meldet fehlende Meter-Abbildungen (Boot-Assertion)", () => {
-  const kinds = ["voice_minute", "ai_token", "sms", "number_month"];
-  assert.deepEqual(
-    meterMappingGaps(kinds, { voice_minute: "x", ai_token: "y", sms: "z", number_month: "w" }),
-    [],
-    "vollstaendige Abbildung -> keine Luecke",
-  );
-  assert.deepEqual(
-    meterMappingGaps(kinds, { voice_minute: "x", ai_token: "y", number_month: "w" }),
-    ["sms"],
-    "kuenstlich unvollstaendige Map -> Luecke gemeldet",
-  );
 });
 
 test("P5-B1: alertChannelFindings('') -> genau ein Befund, UNSET, nicht fatal", () => {

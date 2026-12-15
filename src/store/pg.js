@@ -40,7 +40,6 @@ import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
-import { macheMeterVormerkungSql } from "./meter-vormerkung-sql.ts";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
 import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
@@ -130,14 +129,11 @@ const ereignisEinmalJeZustand = new WeakMap();
 
 const anrufKostenJeZustand = new WeakMap();
 
-const meterVormerkungJeZustand = new WeakMap();
-
 export const pflichtSchreibwegeVon = (speicher) => ({
   tarifDeckeSchreiben: (tenantId) => tarifDeckeJeZustand.get(speicher.load())(tenantId),
   recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
   recordUsageEventOhneVormerkung: (eingabe) => ereignisEinmalJeZustand.get(speicher.load())(eingabe),
   bucheAnrufKosten: (eingabe) => anrufKostenJeZustand.get(speicher.load())(eingabe),
-  meterVormerkung: () => meterVormerkungJeZustand.get(speicher.load()),
 });
 
 async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
@@ -194,13 +190,12 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   widerrufBestaetigtAbo: "widerruf_bestaetigt_abo",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten, meterVormerkung }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten }) {
   nutzungJeZustand.set(zustand, nutzung);
   tarifDeckeJeZustand.set(zustand, tarifDecke);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
   anrufKostenJeZustand.set(zustand, anrufKosten);
-  meterVormerkungJeZustand.set(zustand, meterVormerkung);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -256,7 +251,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => jetztDatum().toISOString() });
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten, meterVormerkung: macheMeterVormerkungSql({ einreihen }) });
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten });
     return state;
   }
 
@@ -903,14 +898,6 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
       }
     },
     planMinutesExceeded: (tenantId, opts) => ops.planMinutesExceeded(requireState(), tenantId, opts),
-    pendingMeterEvents: () => ops.pendingMeterEvents(requireState()),
-    markMeterEventsSent(eventIds) {
-      const state = requireState();
-      const sentCount = ops.markMeterEventsSent(state, eventIds);
-      const ids = new Set(eventIds);
-      void nutzungsereignisse.schreiben(state.usageEvents.filter((ereignis) => ids.has(ereignis.id)));
-      return sentCount;
-    },
 
     setKycLevel(tenantId, level) {
       const tenant = ops.setKycLevel(requireState(), tenantId, level);

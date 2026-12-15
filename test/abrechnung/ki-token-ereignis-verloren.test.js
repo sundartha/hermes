@@ -10,7 +10,6 @@ const AUSGABE_TOKEN = 200_000;
 const MENGE = EINGABE_TOKEN + AUSGABE_TOKEN;
 const ZUSAMMENFASSUNG = "Termin am Dienstag bestätigt.";
 const VERLOREN_LOG = "[billing] ki-token-ereignis verloren:";
-const METER_EREIGNIS = "ai_tokens";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
@@ -24,8 +23,6 @@ const LLM_ANTWORT = Object.freeze({
   stop_sequence: null,
   usage: { input_tokens: EINGABE_TOKEN, output_tokens: AUSGABE_TOKEN, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
 });
-
-const meterMeldungen = [];
 
 async function dienst(antworten) {
   const server = http.createServer((anfrage, antwort) => {
@@ -48,10 +45,7 @@ async function dienst(antworten) {
 }
 
 const llmAdresse = await dienst(() => LLM_ANTWORT);
-const stripeAdresse = await dienst((anfrage, koerper) => {
-  if (anfrage.url === "/v1/billing/meter_events") meterMeldungen.push(Object.fromEntries(new URLSearchParams(koerper)));
-  return {};
-});
+const stripeAdresse = await dienst(() => ({}));
 
 Object.assign(process.env, {
   PAYMENT_ENABLED: "true",
@@ -60,7 +54,6 @@ Object.assign(process.env, {
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: "price_starter_ki_token",
   STRIPE_BUSINESS_PRICE_ID: "price_business_ki_token",
-  BILLING_FLUSH_EPOCH: "2000-01-01T00:00:00.000Z",
   NUMBER_SETUP_FEE_CENTS: "500",
   PLATFORM_SPEND_WARN_PERCENT: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "6",
@@ -90,15 +83,15 @@ let eingerichtet;
 
 async function einrichten() {
   const hermes = laufendesHermes();
-  const { sessionCookie } = await hermes.anmelden();
+  await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
   await hermes.db.exec(STOERUNG_SQL);
-  return { hermes, tenantId, sessionCookie };
+  return { hermes, tenantId };
 }
 
 async function aufbau(t, { ausfall }) {
   eingerichtet ??= einrichten();
-  const { hermes, tenantId, sessionCookie } = await eingerichtet;
+  const { hermes, tenantId } = await eingerichtet;
   const { db } = hermes;
   await db.query(AUSFALL_AUS_SQL);
 
@@ -107,15 +100,6 @@ async function aufbau(t, { ausfall }) {
       await transaktion.query(MANDANT_SQL, [tenantId]);
       return (await transaktion.query(sql, [tenantId, ...werte])).rows;
     });
-
-  async function zaehlerLauf() {
-    meterMeldungen.length = 0;
-    const antwort = await hermes.anfrage("/api/billing/flush-meters", { method: "POST", headers: { cookie: sessionCookie } });
-    assert.equal(antwort.status, HTTP_OK);
-    await antwort.arrayBuffer();
-    await store.drainFlushes();
-    return meterMeldungen.filter((meldung) => meldung.event_name === METER_EREIGNIS).map((meldung) => Number(meldung["payload[value]"]));
-  }
 
   async function anrufAbschliessen() {
     const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Termin", tenantId, provider: "telnyx" });
@@ -140,28 +124,27 @@ async function aufbau(t, { ausfall }) {
     await store.save();
     return (await lies(NUTZUNG_SQL))[0] ?? { eingabe: 0, ausgabe: 0 };
   };
-  const ausstehend = () => store.pendingMeterEvents().filter((ereignis) => ereignis.kind === "ai_token");
+  const imSpiegel = () => store.load().usageEvents.filter((ereignis) => ereignis.kind === "ai_token" && ereignis.tenantId === tenantId);
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
 
-  await zaehlerLauf();
   if (ausfall) await db.query(AUSFALL_AN_SQL);
   const heilen = () => db.query(AUSFALL_AUS_SQL);
-  return { tenantId, anrufAbschliessen, ereignisse, nutzung, ausstehend, verloren, zaehlerLauf, heilen };
+  return { tenantId, anrufAbschliessen, ereignisse, nutzung, imSpiegel, verloren, heilen };
 }
 
 const zeileVon = (zeilen, callId) => zeilen.filter((zeile) => zeile.call_id === callId);
+const ereignisVon = (ereignisse, callId) => ereignisse.filter((ereignis) => ereignis.callId === callId);
 
-test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event, und der Zählerlauf meldet sie", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event und im Spiegel", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: false });
 
   const callId = await lauf.anrufAbschliessen();
 
   const zeilen = zeileVon(await lauf.ereignisse(), callId);
   assert.deepEqual(zeilen.map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(lauf.ausstehend().map((ereignis) => [ereignis.callId, ereignis.quantity]), [[callId, MENGE]]);
-  assert.deepEqual(await lauf.zaehlerLauf(), [MENGE]);
+  assert.deepEqual(ereignisVon(lauf.imSpiegel(), callId).map((ereignis) => ereignis.quantity), [MENGE]);
   assert.deepEqual(lauf.verloren(), []);
 });
 
@@ -196,15 +179,16 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die ne
   const zeilen = await lauf.ereignisse();
   assert.deepEqual(zeileVon(zeilen, verlorenerAnruf), []);
   assert.deepEqual(zeileVon(zeilen, neuerAnruf).map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(lauf.ausstehend().map((ereignis) => ereignis.callId), [neuerAnruf]);
+  assert.deepEqual(ereignisVon(lauf.imSpiegel(), verlorenerAnruf), []);
+  assert.deepEqual(ereignisVon(lauf.imSpiegel(), neuerAnruf).map((ereignis) => ereignis.quantity), [MENGE]);
 });
 
-test("Der Zählerlauf meldet das verlorene Ereignis weder an Stripe noch schreibt er es nachträglich", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Das verlorene Ereignis steht nicht im Spiegel und wird nach der Heilung nicht nachträglich geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t, { ausfall: true });
   const callId = await lauf.anrufAbschliessen();
 
-  assert.deepEqual(lauf.ausstehend(), []);
+  assert.deepEqual(ereignisVon(lauf.imSpiegel(), callId), []);
   await lauf.heilen();
-  assert.deepEqual(await lauf.zaehlerLauf(), []);
+  await store.drainFlushes();
   assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);
 });

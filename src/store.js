@@ -206,7 +206,6 @@ function setzeBackend(neu) {
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
   bucheAnrufKosten = neu.bucheAnrufKosten;
-  meterVormerkung = neu.meterVormerkung;
 }
 
 async function pgOeffnen() {
@@ -258,7 +257,6 @@ export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
 export let bucheAnrufKosten = null;
-export let meterVormerkung = null;
 
 export const {
   poolZustand,
@@ -423,8 +421,6 @@ export const {
   budgetVorbelegen,
   recordUsageEvent,
   planMinutesExceeded,
-  pendingMeterEvents,
-  markMeterEventsSent,
   nutzungsereignisseNachladen,
   offeneSprachminuten,
   setKycLevel,

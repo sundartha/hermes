@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { starteHermesMitPglite, LOGIN_SUB } from "./server-mit-testdatenbank.js";
+import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
@@ -16,7 +16,6 @@ const HTTP_OK = 200;
 const KARTE = { customerId: "cus_geld", paymentMethodId: "pm_geld", paymentMethodType: "card" };
 const NUMMER_E164 = "+12025550100";
 const ABGELAUFEN = "Die Frist ist abgelaufen";
-const ZAEHLER_ENDE = "2000-01-01T00:00:00.000Z";
 const ZEITGRENZE_MS = 120_000;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
@@ -28,7 +27,6 @@ Object.assign(config.billing, {
   stripeSecretKey: "sk_test_geld_frist",
   stripeApiBase: STRIPE_BASIS,
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-  flushEpochIso: ZAEHLER_ENDE,
   numberSetupFeeCents: 300,
 });
 Object.assign(config.telephony, { telnyxApiKey: "KEYtest-geld-frist", telnyxApiBase: TELNYX_BASIS });
@@ -68,7 +66,6 @@ function stripeAntwort(ziel, init) {
   if (pfad === "/v1/payment_intents") return json({ id: "pi_geld" });
   if (pfad === "/v1/payment_intents/pi_geld/capture") return json({});
   if (pfad === "/v1/payment_intents/pi_geld/cancel") return json({});
-  if (pfad === "/v1/billing/meter_events") return json({});
   if (pfad === "/v1/customers") return json({ id: "cus_neu_geld" });
   if (pfad === "/v1/checkout/sessions") return json({ id: "cs_geld", url: "https://checkout.stripe.invalid/cs_geld" });
   if (pfad.startsWith("/v1/subscriptions/") && init.method === "GET")
@@ -225,70 +222,5 @@ for (const [name, ausfall] of [
     assert.equal(posts(anfragen, "/v1/payment_intents").length, 1, "genau eine Haltung");
     assert.equal(anfragen.filter(({ methode, pfad }) => methode === "DELETE" && pfad === "/v2/phone_numbers/pnum_geld").length, 1);
     assert.equal(fristen.length, 4, "Haltung, Nummernkauf, Einziehen und Lösen haben je eine Frist");
-  });
-}
-
-let zaehlerEreignisse = 0;
-
-async function ereignisAnlegen() {
-  zaehlerEreignisse += 1;
-  store.markMeterEventsSent(store.pendingMeterEvents().map((zeile) => zeile.id));
-  const id = `ue_geld_frist_${zaehlerEreignisse}`;
-  const tenantId = `t_zaehler_${zaehlerEreignisse}`;
-  store.load().tenants.push({ id: tenantId, status: "active" });
-  store.save();
-  await store.drainFlushes();
-  await store.recordUsageEventBestaetigt({ id, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
-  return id;
-}
-
-async function zaehlerMelden(stripe) {
-  const hermes = laufendesHermes();
-  const { sessionCookie } = await hermes.anmelden();
-  await hermes.db.query(
-    "UPDATE tenant SET status = 'active' WHERE id IN (SELECT tenant_id FROM account WHERE sub = $1)",
-    [LOGIN_SUB],
-  );
-  const id = await ereignisAnlegen();
-  const lauf = await mitAussenwelt({ stripe }, async () => {
-    const antwort = await hermes.anfrage("/api/billing/flush-meters", {
-      method: "POST",
-      headers: { cookie: sessionCookie },
-    });
-    return { status: antwort.status, koerper: await antwort.json() };
-  });
-  const ereignis = store.load().usageEvents.find((zeile) => zeile.id === id);
-  return { id, ereignis, ...lauf };
-}
-
-test("Geld-Frist: Zähler-Ereignis mit antwortender Gegenseite trägt Frist-Signal, Schlüssel und Körper unverändert", async () => {
-  const { id, ereignis, ergebnis, anfragen, fristen } = await zaehlerMelden(stripeAntwort);
-
-  assert.deepEqual(ergebnis, { status: HTTP_OK, koerper: { sent: 1, failed: 0, skipped: 0, skipReason: null } });
-  assert.equal(ereignis.stripeMeterSent, true);
-  const [meldung] = posts(anfragen, "/v1/billing/meter_events");
-  assert.ok(meldung.init.signal instanceof AbortSignal, "Anfrage trägt ein Frist-Signal");
-  assert.equal("fristMs" in meldung.init, false, "fristMs erreicht fetch nicht");
-  assert.equal(meldung.init.headers["Idempotency-Key"], `meter_${ereignis.tenantId}_voice_minute_${id}`);
-  const koerper = new URLSearchParams(String(meldung.init.body));
-  assert.equal(koerper.get("event_name"), "voice_minutes");
-  assert.equal(koerper.get("payload[value]"), "2");
-  assert.equal(fristen.length, 1);
-  assert.ok(fristen[0] >= NEUE_FRIST_UNTERGRENZE_MS, `Frist ${fristen[0]} liegt unter 30 s`);
-});
-
-for (const [name, ausfall] of [
-  ["Fristabbruch", schweigt],
-  ["Netzfehler", netzfehler],
-]) {
-  test(`Geld-Frist: ${name} beim Zähler-Ereignis -> als fehlgeschlagen gezählt, nicht als gesendet markiert, kein zweiter Versuch`, async () => {
-    const { ereignis, ergebnis, anfragen, fristen } = await zaehlerMelden(
-      ausfallBei(["/v1/billing/meter_events"], ausfall),
-    );
-
-    assert.deepEqual(ergebnis, { status: HTTP_OK, koerper: { sent: 0, failed: 1, skipped: 0, skipReason: null } });
-    assert.equal(ereignis.stripeMeterSent, false);
-    assert.equal(posts(anfragen, "/v1/billing/meter_events").length, 1);
-    assert.equal(fristen.length, 1, "das Zähler-Ereignis trägt genau eine Frist");
   });
 }

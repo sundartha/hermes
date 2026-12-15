@@ -294,7 +294,7 @@
   },
   "src/billing/meter.js": {
     "id-length": {
-      "count": 3
+      "count": 1
     }
   },
   "src/billing/metering.ts": {
@@ -678,11 +678,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/api-flush-meters.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/abrechnung/api-platform-costs.test.js": {
     "max-params": {
       "count": 1
@@ -979,7 +974,7 @@
   },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 17
+      "count": 16
     }
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
