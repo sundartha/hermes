@@ -12,9 +12,8 @@ import {
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
-import { texteDesAnrufs } from "./anruf-lesen.ts";
 
-type Anruf = Parameters<typeof pickTranscript>[1] & { language?: string };
+type Anruf = Parameters<typeof pickTranscript>[1];
 type Ende = ReturnType<typeof pickTranscript>;
 
 interface Rueckfrage {
@@ -45,6 +44,7 @@ interface AntwortAbfrage {
 function endeFelder(done: Ende | null) {
   return {
     result_summary: done?.result_summary ?? null,
+    result_pending: done?.result_pending ?? null,
     objective_achieved: done?.objective_achieved ?? null,
     result_state: done?.result_state ?? null,
     result_reason: done?.result_reason ?? null,
@@ -52,7 +52,7 @@ function endeFelder(done: Ende | null) {
 }
 
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
-  const done = finished ? pickTranscript(callId, finished, texteDesAnrufs(finished).anrufAnsicht) : null;
+  const done = finished ? pickTranscript(callId, finished) : null;
   const result = finished?.result;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {

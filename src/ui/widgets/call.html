@@ -163,7 +163,6 @@
     var FALLBACK_TIMEOUT_MS = 15000;
     var RESULT_RETRY_MS = 3000;
     var MAX_RESULT_RETRIES = 5;
-    var AWAIT_SUMMARIES = /*__AWAIT_SUMMARIES__*/;
 
     var TOOL_GET_STATUS = "get_call_status";
     var TOOL_GET_CALL_RESULT = "get_call_result";
@@ -673,7 +672,7 @@
 
     function isAwaitPlaceholder(data) {
       if (data.objective_achieved !== "unclear") return false;
-      return currentStatus !== "completed" || AWAIT_SUMMARIES.indexOf(data.result_summary) !== -1;
+      return currentStatus !== "completed" || data.result_pending === true;
     }
 
     function applySummaryRow(data, awaiting) {

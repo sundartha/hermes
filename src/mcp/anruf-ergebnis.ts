@@ -1,6 +1,5 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widget-i18n.js";
 import { mapStatus, resultCardView } from "../call-result.ts";
-import { localeFor } from "../i18n/locales.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { failureReasonBase } from "../telephony/failure-reason.ts";
 import { ergebnisZustand } from "../telephony/ergebnis-zustand.ts";
@@ -17,11 +16,6 @@ type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
   stimmenAnzahl?: unknown;
   result?: Ergebnis;
 };
-
-export interface AnrufTexte {
-  callFailedSummary: (failureReason?: string | null) => string | null;
-  awaitSummary?: string;
-}
 
 interface MaskierteKarte {
   outcome: string | null;
@@ -41,25 +35,20 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-const AWAIT_SUMMARY_PLACEHOLDER = localeFor("de").anrufAnsicht.awaitSummary;
-
-function ersterText(kandidaten: unknown[]): string | undefined {
-  for (const kandidat of kandidaten) {
-    if (typeof kandidat === "string" && kandidat !== "") return kandidat;
-  }
-  return undefined;
-}
-
 function maskedOrNull(text: string | null): string | null {
   return text === null ? null : maskRestrictedText(text);
 }
 
-export function pickTranscript(callId: string, call: AnrufAnsicht, texts: AnrufTexte | null = null): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string; objective_achieved: unknown } {
-  const failureSummary =
-    texts && mapStatus(call) === "failed" ? texts.callFailedSummary(call.failureReason) : null;
+function ausgewertet(call: AnrufAnsicht): boolean {
+  return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
+}
+
+export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown } {
+  const ergebnisDa = ausgewertet(call);
   return {
     call_id: callId,
-    result_summary: maskRestrictedText(ersterText([call.result || typeof call.objectiveAchieved === "boolean" ? call.summary : null, failureSummary, texts?.awaitSummary]) ?? AWAIT_SUMMARY_PLACEHOLDER),
+    result_summary: ergebnisDa && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
+    result_pending: !ergebnisDa && mapStatus(call) !== "failed",
     objective_achieved: call.objectiveAchieved ?? "unclear",
     ...ergebnisZustand(call),
     ...maskedResultCard(call.result),

@@ -9,7 +9,6 @@ import {
   WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
 } from "./wing-markup.ts";
 import { HUD_CARD_CSS } from "./hud-card-css.ts";
-import { AWAIT_SUMMARY } from "../i18n/platzhalter/warte-texte.ts";
 
 export const WIDGET_AGENT_STATUS = "agent-status";
 export const WIDGET_MY_NUMBER = "my-number";
@@ -90,13 +89,6 @@ function withBindScript(html: string): string {
   return html.slice(0, idx) + BIND_SCRIPT + html.slice(idx);
 }
 
-const AWAIT_SUMMARIES_PLACEHOLDER = "/*__AWAIT_SUMMARIES__*/";
-const AWAIT_SUMMARIES_JSON = JSON.stringify([AWAIT_SUMMARY.de, AWAIT_SUMMARY.en, AWAIT_SUMMARY.fr]);
-
-function withAwaitSummaries(html: string): string {
-  return html.replace(AWAIT_SUMMARIES_PLACEHOLDER, () => AWAIT_SUMMARIES_JSON);
-}
-
 const WING_CSS_PLACEHOLDER = "/*__WING_CSS__*/";
 const WING_MARKUP_PLACEHOLDER = "<!--__WING_MARKUP__-->";
 
@@ -114,7 +106,7 @@ const WIDGET_BASE_HTML = Object.fromEntries(
     const withEngine = withWingEngine(withAssets);
     const withMount = withWingCanvasMount(withEngine);
     const withI18n = withI18nScript(withMount);
-    return [id, withBindScript(withAwaitSummaries(withI18n))];
+    return [id, withBindScript(withI18n)];
   }),
 );
 

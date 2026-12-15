@@ -5,8 +5,6 @@ interface FailureBundle {
   phrases: Readonly<Record<string, string>>;
 }
 
-export const FEHLSCHLAG_ANFANG = "The call did not go through.";
-
 export const FAILURE_REASON_TEXTS = Object.freeze({
   de: Object.freeze({
     reasonLabel: "Grund:",
@@ -76,14 +74,5 @@ export function makeStatusBody(statusLabel: string, bundle: FailureBundle) {
     return phrase
       ? `${target} (${statusPart}, ${bundle.reasonLabel} ${phrase})`
       : `${target} (${statusPart})`;
-  };
-}
-
-export function makeCallFailedSummary(lead: string, bundle: FailureBundle) {
-  const sentence = makeFailureSentence(bundle);
-  return (failureReason?: string | null): string | null => {
-    if (!failureReason) return null;
-    const phrase = sentence(failureReason);
-    return phrase ? `${lead} ${bundle.reasonLabel} ${phrase}` : lead;
   };
 }

@@ -21,7 +21,6 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { fehlschlagSatzFremd } from "./fehlschlag-satz.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
@@ -109,7 +108,7 @@ function pickCallStatus(callId: string, call: Anruf, texts: AnrufAnsichtTexte) {
 
 const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
 
-export const texteDesAnrufs = (callRecord: Pick<Anruf, "language">): Textpaket => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
+const texteDesAnrufs = (callRecord: Pick<Anruf, "language">): Textpaket => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
 
 function datumDesAnrufs(call: Pick<Anruf, "language" | "startedAt">): string {
   const sprache = String(primaryLanguage(spracheDesAnrufs(call)));
@@ -135,16 +134,16 @@ function callTextLine(entry: ListeneintragAnsicht): string {
 }
 
 async function callResultReply({ call_id: callId, language }: AnrufAbfrage, callRecord: Anruf) {
-  const loc = texteDesAnrufs(callRecord);
-  const fremderFehlschlag = mapStatus(callRecord) === "failed" ? await fehlschlagSatzFremd(callRecord) : null;
-  const texte = fremderFehlschlag === null ? loc.anrufAnsicht : { ...loc.anrufAnsicht, callFailedSummary: () => fremderFehlschlag };
   const data = {
-    ...pickTranscript(callId, callRecord, texte),
+    ...pickTranscript(callId, callRecord),
+    failure_reason: callOutcomeView(callRecord).failure_reason,
     ...callSubjectView(callRecord),
     next_steps: maskedNextSteps(callRecord.result),
   };
-  const text = jsonText({
+  const text = JSON.stringify({
     result_summary: data.result_summary,
+    result_pending: data.result_pending,
+    failure_reason: data.failure_reason,
     objective_achieved: data.objective_achieved,
     result_state: data.result_state,
     result_reason: data.result_reason,
