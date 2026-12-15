@@ -176,27 +176,25 @@ after(async () => {
 const anrufVon = (name) => stand.calls.find((c) => c.id === `call_${name}`);
 const hinweisVon = (name) => stand.notifications.find((n) => n.callId === `call_${name}`);
 
-function erwarteteZusammenfassung(fall) {
-  const summary = fall.summary === null ? null : (fall.summary ?? SUMME);
-  return [summary, fall.satz].filter(Boolean).join(" ");
-}
+const gespeicherteZusammenfassung = (fall) => (fall.summary === null ? null : (fall.summary ?? SUMME));
 
 for (const [name, fall] of Object.entries(FAELLE)) {
   test(`Anrufmeldung 4059: ${name}`, () => {
     const kopf = fall.kopf ?? KOPF[fall.sprache ?? "de"];
-    const zusammenfassung = erwarteteZusammenfassung(fall);
-    assert.equal(anrufVon(name).summary, zusammenfassung);
-    assert.equal(hinweisVon(name).body, `${kopf}: ${zusammenfassung}`);
+    const zusammenfassung = gespeicherteZusammenfassung(fall);
+    assert.equal(anrufVon(name).summary ?? null, zusammenfassung, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anrufVon(name).summary}`);
     const ergebnis = ergebnisZustand({ ...anrufVon(name), transcript: fall.transcript });
     assert.deepEqual([ergebnis.result_state, ergebnis.result_reason], fall.zustand);
+    const meldung = hinweisVon(name).body;
+    if (zusammenfassung !== null) assert.equal(meldung, `${kopf}: ${zusammenfassung}`, `die Benachrichtigung traegt keinen angehaengten Satz: ${meldung}`);
+    assert.ok(meldung.startsWith(kopf), meldung);
+    if (fall.satz) assert.ok(!meldung.includes(fall.satz), `die Benachrichtigung traegt keinen angehaengten Grundsatz: ${meldung}`);
+    assert.ok(!meldung.includes("undefined"), `kein undefined in der Benachrichtigung: ${meldung}`);
   });
 }
 
-test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt den Grund in der Benachrichtigung", () => {
-  assert.equal(
-    hinweisVon(ABBRUCH).body,
-    `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande) ${SATZ.de.menue}`,
-  );
+test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der Benachrichtigung nur den Statustext", () => {
+  assert.equal(hinweisVon(ABBRUCH).body, `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande)`);
 });
 
 test("Anrufmeldung 4059: der Auswertungsauftrag fragt, ob nur eine Mailbox erreicht wurde", () => {

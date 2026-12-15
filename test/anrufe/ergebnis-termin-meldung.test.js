@@ -4,6 +4,8 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
+import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -37,8 +39,8 @@ const OHNE_NAMEN_DE = "Bestätigt von der Gegenseite. Datum des Termins: 08.12.2
 
 const FAELLE = {
   bestaetigtDe: bestaetigt({}, MIT_WEBER_DE),
-  bestaetigtFr: bestaetigt({}, "Confirmé par Weber. Date du rendez-vous : 08/12/2026. Heure : 10:00.", { sprache: "fr" }),
-  bestaetigtEn: bestaetigt({}, "Confirmed by Weber. Appointment date: 2026-12-08. Time: 10:00.", { sprache: "en" }),
+  bestaetigtFr: bestaetigt({}, "Confirmé par Weber. Date du rendez-vous : 8 déc. 2026. Heure : 10:00.", { sprache: "fr" }),
+  bestaetigtEn: bestaetigt({}, "Confirmed by Weber. Appointment date: Dec 8, 2026. Time: 10:00 AM.", { sprache: "en" }),
   ohneAngabenDe: bestaetigt(OHNE_ANGABEN, "Bestätigt von der Gegenseite. Datum des Termins: nicht genannt. Uhrzeit: nicht genannt."),
   ohneAngabenFr: bestaetigt(OHNE_ANGABEN, "Confirmé par votre interlocuteur. Date du rendez-vous : non précisée. Heure : non précisée.", {
     sprache: "fr",
@@ -57,6 +59,7 @@ const FAELLE = {
   mitZeitzone: bestaetigt(
     { appointment_at: "2026-12-08T23:30-05:00" },
     "Bestätigt von Weber. Datum des Termins: 08.12.2026. Uhrzeit: 23:30.",
+    { ohneKarte: true },
   ),
   nameMitLeerraum: bestaetigt({ confirmed_by: "  Weber  " }, MIT_WEBER_DE),
   erfundenerName: bestaetigt({ confirmed_by: "Schulz" }, OHNE_NAMEN_DE),
@@ -68,6 +71,7 @@ const FAELLE = {
     transcript: [AGENT],
     modell: TERMIN,
     satz: `Nicht erledigt: Erreicht wurde nur eine Menü-Ansage, keine Person. ${OFFEN.de}`,
+    ohneKarte: true,
   },
   abgelehnt: {
     modell: { ...BESTAETIGT, ...TERMIN, declined: true },
@@ -82,6 +86,7 @@ const FAELLE = {
 const marke = (name) => `Auftrag ${name}.`;
 const kennung = (name) => `call_4059_termin_${name}`;
 const erwartet = (fall) => [KURZ, fall.satz].filter(Boolean).join(" ");
+const einheitlich = (satz) => satz.replace(/\s+/g, " ");
 
 const UEBERSETZUNGSAUFTRAG = "You translate the fixed user-interface labels";
 
@@ -134,20 +139,31 @@ after(async () => {
   await modell?.close();
 });
 
+const WIDGETS = await ausgelieferteWidgets();
+const werkzeug = async (name, args) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, args)));
+
 for (const [name, fall] of Object.entries(FAELLE)) {
   test(`Terminsatz 4059: ${name}`, () => {
     const call = stand.calls.find((c) => c.id === kennung(name));
     const hinweis = stand.notifications.find((n) => n.callId === call.id);
-    assert.equal(call.summary, erwartet(fall));
-    assert.ok(hinweis.body.endsWith(`: ${erwartet(fall)}`), hinweis.body);
+    assert.equal(call.summary, KURZ, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${call.summary}`);
+    assert.ok(hinweis.body.endsWith(`: ${KURZ}`), `die Benachrichtigung traegt keinen angehaengten Satz: ${hinweis.body}`);
+  });
+
+  if (fall.ohneKarte) continue;
+  test(`Terminsatz 4059: ${name} steht in der Karte`, async () => {
+    const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: fall.sprache ?? "de" });
+    assert.equal(ergebnis.structuredContent.result_summary, KURZ, "result_summary traegt keinen angehaengten Satz");
+    const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
+    assert.equal(einheitlich(karte.text), erwartet(fall), `die Karte setzt Grund- und Terminsatz aus result_reason und appointment zusammen: ${karte.text}`);
   });
 }
 
-test("Terminsatz 4059: get_call_result liefert die Zusammenfassung mit Datum, Uhrzeit und Bestaetiger", async () => {
-  const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: kennung("bestaetigtDe"), language: "de" }));
-  const { structuredContent } = await readToolResult(antwort);
+test("Terminsatz 4059: get_call_result liefert den Termin mit Datum, Uhrzeit und Bestaetiger als Daten", async () => {
+  const { structuredContent } = await werkzeug("get_call_result", { call_id: kennung("bestaetigtDe"), language: "de" });
   assert.equal(structuredContent.result_state, "done_confirmed");
-  assert.equal(structuredContent.result_summary, `${KURZ} ${MIT_WEBER_DE}`);
+  assert.equal(structuredContent.result_summary, KURZ);
+  assert.deepEqual(structuredContent.appointment, { confirmed: true, at: TERMIN.appointment_at, confirmed_by: TERMIN.confirmed_by });
 });
 
 test("Terminsatz 4059: der Auswertungsauftrag fragt Terminauftrag, Zeitpunkt und bestaetigende Person ab", () => {

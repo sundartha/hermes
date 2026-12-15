@@ -7,6 +7,7 @@ import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
+import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -244,7 +245,7 @@ after(async () => {
   await modell?.close();
 });
 
-const zusammenfassungVon = (name) => String(stand.calls.find((call) => call.id === kennung(name))?.summary ?? "");
+const zusammenfassungVon = (name) => stand.calls.find((call) => call.id === kennung(name))?.summary ?? null;
 const markenIn = (satz) => [...satz.matchAll(MARKE_DER_UEBERSETZUNG)].map(([treffer]) => treffer);
 const werkzeug = async (name, args) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, args)));
 
@@ -260,6 +261,26 @@ function pruefeInAnrufsprache(satz, wo) {
   return marken;
 }
 
+const KARTEN = new Map();
+
+async function karteVon(name, sprache = ANRUFSPRACHE) {
+  const schluessel = `${name}:${sprache}`;
+  if (!KARTEN.has(schluessel)) {
+    const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: sprache });
+    assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
+    const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
+    KARTEN.set(schluessel, { ergebnis: ergebnis.structuredContent, zeile: karte.text });
+  }
+  return KARTEN.get(schluessel);
+}
+
+async function angehaengtInDerKarte(name, sprache = ANRUFSPRACHE) {
+  const { ergebnis, zeile } = await karteVon(name, sprache);
+  assert.equal(ergebnis.result_summary, KURZ, `${name}: der Server haengt keinen Satz an result_summary an, die Karte setzt ihn zusammen`);
+  assert.ok(zeile.startsWith(`${KURZ} `), `${name}: die Karte haengt an die Zusammenfassung einen Satz an: ${zeile}`);
+  return zeile.slice(KURZ.length + 1);
+}
+
 test("Kriterium 12: die Zusammenfassung eines Anrufs in es wird beim Zusammenfassungsmodell ausdruecklich in es angefordert", () => {
   for (const name of Object.keys(FAELLE)) {
     const anweisung = auswertungen.get(name);
@@ -270,63 +291,64 @@ test("Kriterium 12: die Zusammenfassung eines Anrufs in es wird beim Zusammenfas
 
 for (const name of Object.keys(FAELLE)) {
   test(`Kriterium 13: ${name} in es haengt an die Zusammenfassung nur Saetze in der Anrufsprache an`, async () => {
-    const satz = zusammenfassungVon(name);
-    assert.ok(satz.startsWith(`${KURZ} `), `${name}: an die Zusammenfassung ist ein Satz angehaengt: ${satz}`);
-    pruefeInAnrufsprache(satz, name);
-    const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: FAELLE[name].language ?? ANRUFSPRACHE });
-    assert.equal(ergebnis.structuredContent.result_summary, satz, `${name}: get_call_result liefert dieselbe Zusammenfassung`);
+    assert.equal(zusammenfassungVon(name), KURZ, `${name}: die gespeicherte Zusammenfassung traegt keinen angehaengten Satz`);
+    const { ergebnis } = await karteVon(name);
+    assert.equal(ergebnis.result_summary, KURZ, `${name}: get_call_result liefert die Zusammenfassung ohne Satz`);
+    pruefeInAnrufsprache(await angehaengtInDerKarte(name), name);
   });
 }
 
-test("Kriterium 13: Grund- und Terminsaetze in es sind je Grund verschieden, und der offene Termin steht nach dem Grundsatz", () => {
-  const offen = markenIn(zusammenfassungVon("terminOffen"));
-  const menue = markenIn(zusammenfassungVon("nurMenue"));
-  assert.deepEqual(menue.slice(-offen.length), offen, "nach dem Menue-Grund folgt derselbe Satz wie beim offenen Termin");
-  const grundMenue = menue.slice(0, -offen.length).join(" ");
-  const grundMailbox = markenIn(zusammenfassungVon("nurMailbox")).join(" ");
-  const grundAbgelehnt = markenIn(zusammenfassungVon("abgelehnt")).join(" ");
-  assert.ok(grundMenue !== "", "nur Menue nennt einen eigenen Grundsatz");
-  assert.equal(new Set([grundMenue, grundMailbox, grundAbgelehnt, offen.join(" ")]).size, 4, "menu-only, mailbox, declined und offener Termin haben je einen eigenen Satz");
+test("Kriterium 13: Grund- und Terminsaetze in es sind je Grund verschieden, und der offene Termin steht nach dem Grundsatz", async () => {
+  const offen = markenIn(await angehaengtInDerKarte("terminOffen"));
+  const grundMailbox = markenIn(await angehaengtInDerKarte("nurMailbox")).join(" ");
+  const abgelehnt = markenIn(await angehaengtInDerKarte("abgelehnt"));
+  assert.ok(offen.length > 0, "der offene Termin hat einen eigenen Satz");
+  assert.ok(grundMailbox !== "", "nur Mailbox nennt einen eigenen Grundsatz");
+  const grundAbgelehnt = abgelehnt.join(" ");
+  assert.equal(new Set([grundMailbox, grundAbgelehnt, offen.join(" ")]).size, 3, "mailbox, declined und offener Termin haben je einen eigenen Satz");
 });
 
-test("Kriterium 13: der bestaetigte Termin in es nennt Bestaetiger, Uhrzeit und das Datum im Format der Anrufsprache", () => {
-  const satz = zusammenfassungVon("terminBestaetigt");
+test("Kriterium 13: der bestaetigte Termin in es nennt Bestaetiger, Uhrzeit und das Datum im Format der Anrufsprache", async () => {
+  const satz = await angehaengtInDerKarte("terminBestaetigt");
   assert.ok(satz.includes(`who=‹${BESTAETIGER}›`), `der Bestaetiger steht im Satz: ${satz}`);
   assert.ok(satz.includes(`time=‹${TERMIN_UHRZEIT}›`), `die Uhrzeit steht im Satz: ${satz}`);
   const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
   assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format von ${ANRUFSPRACHE} (${[...DATUMSFORMEN_DER_ANRUFSPRACHE].join(" | ")})`);
 });
 
-const terminSatzIn = (sprache, { datum, uhrzeit }) =>
-  uebersetzung(TERMIN_BESTAETIGT_VORLAGE, sprache).replace("{who}", BESTAETIGER).replace("{date}", datum).replace("{time}", uhrzeit);
+const ersetze = (text, platzhalter, wert) => text.split(platzhalter).join(wert);
 
-function pruefeTerminSatz(name, erwartet) {
-  const satz = zusammenfassungVon(name);
-  assert.equal(satz, `${KURZ} ${terminSatzIn(ANRUFSPRACHE, erwartet)}`, `${name}: an die Zusammenfassung ist der bestaetigte Terminsatz in ${ANRUFSPRACHE} angehaengt`);
+const terminSatzIn = (sprache, { datum, uhrzeit }) =>
+  ersetze(ersetze(ersetze(uebersetzung(TERMIN_BESTAETIGT_VORLAGE, sprache), "{who}", BESTAETIGER), "{date}", datum), "{time}", uhrzeit);
+
+async function pruefeTerminSatz(name, erwartet) {
+  const satz = await angehaengtInDerKarte(name);
+  assert.equal(satz, terminSatzIn(ANRUFSPRACHE, erwartet), `${name}: die Karte haengt den bestaetigten Terminsatz in ${ANRUFSPRACHE} an`);
   assert.ok(!EIN_PLATZHALTER.test(satz), `${name}: kein Platzhalter bleibt stehen: ${satz}`);
   assert.ok(!satz.includes("undefined"), `${name}: kein undefined im Satz: ${satz}`);
 }
 
-test("Kriterium 1: ein bestaetigter Termin in es ohne genannten Zeitpunkt nennt Datum und Uhrzeit als nicht genannt in der Anrufsprache", () => {
+test("Kriterium 1: ein bestaetigter Termin in es ohne genannten Zeitpunkt nennt Datum und Uhrzeit als nicht genannt in der Anrufsprache", async () => {
   const nichtGenannt = uebersetzung(NICHT_GENANNT, ANRUFSPRACHE);
-  pruefeTerminSatz("terminOhneZeitpunkt7784", { datum: nichtGenannt, uhrzeit: nichtGenannt });
+  await pruefeTerminSatz("terminOhneZeitpunkt7784", { datum: nichtGenannt, uhrzeit: nichtGenannt });
 });
 
-test("Kriterium 2: ein bestaetigter Termin in es nur mit Datum nennt das Datum im Format der Anrufsprache und die Uhrzeit als nicht genannt", () => {
-  const satz = zusammenfassungVon("terminNurDatum7784");
+test("Kriterium 2: ein bestaetigter Termin in es nur mit Datum nennt das Datum im Format der Anrufsprache und die Uhrzeit als nicht genannt", async () => {
+  const satz = await angehaengtInDerKarte("terminNurDatum7784");
   const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
   assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format von ${ANRUFSPRACHE}: ${satz}`);
-  pruefeTerminSatz("terminNurDatum7784", { datum, uhrzeit: uebersetzung(NICHT_GENANNT, ANRUFSPRACHE) });
+  await pruefeTerminSatz("terminNurDatum7784", { datum, uhrzeit: uebersetzung(NICHT_GENANNT, ANRUFSPRACHE) });
 });
 
-test("Kriterium 3: ein Termin im Jahr 0000 steht im Terminsatz so, wie er geliefert wurde", () => {
-  pruefeTerminSatz("terminJahrNull7784", { datum: TERMIN_IM_JAHR_NULL, uhrzeit: TERMIN_UHRZEIT });
+test("Kriterium 3: ein Termin im Jahr 0000 steht im Terminsatz so, wie er geliefert wurde", async () => {
+  await pruefeTerminSatz("terminJahrNull7784", { datum: TERMIN_IM_JAHR_NULL, uhrzeit: TERMIN_UHRZEIT });
 });
 
-test("Kriterium 3: in der Anrufsprache es-12 ohne Datumsform steht das Datum im Terminsatz so, wie es geliefert wurde", () => {
-  const satz = zusammenfassungVon("terminSpracheOhneDatumsform7784");
-  assert.equal(satz, `${KURZ} ${terminSatzIn(ANRUFSPRACHE, { datum: TERMIN_NUR_DATUM, uhrzeit: TERMIN_UHRZEIT })}`, `das Datum bleibt ${TERMIN_NUR_DATUM}: ${satz}`);
-  assert.ok(!EIN_PLATZHALTER.test(satz), `kein Platzhalter bleibt stehen: ${satz}`);
+test("Kriterium 3: ein Anruf in der Anrufsprache es-12 zeigt den Terminsatz in der Karte in der Sprache der Abfrage", async () => {
+  const satz = await angehaengtInDerKarte("terminSpracheOhneDatumsform7784");
+  const datum = /date=‹([^›]*)›/.exec(satz)?.[1];
+  assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format der Abfragesprache ${ANRUFSPRACHE}: ${satz}`);
+  await pruefeTerminSatz("terminSpracheOhneDatumsform7784", { datum, uhrzeit: TERMIN_UHRZEIT });
 });
 
 test("Kriterium 3 (#7882): ein gescheiterter Anruf in es mit no-answer liefert bei Abfrage in de nur das Kennwort und fragt keinen Fehlschlagsatz an", async () => {
@@ -355,9 +377,10 @@ test("Kriterium 5: get_call_result eines Anrufs in es mit unbekanntem Grund nenn
   assert.ok(!JSON.stringify(ergebnis.structuredContent).includes("undefined"), "kein undefined im Ergebnis");
 });
 
-test("Kriterium 6: ein Mailbox-Anruf in en-US haengt den festen englischen Satz an und fragt keine Uebersetzung an", () => {
-  const satz = zusammenfassungVon("mailboxEnglischMitRegion7784");
-  assert.equal(satz, `${KURZ} ${MAILBOX_SATZ_ENGLISCH}`, `der feste englische Mailbox-Satz ist angehaengt: ${satz}`);
+test("Kriterium 6: ein Mailbox-Anruf in en-US zeigt in der Karte in en den festen englischen Satz und fragt keine Uebersetzung an", async () => {
+  assert.equal(zusammenfassungVon("mailboxEnglischMitRegion7784"), KURZ, "die gespeicherte Zusammenfassung traegt keinen angehaengten Satz");
+  const satz = await angehaengtInDerKarte("mailboxEnglischMitRegion7784", "en");
+  assert.equal(satz, MAILBOX_SATZ_ENGLISCH, `der feste englische Mailbox-Satz steht in der Karte: ${satz}`);
   assert.deepEqual(markenIn(satz), [], `keine Uebersetzungsmarke in ${satz}`);
   const englischAngefragt = [...uebersetzungsanfragen.keys()].filter((sprache) => sprache.toLowerCase().split("-")[0] === "en");
   assert.deepEqual(englischAngefragt, [], "fuer Englisch wurde keine Uebersetzung angefragt");

@@ -363,6 +363,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
     const result = await handler({ call_id: "call_1", language: "en" });
 
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
+      "appointment",
       "call_id",
       "commitments",
       "counterparty_commitments",

@@ -466,3 +466,41 @@ test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist en
   assert.deepEqual(felder.filter((feld) => !eingeordnet.has(feld)), [], "neues Feld ohne Zuordnung zur Sprachregel");
   assert.deepEqual([...eingeordnet].filter((feld) => !felder.includes(feld)), [], "Zuordnung ohne Feld im Widget");
 });
+
+const ERGEBNISBESTAND_IM_SKRIPT = /var ERGEBNIS_SCHLUESSEL = (\[.*?\]);/;
+
+function ergebnisbestandIm(html) {
+  const treffer = ERGEBNISBESTAND_IM_SKRIPT.exec(html);
+  return treffer ? JSON.parse(treffer[1]) : [];
+}
+
+function i18nMitSchluessel(html, schluessel) {
+  const beschriftung = fakeLabel(schluessel);
+  const listeners = {};
+  const sandbox = {};
+  sandbox.window = sandbox;
+  sandbox.document = { documentElement: { lang: "" }, readyState: "complete", querySelectorAll: () => [beschriftung], addEventListener() {} };
+  sandbox.addEventListener = (type, handler) => {
+    listeners[type] = handler;
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(skriptMit(html, "HermesI18n = {"), sandbox);
+  return {
+    beschriftung,
+    toolResult: (meta) => listeners.message({ data: { method: METHOD_TOOL_RESULT, params: { _meta: meta } } }),
+  };
+}
+
+test("WSP-21 (Ergebnisbestand) - in jedem Widget gilt jeder Text aus ERGEBNIS_SCHLUESSEL als bekannter Schluessel, seine Beschriftung aus hermes/labels wird angezeigt", () => {
+  for (const id of ALL_WIDGET_IDS) {
+    const html = widgetHtml(id);
+    const ergebnisSchluessel = ergebnisbestandIm(html);
+    assert.ok(ergebnisSchluessel.length > 0, `${id}: das Widget bringt var ERGEBNIS_SCHLUESSEL mit`);
+    for (const [nummer, schluessel] of ergebnisSchluessel.entries()) {
+      const widget = i18nMitSchluessel(html, schluessel);
+      const text = `etiqueta ${String(nummer)}`;
+      widget.toolResult({ [WIDGET_LOCALE_META_KEY]: "es", "hermes/labels": { [schluessel]: text } });
+      assert.equal(widget.beschriftung.textContent, text, `${id}: "${schluessel}" wird aus hermes/labels angezeigt`);
+    }
+  }
+});
