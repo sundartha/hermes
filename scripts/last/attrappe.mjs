@@ -20,8 +20,8 @@ export const ANBIETER_VERHALTEN = Object.freeze({
   fehlerJeHundertAbfragen: 2,
 });
 
-export async function starteLastAttrappe({ signer, verhalten = ANBIETER_VERHALTEN }) {
-  const anbieter = await starteAnrufstartAttrappe({ signer });
+export async function starteLastAttrappe({ signer, t, verhalten = ANBIETER_VERHALTEN }) {
+  const anbieter = await starteAnrufstartAttrappe({ signer, t });
   const begonnen = new Map();
   const aufgelegt = new Set();
   let abfragen = 0;
