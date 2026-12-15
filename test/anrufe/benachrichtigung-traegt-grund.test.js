@@ -20,6 +20,7 @@ const EINGEHEND_SUMME = "Rueckruf erbeten.";
 const MAILBOX = "call_7882_mailbox";
 const NICHT_ANGENOMMEN = "call_7882_keine_antwort";
 const EINGEHEND = "call_7882_eingehend";
+const EINGEHEND_VERPASST = "call_7882_eingehend_verpasst";
 
 const marke = (callId) => `Auftrag ${callId}.`;
 const AGENT = { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: ANGENOMMEN_UM };
@@ -62,6 +63,10 @@ const ANRUFE = [
       transcript: [AGENT, { ...ANSAGE, text: "Bitte rufen Sie zurueck." }],
     }),
     status: "completed",
+  },
+  {
+    anruf: seedCall({ id: EINGEHEND_VERPASST, goal: marke(EINGEHEND_VERPASST), direction: "inbound", from: ANRUFER, to: ZIEL }),
+    status: "no-answer",
   },
 ];
 
@@ -130,6 +135,9 @@ function pruefeGruende(meldungen, weg) {
   const eingehend = meldungZu(meldungen, EINGEHEND);
   assert.equal(eingehend.body, `Anruf von ${ANRUFER}: ${EINGEHEND_SUMME}`);
   assert.equal(eingehend.reason, null, `${weg}: die Benachrichtigung eines eingehenden Anrufs traegt reason null`);
+  const eingehendVerpasst = meldungZu(meldungen, EINGEHEND_VERPASST);
+  assert.ok(eingehendVerpasst.body.startsWith(ANRUFER), `${weg}: ${eingehendVerpasst.body}`);
+  assert.equal(eingehendVerpasst.reason, null, `${weg}: Benachrichtigung eines nicht angenommenen eingehenden Anrufs traegt reason null`);
 }
 
 test("Kriterium 12: /api/state liefert je Benachrichtigung das Kennwort des Grundes", () => {
