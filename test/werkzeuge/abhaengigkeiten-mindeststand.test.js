@@ -16,6 +16,11 @@ const MINDESTSTAND = [
   ["typescript-eslint", "8.74.0"],
   ["dotenv", "18.0.10"],
   ["eslint-plugin-unicorn", "80.0.0"],
+  ["@modelcontextprotocol/sdk", "1.32.2"],
+  ["jose", "6.2.19"],
+  ["nodemailer", "10.6.3"],
+  ["pg-boss", "12.40.1"],
+  ["ws", "8.23.1"],
 ];
 
 function installierteVersion(paket) {
