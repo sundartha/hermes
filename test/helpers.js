@@ -199,6 +199,7 @@ export const BASE_ENV = {
   FORCE_NUMBER_COUNTRY: "",
   GEO_ENABLED: "false",
   GEO_DB_PATH: "",
+  WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
   MULTI_TENANT: "false",
   SELF_SERVICE_ENABLED: "false",
   WEB_DIST_DIR: "",
