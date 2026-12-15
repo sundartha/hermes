@@ -104,6 +104,18 @@ const ERLAUBT = [
   ["Hosting live mit sk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL],
   ["Hosting live mit rk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT],
   ["Hosting live mit leerem Schlüssel", true, "production", ""],
+  [
+    "Hosting live mit sk_live_…, das sk_test_ im Inneren trägt",
+    true,
+    "production",
+    `${STRIPE_START_LIVE_SCHLUESSEL}_sk_test_innen`,
+  ],
+  [
+    "Staging mit sk_test_…, das rk_live_ im Inneren trägt",
+    true,
+    "staging",
+    `${STRIPE_START_TEST_SCHLUESSEL}_rk_live_innen`,
+  ],
   ["Staging mit sk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL],
   ["Staging mit rk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT],
   ["Staging mit leerem Schlüssel", true, "staging", ""],
