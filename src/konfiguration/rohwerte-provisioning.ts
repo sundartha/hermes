@@ -15,7 +15,6 @@ export function rohwerteProvisioning(
     PROVISIONING_COUNTRY?: string | undefined;
     GEO_ENABLED?: string | undefined;
     GEO_DB_PATH?: string | undefined;
-    WORLD_DEFAULT_LANGUAGE_ENABLED?: string | undefined;
   },
   {
     boolEnv,
@@ -35,7 +34,6 @@ export function rohwerteProvisioning(
   provisioningCountry: string;
   geoEnabled: boolean;
   geoDbPath: string;
-  worldDefaultLanguageEnabled: boolean;
 } {
   return {
     bootstrapE164: env.BOOTSTRAP_E164 ?? "",
@@ -68,10 +66,5 @@ export function rohwerteProvisioning(
     provisioningCountry: textEnv(env.PROVISIONING_COUNTRY, "DE"),
     geoEnabled: boolEnv("GEO_ENABLED", env.GEO_ENABLED, { fallback: false }),
     geoDbPath: env.GEO_DB_PATH ?? "",
-    worldDefaultLanguageEnabled: boolEnv(
-      "WORLD_DEFAULT_LANGUAGE_ENABLED",
-      env.WORLD_DEFAULT_LANGUAGE_ENABLED,
-      { fallback: false },
-    ),
   };
 }
