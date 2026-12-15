@@ -142,9 +142,7 @@ const startsVon = (anfragen) =>
       (a.pfad.startsWith(START_PFAD) || (a.pfad === WAHL_PFAD && !gewaehlterBefehl(a).endsWith(EL_BEIN_ENDUNG))),
   );
 
-export function starteAnrufstartAttrappeMitKontext({ signer, kontext }) {
-  return starteAnrufstartAttrappe({ signer, t: kontext });
-}
+export const starteAnrufstartAttrappeMitKontext = ({ signer, kontext }) => starteAnrufstartAttrappe({ signer, t: kontext });
 
 export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   const sende = (url, callId, daten) => sendeEreignis({ url, signer }, callId, daten);
