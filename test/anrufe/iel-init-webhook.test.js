@@ -114,6 +114,7 @@ function baueZustand({ ownerName = OWNER_NAME } = {}) {
     providerNumberId: null,
   });
   const call = seedWartenderElCall(state, { answeredVorS: FRISCH_BEANTWORTET_S });
+  call.language = VORLAGE_DE.language;
   return { state, call };
 }
 

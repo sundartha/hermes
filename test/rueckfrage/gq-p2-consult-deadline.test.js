@@ -56,7 +56,7 @@ after(async () => {
 });
 
 function nextCall() {
-  return store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
+  return store.createCall({ direction: "outbound", from: "+4930111222333", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID, language: "de" });
 }
 
 function inCallReadyCall() {

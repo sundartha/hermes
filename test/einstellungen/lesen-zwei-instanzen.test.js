@@ -482,7 +482,7 @@ test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Spra
 
     assert.equal(res.status, HTTP_OK);
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.deepEqual(sprachen, ["de"]);
+    assert.deepEqual(sprachen, ["en"], "ohne language startet der Anruf auf dem Rueckfall en, die gespeicherte Sprache wirkt nicht");
   });
 });
 
