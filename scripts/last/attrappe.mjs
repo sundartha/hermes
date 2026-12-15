@@ -1,4 +1,4 @@
-import { starteAnrufstartAttrappe } from "../../test/anrufe/elevenlabs-anrufstart-attrappe.js";
+import { starteAnrufstartAttrappeMitKontext } from "../../test/anrufe/elevenlabs-anrufstart-attrappe.js";
 import { starteAttrappe } from "../../test/anrufe/attrappen-server.js";
 import { abrufMitFrist } from "../../test/gemeinsam/antwortfrist.mjs";
 import { echtWarten } from "../../test/echt-warten.js";
@@ -20,8 +20,8 @@ export const ANBIETER_VERHALTEN = Object.freeze({
   fehlerJeHundertAbfragen: 2,
 });
 
-export async function starteLastAttrappe({ signer, t, verhalten = ANBIETER_VERHALTEN }) {
-  const anbieter = await starteAnrufstartAttrappe({ signer, t });
+export async function starteLastAttrappe({ signer, kontext, verhalten = ANBIETER_VERHALTEN }) {
+  const anbieter = await starteAnrufstartAttrappeMitKontext({ signer, kontext });
   const begonnen = new Map();
   const aufgelegt = new Set();
   let abfragen = 0;

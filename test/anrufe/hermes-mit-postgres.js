@@ -115,6 +115,10 @@ function anbieterQuelle(t, db) {
   return anbieterQuellen.get(db.adresse);
 }
 
+export function mitKontext(db, kontext) {
+  return { ...db, t: kontext };
+}
+
 export async function starteAnAnbieter(db, anbieter, env) {
   if (!db.t?.signal) throw new Error(`starteAnAnbieter ${OHNE_KONTEXT} (Feld t im ersten Argument)`);
   const warten = { t: db.t };
