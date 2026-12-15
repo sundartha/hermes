@@ -177,3 +177,7 @@ export function mapStatus(call: { status: string; answeredAt?: string | null; qu
   if (call.status === ANRUF_AKTIV) return call.answeredAt ? "in_progress" : call.queued ? "queued" : "dialing";
   return call.status;
 }
+
+export function anrufAusgewertet(call: { result?: unknown; objectiveAchieved?: unknown }): boolean {
+  return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
+}
