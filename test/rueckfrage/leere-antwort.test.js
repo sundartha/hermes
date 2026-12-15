@@ -104,7 +104,7 @@ test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes 
     body: JSON.stringify({ event_id: RUECKFRAGE, answers: [] }),
   });
   assert.equal(antwort.status, HTTP_BAD_REQUEST, LEERE_ANTWORT_SCHLIESST);
-  assert.deepEqual(await antwort.json(), { error: "answers ist Pflicht" });
+  assert.deepEqual(await antwort.json(), { error: "answers_required" });
   assert.equal(await rueckfrageStatus(ANRUF_ROUTE), OFFEN);
 });
 
@@ -168,15 +168,15 @@ const ANTWORT_PFAD = `/api/calls/${ANRUF_ROUTE}/consult/answer`;
 const QUITTUNG_PFAD = `/api/calls/${ANRUF_QUITTUNG}/consult/answer`;
 
 const UNGUELTIGE_ANTWORT_KOERPER = [
-  ["Array leer", "[]", "application/json", "event_id ist ungueltig"],
-  ["Array mit Zahl", "[1]", "application/json", "event_id ist ungueltig"],
-  ["Text als text/plain", "hallo", "text/plain", "event_id ist ungueltig"],
-  ["event_id als Zahl", JSON.stringify({ event_id: 0 }), "application/json", "event_id ist ungueltig"],
-  ["event_id null", JSON.stringify({ event_id: null }), "application/json", "event_id ist ungueltig"],
-  ["status null", JSON.stringify({ event_id: RUECKFRAGE, status: null }), "application/json", "status ist ungueltig"],
-  ["status Zahl", JSON.stringify({ event_id: RUECKFRAGE, status: 1 }), "application/json", "status ist ungueltig"],
-  ["status unbekannt", JSON.stringify({ event_id: RUECKFRAGE, status: "x" }), "application/json", "status ist ungueltig"],
-  ["answers fehlt", JSON.stringify({ event_id: RUECKFRAGE }), "application/json", "answers ist Pflicht"],
+  ["Array leer", "[]", "application/json", "invalid_event_id"],
+  ["Array mit Zahl", "[1]", "application/json", "invalid_event_id"],
+  ["Text als text/plain", "hallo", "text/plain", "invalid_event_id"],
+  ["event_id als Zahl", JSON.stringify({ event_id: 0 }), "application/json", "invalid_event_id"],
+  ["event_id null", JSON.stringify({ event_id: null }), "application/json", "invalid_event_id"],
+  ["status null", JSON.stringify({ event_id: RUECKFRAGE, status: null }), "application/json", "invalid_status"],
+  ["status Zahl", JSON.stringify({ event_id: RUECKFRAGE, status: 1 }), "application/json", "invalid_status"],
+  ["status unbekannt", JSON.stringify({ event_id: RUECKFRAGE, status: "x" }), "application/json", "invalid_status"],
+  ["answers fehlt", JSON.stringify({ event_id: RUECKFRAGE }), "application/json", "answers_required"],
 ];
 
 test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem Text der Handprüfung", async () => {

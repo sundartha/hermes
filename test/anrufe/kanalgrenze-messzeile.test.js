@@ -81,8 +81,7 @@ test("POST /api/calls mit Anbieterstatus 429: Antwort bleibt 502, Anruf traegt a
     });
     const body = await res.json();
     assert.equal(res.status, HTTP_UPSTREAM_ERROR);
-    assert.match(body.error, /Provider hat den Anruf abgelehnt \(HTTP 429\)/);
-    assert.match(body.error, /Account-\/Nummern-Konfiguration pruefen/);
+    assert.deepEqual(body, { error: "provider_rejected", providerStatus: 429 });
 
     const anrufe = (await srv.leseSpeicher()).calls.filter((entry) => entry.direction === "outbound" && entry.to === TO);
     assert.equal(anrufe.length, 1);

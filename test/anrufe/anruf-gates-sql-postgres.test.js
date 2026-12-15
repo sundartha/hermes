@@ -13,8 +13,7 @@ const HTTP_UNAVAILABLE = 503;
 const EINMAL = 1;
 const ZWEIMAL = 2;
 const KEINMAL = 0;
-const ANLEGEN_FEHLER =
-  "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const ANLEGEN_FEHLER = "call_not_created";
 const ROLLE_DER_ANWENDUNG_SQL = `SELECT DISTINCT usename FROM pg_stat_activity
   WHERE datname = current_database() AND usename <> current_user`;
 const SPALTEN_SQL = `SELECT column_name FROM information_schema.columns WHERE table_name = 'call'`;

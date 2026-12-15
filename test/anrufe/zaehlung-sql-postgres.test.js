@@ -17,8 +17,7 @@ const STUNDE_MS = 60 * MINUTE_MS;
 const ZIEL = "+4915112349901";
 const ANDERES_ZIEL = "+4915112349902";
 const GATE_FEHLER = "gate_error";
-const ANLEGEN_FEHLER =
-  "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const ANLEGEN_FEHLER = "call_not_created";
 const GROSSES_LIMIT = "50";
 
 const MANDANT_A = Object.freeze({ id: "tenant_zsql_a", sub: "sub-zsql-a", e164: "+4930555000201" });

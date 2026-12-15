@@ -114,8 +114,8 @@ test("3403-A3: Endgueltige Antwort mit ungueltigen answers nennt den Pruefgrund,
     const faelle = [
       [{ event_id: "c0", answers: [123] }, { error: "list_entry_not_a_string", field: "context.key_facts" }],
       [{ event_id: "c0", answers: "kein-array" }, { error: "not_a_list", field: "context.key_facts" }],
-      [{ event_id: "c0", answers: [] }, { error: "answers ist Pflicht" }],
-      [{ event_id: "c0" }, { error: "answers ist Pflicht" }],
+      [{ event_id: "c0", answers: [] }, { error: "answers_required" }],
+      [{ event_id: "c0" }, { error: "answers_required" }],
     ];
     for (const [body, fehler] of faelle) {
       const res = await post(srv, "/api/calls/call_k/consult/answer", { body });
@@ -349,9 +349,8 @@ test("3403-B1: Wirft die Konsult-Pruefung nach dem Anlegen, antwortet POST /api/
   });
 });
 
-const GELEHNT = "Provider hat den Anruf abgelehnt";
-const PRUEFEN = "Account-/Nummern-Konfiguration pruefen.";
-const NICHT_GESTARTET = "Anruf konnte nicht gestartet werden.";
+const GELEHNT = "provider_rejected";
+const NICHT_GESTARTET = "call_start_failed";
 const mitStatus = (providerStatus) => Object.assign(new Error("abgelehnt"), { providerStatus });
 
 const ORIGINATE_FEHLER = [
@@ -359,28 +358,28 @@ const ORIGINATE_FEHLER = [
     "Zahl als Anbieter-Status",
     mitStatus(401),
     HTTP_BAD_GATEWAY,
-    `${GELEHNT} (HTTP 401). ${PRUEFEN}`,
+    { error: GELEHNT, providerStatus: 401 },
   ],
   [
     "Text als Anbieter-Status",
     mitStatus("429"),
     HTTP_BAD_GATEWAY,
-    `${GELEHNT} (HTTP 429). ${PRUEFEN}`,
+    { error: GELEHNT, providerStatus: 429 },
   ],
-  ["Null als Anbieter-Status", mitStatus(0), HTTP_SERVER_ERROR, NICHT_GESTARTET],
-  ["Wahrheitswert als Anbieter-Status", mitStatus(true), HTTP_SERVER_ERROR, NICHT_GESTARTET],
-  ["Fehler ohne Anbieter-Status", new Error("abgelehnt"), HTTP_SERVER_ERROR, NICHT_GESTARTET],
-  ["geworfener Text", "nur-text", HTTP_SERVER_ERROR, NICHT_GESTARTET],
-  ["geworfenes null", null, HTTP_SERVER_ERROR, NICHT_GESTARTET],
+  ["Null als Anbieter-Status", mitStatus(0), HTTP_SERVER_ERROR, { error: NICHT_GESTARTET }],
+  ["Wahrheitswert als Anbieter-Status", mitStatus(true), HTTP_SERVER_ERROR, { error: NICHT_GESTARTET }],
+  ["Fehler ohne Anbieter-Status", new Error("abgelehnt"), HTTP_SERVER_ERROR, { error: NICHT_GESTARTET }],
+  ["geworfener Text", "nur-text", HTTP_SERVER_ERROR, { error: NICHT_GESTARTET }],
+  ["geworfenes null", null, HTTP_SERVER_ERROR, { error: NICHT_GESTARTET }],
 ];
 
 test("3403-B2: Anrufstart scheitert - Status und Text folgen dem Anbieter-Status", async () => {
-  for (const [name, fehler, status, text] of ORIGINATE_FEHLER) {
+  for (const [name, fehler, status, koerper] of ORIGINATE_FEHLER) {
     const abhaengigkeiten = { config: configMitFreiemWeg() };
     await mitRoute({ store: speicherMitStartFehler(fehler), abhaengigkeiten }, async ({ anlegen }) => {
       const res = await anlegen();
       assert.equal(res.status, status, name);
-      assert.deepEqual(await res.json(), { error: text }, name);
+      assert.deepEqual(await res.json(), koerper, `${name}: Kennung statt Satz, Anbieter-Status als Zahl`);
     });
   }
 });

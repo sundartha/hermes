@@ -16,7 +16,7 @@ const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
 const ZIEL = "+4930000000002";
-const NICHT_GEWAEHLT = "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const NICHT_GEWAEHLT = "call_not_created";
 const KUNDE = Object.freeze({ id: "tenant_bestaetigen", sub: "sub-bestaetigen", e164: "+4930555000301" });
 const ANRUFE_SQL = "SELECT id, status FROM call WHERE to_e164 = $1 ORDER BY seq";
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE to_e164 = $1";
