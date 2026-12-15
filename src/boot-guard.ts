@@ -418,7 +418,6 @@ function istPositiv(wert: number | null | undefined): boolean {
 export function alertChannelFindings({
   platformAlertSmsTo,
   betterstackAlertUrl,
-  paymentEnabled,
   platformSpendWarnPercent,
   platformAlertMailTo,
   mailerVorhanden,
@@ -438,13 +437,13 @@ export function alertChannelFindings({
           "vollstaendigen Kanal setzen ODER OUTAGE_ALERT_WINDOW_MS=0.",
       },
     ];
-  if (paymentEnabled && istPositiv(platformSpendWarnPercent))
+  if (istPositiv(platformSpendWarnPercent))
     return [
       {
         code: ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING,
         fatal: true,
         message:
-          "PLATFORM_ALERT_SMS_TO ist leer, obwohl PAYMENT_ENABLED=true und " +
+          "PLATFORM_ALERT_SMS_TO ist leer, obwohl " +
           "PLATFORM_SPEND_WARN_PERCENT>0 - die Plattform-Spend-Warnung haette keinen " +
           "Empfaenger. Empfaenger setzen ODER PLATFORM_SPEND_WARN_PERCENT=0 (Warnung bewusst aus).",
       },
