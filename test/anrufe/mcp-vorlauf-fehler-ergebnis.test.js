@@ -65,8 +65,12 @@ test("Fehlertext: Ablehnungsgrund nur als Text, bekannt oder unbekannt mit berei
   });
 });
 
-test("Fehlertext: Eingabehinweis und HTTP-Klassen in fester Reihenfolge", () => {
-  assert.equal(toolErrorText({ inputHint: "Nummer fehlt", httpStatus: 404 }), "Nummer fehlt");
+test("Fehlertext: kein wörtlicher Eingabehinweis, HTTP-Klassen in fester Reihenfolge", () => {
+  assert.equal(
+    toolErrorText({ inputHint: "Nummer fehlt", httpStatus: 404 }),
+    FEHLERTEXT[CODE.NOT_FOUND],
+    "ein Satz vom Server wird nicht wörtlich gezeigt, es gilt die HTTP-Klasse",
+  );
   assert.equal(toolErrorText({ httpStatus: 404 }), FEHLERTEXT[CODE.NOT_FOUND]);
   assert.equal(toolErrorText({ httpStatus: 403 }), FEHLERTEXT[CODE.NOT_PERMITTED]);
   assert.equal(toolErrorText({ httpStatus: 429 }), FEHLERTEXT[CODE.TOO_MANY_REQUESTS]);

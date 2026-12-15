@@ -297,7 +297,11 @@ test("T5 (Draht stdio, echter Kindprozess, deutscher Auftrag): Gate-Grund englis
 
       const inputHintResult = await place();
       assert.equal(inputHintResult.isError, true);
-      assert.equal(inputHintResult.content[0].text, "objective ist zu lang (max. 300 Zeichen).");
+      assert.equal(
+        inputHintResult.content[0].text,
+        MCP_TEXTS.en.errors[MCP_ERROR_CODE.REQUEST_REJECTED],
+        "ein 400 mit Satz statt Kennung zeigt den Text von request_rejected, nicht den Satz",
+      );
 
       const actionItemsResult = await client.callTool({ name: "list_action_items", arguments: {} });
       assert.equal(actionItemsResult.isError, undefined);
@@ -614,9 +618,10 @@ test("toolErrorText: HTTP-Status ohne Grund -> englischer REQUEST_REJECTED genau
 
 const INPUT_HINT = "objective ist zu lang (max. 300 Zeichen).";
 
-test("toolErrorText: ein 400-Eingabehinweis des Servers geht wortgleich an das Modell", () => {
+test("toolErrorText: ein 400-Satz des Servers geht nicht mehr wortgleich an das Modell, sondern als request_rejected", () => {
   assert.equal(
     toolErrorText({ httpStatus: HTTP_BAD_REQUEST, inputHint: INPUT_HINT }),
-    INPUT_HINT,
+    MCP_TEXTS.en.errors[MCP_ERROR_CODE.REQUEST_REJECTED],
+    "MCP reicht keinen 400-Text mehr wörtlich durch",
   );
 });

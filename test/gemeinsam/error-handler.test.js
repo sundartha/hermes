@@ -20,14 +20,14 @@ function fakeRes() {
   return res;
 }
 
-test("T-P4-AC4-01: generische 500 {error:'internal error'}, KEIN err.message/stack im Body", () => {
+test("T-P4-AC4-01: generische 500 {error:'internal_error'}, KEIN err.message/stack im Body", () => {
   const res = fakeRes();
   const err = new Error("ROH_SECRET_token=abc123");
   err.stack = "Error: ROH_SECRET_token=abc123\n  at leak (secret.js:1:1)";
   fehlerausgabeVon(() => errorHandler(err, {}, res, () => {}));
 
   assert.equal(res.statusCode, 500);
-  assert.deepEqual(res.body, { error: "internal error" });
+  assert.deepEqual(res.body, { error: "internal_error" });
   const bodyStr = JSON.stringify(res.body);
   assert.doesNotMatch(
     bodyStr,

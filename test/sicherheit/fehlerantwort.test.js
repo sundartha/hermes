@@ -31,5 +31,5 @@ test("SG-13 Fehlerantwort enthält weder Schlüssel noch volle Telefonnummer", a
     assert.equal(body.includes(secret), false, secret);
   }
   assert.equal(res.status, HTTP_SERVER_ERROR);
-  assert.deepEqual(JSON.parse(body), { error: "internal error" });
+  assert.deepEqual(JSON.parse(body), { error: "internal_error" });
 });

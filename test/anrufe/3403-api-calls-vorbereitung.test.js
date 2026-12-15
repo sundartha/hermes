@@ -490,7 +490,7 @@ test("3403-A7: Antwort auf eine Rueckfrage ohne Mandanten-Zuordnung wird mit 403
       kopfzeilen: { "x-internal-identity": "unbekannt" },
     });
     assert.equal(res.status, HTTP_FORBIDDEN);
-    assert.deepEqual(await res.json(), { error: "Keine Tenant-Zuordnung fuer diese Identitaet." });
+    assert.deepEqual(await res.json(), { error: "no_tenant_linked" });
   });
 });
 

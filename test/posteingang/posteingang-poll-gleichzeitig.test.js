@@ -63,7 +63,7 @@ test("INBOX-P2 C2: sechs parallele Polls liefern jede call_id genau einmal", asy
 });
 
 const HTTP_BAD_REQUEST = 400;
-const OFFSET_FEHLER = "offset muss eine ganze Zahl ab 0 sein";
+const OFFSET_FEHLER = "invalid_offset";
 
 const pollMitKoerper = (srv, koerper, typ = "application/json") =>
   abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {

@@ -302,7 +302,7 @@ test("T05-6: Token-Modus unveraendert - HTTP 403, kein mcp/www_authenticate im B
     const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, "tok-t05-6", toolCall("get_agent_number", { language: "en" }));
     assert.equal(res.status, HTTP_FORBIDDEN);
     const body = await res.json();
-    assert.deepEqual(body, { error: "Keine Tenant-Zuordnung fuer diese Identitaet." });
+    assert.deepEqual(body, { error: "no_tenant_linked" });
     assert.ok(!JSON.stringify(body).includes("www_authenticate"));
   } finally {
     await srv.stop();

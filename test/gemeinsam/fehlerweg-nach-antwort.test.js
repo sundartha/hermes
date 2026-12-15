@@ -64,7 +64,7 @@ for (const zustand of ZUSTAENDE) {
     );
     assert.equal(weitergereicht, zustand.weitergereicht ? fehler : null);
     assert.equal(res.statusCode, zustand.status);
-    assert.deepEqual(res.body, zustand.status ? { error: "internal error" } : null);
+    assert.deepEqual(res.body, zustand.status ? { error: "internal_error" } : null);
     assert.ok(zeilen.some((z) => z.includes("[error]") && z.includes("nacharbeit kaputt")));
   });
 }
