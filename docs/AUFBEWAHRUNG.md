@@ -27,6 +27,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `cookie_consent_log` | `COOKIE_CONSENT_RETENTION_DAYS`, täglicher Lauf | `src/cookie-consent-log.js` |
 | `leitungsplatz`, `budget_reservierung`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/budget-reserve-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql` |
+| `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetzte Zusammenfassung je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql` |
 | `nummer_schluessel` | mit der Nummer (Trigger auf `number`), nur Prüfsumme und Mandant | `src/db/migrations/0030_nummer_schluessel.sql` |
 | `vorspann_zustand` | Zeile je Vorspann-Anruf: gelöscht beim Auflegen, sonst nach `expires_at` im Sweep-Takt (alle Mandanten, Teillauf `vorspann-aufraeumen`) und beim nächsten Anlegen; enthält den Satz und das Token der TTS-Ablage | `src/store/vorspann-zustand.js`, `TEILLAEUFE` in `src/zeitsteuerung.js`, `src/db/migrations/0032_vorspann_zustand.sql`, Fristspalten `src/db/migrations/0033_vorspann_fristen.sql` |
 | `nummer_lebend_zahl` | eine Zeile, Trigger auf `number`; nur die Anzahl lebender Nummern, keine Kennungen | `src/db/migrations/0034_nummer_lebend.sql` |

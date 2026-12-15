@@ -1,5 +1,5 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widget-i18n.js";
-import { mapStatus, resultCardView } from "../call-result.ts";
+import { anrufAusgewertet, mapStatus, resultCardView } from "../call-result.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { failureReasonBase } from "../telephony/failure-reason.ts";
 import { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";
@@ -40,9 +40,7 @@ function maskedOrNull(text: string | null): string | null {
   return text === null ? null : maskRestrictedText(text);
 }
 
-function ausgewertet(call: AnrufAnsicht): boolean {
-  return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
-}
+const ausgewertet = (call: AnrufAnsicht): boolean => anrufAusgewertet(call);
 
 interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
 

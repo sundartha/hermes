@@ -29,7 +29,10 @@ async function starteInstanz(gemeinsameDatenbank) {
     requireTenant: () => OWNER_TENANT,
     tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
   };
-  const store = { leseCallUngebunden: async (id) => gemeinsameDatenbank.get(id) };
+  const store = {
+    leseCallUngebunden: async (id) => gemeinsameDatenbank.get(id),
+    tenantContext: () => ({ settings: { allowSummaries: true } }),
+  };
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));
   return new Promise((listening) => {

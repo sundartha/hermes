@@ -9,6 +9,7 @@ import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { macheWacheRegister } from "./store/wache-register.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./store/leitungsplaetze-pg.js";
+import { macheZusammenfassungFassade, makePostgresZusammenfassungUebersetzt } from "./store/zusammenfassung-uebersetzt.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeugt.ts";
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
@@ -75,6 +76,7 @@ async function createPgBackend() {
     leitungsplaetze: makePostgresLeitungsplaetze(runner),
     anrufstartMarker: makePostgresAnrufstartMarker(runner),
     texteErzeugt: makePostgresTexteErzeugt(runner),
+    zusammenfassungUebersetzt: makePostgresZusammenfassungUebersetzt(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     konsultPlaetze: makePostgresKonsultPlaetze(runner),
     vorspannZustand: makePostgresVorspannZustand(runner),
@@ -147,6 +149,7 @@ export const anrufstartMarker = {
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
+export const zusammenfassungUebersetzt = macheZusammenfassungFassade(() => offenesBackend?.zusammenfassungUebersetzt);
 
 export { makeAnrufstartMarker, makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
 

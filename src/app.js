@@ -30,6 +30,7 @@ import {
 } from "./routes/webhooks-elevenlabs-init.ts";
 import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
+import { zusammenfassungIn } from "./anrufe/texte-erzeugen.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./routes/api-calls.ts";
@@ -274,6 +275,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       audit,
       neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
+      zusammenfassungUebersetzen: zusammenfassungIn,
     }),
   );
 

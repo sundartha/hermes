@@ -6,8 +6,7 @@ import { MANDATE_OUT_OF_SCOPE_DEFAULT } from "./begriffe/anrufe.ts";
 import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
 import { bookTokenUsage } from "./llm-usage.js";
 import { offenlegungssatz } from "./anrufe/start/anrufstart.ts";
-import { spracheVon } from "./i18n/sprache.ts";
-import { STARTSPRACHE } from "./konfiguration/standardsprache.ts";
+import { anrufSpracheVon } from "./i18n/sprache.ts";
 import { kundentext } from "./i18n/kundentext.ts";
 import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./call-result.ts";
@@ -306,7 +305,7 @@ async function ergebnisAbwarten(schreiben) {
 }
 
 function sprachKlausel(language) {
-  return ` Write the summary in the language with the BCP-47 code "${language ? spracheVon(language) : STARTSPRACHE}".`;
+  return ` Write the summary in the language with the BCP-47 code "${anrufSpracheVon(language)}".`;
 }
 
 export async function summarizeCall(call) {

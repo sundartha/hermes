@@ -208,7 +208,7 @@ export function registerGetCallResult({ call, uiTool }: { call: Abrufer; uiTool:
       outputSchema: CALL_RESULT_OUTPUT,
     },
     async (abfrage) => {
-      const callRecord = await call("GET", `/api/calls/${abfrage.call_id}`);
+      const callRecord = await call("GET", `/api/calls/${abfrage.call_id}?language=${encodeURIComponent(abfrage.language)}`);
       if (callRecord.status === ANRUF_AKTIV) return errText(MCP_TEXTS.en.callStillRunning);
       requireFields(callRecord, { transcript: "array" });
       return callResultReply(abfrage, callRecord);
