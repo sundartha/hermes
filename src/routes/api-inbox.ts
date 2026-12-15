@@ -36,7 +36,7 @@ export function makeInboxRoutes({ store, audit, tenant }: Abhaengigkeiten): Rout
     const includeSeen = seen === true;
     const skip = includeSeen && offset !== undefined ? offset : 0;
     if (typeof skip !== "number" || !Number.isSafeInteger(skip) || skip < 0) {
-      lehneEingabeAb(res, true, "offset muss eine ganze Zahl ab 0 sein");
+      lehneEingabeAb(res, true, "invalid_offset");
       return;
     }
     const page = await store.takeInboxEntries(

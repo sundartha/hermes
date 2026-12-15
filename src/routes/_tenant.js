@@ -39,7 +39,7 @@ export function makeTenantResolver({ store }) {
   function requireTenant(req, res) {
     const tenant = requestTenant(req);
     if (tenant === TENANT_REJECT) {
-      antworteFehler(res, HTTP_FORBIDDEN, "Keine Tenant-Zuordnung fuer diese Identitaet.");
+      antworteFehler(res, HTTP_FORBIDDEN, "no_tenant_linked");
       return null;
     }
     return tenant;

@@ -86,8 +86,6 @@ function resolvedToolErrorText(err: unknown): FehlerText | undefined {
   if (denial) return denial;
   const eingabe = eingabeFehlerText(err);
   if (eingabe) return eingabe;
-  const inputHint = feld(err, "inputHint");
-  if (typeof inputHint === "string") return inputHint;
   const statusText = httpStatusClassText(feld(err, "httpStatus"));
   if (statusText) return statusText;
   console.error("[mcp] Tool-Fehler ohne bekannte Kennung:", feld(err, "name"), feld(err, "message"));

@@ -239,7 +239,7 @@ export function makeFixedWindowCounter({
 }
 
 export const RATE_LIMIT_BODY = Object.freeze({
-  error: "Zu viele Anfragen. Bitte spaeter erneut versuchen.",
+  error: "too_many_requests",
 });
 
 export function respondTooManyRequests(
@@ -322,5 +322,5 @@ export function errorHandler(err: unknown, _req: Request, res: Response, next: N
     next(err);
     return;
   }
-  res.status(HTTP_SERVER_ERROR).json({ error: "internal error" });
+  res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
 }
