@@ -8,16 +8,23 @@ const CALL_ID = "attrappe-anruf-1";
 const CARD_HEIGHT_PX = 640;
 const DEFAULT_WIDTH_PX = 420;
 
+function zeilen(agentText, gegenseiteText) {
+  return [
+    { role: "agent", text: agentText },
+    { role: "counterparty", text: gegenseiteText },
+  ];
+}
+
 const LANGE_ZEILEN = {
-  de: ["Agent: Gesamtkostenabrechnungsvorschlagsbestätigung", "Gegenüber: Haftpflichtversicherungsvertragsänderungsmitteilung"],
-  fr: ["Agent: Responsabilité-contractuelle-extracontractuelle", "Interlocuteur: Dénomination-institutionnelle-complémentaire"],
+  de: zeilen("Gesamtkostenabrechnungsvorschlagsbestätigung", "Haftpflichtversicherungsvertragsänderungsmitteilung"),
+  fr: zeilen("Responsabilité-contractuelle-extracontractuelle", "Dénomination-institutionnelle-complémentaire"),
 };
 
 const NORMALE_ZEILEN = {
-  de: ["Agent: Guten Tag, ich rufe im Auftrag an.", "Gegenüber: Ja, bitte."],
-  en: ["Agent: Hello, I am calling on behalf of a customer.", "Counterparty: Yes, go ahead."],
-  fr: ["Agent: Bonjour, j'appelle de la part d'un client.", "Interlocuteur: Oui, allez-y."],
-  es: ["Agent: Hola, llamo de parte de un cliente.", "Contraparte: Sí, dígame."],
+  de: zeilen("Guten Tag, ich rufe im Auftrag an.", "Ja, bitte."),
+  en: zeilen("Hello, I am calling on behalf of a customer.", "Yes, go ahead."),
+  fr: zeilen("Bonjour, j'appelle de la part d'un client.", "Oui, allez-y."),
+  es: zeilen("Hola, llamo de parte de un cliente.", "Sí, dígame."),
 };
 
 function ergebnis(status, felder) {

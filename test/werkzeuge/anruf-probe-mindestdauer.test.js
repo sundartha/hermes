@@ -78,6 +78,9 @@ function stand(abweichung) {
   };
 }
 
+const GEGENSEITE_GRUSS = { role: "counterparty", text: GRUSS };
+const AGENT_HALLO = { role: "agent", text: "Hallo" };
+
 async function messen(zeilen) {
   const uhr = { zeit: JETZT, jetzt: () => uhr.zeit, warte: async (ms) => (uhr.zeit += ms) };
   const gesendet = [];
@@ -104,12 +107,12 @@ async function messen(zeilen) {
 }
 
 test("Mindestdauer Anrufer: weitere Gegenseite-Zeile nach dem Gruß ergibt begruessungAntwort true", async () => {
-  const { messung } = await messen([`Gegenseite: ${GRUSS}`, "Agent: Hallo", "Gegenseite: Ja, gern."]);
+  const { messung } = await messen([GEGENSEITE_GRUSS, AGENT_HALLO, { role: "counterparty", text: "Ja, gern." }]);
   assert.equal(messung.begruessungAntwort, true);
 });
 
 test("Mindestdauer Anrufer: nur der Gruß ergibt begruessungAntwort false", async () => {
-  const { messung } = await messen([`Gegenseite: ${GRUSS}`, "Agent: Hallo"]);
+  const { messung } = await messen([GEGENSEITE_GRUSS, AGENT_HALLO]);
   assert.equal(messung.begruessungAntwort, false);
 });
 

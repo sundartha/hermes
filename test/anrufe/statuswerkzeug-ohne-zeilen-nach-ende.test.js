@@ -56,8 +56,8 @@ test("get_call_status gibt bei laufendem Anruf genau die letzten sechs Zeilen au
   });
   assert.equal(structured.status, "in_progress");
   assert.equal(structured.last_transcript_lines.length, RUNNING_LIMIT);
-  assert.equal(structured.last_transcript_lines[0], "Agent: Zeile 5");
-  assert.equal(structured.last_transcript_lines[RUNNING_LIMIT - 1], "Gegenseite: Zeile 10");
+  assert.deepEqual(structured.last_transcript_lines[0], { role: "agent", text: "Zeile 5" }, "die Zeile steht als Rolle und Text ohne Vorsatz");
+  assert.deepEqual(structured.last_transcript_lines[RUNNING_LIMIT - 1], { role: "counterparty", text: "Zeile 10" });
   assert.deepEqual(text.last_transcript_lines, structured.last_transcript_lines);
 });
 
@@ -65,6 +65,6 @@ test("get_call_status deckelt auch beim Waehlen auf sechs Zeilen", async () => {
   const { structured, text } = await statusFor({ status: "active", transcript: storedLines() });
   assert.equal(structured.status, "dialing");
   assert.equal(structured.last_transcript_lines.length, RUNNING_LIMIT);
-  assert.equal(structured.last_transcript_lines[0], "Agent: Zeile 5");
+  assert.deepEqual(structured.last_transcript_lines[0], { role: "agent", text: "Zeile 5" }, "die Zeile steht als Rolle und Text ohne Vorsatz");
   assert.equal(text.last_transcript_lines.length, RUNNING_LIMIT);
 });

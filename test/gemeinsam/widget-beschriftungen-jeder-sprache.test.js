@@ -258,7 +258,7 @@ const ANRUFFOLGEN = Object.freeze({
   gelungen: [
     { ...STATUS, status: "queued", last_transcript_lines: [] },
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
-    { ...STATUS, status: "in_progress", last_transcript_lines: ["Agente: Hola."] },
+    { ...STATUS, status: "in_progress", last_transcript_lines: [{ role: "agent", text: "Hola." }] },
     { ...STATUS, status: "completed", last_transcript_lines: [] },
     AUSWERTUNG,
   ],
@@ -351,6 +351,21 @@ for (const sprache of TESTSPRACHEN) {
     assert.equal(zeile.querySelector('[data-field="direction"]').textContent, erwartet.Outbound, "Richtung in der Anrufsprache");
   });
 }
+
+test("Kriterium 9: die Anrufliste mit language de zeigt startedAt jeder Zeile im Format der Anfrage, aus der ISO-Zeit", () => {
+  const FORMAT_DER_LISTE = { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" };
+  const zeiten = ["2026-11-18T10:00:00.000Z", "2026-12-10T13:30:00.000Z", "2026-12-24T23:05:00.000Z"];
+  const liste = anrufliste();
+  const calls = zeiten.map((startedAt, nummer) => ({ direction: "outbound", counterparty: `+3491123456${String(nummer)}`, status: "completed", startedAt }));
+  ergebnis(liste, { [SPRACHE]: "de" }, { calls });
+  const zeilen = liste.wurzel.querySelector('[data-mcp="calls"]').children;
+  const zellen = zeilen.map((zeile) => zeile.querySelector('[data-field="startedAt"]').textContent);
+  assert.deepEqual(
+    zellen,
+    zeiten.map((iso) => new Date(iso).toLocaleString("de", FORMAT_DER_LISTE)),
+    "die Liste formatiert die ISO-Zeit in der Sprache der Anfrage (de) und der Zeitzone des Geraets",
+  );
+});
 
 test("Anrufkarte: ohne mitgelieferte Beschriftungen zeigt sie die englischen Schluessel, auch fuer de, es gibt kein eingechecktes Woerterbuch", () => {
   const karte = anrufkarte();

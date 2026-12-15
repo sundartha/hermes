@@ -13,10 +13,10 @@ const ANRUFE = [
   { id: "c4", direction: "inbound", status: "completed", startedAt: "2026-11-18T13:00:00.000Z", transcript: [] },
 ];
 
-async function listeLesen() {
+async function listeLesen(anrufe = ANRUFE) {
   const server = http.createServer((req, res) => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
-    res.end(JSON.stringify({ calls: ANRUFE }));
+    res.end(JSON.stringify({ calls: anrufe }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const vorher = process.env.GATEWAY_URL;
@@ -35,15 +35,28 @@ async function listeLesen() {
   }
 }
 
-test("list_calls: jede Textzeile nennt Richtung, Gegenstelle, Status und Zeit, die Zusammenfassung nur wenn sie da ist", async () => {
+test("list_calls: jede Textzeile nennt Richtung, Gegenstelle, Status und Zeit als ISO-Zeit, die Zusammenfassung nur wenn sie da ist", async () => {
   const antwort = await listeLesen();
   const [inhalt] = antwort.content;
   const zeilen = inhalt.text.split("\n");
-  const [c1, c2, c3, c4] = antwort.structuredContent.calls;
   assert.deepEqual(zeilen, [
-    `[c1] -> +4917212345678 | completed | ${c1.startedAt} | Termin gebucht.`,
-    `[c2] <- +49170000000 | completed | ${c2.startedAt}`,
-    `[c3] -> null | completed | ${c3.startedAt}`,
-    `[c4] <- null | completed | ${c4.startedAt}`,
-  ]);
+    "[c1] -> +4917212345678 | completed | 2026-11-18T10:00:00.000Z | Termin gebucht.",
+    "[c2] <- +49170000000 | completed | 2026-11-18T11:00:00.000Z",
+    "[c3] -> null | completed | 2026-11-18T12:00:00.000Z",
+    "[c4] <- null | completed | 2026-11-18T13:00:00.000Z",
+  ], "die Textzeile an das Modell traegt die ISO-Zeit, kein formatiertes Datum");
+  assert.deepEqual(
+    antwort.structuredContent.calls.map((eintrag) => eintrag.startedAt),
+    ANRUFE.map((anruf) => anruf.startedAt),
+    "startedAt steht je Eintrag als ISO-Zeit",
+  );
+});
+
+test("list_calls: ein als Zahl gespeichertes startedAt kommt als ISO-Zeit, in structuredContent und in der Textzeile", async () => {
+  const iso = "2026-11-18T10:00:00.000Z";
+  const anruf = { id: "c_zahl", direction: "outbound", to: "+4917212345678", status: "completed", startedAt: Date.parse(iso), transcript: [] };
+  const antwort = await listeLesen([anruf]);
+  const [eintrag] = antwort.structuredContent.calls;
+  assert.equal(eintrag.startedAt, iso, "startedAt als Zahl wird zur ISO-Zeit");
+  assert.equal(antwort.content[0].text, `[c_zahl] -> +4917212345678 | completed | ${iso}`, "die Textzeile nennt dieselbe ISO-Zeit");
 });

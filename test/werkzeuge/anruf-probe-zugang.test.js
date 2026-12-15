@@ -194,8 +194,8 @@ test("Anrufer: nach vollem Tagesstand bleibt die echte Pause von 10 s unter der 
     }
     const seit = platziertMs === undefined ? 0 : (jetzt - platziertMs) / MS;
     const zeilen = [
-      ...(seit >= ERSTE_ZEILE_S ? ["Gegenseite: Hallo"] : []),
-      ...(seit >= ZWEITE_ZEILE_S ? ["Gegenseite: Ja, bitte"] : []),
+      ...(seit >= ERSTE_ZEILE_S ? [{ role: "counterparty", text: "Hallo" }] : []),
+      ...(seit >= ZWEITE_ZEILE_S ? [{ role: "counterparty", text: "Ja, bitte" }] : []),
     ];
     const start = platziertMs ?? (call_id === "alt-0" ? START_MS - TAG_MS : START_MS);
     return antwort({

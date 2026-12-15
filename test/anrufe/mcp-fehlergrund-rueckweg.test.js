@@ -278,9 +278,9 @@ test("[NIE1] get_call_status zeigt nur die letzten sechs Transkriptzeilen, maski
   assert.equal(result.structuredContent.failure_reason, null);
   const lines = result.structuredContent.last_transcript_lines;
   assert.equal(lines.length, STATUS_LINE_LIMIT);
-  assert.equal(lines[0], "Agent: Dritte Zeile");
+  assert.deepEqual(lines[0], { role: "agent", text: "Dritte Zeile" }, "die Zeile steht als Rolle und Text ohne Vorsatz");
   assert.ok(!JSON.stringify(result).includes("Zweite Zeile"), "mehr als sechs Transkriptzeilen");
-  assert.equal(lines[STATUS_LINE_LIMIT - 2], "Agent: Karte ****1111 notiert");
-  assert.ok(lines[STATUS_LINE_LIMIT - 1].startsWith("Gegenseite: "));
-  assert.ok(lines[STATUS_LINE_LIMIT - 1].includes("[restricted-credential]"));
+  assert.deepEqual(lines[STATUS_LINE_LIMIT - 2], { role: "agent", text: "Karte ****1111 notiert" });
+  assert.equal(lines[STATUS_LINE_LIMIT - 1].role, "counterparty");
+  assert.ok(lines[STATUS_LINE_LIMIT - 1].text.includes("[restricted-credential]"));
 });

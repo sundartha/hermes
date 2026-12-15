@@ -67,7 +67,7 @@ function stand() {
     duration_s: 30,
     started_at: new Date(JETZT).toISOString(),
     answered_at: new Date(JETZT + 4000).toISOString(),
-    last_transcript_lines: [`Gegenseite: ${GRUSS}`],
+    last_transcript_lines: [{ role: "counterparty", text: GRUSS }],
   };
 }
 

@@ -15,9 +15,11 @@ const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
 const COMMIT = "d".repeat(40);
 const START = Date.parse("2026-11-26T07:00:00.000Z");
-const GRUSS =
-  "Gegenseite: Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
-const GESPRAECH = [GRUSS, "Agent: Guten Tag.", "Gegenseite: Ja, gern."];
+const GRUSS = {
+  role: "counterparty",
+  text: "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?",
+};
+const GESPRAECH = [GRUSS, { role: "agent", text: "Guten Tag." }, { role: "counterparty", text: "Ja, gern." }];
 const LAUF_FRIST_MS = 60_000;
 const KEIN_ANRUF = "Es fand kein Anruf statt.";
 const LEER = Object.freeze({ status: 200, koerper: { jsonrpc: "2.0", id: 1, result: { maengel: [] } } });
