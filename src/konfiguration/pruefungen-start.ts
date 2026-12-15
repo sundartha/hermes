@@ -66,6 +66,11 @@ export interface StartAbhaengigkeiten {
   productionAuthHints: ProductionHinweise;
   alertChannelInputs: AlertChannelInputs;
   alertChannelFindings: AlertChannelFindings;
+  stripeSchluesselModusFindings: (eingabe: {
+    stripeSecretKey: string | undefined;
+    isProduction: boolean;
+    istStaging: boolean;
+  }) => Befund[];
   llmProvider: { DEEPSEEK: string };
   begruessungslautPfad: string;
   umgebung: { PROFILES_JSON?: string | undefined };
@@ -155,8 +160,13 @@ function fatalConfigFindings(
   isProduction: boolean,
   abhaengigkeiten: StartAbhaengigkeiten,
 ): string[] {
-  const { fehlerliste, productionFootguns, alertChannelInputs, alertChannelFindings } =
-    abhaengigkeiten;
+  const {
+    fehlerliste,
+    productionFootguns,
+    alertChannelInputs,
+    alertChannelFindings,
+    stripeSchluesselModusFindings,
+  } = abhaengigkeiten;
   const alertChannelConfig = alertChannelInputs({
     billing: config.billing,
     mail: config.mail,
@@ -169,6 +179,13 @@ function fatalConfigFindings(
     ...sharedTokenFindings(config.auth),
     ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction, istStaging })),
     ...fatalMessages(alertChannelFindings(alertChannelConfig)),
+    ...fatalMessages(
+      stripeSchluesselModusFindings({
+        stripeSecretKey: config.billing.stripeSecretKey,
+        isProduction,
+        istStaging,
+      }),
+    ),
   ];
 }
 

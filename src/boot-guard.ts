@@ -81,6 +81,38 @@ export function sttProfileFindings(sttProfile: unknown): Befund[] {
   ];
 }
 
+const STRIPE_TEST_PRAEFIX = /^(sk|rk)_test_/;
+const STRIPE_LIVE_PRAEFIX = /^(sk|rk)_live_/;
+
+export function stripeSchluesselModusFindings({
+  stripeSecretKey,
+  isProduction,
+  istStaging,
+}: {
+  stripeSecretKey: string | undefined;
+  isProduction: boolean;
+  istStaging: boolean;
+}): Befund[] {
+  if (!stripeSecretKey || !isProduction) return [];
+  if (!istStaging && STRIPE_TEST_PRAEFIX.test(stripeSecretKey))
+    return [
+      {
+        fatal: true,
+        message:
+          "STRIPE_SECRET_KEY ist ein Schlüssel für den Testmodus (sk_test_/rk_test_), der Dienst läuft aber live - der Wert wird hier nie ausgegeben.",
+      },
+    ];
+  if (istStaging && STRIPE_LIVE_PRAEFIX.test(stripeSecretKey))
+    return [
+      {
+        fatal: true,
+        message:
+          "STRIPE_SECRET_KEY ist ein Live-Schlüssel (sk_live_/rk_live_), der Dienst läuft aber in Staging - der Wert wird hier nie ausgegeben.",
+      },
+    ];
+  return [];
+}
+
 export const LLM_FALLBACK_FINDING = Object.freeze({ SAME_AS_PRIMARY: "llm_fallback_same_as_primary" });
 
 export function llmFallbackFindings({
