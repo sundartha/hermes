@@ -68,6 +68,7 @@ import { numberProvisioning, inboundSignatureVerifier } from "./telephony/regist
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
@@ -769,6 +770,7 @@ export async function bootServer({
   await store.starteZustellungsLoeschtakt(provisioning);
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
+  await starteKiNachholen();
 
   await starteSweepTakt(
     config,

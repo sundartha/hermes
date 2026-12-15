@@ -5,6 +5,7 @@ import { speicherBereiche } from "./store.js";
 import { MANDATE_OUT_OF_SCOPE_DEFAULT } from "./begriffe/anrufe.ts";
 import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
 import { bookTokenUsage } from "./llm-usage.js";
+import { kiAntwortErfassen } from "./billing/ki-kosten.ts";
 import { offenlegungssatz } from "./anrufe/start/anrufstart.ts";
 import { spracheVon } from "./i18n/sprache.ts";
 import { kundentext } from "./i18n/kundentext.ts";
@@ -358,6 +359,7 @@ export async function summarizeCall(call) {
     callId: call.id,
   });
   bookTokenUsage({ tenantId: call.tenantId, callId: call.id, usage: turn.usage });
+  await kiAntwortErfassen({ tenantId: call.tenantId, callId: call.id, zweck: "zusammenfassung", usage: turn.usage });
 
   let parsed = { summary: "", actionItems: [] };
   try {

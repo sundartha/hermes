@@ -1,4 +1,5 @@
 import { attemptReachedProvider, createSecondaryLlmClient, isFristAblauf } from "./llm.js";
+import { kiAntwortErfassen } from "./billing/ki-kosten.ts";
 import { config } from "./config.ts";
 import { metrics } from "./metrics.ts";
 import {
@@ -190,7 +191,7 @@ function bookAbortedAttempt({ err, tenantId, promptChars }) {
   );
 }
 
-export async function fetchPrecallBriefing({ objective, ownerNotes, constraints, to, tenantId }) {
+export async function fetchPrecallBriefing({ objective, ownerNotes, constraints, to, tenantId, callId }) {
   if (!briefingActive()) return null;
   const mandant = await bereiche.mandant.tenantContext(tenantId);
   const provider = precallResearchProvider({
@@ -226,6 +227,7 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
     return null;
   }
   bookTokenUsage({ tenantId, callId: null, usage: turn.usage });
+  await kiAntwortErfassen({ tenantId, callId, zweck: "briefing", usage: turn.usage });
   const searches = searchesToBook(provider, turn.providerTurn);
   bookResearchSearchFee({ tenantId, searches });
   if (provider)

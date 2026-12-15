@@ -75,6 +75,7 @@ const vorabBriefing: (args: {
   constraints: unknown;
   to: string;
   tenantId: string | undefined;
+  callId: string;
 }) => Promise<{ context: AnrufKontext; mandate: unknown } | null> = fetchPrecallBriefing;
 const hatKlammerImSprechtext: (anfrage: {
   store: Speicher;
@@ -912,6 +913,7 @@ export function makeCallRoutes({
               constraints: b.constraints,
               to: ctx.to,
               tenantId: ctx.tenantId,
+              callId: ctx.callId,
             }),
           );
       if (briefed) {

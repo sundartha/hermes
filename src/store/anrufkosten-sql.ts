@@ -16,6 +16,28 @@ const ABLEGEN_SQL = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mi
 const GEPRUEFT_SQL = `UPDATE anruf_kosten SET elevenlabs_mikro_usd = $3, elevenlabs_geprueft_am = now()
   WHERE call_id = $1 AND tenant_id = $2 AND elevenlabs_geprueft_am IS NULL`;
 
+const KI_FELDER = `id, tenant_id, call_id, zweck, modell, eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens`;
+const KI_ABLEGEN_SQL = `INSERT INTO anruf_ki_kosten (${KI_FELDER}, kosten_mikro_usd)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`;
+const KI_VERMERK_LOESCHEN_SQL = `DELETE FROM anruf_ki_offen WHERE id = $1 AND tenant_id = $2`;
+const KI_VORMERKEN_SQL = `INSERT INTO anruf_ki_offen (${KI_FELDER}, grund)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`;
+const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen WHERE tenant_id = $1 ORDER BY erfasst_am ASC`;
+
+interface KiZeile {
+  id: string;
+  tenant_id: string;
+  call_id: string;
+  zweck: string;
+  modell: string;
+  eingabe_tokens: string | number;
+  cache_schreib_tokens: string | number;
+  cache_lese_tokens: string | number;
+  ausgabe_tokens: string | number;
+  grund: string;
+  erfasst_am: string | Date;
+}
+
 interface Zeile {
   id: string;
   tenant_id: string;
@@ -29,7 +51,7 @@ interface Zeile {
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Array<Zeile & KiZeile> }>;
 }
 
 interface Runner {
@@ -63,7 +85,30 @@ export interface KostenZeile {
   telnyxMikroUsd: number;
 }
 
+export type KiZweck = "zusammenfassung" | "uebersetzung" | "briefing";
+export type KiGrund = "speicher" | "preis" | "nutzung";
+
+export interface KiAntwort {
+  id: string;
+  tenantId: string;
+  callId: string;
+  zweck: KiZweck;
+  modell: string;
+  eingabeTokens: number;
+  cacheSchreibTokens: number;
+  cacheLeseTokens: number;
+  ausgabeTokens: number;
+}
+
+export interface OffeneKiAntwort extends KiAntwort {
+  grund: KiGrund;
+  erfasstAm: string;
+}
+
 export interface Anrufkosten {
+  kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
+  kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
+  offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   offeneAnrufe: (anfrage: OffeneAnrufeAnfrage) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: KostenZeile) => Promise<void>;
   elevenlabsGeprueft: (aenderung: { tenantId: string; callId: string; elevenlabsMikroUsd: number }) => Promise<void>;
@@ -81,13 +126,59 @@ const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
   zeileVorhanden: zeile.zeile_vorhanden,
 });
 
+const kiWerte = (antwort: KiAntwort): unknown[] => [
+  antwort.id, antwort.tenantId, antwort.callId, antwort.zweck, antwort.modell,
+  antwort.eingabeTokens, antwort.cacheSchreibTokens, antwort.cacheLeseTokens, antwort.ausgabeTokens,
+];
+
+const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
+  id: zeile.id,
+  tenantId: zeile.tenant_id,
+  callId: zeile.call_id,
+  zweck: zeile.zweck as KiZweck,
+  modell: zeile.modell,
+  eingabeTokens: Number(zeile.eingabe_tokens),
+  cacheSchreibTokens: Number(zeile.cache_schreib_tokens),
+  cacheLeseTokens: Number(zeile.cache_lese_tokens),
+  ausgabeTokens: Number(zeile.ausgabe_tokens),
+  grund: zeile.grund as KiGrund,
+  erfasstAm: new Date(zeile.erfasst_am).toISOString(),
+});
+
 export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
   const imKontext = (tenantId: string, abfrage: string, werte: unknown[]) =>
     runner.withClient(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       await client.query(abfrage, werte);
     });
+  const inTransaktion = (tenantId: string, schritte: Array<[string, unknown[]]>) =>
+    runner.withClient(async (client) => {
+      await client.query(KONTEXT_SQL, [tenantId]);
+      await client.query("BEGIN");
+      try {
+        for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      }
+    });
   return {
+    kiAntwortAblegen: (antwort, kostenMikroUsd) =>
+      inTransaktion(antwort.tenantId, [
+        [KI_ABLEGEN_SQL, [...kiWerte(antwort), kostenMikroUsd]],
+        [KI_VERMERK_LOESCHEN_SQL, [antwort.id, antwort.tenantId]],
+      ]),
+    kiAntwortVormerken: (antwort, grund) => imKontext(antwort.tenantId, KI_VORMERKEN_SQL, [...kiWerte(antwort), grund]),
+    offeneKiAntworten: () =>
+      runner.withClient(async (client) => {
+        const offene: OffeneKiAntwort[] = [];
+        for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
+          await client.query(KONTEXT_SQL, [id]);
+          offene.push(...(await client.query(KI_OFFEN_SQL, [id])).rows.map(zuKiAntwort));
+        }
+        return offene;
+      }),
     offeneAnrufe: ({ seitIso, bisIso, reifBisIso }) =>
       runner.withClient(async (client) => {
         const offene: OffenerAnruf[] = [];
@@ -111,6 +202,9 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
 
 export function macheAnrufkostenFassade(offenes: () => Anrufkosten | null | undefined): Anrufkosten {
   return {
+    kiAntwortAblegen: (antwort, kosten) => offenes()?.kiAntwortAblegen(antwort, kosten) ?? Promise.resolve(),
+    kiAntwortVormerken: (antwort, grund) => offenes()?.kiAntwortVormerken(antwort, grund) ?? Promise.resolve(),
+    offeneKiAntworten: () => offenes()?.offeneKiAntworten() ?? Promise.resolve([]),
     offeneAnrufe: (anfrage) => offenes()?.offeneAnrufe(anfrage) ?? Promise.resolve([]),
     ablegen: (zeile) => offenes()?.ablegen(zeile) ?? Promise.resolve(),
     elevenlabsGeprueft: (aenderung) => offenes()?.elevenlabsGeprueft(aenderung) ?? Promise.resolve(),
