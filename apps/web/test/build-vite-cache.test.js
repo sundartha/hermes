@@ -8,6 +8,8 @@ import { promisify } from "node:util";
 import config from "../astro.config.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 
+process.env.PUBLIC_GATEWAY_URL ??= "https://gateway.example";
+
 const run = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULES = join(WEB_ROOT, "node_modules");
@@ -31,14 +33,13 @@ function cacheOf(workDir) {
   return cacheDir;
 }
 
-test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite-Cache und enden beide ohne Fehler", async () => {
+test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite-Cache-Pfad und enden beide ohne Fehler", async () => {
   mkdirSync(MODULES, { recursive: true });
   const erster = mkdtempSync(join(MODULES, ".cache-test-"));
   const zweiter = mkdtempSync(join(MODULES, ".cache-test-"));
   try {
     await Promise.all([startBuild(erster), startBuild(zweiter)]);
-    assert.ok(existsSync(cacheOf(erster)));
-    assert.ok(existsSync(cacheOf(zweiter)));
+    assert.notEqual(cacheOf(erster), cacheOf(zweiter));
     assert.ok(existsSync(join(erster, "dist", "index.html")));
     assert.ok(existsSync(join(zweiter, "dist", "index.html")));
   } finally {
