@@ -41,14 +41,17 @@ interface AntwortAbfrage {
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: AntwortArgumente) => Promise<unknown>) => void;
 }
 
+const KEIN_ENDE = Object.freeze({
+  result_summary: null,
+  result_pending: null,
+  objective_achieved: null,
+  result_state: null,
+  result_reason: null,
+});
+
 function endeFelder(done: Ende | null) {
-  return {
-    result_summary: done?.result_summary ?? null,
-    result_pending: done?.result_pending ?? null,
-    objective_achieved: done?.objective_achieved ?? null,
-    result_state: done?.result_state ?? null,
-    result_reason: done?.result_reason ?? null,
-  };
+  const { result_summary, result_pending, objective_achieved, result_state, result_reason } = done ?? KEIN_ENDE;
+  return { result_summary, result_pending, objective_achieved, result_state, result_reason };
 }
 
 function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
