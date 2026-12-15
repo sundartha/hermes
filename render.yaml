@@ -110,8 +110,6 @@ services:
         value: "https://api.stripe.com"
       - key: NUMBER_SETUP_FEE_CENTS
         value: "0"
-      - key: BILLING_FLUSH_EPOCH
-        value: ""
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PROVIDER_CURRENCY

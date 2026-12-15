@@ -13,7 +13,6 @@ const PAID_WITHOUT_NUMBER_GRACE_HOURS_DEFAULT = 1;
 
 interface BillingEnv {
   BETTERSTACK_ALERT_URL?: string | undefined;
-  BILLING_FLUSH_EPOCH?: string | undefined;
   BUDGET_MONTH_ENABLED?: string | undefined;
   COST_ALERT_DEBOUNCE_MS?: string | undefined;
   COST_CALIBRATION_MIN_SAMPLES?: string | undefined;
@@ -72,7 +71,7 @@ type Helfer<K extends keyof ReturnType<typeof umgebungMit>> = Pick<ReturnType<ty
 
 function zahlungsRohwerte(
   env: BillingEnv,
-  { boolEnv, isoInstantEnv, numEnv, stripTrailingSlash, textEnv }: Helfer<"boolEnv" | "isoInstantEnv" | "numEnv" | "stripTrailingSlash" | "textEnv">,
+  { boolEnv, numEnv, stripTrailingSlash, textEnv }: Helfer<"boolEnv" | "numEnv" | "stripTrailingSlash" | "textEnv">,
 ) {
   return {
     paymentEnabled: boolEnv("PAYMENT_ENABLED", env.PAYMENT_ENABLED, { fallback: false }),
@@ -82,7 +81,6 @@ function zahlungsRohwerte(
       fallback: 0,
       min: 0,
     }),
-    flushEpochIso: isoInstantEnv("BILLING_FLUSH_EPOCH", env.BILLING_FLUSH_EPOCH),
     paymentCurrency: textEnv(env.PAYMENT_CURRENCY, "eur").toLowerCase(),
     providerCurrency: textEnv(env.PROVIDER_CURRENCY, "USD").toUpperCase(),
     providerToBucketRateMicro: numEnv("PROVIDER_TO_BUCKET_RATE_MICRO", env.PROVIDER_TO_BUCKET_RATE_MICRO, {

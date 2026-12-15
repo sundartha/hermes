@@ -9,7 +9,6 @@ import {
 import { configFingerprint } from "./config-fingerprint.js";
 import {
   fakeOriginateBootBlocked,
-  meterMappingGaps,
   spendCapCoherence,
   unpricedModels,
   unpricedPlanSlugs,
@@ -40,14 +39,12 @@ import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./telephony/
 import { armedInboundSprechpfad, SPRECHPFAD } from "./telephony/sprechpfad.ts";
 import { ASSIGNABLE_COST_RECORD_TYPES } from "./telephony/adapters/telnyx/voice.js";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./billing/kostenarten.ts";
-import { USAGE_EVENT_KIND } from "./begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
 import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { normNum } from "./begriffe/rufnummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, DEFAULT_PROVIDER } from "./begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
 import { START_ROUTINE } from "./begriffe/speicher.ts";
-import { STRIPE_METER_EVENT_NAME } from "./billing/stripe.ts";
 import {
   hasPrunedSomething,
   pendingConsult,
@@ -362,15 +359,6 @@ function assertBootGates(config, store, durableAudit) {
     process.exit(1);
   }
 
-  const meterGaps = meterMappingGaps(Object.values(USAGE_EVENT_KIND), STRIPE_METER_EVENT_NAME);
-  if (meterGaps.length) {
-    console.error(
-      `[boot] Start abgebrochen: usage_event-Sorten ohne Stripe-Meter-Abbildung: ${meterGaps.join(",")}. ` +
-        "STRIPE_METER_EVENT_NAME in src/billing/stripe.ts vervollstaendigen.",
-    );
-    process.exit(1);
-  }
-
   assertSpendCapCoherence(config);
   assertPricedModels(config);
   assertPricedPlans(config);
@@ -511,15 +499,8 @@ function costTruingRecordTypesLabel(types) {
   return types.length > 0 ? types.join(",") : UNSET_LABEL;
 }
 
-function flushEpochLabel(flushEpochIso) {
-  return flushEpochIso || UNSET_LABEL;
-}
-
 function paymentConfigBannerLine(billing) {
-  return (
-    `Zahlungsabwicklung: ${envFlagState("PAYMENT_ENABLED", billing.paymentEnabled)} | ` +
-    `BILLING_FLUSH_EPOCH=${flushEpochLabel(billing.flushEpochIso)}`
-  );
+  return `Zahlungsabwicklung: ${envFlagState("PAYMENT_ENABLED", billing.paymentEnabled)}`;
 }
 
 function costTruingTypesBannerLine(billing) {

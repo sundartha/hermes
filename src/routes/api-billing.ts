@@ -1,6 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { flushMeters } from "../billing/meter.js";
 import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "../billing/card-setup.ts";
 import { requirePaymentEnabled, requirePublicUrl } from "../billing/payment-gate.ts";
 import { seitenSprache, type Seitensprache } from "../billing/subscribe.ts";
@@ -28,7 +27,6 @@ type Abrechnung = KostenBerichtArgs["billing"] &
     paymentEnabled: boolean;
     platformFixedCostUsdCentsPerMonth: number;
     numberMonthlyCostCents: number;
-    flushEpochIso: string | null | undefined;
     stripeCustomerRetryDelayMs: number;
   };
 type Zustand = NonNullable<KostenBerichtArgs["state"]> & { calls: Anrufe };
@@ -36,8 +34,6 @@ type Speicher = KartenBindung["store"] & {
   load: () => Zustand;
   save: () => unknown;
   nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
-  markMeterEventsSent?: (ids: string[]) => number;
-  meterVormerkung?: (() => unknown) | undefined;
 };
 type Abrechner = KartenBindung["billing"] & {
   createSetupCheckoutSession: (args: {
@@ -48,12 +44,6 @@ type Abrechner = KartenBindung["billing"] & {
     locale: Seitensprache;
   }) => Promise<{ url: string | null }>;
 };
-interface Fluss {
-  sent: number;
-  failed: number;
-  skipped: number;
-  skipReason?: string | null | undefined;
-}
 
 type Weiter = (fehler?: unknown) => void;
 
@@ -74,10 +64,6 @@ interface Kostenabgleich {
 }
 
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
-const meldeVerbrauch: (
-  state: Zustand,
-  args: { billing: Abrechner; flushEpochIso: string | null | undefined; gesendet: (ids: string[]) => void; vormerkung: unknown },
-) => Promise<Fluss> = flushMeters;
 const pruefeRueckkehr: (
   res: Response,
   regel: { schema: typeof RUECKKEHR_ABFRAGE; meldung: string },
@@ -148,24 +134,6 @@ export function makeBillingRoutes({
   const operator = operatorRoutes({ router, operatorAuth });
   const sitzungBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
   const rueckkehrBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
-
-  operator.post("/api/billing/flush-meters", async (req: Request, res: Response) => {
-    if (!requirePaymentEnabled(res, config)) return;
-    await store.nutzungsereignisseNachladen?.();
-    const result = await meldeVerbrauch(store.load(), {
-      billing,
-      flushEpochIso: config.billing.flushEpochIso,
-      gesendet: (ids: string[]) => void store.markMeterEventsSent?.(ids),
-      vormerkung: store.meterVormerkung?.(),
-    });
-    await store.save();
-    audit(
-      "meter_flush",
-      req,
-      `sent=${String(result.sent)} failed=${String(result.failed)} skipped=${String(result.skipped)} grund=${result.skipReason ?? "-"}`,
-    );
-    res.json(result);
-  });
 
   const legeKartenSitzungAn = async (req: Request, res: Response): Promise<void> => {
     if (!requirePaymentEnabled(res, config)) return;

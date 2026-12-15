@@ -104,10 +104,6 @@ export function llmFallbackFindings({
   ];
 }
 
-export function meterMappingGaps(usageEventKinds: string[], meterEventNames: Record<string, unknown>): string[] {
-  return usageEventKinds.filter((kind) => !meterEventNames[kind]);
-}
-
 const SECONDS_PER_MINUTE = 60;
 
 export const SPEND_CAP_FINDING = Object.freeze({

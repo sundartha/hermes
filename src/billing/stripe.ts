@@ -68,7 +68,6 @@ interface CancellationArgs {
 }
 
 const PAYMENT_INTENTS_PATH = "/v1/payment_intents";
-const METER_EVENTS_PATH = "/v1/billing/meter_events";
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
@@ -91,13 +90,6 @@ const AUTHENTICATION_REQUIRED_CODE = "authentication_required";
 const STRIPE_LESEN_FRIST_MS = 10_000;
 const STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
-
-export const STRIPE_METER_EVENT_NAME: Readonly<Record<string, string>> = Object.freeze({
-  voice_minute: "voice_minutes",
-  ai_token: "ai_tokens",
-  sms: "sms_messages",
-  number_month: "number_months",
-});
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
   return STRIPE_KONFIG.parse(config).billing;
@@ -255,32 +247,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
     });
     assertOk(res, "cancelHold");
-  },
-
-  async reportMeter({
-    tenantRef,
-    kind,
-    quantity,
-    idempotencyKey,
-  }: {
-    tenantRef: string;
-    kind: string;
-    quantity: number;
-    idempotencyKey?: string | undefined;
-  }) {
-    const eventName = STRIPE_METER_EVENT_NAME[kind];
-    if (!eventName) throw new Error(`Stripe reportMeter: unbekanntes kind '${kind}'`);
-    const headers = idempotentHeaders(idempotencyKey);
-    const body = new URLSearchParams({ event_name: eventName });
-    body.set("payload[value]", String(quantity));
-    body.set("payload[tenant_ref]", tenantRef);
-    const res = await anfrage(url(METER_EVENTS_PATH), {
-      method: "POST",
-      headers,
-      body,
-      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
-    });
-    assertOk(res, "reportMeter");
   },
 
   async createCustomer({ tenantRef }: { tenantRef: string }) {

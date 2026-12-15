@@ -63,7 +63,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       placeHold: "reservierung-anlegen",
       captureHold: "reservierung-einziehen",
       cancelHold: "reservierung-freigeben",
-      reportMeter: "verbrauch-melden",
       retrieveSubscription: "abo-lesen",
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",

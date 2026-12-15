@@ -115,24 +115,6 @@ export function planMinutesExceeded(state, tenantId, { includedMinutes, periodSt
   return voiceMinutesUsedSince(state, tenantId, periodStartIso) >= includedMinutes;
 }
 
-export function pendingMeterEvents(state) {
-  return state.usageEvents.filter((usageEvent) => !usageEvent.stripeMeterSent);
-}
-
-export const METER_FLUSH_SKIP = Object.freeze({ NO_EPOCH: "no_flush_epoch" });
-
-export function markMeterEventsSent(state, eventIds) {
-  const ids = new Set(eventIds);
-  let sentCount = 0;
-  for (const usageEvent of state.usageEvents) {
-    if (ids.has(usageEvent.id) && !usageEvent.stripeMeterSent) {
-      usageEvent.stripeMeterSent = true;
-      sentCount++;
-    }
-  }
-  return sentCount;
-}
-
 export function callCostEvidence(state, callId) {
   return state.callCostEvidence
     .filter((zeile) => zeile.callId === callId)
@@ -352,16 +334,6 @@ export function kostenKorrekturBuchen(
   if (!booked.booked) return { usage, booked: false, deltaCents };
   usage.costCorrectionMicroCentsRem = remMicro;
   return { usage, booked: true, deltaCents };
-}
-
-export function flushableMeterEvents(state, { flushEpochIso } = {}) {
-  const pending = pendingMeterEvents(state);
-  const epoch = typeof flushEpochIso === "string" ? parseValidDate(flushEpochIso) : null;
-  if (!epoch)
-    return { events: [], skipped: pending.length, skipReason: METER_FLUSH_SKIP.NO_EPOCH };
-  const epochIso = epoch.toISOString();
-  const events = pending.filter((usageEvent) => usageEvent.occurredAt >= epochIso);
-  return { events, skipped: pending.length - events.length, skipReason: null };
 }
 
 function findCostEvidence(state, callId, traeger) {
