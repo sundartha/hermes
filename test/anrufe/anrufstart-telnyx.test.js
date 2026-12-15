@@ -104,7 +104,8 @@ test("T-P2-11: Originate-Fehler -> kategorisierte 502 (Statusklasse sichtbar), k
     });
     assert.equal(res.status, HTTP_BAD_GATEWAY);
     const body = await res.json();
-    assert.match(body.error, /HTTP 503/, "Statusklasse sichtbar fuer Diagnose");
+    assert.equal(body.error, "provider_rejected", "error ist die Kennung, kein Satz");
+    assert.equal(body.providerStatus, HTTP_SERVICE_UNAVAILABLE, "Statusklasse sichtbar fuer Diagnose");
     assert.ok(
       !/Telnyx|SECRET_DO_NOT_LEAK|token=/.test(JSON.stringify(body)),
       `Secret/Provider-Name/Roh-Body im Body: ${JSON.stringify(body)}`,

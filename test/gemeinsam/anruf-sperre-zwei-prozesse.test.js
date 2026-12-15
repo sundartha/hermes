@@ -224,7 +224,7 @@ test(
       }
       const dauerMs = (await datenbankUhr(sql)) - beginn;
       assert.equal(blockiert.status, HTTP_UNAVAILABLE);
-      assert.match(blockiert.body.error, /nicht gewaehlt/);
+      assert.equal(blockiert.body.error, "call_not_created");
       assert.ok(dauerMs >= SPERRE_FRIST_MS - 500, `wartet bis zur Frist: ${dauerMs} ms`);
       assert.ok(dauerMs < SPERRE_FRIST_MS + SPERRE_FRIST_PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
@@ -290,7 +290,7 @@ test(
         return { antwort: anruf };
       }).then(({ antwort: anruf }) => anruf);
       assert.equal(antwort.status, HTTP_UNAVAILABLE);
-      assert.match(antwort.body.error, /nicht gewaehlt/);
+      assert.equal(antwort.body.error, "call_not_created");
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
       assert.match(a.stdout, /\[anruf-sperre\] Sperre nicht freigegeben, Verbindungssperren werden aufgehoben:/);

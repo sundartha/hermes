@@ -68,9 +68,7 @@ test("2940-H1-3: ohne Rueckfrage-Freigabe weist die Antwort-Route mit 403 ab", a
     await abrufMitFrist(`${srv.localUrl}/api/calls/call_h1/cancel`, { method: "POST", headers: KOPF });
     const res = await antworten(srv);
     assert.equal(res.status, HTTP_FORBIDDEN);
-    assert.deepEqual(await res.json(), {
-      error: "Consult-Kanal ist fuer diesen Tenant nicht freigegeben.",
-    });
+    assert.deepEqual(await res.json(), { error: "consult_not_enabled" });
   });
 });
 

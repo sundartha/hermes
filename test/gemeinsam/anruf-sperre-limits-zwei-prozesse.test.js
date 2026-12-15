@@ -14,7 +14,7 @@ const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
 const ZIEL_A = "+4915112340201";
 const ZIEL_B = "+4915112340202";
-const NICHT_GEWAEHLT = "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const NICHT_GEWAEHLT = "call_not_created";
 const ANRUFE_SQL = "SELECT to_e164 AS ziel FROM call ORDER BY seq";
 const SPERRE_ART = Object.freeze({
   schreiben: "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE",

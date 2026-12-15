@@ -132,9 +132,7 @@ test("3395-R5: Konsultation - ohne Freigabe 403, unbekannter Anruf 404, mit Frei
     await laden(aus);
     const verboten = await post(aus, "/api/calls/call_k/consult/answer", { event_id: "c0", answers: ["a"] });
     assert.equal(verboten.status, HTTP_FORBIDDEN);
-    assert.deepEqual(await verboten.json(), {
-      error: "Consult-Kanal ist fuer diesen Tenant nicht freigegeben.",
-    });
+    assert.deepEqual(await verboten.json(), { error: "consult_not_enabled" });
     const gelesen = await abrufMitFrist(`${aus.localUrl}/api/calls/call_k/consult`);
     assert.equal(gelesen.status, HTTP_NOT_FOUND);
     const unbekannt = await post(aus, "/api/calls/call_x/consult/answer", { event_id: "c0" });
@@ -153,10 +151,10 @@ test("3395-R5: Konsultation - ohne Freigabe 403, unbekannter Anruf 404, mit Frei
   try {
     await laden(an);
     const faelle = [
-      [{ event_id: 7, answers: ["a"] }, "event_id ist ungueltig"],
-      [{ event_id: "c0", answers: ["a"], status: "fertig" }, "status ist ungueltig"],
-      [{ event_id: "c0", answers: [] }, "answers ist Pflicht"],
-      [{ event_id: "c0" }, "answers ist Pflicht"],
+      [{ event_id: 7, answers: ["a"] }, "invalid_event_id"],
+      [{ event_id: "c0", answers: ["a"], status: "fertig" }, "invalid_status"],
+      [{ event_id: "c0", answers: [] }, "answers_required"],
+      [{ event_id: "c0" }, "answers_required"],
     ];
     for (const [body, fehler] of faelle) {
       const res = await post(an, "/api/calls/call_k/consult/answer", body);

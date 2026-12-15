@@ -407,7 +407,7 @@ function elevenLabsHangUpActionNotWired(_endActiveCall: unknown, call: Anruf): n
 function invalidConsultAnswerStatus(status: unknown): string | null {
   if (status === undefined) return null;
   if (status === CONSULT_ANSWER_MODE.WORKING || status === CONSULT_ANSWER_MODE.FINAL) return null;
-  return "status ist ungueltig";
+  return "invalid_status";
 }
 
 interface KonsultAnfrage {
@@ -431,7 +431,7 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   if ("error" in validated) return res.status(HTTP_BAD_REQUEST).json(eingabefehlerKoerper(validated.error));
   const fakten = validated.value?.key_facts;
   if (!Array.isArray(fakten) || !fakten.length)
-    return res.status(HTTP_BAD_REQUEST).json({ error: "answers ist Pflicht" });
+    return res.status(HTTP_BAD_REQUEST).json({ error: "answers_required" });
   const { outcome, mergedFacts } = await bereiche.rueckfrage.answerConsult(call.id, {
     eventId,
     facts: fakten,
@@ -501,12 +501,11 @@ function denialResponseBody(denial: Ablehnung) {
 }
 
 const vorWahlAbgebrochenBody = (callId: string) => ({
-  error: "Der Anruf wurde vor dem Waehlen abgebrochen. Es wurde nicht gewaehlt.",
+  error: "call_aborted_before_dial",
   callId,
 });
 
-const CLAIM_ERROR_MESSAGE =
-  "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const CLAIM_ERROR_MESSAGE = "call_not_created";
 
 const platzAnfrage = ({ tenantId }: { tenantId?: string | undefined }) => ({
   tenantId,
@@ -976,10 +975,8 @@ export function makeCallRoutes({
     } catch (err) {
       const providerStatus = await beendeNachStartFehler(call, err);
       const body = providerStatus
-        ? {
-            error: `Provider hat den Anruf abgelehnt (HTTP ${String(providerStatus)}). Account-/Nummern-Konfiguration pruefen.`,
-          }
-        : { error: "Anruf konnte nicht gestartet werden." };
+        ? { error: "provider_rejected", providerStatus: Number(providerStatus) }
+        : { error: "call_start_failed" };
       return res.status(providerStatus ? HTTP_BAD_GATEWAY : HTTP_SERVER_ERROR).json(body);
     }
   };
@@ -1027,14 +1024,12 @@ export function makeCallRoutes({
     const call = sichtbarerAnruf(await leseAnruf(store, callId), tenantId);
     if (!call) return antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     if (!consultAllowedFor(await bereiche.einstellungen.resolveProfile(tenantId)))
-      return res
-        .status(HTTP_FORBIDDEN)
-        .json({ error: "Consult-Kanal ist fuer diesen Tenant nicht freigegeben." });
+      return antworteFehler(res, HTTP_FORBIDDEN, "consult_not_enabled");
     const { event_id: eventId, answers, status } = CONSULT_ANTWORT_KOERPER.parse(
       pruefeKoerper(res, { schema: CONSULT_ANTWORT_KOERPER }, req.body),
     );
     if (!isConsultEventId(eventId))
-      return antworteFehler(res, HTTP_BAD_REQUEST, "event_id ist ungueltig");
+      return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_event_id");
     const statusError = invalidConsultAnswerStatus(status);
     if (statusError) return antworteFehler(res, HTTP_BAD_REQUEST, statusError);
     const antwort =

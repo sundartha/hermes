@@ -64,7 +64,7 @@ test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwo
     const body = await res.json();
 
     assert.equal(res.status, HTTP_UPSTREAM_ERROR, "Provider-Ablehnung -> kategorisierte 502-Antwort");
-    assert.match(body.error, /Provider hat den Anruf abgelehnt \(HTTP 403\)/);
+    assert.deepEqual(body, { error: "provider_rejected", providerStatus: 403 });
     assert.ok(!body.error.includes("Forbidden"), "kein Telnyx-Rohtext (title) an den Client");
     assert.ok(!body.error.includes("90003"), "kein Telnyx-Rohtext (code) an den Client");
 

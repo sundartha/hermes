@@ -249,7 +249,7 @@ test("T2: wirft das Belegen einen Fehler, kommt 503 ohne Anrufdatensatz und die 
   await mitRoute(belegenWirftFehler, async ({ route }) => {
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.match(abgelehnt.body.error, /nicht gewaehlt/);
+    assert.equal(abgelehnt.body.error, "call_not_created");
     assert.deepEqual(route.zaehler.zurueck, [RESERVE_CENTS]);
   });
 });

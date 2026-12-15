@@ -476,7 +476,7 @@ test("AL-P13-49: ein ungueltiger status-Wert -> 400, Consult unveraendert offen"
       answers: ["x"],
     });
     assert.equal(invalidStatusResponse.status, HTTP_BAD_REQUEST);
-    assert.equal((await invalidStatusResponse.json()).error, "status ist ungueltig");
+    assert.equal((await invalidStatusResponse.json()).error, "invalid_status");
     assert.equal(firstConsultOf(store).status, defaults.CONSULT_STATUS.OPEN);
     assert.equal(firstConsultOf(store).ackedAt, undefined, "kein Seiteneffekt bei 400");
   } finally {
@@ -1028,7 +1028,7 @@ test("AL-P13-52: fehlende answers -> 400 mit 'answers ist Pflicht', Rueckfrage b
   try {
     const res = await post({ event_id: "c0" });
     assert.equal(res.status, HTTP_BAD_REQUEST);
-    assert.deepEqual(await res.json(), { error: "answers ist Pflicht" }, "Meldung bei fehlendem answers");
+    assert.deepEqual(await res.json(), { error: "answers_required" }, "Meldung bei fehlendem answers");
     assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
     assert.equal((await reload()).context, null, "nichts erreicht den Systemprompt");
   } finally {

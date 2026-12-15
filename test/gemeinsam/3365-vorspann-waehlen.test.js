@@ -249,7 +249,7 @@ test("3365-B4: cancel_call waehrend des TTS-Wartens -> keine Wahl, kein TeXML, 4
     freigeben();
     const antwort = await start;
     assert.equal(antwort.status, HTTP_CONFLICT);
-    assert.deepEqual(await antwort.json(), { error: "Der Anruf wurde vor dem Waehlen abgebrochen. Es wurde nicht gewaehlt.", callId: call.id });
+    assert.deepEqual(await antwort.json(), { error: "call_aborted_before_dial", callId: call.id });
     assert.equal(wahlen(attrappe, call.id).length, 0);
     assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
     assert.equal((await anrufIn(call.id)).status, "cancelled");
