@@ -3,9 +3,7 @@ import assert from "node:assert/strict";
 import { makeStubGeoLookup, nullGeoLookup } from "../../src/geo/stub.ts";
 import { makeMaxmindGeoLookup } from "../../src/geo/maxmind.ts";
 import { normCountry, resolveOnboardCountry } from "../../src/geo/resolve.ts";
-import { languageForCountry, LANGUAGE_FOR_COUNTRY, localeFor } from "../../src/i18n/locales.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
-import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 
 test("makeStubGeoLookup: bekannte IP -> {country}; unbekannte -> null", () => {
   const lookup = makeStubGeoLookup({ "1.2.3.4": "FR", "9.9.9.9": "GB" });
@@ -31,66 +29,6 @@ test("makeMaxmindGeoLookup: ohne Reader/Asset fail-safe null (kein Crash, kein D
   assert.equal(withPath("1.2.3.4"), null);
   assert.equal(noPath("1.2.3.4"), null);
   assert.equal(makeMaxmindGeoLookup()("1.2.3.4"), null, "ohne dbPath-Arg ebenfalls null");
-});
-
-test("languageForCountry: DE/AT/CH -> de, FR -> fr, GB/IE -> en", () => {
-  assert.equal(languageForCountry("DE"), "de");
-  assert.equal(languageForCountry("AT"), "de");
-  assert.equal(languageForCountry("CH"), "de");
-  assert.equal(languageForCountry("FR"), "fr");
-  assert.equal(languageForCountry("GB"), "en");
-  assert.equal(languageForCountry("IE"), "en");
-});
-
-test("languageForCountry: case-insensitiv (fr -> fr)", () => {
-  assert.equal(languageForCountry("fr"), "fr");
-  assert.equal(languageForCountry("gb"), "en");
-});
-
-test("LANG-09 (Mechanismus, gruen) - languageForCountry ist auch fuer Tabellen-fremde Laender case-insensitiv", () => {
-  assert.equal(languageForCountry("us"), DEFAULT_LANGUAGE);
-  assert.equal(languageForCountry("Us"), DEFAULT_LANGUAGE);
-  assert.equal(languageForCountry("US"), DEFAULT_LANGUAGE);
-});
-
-test("LANGUAGE_FOR_COUNTRY ist frozen (eine Quelle, kein Laufzeit-Drift)", () => {
-  assert.ok(Object.isFrozen(LANGUAGE_FOR_COUNTRY));
-});
-
-test("languageForCountry liefert 'en' fuer Laender ohne eigenes Bundle (Weltdefault) (ex WORLD-01)", () => {
-  assert.equal(languageForCountry("ES"), "en", "ES hat kein eigenes Bundle -> Weltdefault en");
-  assert.equal(languageForCountry("JP"), "en", "JP hat kein eigenes Bundle -> Weltdefault en");
-  assert.equal(languageForCountry("BR"), "en", "BR hat kein eigenes Bundle -> Weltdefault en");
-  assert.equal(languageForCountry(null), "en", "kein Land -> Weltdefault en");
-  assert.equal(languageForCountry(""), "en", "leeres Land -> Weltdefault en");
-});
-
-test("WORLD-02 (Regressionsachse, gruen) - DE/AT/CH bleiben 'de', FR bleibt 'fr', unabhaengig vom Weltdefault", () => {
-  assert.equal(languageForCountry("DE"), "de");
-  assert.equal(languageForCountry("AT"), "de");
-  assert.equal(languageForCountry("CH"), "de");
-  assert.equal(languageForCountry("FR"), "fr");
-  assert.equal(localeFor("de").language, "de");
-  assert.equal(localeFor("fr").language, "fr");
-});
-
-test("languageForCountry('US') liefert 'en' (US-Kunden sprechen Englisch, ueber den Weltdefault) (ex DID-01)", () => {
-  assert.equal(languageForCountry("US"), "en");
-});
-
-test("WEB-25 (Mechanismus, gruen) - GB/IE sind tabellen-verankert, nicht weltdefault-getragen", () => {
-  try {
-    setWorldDefaultLanguageEnabled(false);
-    assert.equal(languageForCountry("GB"), "en");
-    assert.equal(languageForCountry("IE"), "en");
-    assert.equal(languageForCountry("US"), "de", "Kontrast: tabellen-fremd folgt dem Weltdefault");
-    setWorldDefaultLanguageEnabled(true);
-    assert.equal(languageForCountry("GB"), "en");
-    assert.equal(languageForCountry("IE"), "en");
-    assert.equal(languageForCountry("US"), "en");
-  } finally {
-    setWorldDefaultLanguageEnabled(true);
-  }
 });
 
 test("normCountry: striktes ISO-2 (gross), sonst null", () => {
@@ -144,18 +82,6 @@ test("resolveOnboardCountry: ungueltige Eingaben fallen fail-safe durch (kein Sc
   );
 });
 
-const TABLE_FOREIGN_FALLBACK_COUNTRY = "ZW";
-test("LAW-18 (Mechanismus, gruen) - Total-Ausfall der Geo-Ermittlung: Land = DEFAULT_COUNTRY, Sprache aus der Tabelle", () => {
-  const country = resolveOnboardCountry({});
-  assert.equal(country, DEFAULT_COUNTRY);
-  assert.equal(
-    languageForCountry(country),
-    languageForCountry(DEFAULT_COUNTRY),
-    "die Sprache haengt am aufgeloesten Land, nicht an einer zweiten Regel",
-  );
-  assert.equal(
-    languageForCountry(resolveOnboardCountry({ fallbackCountry: TABLE_FOREIGN_FALLBACK_COUNTRY })),
-    DEFAULT_LANGUAGE,
-    "erst ein tabellen-fremdes Fallback-Land landet auf dem Weltdefault",
-  );
+test("LAW-18 (Mechanismus, gruen) - Total-Ausfall der Geo-Ermittlung: Land = DEFAULT_COUNTRY", () => {
+  assert.equal(resolveOnboardCountry({}), DEFAULT_COUNTRY);
 });

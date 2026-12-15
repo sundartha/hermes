@@ -14,7 +14,6 @@ import {
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
-import { languageForCountry } from "../../src/i18n/locales.ts";
 
 const A = "tenant_a";
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 5 };
@@ -243,9 +242,9 @@ test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land d
   assert.deepEqual(
     nach,
     [
-      { id: "num_at", country: "AT", language: languageForCountry("AT") },
-      { id: "num_fr", country: "FR", language: languageForCountry("FR") },
-      { id: "num_us", country: "US", language: languageForCountry("US") },
+      { id: "num_at", country: "AT", language: "de" },
+      { id: "num_fr", country: "FR", language: "fr" },
+      { id: "num_us", country: "US", language: "en" },
     ],
     "die franzoesische und die US-Zeile sprechen weiter Deutsch, weil es keinen Backfill gibt - " +
       "AT ist die Gegenprobe gegen Kollateralschaden",
@@ -263,7 +262,7 @@ test("GAP-34 (SOLL, rot) - fehlendes Land wird aus der DID-Vorwahl abgeleitet, o
   assert.deepEqual(
     await rows(),
     [
-      { id: "num_de_legacy", country: "DE", language: languageForCountry("DE") },
+      { id: "num_de_legacy", country: "DE", language: "de" },
       { id: "num_ohne_did", country: null, language: null },
     ],
     "eine Bestandsnummer mit eindeutiger Vorwahl bleibt ohne Land - und eine ohne Vorwahl darf keines bekommen",
