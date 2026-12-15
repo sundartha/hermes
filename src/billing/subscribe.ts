@@ -3,6 +3,7 @@ import { CATALOG_SLUGS, isKnownPlanSlug } from "../plans.ts";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { activatePaidTenant } from "./activation.ts";
 import { bindPaymentMethodOnTenant, customerMatches } from "./card-setup.ts";
+import { spracheVon } from "../i18n/sprache.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type Activated = Awaited<ReturnType<typeof activatePaidTenant>>;
@@ -118,7 +119,15 @@ function subscribeIdempotencyKey(tenant: string, slug: string, paymentMethodId: 
   return `sub_${tenant}_${slug}_${paymentMethodId.slice(-PM_KEY_SUFFIX_LEN)}`;
 }
 
-export const WIDERRUF_BEGINN_VERSION = "widerruf-beginn-v1";
+export type Seitensprache = "de" | "en";
+
+export function seitenSprache(angabe: unknown): Seitensprache {
+  return spracheVon(angabe) === "de" ? "de" : "en";
+}
+
+export function widerrufBeginnVersion(sprache: Seitensprache): string {
+  return `widerruf-beginn-v1-${sprache}`;
+}
 
 export function checkoutSessionIdempotencyKey({
   tenant,

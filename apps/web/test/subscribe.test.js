@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { ApiError } from "../src/lib/api.js";
+import { getLang } from "../src/lib/i18n.js";
 import { PLAN_CATALOG } from "../src/lib/plans.js";
 import {
   planTiles,
@@ -251,7 +252,7 @@ test("wireSubscribe: Tarif-Klick -> setup-checkout {plan} -> navigate zur Stripe
     assert.equal(f.calls.length, 1);
     assert.equal(f.calls[0].path, "/api/self-service/billing/setup-checkout");
     assert.equal(f.calls[0].options.method, "POST");
-    assert.deepEqual(JSON.parse(f.calls[0].options.body), { plan: "starter" });
+    assert.deepEqual(JSON.parse(f.calls[0].options.body), { plan: "starter", sprache: getLang() });
     assert.deepEqual(opts.navigated, ["https://checkout.stripe.com/c/pay/cs_test"]);
     assert.deepEqual(opts.messages, []);
     assert.ok(
@@ -274,7 +275,7 @@ test("wireSubscribe: auch MIT Karte-on-file fuehrt der Klick in den Checkout, ni
     wireSubscribe(container, opts);
     await container.click("business");
     assert.equal(f.calls.length, 1);
-    assert.deepEqual(JSON.parse(f.calls[0].options.body), { plan: "business" });
+    assert.deepEqual(JSON.parse(f.calls[0].options.body), { plan: "business", sprache: getLang() });
     assert.deepEqual(opts.navigated, ["https://checkout.stripe.com/c/pay/cs_live"]);
   } finally {
     f.restore();
@@ -1207,7 +1208,7 @@ test("wireSubscribe mit Haken: setup-checkout bekommt plan und widerrufBeginn tr
     wireSubscribe(teile.container, { ...opts, consent: { box: teile.box, hint: teile.hint } });
     await teile.container.click("business");
     const [aufruf] = abruf.calls;
-    assert.deepEqual(JSON.parse(aufruf.options.body), { plan: "business", widerrufBeginn: true });
+    assert.deepEqual(JSON.parse(aufruf.options.body), { plan: "business", widerrufBeginn: true, sprache: getLang() });
     assert.deepEqual(opts.navigated, ["https://stripe.test/x"]);
   } finally {
     abruf.restore();

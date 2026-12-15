@@ -22,6 +22,7 @@ function stubStore() {
 
 async function mitApp(billing, ablauf, { audit = () => {}, store = stubStore(), costTruing, flushEpochIso } = {}) {
   const app = express();
+  app.use(express.json());
   app.use(
     makeBillingRoutes({
       config: withConfigNamespaces({ paymentEnabled: true, publicUrl: "https://agent.test", flushEpochIso }),
@@ -82,9 +83,36 @@ test("h11 setup-checkout: Rueckkehr-Adressen und Antwort stammen aus der oeffent
       customerId: "cus_h11",
       successUrl: "https://agent.test/api/billing/checkout-return?session_id={CHECKOUT_SESSION_ID}",
       cancelUrl: `https://agent.test${CHECKOUT_RETURN.CARD_CANCELED}`,
+      locale: "en",
     },
   ]);
   assert.deepEqual(audits, [["billing_setup_checkout", `tenant=${TENANT}`]]);
+});
+
+test("h11 setup-checkout: die Karten-Session bekommt die Sprache der Seite, ohne oder mit fremder Sprache en", async () => {
+  const aufrufe = [];
+  const billing = {
+    createSetupCheckoutSession: (args) => {
+      aufrufe.push(args);
+      return Promise.resolve({ url: "https://stripe.test/c/1" });
+    },
+  };
+  const koerper = [{ sprache: "de" }, { sprache: "en" }, { sprache: "de-AT" }, { sprache: "fr" }, { sprache: 1 }, {}];
+  await mitApp(billing, async (base) => {
+    for (const body of koerper) {
+      const res = await abrufMitFrist(`${base}/api/billing/setup-checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(res.status, 200, JSON.stringify(body));
+    }
+  });
+  assert.deepEqual(
+    aufrufe.map((args) => args.locale),
+    ["de", "en", "de", "en", "en", "en"],
+    "locale der Seite an Stripe, sonst en",
+  );
 });
 
 test("h11 flush-meters: Audit nennt die Zaehler und ohne Grund einen Strich", async () => {

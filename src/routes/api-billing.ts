@@ -3,6 +3,7 @@ import { z } from "zod";
 import { flushMeters } from "../billing/meter.js";
 import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "../billing/card-setup.ts";
 import { requirePaymentEnabled, requirePublicUrl } from "../billing/payment-gate.ts";
+import { seitenSprache, type Seitensprache } from "../billing/subscribe.ts";
 import { SWEEP_TRIGGER, PROVIDER_COST_RECORD_WINDOW_MS } from "../billing/cost-truing.ts";
 import { kostenBuchBericht } from "../billing/kosten-deckung.ts";
 import { providerMicroCentsToBucketCents, tariffDriftReportFromConfig } from "../billing/cost-calibration.ts";
@@ -12,7 +13,7 @@ import { CHECKOUT_RETURN } from "../portal-paths.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { createRateLimiter } from "../middleware.ts";
 import { internalOnly } from "../wiring/internal-only.ts";
-import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
+import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { HTTP_FORBIDDEN, HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
@@ -44,6 +45,7 @@ type Abrechner = KartenBindung["billing"] & {
     customerId: string;
     successUrl: string;
     cancelUrl: string;
+    locale: Seitensprache;
   }) => Promise<{ url: string | null }>;
 };
 interface Fluss {
@@ -92,6 +94,7 @@ interface Abhaengigkeiten {
 }
 
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1) });
+const KARTEN_KOERPER = z.object({ sprache: z.unknown() }).catch({});
 
 async function zeigePlattformkosten({
   config,
@@ -172,10 +175,11 @@ export function makeBillingRoutes({
 
     const successUrl = `${String(config.server.publicUrl)}/api/billing/checkout-return?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${String(config.server.publicUrl)}${CHECKOUT_RETURN.CARD_CANCELED}`;
+    const locale = seitenSprache(pruefeKoerper(res, { schema: KARTEN_KOERPER }, req.body)?.sprache);
     const { session, healed } = await startCheckoutWithStaleCustomerHeal(
       { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
       (customerId) =>
-        billing.createSetupCheckoutSession({ tenantRef: tenant, customerId, successUrl, cancelUrl }),
+        billing.createSetupCheckoutSession({ tenantRef: tenant, customerId, successUrl, cancelUrl, locale }),
     );
     if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
     audit("billing_setup_checkout", req, `tenant=${tenant}`);
