@@ -41,6 +41,7 @@ import {
   alertChannelInputs,
   fuerAudienceVergleich,
   kanonischeAudience,
+  stripeSchluesselModusFindings,
 } from "./boot-guard.ts";
 import { DEFAULT_STT_PROFILE } from "./telephony/stt-profile.ts";
 import { KOSTENPROFIL } from "./billing/kostenarten.ts";
@@ -226,6 +227,7 @@ export const { assertConfig } = pruefungenStartMit({
   productionAuthHints,
   alertChannelInputs,
   alertChannelFindings,
+  stripeSchluesselModusFindings,
   llmProvider: LLM_PROVIDER,
   begruessungslautPfad: EL_BEGRUESSUNGSLAUT_PFAD,
   umgebung: process.env,
