@@ -122,7 +122,7 @@ after(async () => {
   await messung.empfaenger.stop();
 });
 
-test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt Dienst, Instanz und Version", async (t) => {
+test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt Dienst, Instanz und Version", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf("/healthz");
     const export_ = await warteAufEigenenExport(hatRoute("/healthz"));
@@ -135,9 +135,9 @@ test("Messwerte: der Export kommt mit Anmeldung am Pfad /v1/metrics an und nennt
     assert.equal(werte["service.instance.id"], INSTANZ);
     assert.equal(werte["service.version"], COMMIT);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", async (t) => {
+test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ abruf, warteAufEigenenExport }) => {
     await abruf("/healthz");
     await abruf("/api/calls/call_geheim");
@@ -149,18 +149,18 @@ test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", a
     assert.equal(unbekannt.method, "POST");
     assert.equal(unbekannt.status_class, "4xx");
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: eine unbekannte HTTP-Methode wird als andere gezaehlt", async (t) => {
+test("Messwerte: eine unbekannte HTTP-Methode wird als andere gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({}, async ({ srv, empfaenger }) => {
     await abrufMitFrist(`${srv.localUrl}/healthz`, { method: "PROPFIND" });
     const export_ = await warteAufExport(t, empfaenger, hatRoute("/healthz"));
     const methoden = punkteVon(export_).map((p) => attribute(p).method);
     assert.deepEqual(methoden, ["andere"]);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", async (t) => {
+test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf(`/voice/+${TELEFONNUMMER}/status`);
     await abruf(`/api/calls/${TELEFONNUMMER}`);
@@ -168,17 +168,17 @@ test("Messwerte: eine Telefonnummer im Pfad erscheint nirgends im Export", async
     await warteAufEigenenExport(hatRoute("/api/calls/:id"));
     for (const eintrag of empfaenger.empfangen) assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", async (t) => {
+test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ abruf, warteAufEigenenExport }) => {
     await abruf("/healthz");
     const export_ = await warteAufEigenenExport(hatRoute("/healthz"));
     for (const punkt of punkteVon(export_)) assert.equal(punkt.explicitBounds.length, ERWARTETE_GRENZEN);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: Serienzahl bei festem Testverkehr liegt unter dem Budget", async (t) => {
+test("Messwerte: Serienzahl bei festem Testverkehr liegt unter dem Budget", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({}, async ({ srv, empfaenger }) => {
     const pfade = ["/healthz", "/api/plans", "/.well-known/security.txt", "/api/calls/call_1", "/api/calls/call_2/cancel"];
     for (const pfad of pfade) await abrufMitFrist(`${srv.localUrl}${pfad}`);
@@ -190,9 +190,9 @@ test("Messwerte: Serienzahl bei festem Testverkehr liegt unter dem Budget", asyn
     assert.ok(serien < SERIEN_BUDGET_JE_INSTANZ, `${serien} Serien, Budget ${SERIEN_BUDGET_JE_INSTANZ}`);
     assert.ok(punkteVon(export_).length <= pfade.length + 2 * 2, "fremde Pfade bilden nur wenige Reihen");
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: ohne Token oder ohne TLS-Adresse sendet der Server nichts", async (t) => {
+test("Messwerte: ohne Token oder ohne TLS-Adresse sendet der Server nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const srv = await starteHermesAufPglite({
     env: { METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: "", METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS },
@@ -206,7 +206,7 @@ test("Messwerte: ohne Token oder ohne TLS-Adresse sendet der Server nichts", asy
     await srv.stop();
     await empfaenger.stop();
   }
-}, { timeout: ZEITGRENZE_MS });
+});
 
 import express from "express";
 
@@ -234,7 +234,7 @@ async function zaehlenderEmpfaengerAuf(adresse) {
   };
 }
 
-test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback, sendet der Server nichts", async (t) => {
+test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback, sendet der Server nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const externeAdresse = externalIp();
   assert.ok(externeAdresse, "keine Netzwerkadresse ausser Loopback fuer den Empfaenger");
   const fremderEmpfaenger = await zaehlenderEmpfaengerAuf(externeAdresse);
@@ -249,9 +249,9 @@ test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback,
   } finally {
     await fremderEmpfaenger.stop();
   }
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage-Kennung und die Sicherheitskoepfe", async (t) => {
+test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage-Kennung und die Sicherheitskoepfe", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ abruf }) => {
     const bekannt = await abruf("/healthz");
     const unbekannt = await abruf("/gibt-es-nicht", { method: "POST" });
@@ -268,9 +268,9 @@ test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage
     const kennungen = new Set(antworten.map((antwort) => antwort.headers.get(KENNUNG_HEADER)));
     assert.equal(kennungen.size, antworten.length);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE3] eine Telefonnummer in Pfad oder Anfrageparameter erscheint in keinem Export", async (t) => {
+test("[NIE3] eine Telefonnummer in Pfad oder Anfrageparameter erscheint in keinem Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf(`/api/calls/call_1?to=%2B${TELEFONNUMMER}`);
     await abruf(`/voice/${TELEFONNUMMER}`, { method: "POST" });
@@ -280,7 +280,7 @@ test("[NIE3] eine Telefonnummer in Pfad oder Anfrageparameter erscheint in keine
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Telefonnummer im Export");
     }
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
 test("[NIE4] installGlobalMiddleware ohne telemetrie beantwortet Anfragen weiter normal", async () => {
   const router = express.Router();
@@ -300,16 +300,16 @@ import { startHermesMitAnmeldung } from "../sicherheit/hermes-mit-anmeldung.js";
 const NUR_LEERZEICHEN = "   ";
 const WEBHOOK_ZEILE_MIT_KENNUNG = /^rid=(\S+) \[voice-antwort\] weg=\/voice\/incoming /m;
 
-test("[NIE1] ein Token nur aus Leerzeichen zaehlt als fehlend, der Server sendet nichts", async (t) => {
+test("[NIE1] ein Token nur aus Leerzeichen zaehlt als fehlend, der Server sendet nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({ METRIKEN_OTLP_TOKEN: NUR_LEERZEICHEN }, async ({ srv, empfaenger }) => {
     const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(antwort.status, HTTP_OK);
     await nachTaktenDerGeteiltenMessung(t);
     assert.equal(empfaenger.empfangen.length, 0, "kein Export ohne echtes Token");
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE2] mit Messung steht vor der Webhook-Logzeile dieselbe Kennung wie in der Antwort", async (t) => {
+test("[NIE2] mit Messung steht vor der Webhook-Logzeile dieselbe Kennung wie in der Antwort", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({ LOG_REQUEST_ID: "true" }, async ({ srv }) => {
     const antwort = await postTelnyxIncoming(srv, { callSid: "CAmessung" });
     const kennung = antwort.headers.get(KENNUNG_HEADER);
@@ -318,9 +318,9 @@ test("[NIE2] mit Messung steht vor der Webhook-Logzeile dieselbe Kennung wie in 
     const [, kennungImLog] = srv.stdout.match(WEBHOOK_ZEILE_MIT_KENNUNG);
     assert.equal(kennungImLog, kennung);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE3] eine Telefonnummer in Anfragekoerper oder Kopfzeile erscheint in keinem Export", async (t) => {
+test("[NIE3] eine Telefonnummer in Anfragekoerper oder Kopfzeile erscheint in keinem Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf("/api/plans", {
       method: "POST",
@@ -332,7 +332,7 @@ test("[NIE3] eine Telefonnummer in Anfragekoerper oder Kopfzeile erscheint in ke
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Telefonnummer aus Koerper oder Kopfzeile im Export");
     }
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
 test("[NIE4] buildApp ohne telemetrie beantwortet Anfragen weiter normal", async (t) => {
   const hermes = await startHermesMitAnmeldung(t);
@@ -379,23 +379,23 @@ async function keinVerbindungsversuch(t, adresseMit, begruendung) {
   }
 }
 
-test("Messwerte: eine https-Adresse mit Benutzerangabe startet die Messung nicht", async (t) => {
+test("Messwerte: eine https-Adresse mit Benutzerangabe startet die Messung nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await keinVerbindungsversuch(
     t,
     (port) => `https://${FREMDER_NAME}:${FREMDES_PASSWORT}@127.0.0.1:${port}/otlp`,
     "https mit Benutzerangabe",
   );
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: eine Adresse mit nur einem Passwort startet die Messung nicht", async (t) => {
+test("Messwerte: eine Adresse mit nur einem Passwort startet die Messung nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await keinVerbindungsversuch(
     t,
     (port) => `https://:${FREMDES_PASSWORT}@127.0.0.1:${port}/otlp`,
     "nur Passwort",
   );
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("Messwerte: Loopback-Anfang mit anderem Host hinter der Benutzerangabe startet die Messung nicht", async (t) => {
+test("Messwerte: Loopback-Anfang mit anderem Host hinter der Benutzerangabe startet die Messung nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const externeAdresse = externalIp();
   assert.ok(externeAdresse, "keine Netzwerkadresse ausser Loopback fuer den Empfaenger");
   for (const anfang of ["127.0.0.1", "localhost"]) {
@@ -411,7 +411,7 @@ test("Messwerte: Loopback-Anfang mit anderem Host hinter der Benutzerangabe star
       await fremderEmpfaenger.stop();
     }
   }
-}, { timeout: ZEITGRENZE_MS });
+});
 
 test("Messwerte: eine unlesbare https-Adresse laesst den Server starten und /healthz antwortet", async () => {
   let srv;
@@ -435,7 +435,7 @@ test("Messwerte: eine unlesbare https-Adresse laesst den Server starten und /hea
   }
 });
 
-test("[NIE1] eine https-Adresse und localhost ueber http, beide ohne Benutzerangabe, starten die Messung", async (t) => {
+test("[NIE1] eine https-Adresse und localhost ueber http, beide ohne Benutzerangabe, starten die Messung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const zaehler = await startVerbindungszaehler(t);
   try {
     await mitMessung({ METRIKEN_OTLP_URL: `https://127.0.0.1:${zaehler.port}/otlp` }, async ({ srv }) => {
@@ -454,18 +454,18 @@ test("[NIE1] eine https-Adresse und localhost ueber http, beide ohne Benutzerang
   } finally {
     await lokal.stop();
   }
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE2] ohne Adresse laeuft der Server weiter und sendet nichts", async (t) => {
+test("[NIE2] ohne Adresse laeuft der Server weiter und sendet nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitMessung({ METRIKEN_OTLP_URL: "" }, async ({ srv, empfaenger }) => {
     const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(antwort.status, HTTP_OK);
     await nachTaktenDerGeteiltenMessung(t);
     assert.equal(empfaenger.empfangen.length, 0);
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE3] eine Adresse ohne http- oder https-Anfang und eine externe http-Adresse senden nichts", async (t) => {
+test("[NIE3] eine Adresse ohne http- oder https-Anfang und eine externe http-Adresse senden nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await keinVerbindungsversuch(t, (port) => `127.0.0.1:${port}/otlp`, "ohne Anfang");
   await keinVerbindungsversuch(t, (port) => `ftp://127.0.0.1:${port}/otlp`, "ftp-Anfang");
   const externeAdresse = externalIp();
@@ -480,9 +480,9 @@ test("[NIE3] eine Adresse ohne http- oder https-Anfang und eine externe http-Adr
   } finally {
     await fremderEmpfaenger.stop();
   }
-}, { timeout: ZEITGRENZE_MS });
+});
 
-test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen exportiert sind", async (t) => {
+test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen exportiert sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf(`/voice/+${TELEFONNUMMER}/status`);
     await abruf(`/api/calls/${TELEFONNUMMER}`);
@@ -491,7 +491,7 @@ test("[NIE4] die Telefonnummer steht nicht im Export, nachdem beide Routen expor
       assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
     }
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
 import os from "node:os";
 
@@ -649,14 +649,14 @@ test("Messwerte direkt: spuele exportiert sofort, nach stoppe kommt kein weitere
   });
 });
 
-test("Messwerte direkt: eine Telefonnummer in Anfragekoerper und Kopfzeile steht nach dem Export der POST-Route nicht im Export", async (t) => {
+test("Messwerte direkt: eine Telefonnummer in Anfragekoerper und Kopfzeile steht nach dem Export der POST-Route nicht im Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDirekterMessung({ intervallMs: Number(EXPORT_INTERVALL_MS) }, async ({ telemetrie, empfaenger }) => {
     const zusatz = { body: { to: `+${TELEFONNUMMER}` }, headers: { referer: `https://beispiel.invalid/+${TELEFONNUMMER}` } };
     messe(telemetrie, { method: "POST", route: "/api/plans", zusatz });
     await warteAufExport(t, empfaenger, (e) => attributeDerRoute(e, "/api/plans", "method").has("POST"));
     for (const eintrag of empfaenger.empfangen) assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
   });
-}, { timeout: ZEITGRENZE_MS });
+});
 
 test("Messwerte direkt: die Konfiguration liefert getrimmte Telemetrie-Werte und den Rechnernamen ohne Instanzkennung", async () => {
   const mitWerten = await konfigurationMit(

@@ -441,15 +441,6 @@ export function outboundCallsSeed(count, proven, prefix) {
   return seedState({ calls });
 }
 
-export async function waitForLog(srv, regex, timeoutMs = 3000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!regex.test(srv.stdout)) {
-    if (Date.now() > deadline)
-      throw new Error(`Log-Pattern ${regex} nicht gefunden in:\n${srv.stdout}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
-
 export function assertGateAbsent(res) {
   assert.notEqual(res.status, 401, "kein Gate mehr - 401 waere eine Wiederauferstehung");
   assert.equal(
@@ -459,55 +450,7 @@ export function assertGateAbsent(res) {
   );
 }
 
-const WAIT_UNTIL_DEFAULT_TIMEOUT_MS = 500;
-const WAIT_UNTIL_DEFAULT_POLL_INTERVAL_MS = 5;
-
-export async function waitUntil(
-  predicate,
-  { timeoutMs = WAIT_UNTIL_DEFAULT_TIMEOUT_MS, pollIntervalMs = WAIT_UNTIL_DEFAULT_POLL_INTERVAL_MS } = {},
-) {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("Bedingung nicht innerhalb der Testfrist erreicht");
-    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-  }
-}
-
 const EREIGNIS_AENDERUNG = "aenderung";
-
-export function warteAufEreignis(quellen, bedingung, { timeoutMs = WAIT_UNTIL_DEFAULT_TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    const abmelden = () => {
-      clearTimeout(frist);
-      for (const quelle of quellen) quelle.off(EREIGNIS_AENDERUNG, pruefen);
-    };
-    const beenden = (fehler) => {
-      abmelden();
-      if (fehler) reject(fehler);
-      else resolve();
-    };
-    function pruefen() {
-      try {
-        if (bedingung()) beenden();
-      } catch (fehler) {
-        beenden(fehler);
-      }
-    }
-    const frist = setTimeout(
-      () => beenden(new Error("Bedingung nicht innerhalb der Testfrist erreicht")),
-      timeoutMs,
-    );
-    for (const quelle of quellen) quelle.on(EREIGNIS_AENDERUNG, pruefen);
-    pruefen();
-  });
-}
-
-export async function waitUntilMitLauf(el, callId, predicate) {
-  await waitUntil(() => {
-    void el.abfrageDurchLauf(callId);
-    return predicate();
-  });
-}
 
 export async function withFetch(fetchImpl, run) {
   const orig = globalThis.fetch;
@@ -1047,26 +990,6 @@ export function postElRueckfall(srv, { callId, quelle = "dial_ende" } = {}) {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,
     body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }),
-  });
-}
-
-export function warteBisEreignis(quellen, bedingung) {
-  return new Promise((resolve, reject) => {
-    const abmelden = () => {
-      for (const quelle of quellen) quelle.off(EREIGNIS_AENDERUNG, pruefen);
-    };
-    function pruefen() {
-      try {
-        if (!bedingung()) return;
-        abmelden();
-        resolve();
-      } catch (fehler) {
-        abmelden();
-        reject(fehler);
-      }
-    }
-    for (const quelle of quellen) quelle.on(EREIGNIS_AENDERUNG, pruefen);
-    pruefen();
   });
 }
 

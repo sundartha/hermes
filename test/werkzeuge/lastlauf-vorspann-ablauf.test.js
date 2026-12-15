@@ -7,7 +7,7 @@ import { starteLokaleUmgebung } from "../../scripts/last/umgebung.mjs";
 
 const ENDSTATUS = ["completed", "failed", "cancelled", "no_answer", "busy"];
 const ANRUF_FRIST_MS = 20_000;
-const TESTFRIST = { timeout: 30_000 };
+const ZEITGRENZE_MS = 120_000;
 
 async function rufeWerkzeugAuf({ ziel, token }, name, argumente) {
   const antwort = await mcpPost(`${ziel}/mcp`, token, toolCall(name, argumente));
@@ -26,6 +26,7 @@ async function warteAufEndstatus(mcp, callId) {
 
 test(
   "Lastlauf-Ablauf place_call -> anruf_status -> anruf_ergebnis: der Vorspann-Weg der Lastlauf-Umgebung liefert eine Anruf-Nummer und der Anruf endet",
+  { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");
     let umgebung;
@@ -52,5 +53,4 @@ test(
     assert.equal(ergebnis.isError, undefined, "get_call_result liefert nach dem Ende kein Fehlerergebnis");
     assert.equal(ergebnis.structuredContent?.call_id, callId);
   },
-  TESTFRIST,
 );

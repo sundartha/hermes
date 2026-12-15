@@ -11,19 +11,6 @@ import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
-const SPEICHER_ABFRAGE_FRIST_MS = 4000;
-
-export async function waitForStoreStatePg(hermes, predicate, timeoutMs = SPEICHER_ABFRAGE_FRIST_MS) {
-  const frist = AbortSignal.timeout(timeoutMs);
-  let stand = await hermes.leseSpeicher();
-  while (!predicate(stand)) {
-    if (frist.aborted) throw new Error(`Store-Zustand nicht erreicht:\n${JSON.stringify(stand.calls)}`);
-    await new Promise(setImmediate);
-    stand = await hermes.leseSpeicher();
-  }
-  return stand;
-}
-
 const AUSGABE_LETZTE_ZEILEN = 30;
 
 function letzteZeilen(ausgabe) {
@@ -234,8 +221,8 @@ async function kindHochfahren(child, bestand, vorStart = []) {
 }
 
 async function startzeileAbwarten(ausgabe, ereignisse) {
-  const { warteAufEreignis } = await import("./helpers.js");
-  await warteAufEreignis([ereignisse], () => STARTZEILE.test(ausgabe.text), { timeoutMs: KIND_FRIST_MS });
+  const signal = AbortSignal.timeout(KIND_FRIST_MS);
+  while (!STARTZEILE.test(ausgabe.text)) await once(ereignisse, "aenderung", { signal });
 }
 
 async function frageKind(child, auftrag) {
