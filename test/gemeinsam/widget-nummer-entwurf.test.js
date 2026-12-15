@@ -13,7 +13,7 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 40, "my-number": 42, calls: 41, call: 61 };
+const LETZTE_VERSION_VORHER = { "agent-status": 40, "my-number": 42, calls: 42, call: 62 };
 
 function erstesKind(h) {
   return h.kinder[0];
@@ -214,7 +214,7 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
 
 const NEUE_VERSION_NUMMER = "43";
 const LETZTER_PIN_NUMMER_VORHER = ["42", "e1c5edeb3628b785c822fcb1bda056a36b1185505f93d6fc3edcd4d7938cb61a"];
-const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 41, calls: 42, call: 62 };
+const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 41, calls: 43, call: 63 };
 
 function ziffernVon(gruppen) {
   return gruppen.join("").replace(/\D/g, "");

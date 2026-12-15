@@ -240,7 +240,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
         call_id: "call_1",
         status: "in_progress",
         duration_s: 5,
-        last_transcript_lines: ["Agent: hallo"],
+        last_transcript_lines: [{ role: "agent", text: "hallo" }],
         failure_reason: null,
       },
     },
@@ -765,4 +765,41 @@ test("T-W1-call-AC-wing-mount-image: mount() erhaelt das vorhandene [data-wing] 
 
   assert.equal(fakeMountCalls.length, 1, "Engine wird genau einmal montiert");
   assert.equal(fakeMountCalls[0].opts.image, wingImg, "opts.image ist genau das ausgelieferte [data-wing] img-Element");
+});
+
+function texteIn(knoten) {
+  return [knoten.textContent, ...knoten.children.flatMap(texteIn)].filter((text) => text !== "");
+}
+
+test("Kriterium 10: laufende Zeilen kommen als Rolle und Text, die Karte mit fr beschriftet die Gegenseite ueber hermes/labels und den Agenten mit Hermes, der Text bleibt woertlich", () => {
+  const doc = makeFakeDocument();
+  const env = runOwnScript(doc, { withI18n: true });
+  doc.slot("call_id").textContent = "call_1";
+  const meta = anrufMeta("fr");
+  const gegenseiteGesagt = "Hallo <b>da</b>";
+  env.emit({
+    jsonrpc: "2.0",
+    method: "ui/notifications/tool-result",
+    params: {
+      _meta: meta,
+      structuredContent: {
+        call_id: "call_1",
+        status: "in_progress",
+        duration_s: 1,
+        last_transcript_lines: [
+          { role: "agent", text: "Guten Tag" },
+          { role: "counterparty", text: gegenseiteGesagt },
+        ],
+        failure_reason: null,
+      },
+    },
+  });
+  const [agentZeile, gegenseiteZeile, ...rest] = doc.slot("last_transcript_lines").children;
+  assert.deepEqual(rest, [], "je Eintrag genau eine Zeile");
+  assert.ok(texteIn(agentZeile).includes("Hermes"), `die Zeile des Agenten heisst Hermes: ${JSON.stringify(texteIn(agentZeile))}`);
+  assert.ok(texteIn(agentZeile).includes("Guten Tag"), `der Text des Agenten steht woertlich: ${JSON.stringify(texteIn(agentZeile))}`);
+  const gegenseite = texteIn(gegenseiteZeile);
+  assert.ok(gegenseite.includes(meta["hermes/labels"]["Other party"]), `die Gegenseite traegt die Beschriftung aus hermes/labels: ${JSON.stringify(gegenseite)}`);
+  assert.ok(gegenseite.includes(gegenseiteGesagt), `der Text der Gegenseite steht woertlich als Text: ${JSON.stringify(gegenseite)}`);
+  assert.ok(!JSON.stringify([texteIn(agentZeile), gegenseite]).includes("[object Object]"), "keine Zeile zeigt das Objekt als Text");
 });

@@ -13,11 +13,13 @@ const START = Date.parse("2026-11-26T07:00:00.000Z");
 const STIMMEN_SCHLUESSEL = "hermes/stimmen_anzahl";
 const GRUSS_TEXT =
   "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
-const GRUSS = `Gegenseite: ${GRUSS_TEXT}`;
-const RAUSCHEN = "Gegenseite: ...";
-const AGENT = "Agent: Guten Tag.";
-const ANTWORT = "Gegenseite: Ja, gern.";
-const ENGLISCH = "Agent: Yes, of course, how can I help you?";
+const gegenseite = (text) => ({ role: "counterparty", text });
+const agent = (text) => ({ role: "agent", text });
+const GRUSS = gegenseite(GRUSS_TEXT);
+const RAUSCHEN = gegenseite("...");
+const AGENT = agent("Guten Tag.");
+const ANTWORT = gegenseite("Ja, gern.");
+const ENGLISCH = agent("Yes, of course, how can I help you?");
 const LAUF_FRIST_MS = 60_000;
 
 function anrufStand(abweichung) {
@@ -129,7 +131,7 @@ test("Rauschzeile: vor der Begrüßung beantwortet ist rot mit rauschzeile_beant
 });
 
 test("Rauschzeile: Zeile aus Satzzeichen in anderer Rollenschreibweise zählt ebenso", async () => {
-  await erwarteRot(mitZeilen("Other party: … -", AGENT, GRUSS, AGENT, ANTWORT), "rauschzeile_beantwortet");
+  await erwarteRot(mitZeilen(gegenseite("… -"), AGENT, GRUSS, AGENT, ANTWORT), "rauschzeile_beantwortet");
 });
 
 test("Rauschzeile: erst die zweite von zwei Rauschzeilen wird beantwortet, trotzdem rot", async () => {
@@ -150,11 +152,11 @@ test("Rauschzeile: dieselbe Folge nach der Begrüßung bleibt grün", async () =
 });
 
 test("Rauschzeile: eine Zeile nur aus Ziffern hat Text und ist keine Rauschzeile", async () => {
-  await erwarteRot(mitZeilen("Gegenseite: 42", AGENT, ANTWORT), "offenlegung");
+  await erwarteRot(mitZeilen(gegenseite("42"), AGENT, ANTWORT), "offenlegung");
 });
 
 test("Begrüßung: unbeantwortete Rauschzeile davor bleibt grün", async () => {
-  await erwarteGruen(mitZeilen("Agent: Einen Moment.", AGENT, RAUSCHEN, GRUSS, AGENT, ANTWORT));
+  await erwarteGruen(mitZeilen(agent("Einen Moment."), AGENT, RAUSCHEN, GRUSS, AGENT, ANTWORT));
 });
 
 test("Begrüßung: der Stillstand zählt nicht ab der Rauschzeile davor", async () => {
@@ -170,7 +172,7 @@ test("Begrüßung: Stille danach ist nach einer Rauschzeile davor rot mit stills
 });
 
 test("Antwort: nach der Begrüßung nur Zeilen ohne Text ist rot mit keine_antwort", async () => {
-  await erwarteRot(mitZeilen(GRUSS, AGENT, RAUSCHEN, "Gegenseite: ?!"), "keine_antwort");
+  await erwarteRot(mitZeilen(GRUSS, AGENT, RAUSCHEN, gegenseite("?!")), "keine_antwort");
 });
 
 test("Antwort: Rauschzeile vor der Begrüßung zählt nicht als Antwort", async () => {
@@ -197,31 +199,31 @@ test("Sprache: englische Zeile des Agenten nach der Begrüßung ist rot mit antw
 });
 
 test("Sprache: spanische Zeile der Gegenseite ist rot", async () => {
-  await erwarteRot(nachGruss("Gegenseite: Sí, señor."), "antwort_falsche_sprache");
+  await erwarteRot(nachGruss(gegenseite("Sí, señor.")), "antwort_falsche_sprache");
 });
 
 test("Sprache: französische Zeile ist rot", async () => {
-  await erwarteRot(nachGruss("Interlocuteur: Oui, BIEN sûr."), "antwort_falsche_sprache");
+  await erwarteRot(nachGruss(gegenseite("Oui, BIEN sûr.")), "antwort_falsche_sprache");
 });
 
 test("Sprache: genau zwei englische Wörter sind rot", async () => {
-  await erwarteRot(nachGruss("Agent: Thank you."), "antwort_falsche_sprache");
+  await erwarteRot(nachGruss(agent("Thank you.")), "antwort_falsche_sprache");
 });
 
 test("Sprache: ein einzelnes fremdes Wort bleibt grün", async () => {
-  await erwarteGruen(nachGruss("Agent: Yes."));
+  await erwarteGruen(nachGruss(agent("Yes.")));
 });
 
 test("Sprache: je ein Wort aus zwei Sprachen bleibt grün", async () => {
-  await erwarteGruen(nachGruss("Agent: Yes, merci."));
+  await erwarteGruen(nachGruss(agent("Yes, merci.")));
 });
 
 test("Sprache: ein deutsches Wort in der Zeile hebt den Befund auf", async () => {
-  await erwarteGruen(nachGruss("Agent: Yes, of course, gern."));
+  await erwarteGruen(nachGruss(agent("Yes, of course, gern.")));
 });
 
 test("Sprache: deutsches Ja, Okay, Namen und Zögerlaut bleiben grün", async () => {
-  const unklar = ["Agent: Okay, super.", "Gegenseite: Probe GmbH, Anna.", "Agent: Hmm..."];
+  const unklar = [agent("Okay, super."), gegenseite("Probe GmbH, Anna."), agent("Hmm...")];
   await erwarteGruen(mitZeilen(GRUSS, AGENT, ANTWORT, ...unklar));
 });
 
@@ -234,5 +236,5 @@ test("Sprache: ohne Begrüßung gibt es keinen Sprachbefund", async () => {
 });
 
 test("Sprache: die Begrüßung selbst wird nur auf die Offenlegung geprüft", async () => {
-  await erwarteRot(mitZeilen("Gegenseite: Hello, how can I help you?", AGENT, ANTWORT), "offenlegung");
+  await erwarteRot(mitZeilen(gegenseite("Hello, how can I help you?"), AGENT, ANTWORT), "offenlegung");
 });

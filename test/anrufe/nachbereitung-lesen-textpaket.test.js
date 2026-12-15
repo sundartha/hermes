@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { quelltexteUnter } from "../helpers.js";
 
-const DIREKTLESER = ["src/telephony/call-finish.ts", "src/mcp/anruf-lesen.ts"];
+const KUNDENTEXT_LESER = ["src/telephony/call-finish.ts"];
+const OHNE_LOCALE_FOR = ["src/telephony/call-finish.ts", "src/mcp/anruf-lesen.ts"];
 
 test("Nachbereitung und MCP-Lesen lesen die Anrufsprache nie selbst aus localeFor(call", () => {
   const quellen = Object.fromEntries(quelltexteUnter("src"));
@@ -11,8 +12,10 @@ test("Nachbereitung und MCP-Lesen lesen die Anrufsprache nie selbst aus localeFo
     .filter(([datei, inhalt]) => datei !== "src/i18n/kundentext.ts" && /localeFor\(call/.test(inhalt))
     .map(([datei]) => datei);
   assert.deepEqual(treffer, []);
-  for (const datei of DIREKTLESER) {
+  for (const datei of KUNDENTEXT_LESER) {
     assert.match(quellen[datei], /kundentext\(/);
+  }
+  for (const datei of OHNE_LOCALE_FOR) {
     assert.doesNotMatch(quellen[datei], /localeFor/);
   }
 });

@@ -1,11 +1,8 @@
-import { primaryLanguage } from "../ui/widget-i18n.js";
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
-import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
-import { STARTSPRACHE } from "../konfiguration/standardsprache.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { jsonText, errText, makeDateFormatter } from "./ausgabe.ts";
+import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
   CALL_STATUS_OUTPUT,
@@ -40,8 +37,6 @@ type Anruf = Omit<Parameters<typeof callOutcomeView>[0], "transcript"> & {
   language?: string;
   transcript: { role?: string; text: string }[];
 };
-
-type AnrufAnsichtTexte = Textpaket["anrufAnsicht"];
 
 interface ListeneintragAnsicht {
   id: string;
@@ -88,7 +83,7 @@ function callSubjectView(call: Pick<Anruf, "to" | "goal">): { to: string | null;
   };
 }
 
-function pickCallStatus(callId: string, call: Anruf, texts: AnrufAnsichtTexte) {
+function pickCallStatus(callId: string, call: Anruf) {
   const visibleLines = RUNNING_STATUSES.has(mapStatus(call))
     ? call.transcript.slice(-LAST_TRANSCRIPT_LINES)
     : [];
@@ -98,22 +93,13 @@ function pickCallStatus(callId: string, call: Anruf, texts: AnrufAnsichtTexte) {
     ...callOutcomeView(call),
     ...callTimestamps(call),
     duration_s: durationS(call),
-    last_transcript_lines: visibleLines.map((transcriptLine) =>
-      maskRestrictedText(
-        `${transcriptLine.role === "agent" ? texts.roleAgent : texts.roleCounterparty}: ${transcriptLine.text}`,
-      ),
-    ),
+    last_transcript_lines: maskedTranscript(visibleLines),
   };
 }
 
-const spracheDesAnrufs = (callRecord: Pick<Anruf, "language">): string => callRecord.language ?? STARTSPRACHE;
-
-const texteDesAnrufs = (callRecord: Pick<Anruf, "language">): Textpaket => kundentext(spracheDesAnrufs(callRecord), (paket) => paket);
-
-function datumDesAnrufs(call: Pick<Anruf, "language" | "startedAt">): string {
-  const sprache = String(primaryLanguage(spracheDesAnrufs(call)));
-  const paket = kundentext(sprache, (paket) => paket);
-  return makeDateFormatter(paket.language === sprache ? paket.dateLocale : sprache)(call.startedAt);
+function isoStart(startedAt: string | number): string {
+  const moment = new Date(startedAt);
+  return Number.isNaN(moment.getTime()) ? String(startedAt) : moment.toISOString();
 }
 
 function pickCall(call: Anruf): ListeneintragAnsicht {
@@ -122,7 +108,7 @@ function pickCall(call: Anruf): ListeneintragAnsicht {
     direction: call.direction,
     counterparty: (call.direction === "outbound" ? call.to : call.from) ?? null,
     status: mapStatus(call),
-    startedAt: datumDesAnrufs(call),
+    startedAt: isoStart(call.startedAt),
   };
   if (call.summary) entry.summary = maskRestrictedText(call.summary);
   return entry;
@@ -179,7 +165,7 @@ async function callsListReply(calls: Anruf[], language: string) {
 async function callStatusResult({ call }: { call: Abrufer }, { call_id: callId, language }: AnrufAbfrage) {
   const callRecord = await call("GET", `/api/calls/${callId}`);
   requireFields(callRecord, { transcript: "array" });
-  const data = pickCallStatus(callId, callRecord, texteDesAnrufs(callRecord).anrufAnsicht);
+  const data = pickCallStatus(callId, callRecord);
   return {
     content: [
       {

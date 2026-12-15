@@ -6,7 +6,6 @@ import { startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpe
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { localeFor } from "../../src/i18n/locales.ts";
 import { DEFAULT_LANGUAGE, setWorldDefaultLanguageEnabled } from "../../src/konfiguration/standardsprache.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -51,12 +50,6 @@ const abgeschlossen = (zusatz) => ({
   ...zusatz,
 });
 
-function anrufAnsicht(sprache) {
-  const ansicht = localeFor(sprache).anrufAnsicht;
-  assert.ok(ansicht, `localeFor("${sprache}").anrufAnsicht traegt Platzhalter, Fehlschlagsatz und Sprecherrollen in der Anrufsprache`);
-  return ansicht;
-}
-
 async function ergebnisVon(anruf) {
   return withGateway(anruf, async () => {
     const handlers = captureTools({ scopedTenant: "T" });
@@ -98,7 +91,7 @@ test("get_call_result: laufender Anruf meldet 'noch aktiv' in jeder Startsprache
 });
 
 
-test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache des Anrufs", async () => {
+test("get_call_status: Sprecherrollen der letzten Zeilen stehen als Kennwort, gleich in jeder Startsprache", async () => {
   const lesen = (language) =>
     withGateway(
       abgeschlossen({ status: "active", language, transcript: [{ role: "counterparty", text: "Hallo" }] }),
@@ -106,9 +99,9 @@ test("get_call_status: Sprecherrollen der letzten Zeilen folgen der Startsprache
     );
   const fr = await lesen("fr");
   const de = await lesen(undefined);
-  assert.deepEqual(fr.structuredContent.last_transcript_lines, [`${anrufAnsicht("fr").roleCounterparty}: Hallo`]);
-  assert.deepEqual(fr.structuredContent.last_transcript_lines, ["Interlocuteur: Hallo"], "die Gegenseite heisst bei language=fr Interlocuteur");
-  assert.deepEqual(de.structuredContent.last_transcript_lines, [`${anrufAnsicht("de").roleCounterparty}: Hallo`]);
+  const erwartet = [{ role: "counterparty", text: "Hallo" }];
+  assert.deepEqual(fr.structuredContent.last_transcript_lines, erwartet, "bei language=fr steht die Gegenseite als Kennwort counterparty, ohne Vorsatz");
+  assert.deepEqual(de.structuredContent.last_transcript_lines, erwartet, "ohne language steht die Gegenseite als Kennwort counterparty, ohne Vorsatz");
 });
 
 test("/mcp list_calls: Leerliste ohne Anruf ist englisch, Widget-Sprache deutsch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {

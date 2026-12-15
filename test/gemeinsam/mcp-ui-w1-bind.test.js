@@ -125,16 +125,16 @@ test("T-W1-AC3: host-gepushter String landet als textContent, nie als Markup (XS
 
 test("T-W1-AC4: Array-Feld -> je Zeile ein <div class=turn>; erneutes Binden doppelt nicht", () => {
   const doc = makeDoc(["last_transcript_lines"]);
-  const lines = ["Agent: hi", "Gegenseite: yo"];
+  const lines = ["hi", "yo"];
   bind(doc, { last_transcript_lines: lines });
   const container = slot(doc, "last_transcript_lines");
   assert.equal(container.children.length, 2, "zwei Zeilen-Knoten");
   assert.deepEqual(container.children.map((c) => c.className), ["turn", "turn"]);
   assert.deepEqual(container.children.map((c) => c.textContent), lines);
 
-  bind(doc, { last_transcript_lines: ["Agent: again"] });
+  bind(doc, { last_transcript_lines: ["again"] });
   assert.equal(container.children.length, 1, "vorher geleert, kein Doppeln");
-  assert.equal(container.children[0].textContent, "Agent: again");
+  assert.equal(container.children[0].textContent, "again");
 });
 
 test("T-W1-AC5: unbekannte Schluessel + null/undefined-Werte aendern keinen Slot", () => {
@@ -195,7 +195,7 @@ test("T-W1-AC8: ein Binding deckt alle Slot-Namen beider Whitelists ab (Kontrakt
     call_id: "call_1",
     status: "in_progress",
     duration_s: 42,
-    last_transcript_lines: ["Agent: hallo"],
+    last_transcript_lines: [{ role: "agent", text: "hallo" }],
   });
   assert.equal(slot(statusDoc, "status").textContent, "in_progress");
   assert.equal(slot(statusDoc, "duration_s").textContent, "42", "Zahl als String");
@@ -282,7 +282,7 @@ test("T-Wb-BIND4: applyField-Dispatch - Objekt-Liste (data-mcp-row) -> Rows; Ska
   assert.deepEqual(zeile.children.map((c) => c.textContent), ["+49170", "Completed"]);
 
   const lineDoc = makeDoc(["last_transcript_lines"]);
-  applyField(lineDoc, "last_transcript_lines", ["Agent: hi", "Gegenseite: yo"]);
+  applyField(lineDoc, "last_transcript_lines", ["hi", "yo"]);
   const lines = slot(lineDoc, "last_transcript_lines");
   assert.deepEqual(lines.children.map((c) => c.className), ["turn", "turn"], "Skalar-Array bleibt turn-Zeilen");
 });

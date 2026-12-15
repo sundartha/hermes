@@ -104,13 +104,14 @@ async function messen(fensterJeAbfrage) {
   return { messung, aufgelegt };
 }
 
-const G = `Gegenseite: ${GRUSS}`;
+const G = { role: "counterparty", text: GRUSS };
+const AGENT_HALLO = { role: "agent", text: "Hallo" };
 
 test("Hörprobe Anrufer: sich überlappende Fenster derselben Eröffnung zählen einmal, Urteil grün", async () => {
   const { messung } = await messen((n) => {
     if (n === 0) return [];
     if (n === 1 || n === 2) return [G];
-    if (n === 3) return [G, "Agent: Hallo"];
+    if (n === 3) return [G, AGENT_HALLO];
     return "ende";
   });
   assert.deepEqual(messung.gegenseite, [GRUSS]);
@@ -124,7 +125,7 @@ test("Hörprobe Anrufer: zwei Eröffnungen hintereinander werden beide gesammelt
     if (n === 0) return [];
     if (n === 1) return [G];
     if (n === 2) return [G, G];
-    if (n === 3) return [G, G, "Agent: Hallo"];
+    if (n === 3) return [G, G, AGENT_HALLO];
     return "ende";
   });
   assert.deepEqual(messung.gegenseite, [GRUSS, GRUSS]);
@@ -132,9 +133,9 @@ test("Hörprobe Anrufer: zwei Eröffnungen hintereinander werden beide gesammelt
 });
 
 test("Hörprobe Anrufer: Stillstand zählt von der ersten Eröffnung bis zur nächsten Zeile jeder Rolle", async () => {
-  const frueh = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n === 2 ? [G, "Agent: Hallo"] : "ende"));
+  const frueh = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n === 2 ? [G, AGENT_HALLO] : "ende"));
   assert.equal(frueh.messung.stillstandSekunden, 2);
-  const spaet = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n < 12 ? [G] : n === 12 ? [G, "Agent: Hallo"] : "ende"));
+  const spaet = await messen((n) => (n === 0 ? [] : n === 1 ? [G] : n < 12 ? [G] : n === 12 ? [G, AGENT_HALLO] : "ende"));
   assert.equal(spaet.messung.stillstandSekunden, 22);
   assert.deepEqual(urteilen(spaet.messung).gerissen, ["stillstand", "keine_antwort"]);
 });
@@ -156,7 +157,7 @@ test("Hörprobe Anrufer: läuft der Anruf stumm bis zum harten Auflegen, ist der
 });
 
 test("Hörprobe Anrufer: ohne Gegenseitenzeile bleibt der Stillstand ungemessen", async () => {
-  const { messung } = await messen((n) => (n === 0 ? [] : n === 1 ? ["Agent: Hallo"] : "ende"));
+  const { messung } = await messen((n) => (n === 0 ? [] : n === 1 ? [AGENT_HALLO] : "ende"));
   assert.deepEqual(messung.gegenseite, []);
   assert.equal(messung.stillstandSekunden, undefined);
 });

@@ -7,12 +7,12 @@ import { widgetPins } from "../../src/ui/registry.ts";
 const AUSGELASTET = "at-capacity";
 const AUSGELASTET_BESCHRIFTUNG = "At capacity";
 const ALLE_WIDGETS = ["agent-status", "my-number", "calls", "call"];
-const NAECHSTE_VERSION = { "agent-status": "41", "my-number": "43", calls: "42", call: "62" };
+const NAECHSTE_VERSION = { "agent-status": "41", "my-number": "43", calls: "43", call: "63" };
 const LETZTER_BESTEHENDER_PIN = {
   "agent-status": ["40", "4b248b3312386f0925ebd3638781c5e991736037252380b4d88cba8ceeff91b9"],
   "my-number": ["42", "e1c5edeb3628b785c822fcb1bda056a36b1185505f93d6fc3edcd4d7938cb61a"],
-  calls: ["41", "c4c9804ab56f9db9fe8b5ab745810461ada492cbd54462d096efe7aa31f2e01b"],
-  call: ["61", "f5427533d12afdff4d3f4c417d18ccdf52e96d4ce08d86eb4b587ca4ca12b0be"],
+  calls: ["42", "d541265b165a1d9f54ab142df9c85deec499fb8bc7861901796cae983e46c497"],
+  call: ["62", "f683cf935fe5b399dd76304004b023abf35b035af2dae85524bef47b1e1116eb"],
 };
 
 async function ausgelieferteWidgets() {

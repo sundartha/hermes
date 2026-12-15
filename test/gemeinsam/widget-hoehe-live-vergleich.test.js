@@ -11,7 +11,7 @@ const KURZE_ZEILEN = 2;
 const LANGE_ZEILEN = 60;
 const SATZ = "Bitte die unterschriebene Vollmacht zusammen mit dem Nachweis der Bankverbindung und der letzten drei Abrechnungen bis Freitag einreichen. ";
 
-const livezeilen = (anzahl) => Array.from({ length: anzahl }, (_, i) => `${i % 2 ? "Gegenüber" : "Agent"}: ${SATZ}`);
+const livezeilen = (anzahl) => Array.from({ length: anzahl }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
 
 test("Anrufkarte mit zwei Live-Zeilen ist kürzer als mit sechzig, die mit sechzig erreicht höchstens die Obergrenze", OPTIONS, async () => {
   const { messeKarteLive } = await import("./widget-hoehe-messen.mjs");
