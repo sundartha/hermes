@@ -39,7 +39,6 @@ type Store = {
   tenantStripe: (tenant: string) => { customerId?: string | null | undefined; paymentMethodId?: string | null | undefined };
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
-  aboKopieBestaetigen?: ((tenant: string) => Promise<unknown>) | undefined;
   tarifDeckeSchreiben?: ((tenant: string) => Promise<unknown>) | undefined;
   stripeEreignisRegister?: Register | null | undefined;
 } & ActivationArgs["store"] &
@@ -156,7 +155,6 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   const endeVorgemerkt = vorher.endetAm != null || vorher.cancelAtPeriodEnd === true;
   if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await beenden(auftrag, endeVorgemerkt);
   kopieSchreiben(auftrag, zustand);
-  await deps.store.aboKopieBestaetigen?.(tenant);
   await deps.store.drainFlushes?.();
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
@@ -164,7 +162,6 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
   kopieSchreiben(auftrag, zustand);
-  await deps.store.aboKopieBestaetigen?.(tenant);
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();

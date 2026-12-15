@@ -930,16 +930,6 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
 
 const ABO_SCHLUESSEL = Object.entries(ops.SUBSCRIPTION_PATCH_FIELDS);
 
-const ABO_KOPIE_SCHLUESSEL = [
-  "stripeAboZustand",
-  "stripeEndetAm",
-  "stripeSubscriptionId",
-  "stripePlanSlug",
-  "stripeCurrentPeriodStart",
-  "stripeCurrentPeriodEnd",
-  "stripeCancelAtPeriodEnd",
-];
-
 const STRIPE_SCHLUESSEL = [
   ["customerId", "stripeCustomerId"],
   ["paymentMethodId", "stripePaymentMethodId"],
@@ -977,7 +967,6 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
       return tenant;
     },
     tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),
-    aboKopieBestaetigen: (tenantId) => mandant.schreibenPflicht(tenantId, ABO_KOPIE_SCHLUESSEL),
     findTenantBySubscription: (subscriptionId) =>
       ops.findTenantBySubscription(requireState(), subscriptionId),
 

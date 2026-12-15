@@ -436,7 +436,6 @@ export const {
   setTenantStripe,
   tenantStripe,
   setTenantSubscription,
-  aboKopieBestaetigen,
   tenantSubscription,
   findTenantBySubscription,
   findTenantByCustomer,
