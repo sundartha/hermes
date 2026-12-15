@@ -8,15 +8,13 @@ import { promisify } from "node:util";
 import config from "../astro.config.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 
-process.env.PUBLIC_GATEWAY_URL ??= "https://gateway.example";
-
 const run = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULES = join(WEB_ROOT, "node_modules");
 
 function startBuild(workDir) {
   const distDir = join(workDir, "dist");
-  return run("npx", ["astro", "build", "--outDir", distDir], {
+  return run("env", ["PUBLIC_GATEWAY_URL=https://gateway.example", "npx", "astro", "build", "--outDir", distDir], {
     cwd: WEB_ROOT,
   });
 }
