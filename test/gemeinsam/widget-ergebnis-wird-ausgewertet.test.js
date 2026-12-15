@@ -11,11 +11,7 @@ const SKRIPT_CALL = skriptbloecke(WIDGETS.call).find((code) => code.includes("fu
 const NACHLADE_ABSTAND_MS = 3000;
 const MAX_NACHLADEN = 5;
 
-const PLATZHALTER = {
-  de: "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)",
-  en: "(No summary available yet - wait about 5 seconds and call again if needed.)",
-  fr: "(Pas encore de résumé disponible - attendez environ 5 secondes et réessayez si besoin.)",
-};
+const FRUEHERER_WARTETEXT_EN = "(No summary available yet - wait about 5 seconds and call again if needed.)";
 const HINWEIS = { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" };
 
 function element() {
@@ -99,14 +95,14 @@ function widgetImBrowser(sprache, status) {
   };
 }
 
-const unklar = (sprache) => ({ result_summary: PLATZHALTER[sprache], objective_achieved: "unclear" });
+const unklar = () => ({ result_summary: null, result_pending: true, objective_achieved: "unclear" });
 
-for (const sprache of Object.keys(PLATZHALTER)) {
-  test(`Wird ausgewertet ${sprache}: Hinweis statt Platzhalter, dann das echte Ergebnis ohne Hinweis`, () => {
+for (const sprache of Object.keys(HINWEIS)) {
+  test(`Wird ausgewertet ${sprache}: Hinweis bei result_pending, dann das echte Ergebnis ohne Hinweis`, () => {
     const widget = widgetImBrowser(sprache, "completed");
-    widget.beantworte(unklar(sprache));
+    widget.beantworte(unklar());
     assert.equal(widget.anzeige(), "");
-    assert.equal(widget.text(), HINWEIS[sprache]);
+    assert.equal(widget.text(), HINWEIS[sprache], `bei result_pending zeigt die Karte den Hinweis aus hermes/labels in ${sprache}`);
     widget.laufeAb();
     widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
     assert.equal(widget.anzeige(), "");
@@ -116,10 +112,11 @@ for (const sprache of Object.keys(PLATZHALTER)) {
 
 test("Wird ausgewertet: nach fuenf Wiederholungen bleibt der Hinweis und es gibt keinen sechsten Abruf", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte(unklar("de"));
+  widget.beantworte(unklar());
+  assert.equal(widget.text(), HINWEIS.de, "bei result_pending zeigt die Karte den Hinweis und laedt nach");
   for (let i = 0; i < MAX_NACHLADEN; i += 1) {
     widget.laufeAb();
-    widget.beantworte(unklar("de"));
+    widget.beantworte(unklar());
   }
   assert.equal(widget.abrufe().length, 1 + MAX_NACHLADEN);
   assert.equal(widget.anzeige(), "");
@@ -128,9 +125,16 @@ test("Wird ausgewertet: nach fuenf Wiederholungen bleibt der Hinweis und es gibt
 
 test("Wird ausgewertet: ohne abgeschlossenen Anruf bleibt die Ergebnis-Zeile verborgen", () => {
   const widget = widgetImBrowser("de", "in_progress");
-  widget.schiebe(unklar("de"));
+  widget.schiebe(unklar());
   assert.equal(widget.anzeige(), "none");
-  assert.notEqual(widget.text(), PLATZHALTER.de);
+});
+
+test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext als Zusammenfassung zeigt genau diesen Text", () => {
+  const widget = widgetImBrowser("de", "completed");
+  widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false, objective_achieved: "unclear" });
+  assert.equal(widget.anzeige(), "");
+  assert.equal(widget.text(), FRUEHERER_WARTETEXT_EN, "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
+  assert.equal(widget.abrufe().length, 1, "ohne result_pending wird nicht nachgeladen");
 });
 
 test("Wird ausgewertet: eine Antwort ohne Ergebnistext laesst den gezeigten Text stehen", () => {

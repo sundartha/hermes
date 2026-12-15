@@ -11,7 +11,6 @@ const SKRIPT_CALL = skriptbloecke(WIDGETS.call).find((code) => code.includes("fu
 const NACHLADE_ABSTAND_MS = 3000;
 const MAX_NACHLADEN = 5;
 const FEHLER_GRENZE = 3;
-const PLATZHALTER_DE = "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)";
 const HINWEIS = {
   warten: { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" },
   stehen: { de: "Nicht mehr aktualisiert", en: "No longer updating", fr: "Plus de mise à jour" },
@@ -143,10 +142,10 @@ test("Nachladen: ein abgeschlossener Anruf mit echtem Ergebnis behaelt es auch n
   assert.equal(widget.text(), "Termin gebucht.");
 });
 
-test("Platzhalter: unclear mit Text aus der Platzhalterliste wird nachgeladen", () => {
+test("Platzhalter: ein abgeschlossener Anruf mit result_pending wird nachgeladen", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: PLATZHALTER_DE, objective_achieved: "unclear" });
-  assert.equal(widget.text(), HINWEIS.warten.de);
+  widget.beantworte({ result_summary: null, result_pending: true, objective_achieved: "unclear" });
+  assert.equal(widget.text(), HINWEIS.warten.de, "bei result_pending zeigt die Karte den Hinweis");
   assert.equal(widget.uhren(), 1);
 });
 
@@ -171,11 +170,16 @@ test("Platzhalter: bei abgeschlossenem Anruf ist unclear mit eigenem Text das en
   assert.equal(widget.uhren(), 0);
 });
 
-const PLATZHALTER = { result_summary: PLATZHALTER_DE, objective_achieved: "unclear" };
+const PLATZHALTER = { result_summary: null, result_pending: true, objective_achieved: "unclear" };
+
+function beantworteWartend(widget) {
+  widget.beantworte(PLATZHALTER);
+  assert.equal(widget.uhren(), 1, "bei result_pending plant die Karte den naechsten Abruf");
+}
 
 test("Nachladen: Fehlerantwort auf das Ergebnis bei abgeschlossenem Anruf plant den naechsten Abruf nach 3000 ms", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte(PLATZHALTER);
+  beantworteWartend(widget);
   widget.laufeAb();
   widget.ergebnisFehler();
   assert.equal(widget.uhren(), 2);
@@ -185,7 +189,7 @@ test("Nachladen: Fehlerantwort auf das Ergebnis bei abgeschlossenem Anruf plant 
 for (const sprache of Object.keys(HINWEIS.stehen)) {
   test(`Nachladen ${sprache}: Fehlerantworten bis zur Grenze zeigen Nicht mehr aktualisiert bei abgeschlossenem Anruf`, () => {
     const widget = widgetImBrowser(sprache, "completed");
-    widget.beantworte(PLATZHALTER);
+    beantworteWartend(widget);
     for (let i = 0; i < MAX_NACHLADEN; i += 1) {
       assert.equal(widget.text(), HINWEIS.warten[sprache]);
       widget.laufeAb();
@@ -199,7 +203,7 @@ for (const sprache of Object.keys(HINWEIS.stehen)) {
 
 test("Nachladen: erneuter Platzhalter beim letzten Versuch zeigt Nicht mehr aktualisiert", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte(PLATZHALTER);
+  beantworteWartend(widget);
   for (let i = 0; i < MAX_NACHLADEN; i += 1) {
     widget.laufeAb();
     widget.beantworte(PLATZHALTER);
@@ -209,7 +213,7 @@ test("Nachladen: erneuter Platzhalter beim letzten Versuch zeigt Nicht mehr aktu
 
 test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte(PLATZHALTER);
+  beantworteWartend(widget);
   widget.laufeAb();
   widget.ergebnisFehler();
   widget.laufeAb();
@@ -220,7 +224,7 @@ test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", (
 
 test("Nachladen: Statusfehler bei abgeschlossenem Anruf mit Platzhalter zeigen Nicht mehr aktualisiert", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte(PLATZHALTER);
+  beantworteWartend(widget);
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.equal(widget.text(), HINWEIS.stehen.de);
 });

@@ -16,11 +16,8 @@ const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-ergebnis.mjs
 const GEHEIMER_INHALT = "Zusammenfassung mit Gespraechsinhalt Zebra";
 const GRUSS =
   "Hallo, hier ist der KI-Assistent von Probe GmbH. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
-const PLATZHALTER = {
-  de: "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)",
-  en: "(No summary available yet - wait about 5 seconds and call again if needed.)",
-  fr: "(Pas encore de résumé disponible - attendez environ 5 secondes et réessayez si besoin.)",
-};
+const FRUEHERER_WARTETEXT = "(No summary available yet - wait about 5 seconds and call again if needed.)";
+const WARTEND = { call_id: "c1", result_summary: null, result_pending: true };
 const server = [];
 
 after(() => {
@@ -117,16 +114,10 @@ const ANRUFER_FAELLE = [
   ["erst Fehler, dann Zusammenfassung", ["fehler", "fehler", ZUSAMMENFASSUNG], true],
   ["erst leer, dann Zusammenfassung", [{ call_id: "c1", result_summary: "" }, ZUSAMMENFASSUNG], true],
   ["dauerhaft Fehler", ["fehler"], false],
-  ...Object.entries(PLATZHALTER).map(([sprache, text]) => [
-    `Platzhalter ${sprache} bis zur Frist`,
-    [{ call_id: "c1", result_summary: text }],
-    false,
-  ]),
-  [
-    "erst Platzhalter, dann Zusammenfassung",
-    [{ call_id: "c1", result_summary: PLATZHALTER.de }, ZUSAMMENFASSUNG],
-    true,
-  ],
+  ["wartend bis zur Frist", [WARTEND], false],
+  ["wartend mit Text bis zur Frist", [{ ...WARTEND, result_summary: GEHEIMER_INHALT }], false],
+  ["ausgewertet mit dem frueheren Wartetext als Zusammenfassung", [{ call_id: "c1", result_summary: FRUEHERER_WARTETEXT, result_pending: false }], true],
+  ["erst wartend, dann Zusammenfassung", [WARTEND, { ...ZUSAMMENFASSUNG, result_pending: false }], true],
 ];
 
 for (const [name, ergebnisse, erwartet] of ANRUFER_FAELLE) {

@@ -3,20 +3,11 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools, pickTranscript } from "../../src/mcp-tools.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
-import { localeFor } from "../../src/i18n/locales.ts";
 import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/telephony/failure-reason.ts";
 
 const CALL_ID = "call_p2a";
-const AWAIT_SUMMARY_PLACEHOLDER =
-  "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)";
 const HTTP_OK = 200;
-
-function anrufAnsicht(sprache) {
-  const ansicht = localeFor(sprache).anrufAnsicht;
-  assert.ok(ansicht, `localeFor("${sprache}").anrufAnsicht traegt Platzhalter und Fehlschlagsatz in der Anrufsprache`);
-  return ansicht;
-}
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -79,7 +70,7 @@ function finishedCall(overrides = {}) {
   };
 }
 
-test("1: terminaler Anruf MIT Grund - status+failure_reason befuellt, result_summary traegt die Phrase", async () => {
+test("1: terminaler Anruf MIT Grund - status+failure_reason befuellt, result_summary ist leer", async () => {
   const data = await awaitCallEvent({
     consultBody: DONE_CONSULT,
     callBody: finishedCall({ failureReason: "not-placed:invite-403-D51" }),
@@ -87,8 +78,8 @@ test("1: terminaler Anruf MIT Grund - status+failure_reason befuellt, result_sum
 
   assert.equal(data.status, "failed");
   assert.equal(data.failure_reason, NOT_PLACED);
-  assert.ok(data.result_summary.includes(FAILURE_REASON_TEXTS.de.phrases["not-placed"]));
-  assert.ok(!data.result_summary.includes("5 Sekunden"));
+  assert.equal(data.result_summary, null, "ein gescheiterter Anruf liefert keinen Fehlschlagsatz, nur das Kennwort failure_reason");
+  assert.equal(data.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
 });
 
 test("2: POSITIV-KONTROLLE - laufender Anruf behaelt den Bestandsplatzhalter", async () => {
@@ -97,61 +88,39 @@ test("2: POSITIV-KONTROLLE - laufender Anruf behaelt den Bestandsplatzhalter", a
   assert.equal(data.status, null);
   assert.equal(data.failure_reason, null);
   assert.equal(data.result_summary, null);
+  assert.equal(data.result_pending, null, "solange der Anruf nicht beendet ist, ist result_pending null");
 });
 
-test("3: terminaler Anruf OHNE Grund - result_summary bleibt byte-identisch zum Bestandsplatzhalter", async () => {
+test("3: terminaler Anruf OHNE Grund - result_summary ist leer und es wird nicht gewartet", async () => {
   const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: null }) });
 
   assert.equal(data.status, "failed");
   assert.equal(data.failure_reason, null);
-  assert.equal(data.result_summary, AWAIT_SUMMARY_PLACEHOLDER);
+  assert.equal(data.result_summary, null);
+  assert.equal(data.result_pending, false, "ein gescheiterter Anruf ohne Grund wartet auf kein Ergebnis");
 });
 
-test("4: D-5 unbekanntes Token - der Sammel-Satz erscheint, das Roh-Token NICHT im Nutzertext", async () => {
+test("4: D-5 unbekanntes Token - nur das Basis-Kennwort, das Roh-Token NICHT im Nutzertext", async () => {
   const RAW_TOKEN = "brandneu-nie-gesehen:42";
   const data = await awaitCallEvent({
     consultBody: DONE_CONSULT,
     callBody: finishedCall({ failureReason: RAW_TOKEN }),
   });
 
-  assert.equal(data.result_summary, anrufAnsicht("de").callFailedSummary(RAW_TOKEN));
-  assert.ok(!data.result_summary.includes("brandneu-nie-gesehen"));
-  assert.ok(!data.result_summary.includes("42"));
+  assert.equal(data.result_summary, null, "statt eines Sammel-Satzes bleibt result_summary leer");
   assert.equal(data.failure_reason, failureReasonBase(RAW_TOKEN));
   assert.ok(!data.failure_reason.includes("42"));
+  assert.ok(!JSON.stringify(data).includes("brandneu-nie-gesehen:42"));
 });
 
-test("5: Sprache - de/fr/en liefern paarweise verschiedene result_summary, je mit ihrer eigenen Phrase", async () => {
+test("5: Sprache - de/fr/en liefern dasselbe Kennwort und keinen Satz in der Anrufsprache", async () => {
   const reason = "not-placed:start-403";
-  const de = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "de" }) });
-  const fr = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "fr" }) });
-  const en = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language: "en" }) });
-
-  assert.notEqual(de.result_summary, fr.result_summary);
-  assert.notEqual(de.result_summary, en.result_summary);
-  assert.notEqual(fr.result_summary, en.result_summary);
-  assert.ok(de.result_summary.includes(FAILURE_REASON_TEXTS.de.phrases["not-placed"]));
-  assert.ok(fr.result_summary.includes(FAILURE_REASON_TEXTS.fr.phrases["not-placed"]));
-  assert.ok(en.result_summary.includes(FAILURE_REASON_TEXTS.en.phrases["not-placed"]));
-});
-
-test("6: Rueckwaertskompatibilitaet - pickTranscript ohne dritten Parameter bleibt byte-identisch", () => {
-  const callWithReason = finishedCall({ failureReason: "not-placed:start-403", summary: null });
-  const result = pickTranscript(CALL_ID, callWithReason);
-
-  assert.equal(result.result_summary, AWAIT_SUMMARY_PLACEHOLDER);
-  assert.deepEqual(Object.keys(result).sort(), [
-    "call_id",
-    "commitments",
-    "counterparty_commitments",
-    "next_step",
-    "objective_achieved",
-    "open_points",
-    "outcome",
-    "result_reason",
-    "result_state",
-    "result_summary",
-  ]);
+  for (const language of ["de", "fr", "en"]) {
+    const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language }) });
+    assert.equal(data.result_summary, null, `${language}: kein Fehlschlagsatz in der Anrufsprache`);
+    assert.equal(data.failure_reason, NOT_PLACED, `${language}: das Kennwort ist in jeder Sprache gleich`);
+    assert.ok(!JSON.stringify(data).includes(FAILURE_REASON_TEXTS[language].phrases["not-placed"]), `${language}: die Phrase steht nicht im Ergebnis`);
+  }
 });
 
 test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind weiterhin da", async () => {
@@ -162,6 +131,7 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
     "event_id",
     "questions",
     "result_summary",
+    "result_pending",
     "objective_achieved",
     "outcome",
     "commitments",
@@ -190,30 +160,28 @@ test("7: MCP_CONSULT_INSTRUCTIONS traegt den not-placed-Wiederhol-Riegel (mit Po
   );
 });
 
-test("8: abgeschlossener Anruf ohne Zusammenfassung zeigt den Warte-Platzhalter der Sprache, nicht den Fehlschlag-Satz", () => {
+test("8: abgeschlossener Anruf ohne Zusammenfassung meldet result_pending statt eines Warte-Platzhalters", () => {
   const completedCall = finishedCall({ status: "completed", summary: null, failureReason: null });
 
-  const englisch = anrufAnsicht("en");
-  const result = pickTranscript(CALL_ID, completedCall, englisch);
+  const result = pickTranscript(CALL_ID, completedCall);
 
-  assert.equal(result.result_summary, englisch.awaitSummary);
-  assert.notEqual(result.result_summary, englisch.callFailedSummary(null));
+  assert.equal(result.result_summary, null);
+  assert.equal(result.result_pending, true, "ein abgeschlossener Anruf ohne ausgewertetes Ergebnis wartet auf die Auswertung");
 });
 
-test("8b: abgeschlossener Anruf mit Fehlergrund ohne Zusammenfassung zeigt den Warte-Platzhalter, nicht den Fehlschlag-Satz", () => {
+test("8b: abgeschlossener Anruf mit Fehlergrund ohne Zusammenfassung meldet result_pending statt eines Satzes", () => {
   const budgetEndedCall = finishedCall({ status: "completed", summary: null, failureReason: "budget-exhausted" });
 
-  const deutsch = anrufAnsicht("de");
-  const result = pickTranscript(CALL_ID, budgetEndedCall, deutsch);
+  const result = pickTranscript(CALL_ID, budgetEndedCall);
 
-  assert.equal(result.result_summary, deutsch.awaitSummary);
-  assert.notEqual(result.result_summary, deutsch.callFailedSummary("budget-exhausted"));
+  assert.equal(result.result_summary, null);
+  assert.equal(result.result_pending, true, "auch mit Fehlergrund wartet ein abgeschlossener Anruf auf die Auswertung");
 });
 
 test("9: Anruf ohne Zielangabe meldet objective_achieved als unclear", () => {
   const callWithoutObjective = finishedCall({ status: "completed", objectiveAchieved: undefined });
 
-  const result = pickTranscript(CALL_ID, callWithoutObjective, localeFor("de").anrufAnsicht);
+  const result = pickTranscript(CALL_ID, callWithoutObjective);
 
   assert.equal(result.objective_achieved, "unclear");
 });

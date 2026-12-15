@@ -79,8 +79,7 @@ const FAELLE = Object.freeze({
 const NICHT_GENANNT = "not stated";
 const TERMIN_BESTAETIGT_VORLAGE = "Confirmed by {who}. Appointment date: {date}. Time: {time}.";
 const FEHLSCHLAG_ANFANG = "The call did not go through.";
-const FEHLSCHLAG_GRUND_MARKE = "reason:";
-const FEHLSCHLAG_BESETZT = "the line was busy";
+const ABFRAGESPRACHE = "de";
 const MAILBOX_SATZ_ENGLISCH = "Not done: only a voicemail box was reached, no person.";
 const TERMIN_NUR_DATUM = "2026-12-08";
 const TERMIN_IM_JAHR_NULL = "0000-12-08";
@@ -99,6 +98,7 @@ const MUTANTEN_FAELLE = Object.freeze({
 const ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG = "call_7652_h7_vorlaeufig";
 const GESCHEITERTER_ANRUF = "call_7652_h7_besetzt";
 const GESCHEITERT_UNBEKANNT = "call_7784_unbekannter_grund";
+const NICHT_ANGENOMMEN = "call_7882_keine_antwort";
 
 const marke = (name) => `Auftrag 7652 ${name}.`;
 const kennung = (name) => `call_7652_h7_${name}`;
@@ -137,6 +137,7 @@ let srv;
 let stand;
 const auswertungen = new Map();
 const uebersetzungsanfragen = new Map();
+const angefragteTexte = new Set();
 
 const fallIn = (faelle, body) => Object.keys(faelle).find((key) => body.includes(marke(key)));
 
@@ -157,6 +158,7 @@ function antworteWieModell({ body, res }) {
   if (werkzeug) {
     const sprache = SPRACHCODE_IN_ANWEISUNG.exec(system)?.[1] ?? "unbekannt";
     zaehleUebersetzung(sprache);
+    for (const schluessel of angefragteSchluessel(anfrage)) angefragteTexte.add(schluessel);
     const texte = Object.fromEntries(angefragteSchluessel(anfrage).map((schluessel) => [schluessel, uebersetzung(schluessel, sprache)]));
     return res.end(JSON.stringify(makeJsonMessage("msg_7652_texte")([toolUse(werkzeug, { texte })])));
   }
@@ -208,12 +210,20 @@ before(async (t) => {
     failureReason: UNBEKANNTER_GRUND,
     summary: null,
   });
+  const nichtAngenommen = seedCall({
+    id: NICHT_ANGENOMMEN,
+    direction: "outbound",
+    language: ANRUFSPRACHE,
+    status: "failed",
+    failureReason: "no-answer",
+    summary: null,
+  });
   srv = await starteHermesAufPglite({
     env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7652-key", MCP_UI_ENABLED: "true" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
-      calls: [...calls, vorlaeufig, gescheitert, gescheitertUnbekannt],
+      calls: [...calls, vorlaeufig, gescheitert, gescheitertUnbekannt, nichtAngenommen],
     }),
   });
   for (const call of calls) {
@@ -287,12 +297,6 @@ test("Kriterium 13: der bestaetigte Termin in es nennt Bestaetiger, Uhrzeit und 
   assert.ok(DATUMSFORMEN_DER_ANRUFSPRACHE.has(datum), `das Datum ${String(datum)} steht im Format von ${ANRUFSPRACHE} (${[...DATUMSFORMEN_DER_ANRUFSPRACHE].join(" | ")})`);
 });
 
-test("Kriterium 13: der Text eines gescheiterten Anrufs in es steht in result_summary in der Anrufsprache", async () => {
-  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF, language: ANRUFSPRACHE });
-  assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-  pruefeInAnrufsprache(String(ergebnis.structuredContent.result_summary), "gescheiterter Anruf");
-});
-
 const terminSatzIn = (sprache, { datum, uhrzeit }) =>
   uebersetzung(TERMIN_BESTAETIGT_VORLAGE, sprache).replace("{who}", BESTAETIGER).replace("{date}", datum).replace("{time}", uhrzeit);
 
@@ -325,19 +329,30 @@ test("Kriterium 3: in der Anrufsprache es-12 ohne Datumsform steht das Datum im 
   assert.ok(!EIN_PLATZHALTER.test(satz), `kein Platzhalter bleibt stehen: ${satz}`);
 });
 
-test("Kriterium 4: get_call_result eines besetzten Anrufs in es nennt Anfang, Grundmarke und Grund in dieser Reihenfolge", async () => {
-  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF, language: ANRUFSPRACHE });
+test("Kriterium 3 (#7882): ein gescheiterter Anruf in es mit no-answer liefert bei Abfrage in de nur das Kennwort und fragt keinen Fehlschlagsatz an", async () => {
+  const ergebnis = await werkzeug("get_call_result", { call_id: NICHT_ANGENOMMEN, language: ABFRAGESPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-  const erwartet = [FEHLSCHLAG_ANFANG, FEHLSCHLAG_GRUND_MARKE, FEHLSCHLAG_BESETZT].map((schluessel) => `«${ANRUFSPRACHE}:${kurzHash(schluessel)}»`);
-  assert.deepEqual(markenIn(String(ergebnis.structuredContent.result_summary)), erwartet, "result_summary traegt Anfang, Grundmarke und Grund in der Anrufsprache");
+  assert.equal(ergebnis.structuredContent.result_summary, null, "ein gescheiterter Anruf traegt keinen Fehlschlagsatz in result_summary");
+  assert.equal(ergebnis.structuredContent.failure_reason, "no-answer");
+  const text = ergebnis.content.map((teil) => teil.text).join("\n");
+  assert.match(text, /"failure_reason":"no-answer"/, `der Text an das Modell nennt das Kennwort: ${text}`);
+  assert.doesNotMatch(text, /did not go through|nicht zustande gekommen/, `kein Fehlschlagsatz im Text an das Modell: ${text}`);
+  assert.equal(angefragteTexte.has(FEHLSCHLAG_ANFANG), false, `das Uebersetzungsmodell bekommt den Schluessel "${FEHLSCHLAG_ANFANG}" nicht`);
 });
 
-test("Kriterium 5: get_call_result eines Anrufs in es mit unbekanntem Grund nennt nur den Anfang, ohne Grundmarke und ohne undefined", async () => {
+test("Kriterium 4: get_call_result eines besetzten Anrufs in es nennt das Kennwort busy und keinen Satz", async () => {
+  const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERTER_ANRUF, language: ANRUFSPRACHE });
+  assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.equal(ergebnis.structuredContent.result_summary, null, "ein besetzter Anruf traegt keinen Fehlschlagsatz in result_summary");
+  assert.equal(ergebnis.structuredContent.failure_reason, "busy");
+});
+
+test("Kriterium 5: get_call_result eines Anrufs in es mit unbekanntem Grund nennt nur das Kennwort, ohne Satz und ohne undefined", async () => {
   const ergebnis = await werkzeug("get_call_result", { call_id: GESCHEITERT_UNBEKANNT, language: ANRUFSPRACHE });
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-  const satz = String(ergebnis.structuredContent.result_summary);
-  assert.equal(satz, uebersetzung(FEHLSCHLAG_ANFANG, ANRUFSPRACHE), `result_summary ist nur der Anfang in der Anrufsprache: ${satz}`);
-  assert.ok(!satz.includes("undefined"), `kein undefined in ${satz}`);
+  assert.equal(ergebnis.structuredContent.result_summary, null, "ein Anruf mit unbekanntem Grund traegt keinen Fehlschlagsatz in result_summary");
+  assert.equal(ergebnis.structuredContent.failure_reason, UNBEKANNTER_GRUND);
+  assert.ok(!JSON.stringify(ergebnis.structuredContent).includes("undefined"), "kein undefined im Ergebnis");
 });
 
 test("Kriterium 6: ein Mailbox-Anruf in en-US haengt den festen englischen Satz an und fragt keine Uebersetzung an", () => {

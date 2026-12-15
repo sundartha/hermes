@@ -94,7 +94,7 @@ function widgetImBrowser(sprache) {
   };
 }
 
-async function platzhalterAusMcp(sprache) {
+async function wartendesErgebnisAusMcp(sprache) {
   const gateway = http.createServer((_anfrage, antwort) => {
     antwort.setHeader("content-type", "application/json");
     antwort.end(JSON.stringify({ status: "completed", summary: null, transcript: [], language: sprache }));
@@ -110,7 +110,8 @@ async function platzhalterAusMcp(sprache) {
     );
     const ergebnis = await werkzeuge.get("get_call_result")({ call_id: "call_1", language: sprache });
     assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");
-    return ergebnis.structuredContent.result_summary;
+    const { result_summary: zusammenfassung, result_pending: wartet, objective_achieved: ziel } = ergebnis.structuredContent;
+    return { result_summary: zusammenfassung, result_pending: wartet, objective_achieved: ziel };
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = vorher;
@@ -119,23 +120,24 @@ async function platzhalterAusMcp(sprache) {
 }
 
 const SPRACHEN = ["de", "en", "fr"];
-const PLATZHALTER = await Promise.all(SPRACHEN.map(async (sprache) => [sprache, await platzhalterAusMcp(sprache)]));
-const PLATZHALTER_DE = PLATZHALTER[0][1];
+const WARTEND = await Promise.all(SPRACHEN.map(async (sprache) => [sprache, await wartendesErgebnisAusMcp(sprache)]));
+const WARTEND_DE = WARTEND[0][1];
+const HINWEIS_OHNE_BESCHRIFTUNG = "Result being evaluated";
 
-for (const [sprache, platzhalter] of PLATZHALTER) {
+for (const [sprache, wartend] of WARTEND) {
   test(`Ergebnis nachladen ${sprache}: Platzhalter wird nie gezeigt, drittes Abrufergebnis erscheint`, () => {
     const widget = widgetImBrowser(sprache);
     assert.equal(widget.abrufe().length, 1);
-    widget.beantworte({ result_summary: platzhalter, objective_achieved: "unclear" });
-    assert.notEqual(widget.zusammenfassung(), platzhalter);
+    widget.beantworte(wartend);
+    assert.equal(widget.zusammenfassung(), HINWEIS_OHNE_BESCHRIFTUNG, "bei result_pending zeigt die Karte den Hinweis statt eines Textes");
     assert.equal(widget.zusammenfassungSichtbar(), true);
     assert.equal(widget.nachladeUhren().length, 1);
     widget.laufeAb();
     assert.equal(widget.abrufe().length, 2);
-    widget.beantworte({ result_summary: platzhalter, objective_achieved: "unclear" });
+    widget.beantworte(wartend);
     widget.laufeAb();
     assert.equal(widget.abrufe().length, 3);
-    widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+    widget.beantworte({ result_summary: "Termin gebucht.", result_pending: false, objective_achieved: true });
     assert.equal(widget.zusammenfassung(), "Termin gebucht.");
     assert.equal(widget.zusammenfassungSichtbar(), true);
     assert.equal(widget.ziel().sichtbar, true);
@@ -145,41 +147,34 @@ for (const [sprache, platzhalter] of PLATZHALTER) {
 
 test("Ergebnis nachladen: nach fuenf Wiederholungen ohne Ergebnis kein sechster Abruf, Ziel-Zeile entfaellt", () => {
   const widget = widgetImBrowser("de");
-  const platzhalter = PLATZHALTER_DE;
-  widget.beantworte({ result_summary: platzhalter, objective_achieved: "unclear" });
+  widget.beantworte(WARTEND_DE);
   assert.equal(widget.ziel().sichtbar, true);
+  assert.equal(widget.nachladeUhren().length, 1, "bei result_pending wird nachgeladen");
   for (let i = 0; i < MAX_NACHLADEN; i += 1) {
     widget.laufeAb();
-    widget.beantworte({ result_summary: platzhalter, objective_achieved: "unclear" });
+    widget.beantworte(WARTEND_DE);
   }
   assert.equal(widget.abrufe().length, 1 + MAX_NACHLADEN);
   assert.equal(widget.nachladeUhren().length, MAX_NACHLADEN);
   assert.equal(widget.zusammenfassungSichtbar(), true);
-  assert.notEqual(widget.zusammenfassung(), platzhalter);
+  assert.notEqual(widget.zusammenfassung(), "");
 });
 
 test("Ergebnis nachladen: ohne Platzhalter bleibt es bei einem Abruf", () => {
   const widget = widgetImBrowser("en");
-  widget.beantworte({ result_summary: "Es gab ein Gespraech.", objective_achieved: "unclear" });
+  widget.beantworte({ result_summary: "Es gab ein Gespraech.", result_pending: false, objective_achieved: "unclear" });
   assert.equal(widget.nachladeUhren().length, 0);
   assert.equal(widget.abrufe().length, 1);
 });
 
-test("Platzhalterliste nur im Anruf-Widget, in der Reihenfolge de, en, fr", () => {
-  const liste = `var AWAIT_SUMMARIES = ${JSON.stringify(PLATZHALTER.map(([, text]) => text))}`;
-  assert.equal(WIDGETS.call.split(liste).length, 2);
-  for (const html of Object.values(WIDGETS)) assert.equal(html.includes("__AWAIT_SUMMARIES__"), false);
-  for (const id of ["agent-status", "my-number", "calls"]) assert.equal(WIDGETS[id].includes("AWAIT_SUMMARIES"), false);
+test("Kein Widget traegt eine Liste von Wartetexten", () => {
+  for (const [id, html] of Object.entries(WIDGETS)) {
+    assert.equal(html.includes("AWAIT_SUMMARIES"), false, `${id}: das Widget erkennt das wartende Ergebnis an result_pending, nicht an einem Textvergleich`);
+  }
 });
 
-const PLATZHALTER_TEXTE = {
-  de: "(Noch keine Zusammenfassung verfuegbar - ggf. 5 Sekunden warten und erneut aufrufen.)",
-  en: "(No summary available yet - wait about 5 seconds and call again if needed.)",
-  fr: "(Pas encore de résumé disponible - attendez environ 5 secondes et réessayez si besoin.)",
-};
-
-for (const [sprache, text] of PLATZHALTER) {
-  test(`Platzhalter ${sprache}: get_call_result liefert den vollstaendigen Text`, () => {
-    assert.equal(text, PLATZHALTER_TEXTE[sprache]);
+for (const [sprache, wartend] of WARTEND) {
+  test(`Wartendes Ergebnis ${sprache}: get_call_result liefert result_pending statt eines Textes`, () => {
+    assert.deepEqual(wartend, { result_summary: null, result_pending: true, objective_achieved: "unclear" }, "ohne ausgewertetes Ergebnis liefert get_call_result result_pending und keinen Wartetext");
   });
 }

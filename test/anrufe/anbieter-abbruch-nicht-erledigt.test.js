@@ -67,8 +67,7 @@ const FEHLER_PHRASE = {
 };
 
 const HEUTIGER_GRUND_UNGUELTIGES_ZIEL = "unreachable:invite-404-D11";
-const HEUTIGE_ZUSAMMENFASSUNG_UNGUELTIGES_ZIEL =
-  "Der Anruf ist nicht zustande gekommen. Grund: der Anschluss war nicht erreichbar";
+const KENNWORT_UNGUELTIGES_ZIEL = "unreachable";
 
 function angenommenesGespraech(name, { status, terminationReason }) {
   return {
@@ -269,7 +268,7 @@ function ohneNeuenGrundSatz(zusammenfassung) {
   return [SCHUTZREGEL_SATZ.de, FEHLER_SATZ.de].every((satz) => !String(zusammenfassung).includes(satz));
 }
 
-test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, no-answer und callFailedSummary", async () => {
+test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, no-answer und das Kennwort statt eines Fehlschlagsatzes", async () => {
   const call = anrufVon("nicht_angenommen");
   assert.equal(call.status, "failed");
   assert.equal(call.failureReason, HEUTIGER_GRUND_UNGUELTIGES_ZIEL);
@@ -277,7 +276,8 @@ test("7656 K6: nicht angenommen (Dauer 0) -> heutiger Fehlergrund, no-answer und
   const ergebnis = await ergebnisVon("nicht_angenommen");
   assert.equal(ergebnis.result_state, "not_done");
   assert.equal(ergebnis.result_reason, "no-answer");
-  assert.equal(ergebnis.result_summary, HEUTIGE_ZUSAMMENFASSUNG_UNGUELTIGES_ZIEL);
+  assert.equal(ergebnis.result_summary, null, "ein nicht angenommener Anruf traegt keinen Fehlschlagsatz in result_summary");
+  assert.equal(ergebnis.failure_reason, KENNWORT_UNGUELTIGES_ZIEL, "get_call_result liefert das Kennwort des Fehlschlags");
 });
 
 test("7656 K6: nicht angenommen (Dauer 0) unter Telnyx-SIP-Politik -> kein neuer Grund, Ergebnis wie heute", async () => {

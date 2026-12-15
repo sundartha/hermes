@@ -10,7 +10,6 @@ import {
 } from "../../src/mcp-server-info.js";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
-import { localeFor } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,
@@ -295,7 +294,7 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result-Beschreibung schliesst stat
   assert.match(description, /failed/, "die Beschreibung nennt status=failed als gueltigen Fall");
 });
 
-test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer einen NICHT platzierten Anruf, auch ohne Consult-Kanal", async () => {
+test("P4 (Review-Runde 2, Befund 1): get_call_result liefert failure_reason fuer einen NICHT platzierten Anruf, auch ohne Consult-Kanal", async () => {
   const failureReason = `${NOT_PLACED}:invite-403-D51`;
   const seed = seedState({
     calls: [
@@ -321,14 +320,9 @@ test("P4 (Review-Runde 2, Befund 1): get_call_result liefert result_summary fuer
       true,
       "ein NICHT platzierter Anruf ist ein gueltiger get_call_result-Aufruf, kein Fehlerergebnis",
     );
-    const ansicht = localeFor("de").anrufAnsicht;
-    assert.ok(ansicht, "localeFor(\"de\").anrufAnsicht traegt den Fehlschlagsatz in der Anrufsprache");
-    const expected = ansicht.callFailedSummary(failureReason);
-    assert.equal(
-      result.structuredContent.result_summary,
-      expected,
-      "result_summary traegt den lokalisierten Fehlschlagstext, nicht den Warte-Platzhalter und nicht das rohe Token",
-    );
+    assert.equal(result.structuredContent.result_summary, null, "ein nicht platzierter Anruf traegt keinen Fehlschlagsatz in result_summary");
+    assert.equal(result.structuredContent.failure_reason, NOT_PLACED, "get_call_result liefert das Kennwort des Fehlschlags");
+    assert.match(toolResultText(result), new RegExp(`"failure_reason":"${NOT_PLACED}"`), "der Text an das Modell nennt das Kennwort des Fehlschlags");
     assert.doesNotMatch(toolResultText(result), /invite-403-D51/);
   } finally {
     await srv.stop();
