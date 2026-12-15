@@ -13,7 +13,6 @@ const NUMMER = "+12025550100";
 const TENANT = "t_reservierung";
 const INTENT = "pi_reservierung";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-reservierung@example.test";
-const FLUSH_STICHTAG = "2000-01-01T00:00:00.000Z";
 const JSON_KOPF = { "content-type": "application/json" };
 const ZEITGRENZE_MS = 120_000;
 
@@ -69,7 +68,6 @@ const ZIEL = {
   "reservierung-anlegen": "POST /v1/payment_intents",
   "reservierung-einziehen": `POST /v1/payment_intents/${INTENT}/capture`,
   "reservierung-freigeben": `POST /v1/payment_intents/${INTENT}/cancel`,
-  "verbrauch-melden": "POST /v1/billing/meter_events",
 };
 
 const JOB_OFFEN = "queued";
@@ -120,24 +118,10 @@ async function onboardLauf(t, { bestell }) {
   return { status: res.status, koerper, nummerStatus, jobStatus: job.status, jobFehler: job.lastError };
 }
 
-async function verbrauchLauf() {
-  const hermes = laufendesHermes();
-  Object.assign(config.billing, { paymentEnabled: true, flushEpochIso: FLUSH_STICHTAG });
-  const tenantId = `${TENANT}_${tenantZaehler++}`;
-  store.load().tenants.push({ id: tenantId, status: "active" });
-  for (const altes of store.load().usageEvents) altes.stripeMeterSent = true;
-  store.save();
-  await store.drainFlushes();
-  await store.recordUsageEventBestaetigt({ id: `ue_${tenantId}`, tenantId, kind: "voice_minute", quantity: 2, costCents: 0 });
-  const res = await betreiberAnfrage(hermes, "/api/billing/flush-meters", { method: "POST" });
-  return { status: res.status, koerper: await res.json() };
-}
-
 const FAELLE = [
   { vorgang: "reservierung-anlegen", lauf: (t) => onboardLauf(t, { bestell: HTTP_OK }) },
   { vorgang: "reservierung-einziehen", lauf: (t) => onboardLauf(t, { bestell: HTTP_OK }) },
   { vorgang: "reservierung-freigeben", lauf: (t) => onboardLauf(t, { bestell: HTTP_FEHLER }) },
-  { vorgang: "verbrauch-melden", lauf: verbrauchLauf },
 ];
 
 async function gemessen(lauf) {

@@ -51,7 +51,6 @@ async function mitAbrechnung(billingKonfig, ablauf) {
 }
 
 const ABRECHNUNG_FAELLE = [
-  { route: "POST /api/billing/flush-meters", ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, methode: "POST", pfad: "/api/billing/flush-meters", status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { route: "POST /api/billing/setup-checkout", ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, methode: "POST", pfad: "/api/billing/setup-checkout", status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { route: "GET /api/billing/checkout-return", ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return?session_id=cs_1", status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { route: "GET /api/billing/checkout-return", ausloeser: "ohne session_id", konfig: EINGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return", status: HTTP_BAD_REQUEST, kennung: "session_id_required" },

@@ -7,7 +7,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 const EXTERNAL_IP = externalIp();
 
 const OPERATOR_ROUTES = [
-  { method: "POST", path: "/api/billing/flush-meters" },
   { method: "POST", path: "/api/billing/cost-truing/sweep" },
   { method: "GET", path: "/api/billing/cost-drift" },
   { method: "GET", path: "/api/billing/platform-costs" },
@@ -23,7 +22,7 @@ async function fetchRoute(baseUrl, route, extraHeaders = {}) {
   });
 }
 
-test("AUTH-P6-5: ohne Admin-Sitzungs-Infra (kein SESSION_SECRET) sind die sechs Betreiber-Routen NICHT gemountet (404, kein Gate)", async () => {
+test("AUTH-P6-5: ohne Admin-Sitzungs-Infra (kein SESSION_SECRET) sind die fuenf Betreiber-Routen NICHT gemountet (404, kein Gate)", async () => {
   const srv = await starteHermesAufPglite();
   try {
     for (const route of OPERATOR_ROUTES) {

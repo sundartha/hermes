@@ -21,7 +21,6 @@ function bannerConfig({ billing = {}, llm = {}, voice = {} } = {}) {
   return {
     billing: {
       paymentEnabled: false,
-      flushEpochIso: null,
       costTruingRequiredRecordTypes: [],
       ...billing,
     },
@@ -45,7 +44,6 @@ test("KV-M0-1: costConfigBannerLines folgt der aufgeloesten Config, NICHT proces
     const config = bannerConfig({
       billing: {
         paymentEnabled: true,
-        flushEpochIso: null,
         costTruingRequiredRecordTypes: [],
       },
       voice: { elevenLabsPlayTts: { enabled: true } },
@@ -71,10 +69,10 @@ test("KV-M0-1: costConfigBannerLines folgt der aufgeloesten Config, NICHT proces
   }
 });
 
-test("KV-M0-2: BILLING_FLUSH_EPOCH und COST_TRUING_REQUIRED_RECORD_TYPES zeigen bei null/leer denselben Literal-String", () => {
-  const config = bannerConfig({ billing: { flushEpochIso: null, costTruingRequiredRecordTypes: [] } });
+test("KV-M0-2: COST_TRUING_REQUIRED_RECORD_TYPES zeigt bei leer den Literal-String, die Zahlungszeile nennt keinen BILLING_FLUSH_EPOCH", () => {
+  const config = bannerConfig({ billing: { costTruingRequiredRecordTypes: [] } });
   const [paymentLine, costTruingLine] = costConfigBannerLines(config);
-  assert.match(paymentLine, new RegExp(`BILLING_FLUSH_EPOCH=${UNSET_LABEL}$`));
+  assert.equal(paymentLine, "Zahlungsabwicklung: aus (PAYMENT_ENABLED=false)", "die Zahlungszeile nennt nur noch den Schalter");
   assert.equal(costTruingLine, `Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=${UNSET_LABEL}`);
 });
 
@@ -82,7 +80,6 @@ test("KV-M0-3: die fuenf nicht-nullbaren Felder zeigen NIE UNSET_LABEL, auch auf
   const config = bannerConfig({
     billing: {
       paymentEnabled: false,
-      flushEpochIso: "2026-08-03T00:00:00.000Z",
       costTruingRequiredRecordTypes: ["sip-trunking"],
     },
     voice: { elevenLabsPlayTts: { enabled: false } },
@@ -93,22 +90,21 @@ test("KV-M0-3: die fuenf nicht-nullbaren Felder zeigen NIE UNSET_LABEL, auch auf
   }
 });
 
-const ALL_SEVEN_SET_ENV = {
+const ALL_SIX_SET_ENV = {
   PAYMENT_ENABLED: "true",
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_test_x",
   NUMBER_SETUP_FEE_CENTS: "500",
-  BILLING_FLUSH_EPOCH: "2026-08-03T00:00:00Z",
   COST_TRUING_REQUIRED_RECORD_TYPES:
     "sip-trunking,call-control,speech-to-text,text-to-speech,recording,ai-voice-assistant",
   ELEVENLABS_PLAY_TTS_ENABLED: "true",
   ...PLAN_PRICE_BOOT_ENV,
 };
 
-async function startAllSevenSetServer() {
+async function startAllSixSetServer() {
   const srv = await starteHermes({
     env: {
-      ...ALL_SEVEN_SET_ENV,
+      ...ALL_SIX_SET_ENV,
       ANTHROPIC_API_KEY: "sk-ant-kv-m0-secret-darf-nirgends-auftauchen",
       TELNYX_API_KEY: "kv-m0-telnyx-key-darf-nirgends-auftauchen",
     },
@@ -129,8 +125,9 @@ test("KV-M0-4: der echte Boot druckt alle drei Zeilen genau einmal (BASE_ENV-Def
     }
     assert.match(
       srv.stdout,
-      /Zahlungsabwicklung: aus \(PAYMENT_ENABLED=false\) \| BILLING_FLUSH_EPOCH=nicht gesetzt/,
+      /Zahlungsabwicklung: aus \(PAYMENT_ENABLED=false\)/,
     );
+    assert.doesNotMatch(srv.stdout, /BILLING_FLUSH_EPOCH/, "das Banner nennt keinen BILLING_FLUSH_EPOCH mehr");
     assert.match(
       srv.stdout,
       /Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=sip-trunking,call-control/,
@@ -144,12 +141,11 @@ test("KV-M0-4: der echte Boot druckt alle drei Zeilen genau einmal (BASE_ENV-Def
   }
 });
 
-test("KV-M0-5: alle sieben Werte gesetzt - das Banner zeigt sie und leakt keines der STRIPE-Secrets", async () => {
-  const srv = await startAllSevenSetServer();
+test("KV-M0-5: alle sechs Werte gesetzt - das Banner zeigt sie und leakt keines der STRIPE-Secrets", async () => {
+  const srv = await startAllSixSetServer();
   try {
     const stdout = srv.stdout;
     assert.match(stdout, /AKTIV \(PAYMENT_ENABLED=true\)/);
-    assert.match(stdout, /BILLING_FLUSH_EPOCH=2026-08-03T00:00:00\.000Z/);
     assert.match(
       stdout,
       /COST_TRUING_REQUIRED_RECORD_TYPES=sip-trunking,call-control,speech-to-text,text-to-speech,recording,ai-voice-assistant/,
@@ -181,7 +177,7 @@ function bannerSectionFrom(stdout) {
 }
 
 test("KV-M0-6: kein Secret-Muster in der GESAMTEN Boot-Banner-Ausgabe (bleibender Wert der Phase)", async () => {
-  const srv = await startAllSevenSetServer();
+  const srv = await startAllSixSetServer();
   try {
     const bannerSection = bannerSectionFrom(srv.stdout);
     for (const { name, pattern } of SECRET_LEAK_PATTERNS) {

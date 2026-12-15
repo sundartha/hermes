@@ -519,7 +519,7 @@ test("tenant_budget ueberlebt Flush+Re-Hydrierung (Money als Ganzzahl Cents, P6b
   assert.equal(updated[0].hardCapCents, 900);
 });
 
-test("usage_event ueberlebt Flush+Re-Hydrierung; stripe_meter_sent-Flip persistiert (P6b3)", async () => {
+test("usage_event ueberlebt Flush+Re-Hydrierung (P6b3)", async () => {
   const { store, db } = await makePgTestStore();
   const ev = store.recordUsageEvent({
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -552,17 +552,6 @@ test("usage_event ueberlebt Flush+Re-Hydrierung; stripe_meter_sent-Flip persisti
     null,
     "Event ohne Nummer -> null (kein undefined-Drift)",
   );
-
-  const n = r1.markMeterEventsSent([ev.id, voiceEv.id]);
-  assert.equal(n, 2, "beide Events geflippt");
-  await r1.save();
-  const r2 = await reopen(db);
-  assert.equal(
-    r2.load().usageEvents.find((e) => e.id === ev.id).stripeMeterSent,
-    true,
-    "Flip persistiert",
-  );
-  assert.equal(r2.pendingMeterEvents().length, 0, "kein pending Event mehr (Idempotenz-Schloss)");
 });
 
 test("KV-P6-5 (pg): cost_micro_cents ueberlebt Flush+Re-Hydrierung; NULL bei fehlendem Wert; BIGINT traegt einen Betrag jenseits des INT4-Bereichs", async () => {

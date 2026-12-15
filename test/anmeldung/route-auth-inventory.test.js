@@ -186,7 +186,6 @@ const ROUTE_FINGERPRINT = [
   "POST /api/admin/tenants/:id/approve",
   "POST /api/admin/tenants/:id/suspend",
   "POST /api/billing/cost-truing/sweep",
-  "POST /api/billing/flush-meters",
   "POST /api/billing/setup-checkout",
   "POST /api/calls",
   "POST /api/calls/:id/cancel",
@@ -335,7 +334,6 @@ test("Routen-Inventar: ohne Sitzungsgeheimnis fehlt der Web-Login-Block (der Gra
 });
 
 const OPERATOR_ROUTE_KEYS = [
-  "POST /api/billing/flush-meters",
   "POST /api/billing/cost-truing/sweep",
   "GET /api/billing/cost-drift",
   "GET /api/billing/kosten-deckung",

@@ -6,7 +6,6 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { aggregateMeterEvents } from "../../src/billing/meter.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
@@ -296,8 +295,6 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
     quantity: 7,
     costCents: 42,
   });
-  store.markMeterEventsSent([bEvent1.id]);
-
   await store.save();
   const r = await reopen(db);
   const rs = r.load();
@@ -317,20 +314,19 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
   const r1 = rs.usageEvents.find((e) => e.id === bEvent1.id);
   assert.equal(r1.costCents, 500);
   assert.equal(r1.quantity, 1);
-  assert.equal(r1.stripeMeterSent, true, "markMeterEventsSent round-trippt");
   const r2 = rs.usageEvents.find((e) => e.id === bEvent2.id);
   assert.equal(r2.costCents, 42);
   assert.equal(r2.quantity, 7);
   assert.equal(r2.stripeMeterSent, false);
 });
 
-test("T-PA6-4 usage_event Downstream: planMinutesExceeded + aggregateMeterEvents lesen die round-getrippten Zeilen", async () => {
+test("T-PA6-4 usage_event Downstream: planMinutesExceeded liest die round-getrippten Zeilen", async () => {
   const { store, db } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
   await store.save();
 
-  const sentEvent = store.recordUsageEvent({
+  store.recordUsageEvent({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -344,8 +340,6 @@ test("T-PA6-4 usage_event Downstream: planMinutesExceeded + aggregateMeterEvents
     quantity: 7,
     costCents: 42,
   });
-  store.markMeterEventsSent([sentEvent.id]);
-
   await store.save();
   const r = await reopen(db);
   const rs = r.load();
@@ -366,13 +360,6 @@ test("T-PA6-4 usage_event Downstream: planMinutesExceeded + aggregateMeterEvents
     false,
     "12 verbrauchte Minuten < 100 Kontingent -> nicht exceeded",
   );
-
-  const bMeters = aggregateMeterEvents(ops.pendingMeterEvents(rs)).filter(
-    (m) => m.tenantId === TENANT_B,
-  );
-  assert.equal(bMeters.length, 1);
-  assert.equal(bMeters[0].kind, USAGE_EVENT_KIND.VOICE_MINUTE);
-  assert.equal(bMeters[0].quantity, 7, "nur das ungesendete Event zaehlt ins Aggregat");
 });
 
 test("T-PA6-5 number: leere keep-Liste (deleteMissing empty-branch) prunt genau den Tenant", async () => {

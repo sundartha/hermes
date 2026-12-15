@@ -13,7 +13,6 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const PAYMENT_DISABLED_MESSAGE = "payment_disabled";
-const METERING_DISABLED_MESSAGE = "payment_disabled";
 const STRIPE_WEBHOOK_DISABLED_MESSAGE = "payment_disabled";
 
 function fakeRes() {
@@ -64,13 +63,9 @@ async function startBillingApp() {
   };
 }
 
-test("PAYMENT_ENABLED aus: alle 3 routes/api-billing.ts-Routen -> 404 mit exaktem Body", async () => {
+test("PAYMENT_ENABLED aus: setup-checkout und checkout-return in routes/api-billing.ts -> 404 mit exaktem Body", async () => {
   const app = await startBillingApp();
   try {
-    const flush = await abrufMitFrist(`${app.base}/api/billing/flush-meters`, { method: "POST" });
-    assert.equal(flush.status, 404);
-    assert.deepEqual(await flush.json(), { error: METERING_DISABLED_MESSAGE });
-
     const setup = await abrufMitFrist(`${app.base}/api/billing/setup-checkout`, { method: "POST" });
     assert.equal(setup.status, 404);
     assert.deepEqual(await setup.json(), { error: PAYMENT_DISABLED_MESSAGE });

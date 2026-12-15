@@ -1792,7 +1792,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     stripeStarterPriceId: "",
     stripeBusinessPriceId: "",
     stripeWebhookSecret: "",
-    flushEpochIso: null,
   });
   for (const [name, schluessel, standard] of ABRECHNUNG_ZAHLEN) {
     assert.equal(ist.billing[schluessel], standard, name);
@@ -1804,7 +1803,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     PAYMENT_ENABLED: "true",
     STRIPE_SECRET_KEY: " sk ",
     STRIPE_API_BASE: "https://stripe.example/",
-    BILLING_FLUSH_EPOCH: "2026-01-02T03:04:05Z",
     PAYMENT_CURRENCY: "USD",
     PROVIDER_CURRENCY: "eur",
     COST_TRUING_REQUIRED_RECORD_TYPES: "a, b",
@@ -1822,7 +1820,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.paymentEnabled, true);
   assert.equal(ist.billing.stripeSecretKey, " sk ");
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
-  assert.equal(ist.billing.flushEpochIso, "2026-01-02T03:04:05.000Z");
   assert.equal(ist.billing.paymentCurrency, "usd");
   assert.equal(ist.billing.providerCurrency, "EUR");
   assert.deepEqual(ist.billing.costTruingRequiredRecordTypes, ["a", "b"]);
@@ -1873,13 +1870,11 @@ test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden
     PAYMENT_ENABLED: "vielleicht",
     BUDGET_MONTH_ENABLED: "vielleicht",
     VOICE_TARIFF_GRUNDBETRAG_CENTS: "unbekannt:5",
-    BILLING_FLUSH_EPOCH: "gestern",
   });
   assert.equal(ist.billing.paymentEnabled, false);
   assert.equal(ist.billing.budgetMonthEnabled, false);
   assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, {});
-  assert.equal(ist.billing.flushEpochIso, null);
-  for (const name of ["PAYMENT_ENABLED", "BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS", "BILLING_FLUSH_EPOCH"]) {
+  for (const name of ["PAYMENT_ENABLED", "BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS"]) {
     assert.equal(ist.fehler.filter((befund) => befund.includes(name)).length, 1, name);
   }
 });

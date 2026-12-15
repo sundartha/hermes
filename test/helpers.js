@@ -230,7 +230,6 @@ export const BASE_ENV = {
   STRIPE_SECRET_KEY: "",
   STRIPE_API_BASE: "",
   NUMBER_SETUP_FEE_CENTS: "0",
-  BILLING_FLUSH_EPOCH: "",
   PAYMENT_CURRENCY: "eur",
   PROVIDER_CURRENCY: "USD",
   PROVIDER_TO_BUCKET_RATE_MICRO: "920000",
@@ -551,9 +550,6 @@ export function fakeBilling(overrides = {}) {
     },
     async cancelHold(id) {
       log.push(["cancelHold", id]);
-    },
-    async reportMeter(args) {
-      log.push(["reportMeter", args]);
     },
     async retrievePaymentMethodType(id) {
       log.push(["retrievePaymentMethodType", id]);

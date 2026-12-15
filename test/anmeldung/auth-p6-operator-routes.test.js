@@ -18,7 +18,6 @@ const RETRY_TENANT_ID = "t_p6_retry";
 const OPERATOR_ROUTES = [
   { method: "POST", path: "/api/onboard", body: { tenantId: PROBE_TENANT_ID } },
   { method: "POST", path: "/api/onboard/retry", body: { tenantId: RETRY_TENANT_ID } },
-  { method: "POST", path: "/api/billing/flush-meters", body: {} },
   { method: "POST", path: "/api/billing/cost-truing/sweep", body: {} },
   { method: "GET", path: "/api/billing/cost-drift" },
   { method: "GET", path: "/api/billing/platform-costs" },
@@ -182,7 +181,7 @@ async function assertNoSideEffects(app) {
   assert.deepEqual(app.provisioningDouble.log, [], "kein Provisioning-Double-Aufruf");
 }
 
-test("AUTH-P6-1: ohne Sitzung -> 401 auf allen sechs Routen, kein Basic-Challenge, keine Seiteneffekte", async () => {
+test("AUTH-P6-1: ohne Sitzung -> 401 auf allen fuenf Routen, kein Basic-Challenge, keine Seiteneffekte", async () => {
   const app = await setup();
   try {
     for (const route of OPERATOR_ROUTES) {
@@ -201,7 +200,7 @@ test("AUTH-P6-1: ohne Sitzung -> 401 auf allen sechs Routen, kein Basic-Challeng
   }
 });
 
-test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen sechs Routen, keine Seiteneffekte", async () => {
+test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen fuenf Routen, keine Seiteneffekte", async () => {
   const app = await setup();
   try {
     for (const route of OPERATOR_ROUTES) {
@@ -229,9 +228,6 @@ async function assertOperatorSuccess(app, sessionId) {
     } else if (route.path === "/api/onboard/retry") {
       assert.equal(res.status, 200);
       assert.equal(json.numberId, "num_p6_retry");
-    } else if (route.path === "/api/billing/flush-meters") {
-      assert.equal(res.status, 200);
-      assert.deepEqual(json, { sent: 0, failed: 0, skipped: 0, skipReason: "no_flush_epoch" });
     } else if (route.path === "/api/billing/cost-truing/sweep") {
       assert.equal(res.status, 200);
       assert.equal(typeof json.coveragePercent, "number");
@@ -245,7 +241,7 @@ async function assertOperatorSuccess(app, sessionId) {
   }
 }
 
-test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen sechs Routen", async () => {
+test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen fuenf Routen", async () => {
   const app = await setup();
   try {
     await assertOperatorSuccess(app, app.adminSession);
@@ -254,7 +250,7 @@ test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen sechs Rout
   }
 });
 
-test("AUTH-P6-4: Admin per role='admin' (E-Mail NICHT in der Allowlist) -> Erfolg auf allen sechs Routen", async () => {
+test("AUTH-P6-4: Admin per role='admin' (E-Mail NICHT in der Allowlist) -> Erfolg auf allen fuenf Routen", async () => {
   const app = await setup();
   try {
     await assertOperatorSuccess(app, app.adminRoleSession);
