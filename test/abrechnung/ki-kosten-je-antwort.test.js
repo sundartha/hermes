@@ -423,6 +423,35 @@ test("ki-kosten: die Übersetzung über die Lese-Route steht je Antwort am Anruf
   });
 });
 
+test("ki-kosten: meldet der Anbieter keine Nutzung und scheitert der Vermerk, holt der Prozess den Vermerk nach und legt nie eine Zeile mit 0 Kosten ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const id = "call_kk_nutzung_gestoert";
+  const summary = "Ohne Nutzung und ohne Vermerk: Abholung am Samstag.";
+  verhalten.set(summary, ART.OHNE_NUTZUNG);
+  const seed = { ...seedState({ calls: [beendeterAnruf([id, { summary }])] }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
+  await mitDienst({ seed, env: { ...LLM_ENV, ...vorladen(TAKT_VORLADEN) } }, async (srv) => {
+    await erwarteTabellen(srv);
+    await legeKostenzeileAn(srv, id);
+    await srv.sql(STOERUNG_FUNKTION);
+    await srv.sql(stoerungAn("anruf_ki_offen", id));
+
+    assert.equal(await zusammenfassungEs(srv, id), uebersetzt(summary), "scheitert der Vermerk, kommt die Übersetzung unverändert");
+    assert.deepEqual(await vermerke(srv, id), [], "Voraussetzung: der Vermerk ist gescheitert");
+    await warteLaeufe(t, srv);
+    assert.deepEqual(await kiZeilen(srv, id), [], "eine Antwort ohne gemeldete Nutzung wird beim Nachholen nicht als Zeile mit 0 Kosten abgelegt");
+
+    await srv.sql(stoerungAus("anruf_ki_offen"));
+    await srv.warteBis(t, async () => (await vermerke(srv, id)).length > 0);
+    await warteLaeufe(t, srv);
+    assert.deepEqual(
+      (await vermerke(srv, id)).map(({ grund, zweck, modell: name }) => ({ grund, zweck, modell: name })),
+      [{ grund: "nutzung", zweck: "uebersetzung", modell: MODELL }],
+      "nach der Störung steht genau ein Vermerk mit grund nutzung, und kein Lauf löst ihn auf",
+    );
+    assert.deepEqual(await kiZeilen(srv, id), [], "auch nach der Störung steht keine Zeile in anruf_ki_kosten");
+    assert.equal((await sicht(srv))[id], undefined, "die Sicht zeigt den Anruf ohne gemeldete Nutzung nicht");
+  });
+});
+
 const BRIEFING_ENV = {
   ...LLM_ENV,
   ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
