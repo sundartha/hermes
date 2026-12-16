@@ -552,12 +552,15 @@ test("Konten- und Audit-Zugriff der Verdrahtung arbeiten auf der Datenbank des L
   }
 });
 
-test("Stripe-Abgleich: ohne PAYMENT_ENABLED wird kein Abo bei Stripe abgefragt", async () => {
+test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo bei Stripe ab", async () => {
   const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", status: "active" }] });
-  const w = await boot({ fake });
+  const plaene = [];
+  const w = await boot({ fake, deps: { zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) } } });
   try {
-    assert.deepEqual(w.stripeAbrufe, []);
-    assert.doesNotMatch(w.logs.warn, /stripe-reconcile/);
+    const abgleich = plaene.find((p) => p.name === "stripe-reconcile");
+    assert.ok(abgleich, "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein");
+    await abgleich.lauf.lauf();
+    assert.ok(w.stripeAbrufe.some((url) => /sub_ohne/.test(url)), "der Abgleich fragt das Abo sub_ohne bei Stripe ab");
   } finally {
     w.close();
   }

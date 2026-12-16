@@ -116,9 +116,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
-  if (config.billing.paymentEnabled) {
-    await scheduleStripeReconcile(zeitplan, { store, billing: stripeBilling, webhookDeps: { ...stripeWebhookDeps, req: null } });
-  }
+  await scheduleStripeReconcile(zeitplan, { store, billing: stripeBilling, webhookDeps: { ...stripeWebhookDeps, req: null } });
 }
 
 export async function wireWebLogin({

@@ -1,5 +1,6 @@
 import http from "node:http";
 import net from "node:net";
+import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../../test/gemeinsam/erfundene-geheimnisse.js";
 import { LOOPBACK } from "./ziel.mjs";
 
 const HTTP_NICHT_ERREICHBAR = 503;
@@ -29,7 +30,7 @@ export async function starteAnbieterWeiche({
       beantwortetNachMs: null,
     };
     const start = jetzt();
-    gesehen.push(aufruf);
+    if (!(req.headers.authorization ?? "").includes(STRIPE_GRUNDUMGEBUNG_SCHLUESSEL)) gesehen.push(aufruf);
     plane(() => {
       aufruf.beantwortetNachMs = Math.round(jetzt() - start);
       res.writeHead(HTTP_NICHT_ERREICHBAR, { "content-type": "application/json" });

@@ -39,15 +39,14 @@ async function webLogin(zeitplan, billing) {
   }
 }
 
-test("Sweep-Namen-1: das Web-Login meldet seine vier Sweeps und die Session-Aufbewahrung mit Takt 6 Stunden an", async () => {
+test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine fuenf Sweeps samt Stripe-Abgleich und die Session-Aufbewahrung mit Takt 6 Stunden an", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: false });
-  assert.deepEqual(zeitplan.plaene.map((p) => p.name).sort(), [
-    "cancellation-mail",
-    "contract-end",
-    "did-release",
-    "session-aufbewahrung",
-  ]);
+  assert.deepEqual(
+    zeitplan.plaene.map((p) => p.name).sort(),
+    ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"],
+    "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
+  );
   for (const p of zeitplan.plaene) assert.equal(p.intervallMs, SECHS_STUNDEN_MS, p.name);
 });
 
