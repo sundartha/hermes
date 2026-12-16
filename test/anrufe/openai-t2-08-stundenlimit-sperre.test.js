@@ -9,6 +9,7 @@ import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { terminateAndBillCall, billThunk } from "../../src/telephony/call-termination.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -142,8 +143,8 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
   const seed = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: "tenant-t208-a", status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card" },
-      { id: "tenant-t208-b", status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card" },
+      { id: "tenant-t208-a", status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card", ...kontingentSaat() },
+      { id: "tenant-t208-b", status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card", ...kontingentSaat() },
     ],
     numbers: [
       activeNumber("num_t208_a", NUM_A, "tenant-t208-a"),

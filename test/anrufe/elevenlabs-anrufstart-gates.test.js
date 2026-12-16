@@ -5,6 +5,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
@@ -40,6 +41,7 @@ function seedTenantA({
         idpSubject: SUBJECT_A,
         ...(ownerName ? { ownerName } : {}),
         ...(kycLevel ? { kycLevel } : {}),
+        ...kontingentSaat(),
       },
     ],
     numbers: [

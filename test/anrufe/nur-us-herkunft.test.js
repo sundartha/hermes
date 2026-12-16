@@ -4,6 +4,7 @@ import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -30,6 +31,7 @@ const deutscherMandant = (id) => ({
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "DE",
+  ...kontingentSaat(),
 });
 
 const nummer = (felder) => ({

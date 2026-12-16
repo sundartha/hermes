@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { seedState } from "../helpers.js";
@@ -22,6 +23,7 @@ const mandant = {
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "DE",
+  ...kontingentSaat(),
 };
 
 const MELDUNG_EINFUEGEN_SQL = `INSERT INTO outage_alert (id, code, first_seen_at, last_seen_at, closed_at)

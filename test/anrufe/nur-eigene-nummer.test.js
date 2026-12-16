@@ -5,6 +5,7 @@ import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { makeTelnyxSigner, starteAttrappe as starteTelnyxAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -75,7 +76,7 @@ function seedMitDeutscherNummer(eigeneKennung) {
   return seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: TENANT, status: "active", idpSubject: SUBJEKT, ownerName: "Karin K", kycLevel: "card" },
+      { id: TENANT, status: "active", idpSubject: SUBJEKT, ownerName: "Karin K", kycLevel: "card", ...kontingentSaat() },
     ],
     numbers: [
       {

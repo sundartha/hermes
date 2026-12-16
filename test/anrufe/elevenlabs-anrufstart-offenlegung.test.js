@@ -12,6 +12,7 @@ import {
   seedState,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -55,6 +56,7 @@ function seedTenantA({
         idpSubject: SUBJECT_A,
         ...(ownerName ? { ownerName } : {}),
         ...(kycLevel ? { kycLevel } : {}),
+        ...kontingentSaat(),
       },
     ],
     numbers: [
