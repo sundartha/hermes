@@ -14,6 +14,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TENANT = "t_nd_eins";
 const SUB = "sub-nd-eins";
@@ -34,7 +35,7 @@ async function anrufImSpeicher(t, srv, callId) {
 
 function seed() {
   return seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Nd Kunde", kycLevel: "card" }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Nd Kunde", kycLevel: "card", ...kontingentSaat() }],
     profiles: { [TENANT]: { ...planProfileFor("business"), maxCallsPerHour: 100 } },
     numbers: [
       {

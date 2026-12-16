@@ -12,6 +12,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { starteJsonAttrappe } from "./attrappen-server.js";
 
@@ -24,7 +25,7 @@ const ZIEL_EINGABE = "+49 211 5550142";
 const ZIEL_NORMALISIERT = "+492115550142";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 
-const kunde = (id, idpSubject) => ({ id, idpSubject, status: "active", ownerName: `${id} Kunde`, kycLevel: "card" });
+const kunde = (id, idpSubject) => ({ id, idpSubject, status: "active", ownerName: `${id} Kunde`, kycLevel: "card", ...kontingentSaat() });
 
 function seed() {
   return seedState({

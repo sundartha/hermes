@@ -11,6 +11,7 @@ import {
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -39,6 +40,7 @@ const customer = (id, idpSubject, kycLevel) => ({
   status: "active",
   ownerName: `${id} Kunde`,
   ...(kycLevel ? { kycLevel } : {}),
+  ...kontingentSaat(),
 });
 
 const numberOf = (tenantId, e164) => ({
