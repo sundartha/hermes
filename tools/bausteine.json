@@ -517,7 +517,6 @@
     { "von": "anmeldung", "nach": "abrechnung" },
     { "von": "anmeldung", "nach": "anrufe" },
     { "von": "anmeldung", "nach": "betrieb" },
-    { "von": "anmeldung", "nach": "nummern" },
     { "von": "anmeldung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "start" },
     { "von": "basis", "nach": "konfiguration" },
