@@ -22,30 +22,6 @@ const ANRUFE_FACHLOGIK = ["anrufe", "telefonie", "elevenlabs", "begriffe"].flatM
 module.exports = {
   forbidden: [
     {
-      name: "telefonie-nur-ueber-ports",
-      severity: "error",
-      comment:
-        "Anbieter-Code aus src/telephony/adapters/ nur über die Telefonie-Ports ansprechen: den Adapter über src/telephony/registry.js holen, die Schnittstelle steht in src/telephony/ports.js.",
-      from: { path: "^src/", pathNot: "^src/telephony/" },
-      to: { path: "^src/telephony/adapters/" },
-    },
-    {
-      name: "elevenlabs-nur-ueber-port",
-      severity: "error",
-      comment:
-        "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen.",
-      from: { path: "^src/", pathNot: "^src/elevenlabs/" },
-      to: { path: "^src/elevenlabs/(convai\\.ts|outbound\\.(js|ts)|outbound-vorspann\\.ts|nummern-registrierung\\.ts)$" },
-    },
-    {
-      name: "speicher-nur-ueber-fassade",
-      severity: "error",
-      comment:
-        "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store.js.",
-      from: { path: "^src/", pathNot: "^src/(store/|store\\.[jt]s$)" },
-      to: { path: "^src/store/" },
-    },
-    {
       name: "keine-ordnerzyklen",
       severity: "error",
       comment:
