@@ -26,9 +26,11 @@ const ENV_NAME_PATTERN = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/;
 const HTTP_LEAK_PATTERN = /HTTP \d{3}|fetch failed/;
 const GERMAN_SIGNAL_WORDS = /\b(Anruf|nicht|bitte|gesperrt|Konto)\b/i;
 
+const VERWEIST_AUF_TARIFWECHSEL = new Set(["en.denials.minutes"]);
+
 function assertNeutralText(text, label) {
   assert.ok(text && text.trim().length > 0, `${label}: darf nicht leer sein`);
-  assert.doesNotMatch(text, FORBIDDEN_WORDS, `${label}: Abo-/Upgrade-Wort gefunden`);
+  if (!VERWEIST_AUF_TARIFWECHSEL.has(label)) assert.doesNotMatch(text, FORBIDDEN_WORDS, `${label}: Abo-/Upgrade-Wort gefunden`);
   assert.doesNotMatch(text, ENV_NAME_PATTERN, `${label}: sieht wie ein Env-Name aus`);
   assert.doesNotMatch(text, HTTP_LEAK_PATTERN, `${label}: roher HTTP-/Netzwerk-Leak`);
   assert.doesNotMatch(text, /\d/, `${label}: enthaelt eine Ziffer`);
