@@ -8,6 +8,7 @@ import { priceIdForPlan } from "./subscribe.ts";
 import { hasCardOnFile } from "../self-service.js";
 import { makeKeyedChainMutex } from "../chain-mutex.js";
 import { CATALOG_SLUGS } from "../plans.ts";
+import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
@@ -196,6 +197,7 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErg
     kennungInKopie: store.tenantSubscription(tenant).subscriptionId,
   });
   if (zustand.ergebnis === ABGLEICH_ERGEBNIS.WEISS_NICHT || zustand.ergebnis === ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE) {
+    if (zustand.ergebnis === ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE) zaehleAboKonflikt();
     console.error(`[abo-abgleich] ${zustand.ergebnis} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
     return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
   }

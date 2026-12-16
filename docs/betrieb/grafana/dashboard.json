@@ -497,6 +497,27 @@
           "legendFormat": "{{quelle}}"
         }
       ]
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Stripe: Kunden mit zwei laufenden Abos (je 5 min)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 96
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(hermes_stripe_subscription_conflict_total[5m]))"
+        }
+      ]
     }
   ]
 }
