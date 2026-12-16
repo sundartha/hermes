@@ -14,6 +14,7 @@ const MEHR_DATEIEN_ALS_TEILE = 45;
 const WARTEZEIT_DER_LANGSAMEN_DATEI_MS = 300;
 const PROZESS_FRIST_MS = 120_000;
 const TESTDATEI_HEUTE = /^test\/.*\.test\.[cm]?[jt]s$/;
+const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 
 const ordner = [];
 after(() => {
@@ -118,13 +119,16 @@ function zeilen(text) {
   return text.split("\n").filter(Boolean);
 }
 
-test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Widget-Browserdateien, auch .test.mts und .test.cts", () => {
+test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Widget-Browserdateien und ohne die Szenario-Dateien des nachgestellten Anrufs, auch .test.mts und .test.cts", () => {
   const neu = ["test/verteilung-probe/neu.test.mts", "test/verteilung-probe/neu.test.cts"];
   const keinTest = "test/verteilung-probe/hilfe.mjs";
-  const env = indexMitNeuenDateien([...neu, keinTest]);
+  const szenarioProbe = `${SZENARIO_ORDNER}verteilung-probe.test.js`;
+  const env = indexMitNeuenDateien([...neu, keinTest, szenarioProbe]);
   const browser = JSON.parse(execFileSync(process.execPath, ["tools/pruefen.mjs", "widget-browser", "--alle"], { cwd: WURZEL, env, encoding: "utf8" })).dateien;
   assert.ok(browser.length > 0, "Es gibt Widget-Browserdateien");
-  const erwartet = zeilen(execFileSync("git", ["ls-files", "test"], { cwd: WURZEL, env, encoding: "utf8" })).filter((pfad) => TESTDATEI_HEUTE.test(pfad) && !browser.includes(pfad)).sort();
+  const erwartet = zeilen(execFileSync("git", ["ls-files", "test"], { cwd: WURZEL, env, encoding: "utf8" })).filter((pfad) => TESTDATEI_HEUTE.test(pfad) && !browser.includes(pfad) && !pfad.startsWith(SZENARIO_ORDNER)).sort();
+  const szenario = zeilen(execFileSync("git", ["ls-files", SZENARIO_ORDNER], { cwd: WURZEL, env, encoding: "utf8" })).filter((pfad) => TESTDATEI_HEUTE.test(pfad));
+  assert.ok(szenario.length > 0, `Es gibt Szenario-Dateien unter ${SZENARIO_ORDNER}`);
   const lauf = werkzeug(["liste"], { env });
   assert.equal(lauf.status, 0, `node tools/testverteilung.mjs liste endet mit 0; stderr: ${lauf.fehler}`);
   const liste = zeilen(lauf.ausgabe);
@@ -132,6 +136,7 @@ test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Wi
   for (const pfad of neu) assert.ok(liste.includes(pfad), `${pfad} steht in der Liste`);
   assert.ok(!liste.includes(keinTest), `${keinTest} ist keine Testdatei`);
   assert.ok(!browser.some((pfad) => liste.includes(pfad)), "Keine Widget-Browserdatei steht in der Liste");
+  assert.ok(!szenario.some((pfad) => liste.includes(pfad)), "Keine Szenario-Datei des nachgestellten Anrufs steht in der Liste");
   const { teile } = verteilen(liste);
   assert.equal(teile.length, HOECHSTENS_TEILE, `Der Bestand verteilt sich auf ${HOECHSTENS_TEILE} Teile`);
   pruefeJedeDateiGenauEinmal(teile, liste);

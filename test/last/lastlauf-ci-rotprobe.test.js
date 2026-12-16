@@ -144,6 +144,7 @@ const JOB_ZEITGRENZEN = {
   ci: 45,
   ueberholt: 5,
   "widget-browser": 30,
+  "nachgestellter-anruf": 20,
 };
 
 test("CI: jeder Job hat auf Job-Ebene genau seine Zeitgrenze, kein Job liegt ausserhalb der Tabelle", () => {

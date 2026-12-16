@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, posix, resolve } from "node:path";
+import { test } from "node:test";
+
+const WURZEL = resolve(import.meta.dirname, "../..");
+const WERKZEUG = join(WURZEL, "tools/nachgestellter-anruf.mjs");
+const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
+const KARTE = "tools/bausteine.json";
+const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
+const SZENARIO_DATEIEN = [`${SZENARIO_ORDNER}weitere.test.js`, `${SZENARIO_ORDNER}zwei-instanzen.test.js`];
+const SZENARIO_HILFE = `${SZENARIO_ORDNER}hilfe.js`;
+const ANRUF_HILFE = "test/anrufe/hermes-mit-postgres.js";
+const ANDERER_TEST = "test/anrufe/anderes.test.js";
+const AUSFUEHRBAR = 0o755;
+const PROZESS_FRIST_MS = 120_000;
+const RELATIVER_IMPORT = /(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
+const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
+
+const BESTAND = {
+  "README.md": "Probe\n",
+  "docs/notiz.md": "Notiz\n",
+  "package.json": `${JSON.stringify({ type: "module" })}\n`,
+  "src/telephony/call-finish.ts": "export const ende = 1;\n",
+  "src/telephony/adapters/telnyx/signature.ts": "export const signatur = 1;\n",
+  "src/elevenlabs/convai.ts": "export const konversation = 1;\n",
+  "src/anrufe/start/texte-erzeugen.ts": "export const texte = 1;\n",
+  "src/billing/kostenarten.ts": "export const kosten = 1;\n",
+  "tools/nachgestellter-anruf.mjs": "export {};\n",
+  [ANRUF_HILFE]: 'export { ende } from "../../src/telephony/call-finish.ts";\n',
+  [SZENARIO_HILFE]: "export const hilfe = 1;\n",
+  [SZENARIO_DATEIEN[1]]: `import { test } from "node:test";
+import { ende } from "../hermes-mit-postgres.js";
+import { kosten } from "../../../src/billing/kostenarten.ts";
+import { hilfe } from "./hilfe.js";
+
+test("zwei instanzen", () => [ende, kosten, hilfe]);
+`,
+  [SZENARIO_DATEIEN[0]]: `import { test } from "node:test";
+
+test("weitere", () => {});
+`,
+  [ANDERER_TEST]: `import { test } from "node:test";
+
+test("anderes", () => {});
+`,
+};
+
+function gitUmgebung(zusatz = {}) {
+  const ohneGit = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+  return { ...ohneGit, ...zusatz };
+}
+
+function git(ordner, ...argumente) {
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...argumente], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" }).trim();
+}
+
+function schreibe(ordner, dateien) {
+  for (const [pfad, inhalt] of Object.entries(dateien)) {
+    mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
+    writeFileSync(join(ordner, pfad), inhalt);
+  }
+}
+
+function abhaengigkeitsgraph(ordner) {
+  const dateien = git(ordner, "ls-files", "--cached", "--others", "--", "src", "test").split("\n").filter((pfad) => QUELLDATEI.test(pfad) && existsSync(join(ordner, pfad)));
+  const module = dateien.map((source) => {
+    const text = readFileSync(join(ordner, source), "utf8");
+    const ziele = [...text.matchAll(RELATIVER_IMPORT)].map(([, verweis]) => posix.join(posix.dirname(source), verweis));
+    return { source, dependencies: ziele.map((resolved) => ({ resolved })) };
+  });
+  return { modules: module, summary: { violations: [] } };
+}
+
+function attrappe(pfad, rest = "") {
+  writeFileSync(pfad, `#!/bin/sh\n${rest}\nexit 0\n`);
+  chmodSync(pfad, AUSFUEHRBAR);
+}
+
+function gitOrdner() {
+  return dirname(execFileSync("which", ["git"], { encoding: "utf8" }).trim());
+}
+
+function neueProbe(arbeit) {
+  const ordner = join(arbeit, "probe");
+  const attrappen = join(arbeit, "attrappen");
+  mkdirSync(ordner);
+  mkdirSync(attrappen);
+  git(ordner, "init", "-q");
+  schreibe(ordner, BESTAND);
+  mkdirSync(join(ordner, "tools"), { recursive: true });
+  copyFileSync(join(WURZEL, KARTE), join(ordner, KARTE));
+  git(ordner, "add", "--", ".");
+  git(ordner, "commit", "-q", "-m", "basis");
+  symlinkSync(process.execPath, join(attrappen, "node"));
+  mkdirSync(join(ordner, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(ordner, ".git/info/exclude"), "node_modules\n");
+  return { ordner, attrappen, basis: git(ordner, "rev-parse", "HEAD"), pfad: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` };
+}
+
+function mitProbe(ablauf, { depcruiseKaputt = false } = {}) {
+  const arbeit = mkdtempSync(join(tmpdir(), "nachgestellter-anruf-auswahl-"));
+  try {
+    const probe = neueProbe(arbeit);
+    const graphDatei = join(arbeit, "graph.json");
+    attrappe(join(probe.ordner, "node_modules/.bin/depcruise"), depcruiseKaputt ? "exit 1" : `/bin/cat "${graphDatei}"`);
+    const committe = (aenderung) => {
+      aenderung(probe.ordner);
+      writeFileSync(graphDatei, JSON.stringify(abhaengigkeitsgraph(probe.ordner)));
+      git(probe.ordner, "add", "-A", "--", ".");
+      git(probe.ordner, "commit", "-q", "--allow-empty", "-m", "aenderung");
+    };
+    const auswahl = (aenderung = () => {}, basis = probe.basis) => {
+      committe(aenderung);
+      const lauf = spawnSync(process.execPath, [WERKZEUG, "--basis", basis], { cwd: probe.ordner, encoding: "utf8", timeout: PROZESS_FRIST_MS, env: gitUmgebung({ PATH: probe.pfad }) });
+      return { code: lauf.status, stdout: lauf.stdout, stderr: lauf.stderr, ausgabe: `${lauf.stdout}${lauf.stderr}` };
+    };
+    return ablauf({ ...probe, arbeit, committe, auswahl });
+  } finally {
+    rmSync(arbeit, { recursive: true, force: true });
+  }
+}
+
+const aendere = (pfad) => (ordner) => schreibe(ordner, { [pfad]: `${readFileSync(join(ordner, pfad), "utf8")}\n` });
+const loesche = (pfad) => (ordner) => rmSync(join(ordner, pfad));
+
+function ergebnisVon(lauf, anlass) {
+  assert.equal(lauf.code, 0, `${anlass}: die Auswahl endet mit 0, Ausgabe:\n${lauf.ausgabe}`);
+  return JSON.parse(lauf.stdout);
+}
+
+function erwarteBetroffen(lauf, anlass) {
+  const ergebnis = ergebnisVon(lauf, anlass);
+  assert.equal(ergebnis.betroffen, true, `${anlass}: die Änderung betrifft den Anrufbereich, Ausgabe:\n${lauf.ausgabe}`);
+  assert.deepEqual([...ergebnis.dateien].sort(), SZENARIO_DATEIEN, `${anlass}: dateien sind alle Szenario-Dateien unter ${SZENARIO_ORDNER}`);
+}
+
+function erwarteNichtBetroffen(lauf, anlass) {
+  const ergebnis = ergebnisVon(lauf, anlass);
+  assert.equal(ergebnis.betroffen, false, `${anlass}: die Änderung betrifft den Anrufbereich nicht, Ausgabe:\n${lauf.ausgabe}`);
+  assert.deepEqual(ergebnis.dateien, [], `${anlass}: bei betroffen=false ist dateien leer`);
+}
+
+function stderrZeilen({ stderr }) {
+  return stderr.trim().split("\n").filter(Boolean);
+}
+
+function erwarteRot(lauf, anlass) {
+  assert.notEqual(lauf.code, 0, `${anlass}: die Auswahl endet rot, nie mit betroffen=false, Ausgabe:\n${lauf.ausgabe}`);
+  const zeilen = stderrZeilen(lauf);
+  assert.equal(zeilen.length, 1, `${anlass}: die Auswahl nennt den Grund in genau einer Zeile auf stderr, stderr:\n${lauf.stderr}`);
+  assert.doesNotMatch(lauf.stdout, /"betroffen"\s*:\s*false/, `${anlass}: kein betroffen=false`);
+}
+
+const BETROFFEN = [
+  ["src/telephony/call-finish.ts (Baustein anrufe) geändert", aendere("src/telephony/call-finish.ts")],
+  ["src/telephony/adapters/telnyx/signature.ts (Baustein telefonie) geändert", aendere("src/telephony/adapters/telnyx/signature.ts")],
+  ["src/elevenlabs/convai.ts (Baustein elevenlabs) geändert", aendere("src/elevenlabs/convai.ts")],
+  ["eine neue Datei unter src/anrufe/ angelegt", (ordner) => schreibe(ordner, { "src/anrufe/neu.ts": "export const neu = 1;\n" })],
+  ["eine Datei aus src/anrufe/ gelöscht", loesche("src/anrufe/start/texte-erzeugen.ts")],
+  ["eine Szenario-Datei geändert", aendere(SZENARIO_DATEIEN[0])],
+  ["eine Hilfe im Szenario-Ordner geändert", aendere(SZENARIO_HILFE)],
+  ["das Werkzeug tools/nachgestellter-anruf.mjs geändert", aendere("tools/nachgestellter-anruf.mjs")],
+  [`nur ${ANRUF_HILFE} geändert, das eine Szenario-Datei laut betroffeneTests erreicht`, aendere(ANRUF_HILFE)],
+];
+
+const NICHT_BETROFFEN = [
+  ["nur src/billing/kostenarten.ts geändert, auch wenn eine Szenario-Datei es importiert", aendere("src/billing/kostenarten.ts")],
+  ["nur docs/ geändert", aendere("docs/notiz.md")],
+  [`nur ${ANDERER_TEST} geändert, der keine Szenario-Datei erreicht`, aendere(ANDERER_TEST)],
+  ["keine Datei geändert", () => {}],
+];
+
+for (const [anlass, aenderung] of BETROFFEN) {
+  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen mit allen Szenario-Dateien`, () => {
+    mitProbe(({ auswahl }) => erwarteBetroffen(auswahl(aenderung), anlass));
+  });
+}
+
+for (const [anlass, aenderung] of NICHT_BETROFFEN) {
+  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen=false mit leerer Liste`, () => {
+    mitProbe(({ auswahl }) => erwarteNichtBetroffen(auswahl(aenderung), anlass));
+  });
+}
+
+test("Nachgestellter Anruf, Auswahl: PR B ohne Anrufdateien hinter PR A mit Anrufdateien in der Schlange ist gegen HEAD^1 nicht betroffen", () => {
+  mitProbe(({ committe, auswahl, basis }) => {
+    committe(aendere("src/telephony/call-finish.ts"));
+    erwarteNichtBetroffen(auswahl(aendere("src/billing/kostenarten.ts"), "HEAD^1"), "PR B gegen HEAD^1");
+    erwarteBetroffen(auswahl(() => {}, basis), "gegen die Basis vor PR A gezählt");
+  });
+});
+
+test("Nachgestellter Anruf, Auswahl: ein unlesbares tools/bausteine.json macht die Auswahl rot", () => {
+  mitProbe(({ auswahl }) => {
+    const lauf = auswahl((ordner) => {
+      aendere("docs/notiz.md")(ordner);
+      schreibe(ordner, { [KARTE]: "{ kaputt" });
+    });
+    erwarteRot(lauf, "tools/bausteine.json unlesbar");
+  });
+});
+
+test("Nachgestellter Anruf, Auswahl: ein Szenario-Ordner ohne Testdatei macht die Auswahl rot", () => {
+  mitProbe(({ auswahl }) => {
+    const lauf = auswahl((ordner) => {
+      for (const pfad of SZENARIO_DATEIEN) loesche(pfad)(ordner);
+      aendere("docs/notiz.md")(ordner);
+    });
+    erwarteRot(lauf, "keine Szenario-Datei");
+  });
+});
+
+test("Nachgestellter Anruf, Auswahl: scheitert betroffeneTests, ist die Auswahl rot", () => {
+  mitProbe(({ auswahl }) => erwarteRot(auswahl(aendere(ANDERER_TEST)), "depcruise scheitert"), { depcruiseKaputt: true });
+});
+
+test("Die Szenario-Dateien stehen nicht in der Testliste der Mutation, andere geänderte Testdateien schon", () => {
+  mitProbe(({ arbeit, ordner, attrappen, basis, committe }) => {
+    const planKopie = join(arbeit, "plan.json");
+    attrappe(join(attrappen, "npx"), `cp "$MUTATION_PLAN" "${planKopie}"`);
+    committe((probe) => {
+      schreibe(probe, { "src/billing/kostenarten.ts": "export const kosten = 2;\n" });
+      for (const pfad of [SZENARIO_DATEIEN[0], ANDERER_TEST]) aendere(pfad)(probe);
+    });
+    const lauf = spawnSync(process.execPath, [PRUEFEN, "mutation", "--zaehlen", "--basis", basis], { cwd: ordner, encoding: "utf8", timeout: PROZESS_FRIST_MS, env: gitUmgebung({ PATH: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` }) });
+    assert.ok(existsSync(planKopie), `Die Mutation legt einen Plan an, Ausgabe:\n${lauf.stdout}${lauf.stderr}`);
+    const plan = JSON.parse(readFileSync(planKopie, "utf8"));
+    assert.ok(plan.tests.includes(ANDERER_TEST), `${ANDERER_TEST} steht in der Testliste der Mutation`);
+    for (const pfad of SZENARIO_DATEIEN) {
+      assert.ok(!plan.tests.includes(pfad), `${pfad} steht nicht in der Testliste der Mutation`);
+      assert.ok(!plan.geaendert.includes(pfad), `${pfad} steht nicht unter den geänderten Testdateien der Mutation`);
+    }
+  });
+});
