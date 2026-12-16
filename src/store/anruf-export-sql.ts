@@ -11,19 +11,47 @@ const NEUESTE_PUNKTE_SQL = `SELECT * FROM action_item WHERE tenant_id = $1 AND c
 const SEIT_SQL = `SELECT count(*)::int AS anzahl FROM call WHERE tenant_id = $1 AND started_at >= $2 COLLATE "C"`;
 const FEHLER = "[pg] anruf-export lesen fehlgeschlagen:";
 
-export function macheAnrufExport({ runner, zeilenZuAnrufen }) {
-  const lesend = (lesen) =>
-    runner.withClient(lesen).catch((err) => {
+interface Zeile {
+  id: string;
+  anzahl?: number;
+  [spalte: string]: unknown;
+}
+
+interface Client {
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+}
+
+interface Runner {
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+}
+
+type ZeilenZuAnrufen = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => { id: string }[];
+
+interface Abhaengigkeiten {
+  runner: Runner;
+  zeilenZuAnrufen: ZeilenZuAnrufen;
+}
+
+interface AnrufExport {
+  lies: (tenantId: string) => Promise<{ id: string }[]>;
+  berichte: () => Promise<{ id: string }[]>;
+  zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
+  neueste: (tenantId: string, limit: number) => Promise<{ id: string }[]>;
+}
+
+export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): AnrufExport {
+  const lesend = <T>(lesen: (client: Client) => Promise<T>): Promise<T> =>
+    runner.withClient(lesen).catch((err: unknown) => {
       console.error(FEHLER, fehlerText(err));
       throw err;
     });
-  const imKontext = (tenantId, lesen) =>
+  const imKontext = <T>(tenantId: string, lesen: (client: Client) => Promise<T>): Promise<T> =>
     lesend(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       return lesen(client);
     });
   return {
-    lies: (tenantId) =>
+    lies: (tenantId: string) =>
       imKontext(tenantId, async (client) => {
         const anrufe = (await client.query(ANRUFE_SQL, [tenantId])).rows;
         const segmente = (await client.query(SEGMENTE_SQL, [tenantId])).rows;
@@ -32,19 +60,19 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }) {
       }),
     berichte: () =>
       lesend(async (client) => {
-        const anrufe = [];
+        const anrufe: { id: string }[] = [];
         for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
           await client.query(KONTEXT_SQL, [id]);
           anrufe.push(...zeilenZuAnrufen((await client.query(ANRUFE_SQL, [id])).rows, [], []));
         }
         return anrufe;
       }),
-    zaehleSeit: (tenantId, seitIso) =>
+    zaehleSeit: (tenantId: string, seitIso: string) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);
         return rows[0]?.anzahl ?? 0;
       }),
-    neueste: (tenantId, limit) =>
+    neueste: (tenantId: string, limit: number) =>
       imKontext(tenantId, async (client) => {
         const anrufe = (await client.query(NEUESTE_SQL, [tenantId, limit])).rows;
         const ids = anrufe.map((zeile) => zeile.id);
