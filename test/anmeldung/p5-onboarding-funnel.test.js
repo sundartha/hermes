@@ -16,6 +16,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { holdAmountForCountry } from "../../src/telephony/provisioning-geo.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 
 const SECRET = "p5-onboarding-secret-0123456789";
 const SUB = "sub-p5";
@@ -31,8 +32,14 @@ const CONFIG = {
 };
 
 function fakeBilling() {
+  const angelegt = [];
   return {
-    createSubscription: async () => ({ subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END }),
+    createSubscription: async ({ planSlug }) => {
+      angelegt.push(stripeAboFuer({ config: { billing: CONFIG }, planSlug, aboKennung: "sub_new", kunde: "cus_p5" }));
+      return { subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END };
+    },
+    listCustomerSubscriptions: async () => angelegt,
+    retrievePaymentMethodType: async () => "card",
     createSetupCheckoutSession: async () => ({ url: "https://stripe.test/checkout" }),
   };
 }

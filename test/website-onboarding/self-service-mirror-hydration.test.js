@@ -62,6 +62,24 @@ function fakeBilling() {
       planSlug: PLAN,
     }),
     createSubscription: async () => ({ subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END }),
+    listCustomerSubscriptions: async (customerId) => (customerId === CUSTOMER ? [stripeAbo()] : []),
+    retrievePaymentMethodType: async () => "card",
+  };
+}
+
+function stripeAbo() {
+  return {
+    id: "sub_new",
+    object: "subscription",
+    customer: CUSTOMER,
+    status: "active",
+    cancel_at_period_end: false,
+    cancel_at: null,
+    default_payment_method: { id: PAYMENT_METHOD, object: "payment_method", type: "card" },
+    items: {
+      object: "list",
+      data: [{ id: "si_sub_new", price: { id: "price_starter" }, current_period_start: PERIOD_START, current_period_end: PERIOD_END }],
+    },
   };
 }
 
@@ -175,7 +193,9 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
 
     const tenant = mirrorTenant(s.store);
     assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert am Spiegel");
-    assert.equal(tenant.stripePlanSlug, PLAN, "getragener Plan gebucht");
+    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
+    assert.equal(s.store.tenantSubscription(TENANT).zustand, "aktiv", "die Rueckkehr gleicht die Kopie bei Stripe ab");
+    assert.equal(tenant.stripePaymentMethodId, PAYMENT_METHOD, "Karte aus dem Abo gebunden");
     assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");

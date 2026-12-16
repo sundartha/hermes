@@ -63,6 +63,26 @@ function fakeBilling(plan) {
       currentPeriodEnd: 1893456000,
       planSlug: plan,
     }),
+    listCustomerSubscriptions: async (customerId) => (customerId === CUSTOMER ? [stripeAbo(plan)] : []),
+    retrievePaymentMethodType: async () => "card",
+  };
+}
+
+const PREIS_JE_TARIF = Object.freeze({ starter: CONFIG.stripeStarterPriceId, business: CONFIG.stripeBusinessPriceId });
+
+function stripeAbo(plan) {
+  return {
+    id: ABO,
+    object: "subscription",
+    customer: CUSTOMER,
+    status: "active",
+    cancel_at_period_end: false,
+    cancel_at: null,
+    default_payment_method: { id: "pm_bestaetigung", object: "payment_method", type: "card" },
+    items: {
+      object: "list",
+      data: [{ id: `si_${ABO}`, price: { id: PREIS_JE_TARIF[plan] }, current_period_start: 1890864000, current_period_end: 1893456000 }],
+    },
   };
 }
 
@@ -335,12 +355,13 @@ test("unlesbarer Zeitpunkt der Zustimmung: Buchung gilt trotzdem, keine Mail", a
   }
 });
 
-test("falscher Tarif in der Rueckkehr: 403, keine Mail", async () => {
+test("falscher Tarif in der Rueckkehr: es gilt der Tarif von Stripe, die Mail nennt ihn", async () => {
   const s = await setup();
   try {
     const res = await rueckkehr(s, "business");
-    assert.equal(res.status, 403);
-    assert.equal(s.gesendet.length, 0);
+    assert.equal(res.location, "/app?sub=ok", "das Abo bei Stripe ist aktiv, der Parameter plan zaehlt nicht");
+    assert.equal(s.gesendet.length, 1);
+    assert.equal(s.gesendet[0].text, mailText({ tarif: "Starter", preis: "4,99 EUR" }));
   } finally {
     await s.close();
   }

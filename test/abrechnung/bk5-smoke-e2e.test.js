@@ -26,6 +26,7 @@ import { PLAN_CATALOG } from "../../src/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 
 const SECRET = SMOKE_SITZUNGS_GEHEIMNIS;
 const WEBHOOK_SECRET = SMOKE_WEBHOOK_GEHEIMNIS;
@@ -86,7 +87,19 @@ function fakeBilling(spy = {}) {
       spy.subParams = p;
       return { subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END };
     },
+    listCustomerSubscriptions: async (customerId) => (customerId === CUSTOMER ? [aboBeiStripe()] : []),
+    retrievePaymentMethodType: async () => "card",
   };
+}
+
+function aboBeiStripe() {
+  return stripeAboFuer({
+    config: { billing: CONFIG },
+    planSlug: PLAN,
+    aboKennung: "sub_new",
+    kunde: CUSTOMER,
+    zahlungsart: { id: PAYMENT_METHOD, object: "payment_method", type: "card" },
+  });
 }
 
 function realProvision(store) {
@@ -254,7 +267,7 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
     assert.equal(ret.location, RETURN_SUB_OK);
     const tenant = s.store.load().tenants.find((x) => x.id === TENANT);
     assert.equal(tenant.stripeSubscriptionId, "sub_new", "Abo persistiert");
-    assert.equal(tenant.stripePlanSlug, PLAN, "getragener Plan gebucht");
+    assert.equal(tenant.stripePlanSlug, PLAN, "Tarif aus dem Abo bei Stripe gebucht");
     assert.equal(tenant.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");

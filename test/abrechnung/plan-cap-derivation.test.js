@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 
-let makePgStore, config, ops, subscribeMod, webhookMod, activationMod, backfillMod, planCapsMod;
+let makePgStore, config, ops, aboUeberAbgleich, webhookMod, activationMod, backfillMod, planCapsMod;
 let USAGE_EVENT_KIND, KYC_LEVEL, CATALOG_SLUGS;
 
 before(async () => {
@@ -11,7 +11,7 @@ before(async () => {
     { makePgStore },
     { config },
     ops,
-    subscribeMod,
+    { aboUeberAbgleich },
     webhookMod,
     activationMod,
     backfillMod,
@@ -24,7 +24,7 @@ before(async () => {
     () => import("../../src/store/pg.js"),
     () => import("../../src/config.ts"),
     () => import("../../src/store/state-ops.js"),
-    () => import("../../src/billing/subscribe.ts"),
+    () => import("../helpers/abo-ueber-abgleich.js"),
     () => import("../../src/billing/webhook.ts"),
     () => import("../../src/billing/activation.ts"),
     () => import("../../src/billing/backfill-profiles.ts"),
@@ -53,17 +53,6 @@ function registerCardedTenant(store, tenantId) {
   store.setTenantStripe(tenantId, { customerId: `cus_${tenantId}`, paymentMethodId: `pm_${tenantId}` });
 }
 
-function fakeSubscribeBilling(overrides = {}) {
-  return {
-    createSubscription: async () => ({
-      subscriptionId: `sub_${Math.random().toString(36).slice(2)}`,
-      currentPeriodEnd: 1893456000,
-      currentPeriodStart: 1890864000,
-    }),
-    ...overrides,
-  };
-}
-
 function noopAccounts() {
   return { setStatus: async () => {} };
 }
@@ -76,25 +65,21 @@ test("(a) planCapCents direkt: starter=300, business=900 (Bruch, keine Rundung)"
   assert.equal(planCapsMod.planCapCents("business", { voiceTariffDefaultCents: 6 }), 900);
 });
 
-test("(a) createTenantSubscription(business) -> abgeleitete Decke 900 ct", async () => {
+test("(a) Abgleich mit Business-Abo bei Stripe -> abgeleitete Decke 900 ct", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_a_biz";
   registerCardedTenant(store, tenantId);
-  const r = await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "business",
-  });
-  assert.equal(r.ok, true);
+  const r = await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "business" });
+  assert.equal(r.ergebnis, "aktiv");
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 900);
 });
 
-test("(a) createTenantSubscription(starter) -> abgeleitete Decke 300 ct", async () => {
+test("(a) Abgleich mit Starter-Abo bei Stripe -> abgeleitete Decke 300 ct", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_a_starter";
   registerCardedTenant(store, tenantId);
-  const r = await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "starter",
-  });
-  assert.equal(r.ok, true);
+  const r = await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "starter" });
+  assert.equal(r.ergebnis, "aktiv");
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
 });
 
@@ -125,9 +110,7 @@ test("(b) Downgrade business(900)->starter(300): Verbrauch 400 wird erst NACH de
   const { store } = await makeTestStore();
   const tenantId = "t_b";
   registerCardedTenant(store, tenantId);
-  await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "business",
-  });
+  await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "business" });
   store.addVoiceUsageCostCents(tenantId, 400);
   assert.equal(store.budgetExceeded(tenantId, config.billing), false, "400 < 900 (business) -> frei");
   store.setTenantSubscription(tenantId, { planSlug: "starter" });
@@ -196,9 +179,7 @@ test("(d) Business-Tenant telefoniert 120 Min: EUR-Gate frei (900 > 648), Minute
   const { store } = await makeTestStore();
   const tenantId = "t_d";
   registerCardedTenant(store, tenantId);
-  await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "business",
-  });
+  await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "business" });
   store.addVoiceUsageCostCents(tenantId, 648);
   assert.equal(store.budgetExceeded(tenantId, config.billing), false, "648 < 900 -> EUR-Gate frei");
   const s = store.load();
@@ -211,79 +192,12 @@ test("(d) Business-Tenant telefoniert 120 Min: EUR-Gate frei (900 > 648), Minute
   );
 });
 
-test("(e1) createTenantSubscription -> Ableitung laeuft (bereits durch (a) bewiesen, hier nur benannt)", async () => {
+test("(e1) Abgleich -> Ableitung laeuft (bereits durch (a) bewiesen, hier nur benannt)", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_e1";
   registerCardedTenant(store, tenantId);
-  await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "starter",
-  });
+  await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "starter" });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
-});
-
-test("(e2) activateSubscriptionFromCheckoutSession ok-Pfad (kein Abo bisher) -> Ableitung laeuft", async () => {
-  const { store } = await makeTestStore();
-  const tenantId = "t_e2";
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "E2" });
-  store.setTenantStripe(tenantId, { customerId: "cus_e2" });
-  const outcome = {
-    customerId: "cus_e2",
-    paymentMethodId: "pm_e2",
-    subscriptionId: "sub_e2",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "business",
-  };
-  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => outcome },
-    accounts: noopAccounts(),
-    provision: noopProvision(),
-    tenant: tenantId,
-    sessionId: "cs_e2",
-    expectedPlanSlug: "business",
-  });
-  assert.equal(result.ok, true);
-  assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 900);
-});
-
-test("(e3) activateSubscriptionFromCheckoutSession Heilungs-Pfad (Karte fehlt, Abo bereits gespeichert) -> Ableitung laeuft", async () => {
-  const { store } = await makeTestStore();
-  const tenantId = "t_e3";
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "E3" });
-  store.setTenantStripe(tenantId, { customerId: "cus_e3" });
-  ops.setTenantSubscription(s, tenantId, { subscriptionId: "sub_e3", planSlug: "business" });
-  assert.equal(
-    s.tenantBudgets.find((b) => b.tenantId === tenantId),
-    undefined,
-    "Vorbedingung: roher ops-Aufruf hat NICHT abgeleitet",
-  );
-  const outcome = {
-    customerId: "cus_e3",
-    paymentMethodId: "pm_e3",
-    subscriptionId: "sub_e3",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "business",
-  };
-  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => outcome },
-    accounts: noopAccounts(),
-    provision: noopProvision(),
-    tenant: tenantId,
-    sessionId: "cs_e3",
-    expectedPlanSlug: "business",
-  });
-  assert.equal(result.ok, false);
-  assert.equal(result.fehler.reason, "already_subscribed");
-  assert.equal(
-    store.tenantBudgetSnapshot(tenantId, config.billing).capCents,
-    900,
-    "Heilungs-Pfad hat die Ableitung ausgeloest",
-  );
 });
 
 test("(e4) applyStripeWebhook ACTIVATE mit plan_slug in Metadata -> Ableitung laeuft", async () => {
@@ -490,9 +404,7 @@ test("(i) pg-Rundlauf: budgetCents+hardCapCents beide 900 nach reload; ein danac
   const { store, runner } = await makeTestStore();
   const tenantId = "t_i";
   registerCardedTenant(store, tenantId);
-  await subscribeMod.createTenantSubscription({
-    store, billing: fakeSubscribeBilling(), config, tenant: tenantId, planSlug: "business",
-  });
+  await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "business" });
   await store.save();
   await store.drainFlushes();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId });

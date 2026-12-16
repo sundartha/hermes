@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   createTenantSubscription,
   priceIdForPlan,
-  activateSubscriptionFromCheckoutSession,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
 } from "../../src/billing/subscribe.ts";
@@ -107,7 +106,7 @@ test("createTenantSubscription: bereits abonniert -> already_subscribed (Doppela
   assert.equal(spy.params, undefined, "kein zweites Abo");
 });
 
-test("createTenantSubscription: Happy-Pfad persistiert Abo-Felder + reicht Idempotency-Key durch", async () => {
+test("createTenantSubscription: Happy-Pfad legt das Abo an und reicht den Idempotency-Key durch, die Kopie schreibt nur der Abgleich", async () => {
   const spy = {};
   const store = fakeStore();
   const r = await createTenantSubscription({
@@ -121,10 +120,11 @@ test("createTenantSubscription: Happy-Pfad persistiert Abo-Felder + reicht Idemp
   assert.equal(spy.params.customerId, "cus_x");
   assert.equal(spy.params.paymentMethodId, "pm_x");
   assert.equal(spy.params.idempotencyKey, "sub_t_x_business_pm_x");
-  assert.equal(store.state.subscription.subscriptionId, "sub_new");
-  assert.equal(store.state.subscription.planSlug, "business");
-  assert.equal(store.state.subscription.currentPeriodEnd, 1893456000);
-  assert.equal(store.state.subscription.currentPeriodStart, 1890864000);
+  assert.deepEqual(
+    store.state.subscription,
+    { subscriptionId: null, planSlug: null, currentPeriodEnd: null },
+    "das Anlegen schreibt die Kopie nicht, sie entsteht allein aus dem Abgleich",
+  );
 });
 
 test("createTenantSubscription: andere Karte -> anderer Idempotenz-Key (kein Param-Konflikt nach Karten-Neuwahl), gleiche Karte dedupt", async () => {
@@ -176,157 +176,6 @@ test("checkoutSessionIdempotencyKey: deterministisch aus Tenant+Plan+Price+Custo
 test("hasActiveSubscription: gemeinsames Praedikat spiegelt store.tenantSubscription(tenant).subscriptionId", () => {
   assert.equal(hasActiveSubscription(fakeStore(), TENANT), false, "kein Abo -> false");
   assert.equal(hasActiveSubscription(fakeStore({ sub: "sub_old" }), TENANT), true, "Abo vorhanden -> true");
-});
-
-const CHECKOUT_OUTCOME = Object.freeze({
-  customerId: "cus_x",
-  paymentMethodId: "pm_checkout",
-  subscriptionId: "sub_checkout",
-  currentPeriodStart: 1890864000,
-  currentPeriodEnd: 1893456000,
-  planSlug: "starter",
-});
-
-function fakeCheckoutBilling(outcomeOverrides = {}) {
-  return {
-    getSubscriptionCheckoutResult: async () => ({ ...CHECKOUT_OUTCOME, ...outcomeOverrides }),
-  };
-}
-
-function activationSpies() {
-  const calls = { status: [], provisioned: [] };
-  return {
-    calls,
-    accounts: { setStatus: async (tenant, status) => calls.status.push({ tenant, status }) },
-    provision: async (tenant) => {
-      calls.provisioned.push(tenant);
-      return { ok: true, wert: { reason: "queued" } };
-    },
-  };
-}
-
-function runActivate({ store, billing, expectedPlanSlug = "starter" }) {
-  const { accounts, provision, calls } = activationSpies();
-  return activateSubscriptionFromCheckoutSession({
-    store,
-    billing,
-    accounts,
-    provision,
-    tenant: TENANT,
-    sessionId: "cs_sub_1",
-    expectedPlanSlug,
-  }).then((result) => ({ result, calls, store }));
-}
-
-test("activateSubscriptionFromCheckoutSession: fremder Customer -> customer_mismatch, nichts persistiert", async () => {
-  const store = fakeStore({ card: true });
-  store.state.stripe.customerId = "cus_owner";
-  const { result, calls } = await runActivate({
-    store,
-    billing: fakeCheckoutBilling({ customerId: "cus_fremd" }),
-  });
-  assert.deepEqual(result, { ok: false, fehler: "customer_mismatch" });
-  assert.equal(store.state.subscription.subscriptionId, null, "kein Abo persistiert");
-  assert.equal(calls.status.length, 0, "keine Aktivierung");
-  assert.equal(calls.provisioned.length, 0, "kein Provisioning");
-});
-
-test("activateSubscriptionFromCheckoutSession: kein gespeicherter Customer -> customer_mismatch (T5-Grenzfall)", async () => {
-  const store = fakeStore({ card: false });
-  const { result } = await runActivate({ store, billing: fakeCheckoutBilling() });
-  assert.deepEqual(result, { ok: false, fehler: "customer_mismatch" });
-  assert.equal(store.state.subscription.subscriptionId, null);
-});
-
-test("activateSubscriptionFromCheckoutSession: Customer-Match-Reihenfolge vor already_subscribed (fremde Session bricht sofort ab)", async () => {
-  const store = fakeStore({ card: true, sub: "sub_old" });
-  store.state.stripe.customerId = "cus_owner";
-  const { result } = await runActivate({
-    store,
-    billing: fakeCheckoutBilling({ customerId: "cus_fremd" }),
-  });
-  assert.deepEqual(result, { ok: false, fehler: "customer_mismatch" }, "Customer-Gate schlaegt zuerst zu");
-  assert.equal(store.state.subscription.subscriptionId, "sub_old", "bestehendes Abo unveraendert");
-});
-
-test("activateSubscriptionFromCheckoutSession: Plan-Mismatch (Query-Tamper) -> plan_mismatch, nichts persistiert", async () => {
-  const store = fakeStore({ card: true });
-  const { result, calls } = await runActivate({
-    store,
-    billing: fakeCheckoutBilling({ planSlug: "business" }),
-    expectedPlanSlug: "starter",
-  });
-  assert.deepEqual(result, { ok: false, fehler: "plan_mismatch" });
-  assert.equal(store.state.subscription.subscriptionId, null);
-  assert.equal(calls.status.length, 0);
-});
-
-test("activateSubscriptionFromCheckoutSession: fehlender plan_slug -> plan_mismatch, nie raten", async () => {
-  const store = fakeStore({ card: true });
-  const { result } = await runActivate({
-    store,
-    billing: fakeCheckoutBilling({ planSlug: null }),
-  });
-  assert.deepEqual(result, { ok: false, fehler: "plan_mismatch" });
-});
-
-test("activateSubscriptionFromCheckoutSession: bereits abonniert, IDENTISCHE subscriptionId (Doppel-Redirect derselben Session) -> already_subscribed, nichts ueberschrieben", async () => {
-  const store = fakeStore({ card: true, sub: "sub_checkout" });
-  store.state.subscription.planSlug = "starter";
-  store.state.subscription.currentPeriodEnd = 1700000000;
-  const { result } = await runActivate({ store, billing: fakeCheckoutBilling() });
-  assert.deepEqual(result, { ok: false, fehler: "already_subscribed" });
-  assert.equal(store.state.subscription.subscriptionId, "sub_checkout", "altes Abo bleibt unveraendert");
-  assert.equal(store.state.subscription.currentPeriodEnd, 1700000000);
-});
-
-test("activateSubscriptionFromCheckoutSession: bereits abonniert, ABWEICHENDE subscriptionId (Cross-Plan-Race) -> subscription_conflict, nichts ueberschrieben", async () => {
-  const store = fakeStore({ card: true, sub: "sub_old" });
-  store.state.subscription.planSlug = "starter";
-  store.state.subscription.currentPeriodEnd = 1700000000;
-  const { result, calls } = await runActivate({ store, billing: fakeCheckoutBilling() });
-  assert.deepEqual(result, {
-    ok: false,
-    fehler: { reason: "subscription_conflict", subscriptionId: "sub_checkout" },
-  });
-  assert.equal(store.state.subscription.subscriptionId, "sub_old", "das bestehende Abo bleibt unveraendert");
-  assert.equal(store.state.subscription.currentPeriodEnd, 1700000000);
-  assert.equal(calls.status.length, 0, "keine Aktivierung der verwaisten Subscription");
-  assert.equal(calls.provisioned.length, 0, "kein Provisioning der verwaisten Subscription");
-});
-
-test("activateSubscriptionFromCheckoutSession: Happy-Pfad persistiert Karte+Abo und aktiviert vollstaendig", async () => {
-  const store = fakeStore({ card: true });
-  const { result, calls } = await runActivate({ store, billing: fakeCheckoutBilling() });
-  assert.equal(result.ok, true);
-  assert.equal(result.wert.subscriptionId, "sub_checkout");
-  assert.equal(result.wert.planSlug, "starter");
-  assert.equal(result.wert.currentPeriodEnd, 1893456000);
-  assert.equal(store.state.stripe.paymentMethodId, "pm_checkout");
-  assert.equal(store.state.subscription.subscriptionId, "sub_checkout");
-  assert.equal(store.state.subscription.currentPeriodStart, 1890864000);
-  assert.equal(store.state.kycLevel, "card");
-  assert.deepEqual(calls.status, [{ tenant: TENANT, status: "active" }]);
-  assert.deepEqual(calls.provisioned, [TENANT]);
-  assert.equal(result.wert.profile.provisioned, true);
-});
-
-test("activateSubscriptionFromCheckoutSession reicht sein billing tatsaechlich an activatePaidTenant durch", async () => {
-  const store = fakeStore({ card: true });
-  const billing = {
-    ...fakeCheckoutBilling(),
-    async retrieveSubscription(subscriptionId) {
-      assert.equal(subscriptionId, "sub_checkout");
-      return { planSlug: "starter", numberSetupFeeExempt: true };
-    },
-  };
-  const { result } = await runActivate({ store, billing });
-  assert.equal(result.ok, true);
-  assert.equal(
-    store.state.subscription.numberSetupFeeExempt,
-    true,
-    "activatePaidTenant hat DASSELBE billing-Objekt bekommen (syncNumberSetupFeeExemption griff)",
-  );
 });
 
 test("checkoutSessionIdempotencyKey: der Zustimmungszeitpunkt gehoert zum Schluessel, ohne ihn bleibt der Schluessel wie bisher", () => {

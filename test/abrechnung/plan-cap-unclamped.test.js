@@ -5,13 +5,13 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, config, ops, subscribeMod, webhookMod, bootGuardMod;
+let makePgStore, config, ops, aboUeberAbgleich, webhookMod, bootGuardMod;
 
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ config } = await import("../../src/config.ts"));
   ops = await import("../../src/store/state-ops.js");
-  subscribeMod = await import("../../src/billing/subscribe.ts");
+  ({ aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js"));
   webhookMod = await import("../../src/billing/webhook.ts");
   bootGuardMod = await import("../../src/boot-guard.ts");
   config.billing.stripeStarterPriceId = "price_starter_test";
@@ -87,35 +87,27 @@ test("(j2a) KS-P9: applyStripeWebhook ACTIVATE (business) laeuft durch, Decke bl
   assert.deepEqual(clampLines, [], `keine Klemm-WARN mehr erwartet, war:\n${warnLines.join("\n")}`);
 });
 
-test("(j2b) KS-P9: Checkout-Return-Pfad (business) laeuft durch, Decke bleibt 900 (KEINE Klemm-WARN)", async () => {
+test("(j2b) KS-P9: Abgleich-Pfad der Rueckkehr (business) laeuft durch, Decke bleibt 900 (KEINE Klemm-WARN)", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_j2b";
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "J2B" });
   store.setTenantStripe(tenantId, { customerId: "cus_j2b" });
-  const outcome = {
-    customerId: "cus_j2b",
-    paymentMethodId: "pm_j2b",
-    subscriptionId: "sub_j2b",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "business",
-  };
   const provisionCalls = [];
   let result;
   const warnLines = await captureWarn(async () => {
-    result = await subscribeMod.activateSubscriptionFromCheckoutSession({
+    result = await aboUeberAbgleich({
       store,
-      billing: { getSubscriptionCheckoutResult: async () => outcome },
-      accounts: { setStatus: async () => {} },
-      provision: async (t) => { provisionCalls.push(t); return { ok: true, wert: { reason: "queued" } }; },
+      config,
       tenant: tenantId,
-      sessionId: "cs_j2b",
-      expectedPlanSlug: "business",
+      planSlug: "business",
+      aboKennung: "sub_j2b",
+      zahlungsart: { id: "pm_j2b", object: "payment_method", type: "card" },
+      provision: async (t) => { provisionCalls.push(t); return { ok: true, wert: { reason: "queued" } }; },
     });
   });
-  assert.equal(result.ok, true, "Checkout-Return-Pfad laeuft vollstaendig durch (kein Wurf)");
-  assert.equal(store.tenantStripe(tenantId).paymentMethodId, "pm_j2b", "Karte via Fake gebunden");
+  assert.equal(result.ergebnis, "aktiv", "Abgleich laeuft vollstaendig durch (kein Wurf)");
+  assert.equal(store.tenantStripe(tenantId).paymentMethodId, "pm_j2b", "Karte aus dem Abo gebunden");
   assert.deepEqual(provisionCalls, [tenantId], "Provisioning ausgeloest");
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 900, "Decke ungekuerzt");
   const clampLines = warnLines.filter((l) => l.includes("grund=clamp"));

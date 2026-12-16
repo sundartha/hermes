@@ -55,9 +55,10 @@ let poolAufPglite;
 let selbstbedienung;
 let routenApp;
 let konfigHelfer;
+let stripeAboFuer;
 
 before(async () => {
-  [pg, { poolAufPglite }, selbstbedienung, routenApp, konfigHelfer] = await importNachUmgebung(
+  [pg, { poolAufPglite }, selbstbedienung, routenApp, konfigHelfer, { stripeAboFuer }] = await importNachUmgebung(
     pgStartUmgebung("postgres://attrappe.invalid/hermes", { VOICE_TARIFF_DEFAULT_CENTS: "6" }),
     () => import("../pg-helpers.js"),
     () => import("./server-mit-testdatenbank.js"),
@@ -67,6 +68,7 @@ before(async () => {
       ...(await import("../../src/web-auth.js")),
     }),
     () => import("../config-namespaces-helper.js"),
+    () => import("../helpers/abo-ueber-abgleich.js"),
   );
 });
 
@@ -182,6 +184,16 @@ function anbieter() {
       currentPeriodEnd: PERIODE_ENDE,
     }),
     getCheckoutSessionResult: async () => ({ customerId: KUNDE, paymentMethodId: KARTE }),
+    listCustomerSubscriptions: async () => [
+      stripeAboFuer({
+        config: { billing: KONFIG },
+        planSlug: "starter",
+        aboKennung: ABO,
+        kunde: KUNDE,
+        zahlungsart: { id: KARTE, object: "payment_method", type: "card" },
+      }),
+    ],
+    retrievePaymentMethodType: async () => "card",
     scheduleCancellation: async () => ({ cancelAtPeriodEnd: true, currentPeriodEnd: PERIODE_ENDE }),
     unscheduleCancellation: async () => ({
       cancelAtPeriodEnd: false,
@@ -348,12 +360,12 @@ test("Rückkehr: wird die Karte zum bestehenden Abo nachgebunden, führt ein ges
   assert.deepEqual(ziel(await kunde.rueckkehr()), weiter("/app?card=error"));
 });
 
-test("Rückkehr: ein schon aktiviertes Abo bleibt auf dem Erfolgsweg und schreibt die Decke nicht", async (t) => {
+test("Rückkehr: ein schon aktiviertes Abo bleibt auf dem Erfolgsweg, der Abgleich schreibt die Decke aus dem Tarif von Stripe", async (t) => {
   const { db, hermes } = await aufbau(t, MIT_ABO);
   const kunde = await hermes.kunde();
 
   assert.deepEqual(ziel(await kunde.rueckkehr()), weiter("/app?sub=ok"));
-  assert.deepEqual(await decken(db), [ALT]);
+  assert.deepEqual(await decken(db), [STARTER], "die Rueckkehr gleicht ab und schreibt die Decke aus dem Tarif");
 });
 
 test("Rückkehr ohne Tarif: die Karte wird gespeichert und die Decke nicht geschrieben", async (t) => {

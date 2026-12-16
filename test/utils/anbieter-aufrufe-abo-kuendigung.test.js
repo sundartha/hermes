@@ -87,12 +87,6 @@ const VORGAENGE = [
     aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter", widerrufBeginn: true }],
   },
   {
-    vorgang: "checkout-abo-lesen",
-    ziel: `GET /v1/checkout/sessions/${SITZUNG}`,
-    vorbereitung: { stripe: { customerId: KUNDE } },
-    aufruf: ["GET", `/api/self-service/billing/return?session_id=${SITZUNG}&plan=starter`],
-  },
-  {
     vorgang: "checkout-karte-lesen",
     ziel: `GET /v1/checkout/sessions/${SITZUNG}`,
     vorbereitung: { stripe: { customerId: KUNDE } },
