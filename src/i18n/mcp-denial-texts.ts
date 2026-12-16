@@ -48,8 +48,8 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
       "This call does not fit into the remaining monthly cost limit. No call was placed. " +
       "Details are shown in the Hermes dashboard.",
     minutes:
-      "The call minutes included for the current billing period are used up. No call was " +
-      "placed. More minutes become available when the next billing period starts.",
+      "The call minutes included in your plan are used up. No call was placed. For more " +
+      "minutes right away, upgrade your plan in the customer portal (Hermes dashboard, Billing).",
     reserve_error: "The call could not be prepared. No call was placed. Please try again.",
     ausgelastet:
       "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
