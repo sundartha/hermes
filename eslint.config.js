@@ -7,6 +7,7 @@ import { builtinRules } from "eslint/use-at-your-own-risk";
 import tseslint from "typescript-eslint";
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { ANRUF_FELDER_NUR_IN, anrufendeEintraege } from "./tools/eslint-rules/anrufende.js";
 
 const ZEITGLIEDER_BESTAND_DATEI = new URL(
   "./tools/basis/zeitglieder-bestand.json",
@@ -95,25 +96,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     meldung:
       "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
   },
-  {
-    name: "anrufabschluss",
-    art: "benutzung",
-    nurIn: ["src/telephony/anruf-abschluss.ts"],
-    meldung:
-      "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.",
-  },
-  {
-    name: "ende-ohne-abrechnung",
-    nurIn: ["src/telephony/anruf-abschluss.ts", "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
-    meldung:
-      "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.",
-  },
-  {
-    name: "anrufende-schreiber",
-    nurIn: ["src/telephony/anruf-abschluss.ts", "src/store.js", ...SPEICHER_DATEIEN],
-    meldung:
-      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
-  },
+  ...anrufendeEintraege(SPEICHER_DATEIEN),
   {
     name: "zustand-aktiv",
     art: "zeichenkette",
@@ -279,21 +262,6 @@ const STEUERUNG_AUSNAHMEN = [
       "isBillingError liest die Marke des LLM-Anbieters für ‚Guthaben leer‘; das ist die LLM-Naht, nicht der Geldpfad.",
   },
 ].map((ausnahme) => ({ ...ausnahme, datei: vorhandenerPfad(ausnahme.datei) }));
-const ANRUF_FELDER_NUR_IN = {
-  eingang: "src/store/anruf-ende.ts",
-  ausnahmen: [
-    { datei: "src/claude.js", objekt: "parsed", begriff: "geparste Modellantwort" },
-    { datei: "src/llm/adapters/deepseek.ts", objekt: "Error", begriff: "Fehlerobjekt des Anbieters" },
-    { datei: "src/mcp/anruf-lesen.js", objekt: "entry", begriff: "Anzeige-Eintrag für die MCP-Ausgabe, kein gespeicherter Anruf" },
-    { datei: "src/queue/adapters/memory/queue.ts", objekt: "job", begriff: "Auftrag der Warteschlange" },
-    { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },
-    { datei: "src/store/pg.js", objekt: "raced", begriff: "Mandant" },
-    { datei: "src/store/state-ops.js", objekt: "consult", begriff: "Rückfrage" },
-    { datei: "src/store/zustand/listen.js", objekt: "match", begriff: "Newsletter-Empfänger eines Mandanten" },
-    { datei: "src/store/zustand/nummern.ts", objekt: "number", begriff: "Nummer" },
-    { datei: "src/store/zustand/nummern.ts", objekt: "job", begriff: "Bereitstellungsauftrag" },
-  ].map((paar) => ({ ...paar, datei: vorhandenerPfad(paar.datei) })),
-};
 const PROZESS_WAECHTER = "./process-guards.js";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
 const KONFIG_SKRIPTE_MIT_BLATT = [

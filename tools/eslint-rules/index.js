@@ -7,6 +7,7 @@ import { pfadInDerWurzel } from "./bestand.js";
 import { festerText, knotenUnter, schluesselName, zugriffsName } from "./knoten.js";
 import keinQuelltextAlsText from "./kein-quelltext-als-text.js";
 import keineKommentare from "./keine-kommentare.js";
+import { ANRUFENDE_WOERTER, ANRUF_FELDER, ANRUF_FELDER_MELDUNG } from "./anrufende.js";
 
 const GEPRUEFTE_KNOTEN = ["Identifier", "PrivateIdentifier", "Literal", "TemplateElement"];
 
@@ -15,9 +16,7 @@ const WOERTER = new Map([
   ["eroeffnung-schreiben", /^(first_message|opening_line)$/],
   ["offenlegung-lesen", /^disclosure$/],
   ["anrufsprache", /^localeFor$/],
-  ["anrufabschluss", /^terminateAndBillCall$/],
-  ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
-  ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt|recordProviderCallResult)$/],
+  ...ANRUFENDE_WOERTER,
   ["telnyx-belegabruf", /^(fetchCostRecordPool|assignCostRecords)$|(^|telnyx\.com)\/v2\/detail_records/],
   ["kein-anrufzeit-gate", /time_?zone|(^|\/)(time-context|nanp-area-codes)(\.[cm]?[jt]s)?$/i],
   ["trunk-beleg-felder", /^elInboundTrunk(ZugangFp|BelegtAt)$|el_inbound_trunk_(zugang_fp|belegt_at)/],
@@ -841,11 +840,6 @@ const ergebnisNurAusHelfer = {
     };
   },
 };
-
-const ANRUF_FELDER = new Set(["status", "endedAt", "summary"]);
-
-const ANRUF_FELDER_MELDUNG =
-  "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/telephony/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in eslint.config.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
 function eigenschaftsName(knoten, berechnet) {
   return !berechnet && knoten.type === "Identifier" ? knoten.name : festerText(knoten);
