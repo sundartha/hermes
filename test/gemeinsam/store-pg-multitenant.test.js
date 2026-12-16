@@ -320,7 +320,7 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
   assert.equal(r2.stripeMeterSent, false);
 });
 
-test("T-PA6-4 usage_event Downstream: planMinutesExceeded liest die round-getrippten Zeilen", async () => {
+test("T-PA6-4 usage_event Downstream: voiceMinutesUsedSince liest die round-getrippten Zeilen", async () => {
   const { store, db } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
@@ -345,20 +345,9 @@ test("T-PA6-4 usage_event Downstream: planMinutesExceeded liest die round-getrip
   const rs = r.load();
 
   assert.equal(
-    ops.planMinutesExceeded(rs, TENANT_B, {
-      includedMinutes: 10,
-      periodStartIso: "2000-01-01T00:00:00.000Z",
-    }),
-    true,
-    "12 verbrauchte Minuten >= 10 Kontingent -> exceeded",
-  );
-  assert.equal(
-    ops.planMinutesExceeded(rs, TENANT_B, {
-      includedMinutes: 100,
-      periodStartIso: "2000-01-01T00:00:00.000Z",
-    }),
-    false,
-    "12 verbrauchte Minuten < 100 Kontingent -> nicht exceeded",
+    ops.voiceMinutesUsedSince(rs, TENANT_B, "2000-01-01T00:00:00.000Z"),
+    12,
+    "5 + 7 Minuten kommen nach dem Wiedereinlesen an",
   );
 });
 

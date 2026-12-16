@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { voiceMinutesUsedSince } from "../../src/store.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_nutzung_a";
@@ -95,12 +96,11 @@ test("Zwei Instanzen buchen nebeneinander, beide Ereignisse bleiben stehen", asy
 
 test("Instanz B liest das Ereignis, das Instanz A bucht, ohne Neustart", async () => {
   const { a, b } = await zweiInstanzen();
-  const grenze = { includedMinutes: 5, periodStartIso: PERIODE_START };
   a.recordUsageEvent(minute(MANDANT, 5));
   await a.drainFlushes();
-  assert.equal(b.planMinutesExceeded(MANDANT, grenze), false);
+  assert.equal(voiceMinutesUsedSince(b.load(), MANDANT, PERIODE_START), 0);
   await b.nutzungsereignisseNachladen(MANDANT);
-  assert.equal(b.planMinutesExceeded(MANDANT, grenze), true);
+  assert.equal(voiceMinutesUsedSince(b.load(), MANDANT, PERIODE_START), 5);
   assert.equal(b.load().usageEvents.length, 1);
   await b.nutzungsereignisseNachladen(MANDANT);
   assert.equal(b.load().usageEvents.length, 1);
@@ -226,7 +226,7 @@ test("Nachladen ab Periodenbeginn holt das Ereignis am Periodenbeginn und keines
   await a.drainFlushes();
   await b.nutzungsereignisseNachladen(MANDANT, { abIso: PERIODENBEGINN });
   assert.deepEqual(idsDerKopie(b), [amBeginn.id]);
-  assert.equal(b.planMinutesExceeded(MANDANT, { includedMinutes: 5, periodStartIso: PERIODENBEGINN }), true);
+  assert.equal(voiceMinutesUsedSince(b.load(), MANDANT, PERIODENBEGINN), 5);
   await b.nutzungsereignisseNachladen(MANDANT);
   assert.deepEqual(idsDerKopie(b), [davor.id, amBeginn.id].sort());
 });

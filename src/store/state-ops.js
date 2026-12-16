@@ -112,7 +112,6 @@ export {
   baueUsageEvent,
   recordUsageEvent,
   voiceMinutesUsedSince,
-  planMinutesExceeded,
   recordCallCostEvidence,
   callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,

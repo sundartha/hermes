@@ -22,6 +22,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = SMOKE_SITZUNGS_GEHEIMNIS;
 const SUB = "sub-bk5";
@@ -45,6 +46,7 @@ const CONFIG = Object.freeze({
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;

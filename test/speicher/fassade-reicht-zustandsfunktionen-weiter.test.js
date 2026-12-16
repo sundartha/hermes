@@ -11,7 +11,6 @@ const DOPPELTE_NAMEN = [
   "markNumberElInboundTrunkBelegt",
   "newId",
   "pendingConsult",
-  "planMinutesExceeded",
   "setTenantGeo",
   "tenantActiveSubscriber",
   "tenantGeo",

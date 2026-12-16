@@ -9,6 +9,7 @@ import { crossOriginRequest } from "../../src/middleware.ts";
 import { promptLineRejection, TEXT_LIMITS } from "../../src/routes/_validation.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "sec-p3-web-secret-0123456789";
 const SUB = "sub-p3";
@@ -84,7 +85,7 @@ async function setup({ csrfEnforce = true } = {}) {
       webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
       webAuthPendingMw: webAuthAllowPending({ secret: SECRET, sessions, accounts }),
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: true, csrfEnforce }),
+      config: withConfigNamespaces({ paymentEnabled: true, csrfEnforce, minutenJeTarif: KONTINGENT_JE_TARIF }),
       billing: spy.billing,
       accounts,
       provision: async () => {},

@@ -39,7 +39,7 @@ async function offenenAnrufAnlegen(verwaltung) {
   const beginn = new Date(Date.parse(ende) - MINUTEN * MS_JE_MINUTE).toISOString();
   await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID, KOSTEN_CENT]);
   await verwaltung.query(ANRUF_SQL, [CALL_ID, BOOTSTRAP_TENANT_ID, beginn, ende, KOSTEN_CENT]);
-  return { callId: CALL_ID, ende };
+  return { callId: CALL_ID, ende, angenommen: beginn };
 }
 
 async function datenbankMitAnbieter(t) {

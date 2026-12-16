@@ -160,7 +160,7 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
       kind: USAGE_EVENT_KIND.VOICE_MINUTE,
       quantity: minutes,
       costCents: minutes * callTariffCentsPerMin(call),
-      occurredAt,
+      occurredAt: occurredAt ?? call.answeredAt ?? undefined,
     };
     return store.recordUsageEventBestaetigt?.(ereignis) ?? store.recordUsageEvent(ereignis);
   }

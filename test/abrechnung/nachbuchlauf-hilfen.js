@@ -47,8 +47,9 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
   const call = speicher.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: mandant, provider: "telnyx" });
   await speicher.persistCall(call.id);
   const ende = vorStunden(endeVorStunden);
+  const angenommen = new Date(Date.parse(ende) - MINUTEN * MS_JE_MINUTE).toISOString();
   await speicher.markAnswered(call.id);
-  await speicher.trueUpAnsweredAt(call.id, new Date(Date.parse(ende) - MINUTEN * MS_JE_MINUTE).toISOString());
+  await speicher.trueUpAnsweredAt(call.id, angenommen);
   if (beendet) await speicher.setCallEndedAt(call.id, "completed", ende);
   if (kosten !== null) {
     speicher.addVoiceUsageCostCents(mandant, kosten);
@@ -56,7 +57,7 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
     await speicher.recordCallEstimatedCostCents(call.id, { costCents: kosten, chargeAnchors: { spendMonthKey: "2026-09", periodKey: "2026-09" } });
   }
   await speicher.drainFlushes();
-  return { callId: call.id, mandant, ende };
+  return { callId: call.id, mandant, ende, angenommen };
 }
 
 async function speicherMitMandanten(db) {
@@ -181,11 +182,11 @@ export async function instanz(t, { ordner, abzug }) {
   };
 }
 
-export const minutenEreignis = ({ callId, ende }) => ({
+export const minutenEreignis = ({ callId, angenommen }) => ({
   id: `ue_voice_${callId}`,
   kind: "voice_minute",
   call_id: callId,
   quantity: MINUTEN,
   cost_cents: KOSTEN_CENT,
-  occurred_at: ende,
+  occurred_at: angenommen,
 });

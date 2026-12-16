@@ -7,12 +7,14 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "subscribe-web-secret-0123456789";
 const SUB_B = "sub-b";
 const TENANT_B = "t_sub-b";
 const CONFIG = {
   paymentEnabled: true,
+  minutenJeTarif: KONTINGENT_JE_TARIF,
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",

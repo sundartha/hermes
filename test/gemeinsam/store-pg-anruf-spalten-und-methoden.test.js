@@ -112,7 +112,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "numberHasActiveCall",
   "numberRecordByE164", "nummerNachladen", "nummernSql", "nummerntauschKandidaten", "oeffneKostenAbgleichErneut", "pendingConsult",
   "persistCall",
-  "planMinutesExceeded", "platformTtsUsageView", "pruneOldData", "purgeTranscript", "recordActualSender",
+  "platformTtsUsageView", "pruneOldData", "purgeTranscript", "recordActualSender",
   "recordAnsweredUnclearReason", "recordBridgedAt", "recordCallCostEvidence", "recordCallCostTruingResult",
   "recordCallEstimatedCostCents", "recordCallLookup", "recordCalleeConfirmedTimezone", "recordCostProfile",
   "recordElDetectorCounts", "recordElevenlabsConversationId", "recordFailureReason",

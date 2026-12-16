@@ -46,12 +46,10 @@ import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-import { ANBIETER, speicherBereiche, voiceMinutesUsedSince } from "../store.js";
+import { ANBIETER, speicherBereiche } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { resolvePeriodStartIso } from "../billing/period.ts";
-import { restminuten } from "../billing/restminuten.ts";
-import { kontingentFuerTarif } from "../konfiguration/minuten-je-tarif.ts";
+import { liesRestminuten as liesRestminutenAusSpeicher } from "../billing/restminuten-lesen.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
@@ -362,17 +360,7 @@ const MINUTEN_LESEN_FRIST_MS = 3000;
 async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
   const sperre = await store.mandantSperreGelesen(tenantId);
   if (sperre.aboZustand() !== KUNDENZUSTAND.AKTIV) return 0;
-  const abo = store.tenantSubscription(tenantId);
-  const periodenbeginn = resolvePeriodStartIso(abo);
-  if (!periodenbeginn) return 0;
-  await store.nutzungsereignisseNachladen(tenantId, { abIso: periodenbeginn });
-  const laufende = await store.activeCallsForSql(tenantId);
-  return restminuten({
-    kontingent: kontingentFuerTarif(config.billing.minutenJeTarif, abo.planSlug),
-    gebuchteMinuten: Number(voiceMinutesUsedSince(store.load(), tenantId, periodenbeginn)),
-    laufende,
-    jetztMs: jetztMs(),
-  });
+  return liesRestminutenAusSpeicher({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
 }
 
 async function eingehendGesperrt(tenantId: string, deps: VoiceDeps): Promise<boolean> {

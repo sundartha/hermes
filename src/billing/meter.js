@@ -1,28 +1,28 @@
-import {
-  voiceMinutesUsedSince,
-  planMinutesExceededImZustand as planMinutesExceeded,
-} from "../store.js";
+import { voiceMinutesUsedSince } from "../store.js";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "./period.ts";
+import { kontingentFuerTarif, restminuten } from "./restminuten.ts";
 
-export function quotaView(s, { tenantId, planSlug, currentPeriodStart, currentPeriodEnd }) {
+export function quotaView(s, { tenantId, planSlug, currentPeriodStart, currentPeriodEnd, minutenJeTarif }) {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) return null;
-  const includedMinutes = plan.includedMinutes ?? 0;
+  const includedMinutes = kontingentFuerTarif(minutenJeTarif, planSlug) ?? 0;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
-  const exhausted = planMinutesExceeded(s, tenantId, { includedMinutes, periodStartIso });
   const usedMinutes = periodStartIso ? voiceMinutesUsedSince(s, tenantId, periodStartIso) : 0;
-  const remainingMinutes = exhausted ? 0 : Math.max(0, includedMinutes - usedMinutes);
-  return { includedMinutes, usedMinutes, remainingMinutes, exhausted };
+  const remainingMinutes = periodStartIso
+    ? restminuten({ kontingent: includedMinutes, gebuchteMinuten: usedMinutes, laufende: [], jetztMs: 0 })
+    : 0;
+  return { includedMinutes, usedMinutes, remainingMinutes, exhausted: remainingMinutes === 0 };
 }
 
-export function tenantQuotaView(store, tenantId) {
+export function tenantQuotaView(store, tenantId, minutenJeTarif) {
   const { planSlug, currentPeriodStart, currentPeriodEnd } = store.tenantSubscription(tenantId);
   return quotaView(store.load(), {
     tenantId,
     planSlug,
     currentPeriodStart,
     currentPeriodEnd,
+    minutenJeTarif,
   });
 }
 

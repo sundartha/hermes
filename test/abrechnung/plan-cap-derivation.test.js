@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { restminuten } from "../../src/billing/restminuten.ts";
 
 await importNachUmgebung({ MAX_BUDGET_EUR: "30", VOICE_TARIFF_DEFAULT_CENTS: "6" });
 const { makePgStore } = await import("../../src/store/pg.js");
@@ -167,9 +168,9 @@ test("(d) Business-Tenant telefoniert 120 Min: EUR-Gate frei (900 > 648), Minute
   ops.recordUsageEvent(s, { tenantId, kind: USAGE_EVENT_KIND.VOICE_MINUTE, quantity: 120, costCents: 0 });
   const periodStartIso = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
   assert.equal(
-    ops.planMinutesExceeded(s, tenantId, { includedMinutes: 120, periodStartIso }),
-    true,
-    "120 >= 120 Minuten -> Plan-Minuten-Gate exceeded",
+    restminuten({ kontingent: 120, gebuchteMinuten: ops.voiceMinutesUsedSince(s, tenantId, periodStartIso), laufende: [], jetztMs: 0 }),
+    0,
+    "120 von 120 Minuten -> 0 Restminuten, Minuten-Gate sperrt",
   );
 });
 

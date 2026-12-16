@@ -895,12 +895,14 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
     async nutzungsereignisseNachladen(tenantId, { abIso } = {}) {
       const state = requireState();
       const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);
+      let alleGelesen = true;
       for (const id of mandanten) {
         const gelesen = await nutzungsereignisse.nachladen(id, abIso);
         if (gelesen) ereignisseUebernehmen(state.usageEvents, gelesen);
+        else alleGelesen = false;
       }
+      return alleGelesen;
     },
-    planMinutesExceeded: (tenantId, opts) => ops.planMinutesExceeded(requireState(), tenantId, opts),
 
     setKycLevel(tenantId, level) {
       const tenant = ops.setKycLevel(requireState(), tenantId, level);

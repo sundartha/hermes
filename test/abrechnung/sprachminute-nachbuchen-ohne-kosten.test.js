@@ -59,7 +59,7 @@ async function nachgebucht(t, hermes, anruf) {
   assert.equal((await hermes.anrufZeile(anruf)).kosten, KOSTEN_CENT);
 }
 
-test("Der Start bucht einen beendeten Anruf ohne Kosten im Fenster nach: Kosten einmal in usage und auf dem Anruf, Ereignis zum Anrufende", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Der Start bucht einen beendeten Anruf ohne Kosten im Fenster nach: Kosten einmal in usage und auf dem Anruf, Ereignis zum Abheben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }));
   const hermes = await instanz(t, lauf);
 
@@ -175,7 +175,7 @@ test(
         await sperre.end();
       }
 
-      assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL, [CALL_ID])).rows, [minutenEreignis({ callId: CALL_ID, ende: JETZT })]);
+      assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL, [CALL_ID])).rows, [minutenEreignis({ callId: CALL_ID, angenommen: beginn })]);
       assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, kosten: KOSTEN_CENT, cent: KOSTEN_CENT }]);
       for (const ausgabe of ausgaben) assert.doesNotMatch(ausgabe, /\[billing\] nachbuchen:/);
     });

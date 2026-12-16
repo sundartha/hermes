@@ -4,9 +4,9 @@ import {
   makeDefaultState,
   recordUsageEvent,
   voiceMinutesUsedSince,
-  planMinutesExceeded,
 } from "../../src/store/state-ops.js";
 import { quotaView } from "../../src/billing/meter.js";
+import { restminuten } from "../../src/billing/restminuten.ts";
 import { resolvePeriodStartIso } from "../../src/billing/period.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
@@ -16,6 +16,7 @@ const IN_WINDOW = "2026-06-20T10:00:00.000Z";
 const OUT_OF_WINDOW = "2026-05-01T10:00:00.000Z";
 const TENANT_A = "t_a";
 const TENANT_B = "t_b";
+const MINUTEN_JE_TARIF = Object.freeze({ starter: 30, business: 120 });
 
 function seedVoice(s, { tenantId = TENANT_A, quantity, occurredAt = IN_WINDOW, sent = false }) {
   const e = recordUsageEvent(s, {
@@ -35,8 +36,8 @@ function seedKind(s, { tenantId = TENANT_A, kind, quantity, occurredAt = IN_WIND
   return e;
 }
 
-const quotaA = (s, planSlug = "starter", currentPeriodEnd = PERIOD_END_SEC) =>
-  quotaView(s, { tenantId: TENANT_A, planSlug, currentPeriodEnd });
+const quotaA = (s, { planSlug = "starter", currentPeriodEnd = PERIOD_END_SEC, minutenJeTarif = MINUTEN_JE_TARIF } = {}) =>
+  quotaView(s, { tenantId: TENANT_A, planSlug, currentPeriodEnd, minutenJeTarif });
 
 test("(1) frischer starter ohne Events -> volles Kontingent", () => {
   const s = makeDefaultState();
@@ -107,11 +108,11 @@ test("(7) bereits geflushte Events (stripeMeterSent) zaehlen weiter (Flush != Pe
 test("(8) unbekannter/fehlender Plan -> null (Leerzustand)", () => {
   const s = makeDefaultState();
   assert.equal(
-    quotaView(s, { tenantId: TENANT_A, planSlug: "gold", currentPeriodEnd: PERIOD_END_SEC }),
+    quotaView(s, { tenantId: TENANT_A, planSlug: "gold", currentPeriodEnd: PERIOD_END_SEC, minutenJeTarif: MINUTEN_JE_TARIF }),
     null,
   );
   assert.equal(
-    quotaView(s, { tenantId: TENANT_A, planSlug: null, currentPeriodEnd: PERIOD_END_SEC }),
+    quotaView(s, { tenantId: TENANT_A, planSlug: null, currentPeriodEnd: PERIOD_END_SEC, minutenJeTarif: MINUTEN_JE_TARIF }),
     null,
   );
 });
@@ -119,7 +120,7 @@ test("(8) unbekannter/fehlender Plan -> null (Leerzustand)", () => {
 test("(9) kein Periodenanker (currentPeriodEnd null) -> fail-closed wie das Gate, Rest 0", () => {
   const s = makeDefaultState();
   seedVoice(s, { quantity: 9 });
-  assert.deepEqual(quotaA(s, "starter", null), {
+  assert.deepEqual(quotaA(s, { currentPeriodEnd: null }), {
     includedMinutes: 30,
     usedMinutes: 0,
     remainingMinutes: 0,
@@ -129,7 +130,7 @@ test("(9) kein Periodenanker (currentPeriodEnd null) -> fail-closed wie das Gate
 
 test("(10) business -> includedMinutes 120", () => {
   const s = makeDefaultState();
-  assert.equal(quotaA(s, "business").includedMinutes, 120);
+  assert.equal(quotaA(s, { planSlug: "business" }).includedMinutes, 120);
 });
 
 test("(11) voiceMinutesUsedSince summiert ab sinceIso (Raw-Reader)", () => {
@@ -149,36 +150,52 @@ test("(12) Anzeige ehrt persistierten currentPeriodStart (Fenster == Gate)", () 
     planSlug: "starter",
     currentPeriodStart: START_SEC,
     currentPeriodEnd: PERIOD_END_SEC,
+    minutenJeTarif: MINUTEN_JE_TARIF,
   });
   assert.equal(view.usedMinutes, 4);
   const endIso = resolvePeriodStartIso({ currentPeriodEnd: PERIOD_END_SEC });
   assert.equal(voiceMinutesUsedSince(s, TENANT_A, endIso), 11);
 });
 
-test("(13) exhausted spiegelt planMinutesExceeded (Gate-Paritaet)", () => {
+test("(13) Rest und exhausted folgen derselben Rechnung wie die Sperre (restminuten)", () => {
   const s = makeDefaultState();
   seedVoice(s, { quantity: 30 });
-  const withAnchor = quotaView(s, {
-    tenantId: TENANT_A,
-    planSlug: "starter",
-    currentPeriodEnd: PERIOD_END_SEC,
-  });
+  const withAnchor = quotaA(s);
   assert.equal(withAnchor.exhausted, true);
   assert.equal(
-    withAnchor.exhausted,
-    planMinutesExceeded(s, TENANT_A, {
-      includedMinutes: 30,
-      periodStartIso: resolvePeriodStartIso({ currentPeriodEnd: PERIOD_END_SEC }),
-    }),
+    withAnchor.remainingMinutes,
+    restminuten({ kontingent: 30, gebuchteMinuten: 30, laufende: [], jetztMs: 0 }),
   );
-  const noAnchor = quotaView(s, {
-    tenantId: TENANT_A,
-    planSlug: "starter",
-    currentPeriodEnd: null,
-  });
+  const noAnchor = quotaA(s, { currentPeriodEnd: null });
   assert.equal(noAnchor.exhausted, true);
-  assert.equal(
-    noAnchor.exhausted,
-    planMinutesExceeded(s, TENANT_A, { includedMinutes: 30, periodStartIso: null }),
+  assert.equal(noAnchor.remainingMinutes, 0);
+});
+
+test("(14) includedMinutes kommt aus der Einstellung MINUTEN_STARTER, nicht aus dem Tarifkatalog", () => {
+  const s = makeDefaultState();
+  seedVoice(s, { quantity: 13 });
+  assert.deepEqual(
+    quotaA(s, { minutenJeTarif: { starter: 45, business: 120 } }),
+    { includedMinutes: 45, usedMinutes: 13, remainingMinutes: 32, exhausted: false },
+    "Einstellung starter=45: Kontingent 45, Rest 45 - 13",
+  );
+});
+
+test("(15) includedMinutes des Tarifs business kommt aus der Einstellung MINUTEN_PRO", () => {
+  const s = makeDefaultState();
+  seedVoice(s, { quantity: 100 });
+  assert.deepEqual(
+    quotaA(s, { planSlug: "business", minutenJeTarif: { starter: 500, business: 100 } }),
+    { includedMinutes: 100, usedMinutes: 100, remainingMinutes: 0, exhausted: true },
+    "Einstellung business=100: Kontingent 100, 100 gebucht, erschoepft",
+  );
+});
+
+test("(16) fehlt die Einstellung fuer den Tarif, ist das Kontingent 0 (fail-closed)", () => {
+  const s = makeDefaultState();
+  assert.deepEqual(
+    quotaA(s, { minutenJeTarif: { starter: undefined, business: 120 } }),
+    { includedMinutes: 0, usedMinutes: 0, remainingMinutes: 0, exhausted: true },
+    "ohne Einstellung starter: Kontingent 0, gesperrt",
   );
 });

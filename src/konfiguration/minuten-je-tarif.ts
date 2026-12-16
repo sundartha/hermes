@@ -21,9 +21,3 @@ export function minutenJeTarif(
     business: numEnv("MINUTEN_PRO", env.MINUTEN_PRO ?? "", { min: MINUTEN_MIN }),
   };
 }
-
-export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | null | undefined): number | undefined {
-  if (planSlug === "starter") return tarife.starter;
-  if (planSlug === "business") return tarife.business;
-  return undefined;
-}

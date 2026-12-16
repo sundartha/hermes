@@ -50,6 +50,8 @@ function umgebungSetzen(alarmPostfach) {
   process.env.SKIP_TWILIO_SIGNATURE_CHECK = BASE_ENV.SKIP_TWILIO_SIGNATURE_CHECK;
   process.env.COST_TRUING_REQUIRED_RECORD_TYPES = BASE_ENV.COST_TRUING_REQUIRED_RECORD_TYPES;
   process.env.ELEVENLABS_API_BASE = BASE_ENV.ELEVENLABS_API_BASE;
+  process.env.MINUTEN_STARTER = BASE_ENV.MINUTEN_STARTER;
+  process.env.MINUTEN_PRO = BASE_ENV.MINUTEN_PRO;
   Object.assign(process.env, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV);
   for (const [name, wert] of Object.entries(STRIPE_BOOT_ENV)) process.env[name] ??= wert;
   Object.assign(process.env, pgSpeicherUmgebung("postgres://kv2-attrappe.invalid/hermes"));
