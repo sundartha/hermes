@@ -7,12 +7,12 @@ import { neuePglite } from "../pglite-helfer.js";
 
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, subscribeMod, ops;
+let makePgStore, config, aboUeberAbgleich, ops;
 
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ config } = await import("../../src/config.ts"));
-  subscribeMod = await import("../../src/billing/subscribe.ts");
+  ({ aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js"));
   ops = await import("../../src/store/state-ops.js");
   config.billing.stripeStarterPriceId = "price_starter_test";
   config.billing.stripeBusinessPriceId = "price_business_test";

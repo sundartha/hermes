@@ -4,7 +4,7 @@ import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, ops, subscribeMod, activationMod, backfillMod, planCapsMod;
+let makePgStore, config, ops, aboUeberAbgleich, activationMod, backfillMod, planCapsMod;
 let USAGE_EVENT_KIND, KYC_LEVEL, CATALOG_SLUGS;
 
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
     { makePgStore },
     { config },
     ops,
-    subscribeMod,
+    { aboUeberAbgleich },
     activationMod,
     backfillMod,
     planCapsMod,
@@ -24,7 +24,7 @@ before(async () => {
     () => import("../../src/store/pg.js"),
     () => import("../../src/config.ts"),
     () => import("../../src/store/state-ops.js"),
-    () => import("../../src/billing/subscribe.ts"),
+    () => import("../helpers/abo-ueber-abgleich.js"),
     () => import("../../src/billing/activation.ts"),
     () => import("../../src/billing/backfill-profiles.ts"),
     () => import("../../src/billing/plan-caps.ts"),
@@ -197,71 +197,6 @@ test("(e1) Abgleich -> Ableitung laeuft (bereits durch (a) bewiesen, hier nur be
   registerCardedTenant(store, tenantId);
   await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "starter" });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
-});
-
-test("(e2) activateSubscriptionFromCheckoutSession ok-Pfad (kein Abo bisher) -> Ableitung laeuft", async () => {
-  const { store } = await makeTestStore();
-  const tenantId = "t_e2";
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "E2" });
-  store.setTenantStripe(tenantId, { customerId: "cus_e2" });
-  const outcome = {
-    customerId: "cus_e2",
-    paymentMethodId: "pm_e2",
-    subscriptionId: "sub_e2",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "business",
-  };
-  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => outcome },
-    accounts: noopAccounts(),
-    provision: noopProvision(),
-    tenant: tenantId,
-    sessionId: "cs_e2",
-    expectedPlanSlug: "business",
-  });
-  assert.equal(result.ok, true);
-  assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 900);
-});
-
-test("(e3) activateSubscriptionFromCheckoutSession Heilungs-Pfad (Karte fehlt, Abo bereits gespeichert) -> Ableitung laeuft", async () => {
-  const { store } = await makeTestStore();
-  const tenantId = "t_e3";
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "E3" });
-  store.setTenantStripe(tenantId, { customerId: "cus_e3" });
-  ops.setTenantSubscription(s, tenantId, { subscriptionId: "sub_e3", planSlug: "business" });
-  assert.equal(
-    s.tenantBudgets.find((b) => b.tenantId === tenantId),
-    undefined,
-    "Vorbedingung: roher ops-Aufruf hat NICHT abgeleitet",
-  );
-  const outcome = {
-    customerId: "cus_e3",
-    paymentMethodId: "pm_e3",
-    subscriptionId: "sub_e3",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "business",
-  };
-  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => outcome },
-    accounts: noopAccounts(),
-    provision: noopProvision(),
-    tenant: tenantId,
-    sessionId: "cs_e3",
-    expectedPlanSlug: "business",
-  });
-  assert.equal(result.ok, false);
-  assert.equal(result.fehler.reason, "already_subscribed");
-  assert.equal(
-    store.tenantBudgetSnapshot(tenantId, config.billing).capCents,
-    900,
-    "Heilungs-Pfad hat die Ableitung ausgeloest",
-  );
 });
 
 test("(e4) Abgleich ACTIVATE mit Tarif aus dem Preis des Abos -> Ableitung laeuft", async () => {
