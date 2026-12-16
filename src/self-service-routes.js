@@ -559,7 +559,7 @@ export function makeSelfServiceRoutes({
           "self_service_subscribe",
           req,
           `tenant=${tenant} plan=${carriedPlan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
-            (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung?.profile)} ${provisionAuditDetail(abgleich.aktivierung?.provisioned)}` : ""),
+            (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
         );
         if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
         await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
