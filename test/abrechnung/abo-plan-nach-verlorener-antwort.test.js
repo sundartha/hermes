@@ -36,7 +36,6 @@ before(async () => {
     );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
-    paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeStarterPriceId: "price_starter_abo_plan",
     stripeBusinessPriceId: "price_business_abo_plan",

@@ -49,7 +49,6 @@ const [
   { bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee },
 ] = await importNachUmgebung(
   {
-    PAYMENT_ENABLED: "true",
     RESEARCH_SEARCH_FEE_CENTS: String(RESEARCH_FEE_CENTS_FIXTURE),
     LOOKUP_SEARCH_FEE_CENTS: String(LOOKUP_FEE_CENTS_FIXTURE),
     VOICE_TARIFF_INBOUND_CENTS: String(INBOUND_TARIFF_CENTS_FIXTURE),

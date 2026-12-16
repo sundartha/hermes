@@ -50,7 +50,6 @@ before(async () => {
       () => import("../pg-helpers.js"),
     );
   Object.assign(config.billing, {
-    paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,

@@ -98,7 +98,6 @@ for (const { land } of KUNDENLAENDER) {
     test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land US`, async () => {
       const hermes = laufendesHermes();
       Object.assign(config.billing, {
-        paymentEnabled: true,
         stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
         stripeSecretKey: STRIPE_NUR_US_SCHLUESSEL,
         stripeApiBase: STRIPE_BASIS,

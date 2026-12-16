@@ -61,7 +61,6 @@ billing.outageAlertSelfTestIntervalMs
 billing.outageAlertWindowMs
 billing.paidWithoutNumberGraceMs
 billing.paymentCurrency
-billing.paymentEnabled
 billing.platformAlertSmsTo
 billing.betterstackAlertUrl
 billing.platformFixedCostUsdCentsPerMonth

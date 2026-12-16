@@ -298,7 +298,7 @@ test("AL-P9-3 nicht-transienter Fehler (HTTP 400) bucht NICHT", async () => {
   assert.deepEqual(after, before, "400 wird sofort geworfen, kein retries-exhausted -> keine Buchung");
 });
 
-test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event trotz PAYMENT_ENABLED", async () => {
+test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event", async () => {
   mode = "delay";
   const eventsBefore = store.load().usageEvents.length;
   const gateMicroCents = () => {
@@ -306,7 +306,7 @@ test("AL-P9-4 Schaetzung ist kein Kundenbeleg: kein usage_event trotz PAYMENT_EN
     return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
   };
   const costBefore = gateMicroCents();
-  await withConfig("paymentEnabled", true, () => fetchPrecallBriefing(briefingArgs()));
+  await fetchPrecallBriefing(briefingArgs());
   assert.equal(store.load().usageEvents.length, eventsBefore, "kein Ledger-Beleg fuer eine Schaetzung");
   assert.ok(gateMicroCents() > costBefore, "Budget-Achse bucht trotzdem");
 });

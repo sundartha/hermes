@@ -44,7 +44,6 @@ async function mandantMitDeutscherNummer() {
     maxNumbersPerTenant: 1,
   });
   Object.assign(config.billing, {
-    paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeSecretKey: STRIPE_TAUSCH_WEGE_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,

@@ -122,16 +122,6 @@ async function monatsabrechnungAnstossen(tenantId) {
   });
 }
 
-async function mitZahlung(ablauf) {
-  const vorher = config.billing.paymentEnabled;
-  config.billing.paymentEnabled = true;
-  try {
-    return await ablauf();
-  } finally {
-    config.billing.paymentEnabled = vorher;
-  }
-}
-
 const monatsbelegeVon = (tenantId) =>
   store.load().usageEvents.filter((ereignis) => ereignis.kind === MONATSBELEG && ereignis.tenantId === tenantId);
 
@@ -176,7 +166,7 @@ test("Kriterium 7: ist die alte Nummer im Monat schon gebucht, bucht die Monatsa
   });
   await store.drainFlushes();
 
-  await mitZahlung(() => monatsabrechnungAnstossen(MANDANT_GEBUCHT));
+  await monatsabrechnungAnstossen(MANDANT_GEBUCHT);
 
   assert.deepEqual(monatsbelegeVon(MANDANT_GEBUCHT).map((ereignis) => ereignis.numberId), [alt.id]);
 });
@@ -184,10 +174,8 @@ test("Kriterium 7: ist die alte Nummer im Monat schon gebucht, bucht die Monatsa
 test("Kriterium 7: wechselt der Monat bei zwei aktiven Nummern, entsteht genau ein Beleg je Mandant", async () => {
   assert.equal(monatsbelegeVon(MANDANT_UNGEBUCHT).length, 0);
 
-  await mitZahlung(async () => {
-    await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
-    await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
-  });
+  await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
+  await monatsabrechnungAnstossen(MANDANT_UNGEBUCHT);
 
   assert.equal(monatsbelegeVon(MANDANT_UNGEBUCHT).length, 1);
 });

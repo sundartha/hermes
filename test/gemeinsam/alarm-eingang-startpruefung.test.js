@@ -80,7 +80,6 @@ for (const wert of ["ftp://geheim-4711.test/x", "Muell-4711"]) {
 test("Eingang gesetzt: fehlende SMS ist kein Befund mehr, auch mit Outbound und Ausfallfenster", () => {
   const { ergebnis } = pruefe({
     betterstackAlertUrl: GUELTIGE_URL,
-    paymentEnabled: true,
     stripeSecretKey: "x",
     stripeWebhookSecret: "x",
     numberSetupFeeCents: 100,
@@ -108,13 +107,12 @@ test("Ohne Eingang, weder SMS noch Mail, Outbound an und Ausfallfenster offen: S
   assert.match(ausgabe, /BETTERSTACK_ALERT_URL/);
 });
 
-test("Eingang leer, SMS leer, Zahlung aktiv: Befund gilt wie bisher", () => {
+test("Eingang leer, SMS leer, Warnschwelle offen: Befund gilt wie bisher", () => {
   let ergebnis;
   fehlerausgabeVon(() => {
     ergebnis = withConfigOverrides(
       {
         ...AUF_POSTGRES,
-        paymentEnabled: true,
         stripeSecretKey: "x",
         stripeWebhookSecret: "x",
         numberSetupFeeCents: 100,

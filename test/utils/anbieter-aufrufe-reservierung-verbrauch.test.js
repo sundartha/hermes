@@ -89,7 +89,7 @@ async function betreiberAnfrage(hermes, pfad, optionen = {}) {
 async function onboardLauf(t, { bestell }) {
   bestellStatus = bestell;
   const hermes = laufendesHermes();
-  Object.assign(config.billing, { paymentEnabled: true, numberSetupFeeCents: 500, paymentCurrency: "eur" });
+  Object.assign(config.billing, { numberSetupFeeCents: 500, paymentCurrency: "eur" });
   Object.assign(config.provisioning, {
     provisioningEnabled: true,
     provisioningCountry: "US",
