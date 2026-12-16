@@ -1,14 +1,9 @@
-import { randomUUID } from "node:crypto";
-
-import { config } from "../config.ts";
 import {
   LEBENSZEICHEN_FRIST_S,
   LEBENSZEICHEN_LOESCHALTER_MIN,
   LEBENSZEICHEN_TAKT_MS,
 } from "../begriffe/speicher.ts";
 import { loescheTakt, stelleTakt } from "../utils/zeitquelle.ts";
-
-export const EIGENE_KENNUNG = `${config.telemetry.telemetryInstanceId}:${randomUUID()}`;
 
 const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())
@@ -24,12 +19,12 @@ const UEBERNEHMEN_SQL = `
   UPDATE call SET instanz = $1
   WHERE tenant_id = $2 AND id = $3 AND status = 'active' AND instanz IS NOT DISTINCT FROM $4`;
 
-export function uebernimmAnruf(runner, { callId, tenantId, alt }) {
+export function uebernimmAnruf(runner, { callId, tenantId, alt, kennung }) {
   return runner.withClient(async (client) => {
     await client.query("BEGIN");
     try {
       await client.query(MANDANT_SQL, [tenantId]);
-      const { rowCount } = await client.query(UEBERNEHMEN_SQL, [EIGENE_KENNUNG, tenantId, callId, alt ?? null]);
+      const { rowCount } = await client.query(UEBERNEHMEN_SQL, [kennung, tenantId, callId, alt ?? null]);
       await client.query("COMMIT");
       return rowCount === 1;
     } catch (fehler) {
@@ -39,13 +34,13 @@ export function uebernimmAnruf(runner, { callId, tenantId, alt }) {
   });
 }
 
-export async function besitzLage(runner) {
+export async function besitzLage(runner, kennung) {
   try {
     const { rows } = await runner.withClient((client) => client.query(LEBENDE_SQL, [LEBENSZEICHEN_FRIST_S]));
-    return { eigene: EIGENE_KENNUNG, lebende: rows.map((zeile) => zeile.kennung) };
+    return { eigene: kennung, lebende: rows.map((zeile) => zeile.kennung) };
   } catch (fehler) {
     console.error("[instanz] Lebenszeichen nicht lesbar:", fehler.message);
-    return { eigene: EIGENE_KENNUNG, lebende: null };
+    return { eigene: kennung, lebende: null };
   }
 }
 
@@ -64,7 +59,7 @@ function ohneUeberlappung() {
   };
 }
 
-export function makeInstanzTakt(runner, { nachMeldung = async () => {}, nachschreiben } = {}) {
+export function makeInstanzTakt(runner, { kennung, nachMeldung = async () => {}, nachschreiben } = {}) {
   let timer = null;
   let meldeLauf = Promise.resolve();
   const uebernahme = ohneUeberlappung();
@@ -73,7 +68,7 @@ export function makeInstanzTakt(runner, { nachMeldung = async () => {}, nachschr
   const melden = async () => {
     try {
       await runner.withClient(async (client) => {
-        await client.query(MELDEN_SQL, [EIGENE_KENNUNG]);
+        await client.query(MELDEN_SQL, [kennung]);
         await client.query(AUFRAEUMEN_SQL, [LEBENSZEICHEN_LOESCHALTER_MIN]);
       });
     } catch (fehler) {
@@ -115,7 +110,7 @@ export function makeInstanzTakt(runner, { nachMeldung = async () => {}, nachschr
     nachschreiben,
     async abmelden() {
       try {
-        await runner.withClient((client) => client.query(ABMELDEN_SQL, [EIGENE_KENNUNG]));
+        await runner.withClient((client) => client.query(ABMELDEN_SQL, [kennung]));
       } catch (fehler) {
         console.error("[instanz] Abmelden fehlgeschlagen:", fehler.message);
       }

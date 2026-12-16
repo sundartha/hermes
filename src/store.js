@@ -1,4 +1,3 @@
-import { config } from "./config.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
@@ -23,6 +22,8 @@ async function oeffnePgSpeicher(makePgStore, runner) {
 }
 
 async function createPgBackend() {
+  const { config } = await import("./config.ts");
+  const { EIGENE_KENNUNG: kennung } = await import("./store/eigene-kennung.ts");
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
@@ -58,9 +59,9 @@ async function createPgBackend() {
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const mitAnrufSperre = (tenantId, arbeit) => anrufSperre.mitAnrufSperre(runner, tenantId, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
+  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
+    const takt = makeInstanzTakt(runner, { ...optionen, kennung, nachschreiben: () => store.nummernWiederholen() });
     await takt.starten();
     return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
@@ -108,7 +109,7 @@ async function createPgBackend() {
     mitStartSperre,
     mitAnrufSperre,
     nummernVorhanden,
-    besitzLage: () => besitzLageVon(runner),
+    besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
@@ -199,7 +200,7 @@ export const budgetReservierung = {
   freigeben: (anfrage) => aktiveBudgetReservierung().freigeben(anfrage),
 };
 
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: () => besitzLageVon(runner) });
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
   offenesBackend = neu;
