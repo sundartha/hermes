@@ -134,7 +134,7 @@ function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchr
 }
 
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Endevermerk }): { ende: EndeSchritt; auflegen: HangUp } {
-  if (!ende.nurEinmal || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
+  if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
   const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
   return beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
@@ -142,7 +142,7 @@ function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Ende
     endstatus,
     grund: fehlergrund ?? null,
     auflegen,
-    nurEinmal: true,
+    nurEinmal: ende.nurEinmal,
     ...(typeof zeitpunkt === "function" ? { zeitpunkt: async () => zeitpunkt() } : {}),
     ...(beiGewonnen ? { beiGewonnen } : {}),
     ...(beiEndefehler ? { beiEndefehler } : {}),
