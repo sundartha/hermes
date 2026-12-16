@@ -1,7 +1,8 @@
+import { ANRUF_STEUERN_FRIST_MS } from "../begriffe/anrufe.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { VORSPANN_TTS_FRIST_MS } from "../elevenlabs/vorspann-pruefung.ts";
 
-export const ANRUF_STEUERN_FRIST_MS = 8_000;
+export { ANRUF_STEUERN_FRIST_MS };
 const HOP_PUFFER_SEKUNDEN = 5;
 const HOP_PUFFER_MS = HOP_PUFFER_SEKUNDEN * MS_PER_SECOND;
 
