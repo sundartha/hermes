@@ -1,13 +1,13 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { STATUSZEILE_TEXTE, type StatuszeilenTexte } from "../i18n/statuszeile-texte.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 
 const TRENNER = " · ";
 const MS_PRO_S = 1000;
 const DATUM_LAENGE = 10;
-const NUMMER_AKTIV = "active";
-const NUMMER_OHNE = new Set(["none", "released", ""]);
+const NUMMER_OHNE = new Set<string>([NUMBER_DISPLAY_STATUS.NONE, NUMBER_STATUS.RELEASED, ""]);
 
 export interface StatuszeilenEingabe {
   sprache: unknown;
@@ -21,43 +21,44 @@ export interface StatuszeilenEingabe {
 
 const datumVon = (sekunden: number): string => new Date(sekunden * MS_PRO_S).toISOString().slice(0, DATUM_LAENGE);
 
-function zustandTeile(t: StatuszeilenTexte, e: StatuszeilenEingabe): { zustand: string; naechster: string } {
-  switch (e.zustand) {
+function zustandTeile(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): { zustand: string; naechster: string } {
+  switch (eingabe.zustand) {
     case KUNDENZUSTAND.AKTIV:
-      return e.cancelAtPeriodEnd === true && typeof e.endetAm === "number"
-        ? { zustand: t.zustand.aktivBis(datumVon(e.endetAm)), naechster: t.naechster.aktivGekuendigt }
-        : { zustand: t.zustand.aktiv, naechster: t.naechster.aktiv };
+      return eingabe.cancelAtPeriodEnd === true && typeof eingabe.endetAm === "number"
+        ? { zustand: texte.zustand.aktivBis(datumVon(eingabe.endetAm)), naechster: texte.naechster.aktivGekuendigt }
+        : { zustand: texte.zustand.aktiv, naechster: texte.naechster.aktiv };
     case KUNDENZUSTAND.ZAHLUNG_OFFEN:
-      return { zustand: t.zustand.zahlungOffen, naechster: t.naechster.zahlungOffen };
+      return { zustand: texte.zustand.zahlungOffen, naechster: texte.naechster.zahlungOffen };
     case KUNDENZUSTAND.BEENDET:
-      return { zustand: t.zustand.beendet, naechster: t.naechster.beendet };
+      return { zustand: texte.zustand.beendet, naechster: texte.naechster.beendet };
     case KUNDENZUSTAND.OHNE_ABO:
-      return { zustand: t.zustand.ohneAbo, naechster: t.naechster.ohneAbo };
+      return { zustand: texte.zustand.ohneAbo, naechster: texte.naechster.ohneAbo };
     default:
-      return { zustand: t.zustand.unbekannt, naechster: t.naechster.unbekannt };
+      return { zustand: texte.zustand.unbekannt, naechster: texte.naechster.unbekannt };
   }
 }
 
-function nummerTeil(t: StatuszeilenTexte, e: StatuszeilenEingabe): string {
-  if (e.nummer && e.numberStatus === NUMMER_AKTIV) return t.nummer(e.nummer);
-  if (e.numberStatus && !NUMMER_OHNE.has(e.numberStatus) && e.numberStatus !== NUMMER_AKTIV) return t.nummerWirdEingerichtet;
-  return t.keineNummer;
+function nummerTeil(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): string {
+  if (eingabe.nummer && eingabe.numberStatus === NUMBER_DISPLAY_STATUS.ACTIVE) return texte.nummer(eingabe.nummer);
+  const status = eingabe.numberStatus;
+  const wirdEingerichtet = status && status !== NUMBER_DISPLAY_STATUS.ACTIVE && !NUMMER_OHNE.has(status);
+  return wirdEingerichtet ? texte.nummerWirdEingerichtet : texte.keineNummer;
 }
 
-function minutenTeil(t: StatuszeilenTexte, e: StatuszeilenEingabe): string {
-  const laeuft = e.zustand === KUNDENZUSTAND.AKTIV || e.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN;
-  return laeuft && typeof e.restminuten === "number" ? t.minuten(e.restminuten) : t.keineMinuten;
+function minutenTeil(texte: StatuszeilenTexte, eingabe: StatuszeilenEingabe): string {
+  const laeuft = eingabe.zustand === KUNDENZUSTAND.AKTIV || eingabe.zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN;
+  return laeuft && typeof eingabe.restminuten === "number" ? texte.minuten(eingabe.restminuten) : texte.keineMinuten;
 }
 
 export function statuszeile(eingabe: StatuszeilenEingabe): string {
-  const t = spracheVon(eingabe.sprache) === "de" ? STATUSZEILE_TEXTE.de : STATUSZEILE_TEXTE.en;
-  const { zustand, naechster } = zustandTeile(t, eingabe);
+  const texte = spracheVon(eingabe.sprache) === "de" ? STATUSZEILE_TEXTE.de : STATUSZEILE_TEXTE.en;
+  const { zustand, naechster } = zustandTeile(texte, eingabe);
   return [
     zustand,
-    nummerTeil(t, eingabe),
-    minutenTeil(t, eingabe),
-    t.naechsterSchritt(naechster),
-    t.kontakt(KONTAKT_ADRESSE),
+    nummerTeil(texte, eingabe),
+    minutenTeil(texte, eingabe),
+    texte.naechsterSchritt(naechster),
+    texte.kontakt(KONTAKT_ADRESSE),
   ].join(TRENNER);
 }
 

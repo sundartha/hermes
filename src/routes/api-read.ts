@@ -10,7 +10,7 @@ import { anrufAusgewertet } from "../call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
-import { KUNDENPORTAL_PFAD } from "../portal-paths.js";
+import { KUNDENPORTAL_PFAD } from "../begriffe/app-pfad.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 
@@ -58,7 +58,7 @@ interface Konfiguration {
   billing: { minutenJeTarif: MinutenJeTarif };
   llm: { claudeModel: string };
   voice: { voiceEngine: string };
-  server: { publicUrl: string };
+  server: { publicUrl?: string };
 }
 
 export interface ZusammenfassungAnfrage {
@@ -153,7 +153,7 @@ async function zeigeZustand({
       agent: agentNummer,
       quota,
     }),
-    portalUrl: `${String(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
+    portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),

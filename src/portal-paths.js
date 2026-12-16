@@ -1,10 +1,10 @@
-export const APP_PATH = "/app";
+import { APP_PATH } from "./begriffe/app-pfad.ts";
+
+export { APP_PATH };
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
 
 export const PORTAL_RETURN = `${APP_PATH}#abrechnung`;
-
-export const KUNDENPORTAL_PFAD = `${APP_PATH}#kundenportal`;
 
 export const CHECKOUT_RETURN = Object.freeze({
   CARD_OK: `${APP_PATH}?card=ok`,

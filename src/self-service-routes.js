@@ -112,7 +112,7 @@ async function statuszeileFuer({ bereiche, store }, tenant, sprache) {
   });
 }
 
-async function paymentView({ bereiche, store }, config, tenant, sprache) {
+async function paymentView({ bereiche, store }, { tenant, sprache }) {
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
   return {
     statusLine: await statuszeileFuer({ bereiche, store }, tenant, sprache),
@@ -334,7 +334,7 @@ export function makeSelfServiceRoutes({
       newsletter: await bereiche.newsletter.tenantNewsletterConsent(tenant),
       accountEmail,
       newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
-      ...(await paymentView({ bereiche, store }, config, tenant, language)),
+      ...(await paymentView({ bereiche, store }, { tenant, sprache: language })),
       numberSetupFeeCents: numberSetupFeeCentsFor(agentState, config, tenant),
       currency: config.billing.paymentCurrency,
       calls: data.calls.map(publicCall),
