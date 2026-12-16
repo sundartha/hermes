@@ -301,3 +301,51 @@ test("anrufkosten-fehlen: lässt sich eine KI-Antwort nicht ablegen, steigt ki e
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, ki: 5 }, "scheitert nur das Ablegen und gelingt der Vermerk, zählt die Antwort einmal");
   });
 });
+
+const MELDUNG_SPEICHER = "[anrufkosten] quelle=speicher ";
+const mitUnterstrichen = (fehlertext) => fehlertext.replace(/\s+/g, "_");
+
+function speicherMeldungen(srv, kennung) {
+  const zeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(MELDUNG_SPEICHER) && zeile.endsWith(` call=${kennung}`));
+  return zeilen.map((zeile) => zeile.slice(zeile.indexOf(MELDUNG_SPEICHER)));
+}
+
+async function ersteSpeicherMeldung({ t, srv }, kennung) {
+  await srv.warteBis(t, () => speicherMeldungen(srv, kennung).length > 0);
+  return speicherMeldungen(srv, kennung)[0];
+}
+
+test("anrufkosten-fehlen: scheitert das Ablegen eines KI-Vermerks, nennt die Meldung den Fehlertext der Datenbank als ein Wort und den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, [], async (dienst) => {
+    const { srv } = dienst;
+    await srv.sql(STOERUNG_FUNKTION);
+    await srv.sql(stoerungAn("anruf_ki_kosten", "ki_meldung"));
+    await srv.sql(VERMERK_ANLEGEN, ["ki_meldung", BOOTSTRAP_TENANT_ID, MODELL, "speicher", EINE_STUNDE_H]);
+
+    starteLauf(dienst);
+    assert.equal(
+      await ersteSpeicherMeldung(dienst, "ki_meldung"),
+      "[anrufkosten] quelle=speicher grund=test:_Schreiben_gestoert call=ki_meldung",
+      "die Meldung nennt Quelle, lesbaren Grund und Anruf",
+    );
+  });
+});
+
+test("anrufkosten-fehlen: scheitert das Lesen der offenen Anrufe, nennt die Meldung den Fehlertext der Datenbank als ein Wort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, [], async (dienst) => {
+    const { srv } = dienst;
+    await srv.sql("ALTER TABLE anruf_kosten RENAME TO anruf_kosten_weg");
+    const fehlertext = await srv.sql("SELECT 1 FROM anruf_kosten").then(
+      () => assert.fail("Voraussetzung: der eigene Abruf auf die umbenannte Tabelle scheitert"),
+      (err) => err.message,
+    );
+    assert.match(fehlertext, /\S\s+\S/, "Voraussetzung: der Fehlertext besteht aus mehreren Wörtern");
+
+    starteLauf(dienst);
+    assert.equal(
+      await ersteSpeicherMeldung(dienst, "-"),
+      `[anrufkosten] quelle=speicher grund=${mitUnterstrichen(fehlertext)} call=-`,
+      "die Meldung nennt Quelle und lesbaren Grund, ohne Anruf",
+    );
+  });
+});
