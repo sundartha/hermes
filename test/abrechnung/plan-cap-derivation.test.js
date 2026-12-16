@@ -1,38 +1,22 @@
-import test, { before } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, ops, aboUeberAbgleich, backfillMod, planCapsMod;
-let USAGE_EVENT_KIND, KYC_LEVEL, CATALOG_SLUGS;
+await importNachUmgebung({ MAX_BUDGET_EUR: "30", VOICE_TARIFF_DEFAULT_CENTS: "6" });
+const { makePgStore } = await import("../../src/store/pg.js");
+const { config } = await import("../../src/config.ts");
+const ops = await import("../../src/store/state-ops.js");
+const { aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js");
+const backfillMod = await import("../../src/billing/backfill-profiles.ts");
+const planCapsMod = await import("../../src/billing/plan-caps.ts");
+const { CATALOG_SLUGS } = await import("../../src/plans.ts");
+const { USAGE_EVENT_KIND } = await import("../../src/begriffe/abrechnung.ts");
+const { KYC_LEVEL } = await import("../../src/begriffe/mandant.ts");
 
-before(async () => {
-  [
-    { makePgStore },
-    { config },
-    ops,
-    { aboUeberAbgleich },
-    backfillMod,
-    planCapsMod,
-    { CATALOG_SLUGS },
-    { USAGE_EVENT_KIND },
-    { KYC_LEVEL },
-  ] = await importNachUmgebung(
-    { MAX_BUDGET_EUR: "30", VOICE_TARIFF_DEFAULT_CENTS: "6" },
-    () => import("../../src/store/pg.js"),
-    () => import("../../src/config.ts"),
-    () => import("../../src/store/state-ops.js"),
-    () => import("../helpers/abo-ueber-abgleich.js"),
-    () => import("../../src/billing/backfill-profiles.ts"),
-    () => import("../../src/billing/plan-caps.ts"),
-    () => import("../../src/plans.ts"),
-    () => import("../../src/begriffe/abrechnung.ts"),
-    () => import("../../src/begriffe/mandant.ts"),
-  );
-  config.billing.stripeStarterPriceId = "price_starter_test";
-  config.billing.stripeBusinessPriceId = "price_business_test";
-});
+config.billing.stripeStarterPriceId = "price_starter_test";
+config.billing.stripeBusinessPriceId = "price_business_test";
 
 async function makeTestStore() {
   const db = await neuePglite();
