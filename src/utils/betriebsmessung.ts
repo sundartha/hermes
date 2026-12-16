@@ -60,6 +60,7 @@ interface AnrufZaehler {
   annahmezeit: Histogramm;
   fristVersaeumt: Zaehler;
   kostenFehlen: Zaehler;
+  aboKonflikt: Zaehler;
 }
 
 interface SpeichernZaehler {
@@ -115,6 +116,7 @@ const NAMEN = Object.freeze({
   anrufkostenFehlen: "hermes.cost.collect_failed",
   speichernDauer: "hermes.store.save.duration",
   speichernFehler: "hermes.store.save.failed",
+  stripeAboKonflikt: "hermes.stripe.subscription_conflict",
 });
 
 export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher" });
@@ -219,6 +221,7 @@ function anrufMessung(meter: Meter): Beenden {
     annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, { unit: "s" }),
     fristVersaeumt: meter.createCounter(NAMEN.anrufFristVersaeumt),
     kostenFehlen: meter.createCounter(NAMEN.anrufkostenFehlen),
+    aboKonflikt: meter.createCounter(NAMEN.stripeAboKonflikt),
   };
   for (const frist of Object.values(VERSAEUMTE_FRIST)) zaehleFristVersaeumt(frist, 0);
   for (const quelle of Object.values(KOSTEN_QUELLE)) zaehleKostenFehlend(quelle, 0);
@@ -267,6 +270,10 @@ export function zaehleAnrufAbgelehnt(grund: string): void {
 
 export function zaehleFristVersaeumt(frist: string, anzahl = 1): void {
   fangeFehler("anruf_frist_versaeumt", () => anrufZaehler?.fristVersaeumt.add(anzahl, { frist }));
+}
+
+export function zaehleAboKonflikt(): void {
+  fangeFehler("stripe_abo_konflikt", () => anrufZaehler?.aboKonflikt.add(1));
 }
 
 export function zaehleKostenFehlend(quelle: string, anzahl = 1): void {

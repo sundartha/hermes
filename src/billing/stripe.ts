@@ -43,6 +43,7 @@ interface StripeAbo {
 interface StripeAntwort extends FehlerKoerper {
   id?: string;
   data?: unknown;
+  has_more?: unknown;
   url?: string;
   customer?: string;
   setup_intent?: { payment_method?: unknown } | null;
@@ -474,6 +475,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
     assertOk(res, "listCustomerSubscriptions");
     const json: StripeAntwort = await res.json().catch(() => ({}));
+    if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
   },
 

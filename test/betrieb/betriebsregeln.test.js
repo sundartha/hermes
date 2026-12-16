@@ -93,6 +93,15 @@ test("datenbank-speichern-fehlt: Abweichung an Regel oder Seite ist rot", () => 
   pruefeRegel("datenbank-speichern-fehlt", "hermes_store_save_failed_total");
 });
 
+test("stripe-zwei-abos: Regel auf hermes_stripe_subscription_conflict_total mit Schwelle gt 0 und Seite unter docs/betrieb/alarme", () => {
+  const UID = "stripe-zwei-abos";
+  const befund = `${UID}: Schwelle, Dauer oder noDataState weicht von soll ab`;
+  const andererVergleich = mitRegel(UID, '"type":"gt"', '"type":"lt"');
+  assert.deepEqual(andererVergleich, [1, befund], `${REGELDATEI} enthält die Regel ${UID} mit Vergleich gt`);
+  assert.deepEqual(mitRegel(UID, '"params":[0]', '"params":[1]'), [1, befund], `die Regel ${UID} hat die Schwelle 0`);
+  pruefeRegel(UID, "hermes_stripe_subscription_conflict_total");
+});
+
 test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", () => {
   const lauf = mitDatei("src/utils/betriebsmessung.ts", (text) =>
     text.replace('"hermes.queue.oldest_age"', '"hermes.queue.anders"'),

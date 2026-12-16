@@ -4,7 +4,14 @@ import crypto from "node:crypto";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
-import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_FALSCHES_GEHEIMNIS, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import {
+  OTLP_MESSWERTE_TOKEN,
+  STRIPE_ABGLEICH_SCHLUESSEL,
+  STRIPE_FALSCHES_GEHEIMNIS,
+  STRIPE_ROUTEN_GEHEIMNIS,
+  WEB_SITZUNGS_GEHEIMNIS,
+} from "../gemeinsam/erfundene-geheimnisse.js";
 
 const KUNDE_SUB = "abgleich-kunde";
 const MANDANT = `t_${KUNDE_SUB}`;
@@ -48,11 +55,13 @@ const ALTE_KARTE = "pm_schon_gebunden";
 const AKTIVIERUNGS_ALARM = "[Hermes] Aktivierung wartet auf Provisioning: ";
 const NUMMER_EINGEREIHT = { ok: true, wert: { reason: "queued" } };
 const NUMMER_ZURUECKGEHALTEN = { ok: false, fehler: "tenant_cap" };
+const ABO_KONFLIKT = "hermes.stripe.subscription_conflict";
+const EXPORT_INTERVALL_MS = 60_000;
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, starteTelemetrie;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { starteTelemetrie }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -60,6 +69,7 @@ before(async () => {
       () => import("../../src/app.js"),
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
+      () => import("../../src/utils/telemetrie.ts"),
     );
   Object.assign(config.billing, {
     paymentEnabled: true,
@@ -486,6 +496,49 @@ test("Kriterium 9: Stripe liefert zwei laufende Abos, die Route antwortet 200 un
     const vorher = await stand(h);
     assert.equal((await h.melde(aboGeloescht(NEU))).status, HTTP_OK);
     assert.deepEqual(await stand(h), vorher, "Kopie, Zahlungsart und Mandantenstatus feldgleich");
+  });
+});
+
+const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
+const zahl = (punkt) => Number(punkt.asInt ?? punkt.asDouble);
+
+async function konflikteGezaehlt({ telemetrie, empfaenger }) {
+  await telemetrie.spuele();
+  const letzter = empfaenger.exporte.at(-1) ?? { resourceMetrics: [] };
+  const punkte = metrikenVon(letzter)
+    .filter((m) => m.name === ABO_KONFLIKT && m.sum)
+    .flatMap((m) => m.sum.dataPoints);
+  return punkte.reduce((summe, punkt) => summe + zahl(punkt), 0);
+}
+
+async function mitMessung(lauf) {
+  const empfaenger = await startEmpfaenger();
+  try {
+    const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: OTLP_MESSWERTE_TOKEN, intervallMs: EXPORT_INTERVALL_MS });
+    try {
+      return await lauf({ telemetrie, empfaenger });
+    } finally {
+      await telemetrie.stoppe();
+    }
+  } finally {
+    await empfaenger.stop();
+  }
+}
+
+test("Kriterium 9: Stripe liefert zwei laufende Abos, die Kennzahl hermes.stripe.subscription_conflict steigt um genau 1", async () => {
+  const abos = [abo({}), abo({ id: ZWEITES, status: "past_due", preis: BUSINESS_PREIS })];
+  await mitMessung(async (messung) => {
+    await mitHermes({ stripe: { abos: [abos[0]] }, ...AKTIV_MIT_KOPIE }, async (h) => {
+      assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
+    });
+    const vorher = await konflikteGezaehlt(messung);
+    assert.equal(vorher, 0, "ein einziges laufendes Abo zählt keinen Konflikt");
+    await mitHermes({ stripe: { abos }, ...AKTIV_MIT_KOPIE }, async (h) => {
+      const vorherStand = await stand(h);
+      assert.equal((await h.melde(aboGeloescht(NEU))).status, HTTP_OK);
+      assert.deepEqual(await stand(h), vorherStand, "Kopie, Zahlungsart und Mandantenstatus feldgleich");
+    });
+    assert.equal(await konflikteGezaehlt(messung), vorher + 1, `${ABO_KONFLIKT} steigt bei zwei laufenden Abos um genau 1`);
   });
 });
 
