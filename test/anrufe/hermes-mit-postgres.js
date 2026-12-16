@@ -567,8 +567,10 @@ export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, ma
   }
 }
 
-const TRENNEN_SQL = `SELECT pid, pg_terminate_backend(pid, $1) AS beendet FROM pg_stat_activity
-  WHERE datname = current_database() AND pid <> pg_backend_pid()`;
+const ANDERE_SITZUNGEN = "FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()";
+const TRENNEN_SQL = `SELECT pg_terminate_backend(pid, $1) ${ANDERE_SITZUNGEN}`;
+const OFFENE_SITZUNGEN_SQL = `SELECT pid, backend_type, state, wait_event ${ANDERE_SITZUNGEN}`;
+const TRENNEN_RUNDEN = 3;
 
 function setzeZugang(db, erlaubt) {
   const datenbank = new URL(db.adresse).pathname.slice(1);
@@ -588,9 +590,13 @@ async function rolleKommtNichtRein(db) {
 
 export async function sperreDatenbank(sql, db) {
   await setzeZugang(db, false);
-  const { rows } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
-  const offen = rows.filter((zeile) => !zeile.beendet);
-  if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
+  let offen = [];
+  for (let runde = 0; runde < TRENNEN_RUNDEN; runde += 1) {
+    await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
+    offen = (await sql(OFFENE_SITZUNGEN_SQL)).rows;
+    if (offen.length === 0) break;
+  }
+  if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_RUNDEN} Runden je ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
   await rolleKommtNichtRein(db);
 }
 
