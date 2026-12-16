@@ -16,11 +16,12 @@ import {
   anrufeVon,
   abgelehnt,
 } from "../helpers/ausgehende-sperren.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const E164_FEHLER = "invalid_e164";
 
 test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.164-Nummer", async () => {
-  await mitServer({ seed: aufbau([{ name: "a" }]) }, async (srv) => {
+  await mitServer({ seed: aufbau([{ name: "a", tenant: kontingentSaat() }]) }, async (srv) => {
     abgelehnt(await rufe(srv, "a", { to: "+4918012345678" }), [HTTP_FORBIDDEN, "denylist"], "denylist",
     );
     for (const zu of ["+431234", "+4312345678901234"]) {
@@ -43,7 +44,11 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
 
 test("3395-R4: Tenant-Budget - Decke 0, Reserve knapp ueber dem Rest, genau passend, danach erschoepft", async () => {
   const nr = "+15005550006";
-  const zeilen = [{ name: "null", nr }, { name: "knapp", nr }, { name: "genau", nr }];
+  const zeilen = [
+    { name: "null", nr, tenant: kontingentSaat() },
+    { name: "knapp", nr, tenant: kontingentSaat() },
+    { name: "genau", nr, tenant: kontingentSaat() },
+  ];
   const decke = { null: 0, knapp: 59, genau: 60 };
   const budgets = Object.entries(decke).map(([name, cents]) => ({
     tenantId: `t-${name}`,
@@ -87,11 +92,11 @@ test("3395-R4: Plan-Minuten - ohne Tarif, ohne Periode oder mit entzogenem Gutha
 
 test("3395-R4: Herkunft - die Absendernummer muss im Zielland des Mandanten zugelassen sein", async () => {
   const zeilen = [
-    { name: "heimisch", nr: "+4930111222333", tenant: { country: "DE" } },
-    { name: "fremd", nr: "+436601234567", tenant: { country: "DE" } },
-    { name: "auslandsziel", nr: "+436601234568", tenant: { country: "DE" } },
-    { name: "plattform", nr: "+15005550006", tenant: { country: "DE" } },
-    { name: "ohneland", nr: "+436601234569" },
+    { name: "heimisch", nr: "+4930111222333", tenant: { country: "DE", ...kontingentSaat() } },
+    { name: "fremd", nr: "+436601234567", tenant: { country: "DE", ...kontingentSaat() } },
+    { name: "auslandsziel", nr: "+436601234568", tenant: { country: "DE", ...kontingentSaat() } },
+    { name: "plattform", nr: "+15005550006", tenant: { country: "DE", ...kontingentSaat() } },
+    { name: "ohneland", nr: "+436601234569", tenant: kontingentSaat() },
   ];
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
     assert.equal((await rufe(srv, "heimisch")).status, HTTP_OK);
