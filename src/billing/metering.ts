@@ -1,7 +1,7 @@
 import { config as defaultConfig } from "../config.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { callStartAnchorMs, carrierEndMsOf } from "../begriffe/anrufdauer.ts";
-import { chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store/state-ops.js";
+import { chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store.js";
 import { tariffCentsPerMin } from "../telephony/outbound-gates.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { yearMonthKey } from "../utils/month.ts";

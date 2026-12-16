@@ -11,10 +11,10 @@ import { provisionReason } from "../billing/provision-outcome.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import {
   registerTenant,
-  setTenantGeo,
+  setTenantGeoImZustand as setTenantGeo,
   normalizePrivateNumber,
   requestNumber,
-} from "../store/state-ops.js";
+} from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { fehler } from "../utils/ergebnis.ts";

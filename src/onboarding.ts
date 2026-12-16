@@ -4,15 +4,15 @@ import {
   activateNumber,
   attachNumberPaymentIntent,
   attachNumberRegistration,
-  markNumberElInboundTrunkBelegt,
+  markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
   failNumber,
   markNumberGekauft,
   releaseNumber,
   findNumber,
   numberBusyReason,
-  tenantStripe,
-  tenantSubscription,
-} from "./store/state-ops.js";
+  tenantStripeImZustand as tenantStripe,
+  tenantSubscriptionImZustand as tenantSubscription,
+} from "./store.js";
 import {
   holdAmountForProviderPrice,
   monthlyCostCentsForProviderPrice,

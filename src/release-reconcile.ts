@@ -5,10 +5,10 @@ import {
   releaseNumber,
   numberBusyReason,
   unbindOwnPlatformBindings,
-  tenantInactive,
+  tenantInactiveImZustand as tenantInactive,
   tenantNumbersForErase,
   RELEASE_VERDICT,
-} from "./store/state-ops.js";
+} from "./store.js";
 import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { fehlerText } from "./utils/fehler-text.ts";
 
