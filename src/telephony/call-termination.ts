@@ -100,7 +100,7 @@ export function billThunk(
 
 export type Auflegeergebnis = "kein-weg" | readonly PromiseSettledResult<unknown>[];
 
-type Auflegeauftrag = { beine: readonly (string | undefined)[] } & (
+type Auflegeauftrag = { beine: readonly (string | null | undefined)[] } & (
   | { steuerung: Pick<VoiceControl, "endCallViaCallControl">; sid?: undefined }
   | { steuerung: VoiceControl; sid: string | null | undefined }
 );
