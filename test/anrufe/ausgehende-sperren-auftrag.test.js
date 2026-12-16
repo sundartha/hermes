@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import {
   HTTP_OK,
   HTTP_BAD_REQUEST,
@@ -21,12 +22,12 @@ const ELEVENLABS_ANRUFE_JE_SERVER = 4;
 
 test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher Vorwahl, Dauer nie ueber der Notbremse", async () => {
   const faelle = [
-    { name: "inland", nr: "+4930111222333", to: ZIEL, reserve: 40, dauer: 360 },
-    { name: "ausland", nr: "+4930111222333", to: AT_ZIEL, reserve: 60, dauer: 240 },
-    { name: "andereVorwahl", nr: "+4930111222333", to: "+33612345678", reserve: 60, dauer: 240 },
-    { name: "franzoesisch", nr: "+33123456789", to: "+33612345678", reserve: 40, dauer: 360 },
-    { name: "plattform", nr: "+15005550006", to: ZIEL, reserve: 60, dauer: 240 },
-    { name: "plattformAusland", nr: "+15005550006", to: AT_ZIEL, reserve: 60, dauer: 240 },
+    { name: "inland", nr: "+4930111222333", to: ZIEL, reserve: 40, dauer: 360, tenant: kontingentSaat() },
+    { name: "ausland", nr: "+4930111222333", to: AT_ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
+    { name: "andereVorwahl", nr: "+4930111222333", to: "+33612345678", reserve: 60, dauer: 240, tenant: kontingentSaat() },
+    { name: "franzoesisch", nr: "+33123456789", to: "+33612345678", reserve: 40, dauer: 360, tenant: kontingentSaat() },
+    { name: "plattform", nr: "+15005550006", to: ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
+    { name: "plattformAusland", nr: "+15005550006", to: AT_ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
   ];
   for (let von = 0; von < faelle.length; von += ELEVENLABS_ANRUFE_JE_SERVER) {
     const gruppe = faelle.slice(von, von + ELEVENLABS_ANRUFE_JE_SERVER);
@@ -46,7 +47,7 @@ test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher V
 });
 
 test("3395-R4: Texte und Auftrag - Laengengrenzen und Typ werden vor dem Anruf geprueft", async () => {
-  await mitServer({ seed: aufbau([{ name: "a" }]), env: { PER_TARGET_CALL_CAP: "100", MAX_CALLS_PER_HOUR: "100" } }, async (srv) => {
+  await mitServer({ seed: aufbau([{ name: "a", tenant: kontingentSaat() }]), env: { PER_TARGET_CALL_CAP: "100", MAX_CALLS_PER_HOUR: "100" } }, async (srv) => {
     const zuLang = [
       [{ objective: "x".repeat(501) }, { error: "too_long", field: "objective", max: 500 }],
       [{ briefing: "x".repeat(5001) }, { error: "too_long", field: "briefing", max: 5000 }],

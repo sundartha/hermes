@@ -7,6 +7,7 @@ import { starteAttrappe } from "./attrappen-server.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const ZIEL = "+4915112345678";
@@ -62,7 +63,7 @@ async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
-        { id: MANDANT_OHNE_LOOKUP, status: "active", ownerName: "Kunde ohne Nachschlagen", kycLevel: "id_verified" },
+        { id: MANDANT_OHNE_LOOKUP, status: "active", ownerName: "Kunde ohne Nachschlagen", kycLevel: "id_verified", ...kontingentSaat() },
       ],
       numbers: [vorspannSeedNummer({ tenantId: MANDANT_OHNE_LOOKUP, nummer: ABSENDER_OHNE_LOOKUP })],
       profiles: { [MANDANT_OHNE_LOOKUP]: { allowLookup: false, maxCallsPerHour: ANRUFE_JE_STUNDE } },

@@ -8,6 +8,7 @@ import { stdioSnapshot } from "../mcp-draht-pfade.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TENANT = "t_anrufsprache";
 const SUB = "sub-anrufsprache";
@@ -42,7 +43,7 @@ const beendeterAnruf = (id, language, startedAt) =>
 function seed(calls) {
   const bestand = seedState({
     calls,
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() }],
     profiles: { [TENANT]: { ...planProfileFor("business"), maxCallsPerHour: ANRUFE_JE_STUNDE } },
     numbers: [
       {

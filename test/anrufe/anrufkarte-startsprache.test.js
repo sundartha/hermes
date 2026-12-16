@@ -6,6 +6,7 @@ import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpe
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TENANT = "t_anrufkarte";
 const SUB = "sub-anrufkarte";
@@ -30,7 +31,7 @@ async function speichereMandantensprache(srv) {
 
 function seed() {
   const bestand = seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() }],
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [
       {
