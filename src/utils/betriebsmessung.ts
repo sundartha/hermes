@@ -59,6 +59,7 @@ interface AnrufZaehler {
   dauer: Histogramm;
   annahmezeit: Histogramm;
   fristVersaeumt: Zaehler;
+  kostenFehlen: Zaehler;
 }
 
 interface SpeichernZaehler {
@@ -111,9 +112,12 @@ const NAMEN = Object.freeze({
   anrufDauer: "hermes.call.duration",
   anrufAnnahmezeit: "hermes.call.answer_time",
   anrufFristVersaeumt: "hermes.call.deadline_missed",
+  anrufkostenFehlen: "hermes.cost.collect_failed",
   speichernDauer: "hermes.store.save.duration",
   speichernFehler: "hermes.store.save.failed",
 });
+
+export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher" });
 
 export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschluss: "abschluss" });
 
@@ -214,8 +218,10 @@ function anrufMessung(meter: Meter): Beenden {
     dauer: meter.createHistogram(NAMEN.anrufDauer, { unit: "s" }),
     annahmezeit: meter.createHistogram(NAMEN.anrufAnnahmezeit, { unit: "s" }),
     fristVersaeumt: meter.createCounter(NAMEN.anrufFristVersaeumt),
+    kostenFehlen: meter.createCounter(NAMEN.anrufkostenFehlen),
   };
   for (const frist of Object.values(VERSAEUMTE_FRIST)) zaehleFristVersaeumt(frist, 0);
+  for (const quelle of Object.values(KOSTEN_QUELLE)) zaehleKostenFehlend(quelle, 0);
   return () => {
     anrufZaehler = null;
   };
@@ -261,6 +267,10 @@ export function zaehleAnrufAbgelehnt(grund: string): void {
 
 export function zaehleFristVersaeumt(frist: string, anzahl = 1): void {
   fangeFehler("anruf_frist_versaeumt", () => anrufZaehler?.fristVersaeumt.add(anzahl, { frist }));
+}
+
+export function zaehleKostenFehlend(quelle: string, anzahl = 1): void {
+  fangeFehler("anrufkosten_fehlen", () => anrufZaehler?.kostenFehlen.add(anzahl, { quelle }));
 }
 
 export function messeAnrufEnde({ richtung, ergebnis, grund, dauerS, annahmeS }: AnrufEnde): void {
