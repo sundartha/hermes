@@ -148,6 +148,16 @@ test("Neukunde wählt Starter: eine Abo-Session mit Tarifpreis und Einrichtung R
   });
 });
 
+test("Neukunde ohne widerrufBeginn im Körper: Hermes verlangt keine eigene Zustimmung, die Session entsteht mit Pflicht-Häkchen", async () => {
+  await mitApp("ohne_abo", async (app, stripe) => {
+    const res = await bezahlen(app, { plan: "starter", sprache: "de" });
+    assert.equal(res.status, 200, `ohne widerrufBeginn keine Ablehnung consent_required, ist aber ${res.status} ${res.body}`);
+    assert.deepEqual(JSON.parse(res.body), { url: CHECKOUT_URL });
+    const felder = einzigeSession(stripe);
+    assert.equal(felder.get("consent_collection[terms_of_service]"), "required", "die Zustimmung holt das Pflicht-Häkchen auf der Stripe-Seite ein");
+  });
+});
+
 const ZUSTIMMUNG_JE_SPRACHE = [
   ["de", ZUSTIMMUNG_DE],
   ["en", ZUSTIMMUNG_EN],

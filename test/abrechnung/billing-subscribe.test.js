@@ -178,9 +178,13 @@ test("hasActiveSubscription: gemeinsames Praedikat spiegelt store.tenantSubscrip
   assert.equal(hasActiveSubscription(fakeStore({ sub: "sub_old" }), TENANT), true, "Abo vorhanden -> true");
 });
 
-test("checkoutSessionIdempotencyKey: der Zustimmungszeitpunkt gehoert zum Schluessel, ohne ihn bleibt der Schluessel wie bisher", () => {
+test("checkoutSessionIdempotencyKey: Schluessel aus Mandant, Tarif, Preis und Kunde, ohne Zustimmungszeitpunkt", () => {
   const basis = { tenant: "t", planSlug: "starter", priceId: "p", customerId: "c" };
   assert.equal(checkoutSessionIdempotencyKey(basis), "subcs_t_starter_p_c");
   const at = "2026-12-01T10:00:00.000Z";
-  assert.equal(checkoutSessionIdempotencyKey({ ...basis, widerrufBeginnAt: at }), `subcs_t_starter_p_c_${at}`);
+  assert.equal(
+    checkoutSessionIdempotencyKey({ ...basis, widerrufBeginnAt: at }),
+    "subcs_t_starter_p_c",
+    "die Zustimmung holt Stripe auf der Bezahlseite ein, Hermes nimmt keinen Zeitpunkt in den Schluessel",
+  );
 });
