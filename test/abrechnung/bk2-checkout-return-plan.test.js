@@ -22,6 +22,8 @@ const CHECKOUT_OUTCOME = Object.freeze({
   currentPeriodEnd: PERIOD_END,
   planSlug: "starter",
 });
+const PROFILSCHLUESSEL_STARTER = 8;
+const PROVISIONING_GRUND = "queued";
 const KARTE_AUS_DEM_ABO = Object.freeze({ id: "pm_b", object: "payment_method", type: "card" });
 
 function stripeAbo({ id = "sub_new", status = "active", preis = "price_starter" } = {}) {
@@ -48,7 +50,7 @@ const CONFIG = {
   stripeCustomerRetryDelayMs: 0,
 };
 
-function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false, stripeAbos = [stripeAbo()] } = {}) {
+function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false, stripeAbos = [stripeAbo()], stripeNichtErreichbar = false } = {}) {
   let subCheckoutCallCount = 0;
   return {
     createCustomer: async () => ({ customerId: "cus_fresh" }),
@@ -79,6 +81,7 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
     },
     listCustomerSubscriptions: async (customerId) => {
       spy.kundenAbfragen.push(customerId);
+      if (stripeNichtErreichbar) throw new Error("Stripe HTTP 500");
       return stripeAbos;
     },
     retrievePaymentMethodType: async () => "card",
@@ -92,6 +95,7 @@ async function setup({
   checkoutOutcome = {},
   staleCustomerHeal = false,
   stripeAbos,
+  stripeNichtErreichbar,
 } = {}) {
   const { store, runner } = await makePgTestStore();
 
@@ -121,10 +125,10 @@ async function setup({
     email: "bk2@kunde.de",
     audit: (event, _req, detail) => auditCalls.push({ event, detail }),
     config: withConfigNamespaces({ ...CONFIG, ...configPatch }),
-    billing: fakeBilling(billingSpy, checkoutOutcome, { staleCustomerHeal, stripeAbos }),
+    billing: fakeBilling(billingSpy, checkoutOutcome, { staleCustomerHeal, stripeAbos, stripeNichtErreichbar }),
     provision: async (t) => {
       provisionSpy.push(t);
-      return { ok: true, wert: { reason: "queued" } };
+      return { ok: true, wert: { reason: PROVISIONING_GRUND } };
     },
   });
   return { ...app, store, billingSpy, provisionSpy, auditCalls };
@@ -430,7 +434,11 @@ test("(27) erfolgreiche Abo-Rueckkehr -> Audit self_service_subscribe nennt Plan
     const [detail, ...rest] = auditDetail(s, "self_service_subscribe");
     assert.equal(rest.length, 0);
     assert.ok(detail.startsWith(`tenant=${TENANT} plan=starter outcome=ok `), detail);
-    assert.match(detail, / profile=\S+ provision=\S+$/);
+    assert.equal(
+      detail,
+      `tenant=${TENANT} plan=starter outcome=ok profile=ok:${PROFILSCHLUESSEL_STARTER} provision=${PROVISIONING_GRUND}`,
+      "Profil und Provisioning im Audit sind die Werte der tatsaechlichen Aktivierung",
+    );
   } finally {
     await s.close();
   }
@@ -492,4 +500,38 @@ test("(32) setup-checkout mit plan als Zahl, Array oder Objekt -> reiner Karten-
       await s.close();
     }
   }
+});
+
+async function aboRueckkehrScheitert({ setupOptionen = {}, vorbereiten = () => {}, outcome }) {
+  const s = await setup(setupOptionen);
+  try {
+    vorbereiten(s);
+    const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
+    assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet ohne Absturz weiter");
+    assert.equal(ret.location, "/app?sub=failed", "ein nicht aktiver Abgleich fuehrt auf den Fehlschlag-Weg");
+    assert.deepEqual(
+      auditDetail(s, "self_service_subscribe"),
+      [`tenant=${TENANT} plan=starter outcome=${outcome}`],
+      "genau ein Audit ohne Profil und Provisioning",
+    );
+    assert.deepEqual(s.provisionSpy, [], "kein Provisioning");
+  } finally {
+    await s.close();
+  }
+}
+
+test("(33) return ?plan=starter, Stripe antwortet mit 500 -> sub=failed, Audit outcome=stripe_error ohne Profil und Provisioning", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await aboRueckkehrScheitert({ setupOptionen: { stripeNichtErreichbar: true }, outcome: "stripe_error" });
+});
+
+test("(34) return ?plan=starter, Mandant ohne Stripe-Kunde -> sub=failed, Audit outcome=stripe_error ohne Profil und Provisioning", () =>
+  aboRueckkehrScheitert({
+    vorbereiten: (s) => ops.setTenantStripe(s.store.load(), TENANT, { customerId: null }),
+    outcome: "stripe_error",
+  }));
+
+test("(35) return ?plan=starter, Stripe liefert keine Abos (weiss nicht) -> sub=failed, Audit outcome=weiss_nicht ohne Profil und Provisioning", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await aboRueckkehrScheitert({ setupOptionen: { stripeAbos: [] }, outcome: "weiss_nicht" });
 });
