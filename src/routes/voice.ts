@@ -9,7 +9,7 @@ import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { callTariffCentsPerMin } from "../billing/metering.ts";
 import { say as sayD, hangup as hangupD } from "../telephony/directives.ts";
 import type { VoiceProfile } from "../telephony/directives.ts";
-import { SPEAK_OUTCOME } from "../telephony/adapters/telnyx/speak-events.ts";
+import { SPEAK_OUTCOME } from "../telephony/registry.ts";
 import { kundentext } from "../i18n/kundentext.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";

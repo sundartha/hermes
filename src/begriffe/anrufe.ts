@@ -27,6 +27,8 @@ export function openingSentenceSchema(): z.ZodString {
 
 export const ANRUFSTART_WARTEFRIST_MAX_MS = 120_000;
 
+export const ANRUF_STEUERN_FRIST_MS = 8_000;
+
 export const NICHT_ERREICHT_FRIST_MS = 75_000;
 
 export const PROBE_VORAB_METHODE = "probe/voraussetzungen";
