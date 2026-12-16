@@ -100,7 +100,7 @@ test("Einstellungen staging: das Status-Token muss gesetzt und mindestens 32 Zei
     }
   };
   assert.deepEqual(
-    lesen({ ...BASIS_UMGEBUNG, STAGING_STATUS_TOKEN: STATUS_TOKEN }).zeilen,
+    lesen({ ...BASIS_UMGEBUNG, STAGING_STATUS_TOKEN: STATUS_TOKEN }).zeilen.filter((zeile) => !zeile.startsWith("::add-mask::")),
     [],
     "der Befehl staging liest seine Einstellungen ohne Telnyx-Schlüssel",
   );
