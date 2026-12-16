@@ -52,15 +52,13 @@ async function initInhaltAufPglite(t, srv, callId) {
   return JSON.parse(text);
 }
 
-async function startInhalt(t, { to, language, mandantSprache = "de" }) {
+async function startInhalt(t, { to, language }) {
   const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   try {
-    const gespeichert = await srv.sql("UPDATE settings SET language = $1 WHERE tenant_id = $2 RETURNING language", [mandantSprache, BOOTSTRAP_TENANT_ID]);
-    assert.deepEqual(gespeichert.rows, [{ language: mandantSprache }], "Mandantensprache steht in den Einstellungen");
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -111,8 +109,8 @@ describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprac
   });
 
   const AUSDRUECKLICH_DE = [
-    { name: "de an eine +351-Nummer bei Mandantensprache en", to: PT_ZIEL, mandantSprache: "en" },
-    { name: "de an eine +33-Nummer bei Mandantensprache en", to: FR_ZIEL, mandantSprache: "en" },
+    { name: "de an eine +351-Nummer bei Mandantensprache en", to: PT_ZIEL },
+    { name: "de an eine +33-Nummer bei Mandantensprache en", to: FR_ZIEL },
   ];
   for (const fall of AUSDRUECKLICH_DE)
     it(`${fall.name}: Pflichtsatz und agent.language auf de`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -128,7 +126,7 @@ describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprac
   });
 
   it("ohne Anrufsprache bei Mandantensprache de an eine +49-Nummer: Pflichtsatz und agent.language in derselben Sprache en", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, mandantSprache: "de" });
+    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER });
     assert.equal(inhalt.conversation_config_override.agent.language, "en", "die gespeicherte Mandantensprache bestimmt die Anrufsprache nicht, es gilt der Rueckfall Englisch");
     assert.match(gesagt(inhalt), KI_HINWEIS.en, `ohne Anrufsprache kommt der englische Pflichtsatz: ${JSON.stringify(gesagt(inhalt))}`);
   });

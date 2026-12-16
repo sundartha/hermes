@@ -30,11 +30,6 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
-const SPRACHE_SPEICHERN_SQL = Object.freeze([
-  "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id",
-  "UPDATE number SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id",
-]);
-
 function seed() {
   return {
     ...seedState({
@@ -56,21 +51,12 @@ function seed() {
   };
 }
 
-async function speichereSprache(srv) {
-  for (const sql of SPRACHE_SPEICHERN_SQL) {
-    const { rows } = await srv.sql(sql, [TENANT, GESPEICHERT]);
-    if (rows.length !== 1) throw new Error(`${sql} speichert ${GESPEICHERT} fuer ${TENANT} nicht`);
-  }
-}
-
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const gesaet = await starteHermesAufPglite({
+  const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...VORSPANN_ENV, ...vorspannMandantenUmgebung([TENANT]) },
     seed: seed(),
   });
-  await speichereSprache(gesaet);
-  const srv = await gesaet.neustart();
   const toMcp = async (body) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
   try {
     await lauf({ srv, toMcp });

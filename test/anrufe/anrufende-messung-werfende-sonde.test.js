@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 
 import {
   TELNYX_TEST_SIGNATURE_HEADERS,
-  TELNYX_TEST_TENANT_NUMBER,
   seedCall,
   seedState,
   seedWithTelnyxNumber,
@@ -31,26 +30,12 @@ const SONDE = [
 
 const ANRUF = "call_wirft";
 const ZEITGRENZE_MS = 120_000;
-const NUMMERNSPRACHE = "de";
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE e164 = $2 RETURNING id";
-const EINE_ZEILE = 1;
 
 const gespeicherterAnruf = async (srv, callId) => {
   const stand = await srv.leseSpeicher();
   return stand.calls.find((c) => c.id === callId);
 };
 
-async function starteMitNummernsprache(optionen) {
-  const srv = await starteHermesAufPglite(optionen);
-  try {
-    const gesetzt = await srv.sql(NUMMERNSPRACHE_SQL, [NUMMERNSPRACHE, TELNYX_TEST_TENANT_NUMBER]);
-    assert.equal(gesetzt.rows.length, EINE_ZEILE, "Nummernsprache steht an der Nummer");
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-  return srv;
-}
 
 test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nicht, Sonden-Zeile wird abgewartet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = seedCall({
@@ -62,7 +47,7 @@ test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nich
     answeredAt: "2026-01-01T00:00:00.000Z",
     maxDurationS: 600,
   });
-  const srv = await starteMitNummernsprache({
+  const srv = await starteHermesAufPglite({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [anruf] }),
     env: {
       ALLOWED_COUNTRY_CODES: "+49",

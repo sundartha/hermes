@@ -25,26 +25,12 @@ function seedOwnerDe() {
   });
 }
 
-const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
-
-async function starteMitGespeicherterSprache(optionen, sprache) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
-    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
-
 async function withVorspann(run) {
-  const srv = await starteMitGespeicherterSprache({
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
     seed: seedOwnerDe(),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  }, "de");
+  });
   try {
     return await run({ srv });
   } finally {

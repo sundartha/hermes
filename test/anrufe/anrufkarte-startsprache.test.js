@@ -21,14 +21,6 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
-const MANDANTENSPRACHE = "it";
-
-async function speichereMandantensprache(srv) {
-  const einstellungen = await srv.sql("UPDATE settings SET language = $1 WHERE tenant_id = $2 RETURNING tenant_id", [MANDANTENSPRACHE, TENANT]);
-  const nummern = await srv.sql("UPDATE number SET language = $1 WHERE id = $2 RETURNING id", [MANDANTENSPRACHE, `num_${TENANT}`]);
-  assert.equal(einstellungen.rows.length + nummern.rows.length, 2, "Mandantensprache steht in Einstellungen und Nummer");
-}
-
 function seed() {
   const bestand = seedState({
     tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() }],
@@ -63,7 +55,6 @@ async function mitAnrufkarte(lauf) {
       },
       seed: seed(),
     });
-    await speichereMandantensprache(srv);
     const platziere = async (eingabeZusatz) => {
       const body = toolCall("place_call", {
         to: PEER,

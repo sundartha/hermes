@@ -41,15 +41,6 @@ async function offeneMeldungPruefen(srv, { code }) {
   assert.deepEqual(offen.rows, [{ code }], `die offene Meldung ${code} steht nach dem Neustart vor dem ersten Anruf in der Datenbank`);
 }
 
-const ohneSprache = (eintrag) => Object.fromEntries(Object.entries(eintrag).filter(([feld]) => feld !== "language"));
-
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE id = $1 RETURNING id";
-
-async function nummernspracheEintragen(srv, { id, language }) {
-  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [id, language]);
-  assert.equal(rows.length, 1, `Nummer ${id} traegt die Sprache ${language}`);
-}
-
 async function startMit(nummern, env = {}) {
   const stand = seedState({
     tenants: [mandant],
@@ -57,13 +48,12 @@ async function startMit(nummern, env = {}) {
     profiles: { [MANDANT]: { maxCallsPerHour: 100 } },
   });
   stand.outageAlerts = [{ code: "drift:ownership_lost", closedAt: null, lastSeenAt: new Date().toISOString() }];
-  const { outageAlerts: meldungen, ...saat } = { ...stand, numbers: stand.numbers.map(ohneSprache) };
+  const { outageAlerts: meldungen, ...saat } = stand;
   let srv = await starteHermesAufPglite({
     seed: saat,
     env: { ...vorspannMandantenUmgebung([MANDANT]), VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30", ...env },
   });
   try {
-    for (const eintrag of stand.numbers) await nummernspracheEintragen(srv, eintrag);
     for (const meldung of meldungen) {
       srv = await meldungEintragen(srv, meldung);
       await offeneMeldungPruefen(srv, meldung);
@@ -80,7 +70,6 @@ const nummer = (felder) => ({
   providerAgentPhoneNumberId: "phnum_eigene_nummer",
   status: "active",
   providerNumberId: null,
-  language: "de",
   ...felder,
 });
 

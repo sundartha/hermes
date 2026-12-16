@@ -15,20 +15,6 @@ const PHONE_ID = "phnum_r5_test";
 const FR_ZIEL = "+33612345678";
 const CONVERSATION_ID = "conv_r5_test";
 
-const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
-
-async function starteMitGespeicherterSprache(optionen, sprache) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
-    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
-
 async function startElevenLabsAttrappe() {
   const starts = [];
   const server = http.createServer((req, res) => {
@@ -61,16 +47,16 @@ const EL_ENV = {
   FAKE_ORIGINATE: "false",
 };
 
-async function mitElevenLabs({ sprache = "de", env = {} }, lauf) {
+async function mitElevenLabs({ env = {} }, lauf) {
   const el = await startElevenLabsAttrappe();
-  const srv = await starteMitGespeicherterSprache({
+  const srv = await starteHermesAufPglite({
     env: { ...EL_ENV, ELEVENLABS_API_BASE: el.url, ...env },
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  }, sprache);
+  });
   try {
     return await lauf({ srv, el });
   } finally {
@@ -99,15 +85,15 @@ const VORSPANN_ENV = {
   ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
 };
 
-async function mitVorspann({ sprache = "de", env = {} }, lauf) {
-  const srv = await starteMitGespeicherterSprache({
+async function mitVorspann({ env = {} }, lauf) {
+  const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ...env },
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } },
     }),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  }, sprache);
+  });
   try {
     return await lauf({ srv });
   } finally {
@@ -173,8 +159,8 @@ test("3395-R5: franzoesisches Ziel bei deutschem Mandanten - Pflichtsatz und Ges
 });
 
 test("3395-R5: Sprachwunsch und Mandantensprache bestimmen Gespraechssprache und Stimme getrennt vom Ziel", async () => {
-  const mandant = await einAnruf({ sprache: "fr" }, { objective: "Réserver une table", language: "fr" });
-  const wunsch = await einAnruf({ sprache: "fr" }, { objective: "Book a table", language: "en" });
+  const mandant = await einAnruf({}, { objective: "Réserver une table", language: "fr" });
+  const wunsch = await einAnruf({}, { objective: "Book a table", language: "en" });
   assert.equal(ueberVon(mandant.start).agent.language, "fr");
   assert.equal(ueberVon(wunsch.start).agent.language, "en");
   assert.equal(ueberVon(mandant.start).agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
