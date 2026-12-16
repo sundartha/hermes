@@ -1,6 +1,6 @@
 import { config } from "../../../config.ts";
 import { assertTelnyxOk } from "./errors.ts";
-import { parseDecimalToMicroCents, parseNonNegativeInteger } from "./cost-parse.ts";
+import { parseDecimalToMicroCents, parseNonNegativeInteger } from "../../../begriffe/kosten-umrechnung.ts";
 import { createMinuteWindowThrottle } from "./rate-limit.ts";
 import { MS_PER_SECOND } from "../../../utils/timer.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
