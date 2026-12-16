@@ -5,6 +5,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const TO = "+4915112345678";
 const DENY_EMERGENCY = "112";
@@ -36,6 +37,7 @@ function seed({ kycLevel, status = "active", calls = [], profiles = { [A]: { max
         status,
         idpSubject: SUB_A,
         ownerName: "Alice A",
+        ...kontingentSaat(),
         ...(kycLevel ? { kycLevel } : {}),
       },
     ],

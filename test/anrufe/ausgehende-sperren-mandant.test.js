@@ -17,6 +17,7 @@ import {
   anrufeVon,
   abgelehnt,
 } from "../helpers/ausgehende-sperren.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TEXTE = {
   kyc: "kyc",
@@ -28,16 +29,16 @@ const TEXTE = {
 
 test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbekannte Identitaet", async () => {
   const zeilen = [
-    { name: "ok" },
-    { name: "otp", tenant: { kycLevel: "otp" } },
-    { name: "none", tenant: { kycLevel: "none" } },
-    { name: "ohnekyc", tenant: { kycLevel: undefined } },
-    { name: "gesperrt", tenant: { status: "suspended" } },
-    { name: "halt", tenant: { billingHold: "payment_failed" } },
-    { name: "haltvorbei", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(MIN_S) } },
-    { name: "haltspaeter", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(-STUNDE_S) } },
-    { name: "ohnename", tenant: { ownerName: "" } },
-    { name: "ohnenummer", nr: null },
+    { name: "ok", tenant: kontingentSaat() },
+    { name: "otp", tenant: { kycLevel: "otp", ...kontingentSaat() } },
+    { name: "none", tenant: { kycLevel: "none", ...kontingentSaat() } },
+    { name: "ohnekyc", tenant: { kycLevel: undefined, ...kontingentSaat() } },
+    { name: "gesperrt", tenant: { status: "suspended", ...kontingentSaat() } },
+    { name: "halt", tenant: { billingHold: "payment_failed", ...kontingentSaat() } },
+    { name: "haltvorbei", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(MIN_S), ...kontingentSaat() } },
+    { name: "haltspaeter", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(-STUNDE_S), ...kontingentSaat() } },
+    { name: "ohnename", tenant: { ownerName: "", ...kontingentSaat() } },
+    { name: "ohnenummer", nr: null, tenant: kontingentSaat() },
   ];
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
     abgelehnt(await rufe(srv, "otp"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
@@ -67,11 +68,11 @@ test("3395-R4: Stundenlimit - Profil, globales Limit und Fenstergrenze", async (
   const alterAnruf = (name, sekunden) =>
     seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "completed", to: "+4915199990000", startedAt: isoVor(sekunden) });
   const zeilen = [
-    { name: "keinprofil" },
-    { name: "eins" },
-    { name: "fuenf" },
-    { name: "vorbei" },
-    { name: "knapp" },
+    { name: "keinprofil", tenant: kontingentSaat() },
+    { name: "eins", tenant: kontingentSaat() },
+    { name: "fuenf", tenant: kontingentSaat() },
+    { name: "vorbei", tenant: kontingentSaat() },
+    { name: "knapp", tenant: kontingentSaat() },
   ];
   const seed = aufbau(zeilen, {
     profile: { eins: { maxCallsPerHour: 1 }, fuenf: { maxCallsPerHour: 5 }, vorbei: { maxCallsPerHour: 1 }, knapp: { maxCallsPerHour: 1 } },
@@ -95,7 +96,7 @@ test("3395-R4: Stundenlimit - Profil, globales Limit und Fenstergrenze", async (
 test("3395-R4: Wiederhol-Limit je Ziel - Obergrenze und Fenstergrenze", async () => {
   const frueher = (name, sekunden) =>
     seedCall({ id: `alt_${name}`, tenantId: `t-${name}`, status: "completed", to: ZIEL, startedAt: isoVor(sekunden) });
-  const zeilen = [{ name: "innen" }, { name: "aussen" }, { name: "andere" }];
+  const zeilen = [{ name: "innen", tenant: kontingentSaat() }, { name: "aussen", tenant: kontingentSaat() }, { name: "andere", tenant: kontingentSaat() }];
   const seed = aufbau(zeilen, {
     calls: [frueher("innen", TAG_S - STUNDE_S), frueher("aussen", TAG_S + STUNDE_S), frueher("andere", MIN_S)],
   });
@@ -109,7 +110,7 @@ test("3395-R4: Wiederhol-Limit je Ziel - Obergrenze und Fenstergrenze", async ()
 });
 
 test("3395-R4: Laenderfreigabe - Profil und globale Liste muessen beide passen", async () => {
-  const zeilen = [{ name: "at" }, { name: "frei" }];
+  const zeilen = [{ name: "at", tenant: kontingentSaat() }, { name: "frei", tenant: kontingentSaat() }];
   const seed = aufbau(zeilen, { profile: { at: { allowedCountryCodes: ["+43"] } } });
   await mitServer({ seed, env: { ALLOWED_COUNTRY_CODES: "+43,+49" } }, async (srv) => {
     abgelehnt(await rufe(srv, "at"), [HTTP_FORBIDDEN, "land"], "land",

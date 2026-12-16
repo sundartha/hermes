@@ -11,6 +11,7 @@ import {
   rufe,
   anrufeVon,
 } from "../helpers/ausgehende-sperren.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const KENNUNG = /^[a-z0-9_]+$/;
 const ZIFFER = /\d/;
@@ -32,7 +33,11 @@ function erwarteKennung(antwort, { fall, status, kennung }) {
 const budget = (name, cents) => ({ tenantId: `t-${name}`, budgetCents: cents, hardCapCents: cents });
 
 test("POST /api/calls: Budget- und Reservierungssperren nennen in error den Sperrgrund aus reason, ohne Betrag und Datum, kein Anruf entsteht", async () => {
-  const zeilen = [{ name: "null", nr: ABSENDER }, { name: "knapp", nr: ABSENDER }, { name: "genau", nr: ABSENDER }];
+  const zeilen = [
+    { name: "null", nr: ABSENDER, tenant: kontingentSaat() },
+    { name: "knapp", nr: ABSENDER, tenant: kontingentSaat() },
+    { name: "genau", nr: ABSENDER, tenant: kontingentSaat() },
+  ];
   const budgets = [budget("null", DECKE_NULL_CENT), budget("knapp", DECKE_EINEN_CENT_UNTER_RESERVE), budget("genau", DECKE_GLEICH_RESERVE)];
   await mitServer({ seed: aufbau(zeilen, { budgets }), env: { ...TARIFE, DEFAULT_TENANT_BUDGET_CENTS: STANDARD_DECKE_CENT } }, async (srv) => {
     erwarteKennung(await rufe(srv, "null"), { fall: "Decke erreicht", status: HTTP_PAYMENT_REQUIRED, kennung: "budget_tenant" });
