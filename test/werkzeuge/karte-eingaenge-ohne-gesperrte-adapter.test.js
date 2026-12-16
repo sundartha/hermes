@@ -30,12 +30,13 @@ test("Kein Eingang der Karte ist nummern-registrierung.js", () => {
   assert.deepEqual(alleEingaenge.filter((e) => e.datei === GESPERRTE_ADAPTER[2]), []);
 });
 
-test("anrufe behält registry.ts als Eingang", () => {
-  const anrufe = karte.bausteine.find((baustein) => baustein.baustein === "anrufe");
-  assert.ok(anrufe.eingaenge.includes("src/elevenlabs/registry.ts"));
+test("elevenlabs führt registry.ts als Eingang", () => {
+  const elevenlabs = karte.bausteine.find((baustein) => baustein.baustein === "elevenlabs");
+  assert.ok(elevenlabs?.eingaenge.includes("src/elevenlabs/registry.ts"), "elevenlabs muss registry.ts als Eingang führen");
 });
 
-test("anrufe führt convai.ts nicht mehr als Eingang, weil elevenlabs-nur-ueber-port ihn außerhalb von src/elevenlabs/ sperrt", () => {
-  const anrufe = karte.bausteine.find((baustein) => baustein.baustein === "anrufe");
-  assert.equal(anrufe.eingaenge.includes(EINGANG_MIT_EINZIGEM_IMPORTEUR_INNERHALB_ELEVENLABS), false);
+test("elevenlabs führt convai.ts nicht als Eingang, weil elevenlabs-nur-ueber-port ihn außerhalb von src/elevenlabs/ sperrt", () => {
+  const elevenlabs = karte.bausteine.find((baustein) => baustein.baustein === "elevenlabs");
+  assert.ok(elevenlabs, "Bereich elevenlabs muss in der Karte stehen");
+  assert.equal(elevenlabs.eingaenge.includes(EINGANG_MIT_EINZIGEM_IMPORTEUR_INNERHALB_ELEVENLABS), false);
 });

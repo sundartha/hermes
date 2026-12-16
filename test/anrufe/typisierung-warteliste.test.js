@@ -8,6 +8,7 @@ import { echteKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const karte = karteAus(echteKarte());
+const BEREICHE = new Set(["anrufe", "telefonie", "elevenlabs"]);
 
 const GROSS = "über 200 Zeilen: eigenes Häppchen, nicht im Häppchen 2 von #3412";
 const FOLGE = "Umstellung folgt als eigenes TS-Paket, Häppchen 2 von #3412 bleibt unter 200 Zeilen";
@@ -28,7 +29,7 @@ const WARTELISTE = {
 function dateienDesBereichs() {
   return execFileSync("git", ["ls-files", "src"], { cwd: WURZEL, encoding: "utf8" })
     .split("\n")
-    .filter((pfad) => zuordnung(karte, pfad).baustein?.baustein === "anrufe");
+    .filter((pfad) => BEREICHE.has(zuordnung(karte, pfad).baustein?.baustein));
 }
 
 test("Bereich anrufe: jede JavaScript-Datei steht mit Grund auf der Warteliste", () => {

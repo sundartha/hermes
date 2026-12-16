@@ -13,7 +13,9 @@
       "abrechnung",
       "anmeldung",
       "selbstbedienung",
-      "anrufe"
+      "anrufe",
+      "telefonie",
+      "elevenlabs"
     ],
     ["mcp", "oberflaeche", "betrieb"],
     ["start"]
@@ -73,11 +75,12 @@
     {
       "baustein": "begriffe",
       "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
-      "quellen": ["src/begriffe/"],
+      "quellen": ["src/begriffe/", "src/telephony/stt-profile.ts"],
       "eingaenge": "alle",
       "nutzt": [],
       "fachlogik": [
-        "^src/begriffe/"
+        "^src/begriffe/",
+        "^src/telephony/stt-profile\\.[jt]s$"
       ]
     },
     {
@@ -267,17 +270,13 @@
         "src/release-reconcile.ts",
         "src/worker/",
         "src/queue/",
-        "src/telephony/provisioning-geo.ts",
-        "src/elevenlabs/nummern-registrierung.ts",
-        "src/elevenlabs/nummern-port.ts",
-        "src/elevenlabs/inbound-trunk-beleg.ts"
+        "src/telephony/provisioning-geo.ts"
       ],
       "eingaenge": [
-        "src/elevenlabs/nummern-port.ts",
         "src/release-reconcile.ts",
         "src/telephony/provisioning-geo.ts"
       ],
-      "nutzt": ["abrechnung"]
+      "nutzt": ["abrechnung", "elevenlabs"]
     },
     {
       "baustein": "anmeldung",
@@ -300,7 +299,7 @@
         "src/wiring/internal-only.ts",
         "src/wiring/operator-routes.ts"
       ],
-      "nutzt": []
+      "nutzt": ["telefonie", "elevenlabs"]
     },
     {
       "baustein": "selbstbedienung",
@@ -332,10 +331,47 @@
     },
     {
       "baustein": "anrufe",
-      "zweck": "Anruf führen: Telefonie, ElevenLabs, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Liste fachlogik des Bausteins anrufe in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
+      "zweck": "Anruf führen: Anrufablauf, LLM, TTS, Recherche und Anruf-Routen. Zielstruktur: Fachlogik innen (Listen fachlogik in tools/bausteine.json), Datenbank, Netz und Uhr außen; die Regel anrufe-fachlogik-ohne-aussenwelt in .dependency-cruiser.cjs setzt das durch.",
       "quellen": [
-        "src/telephony/",
-        "src/elevenlabs/",
+        "src/telephony/alert-sms.ts",
+        "src/telephony/anruf-abschluss.ts",
+        "src/telephony/anruf-fristen.ts",
+        "src/telephony/anruf-vorlauf.ts",
+        "src/telephony/antwortdauer.ts",
+        "src/telephony/ausgabenwarnung.ts",
+        "src/telephony/call-dedup.ts",
+        "src/telephony/call-finish.ts",
+        "src/telephony/call-lifecycle.ts",
+        "src/telephony/call-termination.ts",
+        "src/telephony/ende-anspruch.ts",
+        "src/telephony/ergebnis-oder-null.ts",
+        "src/telephony/ergebnis-zustand.ts",
+        "src/telephony/failure-reason.ts",
+        "src/telephony/fristen-lauf.ts",
+        "src/telephony/gates-bestanden.ts",
+        "src/telephony/inbound-path.ts",
+        "src/telephony/number-denylist.ts",
+        "src/telephony/outage-classes.ts",
+        "src/telephony/outage-detection.ts",
+        "src/telephony/outage-report.ts",
+        "src/telephony/outbound-config-soll.ts",
+        "src/telephony/outbound-gates.ts",
+        "src/telephony/reattach.ts",
+        "src/telephony/sip-call-id.ts",
+        "src/telephony/sprechpfad.ts",
+        "src/telephony/webhook-idempotenz.ts",
+        "src/elevenlabs/inbound-bridge-state.ts",
+        "src/elevenlabs/inbound-bridges.ts",
+        "src/elevenlabs/inbound-fristen.ts",
+        "src/elevenlabs/inbound-path-decision.ts",
+        "src/elevenlabs/inbound-rueckfall.ts",
+        "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
+        "src/elevenlabs/outbound-weg.ts",
+        "src/elevenlabs/vorspann-ablauf.ts",
+        "src/elevenlabs/vorspann-ablauf-typen.ts",
+        "src/elevenlabs/vorspann-bruecke.ts",
+        "src/elevenlabs/vorspann-fristen.ts",
+        "src/elevenlabs/vorspann-ohne-zustand.ts",
         "src/anrufe/",
         "src/conversation/",
         "src/llm/",
@@ -358,40 +394,80 @@
         "src/routes/_call-request.ts"
       ],
       "eingaenge": [
+        "src/anrufe/start/anrufstart.ts",
         "src/anrufe/texte-erzeugen.ts",
         "src/call-memory.ts",
         "src/call-result.ts",
         "src/claude.js",
+        "src/conversation/agent-stimme.ts",
         "src/elevenlabs/inbound-bridge-state.ts",
         "src/elevenlabs/inbound-path-decision.ts",
         "src/elevenlabs/inbound-rueckfall.ts",
-        "src/elevenlabs/nummern-konto-port.ts",
-        "src/elevenlabs/registry.ts",
         "src/llm.js",
         "src/llm/provider.ts",
         "src/llm/registry.ts",
         "src/routes/webhooks-elevenlabs-init.ts",
+        "src/telephony/anruf-abschluss.ts",
         "src/telephony/anruf-fristen.ts",
         "src/telephony/alert-sms.ts",
+        "src/telephony/call-termination.ts",
+        "src/telephony/ergebnis-oder-null.ts",
         "src/telephony/ergebnis-zustand.ts",
         "src/telephony/failure-reason.ts",
         "src/telephony/fristen-lauf.ts",
         "src/telephony/number-denylist.ts",
         "src/telephony/outage-report.ts",
         "src/telephony/outbound-gates.ts",
-        "src/telephony/registry.ts",
-        "src/telephony/sip-call-id.ts",
-        "src/telephony/stt-profile.ts"
+        "src/telephony/sip-call-id.ts"
       ],
-      "nutzt": ["rueckfrage", "abrechnung"],
+      "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
         "^src/(call-duration|call-memory|call-result|callee-is-owner|diagnostic-retention|turn-budget)\\.[jt]s$",
         "^src/conversation/agent-stimme\\.[jt]s$",
         "^src/anrufe/start/anrufstart\\.[jt]s$",
-        "^src/telephony/(anruf-fristen|answered-by|call-dedup|directives|ergebnis-zustand|failure-reason|gates-bestanden|number-denylist|outage-classes|outage-detection|sip-call-id|sprechpfad|stt-profile|voice-locale)\\.[jt]s$",
-        "^src/elevenlabs/(b1-doppelankaendigung|inbound-bridge-state|inbound-path-decision|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$",
+        "^src/telephony/(anruf-fristen|call-dedup|ergebnis-zustand|failure-reason|gates-bestanden|number-denylist|outage-classes|outage-detection|sip-call-id|sprechpfad)\\.[jt]s$",
+        "^src/elevenlabs/(inbound-bridge-state|inbound-path-decision)\\.[jt]s$",
         "^src/llm/(messages|provider|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"
+      ]
+    },
+    {
+      "baustein": "telefonie",
+      "zweck": "Telefonie-Anbieter: Telnyx-Adapter und Ports.",
+      "quellen": ["src/telephony/"],
+      "eingaenge": [
+        "src/telephony/call-control-ereignis.ts",
+        "src/telephony/directives.ts",
+        "src/telephony/registry.ts"
+      ],
+      "nutzt": [],
+      "fachlogik": [
+        "^src/telephony/(answered-by|directives|voice-locale)\\.[jt]s$"
+      ]
+    },
+    {
+      "baustein": "elevenlabs",
+      "zweck": "Gespräch über ElevenLabs.",
+      "quellen": ["src/elevenlabs/"],
+      "eingaenge": [
+        "src/elevenlabs/registry.ts",
+        "src/elevenlabs/nummern-port.ts",
+        "src/elevenlabs/inbound-trunk-beleg.ts",
+        "src/elevenlabs/nachlauf-politik.ts",
+        "src/elevenlabs/anrufstart-auftrag.ts",
+        "src/elevenlabs/anrufstart-messung.ts",
+        "src/elevenlabs/inbound-initiation.ts",
+        "src/elevenlabs/inbound-sip-uri.ts",
+        "src/elevenlabs/tenant-tool-token.ts",
+        "src/elevenlabs/sprechtext.ts",
+        "src/elevenlabs/stimme-festlegen.ts",
+        "src/elevenlabs/call-locale.ts",
+        "src/elevenlabs/vorspann-erzeugen.ts",
+        "src/elevenlabs/vorspann-pruefung.ts"
+      ],
+      "nutzt": ["anrufe", "abrechnung"],
+      "fachlogik": [
+        "^src/elevenlabs/(b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag)\\.[jt]s$"
       ]
     }
   ],
@@ -412,7 +488,6 @@
     { "von": "konfiguration", "nach": "abrechnung" },
     { "von": "konfiguration", "nach": "anrufe" },
     { "von": "konfiguration", "nach": "start" },
-    { "von": "nummern", "nach": "anrufe" },
     { "von": "posteingang", "nach": "anmeldung" },
     { "von": "posteingang", "nach": "anrufe" },
     { "von": "selbstbedienung", "nach": "betrieb" },

@@ -17,7 +17,7 @@ const SERVER_PFLICHT_MODULE = [
   ["bereitstellung-wiederholen", "src/billing/provision-retry-sweep.ts"],
 ].map(([name, modul]) => [name, vorhandenesModul(modul)]);
 const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];
-const ANRUFE_FACHLOGIK = fachlogikVon("anrufe");
+const ANRUFE_FACHLOGIK = ["anrufe", "telefonie", "elevenlabs", "begriffe"].flatMap(fachlogikVon);
 
 module.exports = {
   forbidden: [
@@ -66,7 +66,7 @@ module.exports = {
       name: "anrufe-fachlogik-ohne-aussenwelt",
       severity: "error",
       comment:
-        "Fachlogik des Anrufbereichs (Liste fachlogik des Bausteins anrufe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store.js, src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
+        "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store.js, src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
       from: { path: ANRUFE_FACHLOGIK },
       to: { path: "^src/(store\\.[jt]s$|store/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
     },
