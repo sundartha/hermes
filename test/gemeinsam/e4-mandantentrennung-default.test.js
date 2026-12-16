@@ -13,6 +13,7 @@ import {
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { anrufOhneMandantAbgelehnt, anrufMitMandantAnlegen } from "../helpers/anruf-ohne-mandant.js";
 
@@ -45,6 +46,7 @@ function seedTwoTenants({ calls = [] } = {}) {
         ownerName: "Alice A",
         kycLevel: "card",
         privateNumber: PRIV_A,
+        ...kontingentSaat(),
       },
       {
         id: TENANT_B,
@@ -53,6 +55,7 @@ function seedTwoTenants({ calls = [] } = {}) {
         ownerName: "Bob B",
         kycLevel: "card",
         privateNumber: PRIV_B,
+        ...kontingentSaat(),
       },
     ],
     numbers: [activeNumber("num_a", NUM_A, TENANT_A), activeNumber("num_b", NUM_B, TENANT_B)],

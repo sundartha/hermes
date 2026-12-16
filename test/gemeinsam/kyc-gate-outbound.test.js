@@ -4,6 +4,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const TO = "+4915112345678";
@@ -23,7 +24,7 @@ function seedKyc(kycLevel) {
   return seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice A", ...(kycLevel ? { kycLevel } : {}) },
+      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice A", ...kontingentSaat(), ...(kycLevel ? { kycLevel } : {}) },
     ],
     numbers: [activeNumber("num_a", NUM_A, A)],
     profiles: { [A]: PROVISIONED_PROFILE },

@@ -13,6 +13,7 @@ import {
 import { abrufMitFrist, mitAntwortfrist } from "./antwortfrist.mjs";
 import { haengendeAnfrage } from "./haengende-anfrage.mjs";
 import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const STATUS_OK = 200;
 const STATUS_NICHT_VERFUEGBAR = 503;
@@ -28,7 +29,7 @@ const ZIEL_NUMMER = "+4915112340097";
 const seed = () =>
   seedState({
     tenants: [
-      { id: TENANT, idpSubject: SUBJEKT, status: "active", ownerName: "Stopp Kunde", kycLevel: "card" },
+      { id: TENANT, idpSubject: SUBJEKT, status: "active", ownerName: "Stopp Kunde", kycLevel: "card", ...kontingentSaat() },
     ],
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [

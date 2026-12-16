@@ -7,6 +7,7 @@ import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const TO = "+4915112345678";
 const abbrechend = await starteAbbrechendeAttrappe("a4", [BOOTSTRAP_TENANT_ID, "t_np", "t_paid"]);
@@ -31,6 +32,7 @@ const subscriberTenant = (id, idpSubject) => ({
   idpSubject,
   ownerName: `${id} Tester`,
   kycLevel: KYC_LEVEL.CARD,
+  ...kontingentSaat(),
 });
 const activeNumber = (id, e164, tenantId) => vorspannSeedNummer({ tenantId, nummer: e164, id });
 
