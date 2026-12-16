@@ -58,6 +58,7 @@ import { anfrageMessung } from "./utils/anfrage-messung.ts";
 import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
+import { KONTAKT_ADRESSE } from "./begriffe/kontakt.ts";
 import { jetztMs } from "./utils/zeitquelle.ts";
 
 const BODY_LIMIT = "100kb";
@@ -67,7 +68,7 @@ const VOICE_PATH_PREFIX = "/voice";
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
-export const SECURITY_CONTACT = "mailto:kontakt@sundartha.com";
+export const SECURITY_CONTACT = `mailto:${KONTAKT_ADRESSE}`;
 export const SECURITY_TXT_EXPIRES = "2027-09-01T00:00:00.000Z";
 export const SECURITY_TXT_BODY =
   `Contact: ${SECURITY_CONTACT}\n` + `Expires: ${SECURITY_TXT_EXPIRES}\n` + `Preferred-Languages: de, en\n`;

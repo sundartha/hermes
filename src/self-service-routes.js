@@ -43,6 +43,7 @@ import {
 } from "./store.js";
 import { isKnownPlanSlug } from "./plans.ts";
 import { tenantQuotaView } from "./billing/meter.js";
+import { statuszeileAusKopie } from "./billing/statuszeile.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
 import {
   planAddNewsletterRecipient,
@@ -101,9 +102,20 @@ function maskPrivateNumber(e164) {
   return `${e164.slice(0, 3)}…${e164.slice(-4)}`;
 }
 
-async function paymentView({ bereiche, store }, config, tenant) {
+async function statuszeileFuer({ bereiche, store }, tenant, sprache) {
+  const state = store.load();
+  return statuszeileAusKopie({
+    sprache,
+    abo: await bereiche.konto.tenantSubscription(tenant),
+    agent: { number: activeNumberFor(state, tenant), numberStatus: numberStatusFor(state, tenant) },
+    quota: tenantQuotaView(store, tenant),
+  });
+}
+
+async function paymentView({ bereiche, store }, config, tenant, sprache) {
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
   return {
+    statusLine: await statuszeileFuer({ bereiche, store }, tenant, sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
     quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
@@ -234,9 +246,12 @@ async function setzePrivateNummer({ bereiche, audit }, req, res) {
   res.json({ ok: true, hasPrivateNumber: stored });
 }
 
-async function zeigeBillingStatus({ bereiche, config }, req, res) {
+async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
+  const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
+  if (!abfrage) return;
   const tenant = req.tenant.tenantId;
   res.json({
+    statusLine: await statuszeileFuer({ bereiche, store }, tenant, abfrage.sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     planSlug: (await bereiche.konto.tenantSubscription(tenant)).planSlug,
     status: req.tenant.status,
@@ -319,7 +334,7 @@ export function makeSelfServiceRoutes({
       newsletter: await bereiche.newsletter.tenantNewsletterConsent(tenant),
       accountEmail,
       newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
-      ...(await paymentView({ bereiche, store }, config, tenant)),
+      ...(await paymentView({ bereiche, store }, config, tenant, language)),
       numberSetupFeeCents: numberSetupFeeCentsFor(agentState, config, tenant),
       currency: config.billing.paymentCurrency,
       calls: data.calls.map(publicCall),
@@ -523,7 +538,7 @@ export function makeSelfServiceRoutes({
   });
 
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
-    zeigeBillingStatus({ bereiche, config }, req, res).catch(next);
+    zeigeBillingStatus({ bereiche, config, store }, req, res).catch(next);
   });
 
   router.get(
