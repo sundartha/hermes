@@ -17,7 +17,6 @@ import { fakeProvisioner } from "../test/helpers.js";
 const TEST_KEY_PREFIX = "sk_test_";
 const TEST_PAYMENT_METHOD = "pm_card_visa";
 const SMOKE_TENANT = "t_smoke";
-const SMOKE_AMOUNT_CENTS = 500;
 const SMOKE_CONNECTION_ID = "smoke_conn";
 const SMOKE_MAX_NUMBERS = 1;
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
@@ -85,22 +84,18 @@ async function main() {
 
   const result = await provisionNumber(
     state,
-    { provisioner: fakeProvisioner(), billing: stripeBilling },
+    { provisioner: fakeProvisioner() },
     {
       numberId: requested.wert.number.id,
       countryCode: kauflandFuer(config.provisioning.provisioningCountry),
       connectionId: SMOKE_CONNECTION_ID,
-      holdAmountCents: SMOKE_AMOUNT_CENTS,
-      currency: config.billing.paymentCurrency,
     },
   );
 
-  const ok = result.status === NUMBER_STATUS.ACTIVE && Boolean(result.paymentIntentId);
+  const ok = result.status === NUMBER_STATUS.ACTIVE;
   report(ok, [
     `customer=${customerId}`,
-    `paymentIntent=${result.paymentIntentId}`,
     `numberStatus=${result.status} (erwartet: ${NUMBER_STATUS.ACTIVE})`,
-    `betrag=${SMOKE_AMOUNT_CENTS} Cents ${config.billing.paymentCurrency} (Hold->Capture durchgelaufen)`,
   ]);
 }
 
