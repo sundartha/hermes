@@ -511,7 +511,9 @@ export { speicherBereiche } from "./store/bereiche.js";
 export { MAX_CALL_DURATION_CAP_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
 export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
-export { NUMBER_STATUS } from "./begriffe/nummern.ts";
+export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";
+export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
+export { makePortalStore, makeLoginBremse } from "./store/portal.js";
 export { DEFAULT_GREETING, calendarMap, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage, emptyUsageMap } from "./store/leerzustaende.js";
 
 export const withStoreLock = macheSpeicherSperre();

@@ -100,10 +100,7 @@
       "eingaenge": [
         "src/audit-store.js",
         "src/store.js",
-        "src/store/cost-evidence.ts",
-        "src/store/portal.js",
-        "src/store/state-ops.js",
-        "src/store/views.ts"
+        "src/store/state-ops.js"
       ],
       "nutzt": [],
       "fachlogik": [

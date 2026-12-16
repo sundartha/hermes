@@ -11,8 +11,6 @@ import {
 import { KUNDENZUSTAND, outboundReserveCents } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
-import { findActiveNumber } from "../store/views.ts";
-import type { Zustand } from "../store/views.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { findPlan } from "../plans.ts";
@@ -22,7 +20,7 @@ import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
-import { KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
+import { findActiveNumber, KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
@@ -30,6 +28,7 @@ import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts"
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
 type Konfiguration = typeof defaultConfig;
+type Zustand = Parameters<typeof findActiveNumber>[0];
 
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;

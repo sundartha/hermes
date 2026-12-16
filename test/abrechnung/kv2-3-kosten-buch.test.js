@@ -8,8 +8,10 @@ import {
   callCostEvidence,
 } from "../../src/store/state-ops.js";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
+import * as abrechnungsBegriffe from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { belegDetailAusRohdaten, costEvidenceSumMicroCents } from "../../src/store/cost-evidence.ts";
+import * as kostenbuch from "../../src/store/cost-evidence.ts";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 
 const TENANT_ID = "t_kv23";
@@ -430,4 +432,15 @@ test("KV2-3 (g): Reife-Rueckschritt nennt Reifen, Anruf und Traeger in der Fehle
       return true;
     },
   );
+});
+
+test("Kostenbuch und Abrechnungsbegriffe liefern dieselben Belegfunktionen", () => {
+  for (const name of ["isBelegRef", "summierbareBelegzeilen", "costEvidenceSumMicroCents"]) {
+    assert.equal(typeof kostenbuch[name], "function", `das Kostenbuch liefert ${name} weiter`);
+    assert.equal(
+      abrechnungsBegriffe[name],
+      kostenbuch[name],
+      `erwartet: ${name} gibt es nur einmal, in den Abrechnungsbegriffen`,
+    );
+  }
 });
