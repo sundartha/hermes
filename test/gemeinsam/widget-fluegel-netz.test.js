@@ -5,7 +5,7 @@ const MODUL = "src/ui/widgets/gemeinsam/fluegel-netz.ts";
 const GENAUIGKEIT = 1e-8;
 const BILD_BREITE_PX = 100;
 const BILD_HOEHE_PX = 80;
-const ZWEI_MAL_ZWEI = { x: 2, y: 2 };
+const ZWEI_MAL_ZWEI = { spalten: 2, zeilen: 2 };
 const WURZEL_X_PX = 23;
 const WURZEL_Y_PX = 70.4;
 const DECKKRAFT_VOLL = 255;
@@ -158,7 +158,7 @@ test("Die Mitte des Flügels liegt bei 250,5 und 238, der Flügel füllt 92 % de
   assert.equal(await ausModul("WING_CENTER_X"), 250.5);
   assert.equal(await ausModul("WING_CENTER_Y"), 238);
   assert.equal(await ausModul("WING_FIT"), 434 / 0.92);
-  assert.deepEqual({ ...(await ausModul("DEFAULT_ROOT")) }, { x: 0.23, y: 0.88 });
+  assert.deepEqual({ ...(await ausModul("DEFAULT_ROOT")) }, { anteilX: 0.23, anteilY: 0.88 });
   assert.equal(await ausModul("LIFT_GAIN_PX"), 30);
 });
 
@@ -269,7 +269,7 @@ test("Das Netz eines Bilds verformt sich wie ein Netz mit denselben Punkten", as
 test("Ein Bild ohne Breite hat den Maßstab 1 und keine Dreiecke, auch wenn das Dokument keine Ebene anlegen kann", async () => {
   const buildDeformContext = await ausModul("buildDeformContext");
   const ohneEbene = { createElement() { throw new Error("keine Ebene"); } };
-  const kontext = buildDeformContext({ naturalWidth: 0, naturalHeight: 0 }, { x: 1, y: 1 }, ohneEbene);
+  const kontext = buildDeformContext({ naturalWidth: 0, naturalHeight: 0 }, { spalten: 1, zeilen: 1 }, ohneEbene);
   assert.equal(kontext.toWing, 1);
   assert.deepEqual(kontext.triangles, []);
   assert.deepEqual(Array.from(kontext.original), [0, 0, 0, 0, 0, 0, 0, 0]);
@@ -304,14 +304,14 @@ test("Liegt der Quellrahmen außerhalb des Bilds, zeichnet das Dreieck nichts", 
 });
 
 const GITTER = [
-  [48, { x: 8, y: 12 }],
-  [96, { x: 8, y: 12 }],
-  [97, { x: 16, y: 24 }],
-  [112, { x: 16, y: 24 }],
+  [48, { spalten: 8, zeilen: 12 }],
+  [96, { spalten: 8, zeilen: 12 }],
+  [97, { spalten: 16, zeilen: 24 }],
+  [112, { spalten: 16, zeilen: 24 }],
 ];
 
 for (const [groesse, gitter] of GITTER) {
-  test(`Ein Flügel von ${groesse} px bekommt ein Gitter von ${gitter.x}×${gitter.y} Zellen`, async () => {
+  test(`Ein Flügel von ${groesse} px bekommt ein Gitter von ${gitter.spalten}×${gitter.zeilen} Zellen`, async () => {
     const defaultGrid = await ausModul("defaultGrid");
     assert.deepEqual({ ...defaultGrid(groesse) }, gitter);
   });
