@@ -1,5 +1,3 @@
-import { METHOD_TOOL_RESULT, isObject } from "./widget-bind.js";
-
 export const DEFAULT_LOCALE = "en";
 
 export const WIDGET_SCHLUESSEL = Object.freeze([
@@ -117,71 +115,3 @@ export const ERGEBNIS_SCHLUESSEL = Object.freeze([
 export const WIDGET_LOCALE_META_KEY = "hermes/locale";
 export const WIDGET_LABELS_META_KEY = "hermes/labels";
 export const STIMMEN_ANZAHL_META_KEY = "hermes/stimmen_anzahl";
-
-export function primaryLanguage(tag) {
-  return String(tag || "").toLowerCase().split(/[-_]/)[0];
-}
-
-export function knownLabels(candidate, keys) {
-  const labels = {};
-  if (!isObject(candidate)) return labels;
-  for (const key of keys) {
-    if (Object.prototype.hasOwnProperty.call(candidate, key) && typeof candidate[key] === "string") labels[key] = candidate[key];
-  }
-  return labels;
-}
-
-export function translate(labels, key) {
-  if (Object.prototype.hasOwnProperty.call(labels, key)) return labels[key];
-  return key;
-}
-
-export function localizeStaticLabels(doc, t) {
-  const nodes = doc.querySelectorAll("[data-i18n]");
-  for (const el of nodes) el.textContent = t(el.getAttribute("data-i18n"));
-}
-
-function buildI18nScript() {
-  const body = [
-    '"use strict";',
-    `var DEFAULT_LOCALE = ${JSON.stringify(DEFAULT_LOCALE)};`,
-    `var WIDGET_SCHLUESSEL = ${JSON.stringify(WIDGET_SCHLUESSEL)};`,
-    `var ERGEBNIS_SAETZE = ${JSON.stringify(ERGEBNIS_SAETZE)};`,
-    `var ERGEBNIS_SCHLUESSEL = ${JSON.stringify(ERGEBNIS_SCHLUESSEL)};`,
-    `var METHOD_TOOL_RESULT = ${JSON.stringify(METHOD_TOOL_RESULT)};`,
-    `var WIDGET_LOCALE_META_KEY = ${JSON.stringify(WIDGET_LOCALE_META_KEY)};`,
-    `var WIDGET_LABELS_META_KEY = ${JSON.stringify(WIDGET_LABELS_META_KEY)};`,
-    isObject.toString(),
-    primaryLanguage.toString(),
-    knownLabels.toString(),
-    translate.toString(),
-    localizeStaticLabels.toString(),
-    `var locale = ${JSON.stringify(DEFAULT_LOCALE)};`,
-    "var callTag = locale;",
-    "var labels = {};",
-    "function t(key) { return translate(labels, key); }",
-    "function localizeDocument() {",
-    "  document.documentElement.lang = callTag;",
-    "  localizeStaticLabels(document, t);",
-    "}",
-    "function observe(meta) {",
-    "  if (!isObject(meta) || typeof meta[WIDGET_LOCALE_META_KEY] !== \"string\") return;",
-    "  callTag = meta[WIDGET_LOCALE_META_KEY];",
-    "  locale = primaryLanguage(callTag) || DEFAULT_LOCALE;",
-    "  labels = knownLabels(meta[WIDGET_LABELS_META_KEY], WIDGET_SCHLUESSEL.concat(ERGEBNIS_SCHLUESSEL));",
-    "  window.HermesI18n.locale = locale;",
-    "  localizeDocument();",
-    "}",
-    "window.HermesI18n = { locale: locale, t: t, observe: observe, ERGEBNIS_SAETZE: ERGEBNIS_SAETZE };",
-    'if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", localizeDocument);',
-    "else localizeDocument();",
-    "window.addEventListener(\"message\", function (event) {",
-    "  var message = event && event.data;",
-    "  if (!isObject(message)) return;",
-    "  if (message.method === METHOD_TOOL_RESULT && isObject(message.params)) observe(message.params._meta);",
-    "});",
-  ].join("\n");
-  return `<script>\n(function () {\n${body}\n})();\n</script>`;
-}
-
-export const I18N_SCRIPT = buildI18nScript();

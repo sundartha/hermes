@@ -96,7 +96,7 @@
     var anzahl = null;
     function t(key) {
       var i18n = window.HermesI18n;
-      return i18n && typeof i18n.t === "function" ? i18n.t(key) : key;
+      return i18n && typeof i18n.uebersetze === "function" ? i18n.uebersetze(key) : key;
     }
     function zeige() {
       if (anzahl === null) return;

@@ -1,4 +1,4 @@
-import { STIMMEN_ANZAHL_META_KEY } from "../ui/widget-i18n.js";
+import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
 import { anrufAusgewertet, mapStatus, resultCardView } from "../call-result.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { failureReasonBase } from "../telephony/failure-reason.ts";

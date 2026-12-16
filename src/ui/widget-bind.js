@@ -1,3 +1,7 @@
+import { METHOD_TOOL_RESULT } from "./widgets/gemeinsam/nachrichten.ts";
+
+export { METHOD_TOOL_RESULT };
+
 const LINE_CLASS = "turn";
 
 const ROW_CLASS = "row";
@@ -9,7 +13,6 @@ const FIELD_SEP = ",";
 const UI_PROTOCOL_VERSION = "2026-01-26";
 const METHOD_INITIALIZE = "ui/initialize";
 const METHOD_INITIALIZED = "ui/notifications/initialized";
-export const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const HOST_THEMES = ["light", "dark"];
 const METHOD_SIZE_CHANGED = "ui/notifications/size-changed";
 export const METHOD_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
@@ -60,7 +63,7 @@ function tokenKey(field, value) {
 
 function translateKey(doc, key) {
   const i18n = doc.defaultView && doc.defaultView.HermesI18n;
-  return i18n && typeof i18n.t === "function" ? i18n.t(key) : key;
+  return i18n && typeof i18n.uebersetze === "function" ? i18n.uebersetze(key) : key;
 }
 
 function renderCell(doc, field, value) {

@@ -566,11 +566,6 @@
       "count": 1
     }
   },
-  "src/ui/widget-i18n.js": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/ui/wing-canvas-engine.js": {
     "complexity": {
       "count": 1
