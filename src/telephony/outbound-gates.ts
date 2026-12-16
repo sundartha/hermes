@@ -15,7 +15,6 @@ import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "../billing/period.ts";
-import { includedMinutesFor } from "../billing/plan-caps.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
@@ -33,7 +32,6 @@ type Zustand = Parameters<typeof findActiveNumber>[0];
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
   inactive: () => boolean;
-  billingHold: () => unknown;
   aboZustand: () => string | null;
   activeSubscriber: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
 }
@@ -55,7 +53,6 @@ interface Abonnement {
   planSlug?: string | undefined;
   currentPeriodStart?: number | null | undefined;
   currentPeriodEnd?: number | null | undefined;
-  periodCreditRevoked?: unknown;
 }
 
 interface Ausgabenwarnung {
@@ -366,12 +363,6 @@ export function makeOutboundGates({
         status: 403,
         grund: "abo",
       };
-    const hold = sperre.billingHold();
-    if (hold)
-      return {
-        status: 403,
-        grund: "billing_hold",
-      };
     if (profile.unrestricted) return null;
     if (profile.allowedNumbers?.includes(to)) return null;
     if (sperre.activeSubscriber(KYC_OUTBOUND_MIN)) return null;
@@ -385,7 +376,7 @@ export function makeOutboundGates({
     const sub = store.tenantSubscription(tenantId);
     const plan = sub.planSlug ? findPlan(sub.planSlug) : null;
     return store.planMinutesExceeded(tenantId, {
-      includedMinutes: includedMinutesFor({ plan, subscription: sub }),
+      includedMinutes: plan?.includedMinutes,
       periodStartIso: resolvePeriodStartIso(sub),
     });
   }

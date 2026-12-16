@@ -65,7 +65,7 @@ UNION ALL
 SELECT 'abos', '', '', '', p.plan,
        (SELECT count(*) FROM tenant t
          WHERE t.stripe_subscription_id IS NOT NULL AND t.status = 'active'
-           AND COALESCE(t.stripe_billing_hold, '') = '' AND t.stripe_plan_slug = p.plan)::bigint
+           AND COALESCE(t.abo_zustand, 'aktiv') = 'aktiv' AND t.stripe_plan_slug = p.plan)::bigint
   FROM plaene p;
 
 DROP POLICY IF EXISTS kennzahlen_lesen ON call;

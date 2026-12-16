@@ -1,15 +1,11 @@
 import { voiceMinutesUsedSince, planMinutesExceeded } from "../store/state-ops.js";
 import { findPlan } from "../plans.ts";
 import { resolvePeriodStartIso } from "./period.ts";
-import { includedMinutesFor } from "./plan-caps.ts";
 
-export function quotaView(
-  s,
-  { tenantId, planSlug, currentPeriodStart, currentPeriodEnd, periodCreditRevoked },
-) {
+export function quotaView(s, { tenantId, planSlug, currentPeriodStart, currentPeriodEnd }) {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) return null;
-  const includedMinutes = includedMinutesFor({ plan, subscription: { periodCreditRevoked } }) ?? 0;
+  const includedMinutes = plan.includedMinutes ?? 0;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const exhausted = planMinutesExceeded(s, tenantId, { includedMinutes, periodStartIso });
   const usedMinutes = periodStartIso ? voiceMinutesUsedSince(s, tenantId, periodStartIso) : 0;
@@ -18,14 +14,12 @@ export function quotaView(
 }
 
 export function tenantQuotaView(store, tenantId) {
-  const { planSlug, currentPeriodStart, currentPeriodEnd, periodCreditRevoked } =
-    store.tenantSubscription(tenantId);
+  const { planSlug, currentPeriodStart, currentPeriodEnd } = store.tenantSubscription(tenantId);
   return quotaView(store.load(), {
     tenantId,
     planSlug,
     currentPeriodStart,
     currentPeriodEnd,
-    periodCreditRevoked,
   });
 }
 

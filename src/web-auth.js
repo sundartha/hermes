@@ -543,7 +543,6 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
       if (!ok) return res.status(HTTP_NOT_FOUND).json({ error: "tenant_not_found" });
       await sessions.invalidateByTenant(req.params.id);
       await store.ensureTenant(req.params.id);
-      store.setTenantSubscription(req.params.id, { activationPending: false });
       await audit.record({
         actorSub: req.tenant.sub,
         tenantId: req.params.id,

@@ -1,6 +1,7 @@
 import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../begriffe/rufnummern.ts";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
+import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../plans.ts";
 import { isDenied } from "../../telephony/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
@@ -14,8 +15,6 @@ export interface Mandant extends MandantRef {
   firstName?: string;
   kycLevel?: KycStufe | null;
   suspendedAt?: string | null;
-  billingHold?: string | null | undefined;
-  billingHoldDueAt?: string | null;
   privateNumber?: string;
   country?: string | null;
   timezone?: string | null;
@@ -23,7 +22,6 @@ export interface Mandant extends MandantRef {
   stripePaymentMethodId?: string | null;
   stripePaymentMethodType?: string | null;
   stripeSubscriptionId?: string | null;
-  stripeActivationPending?: boolean;
   stripeAboZustand?: string | null;
   numberProvisionSkipReason?: string | null;
   numberProvisionSkipAt?: string | null;
@@ -203,8 +201,6 @@ export const SUBSCRIPTION_PATCH_FIELDS: Readonly<Record<string, string>> = Objec
   currentPeriodEnd: "stripeCurrentPeriodEnd",
   currentPeriodStart: "stripeCurrentPeriodStart",
   numberSetupFeeExempt: "stripeNumberSetupFeeExempt",
-  activationPending: "stripeActivationPending",
-  periodCreditRevoked: "stripePeriodCreditRevoked",
   cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
   zustand: "stripeAboZustand",
   endetAm: "stripeEndetAm",
@@ -216,8 +212,6 @@ const SUBSCRIPTION_READ_DEFAULTS: Readonly<Record<string, boolean | null>> = Obj
   currentPeriodEnd: null,
   currentPeriodStart: null,
   numberSetupFeeExempt: false,
-  activationPending: false,
-  periodCreditRevoked: false,
   cancelAtPeriodEnd: false,
   zustand: null,
   endetAm: null,
@@ -264,33 +258,6 @@ export function findTenantByCustomer(state: MandantZustand, customerId: Kennung)
 
 export function tenantExists(state: MandantZustand, tenantId: string): boolean {
   return findTenant(state, tenantId) !== null;
-}
-
-export function setBillingHold(
-  state: MandantZustand,
-  tenantId: string,
-  { reason, dueAtIso = null }: { reason?: string | null; dueAtIso?: string | null } = {},
-): void {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant) return;
-  tenant.billingHold = reason;
-  tenant.billingHoldDueAt = dueAtIso;
-}
-
-export function clearBillingHold(state: MandantZustand, tenantId: string): void {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant) return;
-  tenant.billingHold = null;
-  tenant.billingHoldDueAt = null;
-}
-
-export function billingHoldActive(state: MandantZustand, tenantId: string, nowIso: string): string | null {
-  const tenant = findTenant(state, tenantId);
-  const reason = tenant?.billingHold ?? null;
-  if (!reason) return null;
-  const dueAtIso = tenant?.billingHoldDueAt;
-  if (!dueAtIso) return reason;
-  return nowIso >= dueAtIso ? reason : null;
 }
 
 export function normalizePrivateNumber(raw: unknown, tenantCountryIso?: string | null): string | null {
@@ -353,7 +320,7 @@ export function tenantMayRequestNumber(state: MandantZustand, tenantId: string):
   if (tenant.status === TENANT_STATUS.ACTIVE) return true;
   if (tenant.status === TENANT_STATUS.CLOSED) return false;
   if (tenant.suspendedAt) return false;
-  return tenant.stripeActivationPending === true;
+  return tenant.stripeAboZustand === KUNDENZUSTAND.AKTIV;
 }
 
 interface MandantKontext {
