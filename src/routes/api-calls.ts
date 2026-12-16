@@ -32,11 +32,10 @@ import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
-import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
-import { endeMitAnspruchWennMoeglich } from "../telephony/ende-anspruch.ts";
-import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
-import { hangUpForCall, legeAnrufAuf, persistEndWithReason, wirfAuflegefehler } from "../telephony/call-termination.ts";
+import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
+import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../telephony/call-termination.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
@@ -363,15 +362,6 @@ function pfadKennung(res: Response, params: unknown): string | undefined {
 const CONSULT_ANTWORT_KOERPER = z
   .object({ event_id: z.unknown(), answers: z.unknown(), status: z.unknown() })
   .catch({});
-
-export function endFailedCallWithReason(store: Speicher, callId: string, providerStatus: number | string | undefined): () => Promise<void> {
-  return persistEndWithReason({
-    store,
-    callId,
-    reason: startRejectionReason(providerStatus),
-    endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: startRejectionReason(providerStatus) }, store),
-  });
-}
 
 function elevenLabsCallNotWired(): never {
   throw new Error(
@@ -719,17 +709,8 @@ export function makeCallRoutes({
   }
 
   async function beendeOhneAnbieter(callId: string, reason: string) {
-    const haltGrundUndEnde = persistEndWithReason({
-      store,
-      callId,
-      reason,
-      endCall: () => endeSchreiben(callId, { endstatus: "failed", grund: reason }, store),
-    });
-    const ende = async () => {
-      await leseAnruf(store, callId);
-      await haltGrundUndEnde();
-    };
-    return beendeAnruf({ id: callId }, { ende, auflegen: null }, abschlusswege);
+    await leseAnruf(store, callId);
+    return beendeAnruf({ id: callId }, { ende: { endstatus: "failed", fehlergrund: reason }, auflegen: null }, abschlusswege);
   }
 
   async function brichVorWahlAb({ call, grund, res }: { call: Anruf; grund: string; res: Response }) {
@@ -773,7 +754,7 @@ export function makeCallRoutes({
 
   async function beendeNachStartFehler(call: Anruf, err: unknown) {
     const providerStatus = providerStatusOf(err);
-    const ende = endFailedCallWithReason(store, call.id, providerStatus);
+    const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus) } as const;
     await beendeAnruf(call, { ende, auflegen: null }, abschlusswege);
     console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
     return providerStatus;
@@ -1059,21 +1040,16 @@ export function makeCallRoutes({
     let auflegenGescheitert = false;
     const politik = nachlaufPolitikFuer(call);
     const nowMs = jetztMs();
-    const anspruch = endeMitAnspruchWennMoeglich({
-      store,
-      callId: call.id,
-      endstatus: "cancelled",
-      grund: null,
-      nurEinmal: true,
-      zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
-      schreibeEnde: elevenlabsOutbound().endeSchreiberFuer({ store, callId: call.id, status: "cancelled", politik, nowMs }),
-      auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
-    });
     await beendeAnruf(
       call,
       {
-        ende: anspruch.ende,
-        auflegen: anspruch.auflegen,
+        ende: {
+          endstatus: "cancelled",
+          fehlergrund: null,
+          nurEinmal: true,
+          zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
+        },
+        auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
         beiAuflegefehler: (e) => {
           auflegenGescheitert = true;
           console.error("[cancel]", nachrichtOf(e));

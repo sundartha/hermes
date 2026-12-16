@@ -1,6 +1,6 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
-import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
+import type { Abschlusswege, Endespeicher } from "../telephony/anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { hangUpAction, persistEndWithReason } from "../telephony/call-termination.ts";
 import { beanspruchtesEnde } from "../telephony/ende-anspruch.ts";
@@ -33,7 +33,7 @@ type Speicher = Endespeicher &
     leseCallAusDatenbank: (callId: string) => Promise<{ status?: string } | null | undefined>;
   };
 
-type Abrechnung = Parameters<typeof beendeAnruf> extends [unknown, unknown, infer Wege] ? Wege : never;
+type Abrechnung = Abschlusswege<unknown, Speicher>;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
   beiEndefehler?: Parameters<typeof beanspruchtesEnde>[0]["beiEndefehler"];
