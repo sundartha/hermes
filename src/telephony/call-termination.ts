@@ -106,7 +106,7 @@ type Auflegeauftrag = { beine: readonly (string | null | undefined)[] } & (
 );
 
 export async function legeAnrufAuf(auftrag: Auflegeauftrag): Promise<Auflegeergebnis> {
-  const beine = auftrag.beine.filter((bein): bein is string => Boolean(bein));
+  const beine = auftrag.beine.flatMap((bein) => (bein ? [bein] : []));
   if (beine.length)
     return Promise.allSettled(beine.map(async (bein) => auftrag.steuerung.endCallViaCallControl(bein)));
   if (!auftrag.sid) return "kein-weg";
