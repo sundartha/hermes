@@ -43,13 +43,12 @@ export const EREIGNIS_HEILUNG = "DROP TRIGGER ereignis_weg ON usage_event";
 
 const vorStunden = (stunden) => new Date(Date.parse(JETZT) - stunden * MS_JE_STUNDE).toISOString();
 
-export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, kosten = KOSTEN_CENT, beendet = true } = {}) {
+export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, kosten = KOSTEN_CENT, beendet = true, dauerMinuten = MINUTEN } = {}) {
   const call = speicher.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: mandant, provider: "telnyx" });
-  await speicher.persistCall(call.id);
   const ende = vorStunden(endeVorStunden);
-  const angenommen = new Date(Date.parse(ende) - MINUTEN * MS_JE_MINUTE).toISOString();
-  await speicher.markAnswered(call.id);
-  await speicher.trueUpAnsweredAt(call.id, angenommen);
+  const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
+  call.answeredAt = angenommen;
+  await speicher.persistCall(call.id);
   if (beendet) await speicher.setCallEndedAt(call.id, "completed", ende);
   if (kosten !== null) {
     speicher.addVoiceUsageCostCents(mandant, kosten);

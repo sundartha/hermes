@@ -65,16 +65,6 @@ test("LEBENSLAUF-1: markAnswered steht nach dem Warten in der Datenbank, nur ein
   assert.equal((await b.attachActiveCall(call.id)).answeredAt, erster);
 });
 
-test("LEBENSLAUF-2: trueUpAnsweredAt ueberschreibt den Zeitpunkt in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  await a.markAnswered(call.id);
-  const ergebnis = await a.trueUpAnsweredAt(call.id, SPAETER);
-  assert.equal(ergebnis.answeredAt, SPAETER);
-  assert.equal((await zeile(db, KUNDE, call.id)).answered_at, SPAETER);
-});
-
 test("LEBENSLAUF-3: recordAnsweredUnclearReason steht in der Datenbank und bleibt beim zweiten Aufruf beim ersten Wert", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
@@ -132,7 +122,6 @@ test("LEBENSLAUF-7: ein Schreibfehler wirft und laesst den Anruf unveraendert", 
   await a.markAnswered(call.id);
   const vorher = (await zeile(db, KUNDE, call.id)).answered_at;
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
-  await assert.rejects(a.trueUpAnsweredAt(call.id, SPAETER));
   await assert.rejects(a.endCallRecord(call.id, "failed"));
   await db.exec("ALTER TABLE call_versteckt RENAME TO call");
   const gelesen = await a.leseCall(call.id);
@@ -147,7 +136,6 @@ test("LEBENSLAUF-8: ein unbekannter Anruf liefert wie bisher nichts und schreibt
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   assert.equal(await a.markAnswered("call_unbekannt"), null);
-  assert.equal(await a.trueUpAnsweredAt("call_unbekannt", SPAETER), null);
   assert.equal(await a.endCallRecord("call_unbekannt"), null);
 });
 
@@ -175,20 +163,15 @@ test("LEBENSLAUF-13: scheitert das Schreiben, laesst jede Anrufart ihre Felder a
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const eins = await legeAn(a);
-  const zwei = await legeAn(a);
   const drei = await legeAn(a);
   const vierzig = await legeAn(a);
   await a.emitConsult(vierzig.id, ["Passt Donnerstag?"]);
-  await a.markAnswered(zwei.id);
-  const abgehoben = (await zeile(db, KUNDE, zwei.id)).answered_at;
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(a.markAnswered(eins.id));
-  await assert.rejects(a.trueUpAnsweredAt(zwei.id, SPAETER));
   await assert.rejects(a.recordAnsweredUnclearReason(drei.id, "stille"));
   await assert.rejects(a.setCallEndedAt(vierzig.id, "failed", SPAETER));
   await db.exec("ALTER TABLE call_versteckt RENAME TO call");
   assert.equal((await zeile(db, KUNDE, eins.id)).answered_at, null);
-  assert.equal((await zeile(db, KUNDE, zwei.id)).answered_at, abgehoben);
   assert.equal((await zeile(db, KUNDE, drei.id)).answered_unclear_reason, null);
   const nachSetzen = await zeile(db, KUNDE, vierzig.id);
   assert.deepEqual(

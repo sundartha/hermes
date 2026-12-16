@@ -129,7 +129,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
   "tenantsPendingContractEndCleanup", "timeOutStagedConsult", "toggleActionItem", "trackUsage",
-  "trueUpAnsweredAt", "tryReserveOutboundBudget", "unsubscribeNewsletterRecipientByToken", "updateSettings",
+  "tryReserveOutboundBudget", "unsubscribeNewsletterRecipientByToken", "updateSettings",
   "usageOf", "withStoreLock", "zaehleAnrufeSeit",
 ];
 

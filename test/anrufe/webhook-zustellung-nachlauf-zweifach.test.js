@@ -29,7 +29,7 @@ const SEED_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, stat
   started_at, answered_at, max_duration_s, provider, cost_profile, elevenlabs_conversation_id, el_bound_at)
   VALUES ($1, $2, $3, 'inbound', 'active', '+491701111111', (SELECT e164 FROM number WHERE tenant_id = $2),
   'Testziel', $4, $8, $5, 'telnyx', 'telnyx_inbound_el_convai', $6, $7)`;
-const ANGENOMMEN_SQL = "SELECT answered_at FROM call WHERE id = $1";
+const STATUS_ZEILE = "[voice/status]";
 const SPERRE_SQL = `CREATE FUNCTION nachlauf_sperre() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'gesperrt'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER nachlauf_sperre BEFORE UPDATE OF el_nachlauf_started_at ON call FOR EACH ROW
   WHEN (OLD.el_nachlauf_started_at IS NULL AND NEW.el_nachlauf_started_at IS NOT NULL)
@@ -111,13 +111,18 @@ async function nachlaufImLog(t, instanzen) {
   return () => instanzen.reduce((summe, instanz) => summe + nachlaufZeilen(instanz).length, 0);
 }
 
+const statusVerarbeitet = (t, { instanz, callId, status }) =>
+  warteBis(t, { quellen: [instanz.ereignisse] }, () =>
+    instanz.stdout.split("\n").some((zeile) => zeile.includes(STATUS_ZEILE) && zeile.includes(`"callId":"${callId}"`) && zeile.includes(`"status":"${status}"`)),
+  );
+
 const wertAusDatenbank = ({ t, aenderungen }, lies) => warteBis(t, { quellen: [aenderungen] }, lies);
 
-async function zaun({ warten, sql, signer }, instanzen) {
+async function zaun({ warten, signer }, instanzen) {
   for (const [nr, instanz] of instanzen.entries()) {
     const id = `${ANRUF_ZAUN}${nr}`;
-    await senden(instanz, signierterEndstatus(signer, id, { callId: id, status: "in-progress" }));
-    await wertAusDatenbank(warten, async () => (await sql(ANGENOMMEN_SQL, [id])).rows[0].answered_at);
+    await senden(instanz, signierterEndstatus(signer, id, { callId: id, status: "ringing" }));
+    await statusVerarbeitet(warten.t, { instanz, callId: id, status: "ringing" });
   }
 }
 
@@ -191,7 +196,7 @@ test("Zweite Zustellung nach dem Start auf der anderen Instanz startet keinen zw
     assert.ok(vorher instanceof Date);
     await senden(b, signierterEndstatus(signer, "b"));
     await senden(b, signierterEndstatus(signer, "c", { callId: ANRUF_OFFEN, status: "in-progress" }));
-    await wertAusDatenbank(warten, async () => (await sql(ANGENOMMEN_SQL, [ANRUF_OFFEN])).rows[0].answered_at);
+    await statusVerarbeitet(t, { instanz: b, callId: ANRUF_OFFEN, status: "in-progress" });
     await zaun({ warten, sql, signer }, [a, b]);
     assert.equal(zaehle(), EINMAL);
     assert.deepEqual((await sql(MARKER_SQL, [ANRUF])).rows[0].el_nachlauf_started_at, vorher);

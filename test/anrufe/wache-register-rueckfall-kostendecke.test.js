@@ -113,8 +113,17 @@ async function eigenerAngenommenerAnruf(mandant, { direction }) {
   const call = store.createCall({ direction, ...richtung, goal: "Test", tenantId: mandant.id, provider: "telnyx", maxDurationS: HOECHSTDAUER_S });
   await store.persistCall(call.id);
   await store.markAnswered(call.id);
-  await store.trueUpAnsweredAt(call.id, ANGENOMMEN_AM);
+  await setzeAbgehobenUm(mandant, call.id, ANGENOMMEN_AM);
+  call.answeredAt = ANGENOMMEN_AM;
   return call;
+}
+
+async function setzeAbgehobenUm(mandant, callId, abgehobenUm) {
+  await db.transaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_tenant', $1, true)", [mandant.id]);
+    await tx.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, abgehobenUm]);
+  });
+  for (const kopie of store.activeCallsFor(mandant.id)) if (kopie.id === callId) kopie.answeredAt = abgehobenUm;
 }
 
 async function geschriebeneFelder(callId) {

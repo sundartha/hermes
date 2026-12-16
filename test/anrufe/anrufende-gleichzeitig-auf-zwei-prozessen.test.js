@@ -18,7 +18,7 @@ const MELDUNGEN_VON_BEIDEN = 2;
 const ENDSTAENDE = Object.freeze(["cancelled", "completed"]);
 const ZEILE_SQL = "SELECT status, ended_at FROM call WHERE id = $1";
 const UNBEANTWORTET_SQL = "UPDATE call SET answered_at = NULL WHERE id = $1";
-const ANGENOMMEN_SQL = "SELECT answered_at FROM call WHERE id = $1";
+const STATUS_ZEILE = "[voice/status]";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 const AKTIVE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE id = ANY($1) AND status = 'active'";
 const DATENBANK_SQL = "SELECT current_database() AS name";
@@ -29,6 +29,11 @@ async function wartenAuf(t, sql) {
 }
 
 const sqlBis = ({ t, aenderungen }, bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung);
+
+const statusVerarbeitet = (t, { instanz, callId, status }) =>
+  warteBis(t, { quellen: [instanz.ereignisse] }, () =>
+    instanz.stdout.split("\n").some((zeile) => zeile.includes(STATUS_ZEILE) && zeile.includes(`"callId":"${callId}"`) && zeile.includes(`"status":"${status}"`)),
+  );
 
 const kennungen = (stamm, anzahl) => Array.from({ length: anzahl }, (_leer, nr) => `call_${stamm}_${nr}`);
 
@@ -141,7 +146,7 @@ test(
       const warten = await wartenAuf(t, sql);
       assert.equal((await sql(UNBEANTWORTET_SQL, [callId])).rowCount, EINE_ZEILE, "Anruf als unbeantwortet geseedet");
       await melde({ instanz: b, signer }, callId, "in-progress");
-      await sqlBis(warten, async () => Boolean((await sql(ANGENOMMEN_SQL, [callId])).rows[0].answered_at));
+      await statusVerarbeitet(t, { instanz: b, callId, status: "in-progress" });
       await brecheAb(a, callId);
       const nachAbbruch = await zeileVon(sql, callId);
       assert.equal(nachAbbruch.status, "cancelled");

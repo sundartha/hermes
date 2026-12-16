@@ -92,14 +92,11 @@ test("K5b-3a: bei belegten Leitungen antwortet place_call sofort mit dialing und
     assert.equal(wartend.frist_rest_s, null);
 
     await sql(PLAETZE_LEEREN_SQL);
-    const gewaehlt = await anrufeBis(bis, sql, (zeilen) => zeilen[0]?.call_control_id && zeilen[0]?.frist_rest_s !== null);
+    const gewaehlt = await anrufeBis(bis, sql, (zeilen) => zeilen[0]?.call_control_id);
     assert.equal(starts().length, 1);
     assert.equal(gewaehlt[0].call_control_id, `cc_callee_${koerper.callId}`);
     assert.equal(gewaehlt[0].status, "active");
-    assert.ok(
-      gewaehlt[0].frist_rest_s > gewaehlt[0].max_duration_s - 3,
-      `die Hoechstdauer zaehlt ab der Wahl, nicht ab dem Warten: ${gewaehlt[0].frist_rest_s} von ${gewaehlt[0].max_duration_s}`,
-    );
+    assert.equal(gewaehlt[0].frist_rest_s, null, "die Hoechstdauer zaehlt weder ab dem Warten noch ab der Wahl, erst ab call.answered");
     assert.equal(await platzAnzahl(sql, koerper.callId), 2);
   });
 });

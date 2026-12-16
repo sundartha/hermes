@@ -137,7 +137,6 @@ test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das
 const GESPRAECHSDAUER_S = 210;
 const ERWARTETE_MINUTEN_LAUFEND = Math.ceil(GESPRAECHSDAUER_S / SECONDS_PER_MINUTE);
 const GRUND_LAUFEND = "call_duration_secs_unknown_conversation_in_progress";
-const GRUND_NICHT_ABGENOMMEN = "call_duration_secs_zero_not_answered";
 
 test("S1-B: Abbruch auf ein LAUFENDES Gespraech (in-progress, Dauer 0) loescht den Buchungsanker NICHT - vier Minuten bleiben vier Minuten", async () => {
   const { state, call } = seedActiveCall({
@@ -174,27 +173,13 @@ test("S1-B: Abbruch auf ein LAUFENDES Gespraech (in-progress, Dauer 0) loescht d
     ERWARTETE_MINUTEN_LAUFEND,
     `gebucht gehoeren die tatsaechlich gesprochenen ${ERWARTETE_MINUTEN_LAUFEND} Minuten - 0 waere der Defekt (wir zahlen Anbieter und Carrier voll)`,
   );
-  assert.equal(
-    call.answeredUnclearReason,
-    GRUND_LAUFEND,
-    "der Fall traegt einen EIGENEN Grund - 'laufend' und 'nie abgenommen' duerfen nicht auf dasselbe Label fallen",
-  );
-  assert.ok(
-    fehlerzeilen.some(
-      (zeile) =>
-        zeile.includes("Buchungsanker ohne Anbieter-Dauer") &&
-        zeile.includes(call.id) &&
-        zeile.includes(GRUND_LAUFEND),
-    ),
-    `kein lautes Log fuer den nicht aus der Anbieter-Dauer gebildeten Anker: ${fehlerzeilen.join(" | ")}`,
-  );
   assert.ok(
     fehlerzeilen.every((zeile) => !zeile.includes(call.to)),
     "das Log darf die Rufnummer nicht tragen (Absolute Regel 4/5)",
   );
 });
 
-test("S1-B: ein BEENDETES Gespraech mit Dauer 0 bleibt 'niemand hat abgenommen' - eigener Grund, eigenes Log, kein Anker", async () => {
+test("S1-B: meldet ElevenLabs ein BEENDETES Gespraech mit Dauer 0, bleibt answeredAt der Zeitpunkt aus call.answered und gebucht wird ab dort", async () => {
   const { state, call } = seedActiveCall({
     maxDurationS: MAX_CALL_DURATION_CAP_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
@@ -202,7 +187,8 @@ test("S1-B: ein BEENDETES Gespraech mit Dauer 0 bleibt 'niemand hat abgenommen' 
   const store = storeOpsFacade(state);
   const el = makeOutbound(store);
 
-  const fehlerzeilen = await fehlerausgabeVonAsync(() =>
+  const abgehobenUm = call.answeredAt;
+  await fehlerausgabeVonAsync(() =>
     withFetch(
       async (_url, init) =>
         init.method === "GET"
@@ -222,13 +208,8 @@ test("S1-B: ein BEENDETES Gespraech mit Dauer 0 bleibt 'niemand hat abgenommen' 
     ),
   );
 
-  assert.equal(call.answeredAt, null, "ein beendetes Gespraech mit Dauer 0 hat niemand angenommen - der Anker faellt");
-  assert.equal(voiceMinutesOf(call), 0, "ohne Rufannahme wird nichts gebucht (unveraenderte Eigentuemer-Auflage)");
-  assert.equal(call.answeredUnclearReason, GRUND_NICHT_ABGENOMMEN, "auch der bekannte Fall traegt jetzt seinen Grund");
-  assert.ok(
-    fehlerzeilen.some((zeile) => zeile.includes(GRUND_NICHT_ABGENOMMEN) && zeile.includes(call.id)),
-    `der 0-Sekunden-Fall war der EINZIGE, der bisher gar nichts meldete: ${fehlerzeilen.join(" | ")}`,
-  );
+  assert.equal(call.answeredAt, abgehobenUm, "answeredAt kommt allein aus call.answered, Dauer 0 von ElevenLabs loescht es nicht");
+  assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_LAUFEND, "gebucht werden die angefangenen Minuten ab call.answered");
 });
 
 test("S1-B: der Grund verlaesst den Server ueber den Anruf-Datensatz (publicCall/GET /api/calls/{id}) - ohne Kostenfelder", () => {
