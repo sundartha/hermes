@@ -7,7 +7,7 @@ import { seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_SPERRE_ABO_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { HTTP_FORBIDDEN, HTTP_OK, BASIS_ENV, ZIEL, aufbau, mitServer, rufe, anrufeVon } from "../helpers/ausgehende-sperren.js";
 
 const MS_PER_S = 1000;
@@ -126,7 +126,7 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
   const env = {
     SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
     PAYMENT_ENABLED: "true",
-    STRIPE_SECRET_KEY: "sk_test_sperre_abo",
+    STRIPE_SECRET_KEY: STRIPE_SPERRE_ABO_SCHLUESSEL,
     STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
     STRIPE_API_BASE: stripe.url,
     STRIPE_STARTER_PRICE_ID: STARTER_PREIS,

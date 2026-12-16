@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
-import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const WEBHOOK_PFAD = "/webhooks/stripe";
@@ -100,7 +100,7 @@ for (const { land } of KUNDENLAENDER) {
       Object.assign(config.billing, {
         paymentEnabled: true,
         stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-        stripeSecretKey: "sk_test_nur_us",
+        stripeSecretKey: STRIPE_NUR_US_SCHLUESSEL,
         stripeApiBase: STRIPE_BASIS,
         stripeStarterPriceId: STARTER_PREIS,
       });

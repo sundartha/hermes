@@ -4,14 +4,13 @@ import crypto from "node:crypto";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
-import { STRIPE_FALSCHES_GEHEIMNIS, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_FALSCHES_GEHEIMNIS, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const KUNDE_SUB = "abgleich-kunde";
 const MANDANT = `t_${KUNDE_SUB}`;
 const KUNDE_MAIL = "kunde@abgleich.invalid";
 const STRIPE_KUNDE = "cus_abgleich";
 const FREMDER_STRIPE_KUNDE = "cus_gehoert_niemandem";
-const STRIPE_SCHLUESSEL = "sk_test_abgleich";
 const STRIPE_BASIS = "https://stripe.abgleich.invalid";
 const VORFALL_ADRESSE = "https://vorfall.abgleich.invalid/meldung";
 const STARTER_PREIS = "price_starter_abgleich";
@@ -65,7 +64,7 @@ before(async () => {
   Object.assign(config.billing, {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-    stripeSecretKey: STRIPE_SCHLUESSEL,
+    stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,
     stripeStarterPriceId: STARTER_PREIS,
     stripeBusinessPriceId: BUSINESS_PREIS,

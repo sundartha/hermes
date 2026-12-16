@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
-import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -46,7 +46,7 @@ async function mandantMitDeutscherNummer() {
   Object.assign(config.billing, {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-    stripeSecretKey: "sk_test_tausch_wege",
+    stripeSecretKey: STRIPE_TAUSCH_WEGE_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,
     stripeStarterPriceId: STARTER_PREIS,
   });
