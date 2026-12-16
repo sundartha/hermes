@@ -38,6 +38,7 @@ import {
   CANCEL_ABORT_LABEL,
   RESUME_BUTTON_LABEL,
 } from "../../lib/subscribe.js";
+import { BILLING_PORTAL_PATH } from "../../lib/api.js";
 import WiderrufZustimmung from "./WiderrufZustimmung.astro";
 ---
 
@@ -56,6 +57,9 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
     <span id="billing-status-detail" class="billing-status-detail"></span>
   </div>
   <p id="billing-msg" class="billing-msg" hidden></p>
+  <div id="billing-portal-section" class="billing-section" hidden>
+    <a id="billing-portal" class="btn" href={BILLING_PORTAL_PATH}>Manage subscription</a>
+  </div>
 
   <!-- 2. Zahlungsmittel: Kartensymbol + Text + Ghost-Knopf (§10). -->
   <div class="billing-section">
@@ -142,6 +146,8 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
     cancelConfirmText,
     cancelStatusLine,
     wireCancelControls,
+    showsPortalLink,
+    manageSubscriptionLabel,
     billingStatusKind,
     billingStatusBadge,
     billingStatusBadgeClass,
@@ -174,6 +180,8 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
   const statusValueEl = document.getElementById("billing-status-value");
   const statusDetailEl = document.getElementById("billing-status-detail");
   const msgEl = document.getElementById("billing-msg");
+  const portalSectionEl = document.getElementById("billing-portal-section");
+  const portalLinkEl = document.getElementById("billing-portal");
   const cardStatusEl = document.getElementById("billing-card-status");
   const addBtn = document.getElementById("billing-add");
   const quotaSectionEl = document.getElementById("billing-quota-section");
@@ -234,6 +242,11 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
     statusValueEl.textContent = duplicate ? "" : headline;
     statusValueEl.hidden = duplicate;
     statusDetailEl.textContent = billingStatusDetail(kind, sub);
+  }
+
+  function renderPortalLink(zustand) {
+    portalSectionEl.hidden = !showsPortalLink(zustand);
+    portalLinkEl.textContent = manageSubscriptionLabel();
   }
 
   // 2. Zahlungsmittel: Karten-Status + Button-Text (1:1 zum Bestand).
@@ -309,6 +322,7 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
     if (!present) return;
     const sub = subscriptionFrom(data);
     renderStatus(hasCard, sub);
+    renderPortalLink(data.subscription?.zustand);
     renderCardSection(hasCard);
     renderQuotaSection(quotaFrom(data));
     renderPlanTiles(data, sub);

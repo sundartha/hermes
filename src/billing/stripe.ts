@@ -15,6 +15,7 @@ const anfrage: (
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown()).catch([]);
+const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
   billing: z.object({
     stripeSecretKey: z.string().catch(""),
@@ -74,6 +75,7 @@ const PAYMENT_INTENTS_PATH = "/v1/payment_intents";
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
+const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const CHECKOUT_SETUP_MODE = "setup";
@@ -464,6 +466,30 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     await assertOkClassified(res, "createSubscription");
     const json = await leseJsonKoerper(res);
     return { subscriptionId: json.id, ...periodFieldsVon(json) };
+  },
+
+  async createPortalSession({
+    customerId,
+    returnUrl,
+    kuendigenAbo,
+  }: {
+    customerId: string;
+    returnUrl: string;
+    kuendigenAbo?: string | null | undefined;
+  }) {
+    const body = new URLSearchParams({ customer: customerId, return_url: returnUrl });
+    if (kuendigenAbo) {
+      body.set("flow_data[type]", "subscription_cancel");
+      body.set("flow_data[subscription_cancel][subscription]", kuendigenAbo);
+    }
+    const res = await anfrage(url(PORTAL_SESSIONS_PATH), {
+      method: "POST",
+      headers: authHeaders(),
+      body,
+      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
+    });
+    assertOk(res, "createPortalSession");
+    return PORTAL_SITZUNG.parse(await res.json());
   },
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {

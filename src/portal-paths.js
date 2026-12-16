@@ -2,6 +2,8 @@ export const APP_PATH = "/app";
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
 
+export const PORTAL_RETURN = `${APP_PATH}#abrechnung`;
+
 export const CHECKOUT_RETURN = Object.freeze({
   CARD_OK: `${APP_PATH}?card=ok`,
   CARD_CANCELED: `${APP_PATH}?card=canceled`,
