@@ -991,14 +991,6 @@
       "count": 1
     }
   },
-  "test/nummern/f1-provisioning-geo.test.js": {
-    "max-params": {
-      "count": 1
-    },
-    "no-negated-condition": {
-      "count": 2
-    }
-  },
   "test/nummern/provisioning-enqueue-order.test.js": {
     "no-param-reassign": {
       "count": 1
