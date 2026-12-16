@@ -11,7 +11,7 @@ import {
   type SayMitStimme,
 } from "../telephony/directives.ts";
 import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
-import { ttsQuotaExhausted } from "../store.js";
+import { ttsQuotaExhausted } from "../store/state-ops.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { EINE_STIMME_ID } from "../elevenlabs/stimme-festlegen.ts";

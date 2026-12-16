@@ -21,9 +21,15 @@ export const REQUEST_NUMBER_REASON = Object.freeze({
   GLOBAL_CAP: GLOBAL_CAP_REASON,
 });
 
-export const SKIP_VERMERK_SCHLUESSEL = Object.freeze(["numberProvisionSkipReason", "numberProvisionSkipAt"]);
+export const SKIP_VERMERK_SCHLUESSEL = Object.freeze([
+  "numberProvisionSkipReason",
+  "numberProvisionSkipAt",
+]);
 
-export function shouldPersistProvisionResult(provisionResult: { ok: boolean; reason?: string | undefined }): boolean {
+export function shouldPersistProvisionResult(provisionResult: {
+  ok: boolean;
+  reason?: string | undefined;
+}): boolean {
   return provisionResult.ok || provisionResult.reason === GLOBAL_CAP_REASON;
 }
 
@@ -46,7 +52,9 @@ export const TAUSCH_ERGEBNIS = Object.freeze({
 export class NummerGekauftIdOffen extends Error {
   declare e164: string;
   constructor(e164: string, ursache: Error) {
-    super(`Telnyx orderNumber: Nummer gekauft, Nummern-ID offen (${ursache.message})`, { cause: ursache });
+    super(`Telnyx orderNumber: Nummer gekauft, Nummern-ID offen (${ursache.message})`, {
+      cause: ursache,
+    });
     this.name = "NummerGekauftIdOffen";
     this.e164 = e164;
   }

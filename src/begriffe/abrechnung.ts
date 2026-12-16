@@ -114,10 +114,14 @@ const SUMMIERBARE_REIFEN: readonly (string | undefined)[] = REIFE_SUMMIERBAR;
 
 export function summierbareBelegzeilen<T extends SummierbareZeile>(zeilen: T[]): T[] {
   return zeilen.filter(
-    (zeile) => SUMMIERBARE_REIFEN.includes(zeile.reife) && isProviderMicroCents(zeile.betragMikroCents),
+    (zeile) =>
+      SUMMIERBARE_REIFEN.includes(zeile.reife) && isProviderMicroCents(zeile.betragMikroCents),
   );
 }
 
 export function costEvidenceSumMicroCents(zeilen: SummierbareZeile[]): number {
-  return summierbareBelegzeilen(zeilen).reduce((summe, zeile) => summe + Number(zeile.betragMikroCents), 0);
+  return summierbareBelegzeilen(zeilen).reduce(
+    (summe, zeile) => summe + Number(zeile.betragMikroCents),
+    0,
+  );
 }

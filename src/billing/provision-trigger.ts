@@ -1,9 +1,9 @@
 import {
   tenantHasLiveNumber,
-  tenantGeoImZustand as tenantGeo,
+  tenantGeo,
   requestNumber,
   redriveAgeHoldReason,
-} from "../store.js";
+} from "../store/state-ops.js";
 import { PROVIDER, NEEDS_MANUAL_RECONCILE_REASON } from "../begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";

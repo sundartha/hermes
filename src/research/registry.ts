@@ -1,7 +1,7 @@
 import { anthropicWebSearch } from "./adapters/anthropic-web-search.ts";
 import { exaSearch } from "./adapters/exa-search.js";
 import { config } from "../config.ts";
-import { elevenLabsLookupCount } from "../store.js";
+import { elevenLabsLookupCount } from "../store/state-ops.js";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 interface LookupAnruf {

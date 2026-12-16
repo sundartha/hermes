@@ -102,7 +102,8 @@
       ],
       "eingaenge": [
         "src/audit-store.js",
-        "src/store.js"
+        "src/store.js",
+        "src/store/state-ops.js"
       ],
       "nutzt": [],
       "fachlogik": [

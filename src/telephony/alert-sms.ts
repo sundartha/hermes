@@ -4,7 +4,7 @@ import { anfrage } from "../utils/anfrage.ts";
 import { findActiveNumber } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
-import { openPlatformBindingByPurpose } from "../store.js";
+import { openPlatformBindingByPurpose } from "../store/state-ops.js";
 
 type Zustand = Parameters<typeof findActiveNumber>[0];
 

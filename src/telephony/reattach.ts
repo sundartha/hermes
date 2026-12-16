@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { classifyCallTime } from "../store.js";
+import { classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
@@ -8,6 +8,9 @@ interface AktiverAnruf {
   id: string;
   twilioSid: string;
   status?: string;
+  answeredAt?: string | null;
+  startedAt?: string | null;
+  maxDurationS?: number | null;
 }
 
 interface ReattachAbhaengigkeiten {

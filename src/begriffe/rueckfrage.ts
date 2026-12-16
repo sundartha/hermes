@@ -28,3 +28,7 @@ export const CONSULT_TIMEOUT_REASON = Object.freeze({
 });
 
 export const CONSULT_ANSWER_MODE = Object.freeze({ WORKING: "working", FINAL: "final" });
+
+export function istKlingelRueckfrage(consult: { askedAt: string }, grenzeMs: number): boolean {
+  return Date.parse(consult.askedAt) < grenzeMs;
+}

@@ -56,4 +56,7 @@ export const PROBE_AGENT_NICHT_LESBAR = "agent_nicht_lesbar";
 
 export const probeAgentWeichtAb = (feld: string): string => `agent_weicht_ab:${feld}`;
 
-export const PROBE_AGENT_MAENGEL = Object.freeze([...PROBE_AGENT_FELDER.map(probeAgentWeichtAb), PROBE_AGENT_NICHT_LESBAR]);
+export const PROBE_AGENT_MAENGEL = Object.freeze([
+  ...PROBE_AGENT_FELDER.map(probeAgentWeichtAb),
+  PROBE_AGENT_NICHT_LESBAR,
+]);

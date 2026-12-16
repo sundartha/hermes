@@ -1,7 +1,7 @@
 import { config } from "../config.ts";
 import * as store from "../store.js";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { callLookups } from "../store.js";
+import { callLookups } from "../store/state-ops.js";
 import { LOOKUP_MAX_PER_CALL, inCallSearchProvider } from "./registry.ts";
 import type { TranscriptLine } from "../utils/text.ts";
 

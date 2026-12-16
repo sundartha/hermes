@@ -6,7 +6,7 @@ import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
-import { carrierEndMsOf } from "../store.js";
+import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";

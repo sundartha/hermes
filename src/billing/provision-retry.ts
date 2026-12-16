@@ -1,6 +1,6 @@
 import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import { NUMBER_DISPLAY_STATUS, numberStatusFor, speicherBereiche } from "../store.js";
-import { failedNumberCount, tenantActiveSubscriberImZustand as tenantActiveSubscriber, tenantStripeImZustand as tenantStripe } from "../store.js";
+import { failedNumberCount, tenantActiveSubscriber, tenantStripe } from "../store/state-ops.js";
 import { isHoldCapablePaymentMethodType } from "./payment-method-eligibility.ts";
 
 export const PROVISION_RETRY_OUTCOME = Object.freeze({

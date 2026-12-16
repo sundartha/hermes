@@ -1,4 +1,4 @@
-import { findNumber } from "../store.js";
+import { findNumber } from "../store/state-ops.js";
 import { provisionNumber } from "../onboarding.ts";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 

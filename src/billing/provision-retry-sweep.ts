@@ -1,4 +1,5 @@
-import { NUMBER_DISPLAY_STATUS, numberStatusFor, openOutageAlert, speicherBereiche, tenantStripeImZustand } from "../store.js";
+import { NUMBER_DISPLAY_STATUS, numberStatusFor, speicherBereiche } from "../store.js";
+import * as ops from "../store/state-ops.js";
 import { PM_TYPE_OUTCOME, fillPaymentMethodType } from "./payment-method-type-reconcile.ts";
 import { PROVISION_RETRY_OUTCOME, retriggerFailedProvisioning } from "./provision-retry.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
@@ -14,7 +15,7 @@ type Zaehler = "angestossen" | "gedrosselt" | "erschoepft" | "ungeeignet";
 type TypNachtrag = Parameters<typeof fillPaymentMethodType>[0];
 
 type SweepStore = Omit<TypNachtrag["store"], "load"> & {
-  load: () => Parameters<typeof tenantStripeImZustand>[0];
+  load: () => Parameters<typeof ops.tenantStripe>[0];
   save: () => void;
   withStoreLock: <T>(arbeit: () => T) => Promise<T>;
 };
@@ -33,9 +34,9 @@ interface SweepDeps {
   billing?: Billing | null;
 }
 
-const offenerAusfall = openOutageAlert;
+const offenerAusfall = ops.openOutageAlert;
 
-const stripeDatenOf = tenantStripeImZustand;
+const stripeDatenOf = ops.tenantStripe;
 
 interface Bereiche {
   ausfall: {
@@ -77,7 +78,7 @@ function markerFaellig(marker: Marker, { nowMs, minIntervalMs }: Pick<Frist, "no
   return nowMs - letzteMs >= minIntervalMs;
 }
 
-export function provisionRetryDue(state: Parameters<typeof openOutageAlert>[0], { tenantId, nowMs, minIntervalMs }: Frist): boolean {
+export function provisionRetryDue(state: Parameters<typeof ops.openOutageAlert>[0], { tenantId, nowMs, minIntervalMs }: Frist): boolean {
   return markerFaellig(offenerAusfall(state, provisionRetryBucket(tenantId)), { nowMs, minIntervalMs });
 }
 

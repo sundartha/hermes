@@ -3,7 +3,9 @@ import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMe
 import { callLocaleOf } from "./call-locale.ts";
 import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
-import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime, FROM_SOURCE, istKlingelRueckfrage, openingLineHash } from "../store.js";
+import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
+import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
+import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
