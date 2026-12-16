@@ -655,7 +655,6 @@
     "src/store/webhook-zustellung.js",
     "src/store/zustand/anbindung.js",
     "src/store/zustand/anrufpause.js",
-    "src/store/zustand/ausfall.ts",
     "src/store/zustand/besitz.js",
     "src/store/zustand/budget.js",
     "src/store/zustand/grundlagen.js",
