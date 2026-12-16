@@ -43,7 +43,7 @@ import {
 } from "./store.js";
 import { isKnownPlanSlug } from "./plans.ts";
 import { tenantQuotaView } from "./billing/meter.js";
-import { CHECKOUT_RETURN, subscriptionReturnPath } from "./portal-paths.js";
+import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
 import {
   planAddNewsletterRecipient,
   newNewsletterTokens,
@@ -60,6 +60,7 @@ import {
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_FORBIDDEN,
+  HTTP_SEE_OTHER,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
@@ -101,10 +102,10 @@ function maskPrivateNumber(e164) {
 }
 
 async function paymentView({ bereiche, store }, config, tenant) {
-  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd } = await bereiche.konto.tenantSubscription(tenant);
+  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
   return {
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
-    subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd },
+    subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
     quota: tenantQuotaView(store, tenant),
   };
 }
@@ -203,6 +204,8 @@ const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
+const PORTAL_ZIEL_KUENDIGEN = "kuendigen";
+const PORTAL_ABFRAGE = z.object({ ziel: z.literal(PORTAL_ZIEL_KUENDIGEN).optional() });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
@@ -240,6 +243,26 @@ async function zeigeBillingStatus({ bereiche, config }, req, res) {
     numberSetupFeeCents: await numberSetupFeeCentsOf(bereiche, config, tenant),
     currency: config.billing.paymentCurrency,
   });
+}
+
+async function kuendbaresAbo(bereiche, tenant) {
+  const { subscriptionId, zustand, cancelAtPeriodEnd } = await bereiche.konto.tenantSubscription(tenant);
+  const laeuft = zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN;
+  return laeuft && !cancelAtPeriodEnd ? subscriptionId : null;
+}
+
+async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
+  const abfrage = pruefeAbfrage(res, { schema: PORTAL_ABFRAGE }, req.query);
+  if (!abfrage || !requirePublicUrl(res, config)) return;
+  const tenant = req.tenant.tenantId;
+  const { customerId } = await bereiche.konto.tenantStripe(tenant);
+  if (!customerId) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
+  const session = await billing.createPortalSession({
+    customerId,
+    returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
+    kuendigenAbo: abfrage.ziel === PORTAL_ZIEL_KUENDIGEN ? await kuendbaresAbo(bereiche, tenant) : null,
+  });
+  res.redirect(HTTP_SEE_OTHER, session.url);
 }
 
 export function makeSelfServiceRoutes({
@@ -503,6 +526,12 @@ export function makeSelfServiceRoutes({
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
     zeigeBillingStatus({ bereiche, config }, req, res).catch(next);
   });
+
+  router.get(
+    "/api/self-service/billing/portal",
+    webAuthPendingMw,
+    asyncBilling((req, res) => oeffneKundenportal({ bereiche, billing, config }, req, res), billingUnavailable),
+  );
 
   router.post(
     "/api/self-service/billing/setup-checkout",

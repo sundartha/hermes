@@ -196,6 +196,14 @@ export function dismissPlanChoice(els) {
   Object.assign(els.restore, { hidden: false });
 }
 
+const PORTAL_LINK_ZUSTAENDE = Object.freeze(["aktiv", "zahlung_offen"]);
+export function showsPortalLink(zustand) {
+  return PORTAL_LINK_ZUSTAENDE.includes(zustand);
+}
+export function manageSubscriptionLabel() {
+  return getLang() === "de" ? "Abo verwalten" : "Manage subscription";
+}
+
 export const CANCEL_BUTTON_LABEL = "Verträge kündigen";
 export const CONFIRM_CANCEL_BUTTON_LABEL = "Jetzt kündigen";
 export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts";

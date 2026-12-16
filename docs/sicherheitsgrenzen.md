@@ -99,6 +99,7 @@ Die Art ist `Werkzeug` für ein registriertes MCP-Werkzeug, `Webhook` für eine 
 | Route | GET /newsletter/confirm | SG-02, SG-09 |
 | Route | GET /newsletter/unsubscribe | SG-02, SG-09 |
 | Route | GET /api/self-service/billing/status | SG-02, SG-23 |
+| Route | GET /api/self-service/billing/portal | SG-02, SG-09, SG-23 |
 | Route | POST /api/self-service/billing/setup-checkout | SG-02, SG-09, SG-23 |
 | Route | GET /api/self-service/billing/return | SG-02, SG-07, SG-23 |
 | Route | POST /api/self-service/billing/subscribe | SG-02, SG-09, SG-23 |

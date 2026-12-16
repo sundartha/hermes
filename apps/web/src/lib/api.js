@@ -71,6 +71,7 @@ export async function logout() {
 }
 
 export const BILLING_SETUP_CHECKOUT_PATH = "/api/self-service/billing/setup-checkout";
+export const BILLING_PORTAL_PATH = "/api/self-service/billing/portal";
 
 export async function startBillingSetupCheckout(plan, { widerrufBeginn = false } = {}) {
   const body = { plan, sprache: getLang() };
