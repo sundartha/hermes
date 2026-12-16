@@ -64,7 +64,6 @@ interface VergabeDeps {
 
 export function makeProvisioningVergabe({
   store,
-  config,
   bereiche,
   metering,
   findNumber,
