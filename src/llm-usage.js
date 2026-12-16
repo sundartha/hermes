@@ -4,9 +4,8 @@ import { USAGE_EVENT_KIND } from "./begriffe/abrechnung.ts";
 import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./store/state-ops.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
-  if (!config.billing.paymentEnabled) return;
   const schreiben = store.recordUsageEventOhneVormerkung ?? store.recordUsageEvent;
-  schreiben({
+  return schreiben({
     tenantId,
     callId,
     kind: USAGE_EVENT_KIND.AI_TOKEN,
@@ -26,10 +25,10 @@ function billedTokens(usage) {
   };
 }
 
-export function bookTokenUsage({ tenantId, callId, usage }) {
+export async function bookTokenUsage({ tenantId, callId, usage }) {
   const tokens = billedTokens(usage);
   store.trackUsage(tenantId, tokens, config.llm);
-  meterAiTokens({ tenantId, callId, tokens });
+  await meterAiTokens({ tenantId, callId, tokens });
 }
 
 export function bookEstimatedTokenUsage({ tenantId, usage }) {
