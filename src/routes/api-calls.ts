@@ -34,7 +34,7 @@ import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
-import { hangUpForCall, persistEndWithReason } from "../telephony/call-termination.ts";
+import { hangUpForCall, legeAnrufAuf, persistEndWithReason, wirfAuflegefehler } from "../telephony/call-termination.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
@@ -739,8 +739,8 @@ export function makeCallRoutes({
     try {
       await store.recordCallControlId(call.id, callControlId);
     } catch (fehler) {
-      await voiceControl(call.provider)
-        .endCallViaCallControl(callControlId)
+      await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine: [callControlId] })
+        .then(wirfAuflegefehler)
         .catch((auflegeFehler: unknown) => {
           console.error(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${call.id}:`, beschreibungOf(auflegeFehler));
         });

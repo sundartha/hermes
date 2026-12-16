@@ -203,6 +203,13 @@ const WORT_NUR_IN_EINTRAEGE = [
     meldung:
       "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
   },
+  {
+    name: "anbieter-auflegen",
+    art: "eigenschaft",
+    nurIn: ["src/telephony/call-termination.ts", "src/telephony/adapters/telnyx/voice.js"],
+    meldung:
+      "Beim Telefonanbieter legt nur legeAnrufAuf aus src/telephony/call-termination.ts auf; rufe diese Funktion auf, statt endCall oder endCallViaCallControl an der Steuerung anzusprechen.",
+  },
 ];
 const WORT_NUR_IN = WORT_NUR_IN_EINTRAEGE.map((eintrag) => ({
   ...eintrag,
