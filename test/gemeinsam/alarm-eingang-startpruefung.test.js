@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { config, assertConfig } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
+import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
@@ -10,7 +11,7 @@ import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
 
-const { withConfigOverrides } = makeConfigOverrides(config);
+const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 
 const AUF_POSTGRES = Object.freeze({ ...CONFIG_REQUIRED_OK, ...pgSpeicherKonfiguration("postgres://x") });
 

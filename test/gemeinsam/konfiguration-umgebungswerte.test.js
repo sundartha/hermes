@@ -13,6 +13,7 @@ import {
 } from "../../src/config.ts";
 import { execFileSync } from "node:child_process";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
+import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
@@ -35,7 +36,7 @@ function nennt(befunde, name) {
   return befunde.some((befund) => befund.includes(name));
 }
 
-const { withConfigOverrides } = makeConfigOverrides(config);
+const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 
 test("boolEnv: unset/leer -> fallback ohne Fatal (beide Richtungen)", () => {
   const before = configFatalErrors().length;
