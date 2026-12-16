@@ -10,7 +10,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const UNKNOWN_TO = "+49999999999";
@@ -26,12 +25,8 @@ const FR_NUMBER = "+33111000222";
 const EN_NUMBER = "+44111000333";
 const GB_NUMMER_GESPEICHERTE_SPRACHE = "de";
 const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
-function geoSeed(einstellungsSprache) {
-  return {
-    nummernSprachen: { [OWNER_TEST_NUMBER.e164]: "de", [FR_NUMBER]: "fr", [EN_NUMBER]: GB_NUMMER_GESPEICHERTE_SPRACHE },
-    einstellungsSprachen: einstellungsSprache ? { [BOOTSTRAP_TENANT_ID]: einstellungsSprache } : {},
-    seed: geoBestand(),
-  };
+function geoSeed() {
+  return { seed: geoBestand() };
 }
 
 function geoBestand() {
@@ -160,7 +155,7 @@ async function postIncoming(srv, to) {
 }
 
 test("DE-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
+  const srv = await starteHermesAufPglite(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, OWNER_TEST_NUMBER.e164);
     assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (DE) zaehlt nicht");
@@ -171,7 +166,7 @@ test("DE-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async
 });
 
 test("FR-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
+  const srv = await starteHermesAufPglite(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
     assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (FR) zaehlt nicht");
@@ -182,7 +177,7 @@ test("FR-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async
 });
 
 test("GB-Nummer mit gespeicherter Sprache de -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(geoSeed());
+  const srv = await starteHermesAufPglite(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, EN_NUMBER);
     assert.equal(call.language, "en", `Inbound startet auf en, Nummernsprache (${GB_NUMMER_GESPEICHERTE_SPRACHE}) zaehlt nicht`);
@@ -193,7 +188,7 @@ test("GB-Nummer mit gespeicherter Sprache de -> call.language=en + EN-Voice (Azu
 });
 
 test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung de -> call.language=en)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(geoSeed("de"));
+  const srv = await starteHermesAufPglite(geoSeed());
   try {
     const { twiml, call } = await postIncoming(srv, FR_NUMBER);
     assert.equal(

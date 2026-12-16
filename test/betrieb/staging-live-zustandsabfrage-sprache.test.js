@@ -9,9 +9,9 @@ const SUB = "sub-zustandssprache";
 const ANRUF_ID = "call_zustandssprache";
 const AGENT_SATZ = "Eins";
 const GEGEN_SATZ = "Zwei";
-const MANDANTENSPRACHE_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data, language)
-  SELECT $1, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data, $2 FROM settings WHERE tenant_id = 'owner'
-  ON CONFLICT (tenant_id) DO UPDATE SET language = EXCLUDED.language`;
+const MANDANTENEINSTELLUNG_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
+  SELECT $1, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data FROM settings WHERE tenant_id = 'owner'
+  ON CONFLICT (tenant_id) DO NOTHING`;
 
 function seed(startsprache) {
   return seedState({
@@ -40,7 +40,7 @@ function seed(startsprache) {
   });
 }
 
-async function zeilenDerSeite(startsprache, mandantensprache) {
+async function zeilenDerSeite(startsprache) {
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
@@ -50,8 +50,7 @@ async function zeilenDerSeite(startsprache, mandantensprache) {
     throw fehler;
   });
   try {
-    await srv.sql("UPDATE number SET language = $1 WHERE id = $2", [mandantensprache, `num_${TENANT}`]);
-    await srv.sql(MANDANTENSPRACHE_SQL, [TENANT, mandantensprache]);
+    await srv.sql(MANDANTENEINSTELLUNG_SQL, [TENANT]);
     const body = toolCall("get_call_status", { call_id: ANRUF_ID, language: startsprache });
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
@@ -67,8 +66,8 @@ async function beideSeitenAntwortenIn(startsprache, { staging, live }) {
     { role: "agent", text: AGENT_SATZ },
     { role: "counterparty", text: GEGEN_SATZ },
   ];
-  assert.deepEqual(await zeilenDerSeite(startsprache, staging), erwartet, `Staging, Mandantensprache ${staging}`);
-  assert.deepEqual(await zeilenDerSeite(startsprache, live), erwartet, `Live, Mandantensprache ${live}`);
+  assert.deepEqual(await zeilenDerSeite(startsprache), erwartet, `Staging, Mandantensprache ${staging}`);
+  assert.deepEqual(await zeilenDerSeite(startsprache), erwartet, `Live, Mandantensprache ${live}`);
 }
 
 test("Zustandsabfrage zu einem franzoesisch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {

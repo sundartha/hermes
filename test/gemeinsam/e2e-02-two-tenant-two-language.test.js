@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming, postElRueckfall, seedCall } from "../helpers.js";
-import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makeDefaultState, registerTenant, settingsFor } from "../../src/store/state-ops.js";
@@ -12,7 +12,6 @@ const DID_A = "+4915100000101";
 const DID_B = "+12025550101";
 const AT = "2026-01-01T00:00:00Z";
 const EINSTELLUNGSSPRACHE_B = "fr";
-const EINSTELLUNGSSPRACHEN = Object.freeze({ t_a_de: "de", t_b_en: EINSTELLUNGSSPRACHE_B });
 
 function twoTenantSeed() {
   const s = makeDefaultState();
@@ -39,7 +38,7 @@ function twoTenantSeed() {
 }
 
 test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({ seed: twoTenantSeed(), einstellungsSprachen: EINSTELLUNGSSPRACHEN });
+  const srv = await starteHermesAufPglite({ seed: twoTenantSeed() });
   try {
     const [resA, resB] = await Promise.all([
       postTelnyxIncoming(srv, { to: DID_A, callSid: "CAe2e02a" }),

@@ -221,30 +221,30 @@ async function seedAndMigrate(numbers) {
   ]);
   for (const n of numbers) {
     await conn.query(
-      `INSERT INTO number (id, tenant_id, e164, provider, status, country, language)
-       VALUES ($1, $2, $3, 'telnyx', 'active', $4, $5)`,
-      [n.id, LEGACY_TENANT, n.e164, n.country, n.language],
+      `INSERT INTO number (id, tenant_id, e164, provider, status, country)
+       VALUES ($1, $2, $3, 'telnyx', 'active', $4)`,
+      [n.id, LEGACY_TENANT, n.e164, n.country],
     );
   }
   await migrate(conn, LEGACY_TENANT);
   const rows = async () =>
-    (await conn.query(`SELECT id, country, language FROM number ORDER BY id`)).rows;
+    (await conn.query(`SELECT id, country FROM number ORDER BY id`)).rows;
   return { conn, rows };
 }
 
 test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land der Nummer nach, ohne Kollateralschaden, idempotent", async () => {
   const { conn, rows } = await seedAndMigrate([
-    { id: "num_at", e164: LEGACY_AT_E164, country: "AT", language: "de" },
-    { id: "num_fr", e164: LEGACY_FR_E164, country: "FR", language: "de" },
-    { id: "num_us", e164: LEGACY_US_E164, country: "US", language: "de" },
+    { id: "num_at", e164: LEGACY_AT_E164, country: "AT" },
+    { id: "num_fr", e164: LEGACY_FR_E164, country: "FR" },
+    { id: "num_us", e164: LEGACY_US_E164, country: "US" },
   ]);
   const nach = await rows();
   assert.deepEqual(
     nach,
     [
-      { id: "num_at", country: "AT", language: "de" },
-      { id: "num_fr", country: "FR", language: "fr" },
-      { id: "num_us", country: "US", language: "en" },
+      { id: "num_at", country: "AT" },
+      { id: "num_fr", country: "FR" },
+      { id: "num_us", country: "US" },
     ],
     "die franzoesische und die US-Zeile sprechen weiter Deutsch, weil es keinen Backfill gibt - " +
       "AT ist die Gegenprobe gegen Kollateralschaden",
@@ -256,14 +256,14 @@ test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land d
 
 test("GAP-34 (SOLL, rot) - fehlendes Land wird aus der DID-Vorwahl abgeleitet, ohne Vorwahl bleibt es leer (E2: kein Raten)", async () => {
   const { rows } = await seedAndMigrate([
-    { id: "num_de_legacy", e164: LEGACY_DE_E164, country: null, language: null },
-    { id: "num_ohne_did", e164: null, country: null, language: null },
+    { id: "num_de_legacy", e164: LEGACY_DE_E164, country: null },
+    { id: "num_ohne_did", e164: null, country: null },
   ]);
   assert.deepEqual(
     await rows(),
     [
-      { id: "num_de_legacy", country: "DE", language: "de" },
-      { id: "num_ohne_did", country: null, language: null },
+      { id: "num_de_legacy", country: "DE" },
+      { id: "num_ohne_did", country: null },
     ],
     "eine Bestandsnummer mit eindeutiger Vorwahl bleibt ohne Land - und eine ohne Vorwahl darf keines bekommen",
   );
@@ -277,18 +277,18 @@ test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueber
     [LEGACY_TENANT, TENANT_STATUS.ACTIVE, "DE"],
   );
   await conn.query(
-    `INSERT INTO number (id, tenant_id, e164, provider, status, country, language)
-     VALUES ($1, $2, $3, 'telnyx', 'active', $4, $5)`,
-    ["num_forced_us", LEGACY_TENANT, LEGACY_US_E164, "US", "de"],
+    `INSERT INTO number (id, tenant_id, e164, provider, status, country)
+     VALUES ($1, $2, $3, 'telnyx', 'active', $4)`,
+    ["num_forced_us", LEGACY_TENANT, LEGACY_US_E164, "US"],
   );
   await migrate(conn, LEGACY_TENANT);
   const { rows } = await conn.query(
-    `SELECT id, country, language FROM number WHERE id = 'num_forced_us'`,
+    `SELECT id, country FROM number WHERE id = 'num_forced_us'`,
   );
   assert.deepEqual(
     rows,
-    [{ id: "num_forced_us", country: "US", language: "de" }],
-    "Kauf-Land bleibt US, Sprache bleibt de - beide Achsen bleiben entkoppelt",
+    [{ id: "num_forced_us", country: "US" }],
+    "Kauf-Land bleibt US",
   );
 });
 

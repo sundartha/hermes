@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, OWNER_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -11,11 +11,7 @@ const DE_STT = /language="de-DE"/;
 const EN_STT = /language="en-GB"/;
 
 function midCallSeed() {
-  return {
-    nummernSprachen: { [OWNER_TEST_NUMBER.e164]: "de" },
-    einstellungsSprachen: { [BOOTSTRAP_TENANT_ID]: "en" },
-    seed: midCallBestand(),
-  };
+  return { seed: midCallBestand() };
 }
 
 function midCallBestand() {
@@ -50,7 +46,7 @@ const emptyTurn = (srv) =>
   });
 
 test("E2E-03 - Sprachumstellung waehrend des Anrufs laesst den laufenden Turn auf de", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(midCallSeed());
+  const srv = await starteHermesAufPglite(midCallSeed());
   try {
     const turn1 = await emptyTurn(srv);
     assert.equal(turn1.status, 200);
@@ -71,7 +67,7 @@ test("E2E-03 - Sprachumstellung waehrend des Anrufs laesst den laufenden Turn au
 });
 
 test("E2E-03 - erst der NAECHSTE Anruf traegt die neue Sprache (en)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen(midCallSeed());
+  const srv = await starteHermesAufPglite(midCallSeed());
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

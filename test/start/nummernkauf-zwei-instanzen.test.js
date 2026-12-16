@@ -63,7 +63,7 @@ async function aufbau() {
   await makePgStoreMitSperre(runner).init();
   await kontext(db);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'card', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country, language) VALUES ($1, $2, 'telnyx', 'requested', 'US', 'en')", [NUMMER_ID, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER_ID, MANDANT]);
   return { db, runner, bestellungen: [], zustand: { lesbar: true } };
 }
 
