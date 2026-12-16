@@ -62,7 +62,7 @@ test("backfillGreetingNotices: Nicht-String-Greeting bleibt unberuehrt (kein Cra
 test("backfillGreetingNotices: init() auf pg schreibt den Pflichtsatz in die DB-Zeile (FORCE-RLS-Pfad)", async () => {
   const { db } = await makePgTestStore();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
-  await db.query(`UPDATE settings SET greeting = $1, language = 'de' WHERE tenant_id = $2`, [
+  await db.query(`UPDATE settings SET greeting = $1 WHERE tenant_id = $2`, [
     "Hallo, hier ist Hermes.",
     BOOTSTRAP_TENANT_ID,
   ]);

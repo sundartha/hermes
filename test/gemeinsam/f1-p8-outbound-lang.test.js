@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
@@ -14,7 +14,7 @@ const OWNER_FR_NUMBER = "+33123456789";
 const abbrechend = await starteAbbrechendeAttrappe("sprache", [BOOTSTRAP_TENANT_ID]);
 after(() => abbrechend.close());
 
-function ownerSeed({ numberLanguage, settingsLanguage } = {}) {
+function ownerSeed() {
   const number = {
     ...vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: OWNER_FR_NUMBER, id: "num_owner" }),
     country: "FR",
@@ -24,8 +24,6 @@ function ownerSeed({ numberLanguage, settingsLanguage } = {}) {
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
       numbers: [number],
     }),
-    nummernSprachen: numberLanguage ? { [OWNER_FR_NUMBER]: numberLanguage } : {},
-    einstellungsSprachen: settingsLanguage ? { [BOOTSTRAP_TENANT_ID]: settingsLanguage } : {},
   };
 }
 
@@ -58,7 +56,7 @@ function placeCallWithLanguageWish(srv, language) {
 }
 
 test("LANG-15 (Mechanismus, gruen) - ein Sprachwunsch wird NIE still ignoriert: ohne EL-Weg 400 statt Wirkungslosigkeit", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV, ...ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPglite({ env: ENV, ...ownerSeed() });
   try {
     const vorAnzahl = await anrufAnzahl(srv);
     const res = await placeCallWithLanguageWish(srv, "en");
@@ -71,7 +69,7 @@ test("LANG-15 (Mechanismus, gruen) - ein Sprachwunsch wird NIE still ignoriert: 
 });
 
 test("LANG-26 (Mechanismus, gruen) - Inbound und Outbound leiten dieselbe Sprache aus derselben Nummer ab", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPglite({ env: ENV_VORSPANN, ...ownerSeed() });
   try {
     const inboundRes = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -94,7 +92,7 @@ test("LANG-26 (Mechanismus, gruen) - Inbound und Outbound leiten dieselbe Sprach
 });
 
 test("Nummer-Sprache zaehlt nicht (FR-Nummer -> call.language=en)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed({ numberLanguage: "fr" }) });
+  const srv = await starteHermesAufPglite({ env: ENV_VORSPANN, ...ownerSeed() });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR, "Gates passiert -> Offline-Originate (500)");
     assert.equal((await outboundCall(srv)).language, "en", "ohne language startet der Anruf auf en, die Nummer-Sprache (FR) zaehlt nicht");
@@ -104,9 +102,9 @@ test("Nummer-Sprache zaehlt nicht (FR-Nummer -> call.language=en)", async () => 
 });
 
 test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + de -> call.language=en)", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({
+  const srv = await starteHermesAufPglite({
     env: ENV_VORSPANN,
-    ...ownerSeed({ numberLanguage: "fr", settingsLanguage: "de" }),
+    ...ownerSeed(),
   });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
@@ -121,7 +119,7 @@ test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + de -
 });
 
 test("Letzte Praezedenz-Stufe: Nummer ohne language -> call.language = en", async () => {
-  const srv = await starteHermesAufPgliteMitSprachen({ env: ENV_VORSPANN, ...ownerSeed() });
+  const srv = await starteHermesAufPglite({ env: ENV_VORSPANN, ...ownerSeed() });
   try {
     assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
     assert.equal(

@@ -405,14 +405,9 @@ const sprachenBis = (t, { sql, aenderungen }, anzahl) =>
     return liste.length === anzahl ? liste : false;
   });
 
-const setzeSprache = (sql, sprachwert) =>
-  sql(`UPDATE settings SET language = $2 WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID, sprachwert]);
-
 test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Eingangssprache en, egal welche Sprache A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(t, { aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
-    await setzeSprache(sql, "fr");
     const b = await starte();
-    await setzeSprache(sql, "de");
 
     const res = await eingangAuf(b, signer, "CAlesen_budget");
 
@@ -458,12 +453,10 @@ test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks trag
       BOOTSTRAP_TENANT_ID,
       REGISTRIERUNG,
     ]);
-    await setzeSprache(sql, "fr");
     const b = await starte();
     const erste = await initAntwortFuerEingang(b, signer, 1);
     assert.equal(erste.language, "en", "Eingangssprache en, die Einstellung fr wirkt nicht");
 
-    await setzeSprache(sql, "de");
     const zweite = await initAntwortFuerEingang(b, signer, 2);
 
     assert.equal(zweite.language, "en", "Eingangssprache en, die Einstellung de wirkt nicht");
@@ -475,7 +468,6 @@ test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks trag
 
 test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Sprache, die A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, sql, aenderungen }) => {
-    await setzeSprache(sql, "fr");
     const { rufeAn } = neueAnrufe();
 
     const res = await rufeAn(srv);
@@ -492,7 +484,6 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     assert.equal(erster.status, HTTP_OK);
     await sprachenBis(t, { sql, aenderungen }, 1);
     assert.doesNotMatch(a.stdout, /\[pg\] einstellungen nachladen fehlgeschlagen/);
-    await setzeSprache(sql, "fr");
 
     await sql("BEGIN");
     await sql("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");

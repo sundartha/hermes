@@ -12,7 +12,6 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_OUTBOUND_BOOT_ENV,
   TELNYX_TEST_SIGNATURE_HEADERS,
-  TELNYX_TEST_TENANT_NUMBER,
   seedCall,
   seedState,
   seedWithTelnyxNumber,
@@ -268,7 +267,6 @@ test("ki-kosten: die Zusammenfassung steht als Antwort am Anruf, die Sicht summi
   const gestoert = "call_kk_zusammenfassung_gestoert";
   const seed = { ...seedState({ ...seedWithTelnyxNumber(), calls: [laufenderAnruf(normal), laufenderAnruf(gestoert)] }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
   await mitDienst({ seed, env: ZUSAMMENFASSUNG_ENV }, async (srv) => {
-    await srv.sql("UPDATE number SET language = 'de' WHERE e164 = $1", [TELNYX_TEST_TENANT_NUMBER]);
     await erwarteTabellen(srv);
     await legeKostenzeileAn(srv, normal);
 

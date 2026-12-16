@@ -2,11 +2,10 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, seedWithTelnyxNumber, stdioServerTransport, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
+import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, seedWithTelnyxNumber, stdioServerTransport } from "../helpers.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { starteHermesAufPgliteMitSprachen } from "../helpers/sprachen-nachsaeen.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -14,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KENNUNG_HEADER = "x-request-id";
 const FREMDE_KENNUNG = "von-aussen-1234567890";
 const MIT_KENNUNG_IN_LOGS = Object.freeze({ LOG_REQUEST_ID: "true" });
-const DEUTSCHE_NUMMER = Object.freeze({ seed: seedWithTelnyxNumber(), nummernSprachen: { [TELNYX_TEST_TENANT_NUMBER]: "de" } });
+const DEUTSCHE_NUMMER = Object.freeze({ seed: seedWithTelnyxNumber() });
 const ANRUFE_SQL = "SELECT id FROM call";
 
 async function ladeKonfigurationMit(wert, lade) {
@@ -30,7 +29,7 @@ async function ladeKonfigurationMit(wert, lade) {
 }
 
 async function mitServer(optionen, lauf) {
-  const srv = await starteHermesAufPgliteMitSprachen(optionen);
+  const srv = await starteHermesAufPglite(optionen);
   try {
     return await lauf(srv);
   } finally {
