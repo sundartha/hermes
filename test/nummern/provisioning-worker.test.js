@@ -126,35 +126,6 @@ test("Queue: enqueue ohne, mit leerem oder mit nicht-textlichem idempotencyKey w
   assert.match(jobId, /^job_[0-9a-z]+$/, "Kennung: Praefix job_ und Suffix ohne Punkt");
 });
 
-test("Fehler -> Rollback im Worker: captureHold wirft -> released, cancelHold, Job 'failed'", async () => {
-  const { s, numberId } = seedRequested();
-  const queue = makeMemoryQueue();
-  const prov = fakeProvisioner();
-  const billing = fakeBilling({
-    async captureHold() {
-      throw new Error("HTTP 500");
-    },
-  });
-  const { record } = enqueueProvision(queue, s, "t_user1", numberId);
-
-  await drainWith(queue, s, { provisioner: prov, billing }, PAY_ARGS);
-
-  assert.equal(
-    findNumber(s, numberId).status,
-    NUMBER_STATUS.RELEASED,
-    "gekaufte Nummer freigegeben",
-  );
-  assert.ok(prov.log.includes("release:num_ext_1"), "Provider-Release");
-  assert.ok(
-    billing.log.some((e) => e[0] === "cancelHold"),
-    "Hold freigegeben",
-  );
-  assert.equal(
-    s.provisioningJobs.find((j) => j.id === record.id).status,
-    PROVISIONING_JOB_STATUS.FAILED,
-  );
-});
-
 test("payment-off byte-identisch: ohne billing -> active, kein Hold/Capture", async () => {
   const { s, numberId } = seedRequested();
   const queue = makeMemoryQueue();
@@ -220,7 +191,7 @@ test("K1-8: ein erneutes enqueue nach erledigtem Auftrag kauft keine zweite Numm
   assert.equal(prov.orderCalls.length, 1, "Nummernkauf genau einmal");
 });
 
-test("Nummernkauf-Auftrag: Landescode, Anschluss und Haltebetrag kommen mit den Abhaengigkeiten in einem dritten Argument", async () => {
+test("Nummernkauf-Auftrag: Landescode und Anschluss kommen mit den Abhaengigkeiten in einem dritten Argument, ohne Reservierung", async () => {
   const { s, numberId } = seedRequested();
   const prov = fakeProvisioner();
   const billing = fakeBilling();
@@ -228,16 +199,14 @@ test("Nummernkauf-Auftrag: Landescode, Anschluss und Haltebetrag kommen mit den 
   const ergebnis = await handleProvisionJob(
     s,
     { payload: { numberId } },
-    { provisioner: prov, billing, opts: { ...PAY_ARGS, connectionId: "conn_9" } },
+    { provisioner: prov, billing, opts: { ...ARGS, connectionId: "conn_9" } },
   );
 
   assert.equal(ergebnis.number.status, NUMBER_STATUS.ACTIVE);
   assert.equal(findNumber(s, numberId).e164, "+12025550101");
   assert.equal(prov.log[0], "search:US");
   assert.equal(prov.orderCalls[0].connectionId, "conn_9");
-  const [aufruf, halt] = billing.log[0];
-  assert.equal(aufruf, "placeHold");
-  assert.equal(halt.amountCents, 500);
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
 });
 
 test("Nummernkauf-Auftrag: unbekannte Nummer wird uebersprungen, ohne Anbieteraufruf", async () => {

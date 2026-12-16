@@ -73,7 +73,6 @@
     "test/abrechnung/plan-cap-derivation.test.js",
     "test/abrechnung/prov01-boot-reconcile.test.js",
     "test/abrechnung/server-mit-testdatenbank.js",
-    "test/abrechnung/stripe-geld-antwortfrist.test.js",
     "test/abrechnung/usage-event-meter.test.js",
     "test/anmeldung/auth-p4-deleted-routes.test.js",
     "test/anmeldung/auth-p5-internal-only.test.js",

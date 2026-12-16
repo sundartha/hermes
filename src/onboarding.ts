@@ -1,35 +1,22 @@
 import {
   beginProvisioning,
-  beginCapturing,
   activateNumber,
-  attachNumberPaymentIntent,
   attachNumberRegistration,
   markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
   failNumber,
   markNumberGekauft,
-  releaseNumber,
   findNumber,
-  numberBusyReason,
-  tenantStripeImZustand as tenantStripe,
-  tenantSubscriptionImZustand as tenantSubscription,
 } from "./store.js";
-import {
-  holdAmountForProviderPrice,
-  monthlyCostCentsForProviderPrice,
-} from "./telephony/provisioning-geo.ts";
+import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
 import { NummerGekauftIdOffen } from "./begriffe/nummern-vergabe.ts";
-import { isHoldCapablePaymentMethodType } from "./billing/payment-method-eligibility.ts";
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
 
-type OnboardingState = Parameters<typeof beginProvisioning>[0] &
-  Parameters<typeof activateNumber>[0] &
-  Parameters<typeof attachNumberPaymentIntent>[0] &
-  Parameters<typeof tenantStripe>[0];
+type OnboardingState = Parameters<typeof beginProvisioning>[0] & Parameters<typeof activateNumber>[0];
 type OnboardingNumber = ReturnType<typeof activateNumber>;
-type ProviderPreis = Parameters<typeof holdAmountForProviderPrice>[0];
+type ProviderPreis = Parameters<typeof monthlyCostCentsForProviderPrice>[0];
 
 interface Kandidat {
   e164: string;
@@ -44,19 +31,6 @@ interface OnboardingProvisioner {
     idempotencyKey: string;
   }) => Promise<{ e164: string; providerNumberId: string }>;
   releaseNumber: (providerNumberId: string) => Promise<unknown>;
-}
-
-interface OnboardingBilling {
-  placeHold: (hold: {
-    tenantRef: string;
-    amountCents: number | undefined;
-    currency: string | undefined;
-    customerId: string | null;
-    paymentMethodId: string | null;
-    idempotencyKey: string;
-  }) => Promise<{ paymentIntentId: string }>;
-  captureHold: (paymentIntentId: string | null, amountCents: number | undefined) => Promise<unknown>;
-  cancelHold: (paymentIntentId: string | null) => Promise<unknown>;
 }
 
 interface OnboardingSipRegistrar {
@@ -81,7 +55,6 @@ interface OnboardingLogger {
 
 interface OnboardingDeps {
   provisioner: OnboardingProvisioner;
-  billing?: OnboardingBilling | null | undefined;
   sipRegistrar?: OnboardingSipRegistrar | null | undefined;
   inboundTrunkSchreiber?: OnboardingInboundTrunkSchreiber | null | undefined;
   logger?: OnboardingLogger;
@@ -95,8 +68,6 @@ interface ProvisionAuftrag {
   countryCode: string | undefined;
   connectionId?: string | undefined;
   type?: string | undefined;
-  holdAmountCents?: number | undefined;
-  currency?: string | undefined;
 }
 
 const PROVISION_SEARCH_LIMIT = 10;
@@ -104,13 +75,11 @@ const PROVISION_SEARCH_LIMIT = 10;
 export async function provisionNumber(
   state: OnboardingState,
   deps: OnboardingDeps,
-  { numberId, countryCode, connectionId, type, holdAmountCents, currency }: ProvisionAuftrag,
+  { numberId, countryCode, connectionId, type }: ProvisionAuftrag,
 ): Promise<OnboardingNumber> {
-  const { provisioner, billing, sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
+  const { provisioner, sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
   const number = findNumber(state, numberId);
   if (!number) throw new Error(`provisionNumber: Nummer ${numberId} nicht gefunden`);
-
-  if (billing) requireTenantCard(state, numberId, number.tenantId);
 
   const sichern: Sichern = () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
 
@@ -128,19 +97,6 @@ export async function provisionNumber(
     type,
   });
 
-  const effectiveHoldCents = holdAmountForProviderPrice(candidate.price, holdAmountCents);
-
-  let paymentIntentId: string | null = null;
-  let setupFeeExempt: unknown = false;
-  if (billing) {
-    ({ paymentIntentId, exempt: setupFeeExempt } = await placeSetupFeeHold(state, numberId, {
-      tenantId: number.tenantId,
-      billing,
-      holdAmountCents: effectiveHoldCents,
-      currency,
-    }));
-  }
-
   const idempotencyKey = `order_${numberId}`;
 
   let ordered;
@@ -150,39 +106,13 @@ export async function provisionNumber(
     if (err instanceof NummerGekauftIdOffen) {
       const gekauftE164 = err.e164;
       markNumberGekauft(state, numberId, gekauftE164);
-      logger.warn(`[nummer-gekauft-id-offen] number=${numberId} e164=${gekauftE164}: ${err.message} - Hold bleibt, manuelle Klaerung`);
+      logger.warn(`[nummer-gekauft-id-offen] number=${numberId} e164=${gekauftE164}: ${err.message} - manuelle Klaerung`);
       await sichereFailSoft(sichern, logger, numberId);
       throw err;
     }
     failNumber(state, numberId);
-    await cancelHoldIfHeld(billing, paymentIntentId);
     await sichereFailSoft(sichern, logger, numberId);
     throw err;
-  }
-
-  if (billing) {
-    try {
-      await settleSetupFeeHold(state, numberId, {
-        billing,
-        paymentIntentId,
-        holdAmountCents: effectiveHoldCents,
-        exempt: setupFeeExempt,
-        sichern,
-      });
-    } catch (capErr) {
-      await rollbackAfterOrder(state, numberId, {
-        provisioner,
-        providerNumberId: ordered.providerNumberId,
-        e164: ordered.e164,
-        number,
-        tenantId: number.tenantId,
-        billing,
-        paymentIntentId,
-        logger,
-      });
-      await sichereFailSoft(sichern, logger, numberId);
-      throw capErr;
-    }
   }
 
   const activatedNumber = activateNumber(state, numberId, {
@@ -283,126 +213,4 @@ async function findPurchasableNumber(
     failNumber(state, numberId);
     throw err;
   }
-}
-
-function requireTenantCard(state: OnboardingState, numberId: string, tenantId: string) {
-  const card = tenantStripe(state, tenantId);
-  if (!card.customerId || !card.paymentMethodId) {
-    failNumber(state, numberId);
-    throw new Error(`provisionNumber: Tenant ${tenantId} hat kein hinterlegtes Zahlungsmittel`);
-  }
-  if (!isHoldCapablePaymentMethodType(card.paymentMethodType)) {
-    failNumber(state, numberId);
-    throw new Error(
-      `provisionNumber: Tenant ${tenantId} hat ein Zahlungsmittel ohne getrennte Autorisierung ` +
-        `(payment_method_type=${card.paymentMethodType ?? "unbekannt"})`,
-    );
-  }
-  return card;
-}
-
-async function cancelHoldIfHeld(billing: OnboardingBilling | null | undefined, paymentIntentId: string | null) {
-  if (!billing || !paymentIntentId) return;
-  try {
-    await billing.cancelHold(paymentIntentId);
-  } catch {
-  }
-}
-
-async function placeSetupFeeHold(
-  state: OnboardingState,
-  numberId: string,
-  {
-    tenantId,
-    billing,
-    holdAmountCents,
-    currency,
-  }: { tenantId: string; billing: OnboardingBilling; holdAmountCents: number | undefined; currency: string | undefined },
-) {
-  const { numberSetupFeeExempt: exempt } = tenantSubscription(state, tenantId);
-  const { customerId, paymentMethodId } = tenantStripe(state, tenantId);
-  let paymentIntentId;
-  try {
-    const hold = await billing.placeHold({
-      tenantRef: tenantId,
-      amountCents: holdAmountCents,
-      currency,
-      customerId,
-      paymentMethodId,
-      idempotencyKey: `hold_${numberId}`,
-    });
-    paymentIntentId = hold.paymentIntentId;
-  } catch (holdErr) {
-    failNumber(state, numberId);
-    throw holdErr;
-  }
-  attachNumberPaymentIntent(state, numberId, paymentIntentId);
-  return { paymentIntentId, exempt };
-}
-
-async function settleSetupFeeHold(
-  state: OnboardingState,
-  numberId: string,
-  {
-    billing,
-    paymentIntentId,
-    holdAmountCents,
-    exempt,
-    sichern,
-  }: {
-    billing: OnboardingBilling;
-    paymentIntentId: string | null;
-    holdAmountCents: number | undefined;
-    exempt: unknown;
-    sichern: Sichern;
-  },
-) {
-  beginCapturing(state, numberId);
-  await sichern();
-  if (exempt) return billing.cancelHold(paymentIntentId);
-  return billing.captureHold(paymentIntentId, holdAmountCents);
-}
-
-async function rollbackAfterOrder(
-  state: OnboardingState,
-  numberId: string,
-  {
-    provisioner,
-    providerNumberId,
-    e164,
-    number,
-    tenantId,
-    billing,
-    paymentIntentId,
-    logger,
-  }: {
-    provisioner: OnboardingProvisioner;
-    providerNumberId: string;
-    e164: string;
-    number: OnboardingNumber;
-    tenantId: string;
-    billing: OnboardingBilling;
-    paymentIntentId: string | null;
-    logger: OnboardingLogger;
-  },
-) {
-  failNumber(state, numberId);
-  if (e164 && numberBusyReason(state, { ...number, e164 }, { forTenantId: tenantId })) {
-    logger.warn(
-      `provisionNumber: releaseNumber uebersprungen (Plattform-Bindung) -> Orphan, Reconcile noetig ` +
-        `(number=${numberId} provider=${providerNumberId})`,
-    );
-    await cancelHoldIfHeld(billing, paymentIntentId);
-    return;
-  }
-  try {
-    await provisioner.releaseNumber(providerNumberId);
-    releaseNumber(state, numberId);
-  } catch (relErr) {
-    logger.warn(
-      `provisionNumber: releaseNumber fehlgeschlagen -> Orphan, Reconcile noetig ` +
-        `(number=${numberId} provider=${providerNumberId}): ${fehlerText(relErr)}`,
-    );
-  }
-  await cancelHoldIfHeld(billing, paymentIntentId);
 }

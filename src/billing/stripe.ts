@@ -27,7 +27,6 @@ const STRIPE_KONFIG = z.object({
 interface StripeFehler {
   code?: unknown;
   param?: unknown;
-  payment_intent?: { status?: unknown } | null;
   [feld: string]: unknown;
 }
 
@@ -52,7 +51,6 @@ interface StripeAntwort extends FehlerKoerper {
   unit_amount?: unknown;
   currency?: unknown;
   metadata?: { plan_slug?: string } | null;
-  latest_invoice?: { total?: unknown } | null;
   status?: unknown;
   cancel_at_period_end?: unknown;
 }
@@ -71,7 +69,6 @@ interface CancellationArgs {
   idempotencyKey?: string | undefined;
 }
 
-const PAYMENT_INTENTS_PATH = "/v1/payment_intents";
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
@@ -83,9 +80,6 @@ const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const OFF_SESSION = "true";
 const SUBSCRIPTION_FAILCLOSED_BEHAVIOR = "error_if_incomplete";
-
-const PI_UNEXPECTED_STATE_CODE = "payment_intent_unexpected_state";
-const PI_STATUS_SUCCEEDED = "succeeded";
 
 const RESOURCE_MISSING_CODE = "resource_missing";
 const CUSTOMER_PARAM = "customer";
@@ -127,11 +121,6 @@ function mitStatus<E extends Error>(err: E, status: number): E & { providerStatu
 
 function assertOk(res: Antwort, op: string): void {
   if (!res.ok) throw mitStatus(new Error(failureMessage(op, res.status)), res.status);
-}
-
-function isAlreadyCapturedError(errorBody: FehlerKoerper | null | undefined): boolean {
-  const err = errorBody?.error;
-  return err?.code === PI_UNEXPECTED_STATE_CODE && err.payment_intent?.status === PI_STATUS_SUCCEEDED;
 }
 
 async function readErrorBody(res: Antwort): Promise<{ text: string; body: FehlerKoerper }> {
@@ -197,66 +186,6 @@ async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
 const url = (path: string): string => stripeKonfig().stripeApiBase + path;
 
 export const stripeBilling = umhuelleAnbieter("stripe", {
-  async placeHold({
-    tenantRef,
-    amountCents,
-    currency,
-    customerId,
-    paymentMethodId,
-    idempotencyKey,
-  }: {
-    tenantRef: string;
-    amountCents: number;
-    currency: string;
-    customerId: string;
-    paymentMethodId: string;
-    idempotencyKey?: string | undefined;
-  }) {
-    const headers = idempotentHeaders(idempotencyKey);
-    const body = new URLSearchParams({
-      amount: String(amountCents),
-      currency,
-      capture_method: "manual",
-      confirm: "true",
-      customer: customerId,
-      payment_method: paymentMethodId,
-      off_session: OFF_SESSION,
-    });
-    body.set("metadata[tenant_ref]", tenantRef);
-    const res = await anfrage(url(PAYMENT_INTENTS_PATH), {
-      method: "POST",
-      headers,
-      body,
-      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
-    });
-    await assertOkClassified(res, "placeHold");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
-    return { paymentIntentId: json.id };
-  },
-
-  async captureHold(paymentIntentId: string, amountCents: number) {
-    const body = new URLSearchParams({ amount_to_capture: String(amountCents) });
-    const res = await anfrage(`${url(PAYMENT_INTENTS_PATH)}/${paymentIntentId}/capture`, {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
-    });
-    if (res.ok) return;
-    const errorBody: FehlerKoerper = await res.json().catch(() => ({}));
-    if (isAlreadyCapturedError(errorBody)) return;
-    assertOk(res, "captureHold");
-  },
-
-  async cancelHold(paymentIntentId: string) {
-    const res = await anfrage(`${url(PAYMENT_INTENTS_PATH)}/${paymentIntentId}/cancel`, {
-      method: "POST",
-      headers: authHeaders(),
-      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
-    });
-    assertOk(res, "cancelHold");
-  },
-
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
     body.set("metadata[tenant_ref]", tenantRef);
@@ -506,17 +435,15 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async retrieveSubscription(subscriptionId: string) {
-    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}/${subscriptionId}?expand[]=latest_invoice`, {
+    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}/${subscriptionId}`, {
       method: "GET",
       headers: authHeaders(),
       fristMs: STRIPE_LESEN_FRIST_MS,
     });
     assertOk(res, "retrieveSubscription");
     const json: StripeAntwort = await res.json().catch(() => ({}));
-    const invoiceTotal = json.latest_invoice?.total;
     return {
       planSlug: json.metadata?.plan_slug ?? null,
-      numberSetupFeeExempt: typeof invoiceTotal === "number" ? invoiceTotal === 0 : false,
       status: typeof json.status === "string" ? json.status : null,
       cancelAtPeriodEnd: typeof json.cancel_at_period_end === "boolean" ? json.cancel_at_period_end : null,
     };

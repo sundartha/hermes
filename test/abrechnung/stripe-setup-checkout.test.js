@@ -394,7 +394,7 @@ test("getSubscriptionCheckoutResult: unexpandiertes pm-String + top-level-Period
   });
 });
 
-test("retrieveSubscription: GET /v1/subscriptions/<id>?expand[]=latest_invoice, latest_invoice.total===0 -> numberSetupFeeExempt:true", async () => {
+test("retrieveSubscription: GET /v1/subscriptions/<id> liefert Tarif, Status und Kündigung, ohne Befreiung von der Einrichtungsgebühr", async () => {
   let captured;
   const result = await withStripeStub(
     async (url, opts) => {
@@ -408,27 +408,13 @@ test("retrieveSubscription: GET /v1/subscriptions/<id>?expand[]=latest_invoice, 
     () => stripeBilling.retrieveSubscription("sub_1"),
   );
   assert.ok(captured.url.includes("/v1/subscriptions/sub_1"), "URL traegt die subscription_id");
-  assert.ok(captured.url.includes("expand[]=latest_invoice"), "latest_invoice wird expandiert");
   assert.equal(captured.opts.method, "GET");
   assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
-  assert.deepEqual(result, { planSlug: "starter", numberSetupFeeExempt: true, status: "active", cancelAtPeriodEnd: null });
-});
-
-test("retrieveSubscription: latest_invoice.total>0 -> numberSetupFeeExempt:false", async () => {
-  const result = await withStripeStub(
-    async () =>
-      okJson({ metadata: { plan_slug: "business" }, latest_invoice: { total: 2900 } }),
-    () => stripeBilling.retrieveSubscription("sub_2"),
+  assert.deepEqual(
+    result,
+    { planSlug: "starter", status: "active", cancelAtPeriodEnd: null },
+    "das Abo von Stripe trägt keine Befreiung von der Einrichtungsgebühr mehr",
   );
-  assert.deepEqual(result, { planSlug: "business", numberSetupFeeExempt: false, status: null, cancelAtPeriodEnd: null });
-});
-
-test("retrieveSubscription: fehlendes latest_invoice -> numberSetupFeeExempt:false (fail-closed, nie raten)", async () => {
-  const result = await withStripeStub(
-    async () => okJson({ metadata: { plan_slug: "starter" } }),
-    () => stripeBilling.retrieveSubscription("sub_3"),
-  );
-  assert.deepEqual(result, { planSlug: "starter", numberSetupFeeExempt: false, status: null, cancelAtPeriodEnd: null });
 });
 
 test("retrieveSubscription: fehlender plan_slug -> planSlug:null (Bestand unveraendert)", async () => {
@@ -436,7 +422,7 @@ test("retrieveSubscription: fehlender plan_slug -> planSlug:null (Bestand unvera
     async () => okJson({ latest_invoice: { total: 0 } }),
     () => stripeBilling.retrieveSubscription("sub_4"),
   );
-  assert.deepEqual(result, { planSlug: null, numberSetupFeeExempt: true, status: null, cancelAtPeriodEnd: null });
+  assert.deepEqual(result, { planSlug: null, status: null, cancelAtPeriodEnd: null }, "ohne plan_slug bleibt der Tarif leer, eine Befreiung gibt es nicht");
 });
 
 test("retrieveSubscription: cancel_at_period_end true/false -> cancelAtPeriodEnd als Wahrheitswert", async () => {
@@ -450,102 +436,6 @@ test("retrieveSubscription: cancel_at_period_end true/false -> cancelAtPeriodEnd
     () => stripeBilling.retrieveSubscription("sub_6"),
   );
   assert.equal(laufend.cancelAtPeriodEnd, false, "laufendes Abo meldet false, nicht null");
-});
-
-test("placeHold: POST /v1/payment_intents mit customer + payment_method + off_session=true, manual capture", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({ id: "pi_held_1" });
-    },
-    () =>
-      stripeBilling.placeHold({
-        tenantRef: "tenant_a",
-        amountCents: 500,
-        currency: "eur",
-        customerId: "cus_1",
-        paymentMethodId: "pm_1",
-        idempotencyKey: "hold_num_1",
-      }),
-  );
-  assert.ok(captured.url.endsWith("/v1/payment_intents"), "URL endet auf /v1/payment_intents");
-  assert.equal(captured.opts.method, "POST");
-  assert.equal(captured.opts.headers["Idempotency-Key"], "hold_num_1");
-  assert.equal(captured.opts.body.get("amount"), "500");
-  assert.equal(captured.opts.body.get("currency"), "eur");
-  assert.equal(captured.opts.body.get("capture_method"), "manual");
-  assert.equal(captured.opts.body.get("confirm"), "true");
-  assert.equal(captured.opts.body.get("customer"), "cus_1");
-  assert.equal(captured.opts.body.get("payment_method"), "pm_1");
-  assert.equal(captured.opts.body.get("off_session"), "true");
-  assert.equal(captured.opts.body.get("metadata[tenant_ref]"), "tenant_a");
-  assert.deepEqual(result, { paymentIntentId: "pi_held_1" });
-});
-
-const RAENDER_HOLD_ARGS = {
-  tenantRef: "t_raender",
-  amountCents: 300,
-  currency: "eur",
-  customerId: "cus_raender",
-  paymentMethodId: "pm_raender",
-  idempotencyKey: "raender-hold",
-};
-
-function raenderCaptureFehler(body) {
-  return withStripeStub(async () => errJson(500, body), () =>
-    stripeBilling.captureHold("pi_raender", 300),
-  );
-}
-
-test("captureHold: Fehlerkoerper null -> normaler HTTP-Fehler, kein TypeError", async () => {
-  await assert.rejects(raenderCaptureFehler(null), (err) => {
-    assert.ok(!(err instanceof TypeError));
-    assert.equal(err.providerStatus, 500);
-    return true;
-  });
-});
-
-test("captureHold: Fehlerkoerper ohne error-Objekt -> HTTP-Fehler", async () => {
-  await assert.rejects(raenderCaptureFehler({}), (err) => {
-    assert.ok(!(err instanceof TypeError));
-    assert.equal(err.providerStatus, 500);
-    return true;
-  });
-});
-
-test("captureHold: Code passt, aber ohne payment_intent -> HTTP-Fehler", async () => {
-  await assert.rejects(raenderCaptureFehler({ error: { code: "payment_intent_unexpected_state" } }), (err) => {
-    assert.ok(!(err instanceof TypeError));
-    assert.equal(err.providerStatus, 500);
-    return true;
-  });
-});
-
-test("captureHold: anderer Code trotz Status succeeded -> weiterhin Fehler", async () => {
-  await assert.rejects(
-    raenderCaptureFehler({ error: { code: "card_declined", payment_intent: { status: "succeeded" } } }),
-    (err) => err.providerStatus === 500,
-  );
-});
-
-test("captureHold: bereits eingezogen (Code und Status passen) -> kein Fehler", async () => {
-  await raenderCaptureFehler({
-    error: { code: "payment_intent_unexpected_state", payment_intent: { status: "succeeded" } },
-  });
-});
-
-test("placeHold: Fehlerkoerper null -> Fehler mit Status, kein TypeError", async () => {
-  await assert.rejects(
-    withStripeStub(async () => errJson(402, null), () =>
-      stripeBilling.placeHold(RAENDER_HOLD_ARGS),
-    ),
-    (err) => {
-      assert.ok(!(err instanceof TypeError));
-      assert.equal(err.providerStatus, 402);
-      return true;
-    },
-  );
 });
 
 test("createSetupCheckoutSession: Fehlerkoerper null -> Fehler mit Status, kein TypeError", async () => {
@@ -680,14 +570,6 @@ const unlesbar = () => ({
 });
 
 const MIT_UNLESBARER_ANTWORT = [
-  ["placeHold", () =>
-    stripeBilling.placeHold({
-      tenantRef: "tenant_a",
-      amountCents: 100,
-      currency: "eur",
-      customerId: "cus_1",
-      paymentMethodId: "pm_1",
-    }), { paymentIntentId: undefined }],
   ["createCustomer", () => stripeBilling.createCustomer({ tenantRef: "tenant_a" }), { customerId: undefined }],
   ["createSetupCheckoutSession", () => stripeBilling.createSetupCheckoutSession(SITZUNG_ARGUMENTE), {
     url: undefined,
@@ -696,7 +578,6 @@ const MIT_UNLESBARER_ANTWORT = [
   ["retrievePriceAmount", () => stripeBilling.retrievePriceAmount("price_1"), { unitAmountCents: null, currency: null }],
   ["retrieveSubscription", () => stripeBilling.retrieveSubscription("sub_1"), {
     planSlug: null,
-    numberSetupFeeExempt: false,
     status: null,
     cancelAtPeriodEnd: null,
   }],
@@ -726,9 +607,9 @@ test("Antwort ohne lesbaren Koerper: getSubscriptionCheckoutResult meldet die fe
 test("Fehlermeldung ohne Detail: HTTP-Status steht ohne Nachsatz und ohne Leerzeichen am Ende", async () => {
   await assert.rejects(
     withStripeStub(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => "" }), () =>
-      stripeBilling.cancelHold("pi_1"),
+      stripeBilling.retrievePriceAmount("price_1"),
     ),
-    { message: "Stripe cancelHold fehlgeschlagen: HTTP 503" },
+    { message: "Stripe retrievePriceAmount fehlgeschlagen: HTTP 503" },
   );
 });
 

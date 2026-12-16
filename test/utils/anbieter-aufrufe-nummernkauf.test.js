@@ -187,7 +187,7 @@ test("S10: ein 429 mit Telnyx-Code 10011 beim Nummernkauf ueber POST /api/onboar
   ]);
 });
 
-test("B9/R3: ein 500 beim Kauf laesst Nummer und Job scheitern wie ohne Messung, storniert den Hold und zaehlt fehler ohne Inhalte im Export", async () => {
+test("B9/R3: ein 500 beim Kauf laesst Nummer und Job scheitern wie ohne Messung, ohne Reservierung, und zaehlt fehler ohne Inhalte im Export", async () => {
   const { state, billing, jobMarkierungen, exporte } = await onboardMitKauf({
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: FEHLERTITEL, detail: FEHLERDETAIL }] },
@@ -201,10 +201,7 @@ test("B9/R3: ein 500 beim Kauf laesst Nummer und Job scheitern wie ohne Messung,
       lastError: `Telnyx orderNumber fehlgeschlagen: HTTP ${HTTP_FEHLER} (20000 ${FEHLERTITEL}: ${FEHLERDETAIL})`,
     },
   ]);
-  assert.deepEqual(
-    billing.log.map((e) => e[0]),
-    ["placeHold", "cancelHold"],
-  );
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
   assert.deepEqual(kaufPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "fehler", wert: 1 },
   ]);

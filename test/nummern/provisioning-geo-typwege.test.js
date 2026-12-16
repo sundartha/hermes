@@ -124,62 +124,46 @@ async function kaufe(price) {
   await orchestrator.runProvisioningDrainExclusive().catch(() => undefined);
   return {
     holds,
+    bestellungen: provisioner.orderCalls,
     job: state.provisioningJobs.find((j) => j.numberId === NUMMER_ID),
     number: state.numbers.find((n) => n.id === NUMMER_ID),
   };
 }
 
-test("Nummernkauf: der Hold traegt den umgerechneten Provider-Preis aus gueltiger Konfiguration", async () => {
+test("Nummernkauf: ohne Reservierung, die Nummer traegt den umgerechneten Monatspreis aus gueltiger Konfiguration", async () => {
   const { holds, job, number } = await kaufe(preis());
   assert.ok(erwarteterBetrag() > 0 && erwarteterBetrag() !== SETUP_FEE_CENTS);
-  assert.deepEqual(holds, [erwarteterBetrag()]);
+  assert.deepEqual(holds, [], "der Nummernkauf reserviert keine Einrichtungsgebuehr");
   assert.equal(job.status, "done");
   assert.equal(number.monthlyCostCents, erwarteterBetrag());
 });
 
-test("Nummernkauf: ohne Vorab-Preis der Antwort gilt die Setup-Pauschale", async () => {
-  const { holds } = await kaufe(preis({ upfrontMicroCents: undefined }));
-  assert.deepEqual(holds, [SETUP_FEE_CENTS]);
-});
-
-test("Nummernkauf: ein nicht ganzzahliger Vorab-Preis der Antwort fällt auf die Setup-Pauschale zurück", async () => {
-  const { holds, job } = await mitKonfig(
-    { gruppe: "billing", schluessel: "providerToBucketRateMicro", wert: 2_000_000 },
-    () =>
-      kaufe(
-        preis({
-          upfrontMicroCents: ONE_UNIT_MICRO_CENTS + 0.5,
-          monthlyMicroCents: ONE_UNIT_MICRO_CENTS + 0.5,
-        }),
-      ),
-  );
-  assert.deepEqual(holds, [SETUP_FEE_CENTS]);
-  assert.equal(job.status, "done");
-});
-
-test("Nummernkauf: ein nicht-numerischer Umrechnungskurs in der Konfiguration stoppt den Kauf ohne Hold", async () => {
+test("Nummernkauf: ein nicht-numerischer Umrechnungskurs in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
   const ergebnis = await mitKonfig(
     { gruppe: "billing", schluessel: "providerToBucketRateMicro", wert: "kaputt" },
     () => kaufe(preis()),
   );
   assert.deepEqual(ergebnis.holds, []);
+  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
   assert.notEqual(ergebnis.job.status, "done");
 });
 
-test("Nummernkauf: eine nicht-textuelle Provider-Waehrung in der Konfiguration stoppt den Kauf ohne Hold", async () => {
+test("Nummernkauf: eine nicht-textuelle Provider-Waehrung in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
   const ergebnis = await mitKonfig(
     { gruppe: "billing", schluessel: "providerCurrency", wert: 5 },
     () => kaufe(preis()),
   );
   assert.deepEqual(ergebnis.holds, []);
+  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
   assert.notEqual(ergebnis.job.status, "done");
 });
 
-test("Nummernkauf: eine nicht-textuelle Verbindungs-Kennung in der Konfiguration stoppt den Kauf ohne Hold", async () => {
+test("Nummernkauf: eine nicht-textuelle Verbindungs-Kennung in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
   const ergebnis = await mitKonfig(
     { gruppe: "telephony", schluessel: "telnyxConnectionId", wert: 12345 },
     () => kaufe(preis()),
   );
   assert.deepEqual(ergebnis.holds, []);
+  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
   assert.notEqual(ergebnis.job?.status, "done");
 });

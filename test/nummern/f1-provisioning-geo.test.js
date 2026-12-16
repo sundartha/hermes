@@ -285,7 +285,7 @@ function numberMonthBelege(number) {
   return usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
 }
 
-test("GAP-11: Hold und Capture tragen denselben Betrag (eine Quelle) und ohne gelernten Preis entsteht KEIN Beleg (fail-closed)", async () => {
+test("GAP-11: der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, und ohne gelernten Preis entsteht KEIN Beleg (fail-closed)", async () => {
   const country = "DE";
   const { s, numberId } = seedRequested(country);
   setTenantStripe(s, TENANT_ID, {
@@ -302,9 +302,8 @@ test("GAP-11: Hold und Capture tragen denselben Betrag (eine Quelle) und ohne ge
 
   const number = findNumber(s, numberId);
   assert.equal(number.status, NUMBER_STATUS.ACTIVE, "Vorbedingung: die Nummer wurde aktiviert");
-  const erwartet = holdAmountForCountry(country, DEFAULT_HOLD);
-  assert.deepEqual(billing.holdAmounts, [erwartet], "gehalten wurde der Laender-Setup-Tarif");
-  assert.deepEqual(billing.captureAmounts, [erwartet], "eingezogen wurde derselbe Betrag");
+  assert.deepEqual(billing.holdAmounts, [], "es wird keine Einrichtungsgebuehr reserviert");
+  assert.deepEqual(billing.captureAmounts, [], "es wird keine Einrichtungsgebuehr abgebucht");
   assert.deepEqual(
     numberMonthBelege(number),
     [],
@@ -353,36 +352,12 @@ async function provisionWithProviderPrice(price) {
   return { billing, number: findNumber(s, numberId) };
 }
 
-test("GAP-11: der Hold traegt den Preis aus der Provider-Antwort, nicht die Pauschale", async () => {
-  const erwartet = erwarteterBucketBetrag(ONE_CURRENCY_UNIT_MICRO_CENTS);
-  assert.notEqual(erwartet, DEFAULT_HOLD, "Vorbedingung: Live-Preis != Pauschale (sonst prueft der Test nichts)");
-
-  const { billing, number } = await provisionWithProviderPrice(providerPrice());
-
-  assert.equal(number.status, NUMBER_STATUS.ACTIVE, "Vorbedingung: die Nummer wurde aktiviert");
-  assert.deepEqual(billing.holdAmounts, [erwartet], "gehalten wurde der angefragte Provider-Preis");
-  assert.deepEqual(billing.captureAmounts, [erwartet], "eingezogen wurde derselbe Betrag (R3)");
-});
-
-test("Fallback: Antwort ohne Preis -> Pauschale (Bestandsverhalten)", async () => {
+test("Antwort ohne Preis: kein Monatspreis gelernt, nichts reserviert", async () => {
   const { billing, number } = await provisionWithProviderPrice(null);
 
   assert.equal(number.status, NUMBER_STATUS.ACTIVE);
-  assert.deepEqual(billing.holdAmounts, [DEFAULT_HOLD], "ohne cost_information gilt die Pauschale");
+  assert.deepEqual(billing.holdAmounts, [], "es wird keine Einrichtungsgebuehr reserviert");
   assert.ok(!("monthlyCostCents" in number), "kein Preis gelernt -> Feld bleibt ABWESEND, nicht 0");
-});
-
-test("Fallback: fremde Waehrung im Provider-Preis -> Pauschale, NIE umgerechnet", async () => {
-  const fremd = `${config.billing.providerCurrency}X`;
-  const { billing } = await provisionWithProviderPrice(providerPrice({ currency: fremd }));
-
-  assert.deepEqual(billing.holdAmounts, [DEFAULT_HOLD], "fremde Waehrung wird verworfen, nicht umgerechnet");
-});
-
-test("Fallback: Provider-Preis 0 -> Pauschale (ein Hold ueber 0 ist kein Hold)", async () => {
-  const { billing } = await provisionWithProviderPrice(providerPrice({ upfrontMicroCents: 0 }));
-
-  assert.deepEqual(billing.holdAmounts, [DEFAULT_HOLD], "0 waere ein von Stripe abgelehnter Hold");
 });
 
 test("monthlyCostCents wird am aktivierten Nummern-Datensatz persistiert (Uebergabe an P5)", async () => {
@@ -395,13 +370,12 @@ test("monthlyCostCents wird am aktivierten Nummern-Datensatz persistiert (Ueberg
   );
 });
 
-test("GAP-11: mit gelerntem Preis traegt der number_month-Beleg genau diesen Preis, waehrend Hold und Capture weiter aus einer Quelle kommen", async () => {
-  const erwartet = erwarteterBucketBetrag(ONE_CURRENCY_UNIT_MICRO_CENTS);
-
+test("GAP-11: mit gelerntem Preis traegt der number_month-Beleg genau diesen Preis, ohne Reservierung der Einrichtungsgebuehr", async () => {
   const { billing, number } = await provisionWithProviderPrice(providerPrice());
 
-  assert.deepEqual(billing.holdAmounts, [erwartet], "gehalten wurde der Provider-Preis");
-  assert.deepEqual(billing.captureAmounts, [erwartet], "eingezogen wurde derselbe Betrag");
+  assert.deepEqual(billing.holdAmounts, [], "es wird keine Einrichtungsgebuehr reserviert");
+  assert.deepEqual(billing.captureAmounts, [], "es wird keine Einrichtungsgebuehr abgebucht");
+  assert.equal(number.monthlyCostCents, erwarteterBucketBetrag(ONE_CURRENCY_UNIT_MICRO_CENTS));
 
   const belege = numberMonthBelege(number);
   assert.equal(belege.length, 1, "genau ein number_month-Beleg");

@@ -228,7 +228,7 @@ test("settleDueNumberMonthMeters reicht die tenantId des Abo-Ereignisses durch (
   );
 });
 
-test("Drain mit PAYMENT_ENABLED reicht Billing, den Hold des Landes und die Waehrung an den Kauf", async () => {
+test("Drain reicht Landessuche und Anbieter an den Kauf, aber kein Billing und keinen Haltebetrag", async () => {
   const s = withNumbers(
     { ...makeNumber("num-fr", "t1"), country: "FR" },
     { ...makeNumber("num-us", "t2"), country: "US" },
@@ -256,40 +256,15 @@ test("Drain mit PAYMENT_ENABLED reicht Billing, den Hold des Landes und die Waeh
   assert.deepEqual(
     calls.map(({ numberId, opts }) => [numberId, opts]),
     [
-      [
-        "num-fr",
-        { ...localNumberSearch("US"), holdAmountCents: SETUP_FEE_CENTS, currency: "usd" },
-      ],
-      [
-        "num-us",
-        { ...localNumberSearch("US"), holdAmountCents: SETUP_FEE_CENTS, currency: "usd" },
-      ],
+      ["num-fr", localNumberSearch("US")],
+      ["num-us", localNumberSearch("US")],
     ],
+    "der Kauf bekommt keinen Haltebetrag und keine Waehrung, die Einrichtung bezahlt der Kunde auf der Stripe-Bezahlseite",
   );
   for (const { deps } of calls) {
-    assert.equal(deps.billing, billing, "der Kauf haelt den Betrag ueber das Billing");
+    assert.equal(deps.billing, undefined, "der Kauf bekommt kein Billing");
     assert.equal(deps.provisioner, provisioner);
   }
-});
-
-test("Drain mit PAYMENT_ENABLED=false reicht trotzdem Billing, den Hold des Landes und die Waehrung an den Kauf", async () => {
-  const s = withNumbers({ ...makeNumber("num-fr", "t1"), country: "FR" });
-  const handler = mock.fn(fakeHandleProvisionJob);
-  const billing = { name: "billing" };
-  const { orchestrator } = makeOrchestrator(makeFakeStore(s), { paymentEnabled: false, billing, handleProvisionJob: handler });
-
-  await orchestrator.queueProvisioning("num-fr", "t1");
-  await orchestrator.runProvisioningDrainExclusive();
-
-  const calls = recordedCalls(handler);
-  assert.equal(calls.length, 1);
-  assert.deepEqual(
-    calls[0].opts,
-    { ...localNumberSearch("US"), holdAmountCents: SETUP_FEE_CENTS, currency: "usd" },
-    "jeder Kauf haelt die Einrichtungsgebuehr in der Zahlwaehrung, ohne Schalter",
-  );
-  assert.equal(calls[0].deps.billing, billing, "jeder Kauf haelt den Betrag ueber das Billing");
-  assert.equal(findNumber(s, "num-fr").status, NUMBER_STATUS.ACTIVE);
 });
 
 test("Monatsbeleg fuer die neu aktivierte Nummer, auch mit PAYMENT_ENABLED=false", async () => {

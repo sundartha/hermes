@@ -68,7 +68,6 @@ interface Abhaengigkeiten {
   store: Speicher;
   config: Konfiguration;
   queue: Warteschlange;
-  billing: LaufAbhaengigkeiten["billing"];
   metering: VergabeMessung & LaufAbhaengigkeiten["metering"];
   numberProvisioning: LaufAbhaengigkeiten["numberProvisioning"];
   handleProvisionJob: LaufAbhaengigkeiten["handleProvisionJob"];
@@ -102,7 +101,6 @@ export function makeProvisioningOrchestrator({
   store,
   config,
   queue,
-  billing,
   metering,
   numberProvisioning,
   handleProvisionJob,
@@ -136,7 +134,6 @@ export function makeProvisioningOrchestrator({
     store,
     config,
     queue,
-    billing,
     metering,
     numberProvisioning,
     handleProvisionJob,
