@@ -2,8 +2,9 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, ops, aboUeberAbgleich, webhookMod, activationMod, backfillMod, planCapsMod;
+let makePgStore, config, ops, subscribeMod, activationMod, backfillMod, planCapsMod;
 let USAGE_EVENT_KIND, KYC_LEVEL, CATALOG_SLUGS;
 
 before(async () => {
@@ -11,8 +12,7 @@ before(async () => {
     { makePgStore },
     { config },
     ops,
-    { aboUeberAbgleich },
-    webhookMod,
+    subscribeMod,
     activationMod,
     backfillMod,
     planCapsMod,
@@ -24,8 +24,7 @@ before(async () => {
     () => import("../../src/store/pg.js"),
     () => import("../../src/config.ts"),
     () => import("../../src/store/state-ops.js"),
-    () => import("../helpers/abo-ueber-abgleich.js"),
-    () => import("../../src/billing/webhook.ts"),
+    () => import("../../src/billing/subscribe.ts"),
     () => import("../../src/billing/activation.ts"),
     () => import("../../src/billing/backfill-profiles.ts"),
     () => import("../../src/billing/plan-caps.ts"),
@@ -200,31 +199,82 @@ test("(e1) Abgleich -> Ableitung laeuft (bereits durch (a) bewiesen, hier nur be
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
 });
 
-test("(e4) applyStripeWebhook ACTIVATE mit plan_slug in Metadata -> Ableitung laeuft", async () => {
+test("(e2) activateSubscriptionFromCheckoutSession ok-Pfad (kein Abo bisher) -> Ableitung laeuft", async () => {
+  const { store } = await makeTestStore();
+  const tenantId = "t_e2";
+  const s = store.load();
+  ops.registerTenant(s, tenantId, { firstName: "E2" });
+  store.setTenantStripe(tenantId, { customerId: "cus_e2" });
+  const outcome = {
+    customerId: "cus_e2",
+    paymentMethodId: "pm_e2",
+    subscriptionId: "sub_e2",
+    currentPeriodStart: 1890864000,
+    currentPeriodEnd: 1893456000,
+    planSlug: "business",
+  };
+  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
+    store,
+    billing: { getSubscriptionCheckoutResult: async () => outcome },
+    accounts: noopAccounts(),
+    provision: noopProvision(),
+    tenant: tenantId,
+    sessionId: "cs_e2",
+    expectedPlanSlug: "business",
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 900);
+});
+
+test("(e3) activateSubscriptionFromCheckoutSession Heilungs-Pfad (Karte fehlt, Abo bereits gespeichert) -> Ableitung laeuft", async () => {
+  const { store } = await makeTestStore();
+  const tenantId = "t_e3";
+  const s = store.load();
+  ops.registerTenant(s, tenantId, { firstName: "E3" });
+  store.setTenantStripe(tenantId, { customerId: "cus_e3" });
+  ops.setTenantSubscription(s, tenantId, { subscriptionId: "sub_e3", planSlug: "business" });
+  assert.equal(
+    s.tenantBudgets.find((b) => b.tenantId === tenantId),
+    undefined,
+    "Vorbedingung: roher ops-Aufruf hat NICHT abgeleitet",
+  );
+  const outcome = {
+    customerId: "cus_e3",
+    paymentMethodId: "pm_e3",
+    subscriptionId: "sub_e3",
+    currentPeriodStart: 1890864000,
+    currentPeriodEnd: 1893456000,
+    planSlug: "business",
+  };
+  const result = await subscribeMod.activateSubscriptionFromCheckoutSession({
+    store,
+    billing: { getSubscriptionCheckoutResult: async () => outcome },
+    accounts: noopAccounts(),
+    provision: noopProvision(),
+    tenant: tenantId,
+    sessionId: "cs_e3",
+    expectedPlanSlug: "business",
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.fehler.reason, "already_subscribed");
+  assert.equal(
+    store.tenantBudgetSnapshot(tenantId, config.billing).capCents,
+    900,
+    "Heilungs-Pfad hat die Ableitung ausgeloest",
+  );
+});
+
+test("(e4) Abgleich ACTIVATE mit Tarif aus dem Preis des Abos -> Ableitung laeuft", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_e4";
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "E4" });
-  const event = {
-    type: webhookMod.SUBSCRIPTION_EVENT.UPDATED,
-    data: {
-      object: {
-        id: "sub_e4",
-        status: "active",
-        current_period_end: 1893456000,
-        current_period_start: 1890864000,
-        metadata: { tenant_ref: tenantId, plan_slug: "starter" },
-      },
-    },
-  };
-  await webhookMod.applyStripeWebhook(event, {
+  await abgleichMitAbos({
+    tenant: tenantId,
     store,
+    abos: [stripeAbo({ id: "sub_e4", tarif: "starter", beginn: 1890864000, ende: 1893456000 })],
     accounts: noopAccounts(),
-    sessions: { invalidateByTenant: async () => {} },
-    audit: () => {},
-    req: {},
     provision: noopProvision(),
-    billing: undefined,
   });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
 });
@@ -279,7 +329,7 @@ test("(g) Patch ohne Slug wirft NICHT, Decke unveraendert", async () => {
   assert.equal(s.tenantBudgets.find((b) => b.tenantId === tenantId), undefined);
 });
 
-test("(g) applyStripeWebhook ACTIVATE OHNE plan_slug (Perioden-Verlaengerung) laeuft vollstaendig durch, Budget-Zeile unangetastet", async () => {
+test("(g) Abgleich ACTIVATE mit gleichem Tarif (Perioden-Verlaengerung) laeuft vollstaendig durch, Budget-Zeile unangetastet", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_g2";
   const s = store.load();
@@ -291,29 +341,15 @@ test("(g) applyStripeWebhook ACTIVATE OHNE plan_slug (Perioden-Verlaengerung) la
     currentPeriodStart: 1890864000,
   });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
-  const event = {
-    type: webhookMod.SUBSCRIPTION_EVENT.UPDATED,
-    data: {
-      object: {
-        id: "sub_g2",
-        status: "active",
-        current_period_end: 1896134400,
-        current_period_start: 1893456000,
-        metadata: { tenant_ref: tenantId },
-      },
-    },
-  };
   const setStatusCalls = [];
-  await webhookMod.applyStripeWebhook(event, {
+  await abgleichMitAbos({
+    tenant: tenantId,
     store,
+    abos: [stripeAbo({ id: "sub_g2", tarif: "starter", beginn: 1893456000, ende: 1896134400 })],
     accounts: { setStatus: async (t, st) => setStatusCalls.push([t, st]) },
-    sessions: { invalidateByTenant: async () => {} },
-    audit: () => {},
-    req: {},
     provision: noopProvision(),
-    billing: undefined,
   });
-  assert.deepEqual(setStatusCalls, [[tenantId, "active"]], "Webhook lief vollstaendig durch (activatePaidTenant)");
+  assert.deepEqual(setStatusCalls, [[tenantId, "active"]], "Abgleich lief vollstaendig durch (activatePaidTenant)");
   assert.equal(
     store.tenantSubscription(tenantId).currentPeriodEnd,
     1896134400,
@@ -360,44 +396,24 @@ test("(h2) unbekannter Slug wirft ATOMAR: Tenant-Record unveraendert, kein Flush
   );
 });
 
-test("(h3) applyStripeWebhook ACTIVATE mit unbekanntem plan_slug -> ignoriert fail-closed (kein Wurf, keine Aktivierung)", async () => {
+test("(h3) Abgleich ACTIVATE mit fremdem Preis -> ignoriert fail-closed (kein Wurf, keine Aktivierung)", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_h3";
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "H3" });
-  const event = {
-    type: webhookMod.SUBSCRIPTION_EVENT.UPDATED,
-    data: {
-      object: {
-        id: "sub_h3",
-        status: "active",
-        current_period_end: 1893456000,
-        current_period_start: 1890864000,
-        metadata: { tenant_ref: tenantId, plan_slug: "enterprise" },
-      },
-    },
-  };
   const setStatusCalls = [];
-  const auditCalls = [];
-  await assert.doesNotReject(
-    webhookMod.applyStripeWebhook(event, {
-      store,
-      accounts: { setStatus: async (t, st) => setStatusCalls.push([t, st]) },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: (kind, _req, detail) => auditCalls.push(`${kind} ${detail}`),
-      req: {},
-      provision: noopProvision(),
-      billing: undefined,
-    }),
-    "unbekannter Slug darf im Webhook NICHT werfen (sonst unhandled rejection in der Route)",
-  );
+  const abgleich = abgleichMitAbos({
+    tenant: tenantId,
+    store,
+    abos: [stripeAbo({ id: "sub_h3", preis: "price_enterprise_fremd", beginn: 1890864000, ende: 1893456000 })],
+    accounts: { setStatus: async (t, st) => setStatusCalls.push([t, st]) },
+    provision: noopProvision(),
+  });
+  await assert.doesNotReject(abgleich, "fremder Preis darf im Abgleich NICHT werfen (sonst unhandled rejection in der Route)");
+  assert.equal((await abgleich).ergebnis, "weiss_nicht", "fremder Preis heisst weiss nicht");
   assert.deepEqual(setStatusCalls, [], "NICHT aktiviert (fail-closed)");
   assert.equal(store.tenantSubscription(tenantId).subscriptionId, null, "kein Abo geschrieben");
   assert.equal(s.tenantBudgets.find((b) => b.tenantId === tenantId), undefined, "keine Budget-Zeile");
-  assert.ok(
-    auditCalls.some((l) => l.includes("stripe_webhook_ignored") && l.includes("unknown_plan")),
-    `unknown_plan auditiert, war: ${JSON.stringify(auditCalls)}`,
-  );
 });
 
 test("(i) pg-Rundlauf: budgetCents+hardCapCents beide 900 nach reload; ein danach angelegter Call bleibt erhalten", async () => {
@@ -455,7 +471,7 @@ test("(j) persistierter, nicht mehr im Katalog gefuehrter Slug + slug-loser Patc
   );
 });
 
-test("(j2) applyStripeWebhook ACTIVATE ohne plan_slug bei persistiertem Alt-Slug: kein unhandled rejection, Aktivierung laeuft durch", async () => {
+test("(j2) Abgleich ACTIVATE bei persistiertem Alt-Slug: kein unhandled rejection, Aktivierung laeuft durch", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_j2";
   const s = store.load();
@@ -463,32 +479,18 @@ test("(j2) applyStripeWebhook ACTIVATE ohne plan_slug bei persistiertem Alt-Slug
   const tenant = s.tenants.find((t) => t.id === tenantId);
   tenant.stripeSubscriptionId = "sub_j2";
   tenant.stripePlanSlug = "legacy-discontinued-plan";
-  const event = {
-    type: webhookMod.SUBSCRIPTION_EVENT.UPDATED,
-    data: {
-      object: {
-        id: "sub_j2",
-        status: "active",
-        current_period_end: 1896134400,
-        current_period_start: 1893456000,
-        metadata: { tenant_ref: tenantId },
-      },
-    },
-  };
   const setStatusCalls = [];
   await assert.doesNotReject(
-    webhookMod.applyStripeWebhook(event, {
+    abgleichMitAbos({
+      tenant: tenantId,
       store,
+      abos: [stripeAbo({ id: "sub_j2", tarif: "starter", beginn: 1893456000, ende: 1896134400 })],
       accounts: { setStatus: async (t, st) => setStatusCalls.push([t, st]) },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
       provision: noopProvision(),
-      billing: undefined,
     }),
-    "persistierter Alt-Slug darf den Webhook NICHT werfen lassen (sonst haengende Stripe-Antwort)",
+    "persistierter Alt-Slug darf den Abgleich NICHT werfen lassen (sonst haengende Stripe-Antwort)",
   );
-  assert.deepEqual(setStatusCalls, [[tenantId, "active"]], "Webhook lief vollstaendig durch (activatePaidTenant)");
+  assert.deepEqual(setStatusCalls, [[tenantId, "active"]], "Abgleich lief vollstaendig durch (activatePaidTenant)");
   assert.equal(
     store.tenantSubscription(tenantId).currentPeriodEnd,
     1896134400,

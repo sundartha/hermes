@@ -4,15 +4,15 @@ process.env.VOICE_TARIFF_DEFAULT_CENTS = "6";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, ops, aboUeberAbgleich, webhookMod, bootGuardMod;
+let makePgStore, config, ops, subscribeMod, bootGuardMod;
 
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ config } = await import("../../src/config.ts"));
   ops = await import("../../src/store/state-ops.js");
-  ({ aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js"));
-  webhookMod = await import("../../src/billing/webhook.ts");
+  subscribeMod = await import("../../src/billing/subscribe.ts");
   bootGuardMod = await import("../../src/boot-guard.ts");
   config.billing.stripeStarterPriceId = "price_starter_test";
   config.billing.stripeBusinessPriceId = "price_business_test";
@@ -40,37 +40,21 @@ async function captureWarn(fn) {
   return lines;
 }
 
-test("(j2a) KS-P9: applyStripeWebhook ACTIVATE (business) laeuft durch, Decke bleibt 900 (KEINE Klemm-WARN)", async () => {
+test("(j2a) KS-P9: Abgleich ACTIVATE (business) laeuft durch, Decke bleibt 900 (KEINE Klemm-WARN)", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_j2a";
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "J2A" });
   store.setTenantStripe(tenantId, { customerId: "cus_j2a" });
-  const event = {
-    type: webhookMod.SUBSCRIPTION_EVENT.CREATED,
-    data: {
-      object: {
-        id: "sub_j2a",
-        status: "active",
-        current_period_end: 1893456000,
-        current_period_start: 1890864000,
-        customer: "cus_j2a",
-        default_payment_method: "pm_j2a",
-        metadata: { tenant_ref: tenantId, plan_slug: "business" },
-      },
-    },
-  };
   const setStatusCalls = [];
   const provisionCalls = [];
   const warnLines = await captureWarn(() =>
-    webhookMod.applyStripeWebhook(event, {
+    abgleichMitAbos({
+      tenant: tenantId,
       store,
+      abos: [stripeAbo({ id: "sub_j2a", tarif: "business", beginn: 1890864000, ende: 1893456000, zahlungsart: "pm_j2a" })],
       accounts: { setStatus: async (t, st) => setStatusCalls.push([t, st]) },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
       provision: async (t) => { provisionCalls.push(t); return { ok: true, wert: { reason: "queued" } }; },
-      billing: undefined,
     }),
   );
   assert.equal(store.tenantSubscription(tenantId).subscriptionId, "sub_j2a");

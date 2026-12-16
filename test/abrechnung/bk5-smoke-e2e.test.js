@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import crypto from "node:crypto";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SMOKE_SITZUNGS_GEHEIMNIS, SMOKE_WEBHOOK_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { SMOKE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   webAuth,
   webAuthAllowPending,
@@ -17,11 +16,7 @@ import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
 import { PROVISION_REASON } from "../../src/billing/provision-outcome.ts";
-import {
-  applyStripeWebhook,
-  verifyStripeSignature,
-  SUBSCRIPTION_EVENT,
-} from "../../src/billing/webhook.ts";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
@@ -29,7 +24,6 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 
 const SECRET = SMOKE_SITZUNGS_GEHEIMNIS;
-const WEBHOOK_SECRET = SMOKE_WEBHOOK_GEHEIMNIS;
 const SUB = "sub-bk5";
 const TENANT = "t_sub-bk5";
 const CUSTOMER = "cus_bk5";
@@ -38,7 +32,6 @@ const SESSION = "cs_bk5";
 const WEBHOOK_SUB_ID = "sub_bk5_wh";
 const PERIOD_END = 1893456000;
 const PERIOD_START = 1890864000;
-const NOW_S = 1_700_000_000;
 const PLAN = "starter";
 const INCLUDED_MIN = 30;
 const VOICE_MINUTES_USED = 5;
@@ -278,43 +271,21 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
   }
 });
 
-test("(5) signierter active-Webhook ist idempotent (weiterhin eine Nummer)", async () => {
+test("(5) active-Abgleich ist idempotent (weiterhin eine Nummer)", async () => {
   const s = await setup();
   try {
     await subscribeViaReturn(s);
-    const body = JSON.stringify({
-      type: SUBSCRIPTION_EVENT.CREATED,
-      data: {
-        object: {
-          id: WEBHOOK_SUB_ID,
-          status: "active",
-          current_period_end: PERIOD_END,
-          metadata: { tenant_ref: TENANT, plan_slug: PLAN },
-        },
-      },
-    });
-    const mac = crypto.createHmac("sha256", WEBHOOK_SECRET).update(`${NOW_S}.${body}`).digest("hex");
-    assert.equal(
-      verifyStripeSignature({
-        rawBody: body,
-        signatureHeader: `t=${NOW_S},v1=${mac}`,
-        secret: WEBHOOK_SECRET,
-        nowS: NOW_S,
-      }),
-      true,
-      "HMAC verifiziert",
-    );
-    await applyStripeWebhook(JSON.parse(body), {
+    await abgleichMitAbos({
+      tenant: TENANT,
       store: s.store,
+      abos: [stripeAbo({ id: WEBHOOK_SUB_ID, tarif: PLAN, beginn: PERIOD_START, ende: PERIOD_END })],
       accounts: s.accounts,
       sessions: s.sessions,
-      audit: () => {},
-      req: {},
       provision: realProvision(s.store),
     });
-    assert.equal(requestedNumbersFor(s.store, TENANT).length, 1, "Webhook kauft nicht doppelt");
+    assert.equal(requestedNumbersFor(s.store, TENANT).length, 1, "Abgleich kauft nicht doppelt");
     const acct = await s.accounts.resolve(SUB);
-    assert.equal(acct.status, "active", "Status durch idempotenten Webhook unveraendert");
+    assert.equal(acct.status, "active", "Status durch idempotenten Abgleich unveraendert");
   } finally {
     await s.close();
   }
