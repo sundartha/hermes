@@ -6,7 +6,7 @@ import { echteKarte } from "../helpers/bausteinkarte.js";
 
 const TELNYX_HILFSDATEIEN = ["src/telephony/adapters/telnyx/errors.ts", "src/telephony/adapters/telnyx/http.ts"];
 const FREMDER_IMPORTEUR = "src/mcp-tools.js";
-const IMPORTEUR_IN_ANRUFE = "src/telephony/adapters/telnyx/numbers.js";
+const IMPORTEUR_IM_SELBEN_BAUSTEIN = "src/telephony/adapters/telnyx/numbers.js";
 
 function pruefeImport(von, nach) {
   return bausteinPruefung(karteAus(echteKarte()), { dateien: [], importe: [{ von, nach }] });
@@ -23,12 +23,12 @@ for (const datei of TELNYX_HILFSDATEIEN) {
   test(`Import von ${datei} aus src/mcp-tools.js im Baustein mcp ergibt genau einen Eingangs-Befund und keinen Richtungsbefund`, () => {
     const ergebnis = pruefeImport(FREMDER_IMPORTEUR, datei);
     assert.deepEqual(ergebnis.richtung, []);
-    assert.equal(ergebnis.eingaenge.length, 1, `Import von ${datei} aus dem Baustein mcp muss als fehlender Eingang von anrufe gemeldet werden`);
-    assert.match(ergebnis.eingaenge[0], /ist kein Eingang von anrufe/);
+    assert.equal(ergebnis.eingaenge.length, 1, `Import von ${datei} aus dem Baustein mcp muss als fehlender Eingang gemeldet werden`);
+    assert.ok(ergebnis.eingaenge[0].includes(`${datei} ist kein Eingang von `), `Der Befund muss ${datei} als fehlenden Eingang nennen: ${ergebnis.eingaenge[0]}`);
   });
 
-  test(`Import von ${datei} aus numbers.js im Baustein anrufe ergibt keinen Befund`, () => {
-    const ergebnis = pruefeImport(IMPORTEUR_IN_ANRUFE, datei);
+  test(`Import von ${datei} aus numbers.js im selben Baustein ergibt keinen Befund`, () => {
+    const ergebnis = pruefeImport(IMPORTEUR_IM_SELBEN_BAUSTEIN, datei);
     assert.deepEqual(ergebnis.eingaenge, []);
     assert.deepEqual(ergebnis.richtung, []);
   });
