@@ -1,6 +1,7 @@
 import { existsSync } from "fs";
 import path from "path";
 import { alarmEingangFindings } from "./alarm-eingang-pruefung.ts";
+import { fehlendePflichtEinstellungen, startUmgebung } from "./pflicht-einstellungen.ts";
 import {
   isInsecureHttpIssuer,
   isSelfServiceLive,
@@ -72,7 +73,10 @@ export interface StartAbhaengigkeiten {
   }) => Befund[];
   llmProvider: { DEEPSEEK: string };
   begruessungslautPfad: string;
-  umgebung: { PROFILES_JSON?: string | undefined };
+  umgebung: {
+    PROFILES_JSON?: string | undefined;
+    ELEVENLABS_ENVIRONMENT?: string | undefined;
+  };
 }
 
 const isPositiveIntegerFee = (cents: number): boolean => Number.isInteger(cents) && cents > 0;
@@ -83,7 +87,6 @@ const REQUIRED_CONFIG = (
   config: StartKonfiguration,
   { llmProvider, begruessungslautPfad }: StartAbhaengigkeiten,
 ): Voraussetzung[] => [
-  { fehlt: () => !config.llm.anthropicApiKey, name: "ANTHROPIC_API_KEY" },
   {
     fehlt: () =>
       (config.llm.llmProvider === llmProvider.DEEPSEEK ||
@@ -98,18 +101,6 @@ const REQUIRED_CONFIG = (
   {
     fehlt: () => config.auth.mcpAuth === "oauth" && !config.auth.oauthIssuerUrl,
     name: "OAUTH_ISSUER_URL (weil MCP_AUTH=oauth)",
-  },
-  {
-    fehlt: () => !config.store.databaseUrl,
-    name: "DATABASE_URL",
-  },
-  {
-    fehlt: () => !config.billing.stripeSecretKey,
-    name: "STRIPE_SECRET_KEY",
-  },
-  {
-    fehlt: () => !config.billing.stripeWebhookSecret,
-    name: "STRIPE_WEBHOOK_SECRET",
   },
   {
     fehlt: () => !isPositiveIntegerFee(config.billing.numberSetupFeeCents),
@@ -229,9 +220,17 @@ export function pruefungenStartMit(abhaengigkeiten: StartAbhaengigkeiten): {
     assertConfig() {
       const config = standardConfig();
       const isProduction = erkenneProduktion();
-      const missing = REQUIRED_CONFIG(config, abhaengigkeiten)
-        .filter((eintrag) => eintrag.fehlt())
-        .map((eintrag) => eintrag.name);
+      const { umgebung } = abhaengigkeiten;
+      const umgebungName = startUmgebung({
+        istProduktion: isProduction,
+        istStaging: umgebung.ELEVENLABS_ENVIRONMENT?.trim() === "staging",
+      });
+      const missing = [
+        ...fehlendePflichtEinstellungen(umgebungName, umgebung),
+        ...REQUIRED_CONFIG(config, abhaengigkeiten)
+          .filter((eintrag) => eintrag.fehlt())
+          .map((eintrag) => eintrag.name),
+      ];
       const fatal = fatalConfigFindings(config, isProduction, abhaengigkeiten);
       if (missing.length || fatal.length) reportFatalConfig(missing, fatal);
       if (!isProduction) warnLocalOnlyFootguns(config);
