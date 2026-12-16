@@ -1,5 +1,5 @@
 import { assertTelnyxOk } from "./errors.ts";
-import { parseDecimalToMicroCents } from "./cost-parse.ts";
+import { parseDecimalToMicroCents } from "../../../begriffe/kosten-umrechnung.ts";
 import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../store.js";
 import { NummerGekauftIdOffen } from "../../../begriffe/nummern-vergabe.ts";

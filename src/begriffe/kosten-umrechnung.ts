@@ -1,4 +1,4 @@
-import { CENTS_PER_EUR, MICRO_CENTS_PER_CENT } from "../../../begriffe/abrechnung.ts";
+import { CENTS_PER_EUR, MICRO_CENTS_PER_CENT } from "./abrechnung.ts";
 
 const MICRO_CENTS_PER_CURRENCY_UNIT = CENTS_PER_EUR * MICRO_CENTS_PER_CENT;
 const MICRO_CENT_DECIMALS = String(MICRO_CENTS_PER_CURRENCY_UNIT).length - 1;
@@ -50,6 +50,6 @@ export function parseNonNegativeInteger(raw: unknown): number | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!NON_NEGATIVE_INTEGER_PATTERN.test(trimmed)) return null;
-  const n = parseInt(trimmed, 10);
-  return Number.isSafeInteger(n) ? n : null;
+  const zahl = parseInt(trimmed, 10);
+  return Number.isSafeInteger(zahl) ? zahl : null;
 }

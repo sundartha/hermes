@@ -371,7 +371,6 @@
         "src/llm/provider.ts",
         "src/llm/registry.ts",
         "src/routes/webhooks-elevenlabs-init.ts",
-        "src/telephony/adapters/telnyx/cost-parse.ts",
         "src/telephony/anruf-fristen.ts",
         "src/telephony/alert-sms.ts",
         "src/telephony/ergebnis-zustand.ts",
