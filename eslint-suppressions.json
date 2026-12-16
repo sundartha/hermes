@@ -640,7 +640,7 @@
       "count": 1
     },
     "no-magic-numbers": {
-      "count": 4
+      "count": 3
     }
   },
   "test/_outbound-harness.js": {

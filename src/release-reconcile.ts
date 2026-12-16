@@ -1,19 +1,15 @@
 import {
-  classifyNumbersForRelease,
-  numberReleaseVerdict,
   findNumber,
   releaseNumber,
   numberBusyReason,
   unbindOwnPlatformBindings,
-  tenantInactiveImZustand as tenantInactive,
   tenantNumbersForErase,
-  RELEASE_VERDICT,
 } from "./store.js";
 import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { fehlerText } from "./utils/fehler-text.ts";
 
 type ReleaseNumber = Parameters<typeof numberBusyReason>[1];
-type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof classifyNumbersForRelease>[0];
+type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof tenantNumbersForErase>[0];
 
 export interface ReleaseStore {
   load: () => ReleaseState;
@@ -59,7 +55,6 @@ interface ReleaseDeps {
 type ReleaseDepsMitLogger = ReleaseDeps & { logger: ReleaseLogger };
 
 const PROVIDER_NOT_FOUND = 404;
-const RECONCILE_ACTOR = "system:release-reconcile";
 const ERASE_ACTOR = "system:erase-release";
 const AUDIT_ACTION = Object.freeze({
   RELEASED: "did_released",
@@ -193,70 +188,6 @@ export async function performNumberRelease({
     detail: `number=${number.id} provider=${String(number.providerNumberId)}`,
   });
   return true;
-}
-
-async function releaseCandidate({
-  store,
-  provisioner,
-  audit,
-  logger,
-  nowMs,
-  graceMs,
-  numberId,
-  sipRegistrar,
-}: ReleaseDepsMitLogger & { nowMs: number; graceMs: number; numberId: string }) {
-  const fresh = mitBewachtenAnrufen(store);
-  const number = findNumber(fresh, numberId);
-  const stillReleasable =
-    !!number &&
-    numberReleaseVerdict(fresh, number, { nowMs, graceMs }).action === RELEASE_VERDICT.RELEASE &&
-    tenantInactive(fresh, number.tenantId);
-  if (!stillReleasable) {
-    logger.warn(`[did-release] recheck-abbruch number=${numberId} (reaktiviert/veraendert)`);
-    await recordDidAudit(audit, {
-      actor: RECONCILE_ACTOR,
-      tenantId: number ? number.tenantId : null,
-      action: AUDIT_ACTION.ABORTED,
-      detail: `number=${numberId} grund=recheck`,
-    });
-    return false;
-  }
-  return performNumberRelease({ store, provisioner, audit, logger, actor: RECONCILE_ACTOR, number, sipRegistrar });
-}
-
-export async function runReleaseReconcile({
-  store,
-  provisioner,
-  audit,
-  logger = console,
-  nowMs,
-  graceMs,
-  sipRegistrar,
-}: ReleaseDeps & { nowMs: number; graceMs: number }): Promise<{
-  released: number;
-  aborted: number;
-  observed: number;
-}> {
-  await store.plattformBindungenNachladen?.();
-  const buckets = classifyNumbersForRelease(mitBewachtenAnrufen(store), { nowMs, graceMs });
-  const candidates = buckets.release;
-  for (const { number, reason } of buckets.hold)
-    logger.warn(`[did-release] HOLD number=${number.id} grund=${String(reason)}`);
-  if (graceMs === 0) {
-    if (candidates.length)
-      logger.warn(
-        `[did-release] OBSERVE-ONLY (RELEASE_GRACE_DAYS=0): ${String(candidates.length)} Kandidat(en) NICHT freigegeben: ${candidates.map((num) => num.id).join(",")}`,
-      );
-    return { released: 0, aborted: 0, observed: candidates.length };
-  }
-  let released = 0;
-  let aborted = 0;
-  for (const candidate of candidates) {
-    const ok = await releaseCandidate({ store, provisioner, audit, logger, nowMs, graceMs, numberId: candidate.id, sipRegistrar });
-    if (ok) released++;
-    else aborted++;
-  }
-  return { released, aborted, observed: 0 };
 }
 
 export async function releaseTenantNumbersOnErase({
