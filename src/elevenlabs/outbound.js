@@ -56,8 +56,6 @@ const PERMANENT_FETCH_STATUS = Object.freeze([HTTP_UNAUTHORIZED, HTTP_NOT_FOUND]
 
 export { PERMANENT_ERROR_STREAK_LIMIT } from "./fehlerserie.ts";
 
-const ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR = "poll_permanent_provider_error";
-
 export const ELEVENLABS_PROVIDER_MAX_DURATION_S = 600;
 
 export const INBOUND_NACHLAUF_FRIST_MS = ELEVENLABS_PROVIDER_MAX_DURATION_S * MS_PER_SECOND;
@@ -644,13 +642,10 @@ async function finishExpiredPoll(deps) {
 }
 
 async function finishNichtErreicht(deps) {
-  await applyAnsweredAnchor(deps.store, deps.callId, clearAnchor(ANSWERED_REASON_NOT_ANSWERED));
   await finishWithoutProviderResult({ ...deps, failureReason: NICHT_ANGENOMMEN_GRUND });
 }
 
 async function finishOnPermanentError(deps) {
-  const politik = nachlaufPolitikFuer(await deps.store.leseCall(deps.callId));
-  await applyAnsweredAnchor(deps.store, deps.callId, ankerFuerPolitik(politik, clearAnchor(ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR)));
   await finishWithoutProviderResult({ ...deps, failureReason: pollProviderErrorReason(deps.providerStatus) });
 }
 
@@ -687,13 +682,7 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
-  const ankerVorEnde = !vorlaeufig.answeredAtIso;
-  if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
-  const nachEnde = async (ended) => {
-    const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
-    if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
-  };
-  const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund, nachEnde };
+  const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund };
   await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
   store.leitungsplaetze?.freigeben(callId);
 }
@@ -730,13 +719,6 @@ async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, st
   console.warn(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`);
 }
 
-async function applyAnsweredAnchor(store, callId, anchor) {
-  if (!anchor.keepExistingAnchor) await store.trueUpAnsweredAt(callId, anchor.answeredAtIso);
-  if (!anchor.unclearReason) return;
-  await store.recordAnsweredUnclearReason(callId, anchor.unclearReason);
-  console.error(`[el-outbound] Buchungsanker ohne Anbieter-Dauer (call=${callId}): ${anchor.unclearReason}`);
-}
-
 async function fetchConversationOutcome({ account, conversationId, callId, timeoutMs }) {
   try {
     const conversation = await fetchConversation({ fetchImpl: anfrageNachAussen, account, conversationId, timeoutMs });
@@ -760,7 +742,6 @@ async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimm
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
     await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
-    await applyAnsweredAnchor(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
 }
@@ -857,7 +838,6 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
     } catch (fehler) {
       console.error("[pg] Flush fehlgeschlagen:", fehler.message);
     }
-    await store.markAnswered(call.id);
     await store.save();
     await schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
   }

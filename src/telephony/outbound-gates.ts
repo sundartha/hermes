@@ -1,3 +1,4 @@
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { config as defaultConfig } from "../config.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import {
@@ -10,7 +11,6 @@ import {
 } from "../begriffe/rufnummern.ts";
 import { KUNDENZUSTAND, outboundReserveCents } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
-import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { liesRestminuten } from "../billing/restminuten-lesen.ts";
@@ -487,13 +487,6 @@ export function makeOutboundGates({
     audit,
   });
 
-  function brakeSecondsFor(tenantId: string, tariffCents: number) {
-    return emergencyBrakeSeconds({
-      remainingCents: store.tenantBudgetSnapshot(tenantId, config.billing).remainingCents,
-      tariffCentsPerMin: tariffCents,
-    });
-  }
-
   const gates: Tor<Kontext, OffeneAblehnung>[] = [
     {
       name: "outbound_frozen",
@@ -673,7 +666,7 @@ export function makeOutboundGates({
       run(ctx) {
         const tariffCents = tariffCentsPerMin(ctx.to, ctx.fromNumber);
         ctx.reserveCents = outboundReserveCents(tariffCents);
-        ctx.maxDur = brakeSecondsFor(ctx.tenantId, tariffCents);
+        ctx.maxDur = ELEVENLABS_HOECHSTDAUER_S;
         return null;
       },
     },

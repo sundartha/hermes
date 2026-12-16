@@ -5,8 +5,7 @@ import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { emergencyBrakeSeconds } from "../call-duration.ts";
-import { callTariffCentsPerMin } from "../billing/metering.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { say as sayD, hangup as hangupD } from "../telephony/directives.ts";
 import type { VoiceProfile } from "../telephony/directives.ts";
 import { SPEAK_OUTCOME } from "../telephony/registry.ts";
@@ -194,7 +193,7 @@ interface Sprachtexte {
   inboundFehlersatz: (ownerName: unknown) => string;
 }
 
-const minutenTarifFuer: (leg: InboundLeg) => number = callTariffCentsPerMin;
+const SEKUNDEN_JE_MINUTE = 60;
 
 interface Vermerkfall {
   call: Anruf;
@@ -363,14 +362,14 @@ async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): 
   return liesRestminutenAusSpeicher({ store, minutenJeTarif: config.billing.minutenJeTarif, tenantId, jetztMs: jetztMs() });
 }
 
-async function eingehendGesperrt(tenantId: string, deps: VoiceDeps): Promise<boolean> {
-  if (tenantId === BOOTSTRAP_TENANT_ID) return false;
+async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promise<number> {
+  if (tenantId === BOOTSTRAP_TENANT_ID) return ELEVENLABS_HOECHSTDAUER_S;
   try {
     const rest = await ergebnisOderNull(liesRestminuten(tenantId, deps), MINUTEN_LESEN_FRIST_MS);
-    return rest === null || rest <= 0;
+    return (rest ?? 0) * SEKUNDEN_JE_MINUTE;
   } catch (fehler) {
     console.error(`${INBOUND_LOG_PREFIX} restminuten nicht lesbar tenant=${tenantId}: ${fehlerText(fehler)}`);
-    return true;
+    return 0;
   }
 }
 
@@ -730,13 +729,6 @@ export function makeVoiceRoutes({
     render, sendVoiceXml, vorspannAblauf,
   };
 
-  function brakeSecondsFor(leg: InboundLeg): number {
-    return emergencyBrakeSeconds({
-      remainingCents: store.tenantBudgetSnapshot(leg.tenantId, config.billing).remainingCents,
-      tariffCentsPerMin: minutenTarifFuer(leg),
-    });
-  }
-
   const router = Router();
 
   const idempotenz = makeWebhookIdempotenz({
@@ -808,7 +800,8 @@ export function makeVoiceRoutes({
       const language = RUECKFALL_SPRACHE;
       const locale = kundentext(language, (paket) => paket);
 
-      if (store.budgetExceeded(tenantId, config.billing) || (await eingehendGesperrt(tenantId, voiceDeps))) {
+      const maxDurationS = await eingehendeHoechstdauerS(tenantId, voiceDeps);
+      if (store.budgetExceeded(tenantId, config.billing) || maxDurationS <= 0) {
         sendKostendeckeAbweisung({ res, provider, locale, to }, voiceDeps);
         return;
       }
@@ -824,19 +817,17 @@ export function makeVoiceRoutes({
         language,
         costProfile: pfad.kostenprofil,
       };
-      const maxDurationS = brakeSecondsFor(inboundLeg);
       const angelegt = erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, voiceDeps);
       call = angelegt;
       await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
       await store.persistCall(angelegt.id);
       store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
-      const abheben = Promise.resolve(store.markAnswered(angelegt.id));
-      const abgehobenUm = angelegt.answeredAt;
-      abheben.catch((fehler: unknown) => {
-        angelegt.answeredAt = abgehobenUm;
+      const abgehoben = await Promise.resolve(store.markAnswered(angelegt.id)).catch((fehler: unknown) => {
         console.error(ABHEBEN_LOG_PREFIX, angelegt.id, fehlerText(fehler));
+        return null;
       });
-      lifecycle.armMaxDurationTimer(angelegt, body.CallSid);
+      const abgehobenAt = (abgehoben as { answeredAt?: string | null } | null)?.answeredAt ?? angelegt.answeredAt;
+      lifecycle.armMaxDurationTimer({ ...angelegt, answeredAt: abgehobenAt }, body.CallSid);
       await pfad.antworte({ res, call: angelegt, locale }, voiceDeps);
     } catch (err) {
       console.error("[incoming]", fehlerText(err));
@@ -885,10 +876,7 @@ export function makeVoiceRoutes({
       "[voice/status]",
       JSON.stringify({ callId: call.id, status: callStatus, provider, diagnostics }),
     );
-    if (ANGENOMMEN_STATUS.includes(callStatus)) {
-      await store.markAnswered(call.id);
-      return;
-    }
+    if (ANGENOMMEN_STATUS.includes(callStatus)) return;
     if (!["completed", "busy", "no-answer", "failed", "canceled"].includes(callStatus)) return;
     if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) {
       await startInboundNachlauf(call.id);

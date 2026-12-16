@@ -67,7 +67,7 @@ const FRISTEN = Object.freeze({
     nurOhneLebendenBesitzer: true,
   },
 });
-const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
+const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3, max_duration_s = COALESCE($4::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_GELD_SQL =
   "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_RESERVE_SQL =
@@ -140,8 +140,8 @@ const alsTreffer = (zeile) =>
 
 export function macheFristenSql({ runner, einreihen, besitzLage }) {
   return {
-    setzeHoechstdauer: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_SQL, [tenantId, callId, faelligAt]])),
+    setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
+      einreihen((client) => imMandanten(client, tenantId, [SETZEN_SQL, [tenantId, callId, faelligAt, maxDurationS]])),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
     setzeReserve: ({ callId, tenantId, faelligAt }) =>

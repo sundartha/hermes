@@ -1,6 +1,7 @@
 import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
-import { maxDurationSOf } from "../call-duration.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
@@ -65,7 +66,7 @@ function calleeAnfrage({ call, config }: { call: Anruf; config: Konfiguration })
     to: call.to,
     from: call.from,
     webhookUrl: `${config.server.publicUrl}${VORSPANN_PFAD}?callId=${call.id}`,
-    timeLimitS: maxDurationSOf(call),
+    timeLimitS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
     commandId: `vorspann-${call.id}`,
   };
 }
@@ -316,8 +317,13 @@ export function makeVorspannAblauf({
   async function beiAbgehoben({ call, zustand, zugang }: Auftrag & { zugang: Zugang }) {
     if (call.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(call)))) return;
     try {
-      await store.markAnswered(call.id);
+      const abgehoben = await store.markAnswered(call.id);
+      const abgehobenAt = (abgehoben as { answeredAt?: string | null } | null | undefined)?.answeredAt ?? new Date(now()).toISOString();
       store.save();
+      if ((await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt })) <= 0) {
+        await legeBeideBeineAufMitUhr({ call, zustand, steuerung: voiceControl(call.provider) });
+        return await beiAufgelegt({ call, zustand, vomElBein: false, abgehoben: true });
+      }
     } catch (fehler) {
       logFehler("ereignis", call.id, fehler);
       return legeBeideBeineAufMitUhr({ call, zustand, steuerung: voiceControl(call.provider) });

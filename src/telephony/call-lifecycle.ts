@@ -42,6 +42,7 @@ interface Call {
   status: AnrufZustand;
   elevenlabsConversationId?: string | null;
   bridgedAt?: string | null;
+  answeredAt?: string | null;
   tenantId: string;
   twilioSid: string;
   maxDurationS?: number;
@@ -287,10 +288,13 @@ export function makeCallLifecycle({
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, budgetAxis);
 
   function scheduleMaxDurationEnd(call: Call, providerCallSid: string, ms: number): void {
-    schreibeFrist({ schreibe: (frist) => store.setzeHoechstdauerFrist?.(frist), fehlerText: FRIST_FEHLER }, call, ms);
+    const abgehobenMs = Date.parse(call.answeredAt ?? "");
+    const bisFrist = Number.isFinite(abgehobenMs) ? Math.max(0, abgehobenMs + ms - jetztMs()) : ms;
+    schreibeFrist({ schreibe: (frist) => store.setzeHoechstdauerFrist?.(frist), fehlerText: FRIST_FEHLER }, call, bisFrist);
   }
 
   function armMaxDurationTimer(call: Call, providerCallSid: string): void {
+    if (!call.maxDurationS) return;
     scheduleMaxDurationEnd(call, providerCallSid, callMaxDurationMs(call));
   }
 

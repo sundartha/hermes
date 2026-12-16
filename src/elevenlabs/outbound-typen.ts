@@ -217,7 +217,6 @@ export interface Anrufspeicher
   addTranscript: (callId: string, role: string, text: string) => unknown;
   addActionItem: (callId: string, text: string, type: string) => unknown;
   markAnswered: (callId: string) => unknown;
-  trueUpAnsweredAt: (callId: string, answeredAtIso: string | null) => unknown;
   recordAnsweredUnclearReason: (callId: string, reason: string) => unknown;
   recordElevenlabsConversationId: (callId: string, conversationId: string) => unknown;
   recordSipCallId: (callId: string, sipCallId: string | undefined) => unknown;

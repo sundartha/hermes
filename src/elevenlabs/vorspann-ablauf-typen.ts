@@ -1,3 +1,5 @@
+import type { setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
+import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { hangUpForCall } from "../telephony/call-termination.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -71,12 +73,13 @@ export type Speicher = Behandlung["store"] &
     markAnswered: (callId: string) => Promise<unknown>;
     recordElCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
-  };
+  } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
 
 export type Konfiguration = Parameters<typeof setzeInstanzKennung>[0] &
   Parameters<typeof setzeKlingelfrist>[0]["config"] & {
     telephony: { telnyxCallControlAppId: string };
     server: { publicUrl: string };
+    billing: { minutenJeTarif: MinutenJeTarif };
   };
 
 export interface TtsAblage {

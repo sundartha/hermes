@@ -313,7 +313,6 @@ export const {
   addTranscript,
   purgeTranscript,
   markAnswered,
-  trueUpAnsweredAt,
   recordAnsweredUnclearReason,
   endCallRecord,
   beendeAnrufEinmal,
