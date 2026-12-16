@@ -8,7 +8,7 @@ import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 44;
+const NEUE_VERSION = 45;
 const ERGEBNIS = "ui/notifications/tool-result";
 const WOERTERBUCH = BESCHRIFTUNGEN;
 

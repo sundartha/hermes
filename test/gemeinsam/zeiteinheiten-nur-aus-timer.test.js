@@ -66,8 +66,10 @@ for (const [name, quelltext] of ERLAUBT)
 
 const ROH = "export const MS_PER_DAY = 86_400_000;\nexport const a = (x) => x * 1000;\n";
 test("Zeiteinheiten-Regel: das Zeitmodul selbst ist nicht Teil der Regel", () => erwarteKeinen(ZEITMODUL, ROH));
-test("Zeiteinheiten-Regel: das Browser-Skript wing-canvas-engine.js ist ausgenommen", () =>
-  erwarteKeinen("src/ui/wing-canvas-engine.js", ROH));
+test("Zeiteinheiten-Regel: der Pfad des früheren Browser-Skripts wing-canvas-engine.js ist nicht mehr ausgenommen", async () => {
+  const gefunden = await befunde("src/ui/wing-canvas-engine.js", ROH);
+  assert.ok(gefunden.length >= 1, "src/ui/wing-canvas-engine.js wird von der Regel geprüft");
+});
 const FLUEGEL_ANIMATION = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
 test("Zeiteinheiten-Regel: das Browser-Modul fluegel-animation.ts ist ausgenommen", async () => {
   const [ergebnis] = await eslint.lintText(ROH, { filePath: resolve(WURZEL, FLUEGEL_ANIMATION) });
@@ -98,8 +100,8 @@ test("Zeiteinheiten-Regel: keine Bestandsliste und keine Unterdrückung für die
   assert.equal(gitGrep("-l", "zeiteinheiten-aus-timer", "--", "tools/basis"), "");
 });
 
-test("Zeiteinheiten-Regel: unter src/ steht außer timer.js und wing-canvas-engine.js keine Rohzahl und keine Kopie", () => {
+test("Zeiteinheiten-Regel: unter src/ steht außer timer.js keine Rohzahl und keine Kopie", () => {
   const muster = String.raw`\bMS_PER_(SECOND|MINUTE|HOUR|DAY)\s*=|[*/]\s*1000\b(?![_.\d])|\b60_?000\b|\b3_?600_?000\b|\b86_?400_?000\b`;
-  const treffer = gitGrep("-nP", muster, "--", "src/*.js", ":!src/utils/timer.ts", ":!src/ui/wing-canvas-engine.js");
-  assert.equal(treffer, "");
+  const treffer = gitGrep("-nP", muster, "--", "src/*.js", ":!src/utils/timer.ts");
+  assert.equal(treffer, "", "keine Rohzahl und keine Kopie einer Zeiteinheit unter src/");
 });

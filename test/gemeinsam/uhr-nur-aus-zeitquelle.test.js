@@ -125,8 +125,8 @@ const UHR_IN_DER_ZEITQUELLE = [
 test("Uhr-Regel: die Zeitquelle selbst ist nicht Teil der Regel", () => erwarteKeinen(ZEITQUELLE, UHR_IN_DER_ZEITQUELLE));
 
 const ROH = "export const a = () => Date.now();\nexport const b = (f) => setTimeout(f, 5);\n";
-test("Uhr-Regel: das Browser-Skript wing-canvas-engine.js ist ausgenommen", () =>
-  erwarteKeinen("src/ui/wing-canvas-engine.js", ROH));
+test("Uhr-Regel: der Pfad des früheren Browser-Skripts wing-canvas-engine.js ist nicht mehr ausgenommen", () =>
+  erwarteBefund("src/ui/wing-canvas-engine.js", ROH));
 const FLUEGEL_ANIMATION = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
 test("Uhr-Regel: das Browser-Modul fluegel-animation.ts ist ausgenommen", async () => {
   const [ergebnis] = await eslint.lintText(ROH, { filePath: resolve(WURZEL, FLUEGEL_ANIMATION) });
