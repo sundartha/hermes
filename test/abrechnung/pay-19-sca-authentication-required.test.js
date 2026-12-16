@@ -54,15 +54,6 @@ async function shapeOfFailure(body, callBilling) {
   });
 }
 
-const HOLD_ARGS = {
-  tenantRef: "t_pay19",
-  amountCents: 300,
-  currency: "eur",
-  customerId: "cus_pay19",
-  paymentMethodId: "pm_pay19",
-  idempotencyKey: "pay19-hold",
-};
-
 const SUBSCRIPTION_ARGS = {
   tenantRef: "t_pay19",
   customerId: "cus_pay19",
@@ -70,19 +61,6 @@ const SUBSCRIPTION_ARGS = {
   paymentMethodId: "pm_pay19",
   idempotencyKey: "pay19-sub",
 };
-
-test("PAY-19 (SOLL, rot) - eine Reserve, die an 3-D Secure scheitert, ist von einer echten Ablehnung unterscheidbar", async () => {
-  const sca = await shapeOfFailure(SCA_ERROR_BODY, () => stripeBilling.placeHold(HOLD_ARGS));
-  const generic = await shapeOfFailure(GENERIC_DECLINE_BODY, () => stripeBilling.placeHold(HOLD_ARGS));
-
-  assert.notEqual(
-    sca,
-    generic,
-    "SOLL: placeHold muss den Authentifizierungs-Fall maschinenlesbar von einer echten Ablehnung " +
-      `trennen (heute identisch: ${sca}). Ohne das kann der Aufrufer den Kunden weder ` +
-      "benachrichtigen noch ihm eine Bestaetigung anbieten - die Nummer landet still auf failed.",
-  );
-});
 
 test("PAY-19 (SOLL, rot) - ein Abo, das an 3-D Secure scheitert, ist von einer echten Ablehnung unterscheidbar", async () => {
   const sca = await shapeOfFailure(SCA_ERROR_BODY, () => stripeBilling.createSubscription(SUBSCRIPTION_ARGS));

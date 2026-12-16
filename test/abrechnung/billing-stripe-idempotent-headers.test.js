@@ -9,47 +9,6 @@ const SECRET = "sk_test_idempotent-headers-probe";
 
 const withStripeStub = makeStripeStub(config, SECRET);
 
-const okJson = (body) => ({ ok: true, status: 200, json: async () => body });
-
-test("placeHold: idempotencyKey gesetzt -> Idempotency-Key-Header traegt genau diesen Wert", async () => {
-  let captured;
-  await withStripeStub(
-    async (url, opts) => {
-      captured = opts;
-      return okJson({ id: "pi_1" });
-    },
-    () =>
-      stripeBilling.placeHold({
-        tenantRef: "tenant_a",
-        amountCents: 100,
-        currency: "eur",
-        customerId: "cus_1",
-        paymentMethodId: "pm_1",
-        idempotencyKey: "hold_key_1",
-      }),
-  );
-  assert.equal(captured.headers["Idempotency-Key"], "hold_key_1");
-});
-
-test("placeHold: KEIN idempotencyKey -> Idempotency-Key-Header komplett abwesend", async () => {
-  let captured;
-  await withStripeStub(
-    async (url, opts) => {
-      captured = opts;
-      return okJson({ id: "pi_2" });
-    },
-    () =>
-      stripeBilling.placeHold({
-        tenantRef: "tenant_a",
-        amountCents: 100,
-        currency: "eur",
-        customerId: "cus_1",
-        paymentMethodId: "pm_1",
-      }),
-  );
-  assert.equal("Idempotency-Key" in captured.headers, false);
-});
-
 const LESEN_FRIST_MS = 10_000;
 const SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
 

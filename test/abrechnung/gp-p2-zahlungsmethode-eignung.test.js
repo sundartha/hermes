@@ -7,7 +7,6 @@ import {
   startCheckoutWithStaleCustomerHeal,
 } from "../../src/billing/card-setup.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
-import { isHoldCapablePaymentMethodType } from "../../src/billing/payment-method-eligibility.ts";
 import { provisionNumber } from "../../src/onboarding.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -17,8 +16,6 @@ import {
   registerTenant,
   requestNumber,
   setTenantStripe,
-  setTenantSubscription,
-  tenantStripe,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { makePgStore } from "../../src/store/pg.js";
@@ -289,133 +286,48 @@ test("GP-P2: der Typ ueberlebt Flush und frische Hydrierung (Schema + flushTenan
 });
 
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
-const ARGS = { countryCode: "US", connectionId: "conn_1", holdAmountCents: 92, currency: "eur" };
+const ARGS = { countryCode: "US", connectionId: "conn_1" };
+const ZAHLUNGSARTEN = ["card", "klarna", "link", "xyz_wallet", null];
 
-function tenantMitZahlungsmethode(zustand, { id, paymentMethodType, abo = {} }) {
+function tenantMitZahlungsmethode(zustand, { id, paymentMethodType }) {
   registerTenant(zustand, id);
   setTenantStripe(zustand, id, {
     customerId: `cus_${id}`,
     paymentMethodId: `pm_${id}`,
     paymentMethodType,
   });
-  if (Object.keys(abo).length) setTenantSubscription(zustand, id, abo);
   return requestNumber(zustand, { tenantId: id, ...CAPS }).wert.number;
 }
 
 async function provisioniere({ zustand, number, billing, prov }) {
-  return provisionNumber(zustand, { provisioner: prov, billing }, { numberId: number.id, ...ARGS });
+  const ausgang = await provisionNumber(zustand, { provisioner: prov, billing }, { numberId: number.id, ...ARGS }).catch((fehler) => fehler);
+  return { ausgang, status: findNumber(zustand, number.id).status };
 }
 
-const geldOperationen = (billing) => billing.log.map((eintrag) => eintrag[0]);
+for (const paymentMethodType of ZAHLUNGSARTEN) {
+  test(`GP-P2: Zahlungsart ${String(paymentMethodType)} kauft die Nummer ohne Geld-Aufruf, Nummer ACTIVE`, async () => {
+    const zustand = makeDefaultState();
+    const number = tenantMitZahlungsmethode(zustand, { id: `t_${String(paymentMethodType)}`, paymentMethodType });
+    const billing = fakeBilling();
+    const prov = fakeProvisioner();
 
-test("GP-P2: 'link' scheitert VOR jedem Anbieter-Kontakt - kein Hold, keine Preis-Suche, Nummer FAILED", async () => {
-  const zustand = makeDefaultState();
-  const number = tenantMitZahlungsmethode(zustand, { id: "t_link", paymentMethodType: "link" });
-  const billing = fakeBilling();
-  const prov = fakeProvisioner();
-  await assert.rejects(
-    () => provisioniere({ zustand, number, billing, prov }),
-    (err) => {
-      assert.match(err.message, /payment_method_type=link/);
-      assert.doesNotMatch(err.message, /insufficient_funds/);
-      return true;
-    },
-  );
-  assert.deepEqual(billing.log, [], "kein einziger Geld-Aufruf");
-  assert.deepEqual(prov.log, [], "auch die kostenlose Preis-Suche laeuft nicht");
-  assert.equal(findNumber(zustand, number.id).status, NUMBER_STATUS.FAILED);
-});
+    const { ausgang, status } = await provisioniere({ zustand, number, billing, prov });
 
-test("GP-P2: 'card' laeuft byte-identisch zum Bestand durch (placeHold + captureHold, Nummer ACTIVE)", async () => {
-  const zustand = makeDefaultState();
-  const number = tenantMitZahlungsmethode(zustand, { id: "t_card", paymentMethodType: "card" });
-  const billing = fakeBilling();
-  const result = await provisioniere({ zustand, number, billing, prov: fakeProvisioner() });
-  assert.equal(result.status, NUMBER_STATUS.ACTIVE);
-  assert.deepEqual(geldOperationen(billing), ["placeHold", "captureHold"]);
-});
-
-test("GP-P2: ein erfundener Typ faellt durch - Allowlist, nicht Denylist", async () => {
-  assert.equal(isHoldCapablePaymentMethodType("xyz_wallet"), false);
-  const zustand = makeDefaultState();
-  const number = tenantMitZahlungsmethode(zustand, {
-    id: "t_unbekannt",
-    paymentMethodType: "xyz_wallet",
+    assert.equal(status, NUMBER_STATUS.ACTIVE, `Zahlungsart ${String(paymentMethodType)} bekommt eine aktive Nummer (${String(ausgang?.message)})`);
+    assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
+    assert.equal(prov.orderCalls.length, 1, "genau eine Bestellung");
   });
-  const billing = fakeBilling();
-  await assert.rejects(
-    () => provisioniere({ zustand, number, billing, prov: fakeProvisioner() }),
-    /payment_method_type=xyz_wallet/,
-  );
-  assert.deepEqual(billing.log, []);
-});
+}
 
-test("GP-P2: unbekannter Typ (Bestands-Mandant ohne Backfill) faellt fail-closed durch", async () => {
-  const zustand = makeDefaultState();
-  const number = tenantMitZahlungsmethode(zustand, { id: "t_null", paymentMethodType: null });
-  assert.equal(tenantStripe(zustand, "t_null").paymentMethodType, null);
-  const billing = fakeBilling();
-  await assert.rejects(
-    () => provisioniere({ zustand, number, billing, prov: fakeProvisioner() }),
-    /payment_method_type=unbekannt/,
-  );
-  assert.deepEqual(billing.log, []);
-  assert.equal(findNumber(zustand, number.id).status, NUMBER_STATUS.FAILED);
-});
-
-test("GP-P2: der befreite Mandant (GAP-05) ist nicht ausgenommen - 'link' scheitert vor dem Hold, 'card' laeuft weiter", async () => {
-  const zustand = makeDefaultState();
-  const abo = { numberSetupFeeExempt: true };
-  const schlecht = tenantMitZahlungsmethode(zustand, {
-    id: "t_exempt_link",
-    paymentMethodType: "link",
-    abo,
-  });
-  const billingSchlecht = fakeBilling();
-  await assert.rejects(
-    () =>
-      provisioniere({
-        zustand,
-        number: schlecht,
-        billing: billingSchlecht,
-        prov: fakeProvisioner(),
-      }),
-    /payment_method_type=link/,
-  );
-  assert.deepEqual(
-    billingSchlecht.log,
-    [],
-    "GAP-05: der Hold ist das Gate - er wird gar nicht erst gestellt",
-  );
-  assert.equal(findNumber(zustand, schlecht.id).status, NUMBER_STATUS.FAILED);
-
-  const gut = tenantMitZahlungsmethode(zustand, {
-    id: "t_exempt_card",
-    paymentMethodType: "card",
-    abo,
-  });
-  const billingGut = fakeBilling();
-  const result = await provisioniere({
-    zustand,
-    number: gut,
-    billing: billingGut,
-    prov: fakeProvisioner(),
-  });
-  assert.equal(result.status, NUMBER_STATUS.ACTIVE);
-  assert.deepEqual(geldOperationen(billingGut), ["placeHold", "cancelHold"]);
-});
-
-test("GP-P2: fehlende Referenz behaelt ihre eigene Bestandsmeldung (zwei Gruende bleiben unterscheidbar)", async () => {
+test("GP-P2: ohne hinterlegtes Zahlungsmittel kauft der Nummernkauf trotzdem, Nummer ACTIVE", async () => {
   const zustand = makeDefaultState();
   registerTenant(zustand, "t_ohne");
   setTenantStripe(zustand, "t_ohne", { customerId: "cus_ohne", paymentMethodId: null });
   const number = requestNumber(zustand, { tenantId: "t_ohne", ...CAPS }).wert.number;
-  await assert.rejects(
-    () => provisioniere({ zustand, number, billing: fakeBilling(), prov: fakeProvisioner() }),
-    (err) => {
-      assert.match(err.message, /kein hinterlegtes Zahlungsmittel/);
-      assert.doesNotMatch(err.message, /payment_method_type/);
-      return true;
-    },
-  );
+  const billing = fakeBilling();
+
+  const { ausgang, status } = await provisioniere({ zustand, number, billing, prov: fakeProvisioner() });
+
+  assert.equal(status, NUMBER_STATUS.ACTIVE, `die Nummer haengt nicht an einer hinterlegten Karte (${String(ausgang?.message)})`);
+  assert.deepEqual(billing.log, []);
 });

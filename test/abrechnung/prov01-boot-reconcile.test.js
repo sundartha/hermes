@@ -84,6 +84,7 @@ async function startStripeHoldCaptureMock() {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
+    intents,
     captured,
     close: () => new Promise((r) => server.close(r)),
   };
@@ -156,7 +157,7 @@ async function auftragMitStatus(srv, id, status) {
 
 const settle = () => new Promise((r) => setTimeout(r, 400));
 
-test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order + EIN captured PI trotz Vor-Order", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order trotz Vor-Order, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -177,7 +178,8 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
     assert.equal(telnyx.orderCreations[ORDER_KEY], 1, "genau EINE effektive Order fuer den Key");
     assert.equal(Object.keys(telnyx.orderCreations).length, 1, "keine zweite (neue-numberId-)Order");
     assert.equal(telnyx.orderPosts.length, 1, "single-flight: genau EIN Order-POST");
-    assert.equal(stripe.captured.size, 1, "genau EIN captured PI");
+    assert.equal(stripe.intents.size, 0, "der Nummernkauf reserviert nichts");
+    assert.equal(stripe.captured.size, 0, "der Nummernkauf bucht nichts ab");
     assert.equal((await srv.leseSpeicher()).provisioningJobs.find((j) => j.id === "job_x").status, "done");
   } finally {
     await srv.stop();

@@ -4,7 +4,7 @@ import { neuePglite } from "../pglite-helfer.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-let makePgStore, config, ops, aboUeberAbgleich, activationMod, backfillMod, planCapsMod;
+let makePgStore, config, ops, aboUeberAbgleich, backfillMod, planCapsMod;
 let USAGE_EVENT_KIND, KYC_LEVEL, CATALOG_SLUGS;
 
 before(async () => {
@@ -13,7 +13,6 @@ before(async () => {
     { config },
     ops,
     { aboUeberAbgleich },
-    activationMod,
     backfillMod,
     planCapsMod,
     { CATALOG_SLUGS },
@@ -25,7 +24,6 @@ before(async () => {
     () => import("../../src/config.ts"),
     () => import("../../src/store/state-ops.js"),
     () => import("../helpers/abo-ueber-abgleich.js"),
-    () => import("../../src/billing/activation.ts"),
     () => import("../../src/billing/backfill-profiles.ts"),
     () => import("../../src/billing/plan-caps.ts"),
     () => import("../../src/plans.ts"),
@@ -212,27 +210,6 @@ test("(e4) Abgleich ACTIVATE mit Tarif aus dem Preis des Abos -> Ableitung laeuf
     provision: noopProvision(),
   });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300);
-});
-
-test("(e5) activation.js syncNumberSetupFeeExemption -> {numberSetupFeeExempt} ALLEIN (kein Slug) -> No-op", async () => {
-  const { store } = await makeTestStore();
-  const tenantId = "t_e5";
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "E5" });
-  store.setTenantSubscription(tenantId, { subscriptionId: "sub_e5" });
-  await activationMod.activatePaidTenant({
-    store,
-    accounts: noopAccounts(),
-    provision: noopProvision(),
-    billing: { retrieveSubscription: async () => ({ numberSetupFeeExempt: true }) },
-    tenant: tenantId,
-  });
-  assert.equal(store.tenantSubscription(tenantId).numberSetupFeeExempt, true, "Flag wurde gesetzt");
-  assert.equal(
-    s.tenantBudgets.find((b) => b.tenantId === tenantId),
-    undefined,
-    "kein Slug -> No-op, keine tenant_budget-Zeile",
-  );
 });
 
 test("(e6) backfillPlanProfiles apply+resolvePlanSlug -> {planSlug} ALLEIN -> Ableitung heilt Bestands-Abo", async () => {

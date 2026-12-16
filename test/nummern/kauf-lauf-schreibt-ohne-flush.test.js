@@ -4,7 +4,6 @@ import { before, mock, test } from "node:test";
 const MANDANT_BEZAHLT = "t_k9_bezahlt";
 const MANDANT_OHNE = "t_k9_ohne";
 const MANDANT_SPERRE = "t_k9_sperre";
-const MANDANT_ROLLBACK = "t_k9_rollback";
 const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
 const MANDANT_ABGLEICH = "t_k9_abgleich";
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
@@ -184,15 +183,10 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
 
-test("K9: PaymentIntent und capturing stehen vor dem Einzug, active mit Rufnummer direkt danach", async () => {
+test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach active mit Rufnummer, ohne Reservierung", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_BEZAHLT, { karte: true });
-  const vorEinzug = [];
   const vorBestellung = [];
-  const billing = fakeBilling({
-    captureHold: async () => {
-      vorEinzug.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => [zeile.status, zeile.payment_intent_id]));
-    },
-  });
+  const billing = fakeBilling();
   const provisioner = anbieter("+12025550112", "pn_k9_bezahlt", {
     orderNumber: async ({ e164 }) => {
       vorBestellung.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => zeile.status));
@@ -205,32 +199,11 @@ test("K9: PaymentIntent und capturing stehen vor dem Einzug, active mit Rufnumme
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(vorBestellung, [["provisioning"]]);
-  assert.deepEqual(vorEinzug, [[["capturing", "pi_fake_1"]]]);
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
   assert.deepEqual(await nummerZeilen(MANDANT_BEZAHLT), [
-    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt", payment_intent_id: "pi_fake_1" },
+    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt", payment_intent_id: null },
   ]);
   assert.deepEqual(belege, [nummer.id]);
-});
-
-test("K9: scheitert der Einzug, stehen failed und released nach der Rücknahme in der Datenbank", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_ROLLBACK, { karte: true });
-  const billing = fakeBilling({
-    captureHold: async () => {
-      throw new Error("Karte abgelehnt");
-    },
-  });
-  const provisioner = anbieter("+12025550113", "pn_k9_rollback", {
-    releaseNumber: async (kennung) => {
-      freigegeben.push(kennung);
-    },
-  });
-  const freigegeben = [];
-
-  await assert.rejects(orchestrator({ bezahlt: true, provisioner, billing }).kaufen(nummer, auftrag), /Karte abgelehnt/);
-  await speicher.drainFlushes().catch(() => {});
-
-  assert.deepEqual(freigegeben, ["pn_k9_rollback"]);
-  assert.deepEqual((await nummerZeilen(MANDANT_ROLLBACK)).map((zeile) => zeile.status), ["released"]);
 });
 
 test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbieteraufruf", async () => {

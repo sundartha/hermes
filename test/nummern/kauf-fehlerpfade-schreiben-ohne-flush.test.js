@@ -118,7 +118,7 @@ test("F1: gekauft mit offener Kennung steht trotz scheiterndem Gesamt-Flush in d
   assert.deepEqual(await nummerZeilen(MANDANT_GEKAUFT), [{ id: aufbau.nummer.id, status: "provisioning", e164: "+12025550131" }]);
 });
 
-test("F2: ein Bestellfehler steht trotz scheiterndem Gesamt-Flush als failed in der Datenbank, der Hold wird freigegeben, der Bestellfehler wird geworfen", async () => {
+test("F2: ein Bestellfehler steht trotz scheiterndem Gesamt-Flush als failed in der Datenbank, ohne Reservierung oder Freigabe, der Bestellfehler wird geworfen", async () => {
   const aufbau = await mandantAnlegen(MANDANT_BESTELLFEHLER, { karte: true });
   const billing = fakeBilling();
   const provisioner = anbieter({ orderNumber: async () => { throw new Error("Anbieter lehnt ab"); } });
@@ -128,7 +128,7 @@ test("F2: ein Bestellfehler steht trotz scheiterndem Gesamt-Flush als failed in 
   fehlerzeilen.mock.restore();
 
   assert.deepEqual((await nummerZeilen(MANDANT_BESTELLFEHLER)).map((zeile) => zeile.status), ["failed"]);
-  assert.deepEqual(billing.log.filter(([name]) => name === "cancelHold"), [["cancelHold", "pi_fake_1"]]);
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert nichts, also gibt es nichts freizugeben");
 });
 
 test("F3: ein gescheiterter Auftrag steht trotz scheiterndem Gesamt-Flush als failed mit last_error in der Datenbank, der Auftragsfehler wird geworfen", async () => {

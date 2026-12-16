@@ -50,22 +50,16 @@ async function kaufeOhneSchalter() {
   return { nummer: findNumber(zustand, NUMMER_ID), billing, monatsbelege };
 }
 
-test("Nummernkauf mit PAYMENT_ENABLED=false reserviert die Einrichtungsgebuehr und bucht sie nach der Bestellung", async () => {
+test("Nummernkauf mit PAYMENT_ENABLED=false reserviert keine Einrichtungsgebuehr und bucht keine ab", async () => {
   const { nummer, billing } = await kaufeOhneSchalter();
 
   assert.deepEqual(
     billing.log.map(([vorgang]) => vorgang),
-    ["placeHold", "captureHold"],
-    "jeder Nummernkauf reserviert die Einrichtungsgebuehr und bucht sie nach der Bestellung, ohne Schalter",
+    [],
+    "der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, die zahlt der Kunde auf der Stripe-Bezahlseite",
   );
-  const [, reservierung] = billing.log[0];
-  assert.equal(reservierung.amountCents, EINRICHTUNGSGEBUEHR_CENT);
-  assert.equal(reservierung.currency, ZAHLWAEHRUNG);
-  assert.equal(reservierung.customerId, "cus_kauf_gebuehr");
-  assert.deepEqual(billing.log[1], ["captureHold", "pi_fake_1", EINRICHTUNGSGEBUEHR_CENT]);
   assert.equal(nummer.status, "active");
   assert.equal(nummer.e164, GEKAUFTE_NUMMER);
-  assert.equal(nummer.paymentIntentId, "pi_fake_1");
 });
 
 test("Nummernkauf mit PAYMENT_ENABLED=false bucht den ersten Nummernmonat der neuen Nummer", async () => {

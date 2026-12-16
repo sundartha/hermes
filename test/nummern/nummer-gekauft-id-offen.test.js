@@ -107,7 +107,7 @@ test("orderNumber: Kauf ok, Nummern-ID nicht aufloesbar -> NummerGekauftIdOffen 
   assert.ok(!String(fehler.message).includes("KEYtest-gekauft-id-offen"));
 });
 
-test("Auftrag: gekauft, ID offen -> Status provisioning, Hold bleibt, sichtbarer Fehler mit Nummer-ID und e164", async () => {
+test("Auftrag: gekauft, ID offen -> Status provisioning, ohne Reservierung, sichtbarer Fehler mit Nummer-ID und e164", async () => {
   const seed = await seedRequested();
   const billing = fakeBilling();
   const telnyx = telnyxMitBestellung(bestellungOk);
@@ -115,8 +115,9 @@ test("Auftrag: gekauft, ID offen -> Status provisioning, Hold bleibt, sichtbarer
 
   assert.equal(fehler.name, "NummerGekauftIdOffen");
   assert.equal(nummerVon(seed.state, seed.numberId).status, NUMBER_STATUS.PROVISIONING);
-  assert.ok(!billing.log.some((eintrag) => eintrag[0] === "cancelHold"));
-  assert.ok(logs.some((zeile) => zeile.includes(seed.numberId) && zeile.includes(E164) && zeile.includes("Hold bleibt")));
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert nichts");
+  assert.ok(logs.some((zeile) => zeile.includes(seed.numberId) && zeile.includes(E164)));
+  assert.ok(!logs.some((zeile) => zeile.includes("Hold")), "ohne Reservierung nennt das Protokoll keinen Hold");
   assert.ok(!logs.some((zeile) => zeile.includes("KEYtest-gekauft-id-offen")));
 });
 
@@ -130,7 +131,7 @@ test("erneuter Auftrag fuer die Nummer mit offener ID loest keinen zweiten Kauf 
   assert.equal(telnyx.bestellungen.length, 1);
 });
 
-test("Auftrag: abgelehnter Kauf bleibt ein Kauffehler -> failed, Hold freigegeben", async () => {
+test("Auftrag: abgelehnter Kauf bleibt ein Kauffehler -> failed, ohne Reservierung", async () => {
   const seed = await seedRequested();
   const billing = fakeBilling();
   const telnyx = telnyxMitBestellung(bestellungAbgelehnt);
@@ -139,5 +140,5 @@ test("Auftrag: abgelehnter Kauf bleibt ein Kauffehler -> failed, Hold freigegebe
   assert.notEqual(fehler.name, "NummerGekauftIdOffen");
   assert.match(fehler.message, /500/, fehler.message);
   assert.equal(nummerVon(seed.state, seed.numberId).status, NUMBER_STATUS.FAILED);
-  assert.ok(billing.log.some((eintrag) => eintrag[0] === "cancelHold"));
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert nichts, also gibt es nichts freizugeben");
 });

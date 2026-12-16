@@ -71,7 +71,7 @@ test("Kauf ohne Antwort: Frist 30 s, Idempotency-Key im Request, Ausgang unbekan
   assert.equal(bestellung.headers["Idempotency-Key"], "order_num_7");
 });
 
-test("Auftrag: Kauf ohne Antwort -> Status provisioning, Hold bleibt, kein zweiter Kauf beim erneuten Auftrag", async () => {
+test("Auftrag: Kauf ohne Antwort -> Status provisioning, ohne Reservierung, kein zweiter Kauf beim erneuten Auftrag", async () => {
   const state = speicher.load();
   state.tenants.push({ id: "t_user1", status: "active" });
   speicher.setTenantStripe("t_user1", { customerId: "cus_1", paymentMethodId: "pm_1", paymentMethodType: "card" });
@@ -100,7 +100,7 @@ test("Auftrag: Kauf ohne Antwort -> Status provisioning, Hold bleibt, kein zweit
   );
   assert.equal(fehler.name, "NummerGekauftIdOffen");
   assert.equal(state.numbers.find((n) => n.id === "num_kauf").status, NUMBER_STATUS.PROVISIONING);
-  assert.ok(!billing.log.some((eintrag) => eintrag[0] === "cancelHold"));
+  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert nichts");
   assert.equal(telnyx.bestellungen.length, 1);
   const [bestellung] = telnyx.bestellungen;
   assert.equal(bestellung.headers["Idempotency-Key"], "order_num_kauf");
