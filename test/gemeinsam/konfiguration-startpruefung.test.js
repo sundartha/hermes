@@ -444,6 +444,28 @@ test("assertConfig: ausgeschalteter Nummernkauf sperrt den Start nicht", () => {
   assert.equal(lauf({ provisioningEnabled: true }).ergebnis, true);
 });
 
+function zeilenMitNummernkauf(text) {
+  return text.split("\n").filter((zeile) => zeile.includes("PROVISIONING_ENABLED"));
+}
+
+test("assertConfig: ausgeschalteter Nummernkauf ergibt genau einen Konfigurationshinweis, eingeschalteter keinen", () => {
+  const aus = lauf({ provisioningEnabled: false });
+  assert.equal(aus.ergebnis, true, "ausgeschalteter Nummernkauf bleibt ein Hinweis, kein Startfehler");
+  const hinweiseAus = zeilenMitNummernkauf(aus.text).filter((zeile) => zeile.startsWith("[Konfiguration]"));
+  assert.equal(
+    hinweiseAus.length,
+    1,
+    `bei ausgeschaltetem Nummernkauf erwartet genau ein [Konfiguration]-Hinweis zu PROVISIONING_ENABLED, erhalten:\n${aus.text}`,
+  );
+  const an = lauf({ provisioningEnabled: true });
+  assert.equal(an.ergebnis, true, "eingeschalteter Nummernkauf startet");
+  assert.deepEqual(
+    zeilenMitNummernkauf(an.text),
+    [],
+    `bei eingeschaltetem Nummernkauf erwartet kein Hinweis zu PROVISIONING_ENABLED, erhalten:\n${an.text}`,
+  );
+});
+
 test("assertConfig: Hinweise zu Web-Login und Self-Service", () => {
   const selfService = lauf({ selfServiceEnabled: true, multiTenant: true });
   assert.ok(
