@@ -104,6 +104,13 @@
         "src/audit-store.js",
         "src/store.js"
       ],
+      "innereien": [
+        {
+          "pfad": "src/store/",
+          "nurAus": ["src/store/", "src/store.js"],
+          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store.js."
+        }
+      ],
       "nutzt": [],
       "fachlogik": [
         "^src/store/stripe-ereignis-regeln\\.[jt]s$"
@@ -439,6 +446,13 @@
         "src/telephony/directives.ts",
         "src/telephony/registry.ts"
       ],
+      "innereien": [
+        {
+          "pfad": "src/telephony/adapters/",
+          "nurAus": ["src/telephony/"],
+          "weg": "Anbieter-Code aus src/telephony/adapters/ nur über die Telefonie-Ports ansprechen: den Adapter über src/telephony/registry.ts holen."
+        }
+      ],
       "nutzt": [],
       "fachlogik": [
         "^src/telephony/(answered-by|directives|voice-locale)\\.[jt]s$"
@@ -463,6 +477,28 @@
         "src/elevenlabs/call-locale.ts",
         "src/elevenlabs/vorspann-erzeugen.ts",
         "src/elevenlabs/vorspann-pruefung.ts"
+      ],
+      "innereien": [
+        {
+          "pfad": "src/elevenlabs/convai.ts",
+          "nurAus": ["src/elevenlabs/"],
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+        },
+        {
+          "pfad": "src/elevenlabs/outbound.js",
+          "nurAus": ["src/elevenlabs/"],
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+        },
+        {
+          "pfad": "src/elevenlabs/outbound-vorspann.ts",
+          "nurAus": ["src/elevenlabs/"],
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+        },
+        {
+          "pfad": "src/elevenlabs/nummern-registrierung.ts",
+          "nurAus": ["src/elevenlabs/"],
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js, outbound-vorspann.ts und nummern-registrierung.ts nur über die Registry ansprechen: die Ports elevenlabsConvai, elevenlabsOutbound und elevenlabsNummern aus src/elevenlabs/registry.ts holen."
+        }
       ],
       "nutzt": ["anrufe", "abrechnung"],
       "fachlogik": [

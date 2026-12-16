@@ -314,8 +314,8 @@ export function verstoesseAus(graph) {
 }
 
 function bausteinkarteBefunde(graph = abhaengigkeiten(process.cwd())) {
-  const { zuordnung, javascript, eingaenge, richtung, altlast, zusammenfassung } = bausteinBefunde(graph.modules);
-  return { befunde: [...zuordnung, ...javascript, ...eingaenge, ...richtung, ...altlast], zusammenfassung };
+  const { zuordnung, javascript, eingaenge, innereien, richtung, altlast, zusammenfassung } = bausteinBefunde(graph.modules);
+  return { befunde: [...zuordnung, ...javascript, ...eingaenge, ...innereien, ...richtung, ...altlast], zusammenfassung };
 }
 
 function betrifftDatei(befund, datei) {

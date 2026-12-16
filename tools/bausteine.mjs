@@ -8,6 +8,8 @@ export const ALLE = "alle";
 
 const QUELLE = /^src\/.*\.[cm]?[jt]s$/;
 const TEST = /\.test\.[cm]?[jt]s$|\.d\.ts$/;
+const SRC = /^src\//;
+const SRC_TEST_JS = /^src\/.*\.test\.js$/;
 const WURZEL = /^src\/[^/]+$/;
 const ORDNER_ENDE = "/";
 const VORSCHLAEGE = 3;
@@ -32,7 +34,16 @@ function bausteinAus(eintrag, schicht) {
   const ordner = eintrag.quellen.filter((quelle) => quelle.endsWith(ORDNER_ENDE));
   const dateien = new Set(eintrag.quellen.filter((quelle) => !quelle.endsWith(ORDNER_ENDE)).map(javascriptPfad));
   const eingaenge = eintrag.eingaenge === ALLE ? ALLE : new Set(eintrag.eingaenge.map(javascriptPfad));
-  return { ...eintrag, ordner, dateien, eingaenge, schicht, nutzt: new Set(eintrag.nutzt ?? []) };
+  const innereien = (eintrag.innereien ?? []).map((sperre) => ({ ...sperre, pfad: normalisiert(sperre.pfad), nurAus: sperre.nurAus.map(normalisiert) }));
+  return { ...eintrag, ordner, dateien, eingaenge, schicht, innereien, nutzt: new Set(eintrag.nutzt ?? []) };
+}
+
+function normalisiert(pfad) {
+  return pfad.endsWith(ORDNER_ENDE) ? pfad : javascriptPfad(pfad);
+}
+
+function trifft(pfad, eintrag) {
+  return eintrag.endsWith(ORDNER_ENDE) ? pfad.startsWith(eintrag) : javascriptPfad(pfad) === eintrag;
 }
 
 export function karteAus(roh) {
@@ -109,6 +120,14 @@ function eingangsBefund(karte, { von, nach }, [quelle, ziel]) {
   ];
 }
 
+function innereienBefund(karte, { von, nach }) {
+  return karte.bausteine.flatMap(({ baustein, innereien }) =>
+    innereien
+      .filter((sperre) => trifft(nach, sperre.pfad) && !sperre.nurAus.some((eintrag) => trifft(von, eintrag)))
+      .map((sperre) => `${von} → ${nach}: ${nach} gehört zu den Innereien von ${baustein} und ist nur aus ${sperre.nurAus.join(", ")} zu importieren. ${sperre.weg}`),
+  );
+}
+
 function richtungsBefund(karte, { von, nach }, [quelle, ziel]) {
   if (erlaubt(quelle, ziel) || karte.altlast.has(paar(quelle.baustein, ziel.baustein))) return [];
   return [
@@ -135,7 +154,7 @@ function altlastBefunde(karte, genutzt) {
   return erledigt.map((eintrag) => `Altlast ${eintrag.replace("\0", " → ")} in ${KARTE} wird nicht mehr gebraucht (kein Import oder inzwischen erlaubt): Eintrag streichen (die Liste sinkt nur).`);
 }
 
-export function bausteinPruefung(karte, { dateien, importe }) {
+export function bausteinPruefung(karte, { dateien, importe, innereienImporte: tiefeImporte = importe }) {
   const zuordnungen = dateien.flatMap((pfad) => zuordnungsBefund(karte, pfad, importe));
   const eingaenge = [];
   const richtung = [];
@@ -147,7 +166,8 @@ export function bausteinPruefung(karte, { dateien, importe }) {
     eingaenge.push(...eingangsBefund(karte, kanteImGraph, beide));
     richtung.push(...richtungsBefund(karte, kanteImGraph, beide));
   }
-  return { zuordnung: zuordnungen, javascript: javascriptBefunde(karte, dateien), eingaenge: [...new Set(eingaenge)], richtung: [...new Set(richtung)], altlast: altlastBefunde(karte, genutzt) };
+  const innereien = tiefeImporte.flatMap((kanteImGraph) => innereienBefund(karte, kanteImGraph));
+  return { zuordnung: zuordnungen, javascript: javascriptBefunde(karte, dateien), eingaenge: [...new Set(eingaenge)], innereien: [...new Set(innereien)], richtung: [...new Set(richtung)], altlast: altlastBefunde(karte, genutzt) };
 }
 
 export function srcImporte(modules) {
@@ -156,6 +176,13 @@ export function srcImporte(modules) {
   );
   const istQuelle = (pfad) => QUELLE.test(pfad) && !TEST.test(pfad);
   return alle.filter(({ von, nach }) => istQuelle(von) && istQuelle(nach));
+}
+
+export function innereienImporte(modules) {
+  const alle = modules.flatMap(({ source, dependencies }) =>
+    dependencies.map(({ resolved }) => ({ von: source, nach: resolved })),
+  );
+  return alle.filter(({ von, nach }) => SRC.test(von) && !SRC_TEST_JS.test(von) && SRC.test(nach));
 }
 
 function quelldateien() {
@@ -171,10 +198,10 @@ function zusammenfassung(roh, dateien) {
 }
 
 export function bausteinBefunde(modules) {
-  const leer = { zuordnung: [], javascript: [], eingaenge: [], richtung: [], altlast: [], zusammenfassung: undefined };
+  const leer = { zuordnung: [], javascript: [], eingaenge: [], innereien: [], richtung: [], altlast: [], zusammenfassung: undefined };
   if (!existsSync(KARTE)) return leer;
   const roh = JSON.parse(readFileSync(KARTE, "utf8"));
   const dateien = quelldateien();
-  const ergebnis = bausteinPruefung(karteAus(roh), { dateien, importe: srcImporte(modules) });
+  const ergebnis = bausteinPruefung(karteAus(roh), { dateien, importe: srcImporte(modules), innereienImporte: innereienImporte(modules) });
   return { ...ergebnis, zusammenfassung: zusammenfassung(roh, dateien.length) };
 }
