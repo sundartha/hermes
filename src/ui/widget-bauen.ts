@@ -50,6 +50,11 @@ function einsetzen(geruest: string, marke: string, text: string): string {
   return geruest.replace(marke, () => text);
 }
 
+export function widgetSkript(widget: string): string {
+  namePruefen(widget);
+  return `<script>\n${buendeln(ARBEITSORDNER, widget)}\n</script>`;
+}
+
 export function seiteBauen({ arbeitsordner, widget }: { arbeitsordner: string; widget: string }): string {
   namePruefen(widget);
   const code = buendeln(arbeitsordner, widget);

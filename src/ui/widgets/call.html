@@ -139,7 +139,7 @@
        ziehen (derselbe Kompromiss wie im inzwischen entfernten Bruecken-Spike).
        XSS-Disziplin unveraendert: Werte landen NUR ueber textContent, nie als
        geparstes Markup.
-       Das Woerterbuch (widget-i18n.js) steht ueber den Platzhalter I18N im
+       Das Woerterbuch (widgets/gemeinsam/woerterbuch.ts) steht ueber den Platzhalter I18N im
        head; die Wing-Canvas-Engine (Olympus-HUD) wird ueber den WING_ENGINE-
        Platzhalter (widget-catalog.js withWingEngine) HINTER dem Karten-Markup
        und VOR diesem Skript injiziert, damit die Karte vor der Engine
@@ -180,8 +180,8 @@
     var EMDASH = "—";
     var I18N_ATTR = "data-i18n";
 
-    var t = window.HermesI18n && typeof window.HermesI18n.t === "function"
-      ? window.HermesI18n.t
+    var t = window.HermesI18n && typeof window.HermesI18n.uebersetze === "function"
+      ? window.HermesI18n.uebersetze
       : function (key) { return key; };
 
     var FAILURE_REASON_LABELS = {

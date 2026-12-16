@@ -36,7 +36,7 @@ function ueberschrift(sprache, anzahl) {
     observe() {}
   }
   const fenster = {
-    HermesI18n: { t: (key) => (sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key)) },
+    HermesI18n: { uebersetze: (key) => (sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key)) },
     addEventListener: (art, f) => hoerer.push({ art, f }),
   };
   const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });

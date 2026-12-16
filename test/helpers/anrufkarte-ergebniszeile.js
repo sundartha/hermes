@@ -1,15 +1,15 @@
 import vm from "node:vm";
 
 import { skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
+import { seiteKenntSchluessel, woerterbuch } from "./widget-uebersetzung.js";
 
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
 const SPRACHE_META_KEY = "hermes/locale";
 const ERGEBNISZEILE = '[data-mcp="result_summary"]';
-const ERGEBNISBESTAND_IM_SKRIPT = /var ERGEBNIS_SCHLUESSEL = (\[.*?\]);/;
-
 export function ergebnisbestandAus(html) {
-  const treffer = ERGEBNISBESTAND_IM_SKRIPT.exec(html);
-  return treffer ? Object.freeze(JSON.parse(treffer[1])) : Object.freeze([]);
+  const { ERGEBNIS_SCHLUESSEL } = woerterbuch();
+  seiteKenntSchluessel(html, ERGEBNIS_SCHLUESSEL);
+  return Object.freeze([...ERGEBNIS_SCHLUESSEL]);
 }
 
 function element() {

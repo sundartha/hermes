@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import { BIND_SCRIPT, signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widget-bind.js";
-import { I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
+import { uebersetzungsskripteImKopf } from "../helpers/widget-uebersetzung.js";
 
 const SLOT_NAMES = [
   "status",
@@ -112,8 +112,10 @@ function ownScriptSource() {
   return matches[matches.length - 1][1];
 }
 
-function scriptBodyOf(script) {
-  return script.match(/<script>([\s\S]*)<\/script>/)[1];
+function uebersetzungsskript() {
+  const [skript] = uebersetzungsskripteImKopf(widgetHtml(WIDGET_CALL));
+  assert.ok(skript, "call.html bringt im <head> das Uebersetzungsskript mit, das HermesI18n mit uebersetze setzt");
+  return skript;
 }
 
 function runOwnScript(doc, options) {
@@ -154,7 +156,7 @@ function runOwnScript(doc, options) {
   if (options && options.readyBeforeScript) sandbox[UI_READY_FLAG] = true;
 
   vm.createContext(sandbox);
-  if (options && options.withI18n) vm.runInContext(scriptBodyOf(I18N_SCRIPT), sandbox);
+  if (options && options.withI18n) vm.runInContext(uebersetzungsskript(), sandbox);
   vm.runInContext(ownScriptSource(), sandbox);
 
   return {

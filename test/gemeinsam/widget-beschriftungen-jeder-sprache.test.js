@@ -236,6 +236,14 @@ function anrufliste() {
   return seite;
 }
 
+function statuskarte() {
+  const html = WIDGETS["agent-status"];
+  const seite = seiteFuer(html);
+  vm.runInContext(skriptMit(html, "HermesI18n = {"), seite.fenster);
+  vm.runInContext(skriptMit(html, "callsThisMonth"), seite.fenster);
+  return seite;
+}
+
 const ergebnis = (seite, meta, structuredContent) => seite.melde({ method: ERGEBNIS, params: { _meta: meta, structuredContent } });
 
 const STATUS = Object.freeze({ call_id: "anruf_1", to: "+34911234567", recipient_name: "Salón Mía", objective: "Reservar una mesa para dos.", duration_s: 5, failure_reason: null });
@@ -293,7 +301,7 @@ const ANRUFFOLGEN = Object.freeze({
 });
 
 test("Ergebnisbestand: die Anrufkarte bringt die englischen Ergebnissaetze als zweiten Schluesselbestand mit", () => {
-  assert.ok(ERGEBNIS_SCHLUESSEL.length > 0, "im ausgelieferten Widget steht var ERGEBNIS_SCHLUESSEL mit den englischen Ergebnissaetzen");
+  assert.ok(ERGEBNIS_SCHLUESSEL.length > 0, "die Anrufkarte kennt die englischen Ergebnissaetze aus ERGEBNIS_SCHLUESSEL");
 });
 
 for (const sprache of TESTSPRACHEN) {
@@ -352,6 +360,17 @@ for (const sprache of TESTSPRACHEN) {
   });
 }
 
+for (const sprache of TESTSPRACHEN) {
+  test(`Statuskarte ${sprache}: die Anzahl der Anrufe steht mit dem Text aus hermes/labels, nicht englisch`, () => {
+    const anrufeImMonat = 3;
+    const karte = statuskarte();
+    karte.wurzel.querySelector('[data-mcp="callsThisMonth"]').textContent = String(anrufeImMonat);
+    ergebnis(karte, anrufMeta(sprache), {});
+    const erwartet = beschriftungenFuer(sprache)["{n} this month"].replace("{n}", String(anrufeImMonat));
+    assert.equal(karte.wurzel.querySelector('[data-mcp="callsThisMonth"]').textContent, erwartet, `${sprache}: das Skript der Statuskarte beschriftet die Anzahl ueber HermesI18n`);
+  });
+}
+
 test("Kriterium 9: die Anrufliste mit language de zeigt startedAt jeder Zeile im Format der Anfrage, aus der ISO-Zeit", () => {
   const FORMAT_DER_LISTE = { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" };
   const zeiten = ["2026-11-18T10:00:00.000Z", "2026-12-10T13:30:00.000Z", "2026-12-24T23:05:00.000Z"];
@@ -371,7 +390,7 @@ test("Anrufkarte: ohne mitgelieferte Beschriftungen zeigt sie die englischen Sch
   const karte = anrufkarte();
   ergebnis(karte, { [SPRACHE]: "de" }, { ...STATUS, recipient_name: null, status: "completed", last_transcript_lines: [] });
   assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, "The call is done.");
-  assert.equal(karte.fenster.HermesI18n.t("Duration"), "Duration");
+  assert.equal(karte.fenster.HermesI18n.uebersetze("Duration"), "Duration");
 });
 
 test("Anrufkarte: aus hermes/labels gelten nur Texte zu bekannten Schluesseln, ein Nicht-Text zaehlt nicht, HTML bleibt Text", () => {
@@ -381,6 +400,6 @@ test("Anrufkarte: aus hermes/labels gelten nur Texte zu bekannten Schluesseln, e
   const kopf = karte.wurzel.querySelector("[data-hud-phase]");
   assert.equal(kopf.textContent, "<b>Hecho</b>", "der Wert steht als Text im Kopf");
   assert.deepEqual(kopf.kinder, [], "aus dem Wert entsteht kein Element");
-  assert.equal(karte.fenster.HermesI18n.t("Duration"), "Duration", "ein Nicht-Text gilt nicht, der Schluessel bleibt");
-  assert.equal(karte.fenster.HermesI18n.t("Erfundener Schluessel"), "Erfundener Schluessel", "ein unbekannter Schluessel wird nicht uebernommen");
+  assert.equal(karte.fenster.HermesI18n.uebersetze("Duration"), "Duration", "ein Nicht-Text gilt nicht, der Schluessel bleibt");
+  assert.equal(karte.fenster.HermesI18n.uebersetze("Erfundener Schluessel"), "Erfundener Schluessel", "ein unbekannter Schluessel wird nicht uebernommen");
 });

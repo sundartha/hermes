@@ -16,8 +16,10 @@ import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { widgetHtml } from "../../src/ui/widget-catalog.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
-import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+
+const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
 
 const WIDGET_COUNT = 4;
 const WIDGET_TOOL_COUNT = 4;
@@ -54,7 +56,7 @@ async function httpResourceRead(baseUrl, token, uri) {
 async function httpWidgetLocale(baseUrl, token) {
   const res = await mcpPost(`${baseUrl}/mcp`, token, toolCall("get_agent_number", { language: "de" }));
   const result = await readToolResult(res);
-  return result._meta?.[WIDGET_LOCALE_META_KEY];
+  return result._meta?.[sprachMetaSchluessel()];
 }
 
 async function httpResourceReadFromIp(baseUrl, token, { uri, forwardedFor }) {

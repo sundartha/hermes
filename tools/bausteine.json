@@ -139,7 +139,7 @@
         "src/ui/contract.ts",
         "src/ui/registry.ts",
         "src/ui/widget-catalog.ts",
-        "src/ui/widget-i18n.js"
+        "src/ui/widgets/gemeinsam/woerterbuch.ts"
       ],
       "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
       "nutzt": []
@@ -669,7 +669,6 @@
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
     "src/ui/widget-bind.js",
-    "src/ui/widget-i18n.js",
     "src/ui/wing-canvas-engine.js",
     "src/ui/wing-canvas-mount-idle.js",
     "src/utils/healthz-route.js",

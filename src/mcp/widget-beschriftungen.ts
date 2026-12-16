@@ -7,7 +7,7 @@ import {
   WIDGET_LABELS_META_KEY,
   WIDGET_LOCALE_META_KEY,
   WIDGET_SCHLUESSEL,
-} from "../ui/widget-i18n.js";
+} from "../ui/widgets/gemeinsam/woerterbuch.ts";
 
 const WIDGET_BESTAND: Bestand = { name: "widget", schluessel: WIDGET_SCHLUESSEL };
 const ERGEBNIS_BESTAND: Bestand = {

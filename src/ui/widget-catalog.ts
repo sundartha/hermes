@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
 import { BIND_SCRIPT } from "./widget-bind.js";
-import { I18N_SCRIPT } from "./widget-i18n.js";
+import { widgetSkript } from "./widget-bauen.ts";
 import {
   WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
   WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
@@ -61,10 +61,11 @@ export function withWingCanvasMount(html: string): string {
 }
 
 const I18N_PLACEHOLDER = "<!--__I18N__-->";
+const I18N_SCRIPT = widgetSkript("uebersetzung");
 
 export function withI18nScript(html: string): string {
   if (!html.includes(I18N_PLACEHOLDER)) return html;
-  return html.replace(I18N_PLACEHOLDER, I18N_SCRIPT);
+  return html.replace(I18N_PLACEHOLDER, () => I18N_SCRIPT);
 }
 
 const HUD_CARD_CSS_PLACEHOLDER = "/*__HUD_CARD_CSS__*/";

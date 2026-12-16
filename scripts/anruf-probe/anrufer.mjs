@@ -5,7 +5,7 @@ import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
-import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widget-i18n.js";
+import { STIMMEN_ANZAHL_META_KEY } from "../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import { DAUER_GRENZE_S, MINDESTDAUER_S } from "./urteil.mjs";
 import { vorabBauen } from "./vorab.mjs";
 import { ABSTAND_MS, normalisiert } from "./wiederholung.mjs";

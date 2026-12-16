@@ -8,6 +8,7 @@ Je Widget ein Ordner `src/ui/widgets/<widget>/` mit:
 
 Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `start.ts` stellen nur Funktionen bereit.
 
+- Sonderfall: `src/ui/widgets/uebersetzung/` hat nur `start.ts`, kein Gerüst und kein Aussehen; der Ordner entfällt, sobald alle Karten ihr eigenes `start.ts` haben (#8069 bis #8071).
 - Imports nur innerhalb von `src/ui/widgets/`; der Bau bricht sonst ab.
 - Keine Node-Globals (`process`, `require`, `Buffer`, `__dirname`): Die Typprüfung (`tsconfig.json` hier, `types: []`) kennt sie nicht.
 - Gebaut wird nur über `src/ui/widget-bauen.ts`.

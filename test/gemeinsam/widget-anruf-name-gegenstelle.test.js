@@ -41,7 +41,7 @@ function karte(sprache) {
   const woerter = BESCHRIFTUNGEN[sprache];
   const fenster = {
     document: { querySelector: hole },
-    HermesI18n: { t: (schluessel) => woerter[schluessel] ?? schluessel, observe() {} },
+    HermesI18n: { uebersetze: (schluessel) => woerter[schluessel] ?? schluessel, observe() {} },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage() {} },
     __hermesUiReady: true,
