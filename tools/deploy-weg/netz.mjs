@@ -121,23 +121,30 @@ function ereignisFilter(seit) {
   return "/events?" + filter.toString();
 }
 
+function gesetzterName(eintrag) {
+  const { key, value } = eintrag?.envVar ?? {};
+  return typeof key === "string" && typeof value === "string" && value.trim() !== "" ? key : null;
+}
+
+async function einstellungsSeite(adresse, kopf, cursor) {
+  const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
+  if (cursor !== null) filter.set("cursor", cursor);
+  const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
+  if (status !== HTTP_OK) return { status };
+  return Array.isArray(daten) ? { status, daten } : { status: KEINE_ANTWORT };
+}
+
 async function gesetzteNamen(adresse, kopf) {
   const namen = new Set();
   let cursor = null;
   for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
-    const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
-    if (cursor !== null) filter.set("cursor", cursor);
-    const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
-    if (status !== HTTP_OK || !Array.isArray(daten)) return { status: status === HTTP_OK ? KEINE_ANTWORT : status, namen };
-    for (const eintrag of daten) {
-      const wert = eintrag?.envVar?.value;
-      if (typeof eintrag?.envVar?.key === "string" && typeof wert === "string" && wert.trim() !== "") {
-        namen.add(eintrag.envVar.key);
-      }
-    }
-    if (daten.length < EINSTELLUNGEN_SEITE) return { status: HTTP_OK, namen };
+    const { status, daten } = await einstellungsSeite(adresse, kopf, cursor);
+    if (daten === undefined) return { status, namen };
+    for (const eintrag of daten) namen.add(gesetzterName(eintrag));
+    namen.delete(null);
+    if (daten.length < EINSTELLUNGEN_SEITE) return { status, namen };
     cursor = daten.at(-1)?.cursor;
-    if (typeof cursor !== "string" || cursor === "") return { status: KEINE_ANTWORT, namen };
+    if (typeof cursor !== "string" || cursor === "") break;
   }
   return { status: KEINE_ANTWORT, namen };
 }
