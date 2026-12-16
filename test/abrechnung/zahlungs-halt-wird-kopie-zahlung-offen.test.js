@@ -5,7 +5,7 @@ import { HTTP_FORBIDDEN, BASIS_ENV, aufbau, rufe, anrufeVon } from "../helpers/a
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
-const HALT_UEBERTRAGEN_VERSION = 49;
+const HALT_UEBERTRAGEN_VERSION = 50;
 const VERSION_VERGESSEN_SQL = "DELETE FROM schema_migrations WHERE version = $1";
 const BESTAND_SETZEN_SQL = "UPDATE tenant SET stripe_billing_hold = $2, abo_zustand = $3 WHERE id = $1";
 const KOPIE_LESEN_SQL = "SELECT abo_zustand FROM tenant WHERE id = $1";
