@@ -17,6 +17,7 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
+  setTenantStripe,
   tenantActiveSubscriber,
   recordProvisioningJob,
   markProvisioningJob,
@@ -27,6 +28,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { fakeBilling } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ORDERED_E164 = "+12025550101";
@@ -128,7 +130,7 @@ function buildOrchestrator(state, configOverrides = {}) {
     store,
     config: cfg,
     queue: makeMemoryQueue(),
-    billing: {},
+    billing: fakeBilling(),
     metering: makeMetering({ store }),
     numberProvisioning,
     handleProvisionJob,
@@ -166,6 +168,7 @@ const retry = (app, tenantId) =>
 
 async function seedAndEnqueue(state, orchestrator, tenantId) {
   registerTenant(state, tenantId, { country: "DE" });
+  setTenantStripe(state, tenantId, { customerId: `cus_${tenantId}`, paymentMethodId: `pm_${tenantId}`, paymentMethodType: "card" });
   const r = requestNumber(state, {
     tenantId,
     provider: PROVIDER.TELNYX,

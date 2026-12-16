@@ -2,7 +2,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
-import { fakeProvisioner } from "../helpers.js";
+import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/queue/registry.ts";
@@ -28,6 +28,7 @@ const TAKT_PRAEFIX = "[provision-takt]";
 function zustandMitNummer() {
   const numberId = "num_takt";
   const state = {
+    tenants: [{ id: TENANT, stripeCustomerId: "cus_takt", stripePaymentMethodId: "pm_takt", stripePaymentMethodType: "card" }],
     numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER.REQUESTED, e164: null, country: "DE" }],
     provisioningJobs: [
       {
@@ -100,8 +101,8 @@ function baueOrchestrator({ queue, state, handle, anbieter, provisioningEnabled 
       provisioningRedriveMaxAgeMs: 3_600_000,
     }),
     queue: beobachter.queue,
-    billing: {},
-    metering: {},
+    billing: fakeBilling(),
+    metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => anbieter,
     handleProvisionJob: handle,
     resolveProvisionRetry: () => ({ ok: false }),

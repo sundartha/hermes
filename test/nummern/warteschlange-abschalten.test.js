@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { fakeProvisioner } from "../helpers.js";
+import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -45,6 +45,7 @@ function neuesTor() {
 function zustandMitNummern(...numberIds) {
   return {
     numberAssignments: [],
+    tenants: [{ id: TENANT, stripeCustomerId: "cus_abschalten", stripePaymentMethodId: "pm_abschalten", stripePaymentMethodType: "card" }],
     numbers: numberIds.map((id) => ({
       id,
       tenantId: TENANT,
@@ -116,8 +117,8 @@ function baueOrchestrator({
       provisioningRedriveMaxAgeMs: 3_600_000,
     }),
     queue,
-    billing: {},
-    metering: {},
+    billing: fakeBilling(),
+    metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => anbieter,
     handleProvisionJob: handle,
     resolveProvisionRetry: () => ({ ok: false }),

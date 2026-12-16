@@ -7,7 +7,7 @@ import { speicherBereiche } from "../../src/store.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeConfigOverrides } from "../helpers.js";
+import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
@@ -62,7 +62,7 @@ async function aufbau() {
   const runner = einzelverbindung(db);
   await makePgStoreMitSperre(runner).init();
   await kontext(db);
-  await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level) VALUES ($1, 'active', $1, 'US', 'card')", [MANDANT]);
+  await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'card', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
   await db.query("INSERT INTO number (id, tenant_id, provider, status, country, language) VALUES ($1, $2, 'telnyx', 'requested', 'US', 'en')", [NUMMER_ID, MANDANT]);
   return { db, runner, bestellungen: [], zustand: { lesbar: true } };
 }
@@ -82,8 +82,8 @@ async function instanz(umgebung, kennung, kauf = konfig) {
     store,
     config: kauf,
     queue,
-    billing: {},
-    metering: {},
+    billing: fakeBilling(),
+    metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: E164 }],
       orderNumber: async ({ e164 }) => {

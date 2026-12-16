@@ -48,7 +48,7 @@ function markProvisioningJob(zustand, id, ...ausgang) {
 
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
-async function mandantAnlegen(tenantId, { karte = false } = {}) {
+async function mandantAnlegen(tenantId, { karte = true } = {}) {
   await laufendesHermes().db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
   await speicher.ensureTenant(tenantId);
   const zustand = speicher.load();
