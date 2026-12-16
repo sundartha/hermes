@@ -12,7 +12,7 @@ import { callStartAnchorMs } from "../begriffe/anrufdauer.ts";
 import {
   consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
   consultQuotaUsed,
-} from "../store/state-ops.js";
+} from "../store.js";
 import { sanitizeConsultQuestion } from "./question.ts";
 import type { TranscriptLine } from "../utils/text.ts";
 

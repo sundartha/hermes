@@ -45,10 +45,10 @@ import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
 import { START_ROUTINE } from "./begriffe/speicher.ts";
 import {
   hasPrunedSomething,
-  pendingConsult,
+  pendingConsultImZustand as pendingConsult,
   tenantsOf,
   syncPlatformBindings,
-} from "./store/state-ops.js";
+} from "./store.js";
 import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
 import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
 import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
