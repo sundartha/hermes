@@ -173,7 +173,6 @@ test("billing/status: Karte, Plan und Waehrung kommen aus den Mandanten-Bereichs
     assert.equal(koerper.hasCard, true);
     assert.equal(koerper.planSlug, "business");
     assert.equal(koerper.status, "active");
-    assert.equal(koerper.paymentEnabled, true);
     assert.equal(koerper.currency, "eur");
   });
 });

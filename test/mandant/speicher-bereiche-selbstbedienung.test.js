@@ -174,7 +174,7 @@ function routenSpeicher(state, ueberschreibung = {}) {
   };
 }
 
-test("billing/status: die Nummern-Einrichtungsgebuehr kommt mit Zahlung aus der Konfiguration, ohne Zahlung ist sie 0", async () => {
+test("billing/status: die Nummern-Einrichtungsgebuehr kommt aus der Konfiguration, auch mit ausgeschaltetem Zahlungsschalter", async () => {
   const gebuehr = async (zahlung) => {
     let koerper = null;
     await mitSelbstbedienung({ store: routenSpeicher(zustand()), zahlung }, async (basis) => {
@@ -183,7 +183,7 @@ test("billing/status: die Nummern-Einrichtungsgebuehr kommt mit Zahlung aus der 
     return koerper.numberSetupFeeCents;
   };
   assert.equal(await gebuehr(true), 300);
-  assert.equal(await gebuehr(false), 0);
+  assert.equal(await gebuehr(false), 300, "die Einrichtungsgebühr steht auch mit ausgeschaltetem Zahlungsschalter im Zahlungsstatus");
 });
 
 test("newsletter/confirm und unsubscribe: die Seite folgt der Sprachangabe, nicht dem Land des Mandanten", async () => {

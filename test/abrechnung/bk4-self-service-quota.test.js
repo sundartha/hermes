@@ -109,16 +109,6 @@ test("(b) ohne Abo -> subscription.planSlug null UND quota null (Leerzustand)", 
   }
 });
 
-test("(c) PAYMENT_ENABLED aus -> kein quota-Feld (byte-identisch)", async () => {
-  const s = await setup({ paymentEnabled: false });
-  try {
-    const { body } = await getState(s);
-    assert.equal("quota" in body, false, "kein quota-Feld bei Flag aus");
-  } finally {
-    await s.close();
-  }
-});
-
 test("(d) Cross-Tenant: fremder Voice-Verbrauch aendert das eigene quota nicht", async () => {
   const s = await setup();
   try {
