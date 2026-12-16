@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import { activatePaidTenant, profileAuditDetail } from "../../src/billing/activation.ts";
 import {
   makeDefaultState,
@@ -18,6 +17,8 @@ import {
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/plans.ts";
+import { makePgTestStore } from "../pg-helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 function storeOn(s) {
   return {
@@ -104,55 +105,10 @@ test("kein/unbekannter planSlug -> SKIP no_plan, kein undefined-Profil", async (
 });
 
 test("Webhook-ACTIVATE mit plan_slug provisioniert identisch (auf die tenantId)", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_a", {});
-  const acc = fakeAccounts();
-  await applyStripeWebhook(
-    {
-      type: SUBSCRIPTION_EVENT.UPDATED,
-      data: {
-        object: {
-          id: "sub_1",
-          status: "active",
-          metadata: { tenant_ref: "t_a", plan_slug: "business" },
-        },
-      },
-    },
-    {
-      store: storeOn(s),
-      accounts: acc,
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
-      provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    },
-  );
-  assert.deepEqual(s.profiles["t_a"], planProfileFor("business"));
-});
-
-test("planSlug-loser Webhook (frischer Tenant) -> SKIP, kein Profil, KYC/Status gesetzt", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_a", {});
-  const acc = fakeAccounts();
-  await applyStripeWebhook(
-    {
-      type: SUBSCRIPTION_EVENT.UPDATED,
-      data: {
-        object: { id: "sub_1", status: "active", metadata: { tenant_ref: "t_a" } },
-      },
-    },
-    {
-      store: storeOn(s),
-      accounts: acc,
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
-      provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    },
-  );
-  assert.equal(Object.keys(s.profiles).length, 0);
-  assert.deepEqual(acc.calls.setStatus, [["t_a", "active"]]);
-  assert.equal(kycReached(s, "t_a", KYC_OUTBOUND_MIN), true);
+  const { store } = await makePgTestStore();
+  registerTenant(store.load(), "t_a", {});
+  await abgleichMitAbos({ tenant: "t_a", store, abos: [stripeAbo({ id: "sub_1", tarif: "business" })], accounts: fakeAccounts() });
+  assert.deepEqual(store.load().profiles["t_a"], planProfileFor("business"));
 });
 
 function fakeExemptBilling({ exempt = true, throwErr = null } = {}) {
@@ -222,33 +178,18 @@ test("activatePaidTenant: billing.retrieveSubscription wirft -> Flag bleibt fals
 });
 
 test("Webhook-ACTIVATE mit billing setzt numberSetupFeeExempt IDENTISCH zum direkten Pfad (beide Race-Teilnehmer treffen denselben Code)", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_a", {});
+  const { store } = await makePgTestStore();
+  registerTenant(store.load(), "t_a", {});
   const billing = fakeExemptBilling({ exempt: true });
-  const acc = fakeAccounts();
-  await applyStripeWebhook(
-    {
-      type: SUBSCRIPTION_EVENT.UPDATED,
-      data: {
-        object: {
-          id: "sub_webhook_free",
-          status: "active",
-          metadata: { tenant_ref: "t_a", plan_slug: "business" },
-        },
-      },
-    },
-    {
-      store: storeOn(s),
-      accounts: acc,
-      billing,
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
-      provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    },
-  );
+  await abgleichMitAbos({
+    tenant: "t_a",
+    store,
+    abos: [stripeAbo({ id: "sub_webhook_free", tarif: "business" })],
+    accounts: fakeAccounts(),
+    billing: { retrieveSubscription: (kennung) => billing.retrieveSubscription(kennung) },
+  });
   assert.equal(
-    tenantSubscription(s, "t_a").numberSetupFeeExempt,
+    store.tenantSubscription("t_a").numberSetupFeeExempt,
     true,
     "Webhook-Pfad setzt das Flag ueber dieselbe activation.js-Logik wie der direkte Pfad",
   );

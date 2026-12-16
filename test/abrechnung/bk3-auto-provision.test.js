@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { applyStripeWebhook, verifyStripeSignature, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
+import { verifyStripeSignature } from "../../src/billing/webhook.ts";
 import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
 import { makeDefaultState, registerTenant, setTenantGeo, findTenant } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
+import { makePgTestStore } from "../pg-helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const HIGH = 100;
 const SECRET = "whsec_bk3_test";
@@ -105,11 +107,12 @@ test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
 });
 
 test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent", async () => {
-  const s = makeDefaultState();
+  const { store } = await makePgTestStore();
+  const s = store.load();
   registerTenant(s, "t4", {});
   const body = JSON.stringify({
-    type: SUBSCRIPTION_EVENT.CREATED,
-    data: { object: { id: "sub_4", status: "active", metadata: { tenant_ref: "t4", plan_slug: "starter" } } },
+    type: "customer.subscription.created",
+    data: { object: { id: "sub_4", customer: "cus_t4" } },
   });
   const mac = crypto.createHmac("sha256", SECRET).update(`${NOW}.${body}`).digest("hex");
   assert.equal(verifyStripeSignature({ rawBody: body, signatureHeader: `t=${NOW},v1=${mac}`, secret: SECRET, nowS: NOW }), true);
@@ -118,26 +121,9 @@ test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent"
     const r = requestNumberForPaidTenant(s, { tenantId: tenant, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
     return r.ok ? { ok: true, wert: { ...r.wert } } : { ok: false, fehler: r.fehler };
   };
-  const deps = {
-    store: {
-      findTenantBySubscription: () => null, setTenantSubscription: () => {}, setKycLevel: () => {},
-      tenantExists: (tenantId) => Boolean(findTenant(s, tenantId)),
-      tenantSubscription: () => ({ planSlug: null }), setProfile: () => ({ changed: [] }),
-      clearSuspendedAt: () => {},
-      billingHoldActive: () => null,
-      stampBudgetPeriod: () => false,
-      ensureTenant: async () => {},
-      clearBillingHold: () => {},
-    },
-    accounts: { setStatus: async () => {}, accountByTenant: async () => null },
-    sessions: { invalidateByTenant: async () => {} },
-    audit: () => {},
-    req: {},
-    provision,
-  };
-  const event = JSON.parse(body);
-  await applyStripeWebhook(event, deps);
-  await applyStripeWebhook(event, deps);
+  const abos = [stripeAbo({ id: "sub_4" })];
+  await abgleichMitAbos({ tenant: "t4", store, abos, provision });
+  await abgleichMitAbos({ tenant: "t4", store, abos, provision });
   assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 1, "Retry kauft nicht doppelt");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.REQUESTED);
 });

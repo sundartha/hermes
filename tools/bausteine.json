@@ -259,7 +259,7 @@
       "nutzt": [],
       "fachlogik": [
         "^src/plans\\.[jt]s$",
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|money-events|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -574,14 +574,12 @@
     "src/smtp-mail.js",
     "src/store.js",
     "src/store/aktive-anrufe-sql.js",
-    "src/store/anruf-export-sql.js",
     "src/store/anruf-nummern-sql.js",
     "src/store/anruf-sperre-pg.js",
     "src/store/anruf-suche-sql.js",
     "src/store/anrufe.js",
     "src/store/anrufpause-sql.js",
     "src/store/anrufstart-marker.js",
-    "src/store/ausfall-sql.js",
     "src/store/bereiche.js",
     "src/store/budget-reserve-pg.js",
     "src/store/budget-reserve.js",
@@ -607,8 +605,6 @@
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/portal.js",
-    "src/store/posteingang-anrufe-sql.js",
-    "src/store/posteingang-sql.js",
     "src/store/profil-sql.js",
     "src/store/rueckfrage-sql.js",
     "src/store/sperre.js",

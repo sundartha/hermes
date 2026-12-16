@@ -27,7 +27,6 @@
   ],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",
-    "test/abrechnung/312k-p5-cancellation-mail.test.js",
     "test/abrechnung/abo-abweichende-kennung.test.js",
     "test/abrechnung/abo-ende-fremdes-abo.test.js",
     "test/abrechnung/abo-plan-nach-verlorener-antwort.test.js",
@@ -51,7 +50,6 @@
     "test/abrechnung/gap-04-activation-transaction.test.js",
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
     "test/abrechnung/iel-b2-tarif.test.js",
-    "test/abrechnung/inklusivminuten-nach-erstattung.test.js",
     "test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js",
     "test/abrechnung/kostenabgleich-vormonat.test.js",
     "test/abrechnung/kostenabruf-messung-sweep.test.js",
@@ -74,7 +72,6 @@
     "test/abrechnung/openai-t2-20-reviewer-seed-pg.test.js",
     "test/abrechnung/openai-t2-20-reviewer-seed.test.js",
     "test/abrechnung/p4-activation-order.test.js",
-    "test/abrechnung/p4-money-events.test.js",
     "test/abrechnung/plan-cap-derivation.test.js",
     "test/abrechnung/profile-a2-activation.test.js",
     "test/abrechnung/prov01-boot-reconcile.test.js",

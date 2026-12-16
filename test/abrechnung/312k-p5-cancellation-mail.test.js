@@ -19,8 +19,7 @@ import {
   runCancellationMailSweep,
   buildCancellationMailText,
 } from "../../src/billing/cancellation-mail.ts";
-import crypto from "node:crypto";
-import { verifyStripeSignature, applyStripeWebhookSerialized } from "../../src/billing/webhook.ts";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const TENANT = "t_mail";
 const PLAN_SLUG = "starter";
@@ -401,10 +400,6 @@ test("Integration: SMTP nicht konfiguriert (kein mailer injiziert) -> Kuendigung
   }
 });
 
-const STRIPE_TEST_SECRET = "312k-p5-stripe-secret-erfunden";
-const MS_PER_SECOND = 1000;
-let stripeEventSeq = 0;
-
 function postBilling(s, action) {
   return request("POST", `${s.base}/api/self-service/billing/${action}`, { cookie: s.cookie });
 }
@@ -424,31 +419,13 @@ async function withRoutesWithoutMailer(steps) {
   }
 }
 
-async function signedSubscriptionUpdate(s, cancelAtPeriodEnd) {
-  stripeEventSeq++;
-  const rawBody = JSON.stringify({
-    id: `evt_312k_p5_${stripeEventSeq}`,
-    created: Math.floor(Date.now() / MS_PER_SECOND) + stripeEventSeq,
-    type: "customer.subscription.updated",
-    data: {
-      object: {
-        id: SUBSCRIPTION_ID,
-        status: "active",
-        cancel_at_period_end: cancelAtPeriodEnd,
-        current_period_end: NEW_PERIOD_END,
-        metadata: { tenant_ref: TENANT_M, plan_slug: PLAN_SLUG },
-      },
-    },
-  });
-  const ts = Math.floor(Date.now() / MS_PER_SECOND);
-  const mac = crypto.createHmac("sha256", STRIPE_TEST_SECRET).update(`${ts}.${rawBody}`).digest("hex");
-  const signed = verifyStripeSignature({
-    rawBody, signatureHeader: `t=${ts},v1=${mac}`, secret: STRIPE_TEST_SECRET, nowS: ts,
-  });
-  assert.equal(signed, true, "Ereignis ist gueltig signiert");
-  await applyStripeWebhookSerialized(JSON.parse(rawBody), {
-    store: s.store, accounts: s.accounts, audit: () => {}, req: {}, provision: async () => {},
-    billing: fakeBilling(), auditStore: s.auditStore,
+async function abgleichMitKuendigungsmarke(s, cancelAtPeriodEnd) {
+  await abgleichMitAbos({
+    tenant: TENANT_M,
+    store: s.store,
+    abos: [stripeAbo({ id: SUBSCRIPTION_ID, tarif: PLAN_SLUG, ende: NEW_PERIOD_END, kuendigungZumEnde: cancelAtPeriodEnd })],
+    accounts: s.accounts,
+    auditStore: s.auditStore,
   });
   assert.equal(s.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, cancelAtPeriodEnd);
 }
@@ -507,9 +484,9 @@ test("[NIE3] veraltetes Stripe-Ereignis cancel_at_period_end false, dann true: z
     assert.equal((await postBilling(s, "cancel")).status, 200);
     const mailer = successfulMailer();
 
-    await signedSubscriptionUpdate(s, false);
+    await abgleichMitKuendigungsmarke(s, false);
     await sweepWith(s, mailer);
-    await signedSubscriptionUpdate(s, true);
+    await abgleichMitKuendigungsmarke(s, true);
     await sweepWith(s, mailer);
 
     assert.equal(mailer.calls.length, 1);

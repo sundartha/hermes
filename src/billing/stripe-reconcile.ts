@@ -1,16 +1,5 @@
-import { applyStripeWebhookSerialized, SUBSCRIPTION_EVENT } from "./webhook.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-
-interface Billing {
-  retrieveSubscription: (subscriptionId: string) => Promise<{ status?: string }>;
-}
-
-interface SubscriptionDeletedEvent {
-  id: string;
-  created: number;
-  type: string;
-  data: { object: { id: string; metadata: { tenant_ref: string } } };
-}
+import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+import { KUNDENZUSTAND } from "./kundenzustand.ts";
 
 interface Logger {
   warn: (message: string) => void;
@@ -27,65 +16,31 @@ async function bereicheVon(store: { load: () => unknown }): Promise<Bereiche> {
   return speicherBereiche(store);
 }
 
-const HEALING_STRIPE_STATUS = "canceled";
-
-export function syntheticSubscriptionDeletedEvent({
-  tenantId,
-  subscriptionId,
-  nowMs,
-}: {
-  tenantId: string;
-  subscriptionId: string;
-  nowMs: number;
-}): SubscriptionDeletedEvent {
-  return {
-    id: `evt_reconcile_${tenantId}_${subscriptionId}`,
-    created: Math.floor(nowMs / MS_PER_SECOND),
-    type: SUBSCRIPTION_EVENT.DELETED,
-    data: { object: { id: subscriptionId, metadata: { tenant_ref: tenantId } } },
-  };
-}
-
 export async function runStripeSubscriptionReconcile({
   store,
-  billing,
-  webhookDeps,
+  abgleichDeps,
   logger = console,
-  nowMs,
 }: {
   store: { load: () => unknown };
-  billing: Billing;
-  webhookDeps: Parameters<typeof applyStripeWebhookSerialized>[1];
+  abgleichDeps: AbgleichAbhaengigkeiten["deps"];
   logger?: Logger;
-  nowMs: number;
 }): Promise<{ checked: number; healed: number; errors: number }> {
   const bereiche = await bereicheVon(store);
   const candidates = await bereiche.abgleich.stripeKandidaten();
   let healed = 0;
   let errors = 0;
   for (const tenant of candidates) {
-    let status: string | undefined;
     try {
-      ({ status } = await billing.retrieveSubscription(tenant.stripeSubscriptionId));
+      const abgleich = await aboAbgleichen({ tenant: tenant.id, deps: abgleichDeps });
+      if (abgleich.stripeFehler) {
+        logger.warn(`[stripe-reconcile] Abgleich fehlgeschlagen tenant=${tenant.id}: Stripe nicht erreichbar`);
+        errors++;
+      } else if (abgleich.ergebnis === KUNDENZUSTAND.BEENDET) {
+        logger.warn(`[stripe-reconcile] Abo bei Stripe beendet, Tenant nicht suspendiert (verlorener Webhook) -> geheilt tenant=${tenant.id}`);
+        healed++;
+      }
     } catch (err) {
-      logger.warn(`[stripe-reconcile] Statusabfrage fehlgeschlagen tenant=${tenant.id}: ${fehlertext(err)}`);
-      errors++;
-      continue;
-    }
-    if (status !== HEALING_STRIPE_STATUS) continue;
-    logger.warn(
-      `[stripe-reconcile] Abo bei Stripe beendet, Tenant nicht suspendiert (verlorener Webhook) -> heile tenant=${tenant.id}`,
-    );
-    const event = syntheticSubscriptionDeletedEvent({
-      tenantId: tenant.id,
-      subscriptionId: tenant.stripeSubscriptionId,
-      nowMs,
-    });
-    try {
-      await applyStripeWebhookSerialized(event, webhookDeps);
-      healed++;
-    } catch (err) {
-      logger.warn(`[stripe-reconcile] Heilung fehlgeschlagen tenant=${tenant.id}: ${fehlertext(err)}`);
+      logger.warn(`[stripe-reconcile] Abgleich fehlgeschlagen tenant=${tenant.id}: ${fehlertext(err)}`);
       errors++;
     }
   }

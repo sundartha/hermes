@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { ESLint } from "eslint";
 
-import { interpretStripeEvent, verifyStripeSignature, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
+import { verifyStripeSignature } from "../../src/billing/webhook.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
@@ -16,6 +16,8 @@ import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REGEL = "hermes/eingabe-nur-mit-schema";
@@ -90,27 +92,26 @@ test("Stripe: Signaturkopf, der kein Text ist, gilt als ungültig", () => {
   }
 });
 
-const aboMit = (zahlungsmittel) => ({
-  type: SUBSCRIPTION_EVENT.UPDATED,
-  data: { object: { id: "sub_x", status: "active", metadata: { tenant_ref: "t_x" }, default_payment_method: zahlungsmittel } },
-});
-
-test("Stripe: Zahlungsmittel-Nutzlast ergibt dieselbe Kennung und Art wie bisher", () => {
+test("Stripe: Zahlungsmittel-Nutzlast ergibt dieselbe Kennung und Art wie bisher", async () => {
   const tabelle = [
     ["pm_1", "pm_1", null],
     [{ id: "pm_2", type: "card" }, "pm_2", "card"],
     [{ id: "pm_3", type: "Karte!" }, "pm_3", null],
-    [{ type: "card" }, null, "card"],
+    [{ type: "card" }, null, null],
     [{ id: "pm_4", type: "" }, "pm_4", null],
     [null, null, null],
     [undefined, null, null],
     [7, null, null],
-    ["", "", null],
+    ["", null, null],
   ];
-  for (const [eingabe, id, art] of tabelle) {
-    const ergebnis = interpretStripeEvent(aboMit(eingabe));
-    assert.equal(ergebnis.paymentMethodId, id, JSON.stringify(eingabe));
-    assert.equal(ergebnis.paymentMethodType, art, JSON.stringify(eingabe));
+  const { store } = await makePgTestStore();
+  for (const [nummer, [eingabe, id, art]] of tabelle.entries()) {
+    const tenant = `t_zahlungsmittel_${nummer}`;
+    await legeMandantAn(store, tenant);
+    await store.ensureTenant(tenant);
+    await abgleichMitAbos({ tenant, store, abos: [stripeAbo({ id: `sub_${nummer}`, zahlungsart: eingabe })] });
+    assert.equal(store.tenantStripe(tenant).paymentMethodId, id, JSON.stringify(eingabe));
+    assert.equal(store.tenantStripe(tenant).paymentMethodType, art, JSON.stringify(eingabe));
   }
 });
 

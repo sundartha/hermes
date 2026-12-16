@@ -1,6 +1,45 @@
 import * as ops from "./state-ops.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 
+interface Zeile {
+  id: string;
+  [spalte: string]: unknown;
+}
+
+interface PosteingangZeile extends Zeile {
+  offen_anzahl: number;
+}
+
+interface Client {
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: PosteingangZeile[] }>;
+}
+
+interface Anruf {
+  id: string;
+}
+
+interface Abhaengigkeiten {
+  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  zeilenZuAnrufen: (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => Anruf[];
+}
+
+interface AbrufOptionen {
+  limit: number;
+  includeSeen: boolean;
+  offeneTexte: (callId: string) => unknown;
+  uhr: () => Date;
+}
+
+interface Abruf {
+  entries: unknown[];
+  remaining: number;
+  marked: number;
+}
+
+interface PosteingangAnrufe {
+  abrufen: (tenantId: string, optionen: AbrufOptionen) => Promise<Abruf>;
+}
+
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const OFFEN_BEDINGUNG = `tenant_id = $1 AND inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)`;
 const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY started_at COLLATE "C", seq LIMIT $3)
@@ -9,21 +48,21 @@ const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORD
 const MARKIEREN_SQL = `UPDATE call SET inbox_seen_at = $1 WHERE tenant_id = $2 AND id = ANY($3) AND inbox_seen_at IS NULL RETURNING id`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
-const eintragAnsicht = (anruf, offeneTexte) => ops.inboxEntryView(anruf, offeneTexte);
+const eintragAnsicht = (anruf: Anruf, offeneTexte: unknown): unknown => ops.inboxEntryView(anruf, offeneTexte);
 
-export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }) {
-  const gemeldet = (arbeit) =>
-    runner.withClient(arbeit).catch((err) => {
+export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {
+  const gemeldet = <T>(arbeit: (client: Client) => Promise<T>): Promise<T> =>
+    runner.withClient(arbeit).catch((err: unknown) => {
       console.error(FEHLER, fehlerText(err));
       throw err;
     });
-  const lesen = (tenantId, { includeSeen, limit }) =>
+  const lesen = (tenantId: string, { includeSeen, limit }: { includeSeen: boolean; limit: number }) =>
     gemeldet(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       const { rows: alle } = await client.query(LESEN_SQL, [tenantId, includeSeen, limit]);
       return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
     });
-  const markieren = (tenantId, ids, atIso) =>
+  const markieren = (tenantId: string, ids: string[], atIso: string) =>
     gemeldet(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       return (await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows.map((zeile) => zeile.id);

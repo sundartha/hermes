@@ -5,13 +5,14 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, config, aboUeberAbgleich, webhookMod, ops;
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+
+let makePgStore, config, aboUeberAbgleich, ops;
 
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ config } = await import("../../src/config.ts"));
   ({ aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js"));
-  webhookMod = await import("../../src/billing/webhook.ts");
   ops = await import("../../src/store/state-ops.js");
   config.billing.stripeStarterPriceId = "price_starter_test";
   config.billing.stripeBusinessPriceId = "price_business_test";
@@ -41,31 +42,12 @@ async function makeExhaustedTenant(tenantId) {
   return store;
 }
 
-function periodUpdateEvent(tenantId, { status = "active" } = {}) {
-  return {
-    type: webhookMod.SUBSCRIPTION_EVENT.UPDATED,
-    data: {
-      object: {
-        id: "sub_gap01",
-        status,
-        current_period_end: 1896134400,
-        current_period_start: 1893456000,
-        metadata: { tenant_ref: tenantId },
-      },
-    },
-  };
+function periodUpdateAbo({ status = "active" } = {}) {
+  return stripeAbo({ id: "sub_gap01", status, beginn: 1893456000, ende: 1896134400 });
 }
 
-function applyEvent(store, event) {
-  return webhookMod.applyStripeWebhook(event, {
-    store,
-    accounts: { setStatus: async () => {} },
-    sessions: { invalidateByTenant: async () => {} },
-    audit: () => {},
-    req: {},
-    provision: async () => {},
-    billing: undefined,
-  });
+function applyAbo(store, tenantId, abo) {
+  return abgleichMitAbos({ tenant: tenantId, store, abos: [abo], provision: async () => {} });
 }
 
 test("nach einem Stripe-Perioden-Wechsel ist die EUR-Gate-Achse zurueckgesetzt (BUDGET_MONTH_ENABLED=false)", async () => {
@@ -73,7 +55,7 @@ test("nach einem Stripe-Perioden-Wechsel ist die EUR-Gate-Achse zurueckgesetzt (
 
   const tenantId = "t_gap01";
   const store = await makeExhaustedTenant(tenantId);
-  await applyEvent(store, periodUpdateEvent(tenantId));
+  await applyAbo(store, tenantId, periodUpdateAbo());
   assert.equal(
     store.tenantSubscription(tenantId).currentPeriodEnd,
     1896134400,
@@ -87,14 +69,14 @@ test("nach einem Stripe-Perioden-Wechsel ist die EUR-Gate-Achse zurueckgesetzt (
   );
 });
 
-test("past_due setzt die Achse NICHT zurueck und zieht den Perioden-Anker nicht weiter", async () => {
+test("past_due setzt die Achse NICHT zurueck, auch wenn die Kopie die neue Periode von Stripe uebernimmt", async () => {
   const tenantId = "t_gap01_pastdue";
   const store = await makeExhaustedTenant(tenantId);
-  const before = store.tenantSubscription(tenantId).currentPeriodEnd;
 
-  await applyEvent(store, periodUpdateEvent(tenantId, { status: "past_due" }));
+  await applyAbo(store, tenantId, periodUpdateAbo({ status: "past_due" }));
 
-  assert.equal(store.tenantSubscription(tenantId).currentPeriodEnd, before, "Anker unveraendert");
+  assert.equal(store.tenantSubscription(tenantId).zustand, "zahlung_offen", "Vorbedingung: Kopie folgt Stripe");
+  assert.equal(store.tenantSubscription(tenantId).currentPeriodEnd, 1896134400, "Kopie traegt die Periode von Stripe");
   assert.equal(store.budgetExceeded(tenantId, config.billing), true, "Achse bleibt gesperrt");
 });
 
@@ -104,20 +86,20 @@ test("aktiver billingHold verhindert den Reset trotz status=active", async () =>
   store.setBillingHold(tenantId, { reason: "payment_failed" });
   assert.ok(store.billingHoldActive(tenantId), "Vorbedingung: Hold ist scharf");
 
-  await applyEvent(store, periodUpdateEvent(tenantId));
+  await applyAbo(store, tenantId, periodUpdateAbo());
 
   assert.equal(store.budgetExceeded(tenantId, config.billing), true, "kein Freikontingent bei offener Rechnung");
 });
 
-test("dasselbe Event zweimal oeffnet genau EIN Fenster (Baseline unveraendert)", async () => {
+test("derselbe Abgleich zweimal oeffnet genau EIN Fenster (Baseline unveraendert)", async () => {
   const tenantId = "t_gap01_retry";
   const store = await makeExhaustedTenant(tenantId);
 
-  await applyEvent(store, periodUpdateEvent(tenantId));
+  await applyAbo(store, tenantId, periodUpdateAbo());
   const baselineAfterFirst = store.usageOf(tenantId).budgetPeriodBaselineCents;
   store.addVoiceUsageCostCents(tenantId, 290);
 
-  await applyEvent(store, periodUpdateEvent(tenantId));
+  await applyAbo(store, tenantId, periodUpdateAbo());
 
   assert.equal(
     store.usageOf(tenantId).budgetPeriodBaselineCents,

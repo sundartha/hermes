@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  runStripeSubscriptionReconcile,
-  syntheticSubscriptionDeletedEvent,
-} from "../../src/billing/stripe-reconcile.ts";
+import { runStripeSubscriptionReconcile } from "../../src/billing/stripe-reconcile.ts";
 import { tenantsForStripeReconcile } from "../../src/store/state-ops.js";
-import { SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
+import { ABGLEICH_KONFIG, PERIODE, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const NOW_MS = 1765000000000;
 
@@ -30,8 +27,11 @@ function seedState({ tenantId, subscriptionId, cancelAtPeriodEnd = true, suspend
     tenants: [
       {
         id: tenantId,
+        stripeCustomerId: `cus_${tenantId}`,
         stripeSubscriptionId: subscriptionId,
         stripeCancelAtPeriodEnd: cancelAtPeriodEnd,
+        stripeEndetAm: cancelAtPeriodEnd ? PERIODE.ende : null,
+        stripeAboZustand: "aktiv",
         suspendedAt,
         idpSubject: null,
       },
@@ -51,19 +51,27 @@ function seedState({ tenantId, subscriptionId, cancelAtPeriodEnd = true, suspend
   };
 }
 
+const ABO_FELDER = Object.freeze({
+  subscriptionId: "stripeSubscriptionId",
+  cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
+  endetAm: "stripeEndetAm",
+  zustand: "stripeAboZustand",
+});
+
 function fakeStore(s) {
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
   return {
     load: () => s,
     save: () => {},
     withStoreLock: (fn) => fn(),
-    tenantSubscription: (tenantId) => ({
-      subscriptionId: findTenant(tenantId)?.stripeSubscriptionId ?? null,
-      cancelAtPeriodEnd: findTenant(tenantId)?.stripeCancelAtPeriodEnd ?? false,
-    }),
+    tenantStripe: (tenantId) => ({ customerId: findTenant(tenantId)?.stripeCustomerId ?? null, paymentMethodId: null }),
+    tenantSubscription: (tenantId) =>
+      Object.fromEntries(Object.entries(ABO_FELDER).map(([feld, spalte]) => [feld, findTenant(tenantId)?.[spalte] ?? null])),
     setTenantSubscription: (tenantId, patch) => {
       const tenant = findTenant(tenantId);
-      if (tenant && patch.subscriptionId !== undefined) tenant.stripeSubscriptionId = patch.subscriptionId;
+      for (const [feld, spalte] of Object.entries(ABO_FELDER)) {
+        if (tenant && patch[feld] !== undefined) tenant[spalte] = patch[feld];
+      }
       return tenant ?? null;
     },
     setSuspendedAtIfAbsent: (tenantId) => {
@@ -76,15 +84,13 @@ function fakeStore(s) {
       if (t) Object.assign(t, patch);
       return t ?? null;
     },
-    findTenantBySubscription: (subId) =>
-      s.tenants.find((t) => t.stripeSubscriptionId === subId) ?? null,
     tenantExists: (tenantId) => Boolean(findTenant(tenantId)),
   };
 }
 
-function makeDeps(s, { billingStatus, retrieveError } = {}) {
+function makeDeps(s, { abos = [], stripeFehler } = {}) {
   const store = fakeStore(s);
-  const calls = { setStatus: [], invalidate: [], retrieve: [] };
+  const calls = { setStatus: [], invalidate: [], abfragen: [] };
   const prov = fakeProvisioner();
   const audit = fakeAudit();
   return {
@@ -94,27 +100,27 @@ function makeDeps(s, { billingStatus, retrieveError } = {}) {
     store,
     sweepDeps: {
       store,
-      billing: {
-        retrieveSubscription: async (subId) => {
-          calls.retrieve.push(subId);
-          if (retrieveError) throw new Error(retrieveError);
-          return { planSlug: null, numberSetupFeeExempt: false, status: billingStatus };
-        },
-      },
-      webhookDeps: {
+      abgleichDeps: {
         store,
+        config: ABGLEICH_KONFIG,
+        billing: {
+          listCustomerSubscriptions: async (kunde) => {
+            calls.abfragen.push(kunde);
+            if (stripeFehler) throw new Error(stripeFehler);
+            return abos;
+          },
+          retrievePaymentMethodType: async () => null,
+        },
         accounts: { setStatus: async (tenant, status) => calls.setStatus.push([tenant, status]) },
         sessions: { invalidateByTenant: async (tenant) => calls.invalidate.push(tenant) },
         audit: () => {},
         req: null,
         provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-        billing: {},
         numberProvisioner: prov,
         workos: null,
         auditStore: audit,
       },
       logger: fakeLogger(),
-      nowMs: NOW_MS,
     },
   };
 }
@@ -135,26 +141,16 @@ test("tenantsForStripeReconcile: nur Tenants mit Abo und ohne suspendedAt", () =
   );
 });
 
-test("syntheticSubscriptionDeletedEvent: DELETED-Typ, Sekunden-created, doppelter Anker (sub-id + tenant_ref)", () => {
-  const event = syntheticSubscriptionDeletedEvent({
-    tenantId: "t_x",
-    subscriptionId: "sub_x",
-    nowMs: NOW_MS,
-  });
-  assert.equal(event.type, SUBSCRIPTION_EVENT.DELETED);
-  assert.equal(event.created, Math.floor(NOW_MS / 1000), "created in Stripe-Sekunden (Ordnungswache)");
-  assert.equal(event.data.object.id, "sub_x");
-  assert.equal(event.data.object.metadata.tenant_ref, "t_x");
-  assert.ok(event.id.length > 0, "eindeutige Event-id (Dedup pro Lauf)");
-});
-
-test("Heilung Kuendigungsfall: Stripe=canceled + cancelAtPeriodEnd -> Suspend + Session-Kill + Telnyx-Release ueber den ECHTEN Webhook-Pfad", async () => {
+test("Heilung Kuendigungsfall: Stripe liefert das Abo canceled + Kuendigung war vorgemerkt -> Abgleich ergibt beendet, Suspend + Session-Kill + Telnyx-Release", async () => {
   const s = seedState({ tenantId: "t_heal", subscriptionId: "sub_heal", cancelAtPeriodEnd: true });
-  const { sweepDeps, calls, prov } = makeDeps(s, { billingStatus: "canceled" });
+  const { sweepDeps, calls, prov } = makeDeps(s, { abos: [stripeAbo({ id: "sub_heal", status: "canceled" })] });
 
   const result = await runStripeSubscriptionReconcile(sweepDeps);
 
-  assert.deepEqual(result, { checked: 1, healed: 1, errors: 0 });
+  assert.deepEqual(calls.abfragen, ["cus_t_heal"], "der Lauf fragt je Kandidat die Abo-Liste seines Stripe-Kunden ab");
+  assert.equal(result.checked, 1);
+  assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
+  assert.equal(s.tenants[0].stripeAboZustand, "beendet", "die Kopie steht nach dem Abgleich auf beendet");
   assert.deepEqual(calls.setStatus, [["t_heal", "suspended"]], "Tenant gesperrt");
   assert.deepEqual(calls.invalidate, ["t_heal"], "Sessions invalidiert");
   assert.ok(s.tenants[0].suspendedAt, "Grace-Anker gestempelt");
@@ -164,59 +160,81 @@ test("Heilung Kuendigungsfall: Stripe=canceled + cancelAtPeriodEnd -> Suspend + 
 
 test("Idempotenz: der geheilte Tenant faellt aus dem Selektor - zweiter Lauf ist ein No-Op", async () => {
   const s = seedState({ tenantId: "t_idem", subscriptionId: "sub_idem", cancelAtPeriodEnd: true });
-  const deps = makeDeps(s, { billingStatus: "canceled" });
+  const deps = makeDeps(s, { abos: [stripeAbo({ id: "sub_idem", status: "canceled" })] });
 
   await runStripeSubscriptionReconcile(deps.sweepDeps);
   const second = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
-  assert.deepEqual(second, { checked: 0, healed: 0, errors: 0 }, "suspendedAt schliesst den Tenant aus");
+  assert.equal(second.checked, 0, "suspendedAt schliesst den Tenant aus");
+  assert.deepEqual(deps.calls.abfragen, ["cus_t_idem"], "der zweite Lauf fragt Stripe nicht mehr");
   assert.deepEqual(deps.calls.setStatus, [["t_idem", "suspended"]], "Suspend lief genau 1x");
   assert.deepEqual(deps.prov.log, ["release:ext_t_idem"], "kein zweiter Provider-DELETE");
 });
 
-test("Zahlungsausfall-Fall: Stripe=canceled OHNE cancelAtPeriodEnd -> Suspend, aber KEIN Release/Aufraeumen (dieselbe Regel wie der Webhook)", async () => {
+test("Zahlungsausfall-Fall: Stripe liefert canceled OHNE vorgemerkte Kuendigung -> beendet und Suspend, aber KEIN Release/Aufraeumen", async () => {
   const s = seedState({ tenantId: "t_fail", subscriptionId: "sub_fail", cancelAtPeriodEnd: false });
-  const deps = makeDeps(s, { billingStatus: "canceled" });
+  const deps = makeDeps(s, { abos: [stripeAbo({ id: "sub_fail", status: "canceled" })] });
 
   const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
-  assert.deepEqual(result, { checked: 1, healed: 1, errors: 0 });
+  assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
+  assert.equal(s.tenants[0].stripeAboZustand, "beendet", "die Kopie steht nach dem Abgleich auf beendet");
   assert.deepEqual(deps.calls.setStatus, [["t_fail", "suspended"]], "Tenant gesperrt");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer bleibt (kein Kuendigungs-Aufraeumen)");
   assert.deepEqual(deps.prov.log, [], "kein Provider-DELETE");
 });
 
-test("Fail-closed: status=active -> keine Mutation", async () => {
-  const s = seedState({ tenantId: "t_act", subscriptionId: "sub_act" });
-  const deps = makeDeps(s, { billingStatus: "active" });
+test("Stripe liefert past_due -> Kopie zahlung_offen, keine Sperre, Nummer unangetastet", async () => {
+  const s = seedState({ tenantId: "t_offen", subscriptionId: "sub_offen", cancelAtPeriodEnd: false });
+  const deps = makeDeps(s, { abos: [stripeAbo({ id: "sub_offen", status: "past_due" })] });
 
   const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
-  assert.deepEqual(result, { checked: 1, healed: 0, errors: 0 });
+  assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
+  assert.equal(s.tenants[0].stripeAboZustand, "zahlung_offen", "der Abgleich schreibt den Zustand von Stripe in die Kopie");
   assert.deepEqual(deps.calls.setStatus, [], "kein Suspend");
   assert.equal(s.tenants[0].suspendedAt, null, "kein Grace-Anker");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer unangetastet");
 });
 
-test("Fail-closed: status=null (Feld fehlt in der Stripe-Antwort) -> keine Mutation", async () => {
-  const s = seedState({ tenantId: "t_null", subscriptionId: "sub_null" });
-  const deps = makeDeps(s, { billingStatus: null });
+test("Fail-closed: leere Abo-Liste bei Stripe -> weiss nicht, keine Mutation, kein Fehler", async () => {
+  const s = seedState({ tenantId: "t_leer", subscriptionId: "sub_leer" });
+  const deps = makeDeps(s, { abos: [] });
 
   const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
-  assert.deepEqual(result, { checked: 1, healed: 0, errors: 0 });
+  assert.deepEqual(deps.calls.abfragen, ["cus_t_leer"], "der Lauf fragt Stripe ab");
+  assert.equal(result.errors, 0, "weiss nicht ist kein Fehler des Laufs");
+  assert.equal(s.tenants[0].stripeAboZustand, "aktiv", "Kopie unveraendert");
   assert.deepEqual(deps.calls.setStatus, [], "kein Suspend ohne beurteilbaren Status");
+});
+
+test("Fail-closed: Stripe liefert nur ein anderes, beendetes Abo -> keine Mutation (beendet nur fuer genau dieses Abo)", async () => {
+  const s = seedState({ tenantId: "t_fremd", subscriptionId: "sub_eigen" });
+  const deps = makeDeps(s, { abos: [stripeAbo({ id: "sub_fremd", status: "canceled" })] });
+
+  const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
+
+  assert.deepEqual(deps.calls.abfragen, ["cus_t_fremd"], "der Lauf fragt Stripe ab");
+  assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
+  assert.equal(s.tenants[0].stripeAboZustand, "aktiv", "Kopie unveraendert");
+  assert.equal(s.tenants[0].stripeSubscriptionId, "sub_eigen", "Abo-Kennung unveraendert");
+  assert.deepEqual(deps.calls.setStatus, [], "kein Suspend");
+  assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer unangetastet");
 });
 
 test("Fail-closed: Stripe-API-Fehler -> keine Mutation, als error gezaehlt, Sweep laeuft weiter", async () => {
   const s = seedState({ tenantId: "t_err", subscriptionId: "sub_err" });
-  const deps = makeDeps(s, { retrieveError: "retrieveSubscription fehlgeschlagen (502)" });
+  const deps = makeDeps(s, { stripeFehler: "listCustomerSubscriptions fehlgeschlagen (502)" });
 
   const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
-  assert.deepEqual(result, { checked: 1, healed: 0, errors: 1 });
+  assert.deepEqual(deps.calls.abfragen, ["cus_t_err"], "der Lauf fragt Stripe ab");
+  assert.equal(result.checked, 1);
+  assert.equal(result.errors, 1, "Stripe-Fehler zaehlt als error");
   assert.deepEqual(deps.calls.setStatus, [], "kein Suspend bei unerreichbarem Stripe");
   assert.equal(s.tenants[0].suspendedAt, null, "kein Grace-Anker");
+  assert.equal(s.tenants[0].stripeAboZustand, "aktiv", "Kopie unveraendert");
   assert.ok(
     deps.sweepDeps.logger.lines.some((l) => l.includes("t_err")),
     "Fehler geloggt (PII-frei, nur Tenant-id)",

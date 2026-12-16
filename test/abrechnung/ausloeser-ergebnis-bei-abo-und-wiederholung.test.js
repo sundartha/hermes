@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import { provisionAuditDetail, provisionCleared } from "../../src/billing/provision-outcome.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const neuerSpeicher = async () => (await makePgTestStore()).store;
 
@@ -53,24 +53,16 @@ test("Ein bezahltes Abo mit zurueckgehaltener Nummer bleibt unaktiviert und nenn
   const tenant = "t_ausloeser_abo";
   speicher.bootstrapTenant("+493055500901", tenant);
   const protokoll = [];
-  const ausgang = await applyStripeWebhook(
-    {
-      type: SUBSCRIPTION_EVENT.CREATED,
-      data: { object: { id: "sub_ausloeser", status: "active", metadata: { tenant_ref: tenant, plan_slug: "starter" } } },
-    },
-    {
-      store: speicher,
-      accounts: { setStatus: async () => {} },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
-      req: {},
-      provision: async () => ({ ok: false, fehler: "global_cap" }),
-      billing: undefined,
-    },
-  );
+  const ergebnis = await abgleichMitAbos({
+    tenant,
+    store: speicher,
+    abos: [stripeAbo({ id: "sub_ausloeser" })],
+    audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
+    provision: async () => ({ ok: false, fehler: "global_cap" }),
+  });
   await speicher.drainFlushes();
-  assert.equal(ausgang.activated, false);
-  assert.match(ausgang.alarm.detail, /^tenant=t_ausloeser_abo provision=withheld:global_cap$/);
+  assert.equal(ergebnis.aktivierung.activated, false);
+  assert.equal(provisionAuditDetail(ergebnis.aktivierung.provisioned), "provision=withheld:global_cap");
   const [, zeile] = protokoll.find(([aktion]) => aktion === "stripe_webhook_activate");
   assert.match(zeile, / provision=withheld:global_cap /);
 });

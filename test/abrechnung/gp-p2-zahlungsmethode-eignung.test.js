@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/stripe.ts";
-import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
 import {
   bindCardFromSession,
   startCheckoutWithStaleCustomerHeal,
@@ -12,6 +11,7 @@ import { isHoldCapablePaymentMethodType } from "../../src/billing/payment-method
 import { provisionNumber } from "../../src/onboarding.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import {
   makeDefaultState,
   registerTenant,
@@ -193,83 +193,55 @@ test("GP-P2: bindCardFromSession schreibt den Typ - und ueberschreibt einen alte
   assert.equal(store2.state.stripe.paymentMethodType, "card");
 });
 
-const RACE_EVENT = Object.freeze({
-  type: SUBSCRIPTION_EVENT.UPDATED,
-  data: {
-    object: {
-      id: "sub_r",
-      status: "active",
-      customer: "cus_r",
-      default_payment_method: "pm_r",
-      metadata: { tenant_ref: "t_r" },
-    },
-  },
-});
+const RACE_ABOS = Object.freeze([stripeAbo({ id: "sub_r", zahlungsart: "pm_r" })]);
 
-function webhookDeps({ stripeOnFile, retrieve }) {
-  const calls = { stripe: [], retrieve: [] };
-  return {
-    calls,
-    deps: {
-      store: {
-        findTenantBySubscription: () => null,
-        tenantExists: () => true,
-        setTenantSubscription: () => {},
-        setKycLevel: () => {},
-        tenantStripe: () => stripeOnFile,
-        setTenantStripe: (tenant, patch) => calls.stripe.push([tenant, patch]),
-        tenantSubscription: () => ({ planSlug: null }),
-        setProfile: () => ({ profile: {}, changed: [] }),
-        setSuspendedAtIfAbsent: () => {},
-        clearSuspendedAt: () => {},
-        ensureTenant: async () => {},
-        clearBillingHold: () => {},
-        billingHoldActive: () => null,
-        stampBudgetPeriod: () => false,
-      },
-      accounts: { setStatus: async () => {}, accountByTenant: async () => null },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
-      provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-      billing: {
-        retrievePaymentMethodType: async (id) => {
-          calls.retrieve.push(id);
-          return retrieve();
-        },
+async function abgleichMitKarte({ stripeOnFile, retrieve }) {
+  const { store } = await makePgTestStore();
+  store.bootstrapTenant("+493055500977", "t_r");
+  store.setTenantStripe("t_r", stripeOnFile);
+  const calls = { retrieve: [] };
+  await abgleichMitAbos({
+    tenant: "t_r",
+    store,
+    abos: RACE_ABOS,
+    billing: {
+      retrievePaymentMethodType: async (id) => {
+        calls.retrieve.push(id);
+        return retrieve();
       },
     },
-  };
+  });
+  return { calls, gebunden: store.tenantStripe("t_r") };
 }
 
-test("GP-P2: Webhook-Bindung schlaegt den Typ genau einmal nach und schreibt ihn mit", async () => {
-  const { calls, deps } = webhookDeps({
+test("GP-P2: Abgleich-Bindung schlaegt den Typ genau einmal nach und schreibt ihn mit", async () => {
+  const { calls, gebunden } = await abgleichMitKarte({
     stripeOnFile: { customerId: "cus_r", paymentMethodId: null, paymentMethodType: null },
     retrieve: () => "card",
   });
-  await applyStripeWebhook(RACE_EVENT, deps);
-  assert.deepEqual(calls.stripe, [["t_r", { paymentMethodId: "pm_r", paymentMethodType: "card" }]]);
+  assert.equal(gebunden.paymentMethodId, "pm_r");
+  assert.equal(gebunden.paymentMethodType, "card");
   assert.deepEqual(calls.retrieve, ["pm_r"], "genau ein lesender Anbieter-Aufruf");
 });
 
 test("GP-P2: scheitert der Nachschlag, entsteht die Bindung trotzdem - mit unbekanntem Typ, ohne Wurf", async () => {
-  const { calls, deps } = webhookDeps({
+  const { gebunden } = await abgleichMitKarte({
     stripeOnFile: { customerId: "cus_r", paymentMethodId: null, paymentMethodType: null },
     retrieve: () => {
       throw new Error("Stripe getPaymentMethod fehlgeschlagen: HTTP 500");
     },
   });
-  await applyStripeWebhook(RACE_EVENT, deps);
-  assert.deepEqual(calls.stripe, [["t_r", { paymentMethodId: "pm_r", paymentMethodType: null }]]);
+  assert.equal(gebunden.paymentMethodId, "pm_r");
+  assert.equal(gebunden.paymentMethodType, null);
 });
 
 test("GP-P2: Mandant MIT Karte -> weder Nachschlag noch Schreibung (der Aufruf haengt hinter den Bestandsbedingungen)", async () => {
-  const { calls, deps } = webhookDeps({
+  const { calls, gebunden } = await abgleichMitKarte({
     stripeOnFile: { customerId: "cus_r", paymentMethodId: "pm_bestand", paymentMethodType: "card" },
     retrieve: () => assert.fail("kein Anbieter-Aufruf fuer einen Mandanten mit Karte"),
   });
-  await applyStripeWebhook(RACE_EVENT, deps);
-  assert.deepEqual(calls.stripe, []);
+  assert.equal(gebunden.paymentMethodId, "pm_bestand");
+  assert.equal(gebunden.paymentMethodType, "card");
   assert.equal(calls.retrieve.length, 0);
 });
 

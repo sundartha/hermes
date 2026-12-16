@@ -71,7 +71,7 @@ const STRIPE_RECONCILE_INTERVAL_MS = 6 * MS_PER_HOUR;
 
 function scheduleStripeReconcile(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "stripe-reconcile", logTag: "[stripe-reconcile]", intervalMs: STRIPE_RECONCILE_INTERVAL_MS }, () =>
-    runStripeSubscriptionReconcile({ ...deps, nowMs: jetztMs() }),
+    runStripeSubscriptionReconcile(deps),
   );
 }
 
@@ -115,7 +115,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
-  await scheduleStripeReconcile(zeitplan, { store, billing: stripeBilling, webhookDeps: { ...stripeWebhookDeps, req: null } });
+  await scheduleStripeReconcile(zeitplan, { store, abgleichDeps: { ...stripeWebhookDeps, config, req: null } });
 }
 
 export async function wireWebLogin({

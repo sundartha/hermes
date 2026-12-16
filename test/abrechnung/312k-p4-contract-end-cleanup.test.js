@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
+import { aboAbgleichen } from "../../src/billing/abo-abgleich.ts";
 import {
   attemptContractEndCleanup,
   runContractEndCleanupSweep,
@@ -11,6 +11,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
+import { ABGLEICH_KONFIG, PERIODE, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const TENANT = "t_end";
 const WORKOS_SUBJECT = "user_pii_should_never_leak_01";
@@ -197,65 +198,66 @@ test("Pflichttest 6: WorkOS-Fehlerpfad - weder die Nutzer-Kennung noch der API-K
   assert.doesNotMatch(auditText, new RegExp(WORKOS_SECRET), "kein Schluessel im Audit-Detail");
 });
 
-function fakeWebhookStore(s) {
+function fakeAbgleichStore(s) {
   const inner = fakeStore(s);
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
   return {
     ...inner,
-    findTenantBySubscription: () => null,
     tenantExists: (tenantId) => Boolean(findTenant(tenantId)),
     setSuspendedAtIfAbsent: () => {},
+    tenantStripe: () => ({ customerId: "cus_end", paymentMethodId: null }),
     tenantSubscription: (tenantId) => ({
-      planSlug: null,
+      subscriptionId: findTenant(tenantId)?.subscriptionId ?? null,
+      zustand: findTenant(tenantId)?.zustand ?? null,
       cancelAtPeriodEnd: !!findTenant(tenantId)?.cancelAtPeriodEnd,
+      endetAm: findTenant(tenantId)?.cancelAtPeriodEnd ? PERIODE.ende : null,
     }),
+    setTenantSubscription: (tenantId, patch) => {
+      const t = findTenant(tenantId);
+      if (t && patch.zustand !== undefined) t.zustand = patch.zustand;
+      return t ?? null;
+    },
   };
 }
 
-function deletedEvent({ id, created, subId, tenant }) {
-  return {
-    id,
-    created,
-    type: SUBSCRIPTION_EVENT.DELETED,
-    data: { object: { id: subId, metadata: { tenant_ref: tenant } } },
-  };
+function abgleich(s, abos, { prov, audit, workos, setStatusCalls = [], invalidateCalls = [] }) {
+  return aboAbgleichen({
+    tenant: TENANT,
+    deps: {
+      store: fakeAbgleichStore(s),
+      config: ABGLEICH_KONFIG,
+      billing: { listCustomerSubscriptions: async () => abos, retrievePaymentMethodType: async () => null },
+      accounts: { setStatus: async (t, status) => setStatusCalls.push([t, status]) },
+      sessions: { invalidateByTenant: async (t) => invalidateCalls.push(t) },
+      audit: () => {},
+      req: {},
+      provision: async () => ({}),
+      numberProvisioner: prov,
+      workos,
+      auditStore: audit,
+    },
+  });
 }
 
-function paymentFailedEvent({ id, created, subId, tenant }) {
-  return {
-    id,
-    created,
-    type: SUBSCRIPTION_EVENT.PAYMENT_FAILED,
-    data: { object: { subscription: subId, metadata: { tenant_ref: tenant } } },
-  };
+function seedMitAbo({ subId, cancelAtPeriodEnd }) {
+  return seedState({
+    tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, subscriptionId: subId, zustand: "aktiv", cancelAtPeriodEnd }],
+  });
 }
 
 test("Pflichttest 1: Abo endet nach Kuendigung (cancelAtPeriodEnd war gesetzt) -> Sperre greift, Nummer wird freigegeben, WorkOS-Loeschung wird versucht", async () => {
-  const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, cancelAtPeriodEnd: true }] });
-  const store = fakeWebhookStore(s);
+  const s = seedMitAbo({ subId: "sub_c1", cancelAtPeriodEnd: true });
   const prov = fakeProvisioner();
   const audit = fakeAudit();
   const workos = successfulWorkos();
   const setStatusCalls = [];
   const invalidateCalls = [];
 
-  const outcome = await applyStripeWebhook(
-    deletedEvent({ id: "evt_c1", created: 1, subId: "sub_c1", tenant: TENANT }),
-    {
-      store,
-      accounts: { setStatus: async (t, status) => setStatusCalls.push([t, status]) },
-      sessions: { invalidateByTenant: async (t) => invalidateCalls.push(t) },
-      audit: () => {},
-      req: {},
-      provision: async () => ({}),
-      billing: {},
-      numberProvisioner: prov,
-      workos,
-      auditStore: audit,
-    },
-  );
+  const outcome = await abgleich(s, [stripeAbo({ id: "sub_c1", status: "canceled" })], {
+    prov, audit, workos, setStatusCalls, invalidateCalls,
+  });
 
-  assert.deepEqual(outcome, { suspended: true });
+  assert.equal(outcome.ergebnis, "beendet");
   assert.deepEqual(setStatusCalls, [[TENANT, "suspended"]], "die Sperre greift");
   assert.deepEqual(invalidateCalls, [TENANT], "Sessions werden invalidiert");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "Nummer wurde freigegeben");
@@ -265,31 +267,18 @@ test("Pflichttest 1: Abo endet nach Kuendigung (cancelAtPeriodEnd war gesetzt) -
 });
 
 test("Pflichttest 2 (wichtigster Test): Abo endet nach Zahlungsausfall OHNE vorherige Kuendigung -> Sperre greift, aber WEDER Freigabe NOCH Loeschung", async () => {
-  const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, cancelAtPeriodEnd: false }] });
-  const store = fakeWebhookStore(s);
+  const s = seedMitAbo({ subId: "sub_pf1", cancelAtPeriodEnd: false });
   const prov = fakeProvisioner();
   const audit = fakeAudit();
   const workos = successfulWorkos();
   const setStatusCalls = [];
   const invalidateCalls = [];
 
-  const outcome = await applyStripeWebhook(
-    paymentFailedEvent({ id: "evt_pf1", created: 1, subId: "sub_pf1", tenant: TENANT }),
-    {
-      store,
-      accounts: { setStatus: async (t, status) => setStatusCalls.push([t, status]) },
-      sessions: { invalidateByTenant: async (t) => invalidateCalls.push(t) },
-      audit: () => {},
-      req: {},
-      provision: async () => ({}),
-      billing: {},
-      numberProvisioner: prov,
-      workos,
-      auditStore: audit,
-    },
-  );
+  const outcome = await abgleich(s, [stripeAbo({ id: "sub_pf1", status: "canceled" })], {
+    prov, audit, workos, setStatusCalls, invalidateCalls,
+  });
 
-  assert.deepEqual(outcome, { suspended: true }, "die Sperre greift TROTZDEM");
+  assert.equal(outcome.ergebnis, "beendet", "die Sperre greift TROTZDEM");
   assert.deepEqual(setStatusCalls, [[TENANT, "suspended"]]);
   assert.deepEqual(invalidateCalls, [TENANT]);
   assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer bleibt AKTIV - kein Fehl-Release");
@@ -303,30 +292,19 @@ test("Pflichttest 2 (wichtigster Test): Abo endet nach Zahlungsausfall OHNE vorh
   );
 });
 
-test("Ergaenzung zu Pflichttest 2: customer.subscription.deleted OHNE vorherige Kuendigung (z.B. Karte dauerhaft gescheitert) -> ebenfalls WEDER Freigabe NOCH Loeschung", async () => {
-  const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, cancelAtPeriodEnd: false }] });
-  const store = fakeWebhookStore(s);
+test("Ergaenzung zu Pflichttest 2: offene Zahlung bei Stripe (past_due) -> weder Sperre noch Freigabe noch Loeschung", async () => {
+  const s = seedMitAbo({ subId: "sub_d_nocancel", cancelAtPeriodEnd: false });
   const prov = fakeProvisioner();
   const audit = fakeAudit();
   const workos = successfulWorkos();
+  const setStatusCalls = [];
 
-  const outcome = await applyStripeWebhook(
-    deletedEvent({ id: "evt_d_nocancel", created: 1, subId: "sub_d_nocancel", tenant: TENANT }),
-    {
-      store,
-      accounts: { setStatus: async () => {} },
-      sessions: { invalidateByTenant: async () => {} },
-      audit: () => {},
-      req: {},
-      provision: async () => ({}),
-      billing: {},
-      numberProvisioner: prov,
-      workos,
-      auditStore: audit,
-    },
-  );
+  const outcome = await abgleich(s, [stripeAbo({ id: "sub_d_nocancel", status: "past_due" })], {
+    prov, audit, workos, setStatusCalls,
+  });
 
-  assert.deepEqual(outcome, { suspended: true });
+  assert.equal(outcome.ergebnis, "zahlung_offen");
+  assert.deepEqual(setStatusCalls, [], "offene Zahlung sperrt das Login nicht");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE);
   assert.deepEqual(workos.calls, []);
 });
