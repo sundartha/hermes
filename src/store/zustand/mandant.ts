@@ -26,7 +26,6 @@ export interface Mandant extends MandantRef {
   numberProvisionSkipReason?: string | null;
   numberProvisionSkipAt?: string | null;
   numberReleasePending?: boolean;
-  workosDeletePending?: boolean;
   [feld: string]: unknown;
 }
 

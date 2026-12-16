@@ -26,7 +26,6 @@ import { stripeBilling } from "../billing/stripe.ts";
 import { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
-import { makeWorkosManagement } from "../workos-management.js";
 import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
 import { runStripeSubscriptionReconcile } from "../billing/stripe-reconcile.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
@@ -100,7 +99,7 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, workosManagement, mailer, accounts, stripeWebhookDeps }) {
+async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleReleaseReconcile(zeitplan, {
     store,
@@ -111,7 +110,6 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,
-    workos: workosManagement,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
@@ -136,9 +134,6 @@ export async function wireWebLogin({
   const sessions = makeSessions(portalRunner);
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
-  const workosManagement = config.auth.workosManagementApiKey
-    ? umhuelleAnbieter("workos", makeWorkosManagement(config))
-    : null;
   const mailer = selectMailer(config);
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -194,7 +189,6 @@ export async function wireWebLogin({
         mailer,
         sessions,
         numberProvisioner: telnyxProvisioner,
-        workos: workosManagement,
         sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
       }),
     );
@@ -203,7 +197,6 @@ export async function wireWebLogin({
   const stripeWebhookDeps = {
     store, accounts, sessions, audit, provision, billing: stripeBilling,
     numberProvisioner: telnyxProvisioner,
-    workos: workosManagement,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   };
   app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, ...stripeWebhookDeps }));
@@ -211,7 +204,7 @@ export async function wireWebLogin({
   console.log("[boot] Web-Login aktiv");
 
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, workosManagement, mailer, accounts, stripeWebhookDeps });
+    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

@@ -72,7 +72,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
   workos: Object.freeze({
     vorgaenge: Object.freeze({
       exchange: "anmeldung-tauschen",
-      deleteUser: "nutzer-loeschen",
       userExists: "nutzer-pruefen",
     }),
     istDrosselung: () => false,

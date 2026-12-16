@@ -1,12 +1,7 @@
+import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { releaseTenantNumbersOnErase } from "../release-reconcile.ts";
 import type { ReleaseProvisioner, ReleaseSipRegistrar, ReleaseStore } from "../release-reconcile.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-
-const AUDIT_ACTION = Object.freeze({
-  WORKOS_DELETED: "workos_user_deleted",
-  WORKOS_DELETE_FAILED: "workos_user_delete_failed",
-  WORKOS_DELETE_SKIPPED: "workos_user_delete_skipped",
-});
 
 type Logger = Console;
 
@@ -19,16 +14,9 @@ interface AuditStore {
   }) => Promise<unknown>;
 }
 
-interface Workos {
-  deleteUser: (subject: string) => Promise<unknown>;
-}
-
 interface Store extends ReleaseStore {
-  tenantIdpSubject: (tenantId: string) => string | null | undefined;
-  setContractEndCleanupPending: (
-    tenantId: string,
-    pending: { numberReleasePending: boolean; workosDeletePending: boolean },
-  ) => unknown;
+  tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
+  setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
 }
 
@@ -38,56 +26,14 @@ type SipRegistrar = ReleaseSipRegistrar;
 interface CleanupDeps {
   store: Store;
   numberProvisioner: NumberProvisioner | null | undefined;
-  workos: Workos | null | undefined;
   auditStore: AuditStore;
   logger: Logger;
   sipRegistrar?: SipRegistrar | undefined;
 }
 
-async function attemptWorkosDelete({
-  store,
-  workos,
-  auditStore,
-  logger,
-  tenantId,
-}: Omit<CleanupDeps, "numberProvisioner" | "sipRegistrar"> & { tenantId: string }) {
-  const subject = store.tenantIdpSubject(tenantId);
-  if (!subject) {
-    await auditStore.record({
-      tenantId,
-      action: AUDIT_ACTION.WORKOS_DELETE_SKIPPED,
-      detail: "reason=no_identity",
-    });
-    return false;
-  }
-  if (!workos) {
-    logger.warn(`[contract-end] WORKOS_MANAGEMENT_API_KEY nicht gesetzt - Loeschung offen tenant=${tenantId}`);
-    await auditStore.record({
-      tenantId,
-      action: AUDIT_ACTION.WORKOS_DELETE_SKIPPED,
-      detail: "reason=key_missing",
-    });
-    return true;
-  }
-  try {
-    await workos.deleteUser(subject);
-    await auditStore.record({ tenantId, action: AUDIT_ACTION.WORKOS_DELETED, detail: null });
-    return false;
-  } catch (err) {
-    logger.warn(`[contract-end] WorkOS-Loeschung fehlgeschlagen tenant=${tenantId}: ${fehlerText(err)}`);
-    await auditStore.record({
-      tenantId,
-      action: AUDIT_ACTION.WORKOS_DELETE_FAILED,
-      detail: "reason=provider_error",
-    });
-    return true;
-  }
-}
-
 export async function attemptContractEndCleanup({
   store,
   numberProvisioner,
-  workos,
   auditStore = { record: () => Promise.resolve() },
   logger = console,
   tenantId,
@@ -96,7 +42,13 @@ export async function attemptContractEndCleanup({
   auditStore?: AuditStore;
   logger?: Logger;
   tenantId: string;
-}): Promise<{ numberReleasePending: boolean; workosDeletePending: boolean }> {
+}): Promise<{ numberReleasePending: boolean }> {
+  const zustand = store.tenantSubscription(tenantId).zustand;
+  if (zustand !== KUNDENZUSTAND.BEENDET) {
+    logger.warn(`[contract-end] uebersprungen tenant=${tenantId} zustand=${String(zustand)}`);
+    await store.setContractEndCleanupPending(tenantId, { numberReleasePending: false });
+    return { numberReleasePending: false };
+  }
   let numberReleasePending = true;
   try {
     if (numberProvisioner) {
@@ -116,21 +68,13 @@ export async function attemptContractEndCleanup({
     logger.warn(`[contract-end] Nummern-Freigabe fehlgeschlagen tenant=${tenantId}: ${fehlerText(err)}`);
   }
 
-  let workosDeletePending = true;
-  try {
-    workosDeletePending = await attemptWorkosDelete({ store, workos, auditStore, logger, tenantId });
-  } catch (err) {
-    logger.warn(`[contract-end] WorkOS-Schritt fehlgeschlagen tenant=${tenantId}: ${fehlerText(err)}`);
-  }
-
-  await store.setContractEndCleanupPending(tenantId, { numberReleasePending, workosDeletePending });
-  return { numberReleasePending, workosDeletePending };
+  await store.setContractEndCleanupPending(tenantId, { numberReleasePending });
+  return { numberReleasePending };
 }
 
 export async function runContractEndCleanupSweep({
   store,
   numberProvisioner,
-  workos,
   auditStore,
   logger = console,
   sipRegistrar,
@@ -140,7 +84,6 @@ export async function runContractEndCleanupSweep({
     await attemptContractEndCleanup({
       store,
       numberProvisioner,
-      workos,
       auditStore,
       logger,
       tenantId: tenant.id,

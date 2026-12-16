@@ -267,6 +267,6 @@
   {
     "name": "WORKOS_MANAGEMENT_API_KEY",
     "pflicht": [],
-    "zweck": "WorkOS-Zugang für die Verwaltung der Konten; ohne ihn bleibt diese Verwaltung aus."
+    "zweck": "WorkOS-Zugang für das Betreiber-Skript, das verwaiste Konten abgleicht; ohne ihn bricht das Skript ab."
   }
 ]

@@ -940,7 +940,6 @@ const STRIPE_SCHLUESSEL = [
 
 const AUFRAEUMEN_SCHLUESSEL = [
   ["numberReleasePending", "numberReleasePending"],
-  ["workosDeletePending", "workosDeletePending"],
 ];
 
 const KUENDIGUNGSMAIL_SCHLUESSEL = [
@@ -1276,7 +1275,7 @@ const TENANT_COLUMNS =
   "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
   "country, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
-  "number_release_pending, workos_delete_pending, " +
+  "number_release_pending, " +
   "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language, " +
   "newsletter_consent, newsletter_consent_at, " +
   "widerruf_beginn_at, widerruf_beginn_version, widerruf_bestaetigt_abo, " +
@@ -1312,7 +1311,6 @@ function rowToTenant(r) {
   if (r.abo_zustand != null) tenant.stripeAboZustand = r.abo_zustand;
   if (r.stripe_endet_am != null) tenant.stripeEndetAm = Number(r.stripe_endet_am);
   if (r.number_release_pending != null) tenant.numberReleasePending = r.number_release_pending;
-  if (r.workos_delete_pending != null) tenant.workosDeletePending = r.workos_delete_pending;
   if (r.cancellation_mail_pending != null) tenant.cancellationMailPending = r.cancellation_mail_pending;
   if (r.cancellation_mail_received_at != null)
     tenant.cancellationMailReceivedAt = r.cancellation_mail_received_at;

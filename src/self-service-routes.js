@@ -255,13 +255,12 @@ export function makeSelfServiceRoutes({
   mailer = null,
   sessions = { invalidateByTenant: async () => {} },
   numberProvisioner = null,
-  workos = null,
   sipRegistrar,
 }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
   const abgleichDienste = (req) => ({
-    store, billing, config, accounts, sessions, provision, numberProvisioner, workos, auditStore, sipRegistrar, audit, req, deckeSchreibtAufrufer: true,
+    store, billing, config, accounts, sessions, provision, numberProvisioner, auditStore, sipRegistrar, audit, req, deckeSchreibtAufrufer: true,
   });
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
