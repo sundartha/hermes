@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
@@ -9,7 +8,6 @@ import { staging } from "../../tools/deploy-weg/staging.mjs";
 
 const COMMIT = "a".repeat(40);
 const STATUS_TOKEN = "t".repeat(40);
-const PEM = crypto.generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" });
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_UNAVAILABLE = 503;
@@ -36,7 +34,6 @@ async function laufen({ status = [HTTP_OK, { ...GESUND, telnyxSignaturSchluessel
     einstellungen: {
       stagingUrl: `http://127.0.0.1:${antwort.address().port}`,
       statusToken: token,
-      telnyxSchluessel: PEM,
       absichtlichRot: false,
     },
     commit: COMMIT,
@@ -89,7 +86,6 @@ test("Staging rot, wenn kein Status-Token vorliegt", async () => {
 
 const BASIS_UMGEBUNG = {
   STAGING_URL: "http://127.0.0.1:4000",
-  STAGING_TELNYX_PRIVATE_KEY: PEM,
   GITHUB_TOKEN: "g",
   GITHUB_REPOSITORY: "sundartha/hermes",
 };
@@ -103,6 +99,11 @@ test("Einstellungen staging: das Status-Token muss gesetzt und mindestens 32 Zei
       return { einstellungen: null, zeilen };
     }
   };
+  assert.deepEqual(
+    lesen({ ...BASIS_UMGEBUNG, STAGING_STATUS_TOKEN: STATUS_TOKEN }).zeilen,
+    [],
+    "der Befehl staging liest seine Einstellungen ohne Telnyx-Schlüssel",
+  );
   assert.equal(lesen({ ...BASIS_UMGEBUNG, STAGING_STATUS_TOKEN: STATUS_TOKEN }).einstellungen.statusToken, STATUS_TOKEN);
   assert.equal(lesen({ ...BASIS_UMGEBUNG, STAGING_STATUS_TOKEN: "t".repeat(32) }).einstellungen.statusToken, "t".repeat(32));
   for (const wert of [undefined, "", "t".repeat(31)]) {
