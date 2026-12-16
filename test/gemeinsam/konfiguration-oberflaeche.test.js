@@ -129,7 +129,6 @@ provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
 provisioning.provisioningRetryMaxAttempts
 provisioning.provisioningRetryMinIntervalMs
-provisioning.releaseGraceMs
 research.exaApiBase
 research.exaApiKey
 research.lookupEnabled

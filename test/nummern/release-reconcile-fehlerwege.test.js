@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { test, mock } from "node:test";
-import express from "express";
+import { test } from "node:test";
 
 import { makePgTestStore } from "../pg-helpers.js";
 import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
-import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const TENANT = "t_freigabe_fehler";
 const ALT_ID = `num_${TENANT}`;
@@ -15,9 +12,6 @@ const ALT_E164 = "+4915799990010";
 const NEU_E164 = "+12025550300";
 const GROSSE_DECKE = 50;
 const NOT_FOUND = 404;
-const SUSPENDIERT_SEIT = new Date("2026-01-01").toISOString();
-const GRACE_TAGE = 14;
-const TAG_MS = 24 * 60 * 60 * 1000;
 const NUMMER_AKTIV = "active";
 
 const konfiguration = () =>
@@ -194,70 +188,4 @@ test("Erfolgreiche Freigabe: Audit-detail nennt Nummer-ID und Provider-ID, der L
   assert.equal(ergebnis, "getauscht");
   assert.equal(audit.eintraege[0].detail, `number=${ALT_ID} provider=${ALT_ANBIETER_ID}`);
   assert.ok(protokoll.logs.some((l) => l.includes(`number=${ALT_ID}`) && l.includes(`tenant=${TENANT}`)));
-});
-
-async function sweepWarnungen(graceMs, nummern) {
-  const { store, runner } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({
-    id: TENANT,
-    status: "suspended",
-    suspendedAt: SUSPENDIERT_SEIT,
-  });
-  state.numbers.push(...nummern);
-  const plaene = [];
-  const warnungen = [];
-  const stumm = [
-    mock.method(console, "log", () => {}),
-    mock.method(console, "error", () => {}),
-    mock.method(console, "warn", (...args) => warnungen.push(args.join(" "))),
-  ];
-  try {
-    const konfig = webLoginBasisKonfiguration("https://api.workos.test");
-    const { zeitplaeneAnmelden } = await wireWebLogin({
-      app: express(),
-      config: { ...konfig, provisioning: { releaseGraceMs: graceMs } },
-      store,
-      audit: () => {},
-      provision: async () => ({}),
-      zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, lauf }) },
-      createPortalRunner: () => runner,
-      stripeWebhookPath: "/webhooks/stripe",
-      appPath: "/app",
-    });
-    await zeitplaeneAnmelden();
-    warnungen.length = 0;
-    await plaene.find((p) => p.name === "did-release").lauf.lauf();
-  } finally {
-    for (const m of stumm) m.mock.restore();
-  }
-  return warnungen;
-}
-
-const nummer = (id, over = {}) => ({
-  id,
-  tenantId: TENANT,
-  e164: `+49157999900${id.slice(-2)}`,
-  provider: "telnyx",
-  status: NUMMER_AKTIV,
-  providerNumberId: `ext_${id}`,
-  country: "DE",
-  language: "de",
-  paymentIntentId: null,
-  ...over,
-});
-
-test("HOLD-Log des Sweeps nennt Nummer-ID und Grund", async () => {
-  const warnungen = await sweepWarnungen(GRACE_TAGE * TAG_MS, [nummer("n_21", { provider: "altanbieter" })]);
-  assert.equal(warnungen.length, 1);
-  assert.ok(warnungen[0].includes("HOLD number=n_21 grund="));
-  assert.ok(warnungen[0].includes("non_telnyx"));
-});
-
-test("OBSERVE-ONLY-Log (graceMs 0) nennt Anzahl und Nummer-IDs der Kandidaten", async () => {
-  const warnungen = await sweepWarnungen(0, [nummer("n_31"), nummer("n_32")]);
-  assert.equal(warnungen.length, 1);
-  assert.ok(warnungen[0].includes("OBSERVE-ONLY"));
-  assert.ok(warnungen[0].includes("2 Kandidat(en)"));
-  assert.ok(warnungen[0].includes("n_31,n_32"));
 });

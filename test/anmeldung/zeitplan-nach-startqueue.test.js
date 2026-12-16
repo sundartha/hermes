@@ -63,14 +63,14 @@ test("Zeitplan-Queue-2: wirft die Queue, bricht erst zeitplaeneAnmelden ab, nich
   await assert.rejects(ergebnis.zeitplaeneAnmelden(), /Queue nicht erreichbar/);
 });
 
-test("Zeitplan-Queue-3: ohne Zahlung wird vor zeitplaeneAnmelden nichts geplant, danach die fuenf Zeitplaene mit stripe-reconcile", async () => {
+test("Zeitplan-Queue-3: ohne Zahlung wird vor zeitplaeneAnmelden nichts geplant, danach die vier Zeitplaene mit stripe-reconcile", async () => {
   const namen = [];
   const { ergebnis } = await verdrahten({ zeitplan: { plane: async (name) => namen.push(name) }, zahlung: false });
   assert.deepEqual(namen, []);
   await ergebnis.zeitplaeneAnmelden();
   assert.deepEqual(
     namen.sort(),
-    ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"],
+    ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"],
     "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
   );
 });
@@ -80,5 +80,5 @@ test("Zeitplan-Queue-4: mit Zahlung kommt stripe-reconcile erst nach zeitplaeneA
   const { ergebnis } = await verdrahten({ zeitplan: { plane: async (name) => namen.push(name) }, zahlung: true });
   assert.deepEqual(namen, []);
   await ergebnis.zeitplaeneAnmelden();
-  assert.deepEqual(namen.sort(), ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"]);
+  assert.deepEqual(namen.sort(), ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"]);
 });

@@ -7,7 +7,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const ZEITGRENZE_MS = 120_000;
-const ZEITPLAENE = 5;
+const ZEITPLAENE = 4;
 
 test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weiteren Zeitplaene trotzdem angemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, runner } = await makePgTestStore();
@@ -47,7 +47,7 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
     await warteBis(t, { quellen: [angemeldet] }, () => anmelden.fertig || namen.length >= ZEITPLAENE);
     assert.deepEqual(
       namen.sort(),
-      ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"],
+      ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"],
       "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
     );
   } finally {

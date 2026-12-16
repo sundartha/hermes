@@ -335,8 +335,6 @@ import {
   clearNumberElInboundTrunkBeleg,
   recordProvisioningJob,
   redriveAgeHoldReason,
-  RELEASE_VERDICT,
-  numberReleaseVerdict,
   setContractEndCleanupPending,
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
@@ -461,41 +459,6 @@ test("redriveAgeHoldReason: fehlender oder unlesbarer Zeitstempel, zu alt, Grenz
   assert.equal(redriveAgeHoldReason({ createdAt: "kein-datum" }, nowMs, MAX_AGE_MS), "unknown_age");
   assert.equal(redriveAgeHoldReason(vor(MAX_AGE_MS + 1), nowMs, MAX_AGE_MS), "too_old");
   assert.equal(redriveAgeHoldReason(vor(MAX_AGE_MS), nowMs, MAX_AGE_MS), null);
-});
-
-test("numberReleaseVerdict: Werte skip/hold/release, Karenz-Grenze und eigene vs fremde Bindung", () => {
-  assert.equal(RELEASE_VERDICT.HOLD, "hold");
-  assert.equal(RELEASE_VERDICT.SKIP, "skip");
-  assert.equal(RELEASE_VERDICT.RELEASE, "release");
-  const zustand = makeDefaultState();
-  const number = aktiveNummer(zustand, "t_verdict", "+4915755500107");
-  setSuspendedAtIfAbsent(zustand, "t_verdict", BEZUGSZEIT_ISO);
-  assert.deepEqual(
-    numberReleaseVerdict(zustand, number, { nowMs: BEZUGSZEIT_MS + GRACE_MS, graceMs: GRACE_MS }),
-    { action: "skip", reason: "grace_not_reached" },
-  );
-  const abgelaufen = { nowMs: BEZUGSZEIT_MS + GRACE_MS + 1, graceMs: GRACE_MS };
-  assert.deepEqual(numberReleaseVerdict(zustand, number, abgelaufen), {
-    action: "release",
-    reason: null,
-  });
-  bindPlatformNumber(zustand, {
-    e164: number.e164,
-    purpose: "eigene_nutzung",
-    provider: PROVIDER.TELNYX,
-    tenantId: "t_verdict",
-  });
-  assert.equal(numberReleaseVerdict(zustand, number, abgelaufen).action, "release");
-  bindPlatformNumber(zustand, {
-    e164: number.e164,
-    purpose: "fremde_nutzung",
-    provider: PROVIDER.TELNYX,
-    tenantId: null,
-  });
-  assert.deepEqual(numberReleaseVerdict(zustand, number, abgelaufen), {
-    action: "hold",
-    reason: "platform_number_in_use",
-  });
 });
 
 test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard false", () => {
