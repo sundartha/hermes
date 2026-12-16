@@ -11,6 +11,7 @@ import {
   postgresVorhanden,
   transkriptSql,
 } from "./hermes-mit-postgres.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const SPEICHERDATEI = "store.json";
 
@@ -34,8 +35,9 @@ const MANDANT_A = Object.freeze({
   sub: "sub-mand-a",
   e164: "+4930555000101",
   privateNumber: EIGENE_NUMMER_A,
+  ...kontingentSaat(),
 });
-const MANDANT_B = Object.freeze({ id: "tenant_mand_b", sub: "sub-mand-b", e164: "+4930555000102" });
+const MANDANT_B = Object.freeze({ id: "tenant_mand_b", sub: "sub-mand-b", e164: "+4930555000102", ...kontingentSaat() });
 
 const GESPRAECH = Object.freeze([
   { role: "agent", message: "Guten Tag, hier ist die KI-Assistentin von Mandant Test." },

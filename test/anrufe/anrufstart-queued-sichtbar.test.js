@@ -10,6 +10,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -34,6 +35,7 @@ function seedKunden() {
       kycLevel: "card",
       ownerName: "Eve Example",
       country: "US",
+      ...kontingentSaat(),
     })),
     numbers: indizes.map((index) => ({
       id: `num_queued_${index}`,

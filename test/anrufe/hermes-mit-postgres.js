@@ -483,11 +483,15 @@ export async function starteAttrappeMitGespraechsende(optionen = {}) {
   };
 }
 
-export async function seedeMandant(sql, { id, sub, e164, privateNumber = null }) {
+export async function seedeMandant(
+  sql,
+  { id, sub, e164, privateNumber = null, stripePlanSlug = null, stripeCurrentPeriodStart = null },
+) {
   await sql(
-    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, private_number)
-     VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card', $2)`,
-    [id, privateNumber],
+    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, private_number,
+       stripe_plan_slug, stripe_current_period_start)
+     VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card', $2, $3, $4)`,
+    [id, privateNumber, stripePlanSlug, stripeCurrentPeriodStart],
   );
   await sql(
     `INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id)
