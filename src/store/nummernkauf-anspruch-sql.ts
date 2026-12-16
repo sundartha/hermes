@@ -1,3 +1,4 @@
+import { MS_PER_SECOND } from "../utils/timer.ts";
 import { KAUF_ANSPRUCH_MS } from "../begriffe/nummern-vergabe.ts";
 
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
@@ -9,7 +10,7 @@ const FREIGEBEN_SQL = `
   UPDATE number SET kauf_lauf = NULL, kauf_anspruch_bis = NULL
   WHERE tenant_id = $1 AND id = $2 AND kauf_lauf = $3`;
 const ZEILE_SQL = `SELECT 1 FROM number WHERE tenant_id = $1 AND id = $2`;
-const MS_JE_SEKUNDE = 1_000;
+const ROLLBACK_FEHLER = "[pg] nummernkauf-anspruch rollback fehlgeschlagen:";
 
 export interface KaufAnspruchEingabe {
   tenantId: string;
@@ -30,6 +31,10 @@ interface Runner {
   withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
+function meldeRollback(fehler: Error): void {
+  console.error(ROLLBACK_FEHLER, fehler.message);
+}
+
 async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (client: Client) => Promise<T>): Promise<T> {
   return runner.withClient(async (client) => {
     await client.query("BEGIN");
@@ -39,7 +44,7 @@ async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit: (clien
       await client.query("COMMIT");
       return ergebnis;
     } catch (fehler) {
-      await client.query("ROLLBACK").catch(() => {});
+      await client.query("ROLLBACK").catch(meldeRollback);
       throw fehler;
     }
   });
@@ -53,7 +58,7 @@ export function macheNummernkaufAnspruch(runner: Runner): KaufAnspruch {
           tenantId,
           numberId,
           lauf,
-          KAUF_ANSPRUCH_MS / MS_JE_SEKUNDE,
+          KAUF_ANSPRUCH_MS / MS_PER_SECOND,
         ]);
         if (rowCount === 1) return true;
         return (await client.query(ZEILE_SQL, [tenantId, numberId])).rowCount === 0;
