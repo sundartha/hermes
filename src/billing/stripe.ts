@@ -5,6 +5,7 @@ import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./erro
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
+import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 
 const paymentMethodIdVon: (paymentMethod: unknown) => string | null = paymentMethodIdOf;
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
@@ -78,6 +79,7 @@ const PRICES_PATH = "/v1/prices";
 const CHECKOUT_SETUP_MODE = "setup";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
+const CONSENT_REQUIRED = "required";
 const OFF_SESSION = "true";
 const SUBSCRIPTION_FAILCLOSED_BEHAVIOR = "error_if_incomplete";
 
@@ -263,7 +265,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     successUrl,
     cancelUrl,
     idempotencyKey,
-    widerrufBeginn,
+    einrichtungPriceId,
     locale,
   }: {
     tenantRef: string;
@@ -273,7 +275,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     successUrl: string;
     cancelUrl: string;
     idempotencyKey?: string | undefined;
-    widerrufBeginn?: { at: string; version: string } | undefined;
+    einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
     const headers = idempotentHeaders(idempotencyKey);
@@ -286,17 +288,17 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       "line_items[0][quantity]": "1",
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
+      "consent_collection[terms_of_service]": CONSENT_REQUIRED,
+      "custom_text[terms_of_service_acceptance][message]": widerrufZustimmungText(locale ?? "en"),
     });
+    if (einrichtungPriceId) {
+      body.set("line_items[1][price]", einrichtungPriceId);
+      body.set("line_items[1][quantity]", "1");
+    }
     body.set("metadata[tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
     if (locale) body.set("locale", locale);
-    if (widerrufBeginn) {
-      for (const prefix of ["metadata", "subscription_data[metadata]"]) {
-        body.set(`${prefix}[widerruf_beginn_at]`, widerrufBeginn.at);
-        body.set(`${prefix}[widerruf_beginn_text]`, widerrufBeginn.version);
-      }
-    }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
       headers,

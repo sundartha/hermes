@@ -26,7 +26,6 @@ export type StartKonfiguration = PruefungenKonfiguration & {
   billing: {
     stripeSecretKey: string | undefined;
     stripeWebhookSecret: string | undefined;
-    numberSetupFeeCents: number;
     betterstackAlertUrl: string | undefined;
   };
   voice: {
@@ -79,8 +78,6 @@ export interface StartAbhaengigkeiten {
   };
 }
 
-const isPositiveIntegerFee = (cents: number): boolean => Number.isInteger(cents) && cents > 0;
-
 const webLoginInfraReady = (config: StartKonfiguration): boolean => Boolean(config.auth.sessionSecret);
 
 const REQUIRED_CONFIG = (
@@ -101,10 +98,6 @@ const REQUIRED_CONFIG = (
   {
     fehlt: () => config.auth.mcpAuth === "oauth" && !config.auth.oauthIssuerUrl,
     name: "OAUTH_ISSUER_URL (weil MCP_AUTH=oauth)",
-  },
-  {
-    fehlt: () => !isPositiveIntegerFee(config.billing.numberSetupFeeCents),
-    name: "NUMBER_SETUP_FEE_CENTS (muss ganzzahlig > 0 sein)",
   },
   {
     fehlt: () =>

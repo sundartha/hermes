@@ -260,6 +260,11 @@
     "zweck": "Stripe-Preis des Starter-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
+    "name": "STRIPE_NUMBER_SETUP_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis „Einrichtung Rufnummer“ (einmalig), steht auf der Bezahlseite neben dem Tarif; ohne ihn kann kein Abo abgeschlossen werden."
+  },
+  {
     "name": "TELNYX_ACCOUNT_SID",
     "pflicht": [],
     "zweck": "Kennung des Telnyx-Kontos; ohne sie bleibt die Zuordnung der Konto-Meldungen aus."

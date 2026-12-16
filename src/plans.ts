@@ -33,6 +33,8 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+export const EINRICHTUNG_RUFNUMMER = Object.freeze({ amountCents: 200 });
+
 export const CATALOG_SLUGS: readonly string[] = Object.freeze(PLAN_CATALOG.map((p) => p.slug));
 
 export function isKnownPlanSlug(slug: string): boolean {

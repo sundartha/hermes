@@ -19,7 +19,6 @@ const DEFAULT_PHONE_NUMBER_TYPE = "local";
 interface CountrySearchEntry {
   connectionId?: string;
   phoneNumberType?: string;
-  holdAmountCents?: number;
 }
 
 export interface ProviderPrice {
@@ -51,16 +50,6 @@ export function searchParamsForCountry(
     connectionId: entry?.connectionId ?? geoKonfig().telephony.telnyxConnectionId,
     type: entry?.phoneNumberType ?? DEFAULT_PHONE_NUMBER_TYPE,
   };
-}
-
-export function holdAmountForCountry(country: string | null | undefined, defaultHoldCents: number): number {
-  const key = (country ?? "").toUpperCase();
-  const entry = COUNTRY_SEARCH_PARAMS[key];
-  if (entry?.holdAmountCents === undefined) return defaultHoldCents;
-  if (!Number.isInteger(entry.holdAmountCents)) {
-    throw new Error(`holdAmountCents fuer ${key} muss Integer-Cents sein`);
-  }
-  return entry.holdAmountCents;
 }
 
 function bucketCentsFromProviderPrice(price: ProviderPrice | null | undefined, providerMicroCents: number | undefined): number | null {

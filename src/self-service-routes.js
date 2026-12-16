@@ -16,7 +16,6 @@ import {
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
   seitenSprache,
-  widerrufBeginnVersion,
 } from "./billing/subscribe.ts";
 import { aboAbgleichen } from "./billing/abo-abgleich.ts";
 import { profileAuditDetail } from "./billing/activation.ts";
@@ -30,18 +29,15 @@ import {
   resolveAutoProvisionRetry,
   retriggerFailedProvisioning,
 } from "./billing/provision-retry.ts";
-import { tenantGeoImZustand as tenantGeo } from "./store.js";
-import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
 import {
   activeNumberFor,
-  kauflandFuer,
   NUMBER_DISPLAY_STATUS,
   numberStatusFor,
   publicCall,
   speicherBereiche,
   upcomingCalendar,
 } from "./store.js";
-import { isKnownPlanSlug } from "./plans.ts";
+import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./plans.ts";
 import { tenantQuotaView } from "./billing/meter.js";
 import { statuszeileAusKopie } from "./billing/statuszeile.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
@@ -65,7 +61,7 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
-import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
+import { jetztDatum } from "./utils/zeitquelle.ts";
 
 const NEXT_SETUP_CHECKOUT = "setup-checkout";
 
@@ -122,25 +118,12 @@ async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
   };
 }
 
-function setupFeeForHomeCountry(config, homeCountry) {
-  const country = kauflandFuer(homeCountry);
-  return holdAmountForCountry(country, config.billing.numberSetupFeeCents);
-}
-
-function numberSetupFeeCentsFor(s, config, tenant) {
-  return setupFeeForHomeCountry(config, tenantGeo(s, tenant).country);
-}
-
-async function numberSetupFeeCentsOf(bereiche, config, tenant) {
-  return setupFeeForHomeCountry(config, (await bereiche.mandantProfil.tenantGeo(tenant)).country);
-}
-
 function returnSuccessUrl(publicUrl, planSlug) {
   const base = `${publicUrl}/api/self-service/billing/return?session_id={CHECKOUT_SESSION_ID}`;
   return planSlug ? `${base}&plan=${planSlug}` : base;
 }
 
-function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, widerrufBeginn, locale }) {
+function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }) {
   const successUrl = returnSuccessUrl(config.server.publicUrl, planSlug);
   const cancelUrl = `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`;
   if (!planSlug)
@@ -157,24 +140,17 @@ function createCheckoutSession({ billing, config, tenant, customerId, planSlug, 
       planSlug,
       priceId,
       customerId,
-      widerrufBeginnAt: widerrufBeginn.at,
     }),
-    widerrufBeginn,
+    einrichtungPriceId: config.billing.stripeNumberSetupPriceId,
     locale,
   });
 }
 
-async function checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt, locale }) {
-  if (!planSlug) return { priceId: null, widerrufBeginn: undefined };
+function checkoutVoraussetzungen({ config, planSlug }) {
+  if (!planSlug) return { priceId: null };
   const priceId = priceIdForPlan(planSlug, config);
   if (!priceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "plan_unconfigured" } };
-  if (hasActiveSubscription(store, tenant)) return { fehler: { status: HTTP_CONFLICT, error: "already_subscribed" } };
-  if (!zugestimmt) return { fehler: { status: HTTP_BAD_REQUEST, error: "consent_required" } };
-  const { beginn } = await bereiche.widerruf.erfassen(tenant, {
-    nowMs: jetztMs(),
-    version: widerrufBeginnVersion(locale),
-  });
-  return { priceId, widerrufBeginn: beginn };
+  return { priceId };
 }
 
 async function subscribeAndActivate({ store, billing, config, tenant, planSlug, abgleichen }) {
@@ -227,7 +203,6 @@ const KUENDIGUNG_KOERPER = koerperMit({ sprache: z.unknown() });
 const ABO_KOERPER = koerperMit({ plan: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
-  widerrufBeginn: z.boolean().catch(false),
   sprache: z.unknown(),
 });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
@@ -255,7 +230,7 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     planSlug: (await bereiche.konto.tenantSubscription(tenant)).planSlug,
     status: req.tenant.status,
-    numberSetupFeeCents: await numberSetupFeeCentsOf(bereiche, config, tenant),
+    numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
   });
 }
@@ -266,17 +241,23 @@ async function kuendbaresAbo(bereiche, tenant) {
   return laeuft && !cancelAtPeriodEnd ? subscriptionId : null;
 }
 
+async function legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo) {
+  const { customerId } = await bereiche.konto.tenantStripe(tenant);
+  if (!customerId) return null;
+  return billing.createPortalSession({
+    customerId,
+    returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
+    kuendigenAbo,
+  });
+}
+
 async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: PORTAL_ABFRAGE }, req.query);
   if (!abfrage || !requirePublicUrl(res, config)) return;
   const tenant = req.tenant.tenantId;
-  const { customerId } = await bereiche.konto.tenantStripe(tenant);
-  if (!customerId) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
-  const session = await billing.createPortalSession({
-    customerId,
-    returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
-    kuendigenAbo: abfrage.ziel === PORTAL_ZIEL_KUENDIGEN ? await kuendbaresAbo(bereiche, tenant) : null,
-  });
+  const kuendigenAbo = abfrage.ziel === PORTAL_ZIEL_KUENDIGEN ? await kuendbaresAbo(bereiche, tenant) : null;
+  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, kuendigenAbo);
+  if (!session) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
   res.redirect(HTTP_SEE_OTHER, session.url);
 }
 
@@ -335,7 +316,7 @@ export function makeSelfServiceRoutes({
       accountEmail,
       newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
       ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
-      numberSetupFeeCents: numberSetupFeeCentsFor(agentState, config, tenant),
+      numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
       currency: config.billing.paymentCurrency,
       calls: data.calls.map(publicCall),
       actionItems: data.actionItems,
@@ -554,15 +535,21 @@ export function makeSelfServiceRoutes({
       async (req, res) => {
         if (!requirePublicUrl(res, config)) return;
         const tenant = req.tenant.tenantId;
-        const { plan: planSlug, widerrufBeginn: zugestimmt, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
+        const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
         const locale = seitenSprache(sprache);
-        const voraussetzungen = await checkoutVoraussetzungen({ store, bereiche, config, tenant, planSlug, zugestimmt, locale });
+        if (planSlug && hasActiveSubscription(store, tenant)) {
+          const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant, null);
+          if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
+          audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
+          return res.json({ url: portal.url });
+        }
+        const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
         if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
-        const { priceId, widerrufBeginn } = voraussetzungen;
+        const { priceId } = voraussetzungen;
         const { session, healed } = await startCheckoutWithStaleCustomerHeal(
           { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
           (customerId) =>
-            createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, widerrufBeginn, locale }),
+            createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
         );
         if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
         audit(
