@@ -183,9 +183,8 @@ for (const [name, antwort] of [
 const FRANZOESISCHE_STIMME = "WeAAwKYcS06VmXw086yZ";
 const EIGENE_NUMMER = "+15005550006";
 const NUMMER_ID = "num_stimme";
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING language";
 
-async function mitNummerEigenerSprache(t, { richtung, sprache, agentAntwort }, lauf) {
+async function mitEigenerNummer(t, { richtung, sprache, agentAntwort }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort, { zurueckhalten: true });
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
@@ -207,8 +206,6 @@ async function mitNummerEigenerSprache(t, { richtung, sprache, agentAntwort }, l
     ownerNumber: null,
   });
   try {
-    const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, NUMMER_ID]);
-    if (rows[0]?.language !== sprache) throw new Error(`Sprache ${sprache} nicht an der Nummer gesät`);
     anbieter.gespraechFertig = true;
     await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
     const token = await idp.sign({ sub: SUB });
@@ -222,17 +219,17 @@ async function mitNummerEigenerSprache(t, { richtung, sprache, agentAntwort }, l
   }
 }
 
-test("get_call_result (outbound): die Nummer des Absenders mit französischer Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("get_call_result (outbound): die Abfrage auf Französisch fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache(t, { richtung: "outbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
+  await mitEigenerNummer(t, { richtung: "outbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
 });
 
-test("get_call_result (outbound): die Nummer des Absenders mit deutscher Sprache fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("get_call_result (outbound): die Abfrage auf Deutsch fordert die eine Stimme an, zwei Stimmen, weil der Agent die französische Stimme führt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache(t, { richtung: "outbound", sprache: "de", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
+  await mitEigenerNummer(t, { richtung: "outbound", sprache: "de", agentAntwort }, async (anzahl) => assert.equal(anzahl, ZWEI));
 });
 
-test("get_call_result (inbound): die angerufene Nummer mit französischer Sprache gibt eine Stimme aus", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("get_call_result (inbound): die Abfrage auf Französisch zur angerufenen Nummer gibt eine Stimme aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   const agentAntwort = agent({ eigene: FRANZOESISCHE_STIMME, ueberschreibbar: false });
-  await mitNummerEigenerSprache(t, { richtung: "inbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, EINS));
+  await mitEigenerNummer(t, { richtung: "inbound", sprache: "fr", agentAntwort }, async (anzahl) => assert.equal(anzahl, EINS));
 });

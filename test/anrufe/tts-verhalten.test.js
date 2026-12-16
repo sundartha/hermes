@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
-import { TELNYX_TEST_TENANT_NUMBER, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
+import { seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
@@ -17,20 +17,6 @@ const ERSTES_PAKET_FRIST_MS = "500";
 const AUSGABEFORMAT = "mp3_22050_32";
 const FAKE_MP3 = Buffer.concat([Buffer.from(FAKE_FIRST_CHUNK), Buffer.from(FAKE_REST_CHUNK)]);
 const TOKEN_IM_PLAY = /<Play>https:\/\/[^<]*\/voice\/tts\/([^<]+)<\/Play>/;
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
-
-async function starteMitDeutscherNummer(env) {
-  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber(), env });
-  try {
-    const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [TELNYX_TEST_TENANT_NUMBER, "de"]);
-    if (rows.length !== 1) throw new Error(`Testaufbau: Nummer ${TELNYX_TEST_TENANT_NUMBER} fehlt, Sprache de nicht gesetzt`);
-    return srv;
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-}
-
 async function startOrigin(antworte) {
   const aufrufe = [];
   const haengende = new Set();
@@ -63,7 +49,7 @@ async function startOrigin(antworte) {
 async function mitSynthese({ antworte, env = {} }, lauf) {
   const origin = await startOrigin(antworte);
   try {
-    const srv = await starteMitDeutscherNummer({ ...playTtsEnv(origin.url), ...env });
+    const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber(), env: { ...playTtsEnv(origin.url), ...env } });
     try {
       return await lauf(srv, origin);
     } finally {
@@ -185,7 +171,7 @@ test("Anbieter antwortet nicht rechtzeitig mit dem ersten Paket: kein Play, Logz
 });
 
 test("Anbieter nicht erreichbar: kein Play, Logzeile error", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteMitDeutscherNummer(playTtsEnv("http://127.0.0.1:1"));
+  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber(), env: playTtsEnv("http://127.0.0.1:1") });
   try {
     const texml = await eingang(srv);
     assert.ok(!texml.includes("<Play>"));

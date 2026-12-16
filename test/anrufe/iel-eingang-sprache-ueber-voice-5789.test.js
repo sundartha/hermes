@@ -21,23 +21,19 @@ const ENV = {
   ELEVENLABS_AGENT_ID: AGENT_ID,
 };
 
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
-
 function seedMitKontoDe() {
   const seed = seedWithTelnyxNumber();
   return seed;
 }
 
-async function starteMitNummernsprache(nummerSprache) {
+async function starte({ mitNeustart }) {
   const srv = await starteHermesAufPglite({ env: ENV, seed: seedMitKontoDe() });
-  if (nummerSprache === undefined) return srv;
-  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [TELNYX_TEST_TENANT_NUMBER, nummerSprache]);
-  if (rows.length !== 1) throw new Error(`Nummer ${TELNYX_TEST_TENANT_NUMBER} traegt die Sprache ${nummerSprache} nicht`);
+  if (!mitNeustart) return srv;
   return srv.neustart();
 }
 
-async function agentNachVoiceEingang(nummerSprache) {
-  const srv = await starteMitNummernsprache(nummerSprache);
+async function agentNachVoiceEingang({ mitNeustart }) {
+  const srv = await starte({ mitNeustart });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CA5789" });
     assert.equal(res.status, HTTP_OK);
@@ -60,13 +56,13 @@ async function agentNachVoiceEingang(nummerSprache) {
 }
 
 test("5789: Anruf ueber /voice, Konto de, Nummer ohne Sprache -> agent.language en", async () => {
-  const agent = await agentNachVoiceEingang(undefined);
+  const agent = await agentNachVoiceEingang({ mitNeustart: false });
   assert.equal(agent.language, "en", "eingehender Anruf startet auf Englisch");
   assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
 });
 
-test("5789: Anruf ueber /voice, Konto de, Nummer ausdruecklich fr -> agent.language en", async () => {
-  const agent = await agentNachVoiceEingang("fr");
-  assert.equal(agent.language, "en", "eingehender Anruf startet auf Englisch, Nummernsprache fr zaehlt nicht");
+test("5789: Anruf ueber /voice nach einem Neustart, Konto de, Nummer ohne Sprache -> agent.language en", async () => {
+  const agent = await agentNachVoiceEingang({ mitNeustart: true });
+  assert.equal(agent.language, "en", "eingehender Anruf startet auch nach einem Neustart auf Englisch");
   assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "englische Eroeffnung");
 });

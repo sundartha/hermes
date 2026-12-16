@@ -11,24 +11,9 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const KOSTENDECKE_ERREICHT_ENV = Object.freeze({ MAX_BUDGET_EUR: "0" });
 const ZEILEN_TRENNER = "\n";
-const NUMMER_DE = Object.freeze({ nummer: TELNYX_TEST_TENANT_NUMBER, sprache: "de" });
-
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
-
-async function starteMitNummernsprache(optionen, { nummer, sprache }) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(NUMMERNSPRACHE_SQL, [nummer, sprache]);
-    assert.equal(rows.length, 1, `Nummer ${nummer} traegt die Sprache ${sprache}`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
 
 async function mitServer(optionen, lauf) {
-  const srv = await starteMitNummernsprache(optionen, NUMMER_DE);
+  const srv = await starteHermesAufPglite(optionen);
   try {
     return await lauf(srv);
   } finally {
@@ -62,7 +47,7 @@ test("Wiederholte Zustellung desselben Anrufs: Logzeile mit Weg und Art", { time
 });
 
 test("Wiederholung nach Neustart: Logzeile mit Art keepalive", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const erster = await starteMitNummernsprache({ seed: seedWithTelnyxNumber() }, NUMMER_DE);
+  const erster = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
   let srv;
   try {
     await postTelnyxIncoming(erster, { callSid: "CAneustart" });

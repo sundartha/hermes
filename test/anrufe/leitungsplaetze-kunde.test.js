@@ -66,21 +66,9 @@ function seedKunden(anzahl, { mitBudget = false } = {}) {
   };
 }
 
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING id";
-
-async function starteKunden({ env, anzahl, mitBudget = false, sprache = "en" }) {
+async function starteKunden({ env, anzahl, mitBudget = false }) {
   const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  const srv = await starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
-  try {
-    for (let index = 0; index < anzahl; index += 1) {
-      const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [sprache, `num_lk_${index}`]);
-      if (rows.length !== 1) throw new Error(`Sprache der Nummer num_lk_${index} nicht gesät`);
-    }
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-  return srv.neustart();
+  return starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
 }
 
 async function rufeAnMit(srv, index, zusatz) {
@@ -150,8 +138,8 @@ test("S7: ein erneuter Start desselben Ziels beim vollen Kunden meldet weiter de
 const HTTP_KENNUNG = "gleichzeitig_limit";
 
 for (const sprache of ["de", "fr"])
-  test(`S8: die HTTP-Ablehnung gleichzeitig_limit nennt auch bei Kundensprache ${sprache} die Kennung`, async () => {
-    const srv = await starteKunden({ env: alleKunden(1), anzahl: 1, sprache });
+  test(`S8: die HTTP-Ablehnung gleichzeitig_limit nennt auch bei Anrufsprache ${sprache} die Kennung`, async () => {
+    const srv = await starteKunden({ env: alleKunden(1), anzahl: 1 });
     try {
       await startePlaetze(srv, 0, 2);
       const abgelehnt = await rufeAnMit(srv, 0, { to: zielVon(3), language: sprache });
