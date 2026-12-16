@@ -1,18 +1,20 @@
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
-type AnrufZeiten = {
+interface AnrufZeiten {
   answeredAt?: string | null | undefined;
   startedAt?: string | null | undefined;
   maxDurationS?: number | null | undefined;
   elNachlaufStartedAt?: string | null | undefined;
-};
+}
 
 export function callStartAnchorMs(call: AnrufZeiten): number {
   return Date.parse(call.answeredAt ?? call.startedAt ?? "");
 }
 
 function callLimitMs(call: AnrufZeiten, defaultMaxDurationS: number): number {
-  return (call.maxDurationS || defaultMaxDurationS) * MS_PER_SECOND;
+  const eigene = call.maxDurationS ?? 0;
+  const sekunden = eigene === 0 || Number.isNaN(eigene) ? defaultMaxDurationS : eigene;
+  return sekunden * MS_PER_SECOND;
 }
 
 export function remainingMaxDurationMs(
@@ -25,7 +27,7 @@ export function remainingMaxDurationMs(
   return Math.max(0, callLimitMs(call, defaultMaxDurationS) - (nowMs - anchor));
 }
 
-export function classifyCallTime(call: AnrufZeiten, nowMs: number, defaultMaxDurationS: number) {
+export function classifyCallTime(call: AnrufZeiten, nowMs: number, defaultMaxDurationS: number): { remaining: number; expired: boolean } {
   const remaining = remainingMaxDurationMs(call, nowMs, defaultMaxDurationS);
   return { remaining, expired: remaining <= 0 };
 }
