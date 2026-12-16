@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeOutboundGates, runOutboundGates } from "../../src/telephony/outbound-gates.ts";
+import { GatesBestanden } from "../../src/telephony/gates-bestanden.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
 
 const EXPECTED_ORDER = [
   "outbound_frozen",
@@ -35,6 +38,7 @@ function defaultStore() {
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: "+491700000000" }],
+      usageEvents: [],
     }),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice" }),
@@ -47,8 +51,9 @@ function defaultStore() {
     tenantInactive: () => false,
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
-    tenantSubscription: () => ({}),
-    planMinutesExceeded: () => false,
+    tenantSubscription: () => aboMitFreienMinuten(),
+    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    activeCallsForSql: async () => [],
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
     tryReserveOutboundBudget: () => true,
@@ -68,6 +73,7 @@ function defaultConfig() {
     maxCallsPerHour: 100,
     perTargetWindowMs: 3600000,
     perTargetCallCap: 100,
+    minutenJeTarif: KONTINGENT_JE_TARIF,
   };
 }
 
@@ -367,19 +373,6 @@ test("budget: store.budgetExceeded -> 402 grund=budget_tenant tenant=..., kein r
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
 });
 
-test("minutes: Plan-Minuten erschoepft -> 402 grund=minutes tenant=..., kein requestedBy", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      config: { paymentEnabled: true },
-      store: { planMinutesExceeded: () => true },
-    }),
-  );
-  const denial = await gateBy(gates, "minutes").run(baseCtx());
-  assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "minutes", "error ist der Sperrgrund, kein Satz");
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=minutes tenant=T`);
-});
-
 test("reserve_budget: Store-Throw -> 402 grund=reserve_error, kein requestedBy (fail-closed)", async () => {
   const { gates } = makeOutboundGates(
     makeDeps({
@@ -566,71 +559,127 @@ test("Sperre mit Fassade: ein gesperrter Mandant lehnt ab, ein freier laesst dur
   assert.deepEqual(gefragt, ["T", "T"]);
 });
 
-test("minutes: liest die Nutzungsereignisse des Mandanten neu, bevor es ueber die Plan-Minuten entscheidet", async () => {
-  const reihenfolge = [];
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      config: { paymentEnabled: true },
-      store: {
-        nutzungsereignisseNachladen: async (tenantId) => void reihenfolge.push(["nachladen", tenantId]),
-        planMinutesExceeded: () => {
-          reihenfolge.push(["pruefen"]);
-          return reihenfolge.length > 1;
-        },
-      },
-    }),
-  );
-  const denial = await gateBy(gates, "minutes").run(baseCtx());
-  assert.equal(denial.status, 402);
-  assert.deepEqual(reihenfolge, [["nachladen", "T"], ["pruefen"]]);
+const PERIODENBEGINN_ISO = "2026-01-01T00:00:00.000Z";
+const IN_DER_PERIODE_ISO = "2026-01-02T00:00:00.000Z";
+const VOR_DER_PERIODE_ISO = "2025-12-31T00:00:00.000Z";
+const HTTP_PAYMENT_REQUIRED = 402;
+
+const gebuchteMinuten = (menge, occurredAt = IN_DER_PERIODE_ISO) => ({
+  id: `ue_T_${menge}_${occurredAt}`,
+  tenantId: "T",
+  callId: null,
+  kind: "voice_minute",
+  quantity: menge,
+  costCents: 0,
+  occurredAt,
+  stripeMeterSent: false,
 });
 
-test("minutes: auch mit paymentEnabled false laedt das Tor nach und lehnt aufgebrauchte Minuten mit 402 ab", async () => {
-  const aufrufe = [];
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      config: { paymentEnabled: false },
-      store: { nutzungsereignisseNachladen: async () => void aufrufe.push("nachladen"), planMinutesExceeded: () => true },
-    }),
-  );
-  const denial = await gateBy(gates, "minutes").run(baseCtx());
-  assert.equal(denial?.status, 402, "aufgebrauchte Minuten werden auch mit paymentEnabled false mit 402 abgelehnt");
-  assert.deepEqual(aufrufe, ["nachladen"], "das Tor laedt die Nutzungsereignisse auch mit paymentEnabled false nach");
-});
-
-test("minutes: ein Speicher ohne Nachladen entscheidet wie bisher", async () => {
-  const { gates } = makeOutboundGates(makeDeps({ config: { paymentEnabled: true } }));
-  assert.equal(await gateBy(gates, "minutes").run(baseCtx()), null);
-});
-
-
-const PERIODENBEGINN_SEKUNDEN = Date.UTC(2026, 10, 1) / 1000;
-
-async function nachladenDesMinutentors(abos) {
-  const reihenfolge = [];
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      config: { paymentEnabled: true },
-      store: {
-        tenantSubscription: (tenantId) => abos[tenantId] ?? {},
-        nutzungsereignisseNachladen: async (...argumente) => void reihenfolge.push(["nachladen", ...argumente]),
-        planMinutesExceeded: () => {
-          reihenfolge.push(["pruefen"]);
-          return false;
-        },
-      },
-    }),
-  );
-  await gateBy(gates, "minutes").run(baseCtx());
-  return reihenfolge;
+async function minutenUrteil(gates, ctx) {
+  const ergebnis = await runOutboundGates({ gates, ctx });
+  return ergebnis instanceof GatesBestanden ? null : ergebnis;
 }
 
-test("minutes: laedt vor der Pruefung nur ab dem Periodenbeginn des Abos nach", async () => {
-  const reihenfolge = await nachladenDesMinutentors({ T: { currentPeriodStart: PERIODENBEGINN_SEKUNDEN } });
-  assert.deepEqual(reihenfolge, [["nachladen", "T", { abIso: "2026-11-01T00:00:00.000Z" }], ["pruefen"]]);
+function minutenTor({ usageEvents = [], store = {}, minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
+  const zustand = { numbers: [], usageEvents };
+  const gates = makeOutboundGates(
+    makeDeps({ store: { load: () => zustand, ...store }, config: { minutenJeTarif } }),
+  ).gates.filter((g) => g.name === "minutes");
+  return { zustand, urteil: () => minutenUrteil(gates, baseCtx()) };
+}
+
+test("minutes: 30 von 30 Minuten der Periode gebucht -> 402 grund=minutes tenant=..., kein requestedBy", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30)] }).urteil();
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `0 Restminuten -> 402, bekommen ${JSON.stringify(denial)}`);
+  assert.equal(denial.body.error, "minutes", "error ist der Sperrgrund, kein Satz");
+  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=minutes tenant=T`);
 });
 
-test("minutes: ohne Periodenbeginn laedt das Tor mit leerer Grenze nach", async () => {
-  const reihenfolge = await nachladenDesMinutentors({});
-  assert.deepEqual(reihenfolge, [["nachladen", "T", { abIso: null }], ["pruefen"]]);
+test("minutes: 29 von 30 Minuten gebucht, kein laufender Anruf -> 1 Restminute, das Tor laesst durch", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(29)] }).urteil();
+  assert.equal(denial, null, `1 Restminute -> durch, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: Minuten vor dem Periodenbeginn zaehlen nicht", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30, VOR_DER_PERIODE_ISO)] }).urteil();
+  assert.equal(denial, null, `30 Minuten der vorigen Periode -> volles Kontingent, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: ohne gebuchte Minuten verbraucht allein ein laufender, abgehobener Anruf die Restminuten -> 402 grund=minutes", async () => {
+  const laufend = [{ id: "call_laufend", answeredAt: PERIODENBEGINN_ISO }];
+  const denial = await minutenTor({ store: { activeCallsForSql: async () => laufend } }).urteil();
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `der laufende Anruf zaehlt seine angefangenen Minuten, bekommen ${JSON.stringify(denial)}`);
+  assert.equal(denial.body.error, "minutes");
+});
+
+test("minutes: ein laufender, noch nicht abgehobener Anruf zaehlt keine Minute", async () => {
+  const klingelt = [{ id: "call_klingelt", answeredAt: null }];
+  const denial = await minutenTor({ store: { activeCallsForSql: async () => klingelt } }).urteil();
+  assert.equal(denial, null, `Klingelzeit zaehlt nie, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: das Kontingent kommt aus config.billing.minutenJeTarif - bei 35 gebuchten Minuten sperrt 30, 40 laesst durch", async () => {
+  const usageEvents = [gebuchteMinuten(35)];
+  const gesperrt = await minutenTor({ usageEvents, minutenJeTarif: { starter: 30, business: 120 } }).urteil();
+  assert.equal(gesperrt?.status, HTTP_PAYMENT_REQUIRED, "starter=30, 35 gebucht -> 402");
+  const frei = await minutenTor({ usageEvents, minutenJeTarif: { starter: 40, business: 120 } }).urteil();
+  assert.equal(frei, null, `starter=40, 35 gebucht -> 5 Restminuten, bekommen ${JSON.stringify(frei)}`);
+});
+
+test("minutes: fehlt die Einstellung fuer den Tarif, ist das Kontingent 0 -> 402 grund=minutes", async () => {
+  const denial = await minutenTor({ minutenJeTarif: { starter: undefined, business: 120 } }).urteil();
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `ohne Einstellung -> 402, bekommen ${JSON.stringify(denial)}`);
+  assert.equal(denial.body.error, "minutes");
+});
+
+test("minutes: ohne Periodenbeginn gibt es 0 Restminuten -> 402 grund=minutes", async () => {
+  const denial = await minutenTor({ store: { tenantSubscription: () => ({ planSlug: "starter", zustand: "aktiv" }) } }).urteil();
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `ohne Periode -> 402, bekommen ${JSON.stringify(denial)}`);
+  assert.equal(denial.body.error, "minutes");
+});
+
+test("minutes: laedt die Nutzungsereignisse ab Periodenbeginn nach, bevor es entscheidet - Minuten aus einem anderen Prozess zaehlen", async () => {
+  const nachgeladen = [];
+  const tor = minutenTor({
+    store: {
+      nutzungsereignisseNachladen: async (tenantId, optionen) => {
+        nachgeladen.push([tenantId, optionen]);
+        tor.zustand.usageEvents.push(gebuchteMinuten(30));
+        return true;
+      },
+    },
+  });
+  const denial = await tor.urteil();
+  assert.deepEqual(nachgeladen, [["T", { abIso: PERIODENBEGINN_ISO }]], "nachgeladen wird ab dem Periodenbeginn des Abos");
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `die nachgeladenen 30 Minuten sperren, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: scheitert das Nachladen der gebuchten Minuten, lehnt das Tor ab und laesst nie durch", async () => {
+  const denial = await minutenTor({
+    store: {
+      nutzungsereignisseNachladen: async () => {
+        throw new Error("db weg");
+      },
+    },
+  }).urteil();
+  assert.ok(denial && denial.status >= HTTP_PAYMENT_REQUIRED, `Lesefehler -> Ablehnung, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: scheitert das Lesen der laufenden Anrufe, lehnt das Tor ab und laesst nie durch", async () => {
+  const denial = await minutenTor({
+    store: {
+      activeCallsForSql: async () => {
+        throw new Error("db weg");
+      },
+    },
+  }).urteil();
+  assert.ok(denial && denial.status >= HTTP_PAYMENT_REQUIRED, `Lesefehler -> Ablehnung, bekommen ${JSON.stringify(denial)}`);
+});
+
+test("minutes: der Betreiber-Mandant ist ausgenommen", async () => {
+  const gates = makeOutboundGates(
+    makeDeps({ store: { tenantSubscription: () => ({}) }, config: { minutenJeTarif: { starter: undefined, business: undefined } } }),
+  ).gates.filter((g) => g.name === "minutes");
+  const denial = await minutenUrteil(gates, baseCtx({ tenantId: BOOTSTRAP_TENANT_ID }));
+  assert.equal(denial, null, "Betreiber ohne Abo und ohne Kontingent wird nicht minuten-gesperrt");
 });

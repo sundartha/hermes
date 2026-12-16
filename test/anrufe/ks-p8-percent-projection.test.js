@@ -7,6 +7,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const MS_PER_SECOND = 1000;
 const PERIOD_END_SEC = Date.UTC(2026, 6, 15) / MS_PER_SECOND;
@@ -56,11 +57,12 @@ function makeMockStore({ state, subscription = {} } = {}) {
   };
 }
 
-function makeConfig() {
+function makeConfig({ minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
   return withConfigNamespaces({
     multiTenant: false,
     claudeModel: "claude-haiku-4-5",
     voiceEngine: "budget",
+    minutenJeTarif,
   });
 }
 
@@ -72,10 +74,10 @@ function makeTenant() {
   };
 }
 
-async function mount(store) {
+async function mount(store, config = makeConfig()) {
   const app = express();
   app.use(express.json());
-  app.use(makeReadRoutes({ store, config: makeConfig(), audit: () => {}, tenant: makeTenant() }));
+  app.use(makeReadRoutes({ store, config, audit: () => {}, tenant: makeTenant() }));
   const server = await new Promise((res) => {
     const s = app.listen(0, () => res(s));
   });
@@ -197,6 +199,20 @@ test("K8: reine Leseprojektion - usageEvents byte-identisch, kein save()", async
     await abrufMitFrist(`${srv.base}/api/state`);
     assert.equal(JSON.stringify(state.usageEvents), before);
     assert.equal(saveCalls, 0);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("K8: Kontingent aus der Einstellung - MINUTEN_STARTER 60, 12 verbraucht -> 20 Prozent", async () => {
+  const store = makeMockStore({
+    state: seedQuotaState({ usedMinutes: 12 }),
+    subscription: { planSlug: "starter", currentPeriodEnd: PERIOD_END_SEC },
+  });
+  const srv = await mount(store, makeConfig({ minutenJeTarif: { starter: 60, business: 120 } }));
+  try {
+    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
+    assert.equal(body.usage.planUsagePercent, 20, "12 von 60 Minuten aus der Einstellung sind 20 Prozent");
   } finally {
     await srv.stop();
   }

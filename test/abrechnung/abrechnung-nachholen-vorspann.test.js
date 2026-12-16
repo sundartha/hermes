@@ -222,6 +222,7 @@ afterEach(async () => {
 const ANRUF_SQL = `SELECT status, answered_at AS "answeredAt", ended_at AS "endedAt", billed_at AS "billedAt"
   FROM call WHERE id = $1`;
 const KOSTEN_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
+const MINUTE_SQL = `SELECT occurred_at AS "occurredAt" FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'`;
 const ersteZeile = async (text, werte) => {
   const { rows } = await umgebung.srv.sql(text, werte);
   return rows[0];
@@ -373,6 +374,12 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
   assert.ok(
     Date.parse(anruf.endedAt) - Date.parse(anruf.answeredAt) < MS_PRO_MINUTE,
     `Endzeit des Auflegens, nicht des Nachholens: ${anruf.answeredAt} bis ${anruf.endedAt}`,
+  );
+  const { occurredAt } = await ersteZeile(MINUTE_SQL, [callId]);
+  assert.equal(
+    new Date(occurredAt).toISOString(),
+    new Date(anruf.answeredAt).toISOString(),
+    "die nachgeholte Minute traegt den Zeitpunkt des Abhebens, nicht das Ende des Anrufs",
   );
 
   const gebucht = await kostenCents();

@@ -51,7 +51,7 @@ async function nachgebucht(t, hermes, anruf) {
   assert.deepEqual(await hermes.ereignisse(anruf), [minutenEreignis(anruf)]);
 }
 
-test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Anrufende nach und lässt die Kostendecke unverändert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Abheben nach und lässt die Kostendecke unverändert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }), { stoerung: ereignisStoerung(MANDANT_A) });
   const anruf = lauf.anrufe;
   const alt = await instanz(t, lauf);

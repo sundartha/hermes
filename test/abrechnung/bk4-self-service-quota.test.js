@@ -8,6 +8,7 @@ import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "quota-web-secret-0123456789";
 const SUB = "quota-sub";
@@ -17,7 +18,7 @@ const PERIOD_END_SEC = Math.floor(Date.now() / 1000) + 7 * SECONDS_PER_DAY;
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function setup({ paymentEnabled = true } = {}) {
+async function setup({ paymentEnabled = true, minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
   const { store, db } = await makePgTestStore();
   const runner = {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -44,7 +45,7 @@ async function setup({ paymentEnabled = true } = {}) {
       webAuthMw,
       webAuthPendingMw,
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled, publicUrl: "https://test.local" }),
+      config: withConfigNamespaces({ paymentEnabled, publicUrl: "https://test.local", minutenJeTarif }),
       billing: {},
       accounts,
       provision: async () => {},
@@ -166,6 +167,26 @@ test("(f) aktives Abo ohne aufloesbaren Anker -> exhausted true, Rest 0 (== Gate
     const { body } = await getState(s);
     assert.equal(body.quota.exhausted, true);
     assert.equal(body.quota.remainingMinutes, 0);
+  } finally {
+    await s.close();
+  }
+});
+
+test("(g) das Kontingent im Zustand kommt aus der Einstellung: MINUTEN_STARTER 45 und 10 gebucht ergibt 45 und Rest 35", async () => {
+  const s = await setup({ minutenJeTarif: { starter: 45, business: 120 } });
+  try {
+    ops.setTenantSubscription(s.store.load(), TENANT, {
+      subscriptionId: "sub_q",
+      planSlug: "starter",
+      currentPeriodEnd: PERIOD_END_SEC,
+    });
+    seedVoice(s.store, TENANT, 10);
+    const { body } = await getState(s);
+    assert.deepEqual(
+      body.quota,
+      { includedMinutes: 45, usedMinutes: 10, remainingMinutes: 35, exhausted: false },
+      "includedMinutes und remainingMinutes folgen der Einstellung, nicht dem Tarifkatalog",
+    );
   } finally {
     await s.close();
   }

@@ -6,6 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
 const EINRICHTUNGSGEBUEHR_CENT = 700;
@@ -49,6 +50,7 @@ async function startePortal({ aktiv }) {
       publicUrl: "https://test.local",
       numberSetupFeeCents: EINRICHTUNGSGEBUEHR_CENT,
       paymentCurrency: "eur",
+      minutenJeTarif: KONTINGENT_JE_TARIF,
     }),
     billing: {},
     provision: async () => {},

@@ -8,6 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "T";
@@ -40,6 +41,7 @@ function kettenStore(overrides = {}) {
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_secp6" })],
+      usageEvents: [],
     }),
     numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_secp6" }),
     kycReached: () => true,
@@ -55,8 +57,8 @@ function kettenStore(overrides = {}) {
     tenantInactive: () => false,
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
-    tenantSubscription: () => ({}),
-    planMinutesExceeded: () => false,
+    tenantSubscription: () => aboMitFreienMinuten(),
+    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
     tryReserveOutboundBudget: () => true,
@@ -107,6 +109,7 @@ function testConfig(overrides = {}) {
     telnyxElevenLabs: {},
     voiceEngine: "budget",
     publicUrl: "http://127.0.0.1:1",
+    minutenJeTarif: KONTINGENT_JE_TARIF,
     ...overrides,
   });
 }
@@ -203,7 +206,7 @@ const KETTEN_QUELLEN = Object.freeze({
   countOutboundCallsSince: VARIANTE.STANDARD,
   tenantInactive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
-  planMinutesExceeded: VARIANTE.BEZAHLPFLICHTIG,
+  nutzungsereignisseNachladen: VARIANTE.STANDARD,
   budgetExceeded: VARIANTE.STANDARD,
   tenantBudgetSnapshot: VARIANTE.STANDARD,
   withStoreLock: VARIANTE.STANDARD,

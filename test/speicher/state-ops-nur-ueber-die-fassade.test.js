@@ -28,7 +28,6 @@ const DOPPELTE_NAMEN = [
   "markNumberElInboundTrunkBelegt",
   "newId",
   "pendingConsult",
-  "planMinutesExceeded",
   "setTenantGeo",
   "tenantActiveSubscriber",
   "tenantGeo",
@@ -38,7 +37,6 @@ const DOPPELTE_NAMEN = [
 ];
 
 const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
-  "src/billing/meter.js": ["planMinutesExceeded"],
   "src/billing/provision-retry-sweep.ts": ["tenantStripe"],
   "src/billing/provision-retry.ts": ["tenantActiveSubscriber", "tenantStripe"],
   "src/billing/provision-trigger.ts": ["tenantGeo"],
