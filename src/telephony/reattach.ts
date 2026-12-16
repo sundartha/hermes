@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { classifyCallTime } from "../store/state-ops.js";
+import { classifyCallTime } from "../store.js";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 

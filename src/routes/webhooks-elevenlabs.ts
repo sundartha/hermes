@@ -20,7 +20,7 @@ import {
   elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
-} from "../store/state-ops.js";
+} from "../store.js";
 import { safeEqual } from "../util.ts";
 import {
   HTTP_BAD_REQUEST,

@@ -30,7 +30,7 @@ import {
   resolveAutoProvisionRetry,
   retriggerFailedProvisioning,
 } from "./billing/provision-retry.ts";
-import { tenantGeo } from "./store/state-ops.js";
+import { tenantGeoImZustand as tenantGeo } from "./store.js";
 import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
 import {
   activeNumberFor,
