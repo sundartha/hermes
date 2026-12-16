@@ -57,7 +57,7 @@ const deNewsletter = de.newsletter;
 const zustand = async (s, abfrage) =>
   JSON.parse((await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie })).body);
 
-test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch, auch bei altem defaultLanguage=es", async () => {
+test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch", async () => {
   const s = await setup();
   try {
     const body = await zustand(s, "");
@@ -114,10 +114,9 @@ test("Seite ohne Anruf: Newsletter-Bestaetigungsmail, Bestaetigungs- und Abmelde
   }
 });
 
-test("Seite ohne Anruf: Eroeffnungs-Migration setzt den englischen Pflichtsatz, auch bei altem defaultLanguage=es", async () => {
+test("Seite ohne Anruf: Eroeffnungs-Migration setzt den englischen Pflichtsatz", async () => {
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, "t_es");
-  await db.query(`UPDATE tenant SET default_language = 'es' WHERE id = 't_es'`);
   await db.query(
     `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
      VALUES ('t_es', 'Hermes', 'Hola, soy Hermes.', false, false, false, false, false)`,

@@ -29,10 +29,10 @@ test("Nummernland-Nachtrag beim Start: Land aus der Nummer, Nummer ohne erkennba
   } finally {
     console.log = original;
   }
-  const { rows } = await db.query("SELECT id, country, language FROM number WHERE id IN ('num_fr', 'num_unbekannt') ORDER BY id");
+  const { rows } = await db.query("SELECT id, country FROM number WHERE id IN ('num_fr', 'num_unbekannt') ORDER BY id");
   assert.deepEqual(rows, [
-    { id: "num_fr", country: "FR", language: null },
-    { id: "num_unbekannt", country: null, language: null },
+    { id: "num_fr", country: "FR" },
+    { id: "num_unbekannt", country: null },
   ]);
   assert.deepEqual(zeilen.filter((z) => z.includes("number geo backfill")), ["[migrate] number geo backfill: 1 Zeile(n) geheilt"]);
 });

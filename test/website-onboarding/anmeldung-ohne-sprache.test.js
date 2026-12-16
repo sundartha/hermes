@@ -24,7 +24,7 @@ async function mandantenZeile(db, tenantId) {
   return { land: zeile.country, zeitzone: zeile.timezone, sprachwerte };
 }
 
-const ZEILE_FR_OHNE_SPRACHE = { land: "FR", zeitzone: "Europe/Paris", sprachwerte: [null, null] };
+const ZEILE_FR_OHNE_SPRACHE = { land: "FR", zeitzone: "Europe/Paris", sprachwerte: [null] };
 
 async function onboarden({ provisioningEnabled, tenantId }) {
   const { store, db } = await makePgTestStore();

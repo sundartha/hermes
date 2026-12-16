@@ -213,7 +213,7 @@ test("Hermes auf pglite: ein Feld ohne Spalte bricht den Start ab und nennt das 
 });
 
 test("Hermes auf pglite: ein Wert, der nicht wertgleich lesbar ist, bricht den Start ab und nennt das Feld", async () => {
-  await startScheitertMit(seedState({ settings: { language: "fr" } }), new RegExp(`settings\\.${BOOTSTRAP_TENANT_ID}\\.language`));
+  await startScheitertMit(seedState({ settings: { stand: 7 } }), new RegExp(`settings\\.${BOOTSTRAP_TENANT_ID}\\.stand`));
 });
 
 test("Hermes auf pglite: ein Bereich, den die Hilfe nicht saeen kann, bricht den Start ab und nennt ihn", async () => {
