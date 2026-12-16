@@ -64,7 +64,6 @@ export interface LaufAbhaengigkeiten {
 function jobOptionsFor(number: Nummer | null, billingConfig: BillingKonfig) {
   const country = number?.country;
   const geo = searchParamsForCountry(country);
-  if (!billingConfig.paymentEnabled) return geo;
   return {
     ...geo,
     holdAmountCents: holdAmountForCountry(country, billingConfig.numberSetupFeeCents),
@@ -76,8 +75,8 @@ function skippedOverFailedNumber(result: JobErgebnis) {
   return Boolean(result.skipped && result.status === NUMBER_STATUS.FAILED);
 }
 
-function isNewPaidNumber(result: JobErgebnis, billingConfig: BillingKonfig) {
-  return Boolean(billingConfig.paymentEnabled && result.number);
+function isNewPaidNumber(result: JobErgebnis) {
+  return Boolean(result.number);
 }
 
 export function makeProvisioningLauf({
@@ -141,7 +140,7 @@ export function makeProvisioningLauf({
   }
 
   function meterNewNumber(result: JobErgebnis): Promise<unknown> | undefined {
-    if (!isNewPaidNumber(result, config.billing)) return;
+    if (!isNewPaidNumber(result)) return;
     const bestaetigungen: Promise<void>[] = [];
     try {
       metering.recordNumberMonthMeter(result.number, new Date(jetzt()).toISOString(), bestaetigungen);
@@ -162,7 +161,7 @@ export function makeProvisioningLauf({
     };
     deps.sipRegistrar = elevenlabsNummern().sipRegistrarWennAktiv(config);
     deps.inboundTrunkSchreiber = elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config);
-    if (config.billing.paymentEnabled) deps.billing = billing;
+    deps.billing = billing;
     await queue.drain((queuedJob) => runQueuedJob(state, queuedJob, deps), PROVISION_NUMBER_JOB);
   }
 
