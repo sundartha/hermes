@@ -28,11 +28,17 @@ test("Der Nummern-Port liefert Registrar und Trunk-Schreiber nur bei eingeschalt
   assert.equal(typeof port.inboundTrunkSchreiberWennErlaubt, "function");
 });
 
-test("Der Outbound-Port reicht Konstante, Sprachwahl und Ende-Schreiber des Anrufstarts durch", async () => {
+test("Der Outbound-Port reicht Konstante, Sprachwahl und Ende-Zeitpunkt des Anrufstarts durch", async () => {
   const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
   const port = elevenlabsOutbound();
   assert.equal(port.ANSWERED_REASON_NOT_ANSWERED, "call_duration_secs_zero_not_answered");
   assert.equal(typeof port.ELEVENLABS_PROVIDER_MAX_DURATION_S, "number");
   assert.equal(typeof port.callLocaleOf, "function");
-  assert.equal(typeof port.endeSchreiberFuer, "function");
+  assert.equal(typeof port.endeZeitpunktFuer, "function");
+});
+
+test("Der Outbound-Port bietet keinen eigenen Ende-Schreiber an, ein Anrufende entsteht nur ueber beendeAnruf", async () => {
+  const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
+  const port = elevenlabsOutbound();
+  assert.equal(Object.hasOwn(port, "endeSchreiberFuer"), false, "der ElevenLabs-Port darf endeSchreiberFuer nicht mehr durchreichen: das Ende beschreibt der Aufrufer als Angabe an beendeAnruf");
 });

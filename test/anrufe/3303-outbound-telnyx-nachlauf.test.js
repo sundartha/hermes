@@ -202,6 +202,39 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
   });
 });
 
+const MS_PER_MINUTE = 60_000;
+const GRUND_ANBIETER_ABBRUCH = "provider-error";
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
+const GESPRAECHSERGEBNISSE = [
+  { fall: "fertig", antwort: GESPRAECH_FERTIG, status: "completed", grund: null },
+  { fall: "vom Anbieter nach dem Abheben abgebrochen", antwort: { ...GESPRAECH_FERTIG, status: "failed" }, status: "failed", grund: GRUND_ANBIETER_ABBRUCH },
+];
+
+for (const { fall, antwort, status, grund } of GESPRAECHSERGEBNISSE) {
+  test(`6185: Gespraechsergebnis ${fall} eines gebundenen Auftrags -> Status ${status}, Traeger-Ende als endedAt, answeredAt und Fehlergrund wie heute, Minuten bis zum Traeger-Ende genau einmal gebucht`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const id = `call_6185_ergebnis_${status}`;
+    await mitServer({ calls: [gebunden(id)] }, async ({ srv, el }) => {
+      await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
+      const answeredAt = anrufIn(await srv.leseSpeicher(), id).answeredAt;
+      await postStatus(srv, id, "completed");
+      await srv.warteBis(t, () => srv.stdout.includes("[el-inbound] nachlauf gestartet"));
+      const traegerEnde = anrufIn(await srv.leseSpeicher(), id).elNachlaufStartedAt;
+      assert.ok(traegerEnde, "der Nachlauf hat begonnen");
+      el.setzeAntwort(antwort);
+      const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+      const call = anrufIn(stand, id);
+      assert.deepEqual(
+        { status: call.status, endedAt: call.endedAt, answeredAt: call.answeredAt, grund: call.failureReason ?? null },
+        { status, endedAt: traegerEnde, answeredAt, grund },
+        "Endstatus, Traeger-Ende, Annahmezeit und Fehlergrund wie heute",
+      );
+      const minutenBisTraegerEnde = Math.ceil((Date.parse(traegerEnde) - Date.parse(answeredAt)) / MS_PER_MINUTE);
+      assert.deepEqual((await srv.sql(MINUTEN_SQL, [id])).rows.map((zeile) => zeile.minuten), [minutenBisTraegerEnde], "genau eine Abrechnungsbuchung mit den Minuten bis zum Traeger-Ende");
+      assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+    });
+  });
+}
+
 test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = ["no-answer", "busy", "canceled"].map((status) => ({ status, id: `call_3303_k6_${status}` }));
   await mitServer({ calls: faelle.map(({ id }) => ausgehend(id)) }, async ({ srv }) => {
