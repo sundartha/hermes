@@ -183,7 +183,7 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
       load: () => state,
       save: () => {},
       withStoreLock: (fn) => fn(),
-      tenantIdpSubject: () => null,
+      tenantSubscription: () => ({ zustand: "beendet" }),
       setContractEndCleanupPending: (tenantId, patch) => {
         const tenant = state.tenants.find((candidate) => candidate.id === tenantId);
         if (tenant) Object.assign(tenant, patch);
@@ -195,7 +195,6 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   const boundResult = await attemptContractEndCleanup({
     store: fakeContractStore(bound),
     numberProvisioner: fakeProvisioner(),
-    workos: null,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: "t1",
@@ -206,7 +205,6 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   const freeResult = await attemptContractEndCleanup({
     store: fakeContractStore(free),
     numberProvisioner: fakeProvisioner(),
-    workos: null,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: "t1",

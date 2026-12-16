@@ -19,7 +19,7 @@ const fakeLogger = () => ({ log: () => {}, warn: () => {} });
 
 function seedState(over = {}) {
   return {
-    tenants: [{ id: TENANT }],
+    tenants: [{ id: TENANT, zustand: "beendet" }],
     numbers: [
       {
         id: "n1",
@@ -44,14 +44,14 @@ function fakeStore(state) {
     load: () => state,
     save: () => {},
     withStoreLock: (fn) => fn(),
-    tenantIdpSubject: () => null,
+    tenantSubscription: (tenantId) => ({ zustand: findTenant(tenantId)?.zustand ?? null }),
     setContractEndCleanupPending: (tenantId, patch) => {
       const tenant = findTenant(tenantId);
       if (tenant) Object.assign(tenant, patch);
       return tenant ?? null;
     },
     tenantsPendingContractEndCleanup: () =>
-      state.tenants.filter((tenant) => tenant.numberReleasePending || tenant.workosDeletePending),
+      state.tenants.filter((tenant) => tenant.numberReleasePending),
   };
 }
 
@@ -62,7 +62,6 @@ test("E5-01: attemptContractEndCleanup reicht sipRegistrar an die Freigabe durch
   const result = await attemptContractEndCleanup({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
-    workos: null,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: TENANT,
@@ -84,7 +83,6 @@ test("E5-01 Positiv-Kontrolle: attemptContractEndCleanup OHNE sipRegistrar -> Fr
   const result = await attemptContractEndCleanup({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
-    workos: null,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: TENANT,

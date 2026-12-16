@@ -504,25 +504,18 @@ test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard fal
     setContractEndCleanupPending(zustand, "t_unbekannt", { numberReleasePending: true }),
     null,
   );
-  const keineFlags = { numberReleasePending: false, workosDeletePending: false };
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_unbekannt"), keineFlags);
+  const keineFlags = { numberReleasePending: false };
+  assert.deepEqual(contractEndCleanupPending(zustand, "t_unbekannt"), keineFlags, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
   registerTenant(zustand, "t_cleanup");
   assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), keineFlags);
   assert.equal(setContractEndCleanupPending(zustand, "t_cleanup").id, "t_cleanup");
   setContractEndCleanupPending(zustand, "t_cleanup", { numberReleasePending: true });
-  setContractEndCleanupPending(zustand, "t_cleanup", { workosDeletePending: true });
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), {
-    numberReleasePending: true,
-    workosDeletePending: true,
-  });
+  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), { numberReleasePending: true });
   setContractEndCleanupPending(zustand, "t_cleanup", { numberReleasePending: false });
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), {
-    numberReleasePending: false,
-    workosDeletePending: true,
-  });
+  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), { numberReleasePending: false });
 });
 
-test("tenantsPendingContractEndCleanup: genau die Mandanten mit mindestens einem offenen Flag", () => {
+test("tenantsPendingContractEndCleanup: genau die Mandanten mit offener Nummern-Freigabe, ein alter Vermerk zur Login-Löschung zählt nicht", () => {
   const zustand = makeDefaultState();
   registerTenant(zustand, "t_nummer");
   registerTenant(zustand, "t_workos");
@@ -531,7 +524,8 @@ test("tenantsPendingContractEndCleanup: genau die Mandanten mit mindestens einem
   setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
   assert.deepEqual(
     tenantsPendingContractEndCleanup(zustand).map((tenant) => tenant.id),
-    ["t_nummer", "t_workos"],
+    ["t_nummer"],
+    "nur der offene Vermerk zur Nummern-Freigabe zählt",
   );
 });
 

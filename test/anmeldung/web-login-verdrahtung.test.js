@@ -90,7 +90,15 @@ function makeStore({ tenants = [] } = {}) {
       return [];
     },
     tenantExists: (id) => state.tenants.some((t) => t.id === id),
-    tenantSubscription: () => ({ cancelAtPeriodEnd: false }),
+    tenantSubscription: (id) => {
+      const tenant = state.tenants.find((t) => t.id === id);
+      return { cancelAtPeriodEnd: false, subscriptionId: tenant?.stripeSubscriptionId ?? null, zustand: tenant?.stripeAboZustand ?? null };
+    },
+    setTenantSubscription(id, patch) {
+      log.calls.push(["setTenantSubscription", id, patch]);
+      const tenant = state.tenants.find((t) => t.id === id);
+      if (tenant && patch.zustand !== undefined) tenant.stripeAboZustand = patch.zustand;
+    },
     tenantStripe: (id) => ({ customerId: state.tenants.find((t) => t.id === id)?.stripeCustomerId }),
   };
   const store = new Proxy(base, {
