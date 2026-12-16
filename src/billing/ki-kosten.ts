@@ -28,7 +28,7 @@ interface Erfassung {
   usage: unknown;
 }
 
-const imProzess = new Map<string, KiAntwort>();
+const imProzess = new Map<string, { antwort: KiAntwort; geschaetzt: boolean }>();
 
 const zahlOderNull = (wert: unknown): number | null => (typeof wert === "number" && Number.isFinite(wert) && wert >= 0 ? wert : null);
 
@@ -123,15 +123,15 @@ export async function kiAntwortErfassen(erfassung: Erfassung): Promise<void> {
     const gefunden = zuAntwort(erfassung);
     if (gefunden === null) return;
     const ausgang = await ablegenOderVormerken(gefunden.antwort, gefunden.geschaetzt);
-    if (ausgang === "offen") imProzess.set(gefunden.antwort.id, gefunden.antwort);
+    if (ausgang === "offen") imProzess.set(gefunden.antwort.id, { antwort: gefunden.antwort, geschaetzt: gefunden.geschaetzt });
   } catch (err) {
     console.warn(`[ki-kosten] erfassen fehlgeschlagen: ${fehlerText(err)}`);
   }
 }
 
 export async function kiImProzessNachholen(): Promise<void> {
-  for (const [id, antwort] of [...imProzess]) {
-    const ausgang = await ablegenOderVormerken(antwort, false);
+  for (const [id, { antwort, geschaetzt }] of [...imProzess]) {
+    const ausgang = await ablegenOderVormerken(antwort, geschaetzt);
     if (ausgang !== "offen") imProzess.delete(id);
   }
 }
