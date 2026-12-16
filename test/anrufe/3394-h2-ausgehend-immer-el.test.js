@@ -4,6 +4,7 @@ import { seedState, EL_OUTBOUND_ZUGANG_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 
 const HTTP_OK = 200;
@@ -20,7 +21,7 @@ const SERVER_ENV = Object.freeze({
 const seed = () =>
   seedState({
     tenants: [
-      { id: MANDANT, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "DE" },
+      { id: MANDANT, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "DE", ...kontingentSaat() },
     ],
     numbers: [
       {
