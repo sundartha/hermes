@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from "../helpers.js";
+import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
@@ -139,6 +140,7 @@ function withProdEnv(fn) {
 const REQUIRED_OK_PROD = {
   anthropicApiKey: "x",
   publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, ...AUF_POSTGRES, ...STRIPE_KONFIGURATION_OK,
+  stripeSecretKey: STRIPE_START_LIVE_SCHLUESSEL,
   platformSpendWarnPercent: 0,
   mcpAuth: "", skipTwilioSignatureCheck: false, oauthIssuerUrl: "", dashboardPassword: "",
 };

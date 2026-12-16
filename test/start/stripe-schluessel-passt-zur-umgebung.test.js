@@ -18,6 +18,7 @@ const ALARM_ADRESSE = "https://in.logs.betterstack.com/erfundener-eingang";
 const ERFUNDENER_TEIL = "erfunden_startpruefung";
 const BOOT_VERWEIGERT = /Boot wird verweigert/;
 const TESTMODUS_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Testmodus).*$/m;
+const FEHLT_BEFUND = /fehlt\/ungueltig: STRIPE_SECRET_KEY/;
 const LIVE_BEFUND = /^(?=.*STRIPE_SECRET_KEY)(?=.*Live-Schlüssel)(?=.*Staging).*$/m;
 
 const HOSTING_UMGEBUNG = {
@@ -103,7 +104,6 @@ for (const [elevenLabsUmgebung, stripeSecretKey, muster, befund] of VERWEIGERT) 
 const ERLAUBT = [
   ["Hosting live mit sk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL],
   ["Hosting live mit rk_live_…", true, "production", STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT],
-  ["Hosting live mit leerem Schlüssel", true, "production", ""],
   [
     "Hosting live mit sk_live_…, das sk_test_ im Inneren trägt",
     true,
@@ -118,10 +118,8 @@ const ERLAUBT = [
   ],
   ["Staging mit sk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL],
   ["Staging mit rk_test_…", true, "staging", STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT],
-  ["Staging mit leerem Schlüssel", true, "staging", ""],
   ["lokal mit sk_test_…", false, "production", STRIPE_START_TEST_SCHLUESSEL],
   ["lokal in der Staging-Umgebung mit sk_live_…", false, "staging", STRIPE_START_LIVE_SCHLUESSEL],
-  ["lokal mit leerem Schlüssel", false, "production", ""],
 ];
 
 for (const [name, hosting, elevenLabsUmgebung, stripeSecretKey] of ERLAUBT) {
@@ -129,5 +127,22 @@ for (const [name, hosting, elevenLabsUmgebung, stripeSecretKey] of ERLAUBT) {
     const { erlaubt, ausgabe } = pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey });
     assert.equal(erlaubt, true, ausgabe);
     assert.doesNotMatch(ausgabe, /STRIPE_SECRET_KEY/);
+  });
+}
+
+const LEERER_SCHLUESSEL = [
+  ["Hosting live mit leerem Schlüssel", true, "production"],
+  ["Staging mit leerem Schlüssel", true, "staging"],
+  ["lokal mit leerem Schlüssel", false, "production"],
+];
+
+for (const [name, hosting, elevenLabsUmgebung] of LEERER_SCHLUESSEL) {
+  test(`${name}: Startprüfung verweigert, weil der Schlüssel fehlt, nicht wegen des Modus`, () => {
+    const { erlaubt, ausgabe } = pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey: "" });
+    assert.equal(erlaubt, false, "ohne STRIPE_SECRET_KEY kein Start");
+    assert.match(ausgabe, BOOT_VERWEIGERT);
+    assert.match(ausgabe, FEHLT_BEFUND);
+    assert.doesNotMatch(ausgabe, TESTMODUS_BEFUND);
+    assert.doesNotMatch(ausgabe, LIVE_BEFUND);
   });
 }
