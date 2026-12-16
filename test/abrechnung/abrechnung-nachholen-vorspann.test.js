@@ -389,6 +389,27 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
   assert.equal(await kostenCents(), gebucht, "nach dem Neustart wird der nachgeholte Anruf nicht ein zweites Mal gebucht");
 });
 
+test("8136-K2: scheitert die Abrechnung eines nie abgehobenen Anrufs beim Auflegen am gesperrten Speicher, wird er nach dem Entsperren im Fristen-Takt als abgerechnet markiert, ohne Sprachminute und ohne Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await starteHermes();
+  const { srv } = umgebung;
+  const callId = await gewaehlterAnruf(t);
+  const vorher = await kostenCents();
+  await mitSperre(SPERRE_ALLES, async () => {
+    const auflegen = sende(callId, "call.hangup");
+    await speicherBis(t, () => abrechnungGescheitert(callId));
+    await auflegen;
+    await srv.abschlussAbwarten();
+    assert.equal((await anrufIn(callId)).billedAt, null, "am gesperrten Speicher ist der Anruf noch nicht abgerechnet");
+  });
+
+  await abgerechnetOderTakteVorbei(t, callId);
+  const anruf = await anrufIn(callId);
+  assert.ok(anruf.billedAt, "nach dem Entsperren ist der nie abgehobene Anruf im Fristen-Takt als abgerechnet markiert");
+  assert.equal(anruf.answeredAt, null, "der Anruf wurde nie abgehoben");
+  assert.equal(await ersteZeile(MINUTE_SQL, [callId]), undefined, "für den nie abgehobenen Anruf ist keine Sprachminute gebucht");
+  assert.equal(await kostenCents(), vorher, "der nie abgehobene Anruf kostet den Kunden nichts");
+});
+
 test("7775-K6: erst die nachgeholten 7 Cent erreichen die Kostendecke; danach lehnt POST /api/calls wie bei erreichter Kostendecke ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes({ DEFAULT_TENANT_BUDGET_CENTS: String(DECKE_CENTS) });
   const { srv } = umgebung;
