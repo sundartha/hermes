@@ -60,3 +60,43 @@ test("Ein Mutant in einem eingebetteten Skript ist Kandidat jeder Testdatei, auc
     rmSync(arbeit, { recursive: true, force: true });
   }
 });
+
+const WIDGET_DATEI = "src/ui/widgets/gemeinsam/ist-objekt.ts";
+const WIDGET_QUELLE = [
+  "export function istObjekt(wert: unknown): boolean {",
+  '  return typeof wert === "object" && wert !== null;',
+  "}",
+  `void stryMutAct_9fa48("${MUTANT}");`,
+  "function stryMutAct_9fa48() {",
+  "  return false;",
+  "}",
+  "",
+].join("\n");
+const IMPORTIERT_WIDGET_DATEI = ['import { test } from "node:test";', `import { istObjekt } from "../${WIDGET_DATEI}";`, 'test("istObjekt", () => {', "  istObjekt({});", "});", ""].join("\n");
+
+function messeWidgetDatei(arbeit) {
+  const ordner = join(arbeit, "repo");
+  mkdirSync(ordner);
+  imRepo(ordner, "init", "-q");
+  legeAn(ordner, "package.json", JSON.stringify({ type: "module" }));
+  legeAn(ordner, WIDGET_DATEI, "export {};\n");
+  legeAn(ordner, "test/ist-objekt.test.js", IMPORTIERT_WIDGET_DATEI);
+  legeAn(ordner, "test/unbeteiligt.test.js", 'import { test } from "node:test";\ntest("unbeteiligt", () => {});\n');
+  imRepo(ordner, "add", "--", ".");
+  imRepo(ordner, "commit", "-q", "-m", "basis");
+  const basis = imRepo(ordner, "rev-parse", "HEAD");
+  legeAn(ordner, WIDGET_DATEI, WIDGET_QUELLE);
+  const ablage = join(arbeit, "testlauf");
+  const lauf = testlaufMessen({ repo: ordner, basis, dateien: ["test/ist-objekt.test.js", "test/unbeteiligt.test.js"], ablage });
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: WIDGET_DATEI, kennung: MUTANT }] }).abdeckung;
+}
+
+test("Ein Mutant in einer importierten Widget-Datei unter src/ui/widgets/ gehört nur zu dem Test, der sie importiert, nicht ungefiltert zu jedem", () => {
+  const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-widget-")));
+  try {
+    assert.deepEqual(messeWidgetDatei(arbeit), { "test/ist-objekt.test.js": [MUTANT], "test/unbeteiligt.test.js": [] });
+  } finally {
+    rmSync(arbeit, { recursive: true, force: true });
+  }
+});
