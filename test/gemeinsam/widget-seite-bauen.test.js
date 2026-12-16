@@ -194,3 +194,29 @@ test("Widget-Dateien mit dem Kopf, den Stryker beim Mutieren schreibt, laufen in
     assert.deepEqual(fuehreAus(seite, { process: { env: { __STRYKER_ACTIVE_MUTANT__: AKTIVER_MUTANT } } }), ["an", "an"]);
   });
 });
+
+for (const widget of ["probe/unter", "probe.alt"]) {
+  test(`Der Widget-Name ${widget} beginnt mit einem gültigen Namen und bricht den Bau trotzdem ab, auch wenn dort ein vollständiges Widget liegt`, () => {
+    mitArbeitsordner((arbeitsordner) => {
+      probeWidget(arbeitsordner);
+      probeWidget(arbeitsordner, { widget, start: "globalThis.ergebnis = 1;\n" });
+      scheitert(arbeitsordner, widget);
+    });
+  });
+}
+
+test("In der gebauten Seite steht die letzte Zeile des Bündels direkt vor </script>, ohne Leerzeile dazwischen", () => {
+  mitArbeitsordner((arbeitsordner) => {
+    probeWidget(arbeitsordner);
+    const seite = seiteBauen({ arbeitsordner, widget: "probe" });
+    assert.equal(seite.includes("\n\n</script>"), false, "vor </script> steht keine Leerzeile");
+    assert.match(skriptDerSeite(seite), /\S$/, "das Skript der Seite endet mit dem letzten Zeichen des Bündels, nicht mit Leerraum");
+  });
+});
+
+test("widgetSeite wirft bei einem ungültigen Namen und bei einem Namen ohne Widget-Ordner, auch beim zweiten Aufruf, und liefert nie undefined", () => {
+  assert.equal(typeof registry.widgetSeite, "function", "src/ui/registry.ts reicht widgetSeite weiter");
+  assert.throws(() => registry.widgetSeite("../x"), Error, "widgetSeite wirft bei einem ungültigen Widget-Namen");
+  assert.throws(() => registry.widgetSeite("gibt-es-nicht"), Error, "widgetSeite wirft bei einem Namen ohne Widget-Ordner");
+  assert.throws(() => registry.widgetSeite("gibt-es-nicht"), Error, "widgetSeite merkt sich keinen Fehlschlag und wirft beim zweiten Aufruf wieder");
+});
