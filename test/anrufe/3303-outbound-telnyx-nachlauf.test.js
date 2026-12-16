@@ -164,6 +164,44 @@ test("6185: cancel_call auf einen gebundenen Auftrag mit begonnenem Nachlauf -> 
   });
 });
 
+const ENDE_DURCH_ABBRUCH = "cancelled";
+const ENDE_DURCH_ANBIETER = "completed";
+const BUCHUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
+const buchungenFuer = async (srv, id) => {
+  const [{ anzahl }] = (await srv.sql(BUCHUNGEN_SQL, [id])).rows;
+  return anzahl;
+};
+const auflegenFuer = (telnyx, id) => telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`));
+
+test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> Status des ersten Endes, endedAt und billedAt gesetzt, genau eine Abrechnungsbuchung, aufgelegt nur vom gewinnenden Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const id = "call_6185_abbruch_und_status";
+  await mitServer({ calls: [gebunden(id)], pollMs: LANGER_TAKT_MS }, async ({ srv, el, telnyx }) => {
+    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
+    el.setzeAntwort(GESPRAECH_FERTIG);
+    const [abbruch, meldung] = await Promise.all([
+      abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+      postStatus(srv, id, ENDE_DURCH_ANBIETER),
+    ]);
+    assert.deepEqual(await abbruch.json(), { status: ENDE_DURCH_ABBRUCH });
+    assert.equal(meldung.status, HTTP_OK);
+    await meldung.text();
+    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+    const call = anrufIn(stand, id);
+    assert.ok([ENDE_DURCH_ABBRUCH, ENDE_DURCH_ANBIETER].includes(call.status), `der Anruf endet mit dem Status eines der beiden Enden, nicht ${call.status}`);
+    assert.ok(call.endedAt, "der Anruf hat einen Endzeitpunkt");
+    assert.ok(call.billedAt, "der Anruf ist abgerechnet (billedAt gesetzt)");
+    assert.equal(await buchungenFuer(srv, id), EINMAL, "genau eine Abrechnungsbuchung des Anrufs, nicht eine je Ende");
+    assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+    const erwartetesAuflegen = call.status === ENDE_DURCH_ABBRUCH ? EINMAL : 0;
+    assert.equal(auflegenFuer(telnyx, id).length, erwartetesAuflegen, "aufgelegt wird nur vom gewinnenden Abbruch, und dann genau einmal");
+    await postStatus(srv, id, ENDE_DURCH_ANBIETER);
+    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
+    const danach = anrufIn(await srv.leseSpeicher(), id);
+    assert.deepEqual([danach.status, danach.endedAt, danach.billedAt], [call.status, call.endedAt, call.billedAt], "ein spaeteres Ende ueberschreibt das erste nicht");
+    assert.equal(await buchungenFuer(srv, id), EINMAL, "auch danach genau eine Abrechnungsbuchung");
+  });
+});
+
 test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = ["no-answer", "busy", "canceled"].map((status) => ({ status, id: `call_3303_k6_${status}` }));
   await mitServer({ calls: faelle.map(({ id }) => ausgehend(id)) }, async ({ srv }) => {

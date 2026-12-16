@@ -14,7 +14,6 @@ import {
 import { oeffneFassadeAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { warteAufOffeneAbrechnungen } from "../../src/telephony/call-finish.ts";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -22,11 +21,6 @@ const AKTIV_STATUS = "aktiv_status";
 const AKTIV_STATUS_ABGEHEND = "aktiv_status_abgehend";
 const AKTIV_ABBRUCH = "aktiv_abbruch";
 const TRAEGER_SID = "CA_abbruch";
-const AKTIV_RENNEN = "aktiv_abbruch_und_status";
-const RENNEN_SID = "CA_abbruch_und_status";
-const ENDE_DURCH_ABBRUCH = "cancelled";
-const ENDE_DURCH_ANBIETER = "completed";
-const GLEICHZEITIGE_ENDEN = 2;
 const ABRECHNUNG_SCHEITERT = "abrechnung-attrappe-scheitert";
 const HOECHSTDAUER_S = 60;
 const KEINE_RESERVE_CENT = 0;
@@ -50,12 +44,11 @@ await saeeBestand(
       seedCall({ id: AKTIV_STATUS, twilioSid: "CA_status", provider: "telnyx" }),
       seedCall({ id: AKTIV_STATUS_ABGEHEND, twilioSid: "CA_status_abgehend", provider: "telnyx" }),
       seedCall({ id: AKTIV_ABBRUCH, twilioSid: TRAEGER_SID, provider: "telnyx" }),
-      seedCall({ id: AKTIV_RENNEN, twilioSid: RENNEN_SID, provider: "telnyx" }),
     ],
   }),
 );
 await store.zustandNachladen();
-for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND, AKTIV_ABBRUCH, AKTIV_RENNEN]) await store.attachActiveCall(callId);
+for (const callId of [AKTIV_STATUS, AKTIV_STATUS_ABGEHEND, AKTIV_ABBRUCH]) await store.attachActiveCall(callId);
 
 before(async () => {
   ({ withConfigNamespaces } = await import("../config-namespaces-helper.js"));
@@ -224,14 +217,7 @@ function endpfadBank() {
   const ablauf = [];
   const abrechnungen = [];
   const gewaehlt = [];
-  const beendigungen = [];
   const ereignisse = new EventEmitter();
-  const protokolliertesGateway = (args) => {
-    const lauf = terminateAndBillCall(args);
-    beendigungen.push({ callId: args.callId, lauf });
-    ereignisse.emit("aenderung");
-    return lauf;
-  };
   const finishCall = async (call) => {
     const status = call?.status;
     ablauf.push(`abrechnen:${call?.id}`);
@@ -263,7 +249,7 @@ function endpfadBank() {
   });
   const gatewayMitAuflegeprotokoll = (args) => {
     if (args.hangUp) ablauf.push(`auflegen-angefordert:${args.callId}`);
-    return protokolliertesGateway(args);
+    return terminateAndBillCall(args);
   };
   const app = express();
   app.use(express.urlencoded({ extended: false }));
@@ -309,13 +295,13 @@ function endpfadBank() {
       ],
       callQuotaDenial: () => null,
       voiceControl,
-      terminateAndBillCall: protokolliertesGateway,
+      terminateAndBillCall,
       hangUpAction,
       billThunk,
       finishCall,
     }),
   );
-  return { app, ablauf, abrechnungen, gewaehlt, beendigungen, ereignisse };
+  return { app, ablauf, abrechnungen, gewaehlt, ereignisse };
 }
 
 async function mitEndpfadBank(run) {
@@ -409,35 +395,6 @@ test("cancel_call legt zuerst vollstaendig auf und rechnet danach genau einmal u
     await warteBis(t, { quellen: [bank.ereignisse] }, () => bank.abrechnungen.length > 0 && /Settlement/.test(bank.fehlerLog()));
     assert.deepEqual(bank.ablauf, [`auflegen:${TRAEGER_SID}`, `abrechnen:${AKTIV_ABBRUCH}`]);
     pruefeEineAbrechnungUeberDasGateway(bank, AKTIV_ABBRUCH);
-  });
-});
-
-test("cancel_call und Auflegen-Ereignis des Anbieters gleichzeitig: das erste Ende bleibt stehen, aufgelegt wird nur vom Abbruch, der gewinnt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitEndpfadBank(async (bank) => {
-    const [abbruch, meldung] = await Promise.all([
-      abrufMitFrist(`${bank.url}/api/calls/${AKTIV_RENNEN}/cancel`, { method: "POST" }),
-      abrufMitFrist(`${bank.url}/voice/status`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ CallSid: RENNEN_SID, CallStatus: ENDE_DURCH_ANBIETER }).toString(),
-      }),
-    ]);
-    assert.deepEqual(await abbruch.json(), { status: ENDE_DURCH_ABBRUCH });
-    assert.equal(meldung.status, HTTP_OK);
-    await meldung.text();
-    const eigene = () => bank.beendigungen.filter((eintrag) => eintrag.callId === AKTIV_RENNEN);
-    await warteBis(t, { quellen: [bank.ereignisse] }, () => eigene().length === GLEICHZEITIGE_ENDEN);
-    await Promise.allSettled(eigene().map((eintrag) => eintrag.lauf));
-    await warteAufOffeneAbrechnungen();
-    const beendet = await store.leseCall(AKTIV_RENNEN);
-    assert.ok([ENDE_DURCH_ABBRUCH, ENDE_DURCH_ANBIETER].includes(beendet.status), `der Anruf endet mit dem Status eines der beiden Enden, nicht ${beendet.status}`);
-    assert.ok(beendet.endedAt, "der Anruf hat einen Endzeitpunkt");
-    const auflegen = bank.ablauf.filter((schritt) => schritt === `auflegen:${RENNEN_SID}`);
-    assert.equal(auflegen.length, beendet.status === ENDE_DURCH_ABBRUCH ? 1 : 0, "aufgelegt wird nur vom gewinnenden Abbruch, und dann genau einmal");
-    const abgerechnet = bank.abrechnungen.filter((eintrag) => eintrag.call?.id === AKTIV_RENNEN);
-    assert.ok(abgerechnet.length > 0, "der Anruf wird abgerechnet");
-    for (const { call } of abgerechnet)
-      assert.deepEqual([call.status, call.endedAt], [beendet.status, beendet.endedAt], "abgerechnet wird nur das erste Ende, kein zweites ueberschreibt es");
   });
 });
 
