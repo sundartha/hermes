@@ -13,17 +13,18 @@ import { requirePublicUrl } from "./billing/payment-gate.ts";
 import {
   createTenantSubscription,
   priceIdForPlan,
-  activateSubscriptionFromCheckoutSession,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
   seitenSprache,
   widerrufBeginnVersion,
 } from "./billing/subscribe.ts";
-import { activatePaidTenant, profileAuditDetail } from "./billing/activation.ts";
+import { aboAbgleichen } from "./billing/abo-abgleich.ts";
+import { profileAuditDetail } from "./billing/activation.ts";
+import { KUNDENZUSTAND } from "./billing/kundenzustand.ts";
+import { provisionAuditDetail } from "./billing/provision-outcome.ts";
 import { sendeAboBestaetigung } from "./billing/abo-bestaetigung-mail.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
-import { provisionAuditDetail } from "./billing/provision-outcome.ts";
 import {
   PROVISION_RETRY_OUTCOME,
   resolveAutoProvisionRetry,
@@ -162,17 +163,11 @@ async function checkoutVoraussetzungen({ store, bereiche, config, tenant, planSl
   return { priceId, widerrufBeginn: beginn };
 }
 
-async function subscribeAndActivate({ store, billing, config, accounts, provision, tenant, planSlug }) {
+async function subscribeAndActivate({ store, billing, config, tenant, planSlug, abgleichen }) {
   const result = await createTenantSubscription({ store, billing, config, tenant, planSlug });
   if (!result.ok) return result;
-  const { profile, provisioned } = await activatePaidTenant({ store, accounts, provision, billing, tenant });
-  return ok({ ...result.wert, profile, provisioned });
-}
-
-function aktivierungsFelder(result) {
-  if (result.ok) return result.wert;
-  if (typeof result.fehler === "string") return { reason: result.fehler };
-  return result.fehler;
+  const { aktivierung } = await abgleichen();
+  return ok({ ...result.wert, profile: aktivierung?.profile, provisioned: aktivierung?.provisioned });
 }
 
 function asyncBilling(fn, onError) {
@@ -257,9 +252,16 @@ export function makeSelfServiceRoutes({
   provision,
   auditStore = { record: async () => {} },
   mailer = null,
+  sessions = { invalidateByTenant: async () => {} },
+  numberProvisioner = null,
+  workos = null,
+  sipRegistrar,
 }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
+  const abgleichDienste = (req) => ({
+    store, billing, config, accounts, sessions, provision, numberProvisioner, workos, auditStore, sipRegistrar, audit, req, deckeSchreibtAufrufer: true,
+  });
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
     const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
@@ -551,32 +553,18 @@ export function makeSelfServiceRoutes({
           return res.redirect(CHECKOUT_RETURN.CARD_OK);
         }
 
-        const result = await activateSubscriptionFromCheckoutSession({
-          store, billing, accounts, provision, tenant, sessionId, expectedPlanSlug: carriedPlan,
-        });
-        const felder = aktivierungsFelder(result);
-        if (felder.reason === "customer_mismatch" || felder.reason === "plan_mismatch") {
-          audit("self_service_card_mismatch", req, `tenant=${tenant} reason=${felder.reason}`);
-          return res.status(HTTP_FORBIDDEN).json({ error: "customer_mismatch" });
-        }
-        if (felder.reason === "subscription_conflict") {
-          audit(
-            "self_service_subscription_conflict",
-            req,
-            `tenant=${tenant} plan=${carriedPlan} orphanedSubscriptionId=${felder.subscriptionId}`,
-          );
-          return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
-        }
-        await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
+        const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
+        const aktiv = abgleich.ergebnis === KUNDENZUSTAND.AKTIV;
         audit(
           "self_service_subscribe",
           req,
-          `tenant=${tenant} plan=${carriedPlan} outcome=${result.ok ? "ok" : felder.reason} ` +
-            `${profileAuditDetail(felder.profile)} ${provisionAuditDetail(felder.provisioned)}`,
+          `tenant=${tenant} plan=${carriedPlan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
+            (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung?.profile)} ${provisionAuditDetail(abgleich.aktivierung?.provisioned)}` : ""),
         );
-        await schreibeGeaenderteTarifDecke(store, tenant, felder.profile);
-        const returnPath = subscriptionReturnPath({ ok: result.ok, reason: felder.reason });
-        res.redirect(returnPath);
+        if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
+        await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
+        await schreibeGeaenderteTarifDecke(store, tenant, true);
+        res.redirect(subscriptionReturnPath({ ok: true }));
       },
       (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),
     ),
@@ -590,7 +578,7 @@ export function makeSelfServiceRoutes({
         const tenant = req.tenant.tenantId;
         const { plan: planSlug } = pruefeKoerper(res, { schema: ABO_KOERPER }, req.body);
         const result = await subscribeAndActivate({
-          store, billing, config, accounts, provision, tenant, planSlug,
+          store, billing, config, tenant, planSlug, abgleichen: () => aboAbgleichen({ tenant, deps: abgleichDienste(req) }),
         });
         if (!result.ok) {
           audit("self_service_subscribe_rejected", req, `tenant=${tenant} reason=${result.fehler}`);

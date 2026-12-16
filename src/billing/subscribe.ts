@@ -1,15 +1,10 @@
-import { hasCardOnFile } from "../self-service.js";
 import { CATALOG_SLUGS, isKnownPlanSlug } from "../plans.ts";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { activatePaidTenant } from "./activation.ts";
-import { bindPaymentMethodOnTenant, customerMatches } from "./card-setup.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
-type Activated = Awaited<ReturnType<typeof activatePaidTenant>>;
-type Profile = Activated["profile"];
-type Provisioned = Activated["provisioned"];
 
 interface Subscription {
   subscriptionId?: string | null | undefined;
@@ -48,16 +43,6 @@ type Store = ActivationArgs["store"] & {
   setTenantStripe: (tenant: string, patch: TenantStripePatch) => void;
 };
 
-interface CheckoutOutcome {
-  customerId: string;
-  planSlug?: string | null;
-  subscriptionId: string;
-  currentPeriodEnd: number | null;
-  currentPeriodStart: number | null;
-  paymentMethodId: string | null;
-  paymentMethodType?: string | null;
-}
-
 interface Billing {
   createSubscription: (args: {
     tenantRef: string;
@@ -71,7 +56,6 @@ interface Billing {
     currentPeriodEnd: number | null;
     currentPeriodStart: number | null;
   }>;
-  getSubscriptionCheckoutResult: (sessionId: string) => Promise<CheckoutOutcome>;
 }
 
 interface BookedSubscription {
@@ -82,23 +66,9 @@ interface BookedSubscription {
 
 type SubscriptionRejection = "unknown_plan" | "plan_unconfigured" | "already_subscribed" | "no_card";
 
-type ActivationRejection =
-  | "customer_mismatch"
-  | "plan_mismatch"
-  | "already_subscribed"
-  | { reason: "already_subscribed"; profile: Profile; provisioned: Provisioned }
-  | { reason: "subscription_conflict"; subscriptionId: string };
-
-type ActivationResult = Ergebnis<
-  BookedSubscription & { profile: Profile; provisioned: Provisioned },
-  ActivationRejection
->;
-
 interface Config {
   billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>;
 }
-
-const hasCardOnFileOf: (stripe: Stripe) => boolean = hasCardOnFile;
 
 export const PLAN_SLUGS = CATALOG_SLUGS;
 
@@ -179,7 +149,7 @@ export async function createTenantSubscription({
   if (hasActiveSubscription(store, tenant)) return fehler("already_subscribed");
   const { customerId, paymentMethodId } = store.tenantStripe(tenant);
   if (!paymentMethodId) return fehler("no_card");
-  const { subscriptionId, currentPeriodEnd, currentPeriodStart } = await billing.createSubscription(
+  const { subscriptionId, currentPeriodEnd } = await billing.createSubscription(
     {
       tenantRef: tenant,
       planSlug,
@@ -189,76 +159,5 @@ export async function createTenantSubscription({
       idempotencyKey: subscribeIdempotencyKey(tenant, planSlug, paymentMethodId),
     },
   );
-  store.setTenantSubscription(tenant, {
-    subscriptionId,
-    planSlug,
-    currentPeriodEnd,
-    currentPeriodStart,
-  });
   return ok({ subscriptionId, planSlug, currentPeriodEnd });
-}
-
-export async function activateSubscriptionFromCheckoutSession({
-  store,
-  billing,
-  accounts,
-  provision,
-  tenant,
-  sessionId,
-  expectedPlanSlug,
-}: {
-  store: Store;
-  billing: Billing & ActivationArgs["billing"];
-  accounts: ActivationArgs["accounts"];
-  provision: ActivationArgs["provision"];
-  tenant: string;
-  sessionId: string;
-  expectedPlanSlug: string;
-}): Promise<ActivationResult> {
-  const outcome = await billing.getSubscriptionCheckoutResult(sessionId);
-  if (!customerMatches(store, tenant, outcome.customerId)) return fehler("customer_mismatch");
-  if (!outcome.planSlug || outcome.planSlug !== expectedPlanSlug) return fehler("plan_mismatch");
-  if (hasActiveSubscription(store, tenant)) {
-    const existing = store.tenantSubscription(tenant);
-    if (existing.subscriptionId === outcome.subscriptionId) {
-      if (hasCardOnFileOf(store.tenantStripe(tenant))) return fehler("already_subscribed");
-      bindPaymentMethodOnTenant(store, tenant, outcome);
-      store.setTenantSubscription(tenant, {
-        subscriptionId: outcome.subscriptionId,
-        planSlug: outcome.planSlug,
-        currentPeriodEnd: outcome.currentPeriodEnd,
-        currentPeriodStart: outcome.currentPeriodStart,
-      });
-      const { profile, provisioned } = await activatePaidTenant({
-        store,
-        accounts,
-        provision,
-        billing,
-        tenant,
-      });
-      return fehler({ reason: "already_subscribed", profile, provisioned });
-    }
-    return fehler({ reason: "subscription_conflict", subscriptionId: outcome.subscriptionId });
-  }
-  bindPaymentMethodOnTenant(store, tenant, outcome);
-  store.setTenantSubscription(tenant, {
-    subscriptionId: outcome.subscriptionId,
-    planSlug: outcome.planSlug,
-    currentPeriodEnd: outcome.currentPeriodEnd,
-    currentPeriodStart: outcome.currentPeriodStart,
-  });
-  const { profile, provisioned } = await activatePaidTenant({
-    store,
-    accounts,
-    provision,
-    billing,
-    tenant,
-  });
-  return ok({
-    subscriptionId: outcome.subscriptionId,
-    planSlug: outcome.planSlug,
-    currentPeriodEnd: outcome.currentPeriodEnd,
-    profile,
-    provisioned,
-  });
 }

@@ -66,6 +66,7 @@ export interface AbgleichAbhaengigkeiten {
     workos: CleanupArgs["workos"];
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
+    deckeSchreibtAufrufer?: boolean;
     audit?: Audit | undefined;
     req?: unknown;
   };
@@ -74,7 +75,7 @@ export interface AbgleichAbhaengigkeiten {
 export interface AbgleichErgebnis {
   ergebnis: Kundenzustand["ergebnis"] | null;
   stripeFehler: boolean;
-  aktivierung: Pick<Aktivierung, "activated" | "provisioned"> | null;
+  aktivierung: Pick<Aktivierung, "activated" | "provisioned" | "profile"> | null;
 }
 
 const FUNKTION = z.instanceof(Function);
@@ -166,11 +167,11 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
-  await deps.store.tarifDeckeSchreiben?.(tenant);
+  if (!deps.deckeSchreibtAufrufer) await deps.store.tarifDeckeSchreiben?.(tenant);
   return {
     ergebnis: zustand.ergebnis,
     stripeFehler: false,
-    aktivierung: aktivierung && { activated: aktivierung.activated, provisioned: aktivierung.provisioned },
+    aktivierung: aktivierung && { activated: aktivierung.activated, provisioned: aktivierung.provisioned, profile: aktivierung.profile },
   };
 }
 
