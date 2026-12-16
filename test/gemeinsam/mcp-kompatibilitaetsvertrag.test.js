@@ -126,6 +126,21 @@ test("Kompatibilitaetsvertrag D1: Gesamtstand aller Profile ist pfad-konsistent 
   assert.fail(vertragsMeldung(klassifiziere(VERTRAG, ist), schreibeIstStand("gesamt", ist)));
 });
 
+test("Kompatibilitaetsvertrag: get_agent_status liefert statusLine und portalUrl als Pflichtfelder der Ausgabe", () => {
+  for (const [profilId, draht] of Object.entries(gemessen)) {
+    const werkzeug = draht.tools.find((tool) => tool.name === "get_agent_status");
+    if (!werkzeug) continue;
+    const ausgabe = werkzeug.outputSchema;
+    for (const feldname of ["statusLine", "portalUrl"]) {
+      assert.ok(ausgabe.required.includes(feldname), `${profilId}: get_agent_status muss ${feldname} in der Ausgabe als Pflichtfeld fuehren`);
+      assert.equal(ausgabe.properties[feldname]?.type, "string", `${profilId}: ${feldname} ist ein Text`);
+    }
+  }
+  const vertrag = VERTRAG.werkzeuge.get_agent_status.ausgabe;
+  assert.ok(vertrag.required.includes("statusLine"), "der Vertrag nennt statusLine als Pflichtfeld von get_agent_status");
+  assert.ok(vertrag.required.includes("portalUrl"), "der Vertrag nennt portalUrl als Pflichtfeld von get_agent_status");
+});
+
 const WIDGET_PINS = widgetPins();
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
