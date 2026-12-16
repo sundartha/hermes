@@ -4,6 +4,7 @@ import test from "node:test";
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
@@ -17,7 +18,7 @@ const zielVon = (nummer) => `+1202555${String(5100 + nummer).padStart(4, "0")}`;
 
 const seed = () =>
   seedState({
-    tenants: [{ id: KUNDE, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US" }],
+    tenants: [{ id: KUNDE, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US", ...kontingentSaat() }],
     numbers: [
       {
         id: "num_el_ein",
