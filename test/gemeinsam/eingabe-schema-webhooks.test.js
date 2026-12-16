@@ -8,7 +8,6 @@ import express from "express";
 import { ESLint } from "eslint";
 
 import { verifyStripeSignature } from "../../src/billing/webhook.ts";
-import { registerTenant } from "../../src/store/state-ops.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
@@ -17,7 +16,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -108,7 +107,8 @@ test("Stripe: Zahlungsmittel-Nutzlast ergibt dieselbe Kennung und Art wie bisher
   const { store } = await makePgTestStore();
   for (const [nummer, [eingabe, id, art]] of tabelle.entries()) {
     const tenant = `t_zahlungsmittel_${nummer}`;
-    registerTenant(store.load(), tenant, {});
+    await legeMandantAn(store, tenant);
+    await store.ensureTenant(tenant);
     await abgleichMitAbos({ tenant, store, abos: [stripeAbo({ id: `sub_${nummer}`, zahlungsart: eingabe })] });
     assert.equal(store.tenantStripe(tenant).paymentMethodId, id, JSON.stringify(eingabe));
     assert.equal(store.tenantStripe(tenant).paymentMethodType, art, JSON.stringify(eingabe));
