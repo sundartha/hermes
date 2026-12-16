@@ -716,7 +716,8 @@ jobs:
               echo "Rotprobe $art: der Lauf blieb grün, erwartet war rot im Test „$erwartet“"
               exit 1
             fi
-            rote=$(grep -E '^ *not ok [0-9]+ - Nachgestellter Anruf: ' "$RUNNER_TEMP/rotprobe-$art.log" | sed -E 's/^ *not ok [0-9]+ - //' | sort -u || true)
+            cp .pruefung/regression.log "$RUNNER_TEMP/rotprobe-$art.tap"
+            rote=$(grep -E '^ *not ok [0-9]+ - Nachgestellter Anruf: ' "$RUNNER_TEMP/rotprobe-$art.tap" | sed -E 's/^ *not ok [0-9]+ - //' | sort -u || true)
             if [ "$(printf '%s\n' "$rote" | grep -c .)" -ne 1 ] || ! grep -qF "$erwartet" <<< "$rote"; then
               echo "Rotprobe $art: erwartet war genau der Test „$erwartet“ rot, rot waren:"
               echo "$rote"
