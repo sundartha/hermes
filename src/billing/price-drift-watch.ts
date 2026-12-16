@@ -276,7 +276,6 @@ export async function runPriceDriftSweep({
   store, config, audit, messaging, mailer, lesePreis, anlass, nowMs = jetztMs(),
 }: Sweep & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
   try {
-    if (!config.billing.paymentEnabled) return;
     const minIntervalMs = config.billing.priceDriftMinIntervalMs;
     if (minIntervalMs <= 0) return;
     if (!(await beanspruchen({ store, nowMs, minIntervalMs }))) return;
