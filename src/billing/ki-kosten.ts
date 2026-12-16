@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { config } from "../config.ts";
 import { anrufkosten } from "../store.js";
+import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
@@ -123,6 +124,7 @@ export async function kiAntwortErfassen(erfassung: Erfassung): Promise<void> {
     const gefunden = zuAntwort(erfassung);
     if (gefunden === null) return;
     const ausgang = await ablegenOderVormerken(gefunden.antwort, gefunden.geschaetzt);
+    if (ausgang !== "abgelegt" && ausgang !== "verworfen") zaehleKostenFehlend(KOSTEN_QUELLE.ki);
     if (ausgang === "offen") imProzess.set(gefunden.antwort.id, { antwort: gefunden.antwort, geschaetzt: gefunden.geschaetzt });
   } catch (err) {
     console.warn(`[ki-kosten] erfassen fehlgeschlagen: ${fehlerText(err)}`);
@@ -132,7 +134,8 @@ export async function kiAntwortErfassen(erfassung: Erfassung): Promise<void> {
 export async function kiImProzessNachholen(): Promise<void> {
   for (const [id, { antwort, geschaetzt }] of [...imProzess]) {
     const ausgang = await ablegenOderVormerken(antwort, geschaetzt);
-    if (ausgang !== "offen") imProzess.delete(id);
+    if (ausgang === "offen") zaehleKostenFehlend(KOSTEN_QUELLE.ki);
+    else imProzess.delete(id);
   }
 }
 

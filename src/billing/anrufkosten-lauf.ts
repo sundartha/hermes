@@ -1,4 +1,5 @@
 import { elBelegBetrag } from "../elevenlabs/kosten-beleg.ts";
+import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
 import { kiKostenMikroUsd } from "./ki-kosten.ts";
@@ -14,7 +15,7 @@ const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const ANRUFKOSTEN_TAKT_MS = MS_PER_MINUTE;
 
-const QUELLE = Object.freeze({ ELEVENLABS: "elevenlabs", TELNYX: "telnyx", SPEICHER: "speicher" });
+const QUELLE = Object.freeze({ ELEVENLABS: KOSTEN_QUELLE.elevenlabs, TELNYX: KOSTEN_QUELLE.telnyx, SPEICHER: KOSTEN_QUELLE.speicher });
 
 interface OffenerAnruf {
   id: string;
@@ -54,6 +55,7 @@ interface OffeneKiAntwort {
   cacheLeseTokens: number;
   ausgabeTokens: number;
   grund: string;
+  erfasstAm: string;
 }
 
 interface Abhaengigkeiten {
@@ -66,6 +68,7 @@ type Betrag = { wert: number } | { grund: string };
 
 function meldeFehlt(quelle: string, grund: string, callId: string): void {
   console.warn(`[anrufkosten] quelle=${quelle} grund=${grund} call=${callId}`);
+  zaehleKostenFehlend(quelle);
 }
 
 async function elevenlabsBetrag(leseGespraech: Abhaengigkeiten["leseGespraech"], gespraechId: string): Promise<Betrag> {
@@ -135,23 +138,31 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
     }
   }
 
+  async function vermerkAufloesen(vermerk: OffeneKiAntwort): Promise<boolean> {
+    if (vermerk.grund === "nutzung") return false;
+    const kosten = kiKostenMikroUsd(vermerk);
+    if (kosten === null) return false;
+    try {
+      await speicher.kiAntwortAblegen(vermerk, kosten);
+      return true;
+    } catch (err) {
+      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), vermerk.callId);
+      return false;
+    }
+  }
+
   async function kiNachholen(): Promise<void> {
     let offene: OffeneKiAntwort[];
     try {
       offene = await speicher.offeneKiAntworten();
     } catch (err) {
-      console.warn(`[anrufkosten] quelle=${QUELLE.SPEICHER} grund=${fehlerText(err).replace(/\s+/g, "_")} call=-`);
+      meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
       return;
     }
+    const grenze = jetzt() - FENSTER_MS;
     for (const vermerk of offene) {
-      if (vermerk.grund === "nutzung") continue;
-      const kosten = kiKostenMikroUsd(vermerk);
-      if (kosten === null) continue;
-      try {
-        await speicher.kiAntwortAblegen(vermerk, kosten);
-      } catch (err) {
-        meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), vermerk.callId);
-      }
+      const aufgeloest = await vermerkAufloesen(vermerk);
+      if (!aufgeloest && new Date(vermerk.erfasstAm).getTime() >= grenze) zaehleKostenFehlend(KOSTEN_QUELLE.ki);
     }
   }
 
@@ -168,7 +179,7 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
           reifBisIso: iso(jetztMs - REIFEZEIT_MS),
         });
       } catch (err) {
-        console.warn(`[anrufkosten] quelle=${QUELLE.SPEICHER} grund=${fehlerText(err).replace(/\s+/g, "_")} call=-`);
+        meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), "-");
         return;
       }
       for (const anruf of offene) await verarbeite(anruf, jetztMs - REIFEZEIT_MS);

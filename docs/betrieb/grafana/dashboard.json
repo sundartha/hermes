@@ -475,6 +475,28 @@
           "legendFormat": "{{method}} {{status_class}}"
         }
       ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Fehlende Anrufkosten je Quelle (je 15 min)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 88
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (quelle) (increase(hermes_cost_collect_failed_total[15m]))",
+          "legendFormat": "{{quelle}}"
+        }
+      ]
     }
   ]
 }
