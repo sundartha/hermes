@@ -39,7 +39,7 @@ function takt() {
 
 function haltStand() {
   return seedState({
-    tenants: [{ id: "owner", numberReleasePending: true, workosDeletePending: false, suspendedAt: SEIT }],
+    tenants: [{ id: "owner", numberReleasePending: true, suspendedAt: SEIT }],
     numbers: [{ id: "n_halt", tenantId: "owner", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
 }
