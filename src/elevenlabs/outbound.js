@@ -610,6 +610,11 @@ export function endeSchreiberFuer({ store, callId, status, politik, nowMs, grund
   return () => endeSchreiben(callId, { endstatus: status, grund }, store);
 }
 
+export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
+  if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
+  return async () => carrierEndeIso(await store.leseCall(callId), nowMs);
+}
+
 function endeOhneErgebnisIso({ call, nowMs, politik }) {
   if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE) return carrierEndeIso(call, nowMs);
   return new Date(cappedEndedAtMs(callUnderProviderCap(call), nowMs, ELEVENLABS_PROVIDER_MAX_DURATION_S)).toISOString();

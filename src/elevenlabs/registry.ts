@@ -3,6 +3,7 @@ import {
   ANSWERED_REASON_NOT_ANSWERED,
   ELEVENLABS_PROVIDER_MAX_DURATION_S,
   anrufSprechtextHatKlammer,
+  endeZeitpunktFuer,
   endeSchreiberFuer,
   makeElevenLabsOutbound,
   mitAuftragsurteil,
@@ -26,6 +27,7 @@ interface AnrufstartPort {
   callLocaleOf: typeof callLocaleOf;
   inboundElLocaleOf: typeof inboundElLocaleOf;
   anrufSprechtextHatKlammer: typeof anrufSprechtextHatKlammer;
+  endeZeitpunktFuer: typeof endeZeitpunktFuer;
   endeSchreiberFuer: typeof endeSchreiberFuer;
   ELEVENLABS_PROVIDER_MAX_DURATION_S: typeof ELEVENLABS_PROVIDER_MAX_DURATION_S;
   ANSWERED_REASON_NOT_ANSWERED: typeof ANSWERED_REASON_NOT_ANSWERED;
@@ -40,6 +42,7 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   callLocaleOf,
   inboundElLocaleOf,
   anrufSprechtextHatKlammer,
+  endeZeitpunktFuer,
   endeSchreiberFuer,
   ELEVENLABS_PROVIDER_MAX_DURATION_S,
   ANSWERED_REASON_NOT_ANSWERED,

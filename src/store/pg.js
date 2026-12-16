@@ -564,8 +564,10 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(requireState(), callId, zaehlung),
     recordBridgedAt: nachgefuehrt(wache, (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso)),
     endCallRecord: (callId, status = "completed", optionen) => loesen(wache, callId, (kontext) => anrufe.endCallRecord(kontext, callId, status, optionen)),
-    beendeAnrufEinmal: (callId, status, grund) =>
-      loesen(wache, callId, (kontext) => anrufe.beendeAnrufEinmal(kontext, callId, { status, grund })),
+    beendeAnrufEinmal: (callId, status, grund) => {
+      const ende = typeof status === "object" ? status : { status, grund };
+      return loesen(wache, callId, (kontext) => anrufe.beendeAnrufEinmal(kontext, callId, ende));
+    },
     setCallEndedAt: (callId, status, endedAtIso) =>
       loesen(wache, callId, (kontext) => anrufe.setCallEndedAt(kontext, callId, status, endedAtIso)),
     beendeAnrufMitGrund: (callId, status, ende) =>

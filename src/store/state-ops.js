@@ -461,8 +461,8 @@ export function endCallRecord(state, callId, status = "completed") {
   return setCallEndedAt(state, callId, status, jetztDatum().toISOString());
 }
 
-export function endCallRecordMitGrund(state, callId, { status, grund }) {
-  const ergebnis = endCallRecord(state, callId, status);
+export function endCallRecordMitGrund(state, callId, { status, grund, endedAt }) {
+  const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
   return ergebnis;
 }
