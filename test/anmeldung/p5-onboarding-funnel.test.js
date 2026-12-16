@@ -16,6 +16,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { holdAmountForCountry } from "../../src/telephony/provisioning-geo.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 
 const SECRET = "p5-onboarding-secret-0123456789";
@@ -24,6 +25,7 @@ const TENANT = "t_sub-p5";
 const PERIOD_END = 1893456000;
 const CONFIG = {
   paymentEnabled: true,
+  minutenJeTarif: KONTINGENT_JE_TARIF,
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",

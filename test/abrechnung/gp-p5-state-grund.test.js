@@ -9,6 +9,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const SECRET = "gp-p5-web-secret-0123456789";
 const SUB = "sub-p5";
@@ -70,6 +71,7 @@ async function setup({ paymentMethodType, anzahlFailed, maxAttempts = DEFAULT_MA
       audit: () => {},
       config: withConfigNamespaces({
         paymentEnabled: false,
+        minutenJeTarif: KONTINGENT_JE_TARIF,
         provisioningRetryMaxAttempts: maxAttempts,
       }),
       billing: {},
