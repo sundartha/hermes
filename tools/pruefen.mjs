@@ -1144,7 +1144,7 @@ const SCHRITTE = {
     else console.log(`Eingefrorene Bestände: kein Eintrag neu oder gewachsen (${BESTAENDE.length} Dateien).`);
     return gewachsen.length === 0;
   },
-  typen: () => lauf("npx", ["tsc", "--noEmit"]),
+  typen: () => lauf("npx", ["tsc", "--noEmit"]) && lauf("npx", ["tsc", "--noEmit", "-p", "src/ui/widgets/tsconfig.json"]),
   architektur(basis, argv) {
     const stelle = argv.indexOf("--datei");
     const { neu, karte, bekannt, zusammenfassung } = architekturBefunde(basis, stelle === -1 ? undefined : argv[stelle + 1]);

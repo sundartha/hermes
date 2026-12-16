@@ -26,5 +26,6 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["src", "test", "tools", "scripts"]
+  "include": ["src", "test", "tools", "scripts"],
+  "exclude": ["src/ui/widgets"]
 }
