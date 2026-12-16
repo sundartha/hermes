@@ -16,6 +16,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TENANT = "t_tore";
 const SUB = "sub-tore";
@@ -106,7 +107,14 @@ async function placeCall(f) {
     },
     seed: seedState({
       tenants: [
-        { id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" },
+        {
+          id: TENANT,
+          idpSubject: SUB,
+          status: "active",
+          ownerName: "Kunde",
+          kycLevel: "card",
+          ...kontingentSaat(),
+        },
       ],
       profiles: { [TENANT]: { ...planProfileFor("business"), allowConsult: f.mandant } },
       numbers: [

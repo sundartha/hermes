@@ -14,6 +14,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -38,7 +39,9 @@ const SPRACHE_SPEICHERN_SQL = Object.freeze([
 function seed() {
   return {
     ...seedState({
-      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
+      tenants: [
+        { id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() },
+      ],
       profiles: { [TENANT]: planProfileFor("business") },
       numbers: [
         {

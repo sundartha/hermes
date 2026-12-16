@@ -11,6 +11,7 @@ import {
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -22,7 +23,9 @@ const TOOLS_LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
 function seed() {
   return seedState({
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
+    tenants: [
+      { id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() },
+    ],
     profiles: { [TENANT]: planProfileFor("business") },
     numbers: [
       {
