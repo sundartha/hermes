@@ -8,6 +8,7 @@ import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { planProfileFor } from "../../src/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -436,7 +437,7 @@ async function hermesAufbauen({
     const state = store.load();
     const tenant = state.tenants.find((eintrag) => eintrag.id === tenantId);
     await db.query("UPDATE tenant SET status = 'active' WHERE id = $1", [tenantId]);
-    Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber" });
+    Object.assign(tenant, { status: "active", ownerName: "Kai Betreiber", ...kontingentSaat() });
     state.profiles[tenantId] = { ...planProfileFor("starter") };
     const gewuenschtesProfil = state.profiles[tenantId];
     delete state.profiles[tenantId];

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { seedState, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -97,6 +98,7 @@ const tenantRow = (fall, index) => ({
   kycLevel: "card",
   ownerName: "Eve Example",
   country: "US",
+  ...kontingentSaat(),
   ...fall.tenant,
 });
 

@@ -7,6 +7,7 @@ import {
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -36,6 +37,7 @@ function seed({ allowConsult }) {
         status: "active",
         ownerName: "Tore Kunde",
         kycLevel: KYC_CARD,
+        ...kontingentSaat(),
       },
     ],
     profiles: { [TENANT]: { ...planProfileFor("business"), allowConsult } },

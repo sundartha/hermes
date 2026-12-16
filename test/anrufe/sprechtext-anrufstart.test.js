@@ -13,6 +13,7 @@ import {
   spawnSeedWartenderElCall,
 } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
@@ -63,6 +64,7 @@ const mandant = (id, felder) => ({
   ownerName: NAME_SAUBER,
   firstName: "Jonas",
   country: "DE",
+  ...kontingentSaat(),
   ...felder,
 });
 

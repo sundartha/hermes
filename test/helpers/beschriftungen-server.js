@@ -4,6 +4,7 @@ import { planProfileFor } from "../../src/plans.ts";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { platzhalterIn, starteUebersetzungsmodell } from "./uebersetzungsmodell-attrappe.js";
 
@@ -63,7 +64,7 @@ function bestand(calls) {
   const gesaet = seedState({
     calls,
     tenants: [
-      { id: MANDANT.id, idpSubject: MANDANT.sub, status: "active", ownerName: "Kunde", kycLevel: "card" },
+      { id: MANDANT.id, idpSubject: MANDANT.sub, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() },
       { id: MANDANT_OHNE_FREIGABE.id, idpSubject: MANDANT_OHNE_FREIGABE.sub, status: "active", ownerName: "Ohne Freigabe" },
     ],
     profiles: { [MANDANT.id]: { ...planProfileFor("business"), maxCallsPerHour: ANRUFE_JE_STUNDE } },

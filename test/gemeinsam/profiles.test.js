@@ -16,6 +16,7 @@ import { makeDefaultState, updateSettings } from "../../src/store/state-ops.js";
 import { defaultSettings } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -115,7 +116,7 @@ test("(c) Profil-Land * widened nicht; unrestricted lockert nur die Allowlist", 
   const srv = await starteHermesAufPglite({
     env: { ...abbrechend.env, MULTI_TENANT: "true", ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState({
-      tenants: [subTenant("t_alice", "alice@team.test")],
+      tenants: [subTenant("t_alice", "alice@team.test", kontingentSaat())],
       numbers: [activeNum("num_alice", "+4915110000011", "t_alice")],
       profiles: { t_alice: { unrestricted: true, allowedCountryCodes: ["*"], maxCallsPerHour: null } },
     }),
@@ -273,7 +274,7 @@ test("e2e /mcp: JWT-Identitaet -> requestedBy im Audit (nicht spoof-/fail-open-b
       ALLOWED_COUNTRY_CODES: "*",
     },
     seed: seedState({
-      tenants: [subTenant("t_alice", "alice-sub"), subTenant("t_prod", "user_01PROD")],
+      tenants: [subTenant("t_alice", "alice-sub", kontingentSaat()), subTenant("t_prod", "user_01PROD", kontingentSaat())],
       numbers: [
         activeNum("num_alice", "+4915110000051", "t_alice"),
         activeNum("num_prod", "+4915110000052", "t_prod"),
