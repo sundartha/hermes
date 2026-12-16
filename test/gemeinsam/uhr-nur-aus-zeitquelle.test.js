@@ -127,6 +127,15 @@ test("Uhr-Regel: die Zeitquelle selbst ist nicht Teil der Regel", () => erwarteK
 const ROH = "export const a = () => Date.now();\nexport const b = (f) => setTimeout(f, 5);\n";
 test("Uhr-Regel: das Browser-Skript wing-canvas-engine.js ist ausgenommen", () =>
   erwarteKeinen("src/ui/wing-canvas-engine.js", ROH));
+const FLUEGEL_ANIMATION = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
+test("Uhr-Regel: das Browser-Modul fluegel-animation.ts ist ausgenommen", async () => {
+  const [ergebnis] = await eslint.lintText(ROH, { filePath: resolve(WURZEL, FLUEGEL_ANIMATION) });
+  const abbrueche = ergebnis.messages.filter((meldung) => meldung.fatal).map((meldung) => meldung.message);
+  assert.deepEqual(abbrueche, [], `${FLUEGEL_ANIMATION} gibt es und ESLint prüft sie mit den Regeln für src/`);
+  await erwarteKeinen(FLUEGEL_ANIMATION, ROH);
+});
+test("Uhr-Regel: eine andere Datei unter src/ui/widgets/gemeinsam/ ist nicht ausgenommen", () =>
+  erwarteBefund("src/ui/widgets/gemeinsam/fluegel-netz.ts", ROH));
 test("Uhr-Regel: test/ ist nicht Teil der Regel", () => erwarteKeinen("test/probe-uhr.js", ROH));
 
 function gitGrep(...argumente) {

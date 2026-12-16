@@ -1,24 +1,17 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { alsGlobal, fingerabdruck, fluegelBrowser } from "../helpers/fluegel-browser.js";
 
-const enginePath = fileURLToPath(new URL("../../design-system/components/brand/wing-canvas-engine.js", import.meta.url));
-const ENGINE_SOURCE = readFileSync(enginePath, "utf8");
+const MODUL = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
+const modul = await import("../../src/ui/widgets/gemeinsam/fluegel-animation.ts").catch(() => ({}));
 
 const FPS_CAP_DEFAULT = 30;
 const FRAME_BUDGET_MS = 1000 / FPS_CAP_DEFAULT;
+const KARTE_PX = 112;
+const SCHRITT_IM_SCHLAG_MS = 100;
 
-const GOLD_ENABLED_LINE = "  var GOLD_ENABLED = false;";
-const GOLD_ENABLED_LINE_PATCHED = "  var GOLD_ENABLED = true;";
-assert.ok(ENGINE_SOURCE.includes(GOLD_ENABLED_LINE), "GOLD_ENABLED-Zeile nicht gefunden - Datei umstrukturiert?");
-const ENGINE_SOURCE_GOLD_ENABLED = ENGINE_SOURCE.replace(GOLD_ENABLED_LINE, GOLD_ENABLED_LINE_PATCHED);
-
-const RETURN_HANDLE_LINE = "      setStatus: requestStatus,";
-const RETURN_HANDLE_LINE_PATCHED = "      setStatus: requestStatus, __debugState: state, // Test-Patch (H2-S1 Runde 3)";
-assert.ok(ENGINE_SOURCE.includes(RETURN_HANDLE_LINE), "setStatus-Return-Zeile nicht gefunden - Datei umstrukturiert?");
-const ENGINE_SOURCE_DEBUG_STATE = ENGINE_SOURCE.replace(RETURN_HANDLE_LINE, RETURN_HANDLE_LINE_PATCHED);
+let browserZuruecksetzen = () => {};
+after(() => browserZuruecksetzen());
 
 function makeRafHarness() {
   let nextId = 1;
@@ -115,9 +108,10 @@ function makeIntersectionObserverHarness() {
 }
 
 function mountInSandbox({
-  reduce = false, status = "idle", source = ENGINE_SOURCE, gold = false,
+  reduce = false, status = "idle", gold,
   preset, size, grid, fpsCap, dpr = 1,
 } = {}) {
+  assert.equal(typeof modul.mount, "function", `${MODUL} stellt mount(host, opts) bereit, die Flügel-Animation der Widgets`);
   const raf = makeRafHarness();
   const ctx2d = makeCtx2dSpy();
   const canvas = makeFakeCanvas(ctx2d);
@@ -126,25 +120,35 @@ function mountInSandbox({
   const io = makeIntersectionObserverHarness();
   const clockRef = { value: 1000 };
 
-  const sandbox = {};
-  sandbox.window = sandbox;
-  sandbox.document = doc;
-  sandbox.performance = { now: () => clockRef.value };
-  sandbox.devicePixelRatio = dpr;
-  sandbox.matchMedia = () => ({ matches: reduce });
-  sandbox.Image = makeFakeImage();
-  sandbox.IntersectionObserver = io.FakeIntersectionObserver;
-  sandbox.requestAnimationFrame = raf.requestAnimationFrame;
-  sandbox.cancelAnimationFrame = raf.cancelAnimationFrame;
+  browserZuruecksetzen();
+  browserZuruecksetzen = alsGlobal({
+    document: doc,
+    performance: { now: () => clockRef.value },
+    devicePixelRatio: dpr,
+    matchMedia: () => ({ matches: reduce }),
+    Image: makeFakeImage(),
+    IntersectionObserver: io.FakeIntersectionObserver,
+    requestAnimationFrame: raf.requestAnimationFrame,
+    cancelAnimationFrame: raf.cancelAnimationFrame,
+  });
 
-  vm.createContext(sandbox);
-  vm.runInContext(source, sandbox);
-
-  const handle = sandbox.window.HermesWingCanvas.mount(host, {
+  const handle = modul.mount(host, {
     src: "data:image/png;base64,x", status, gold, preset, size, grid, fpsCap,
   });
 
   return { handle, raf, ctx2d, canvas, doc, host, io, clockRef };
+}
+
+function zeichnungImSchlag(preset) {
+  assert.equal(typeof modul.mount, "function", `${MODUL} stellt mount(host, opts) bereit, die Flügel-Animation der Widgets`);
+  const browser = fluegelBrowser();
+  const zuruecksetzen = alsGlobal(browser.fenster);
+  try {
+    modul.mount(browser.host, { image: browser.bild, status: "working", preset, size: KARTE_PX });
+    return fingerabdruck([browser.bisher(), browser.naechstesBild(SCHRITT_IM_SCHLAG_MS)]);
+  } finally {
+    zuruecksetzen();
+  }
 }
 
 test("T-wing-mount-canvas: Canvas wird sofort dimensioniert, unabhaengig vom Bild-Load", () => {
@@ -228,8 +232,8 @@ test("T-wing-mount-destroy: raeumt Loop, Observer und Canvas auf", () => {
   assert.equal(host.children.includes(canvas), false, "Canvas wird aus dem Host entfernt");
 });
 
-test("T-wing-mount-gold: GOLD_ENABLED(Quell-Patch)+opts.gold=true zeichnet genau einen Gold-Tint-Layer (H2-S1)", () => {
-  const { raf, ctx2d, clockRef } = mountInSandbox({ source: ENGINE_SOURCE_GOLD_ENABLED, gold: true });
+test("T-wing-mount-gold: opts.gold=true zeichnet genau einen Gold-Tint-Layer (H2-S1)", () => {
+  const { raf, ctx2d, clockRef } = mountInSandbox({ gold: true });
   assert.equal(raf.pendingCount(), 1, "Loop laeuft (idle-Status, kein reduced motion)");
 
   clockRef.value += FRAME_BUDGET_MS + 5;
@@ -245,40 +249,27 @@ test("T-wing-mount-gold: GOLD_ENABLED(Quell-Patch)+opts.gold=true zeichnet genau
   assert.equal(ctx2d.globalCompositeOperation, "source-over", "Composite-Mode wird nach dem Tint wieder zurueckgesetzt");
 });
 
-test("T-wing-mount-gold-gated: GOLD_ENABLED=false (Produktions-Default) ignoriert opts.gold=true", () => {
-  const { raf, ctx2d, clockRef } = mountInSandbox({ gold: true });
+test("T-wing-mount-gold-aus: ohne Option gold zeichnet die Engine keine Goldschicht", () => {
+  const { raf, ctx2d, clockRef } = mountInSandbox();
   clockRef.value += FRAME_BUDGET_MS + 5;
   raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.fillRect, 0, "Owner-Gate auf Quell-Ebene sperrt applyGoldTint(), unabhaengig von opts.gold");
+  assert.equal(ctx2d.calls.clearRect, 1, "das Bild wurde gezeichnet");
+  assert.equal(ctx2d.calls.fillRect, 0, "ohne opts.gold keine Goldschicht (Standard aus, kein Widget setzt sie)");
 });
 
-test("T-wing-mount-preset-olympian: preset='olympian' fuehrt olympianCycle aus (beat-Kanal wird animiert)", () => {
-  const { handle, raf, clockRef } = mountInSandbox({
-    source: ENGINE_SOURCE_DEBUG_STATE, preset: "olympian", status: "working",
-  });
-  assert.equal(raf.pendingCount(), 1, "working-Loop laeuft");
-
-  clockRef.value += 100;
-  raf.fire(clockRef.value);
-
-  assert.notEqual(
-    handle.__debugState.beat, 0,
-    "olympianCycle ist der einzige Zyklus, der den beat-Kanal ueberhaupt tweent",
+test("T-wing-mount-preset-olympian: preset='olympian' zeichnet mitten im Schlag wie die bisherige Engine", () => {
+  assert.equal(
+    zeichnungImSchlag("olympian"),
+    "b75ab96d12b823880b797b7a65906d03bbe208c362fb5e713ffaa1151ca9e575",
+    "Canvas-Aufrufe nach 100 ms working mit olympianCycle gleichen den eingefrorenen Werten",
   );
 });
 
-test("T-wing-mount-preset-classic: preset='classic' fuehrt classicCycle aus (beat-Kanal bleibt 0)", () => {
-  const { handle, raf, clockRef } = mountInSandbox({
-    source: ENGINE_SOURCE_DEBUG_STATE, preset: "classic", status: "working",
-  });
-  assert.equal(raf.pendingCount(), 1, "working-Loop laeuft");
-
-  clockRef.value += 100;
-  raf.fire(clockRef.value);
-
+test("T-wing-mount-preset-classic: preset='classic' zeichnet mitten im Schlag wie die bisherige Engine", () => {
   assert.equal(
-    handle.__debugState.beat, 0,
-    "classicCycle setzt beat nur per .set() auf 0 zurueck, tweent es nie",
+    zeichnungImSchlag("classic"),
+    "702b03efdddcc0c01ead80a4b22961f2e4d6dadde3811396a7280d5b88db31b0",
+    "Canvas-Aufrufe nach 100 ms working mit classicCycle gleichen den eingefrorenen Werten",
   );
 });
 
