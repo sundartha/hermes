@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import type { HangUp } from "./call-termination.ts";
+import type { EndeSchritt, HangUp } from "./call-termination.ts";
 
 export interface Anspruchsspeicher {
   beendeAnrufEinmal: ((callId: string, status: AnrufZustand, grund: string | null) => Promise<boolean>) &
@@ -46,8 +46,8 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, z
 }
 
 export function endeMitAnspruchWennMoeglich(
-  auftrag: Omit<Auftrag, "store"> & { store: Partial<Anspruchsspeicher>; schreibeEnde: () => unknown },
-): { ende: () => unknown; auflegen: HangUp } {
+  auftrag: Omit<Auftrag, "store"> & { store: Partial<Anspruchsspeicher>; schreibeEnde: EndeSchritt },
+): { ende: EndeSchritt; auflegen: HangUp } {
   const { store, schreibeEnde, ...rest } = auftrag;
   if (!store.beendeAnrufEinmal) return { ende: schreibeEnde, auflegen: rest.auflegen };
   return beanspruchtesEnde({ ...rest, store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) } });

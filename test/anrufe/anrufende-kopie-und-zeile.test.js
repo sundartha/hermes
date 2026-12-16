@@ -1,14 +1,24 @@
 import assert from "node:assert/strict";
+import http from "node:http";
+import { once } from "node:events";
 import { test } from "node:test";
 
-import { endFailedCallWithReason } from "../../src/routes/api-calls.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const KUNDE = "t_7826_kunde";
 const ZIEL = "+4915112347826";
 const NETZ_ENDE = "2030-01-02T03:04:05.000Z";
 const START_ABGELEHNT = 403;
+const HTTP_OK = 200;
+const HTTP_BAD_GATEWAY = 502;
+const SPRACHAUSGABE_PFAD = "/v1/text-to-speech/";
+const SPRACHAUSGABE_BYTES = 200_000;
+const ABGELEHNTES_ZIEL = "+4915112357826";
+const TELNYX_ABSENDER = { e164: "+13125557826", provider: "telnyx", providerAgentPhoneNumberId: "phnum_7826" };
 const ISO_ZEITPUNKT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
 const runnerFuer = (db) => ({
@@ -135,12 +145,46 @@ test("Anrufende: eine Instanz ohne Kopie vermerkt den Abruf einer Rueckfrage auf
   assert.equal(Number((await zeile(db, callId)).consult_polled_at_ms), jetztMs(), "der Abrufzeitpunkt steht auf der Zeile");
 });
 
-test("Anrufende: lehnt der Anbieter den Start ab, endet der Anruf mit Endzeitpunkt und Grund", async () => {
-  const { db, a } = await mitKunde();
-  const callId = await legeAn(a);
-  await endFailedCallWithReason(a, callId, START_ABGELEHNT)();
-  await a.drainFlushes();
-  const danach = await zeile(db, callId);
+async function anbieterLehntStartAb() {
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.url.startsWith(SPRACHAUSGABE_PFAD)) {
+        res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+        return res.end(Buffer.alloc(SPRACHAUSGABE_BYTES, 1));
+      }
+      res.writeHead(START_ABGELEHNT, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ errors: [{ code: "90003", title: "Forbidden" }] }));
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((fertig) => server.close(fertig)) };
+}
+
+const umgebungMitAbgelehntemStart = (anbieter) => ({
+  ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "a7826" }),
+  ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
+  TELNYX_API_KEY: "KEYtest-secret",
+  TELNYX_CONNECTION_ID: "conn_7826",
+  TELNYX_ACCOUNT_SID: "acct_7826",
+});
+
+test("Anrufende: lehnt der Anbieter den Start ab, endet der Anruf mit Endzeitpunkt und Grund", async (t) => {
+  const anbieter = await anbieterLehntStartAb();
+  t.after(() => anbieter.close());
+  const srv = await starteHermesAufPglite({ env: umgebungMitAbgelehntemStart(anbieter), ownerNumber: TELNYX_ABSENDER });
+  t.after(() => srv.stop());
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to: ABGELEHNTES_ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
+  });
+  assert.equal(antwort.status, HTTP_BAD_GATEWAY);
+  assert.deepEqual(await antwort.json(), { error: "provider_rejected", providerStatus: START_ABGELEHNT });
+  const { rows } = await srv.sql("SELECT status, ended_at, failure_reason FROM call WHERE to_e164 = $1", [ABGELEHNTES_ZIEL]);
+  assert.equal(rows.length, 1, "der abgelehnte Anruf steht genau einmal in der Datenbank");
+  const [danach] = rows;
   assert.equal(danach.status, "failed");
   assert.equal(danach.failure_reason, "not-placed:start-403");
   assert.match(danach.ended_at ?? "", ISO_ZEITPUNKT, "der abgelehnte Anruf hat einen Endzeitpunkt");

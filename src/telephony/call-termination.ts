@@ -1,3 +1,4 @@
+import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
 
 interface CallRef {
@@ -13,9 +14,11 @@ interface Call extends CallRef {
 
 export type HangUp = (() => Promise<unknown>) | null | undefined;
 
-export type EndeSchritt = () => unknown;
+export type BeendetesErgebnis = BeendeterAnruf | null | undefined;
 
-export type AbrechnungsSchritt = (beendet?: unknown) => void | Promise<void>;
+export type EndeSchritt = () => BeendetesErgebnis | Promise<BeendetesErgebnis> | Promise<void>;
+
+export type AbrechnungsSchritt = (beendet?: BeendetesErgebnis) => void | Promise<void>;
 
 export type HangUpFehler = (fehler: unknown) => void;
 
@@ -38,7 +41,7 @@ export async function warteAufOffeneAbrechnungen(): Promise<void> {
   await Promise.allSettled([...offeneAbrechnungen]);
 }
 
-function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined, beendet: unknown): void {
+function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined, beendet: BeendetesErgebnis): void {
   const meldeFehler = (fehler: unknown) => {
     const meldung: unknown = Reflect.get(Object(fehler), "message");
     console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
@@ -58,9 +61,9 @@ export async function terminateAndBillCall({
 }: TerminateRequest): Promise<void> {
   if (typeof bill !== "function")
     throw new TypeError("terminateAndBillCall: bill (Settlement) ist Pflicht - kein Function uebergeben");
-  let beendet: unknown;
+  let beendet: BeendetesErgebnis;
   try {
-    beendet = await persistEnd();
+    beendet = (await persistEnd()) ?? undefined;
   } finally {
     if (hangUp) {
       try {
@@ -197,17 +200,17 @@ export async function vermerkeFehlergrund<Grund extends string | null>({
 export function persistEndMitErgebnis<Grund extends string | null>({
   endCall,
   ...vermerk
-}: Grundvermerk<Grund> & { endCall: () => unknown }): () => Promise<unknown> {
+}: Grundvermerk<Grund> & { endCall: EndeSchritt }): () => Promise<BeendetesErgebnis> {
   return async () => {
     const geschrieben = vermerkeFehlergrund(vermerk);
     const beendet = await endCall();
     await geschrieben;
-    return beendet;
+    return beendet ?? undefined;
   };
 }
 
 export function persistEndWithReason<Grund extends string | null>(
-  schritt: Grundvermerk<Grund> & { endCall: () => unknown },
+  schritt: Grundvermerk<Grund> & { endCall: EndeSchritt },
 ): () => Promise<void> {
   const mitErgebnis = persistEndMitErgebnis(schritt);
   return async () => {

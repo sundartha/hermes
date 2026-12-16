@@ -15,7 +15,7 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
-import { beendeAnruf, beendeOhneAbrechnung } from "../telephony/anruf-abschluss.ts";
+import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../billing/kostenarten.ts";
@@ -429,12 +429,12 @@ function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): P
 }
 
 async function beendeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
-  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
+  await beendeAnruf(call, { ende: { endstatus: "failed" } }, deps);
   await vermerkeElGescheitert({ call, nowMs }, deps);
 }
 
 async function legeGescheitertAuf({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  await beendeOhneAbrechnung(call, { endstatus: "failed" }, deps);
+  await beendeAnruf(call, { ende: { endstatus: "failed" } }, deps);
   const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
   sendAuflegen({ res, call }, deps);
   await geschrieben;
