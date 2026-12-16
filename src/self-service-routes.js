@@ -99,7 +99,6 @@ function maskPrivateNumber(e164) {
 }
 
 async function paymentView({ bereiche, store }, config, tenant) {
-  if (!config.billing.paymentEnabled) return {};
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd } = await bereiche.konto.tenantSubscription(tenant);
   return {
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
@@ -114,12 +113,10 @@ function setupFeeForHomeCountry(config, homeCountry) {
 }
 
 function numberSetupFeeCentsFor(s, config, tenant) {
-  if (!config.billing.paymentEnabled) return 0;
   return setupFeeForHomeCountry(config, tenantGeo(s, tenant).country);
 }
 
 async function numberSetupFeeCentsOf(bereiche, config, tenant) {
-  if (!config.billing.paymentEnabled) return 0;
   return setupFeeForHomeCountry(config, (await bereiche.mandantProfil.tenantGeo(tenant)).country);
 }
 
@@ -241,7 +238,6 @@ async function setzePrivateNummer({ bereiche, audit }, req, res) {
 async function zeigeBillingStatus({ bereiche, config }, req, res) {
   const tenant = req.tenant.tenantId;
   res.json({
-    paymentEnabled: !!config.billing.paymentEnabled,
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     planSlug: (await bereiche.konto.tenantSubscription(tenant)).planSlug,
     status: req.tenant.status,
