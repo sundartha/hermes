@@ -165,3 +165,79 @@ test("Die Endung .SQL wird geprüft und .sql.txt ist ein Befund", (context) => {
   assert.equal(text.status, ROT);
   assert.match(text.ausgabe, /0010_x\.sql\.txt/);
 });
+
+const FREIGEGEBENER_NAME = "0049_alte_sprachspalten_loeschen.sql";
+const ERLAUBTE_ZEILE = "-- squawk-ignore ban-drop-column\n";
+const SETTINGS_LOESCHEN = "ALTER TABLE settings DROP COLUMN IF EXISTS language;\n";
+const UEBRIGE_LOESCHEN = [
+  "ALTER TABLE number DROP COLUMN IF EXISTS language;\n",
+  "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;\n",
+].map((anweisung) => `${ERLAUBTE_ZEILE}${anweisung}`).join("");
+const FREIGEGEBEN = `${KOPF}\n${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN}${UEBRIGE_LOESCHEN}`;
+const FREMDE_SPALTE_LOESCHEN = "ALTER TABLE call DROP COLUMN IF EXISTS language;\n";
+
+function mitErsterAusnahme(ausnahme) {
+  return `${KOPF}\n${ausnahme}${UEBRIGE_LOESCHEN}`;
+}
+
+function brauchtFreigabe(ergebnis, fall) {
+  assert.equal(ergebnis.status, ROT, `${fall}: ${ergebnis.ausgabe}`);
+  assert.match(ergebnis.ausgabe, /squawk-ignore .*Freigabe von Antonio/, fall);
+}
+
+test("Das freigegebene Löschen der drei Sprachspalten ist grün, gleich mit welcher Nummer", (context) => {
+  for (const name of [FREIGEGEBENER_NAME, "0051_alte_sprachspalten_loeschen.sql"]) {
+    const ergebnis = mitNeuen(context, migration(name, FREIGEGEBEN));
+    assert.equal(ergebnis.status, 0, `${name} löscht nur die drei freigegebenen Sprachspalten und muss grün sein: ${ergebnis.ausgabe}`);
+  }
+});
+
+test("Die Sprachspalten-Migration bleibt ohne eigene squawk-ignore-Zeile je Anweisung rot", (context) => {
+  const faelle = [
+    ["keine squawk-ignore-Zeile", FREIGEGEBEN.replaceAll(ERLAUBTE_ZEILE, "")],
+    ["vierte Anweisung ohne eigene Zeile", `${FREIGEGEBEN}${FREMDE_SPALTE_LOESCHEN}`],
+  ];
+  for (const [fall, sql] of faelle) {
+    const ergebnis = mitNeuen(context, migration(FREIGEGEBENER_NAME, sql));
+    assert.equal(ergebnis.status, ROT, fall);
+    assert.match(ergebnis.ausgabe, /ban-drop-column/, fall);
+  }
+});
+
+const ZU_BREITE_AUSNAHMEN = [
+  ["andere Anweisung", `${ERLAUBTE_ZEILE}${FREMDE_SPALTE_LOESCHEN}`],
+  ["zweite Anweisung auf derselben Zeile", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN.trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+  ["Anweisung löscht auf der nächsten Zeile weiter", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN.replace(";", "")}, DROP COLUMN agent_name;\n`],
+  ["Leerzeile dazwischen", `${ERLAUBTE_ZEILE}\n${SETTINGS_LOESCHEN}`],
+  ["Kommentar dazwischen", `${ERLAUBTE_ZEILE}-- Sprache\n${SETTINGS_LOESCHEN}`],
+  ["andere Regel", `-- squawk-ignore ban-drop-table\n${SETTINGS_LOESCHEN}`],
+  ["weitere Regel", `-- squawk-ignore ban-drop-column, ban-drop-table\n${SETTINGS_LOESCHEN}`],
+  ["keine Regel", `-- squawk-ignore\n${SETTINGS_LOESCHEN}`],
+  ["ganze Datei", `-- squawk-ignore-file\n${SETTINGS_LOESCHEN}`],
+  ["Großschreibung", `-- SQUAWK-IGNORE ban-drop-column\n${SETTINGS_LOESCHEN}`],
+  ["Block-Kommentar", `/* squawk-ignore ban-drop-column */\n${SETTINGS_LOESCHEN}`],
+];
+
+test("Eine breitere Ausnahme in der Sprachspalten-Migration braucht die Freigabe", (context) => {
+  for (const [fall, ausnahme] of ZU_BREITE_AUSNAHMEN) {
+    brauchtFreigabe(mitNeuen(context, migration(FREIGEGEBENER_NAME, mitErsterAusnahme(ausnahme))), fall);
+  }
+});
+
+test("Das Löschen der Sprachspalten unter anderem Namen oder im Unterordner braucht die Freigabe", (context) => {
+  const namen = [
+    "0049_x.sql",
+    "0049_x_alte_sprachspalten_loeschen.sql",
+    "049_alte_sprachspalten_loeschen.sql",
+    `alt/${FREIGEGEBENER_NAME}`,
+  ];
+  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, FREIGEGEBEN)), name);
+});
+
+test("Zwei Migrationen mit dem freigegebenen Namensende brauchen die Freigabe, auch wenn nur eine neu ist", (context) => {
+  const zweite = migration("0051_alte_sprachspalten_loeschen.sql", FREIGEGEBEN);
+  const beideNeu = mitNeuen(context, { ...migration(FREIGEGEBENER_NAME, FREIGEGEBEN), ...zweite });
+  brauchtFreigabe(beideNeu, "beide neu");
+  const basisDateien = { ...BASIS_DATEIEN, ...migration(FREIGEGEBENER_NAME, FREIGEGEBEN) };
+  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "eine schon in der Basis");
+});

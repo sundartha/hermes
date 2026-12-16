@@ -54,7 +54,16 @@ export const BESTAENDE = [
 const MIGRATIONEN = "src/db/migrations";
 const MIGRATE_DATEI = "src/db/migrate.js";
 const MIGRATIONSNAME = /["'](\d{4}_[a-z0-9_]+\.sql)["']/g;
-const SQUAWK_AUSSCHLUSS = /squawk-ignore/i;
+const SQUAWK_AUSSCHLUSS = "squawk-ignore";
+const enthaeltAusschluss = (text) => text.toLowerCase().includes(SQUAWK_AUSSCHLUSS);
+const SPRACHSPALTEN_ENDE = "_alte_sprachspalten_loeschen.sql";
+const ZIFFERN = "0123456789";
+const SPRACHSPALTEN_AUSNAHME = "-- squawk-ignore ban-drop-column";
+const SPRACHSPALTEN_ANWEISUNGEN = new Set([
+  "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
+  "ALTER TABLE number DROP COLUMN IF EXISTS language;",
+  "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;",
+]);
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
 const UNSICHERES_SQL = /\$|\\|\/\*(?:(?!\*\/)[\s\S])*\/\*/;
 const ZERSTOERENDE_MUSTER = [
@@ -189,9 +198,26 @@ function geaenderteMigrationen(basis) {
   return liste === "" ? [] : liste.split("\0").filter((pfad) => pfad !== "");
 }
 
+function istSprachspaltenName(name) {
+  const nummer = name.slice(0, -SPRACHSPALTEN_ENDE.length);
+  return nummer.length === NUMMER_STELLEN && [...nummer].every((zeichen) => ZIFFERN.includes(zeichen));
+}
+
+function ausschlussFreigegeben(pfad, sql) {
+  const namen = migrationsNamenImOrdner().filter((name) => name.endsWith(SPRACHSPALTEN_ENDE));
+  if (namen.length !== 1 || pfad !== `${MIGRATIONEN}/${namen[0]}` || !istSprachspaltenName(namen[0])) return false;
+  const zeilen = sql.split("\n");
+  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === SPRACHSPALTEN_AUSNAHME && SPRACHSPALTEN_ANWEISUNGEN.has(zeilen[stelle + 1])));
+}
+
+function unerlaubterAusschluss(pfad) {
+  const sql = readFileSync(pfad, "utf8");
+  return enthaeltAusschluss(sql) && !ausschlussFreigegeben(pfad, sql);
+}
+
 function migrationsBefunde(dateien) {
   const falscheEndung = dateien.filter((pfad) => !SQUAWK_ENDUNG.test(pfad)).map((pfad) => `${pfad}: keine .sql-Datei, Squawk würde sie nie prüfen`);
-  const ausschluss = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && SQUAWK_AUSSCHLUSS.test(readFileSync(pfad, "utf8")));
+  const ausschluss = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && unerlaubterAusschluss(pfad));
   return [...falscheEndung, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
 }
 
