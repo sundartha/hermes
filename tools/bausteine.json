@@ -235,6 +235,7 @@
         "src/billing/card-setup.ts",
         "src/billing/contract-end-cleanup.ts",
         "src/billing/cost-calibration.ts",
+        "src/billing/ki-kosten.ts",
         "src/billing/kostenarten.ts",
         "src/billing/meter.js",
         "src/billing/metering.ts",

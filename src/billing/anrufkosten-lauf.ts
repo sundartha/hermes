@@ -1,6 +1,7 @@
 import { elBelegBetrag } from "../elevenlabs/kosten-beleg.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
+import { kiKostenMikroUsd } from "./ki-kosten.ts";
 import { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 
 const WARTEZEIT_MINUTEN = 2;
@@ -28,6 +29,8 @@ interface OffenerAnruf {
 }
 
 interface Anrufkosten {
+  offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
+  kiAntwortAblegen: (antwort: OffeneKiAntwort, kostenMikroUsd: number) => Promise<void>;
   offeneAnrufe: (anfrage: { seitIso: string; bisIso: string; reifBisIso: string }) => Promise<OffenerAnruf[]>;
   ablegen: (zeile: {
     tenantId: string;
@@ -38,6 +41,19 @@ interface Anrufkosten {
     telnyxMikroUsd: number;
   }) => Promise<void>;
   elevenlabsGeprueft: (aenderung: { tenantId: string; callId: string; elevenlabsMikroUsd: number }) => Promise<void>;
+}
+
+interface OffeneKiAntwort {
+  id: string;
+  tenantId: string;
+  callId: string;
+  zweck: "zusammenfassung" | "uebersetzung" | "briefing";
+  modell: string;
+  eingabeTokens: number;
+  cacheSchreibTokens: number;
+  cacheLeseTokens: number;
+  ausgabeTokens: number;
+  grund: string;
 }
 
 interface Abhaengigkeiten {
@@ -119,8 +135,29 @@ export function macheAnrufkostenLauf({ speicher, leseGespraech, jetzt }: Abhaeng
     }
   }
 
+  async function kiNachholen(): Promise<void> {
+    let offene: OffeneKiAntwort[];
+    try {
+      offene = await speicher.offeneKiAntworten();
+    } catch (err) {
+      console.warn(`[anrufkosten] quelle=${QUELLE.SPEICHER} grund=${fehlerText(err).replace(/\s+/g, "_")} call=-`);
+      return;
+    }
+    for (const vermerk of offene) {
+      if (vermerk.grund === "nutzung") continue;
+      const kosten = kiKostenMikroUsd(vermerk);
+      if (kosten === null) continue;
+      try {
+        await speicher.kiAntwortAblegen(vermerk, kosten);
+      } catch (err) {
+        meldeFehlt(QUELLE.SPEICHER, fehlerText(err).replace(/\s+/g, "_"), vermerk.callId);
+      }
+    }
+  }
+
   return {
     async sammeln(): Promise<void> {
+      await kiNachholen();
       const jetztMs = jetzt();
       const iso = (ms: number) => new Date(ms).toISOString();
       let offene: OffenerAnruf[];

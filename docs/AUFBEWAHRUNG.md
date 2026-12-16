@@ -29,6 +29,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql` |
 | `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetzte Zusammenfassung je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql` |
 | `anruf_kosten` | mit dem Anruf (`ON DELETE CASCADE`), nur Beträge, Minuten und Zeitpunkte | `src/db/migrations/0046_anruf_kosten.sql` |
+| `anruf_ki_kosten`, `anruf_ki_offen` | mit dem Kunden (`ON DELETE CASCADE`), nur Modell, Tokens, Beträge und Grund | `src/db/migrations/0047_anruf_ki_kosten.sql` |
 | `nummer_schluessel` | mit der Nummer (Trigger auf `number`), nur Prüfsumme und Mandant | `src/db/migrations/0030_nummer_schluessel.sql` |
 | `vorspann_zustand` | Zeile je Vorspann-Anruf: gelöscht beim Auflegen, sonst nach `expires_at` im Sweep-Takt (alle Mandanten, Teillauf `vorspann-aufraeumen`) und beim nächsten Anlegen; enthält den Satz und das Token der TTS-Ablage | `src/store/vorspann-zustand.js`, `TEILLAEUFE` in `src/zeitsteuerung.js`, `src/db/migrations/0032_vorspann_zustand.sql`, Fristspalten `src/db/migrations/0033_vorspann_fristen.sql` |
 | `nummer_lebend_zahl` | eine Zeile, Trigger auf `number`; nur die Anzahl lebender Nummern, keine Kennungen | `src/db/migrations/0034_nummer_lebend.sql` |
