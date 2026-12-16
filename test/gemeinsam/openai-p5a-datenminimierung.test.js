@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { seedState, mcpPost, toolCall, readToolResult, stdioServerTransport } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -56,6 +57,7 @@ test("P5a (O-13 Teil 1, in-process): get_agent_status wirft agent.voiceEngine/ag
     },
     usage: { calls: 5, planUsagePercent: 12 },
     settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
+    ...STATUSFELDER,
   };
   const { handler } = captureAgentStatusHandler();
 

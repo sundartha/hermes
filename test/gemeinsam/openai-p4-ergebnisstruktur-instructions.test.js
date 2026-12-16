@@ -21,6 +21,7 @@ import {
   stdioServerTransport,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const INITIALIZE_BODY = {
   jsonrpc: "2.0",
@@ -112,7 +113,7 @@ const SUCCESS_BODY_OF = new Map([
   ["get_agent_number", { agent: { number: "+491511234567" } }],
   ["list_calls", { calls: [] }],
   ["check_inbox", { entries: [], remaining: 0 }],
-  ["get_agent_status", { agent: {}, usage: {}, settings: {} }],
+  ["get_agent_status", { agent: {}, usage: {}, settings: {}, ...STATUSFELDER }],
 ]);
 
 const ARGS_OF = new Map([

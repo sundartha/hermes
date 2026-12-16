@@ -10,6 +10,7 @@ import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { withConfig } = makeConfigOverrides(config);
@@ -76,6 +77,7 @@ const AGENT_STATE_FIXTURE = {
   agent: { number: "+18643028341", owner: "Antonio", voiceEngine: "budget", model: "claude-haiku" },
   usage: { calls: 3, planUsagePercent: 40 },
   settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
+  ...STATUSFELDER,
 };
 
 test("requireFields-Fehler ist in jeder Tenant-Sprache englisch (ex MCP-04)", async () => {
@@ -323,7 +325,8 @@ const AGENT_STATUS_TEXT_EN =
   "Owner: Antonio\n" +
   "Calls so far: 3\n" +
   "Monthly usage: 40% of your included minutes\n" +
-  "Permissions: Summaries=true, PersonalData=false, BankData=false";
+  "Permissions: Summaries=true, PersonalData=false, BankData=false\n" +
+  `${STATUSFELDER.statusLine}\n${STATUSFELDER.portalUrl}`;
 
 test("get_agent_status-Textblock: Feldnamen sind in jeder Sprache englisch (P15/T3a)", async () => {
   await withConfig("paymentCurrency", "eur", async () => {
@@ -423,9 +426,9 @@ test("answer_consult: verworfene und nicht mehr offene Antwort kommen in jeder T
 
 test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort, kommt in jeder Tenant-Sprache der englische Unvollstaendig-Text", async () => {
   const unvollstaendig = [
-    { usage: AGENT_STATE_FIXTURE.usage, settings: AGENT_STATE_FIXTURE.settings },
-    { agent: AGENT_STATE_FIXTURE.agent, settings: AGENT_STATE_FIXTURE.settings },
-    { agent: AGENT_STATE_FIXTURE.agent, usage: AGENT_STATE_FIXTURE.usage },
+    { ...STATUSFELDER, usage: AGENT_STATE_FIXTURE.usage, settings: AGENT_STATE_FIXTURE.settings },
+    { ...STATUSFELDER, agent: AGENT_STATE_FIXTURE.agent, settings: AGENT_STATE_FIXTURE.settings },
+    { ...STATUSFELDER, agent: AGENT_STATE_FIXTURE.agent, usage: AGENT_STATE_FIXTURE.usage },
   ];
   for (const state of unvollstaendig) {
     await withGateway(state, async () => {

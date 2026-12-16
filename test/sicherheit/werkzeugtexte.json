@@ -26,7 +26,7 @@
     },
     "get_agent_status": {
       "title": "Get agent status",
-      "description": "Returns the status of the phone agent with these fields: number (the agent's phone number, or null), owner (the account owner's name, or null), calls (number of calls so far), callsThisMonth (number of calls started since the beginning of the current calendar month), planUsagePercent (share of the monthly minute quota used, in percent, or null if no quota is set), permissions (what the agent may share: summaries, personal data, bank data).",
+      "description": "Returns the status of the phone agent with these fields: number (the agent's phone number, or null), owner (the account owner's name, or null), calls (number of calls so far), callsThisMonth (number of calls started since the beginning of the current calendar month), planUsagePercent (share of the monthly minute quota used, in percent, or null if no quota is set), permissions (what the agent may share: summaries, personal data, bank data), statusLine (one line with the subscription state, phone number, minutes left, next step and contact), portalUrl (link to the customer portal for plan, card, invoices and cancellation).",
       "inputSchema.properties.language.description": "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. A malformed code is REJECTED with an error.",
       "annotations.title": "Get agent status",
       "_meta.openai/toolInvocation/invoking": "Checking the agent status",
