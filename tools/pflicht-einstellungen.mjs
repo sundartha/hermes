@@ -11,6 +11,7 @@ const NAME = "[A-Z][A-Z0-9_]*";
 const OHNE_STANDARD = new RegExp(`\\benv\\.(${NAME}) \\?\\? ""|\\btextEnv\\(env\\.(${NAME}), ""\\)`, "g");
 const MIT_STANDARD = new RegExp(`\\benv\\.(${NAME}) \\?\\? ["'][^"']|\\btextEnv\\(env\\.(${NAME}), ["'][^"']`, "g");
 const GELESEN = new RegExp(`\\benv\\.(${NAME})\\b`, "g");
+const ERSTES_ARGUMENT = 2;
 const BEISPIEL_ZEILE = new RegExp(`^(${NAME})=(.*)$`);
 
 function quellDateien(wurzel) {
@@ -29,7 +30,7 @@ function quellDateien(wurzel) {
 }
 
 function treffer(text, muster) {
-  return [...text.matchAll(muster)].map((t) => t[1] ?? t[2]);
+  return [...text.matchAll(muster)].map((fund) => fund[1] ?? fund[2]);
 }
 
 function lesestellen(wurzel) {
@@ -50,8 +51,10 @@ function beispielWerte(wurzel) {
   const pfad = join(wurzel, BEISPIEL);
   if (!existsSync(pfad)) return werte;
   for (const zeile of readFileSync(pfad, "utf8").split("\n")) {
-    const t = zeile.match(BEISPIEL_ZEILE);
-    if (t) werte.set(t[1], t[2].split("#")[0].trim());
+    const fund = zeile.match(BEISPIEL_ZEILE);
+    if (!fund) continue;
+    const [, name, rest] = fund;
+    werte.set(name, rest.split("#")[0].trim());
   }
   return werte;
 }
@@ -75,7 +78,7 @@ export function abgleich(wurzel) {
   return befunde;
 }
 
-export function main(argumente = process.argv.slice(2)) {
+export function main(argumente = process.argv.slice(ERSTES_ARGUMENT)) {
   const wurzel = resolve(argumente[0] ?? ".");
   const befunde = abgleich(wurzel);
   for (const befund of befunde) console.error(`Pflicht-Einstellungen: ${befund}`);
