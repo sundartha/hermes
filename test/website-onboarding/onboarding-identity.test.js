@@ -9,6 +9,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState } from "../../src/store/state-ops.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const OWNER_NAME = "Maria";
 
@@ -202,7 +203,11 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
   }
 
   const { tenants, numbers } = onboardApp.state;
-  const srv = await starteHermesAufPglite({ seed: seedState({ tenants, numbers }) });
+  const mitKontingent = tenants.map((tenant) => (tenant.id === "t_maria" ? { ...tenant, ...kontingentSaat() } : tenant));
+  const srv = await starteHermesAufPglite({
+    seed: seedState({ tenants: mitKontingent, numbers }),
+    vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: ["t_maria"] }],
+  });
   try {
     const inbound = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

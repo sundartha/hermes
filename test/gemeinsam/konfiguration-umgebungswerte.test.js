@@ -1778,6 +1778,7 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
   const ist = ladeAbrechnungRohwerte({});
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(abrechnungOhneZahlen(ist.billing), {
+    minutenJeTarif: {},
     platformSpendCapCents: 3000,
     stripeSecretKey: "",
     stripeApiBase: "https://api.stripe.com",

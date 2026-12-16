@@ -788,6 +788,7 @@ function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
     findConflict: (tenantId, startIso, endIso) => kalender.konflikt(tenantId, startIso, endIso),
 
     tenantContext: (tenantId) => ops.tenantContext(requireState(), "", tenantId),
+    mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(requireState(), tenantId),
   };
 }
 

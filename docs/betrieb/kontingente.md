@@ -30,3 +30,11 @@ Je Anbieter trägt Antonio Wert, Datum und Beleg (Zusage, Tarifseite mit Kontost
 ## Eskalieren
 
 Werden Anrufe wegen Auslastung abgewiesen und lässt sich die Last nicht senken, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen (`docs/betrieb/bereitschaft.md`).
+
+## Minuten je Tarif
+
+Die Minuten, die ein Kunde je Abrechnungsperiode telefonieren darf, sind seine einzige Grenze. Sie gilt für eingehende und ausgehende Anrufe und kommt aus den Einstellungen `MINUTEN_STARTER` (Tarif Starter) und `MINUTEN_PRO` (Tarif Pro). Die Werte stehen in `render.yaml`; die Pflichtliste in `src/konfiguration/pflicht-einstellungen.json` nennt, wo sie gesetzt sein müssen. Gerechnet wird in `src/billing/restminuten.ts`, gelesen in `src/konfiguration/minuten-je-tarif.ts`.
+
+- Fehlt ein Wert lokal oder im Test, hat der Kunde keine Minuten und ist gesperrt. In Produktion und Staging bricht der Start ab.
+- Ein Wert, der keine ganze Zahl ab 0 ist, bricht den Start in jeder Umgebung ab.
+- Der Betreiber-Mandant ist von der Minutenprüfung ausgenommen.

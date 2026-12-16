@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { startInboundHarness } from "../helpers/inbound-router-harness.js";
 import { localeFor } from "../../src/i18n/locales.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { voiceAttrs } from "../../src/telephony/adapters/telnyx/render.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -15,7 +16,7 @@ test("GAP-24 (Mechanismus, gruen) - der Inbound-Gather traegt den Sprach-Hint de
           {
             id: "num_gap24",
             e164: "+4930000000",
-            tenantId: "t_bootstrap",
+            tenantId: BOOTSTRAP_TENANT_ID,
             provider: "telnyx",
             status: "active",
             language: lang,

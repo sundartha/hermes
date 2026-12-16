@@ -64,9 +64,15 @@ async function nimmAn(srv, index) {
   return { status: res.status, xml: normalizeIncomingTexml(await res.text()) };
 }
 
+const KUNDEN_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)";
+
 async function mitServer(lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
-  const srv = await starteHermesAufPglite({ env: vorspannMandantenUmgebung(kunden), seed: seedKunden(KUNDEN) });
+  const srv = await starteHermesAufPglite({
+    env: vorspannMandantenUmgebung(kunden),
+    seed: seedKunden(KUNDEN),
+    vorStart: [{ text: KUNDEN_AKTIV_SQL, werte: [kunden] }],
+  });
   try {
     return await lauf(srv);
   } finally {

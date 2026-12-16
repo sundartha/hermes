@@ -1,0 +1,40 @@
+import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
+
+export interface LaufenderAnruf {
+  answeredAt?: string | number | null | undefined;
+}
+
+export interface RestEingabe {
+  kontingent: number | undefined;
+  gebuchteMinuten: number;
+  laufende: readonly LaufenderAnruf[];
+  jetztMs: number;
+}
+
+const SEKUNDEN_JE_MINUTE = MS_PER_MINUTE / MS_PER_SECOND;
+
+function abgehobenMs(anruf: LaufenderAnruf): number | null {
+  if (anruf.answeredAt == null) return null;
+  const ms = typeof anruf.answeredAt === "number" ? anruf.answeredAt : Date.parse(anruf.answeredAt);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function laufMs(anruf: LaufenderAnruf, jetztMs: number): number {
+  const seit = abgehobenMs(anruf);
+  return seit === null ? 0 : Math.max(0, jetztMs - seit);
+}
+
+function ganzesKontingent(kontingent: number | undefined): number {
+  if (kontingent === undefined || !Number.isInteger(kontingent)) return 0;
+  return Math.max(0, kontingent);
+}
+
+export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
+  const laufendeMinuten = laufende.reduce((summe, anruf) => summe + Math.ceil(laufMs(anruf, jetztMs) / MS_PER_MINUTE), 0);
+  return Math.max(0, ganzesKontingent(kontingent) - gebuchteMinuten - laufendeMinuten);
+}
+
+export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
+  const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND), 0);
+  return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
+}

@@ -50,6 +50,7 @@ billing.inboundOutageAlertMinAttempts
 billing.inboundOutageAlertMinFailures
 billing.inboundOutageAlertWindowMs
 billing.kostenHeartbeatFensterH
+billing.minutenJeTarif
 billing.numberMonthlyCostCents
 billing.numberSetupFeeCents
 billing.outageAlertDebounceMs
@@ -214,6 +215,7 @@ werkzeug.renderApiKey
 const PINNED_NON_PRIMITIVE_NAMES = `
 auth.adminEmails
 billing.costTruingRequiredRecordTypes
+billing.minutenJeTarif
 billing.voiceTariffDomesticPrefixes
 billing.voiceTariffGrundbetragCentsJeRoute
 llm.modelPricesUsd

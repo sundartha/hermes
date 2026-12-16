@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STRIPE_START_LIVE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { PFLICHT_IN_JEDER_UMGEBUNG, PFLICHT_NUR_STAGING, PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
+import { PFLICHT_IN_JEDER_UMGEBUNG, PFLICHT_NUR_STAGING, PFLICHT_PRODUKTION_UND_STAGING, PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -37,8 +37,8 @@ const DATENBANK_DER_TESTHILFE = "DATABASE_URL";
 const PFLICHT_OHNE_DATENBANK = PFLICHT_IN_JEDER_UMGEBUNG.filter((name) => name !== DATENBANK_DER_TESTHILFE);
 
 const PFLICHT_JE_UMGEBUNG = {
-  staging: [...PFLICHT_OHNE_DATENBANK, ...PFLICHT_NUR_STAGING],
-  produktion: PFLICHT_OHNE_DATENBANK,
+  staging: [...PFLICHT_OHNE_DATENBANK, ...PFLICHT_NUR_STAGING, ...PFLICHT_PRODUKTION_UND_STAGING],
+  produktion: [...PFLICHT_OHNE_DATENBANK, ...PFLICHT_PRODUKTION_UND_STAGING],
   lokal: PFLICHT_OHNE_DATENBANK,
 };
 
