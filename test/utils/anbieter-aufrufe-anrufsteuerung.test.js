@@ -38,6 +38,7 @@ const telnyxStub = http.createServer(async (req, res) => {
   let antwort = telnyx.suche;
   if (req.url.startsWith("/v2/texml/calls/")) antwort = telnyx.anrufStart;
   else if (req.url.startsWith("/v2/texml/Accounts/")) antwort = telnyx.auflegen;
+  else if (req.url.startsWith("/v2/number_orders?")) antwort = { status: HTTP_OK, koerper: { data: [] } };
   else if (req.url.startsWith("/v2/detail_records"))
     antwort = { status: HTTP_OK, koerper: telnyx.belege(new URL(req.url, "http://x").searchParams) };
   res.writeHead(antwort.status, { "content-type": "application/json" });
@@ -244,7 +245,7 @@ test("S7: weder Nummern noch Fehlertext tauchen im Export auf, die Label-Namen s
   const roh = JSON.stringify(exporte);
   for (const verboten of [NUMMER_IM_FEHLERTEXT, ZIEL, "rate limited"]) assert.ok(!roh.includes(verboten), verboten);
   const sortiert = (liste) => liste.sort((a, b) => a.vorgang.localeCompare(b.vorgang));
-  assert.deepEqual(sortiert(zaehlerPunkte(exporte)), [
+  assert.deepEqual(sortiert(zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === "nummern-suchen")), [
     { anbieter: "telnyx", vorgang: "nummern-suchen", ergebnis: "429", wert: 1 },
   ]);
   const [zaehler] = metrikenVon(exporte, ZAEHLER);

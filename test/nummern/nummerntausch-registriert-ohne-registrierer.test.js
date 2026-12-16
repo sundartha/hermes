@@ -28,8 +28,11 @@ function attrappe() {
       spur.suchen.push(countryCode);
       return [{ e164: `+1202555${NEU_ENDUNG}` }];
     },
-    async orderNumber({ e164, idempotencyKey }) {
-      spur.bestellungen.push(idempotencyKey);
+    async bestellungenZurReferenz() {
+      return [];
+    },
+    async orderNumber({ e164, customerReference }) {
+      spur.bestellungen.push(customerReference);
       return { e164, providerNumberId: `pnum_${spur.bestellungen.length}` };
     },
     async releaseNumber(providerNumberId) {

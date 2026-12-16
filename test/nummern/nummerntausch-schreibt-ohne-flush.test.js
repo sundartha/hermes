@@ -58,6 +58,9 @@ function anbieter() {
       spur.suchen += 1;
       return [{ e164: ersatzNummer(zaehler) }];
     },
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber({ e164 }) {
       spur.bestellungen += 1;
       return { e164, providerNumberId: "pnum_ersatz" };

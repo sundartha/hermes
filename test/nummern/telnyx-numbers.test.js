@@ -98,37 +98,41 @@ test("searchNumbers verwirft einen unvollstaendigen/unparsbaren Preis ganz (nie 
   }
 });
 
-const orderResponder = (url) =>
-  url.includes("/v2/number_orders")
-    ? { json: { data: { phone_numbers: [{ id: "ord_sub_1", phone_number: "+12025550101" }] } } }
-    : { json: { data: [{ id: "num_abc", phone_number: "+12025550101" }] } };
+const BESTELLUNG = { status: "success", customer_reference: "hermes-num_x", phone_numbers: [{ id: "ord_sub_1", phone_number: "+12025550101" }] };
+const orderResponder = (url, opts = {}) => {
+  if (url.includes("/v2/number_orders") && opts.method === "POST") return { json: { data: BESTELLUNG } };
+  if (url.includes("/v2/number_orders")) return { json: { data: [BESTELLUNG] } };
+  return { json: { data: [{ id: "num_abc", phone_number: "+12025550101" }] } };
+};
 
-test("orderNumber: connection_id im Order-Body + Idempotency-Key -> {e164, providerNumberId via resolve}", async () => {
+test("orderNumber: connection_id und customer_reference im Order-Body, kein Idempotency-Key -> {e164, providerNumberId via resolve}", async () => {
   const calls = stubFetch(orderResponder);
-  const res = await prov.orderNumber({
-    e164: "+12025550101",
-    connectionId: "conn_1",
-    idempotencyKey: "order_x",
-  });
-  assert.deepEqual(res, { e164: "+12025550101", providerNumberId: "num_abc" });
+  const res = await prov
+    .orderNumber({ e164: "+12025550101", connectionId: "conn_1", customerReference: "hermes-num_x" })
+    .catch((fehler) => ({ fehler: fehler.message }));
+  assert.deepEqual(res, { e164: "+12025550101", providerNumberId: "num_abc" }, "eine Bestellung mit Kundenreferenz liefert Nummer und Nummern-ID");
   assert.equal(calls[0].method, "POST");
   assert.equal(calls[0].url, `${API_BASE}/v2/number_orders`);
-  assert.equal(calls[0].headers["Idempotency-Key"], "order_x");
+  assert.equal(calls[0].headers["Idempotency-Key"], undefined, "die Bestellung trägt keinen Idempotency-Key mehr");
   assert.deepEqual(JSON.parse(calls[0].body), {
     phone_numbers: [{ phone_number: "+12025550101" }],
     connection_id: "conn_1",
+    customer_reference: "hermes-num_x",
   });
-  assert.equal(calls[1].method, "GET");
-  assert.ok(calls[1].url.startsWith(`${API_BASE}/v2/phone_numbers?`));
-  assert.match(decodeURIComponent(calls[1].url), /filter\[phone_number\]=\+12025550101/);
+  const aufloesung = calls.find((call) => call.url.startsWith(`${API_BASE}/v2/phone_numbers?`));
+  assert.equal(aufloesung.method, "GET");
+  assert.match(decodeURIComponent(aufloesung.url), /filter\[phone_number\]=\+12025550101/);
 });
 
 test("orderNumber ohne connectionId: KEIN connection_id im Order-Body", async () => {
   const calls = stubFetch(orderResponder);
-  const res = await prov.orderNumber({ e164: "+12025550101", idempotencyKey: "order_x" });
-  assert.equal(res.providerNumberId, "num_abc");
+  const res = await prov
+    .orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" })
+    .catch((fehler) => ({ fehler: fehler.message }));
+  assert.equal(res.providerNumberId, "num_abc", "eine Bestellung mit Kundenreferenz wird angenommen");
   assert.deepEqual(JSON.parse(calls[0].body), {
     phone_numbers: [{ phone_number: "+12025550101" }],
+    customer_reference: "hermes-num_x",
   });
 });
 
@@ -166,7 +170,7 @@ test("releaseNumber 500: err.providerStatus=500 (Reconciler wertet als echten Fe
 test("orderNumber: HTTP-Fehler wirft MIT Status, OHNE API-Key (Regel 4)", async () => {
   stubFetch({ ok: false, status: 402 });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
     (err) => {
       assert.match(err.message, /HTTP 402/);
       assert.ok(!err.message.includes(API_KEY));
@@ -181,7 +185,13 @@ test("fail-closed: ohne TELNYX_API_KEY wirft jede Methode (kein Live-Call)", asy
   config.telephony.telnyxApiKey = "";
   try {
     await assert.rejects(() => prov.searchNumbers({ countryCode: "US" }), /TELNYX_API_KEY fehlt/);
-    await assert.rejects(() => prov.orderNumber({ e164: "+1", idempotencyKey: "order_x" }), /TELNYX_API_KEY fehlt/);
+    await assert.rejects(
+      () => prov.orderNumber({ e164: "+1", customerReference: "hermes-num_x" }),
+      (fehler) => {
+        assert.match(fehler.message, /TELNYX_API_KEY fehlt/);
+        return true;
+      },
+    );
     await assert.rejects(() => prov.releaseNumber("x"), /TELNYX_API_KEY fehlt/);
   } finally {
     config.telephony.telnyxApiKey = saved;
@@ -201,7 +211,7 @@ const PAYMENT_402_BODY = JSON.stringify({
 test("orderNumber 402: Telnyx errors[].code/title/detail landen in der Meldung (Diagnose)", async () => {
   stubFetch({ ok: false, status: 402, text: PAYMENT_402_BODY });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", connectionId: "conn_1", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550101", connectionId: "conn_1", customerReference: "hermes-num_x" }),
     (err) => {
       assert.match(err.message, /HTTP 402/);
       assert.match(err.message, /10015/);
@@ -215,7 +225,7 @@ test("orderNumber 402: Telnyx errors[].code/title/detail landen in der Meldung (
 test("orderNumber 402: weder API-Key noch Telefonnummer (PII) in der Meldung (Regel 4)", async () => {
   stubFetch({ ok: false, status: 402, text: PAYMENT_402_BODY });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", connectionId: "conn_1", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550101", connectionId: "conn_1", customerReference: "hermes-num_x" }),
     (err) => {
       assert.ok(!err.message.includes(API_KEY), "API-Key darf nicht leaken");
       assert.ok(!err.message.includes("+12025550101"), "Telefonnummer (PII) darf nicht leaken");
@@ -227,7 +237,7 @@ test("orderNumber 402: weder API-Key noch Telefonnummer (PII) in der Meldung (Re
 test("orderNumber 402 mit kaputtem/leerem Body: Fallback auf status-only, throw bleibt", async () => {
   stubFetch({ ok: false, status: 402, text: "<html>upstream error</html>" });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
     (err) => {
       assert.match(err.message, /Telnyx orderNumber fehlgeschlagen: HTTP 402/);
       assert.ok(!err.message.includes("("), "kein Detail-Block bei unparsbarem Body");
@@ -237,7 +247,7 @@ test("orderNumber 402 mit kaputtem/leerem Body: Fallback auf status-only, throw 
   );
   stubFetch({ ok: false, status: 402, text: "" });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
     /Telnyx orderNumber fehlgeschlagen: HTTP 402$/,
   );
 });
@@ -249,7 +259,7 @@ const REGULATORY_422_BODY = JSON.stringify({
 test("DID-08 (Charakterisierung, gruen) - eine 422-Regulatory-Ablehnung traegt keinen providerStatus", async () => {
   stubFetch({ ok: false, status: 422, text: REGULATORY_422_BODY });
   await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550123", connectionId: "conn_1", idempotencyKey: "order_x" }),
+    () => prov.orderNumber({ e164: "+12025550123", connectionId: "conn_1", customerReference: "hermes-num_x" }),
     (err) => {
       assert.match(err.message, /HTTP 422/);
       assert.equal(err.providerStatus, undefined, "kein strukturierter Status am Kauf-Fehler");

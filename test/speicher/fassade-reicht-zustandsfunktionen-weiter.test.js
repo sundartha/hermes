@@ -41,7 +41,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "inputTokensOf",
   "isConsultEventId",
   "klingelRueckfrageWartbar",
-  "markNumberGekauft",
   "markProvisioningJob",
   "nextCostTruingAttempt",
   "normalizePrivateNumber",

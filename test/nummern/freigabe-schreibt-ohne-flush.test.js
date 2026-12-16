@@ -51,6 +51,9 @@ function anbieter() {
     async searchNumbers() {
       return [{ e164: ersatzNummer(zaehler) }];
     },
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber({ e164 }) {
       return { e164, providerNumberId: "pnum_ersatz" };
     },

@@ -219,8 +219,14 @@ test("telefonie-folgt-der-test-uhr: eine Nummer, die bei Telnyx noch nicht auffi
     return { json: { data: abrufe.filter(NACHSCHLAGEN).length < 2 ? [] : [{ id: NUMMER_ID, phone_number: NUMMER }] } };
   });
 
-  const kauf = numberProvisioning().orderNumber({ e164: NUMMER, idempotencyKey: "kauf_test_uhr" });
-  const ersterWecker = await Promise.race([wecker.naechster(), telnyx.erreicht(NACHSCHLAGEN, 2).then(() => null)]);
+  const kauf = numberProvisioning()
+    .orderNumber({ e164: NUMMER, customerReference: "hermes-num_test_uhr" })
+    .catch((fehler) => ({ fehler: fehler.message }));
+  const ersterWecker = await Promise.race([
+    wecker.naechster(),
+    telnyx.erreicht(NACHSCHLAGEN, 2).then(() => null),
+    kauf.then(() => null),
+  ]);
 
   assert.ok(
     ersterWecker,

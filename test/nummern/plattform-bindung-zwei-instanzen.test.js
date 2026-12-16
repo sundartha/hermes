@@ -186,6 +186,7 @@ function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
   const ergebnisse = [];
   const anbieter = {
     searchNumbers: async () => [{ e164: ERSATZ }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => ({ e164, providerNumberId: "ext_pnu_neu" }),
     releaseNumber: async (id) => freigaben.push(id),
   };

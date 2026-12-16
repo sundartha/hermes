@@ -56,8 +56,9 @@ async function startHangableTelnyxMock(t) {
         }
         return res.end(JSON.stringify({ data: [{ phone_number: ORDERED_E164 }] }));
       }
+      if (req.url.startsWith("/v2/number_orders?")) return res.end(JSON.stringify({ data: [] }));
       if (req.url === "/v2/number_orders" && req.method === "POST") {
-        orderRequests.push(req.headers["idempotency-key"]);
+        orderRequests.push(JSON.parse(body).customer_reference);
         return res.end(
           JSON.stringify({ data: { phone_numbers: [{ id: "ord_sub_1", phone_number: ORDERED_E164 }] } }),
         );
@@ -215,7 +216,7 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
       assert.equal(num.e164, ORDERED_E164);
       assert.equal(num.providerNumberId, PROVIDER_NUMBER_ID);
 
-      const stuckOrderKey = `order_${stuck.numberId}`;
+      const stuckOrderKey = `hermes-${stuck.numberId}`;
       const stuckOrders = telnyx.orderRequests.filter((k) => k === stuckOrderKey);
       assert.equal(stuckOrders.length, 1, "genau EIN Order-Call fuer die redrive-Nummer");
       assert.ok(hang.numberId, "t_hang-Zweig lief unabhaengig durch (Aufraeum-Kontrolle)");

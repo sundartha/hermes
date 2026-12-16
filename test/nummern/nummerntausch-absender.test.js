@@ -53,6 +53,7 @@ function anbieterAttrappe() {
   const frei = [...ERSATZ_NUMMERN];
   return {
     searchNumbers: async () => [{ e164: frei.shift() }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => ({ e164, providerNumberId: `pnum_neu_${e164}` }),
   };
 }

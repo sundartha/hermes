@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
-const MANDANT_GEKAUFT = "t_f1_gekauft";
 const MANDANT_BESTELLFEHLER = "t_f1_bestellfehler";
 const MANDANT_AUFTRAG = "t_f1_auftrag";
-const MANDANT_SICHERN_KAUF = "t_f1_sichern_kauf";
 const MANDANT_SICHERN_BESTELL = "t_f1_sichern_bestell";
 const MANDANT_SICHERN_AUFTRAG = "t_f1_sichern_auftrag";
 
@@ -16,7 +14,7 @@ const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const speicher = await import("../../src/store.js");
 const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
-const { PROVISION_NUMBER_JOB, NummerGekauftIdOffen } = await import("../../src/begriffe/nummern-vergabe.ts");
+const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
 const ohneGesamtFlush = { ...speicher, save: () => {} };
 
@@ -104,21 +102,9 @@ async function sperreBei(tenantId, tabelle, bedingung) {
 }
 
 const anbieter = (ueberschreibungen) => fakeProvisioner({ searchNumbers: async () => [{ e164: "+12025550131" }], ...ueberschreibungen });
-const gekauftIdOffen = () => new NummerGekauftIdOffen("+12025550131", new Error("Antwort ohne Kennung"));
-
-test("F1: gekauft mit offener Kennung steht trotz scheiterndem Gesamt-Flush in der Datenbank, der Fehler bleibt NummerGekauftIdOffen", async () => {
-  await laufendesHermes().anmelden();
-  const aufbau = await mandantAnlegen(MANDANT_GEKAUFT);
-  const provisioner = anbieter({ orderNumber: async () => { throw gekauftIdOffen(); } });
-  const warnungen = mock.method(console, "warn", () => {});
-
-  await assert.rejects(kaufen(aufbau, { provisioner }), (fehler) => fehler instanceof NummerGekauftIdOffen);
-  warnungen.mock.restore();
-
-  assert.deepEqual(await nummerZeilen(MANDANT_GEKAUFT), [{ id: aufbau.nummer.id, status: "provisioning", e164: "+12025550131" }]);
-});
 
 test("F2: ein Bestellfehler steht trotz scheiterndem Gesamt-Flush als failed in der Datenbank, ohne Reservierung oder Freigabe, der Bestellfehler wird geworfen", async () => {
+  await laufendesHermes().anmelden();
   const aufbau = await mandantAnlegen(MANDANT_BESTELLFEHLER, { karte: true });
   const billing = fakeBilling();
   const provisioner = anbieter({ orderNumber: async () => { throw new Error("Anbieter lehnt ab"); } });
@@ -140,21 +126,6 @@ test("F3: ein gescheiterter Auftrag steht trotz scheiterndem Gesamt-Flush als fa
   fehlerzeilen.mock.restore();
 
   assert.deepEqual(await auftragZeilen(MANDANT_AUFTRAG), [{ id: aufbau.auftrag.id, status: "failed", last_error: "Anbieter nicht erreichbar" }]);
-});
-
-test("F4: scheitert das Sichern nach gekauft mit offener Kennung, steht die Warnzeile im Log und NummerGekauftIdOffen wird trotzdem geworfen", async () => {
-  const aufbau = await mandantAnlegen(MANDANT_SICHERN_KAUF);
-  await speicher.nummernSichern(MANDANT_SICHERN_KAUF);
-  const provisioner = anbieter({ orderNumber: async () => { throw gekauftIdOffen(); } });
-  const entsperren = await sperreBei(MANDANT_SICHERN_KAUF, "number", "NEW.e164 IS NOT NULL");
-  const warnungen = mock.method(console, "warn", () => {});
-
-  await assert.rejects(kaufen(aufbau, { provisioner }), (fehler) => fehler instanceof NummerGekauftIdOffen);
-  warnungen.mock.restore();
-  await entsperren();
-
-  assert.match(meldungen(warnungen), new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${aufbau.nummer.id}: .*gesperrt`));
-  assert.equal(findNumber(speicher.load(), aufbau.nummer.id).e164, "+12025550131");
 });
 
 test("F4: scheitert das Sichern nach einem Bestellfehler, steht die Warnzeile im Log und der Bestellfehler wird trotzdem geworfen", async () => {

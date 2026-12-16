@@ -10,10 +10,13 @@ import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orch
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { fakeBilling, makeConfigOverrides } from "../helpers.js";
+import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fakeBilling, makeConfigOverrides, withFetch } from "../helpers.js";
+import { BESTELLSTATUS, kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
+import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
-const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
+const { withConfig, withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const ANLEGEZEIT = "2026-11-21T10:00:00.000Z";
 const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_kauf_zwei";
@@ -99,6 +102,7 @@ function anbieter() {
     bestellungen,
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: E164 }],
+      bestellungenZurReferenz: async () => [],
       orderNumber: async ({ e164 }) => {
         bestellungen.push(e164);
         return { e164, providerNumberId: `pn_${bestellungen.length}` };
@@ -361,6 +365,7 @@ function verzoegerteBestellung() {
   });
   const provisioner = {
     searchNumbers: async () => [{ e164: E164 }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => {
       bestellungen.push(e164);
       if (bestellungen.length === 1) {
@@ -432,86 +437,51 @@ test("Ein noch gueltiger Anspruch eines anderen Laufs sperrt den Kauf, ein abgel
   ]);
 });
 
-const ANSPRUCH_DAUER_S = 276;
-const UHR_DER_DATENBANK = "SELECT now()::text AS jetzt";
-const ANSPRUCH_DAUER_LESEN = `
-  SELECT extract(epoch FROM kauf_anspruch_bis - $2::timestamptz)::float8 AS ab_start,
-    extract(epoch FROM kauf_anspruch_bis - now())::float8 AS ab_jetzt
-  FROM number WHERE id = $1`;
+const STATUS_SETZEN = "UPDATE number SET status = $2 WHERE id = $1";
 
-test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Wiederaufnahme einer Nummer provisioning auf B, waehrend A noch kauft: B tut nichts, genau eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const numberId = await angelegteNummer(umgebung);
-  const instanz = await umgebung.instanz();
+  const a = await umgebung.instanz();
   const telnyx = verzoegerteBestellung();
-  const [{ jetzt: vorDemLauf }] = await umgebung.sql(UHR_DER_DATENBANK);
-  const lauf = kaufLauf(instanz, numberId, telnyx.provisioner);
-  let dauer;
-  try {
-    await Promise.race([telnyx.ersteBestellungErreicht, lauf]);
-    [dauer] = await umgebung.sql(ANSPRUCH_DAUER_LESEN, [numberId, vorDemLauf]);
-  } finally {
-    telnyx.freigeben();
-    await lauf;
-  }
-  assert.deepEqual(telnyx.bestellungen, [E164]);
-  assert.notEqual(dauer.ab_start, null, "waehrend der Bestellung steht der Anspruch in der Datenbank");
-  assert.ok(dauer.ab_start >= ANSPRUCH_DAUER_S, `der Anspruch endet zu frueh: ${dauer.ab_start} s nach dem Start`);
-  assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
-});
-
-test("Eine Nummer, deren Zeile noch nicht in der Datenbank steht, wird trotzdem gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const instanz = await umgebung.instanz();
-  const numberId = "num_noch_nicht_gespeichert";
-  const { numbers } = instanz.store.load();
-  numbers.push({
-    id: numberId,
-    e164: null,
-    tenantId: MANDANT,
-    provider: "telnyx",
-    country: "US",
-    status: "requested",
-    providerNumberId: null,
-    paymentIntentId: null,
-  });
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), []);
-  const telnyx = verzoegerteBestellung();
+  const laufA = kaufLauf(a, numberId, telnyx.provisioner);
+  await telnyx.ersteBestellungErreicht;
+  const b = await umgebung.instanz();
+  const zustandB = b.store.load();
+  assert.equal(findNumber(zustandB, numberId)?.status, "provisioning");
+  const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
   telnyx.freigeben();
-  const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  assert.equal(ergebnis.number?.status, "active", "die noch nicht gespeicherte Nummer wird gekauft");
-  assert.deepEqual(telnyx.bestellungen, [E164]);
-  const [gespeichert] = await umgebung.sql(ANSPRUCH_LESEN, [numberId]);
-  assert.equal(gespeichert?.status, "active");
+  const ergebnisA = await laufA;
+  assert.deepEqual(ergebnisB, KAUF_LAEUFT, "die Wiederaufnahme einer Nummer provisioning endet ohne Anspruch mit kauf_laeuft");
+  assert.equal(telnyx.bestellungen.length, 1, "waehrend Instanz A kauft, bestellt Instanz B dieselbe Nummer nicht");
+  assert.equal(ergebnisA.number?.status, "active");
+  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
+    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
+  ]);
 });
 
-test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler, kauft nichts und protokolliert den zweiten", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fehlerzeilen = [];
-  t.mock.method(console, "error", (...zeile) => fehlerzeilen.push(zeile.join(" ")));
+test("Instanz A stirbt mitten im Kauf: nach Ablauf ihres Anspruchs uebernimmt B die Bestellung von A ueber die Kundenreferenz, ohne neu zu bestellen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const numberId = await angelegteNummer(umgebung);
-  let ausfall = false;
-  let beanspruchenGescheitert = false;
-  const instanz = await umgebung.instanz((text) => {
-    if (!ausfall) return;
-    if (/UPDATE number SET kauf_lauf/.test(text)) {
-      beanspruchenGescheitert = true;
-      throw new Error("Anspruchsausfall");
-    }
-    if (beanspruchenGescheitert && text === "ROLLBACK") throw new Error("Verbindung weg");
+  await umgebung.sql(STATUS_SETZEN, [numberId, "provisioning"]);
+  await umgebung.sql(ANSPRUCH_SETZEN, [numberId, "lauf_gestorbene_instanz", ANSPRUCH_ABGELAUFEN]);
+  const telnyx = telnyxMitBestellungen({
+    e164: E164,
+    providerNumberId: "pn_von_a",
+    vorhandene: [{ referenz: kundenreferenz(numberId), status: BESTELLSTATUS.ERFOLG, e164: E164 }],
   });
-  const telnyx = verzoegerteBestellung();
-  telnyx.freigeben();
-  ausfall = true;
-  const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  ausfall = false;
-  assert.deepEqual(ergebnis, { fehler: "Anspruchsausfall" });
-  assert.deepEqual(telnyx.bestellungen, []);
-  assert.ok(
-    fehlerzeilen.some((zeile) => zeile.includes("nummernkauf-anspruch") && zeile.includes("Verbindung weg")),
-    "das Protokoll nennt den Fehler des Zurueckrollens beim Nummernkauf-Anspruch",
+  const b = await umgebung.instanz();
+  const ergebnisB = await withConfig("telnyxApiKey", TELNYX_KAUF_ECHT_SCHLUESSEL, () =>
+    withConfig("telnyxApiBase", "https://telnyx.test", () =>
+      withFetch(telnyx.fetchImpl, () => kaufLauf(b, numberId, numberProvisioning())),
+    ),
   );
+  assert.equal(ergebnisB.number?.status, "active", JSON.stringify(ergebnisB));
+  assert.equal(telnyx.bestellungen.length, 0, "die Bestellung der gestorbenen Instanz wird uebernommen, nicht wiederholt");
+  assert.ok(telnyx.nachfragen.includes(kundenreferenz(numberId)), "B fragt Telnyx ueber die Kundenreferenz der Nummer");
+  assert.deepEqual(await umgebung.sql("SELECT status, e164, provider_number_id FROM number WHERE id = $1", [numberId]), [
+    { status: "active", e164: E164, provider_number_id: "pn_von_a" },
+  ]);
 });

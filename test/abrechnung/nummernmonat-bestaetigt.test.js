@@ -91,6 +91,7 @@ function mitBestellterNummer({ speicher }) {
 const ANBIETER_ANTWORTEN = Object.freeze([
   ["GET /v2/available_phone_numbers", { data: [{ phone_number: NEUE_E164, cost_information: { currency: "USD", upfront_cost: "1.00", monthly_cost: "1.00" } }] }],
   ["POST /v2/number_orders", { data: { phone_numbers: [{ phone_number: NEUE_E164 }] } }],
+  ["GET /v2/number_orders", { data: [] }],
   ["GET /v2/phone_numbers", { data: [{ id: "pn_neu", phone_number: NEUE_E164 }] }],
   ["POST /v1/payment_intents", { id: "pi_miete" }],
 ]);

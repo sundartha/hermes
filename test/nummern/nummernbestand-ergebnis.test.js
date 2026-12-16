@@ -92,6 +92,7 @@ async function tauschlauf(store, maxNumbers) {
     config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: NEU }],
+      bestellungenZurReferenz: async () => [],
       orderNumber: async () => {
         bestellungen += 1;
         throw new Error("Anbieter lehnt ab");

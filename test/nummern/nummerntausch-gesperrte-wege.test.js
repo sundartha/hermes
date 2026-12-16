@@ -131,6 +131,7 @@ test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung 
 
   const anbieter = {
     searchNumbers: async () => [{ e164: ERSATZ_NUMMER }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => ({ e164, providerNumberId: "pnum_neu_wege" }),
   };
   await runNummerntausch({

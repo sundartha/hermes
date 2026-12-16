@@ -22,6 +22,9 @@ function attrappe(beiFreigabe) {
     async searchNumbers() {
       return [{ e164: NEU_E164 }];
     },
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber({ e164 }) {
       return { e164, providerNumberId: "pnum_neu" };
     },
