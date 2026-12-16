@@ -27,7 +27,7 @@ fehlt|POST|/v1/chat/completions|404|keine|in IE6-S1 geloescht (Assistant-Shim); 
 oeffentlich|GET|/auth/login|302|keine|Einstieg in den OIDC-Login
 oeffentlich|GET|/auth/callback|302|keine|ohne state-Cookie -> Neustart des Flows
 oeffentlich|POST|/auth/logout|204|keine|ohne Sitzung wirkungslos
-oeffentlich|POST|/webhooks/stripe|400|keine|HMAC-Pruefung schlaegt fehl (PAYMENT_ENABLED aus waere 404)
+oeffentlich|POST|/webhooks/stripe|400|keine|HMAC-Pruefung schlaegt fehl
 oeffentlich|POST|/webhooks/elevenlabs/consult|403|keine|Werkzeug-Token fehlt -> 403, auch bei leerem ELEVENLABS_TOOL_TOKEN
 oeffentlich|POST|/webhooks/elevenlabs/lookup|403|keine|Werkzeug-Token fehlt -> 403, gleiche Bauart wie consult (Thema B)
 oeffentlich|POST|/webhooks/elevenlabs/init|403|keine|Init-Token fehlt -> 403, auch bei leerem ELEVENLABS_INIT_WEBHOOK_TOKEN (IEL-B6)

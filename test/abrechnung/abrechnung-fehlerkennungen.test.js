@@ -15,14 +15,12 @@ import { makePgTestStore } from "../pg-helpers.js";
 const KENNUNG = /^[a-z0-9_]+$/;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_UNAVAILABLE = 503;
 const MS_JE_SEKUNDE = 1000;
 const FESTE_ZEIT_MS = Date.parse("2026-12-14T08:00:00.000Z");
 const MANDANT = "t_fehlerkennung_abrechnung";
 const UEBERLAUF_USD_CENTS = Number.MAX_SAFE_INTEGER;
-const ABGESCHALTET = { paymentEnabled: false };
 const EINGESCHALTET = { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS };
 
 async function mitAbrechnung(billingKonfig, ablauf) {
@@ -51,8 +49,6 @@ async function mitAbrechnung(billingKonfig, ablauf) {
 }
 
 const ABRECHNUNG_FAELLE = [
-  { route: "POST /api/billing/setup-checkout", ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, methode: "POST", pfad: "/api/billing/setup-checkout", status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
-  { route: "GET /api/billing/checkout-return", ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return?session_id=cs_1", status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { route: "GET /api/billing/checkout-return", ausloeser: "ohne session_id", konfig: EINGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return", status: HTTP_BAD_REQUEST, kennung: "session_id_required" },
   { route: "GET /api/billing/checkout-return", ausloeser: "fremde Sitzung", konfig: EINGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return?session_id=cs_fremd", status: HTTP_FORBIDDEN, kennung: "customer_mismatch" },
   { route: "GET /api/billing/platform-costs", ausloeser: "Fixkosten nicht berechenbar", konfig: { ...EINGESCHALTET, platformFixedCostUsdCentsPerMonth: UEBERLAUF_USD_CENTS }, methode: "GET", pfad: "/api/billing/platform-costs", status: HTTP_SERVER_ERROR, kennung: "fixed_costs_not_computable" },
@@ -100,7 +96,6 @@ function auditScheitert() {
 }
 
 const WEBHOOK_FAELLE = [
-  { ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, auditScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { ausloeser: "falsche Signatur", konfig: EINGESCHALTET, auditScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "invalid_signature" },
   { ausloeser: "unlesbarer Körper", konfig: EINGESCHALTET, auditScheitert: false, rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "bad_payload" },
   { ausloeser: "Anwenden wirft, Ereignis nicht angewendet", konfig: EINGESCHALTET, auditScheitert: true, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_UNAVAILABLE, kennung: "event_not_applied" },

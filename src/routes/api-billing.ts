@@ -1,7 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "../billing/card-setup.ts";
-import { requirePaymentEnabled, requirePublicUrl } from "../billing/payment-gate.ts";
+import { requirePublicUrl } from "../billing/payment-gate.ts";
 import { seitenSprache, type Seitensprache } from "../billing/subscribe.ts";
 import { SWEEP_TRIGGER, PROVIDER_COST_RECORD_WINDOW_MS } from "../billing/cost-truing.ts";
 import { kostenBuchBericht } from "../billing/kosten-deckung.ts";
@@ -136,7 +136,6 @@ export function makeBillingRoutes({
   const rueckkehrBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
 
   const legeKartenSitzungAn = async (req: Request, res: Response): Promise<void> => {
-    if (!requirePaymentEnabled(res, config)) return;
     if (!requirePublicUrl(res, config)) return;
     const tenant = requireTenant(req, res);
     if (!tenant) return;
@@ -194,7 +193,6 @@ export function makeBillingRoutes({
   });
 
   const speichereKarteAusSitzung = async (req: Request, res: Response): Promise<void> => {
-    if (!requirePaymentEnabled(res, config)) return;
     const tenant = requireTenant(req, res);
     if (!tenant) return;
     const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);

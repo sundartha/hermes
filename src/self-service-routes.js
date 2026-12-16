@@ -9,7 +9,7 @@ import { selfServicePatch, hasCardOnFile, lockedSelfServiceKeys } from "./self-s
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
 import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "./billing/card-setup.ts";
-import { requirePaymentEnabled, requirePublicUrl } from "./billing/payment-gate.ts";
+import { requirePublicUrl } from "./billing/payment-gate.ts";
 import {
   createTenantSubscription,
   priceIdForPlan,
@@ -510,7 +510,6 @@ export function makeSelfServiceRoutes({
     webAuthPendingMw,
     asyncBilling(
       async (req, res) => {
-        if (!requirePaymentEnabled(res, config)) return;
         if (!requirePublicUrl(res, config)) return;
         const tenant = req.tenant.tenantId;
         const { plan: planSlug, widerrufBeginn: zugestimmt, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
@@ -540,7 +539,6 @@ export function makeSelfServiceRoutes({
     webAuthPendingMw,
     asyncBilling(
       async (req, res) => {
-        if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
         const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
         if (abfrage === undefined) return;
@@ -593,7 +591,6 @@ export function makeSelfServiceRoutes({
     webAuthPendingMw,
     asyncBilling(
       async (req, res) => {
-        if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
         const { plan: planSlug } = pruefeKoerper(res, { schema: ABO_KOERPER }, req.body);
         const result = await subscribeAndActivate({
@@ -621,7 +618,6 @@ export function makeSelfServiceRoutes({
     webAuthMw,
     asyncBilling(
       async (req, res) => {
-        if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
         const sprache = seitenSprache(pruefeKoerper(res, { schema: KUENDIGUNG_KOERPER }, req.body).sprache);
         const result = await setSubscriptionCancellation({ store, billing, tenant, cancel: true });
@@ -672,7 +668,6 @@ export function makeSelfServiceRoutes({
     webAuthMw,
     asyncBilling(
       async (req, res) => {
-        if (!requirePaymentEnabled(res, config)) return;
         const tenant = req.tenant.tenantId;
         const result = await setSubscriptionCancellation({ store, billing, tenant, cancel: false });
         if (!result.ok) {

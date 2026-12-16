@@ -595,19 +595,7 @@ test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo abgefragt und ein beende
   }
 });
 
-test("Stripe-Webhook: ohne PAYMENT_ENABLED 404, mit falscher Signatur 400", async () => {
-  const aus = await boot();
-  try {
-    const res = await abrufMitFrist(`${aus.url}/webhooks/stripe`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-    });
-    assert.equal(res.status, 404);
-  } finally {
-    aus.close();
-  }
-
+test("Stripe-Webhook: falsche Signatur 400, gueltige Signatur wird angenommen", async () => {
   const an = await boot({
     deps: { config: { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } } },
   });

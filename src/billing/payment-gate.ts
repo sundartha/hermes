@@ -1,16 +1,7 @@
-import { HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { HTTP_SERVER_ERROR } from "../utils/http.ts";
 
 interface Antwort {
   status: (code: number) => { json: (koerper: unknown) => unknown };
-}
-
-export function requirePaymentEnabled(
-  res: Antwort,
-  config: { billing: { paymentEnabled: boolean } },
-): boolean {
-  if (config.billing.paymentEnabled) return true;
-  res.status(HTTP_NOT_FOUND).json({ error: "payment_disabled" });
-  return false;
 }
 
 export const ERROR_SERVER_UNCONFIGURED = "server_unconfigured";
