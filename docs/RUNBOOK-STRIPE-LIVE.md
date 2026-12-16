@@ -162,3 +162,45 @@ schon im Checkout selbst. Der reine "Karte hinzufuegen"-Flow ohne Plan bleibt
 setup-Mode wie beschrieben. Das SCA/3DS-Risiko aus 9.1 ist damit NUR fuer den
 Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 `/subscribe` (Karte on-file) bleibt es offen.
+
+## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
+
+Tarifwechsel, Kartenwechsel, Rechnungen und Kündigung laufen nur über das
+Stripe-Kundenportal. Hermes liest nur die Meldungen ab (`src/billing/abo-abgleich.ts`)
+und hat keine eigene Kündigungslogik. Die Einstellungen unten setzt Antonio im
+Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
+Hermes legt das Portal nicht per API an.
+
+1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
+   Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
+   und die App antwortet auf `/api/self-service/billing/portal` mit `502`.
+   Prüfschritt: In der App „Abo verwalten“ öffnen; das Portal erscheint.
+2. **Kündigung einschalten, nur zum Periodenende** („Cancel subscriptions“,
+   Kündigungszeitpunkt: am Ende des Abrechnungszeitraums, nicht sofort).
+   Prüfschritt: „Verträge hier kündigen“ öffnet direkt die Kündigungsseite des
+   Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
+   Hermes schickt genau eine Bestätigungsmail, und das Abo bleibt bis zum
+   Periodenende aktiv.
+3. **Tarifwechsel zwischen den Katalogpreisen** („Customers can switch plans“, Produkte
+   und Preise wie im Katalog: Quelle `src/plans.ts` und die Preis-Variablen
+   `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` aus
+   `src/konfiguration/rohwerte-billing.ts`, nicht hier abgeschrieben), Änderung sofort
+   abrechnen, Proration „sofort in Rechnung stellen“, damit eine gescheiterte
+   Nachzahlung die Änderung nicht anwendet.
+   Prüfschritt: Upgrade mit der Testkarte `4000 0000 0000 0341` (Zahlung schlägt
+   fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
+   in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
+   Tarif mit der nächsten Meldung sofort.
+4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
+   „Invoice history“) einschalten.
+   Prüfschritt: Karte wechseln, alte Rechnung öffnen.
+5. **Nichtzahlung**: Unter Revenue Recovery (Retries, „Subscription status“) das Abo
+   nach gescheiterten Zahlungsversuchen nach 3 Tagen kündigen lassen.
+   Prüfschritt: Im Testmodus mit einer Testuhr oder Karte `4000 0000 0000 0341`
+   prüfen, dass Stripe das Abo nach den Versuchen auf `canceled` setzt; Hermes gibt
+   dann die Nummer frei, das Login bleibt.
+
+**Live-Bedingung:** Der Kündigungslink der App darf erst live gehen, wenn die
+Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
+Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
+„Cancel subscriptions“ an. Die Live-Einstellungen setzt Antonio selbst.
