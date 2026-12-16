@@ -25,7 +25,8 @@ function laufMs(anruf: LaufenderAnruf, jetztMs: number): number {
 }
 
 function ganzesKontingent(kontingent: number | undefined): number {
-  return Number.isInteger(kontingent) && (kontingent as number) > 0 ? (kontingent as number) : 0;
+  if (kontingent === undefined || !Number.isInteger(kontingent)) return 0;
+  return Math.max(0, kontingent);
 }
 
 export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
