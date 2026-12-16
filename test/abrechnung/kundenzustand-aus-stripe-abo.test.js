@@ -78,3 +78,12 @@ test("beendet nur für genau das Abo aus der Kopie: ein anderes beendetes Abo er
   const fremdes = await kundenzustandAus([abo("sub_alt", "canceled")], optionen("sub_neu"));
   assert.equal(fremdes.ergebnis, WEISS_NICHT, "Kopie nennt ein Abo, das Stripe nicht als beendet liefert");
 });
+
+test("ein lesbares Abo active neben einem unlesbaren Abo ergibt weiß nicht, in beiden Reihenfolgen", async () => {
+  const lesbar = abo("sub_1", "active");
+  const unlesbar = abo("", "active");
+  for (const abos of [[lesbar, unlesbar], [unlesbar, lesbar]]) {
+    const zustand = await kundenzustandAus(abos, { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.equal(zustand.ergebnis, WEISS_NICHT, `Reihenfolge ${abos.map((eintrag) => eintrag.id || "leer").join(", ")}: unlesbares Abo ergibt weiß nicht, nicht aktiv`);
+  }
+});
