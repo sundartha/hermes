@@ -658,11 +658,6 @@
       "count": 3
     }
   },
-  "test/abrechnung/312k-p1-cancel-scheduled.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "test/abrechnung/312k-p5-cancellation-mail.test.js": {
     "no-restricted-syntax": {
       "count": 1
@@ -749,7 +744,7 @@
   },
   "test/abrechnung/stripe-reconcile-sweep.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/anmeldung/auth-p4-deleted-routes.test.js": {
