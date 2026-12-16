@@ -48,5 +48,225 @@
     "name": "SESSION_SECRET",
     "pflicht": ["staging"],
     "zweck": "Geheimnis zum Signieren der Browser-Sitzungen; ohne es ist keine Anmeldung sicher."
+  },
+  {
+    "name": "BETTERSTACK_ALERT_URL",
+    "pflicht": [],
+    "zweck": "Adresse des Betterstack-Alarmkanals; ohne sie geht dieser Alarmweg nicht raus (Alarmkanal-Startwache in src/boot-guard.ts)."
+  },
+  {
+    "name": "BOOTSTRAP_E164",
+    "pflicht": [],
+    "zweck": "Startnummer, die beim ersten Start als Nummer des Betreibers angelegt wird; ohne sie bleibt das Anlegen aus."
+  },
+  {
+    "name": "BOOTSTRAP_PROVIDER",
+    "pflicht": [],
+    "zweck": "Anbieter der Startnummer (BOOTSTRAP_E164); ohne ihn bleibt das Anlegen aus."
+  },
+  {
+    "name": "BREVO_API_KEY",
+    "pflicht": [],
+    "zweck": "Brevo-Zugang für den Mailversand; ohne ihn geht keine Mail über Brevo raus."
+  },
+  {
+    "name": "DASHBOARD_PASSWORD",
+    "pflicht": [],
+    "zweck": "Passwort für das Betreiber-Dashboard; ohne es bleibt der Passwortzugang zu."
+  },
+  {
+    "name": "DEEPSEEK_API_KEY",
+    "pflicht": [],
+    "zweck": "DeepSeek-Zugang; Pflicht nur, wenn der Sprachmodell-Anbieter deepseek gewählt ist (Startwache in src/konfiguration/pruefungen-start.ts)."
+  },
+  {
+    "name": "ELEVENLABS_INBOUND_SIP_PASSWORD",
+    "pflicht": [],
+    "zweck": "SIP-Passwort für eingehende Anrufe über ElevenLabs; Mindestlänge und Pflicht prüft die Startwache in src/boot-guard.ts."
+  },
+  {
+    "name": "ELEVENLABS_INBOUND_SIP_USER",
+    "pflicht": [],
+    "zweck": "SIP-Benutzer für eingehende Anrufe über ElevenLabs; Pflicht prüft die Startwache in src/boot-guard.ts."
+  },
+  {
+    "name": "ELEVENLABS_INIT_WEBHOOK_TOKEN",
+    "pflicht": [],
+    "zweck": "Token für den Start-Webhook eingehender ElevenLabs-Anrufe; Mindestlänge und Pflicht prüft die Startwache in src/boot-guard.ts."
+  },
+  {
+    "name": "ELEVENLABS_TOOL_TOKEN",
+    "pflicht": [],
+    "zweck": "Token, mit dem ElevenLabs die Werkzeuge des Servers aufruft; ohne ihn werden diese Aufrufe abgewiesen."
+  },
+  {
+    "name": "ELEVENLABS_VOICE_ID",
+    "pflicht": [],
+    "zweck": "Stimme des Sprachagenten bei ElevenLabs; ohne sie gilt die Stimme des Agenten."
+  },
+  {
+    "name": "EXA_API_KEY",
+    "pflicht": [],
+    "zweck": "Exa-Zugang für die Recherche des Agenten; ohne ihn bleibt die Recherche aus."
+  },
+  {
+    "name": "GEO_DB_PATH",
+    "pflicht": [],
+    "zweck": "Pfad zur Geodatenbank für die Landeserkennung; ohne ihn bleibt die Zuordnung nach IP aus."
+  },
+  {
+    "name": "HERMES_DEPLOY_TOKEN",
+    "pflicht": [],
+    "zweck": "Token des Betreiber-Zugangs für Auslieferungen; ohne ihn bleibt dieser Zugang zu."
+  },
+  {
+    "name": "HERMES_PROBE_TOKEN",
+    "pflicht": [],
+    "zweck": "Token für die Lebenszeichen-Probe von außen; ohne ihn bleibt die Probe zu."
+  },
+  {
+    "name": "HERMES_STATUS_TOKEN",
+    "pflicht": [],
+    "zweck": "Token für den Statusabruf von außen; ohne ihn bleibt der Abruf zu."
+  },
+  {
+    "name": "HERZSCHLAG_URL",
+    "pflicht": [],
+    "zweck": "Adresse des Herzschlag-Dienstes, der das Lebenszeichen des Servers empfängt; ohne sie bleibt der Herzschlag aus."
+  },
+  {
+    "name": "KENNZAHLEN_DATABASE_URL",
+    "pflicht": [],
+    "zweck": "Datenbank für Kennzahlen; ohne sie werden keine Kennzahlen dort abgelegt."
+  },
+  {
+    "name": "MAIL_FROM",
+    "pflicht": [],
+    "zweck": "Absenderadresse ausgehender Mails; ohne sie geht kein Mail raus."
+  },
+  {
+    "name": "MCP_AUTH",
+    "pflicht": [],
+    "zweck": "Betriebsart der MCP-Anmeldung; ohne Angabe gilt die Voreinstellung der Konfiguration."
+  },
+  {
+    "name": "MCP_AUTH_TOKEN",
+    "pflicht": [],
+    "zweck": "Festes Token für den MCP-Zugang in der Betriebsart mit Token; ohne es bleibt dieser Zugang zu."
+  },
+  {
+    "name": "METRIKEN_OTLP_BENUTZER",
+    "pflicht": [],
+    "zweck": "Benutzer für die Metriken-Ausleitung per OTLP; ohne ihn bleibt die Ausleitung aus."
+  },
+  {
+    "name": "METRIKEN_OTLP_TOKEN",
+    "pflicht": [],
+    "zweck": "Token für die Metriken-Ausleitung per OTLP; ohne es bleibt die Ausleitung aus."
+  },
+  {
+    "name": "METRIKEN_OTLP_URL",
+    "pflicht": [],
+    "zweck": "Adresse für die Metriken-Ausleitung per OTLP; ohne sie bleibt die Ausleitung aus."
+  },
+  {
+    "name": "OAUTH_AUDIENCE",
+    "pflicht": [],
+    "zweck": "Zielgruppe der OAuth-Tokens am MCP-Zugang; ohne sie gilt die Voreinstellung."
+  },
+  {
+    "name": "OAUTH_ISSUER_URL",
+    "pflicht": [],
+    "zweck": "Aussteller der OAuth-Tokens; Pflicht bei OAuth-Anmeldung (Startwache in src/konfiguration/pruefungen-start.ts)."
+  },
+  {
+    "name": "OIDC_CLIENT_ID",
+    "pflicht": [],
+    "zweck": "Kennung der OIDC-Anmeldung der Kunden; ohne sie bleibt diese Anmeldung aus."
+  },
+  {
+    "name": "OIDC_CLIENT_SECRET",
+    "pflicht": [],
+    "zweck": "Geheimnis der OIDC-Anmeldung der Kunden; ohne es bleibt diese Anmeldung aus."
+  },
+  {
+    "name": "OPENAI_APPS_CHALLENGE_TOKEN",
+    "pflicht": [],
+    "zweck": "Bestätigungstoken für die Einbindung als OpenAI-App; ohne es bleibt die Bestätigung aus."
+  },
+  {
+    "name": "OWNER_IDP_SUBJECT",
+    "pflicht": [],
+    "zweck": "Kennung des Betreibers beim Identitätsanbieter; ohne sie gibt es keinen Betreiber-Zugang darüber."
+  },
+  {
+    "name": "PLATFORM_ALERT_MAIL_TO",
+    "pflicht": [],
+    "zweck": "Empfänger-Adresse der Plattform-Alarme per Mail; Pflicht für die Spend-Warnung prüft src/boot-guard.ts."
+  },
+  {
+    "name": "PLATFORM_ALERT_SMS_TO",
+    "pflicht": [],
+    "zweck": "Empfänger-Nummer der Plattform-Alarme per SMS; Pflicht für die Spend-Warnung prüft src/boot-guard.ts."
+  },
+  {
+    "name": "PUBLIC_URL",
+    "pflicht": [],
+    "zweck": "Öffentliche Adresse des Servers für Rückrufe der Anbieter; der Platzhalter CHANGE-ME verweigert den Start (Startwache in src/konfiguration/pruefungen-start.ts)."
+  },
+  {
+    "name": "RENDER_API_KEY",
+    "pflicht": [],
+    "zweck": "Render-Zugang, mit dem der Server seinen Dienst abfragt; ohne ihn bleiben diese Abfragen aus."
+  },
+  {
+    "name": "RENDER_EXTERNAL_URL",
+    "pflicht": [],
+    "zweck": "Wird von Render selbst gesetzt und erkennt Produktion und Staging; lokal bleibt sie leer."
+  },
+  {
+    "name": "SMTP_HOST",
+    "pflicht": [],
+    "zweck": "Mailserver für ausgehende Mails über SMTP; ohne ihn geht kein Mail darüber raus."
+  },
+  {
+    "name": "SMTP_PASSWORD",
+    "pflicht": [],
+    "zweck": "Passwort für den Mailserver; ohne es geht kein Mail über SMTP raus."
+  },
+  {
+    "name": "SMTP_USER",
+    "pflicht": [],
+    "zweck": "Benutzer für den Mailserver; ohne ihn geht kein Mail über SMTP raus."
+  },
+  {
+    "name": "STRIPE_BUSINESS_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis des Business-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+  },
+  {
+    "name": "STRIPE_STARTER_PRICE_ID",
+    "pflicht": [],
+    "zweck": "Stripe-Preis des Starter-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+  },
+  {
+    "name": "TELNYX_ACCOUNT_SID",
+    "pflicht": [],
+    "zweck": "Kennung des Telnyx-Kontos; ohne sie bleibt die Zuordnung der Konto-Meldungen aus."
+  },
+  {
+    "name": "TELNYX_CALL_CONTROL_APP_ID",
+    "pflicht": [],
+    "zweck": "Telnyx-Anwendung für die Anrufsteuerung; ohne sie bleibt die Steuerung über sie aus."
+  },
+  {
+    "name": "WEBHOOK_ZUSTELLUNG_SECRET",
+    "pflicht": [],
+    "zweck": "Geheimnis, mit dem ausgehende Webhooks der Kunden signiert werden; ohne es bleibt die Zustellung aus."
+  },
+  {
+    "name": "WORKOS_MANAGEMENT_API_KEY",
+    "pflicht": [],
+    "zweck": "WorkOS-Zugang für die Verwaltung der Konten; ohne ihn bleibt diese Verwaltung aus."
   }
 ]

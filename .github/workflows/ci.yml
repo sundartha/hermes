@@ -92,6 +92,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tools/katalog-pruefen.mjs
 
+      - name: Pflicht-Einstellungen (Liste, Code, .env.example)
+        if: ${{ !cancelled() }}
+        run: node tools/pflicht-einstellungen.mjs
+
       - name: Alarmregeln und Anleitungen
         if: ${{ !cancelled() }}
         run: npm run betrieb-pruefen
