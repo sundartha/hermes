@@ -1055,13 +1055,19 @@ export function makeCallRoutes({
     const isElevenLabsCall = !providerHangUp;
     const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
     let auflegenGescheitert = false;
+    const anspruch = elevenlabsOutbound().endeAnspruchFuer({
+      store,
+      callId: call.id,
+      status: "cancelled",
+      politik: nachlaufPolitikFuer(call),
+      nowMs: jetztMs(),
+      auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+    });
     await beendeAnruf(
       call,
       {
-        ende: elevenlabsOutbound().endeSchreiberFuer({
-          store, callId: call.id, status: "cancelled", politik: nachlaufPolitikFuer(call), nowMs: jetztMs(),
-        }),
-        auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
+        ende: anspruch.ende,
+        auflegen: anspruch.auflegen,
         beiAuflegefehler: (e) => {
           auflegenGescheitert = true;
           console.error("[cancel]", nachrichtOf(e));

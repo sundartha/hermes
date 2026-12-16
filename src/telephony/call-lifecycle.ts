@@ -2,9 +2,11 @@ import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { beendeAnruf, beendeOhneAbrechnung } from "./anruf-abschluss.ts";
+import { beendeAnruf, beendeOhneAbrechnung, endeSchreiben } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { elevenLabsHangUpAction, hangUpForCall, persistEndMitErgebnis, vermerkeFehlergrund } from "./call-termination.ts";
+import { endeMitAnspruchWennMoeglich } from "./ende-anspruch.ts";
+import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../store/state-ops.js";
 import { inDatenbankBeendet } from "./reattach.ts";
@@ -53,7 +55,7 @@ interface FristEintrag {
 
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
-interface Store extends Endespeicher {
+interface Store extends Endespeicher, Partial<Anspruchsspeicher> {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
@@ -240,16 +242,23 @@ export function makeCallLifecycle({
       const endedAtIso = new Date(
         cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), MAX_CALL_DURATION_CAP_S),
       ).toISOString();
+      const anspruch = endeMitAnspruchWennMoeglich({
+        store,
+        callId,
+        endstatus: status,
+        grund: failureReason,
+        zeitpunkt: () => Promise.resolve(endedAtIso),
+        nurEinmal: true,
+        schreibeEnde: () => endeSchreiben(callId, { endstatus: status, zeitpunkt: endedAtIso, grund: failureReason }, store),
+        auflegen: hangUpForCall({
+          call,
+          hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
+          awaitAndPersistInboundElResult,
+        }),
+      });
       await beendeAnruf(
         { id: callId },
-        {
-          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso },
-          auflegen: hangUpForCall({
-            call,
-            hangUp: hangUpAction(voiceControl, call, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, call),
-            awaitAndPersistInboundElResult,
-          }),
-        },
+        { ende: persistEndMitErgebnis({ store, callId, reason: failureReason, endCall: anspruch.ende }), auflegen: anspruch.auflegen },
         { store, finishCall, terminateAndBillCall, billThunk },
       );
     } catch (err) {
