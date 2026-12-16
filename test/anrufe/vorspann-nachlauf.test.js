@@ -4,15 +4,17 @@ import http from "node:http";
 import { EventEmitter } from "node:events";
 
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
+const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
 const AGENT_ID = "agent_3603";
@@ -35,6 +37,10 @@ function beantworte({ req, res }, anfrage, steuerung) {
   if (req.url.startsWith("/v1/text-to-speech/")) {
     res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     return res.end(Buffer.alloc(200_000, 1));
+  }
+  if (steuerung.hangupFehler && req.url.endsWith("/actions/hangup")) {
+    res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
   }
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
   if (req.url.startsWith("/v1/convai/conversations/")) {
@@ -61,10 +67,11 @@ async function starteAttrappe() {
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
-    req.on("end", () => {
+    req.on("end", async () => {
       const anfrage = { method: req.method, path: req.url, roh };
       anfragen.push(anfrage);
       ereignisse.emit("aenderung");
+      if (req.url.startsWith("/v1/convai/conversations/")) await steuerung.abrufWartet;
       beantworte({ req, res }, anfrage, steuerung);
     });
   });
@@ -121,7 +128,7 @@ const anbieterAnfragen = () => umgebung.attrappe.anfragen;
 const elAnrufe = () => anbieterAnfragen().filter((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage));
 const abrufe = () => anbieterAnfragen().filter((anfrage) => anfrage.path.startsWith("/v1/convai/conversations/"));
 
-function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
+function sende(callId, typ, { bein = calleeVon(callId), status, wartezeitMs } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-3603-${(zaehler += EINMAL)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
@@ -129,7 +136,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,
-  });
+  }, { wartezeitMs });
 }
 
 async function binde(callId) {
@@ -263,4 +270,35 @@ test("3603-K6: Speichern des EL-Ergebnisses scheitert -> Logzeile nennt den Anru
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
+});
+
+test("7219-K4: haengt der Ergebnisabruf beim Auflegen, kommt die 200 innerhalb der Webhook-Frist und das andere Bein wird genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe } = umgebung;
+  const callId = await gebrueckterAnruf(t);
+  let freigeben;
+  attrappe.steuerung.abrufWartet = new Promise((fertig) => (freigeben = fertig));
+  try {
+    const antwort = await sende(callId, "call.hangup", { wartezeitMs: PROVIDER_WEBHOOK_HARDCUT_MS - ANTWORTFRIST_MS });
+    assert.equal(antwort.status, HTTP_OK);
+    await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length >= EINMAL);
+    await warteAuf(t, () => abrufe().length >= EINMAL);
+    assert.ok(!(await aktuellerAnruf(callId)).billedAt, "der Ergebnisabruf haengt noch, die 200 hat nicht auf ihn gewartet");
+  } finally {
+    freigeben();
+  }
+  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
+  assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, EINMAL);
+  assert.equal(aktionen(attrappe, calleeVon(callId), "hangup").length, 0);
+});
+
+test("7219: scheitert beim Auflegen das andere Bein, steht das im Log und der Anruf wird trotzdem beendet, abgerufen und abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
+  const callId = await gebrueckterAnruf(t);
+  attrappe.steuerung.hangupFehler = true;
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
+  await wartenAufAbrechnung(t, callId);
+  await pruefeNachlauf(callId);
+  assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, EINMAL);
+  assert.ok(srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`), srv.stdout);
+  assert.ok(!srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`), srv.stdout);
 });

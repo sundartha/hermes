@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hangUpAction } from "../../src/telephony/call-termination.ts";
+import * as beenden from "../../src/telephony/call-termination.ts";
 import { reattachActiveCall } from "../../src/telephony/reattach.ts";
 
+const { hangUpAction } = beenden;
 const MAX_DURATION_S = 180;
 const SECONDS_60 = 60;
 const SECONDS_400 = 400;
@@ -117,4 +118,59 @@ test("T5b: reattach Aktiv-Restzeit-Fixture (callControlId, twilioSid null) -> sc
   assert.equal(calls.schedule[0].callId, "reattach_cc");
   assert.equal(calls.schedule[0].providerCallSid, null);
   assert.ok(calls.schedule[0].ms > 0 && calls.schedule[0].ms <= MAX_DURATION_S * MS_PER_S);
+});
+
+function steuerungMitFehlern(fehlerJeZiel) {
+  const aufgelegt = [];
+  const legeAuf = async (ziel) => {
+    aufgelegt.push(ziel);
+    if (fehlerJeZiel[ziel]) throw fehlerJeZiel[ziel];
+  };
+  return { aufgelegt, endCall: legeAuf, endCallViaCallControl: legeAuf };
+}
+
+test("7219: scheitern beide Beine, legt hangUpAction trotzdem beide auf und wirft den Fehler des ersten Beins", async () => {
+  const fehlerCallee = new Error("callee weg");
+  const steuerung = steuerungMitFehlern({ cc_callee: fehlerCallee, cc_el: new Error("el weg") });
+  const auflegen = hangUpAction(() => steuerung, { provider: "telnyx", callControlId: "cc_callee", elCallControlId: "cc_el" });
+  await assert.rejects(auflegen(), (fehler) => fehler === fehlerCallee);
+  assert.deepEqual(steuerung.aufgelegt, ["cc_callee", "cc_el"]);
+});
+
+test("7219: scheitert nur das zweite Bein, wirft hangUpAction dessen Fehler", async () => {
+  const fehlerEl = new Error("el weg");
+  const steuerung = steuerungMitFehlern({ cc_el: fehlerEl });
+  const auflegen = hangUpAction(() => steuerung, { provider: "telnyx", callControlId: "cc_callee", elCallControlId: "cc_el" });
+  await assert.rejects(auflegen(), (fehler) => fehler === fehlerEl);
+  assert.deepEqual(steuerung.aufgelegt, ["cc_callee", "cc_el"]);
+});
+
+test("7219: scheitert das Auflegen ueber die Sid, wirft hangUpAction den Fehler des Anbieters", async () => {
+  const fehlerSid = new Error("sid weg");
+  const steuerung = steuerungMitFehlern({ CA_x: fehlerSid });
+  await assert.rejects(hangUpAction(() => steuerung, { provider: "telnyx" }, "CA_x")(), (fehler) => fehler === fehlerSid);
+  assert.deepEqual(steuerung.aufgelegt, ["CA_x"]);
+});
+
+const EIN_WEG_FEHLT = "src/telephony/call-termination.ts bietet legeAnrufAuf als einen Weg zum Auflegen an";
+
+test("7219-K1: legeAnrufAuf legt jedes Bein genau einmal auf und wirft nicht, wenn der Anbieter beim ersten scheitert", async () => {
+  assert.equal(typeof beenden.legeAnrufAuf, "function", EIN_WEG_FEHLT);
+  const steuerung = steuerungMitFehlern({ cc_callee: new Error("callee weg") });
+  await assert.doesNotReject(beenden.legeAnrufAuf({ steuerung, beine: ["cc_callee", "cc_el"] }));
+  assert.deepEqual(steuerung.aufgelegt, ["cc_callee", "cc_el"]);
+});
+
+test("7219-K1: legeAnrufAuf legt ohne Bein ueber die Sid auf und wirft nicht, wenn der Anbieter scheitert", async () => {
+  assert.equal(typeof beenden.legeAnrufAuf, "function", EIN_WEG_FEHLT);
+  const steuerung = steuerungMitFehlern({ CA_x: new Error("sid weg") });
+  await assert.doesNotReject(beenden.legeAnrufAuf({ steuerung, beine: [], sid: "CA_x" }));
+  assert.deepEqual(steuerung.aufgelegt, ["CA_x"]);
+});
+
+test("7219-K1: legeAnrufAuf ruft den Anbieter ohne Bein und ohne Sid nicht auf", async () => {
+  assert.equal(typeof beenden.legeAnrufAuf, "function", EIN_WEG_FEHLT);
+  const steuerung = steuerungMitFehlern({});
+  await assert.doesNotReject(beenden.legeAnrufAuf({ steuerung, beine: [], sid: null }));
+  assert.deepEqual(steuerung.aufgelegt, []);
 });

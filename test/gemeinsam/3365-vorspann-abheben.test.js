@@ -44,6 +44,12 @@ const ANNAHME_SCHEITERT_SQL = [
   `CREATE TRIGGER annahme_speichern_scheitert BEFORE UPDATE OF answered_at ON call FOR EACH ROW
     WHEN (NEW.answered_at IS DISTINCT FROM OLD.answered_at) EXECUTE FUNCTION annahme_speichern_scheitert()`,
 ];
+const KENNUNG_SCHEITERT_SQL = [
+  "CREATE OR REPLACE FUNCTION kennung_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'kennung speichern scheitert'; END $$",
+  `CREATE TRIGGER kennung_speichern_scheitert BEFORE UPDATE OF call_control_id ON call FOR EACH ROW
+    WHEN (NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION kennung_speichern_scheitert()`,
+];
+const KENNUNG_WIEDER_SQL = ["DROP TRIGGER IF EXISTS kennung_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS kennung_speichern_scheitert()"];
 const ANNAHME_WIEDER_SQL = ["DROP TRIGGER IF EXISTS annahme_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS annahme_speichern_scheitert()"];
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
@@ -412,3 +418,22 @@ test("3523: scheitert das Speichern beim Abheben -> das Bein wird genau einmal a
   assert.equal(aktionen(attrappe, beinVon(callId), "playback_start").length, 0);
   assert.equal((await sendeEreignis({ callId: "gibt-es-nicht", typ: "call.answered" })).status, HTTP_OK);
 });
+
+for (const hangupFehler of [false, true]) {
+  test(`7219: scheitert beim Waehlen das Speichern der Kennung -> Bein genau einmal aufgelegt, Anruf failed${hangupFehler ? ", gescheitertes Auflegen steht im Log" : ""}`, { timeout: ZEITGRENZE_MS }, async () => {
+    const { attrappe, srv } = umgebung;
+    const to = naechsteNummer();
+    for (const befehl of KENNUNG_SCHEITERT_SQL) await srv.sql(befehl);
+    try {
+      await mitSteuerung({ hangupFehler }, async () => {
+        assert.equal((await anrufStarten(to)).status, HTTP_SERVER_FEHLER);
+      });
+    } finally {
+      for (const befehl of KENNUNG_WIEDER_SQL) await srv.sql(befehl);
+    }
+    const { id: callId, status } = (await anrufeImStore()).find((eintrag) => eintrag.to === to);
+    assert.equal(status, "failed");
+    assert.equal(aktionen(attrappe, beinVon(callId), "hangup").length, EINMAL);
+    assert.equal(srv.stdout.includes(`[place_call] Auflegen nach abgelehnter Kennung fehlgeschlagen call=${callId}:`), hangupFehler);
+  });
+}
