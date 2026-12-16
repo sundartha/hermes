@@ -157,10 +157,34 @@ test("Bestands-Tenant NULL current_period_start + gueltiges currentPeriodEnd -> 
   assert.equal(status, 500, "abgeleiteter Anker, used 0 < Kontingent -> passiert das Gate");
 });
 
-test("PAYMENT_ENABLED=false: Minuten-Gate ist No-Op -> erreicht Originate (500)", async () => {
+test("PAYMENT_ENABLED=false: erschoepfte Plan-Minuten blocken den Outbound trotzdem (402 grund=minutes), KEIN Call", async () => {
   const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const { status } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
-  assert.equal(status, 500, "ohne Payment greift das Gate nicht -> Originate");
+  const { status, body, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
+  assert.equal(status, 402, "die Minuten-Sperre gilt auch mit PAYMENT_ENABLED=false in der Umgebung");
+  assert.equal(JSON.parse(body).error, "minutes", "Ablehnung kommt aus dem Minuten-Gate");
+  assert.equal(callCount, 0, "kein Call");
+});
+
+test("PAYMENT_ENABLED=false: Mandant OHNE Plan -> 402 grund=minutes, KEIN Call", async () => {
+  const seed = seedQuota({ subscription: {}, usageEvents: [] });
+  const { status, body, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
+  assert.equal(status, 402, "ohne Plan kein Kontingent, auch mit PAYMENT_ENABLED=false in der Umgebung");
+  assert.equal(JSON.parse(body).error, "minutes", "Ablehnung kommt aus dem Minuten-Gate");
+  assert.equal(callCount, 0, "kein Call");
+});
+
+test("PAYMENT_ENABLED=false: Owner/Bootstrap nie minuten-gesperrt -> erreicht Originate (500)", async () => {
+  const seed = seedQuota({ subscription: {}, usageEvents: [] });
+  const { status, callCount } = await tryOutbound(PAY_OFF_ENV, seed, null);
+  assert.equal(status, 500, "Owner uebergeht das Gate, scheitert erst am Offline-Originate");
+  assert.equal(callCount, 1, "Owner-Call wird erzeugt (nicht geblockt)");
+});
+
+test("PAYMENT_ENABLED=false: Mandant mit Plan, Periodenbeginn und freien Minuten -> erreicht Originate (500)", async () => {
+  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [] });
+  const { status, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
+  assert.equal(status, 500, "freie Minuten -> passiert das Gate, scheitert erst am Offline-Originate");
+  assert.equal(callCount, 1, "Call wird erzeugt (nicht geblockt)");
 });
 
 test("Inbound nicht minuten-gegated: erschoepfte Minuten -> normale Begruessung (200)", async () => {

@@ -675,7 +675,7 @@ export function makeOutboundGates({
     {
       name: "minutes",
       async run(ctx) {
-        if (!config.billing.paymentEnabled || ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
+        if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
         await store.nutzungsereignisseNachladen?.(ctx.tenantId, {
           abIso: resolvePeriodStartIso(store.tenantSubscription(ctx.tenantId)),
         });

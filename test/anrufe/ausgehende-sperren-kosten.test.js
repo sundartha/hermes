@@ -86,7 +86,8 @@ test("3395-R4: Plan-Minuten - ohne Tarif, ohne Periode oder mit entzogenem Gutha
     assert.equal(betreiber.status, HTTP_OK, JSON.stringify(betreiber.body));
   });
   await mitServer({ seed: aufbau([{ name: "ohneplan" }]) }, async (srv) => {
-    assert.equal((await rufe(srv, "ohneplan")).status, HTTP_OK);
+    abgelehnt(await rufe(srv, "ohneplan"), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
+    assert.deepEqual(await anrufeVon(srv, "ohneplan"), [], "ohne Plan auch ohne Zahlungs-Umgebung kein Anruf");
   });
 });
 
