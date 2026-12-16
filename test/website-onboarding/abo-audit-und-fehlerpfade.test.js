@@ -25,7 +25,7 @@ function billingOhneTermin() {
   };
 }
 
-async function setup({ card = true, paymentEnabled = true, subscription, billing = billingOhneTermin(), breakMailPending = false } = {}) {
+async function setup({ card = true, subscription, billing = billingOhneTermin(), breakMailPending = false } = {}) {
   const { store, runner } = await makePgTestStore();
   const auditRows = [];
   const auditStore = { record: async (eintrag) => void auditRows.push(eintrag) };
@@ -61,7 +61,7 @@ async function setup({ card = true, paymentEnabled = true, subscription, billing
     email: "u3@kunde.de",
     aktiv: true,
     audit: (action, req, detail) => audits.push({ action, detail }),
-    config: withConfigNamespaces({ ...CONFIG, paymentEnabled }),
+    config: withConfigNamespaces(CONFIG),
     billing: beobachtet,
     provision: async () => {},
     auditStore,
@@ -175,22 +175,6 @@ test("resume ohne Abo -> 409 und Ablehnung mit Grund auditiert", async () => {
     assert.equal(res.status, 409);
     assert.deepEqual(eintraege(s, "self_service_resume_rejected"), [`tenant=${TENANT} reason=no_subscription`]);
     assert.deepEqual(eintraege(s, "self_service_resume"), []);
-  } finally {
-    await s.close();
-  }
-});
-
-test("resume bei ausgeschalteter Zahlung -> 404, kein Stripe-Call, kein Audit", async () => {
-  const s = await setup({
-    paymentEnabled: false,
-    subscription: { subscriptionId: SUBSCRIPTION_ID, planSlug: "starter", currentPeriodEnd: PERIOD_END, cancelAtPeriodEnd: true },
-  });
-  try {
-    const res = await resume(s);
-    assert.equal(res.status, 404);
-    assert.equal(s.unscheduled.length, 0);
-    assert.deepEqual(s.audits, []);
-    assert.deepEqual(await auditDetails(s, "self_service_cancel_resumed"), []);
   } finally {
     await s.close();
   }

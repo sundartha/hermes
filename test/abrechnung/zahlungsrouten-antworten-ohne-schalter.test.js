@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { test } from "node:test";
+
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+
+const HTTP_OK = 200;
+const HTTP_FOUND = 302;
+const HTTP_BAD_REQUEST = 400;
+const ZEITGRENZE_MS = 120_000;
+const PERIODENENDE_S = 1_893_456_000;
+
+const MANDANT = "t_sub-ohne-schalter";
+const IDENTITAET = "sub-ohne-schalter";
+const KUNDE = "cus_ohne_schalter";
+const KARTE = "pm_ohne_schalter";
+const SITZUNG = "cs_ohne_schalter";
+const ABO = "sub_stripe_ohne_schalter";
+const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
+
+const stripeAttrappe = () => ({
+  createSetupCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
+  getCheckoutSessionResult: async () => ({ customerId: KUNDE, paymentMethodId: KARTE }),
+  createSubscription: async () => ({ subscriptionId: ABO, currentPeriodEnd: PERIODENENDE_S }),
+  scheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: true }),
+  unscheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: false }),
+});
+
+async function starteSelbstbedienung(abo) {
+  const { store, runner } = await makePgTestStore();
+  store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
+  store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
+  if (abo) store.setTenantSubscription(MANDANT, abo);
+  return starteSelfServiceApp({
+    store,
+    runner,
+    secret: WEB_SITZUNGS_GEHEIMNIS,
+    sub: IDENTITAET,
+    tenantId: MANDANT,
+    email: "ohne-schalter@kunde.invalid",
+    aktiv: true,
+    audit: () => {},
+    config: withConfigNamespaces({
+      paymentEnabled: false,
+      publicUrl: "https://test.local",
+      stripeStarterPriceId: "price_starter",
+      stripeBusinessPriceId: "price_business",
+    }),
+    billing: stripeAttrappe(),
+    provision: async () => {},
+    auditStore: { record: async () => {} },
+  });
+}
+
+const laufendesAbo = (cancelAtPeriodEnd) => ({
+  subscriptionId: ABO,
+  planSlug: "starter",
+  currentPeriodEnd: PERIODENENDE_S,
+  cancelAtPeriodEnd,
+});
+
+const SELBSTBEDIENUNG_FAELLE = [
+  { name: "Karten-Einrichtung liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: {}, antwort: { url: CHECKOUT_ADRESSE } },
+  { name: "Kauf schließt das Abo ab", pfad: "subscribe", koerper: { plan: "starter" }, antwort: { plan: "starter", currentPeriodEnd: PERIODENENDE_S } },
+  { name: "Kündigung wird vorgemerkt", pfad: "cancel", koerper: {}, abo: laufendesAbo(false), antwort: { cancelAtPeriodEnd: true, currentPeriodEnd: PERIODENENDE_S } },
+  { name: "Rücknahme der Kündigung wirkt", pfad: "resume", koerper: {}, abo: laufendesAbo(true), antwort: { cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_S } },
+];
+
+for (const fall of SELBSTBEDIENUNG_FAELLE) {
+  test(`Selbstbedienung mit ausgeschaltetem Zahlungsschalter: ${fall.name}`, async () => {
+    const app = await starteSelbstbedienung(fall.abo);
+    try {
+      const res = await abrufMitFrist(`${app.base}/api/self-service/billing/${fall.pfad}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: app.cookie },
+        body: JSON.stringify(fall.koerper),
+      });
+      const antwort = await res.json();
+      assert.deepEqual(antwort, fall.antwort, `${fall.pfad} antwortet wie mit eingeschalteter Zahlung`);
+      assert.equal(res.status, HTTP_OK);
+    } finally {
+      await app.close();
+    }
+  });
+}
+
+test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe bindet die Karte und leitet ins Portal", async () => {
+  const app = await starteSelbstbedienung();
+  try {
+    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/return?session_id=${SITZUNG}`, {
+      headers: { cookie: app.cookie },
+      redirect: "manual",
+    });
+    await res.arrayBuffer();
+    assert.equal(res.status, HTTP_FOUND, "die Rückkehr antwortet mit der Umleitung, nicht mit payment_disabled");
+    assert.match(res.headers.get("location"), /card=ok/);
+  } finally {
+    await app.close();
+  }
+});
+
+const ZAHLUNG_UMGEBUNG = {
+  PAYMENT_ENABLED: "false",
+  SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
+  WORKOS_API_BASE: "https://workos.ohne-schalter.invalid",
+  STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
+  STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
+  STRIPE_API_BASE: "http://127.0.0.1:9",
+  NUMBER_SETUP_FEE_CENTS: "500",
+  ...PLAN_PRICE_BOOT_ENV,
+};
+
+const ZAHLUNG_OFFEN = JSON.stringify({
+  id: "evt_ohne_schalter",
+  type: "invoice.payment_action_required",
+  data: { object: { customer: KUNDE } },
+});
+
+function sendeEreignis(srv, signatur) {
+  return abrufMitFrist(`${srv.localUrl}/webhooks/stripe`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "stripe-signature": signatur },
+    body: ZAHLUNG_OFFEN,
+  });
+}
+
+async function serverZeitS(srv) {
+  const { rows } = await srv.sql("SELECT floor(extract(epoch FROM now()))::int AS jetzt", []);
+  return rows[0].jetzt;
+}
+
+test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewendet, falsche Signatur abgelehnt", { timeout: ZEITGRENZE_MS }, async () => {
+  const srv = await starteHermesAufPglite({
+    env: ZAHLUNG_UMGEBUNG,
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", stripeCustomerId: KUNDE }] }),
+  });
+  const sperre = async () => {
+    const { rows } = await srv.sql("SELECT stripe_billing_hold AS sperre FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
+    return rows[0].sperre;
+  };
+  try {
+    const zeit = await serverZeitS(srv);
+    const pruefsumme = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${ZAHLUNG_OFFEN}`).digest("hex");
+
+    const gefaelscht = await sendeEreignis(srv, `t=${zeit},v1=${"0".repeat(pruefsumme.length)}`);
+    assert.equal(gefaelscht.status, HTTP_BAD_REQUEST, "falsche Signatur wird abgelehnt, die Route gibt es ohne Schalter");
+    assert.deepEqual(await gefaelscht.json(), { error: "invalid_signature" });
+    assert.notEqual(await sperre(), "payment_action", "ein abgelehntes Ereignis ändert nichts");
+
+    const angenommen = await sendeEreignis(srv, `t=${zeit},v1=${pruefsumme}`);
+    assert.equal(angenommen.status, HTTP_OK, "das signierte Ereignis wird angenommen");
+    assert.deepEqual(await angenommen.json(), { received: true });
+    assert.equal(await sperre(), "payment_action", "das Ereignis wirkt auf den Mandanten");
+  } finally {
+    await srv.stop();
+  }
+});

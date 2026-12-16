@@ -286,49 +286,6 @@ test("(i) ohne Session-Cookie -> 401, kein Abo-Zustand veraendert", async () => 
   }
 });
 
-test("(j) PAYMENT_ENABLED aus -> 404 (Muster subscribe/setup-checkout)", async () => {
-  const { store, db, runner } = await makePgTestStore();
-  const accounts = makeAccounts(runner);
-  const sessions = makeSessions(runner);
-  const auditStore = makeAuditStore(runner);
-  const s2 = store.load();
-  ops.registerTenant(s2, TENANT_C, { firstName: "Kunde", lastName: "C" });
-  s2.tenants.find((x) => x.id === TENANT_C).idpSubject = SUB_C;
-  await accounts.upsertOnFirstLogin({ sub: SUB_C, email: "c@kunde.de" });
-  await accounts.setStatus(TENANT_C, "active");
-  const { id: sessionId } = await sessions.create({ sub: SUB_C, tenantId: TENANT_C, ttlSeconds: 3600 });
-  const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeSelfServiceRoutes({
-      store,
-      webAuthMw,
-      webAuthPendingMw: webAuthMw,
-      audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: false }),
-      billing: {},
-      accounts,
-      provision: async () => {},
-      auditStore,
-    }),
-  );
-  const server = await new Promise((r) => {
-    const sv = app.listen(0, "127.0.0.1", () => r(sv));
-  });
-  try {
-    const res = await request(
-      "POST",
-      `http://127.0.0.1:${server.address().port}/api/self-service/billing/cancel`,
-      { cookie: cookieFor(sessionId) },
-    );
-    assert.equal(res.status, 404);
-  } finally {
-    await new Promise((r) => server.close(r));
-    void db;
-  }
-});
-
 test("(k) Kuendigen, Fortsetzen, Kuendigen, Fortsetzen: jeder Richtungswechsel wirkt bei Stripe", async () => {
   const s = await setup();
   try {

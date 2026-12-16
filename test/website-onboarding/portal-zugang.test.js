@@ -7,6 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -157,12 +158,12 @@ test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", { timeout: ZEITG
       headers: { "Content-Type": "application/json" },
       body: "{}",
     });
-    assert.equal(setupLocal.status, HTTP_NOT_FOUND);
-    assert.equal((await setupLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
+    assert.notEqual(setupLocal.status, HTTP_FORBIDDEN, "intern: POST /api/billing/setup-checkout kommt an internalOnly vorbei");
+    assert.notEqual(setupLocal.status, HTTP_NOT_FOUND, "intern: POST /api/billing/setup-checkout antwortet auch ohne Zahlungsschalter");
 
-    const retLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?session_id=cs_1`);
-    assert.equal(retLocal.status, HTTP_NOT_FOUND);
-    assert.equal((await retLocal.json()).error, "payment_disabled", "abgeschaltete Zahlung liefert die Kennung payment_disabled");
+    const retLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return`);
+    assert.equal(retLocal.status, HTTP_BAD_REQUEST, "intern: GET /api/billing/checkout-return prüft die Abfrage");
+    assert.deepEqual(await retLocal.json(), { error: "session_id_required" });
   } finally {
     await srv.stop();
   }

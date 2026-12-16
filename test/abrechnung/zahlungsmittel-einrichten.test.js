@@ -149,21 +149,23 @@ const getAs = (srv, idpSub, path) =>
   abrufMitFrist(`${srv.localUrl}${path}`, { headers: { "X-Internal-Identity": idpSub } });
 const ownerTenant = async (srv) => (await srv.leseSpeicher()).tenants.find((tenant) => tenant.id === BOOTSTRAP_TENANT_ID);
 
-test("Flag aus (PAYMENT_ENABLED default false): beide Routen 404 (byte-identisch)", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedTenantA() });
+test("mit PAYMENT_ENABLED=false in der Umgebung laeuft die Karten-Einrichtung bis zur hinterlegten Karte", async () => {
+  const stripe = await startFakeStripe();
+  const srv = await starteHermesAufPglite({
+    env: { ...PAY_ENV(stripe.url), PAYMENT_ENABLED: "false" },
+    seed: seedTenantA(),
+  });
   try {
-    assert.equal(
-      (await postAs(srv, SUB_A, "/api/billing/setup-checkout")).status,
-      HTTP_NOT_FOUND,
-      "setup-checkout 404",
-    );
-    assert.equal(
-      (await getAs(srv, SUB_A, "/api/billing/checkout-return?session_id=cs_1")).status,
-      HTTP_NOT_FOUND,
-      "checkout-return 404",
-    );
+    const checkout = await postAs(srv, SUB_A, "/api/billing/setup-checkout");
+    assert.equal(checkout.status, HTTP_OK, "setup-checkout antwortet ohne Schalter mit der Stripe-Adresse");
+    assert.equal((await checkout.json()).url, `https://stripe.test/c/${SESSION}`);
+
+    const rueckkehr = await getAs(srv, SUB_A, `/api/billing/checkout-return?session_id=${SESSION}`);
+    assert.equal(rueckkehr.status, HTTP_OK, "checkout-return hinterlegt die Karte ohne Schalter");
+    assert.equal((await rueckkehr.json()).status, "card_on_file");
   } finally {
     await srv.stop();
+    await stripe.close();
   }
 });
 

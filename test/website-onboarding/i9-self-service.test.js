@@ -52,7 +52,7 @@ async function seedActiveTenant(store, accounts, { sub, tenantId, bankData }) {
   return bucket;
 }
 
-async function setup({ bankData, paymentEnabled = true } = {}) {
+async function setup({ bankData } = {}) {
   const { store, db } = await makePgTestStore();
   const runner = {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -105,7 +105,7 @@ async function setup({ bankData, paymentEnabled = true } = {}) {
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const app = express();
   app.use(express.json());
-  const cfg = withConfigNamespaces({ paymentEnabled, publicUrl: PUBLIC_URL });
+  const cfg = withConfigNamespaces({ paymentEnabled: true, publicUrl: PUBLIC_URL });
   app.use(
     makeSelfServiceRoutes({
       store,
@@ -417,18 +417,6 @@ test("(g6) Fail-closed: GESCHLOSSENER Tenant -> 403 auf setup-checkout (P5: susp
     await s.accounts.setStatus(TENANT_SUSPENDED, "closed");
     const res = await postSetupCheckout(s, s.cookieSuspended);
     assert.equal(res.status, 403);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g7) PAYMENT_ENABLED aus: beide Routen 404 + hasCard fehlt im state (byte-identisch)", async () => {
-  const s = await setup({ paymentEnabled: false });
-  try {
-    const state = JSON.parse((await getState(s)).body);
-    assert.equal("hasCard" in state, false, "hasCard fehlt bei Flag aus -> UI versteckt den Block");
-    assert.equal((await postSetupCheckout(s)).status, 404, "setup-checkout -> 404");
-    assert.equal((await getCardReturn(s, FAKE_SESSION)).status, 404, "return -> 404");
   } finally {
     await s.close();
   }

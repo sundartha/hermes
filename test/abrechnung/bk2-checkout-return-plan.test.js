@@ -63,7 +63,6 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
 }
 
 async function setup({
-  paymentEnabled = true,
   subscribed = false,
   cardOnFile = false,
   configPatch = {},
@@ -97,7 +96,7 @@ async function setup({
     tenantId: TENANT,
     email: "bk2@kunde.de",
     audit: (event, _req, detail) => auditCalls.push({ event, detail }),
-    config: withConfigNamespaces({ ...CONFIG, paymentEnabled, ...configPatch }),
+    config: withConfigNamespaces({ ...CONFIG, ...configPatch }),
     billing: fakeBilling(billingSpy, checkoutOutcome, { staleCustomerHeal }),
     provision: async (t) => {
       provisionSpy.push(t);
@@ -208,16 +207,6 @@ test("(7) return ?plan=starter bei bereits aboniertem Tenant MIT Karte, IDENTISC
     assert.deepEqual(s.provisionSpy, [], "kein zweites Provisioning");
     const t = s.store.load().tenants.find((x) => x.id === TENANT);
     assert.equal(t.stripeSubscriptionId, "sub_old", "bestehendes Abo bleibt unveraendert");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(8) return ?plan=starter bei PAYMENT_ENABLED aus -> 404 (Geld-Gate auf der neuen Behavior)", async () => {
-  const s = await setup({ paymentEnabled: false });
-  try {
-    const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
-    assert.equal(ret.status, 404);
   } finally {
     await s.close();
   }

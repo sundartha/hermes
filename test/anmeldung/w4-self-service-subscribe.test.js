@@ -29,7 +29,7 @@ function fakeBilling(spy = {}) {
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function setup({ card = true, paymentEnabled = true, billing } = {}) {
+async function setup({ card = true, billing } = {}) {
   const { store, db } = await makePgTestStore();
   const runner = {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
@@ -54,7 +54,7 @@ async function setup({ card = true, paymentEnabled = true, billing } = {}) {
   const provisionSpy = [];
   const app = express();
   app.use(express.json());
-  const cfg = withConfigNamespaces({ ...CONFIG, paymentEnabled });
+  const cfg = withConfigNamespaces(CONFIG);
   app.use(
     makeSelfServiceRoutes({
       store,
@@ -154,18 +154,6 @@ test("(e) unbekannter Plan -> 400 unknown_plan", async () => {
     const res = await subscribe(s, "gold");
     assert.equal(res.status, 400);
     assert.equal(JSON.parse(res.body).error, "unknown_plan");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(f) PAYMENT_ENABLED aus -> 404 (byte-identisch), kein subscription im state", async () => {
-  const s = await setup({ paymentEnabled: false });
-  try {
-    assert.equal((await subscribe(s, "starter")).status, 404);
-    const st = JSON.parse((await getState(s)).body);
-    assert.equal("subscription" in st, false, "kein Abo-Feld bei Flag aus");
-    assert.equal("hasCard" in st, false, "kein hasCard bei Flag aus");
   } finally {
     await s.close();
   }
