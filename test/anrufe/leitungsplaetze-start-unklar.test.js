@@ -4,6 +4,7 @@ import test from "node:test";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -27,6 +28,7 @@ function seedKunden(anzahl) {
       kycLevel: "card",
       ownerName: "Eve Example",
       country: "US",
+      ...kontingentSaat(),
     })),
     numbers: indizes.map((index) => ({
       id: `num_su_${index}`,
