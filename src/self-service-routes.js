@@ -30,16 +30,17 @@ import {
   resolveAutoProvisionRetry,
   retriggerFailedProvisioning,
 } from "./billing/provision-retry.ts";
-import {
-  publicCall,
-  activeNumberFor,
-  numberStatusFor,
-  upcomingCalendar,
-  NUMBER_DISPLAY_STATUS,
-} from "./store/views.ts";
 import { tenantGeo } from "./store/state-ops.js";
 import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
-import { kauflandFuer, speicherBereiche } from "./store.js";
+import {
+  activeNumberFor,
+  kauflandFuer,
+  NUMBER_DISPLAY_STATUS,
+  numberStatusFor,
+  publicCall,
+  speicherBereiche,
+  upcomingCalendar,
+} from "./store.js";
 import { isKnownPlanSlug } from "./plans.ts";
 import { tenantQuotaView } from "./billing/meter.js";
 import { CHECKOUT_RETURN, subscriptionReturnPath } from "./portal-paths.js";

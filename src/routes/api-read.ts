@@ -1,8 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { publicCall, activeNumberFor, numberStatusFor, upcomingCalendar } from "../store/views.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import type { AnrufSicht, Zustand } from "../store/views.ts";
 import { tenantQuotaView, planUsagePercent } from "../billing/meter.js";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
@@ -10,8 +8,11 @@ import { monthStart } from "../utils/month.ts";
 import { anrufAusgewertet } from "../call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
-import { speicherBereiche } from "../store.js";
+import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
 import { jetztDatum } from "../utils/zeitquelle.ts";
+
+type Zustand = Parameters<typeof activeNumberFor>[0];
+type AnrufSicht = Parameters<typeof publicCall>[0];
 
 interface Speicher {
   load: () => Zustand;

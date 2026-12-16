@@ -1,5 +1,5 @@
 import { REIFE } from "../begriffe/abrechnung.ts";
-import { isBelegRef } from "../store/cost-evidence.ts";
+import { isBelegRef } from "../store.js";
 import { KOSTENART, KOSTENARTEN, kostenprofilFuerAnruf, pflichtTraegerFuerProfil } from "../billing/kostenarten.ts";
 import { parseDecimalToMicroCents } from "../telephony/adapters/telnyx/cost-parse.ts";
 

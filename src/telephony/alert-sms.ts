@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { anfrage } from "../utils/anfrage.ts";
-import { findActiveNumber } from "../store/views.ts";
-import type { Zustand } from "../store/views.ts";
+import { findActiveNumber } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
 import { openPlatformBindingByPurpose } from "../store/state-ops.js";
+
+type Zustand = Parameters<typeof findActiveNumber>[0];
 
 interface StoreMitZustand {
   load: () => Zustand & Parameters<typeof openPlatformBindingByPurpose>[0];

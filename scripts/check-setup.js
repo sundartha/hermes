@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { config } from "../src/config.ts";
 import * as store from "../src/store.js";
-import { findActiveNumber } from "../src/store/views.ts";
+import { findActiveNumber } from "../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 
 await store.oeffneSpeicher();

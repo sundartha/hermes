@@ -9,13 +9,12 @@ import {
   adminOnly,
   LOGIN_ROUTE,
 } from "../web-auth.js";
-import { makeLoginBremse, makePortalStore } from "../store/portal.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../portal-pool.js";
 import { makeAuditStore } from "../audit-store.js";
 import { mountCookieConsentLog } from "../cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
-import { speicherBereiche } from "../store.js";
+import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { runReleaseReconcile } from "../release-reconcile.ts";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
