@@ -579,6 +579,9 @@ export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, ma
 const TRENNEN_SQL = `SELECT pid, pg_terminate_backend(pid, $1) AS beendet FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid()`;
 
+const NOCH_OFFENE_TRENNEN_SQL = `SELECT pid, pg_terminate_backend(pid, $1) AS beendet FROM pg_stat_activity
+  WHERE pid = ANY($2::int[])`;
+
 function setzeZugang(db, erlaubt) {
   const datenbank = new URL(db.adresse).pathname.slice(1);
   return mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) =>
@@ -597,7 +600,9 @@ async function rolleKommtNichtRein(db) {
 
 export async function sperreDatenbank(sql, db) {
   await setzeZugang(db, false);
-  const { rows } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
+  const { rows: erster } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
+  const ohneBestaetigung = erster.filter((zeile) => !zeile.beendet).map((zeile) => zeile.pid);
+  const { rows } = await sql(NOCH_OFFENE_TRENNEN_SQL, [TRENNEN_FRIST_MS, ohneBestaetigung]);
   const offen = rows.filter((zeile) => !zeile.beendet);
   if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
   await rolleKommtNichtRein(db);
