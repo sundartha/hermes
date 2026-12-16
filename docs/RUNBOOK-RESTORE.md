@@ -40,7 +40,7 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
 
 **Zielvorgabe (verbindlich):**
 
-- **RPO-Ziel = 5 min** (verlangt PITR) — **Pflicht vor `PAYMENT_ENABLED=true` und echtem
+- **RPO-Ziel = 5 min** (verlangt PITR) — **Pflicht vor echtem Zahlungsverkehr und echtem
   Multi-Tenant** (Billing/Audit duerfen nicht bis zu 24 h verlieren).
 - **RPO-Minimum (Uebergang) = 24 h** (taegliches Managed-Backup) — akzeptabel nur im
   Owner-Prototyp ohne echte Zahlungen.

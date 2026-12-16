@@ -42,7 +42,6 @@ interface BillingEnv {
   OUTAGE_ALERT_WINDOW_MS?: string | undefined;
   PAID_WITHOUT_NUMBER_GRACE_MS?: string | undefined;
   PAYMENT_CURRENCY?: string | undefined;
-  PAYMENT_ENABLED?: string | undefined;
   PLATFORM_ALERT_SMS_TO?: string | undefined;
   PLATFORM_FIXED_COST_CENTS_PER_MONTH?: string | undefined;
   PLATFORM_HOLD_ESCALATION_MAX_AGE_MS?: string | undefined;
@@ -71,10 +70,9 @@ type Helfer<K extends keyof ReturnType<typeof umgebungMit>> = Pick<ReturnType<ty
 
 function zahlungsRohwerte(
   env: BillingEnv,
-  { boolEnv, numEnv, stripTrailingSlash, textEnv }: Helfer<"boolEnv" | "numEnv" | "stripTrailingSlash" | "textEnv">,
+  { numEnv, stripTrailingSlash, textEnv }: Helfer<"numEnv" | "stripTrailingSlash" | "textEnv">,
 ) {
   return {
-    paymentEnabled: boolEnv("PAYMENT_ENABLED", env.PAYMENT_ENABLED, { fallback: false }),
     stripeSecretKey: env.STRIPE_SECRET_KEY ?? "",
     stripeApiBase: stripTrailingSlash(textEnv(env.STRIPE_API_BASE, "https://api.stripe.com")),
     numberSetupFeeCents: numEnv("NUMBER_SETUP_FEE_CENTS", env.NUMBER_SETUP_FEE_CENTS, {

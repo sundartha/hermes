@@ -37,7 +37,6 @@ type ElevenlabsKonfig = Parameters<ReturnType<typeof elevenlabsNummern>["sipRegi
   Parameters<ReturnType<typeof elevenlabsNummern>["inboundTrunkSchreiberWennErlaubt"]>[0];
 
 interface BillingKonfig {
-  paymentEnabled: boolean;
   numberSetupFeeCents: number;
   paymentCurrency: string | undefined;
 }

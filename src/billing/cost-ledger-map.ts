@@ -27,8 +27,8 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
     gate: true,
     preisquelle:
       "callTariffCentsPerMin (billing/metering) ueber tariffCentsPerMin (outbound-gates.ts); " +
-      "unbekannte Herkunft faellt fail-closed auf den teuersten Satz. Ledger nur unter " +
-      "PAYMENT_ENABLED (call-finish.js), Gate (reconcileVoiceBudget) IMMER.",
+      "unbekannte Herkunft faellt fail-closed auf den teuersten Satz. Ledger (call-finish.ts) " +
+      "und Gate (reconcileVoiceBudget) IMMER.",
   },
   voice_minute_inbound: {
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -38,8 +38,8 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
       "callTariffCentsPerMin (billing/metering), Inbound-Zweig: config.billing." +
       "voiceTariffInboundCents - ein eigener, an KV-M1 kalibrierter Satz (6 ct/min gegen " +
       "1,87 US-ct/min gemessenes Ist), NICHT der Outbound-Worst-Case. Fehlt der Wert, " +
-      "greift der Code-Fallback 6, nie 0; Muell verweigert den Boot. Ledger nur unter " +
-      "PAYMENT_ENABLED (call-finish.js), Gate (reconcileVoiceBudget) IMMER - seit KV-P2 " +
+      "greift der Code-Fallback 6, nie 0; Muell verweigert den Boot. Ledger (call-finish.ts) " +
+      "und Gate (reconcileVoiceBudget) IMMER - seit KV-P2 " +
       "ohne Richtungsfilter, die Hauptluecke des Plans ist damit geschlossen. Seit KV-P3 " +
       "korrigiert der Ist-Abgleich (billing/cost-truing, ebenfalls richtungsoffen) diese " +
       "Schaetzung gegen die Provider-Belege; die Korrektur ist bei Inbound typischerweise " +

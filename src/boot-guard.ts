@@ -390,7 +390,6 @@ export function kostenAlarmFindings({ billing, mail }: AlarmEingabe): Befund[] {
 interface AlarmKanalEingabe {
   platformAlertSmsTo?: unknown;
   betterstackAlertUrl?: unknown;
-  paymentEnabled?: unknown;
   platformSpendWarnPercent?: number | null;
   platformAlertMailTo?: unknown;
   mailerVorhanden?: unknown;

@@ -20,7 +20,6 @@ type Audit = (event: string, actor: null, detail: string) => unknown;
 
 interface Config {
   billing: {
-    paymentEnabled: boolean;
     priceDriftMinIntervalMs: number;
     priceDriftUnknownEscalateAfter: number;
     stripeStarterPriceId: string;

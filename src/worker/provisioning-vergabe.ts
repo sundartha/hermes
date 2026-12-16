@@ -53,7 +53,6 @@ interface VergabeSpeicher {
 
 interface VergabeDeps {
   store: VergabeSpeicher;
-  config: { billing: { paymentEnabled: boolean } };
   bereiche: { nummernkauf: VergabeNummernkauf };
   metering: VergabeMessung;
   findNumber: (zustand: Zustand, numberId: string) => Nummer | null;

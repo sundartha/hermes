@@ -11,7 +11,7 @@ import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 type AbgleichDeps = AbgleichAbhaengigkeiten["deps"];
 
 interface Konfiguration {
-  billing: AbgleichDeps["config"]["billing"] & { paymentEnabled: boolean; stripeWebhookSecret: string | null | undefined };
+  billing: AbgleichDeps["config"]["billing"] & { stripeWebhookSecret: string | null | undefined };
 }
 
 type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
