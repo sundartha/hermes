@@ -132,6 +132,10 @@ services:
         value: "86400000"
       - key: COST_CALIBRATION_MIN_SAMPLES
         value: "20"
+      - key: MINUTEN_STARTER
+        value: "30"
+      - key: MINUTEN_PRO
+        value: "120"
       - key: STRIPE_STARTER_PRICE_ID
         sync: false
       - key: STRIPE_BUSINESS_PRICE_ID

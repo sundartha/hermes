@@ -87,7 +87,7 @@
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/"],
-      "eingaenge": ["src/config.ts"],
+      "eingaenge": ["src/config.ts", "src/konfiguration/minuten-je-tarif.ts"],
       "nutzt": []
     },
     {
@@ -252,6 +252,7 @@
         "src/billing/plan-caps.ts",
         "src/billing/provision-outcome.ts",
         "src/billing/provision-retry.ts",
+        "src/billing/restminuten.ts",
         "src/billing/stripe-reconcile.ts",
         "src/billing/stripe.ts",
         "src/billing/subscribe.ts",
@@ -265,7 +266,7 @@
       "nutzt": [],
       "fachlogik": [
         "^src/plans\\.[jt]s$",
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|restminuten|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {

@@ -245,6 +245,16 @@
     "zweck": "Stripe-Preis des Business-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
+    "name": "MINUTEN_STARTER",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Starter; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
+    "name": "MINUTEN_PRO",
+    "pflicht": ["produktion", "staging"],
+    "zweck": "Minuten je Abrechnungsperiode im Tarif Pro; sie sind die einzige Grenze eines Kunden. Ohne Wert sind seine Anrufe gesperrt."
+  },
+  {
     "name": "STRIPE_STARTER_PRICE_ID",
     "pflicht": [],
     "zweck": "Stripe-Preis des Starter-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."

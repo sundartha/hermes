@@ -46,7 +46,13 @@ import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-import { ANBIETER, speicherBereiche } from "../store.js";
+import { ANBIETER, speicherBereiche, voiceMinutesUsedSince } from "../store.js";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { resolvePeriodStartIso } from "../billing/period.ts";
+import { restminuten } from "../billing/restminuten.ts";
+import { kontingentFuerTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
@@ -83,7 +89,7 @@ interface Lebenszyklus {
 }
 
 interface Konfiguration {
-  billing: unknown;
+  billing: { minutenJeTarif: MinutenJeTarif };
   safety: { skipTwilioSignatureCheck: boolean };
   server: { publicUrl: string };
   voice: {
@@ -103,6 +109,11 @@ interface Speicher extends Endespeicher {
   tenantContext: (tenantId: string | undefined) => { ownerName: unknown };
   tenantPrivateNumber: (tenantId: string) => unknown;
   tenantBudgetSnapshot: (tenantId: string, billing: unknown) => { remainingCents: number };
+  mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
+  tenantSubscription: (tenantId: string) => { planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null };
+  activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
+  nutzungsereignisseNachladen: (tenantId: string, optionen: { abIso: string }) => Promise<unknown>;
+  load: () => unknown;
   budgetExceeded: (tenantId: string, billing: unknown) => boolean;
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
@@ -344,6 +355,35 @@ function sendKostendeckeAbweisung(
   zaehleAnrufAbgelehnt(BUDGET_AXIS.TENANT);
   const ansage = sayD(locale.budgetExhaustedHangup, locale.voiceProfile);
   res.type("text/xml").send(render([ansage, hangupD()], provider));
+}
+
+const MINUTEN_LESEN_FRIST_MS = 3000;
+
+async function liesRestminuten(tenantId: string, { store, config }: VoiceDeps): Promise<number> {
+  const sperre = await store.mandantSperreGelesen(tenantId);
+  if (sperre.aboZustand() !== KUNDENZUSTAND.AKTIV) return 0;
+  const abo = store.tenantSubscription(tenantId);
+  const periodenbeginn = resolvePeriodStartIso(abo);
+  if (!periodenbeginn) return 0;
+  await store.nutzungsereignisseNachladen(tenantId, { abIso: periodenbeginn });
+  const laufende = await store.activeCallsForSql(tenantId);
+  return restminuten({
+    kontingent: kontingentFuerTarif(config.billing.minutenJeTarif, abo.planSlug),
+    gebuchteMinuten: Number(voiceMinutesUsedSince(store.load(), tenantId, periodenbeginn)),
+    laufende,
+    jetztMs: jetztMs(),
+  });
+}
+
+async function eingehendGesperrt(tenantId: string, deps: VoiceDeps): Promise<boolean> {
+  if (tenantId === BOOTSTRAP_TENANT_ID) return false;
+  try {
+    const rest = await ergebnisOderNull(liesRestminuten(tenantId, deps), MINUTEN_LESEN_FRIST_MS);
+    return rest === null || rest <= 0;
+  } catch (fehler) {
+    console.error(`${INBOUND_LOG_PREFIX} restminuten nicht lesbar tenant=${tenantId}: ${fehlerText(fehler)}`);
+    return true;
+  }
 }
 
 async function sendTechnischesEnde(
@@ -780,7 +820,7 @@ export function makeVoiceRoutes({
       const language = RUECKFALL_SPRACHE;
       const locale = kundentext(language, (paket) => paket);
 
-      if (store.budgetExceeded(tenantId, config.billing)) {
+      if (store.budgetExceeded(tenantId, config.billing) || (await eingehendGesperrt(tenantId, voiceDeps))) {
         sendKostendeckeAbweisung({ res, provider, locale, to }, voiceDeps);
         return;
       }
