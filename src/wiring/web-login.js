@@ -195,6 +195,10 @@ export async function wireWebLogin({
         provision,
         auditStore,
         mailer,
+        sessions,
+        numberProvisioner: telnyxProvisioner,
+        workos: workosManagement,
+        sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
       }),
     );
   }

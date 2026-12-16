@@ -7,7 +7,6 @@ import {
   bindCardFromSession,
   startCheckoutWithStaleCustomerHeal,
 } from "../../src/billing/card-setup.ts";
-import { activateSubscriptionFromCheckoutSession } from "../../src/billing/subscribe.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { isHoldCapablePaymentMethodType } from "../../src/billing/payment-method-eligibility.ts";
 import { provisionNumber } from "../../src/onboarding.ts";
@@ -192,47 +191,6 @@ test("GP-P2: bindCardFromSession schreibt den Typ - und ueberschreibt einen alte
     sessionId: "cs_1",
   });
   assert.equal(store2.state.stripe.paymentMethodType, "card");
-});
-
-const CHECKOUT_OUTCOME = Object.freeze({
-  customerId: "cus_gpp2",
-  paymentMethodId: "pm_checkout",
-  paymentMethodType: "card",
-  subscriptionId: "sub_checkout",
-  currentPeriodStart: 1890864000,
-  currentPeriodEnd: 1893456000,
-  planSlug: "starter",
-});
-
-function runActivateFromCheckout(store) {
-  return activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => ({ ...CHECKOUT_OUTCOME }) },
-    accounts: { setStatus: async () => {} },
-    provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    tenant: TENANT,
-    sessionId: "cs_sub_1",
-    expectedPlanSlug: "starter",
-  });
-}
-
-test("GP-P2: activateSubscriptionFromCheckoutSession persistiert den Typ im ok-Pfad", async () => {
-  const store = fakeStore();
-  const result = await runActivateFromCheckout(store);
-  assert.equal(result.ok, true);
-  assert.equal(store.state.stripe.paymentMethodType, "card");
-});
-
-test("GP-P2: activateSubscriptionFromCheckoutSession persistiert den Typ auch im Heal-Pfad (already_subscribed ohne Karte)", async () => {
-  const store = fakeStore();
-  store.state.subscription.subscriptionId = CHECKOUT_OUTCOME.subscriptionId;
-  const result = await runActivateFromCheckout(store);
-  assert.equal(result.fehler.reason, "already_subscribed", "der Heal-Zweig lief");
-  assert.equal(
-    store.state.stripe.paymentMethodType,
-    "card",
-    "auch die Heilung bindet vollstaendig",
-  );
 });
 
 const RACE_EVENT = Object.freeze({

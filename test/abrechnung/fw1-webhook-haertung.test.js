@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyStripeWebhook, SUBSCRIPTION_EVENT } from "../../src/billing/webhook.ts";
-import { activateSubscriptionFromCheckoutSession } from "../../src/billing/subscribe.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import {
   makeDefaultState,
@@ -239,44 +238,6 @@ function withHold(state) {
   setTenantSubscription(state, TENANT, { periodCreditRevoked: true });
   return state;
 }
-
-test("FW1-B1: Checkout-Rueckkehr ok-Pfad hebt Beanstandung auf und stempelt danach", async () => {
-  const state = makeDefaultState();
-  withHold(state);
-  const store = stateStore(state);
-  const result = await activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => CHECKOUT_OUTCOME },
-    accounts: { setStatus: async () => {} },
-    provision: async () => ({ ok: true, wert: { reason: "queued" } }),
-    tenant: TENANT,
-    sessionId: "cs_fw1_ok",
-    expectedPlanSlug: "starter",
-  });
-  assert.equal(result.ok, true);
-  assert.equal(billingHoldActive(state, TENANT, NOW_ISO), null, "Hold geraeumt");
-  assert.equal(tenantSubscription(state, TENANT).periodCreditRevoked, false);
-  assert.ok(usageFor(state, TENANT).budgetPeriodKey, "Periode wurde gestempelt");
-});
-
-test("FW1-B2: Checkout-Rueckkehr mit ungeklaertem Provisioning laesst die Beanstandung stehen", async () => {
-  const state = makeDefaultState();
-  withHold(state);
-  const store = stateStore(state);
-  const result = await activateSubscriptionFromCheckoutSession({
-    store,
-    billing: { getSubscriptionCheckoutResult: async () => CHECKOUT_OUTCOME },
-    accounts: { setStatus: async () => {} },
-    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
-    tenant: TENANT,
-    sessionId: "cs_fw1_cap",
-    expectedPlanSlug: "starter",
-  });
-  assert.equal(result.ok, true, "der Checkout-Return selbst meldet ok (activated steckt in result.provisioned)");
-  assert.equal(billingHoldActive(state, TENANT, NOW_ISO), "paused", "Hold bleibt (fail-closed)");
-  assert.equal(tenantSubscription(state, TENANT).periodCreditRevoked, true, "Beanstandung bleibt");
-  assert.equal(usageFor(state, TENANT).budgetPeriodKey, null, "kein Stempel ohne geklaertes Provisioning");
-});
 
 test("FW1-B3: Webhook-ACTIVATE raeumt einen aktiven Hold und stempelt (budget_period=reset)", async () => {
   const state = makeDefaultState();

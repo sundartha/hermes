@@ -5,12 +5,12 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 
-let makePgStore, config, subscribeMod, webhookMod, ops;
+let makePgStore, config, aboUeberAbgleich, webhookMod, ops;
 
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ config } = await import("../../src/config.ts"));
-  subscribeMod = await import("../../src/billing/subscribe.ts");
+  ({ aboUeberAbgleich } = await import("../helpers/abo-ueber-abgleich.js"));
   webhookMod = await import("../../src/billing/webhook.ts");
   ops = await import("../../src/store/state-ops.js");
   config.billing.stripeStarterPriceId = "price_starter_test";
@@ -27,29 +27,13 @@ async function makeTestStore() {
   return { store };
 }
 
-function fakeSubscribeBilling() {
-  return {
-    createSubscription: async () => ({
-      subscriptionId: "sub_gap01",
-      currentPeriodEnd: 1893456000,
-      currentPeriodStart: 1890864000,
-    }),
-  };
-}
-
 async function makeExhaustedTenant(tenantId) {
   const { store } = await makeTestStore();
   const s = store.load();
   ops.registerTenant(s, tenantId, { firstName: "Gap01" });
   store.setTenantStripe(tenantId, { customerId: "cus_gap01", paymentMethodId: "pm_gap01" });
 
-  await subscribeMod.createTenantSubscription({
-    store,
-    billing: fakeSubscribeBilling(),
-    config,
-    tenant: tenantId,
-    planSlug: "starter",
-  });
+  await aboUeberAbgleich({ store, config, tenant: tenantId, planSlug: "starter", aboKennung: "sub_gap01" });
   assert.equal(store.tenantBudgetSnapshot(tenantId, config.billing).capCents, 300, "Vorbedingung: Starter-Decke");
 
   store.addVoiceUsageCostCents(tenantId, 300);

@@ -24,6 +24,24 @@ function fakeBilling(spy = {}) {
       spy.params = params;
       return { subscriptionId: "sub_new", currentPeriodEnd: 1893456000 };
     },
+    listCustomerSubscriptions: async () => (spy.params ? [stripeAbo(spy.params.priceId)] : []),
+    retrievePaymentMethodType: async () => "card",
+  };
+}
+
+function stripeAbo(preis) {
+  return {
+    id: "sub_new",
+    object: "subscription",
+    customer: "cus_b",
+    status: "active",
+    cancel_at_period_end: false,
+    cancel_at: null,
+    default_payment_method: { id: "pm_b", object: "payment_method", type: "card" },
+    items: {
+      object: "list",
+      data: [{ id: "si_sub_new", price: { id: preis }, current_period_start: 1890864000, current_period_end: 1893456000 }],
+    },
   };
 }
 
@@ -97,6 +115,7 @@ test("(a) Happy: subscribe mit Karte -> Abo persistiert + Tenant aktiv (accounts
     const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
     assert.equal(t.stripeSubscriptionId, "sub_new");
     assert.equal(t.stripePlanSlug, "starter");
+    assert.equal(s.store.tenantSubscription(TENANT_B).zustand, "aktiv", "die Kopie kommt aus dem Abgleich bei Stripe");
     const acct = await s.accounts.resolve(SUB_B);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal(s.billingSpy.params.priceId, "price_starter");
