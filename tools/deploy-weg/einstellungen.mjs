@@ -10,7 +10,6 @@ const BETTER_STACK_HOST = /^(?:[a-z0-9-]+\.)*(?:betterstack\.com|betteruptime\.c
 const DIENST_ADRESSE = /^https:\/\/[a-z0-9.-]{1,200}(?::\d{1,5})?\/?$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
 const PFAD = /^\S.{0,1023}$/;
-const SCHLUESSEL_PEM = /^-----BEGIN PRIVATE KEY-----[\w+/=\s]{1,4000}-----END PRIVATE KEY-----\s*$/;
 const SCHLUSS_STRICH = /\/+$/;
 const STATUS_TELNYX_STANDARD = "https://status.telnyx.com/api/v2/status.json";
 const STATUS_ELEVENLABS_STANDARD = "https://status.elevenlabs.io/api/v2/status.json";
@@ -81,7 +80,6 @@ const REGELN = new Map([
   ["RENDER_SERVICE_ID", muster(/^srv-[a-z0-9]{1,60}$/)],
   ["HERMES_DEPLOY_TOKEN", muster(/^\S{32,512}$/)],
   ["STAGING_STATUS_TOKEN", muster(/^\S{32,512}$/)],
-  ["STAGING_TELNYX_PRIVATE_KEY", muster(SCHLUESSEL_PEM)],
   ["BETTER_STACK_ALERT_URL", betterStackAdresse],
   ["SLACK_ALERT_URL", httpsOderLoopback],
   [HEARTBEAT_NACHTLAUF, httpsOderLoopback],
@@ -97,7 +95,6 @@ const GEHEIM = [
   "RENDER_API_KEY",
   "HERMES_DEPLOY_TOKEN",
   "STAGING_STATUS_TOKEN",
-  "STAGING_TELNYX_PRIVATE_KEY",
   "BETTER_STACK_ALERT_URL",
   "SLACK_ALERT_URL",
   HEARTBEAT_NACHTLAUF,
@@ -109,7 +106,7 @@ const BEFEHLE = new Map([
   [
     "staging",
     {
-      pflicht: ["STAGING_URL", "STAGING_STATUS_TOKEN", "STAGING_TELNYX_PRIVATE_KEY", ...GITHUB_PFLICHT],
+      pflicht: ["STAGING_URL", "STAGING_STATUS_TOKEN", ...GITHUB_PFLICHT],
       freiwillig: ["GITHUB_API_URL", "ABSICHTLICH_ROT", "RENDER_API_KEY", "RENDER_API_URL"],
     },
   ],
@@ -217,7 +214,6 @@ function werteBauen(umgebung) {
     serviceId: umgebung.RENDER_SERVICE_ID,
     deployToken: umgebung.HERMES_DEPLOY_TOKEN,
     statusToken: umgebung.STAGING_STATUS_TOKEN,
-    telnyxSchluessel: umgebung.STAGING_TELNYX_PRIVATE_KEY,
     vorfallUrl: gueltigOderNull("BETTER_STACK_ALERT_URL", umgebung),
     slackUrl: umgebung.SLACK_ALERT_URL || null,
     anbieterStatus: anbieterStatusBauen(umgebung),

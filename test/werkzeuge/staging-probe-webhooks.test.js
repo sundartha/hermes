@@ -75,7 +75,6 @@ async function laufen(abweichung = {}, { absichtlichRot = false } = {}) {
   const einstellungen = {
     stagingUrl: adresse,
     statusToken: STATUS_TOKEN,
-    telnyxSchluessel: PEM,
     absichtlichRot,
   };
   const uhr = { jetzt: () => 1_700_000_123_000, warten: async () => undefined };
@@ -158,7 +157,6 @@ function einstellungenMit(aenderung) {
     GITHUB_TOKEN: "g".repeat(20),
     GITHUB_REPOSITORY: "sundartha/hermes",
     STAGING_STATUS_TOKEN: STATUS_TOKEN,
-    STAGING_TELNYX_PRIVATE_KEY: PEM,
     ...aenderung,
   };
   const zeilen = [];
@@ -168,25 +166,47 @@ function einstellungenMit(aenderung) {
 }
 
 test("Fehlt ein Staging-Geheimnis, hält der Schritt an und nennt den Namen", () => {
-  for (const name of ["STAGING_STATUS_TOKEN", "STAGING_TELNYX_PRIVATE_KEY"]) {
-    const { umgebung, zeilen, ausgabe } = einstellungenMit({ [name]: "" });
-    assert.throws(() => einstellungenLesen("staging", umgebung, ausgabe), Abbruch);
-    assert.deepEqual(zeilen, [["einstellung_ungueltig", { name }]]);
-  }
+  const name = "STAGING_STATUS_TOKEN";
+  const { umgebung, zeilen, ausgabe } = einstellungenMit({ [name]: "" });
+  assert.throws(() => einstellungenLesen("staging", umgebung, ausgabe), Abbruch);
+  assert.deepEqual(zeilen, [["einstellung_ungueltig", { name }]]);
 });
 
-test("Beide Geheimnisse werden für das Log maskiert und stehen in den Einstellungen", () => {
+test("Das Status-Token wird für das Log maskiert und steht in den Einstellungen", () => {
   const { umgebung, maskiert, ausgabe } = einstellungenMit({});
-  const werte = einstellungenLesen("staging", umgebung, ausgabe);
+  let werte;
+  assert.doesNotThrow(() => {
+    werte = einstellungenLesen("staging", umgebung, ausgabe);
+  }, "der Befehl staging liest seine Einstellungen ohne Telnyx-Schlüssel");
   assert.equal(werte.statusToken, STATUS_TOKEN);
-  assert.equal(werte.telnyxSchluessel, PEM);
   assert.ok(maskiert.includes(STATUS_TOKEN));
-  assert.ok(maskiert.includes(PEM));
 });
 
-test("Ein zu kurzes Status-Token und ein Text ohne Schlüssel werden abgelehnt", () => {
-  for (const [name, wert] of [["STAGING_STATUS_TOKEN", "kurz"], ["STAGING_TELNYX_PRIVATE_KEY", "kein schluessel"]]) {
-    const { umgebung, ausgabe } = einstellungenMit({ [name]: wert });
-    assert.throws(() => einstellungenLesen("staging", umgebung, ausgabe), Abbruch);
-  }
+test("Ein zu kurzes Status-Token wird abgelehnt", () => {
+  const { umgebung, zeilen, ausgabe } = einstellungenMit({ STAGING_STATUS_TOKEN: "kurz" });
+  assert.throws(() => einstellungenLesen("staging", umgebung, ausgabe), Abbruch);
+  assert.deepEqual(
+    zeilen,
+    [["einstellung_ungueltig", { name: "STAGING_STATUS_TOKEN" }]],
+    "der Befehl staging bemängelt nur das Status-Token",
+  );
+});
+
+for (const [name, wert] of [["fehlt", undefined], ["ist leer", ""], ["ist ungültig", "kein schluessel"]]) {
+  test(`Der private Telnyx-Schlüssel ${name}: der Befehl staging liest seine Einstellungen ohne Abbruch und ohne Meldung`, () => {
+    const { umgebung, zeilen, ausgabe } = einstellungenMit({ STAGING_TELNYX_PRIVATE_KEY: wert });
+    assert.doesNotThrow(
+      () => einstellungenLesen("staging", umgebung, ausgabe),
+      "der Befehl staging beachtet den privaten Telnyx-Schlüssel nicht",
+    );
+    assert.deepEqual(zeilen, []);
+  });
+}
+
+test("Ein gültiger privater Telnyx-Schlüssel steht in keinem Feld der Einstellungen von staging", () => {
+  const { umgebung, zeilen, ausgabe } = einstellungenMit({ STAGING_TELNYX_PRIVATE_KEY: PEM });
+  const werte = einstellungenLesen("staging", umgebung, ausgabe);
+  const felderMitSchluessel = Object.keys(werte).filter((feld) => werte[feld] === PEM);
+  assert.deepEqual(felderMitSchluessel, [], "kein Feld der Einstellungen enthält den privaten Telnyx-Schlüssel");
+  assert.deepEqual(zeilen, []);
 });

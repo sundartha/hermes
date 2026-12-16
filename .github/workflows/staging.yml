@@ -100,7 +100,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ABSICHTLICH_ROT: ${{ inputs.absichtlich_rot }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
-          STAGING_TELNYX_PRIVATE_KEY: ${{ secrets.STAGING_TELNYX_PRIVATE_KEY }}
         run: node tools/deploy-weg.mjs staging --commit "$GITHUB_SHA"
 
       - name: Alarmweg-Probe nach Slack

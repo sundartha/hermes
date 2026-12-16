@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
@@ -20,7 +19,6 @@ const bauSchritt = stagingJob.slice(
 const COMMIT = "e2132525" + "a".repeat(32);
 const ALT = "41e3ddbe" + "b".repeat(32);
 const SCHLUESSEL = "rnd_" + "k".repeat(30);
-const PEM = crypto.generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" });
 const DIENSTE = { "hermes-staging": "srv-staging1", "hermes-web-staging": "srv-webstaging2" };
 const server = [];
 
@@ -43,6 +41,11 @@ test("der Staging-Job löst den Bau vor dem Abwarten aus, mit dem Render-Schlüs
   assert.match(bauSchritt, /run: node tools\/deploy-weg\.mjs staging-bauen --commit "\$GITHUB_SHA"/);
 });
 
+test("der Staging-Job bekommt den privaten Telnyx-Schlüssel nicht", () => {
+  assert.match(stagingJob, /STAGING_STATUS_TOKEN: \$\{\{ secrets\.STAGING_STATUS_TOKEN \}\}/);
+  assert.doesNotMatch(stagingJob, /STAGING_TELNYX_PRIVATE_KEY/, "der Job staging nennt STAGING_TELNYX_PRIVATE_KEY nicht");
+});
+
 test("die Probemeldung nach Slack baut nicht", () => {
   assert.match(bauSchritt, /if: github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe/);
 });
@@ -52,12 +55,14 @@ test("der Befehl staging liest den Render-Schlüssel für die Diagnose", () => {
   const umgebung = {
     STAGING_URL: "https://staging.example",
     STAGING_STATUS_TOKEN: "s".repeat(40),
-    STAGING_TELNYX_PRIVATE_KEY: PEM,
     GITHUB_TOKEN: "t".repeat(40),
     GITHUB_REPOSITORY: "o/r",
     RENDER_API_KEY: SCHLUESSEL,
   };
-  const einstellungen = einstellungenLesen("staging", umgebung, ausgabeAnlegen((zeile) => zeilen.push(zeile)));
+  let einstellungen;
+  assert.doesNotThrow(() => {
+    einstellungen = einstellungenLesen("staging", umgebung, ausgabeAnlegen((zeile) => zeilen.push(zeile)));
+  }, "der Befehl staging liest seine Einstellungen ohne Telnyx-Schlüssel");
   assert.equal(einstellungen.renderSchluessel, SCHLUESSEL);
 });
 
@@ -98,7 +103,6 @@ async function schutzgrenze({ deploys, mitSchluessel = true }) {
       githubToken: "t".repeat(40),
       repository: "o/r",
       statusToken: "s".repeat(40),
-      telnyxSchluessel: PEM,
       absichtlichRot: false,
     },
     commit: COMMIT,
