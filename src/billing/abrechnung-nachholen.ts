@@ -1,6 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
-import type { Nachbuchung } from "./metering.ts";
 
 export const NACHHOLEN_LOG = "[billing] nachholen:";
 
@@ -29,7 +28,7 @@ interface Abhaengigkeiten<Anruf extends Gelesen> {
   };
   nachAbschluss: (call: Anruf) => Promise<unknown>;
   schreibeEnde: (callId: string, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string }) => unknown;
-  abrechnen: (call: Anruf, nachbuchung: Nachbuchung) => Promise<void>;
+  abrechnen: (call: Anruf) => Promise<void>;
 }
 
 export interface Nachholliste {
@@ -61,7 +60,7 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, schr
     if (!gelesen || gelesen.billedAt) return true;
     const call = gelesen.answeredAt && gelesen.status === ANRUF_AKTIV ? await beendeNach(callId, ende) : gelesen;
     if (!call || (call.answeredAt && !beendet(call))) return false;
-    await abrechnen(call, { occurredAt: call.answeredAt ?? "", ereignisVorhanden: false });
+    await abrechnen(call);
     await nachAbschluss(call);
     return true;
   }

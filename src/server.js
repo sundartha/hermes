@@ -149,7 +149,7 @@ const gebeFrei = async (call) => {
   await callFinishOhneUrteil.releaseReserve(call);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call, nachbuchung) => callFinishOhneUrteil.settleBilling(call, nachbuchung), schreibeEnde: (callId, ende) => endeSchreiben(callId, ende, store), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), schreibeEnde: (callId, ende) => endeSchreiben(callId, ende, store), nachAbschluss: gebeFrei });
 
 const callFinishOhneUrteil = makeCallFinish({
   store,
