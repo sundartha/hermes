@@ -11,7 +11,7 @@ import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } fr
 import { consultAllowedFor } from "../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../consult/in-call.ts";
 import { CONSULT_EVENT } from "../consult/delivery.ts";
-import { isConsultEventId, newId } from "../store/state-ops.js";
+import { isConsultEventId, newIdImZustand as newId } from "../store.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,

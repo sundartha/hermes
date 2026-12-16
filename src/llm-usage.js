@@ -1,7 +1,7 @@
 import { config } from "./config.ts";
 import * as store from "./store.js";
 import { USAGE_EVENT_KIND } from "./begriffe/abrechnung.ts";
-import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./store/state-ops.js";
+import { aiCostCents, inputTokensOf, tokenCostMicroCents } from "./store.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
   const schreiben = store.recordUsageEventOhneVormerkung ?? store.recordUsageEvent;

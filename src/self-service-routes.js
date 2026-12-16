@@ -37,7 +37,7 @@ import {
   upcomingCalendar,
   NUMBER_DISPLAY_STATUS,
 } from "./store/views.ts";
-import { tenantGeo } from "./store/state-ops.js";
+import { tenantGeoImZustand as tenantGeo } from "./store.js";
 import { holdAmountForCountry } from "./telephony/provisioning-geo.ts";
 import { kauflandFuer, speicherBereiche } from "./store.js";
 import { isKnownPlanSlug } from "./plans.ts";

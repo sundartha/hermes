@@ -102,7 +102,6 @@
         "src/store.js",
         "src/store/cost-evidence.ts",
         "src/store/portal.js",
-        "src/store/state-ops.js",
         "src/store/views.ts"
       ],
       "nutzt": [],
