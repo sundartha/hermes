@@ -1,6 +1,6 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { SKIP_VERMERK_SCHLUESSEL } from "../begriffe/nummern-vergabe.ts";
-import * as ausfall from "./zustand/ausfall.js";
+import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
 import * as kostenabgleich from "./zustand/kostenabgleich.js";
 import {
