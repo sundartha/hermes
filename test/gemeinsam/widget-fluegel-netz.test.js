@@ -14,9 +14,11 @@ const RGBA_STELLEN = 4;
 const ALPHA_STELLE = 3;
 const BILDPUNKT_UNTEN_RECHTS = { spalte: 80, zeile: 70 };
 const BILDPUNKT_NAHE_MITTE = { spalte: 53, zeile: 42 };
+const BILDPUNKT_OBEN_LINKS = { spalte: 10, zeile: 10 };
 const NETZ_PUNKTE = [0, 0, 50, 0, 100, 0, 0, 40, 50, 40, 100, 40, 0, 80, 50, 80, 100, 80];
 const ALLE_ACHT_DREIECKE = [[0, 2, 8], [0, 8, 6], [2, 4, 10], [2, 10, 8], [6, 8, 14], [6, 14, 12], [8, 10, 16], [8, 16, 14]];
 const NUR_UNTEN_RECHTS = [[8, 10, 16], [8, 16, 14]];
+const NUR_OBEN_LINKS = [[0, 2, 8], [0, 8, 6]];
 
 const GEWICHTE = [0.73618871, 0.758943617, 1, 0.238037094, 0.265610904, 0.889580965, 0.115584925, 0.146535158, 0.796904683];
 const GEWICHTE_SPITZE = [0.784316361, 0.817921937, 1, 0, 0.000705955, 0.95966512, 0, 0, 0.868503273];
@@ -211,6 +213,7 @@ const DREIECKSNETZE = [
   { name: "Ohne lesbare Tinte bekommt jede Zelle zwei Dreiecke", tinte: null, dreiecke: ALLE_ACHT_DREIECKE },
   { name: "Ohne Tinte im Bild entsteht kein Dreieck", tinte: tinte(), dreiecke: [] },
   { name: "Nur die Zelle mit Tinte bekommt Dreiecke", tinte: tinte({ ...BILDPUNKT_UNTEN_RECHTS, deckkraft: DECKKRAFT_VOLL }), dreiecke: NUR_UNTEN_RECHTS },
+  { name: "Tinte nur oben links gibt den Zellen rechts und unten keine Dreiecke", tinte: tinte({ ...BILDPUNKT_OBEN_LINKS, deckkraft: DECKKRAFT_VOLL }), dreiecke: NUR_OBEN_LINKS },
   { name: "Tinte bis 4 px neben einer Zelle zählt für sie mit, schon bei kleinster Deckkraft", tinte: tinte({ ...BILDPUNKT_NAHE_MITTE, deckkraft: DECKKRAFT_KAUM }), dreiecke: ALLE_ACHT_DREIECKE },
 ];
 
