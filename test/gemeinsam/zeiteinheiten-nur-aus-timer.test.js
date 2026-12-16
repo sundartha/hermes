@@ -68,6 +68,15 @@ const ROH = "export const MS_PER_DAY = 86_400_000;\nexport const a = (x) => x * 
 test("Zeiteinheiten-Regel: das Zeitmodul selbst ist nicht Teil der Regel", () => erwarteKeinen(ZEITMODUL, ROH));
 test("Zeiteinheiten-Regel: das Browser-Skript wing-canvas-engine.js ist ausgenommen", () =>
   erwarteKeinen("src/ui/wing-canvas-engine.js", ROH));
+const FLUEGEL_ANIMATION = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
+test("Zeiteinheiten-Regel: das Browser-Modul fluegel-animation.ts ist ausgenommen", async () => {
+  const [ergebnis] = await eslint.lintText(ROH, { filePath: resolve(WURZEL, FLUEGEL_ANIMATION) });
+  const abbrueche = ergebnis.messages.filter((meldung) => meldung.fatal).map((meldung) => meldung.message);
+  assert.deepEqual(abbrueche, [], `${FLUEGEL_ANIMATION} gibt es und ESLint prüft sie mit den Regeln für src/`);
+  await erwarteKeinen(FLUEGEL_ANIMATION, ROH);
+});
+test("Zeiteinheiten-Regel: eine andere Datei unter src/ui/widgets/gemeinsam/ ist nicht ausgenommen", () =>
+  erwarteBefund("export const a = (x) => x / 1000;\n", "src/ui/widgets/gemeinsam/fluegel-netz.ts"));
 test("Zeiteinheiten-Regel: test/ ist nicht Teil der Regel", () => erwarteKeinen("test/probe-zeit.js", ROH));
 test("Zeiteinheiten-Regel: scripts/ ist nicht Teil der Regel", () => erwarteKeinen("scripts/probe-zeit.mjs", ROH));
 

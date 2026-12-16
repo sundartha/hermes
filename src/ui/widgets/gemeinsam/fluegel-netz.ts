@@ -99,7 +99,7 @@ interface Leseflaeche<Bild> {
   drawImage(bild: Bild, links: number, oben: number): void;
   getImageData(links: number, oben: number, breite: number, hoehe: number): { data: Uint8ClampedArray };
 }
-interface Tintendokument<Bild> {
+export interface Tintendokument<Bild> {
   createElement(tag: "canvas"): { width: number; height: number; getContext(art: "2d"): Leseflaeche<Bild> | null };
 }
 interface Zeichenflaeche<Bild> {

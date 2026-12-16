@@ -378,13 +378,13 @@ const hermesBloecke = [
   {
     name: "hermes-zeiteinheiten-aus-timer",
     files: [QUELL_DATEIEN],
-    ignores: ["src/ui/wing-canvas-engine.js"],
+    ignores: ["src/ui/wing-canvas-engine.js", "src/ui/widgets/gemeinsam/fluegel-animation.ts"],
     rules: { "hermes/zeiteinheiten-aus-timer": ["error", { quelle: ZEIT_MODUL }] },
   },
   {
     name: "hermes-uhr-nur-aus-zeitquelle",
     files: [QUELL_DATEIEN],
-    ignores: ["src/ui/wing-canvas-engine.js"],
+    ignores: ["src/ui/wing-canvas-engine.js", "src/ui/widgets/gemeinsam/fluegel-animation.ts"],
     rules: { "hermes/uhr-nur-aus-zeitquelle": ["error", { quelle: ZEITQUELLE_MODUL }] },
   },
   {
