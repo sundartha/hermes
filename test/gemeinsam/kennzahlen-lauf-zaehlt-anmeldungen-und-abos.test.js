@@ -29,7 +29,6 @@ const laufendesHermes = await starteHermesMitPglite({
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
 Object.assign(config.billing, {
-  paymentEnabled: true,
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeSecretKey: STRIPE_KENNZAHLEN_SCHLUESSEL,
   stripeApiBase: STRIPE_BASIS,

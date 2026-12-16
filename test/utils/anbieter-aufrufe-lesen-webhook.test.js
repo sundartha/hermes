@@ -80,7 +80,7 @@ function ereignis({ id, tenantId, abo }) {
 }
 
 async function webhookLauf({ abo }) {
-  Object.assign(config.billing, { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, stripeStarterPriceId: STARTER_PREIS });
+  Object.assign(config.billing, { stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, stripeStarterPriceId: STARTER_PREIS });
   zaehler += 1;
   const tenantId = `${TENANT}_${zaehler}`;
   stripeAntworten.aboBeiStripe = aboBeiStripe({ tenantId, abo });

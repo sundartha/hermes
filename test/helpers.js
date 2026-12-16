@@ -252,7 +252,6 @@ export const BASE_ENV = {
   EL_CONSULT_ANSWER_MS: "30000",
   THINKING_SIGNAL_ENABLED: "false",
   TOOL_FOLLOW_UP_ENABLED: "false",
-  PAYMENT_ENABLED: "false",
   ...STRIPE_BOOT_ENV,
   PAYMENT_CURRENCY: "eur",
   PROVIDER_CURRENCY: "USD",
@@ -675,7 +674,6 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   publicUrl: "https://example.test",
   mcpAuth: "",
   databaseUrl: "postgres://x",
-  paymentEnabled: false,
   ...STRIPE_KONFIGURATION_OK,
   platformSpendWarnPercent: 0,
 });

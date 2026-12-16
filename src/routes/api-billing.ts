@@ -24,7 +24,6 @@ type KostenBerichtArgs = Parameters<typeof kostenBuchBericht>[0];
 type Anrufe = Parameters<typeof tariffDriftReportFromConfig>[0];
 type Abrechnung = KostenBerichtArgs["billing"] &
   Parameters<typeof tariffDriftReportFromConfig>[1] & {
-    paymentEnabled: boolean;
     platformFixedCostUsdCentsPerMonth: number;
     numberMonthlyCostCents: number;
     stripeCustomerRetryDelayMs: number;

@@ -68,7 +68,6 @@ interface Speicher extends Ergebnisspeicher {
 }
 
 interface Konfiguration extends AlarmConfig {
-  billing: AlarmConfig["billing"] & { paymentEnabled: boolean };
   privacy: { retentionDays?: number; diagnosticRetentionDays: number };
 }
 

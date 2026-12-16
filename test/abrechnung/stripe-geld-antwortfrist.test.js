@@ -24,7 +24,6 @@ const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
 
 Object.assign(config.billing, {
-  paymentEnabled: true,
   stripeSecretKey: "sk_test_geld_frist",
   stripeApiBase: STRIPE_BASIS,
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,

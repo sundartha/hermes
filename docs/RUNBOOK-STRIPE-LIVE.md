@@ -86,13 +86,12 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
 | `PAYMENT_CURRENCY` | `eur` (E1; steht schon so in render.yaml) |
 | `NUMBER_SETUP_FEE_CENTS` | `500` (E2) |
-| `PAYMENT_ENABLED` | `true` |
-| `PROVISIONING_ENABLED` | `true` (sonst ist PAYMENT_ENABLED wirkungslos: kein Kauf -> kein Capture) |
+| `PROVISIONING_ENABLED` | `true` (sonst kein Kauf -> kein Capture) |
 | `STRIPE_API_BASE` | bleibt `https://api.stripe.com` |
 
 Boot-Gates (assertConfig verweigert sonst den Start — gewollt, fail-closed):
-`PAYMENT_ENABLED=true` erzwingt `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-und `NUMBER_SETUP_FEE_CENTS > 0`.
+Zahlung ist immer eingeschaltet; die Pflichtwerte stehen in
+`src/konfiguration/pruefungen-start.ts`.
 
 **Check:** Deploy wird gruen; `curl https://vodafone-agent.onrender.com/healthz` -> 200.
 Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
@@ -113,9 +112,10 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 
 ## 8. Rollback
 
-`PAYMENT_ENABLED=false` + `PROVISIONING_ENABLED=false` in Render -> Deploy.
-Keys/Preise/Webhook koennen stehen bleiben (Gate aus = byte-identisches Verhalten,
-kein Hold/Capture, kein Kauf). Kein Stripe-Rueckbau noetig.
+Die Zahlung selbst laesst sich nicht abschalten. Not-Aus in Render -> Deploy:
+`PROVISIONING_ENABLED=false` (kein Nummernkauf, damit kein Hold/Capture dafuer) und
+bei Bedarf `OUTBOUND_FROZEN=true` (keine ausgehenden Anrufe).
+Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 
 ## 9. Bekannte Risiken (Pre-Mortem, bewusst akzeptiert oder offen)
 

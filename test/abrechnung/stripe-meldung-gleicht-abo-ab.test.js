@@ -72,7 +72,6 @@ before(async () => {
       () => import("../../src/utils/telemetrie.ts"),
     );
   Object.assign(config.billing, {
-    paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,

@@ -23,7 +23,6 @@ export type StartKonfiguration = PruefungenKonfiguration & {
   };
   store: { databaseUrl: string | undefined };
   billing: {
-    paymentEnabled: boolean;
     stripeSecretKey: string | undefined;
     stripeWebhookSecret: string | undefined;
     numberSetupFeeCents: number;

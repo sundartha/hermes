@@ -497,10 +497,6 @@ function costTruingRecordTypesLabel(types) {
   return types.length > 0 ? types.join(",") : UNSET_LABEL;
 }
 
-function paymentConfigBannerLine(billing) {
-  return `Zahlungsabwicklung: ${envFlagState("PAYMENT_ENABLED", billing.paymentEnabled)}`;
-}
-
 function costTruingTypesBannerLine(billing) {
   return `Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=${costTruingRecordTypesLabel(billing.costTruingRequiredRecordTypes)}`;
 }
@@ -515,7 +511,6 @@ function modelConfigBannerLine(llm, voice) {
 
 export function costConfigBannerLines({ billing, llm, voice }) {
   return [
-    paymentConfigBannerLine(billing),
     costTruingTypesBannerLine(billing),
     modelConfigBannerLine(llm, voice),
   ];

@@ -1778,7 +1778,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(abrechnungOhneZahlen(ist.billing), {
     platformSpendCapCents: 3000,
-    paymentEnabled: false,
     stripeSecretKey: "",
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
@@ -1800,7 +1799,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
 
 test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
   const ist = ladeAbrechnungRohwerte({
-    PAYMENT_ENABLED: "true",
     STRIPE_SECRET_KEY: " sk ",
     STRIPE_API_BASE: "https://stripe.example/",
     PAYMENT_CURRENCY: "USD",
@@ -1817,7 +1815,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   });
   assert.deepEqual(ist.fehler, []);
   assert.equal(ist.billing.platformSpendCapCents, 1250);
-  assert.equal(ist.billing.paymentEnabled, true);
   assert.equal(ist.billing.stripeSecretKey, " sk ");
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
   assert.equal(ist.billing.paymentCurrency, "usd");
@@ -1867,15 +1864,24 @@ test("Rohwerte Abrechnung: genau an der Obergrenze gilt der Wert, darueber wird 
 
 test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden den Namen und behalten die Standardwerte", () => {
   const ist = ladeAbrechnungRohwerte({
-    PAYMENT_ENABLED: "vielleicht",
     BUDGET_MONTH_ENABLED: "vielleicht",
     VOICE_TARIFF_GRUNDBETRAG_CENTS: "unbekannt:5",
   });
-  assert.equal(ist.billing.paymentEnabled, false);
   assert.equal(ist.billing.budgetMonthEnabled, false);
   assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, {});
-  for (const name of ["PAYMENT_ENABLED", "BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS"]) {
+  for (const name of ["BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS"]) {
     assert.equal(ist.fehler.filter((befund) => befund.includes(name)).length, 1, name);
+  }
+});
+
+test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert in der Umgebung steht", () => {
+  const ohne = ladeAbrechnungRohwerte({});
+  for (const wert of ["false", "true", "vielleicht"]) {
+    assert.deepEqual(
+      ladeAbrechnungRohwerte({ PAYMENT_ENABLED: wert }),
+      ohne,
+      `PAYMENT_ENABLED=${wert} darf weder einen Wert noch einen Befund ergeben`,
+    );
   }
 });
 
