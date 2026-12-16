@@ -1,0 +1,52 @@
+[
+  {
+    "name": "ANTHROPIC_API_KEY",
+    "pflicht": ["produktion", "staging", "lokal"],
+    "zweck": "Zugang zu Claude, dem Gesprächs-Gehirn; ohne ihn kann der Agent kein Gespräch führen."
+  },
+  {
+    "name": "DATABASE_URL",
+    "pflicht": ["produktion", "staging", "lokal"],
+    "zweck": "Adresse der Postgres-Datenbank, in der Konten, Anrufe und Transkripte liegen."
+  },
+  {
+    "name": "STRIPE_SECRET_KEY",
+    "pflicht": ["produktion", "staging", "lokal"],
+    "zweck": "Stripe-Zugang für Abos und Abrechnung; ohne ihn wird nichts abgerechnet."
+  },
+  {
+    "name": "STRIPE_WEBHOOK_SECRET",
+    "pflicht": ["produktion", "staging", "lokal"],
+    "zweck": "Signaturschlüssel für Stripe-Webhooks; ohne ihn lassen sich Zahlungsmeldungen nicht prüfen."
+  },
+  {
+    "name": "TELNYX_API_KEY",
+    "pflicht": ["staging"],
+    "zweck": "Telnyx-Zugang für Anrufe und SMS; ohne ihn klingelt kein Anruf."
+  },
+  {
+    "name": "TELNYX_PUBLIC_KEY",
+    "pflicht": ["staging"],
+    "zweck": "Öffentlicher Schlüssel zur Prüfung der Telnyx-Webhook-Signatur; ohne ihn werden Telnyx-Meldungen abgewiesen."
+  },
+  {
+    "name": "TELNYX_CONNECTION_ID",
+    "pflicht": ["staging"],
+    "zweck": "Telnyx-Verbindung, über die Anrufe aufgebaut werden; ohne sie ist kein Anruf möglich."
+  },
+  {
+    "name": "ELEVENLABS_API_KEY",
+    "pflicht": ["staging"],
+    "zweck": "ElevenLabs-Zugang für die Sprache im Gespräch; ohne ihn spricht der Agent nicht."
+  },
+  {
+    "name": "ELEVENLABS_AGENT_ID",
+    "pflicht": ["staging"],
+    "zweck": "Kennung des ElevenLabs-Agenten, der Anrufe führt; ohne sie startet kein Gespräch."
+  },
+  {
+    "name": "SESSION_SECRET",
+    "pflicht": ["staging"],
+    "zweck": "Geheimnis zum Signieren der Browser-Sitzungen; ohne es ist keine Anmeldung sicher."
+  }
+]
