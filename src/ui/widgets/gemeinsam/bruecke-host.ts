@@ -1,4 +1,4 @@
-import { bind } from "./bruecke-felder.ts";
+import { bind, type Dokument, type Knoten } from "./bruecke-felder.ts";
 import { alsObjekt, feld, istObjekt } from "./ist-objekt.ts";
 import { METHOD_TOOL_RESULT } from "./nachrichten.ts";
 
@@ -15,23 +15,28 @@ export const INIT_ID = 1;
 export const UI_READY_FLAG = "__hermesUiReady";
 export const UI_READY_EVENT = "hermes:ui-ready";
 
-interface Masse {
+interface Masse extends Knoten {
   scrollHeight?: number;
   scrollWidth?: number;
 }
 
+interface HostDokument extends Dokument {
+  body?: Masse | null;
+  documentElement: { style: object };
+}
+
 interface HostFenster {
-  parent?: { postMessage?: (nachricht: unknown, ziel: string) => void } | null;
-  document?: Document | null;
-  CustomEvent?: new (typ: string) => Event;
-  dispatchEvent?: (ereignis: Event) => boolean;
-  addEventListener?: (typ: string, rueckruf: (ereignis: Event) => void) => void;
-  ResizeObserver?: new (rueckruf: () => void) => { observe: (ziel: Element) => void };
+  parent?: { postMessage?(nachricht: unknown, ziel: string): void } | null;
+  document?: HostDokument | null;
+  CustomEvent?: new (typ: string) => object;
+  dispatchEvent?(ereignis: object): boolean;
+  addEventListener?(typ: string, rueckruf: (ereignis: object) => void): void;
+  ResizeObserver?: new (rueckruf: () => void) => { observe(ziel: Knoten): void };
 }
 
 type Wurzel = HostFenster | null | undefined;
 
-function masse(koerper: Masse | null | undefined, name: keyof Masse): number {
+function masse(koerper: Masse | null | undefined, name: "scrollHeight" | "scrollWidth"): number {
   const wert = koerper?.[name] ?? 0;
   return Number.isNaN(wert) ? 0 : wert;
 }
@@ -55,7 +60,7 @@ export function signalUiReady(root: Wurzel): void {
   root.dispatchEvent(new root.CustomEvent(UI_READY_EVENT));
 }
 
-export function applyHostTheme(doc: Document, hostContext: unknown): void {
+export function applyHostTheme(doc: HostDokument, hostContext: unknown): void {
   try {
     const theme = feld(hostContext, "theme");
     if (typeof theme !== "string" || !HOST_THEMES.includes(theme)) return;
@@ -64,7 +69,7 @@ export function applyHostTheme(doc: Document, hostContext: unknown): void {
   }
 }
 
-export function handleHostMessage(root: Wurzel, doc: Document, message: unknown): boolean {
+export function handleHostMessage(root: Wurzel, doc: HostDokument, message: unknown): boolean {
   if (!istObjekt(message)) return false;
   const result = feld(message, "result");
   if (feld(message, "id") === INIT_ID && istObjekt(result)) {
@@ -89,7 +94,7 @@ export function handleHostMessage(root: Wurzel, doc: Document, message: unknown)
   return false;
 }
 
-function beobachten(root: HostFenster, koerper: Element | null | undefined): void {
+function beobachten(root: HostFenster, koerper: Knoten | null | undefined): void {
   if (typeof root.ResizeObserver !== "function" || !koerper) return;
   new root.ResizeObserver(() => {
     reportSize(root);

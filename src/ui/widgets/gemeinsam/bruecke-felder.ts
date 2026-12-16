@@ -22,9 +22,29 @@ const ROW_TOKEN_KEYS: Record<string, Record<string, string>> = {
 const ROW_TOKEN_UNKNOWN_KEYS: Record<string, string> = { status: "Result unknown" };
 const I18N_ATTR = "data-i18n";
 
+interface MitUebersetzung {
+  HermesI18n?: { uebersetze?: (schluessel: string) => unknown };
+}
+
+export interface Knoten {
+  firstChild: object | null;
+  className: string;
+  textContent: string | null;
+  removeChild(kind: object): unknown;
+  appendChild(kind: object): unknown;
+  getAttribute?(name: string): string | null;
+  setAttribute?(name: string, wert: string): void;
+}
+
+export interface Dokument {
+  defaultView?: MitUebersetzung | null;
+  createElement(name: string): Knoten;
+  querySelectorAll(auswahl: string): Iterable<Knoten>;
+}
+
 interface MitAttributen {
-  getAttribute?: (name: string) => string | null;
-  setAttribute?: (name: string, wert: string) => void;
+  getAttribute?(name: string): string | null;
+  setAttribute?(name: string, wert: string): void;
 }
 
 function text(wert: unknown): string {
@@ -35,7 +55,7 @@ function attributSetzen(knoten: MitAttributen, name: string, wert: string): void
   if (typeof knoten.setAttribute === "function") knoten.setAttribute(name, wert);
 }
 
-export function renderLines(doc: Document, container: Element, lines: unknown[]): void {
+export function renderLines(doc: Dokument, container: Knoten, lines: unknown[]): void {
   while (container.firstChild) container.removeChild(container.firstChild);
   for (const line of lines) {
     const div = doc.createElement("div");
@@ -57,12 +77,12 @@ function tokenKey(field: string, value: string): string | null {
   return Object.hasOwn(keys, value) ? (keys[value] ?? null) : (ROW_TOKEN_UNKNOWN_KEYS[field] ?? null);
 }
 
-function translateKey(doc: Document, key: string): string {
-  const i18n = (doc.defaultView as { HermesI18n?: { uebersetze?: (schluessel: string) => unknown } } | null)?.HermesI18n;
+function translateKey(doc: Dokument, key: string): string {
+  const i18n = doc.defaultView?.HermesI18n;
   return typeof i18n?.uebersetze === "function" ? text(i18n.uebersetze(key)) : key;
 }
 
-function renderCell(doc: Document, field: string, value: unknown): HTMLElement {
+function renderCell(doc: Dokument, field: string, value: unknown): Knoten {
   const cell = doc.createElement("span");
   cell.className = CELL_CLASS;
   attributSetzen(cell, FIELD_ATTR, field);
@@ -76,7 +96,7 @@ function renderCell(doc: Document, field: string, value: unknown): HTMLElement {
   return cell;
 }
 
-export function renderRows(doc: Document, container: Element, items: unknown[]): void {
+export function renderRows(doc: Dokument, container: Knoten, items: unknown[]): void {
   const fields = rowFields(container);
   while (container.firstChild) container.removeChild(container.firstChild);
   for (const item of items) {
@@ -87,7 +107,7 @@ export function renderRows(doc: Document, container: Element, items: unknown[]):
   }
 }
 
-export function applyField(doc: Document, key: string, value: unknown): void {
+export function applyField(doc: Dokument, key: string, value: unknown): void {
   const nodes = doc.querySelectorAll('[data-mcp="' + key + '"]');
   for (const element of nodes) {
     if (Array.isArray(value)) {
@@ -99,7 +119,7 @@ export function applyField(doc: Document, key: string, value: unknown): void {
   }
 }
 
-export function bind(doc: Document, data: object): void {
+export function bind(doc: Dokument, data: object): void {
   const werte = alsObjekt(data) ?? {};
   for (const key of Object.keys(werte)) {
     const value = feld(werte, key);
