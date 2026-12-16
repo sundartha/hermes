@@ -58,6 +58,7 @@ const ZUSAMMENFASSUNG_UEBERSETZT_NAME = "0045_zusammenfassung_uebersetzt.sql";
 const ANRUF_KOSTEN_NAME = "0046_anruf_kosten.sql";
 const ANRUF_KI_KOSTEN_NAME = "0047_anruf_ki_kosten.sql";
 const ABO_ZUSTAND_NAME = "0048_abo_zustand.sql";
+const ALTE_SPRACHSPALTEN_LOESCHEN_NAME = "0049_alte_sprachspalten_loeschen.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -270,6 +271,11 @@ const MIGRATION_READERS = [
   {
     name: ABO_ZUSTAND_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ABO_ZUSTAND_NAME), "utf8"),
+  },
+  {
+    name: ALTE_SPRACHSPALTEN_LOESCHEN_NAME,
+    read: () =>
+      fs.readFileSync(path.join(__dirname, "migrations", ALTE_SPRACHSPALTEN_LOESCHEN_NAME), "utf8"),
   },
 ];
 
