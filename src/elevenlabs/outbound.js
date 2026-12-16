@@ -50,6 +50,8 @@ const ANSWERED_UNCLEAR_REASON = "call_duration_secs_unusable";
 export const ANSWERED_REASON_NOT_ANSWERED = "call_duration_secs_zero_not_answered";
 const ANSWERED_REASON_CONVERSATION_RUNNING = "call_duration_secs_unknown_conversation_in_progress";
 
+const ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR = "poll_permanent_provider_error";
+
 const ANSWERED_REASON_PROVIDER_REJECTED = "provider_rejected_before_answer";
 
 const PERMANENT_FETCH_STATUS = Object.freeze([HTTP_UNAUTHORIZED, HTTP_NOT_FOUND]);
@@ -642,10 +644,13 @@ async function finishExpiredPoll(deps) {
 }
 
 async function finishNichtErreicht(deps) {
+  await vermerkeAnkerGrund(deps.store, deps.callId, clearAnchor(ANSWERED_REASON_NOT_ANSWERED));
   await finishWithoutProviderResult({ ...deps, failureReason: NICHT_ANGENOMMEN_GRUND });
 }
 
 async function finishOnPermanentError(deps) {
+  const politik = nachlaufPolitikFuer(await deps.store.leseCall(deps.callId));
+  await vermerkeAnkerGrund(deps.store, deps.callId, ankerFuerPolitik(politik, clearAnchor(ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR)));
   await finishWithoutProviderResult({ ...deps, failureReason: pollProviderErrorReason(deps.providerStatus) });
 }
 
@@ -682,6 +687,7 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
+  await vermerkeAnkerGrund(store, callId, vorlaeufig);
   const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund };
   await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
   store.leitungsplaetze?.freigeben(callId);
@@ -719,6 +725,12 @@ async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, st
   console.warn(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`);
 }
 
+async function vermerkeAnkerGrund(store, callId, anchor) {
+  if (!anchor.unclearReason) return;
+  await store.recordAnsweredUnclearReason(callId, anchor.unclearReason);
+  console.error(`[el-outbound] Buchungsanker ohne Anbieter-Dauer (call=${callId}): ${anchor.unclearReason}`);
+}
+
 async function fetchConversationOutcome({ account, conversationId, callId, timeoutMs }) {
   try {
     const conversation = await fetchConversation({ fetchImpl: anfrageNachAussen, account, conversationId, timeoutMs });
@@ -742,6 +754,7 @@ async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimm
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
     await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
+    await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
 }
