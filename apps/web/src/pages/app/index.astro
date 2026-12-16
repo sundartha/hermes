@@ -62,9 +62,9 @@ const dashNav = [
     <a class="btn" href={LOGIN_URL} data-i18n="signIn">Sign in</a>
   </section>
 
-  <!-- Suspended-Pfad (P2): wartet auf Aktivierung. Bei PAYMENT_ENABLED rendert das
+  <!-- Suspended-Pfad (P2): wartet auf Aktivierung. Das
        Script die Plan-Kacheln (billing/status, suspended-erreichbar) -> der Tenant
-       aktiviert sich per Abo selbst. Ohne Payment bleibt der Wartetext. i18n
+       aktiviert sich per Abo selbst. i18n
        (Etappe 1): data-i18n uebersetzt den Wartetext-Default; sobald renderPlanChoice/
        dismissPlanChoice (lib/subscribe.js, Etappe 2; Ausgang CL1-B4) den Titel/Text
        ueberschreiben, bleibt DIESER Teil bewusst englisch bis Etappe 2. -->
@@ -141,7 +141,7 @@ const dashNav = [
         </div>
 
         <!-- W3: Billing-Insel (NUR Karte hinterlegen). Versteckt sich selbst, solange
-             der Server kein hasCard liefert (PAYMENT_ENABLED aus). -->
+             der Server kein hasCard liefert. -->
         <div id="abrechnung">
           <BillingIsland />
         </div>
@@ -210,9 +210,8 @@ const dashNav = [
   }
 
   // Suspended-Pfad (P2): die Aktivierungs-Region. Holt den schlanken Billing-Status
-  // (suspended-erreichbar, webAuthPendingMw) und rendert bei PAYMENT_ENABLED dieselben
-  // Plan-Kacheln wie der aktive Pfad -> der Tenant aktiviert sich per Abo selbst. Sonst
-  // bleibt der uebersetzte Wartetext (literal port von tenant.html renderActivation).
+  // (suspended-erreichbar, webAuthPendingMw) und rendert dieselben
+  // Plan-Kacheln wie der aktive Pfad -> der Tenant aktiviert sich per Abo selbst.
   const pendingTextEl = document.getElementById("pending-text");
   const pendingTilesEl = document.getElementById("pending-tiles");
   const pendingMsgEl = document.getElementById("pending-msg");
@@ -238,7 +237,6 @@ const dashNav = [
     } catch {
       return; // 401/Netzfehler -> Wartetext bleibt (kein Leak, kein Crash)
     }
-    if (!status.paymentEnabled) return; // ohne Payment: byte-identisch (Wartetext, kein Skip)
     // AM3: Plan-Auswahl ist der prominente Default (H1 "Choose your plan" + Kacheln + Skip).
     renderPlanChoice(document, pendingEls, numberSetupFeeFrom(status));
     pendingConsentBlockEl.hidden = false;

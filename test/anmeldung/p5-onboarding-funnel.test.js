@@ -158,13 +158,12 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
     });
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), {
-      paymentEnabled: true,
       hasCard: false,
       planSlug: null,
       status: "suspended",
       numberSetupFeeCents: 500,
       currency: "eur",
-    });
+    }, "der Zahlungsstatus nennt Karte, Plan, Status und Einrichtungsgebühr, ohne Feld paymentEnabled");
   } finally {
     await s.close();
   }
@@ -216,17 +215,6 @@ test("(9) numberSetupFeeCents folgt tenant.country (Delegation an holdAmountForC
     const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
     const expected = holdAmountForCountry("FR", CONFIG.numberSetupFeeCents);
     assert.equal(JSON.parse(res.body).numberSetupFeeCents, expected);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(10) PAYMENT_ENABLED aus -> numberSetupFeeCents 0", async () => {
-  const s = await setup({ configOverride: { paymentEnabled: false } });
-  try {
-    const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
-    assert.equal(JSON.parse(res.body).paymentEnabled, false);
-    assert.equal(JSON.parse(res.body).numberSetupFeeCents, 0);
   } finally {
     await s.close();
   }
