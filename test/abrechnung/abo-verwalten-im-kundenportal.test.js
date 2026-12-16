@@ -120,6 +120,8 @@ async function mitApp(optionen, stripe, fn) {
   }
 }
 
+const OHNE_COOKIE = null;
+
 const portal = (app, abfrage = "", cookie = app.cookie) =>
   request("GET", `${app.base}/api/self-service/billing/portal${abfrage}`, { cookie });
 
@@ -226,7 +228,7 @@ test("Kundenportal: Stripe antwortet nicht in der Frist -> 502 billing_unavailab
 test("Kundenportal ohne Sitzung: 401 und kein Stripe-Aufruf", async () => {
   const stripe = stripeAttrappe();
   await mitApp({}, stripe, async (app) => {
-    const res = await portal(app, "", undefined);
+    const res = await portal(app, "", OHNE_COOKIE);
     assert.equal(res.status, 401, "ohne Sitzung ist die Portal-Route gesperrt");
     assert.equal(stripe.aufrufe.length, 0);
   });
