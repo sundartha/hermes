@@ -11,6 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { devLoginCookie } from "../gemeinsam/dev-login-cookie.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
+import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 
 const withStripeStub = makeStripeStub(config, "sk_test_koerper");
 
@@ -46,26 +47,33 @@ const KONFIGURATION = {
 };
 
 const ABO_POSITIONEN = { data: [{ current_period_start: PERIODE_START, current_period_end: PERIODE_ENDE }] };
+const ABO_BEI_STRIPE = stripeAboFuer({
+  config: KONFIGURATION,
+  planSlug: "starter",
+  aboKennung: ABO,
+  kunde: KUNDE,
+  zahlungsart: { id: KARTE, object: "payment_method", type: "card" },
+});
+
+const STRIPE_GUTFALL_ANTWORTEN = {
+  "POST /v1/subscriptions": { id: ABO, items: ABO_POSITIONEN },
+  "GET /v1/subscriptions": { object: "list", data: [ABO_BEI_STRIPE], has_more: false },
+  [`GET /v1/subscriptions/${ABO}`]: { id: ABO, status: "active" },
+  "POST /v1/checkout/sessions": { id: SITZUNG, url: CHECKOUT_URL },
+  [`GET /v1/checkout/sessions/${SITZUNG}`]: {
+    customer: KUNDE,
+    subscription: {
+      id: ABO,
+      items: ABO_POSITIONEN,
+      metadata: { plan_slug: "starter" },
+      default_payment_method: { id: KARTE, type: "card" },
+    },
+  },
+};
 
 function stripeGutfall(url, init) {
-  const pfad = new URL(url).pathname;
-  if (init.method === "POST" && pfad === "/v1/subscriptions")
-    return Response.json({ id: ABO, items: ABO_POSITIONEN });
-  if (init.method === "GET" && pfad === `/v1/subscriptions/${ABO}`)
-    return Response.json({ id: ABO, status: "active" });
-  if (init.method === "POST" && pfad === "/v1/checkout/sessions")
-    return Response.json({ id: SITZUNG, url: CHECKOUT_URL });
-  if (init.method === "GET" && pfad === `/v1/checkout/sessions/${SITZUNG}`)
-    return Response.json({
-      customer: KUNDE,
-      subscription: {
-        id: ABO,
-        items: ABO_POSITIONEN,
-        metadata: { plan_slug: "starter" },
-        default_payment_method: { id: KARTE, type: "card" },
-      },
-    });
-  return Response.json({}, { status: 404 });
+  const antwort = STRIPE_GUTFALL_ANTWORTEN[`${init.method} ${new URL(url).pathname}`];
+  return antwort ? Response.json(antwort) : Response.json({}, { status: 404 });
 }
 
 const koerperBleibtAus = async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) });
