@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming, postElRueckfall, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makeDefaultState, registerTenant, settingsFor } from "../../src/store/state-ops.js";
@@ -12,6 +13,8 @@ const DID_A = "+4915100000101";
 const DID_B = "+12025550101";
 const AT = "2026-01-01T00:00:00Z";
 const EINSTELLUNGSSPRACHE_B = "fr";
+
+const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
 
 function twoTenantSeed() {
   const s = makeDefaultState();
@@ -25,8 +28,8 @@ function twoTenantSeed() {
   });
   registerTenant(s, "t_a_de", { firstName: "Anna", lastName: "A" });
   registerTenant(s, "t_b_en", { firstName: "Bob", lastName: "B" });
-  s.tenants.find((t) => t.id === "t_a_de").status = "active";
-  s.tenants.find((t) => t.id === "t_b_en").status = "active";
+  Object.assign(s.tenants.find((t) => t.id === "t_a_de"), { status: "active", ...kontingentSaat() });
+  Object.assign(s.tenants.find((t) => t.id === "t_b_en"), { status: "active", ...kontingentSaat() });
   settingsFor(s, "t_a_de");
   settingsFor(s, "t_b_en");
   s.numbers.push(
@@ -38,7 +41,7 @@ function twoTenantSeed() {
 }
 
 test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
-  const srv = await starteHermesAufPglite({ seed: twoTenantSeed() });
+  const srv = await starteHermesAufPglite({ seed: twoTenantSeed(), vorStart: KUNDEN_AKTIV });
   try {
     const [resA, resB] = await Promise.all([
       postTelnyxIncoming(srv, { to: DID_A, callSid: "CAe2e02a" }),

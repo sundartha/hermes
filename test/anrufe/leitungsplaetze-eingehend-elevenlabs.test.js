@@ -57,6 +57,7 @@ test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-A
       ELEVENLABS_API_KEY: "el-ein-schluessel",
     },
     seed: seed(),
+    vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: [KUNDE] }],
   });
   try {
     assert.equal((await rufeAusgehendAn(srv, 0)).status, HTTP_OK);
