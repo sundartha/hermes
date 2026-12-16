@@ -36,6 +36,7 @@ const WOERTER = new Map([
   ["tts-anbieterpfad", /v1\/text-to-speech/],
   ["el-override-schreiben", /^conversation_config_override$/],
   ["zustand-aktiv", /^active$/],
+  ["anbieter-auflegen", /^(endCallViaCallControl|endCall)$/],
 ]);
 
 function istAufgerufen(node) {
@@ -84,7 +85,21 @@ function istZeichenkettenwert(node) {
   return type === "Literal" && !(parent.key === node && !parent.computed);
 }
 
-const ART_PRUEFUNG = { aufruf: istAufgerufen, schluessel: istSchluessel, benutzung: istBenutzt, zeichenkette: istZeichenkettenwert };
+function istObjekteigenschaft(node) {
+  const traeger = node.type === "TemplateElement" ? node.parent : node;
+  const { parent } = traeger;
+  const amObjekt = parent.type === "MemberExpression" && parent.property === traeger;
+  const imMuster = parent.type === "Property" && parent.key === traeger && parent.parent.type === "ObjectPattern";
+  return (amObjekt || imMuster) && (!parent.computed || node.type !== "Identifier");
+}
+
+const ART_PRUEFUNG = {
+  aufruf: istAufgerufen,
+  schluessel: istSchluessel,
+  benutzung: istBenutzt,
+  zeichenkette: istZeichenkettenwert,
+  eigenschaft: istObjekteigenschaft,
+};
 const JEDE_ART = () => true;
 
 const EINTRAG = {

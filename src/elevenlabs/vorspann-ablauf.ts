@@ -6,7 +6,7 @@ import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
-import { hangUpForCall, vermerkeFehlergrund } from "../telephony/call-termination.ts";
+import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "../telephony/call-termination.ts";
 import { beanspruchtesEnde } from "../telephony/ende-anspruch.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -87,7 +87,7 @@ function elBeinAnfrage({ call, config, calleeId, zugang }: { call: Anruf; config
 
 async function legeBeinAuf(steuerung: Pick<Steuerung, "endCallViaCallControl">, callId: string, callControlId: Bein) {
   try {
-    await steuerung.endCallViaCallControl(callControlId);
+    wirfAuflegefehler(await legeAnrufAuf({ steuerung, beine: [callControlId] }));
     return true;
   } catch (fehler) {
     logFehler("auflegen", callId, fehler);

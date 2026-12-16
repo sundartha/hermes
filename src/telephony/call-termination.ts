@@ -98,10 +98,25 @@ export function billThunk(
   };
 }
 
-async function legeCallControlBeineAuf(steuerung: VoiceControl, call: Call): Promise<void> {
-  const beine = [call.callControlId, call.elCallControlId].filter(Boolean);
-  const ergebnisse = await Promise.allSettled(beine.map((bein) => steuerung.endCallViaCallControl(bein)));
-  const gescheitert = ergebnisse.find((ergebnis) => ergebnis.status === "rejected");
+export type Auflegeergebnis = "kein-weg" | readonly PromiseSettledResult<unknown>[];
+
+type Auflegeauftrag = { beine: readonly (string | null | undefined)[] } & (
+  | { steuerung: Pick<VoiceControl, "endCallViaCallControl">; sid?: undefined }
+  | { steuerung: VoiceControl; sid: string | null | undefined }
+);
+
+export async function legeAnrufAuf(auftrag: Auflegeauftrag): Promise<Auflegeergebnis> {
+  const beine = auftrag.beine.flatMap((bein) => (bein ? [bein] : []));
+  if (beine.length)
+    return Promise.allSettled(beine.map(async (bein) => auftrag.steuerung.endCallViaCallControl(bein)));
+  if (!auftrag.sid) return "kein-weg";
+  const { steuerung, sid } = auftrag;
+  return Promise.allSettled([(async () => steuerung.endCall(sid))()]);
+}
+
+export function wirfAuflegefehler(ergebnis: Auflegeergebnis): void {
+  if (ergebnis === "kein-weg") return;
+  const gescheitert = ergebnis.find((auflegung) => auflegung.status === "rejected");
   if (gescheitert) throw gescheitert.reason;
 }
 
@@ -110,9 +125,11 @@ export function hangUpAction(
   call: Call,
   providerCallSid?: string | null,
 ): HangUp {
-  if (call.callControlId || call.elCallControlId) return () => legeCallControlBeineAuf(voiceControl(call.provider), call);
-  if (providerCallSid) return () => voiceControl(call.provider).endCall(providerCallSid);
-  return null;
+  if (!call.callControlId && !call.elCallControlId && !providerCallSid) return null;
+  return async () => {
+    const beine = [call.callControlId, call.elCallControlId];
+    wirfAuflegefehler(await legeAnrufAuf({ steuerung: voiceControl(call.provider), beine, sid: providerCallSid }));
+  };
 }
 
 export function elevenLabsHangUpAction(
