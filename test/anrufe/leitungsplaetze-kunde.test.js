@@ -6,6 +6,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { anthropicAttrappe, seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -40,6 +41,7 @@ function seedKunden(anzahl, { mitBudget = false } = {}) {
       kycLevel: "card",
       ownerName: "Eve Example",
       country: "US",
+      ...kontingentSaat(),
     })),
     numbers: indizes.map((index) => ({
       id: `num_lk_${index}`,
