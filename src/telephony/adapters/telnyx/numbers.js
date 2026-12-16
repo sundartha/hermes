@@ -2,7 +2,7 @@ import { assertTelnyxOk } from "./errors.ts";
 import { parseDecimalToMicroCents } from "../../../begriffe/kosten-umrechnung.ts";
 import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../store.js";
-import { NummerGekauftIdOffen } from "../../../begriffe/nummern-vergabe.ts";
+import { BESTELLSTATUS } from "../../../begriffe/nummern-vergabe.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
 import { stelleWecker } from "../../../utils/zeitquelle.ts";
 
@@ -38,6 +38,10 @@ async function resolveNumberId(e164) {
   throw new Error("Telnyx orderNumber: phone_number-Ressource nicht aufloesbar (Order async pending)");
 }
 
+function markiereOffen(err) {
+  return Object.assign(err, { bestellungOffen: true });
+}
+
 function providerPriceOf(costInformation) {
   if (!costInformation) return null;
   const currency = String(costInformation.currency || "").trim().toUpperCase();
@@ -69,27 +73,51 @@ export const telnyxNumberProvisioning = {
     });
   },
 
-  async orderNumber({ e164, connectionId, idempotencyKey }) {
+  async orderNumber({ e164, connectionId, customerReference }) {
     assertKaufbareRufnummer(e164, "Telnyx orderNumber");
-    if (!idempotencyKey) throw new Error("Telnyx orderNumber: idempotencyKey fehlt");
-    const headers = authHeaders({ "Idempotency-Key": idempotencyKey });
-    const body = { phone_numbers: [{ phone_number: e164 }] };
+    if (!customerReference) throw new Error("Telnyx orderNumber: customerReference fehlt");
+    const body = { phone_numbers: [{ phone_number: e164 }], customer_reference: customerReference };
     if (connectionId) body.connection_id = connectionId;
     const res = await anfrage(url(ORDERS_PATH), {
       method: "POST",
-      headers,
+      headers: authHeaders(),
       body: JSON.stringify(body),
       fristMs: NUMMER_KAUFEN_FRIST_MS,
     }).catch((err) => {
-      throw new NummerGekauftIdOffen(e164, err);
+      throw markiereOffen(err);
     });
     await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL);
     const json = await res.json().catch(() => ({}));
+    if (json.data?.status === BESTELLSTATUS.GESCHEITERT)
+      throw new Error("Telnyx orderNumber: Bestellung mit Status failure");
     const orderedE164 = (json.data?.phone_numbers || [])[0]?.phone_number || e164;
     const providerNumberId = await resolveNumberId(orderedE164).catch((err) => {
-      throw new NummerGekauftIdOffen(orderedE164, err);
+      throw markiereOffen(err);
     });
     return { e164: orderedE164, providerNumberId };
+  },
+
+  async bestellungenZurReferenz(customerReference) {
+    const query = new URLSearchParams();
+    query.set("filter[customer_reference]", customerReference);
+    const res = await anfrage(`${url(ORDERS_PATH)}?${query}`, {
+      headers: authHeaders(),
+      fristMs: NUMMERN_LESEN_FRIST_MS,
+    });
+    await assertTelnyxOk(res, "bestellungenZurReferenz", INCLUDE_TELNYX_DETAIL);
+    const json = await res.json().catch(() => ({}));
+    const bestellungen = (Array.isArray(json.data) ? json.data : []).filter(
+      (bestellung) => bestellung?.customer_reference === customerReference,
+    );
+    return Promise.all(
+      bestellungen.map(async (bestellung) => {
+        const e164 = (bestellung.phone_numbers || [])[0]?.phone_number ?? null;
+        const ergebnis = { status: bestellung.status, e164 };
+        if (bestellung.status === BESTELLSTATUS.ERFOLG && e164)
+          ergebnis.providerNumberId = await resolveNumberId(e164);
+        return ergebnis;
+      }),
+    );
   },
 
   async releaseNumber(providerNumberId) {

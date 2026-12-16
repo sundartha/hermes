@@ -568,13 +568,6 @@ export function failNumber(state: Uebergang, numberId: string): Nummernsatz {
   return transitionNumber(state, numberId, NUMBER_STATUS.FAILED);
 }
 
-export function markNumberGekauft(state: MitNummern, numberId: string, e164: string): Nummernsatz {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`markNumberGekauft: Nummer ${numberId} nicht gefunden`);
-  number.e164 = e164;
-  return number;
-}
-
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
   const number = transitionNumber(state, numberId, NUMBER_STATUS.RELEASED);
   number.e164 = null;

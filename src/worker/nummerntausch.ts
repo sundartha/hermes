@@ -99,7 +99,7 @@ async function kaufeErsatz({ store, deps }: Kontext, number: Nummer): Promise<Au
         ...searchParamsForCountry(number.country),
       }),
     );
-    if ("skipped" in ergebnis) return TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN;
+    if ("skipped" in ergebnis || ergebnis.status !== NUMBER_STATUS.ACTIVE) return TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN;
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   } catch (err) {
     deps.logger.error(

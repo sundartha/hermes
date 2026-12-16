@@ -51,16 +51,7 @@ export const TAUSCH_ERGEBNIS = Object.freeze({
   MANUELL: "manuell",
 });
 
-export class NummerGekauftIdOffen extends Error {
-  declare e164: string;
-  constructor(e164: string, ursache: Error) {
-    super(`Telnyx orderNumber: Nummer gekauft, Nummern-ID offen (${ursache.message})`, {
-      cause: ursache,
-    });
-    this.name = "NummerGekauftIdOffen";
-    this.e164 = e164;
-  }
-}
+export const BESTELLSTATUS = Object.freeze({ ERFOLG: "success", OFFEN: "pending", GESCHEITERT: "failure" });
 
 const KAUF_LESEN_FRIST_S = 10;
 const KAUF_BESTELLUNG_FRIST_S = 30;
