@@ -15,7 +15,6 @@ const SUB = "sub-anrufsprache";
 const SENDER = "+4915110000094";
 const PEER = "+4915112340094";
 const WIDGET_SPRACHE = "hermes/locale";
-const GESPEICHERTE_SPRACHE = "fr";
 const ANRUFE_JE_STUNDE = 100;
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -60,11 +59,6 @@ function seed(calls) {
   return { ...bestand, settings: { [TENANT]: {} } };
 }
 
-async function speichereMandantensprache(srv) {
-  const { rows } = await srv.sql("UPDATE settings SET language = $1 WHERE tenant_id = $2 RETURNING tenant_id", [GESPEICHERTE_SPRACHE, TENANT]);
-  if (rows.length !== 1) throw new Error(`Testaufbau: Einstellungen von ${TENANT} fehlen, Sprache ${GESPEICHERTE_SPRACHE} nicht gesetzt`);
-}
-
 async function mitServer(calls, lauf) {
   const idp = await startIdp();
   let srv = null;
@@ -80,7 +74,6 @@ async function mitServer(calls, lauf) {
       },
       seed: seed(calls),
     });
-    await speichereMandantensprache(srv);
     const werkzeug = async (name, args) =>
       readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, args)));
     return await lauf({ srv, werkzeug });

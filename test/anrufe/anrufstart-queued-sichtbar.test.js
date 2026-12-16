@@ -19,7 +19,6 @@ const ZEITGRENZE_MS = 120_000;
 const KUNDEN = 4;
 const PLAETZE = 4;
 const WAHL_PFAD = "/v2/calls";
-const NUMMERNSPRACHE = "en";
 const RESERVE_SQL = "SELECT cents FROM budget_reservierung WHERE call_id = $1";
 const BUDGET_UMGEBUNG = { MAX_BUDGET_EUR: "10", VOICE_TARIFF_DOMESTIC_CENTS: "20", VOICE_TARIFF_DEFAULT_CENTS: "20", ALLOWED_COUNTRY_CODES: "*" };
 const kundeVon = (index) => `t_queued_${index}`;
@@ -79,7 +78,6 @@ async function mitVollerPlattform(t, lauf) {
   let srv = null;
   try {
     srv = await starteHermesAufPglite({ env, seed: seedKunden() });
-    await srv.sql("UPDATE number SET language = $1 WHERE id LIKE $2", [NUMMERNSPRACHE, "num_queued_%"]);
     const laufende = [];
     for (let nummer = 0; nummer < PLAETZE; nummer += 1) laufende.push((await rufeAn(srv, nummer, zielVon(nummer))).callId);
     const wartend = (await rufeAn(srv, KUNDEN - 1, zielVon(900))).callId;

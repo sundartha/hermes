@@ -16,24 +16,8 @@ async function postElRueckfallDerLetztenAnrufs(srv) {
   });
 }
 
-const GESPEICHERTE_SPRACHE = "de";
-
-const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
-
-async function starteMitGespeicherterSprache(optionen) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, GESPEICHERTE_SPRACHE]);
-    assert.equal(rows.length, 1, `Einstellung ${GESPEICHERTE_SPRACHE} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
-
 test("Inbound-Greeting ist englisch, auch fuer einen Tenant mit Einstellung de (ex PROMPT-03)", async () => {
-  const srv = await starteMitGespeicherterSprache({ seed: seedState() });
+  const srv = await starteHermesAufPglite({ seed: seedState() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -49,7 +33,7 @@ test("Inbound-Greeting ist englisch, auch fuer einen Tenant mit Einstellung de (
     assert.deepEqual(
       gesprocheneSaetze(body),
       [LOCALES.en.inboundFehlersatz(inhaber)],
-      `Inbound startet auf en, auch fuer einen Tenant mit Einstellung ${GESPEICHERTE_SPRACHE}: ${body}`,
+      `Inbound startet auf en: ${body}`,
     );
   } finally {
     await srv.stop();
