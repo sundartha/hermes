@@ -105,6 +105,7 @@ function kundeAnlegen(store) {
 }
 
 const WEBHOOK_FAELLE = [
+  { ausloeser: "Zahlung abgeschaltet", konfig: ABGESCHALTET, stripeScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_NOT_FOUND, kennung: "payment_disabled" },
   { ausloeser: "falsche Signatur", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "invalid_signature" },
   { ausloeser: "unlesbarer Körper", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "bad_payload" },
   { ausloeser: "Stripe nicht erreichbar, Ereignis nicht angewendet", konfig: EINGESCHALTET, stripeScheitert: true, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_UNAVAILABLE, kennung: "event_not_applied" },
