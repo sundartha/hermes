@@ -1,4 +1,6 @@
 import * as ops from "./state-ops.js";
+import { fehlerText } from "../utils/fehler-text.ts";
+import { benachrichtigungHinzufuegen } from "./zustand/einstellungen.ts";
 import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
@@ -22,6 +24,11 @@ const ERLEDIGT_SQL = `UPDATE action_item SET done = $1 WHERE id = $2 AND tenant_
 const MELDUNG_DA_SQL = `SELECT 1 FROM notification WHERE id = $1 AND tenant_id = $2`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
   (SELECT id FROM notification WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2)`;
+
+const inTransaktion = inMandantTransaktion;
+
+const aktionspunktAnlegen = (state, callId, { text, type }) => ops.addActionItem(state, callId, text, type);
+const aktionspunktSchluessel = ops.actionItemKey;
 
 const inDatenbank = new WeakSet();
 
@@ -49,11 +56,11 @@ export async function offenesPosteingangSchreiben(client, state) {
   const offen = state.notifications.filter((meldung) => meldung.callId == null && !inDatenbank.has(meldung));
   if (!offen.length) return null;
   try {
-    inDatenbankMerken(await inMandantTransaktion(client, BOOTSTRAP_TENANT_ID, () => ausstehendeSchreiben(client, BOOTSTRAP_TENANT_ID, offen)));
+    inDatenbankMerken(await inTransaktion(client, BOOTSTRAP_TENANT_ID, () => ausstehendeSchreiben(client, BOOTSTRAP_TENANT_ID, offen)));
     return null;
   } catch (fehler) {
-    console.error("[pg] Posteingang speichern fehlgeschlagen:", fehler.message);
-    return fehler;
+    console.error("[pg] Posteingang speichern fehlgeschlagen:", fehlerText(fehler));
+    return fehler instanceof Error ? fehler : new Error(String(fehler));
   }
 }
 
@@ -78,8 +85,8 @@ async function einfuegen(client, anruf, item) {
   await client.query(KONTEXT_SQL, [anruf.tenantId]);
   await client.query(SPERRE_SQL, [anruf.callId]);
   const { rows: vorhanden } = await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId]);
-  const schluessel = ops.actionItemKey(item.text);
-  const gleich = vorhanden.find((zeile) => ops.actionItemKey(zeile.text) === schluessel);
+  const schluessel = aktionspunktSchluessel(item.text);
+  const gleich = vorhanden.find((zeile) => aktionspunktSchluessel(zeile.text) === schluessel);
   if (gleich) return { zeile: gleich };
   const { rows } = await client.query(ANLEGEN_SQL, [item.id, item.text, item.type, item.createdAt, anruf.callId, anruf.tenantId]);
   return { zeile: null, angelegt: rows.length > 0 };
@@ -100,8 +107,9 @@ export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }) {
   };
   return {
     benachrichtigen: async (state, { title, body, callId, reason }) => {
-      ops.addNotification(state, title, body, callId, reason);
+      benachrichtigungHinzufuegen(state, { title, body, callId, reason: reason ?? null });
       const meldung = state.notifications[0];
+      if (!meldung) return;
       const verwerfen = () => state.notifications.splice(state.notifications.indexOf(meldung), 1);
       try {
         const angelegt = await einreihen((client) =>
@@ -119,7 +127,7 @@ export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }) {
           await client.query(ERLEDIGT_SQL, [item.done, item.id, anruf.tenantId]);
         })),
     anlegen: async (state, callId, { text, type }) => {
-      const spiegel = ops.addActionItem(state, callId, text, type);
+      const spiegel = aktionspunktAnlegen(state, callId, { text, type });
       if (spiegel.duplicate) return spiegel;
       try {
         const ergebnis = await einreihen((client) =>

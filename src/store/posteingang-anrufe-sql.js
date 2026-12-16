@@ -1,4 +1,5 @@
 import * as ops from "./state-ops.js";
+import { fehlerText } from "../utils/fehler-text.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const OFFEN_BEDINGUNG = `tenant_id = $1 AND inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)`;
@@ -8,17 +9,19 @@ const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORD
 const MARKIEREN_SQL = `UPDATE call SET inbox_seen_at = $1 WHERE tenant_id = $2 AND id = ANY($3) AND inbox_seen_at IS NULL RETURNING id`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
+const eintragAnsicht = (anruf, offeneTexte) => ops.inboxEntryView(anruf, offeneTexte);
+
 export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }) {
   const gemeldet = (arbeit) =>
     runner.withClient(arbeit).catch((err) => {
-      console.error(FEHLER, err.message);
+      console.error(FEHLER, fehlerText(err));
       throw err;
     });
   const lesen = (tenantId, { includeSeen, limit }) =>
     gemeldet(async (client) => {
       await client.query(KONTEXT_SQL, [tenantId]);
       const { rows: alle } = await client.query(LESEN_SQL, [tenantId, includeSeen, limit]);
-      return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0].offen_anzahl };
+      return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
     });
   const markieren = (tenantId, ids, atIso) =>
     gemeldet(async (client) => {
@@ -32,7 +35,7 @@ export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }) {
       const markiert = new Set(includeSeen ? [] : await markieren(tenantId, anrufe.map((call) => call.id), uhr().toISOString()));
       const entries = anrufe
         .filter((call) => includeSeen || markiert.has(call.id))
-        .map((call) => ops.inboxEntryView(call, offeneTexte(call.id)));
+        .map((call) => eintragAnsicht(call, offeneTexte(call.id)));
       return { entries, remaining: gelesen.anzahl - anrufe.length, marked: markiert.size };
     },
   };

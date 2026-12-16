@@ -1,4 +1,5 @@
 import { newId } from "./zustand/grundlagen.js";
+import { fehlerText } from "../utils/fehler-text.ts";
 
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
 const SPALTEN = `id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at`;
@@ -67,8 +68,8 @@ export function macheAusfallSql({ einreihen, runner }) {
         await client.query("COMMIT");
         return ergebnis;
       } catch (fehler) {
-        await client.query("ROLLBACK").catch(() => {});
-        console.error(FEHLER, fehler.message);
+        await client.query("ROLLBACK").catch(() => undefined);
+        console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
     });

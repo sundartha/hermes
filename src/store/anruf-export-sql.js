@@ -1,3 +1,5 @@
+import { fehlerText } from "../utils/fehler-text.ts";
+
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
@@ -12,7 +14,7 @@ const FEHLER = "[pg] anruf-export lesen fehlgeschlagen:";
 export function macheAnrufExport({ runner, zeilenZuAnrufen }) {
   const lesend = (lesen) =>
     runner.withClient(lesen).catch((err) => {
-      console.error(FEHLER, err.message);
+      console.error(FEHLER, fehlerText(err));
       throw err;
     });
   const imKontext = (tenantId, lesen) =>
@@ -40,7 +42,7 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }) {
     zaehleSeit: (tenantId, seitIso) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);
-        return rows[0].anzahl;
+        return rows[0]?.anzahl ?? 0;
       }),
     neueste: (tenantId, limit) =>
       imKontext(tenantId, async (client) => {
