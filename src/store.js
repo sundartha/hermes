@@ -498,7 +498,6 @@ export function setzeZusammenfassung(callId, summary) {
 export {
   classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
-  RELEASE_VERDICT,
   activateNumber,
   aiCostCents,
   attachNumberPaymentIntent,
@@ -508,7 +507,6 @@ export {
   callLookups,
   chargeAnchorsOfCall,
   chargeAnchorsOfUsage,
-  classifyNumbersForRelease,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
   consultQuotaUsed,
@@ -526,7 +524,6 @@ export {
   nextCostTruingAttempt,
   normalizePrivateNumber,
   numberBusyReason,
-  numberReleaseVerdict,
   numbersDueForMonthMeter,
   openOutageAlert,
   openPlatformBindingByPurpose,

@@ -39,24 +39,23 @@ async function webLogin(zeitplan, billing) {
   }
 }
 
-test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine fuenf Sweeps samt Stripe-Abgleich und die Session-Aufbewahrung mit Takt 6 Stunden an", async () => {
+test("Sweep-Namen-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine vier Sweeps samt Stripe-Abgleich und die Session-Aufbewahrung mit Takt 6 Stunden an", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: false });
   assert.deepEqual(
     zeitplan.plaene.map((p) => p.name).sort(),
-    ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"],
+    ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"],
     "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
   );
   for (const p of zeitplan.plaene) assert.equal(p.intervallMs, SECHS_STUNDEN_MS, p.name);
 });
 
-test("Sweep-Namen-2: mit aktiver Zahlung kommt der Stripe-Abgleich als fünfter Zeitplan dazu", async () => {
+test("Sweep-Namen-2: mit aktiver Zahlung kommt der Stripe-Abgleich als vierter Zeitplan dazu", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: true });
   assert.deepEqual(zeitplan.plaene.map((p) => p.name).sort(), [
     "cancellation-mail",
     "contract-end",
-    "did-release",
     "session-aufbewahrung",
     "stripe-reconcile",
   ]);
@@ -71,7 +70,7 @@ test("Sweep-Namen-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem Log-
     for (const p of zeitplan.plaene.filter((e) => e.name !== "session-aufbewahrung")) p.lauf.beiFehler(new Error("kaputt"));
     assert.deepEqual(
       fehler.mock.calls.map((a) => a.arguments.join(" ")),
-      ["[did-release] kaputt", "[contract-end] kaputt", "[cancellation-mail] kaputt", "[stripe-reconcile] kaputt"],
+      ["[contract-end] kaputt", "[cancellation-mail] kaputt", "[stripe-reconcile] kaputt"],
     );
   } finally {
     fehler.mock.restore();

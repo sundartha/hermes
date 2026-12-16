@@ -100,8 +100,6 @@ services:
         value: "3"
       - key: PROVISIONING_RETRY_MIN_INTERVAL_MS
         value: "86400000"
-      - key: RELEASE_GRACE_DAYS
-        value: "0"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_API_BASE

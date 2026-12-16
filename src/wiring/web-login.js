@@ -15,13 +15,11 @@ import { mountCookieConsentLog } from "../cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
 import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
-import { runReleaseReconcile } from "../release-reconcile.ts";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
 import { stripeBilling } from "../billing/stripe.ts";
 import { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
@@ -39,8 +37,6 @@ import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 const limitJeInstanz = () =>
   anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
 
-const RELEASE_RECONCILE_INTERVAL_MS = 6 * MS_PER_HOUR;
-
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
 async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbwarten = false }, sweep) {
@@ -48,12 +44,6 @@ async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbw
   const ersterLauf = sweep().catch(meldeFehler);
   if (ersterLaufAbwarten) await ersterLauf;
   await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeFehler });
-}
-
-function scheduleReleaseReconcile(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "did-release", logTag: "[did-release]", intervalMs: RELEASE_RECONCILE_INTERVAL_MS, ersterLaufAbwarten: true }, () =>
-    runReleaseReconcile({ ...deps, nowMs: jetztMs() }),
-  );
 }
 
 function scheduleContractEndCleanup(zeitplan, deps) {
@@ -101,12 +91,6 @@ function loginBremseMiddleware(portalRunner, config) {
 
 async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
-  await scheduleReleaseReconcile(zeitplan, {
-    store,
-    provisioner: telnyxProvisioner,
-    audit: auditStore,
-    graceMs: config.provisioning.releaseGraceMs, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
-  });
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,

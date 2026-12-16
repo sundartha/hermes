@@ -28,7 +28,6 @@ import {
   findTenant,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
-  tenantSuspendedAt,
   tenantSubscription,
   type KycStufe,
   type Mandant,
@@ -658,51 +657,6 @@ export function classifyQueuedProvisioningJobs(
       continue;
     }
     buckets.redrive.push(job);
-  }
-  return buckets;
-}
-
-export const RELEASE_VERDICT = Object.freeze({ RELEASE: "release", HOLD: "hold", SKIP: "skip" });
-
-export function numberReleaseVerdict(
-  state: MandantUndNummern & MitBindungen & MitAnrufen,
-  number: Nummernsatz,
-  { nowMs, graceMs }: { nowMs: number; graceMs: number },
-): { action: string; reason: string | null } {
-  if (number.status !== NUMBER_STATUS.ACTIVE)
-    return { action: RELEASE_VERDICT.SKIP, reason: `not_active_${number.status}` };
-  const suspendedAt = tenantSuspendedAt(state, number.tenantId);
-  if (!suspendedAt) return { action: RELEASE_VERDICT.SKIP, reason: "tenant_not_suspended" };
-  const suspendedMs = Date.parse(suspendedAt);
-  if (Number.isNaN(suspendedMs))
-    return { action: RELEASE_VERDICT.SKIP, reason: "suspended_at_unparsebar" };
-  if (nowMs - suspendedMs <= graceMs)
-    return { action: RELEASE_VERDICT.SKIP, reason: "grace_not_reached" };
-  const busy = numberBusyReason(state, number, { forTenantId: number.tenantId });
-  if (busy) return { action: RELEASE_VERDICT.HOLD, reason: busy };
-  if (number.provider !== PROVIDER.TELNYX)
-    return { action: RELEASE_VERDICT.HOLD, reason: NUMBER_HOLD_REASON.NON_TELNYX };
-  return { action: RELEASE_VERDICT.RELEASE, reason: null };
-}
-
-export function classifyNumbersForRelease(
-  state: MandantUndNummern & MitBindungen & MitAnrufen,
-  { nowMs, graceMs }: { nowMs: number; graceMs: number },
-): {
-  release: Nummernsatz[];
-  hold: { number: Nummernsatz; reason: string | null }[];
-  skip: { number: Nummernsatz; reason: string | null }[];
-} {
-  const buckets: {
-    release: Nummernsatz[];
-    hold: { number: Nummernsatz; reason: string | null }[];
-    skip: { number: Nummernsatz; reason: string | null }[];
-  } = { release: [], hold: [], skip: [] };
-  for (const number of state.numbers) {
-    const { action, reason } = numberReleaseVerdict(state, number, { nowMs, graceMs });
-    if (action === RELEASE_VERDICT.RELEASE) buckets.release.push(number);
-    else if (action === RELEASE_VERDICT.HOLD) buckets.hold.push({ number, reason });
-    else buckets.skip.push({ number, reason });
   }
   return buckets;
 }

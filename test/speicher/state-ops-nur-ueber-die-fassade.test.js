@@ -42,7 +42,6 @@ const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
   "src/billing/provision-trigger.ts": ["tenantGeo"],
   "src/boot.js": ["pendingConsult"],
   "src/onboarding.ts": ["markNumberElInboundTrunkBelegt"],
-  "src/release-reconcile.ts": ["tenantInactive"],
   "src/routes/api-calls.ts": ["newId"],
   "src/routes/api-onboard.js": ["setTenantGeo"],
   "src/self-service-routes.js": ["tenantGeo"],

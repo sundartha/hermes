@@ -17,7 +17,7 @@ export function webLoginBasisKonfiguration(workosApiBase) {
       devLoginEnabled: false,
     },
     server: { publicUrl: "http://localhost", webDistDir: "" },
-    provisioning: { releaseGraceMs: 0 },
+    provisioning: {},
     billing: {
       paymentEnabled: false,
       stripeSecretKey: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,

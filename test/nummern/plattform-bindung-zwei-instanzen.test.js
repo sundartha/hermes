@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { mock, test } from "node:test";
 
-import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
@@ -291,7 +292,25 @@ test("Wechselt die Nummer, schliesst das Ableiten die alte Bindung in der Tabell
   );
 });
 
-async function abgleichWarnungen(store, runner) {
+function anbieterFreigabenAbfangen(t, anbieterNummerId) {
+  const freigaben = [];
+  const schluesselVorher = config.telephony.telnyxApiKey;
+  config.telephony.telnyxApiKey = TELNYX_RESERVIERUNG_SCHLUESSEL;
+  t.after(() => {
+    config.telephony.telnyxApiKey = schluesselVorher;
+  });
+  t.mock.method(globalThis, "fetch", async (adresse, optionen = {}) => {
+    const methode = (optionen.method ?? "GET").toUpperCase();
+    if (methode === "DELETE" && String(adresse).endsWith(`/${anbieterNummerId}`)) {
+      freigaben.push(anbieterNummerId);
+      return new Response("{}", { status: 200 });
+    }
+    throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${methode} ${String(adresse)})`);
+  });
+  return freigaben;
+}
+
+async function vertragsendeWarnungen(store, runner, vorDemLauf) {
   const plaene = [];
   const warnungen = [];
   const stumm = [
@@ -312,15 +331,16 @@ async function abgleichWarnungen(store, runner) {
       appPath: "/app",
     });
     await zeitplaeneAnmelden();
+    await vorDemLauf();
     warnungen.length = 0;
-    await plaene.find((plan) => plan.name === "did-release").lauf.lauf();
+    await plaene.find((plan) => plan.name === "contract-end").lauf.lauf();
   } finally {
     for (const attrappe of stumm) attrappe.mock.restore();
   }
   return warnungen;
 }
 
-test("Der Abgleich haelt eine Nummer nicht zurueck, deren Bindung Instanz A geschlossen hat", async () => {
+test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Instanz A geschlossen hat", async (t) => {
   const { store: b, runner, db } = await makePgTestStore();
   await legeMandantAn(b, KUNDE);
   await bindungAnlegen(db, { id: "pnu_abgleich", e164: KUNDEN_NUMMER });
@@ -328,14 +348,16 @@ test("Der Abgleich haelt eine Nummer nicht zurueck, deren Bindung Instanz A gesc
   const nummer = nummerAnlegen(b);
   const mandant = b.load().tenants.find((eintrag) => eintrag.id === KUNDE);
   mandant.status = "suspended";
-  mandant.suspendedAt = new Date(JETZT_MS - 30 * 24 * 3600 * MS_JE_SEKUNDE).toISOString();
   const zustand = b.load();
   zustand.numberAssignments.push({ id: "a_abgleich", numberId: nummer.id, tenantId: KUNDE, assignedAt: "x", releasedAt: null });
   await b.plattformBindungenNachladen();
   assert.equal(zustand.platformNumberUse[0].releasedAt, null);
   await schliessen(db, "pnu_abgleich");
-  const warnungen = await abgleichWarnungen(b, runner);
-  const beobachtet = warnungen.filter((zeile) => zeile.includes("OBSERVE-ONLY"));
-  assert.ok(beobachtet.some((zeile) => zeile.includes(nummer.id)), warnungen.join("|"));
+  const freigaben = anbieterFreigabenAbfangen(t, nummer.providerNumberId);
+  const warnungen = await vertragsendeWarnungen(b, runner, async () => {
+    await b.setTenantSubscription(KUNDE, { dauerhaft: true, zustand: "beendet" });
+    await b.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
+  });
   assert.ok(!warnungen.some((zeile) => zeile.includes("HOLD")), warnungen.join("|"));
+  assert.deepEqual(freigaben, [nummer.providerNumberId], `der Vertragsende-Lauf gibt die Nummer frei (${warnungen.join("|")})`);
 });

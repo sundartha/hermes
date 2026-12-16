@@ -1018,7 +1018,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     provisioningRedriveMaxAgeMs: 0,
     provisioningRetryMaxAttempts: 3,
     provisioningRetryMinIntervalMs: MS_JE_TAG,
-    releaseGraceMs: 0,
     provisioningCountry: "DE",
     geoEnabled: false,
     geoDbPath: "",
@@ -1054,7 +1053,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     PROVISIONING_REDRIVE_MAX_AGE_MS: "1000",
     PROVISIONING_RETRY_MAX_ATTEMPTS: "4",
     PROVISIONING_RETRY_MIN_INTERVAL_MS: "2000",
-    RELEASE_GRACE_DAYS: "3",
     PROVISIONING_COUNTRY: "AT",
     GEO_ENABLED: "true",
     GEO_DB_PATH: "/geo.db",
@@ -1092,7 +1090,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     provisioningRedriveMaxAgeMs: 1000,
     provisioningRetryMaxAttempts: 4,
     provisioningRetryMinIntervalMs: 2000,
-    releaseGraceMs: 3 * MS_JE_TAG,
     provisioningCountry: "AT",
     geoEnabled: true,
     geoDbPath: "/geo.db",
@@ -1112,7 +1109,6 @@ const GROSSE_ROHWERTE_AM_MINIMUM = {
   PROVISIONING_REDRIVE_MAX_AGE_MS: "0",
   PROVISIONING_RETRY_MAX_ATTEMPTS: "0",
   PROVISIONING_RETRY_MIN_INTERVAL_MS: "0",
-  RELEASE_GRACE_DAYS: "0",
 };
 
 test("Rohwerte Telefonie, Mandanten, Nummernvergabe: genau am Minimum gilt der Wert ohne Befund", () => {
@@ -1127,7 +1123,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: genau am Minimum gilt der W
   assert.equal(ist.provisioning.maxNumbersPerTenant, 0);
   assert.equal(ist.provisioning.provisioningRetryMaxAttempts, 0);
   assert.equal(ist.provisioning.provisioningRetryMinIntervalMs, 0);
-  assert.equal(ist.provisioning.releaseGraceMs, 0);
 });
 
 test("Rohwerte Telefonie, Mandanten, Nummernvergabe: unter dem Minimum gilt der Standardwert mit Befund je Variable", () => {
@@ -1145,8 +1140,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: unter dem Minimum gilt der 
   assert.equal(ist.provisioning.provisioningRedriveMaxAgeMs, 0);
   assert.equal(ist.provisioning.provisioningRetryMaxAttempts, 3);
   assert.equal(ist.provisioning.provisioningRetryMinIntervalMs, MS_JE_TAG);
-  assert.equal(ist.provisioning.releaseGraceMs, 0);
-  assert.equal(ist.fehler.length, 11);
+  assert.equal(ist.fehler.length, 10);
   for (const name of Object.keys(GROSSE_ROHWERTE_AM_MINIMUM)) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }

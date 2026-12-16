@@ -20,7 +20,6 @@ const DOPPELTE_NAMEN = [
 ];
 
 const NAMEN_UNTER_EIGENEM_NAMEN = [
-  "RELEASE_VERDICT",
   "activateNumber",
   "aiCostCents",
   "attachNumberPaymentIntent",
@@ -30,7 +29,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "callLookups",
   "chargeAnchorsOfCall",
   "chargeAnchorsOfUsage",
-  "classifyNumbersForRelease",
   "classifyQueuedProvisioningJobs",
   "consultAnswerAwaitingDelivery",
   "consultQuotaUsed",
@@ -48,7 +46,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "nextCostTruingAttempt",
   "normalizePrivateNumber",
   "numberBusyReason",
-  "numberReleaseVerdict",
   "numbersDueForMonthMeter",
   "openOutageAlert",
   "openPlatformBindingByPurpose",

@@ -20,8 +20,6 @@ const NUMMER_ID = "num_kopie_geloescht";
 const ANBIETER_NUMMER_ID = "pnum_kopie_geloescht";
 const ZIEL = "+4915799990082";
 const STILLGELEGT_AM = "2020-01-01T00:00:00.000Z";
-const KULANZ_EIN_TAG_MS = 24 * 60 * 60 * 1000;
-const FREIGABE_LAUF = "did-release";
 const VERTRAGSENDE_LAUF = "contract-end";
 const ABGESCHLOSSEN_AM = "2020-01-02T03:04:05.000Z";
 const HALT_GRUND = "active_call_on_number";
@@ -94,7 +92,7 @@ async function zeitplaeneAnmelden({ store, runner }) {
   const laeufe = new Map();
   const { zeitplaeneAnmelden: anmelden } = await wireWebLogin({
     app: express(),
-    config: { ...webLoginBasisKonfiguration("https://api.workos.test"), provisioning: { releaseGraceMs: KULANZ_EIN_TAG_MS } },
+    config: webLoginBasisKonfiguration("https://api.workos.test"),
     store,
     audit: () => {},
     provision: async () => ({ ok: true, wert: { reason: "dry_run" } }),
@@ -164,7 +162,7 @@ test("Kopie gelöscht (1): ein nie geschriebener Anruf wird von keinem Leser gel
   assert.equal(Object.hasOwn(store, "getCall"), false, "der pg-Speicher hat keine Methode getCall mehr, die eine Kopie liefern könnte");
 });
 
-test("Kopie gelöscht (2): ein eigener laufender Anruf hält die Nummer bei Freigabe-Lauf und Mandanten-Löschung mit active_call_on_number; nach dem Ende wird sie freigegeben", async (t) => {
+test("Kopie gelöscht (2): ein eigener laufender Anruf hält die Nummer beim Vertragsende-Lauf mit active_call_on_number; nach dem Ende gibt der nächste Lauf sie frei", async (t) => {
   const { store, db, runner } = await makePgTestStore();
   await mandantMitNummer(store, db, { tenantId: MANDANT, stillgelegt: true });
   const call = await eigenerLaufenderAnruf(store, { tenantId: MANDANT });
@@ -175,16 +173,16 @@ test("Kopie gelöscht (2): ein eigener laufender Anruf hält die Nummer bei Frei
   const laeufe = await zeitplaeneAnmelden({ store, runner });
   const warnZeilen = () => warnungen.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
   const haltZeilen = () => warnZeilen().filter((zeile) => zeile.includes(`HOLD number=${NUMMER_ID}`));
-  assert.equal(haltZeilen().some((zeile) => zeile.includes(`grund=${HALT_GRUND}`)), true, "der Freigabe-Lauf hält die Nummer mit active_call_on_number");
 
   await store.setTenantSubscription(MANDANT, { dauerhaft: true, zustand: "beendet" });
   await store.setContractEndCleanupPending(MANDANT, { numberReleasePending: true });
   await laeufe.get(VERTRAGSENDE_LAUF)();
+  assert.equal(haltZeilen().some((zeile) => zeile.includes(`grund=${HALT_GRUND}`)), true, "der Vertragsende-Lauf hält die Nummer mit active_call_on_number");
   assert.deepEqual(await abgebrocheneFreigaben(db, MANDANT), [`number=${NUMMER_ID} grund=${HALT_GRUND}`], "die Mandanten-Löschung hält die Nummer mit Audit ABORTED");
   assert.deepEqual(freigaben, [], "solange der Anruf läuft, wird die Nummer beim Anbieter nicht gelöscht");
 
   await store.endCallRecord(call.id);
-  await laeufe.get(FREIGABE_LAUF)();
+  await laeufe.get(VERTRAGSENDE_LAUF)();
   assert.deepEqual(freigaben, [ANBIETER_NUMMER_ID], "nach dem Ende des Anrufs wird die Nummer freigegeben");
 });
 

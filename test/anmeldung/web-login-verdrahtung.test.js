@@ -457,10 +457,8 @@ test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeo
     const names = w.log.calls.map((c) => c[0]);
     assert.ok(names.includes("tenantsPendingContractEndCleanup"), "Vertragsende-Aufraeumen lief");
     assert.ok(names.includes("tenantsPendingCancellationMail"), "Kuendigungsmail-Lauf lief");
-    assert.doesNotMatch(w.logs.err, /\[did-release\]/);
     assert.doesNotMatch(w.logs.err, /\[contract-end\]/);
     assert.doesNotMatch(w.logs.err, /\[cancellation-mail\]/);
-    assert.doesNotMatch(w.logs.warn, /\[did-release\]/);
   } finally {
     w.close();
   }
@@ -468,7 +466,7 @@ test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeo
 
 const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
 const mitZahlung = { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } };
-const SWEEP_TAGS = ["did-release", "contract-end", "cancellation-mail", "stripe-reconcile"];
+const SWEEP_TAGS = ["contract-end", "cancellation-mail", "stripe-reconcile"];
 
 async function zeitVorstellen(t, ms, bis) {
   const capture = captureConsole();

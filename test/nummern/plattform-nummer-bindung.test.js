@@ -9,9 +9,7 @@ import {
   syncPlatformBindings,
   transitionNumber,
   releaseNumber,
-  numberReleaseVerdict,
   tenantNumbersForErase,
-  RELEASE_VERDICT,
   findNumber,
   eraseTenantData,
   unbindOwnPlatformBindings,
@@ -20,7 +18,7 @@ import {
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { releaseTenantNumbersOnErase } from "../../src/release-reconcile.ts";
 import { attemptContractEndCleanup } from "../../src/billing/contract-end-cleanup.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
@@ -31,8 +29,6 @@ const ANI = "+15005550006";
 const ALERT_SENDER = "+15005550007";
 const CUSTOMER_DID = "+4915112345678";
 
-const THIRTY_DAYS_MS = 2592000000;
-const FOURTEEN_DAYS_MS = 1209600000;
 const TWO_DERIVED_BINDINGS = 2;
 const TWO_OPEN_BINDINGS_ON_ONE_NUMBER = 2;
 
@@ -96,30 +92,6 @@ test("T3 (POSITIV-KONTROLLE, Pflicht): eine NICHT gebundene Nummer wird weiterhi
   assert.equal(number.status, NUMBER_STATUS.RELEASED);
   assert.equal(number.e164, null);
   assert.notEqual(state.numberAssignments[0].releasedAt, null);
-});
-
-test("T4: numberReleaseVerdict HOLD bei geteilter Bindung, RELEASE ohne Bindung", () => {
-  const now = Date.parse("2026-08-27T12:00:00.000Z");
-  const suspendedAtIso = new Date(now - THIRTY_DAYS_MS).toISOString();
-
-  const bound = seedTenantWithNumber({ bound: true });
-  bound.tenants.find((tenant) => tenant.id === "t1").status = TENANT_STATUS.SUSPENDED;
-  bound.tenants.find((tenant) => tenant.id === "t1").suspendedAt = suspendedAtIso;
-  const boundVerdict = numberReleaseVerdict(bound, findNumber(bound, "n1"), {
-    nowMs: now,
-    graceMs: FOURTEEN_DAYS_MS,
-  });
-  assert.equal(boundVerdict.action, RELEASE_VERDICT.HOLD);
-  assert.equal(boundVerdict.reason, NUMBER_HOLD_REASON.PLATFORM_IN_USE);
-
-  const free = seedTenantWithNumber({ bound: false });
-  free.tenants.find((tenant) => tenant.id === "t1").status = TENANT_STATUS.SUSPENDED;
-  free.tenants.find((tenant) => tenant.id === "t1").suspendedAt = suspendedAtIso;
-  const freeVerdict = numberReleaseVerdict(free, findNumber(free, "n1"), {
-    nowMs: now,
-    graceMs: FOURTEEN_DAYS_MS,
-  });
-  assert.equal(freeVerdict.action, RELEASE_VERDICT.RELEASE);
 });
 
 test("T5: tenantNumbersForErase liefert Koerbe - die gebundene Nummer fehlt nicht, sie steht in hold", () => {
