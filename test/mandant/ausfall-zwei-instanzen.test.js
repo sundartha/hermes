@@ -252,3 +252,27 @@ test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, lief
   assert.equal((await offene(code)).length, 1);
   assert.equal(await alle(code), 1);
 });
+
+function logzeilenMitAnfang(fehlerausgabe, anfang) {
+  const aufrufe = fehlerausgabe.mock.calls;
+  return aufrufe.map((aufruf) => aufruf.arguments).filter((argumente) => argumente[0] === anfang);
+}
+
+test("Kriterium 5: scheitert auch das Zurueckrollen, steht der urspruengliche Fehler im Log und kommt beim Aufrufer an", async (t) => {
+  const zustand = { kaputt: false };
+  const { b, code } = await zweiInstanzen((text) => {
+    if (!zustand.kaputt) return;
+    if (/outage_alert/.test(text)) throw new Error("Datenbank weg");
+    if (text === "ROLLBACK") throw new Error("Zurueckrollen weg");
+  });
+  const fehlerausgabe = t.mock.method(console, "error", () => {});
+
+  zustand.kaputt = true;
+  await assert.rejects(b.ausfall.markerSchliessen({ code, nowMs: JETZT_MS }), /^Error: Datenbank weg$/);
+
+  assert.deepEqual(
+    logzeilenMitAnfang(fehlerausgabe, SCHREIBFEHLER_LOG),
+    [[SCHREIBFEHLER_LOG, "Datenbank weg"]],
+  );
+  zustand.kaputt = false;
+});
