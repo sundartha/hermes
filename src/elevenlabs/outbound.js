@@ -20,7 +20,6 @@ import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { beendeAnruf, endeSchreiben, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { vermerkeFehlergrund } from "../telephony/call-termination.ts";
-import { endeMitAnspruchWennMoeglich } from "../telephony/ende-anspruch.ts";
 import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
@@ -609,11 +608,9 @@ export function endeSchreiberFuer({ store, callId, status, politik, nowMs, grund
   return () => endeSchreiben(callId, { endstatus: status, grund }, store);
 }
 
-export function endeAnspruchFuer({ store, callId, status, politik, nowMs, auflegen }) {
-  const zeitpunkt =
-    politik.endeAnker === ENDE_ANKER.CARRIER_ENDE ? async () => carrierEndeIso(await store.leseCall(callId), nowMs) : undefined;
-  const schreibeEnde = endeSchreiberFuer({ store, callId, status, politik, nowMs });
-  return endeMitAnspruchWennMoeglich({ store, callId, endstatus: status, grund: null, auflegen, zeitpunkt, schreibeEnde, nurEinmal: true });
+export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
+  if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
+  return async () => carrierEndeIso(await store.leseCall(callId), nowMs);
 }
 
 function endeOhneErgebnisIso({ call, nowMs, politik }) {

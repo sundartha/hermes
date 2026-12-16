@@ -20,7 +20,7 @@ interface Auftrag {
   endstatus: AnrufZustand;
   grund: string | null;
   auflegen: HangUp;
-  zeitpunkt?: () => Promise<string | undefined>;
+  zeitpunkt?: (() => Promise<string | undefined>) | undefined;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
   nurEinmal: boolean;

@@ -33,6 +33,8 @@ import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf, endeSchreiben } from "../telephony/anruf-abschluss.ts";
+import { endeMitAnspruchWennMoeglich } from "../telephony/ende-anspruch.ts";
+import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import { hangUpForCall, legeAnrufAuf, persistEndWithReason, wirfAuflegefehler } from "../telephony/call-termination.ts";
 import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
@@ -180,7 +182,7 @@ interface Konfiguration {
   safety: { outboundFrozen: boolean };
 }
 
-interface Speicher extends Endespeicher {
+interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   tenantGeo: (tenantId: string | undefined) => { country: string };
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   createCall: (felder: object) => Anruf;
@@ -1055,12 +1057,16 @@ export function makeCallRoutes({
     const isElevenLabsCall = !providerHangUp;
     const elHangUp = isElevenLabsCall ? elevenLabsHangUpAction(endActiveCall, call) : null;
     let auflegenGescheitert = false;
-    const anspruch = elevenlabsOutbound().endeAnspruchFuer({
+    const politik = nachlaufPolitikFuer(call);
+    const nowMs = jetztMs();
+    const anspruch = endeMitAnspruchWennMoeglich({
       store,
       callId: call.id,
-      status: "cancelled",
-      politik: nachlaufPolitikFuer(call),
-      nowMs: jetztMs(),
+      endstatus: "cancelled",
+      grund: null,
+      nurEinmal: true,
+      zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
+      schreibeEnde: elevenlabsOutbound().endeSchreiberFuer({ store, callId: call.id, status: "cancelled", politik, nowMs }),
       auflegen: hangUpForCall({ call, hangUp: providerHangUp ?? elHangUp, awaitAndPersistInboundElResult }),
     });
     await beendeAnruf(
