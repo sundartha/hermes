@@ -128,7 +128,6 @@ export function makeProvisioningVergabe({
   }
 
   async function settleDueNumberMonthMeters({ tenantId = null }: { tenantId?: string | null } = {}) {
-    if (!config.billing.paymentEnabled) return { gebucht: 0 };
     const { gebucht, abgelehnt } = await bucheFaelligeMonate(tenantId);
     if (abgelehnt) throw abgelehnt.reason;
     return { gebucht };
