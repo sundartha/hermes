@@ -376,10 +376,10 @@ test("IEX-A2-9d: WARTET, Marker-Schreibung wirft immer -> trotzdem Fehlersatz + 
   });
 });
 
-const NACHLAUF_WEGE = Object.freeze(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript", "summarizeCall", "planSummarySms", "messaging", "audit", "sendMail", "recordVoiceMinuteMeter"]);
+const NACHLAUF_WEGE = Object.freeze(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript", "summarizeCall", "planSummarySms", "messaging", "audit", "sendMail"]);
 
 function baueAbschluss(state) {
-  const zaehler = { buchungen: 0, grundBeiBuchung: [], wege: Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, 0])) };
+  const zaehler = { buchungen: 0, sprachminuten: 0, grundBeiBuchung: [], wege: Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, 0])) };
   const zaehle = (weg) => () => {
     zaehler.wege[weg] += EINMAL;
   };
@@ -395,7 +395,9 @@ function baueAbschluss(state) {
     },
   };
   const metering = {
-    recordVoiceMinuteMeter: zaehle("recordVoiceMinuteMeter"),
+    recordVoiceMinuteMeter: () => {
+      zaehler.sprachminuten += EINMAL;
+    },
     reconcileVoiceBudget: () => {
       zaehler.buchungen += EINMAL;
     },
@@ -435,6 +437,7 @@ test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachric
   });
   assert.equal(zaehler.buchungen, EINMAL);
   assert.deepEqual(zaehler.grundBeiBuchung, [INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT]);
+  assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
   keinNachlauf(zaehler);
 });
 
@@ -479,6 +482,7 @@ test("IEX-A2-12: /voice/status completed/failed auf WARTET ohne Marker - keine B
       await mitKonsole(async (zeilen) => {
         const zaehler = await statusZweimal(t, { state, call, callStatus }, zeilen);
         assert.equal(zaehler.buchungen, EINMAL);
+        assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
         keinNachlauf(zaehler);
         assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=${grund} zustand=wartet`]);
       });
