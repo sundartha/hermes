@@ -172,7 +172,7 @@ test("Idempotenz: der geheilte Tenant faellt aus dem Selektor - zweiter Lauf ist
   assert.deepEqual(deps.prov.log, ["release:ext_t_idem"], "kein zweiter Provider-DELETE");
 });
 
-test("Zahlungsausfall-Fall: Stripe liefert canceled OHNE vorgemerkte Kuendigung -> beendet und Suspend, aber KEIN Release/Aufraeumen", async () => {
+test("Zahlungsausfall-Fall: Stripe liefert canceled OHNE vorgemerkte Kuendigung -> beendet, Suspend und Telnyx-Release wie bei Kuendigung", async () => {
   const s = seedState({ tenantId: "t_fail", subscriptionId: "sub_fail", cancelAtPeriodEnd: false });
   const deps = makeDeps(s, { abos: [stripeAbo({ id: "sub_fail", status: "canceled" })] });
 
@@ -181,8 +181,8 @@ test("Zahlungsausfall-Fall: Stripe liefert canceled OHNE vorgemerkte Kuendigung 
   assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
   assert.equal(s.tenants[0].stripeAboZustand, "beendet", "die Kopie steht nach dem Abgleich auf beendet");
   assert.deepEqual(deps.calls.setStatus, [["t_fail", "suspended"]], "Tenant gesperrt");
-  assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer bleibt (kein Kuendigungs-Aufraeumen)");
-  assert.deepEqual(deps.prov.log, [], "kein Provider-DELETE");
+  assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "jedes Abo-Ende gibt die Nummer frei, auch ohne vorgemerkte Kuendigung");
+  assert.deepEqual(deps.prov.log, ["release:ext_t_fail"], "Provider-DELETE genau 1x");
 });
 
 test("Stripe liefert past_due -> Kopie zahlung_offen, keine Sperre, Nummer unangetastet", async () => {

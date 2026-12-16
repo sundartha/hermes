@@ -729,30 +729,24 @@ export function tenantNumbersForErase(
 export function setContractEndCleanupPending(
   state: MandantZustand,
   tenantId: string,
-  { numberReleasePending, workosDeletePending }: { numberReleasePending?: boolean; workosDeletePending?: boolean } = {},
+  { numberReleasePending }: { numberReleasePending?: boolean } = {},
 ): Mandant | null {
   const tenant = findTenant(state, tenantId);
   if (!tenant) return null;
   if (numberReleasePending !== undefined) tenant.numberReleasePending = numberReleasePending;
-  if (workosDeletePending !== undefined) tenant.workosDeletePending = workosDeletePending;
   return tenant;
 }
 
 export function contractEndCleanupPending(
   state: MandantZustand,
   tenantId: string,
-): { numberReleasePending: boolean; workosDeletePending: boolean } {
+): { numberReleasePending: boolean } {
   const tenant = findTenant(state, tenantId);
-  return {
-    numberReleasePending: tenant?.numberReleasePending ?? false,
-    workosDeletePending: tenant?.workosDeletePending ?? false,
-  };
+  return { numberReleasePending: tenant?.numberReleasePending ?? false };
 }
 
 export function tenantsPendingContractEndCleanup(state: MandantZustand): Mandant[] {
-  return tenantsOf(state).filter(
-    (tenant) => Boolean(tenant.numberReleasePending) || Boolean(tenant.workosDeletePending),
-  );
+  return tenantsOf(state).filter((tenant) => Boolean(tenant.numberReleasePending));
 }
 
 export function platformHoldEscalationCandidates(

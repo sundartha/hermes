@@ -116,7 +116,7 @@ function ausfallStand() {
 function haltStand() {
   const seit = new Date(Date.now() - 2 * TAG_MS).toISOString();
   return seedState({
-    tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: seit }],
+    tenants: [{ id: "t_halt", numberReleasePending: true, suspendedAt: seit }],
     numbers: [{ id: "n_halt", tenantId: "t_halt", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
 }

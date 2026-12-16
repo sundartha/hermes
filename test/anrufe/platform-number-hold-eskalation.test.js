@@ -34,7 +34,7 @@ function seed({ suspendedAt, holdReason = NUMBER_HOLD_REASON.PLATFORM_IN_USE, nu
   const foreignBindingPurpose =
     holdReason === NUMBER_HOLD_REASON.PLATFORM_IN_USE ? "outbound_ani" : null;
   return {
-    tenants: [{ id: "t1", numberReleasePending, workosDeletePending: false, suspendedAt }],
+    tenants: [{ id: "t1", numberReleasePending, suspendedAt }],
     numbers: [
       {
         id: "n1", tenantId: "t1", status: NUMBER_STATUS.ACTIVE,
@@ -66,7 +66,7 @@ function seed({ suspendedAt, holdReason = NUMBER_HOLD_REASON.PLATFORM_IN_USE, nu
 function seedMehrere(nummern) {
   const tenantIds = [...new Set(nummern.map((nummer) => nummer.tenantId))];
   return {
-    tenants: tenantIds.map((id) => ({ id, numberReleasePending: true, workosDeletePending: false, suspendedAt: ALT_SUSPENDED_AT })),
+    tenants: tenantIds.map((id) => ({ id, numberReleasePending: true, suspendedAt: ALT_SUSPENDED_AT })),
     numbers: nummern.map((nummer) => ({
       id: nummer.id, tenantId: nummer.tenantId, status: NUMBER_STATUS.ACTIVE,
       provider: PROVIDER.TELNYX, providerNumberId: `ext_${nummer.id}`, e164: nummer.e164,

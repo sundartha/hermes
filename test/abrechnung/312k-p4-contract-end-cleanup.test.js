@@ -16,6 +16,7 @@ import { ABGLEICH_KONFIG, PERIODE, stripeAbo } from "../helpers/abo-abgleich-mit
 const TENANT = "t_end";
 const WORKOS_SUBJECT = "user_pii_should_never_leak_01";
 const WORKOS_SECRET = "sk_workos_mgmt_should_never_leak";
+const KOPIE_BEENDET = "beendet";
 
 const fakeAudit = () => ({
   records: [],
@@ -32,7 +33,7 @@ function fakeLogger() {
 
 function seedState(over = {}) {
   return {
-    tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT }],
+    tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, zustand: KOPIE_BEENDET }],
     numbers: [
       {
         id: "n1",
@@ -54,13 +55,14 @@ function fakeStore(s) {
     save: () => {},
     withStoreLock: (fn) => fn(),
     tenantIdpSubject: (tenantId) => findTenant(tenantId)?.idpSubject ?? null,
+    tenantSubscription: (tenantId) => ({ zustand: findTenant(tenantId)?.zustand ?? null }),
     setContractEndCleanupPending: (tenantId, patch) => {
       const t = findTenant(tenantId);
       if (t) Object.assign(t, patch);
       return t ?? null;
     },
     tenantsPendingContractEndCleanup: () =>
-      s.tenants.filter((t) => t.numberReleasePending || t.workosDeletePending),
+      s.tenants.filter((t) => t.numberReleasePending),
   };
 }
 
@@ -75,7 +77,7 @@ const successfulWorkos = () => {
   };
 };
 
-test("attemptContractEndCleanup: Happy Path - Nummer freigegeben + WorkOS geloescht, beide Marker false, durabler Audit fuer beide Teilschritte", async () => {
+test("attemptContractEndCleanup: Kopie beendet - Nummer freigegeben, Vermerk false, durabler Audit, kein Login geloescht", async () => {
   const s = seedState();
   const store = fakeStore(s);
   const prov = fakeProvisioner();
@@ -86,116 +88,41 @@ test("attemptContractEndCleanup: Happy Path - Nummer freigegeben + WorkOS geloes
     store, numberProvisioner: prov, workos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
   });
 
-  assert.deepEqual(result, { numberReleasePending: false, workosDeletePending: false });
+  assert.deepEqual(result, { numberReleasePending: false }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "Nummer wurde freigegeben");
-  assert.deepEqual(workos.calls, [WORKOS_SUBJECT], "WorkOS-Loeschung mit der beim Login gebundenen Identitaet");
+  assert.deepEqual(workos.calls, [], "das Abo-Ende loescht kein Login bei WorkOS");
   assert.equal(s.tenants[0].numberReleasePending, false, "am Tenant persistiert");
-  assert.equal(s.tenants[0].workosDeletePending, false, "am Tenant persistiert");
   assert.ok(audit.records.some((r) => r.action === "did_released"), "Nummern-Freigabe durabel auditiert");
-  assert.ok(audit.records.some((r) => r.action === "workos_user_deleted"), "WorkOS-Loeschung durabel auditiert");
+  assert.ok(!audit.records.some((r) => r.action.startsWith("workos_")), "kein Audit zu einer Login-Loeschung");
 });
 
-test("Pflichttest 3: WORKOS_MANAGEMENT_API_KEY nicht gesetzt -> keine Loeschung versucht, offener Vermerk, Nummer-Freigabe laeuft unabhaengig weiter", async () => {
-  const s = seedState();
+test("Vertragsende-Lauf: offener Vermerk, die Kopie zeigt ein laufendes Abo -> keine Freigabe, der Vermerk wird geloescht", async () => {
+  for (const zustand of ["aktiv", "zahlung_offen"]) {
+    const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, zustand, numberReleasePending: true }] });
+    const store = fakeStore(s);
+    const prov = fakeProvisioner();
+    const logger = fakeLogger();
+
+    const sweep = await runContractEndCleanupSweep({ store, numberProvisioner: prov, auditStore: fakeAudit(), logger });
+
+    assert.equal(sweep.attempted, 1);
+    assert.deepEqual(prov.log, [], `bei ${zustand} geht keine Freigabe an den Anbieter`);
+    assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, `bei ${zustand} bleibt die Nummer active`);
+    assert.equal(s.tenants[0].numberReleasePending, false, `bei ${zustand} wird der alte Vermerk geloescht`);
+    assert.match(logger.lines.join("\n"), new RegExp(`\\[contract-end\\] uebersprungen tenant=${TENANT} zustand=${zustand}`));
+  }
+});
+
+test("Vertragsende-Lauf: offener Vermerk, die Kopie ist beendet -> der Lauf gibt die Nummer frei", async () => {
+  const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, zustand: KOPIE_BEENDET, numberReleasePending: true }] });
   const store = fakeStore(s);
   const prov = fakeProvisioner();
-  const audit = fakeAudit();
 
-  const result = await attemptContractEndCleanup({
-    store, numberProvisioner: prov, workos: null, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
-  });
+  await runContractEndCleanupSweep({ store, numberProvisioner: prov, auditStore: fakeAudit(), logger: fakeLogger() });
 
-  assert.equal(result.workosDeletePending, true, "Loeschung bleibt offen vermerkt");
-  assert.equal(result.numberReleasePending, false, "Nummer-Freigabe ist UNABHAENGIG und lief trotzdem durch");
+  assert.deepEqual(prov.log, ["release:ext_1"]);
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED);
-  assert.ok(
-    audit.records.some(
-      (r) => r.action === "workos_user_delete_skipped" && r.detail === "reason=key_missing",
-    ),
-    "der uebersprungene Versuch ist durabel protokolliert",
-  );
-});
-
-test("Pflichttest 4: WorkOS antwortet mit Fehler -> Vermerk bleibt offen, spaeterer Sweep versucht erneut und erfolgreich", async () => {
-  const s = seedState();
-  const store = fakeStore(s);
-  const prov = fakeProvisioner();
-  const audit = fakeAudit();
-  let attempts = 0;
-  const flakyWorkos = {
-    deleteUser: async () => {
-      attempts++;
-      if (attempts === 1) throw new Error("workos_management deleteUser HTTP 500");
-      return { deleted: true };
-    },
-  };
-
-  const first = await attemptContractEndCleanup({
-    store, numberProvisioner: prov, workos: flakyWorkos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
-  });
-  assert.equal(first.workosDeletePending, true, "erster Versuch scheitert -> offen");
-  assert.equal(s.tenants[0].workosDeletePending, true, "am Tenant offen vermerkt");
-  assert.deepEqual(
-    store.tenantsPendingContractEndCleanup().map((t) => t.id),
-    [TENANT],
-    "Selektor findet den Tenant fuer den naechsten Sweep",
-  );
-  assert.ok(audit.records.some((r) => r.action === "workos_user_delete_failed"));
-
-  const sweep = await runContractEndCleanupSweep({
-    store, numberProvisioner: prov, workos: flakyWorkos, auditStore: audit, logger: fakeLogger(),
-  });
-
-  assert.equal(sweep.attempted, 1);
-  assert.equal(attempts, 2, "der Sweep hat einen ZWEITEN Versuch unternommen");
-  assert.equal(s.tenants[0].workosDeletePending, false, "der zweite Versuch gelang -> nicht mehr offen");
-  assert.ok(audit.records.some((r) => r.action === "workos_user_deleted"));
-});
-
-test("Pflichttest 5: zweiter Durchlauf nach Erfolg macht nichts mehr (Idempotenz)", async () => {
-  const s = seedState();
-  const store = fakeStore(s);
-  const prov = fakeProvisioner();
-  const audit = fakeAudit();
-  const workos = successfulWorkos();
-
-  await attemptContractEndCleanup({
-    store, numberProvisioner: prov, workos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
-  });
-  assert.deepEqual(store.tenantsPendingContractEndCleanup(), [], "kein offener Rest mehr");
-
-  const sweep = await runContractEndCleanupSweep({
-    store, numberProvisioner: prov, workos, auditStore: audit, logger: fakeLogger(),
-  });
-
-  assert.equal(sweep.attempted, 0, "der Selektor liefert leer -> der Sweep ruehrt den Tenant nicht an");
-  assert.deepEqual(prov.log, ["release:ext_1"], "kein zweiter Provider-Call");
-  assert.deepEqual(workos.calls, [WORKOS_SUBJECT], "kein zweiter WorkOS-Call");
-});
-
-test("Pflichttest 6: WorkOS-Fehlerpfad - weder die Nutzer-Kennung noch der API-Key erscheinen in Log oder Audit-Detail", async () => {
-  const s = seedState();
-  const store = fakeStore(s);
-  const prov = fakeProvisioner();
-  const audit = fakeAudit();
-  const logger = fakeLogger();
-  const failingWorkos = {
-    deleteUser: async () => {
-      throw new Error("workos_management deleteUser HTTP 500");
-    },
-  };
-
-  await attemptContractEndCleanup({
-    store, numberProvisioner: prov, workos: failingWorkos, auditStore: audit, logger, tenantId: TENANT,
-  });
-
-  const logText = logger.lines.join("\n");
-  assert.doesNotMatch(logText, new RegExp(WORKOS_SUBJECT), "keine WorkOS-Nutzer-Kennung im Log");
-  assert.doesNotMatch(logText, new RegExp(WORKOS_SECRET), "kein Schluessel im Log");
-
-  const auditText = audit.records.map((r) => `${r.action} ${r.detail ?? ""}`).join("\n");
-  assert.doesNotMatch(auditText, new RegExp(WORKOS_SUBJECT), "keine WorkOS-Nutzer-Kennung im Audit-Detail");
-  assert.doesNotMatch(auditText, new RegExp(WORKOS_SECRET), "kein Schluessel im Audit-Detail");
+  assert.equal(s.tenants[0].numberReleasePending, false);
 });
 
 function fakeAbgleichStore(s) {
@@ -245,7 +172,7 @@ function seedMitAbo({ subId, cancelAtPeriodEnd }) {
   });
 }
 
-test("Pflichttest 1: Abo endet nach Kuendigung (cancelAtPeriodEnd war gesetzt) -> Sperre greift, Nummer wird freigegeben, WorkOS-Loeschung wird versucht", async () => {
+test("Pflichttest 1: Abo endet nach Kuendigung (cancelAtPeriodEnd war gesetzt) -> Sperre greift, Nummer wird freigegeben, kein Login wird geloescht", async () => {
   const s = seedMitAbo({ subId: "sub_c1", cancelAtPeriodEnd: true });
   const prov = fakeProvisioner();
   const audit = fakeAudit();
@@ -261,12 +188,11 @@ test("Pflichttest 1: Abo endet nach Kuendigung (cancelAtPeriodEnd war gesetzt) -
   assert.deepEqual(setStatusCalls, [[TENANT, "suspended"]], "die Sperre greift");
   assert.deepEqual(invalidateCalls, [TENANT], "Sessions werden invalidiert");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "Nummer wurde freigegeben");
-  assert.deepEqual(workos.calls, [WORKOS_SUBJECT], "WorkOS-Loeschung wurde versucht");
+  assert.deepEqual(workos.calls, [], "das Abo-Ende loescht kein Login bei WorkOS");
   assert.equal(s.tenants[0].numberReleasePending, false);
-  assert.equal(s.tenants[0].workosDeletePending, false);
 });
 
-test("Pflichttest 2 (wichtigster Test): Abo endet nach Zahlungsausfall OHNE vorherige Kuendigung -> Sperre greift, aber WEDER Freigabe NOCH Loeschung", async () => {
+test("Pflichttest 2 (wichtigster Test): Abo endet nach Zahlungsausfall OHNE vorherige Kuendigung -> Sperre greift, Nummer wird freigegeben, kein Login wird geloescht", async () => {
   const s = seedMitAbo({ subId: "sub_pf1", cancelAtPeriodEnd: false });
   const prov = fakeProvisioner();
   const audit = fakeAudit();
@@ -278,18 +204,14 @@ test("Pflichttest 2 (wichtigster Test): Abo endet nach Zahlungsausfall OHNE vorh
     prov, audit, workos, setStatusCalls, invalidateCalls,
   });
 
-  assert.equal(outcome.ergebnis, "beendet", "die Sperre greift TROTZDEM");
+  assert.equal(outcome.ergebnis, "beendet", "die Sperre greift");
   assert.deepEqual(setStatusCalls, [[TENANT, "suspended"]]);
   assert.deepEqual(invalidateCalls, [TENANT]);
-  assert.equal(s.numbers[0].status, NUMBER_STATUS.ACTIVE, "Nummer bleibt AKTIV - kein Fehl-Release");
-  assert.deepEqual(prov.log, [], "kein einziger Provider-Call");
+  assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "jedes Abo-Ende gibt die Nummer frei, auch ohne vorherige Kuendigung");
+  assert.deepEqual(prov.log, ["release:ext_1"], "genau ein Provider-Call");
   assert.deepEqual(workos.calls, [], "die WorkOS-Loeschung wird NICHT versucht");
-  assert.equal(s.tenants[0].numberReleasePending, undefined, "kein Vermerk gesetzt - nie angefasst");
-  assert.equal(s.tenants[0].workosDeletePending, undefined, "kein Vermerk gesetzt - nie angefasst");
-  assert.ok(
-    !audit.records.some((r) => r.action.startsWith("workos_") || r.action.startsWith("did_")),
-    "kein einziger Aufraeum-Audit-Eintrag",
-  );
+  assert.equal(s.tenants[0].numberReleasePending, false);
+  assert.ok(!audit.records.some((r) => r.action.startsWith("workos_")), "kein Audit zu einer Login-Loeschung");
 });
 
 test("Ergaenzung zu Pflichttest 2: offene Zahlung bei Stripe (past_due) -> weder Sperre noch Freigabe noch Loeschung", async () => {
@@ -309,63 +231,11 @@ test("Ergaenzung zu Pflichttest 2: offene Zahlung bei Stripe (past_due) -> weder
   assert.deepEqual(workos.calls, []);
 });
 
-function captureFetch({ ok = true, status = 200 } = {}) {
-  const seen = {};
-  const _fetch = async (url, opts = {}) => {
-    seen.url = String(url);
-    seen.opts = opts;
-    return { ok, status };
-  };
-  return { _fetch, seen };
-}
-
 const WORKOS_CFG = {
   auth: { workosApiBase: "https://api.workos.test", workosManagementApiKey: WORKOS_SECRET },
 };
 
-test("makeWorkosManagement.deleteUser: DELETE /user_management/users/<subject>, Bearer=WORKOS_MANAGEMENT_API_KEY", async () => {
-  const { _fetch, seen } = captureFetch({ ok: true, status: 200 });
-  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch });
-  const result = await workos.deleteUser("user_01ABC");
-  assert.equal(seen.url, "https://api.workos.test/user_management/users/user_01ABC");
-  assert.equal(seen.opts.method, "DELETE");
-  assert.equal(seen.opts.headers.Authorization, `Bearer ${WORKOS_SECRET}`);
-  assert.deepEqual(result, { deleted: true, alreadyGone: false });
-});
-
-test("makeWorkosManagement.deleteUser: 404 (bereits geloescht) zaehlt als Erfolg (Idempotenz/Konvergenz)", async () => {
-  const { _fetch } = captureFetch({ ok: false, status: 404 });
-  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch });
-  const result = await workos.deleteUser("user_gone");
-  assert.deepEqual(result, { deleted: true, alreadyGone: true });
-});
-
-test("makeWorkosManagement.deleteUser: Fehlerstatus -> Meldung traegt NUR den HTTP-Status, kein Key-/Subject-Leak", async () => {
-  const { _fetch } = captureFetch({ ok: false, status: 500 });
-  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch });
-  await assert.rejects(
-    () => workos.deleteUser("user_x_should_not_leak"),
-    (err) => {
-      assert.match(err.message, /HTTP 500/);
-      assert.doesNotMatch(err.message, new RegExp(WORKOS_SECRET));
-      assert.doesNotMatch(err.message, /user_x_should_not_leak/);
-      return true;
-    },
-  );
-});
-
-const NUTZER_LOESCHEN_FRIST_MS = 15_000;
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
-
-test("WorkOS-Fristen: antwortet WorkOS auf das Löschen nicht, bricht deleteUser nach 15 Sekunden ab", async () => {
-  const workos = makeWorkosManagement(WORKOS_CFG, { _fetch: antwortetNie });
-
-  const fristen = await mitKurzerFrist(() =>
-    assert.rejects(workos.deleteUser("user_01ABC"), { name: "TimeoutError" }),
-  );
-
-  assert.deepEqual(fristen, [NUTZER_LOESCHEN_FRIST_MS]);
-});
 
 test("WorkOS-Fristen: antwortet WorkOS auf die Nutzerprüfung nicht, bricht userExists nach 10 Sekunden ab", async () => {
   const workos = makeWorkosManagement(WORKOS_CFG, { _fetch: antwortetNie });
@@ -377,60 +247,32 @@ test("WorkOS-Fristen: antwortet WorkOS auf die Nutzerprüfung nicht, bricht user
   assert.deepEqual(fristen, [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
-test("WorkOS: ohne eingereichtes fetch gehen Löschen und Prüfung mit Frist hinaus", async () => {
-  await pruefeNaht(() => makeWorkosManagement(WORKOS_CFG).deleteUser("user_01ABC"), [NUTZER_LOESCHEN_FRIST_MS]);
+test("WorkOS: ohne eingereichtes fetch geht die Prüfung mit Frist hinaus", async () => {
   await pruefeNaht(() => makeWorkosManagement(WORKOS_CFG).userExists("user_01ABC"), [NUTZER_PRUEFEN_FRIST_MS]);
 });
 
+test("WorkOS-Verwaltung bietet kein Löschen eines Logins mehr an", () => {
+  assert.equal(makeWorkosManagement(WORKOS_CFG).deleteUser, undefined, "kein Code loescht ein Login-Konto bei WorkOS");
+});
+
 const H4A_TENANT = "t_h4a";
+const beendeteKopie = () => ({ zustand: KOPIE_BEENDET });
 
 function h4aSammler() {
   const lines = [];
   return { lines, warn: (m) => lines.push(String(m)), log: () => {} };
 }
 
-test("h4a: WorkOS-Löschfehler und Nummernfehler im Vertragsende nennen Meldung bzw. Text", async () => {
+test("h4a: ohne Nummern-Provisioner bleibt die Freigabe offen und das Log nennt den Mandanten", async () => {
   const logger = h4aSammler();
   const store = {
-    tenantIdpSubject: () => {
-      throw new Error("idp weg");
-    },
+    tenantSubscription: beendeteKopie,
     setContractEndCleanupPending: () => null,
   };
-  const ergebnis = await attemptContractEndCleanup({ store, workos: null, logger, tenantId: H4A_TENANT });
-  assert.deepEqual(ergebnis, { numberReleasePending: true, workosDeletePending: true });
-  assert.match(logger.lines.join("\n"), /WorkOS-Schritt fehlgeschlagen tenant=t_h4a: idp weg$/);
-
-  const logger2 = h4aSammler();
-  const store2 = {
-    tenantIdpSubject: () => "sub_1",
-    setContractEndCleanupPending: () => null,
-  };
-  await attemptContractEndCleanup({
-    store: store2,
-    workos: {
-      deleteUser: () => {
-        throw "workos kaputt";
-      },
-    },
-    auditStore: { record: async () => {} },
-    logger: logger2,
-    tenantId: H4A_TENANT,
-  });
-  assert.match(logger2.lines.join("\n"), /WorkOS-Loeschung fehlgeschlagen tenant=t_h4a: workos kaputt$/);
-});
-
-test("h4a: ohne eigenen Audit-Speicher bleibt die WorkOS-Löschung ohne Schlüssel sauber offen", async () => {
-  const logger = h4aSammler();
-  const store = {
-    tenantIdpSubject: () => "sub_1",
-    setContractEndCleanupPending: () => null,
-  };
-  const ergebnis = await attemptContractEndCleanup({ store, workos: null, numberProvisioner: null, logger, tenantId: H4A_TENANT });
-  assert.deepEqual(ergebnis, { numberReleasePending: true, workosDeletePending: true });
-  assert.equal(logger.lines.length, 2);
+  const ergebnis = await attemptContractEndCleanup({ store, numberProvisioner: null, logger, tenantId: H4A_TENANT });
+  assert.deepEqual(ergebnis, { numberReleasePending: true }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
+  assert.equal(logger.lines.length, 1, "kein Logeintrag zu einer Login-Loeschung");
   assert.match(logger.lines[0], /kein Nummern-Provisioner injiziert - Freigabe offen tenant=t_h4a$/);
-  assert.match(logger.lines[1], /WORKOS_MANAGEMENT_API_KEY nicht gesetzt - Loeschung offen tenant=t_h4a$/);
 });
 
 test("h4a: Fehler bei der Nummern-Freigabe im Vertragsende nennt Meldung bzw. Text", async () => {
@@ -439,17 +281,16 @@ test("h4a: Fehler bei der Nummern-Freigabe im Vertragsende nennt Meldung bzw. Te
     load: () => {
       throw new Error("load kaputt");
     },
-    tenantIdpSubject: () => null,
+    tenantSubscription: beendeteKopie,
     setContractEndCleanupPending: () => null,
   };
   const ergebnis = await attemptContractEndCleanup({
     store,
     numberProvisioner: { releaseNumber: async () => null },
-    workos: null,
     auditStore: { record: async () => {} },
     logger,
     tenantId: H4A_TENANT,
   });
-  assert.deepEqual(ergebnis, { numberReleasePending: true, workosDeletePending: false });
+  assert.equal(ergebnis.numberReleasePending, true);
   assert.match(logger.lines.join("\n"), /Nummern-Freigabe fehlgeschlagen tenant=t_h4a: load kaputt$/);
 });

@@ -100,7 +100,7 @@ const VORFALL_SQL = `INSERT INTO outage_alert (id, code, first_seen_at, last_see
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
 function haltStand({ selbsttestMarker } = {}) {
   const seed = seedState({
-    tenants: [{ id: "t_halt", numberReleasePending: true, workosDeletePending: false, suspendedAt: vorTagen(2) }],
+    tenants: [{ id: "t_halt", numberReleasePending: true, suspendedAt: vorTagen(2) }],
     numbers: [{ id: "n_halt", tenantId: "t_halt", status: "active", provider: "telnyx", providerNumberId: "ext_halt", e164: HALT_NUMMER }],
   });
   const bindung = { id: "pnu_halt", e164: HALT_NUMMER, purpose: "outbound_ani", provider: "telnyx", tenantId: null, providerNumberId: null, boundAt: new Date().toISOString(), releasedAt: null, note: null };

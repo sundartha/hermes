@@ -327,6 +327,7 @@ test("Schreibfehler: scheitert das Schreiben der Suspendierung aus einem Abo-End
   const zustand = { kaputt: false };
   const { db, b, tenant } = await zweiInstanzen(undefined, schreibenKaputtBei(zustand));
   t.mock.method(console, "error", () => {});
+  await b.setTenantSubscription(tenant, { dauerhaft: true, zustand: KOPIE_AKTIV, subscriptionId: "sub_evt_abo_ende_kaputt" });
 
   zustand.kaputt = true;
   const antwort = await webhookAntwort(b, pausiertEreignis("evt_abo_ende_kaputt", tenant, ABO_ENDE), aboEndeDienste);

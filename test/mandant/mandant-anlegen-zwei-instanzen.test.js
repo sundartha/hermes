@@ -62,7 +62,6 @@ const SPALTE_JE_FELD = {
   suspendedAt: "suspended_at",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   numberReleasePending: "number_release_pending",
-  workosDeletePending: "workos_delete_pending",
   cancellationMailPending: "cancellation_mail_pending",
   cancellationMailReceivedAt: "cancellation_mail_received_at",
   newsletterConsent: "newsletter_consent",
@@ -122,6 +121,7 @@ test("Mandant anlegen: ein neuer Mandant landet mit jedem Feld in der Datenbank"
       `Spalte ${spalte}`,
     );
   }
+  assert.equal(zeile.workos_delete_pending, null, "der alte Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und sonst NULL", async () => {

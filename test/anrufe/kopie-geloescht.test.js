@@ -177,7 +177,8 @@ test("Kopie gelöscht (2): ein eigener laufender Anruf hält die Nummer bei Frei
   const haltZeilen = () => warnZeilen().filter((zeile) => zeile.includes(`HOLD number=${NUMMER_ID}`));
   assert.equal(haltZeilen().some((zeile) => zeile.includes(`grund=${HALT_GRUND}`)), true, "der Freigabe-Lauf hält die Nummer mit active_call_on_number");
 
-  await store.setContractEndCleanupPending(MANDANT, { numberReleasePending: true, workosDeletePending: false });
+  await store.setTenantSubscription(MANDANT, { dauerhaft: true, zustand: "beendet" });
+  await store.setContractEndCleanupPending(MANDANT, { numberReleasePending: true });
   await laeufe.get(VERTRAGSENDE_LAUF)();
   assert.deepEqual(await abgebrocheneFreigaben(db, MANDANT), [`number=${NUMMER_ID} grund=${HALT_GRUND}`], "die Mandanten-Löschung hält die Nummer mit Audit ABORTED");
   assert.deepEqual(freigaben, [], "solange der Anruf läuft, wird die Nummer beim Anbieter nicht gelöscht");

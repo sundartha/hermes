@@ -226,11 +226,11 @@ test("Ende des gespeicherten Abos sperrt und behaelt die Kennung in der Kopie", 
   });
 });
 
-test("Ende eines Abos bei leerer gespeicherter Kennung sperrt weiterhin", async () => {
+test("Ende eines Abos bei leerer gespeicherter Kennung sperrt nicht, denn das Ende gilt nur für das Abo der Kopie", async () => {
   await mitHermes([stripeAbo(ALT, "canceled")], async (h) => {
     await aktivMit(h, null);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
-    assert.equal(await status(h), "suspended");
+    assert.equal(await status(h), "active", "ohne Kennung in der Kopie wird kein Konto gesperrt");
   });
 });
 

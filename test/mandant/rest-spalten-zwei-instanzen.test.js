@@ -97,7 +97,7 @@ async function letzteFlushs(...speicher) {
   }
 }
 
-test("Kriterium 1+2: Freigabe- und WorkOS-Loesch-Vermerk von A stehen nach den letzten Flushs beider Instanzen in der Zeile", async () => {
+test("Kriterium 1+2: der Freigabe-Vermerk von A steht nach den letzten Flushs beider Instanzen in der Zeile, ein Vermerk zur Login-Löschung nicht", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
   a.setContractEndCleanupPending(tenant, { numberReleasePending: true, workosDeletePending: true });
@@ -105,7 +105,7 @@ test("Kriterium 1+2: Freigabe- und WorkOS-Loesch-Vermerk von A stehen nach den l
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
-  assert.equal(zeile.workos_delete_pending, true);
+  assert.equal(zeile.workos_delete_pending, null, "der Vermerk zur Login-Löschung wird nicht mehr geschrieben");
 });
 
 test("Kriterium 1+2: Kuendigungsmail-Vermerk samt Eingangszeit von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
@@ -231,9 +231,8 @@ test("Kriterium 3: nur die gesetzten Vermerke eines Teil-Patches werden geschrie
   await b.drainFlushes();
 
   const gezielt = abfragen.filter((text) => /^UPDATE tenant SET/.test(text));
-  assert.equal(gezielt.length, 2);
-  assert.ok(/SET workos_delete_pending = \$2 WHERE/.test(gezielt[0]));
-  assert.ok(/SET cancellation_mail_received_at = \$2 WHERE/.test(gezielt[1]));
+  assert.equal(gezielt.length, 1, "ein Vermerk zur Login-Löschung wird nicht mehr geschrieben");
+  assert.ok(/SET cancellation_mail_received_at = \$2 WHERE/.test(gezielt[0]));
 });
 
 test("Kriterium 3: ein Aufruf ohne Patch wirft nicht, gibt den Mandanten zurueck und laesst die Zeile unveraendert", async () => {

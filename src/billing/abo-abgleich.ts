@@ -64,7 +64,6 @@ export interface AbgleichAbhaengigkeiten {
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
     numberProvisioner: CleanupArgs["numberProvisioner"];
-    workos: CleanupArgs["workos"];
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
     deckeSchreibtAufrufer?: boolean;
@@ -126,15 +125,18 @@ async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand
   await deps.store.setTenantSubscription(tenant, patch);
 }
 
-async function beenden({ tenant, deps }: AbgleichAbhaengigkeiten, mitKuendigung: boolean): Promise<void> {
-  const { store, accounts, sessions, numberProvisioner, workos, auditStore, sipRegistrar } = deps;
+async function sperren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
+  const { store, accounts, sessions } = deps;
   await accounts.setStatus(tenant, "suspended");
   await store.setSuspendedAtIfAbsent(tenant);
   await sessions.invalidateByTenant(tenant);
   deps.audit?.("stripe_abgleich_beendet", deps.req, `tenant=${tenant}`);
-  if (!mitKuendigung) return;
+}
+
+async function nummerFreigeben({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
+  const { store, numberProvisioner, auditStore, sipRegistrar } = deps;
   try {
-    await attemptContractEndCleanup({ store, numberProvisioner, workos, auditStore, tenantId: tenant, sipRegistrar });
+    await attemptContractEndCleanup({ store, numberProvisioner, auditStore, tenantId: tenant, sipRegistrar });
   } catch (fehler) {
     const grund = fehler instanceof Error ? fehler.message : String(fehler);
     console.error(`[contract-end] Aufraeumen fehlgeschlagen tenant=${tenant}: ${grund}`);
@@ -155,16 +157,22 @@ async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Ak
 async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
   const vorher = deps.store.tenantSubscription(tenant);
-  const endeVorgemerkt = vorher.endetAm != null || vorher.cancelAtPeriodEnd === true;
-  if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await beenden(auftrag, endeVorgemerkt);
+  if (zustand.aboKennung !== vorher.subscriptionId) {
+    console.error(`[abo-abgleich] ${ABGLEICH_ERGEBNIS.WEISS_NICHT} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
+    return { ergebnis: ABGLEICH_ERGEBNIS.WEISS_NICHT, stripeFehler: false, aktivierung: null };
+  }
+  if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await sperren(auftrag);
   await kopieSchreiben(auftrag, zustand);
+  await nummerFreigeben(auftrag);
   await deps.store.drainFlushes?.();
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
+  const vorher = deps.store.tenantSubscription(tenant).zustand;
   await kopieSchreiben(auftrag, zustand);
+  if (vorher === KUNDENZUSTAND.BEENDET) await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
