@@ -199,7 +199,7 @@ test("settleDueNumberMonthMeters wirft NIE (ein Store-Fehler beendet den stuendl
   assert.deepEqual(res, { gebucht: 0 }, "der Fehler wird verschluckt, nicht geworfen");
 });
 
-test("settleDueNumberMonthMeters ist ohne PAYMENT_ENABLED ein No-op (kein Ledger-Schreiben)", async () => {
+test("settleDueNumberMonthMeters bucht auch mit PAYMENT_ENABLED=false die faelligen Nummernmonate", async () => {
   const s = makeDefaultState();
   const metering = meteringStub();
   const { orchestrator } = makeOrchestrator(makeFakeStore(s), { metering });
@@ -207,7 +207,7 @@ test("settleDueNumberMonthMeters ist ohne PAYMENT_ENABLED ein No-op (kein Ledger
   const res = await orchestrator.settleDueNumberMonthMeters();
 
   assert.deepEqual(res, { gebucht: 0 });
-  assert.equal(metering.laeufe.length, 0, "das Metering-Modul wird gar nicht erst gerufen");
+  assert.equal(metering.laeufe.length, 1, "das Metering-Modul bucht die faelligen Nummernmonate, ohne Schalter");
 });
 
 test("settleDueNumberMonthMeters reicht die tenantId des Abo-Ereignisses durch (null = alle)", async () => {
