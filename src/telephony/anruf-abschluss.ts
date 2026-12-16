@@ -22,14 +22,20 @@ interface Endeoptionen {
 
 type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
-interface Endevermerk {
+type Endevermerk = Endeangabe &
+  (
+    | { nurEinmal?: false; nachEnde?: (beendet: BeendetesErgebnis) => unknown }
+    | { nurEinmal: boolean; nachEnde?: never }
+  );
+
+interface Endeangabe {
   endstatus: AnrufZustand;
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
   nurWennNochAktiv?: boolean;
-  nurEinmal?: boolean;
   beiGewonnen?: () => void;
-  beiEndefehler?: (fehler: Endefehler) => void;
+  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiSchreibfehler?: (fehler: unknown) => void;
 }
 
 interface Abschlussgrund {
@@ -92,8 +98,14 @@ function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher):
     if (vermerk.nurWennNochAktiv && call.status !== ANRUF_AKTIV) return undefined;
     return await endeSchreiben(call.id, { endstatus, ...mitZeitpunkt(await zeitpunktAufloesen(zeitpunkt)), grund: fehlergrund }, store);
   };
-  if (fehlergrund === undefined) return endCall;
-  return persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
+  const schreibe = fehlergrund === undefined ? endCall : persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
+  const { nachEnde } = vermerk;
+  if (!nachEnde) return schreibe;
+  return async (): Promise<BeendetesErgebnis> => {
+    const beendet = (await schreibe()) ?? undefined;
+    await nachEnde(beendet);
+    return beendet;
+  };
 }
 
 interface Endeauftrag {
@@ -103,9 +115,26 @@ interface Endeauftrag {
   store: Endespeicher;
 }
 
+function abgeschirmt(ende: EndeSchritt, beiFehler: ((fehler: unknown) => void) | undefined): EndeSchritt {
+  if (!beiFehler) return ende;
+  return async (): Promise<BeendetesErgebnis> => {
+    try {
+      return (await ende()) ?? undefined;
+    } catch (fehler) {
+      beiFehler(fehler);
+      return undefined;
+    }
+  };
+}
+
 function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (typeof ende === "function") return { ende, auflegen };
-  if (!ende.nurEinmal || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
+  const schritte = schritteAus({ call, ende, auflegen, store });
+  return { ende: abgeschirmt(schritte.ende, ende.beiSchreibfehler), auflegen: schritte.auflegen };
+}
+
+function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Endevermerk }): { ende: EndeSchritt; auflegen: HangUp } {
+  if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
   const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
   return beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
@@ -113,7 +142,7 @@ function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchr
     endstatus,
     grund: fehlergrund ?? null,
     auflegen,
-    nurEinmal: true,
+    nurEinmal: ende.nurEinmal,
     ...(typeof zeitpunkt === "function" ? { zeitpunkt: async () => zeitpunkt() } : {}),
     ...(beiGewonnen ? { beiGewonnen } : {}),
     ...(beiEndefehler ? { beiEndefehler } : {}),

@@ -20,8 +20,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
-import { beendeAnruf, endeSchreiben, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
-import { vermerkeFehlergrund } from "../telephony/call-termination.ts";
+import { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
@@ -604,12 +603,6 @@ function nachlaufFristAbgelaufen(call, nowMs) {
   return nowMs - Date.parse(call.elNachlaufStartedAt) >= INBOUND_NACHLAUF_FRIST_MS;
 }
 
-export function endeSchreiberFuer({ store, callId, status, politik, nowMs, grund = null }) {
-  if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE)
-    return async () => endeSchreiben(callId, { endstatus: status, zeitpunkt: carrierEndeIso(await store.leseCall(callId), nowMs), grund }, store);
-  return () => endeSchreiben(callId, { endstatus: status, grund }, store);
-}
-
 export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
   if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
   return async () => carrierEndeIso(await store.leseCall(callId), nowMs);
@@ -694,14 +687,14 @@ async function finishFromConversationOnce({ store, terminateAndBillCall, billThu
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
-  const endCall = endeSchreiberFuer({ store, callId, status, politik, nowMs, grund });
   const ankerVorEnde = !vorlaeufig.answeredAtIso;
   if (ankerVorEnde) await applyAnsweredAnchor(store, callId, vorlaeufig);
-  await vermerkeFehlergrund({ store, callId, reason: grund });
-  const ended = await endCall();
-  const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
-  if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
-  await beendeAnruf({ id: callId }, { ende: endCall, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
+  const nachEnde = async (ended) => {
+    const anchor = ankerFuerPolitik(politik, answeredAnchorOutcome(ended?.endedAt, conversation));
+    if (anchor.answeredAtIso || !ankerVorEnde) await applyAnsweredAnchor(store, callId, anchor);
+  };
+  const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund, nachEnde };
+  await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
   store.leitungsplaetze?.freigeben(callId);
 }
 
