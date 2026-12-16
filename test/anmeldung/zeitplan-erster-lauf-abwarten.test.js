@@ -7,7 +7,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const ZEITGRENZE_MS = 120_000;
-const ZEITPLAENE = 4;
+const ZEITPLAENE = 5;
 
 test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weiteren Zeitplaene trotzdem angemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, runner } = await makePgTestStore();
@@ -38,9 +38,18 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
       stripeWebhookPath: "/webhooks/stripe",
       appPath: "/app",
     });
-    void ergebnis.zeitplaeneAnmelden();
-    await warteBis(t, { quellen: [angemeldet] }, () => namen.length >= ZEITPLAENE);
-    assert.deepEqual(namen.sort(), ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung"]);
+    const anmelden = { fertig: false };
+    const fertig = () => {
+      anmelden.fertig = true;
+      angemeldet.emit("aenderung");
+    };
+    void ergebnis.zeitplaeneAnmelden().then(fertig, fertig);
+    await warteBis(t, { quellen: [angemeldet] }, () => anmelden.fertig || namen.length >= ZEITPLAENE);
+    assert.deepEqual(
+      namen.sort(),
+      ["cancellation-mail", "contract-end", "did-release", "session-aufbewahrung", "stripe-reconcile"],
+      "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
+    );
   } finally {
     for (const m of stumm) m.mock.restore();
   }

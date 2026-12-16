@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/stripe.ts";
@@ -226,14 +226,25 @@ test("GP-P6: P6-4 Katalog-Slug ohne Price-Id -> Boot-Refusal VOR app.listen", as
   );
 });
 
-test("GP-P6: P6-6 Mindestfrist 0 bzw. Payment aus -> lesePreis wird NIE gerufen (Rollback-Hebel)", async () => {
+test("GP-P6: P6-6 Mindestfrist 0 -> lesePreis wird NIE gerufen (Rollback-Hebel)", async () => {
   const aus = baueWaechter({ config: fakeConfig({ priceDriftMinIntervalMs: 0 }) });
   await aus.watch.runPriceDriftSweep();
   assert.deepEqual(aus.protokoll.abrufe, []);
+});
 
-  const ohneGeldpfad = baueWaechter({ config: fakeConfig({ paymentEnabled: false }) });
-  await ohneGeldpfad.watch.runBootProbe();
-  assert.deepEqual(ohneGeldpfad.protokoll.abrufe, []);
+test("GP-P6: P6-6 mit PAYMENT_ENABLED=false laeuft der Waechter trotzdem und liest jeden Katalog-Preis", async () => {
+  const ohneSchalter = baueWaechter({ config: fakeConfig({ paymentEnabled: false }) });
+  const stumm = mock.method(console, "log", () => {});
+  try {
+    await ohneSchalter.watch.runBootProbe();
+  } finally {
+    stumm.mock.restore();
+  }
+  assert.deepEqual(
+    [...ohneSchalter.protokoll.abrufe].sort(),
+    [BUSINESS_PRICE, STARTER_PRICE].sort(),
+    "der Preiswaechter muss auch mit PAYMENT_ENABLED=false jeden Katalog-Preis bei Stripe lesen",
+  );
 });
 
 test("GP-P6: P6-6 die Marker des Preis-Waechters liegen in einem eigenen Raum (weder Telefonie-Drift noch Fehlergrund-Eimer greifen sie)", () => {
