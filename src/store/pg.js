@@ -963,7 +963,9 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
       save();
       if (abgeleitet) void tenantBudget.schreiben(tenantId, abgeleitet);
       const schluessel = ABO_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
+      const keys = schluessel.map(([, key]) => key);
+      if (patch.zustand !== undefined && keys.length > 0) return mandant.schreibenPflicht(tenantId, keys).then(() => tenant);
+      if (keys.length > 0) mandant.schreiben(tenantId, keys);
       return tenant;
     },
     tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),

@@ -111,7 +111,7 @@ async function zahlungsartBinden(
   bindPaymentMethodOnTenant(store, tenant, { paymentMethodId: id, paymentMethodType: typ });
 }
 
-function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): void {
+async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   const patch: AboPatch = { zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) {
     if (zustand.planSlug) patch.planSlug = zustand.planSlug;
@@ -120,7 +120,7 @@ function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kund
     patch.endetAm = zustand.endetAm;
     patch.cancelAtPeriodEnd = zustand.kuendigungVorgemerkt;
   }
-  deps.store.setTenantSubscription(tenant, patch);
+  await deps.store.setTenantSubscription(tenant, patch);
 }
 
 async function beenden({ tenant, deps }: AbgleichAbhaengigkeiten, mitKuendigung: boolean): Promise<void> {
@@ -154,14 +154,14 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   const vorher = deps.store.tenantSubscription(tenant);
   const endeVorgemerkt = vorher.endetAm != null || vorher.cancelAtPeriodEnd === true;
   if (vorher.zustand !== KUNDENZUSTAND.BEENDET) await beenden(auftrag, endeVorgemerkt);
-  kopieSchreiben(auftrag, zustand);
+  await kopieSchreiben(auftrag, zustand);
   await deps.store.drainFlushes?.();
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
-  kopieSchreiben(auftrag, zustand);
+  await kopieSchreiben(auftrag, zustand);
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
