@@ -102,20 +102,20 @@ function maskPrivateNumber(e164) {
   return `${e164.slice(0, 3)}…${e164.slice(-4)}`;
 }
 
-async function statuszeileFuer({ bereiche, store }, tenant, sprache) {
+async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
   const state = store.load();
   return statuszeileAusKopie({
     sprache,
     abo: await bereiche.konto.tenantSubscription(tenant),
     agent: { number: activeNumberFor(state, tenant), numberStatus: numberStatusFor(state, tenant) },
-    quota: tenantQuotaView(store, tenant),
+    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   });
 }
 
-async function paymentView({ bereiche, store }, { tenant, sprache }) {
+async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
   return {
-    statusLine: await statuszeileFuer({ bereiche, store }, tenant, sprache),
+    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
     quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
@@ -251,7 +251,7 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
   res.json({
-    statusLine: await statuszeileFuer({ bereiche, store }, tenant, abfrage.sprache),
+    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, abfrage.sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     planSlug: (await bereiche.konto.tenantSubscription(tenant)).planSlug,
     status: req.tenant.status,
@@ -334,7 +334,7 @@ export function makeSelfServiceRoutes({
       newsletter: await bereiche.newsletter.tenantNewsletterConsent(tenant),
       accountEmail,
       newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
-      ...(await paymentView({ bereiche, store }, { tenant, sprache: language })),
+      ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
       numberSetupFeeCents: numberSetupFeeCentsFor(agentState, config, tenant),
       currency: config.billing.paymentCurrency,
       calls: data.calls.map(publicCall),
