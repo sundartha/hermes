@@ -173,7 +173,7 @@ test("mutation lädt die Artefakte testlauf-* dieses Laufs und die Stellen von m
 });
 
 test("Kein Job außer tests startet den Testbestand unter test/; mutanten misst keine Abdeckung", () => {
-  const erlaubt = new Set(["tests", "webtests", "widget-browser"]);
+  const erlaubt = new Set(["tests", "webtests", "widget-browser", "nachgestellter-anruf"]);
   for (const [name, eintrag] of Object.entries(WORKFLOW.jobs)) {
     for (const schritt of eintrag.steps ?? []) {
       if (/\bnpm test\b/.test(schritt.run ?? "")) assert.ok(erlaubt.has(name), `Schritt „${schritt.name}“ im Job ${name} startet npm test`);
