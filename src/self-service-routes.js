@@ -20,7 +20,7 @@ import {
 } from "./billing/subscribe.ts";
 import { aboAbgleichen } from "./billing/abo-abgleich.ts";
 import { profileAuditDetail } from "./billing/activation.ts";
-import { KUNDENZUSTAND } from "./billing/kundenzustand.ts";
+import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
 import { sendeAboBestaetigung } from "./billing/abo-bestaetigung-mail.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
