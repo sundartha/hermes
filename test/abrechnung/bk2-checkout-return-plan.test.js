@@ -87,7 +87,7 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
     },
     retrievePaymentMethodType: async () => "card",
     createPortalSession: async (p) => {
-      spy.portalParams = p;
+      spy.portalAufrufe.push(p);
       return { url: PORTAL_URL };
     },
   };
@@ -118,7 +118,7 @@ async function setup({
     });
   }
 
-  const billingSpy = { kundenAbfragen: [] };
+  const billingSpy = { kundenAbfragen: [], portalAufrufe: [] };
   const provisionSpy = [];
   const auditCalls = [];
   const app = await starteSelfServiceApp({
@@ -247,7 +247,8 @@ test("(10) setup-checkout {plan:starter} bei bestehendem Abo -> Kundenportal sta
     const res = await setupCheckout(s, "starter");
     assert.equal(res.status, 200);
     assert.deepEqual(JSON.parse(res.body), { url: PORTAL_URL }, "laufendes Abo -> URL des Stripe-Kundenportals");
-    assert.equal(s.billingSpy.portalParams?.customerId, CUSTOMER, "Portal fuer den eigenen Stripe-Kunden");
+    const [portalAufruf] = s.billingSpy.portalAufrufe;
+    assert.equal(portalAufruf?.customerId, CUSTOMER, "Portal fuer den eigenen Stripe-Kunden");
     assert.equal("subCheckoutParams" in s.billingSpy, false);
   } finally {
     await s.close();
