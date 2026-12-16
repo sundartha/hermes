@@ -1,5 +1,5 @@
 import { REIFE, COST_TRUING_SOURCE, isProviderMicroCents } from "../begriffe/abrechnung.ts";
-import { isBelegRef } from "../store.js";
+import { isBelegRef } from "../begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENARTEN, KOSTENPROFIL, kostenprofilFuerAnruf } from "./kostenarten.ts";
 import { legRefOfCall } from "./call-leg-ref.ts";
 import type { AbschlussAnruf } from "./kosten-abschluss.ts";

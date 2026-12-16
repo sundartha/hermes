@@ -513,7 +513,6 @@ export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./be
 export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
 export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";
 export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
-export { isBelegRef, summierbareBelegzeilen, costEvidenceSumMicroCents } from "./store/cost-evidence.ts";
 export { makePortalStore, makeLoginBremse } from "./store/portal.js";
 export { DEFAULT_GREETING, calendarMap, defaultSettings, defaultSettingsMap, demoCalendar, emptyPlatformTtsUsage, emptyUsage, emptyUsageMap } from "./store/leerzustaende.js";
 

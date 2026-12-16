@@ -2,10 +2,12 @@ import {
   REIFE,
   REIFE_FORTSCHRITT,
   REIFE_TERMINAL,
-  REIFE_SUMMIERBAR,
   isProviderMicroCents,
+  isBelegRef,
 } from "../begriffe/abrechnung.ts";
 import { KOSTENARTEN } from "../billing/kostenarten.ts";
+
+export { isBelegRef, summierbareBelegzeilen, costEvidenceSumMicroCents } from "../begriffe/abrechnung.ts";
 
 interface Wertfelder {
   betragMikroCents?: number | null;
@@ -41,19 +43,10 @@ export interface CostEvidenceZeile {
   nachreifbar: boolean;
 }
 
-interface SummierbareZeile {
-  reife?: string | undefined;
-  betragMikroCents?: number | null | undefined;
-}
-
 type BelegDetail = Readonly<Record<string, number | string>>;
 
-const BELEG_REF_MUSTER = /^[A-Za-z0-9_:=-]{1,128}$/;
 const QUELLE_MUSTER = /^[a-z][a-z0-9_]{0,63}$/;
 
-export function isBelegRef(wert: unknown): boolean {
-  return typeof wert === "string" && BELEG_REF_MUSTER.test(wert);
-}
 const DETAIL_TEXT_MAX = 64;
 const DETAIL_MAX_TIEFE = 6;
 
@@ -245,16 +238,4 @@ export function costEvidenceFortschreibung(
   const patch = costEvidenceValuePatch(eingabe);
   if (vorhanden.nachreifbar === false) patch.nachreifbar = false;
   return patch;
-}
-
-const SUMMIERBARE_REIFEN: readonly (string | undefined)[] = REIFE_SUMMIERBAR;
-
-export function summierbareBelegzeilen<T extends SummierbareZeile>(zeilen: T[]): T[] {
-  return zeilen.filter(
-    (zeile) => SUMMIERBARE_REIFEN.includes(zeile.reife) && isProviderMicroCents(zeile.betragMikroCents),
-  );
-}
-
-export function costEvidenceSumMicroCents(zeilen: SummierbareZeile[]): number {
-  return summierbareBelegzeilen(zeilen).reduce((summe, zeile) => summe + Number(zeile.betragMikroCents), 0);
 }
