@@ -31,6 +31,7 @@ const NAECHSTER_SCHRITT = "Termin am Donnerstag um 10 Uhr eintragen";
 const ZEILEN = ["Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.", "Donnerstag um zehn passt."];
 const EL_KOSTEN_USD = 0.12;
 const GESPRAECH_S = 60;
+const NACHLAUF_BEGONNEN_VOR_S = 20;
 
 const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
@@ -143,6 +144,26 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
   });
 });
 
+const NACHLAUF_SETZEN_SQL = "UPDATE call SET el_nachlauf_started_at = now() - make_interval(secs => $1) WHERE id = $2";
+
+test("6185: cancel_call auf einen gebundenen Auftrag mit begonnenem Nachlauf -> cancelled mit dem Traeger-Ende als Endzeitpunkt, Abschluss 1x", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const id = "call_6185_traeger_ende";
+  await mitServer({ calls: [gebunden(id)], pollMs: LANGER_TAKT_MS }, async ({ srv, el }) => {
+    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
+    el.setzeAntwort(GESPRAECH_FERTIG);
+    await srv.sql(NACHLAUF_SETZEN_SQL, [NACHLAUF_BEGONNEN_VOR_S, id]);
+    const traegerEnde = anrufIn(await srv.leseSpeicher(), id).elNachlaufStartedAt;
+    assert.ok(traegerEnde, "der Nachlauf hat begonnen");
+    const res = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assert.deepEqual(await res.json(), { status: "cancelled" });
+    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+    const call = anrufIn(stand, id);
+    assert.equal(call.status, "cancelled");
+    assert.equal(call.endedAt, traegerEnde, "bei Traeger-Ende-Politik ist der Endzeitpunkt der Nachlaufbeginn, nicht der Abbruchzeitpunkt");
+    assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
+  });
+});
+
 test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = ["no-answer", "busy", "canceled"].map((status) => ({ status, id: `call_3303_k6_${status}` }));
   await mitServer({ calls: faelle.map(({ id }) => ausgehend(id)) }, async ({ srv }) => {
@@ -167,6 +188,8 @@ test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehl
       const nachRueckfall = anrufIn(await srv.leseSpeicher(), call.id);
       assert.equal(nachRueckfall.status, "failed", quelle);
       assert.equal(nachRueckfall.failureReason, GRUND_GESCHEITERT, quelle);
+      assert.ok(nachRueckfall.endedAt, `${quelle}: die gescheiterte Uebergabe setzt einen Endzeitpunkt`);
+      assert.equal(nachRueckfall.billedAt ?? null, null, `${quelle}: die gescheiterte Uebergabe beendet ohne Abrechnung`);
       await postStatus(srv, call.id, "completed");
       assert.equal(anrufIn(await srv.warteBis(t, abgerechnet(srv, call.id)), call.id).status, "failed", quelle);
     }
