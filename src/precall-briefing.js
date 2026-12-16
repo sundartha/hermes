@@ -226,7 +226,7 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
     console.warn(`[precall-briefing] uebersprungen: ${grund}`);
     return null;
   }
-  bookTokenUsage({ tenantId, callId: null, usage: turn.usage });
+  await bookTokenUsage({ tenantId, callId: null, usage: turn.usage });
   await kiAntwortErfassen({ tenantId, callId, zweck: "briefing", usage: turn.usage });
   const searches = searchesToBook(provider, turn.providerTurn);
   bookResearchSearchFee({ tenantId, searches });
