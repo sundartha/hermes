@@ -250,7 +250,6 @@ const ANRUFZEILEN_SQL = `SELECT c.id, c.stream_token, c.max_duration_s, c.cost_p
     c.billed_at, c.summary, c.inbox_entry_at, c.elevenlabs_conversation_id,
     (SELECT count(*)::int FROM transcript_segment t WHERE t.call_id = c.id) AS transkript_zeilen
   FROM call c ORDER BY c.seq`;
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
 const KOSTENDECKE_SQL = `INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $3)
   ON CONFLICT (tenant_id) DO UPDATE SET budget_cents = EXCLUDED.budget_cents, hard_cap_cents = EXCLUDED.hard_cap_cents
   RETURNING tenant_id`;
@@ -286,11 +285,6 @@ const einzigerCall = async (srv, t) => (await anrufeSobald(srv, t, (anrufe) => a
 const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 const bindungsTokenAus = (texml) => texml.match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
 
-async function deutscheNummerNachsaeen(srv) {
-  const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [TELNYX_TEST_TENANT_NUMBER, "de"]);
-  if (rows.length !== EINMAL) throw new Error(`Testaufbau: Nummer ${TELNYX_TEST_TENANT_NUMBER} fehlt, Sprache de nicht gesetzt`);
-}
-
 async function kostendeckenNachsaeen(srv, tenantBudgets) {
   for (const { tenantId, budgetCents, hardCapCents } of tenantBudgets) {
     const { rows } = await srv.sql(KOSTENDECKE_SQL, [tenantId, budgetCents, hardCapCents]);
@@ -302,7 +296,6 @@ async function starteMitDeutscherNummer({ env, seed }) {
   const { tenantBudgets = [], ...bestand } = seed;
   const srv = await starteHermesAufPglite({ env, seed: bestand });
   try {
-    await deutscheNummerNachsaeen(srv);
     await kostendeckenNachsaeen(srv, tenantBudgets);
     return await srv.neustart();
   } catch (fehler) {
@@ -570,7 +563,6 @@ async function anrufSpaltenSetzen(srv, t, spalten) {
 async function mitNeustart({ env, vorbereiten, bearbeiten = async () => {} }, run) {
   let srv = await starteHermesAufPglite({ env, seed: seedWithTelnyxNumber() });
   try {
-    await deutscheNummerNachsaeen(srv);
     await vorbereiten(srv);
     srv = await srv.neustart();
     await bearbeiten(srv);

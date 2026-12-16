@@ -57,29 +57,15 @@ const FAELLE = [
   },
 ];
 
-const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
-
-async function starteMitGespeicherterSprache(optionen, sprache) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, sprache]);
-    assert.equal(rows.length, 1, `Einstellung ${sprache} ist fuer ${BOOTSTRAP_TENANT_ID} gespeichert`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
-
-async function ausgehenderAnruf({ sprache, nummer, auftrag, satz, anrufsprache, vorname = OWNER_TEST_FIRST_NAME }) {
-  const srv = await starteMitGespeicherterSprache({
+async function ausgehenderAnruf({ nummer, auftrag, satz, anrufsprache, vorname = OWNER_TEST_FIRST_NAME }) {
+  const srv = await starteHermesAufPglite({
     env: { ...EL_WEG, OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: vorname, privateNumber: nummer },
       ],
     }),
-  }, sprache);
+  });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -126,9 +112,8 @@ test("4394-3: ohne Vornamen entfaellt die Besitzer-Begruessung, der Anruf bleibt
   assert.ok(erster.includes("KI-Assistent"), erster);
 });
 
-test("4394-4: weicht die Gespraechssprache von der Offenlegungssprache ab, spricht die erste Ansage nur eine Sprache", async () => {
+test("4394-4: ein Anruf auf de spricht die erste Ansage nur in dieser einen Sprache", async () => {
   const daten = await ausgehenderAnruf({
-    sprache: "en",
     anrufsprache: "de",
     nummer: "+491713920012",
     auftrag: "Ergebnisse der Analyse mitteilen",

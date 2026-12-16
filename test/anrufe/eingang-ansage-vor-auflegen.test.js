@@ -17,19 +17,6 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 
 const HTTP_OK = 200;
 
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
-
-async function starteMitNummernsprache(optionen, { nummer, sprache }) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(NUMMERNSPRACHE_SQL, [nummer, sprache]);
-    assert.equal(rows.length, 1, `Nummer ${nummer} traegt die Sprache ${sprache}`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
 const KURZE_GESAMTFRIST_MS = 1000;
 
 const SYNTHESE_ENDE = Object.freeze({ HAENGT: "haengt", REISST_AB: "reisst_ab", VOLLSTAENDIG: "vollstaendig" });
@@ -50,13 +37,10 @@ function beendeSynthese(ende) {
 
 async function mitSynthese({ ende, env, gesamtfristMs = KURZE_GESAMTFRIST_MS }, lauf) {
   const origin = await startSyntheseOrigin(beendeSynthese(ende));
-  const srv = await starteMitNummernsprache(
-    {
-      seed: seedWithTelnyxNumber(),
-      env: { ...env, ...playTtsEnv(origin.url), ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: String(gesamtfristMs) },
-    },
-    { nummer: TELNYX_TEST_TENANT_NUMBER, sprache: "de" },
-  );
+  const srv = await starteHermesAufPglite({
+    seed: seedWithTelnyxNumber(),
+    env: { ...env, ...playTtsEnv(origin.url), ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: String(gesamtfristMs) },
+  });
   try {
     return await lauf(srv);
   } finally {

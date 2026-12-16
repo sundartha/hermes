@@ -24,20 +24,6 @@ const TENANT_B = "B";
 const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
 const B_NUMBER = "+4915255555555";
 
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $2 WHERE e164 = $1 RETURNING id";
-
-async function starteMitNummernsprache(optionen, { nummer, sprache }) {
-  const gesaet = await starteHermesAufPglite(optionen);
-  try {
-    const { rows } = await gesaet.sql(NUMMERNSPRACHE_SQL, [nummer, sprache]);
-    assert.equal(rows.length, 1, `Nummer ${nummer} traegt die Sprache ${sprache}`);
-    return gesaet;
-  } catch (fehler) {
-    await gesaet.stop();
-    throw fehler;
-  }
-}
-
 function seedWithB() {
   return seedState({
     tenants: [{ id: TENANT_B, status: "active", ownerName: "Maria" }],
@@ -101,7 +87,7 @@ async function inbound(srv, { callSid }) {
 }
 
 test("Ohne ElevenLabs-Env: Telnyx-Inbound bleibt byte-identisch auf dem Azure-Bestand", async () => {
-  const srv = await starteMitNummernsprache({ seed: seedWithB() }, { nummer: B_NUMBER, sprache: "de" });
+  const srv = await starteHermesAufPglite({ seed: seedWithB() });
   try {
     const xml = await inbound(srv, { callSid: "CAel3" });
     assert.equal(stimmeDerAnsage(xml), ENGLISCHE_AZURE_STIMME, `Azure-Stimme der Eingangssprache en: ${xml}`);

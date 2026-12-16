@@ -19,29 +19,14 @@ const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_RESULT_POLL_MS: "150",
 });
 
-const GESPEICHERTE_SPRACHE = "fr";
-const EINSTELLUNG_SPRACHE_SQL = "UPDATE settings SET language = $2 WHERE tenant_id = $1 RETURNING tenant_id";
-
 const seedMandant = () => seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] });
 
-async function starteMitGespeichertemFr() {
+async function mitServer(run) {
   const srv = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV },
     seed: seedMandant(),
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
-  try {
-    const { rows } = await srv.sql(EINSTELLUNG_SPRACHE_SQL, [BOOTSTRAP_TENANT_ID, GESPEICHERTE_SPRACHE]);
-    if (rows.length !== 1) throw new Error(`Testaufbau: Einstellungen von ${BOOTSTRAP_TENANT_ID} fehlen, Sprache fr nicht gesetzt`);
-    return await srv.neustart();
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-}
-
-async function mitServer(run) {
-  const srv = await starteMitGespeichertemFr();
   try {
     return await run(srv);
   } finally {
@@ -64,7 +49,7 @@ async function startsprache(srv, extra) {
   return inhalt.conversation_config_override.agent.language;
 }
 
-test("5986-H3: Anruf ohne language startet auf en, auch wenn die Einstellung fr gespeichert hat", async () => {
+test("5986-H3: Anruf ohne language startet auf en", async () => {
   await mitServer(async (srv) => {
     assert.equal(await startsprache(srv, {}), "en", "ohne language startet der Anruf auf Englisch");
   });

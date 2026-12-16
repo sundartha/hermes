@@ -85,30 +85,17 @@ async function rufeAnMit(srv, index, zusatz) {
 
 const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
 
-const NUMMERNSPRACHE_SQL = "UPDATE number SET language = $1 WHERE id = $2 RETURNING id";
-
-async function starteKunden({ env, anzahl, mitBudget = false, sprache = "en" }) {
+async function starteKunden({ env, anzahl, mitBudget = false }) {
   const starte = mitBudget ? starteHermesAufPgliteMitBudgets : starteHermesAufPglite;
-  const srv = await starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
-  try {
-    for (let index = 0; index < anzahl; index += 1) {
-      const { rows } = await srv.sql(NUMMERNSPRACHE_SQL, [index === KNAPPER_KUNDE ? sprache : "en", `num_lp_${index}`]);
-      if (rows.length !== 1) throw new Error(`Sprache der Nummer num_lp_${index} nicht gesät`);
-    }
-  } catch (fehler) {
-    await srv.stop();
-    throw fehler;
-  }
-  return srv;
+  return starte({ env, seed: seedKunden(anzahl, { mitBudget }) });
 }
 
-async function mitElWeg(anzahlKunden, lauf, { mitBudget = false, sprache = "en" } = {}) {
+async function mitElWeg(anzahlKunden, lauf, { mitBudget = false } = {}) {
   const indizes = Array.from({ length: anzahlKunden }, (_, index) => kundeVon(index));
   const srv = await starteKunden({
     env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes), ...(mitBudget ? TARIF_ENV : {}) },
     anzahl: anzahlKunden,
     mitBudget,
-    sprache,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
   try {
@@ -178,18 +165,14 @@ test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", {
 const HTTP_KENNUNG = "gleichzeitig_limit";
 
 for (const sprache of ["de", "fr"])
-  test(`S6: die HTTP-Ablehnung nennt auch bei Kundensprache ${sprache} die Kennung gleichzeitig_limit`, async () => {
-    await mitElWeg(
-      4,
-      async ({ srv, anbieter }) => {
-        await startePlaetze(srv, [0, 0, 0, 2]);
-        const abgelehnt = await rufeAnMit(srv, KNAPPER_KUNDE, { to: zielVon(900), language: sprache });
-        assert.equal(abgelehnt.status, HTTP_TOO_MANY_REQUESTS);
-        assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
-        assert.equal(anbieter.starts().length, 2);
-      },
-      { sprache },
-    );
+  test(`S6: die HTTP-Ablehnung nennt auch bei Anrufsprache ${sprache} die Kennung gleichzeitig_limit`, async () => {
+    await mitElWeg(4, async ({ srv, anbieter }) => {
+      await startePlaetze(srv, [0, 0, 0, 2]);
+      const abgelehnt = await rufeAnMit(srv, KNAPPER_KUNDE, { to: zielVon(900), language: sprache });
+      assert.equal(abgelehnt.status, HTTP_TOO_MANY_REQUESTS);
+      assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
+      assert.equal(anbieter.starts().length, 2);
+    });
   });
 
 test("B4: ein erneuter Start desselben Ziels bei voller Plattform meldet weiter den laufenden Anruf", async () => {
