@@ -274,11 +274,6 @@
       "count": 1
     }
   },
-  "src/billing/activation.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/billing/cancellation-mail.ts": {
     "no-negated-condition": {
       "count": 1
@@ -730,11 +725,6 @@
   "test/abrechnung/prov01-boot-reconcile.test.js": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "test/abrechnung/prov01-capture-idempotent.test.js": {
-    "no-param-reassign": {
-      "count": 2
     }
   },
   "test/abrechnung/stripe-reconcile-sweep.test.js": {

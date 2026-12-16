@@ -47,10 +47,10 @@ type Store = {
   CardStore &
   CleanupArgs["store"];
 
-type Billing = ActivationArgs["billing"] & {
+interface Billing {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
-};
+}
 
 type Audit = (action: string, req: unknown, detail: string) => unknown;
 
@@ -142,8 +142,8 @@ async function beenden({ tenant, deps }: AbgleichAbhaengigkeiten, mitKuendigung:
 }
 
 async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Aktivierung> {
-  const { store, accounts, provision, billing } = deps;
-  const aktivierung = await activatePaidTenant({ store, accounts, provision, billing, tenant });
+  const { store, accounts, provision } = deps;
+  const aktivierung = await activatePaidTenant({ store, accounts, provision, tenant });
   deps.audit?.(
     "stripe_webhook_activate",
     deps.req,

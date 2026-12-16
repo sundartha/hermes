@@ -12,7 +12,6 @@ interface Subscription {
 
 interface Store {
   tenantSubscription: (tenant: string) => Subscription;
-  setTenantSubscription: (tenant: string, patch: Record<string, boolean>) => unknown;
   stampBudgetPeriod: (tenant: string, periodStartIso: string | null) => unknown;
   setProfile: (tenant: string, tier: unknown) => { changed: string[] };
   setKycLevel: (tenant: string, level: string) => unknown;
@@ -22,10 +21,6 @@ interface Store {
 
 interface Accounts {
   setStatus: (tenant: string, status: string) => Promise<unknown>;
-}
-
-interface Billing {
-  retrieveSubscription?: (subscriptionId: string) => Promise<{ numberSetupFeeExempt: boolean }>;
 }
 
 type Provisioned = Provisionsergebnis | null | undefined;
@@ -54,41 +49,6 @@ export function profileAuditDetail(profile: ProfileResult | null | undefined): s
   return profile.provisioned ? `profile=ok:${String(profile.keys)}` : `profile=skip:${String(profile.reason)}`;
 }
 
-async function syncNumberSetupFeeExemption({
-  store,
-  billing,
-  tenant,
-}: {
-  store: Store;
-  billing: Billing | undefined;
-  tenant: string;
-}): Promise<void> {
-  if (!billing || typeof billing.retrieveSubscription !== "function") return;
-  const { subscriptionId } = store.tenantSubscription(tenant);
-  if (!subscriptionId) return;
-  try {
-    const { numberSetupFeeExempt } = await billing.retrieveSubscription(subscriptionId);
-    store.setTenantSubscription(tenant, { numberSetupFeeExempt });
-  } catch (e) {
-    console.error(`[activation] numberSetupFeeExempt-Check fehlgeschlagen (tenant=${tenant}):`, e instanceof Error ? e.message : String(e));
-  }
-}
-
-async function provisionAfterSetupFeeExemptionSync({
-  store,
-  billing,
-  provision,
-  tenant,
-}: {
-  store: Store;
-  billing: Billing | undefined;
-  provision: Provision;
-  tenant: string;
-}): Promise<Provisioned> {
-  await syncNumberSetupFeeExemption({ store, billing, tenant });
-  return provision(tenant);
-}
-
 async function activateAccountAndRefreshMirror({
   store,
   accounts,
@@ -106,13 +66,11 @@ export async function activatePaidTenant({
   store,
   accounts,
   provision,
-  billing,
   tenant,
 }: {
   store: Store;
   accounts: Accounts;
   provision: Provision;
-  billing: Billing | undefined;
   tenant: string;
 }): Promise<{
   profile: ProfileResult;
@@ -123,7 +81,7 @@ export async function activatePaidTenant({
   store.setKycLevel(tenant, KYC_LEVEL.CARD);
   await store.clearSuspendedAt(tenant);
   const budgetPeriodStarted = stampPeriod({ store, tenant });
-  const provisioned = await provisionAfterSetupFeeExemptionSync({ store, billing, provision, tenant });
+  const provisioned = await provision(tenant);
   const profile = provisionPlanProfile({ store, tenant });
   if (!provisionCleared(provisioned))
     return { profile, activated: false, provisioned, budgetPeriodStarted };

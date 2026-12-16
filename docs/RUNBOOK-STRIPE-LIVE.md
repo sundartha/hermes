@@ -1,7 +1,7 @@
 # RUNBOOK: Stripe Sandbox -> Live (voller Scope)
 
-Ziel: Echtes Geld. Abos (Starter/Business) UND Hold/Capture beim Onboarding inkl.
-echtem Nummernkauf. Kein Code-Change noetig — der Wechsel ist ein reiner
+Ziel: Echtes Geld. Abos (Starter/Business) UND echter Nummernkauf
+(ohne Kartenreservierung). Kein Code-Change noetig — der Wechsel ist ein reiner
 Konfigurations-Cutover (Stripe-Dashboard + Render-Env).
 
 Hinweis Auszahlung: Stripe zahlt auf das im Stripe-Account hinterlegte **Bankkonto**
@@ -105,7 +105,7 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 1. Onboarding-Flow als neuer Tenant durchlaufen: Karte im Checkout (setup-Mode) speichern.
 2. Abo buchen (Starter reicht). Erwartung: Abbuchung ueber den Live-Price, Tenant-Plan aktiv.
 3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
-4. Nummern-Onboarding: Hold ueber `NUMBER_SETUP_FEE_CENTS` erscheint als PaymentIntent (`requires_capture`), nach Nummernkauf `succeeded` mit `livemode: true`.
+4. Nummern-Onboarding: Hermes reserviert und bucht nichts ueber PaymentIntents; die Nummer wird nach aktivem Abo gekauft.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
 6. (entfaellt: Hermes meldet keinen Verbrauch an Stripe.)
 7. Aufraeumen: Test-Abo im Stripe-Dashboard kuendigen, Zahlung(en) refunden, ggf. Nummer wieder freigeben.
@@ -113,22 +113,18 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 ## 8. Rollback
 
 Die Zahlung selbst laesst sich nicht abschalten. Not-Aus in Render -> Deploy:
-`PROVISIONING_ENABLED=false` (kein Nummernkauf, damit kein Hold/Capture dafuer) und
+`PROVISIONING_ENABLED=false` (kein Nummernkauf) und
 bei Bedarf `OUTBOUND_FROZEN=true` (keine ausgehenden Anrufe).
 Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 
 ## 9. Bekannte Risiken (Pre-Mortem, bewusst akzeptiert oder offen)
 
-1. **SCA/3DS (OFFEN, STATUS.md Punkt 4):** `placeHold` laeuft `off_session` — echte
-   Karten koennen `authentication_required` werfen (Testkarten nie). Es gibt noch
-   KEINEN Recovery-Flow; betroffenes Onboarding schlaegt fehl (fail-closed, kein
-   halber Zustand). Akzeptiert fuer den Start; Recovery-Flow als Follow-up.
-2. **Echte Nummernkaeufe:** `PROVISIONING_ENABLED=true` kauft echte Nummern
+1. **Echte Nummernkaeufe:** `PROVISIONING_ENABLED=true` kauft echte Nummern
    (gedeckelt durch maxNumbers + Auth + Gates). Kosten laufen beim Provider auf.
-3. **Falsches whsec:** Webhook ist fail-closed — mit Test-Secret werden ALLE
+2. **Falsches whsec:** Webhook ist fail-closed — mit Test-Secret werden ALLE
    Live-Events abgelehnt, Abos aktivieren nie. Symptom: 4xx in der
    Webhook-Zustellliste (Schritt 7.3).
-4. **Preis-Drift:** Stripe-Live-Preis vs. `PLAN_CATALOG` gleicht niemand
+3. **Preis-Drift:** Stripe-Live-Preis vs. `PLAN_CATALOG` gleicht niemand
    automatisch ab. Bei jeder Preisaenderung BEIDE Stellen pflegen (+ Spiegel
    `apps/web/src/lib/plans.js`).
 

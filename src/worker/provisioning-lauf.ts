@@ -2,7 +2,7 @@ import { makeSingleFlight } from "../single-flight.ts";
 import type { handleProvisionJob as HandleProvisionJob } from "./provisioning.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
-import { searchParamsForCountry, holdAmountForCountry } from "../telephony/provisioning-geo.ts";
+import { searchParamsForCountry } from "../telephony/provisioning-geo.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import type { Nummer, Zustand } from "./provisioning-abgleich.ts";
@@ -26,7 +26,6 @@ type TrunkSchreiber = ReturnType<NummernPort["inboundTrunkSchreiberWennErlaubt"]
 
 interface LaufDeps {
   provisioner: JobDeps["provisioner"];
-  billing?: JobDeps["billing"];
   sipRegistrar?: SipRegistrar;
   inboundTrunkSchreiber?: TrunkSchreiber;
   sichern?: (tenantId: string) => Promise<unknown>;
@@ -36,11 +35,6 @@ type JobOptionen = ReturnType<typeof jobOptionsFor>;
 type ElevenlabsKonfig = Parameters<ReturnType<typeof elevenlabsNummern>["sipRegistrarWennAktiv"]>[0] &
   Parameters<ReturnType<typeof elevenlabsNummern>["inboundTrunkSchreiberWennErlaubt"]>[0];
 
-interface BillingKonfig {
-  numberSetupFeeCents: number;
-  paymentCurrency: string | undefined;
-}
-
 export interface WarteschlangenJob {
   idempotencyKey: string;
   payload: { numberId: string };
@@ -48,9 +42,8 @@ export interface WarteschlangenJob {
 
 export interface LaufAbhaengigkeiten {
   store: { load: () => Zustand; save: () => void; nummernSichern?: (tenantId: string) => Promise<unknown> };
-  config: ElevenlabsKonfig & { billing: BillingKonfig };
+  config: ElevenlabsKonfig;
   queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string) => Promise<unknown> };
-  billing: NonNullable<JobDeps["billing"]>;
   metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (zustand: Zustand, job: WarteschlangenJob, deps: LaufDeps & { opts: JobOptionen }) => Promise<JobErgebnis>;
@@ -60,14 +53,8 @@ export interface LaufAbhaengigkeiten {
   jetzt: () => number;
 }
 
-function jobOptionsFor(number: Nummer | null, billingConfig: BillingKonfig) {
-  const country = number?.country;
-  const geo = searchParamsForCountry(country);
-  return {
-    ...geo,
-    holdAmountCents: holdAmountForCountry(country, billingConfig.numberSetupFeeCents),
-    currency: billingConfig.paymentCurrency,
-  };
+function jobOptionsFor(number: Nummer | null) {
+  return searchParamsForCountry(number?.country);
 }
 
 function skippedOverFailedNumber(result: JobErgebnis) {
@@ -82,7 +69,6 @@ export function makeProvisioningLauf({
   store,
   config,
   queue,
-  billing,
   metering,
   numberProvisioning,
   handleProvisionJob,
@@ -96,7 +82,7 @@ export function makeProvisioningLauf({
     const record = state.provisioningJobs.find(
       (eintrag) => eintrag.idempotencyKey === queuedJob.idempotencyKey,
     );
-    const opts = jobOptionsFor(findNumber(state, queuedJob.payload.numberId), config.billing);
+    const opts = jobOptionsFor(findNumber(state, queuedJob.payload.numberId));
     let result;
     try {
       result = await handleProvisionJob(state, queuedJob, { ...deps, opts });
@@ -160,7 +146,6 @@ export function makeProvisioningLauf({
     };
     deps.sipRegistrar = elevenlabsNummern().sipRegistrarWennAktiv(config);
     deps.inboundTrunkSchreiber = elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config);
-    deps.billing = billing;
     await queue.drain((queuedJob) => runQueuedJob(state, queuedJob, deps), PROVISION_NUMBER_JOB);
   }
 

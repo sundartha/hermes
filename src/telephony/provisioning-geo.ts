@@ -73,14 +73,6 @@ function bucketCentsFromProviderPrice(price: ProviderPrice | null | undefined, p
   );
 }
 
-export function holdAmountForProviderPrice<Standard extends number | undefined>(
-  price: ProviderPrice | null | undefined,
-  defaultHoldCents: Standard,
-): number | Standard {
-  const cents = bucketCentsFromProviderPrice(price, price?.upfrontMicroCents);
-  return cents !== null && cents > 0 ? cents : defaultHoldCents;
-}
-
 export function monthlyCostCentsForProviderPrice(price: ProviderPrice | null | undefined): number | null {
   return bucketCentsFromProviderPrice(price, price?.monthlyMicroCents);
 }

@@ -226,7 +226,6 @@ const provisioning = makeProvisioningOrchestrator({
   store,
   config,
   queue: provisioningQueue,
-  billing: stripeBilling,
   metering,
   numberProvisioning,
   handleProvisionJob,
