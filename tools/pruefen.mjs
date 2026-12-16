@@ -54,9 +54,10 @@ export const BESTAENDE = [
 const MIGRATIONEN = "src/db/migrations";
 const MIGRATE_DATEI = "src/db/migrate.js";
 const MIGRATIONSNAME = /["'](\d{4}_[a-z0-9_]+\.sql)["']/g;
-const SQUAWK_AUSSCHLUSS = /squawk-ignore/i;
+const SQUAWK_AUSSCHLUSS = "squawk-ignore";
+const enthaeltAusschluss = (text) => text.toLowerCase().includes(SQUAWK_AUSSCHLUSS);
 const SPRACHSPALTEN_ENDE = "_alte_sprachspalten_loeschen.sql";
-const SPRACHSPALTEN_PFAD = new RegExp(`^${MIGRATIONEN}/\\d{4}${SPRACHSPALTEN_ENDE.replace(".", "\\.")}$`);
+const SPRACHSPALTEN_PFAD = /^src\/db\/migrations\/\d{4}_alte_sprachspalten_loeschen\.sql$/;
 const SPRACHSPALTEN_AUSNAHME = "-- squawk-ignore ban-drop-column";
 const SPRACHSPALTEN_ANWEISUNGEN = new Set([
   "ALTER TABLE settings DROP COLUMN IF EXISTS language;",
@@ -200,12 +201,12 @@ function geaenderteMigrationen(basis) {
 function ausschlussFreigegeben(pfad, sql) {
   if (!SPRACHSPALTEN_PFAD.test(pfad) || migrationsNamenImOrdner().filter((name) => name.endsWith(SPRACHSPALTEN_ENDE)).length !== 1) return false;
   const zeilen = sql.split("\n");
-  return zeilen.every((zeile, stelle) => !SQUAWK_AUSSCHLUSS.test(zeile) || (zeile === SPRACHSPALTEN_AUSNAHME && SPRACHSPALTEN_ANWEISUNGEN.has(zeilen[stelle + 1])));
+  return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || (zeile === SPRACHSPALTEN_AUSNAHME && SPRACHSPALTEN_ANWEISUNGEN.has(zeilen[stelle + 1])));
 }
 
 function unerlaubterAusschluss(pfad) {
   const sql = readFileSync(pfad, "utf8");
-  return SQUAWK_AUSSCHLUSS.test(sql) && !ausschlussFreigegeben(pfad, sql);
+  return enthaeltAusschluss(sql) && !ausschlussFreigegeben(pfad, sql);
 }
 
 function migrationsBefunde(dateien) {
