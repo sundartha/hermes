@@ -73,7 +73,12 @@ test("Portal mit ausgeschaltetem Zahlungsschalter: Zustand zeigt Karte, Abo, Kon
     );
     assert.deepEqual(
       koerper.subscription,
-      { planSlug: "starter", currentPeriodEnd: PERIODENENDE_S, cancelAtPeriodEnd: false },
+      {
+        planSlug: "starter",
+        currentPeriodEnd: PERIODENENDE_S,
+        cancelAtPeriodEnd: false,
+        zustand: null,
+      },
       "das laufende Abo steht im Zustand",
     );
     assert.deepEqual(
