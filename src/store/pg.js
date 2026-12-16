@@ -532,6 +532,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     },
     async persistCall(callId) {
       const tenantId = wache.mandantVon(callId);
+      wache.nachfuehren(ops.getCall(requireState(), callId));
       try {
         await anrufAnlegen.bestaetige(callId);
         wache.bestaetigen(callId);
