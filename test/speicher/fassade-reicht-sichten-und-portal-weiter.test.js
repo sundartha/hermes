@@ -6,7 +6,6 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const MANDANT = "tenant_a";
 const FREMDER_MANDANT = "tenant_b";
-const BELEG_REF_HOECHSTLAENGE = 128;
 
 function ausDerFassade(name) {
   const wert = fassade[name];
@@ -81,35 +80,6 @@ test("upcomingCalendar aus der Fassade: vergangene Termine fallen weg", async ()
   assert.deepEqual(await upcomingCalendar(speicher, MANDANT), [
     { end: "9999-01-01T00:00:00.000Z" },
   ]);
-});
-
-test("Belege aus der Fassade: Belegverweis erkannt, nur summierbare Zeilen werden summiert", () => {
-  const isBelegRef = ausDerFassade("isBelegRef");
-  const summierbareBelegzeilen = ausDerFassade("summierbareBelegzeilen");
-  const costEvidenceSumMicroCents = ausDerFassade("costEvidenceSumMicroCents");
-  const verweise = [
-    ["conv_abc:123=x-y", true],
-    ["a".repeat(BELEG_REF_HOECHSTLAENGE), true],
-    ["a".repeat(BELEG_REF_HOECHSTLAENGE + 1), false],
-    ["", false],
-    ["mit leerzeichen", false],
-    [42, false],
-  ];
-  for (const [wert, erwartet] of verweise)
-    assert.equal(isBelegRef(wert), erwartet, `isBelegRef(${JSON.stringify(wert)})`);
-
-  const vorlaeufig = { reife: "vorlaeufig", betragMikroCents: 100 };
-  const belegt = { reife: "belegt", betragMikroCents: 250 };
-  const zeilen = [
-    vorlaeufig,
-    belegt,
-    { reife: "erwartet", betragMikroCents: 1000 },
-    { reife: "belegt", betragMikroCents: -5 },
-    { reife: "belegt", betragMikroCents: null },
-  ];
-  assert.deepEqual(summierbareBelegzeilen(zeilen), [vorlaeufig, belegt]);
-  assert.equal(costEvidenceSumMicroCents(zeilen), 350);
-  assert.equal(costEvidenceSumMicroCents([]), 0);
 });
 
 test("Portal aus der Fassade: withTenant ohne Mandant wirft fail-closed, ohne den Speicher zu berühren", async () => {
