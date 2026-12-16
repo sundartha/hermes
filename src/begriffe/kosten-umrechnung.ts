@@ -21,7 +21,11 @@ function parseCostExponent(rawExponent: string | undefined): number | null {
   return exponent;
 }
 
-function shiftDecimalToMicroCents(digits: string, fracLength: number, exponent: number): number | null {
+function shiftDecimalToMicroCents(
+  digits: string,
+  fracLength: number,
+  exponent: number,
+): number | null {
   const shift = MICRO_CENT_DECIMALS - (fracLength - exponent);
   let shifted;
   if (shift >= 0) shifted = digits + "0".repeat(shift);

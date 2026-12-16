@@ -8,8 +8,8 @@ import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
 import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { callStartAnchorMs } from "../begriffe/anrufdauer.ts";
 import {
-  callStartAnchorMs,
   consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
   consultQuotaUsed,
 } from "../store/state-ops.js";

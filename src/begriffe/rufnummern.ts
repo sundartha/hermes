@@ -5,8 +5,31 @@ export function normNum(rawNumber: unknown): string {
 export const E164 = /^\+[1-9]\d{6,14}$/;
 
 const NANP_ISO_COUNTRIES = Object.freeze([
-  "US", "CA", "AG", "AI", "AS", "BB", "BM", "BS", "DM", "DO", "GD", "GU", "JM", "KN",
-  "KY", "LC", "MP", "MS", "PR", "SX", "TC", "TT", "VC", "VG", "VI",
+  "US",
+  "CA",
+  "AG",
+  "AI",
+  "AS",
+  "BB",
+  "BM",
+  "BS",
+  "DM",
+  "DO",
+  "GD",
+  "GU",
+  "JM",
+  "KN",
+  "KY",
+  "LC",
+  "MP",
+  "MS",
+  "PR",
+  "SX",
+  "TC",
+  "TT",
+  "VC",
+  "VG",
+  "VI",
 ]);
 
 export function isNanpCountry(countryIso: unknown): boolean {
@@ -90,10 +113,7 @@ function normalizeTrunkZeroTarget(num: string, homeCountry: string | null | unde
   return num;
 }
 
-export function normalizeDialTarget(
-  num: unknown,
-  homeCountry: string | null | undefined,
-): string {
+export function normalizeDialTarget(num: unknown, homeCountry: string | null | undefined): string {
   if (typeof num !== "string") return "";
   if (homeCountry === NANP_COUNTRY_CODE) return normalizeNanpTarget(num);
   return normalizeTrunkZeroTarget(num, homeCountry);
@@ -102,7 +122,12 @@ export function normalizeDialTarget(
 const DEFAULT_PRIVATE_NUMBER_CODES = Object.freeze(["+49"]);
 
 const CALLING_CODE_FOR_COUNTRY: Readonly<Record<string, string>> = Object.freeze({
-  DE: "+49", AT: "+43", CH: "+41", FR: "+33", GB: "+44", IE: "+353",
+  DE: "+49",
+  AT: "+43",
+  CH: "+41",
+  FR: "+33",
+  GB: "+44",
+  IE: "+353",
 });
 
 export function allowedPrivateNumberCodes(countryIso: unknown): readonly string[] {
@@ -133,7 +158,9 @@ export function countryAllowed(
   return allowedCodes.includes("*") || allowedCodes.some((prefix) => e164.startsWith(prefix));
 }
 
-const KAUFBARE_VORWAHLEN: Readonly<Record<string, string | undefined>> = Object.freeze({ US: NANP_COUNTRY_CODE });
+const KAUFBARE_VORWAHLEN: Readonly<Record<string, string | undefined>> = Object.freeze({
+  US: NANP_COUNTRY_CODE,
+});
 const UNBEKANNTES_LAND = "unbekannt";
 
 function nichtKaufbar(wo: string, land: string): Error {

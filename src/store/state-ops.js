@@ -14,14 +14,15 @@ import { E164 } from "../begriffe/rufnummern.ts";
 import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
 import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
+import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
+import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { istBekanntesKostenprofil } from "../billing/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
 import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
 import { stripResultEvidence, resultCardView } from "../call-result.ts";
 import { MEMORY_MAX_CALLS } from "../call-memory.ts";
-import { MS_PER_DAY, MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 import {
@@ -33,6 +34,15 @@ import {
   ausgangsReserveVersuchen,
   anrufReserveFreigeben,
 } from "./zustand/budget.js";
+export {
+  callStartAnchorMs,
+  remainingMaxDurationMs,
+  classifyCallTime,
+  cappedEndedAtMs,
+  carrierEndMsOf,
+} from "../begriffe/anrufdauer.ts";
+export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
+export { istKlingelRueckfrage };
 export {
   claimPlatformSpendWarning,
   deriveTenantBudgetFromPlan,
@@ -255,10 +265,6 @@ export async function anrufpauseSetzen(speicher, an, schreiben = alsGesamtFlush)
 function requireTenantId(tenantId) {
   if (!tenantId) throw new Error("createCall: tenantId ist Pflicht (kein Default-Tenant)");
   return tenantId;
-}
-
-export function openingLineHash(line) {
-  return crypto.createHash("sha256").update(line, "utf8").digest("hex");
 }
 
 function ownerMarkierungen({ calleeIsOwner, callerIsOwner }) {
@@ -578,37 +584,6 @@ export function recordCallEstimatedCostCents(state, callId, { costCents, chargeA
   return { call, changed: true };
 }
 
-export function callStartAnchorMs(call) {
-  return Date.parse(call.answeredAt ?? call.startedAt ?? "");
-}
-
-function callLimitMs(call, defaultMaxDurationS) {
-  return (call.maxDurationS || defaultMaxDurationS) * MS_PER_SECOND;
-}
-
-export function remainingMaxDurationMs(call, nowMs, defaultMaxDurationS) {
-  const anchor = callStartAnchorMs(call);
-  if (Number.isNaN(anchor)) return 0;
-  return Math.max(0, callLimitMs(call, defaultMaxDurationS) - (nowMs - anchor));
-}
-
-export function classifyCallTime(call, nowMs, defaultMaxDurationS) {
-  const remaining = remainingMaxDurationMs(call, nowMs, defaultMaxDurationS);
-  return { remaining, expired: remaining <= 0 };
-}
-
-export function cappedEndedAtMs(call, nowMs, defaultMaxDurationS) {
-  const anchor = callStartAnchorMs(call);
-  if (Number.isNaN(anchor)) return 0;
-  return Math.min(nowMs, anchor + callLimitMs(call, defaultMaxDurationS));
-}
-
-export function carrierEndMsOf(call, nowMs) {
-  const nachlaufStartIso = call.elNachlaufStartedAt;
-  if (!nachlaufStartIso) return nowMs;
-  return Math.min(nowMs, Date.parse(nachlaufStartIso));
-}
-
 export function recordFailureReason(state, callId, reason) {
   const call = getCall(state, callId);
   let changed = false;
@@ -667,11 +642,6 @@ export const recordAnsweredUnclearReason = recordProviderHandleOnce("answeredUnc
 export const recordElDetectorCounts = recordProviderHandleOnce("elDetectorCounts");
 
 export const recordBridgedAt = recordProviderHandleOnce("bridgedAt");
-
-export const FROM_SOURCE = Object.freeze({
-  TENANT_DID: "tenant_did",
-  PROVIDER_MEASURED: "provider_measured",
-});
 
 export function recordActualSender(state, callId, { e164, source }) {
   const call = getCall(state, callId);
@@ -911,10 +881,6 @@ export function isInCallConsult(call, consult) {
 export function inCallConsults(call) {
   if (!Array.isArray(call?.consults)) return [];
   return call.consults.filter((consult) => isInCallConsult(call, consult));
-}
-
-export function istKlingelRueckfrage(consult, grenzeMs) {
-  return Date.parse(consult.askedAt) < grenzeMs;
 }
 
 export function zustellbareKlingelAntwort(call) {

@@ -1,6 +1,7 @@
 import { config as defaultConfig } from "../config.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { callStartAnchorMs, carrierEndMsOf, chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store/state-ops.js";
+import { callStartAnchorMs, carrierEndMsOf } from "../begriffe/anrufdauer.ts";
+import { chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store/state-ops.js";
 import { tariffCentsPerMin } from "../telephony/outbound-gates.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { yearMonthKey } from "../utils/month.ts";
@@ -80,7 +81,7 @@ function billsCalibratedInboundRate(call: Tarifanruf): boolean {
   return call.direction === "inbound" && call.costProfile !== KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 }
 
-function liveVoiceMinutesOf(call: Tarifanruf, nowMs: number): number {
+function liveVoiceMinutesOf(call: Tarifanruf & Minutenanruf, nowMs: number): number {
   const elapsedMs = carrierEndMsOf(call, nowMs) - callStartAnchorMs(call);
   if (!Number.isFinite(elapsedMs)) return NaN;
   return Math.max(0, Math.ceil(elapsedMs / MS_PER_MINUTE));
