@@ -585,7 +585,7 @@ test("minutes: liest die Nutzungsereignisse des Mandanten neu, bevor es ueber di
   assert.deepEqual(reihenfolge, [["nachladen", "T"], ["pruefen"]]);
 });
 
-test("minutes: ohne Bezahlung liest das Tor nichts nach und laesst durch", async () => {
+test("minutes: auch mit paymentEnabled false laedt das Tor nach und lehnt aufgebrauchte Minuten mit 402 ab", async () => {
   const aufrufe = [];
   const { gates } = makeOutboundGates(
     makeDeps({
@@ -593,8 +593,9 @@ test("minutes: ohne Bezahlung liest das Tor nichts nach und laesst durch", async
       store: { nutzungsereignisseNachladen: async () => void aufrufe.push("nachladen"), planMinutesExceeded: () => true },
     }),
   );
-  assert.equal(await gateBy(gates, "minutes").run(baseCtx()), null);
-  assert.deepEqual(aufrufe, []);
+  const denial = await gateBy(gates, "minutes").run(baseCtx());
+  assert.equal(denial?.status, 402, "aufgebrauchte Minuten werden auch mit paymentEnabled false mit 402 abgelehnt");
+  assert.deepEqual(aufrufe, ["nachladen"], "das Tor laedt die Nutzungsereignisse auch mit paymentEnabled false nach");
 });
 
 test("minutes: ein Speicher ohne Nachladen entscheidet wie bisher", async () => {
