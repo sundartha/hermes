@@ -115,7 +115,20 @@ function signiertSenden(basis, ereignis) {
 const ABO_A = "sub_abweichend_a";
 const ABO_B = "sub_abweichend_b";
 
-function stripeMitAbrissDannErfolg() {
+const STARTER_PREIS = "price_starter_abo_plan";
+const BUSINESS_PREIS = "price_business_abo_plan";
+
+const stripeAbo = (id, status, preis) => ({
+  id,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status,
+  cancel_at_period_end: false,
+  cancel_at: null,
+  items: { object: "list", data: [{ id: `si_${id}`, price: { id: preis } }] },
+});
+
+function stripeMitAbrissDannErfolg(liste) {
   let anlagen = 0;
   const echtesFetch = globalThis.fetch;
   const abrufen = async (url, optionen = {}) => {
@@ -127,13 +140,15 @@ function stripeMitAbrissDannErfolg() {
         throw new TypeError("fetch failed", { cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }) });
       return Response.json({ id: ABO_B, status: "active" });
     }
+    if (String(url).startsWith(`${abos}?`) && (optionen.method ?? "GET") === "GET")
+      return Response.json({ object: "list", data: liste, has_more: false });
     return new Response("{}", { status: 404 });
   };
   return abrufen;
 }
 
-function mitHermes(fn) {
-  return withStripeStub(stripeMitAbrissDannErfolg(), async () => {
+function mitHermes(liste, fn) {
+  return withStripeStub(stripeMitAbrissDannErfolg(liste), async () => {
     const { store, runner } = await makePgTestStore();
     const protokoll = [];
     const sms = [];
@@ -166,6 +181,7 @@ function aboEreignis(typ, aboKennung, metadata) {
 }
 
 const ZUM_KUNDEN = { tenant_ref: KUNDE_TENANT, plan_slug: "starter" };
+const ZWEI_LAUFENDE = [stripeAbo(ABO_A, "active", STARTER_PREIS), stripeAbo(ABO_B, "active", BUSINESS_PREIS)];
 
 async function zweiMalAbonniert(h) {
   assert.equal((await h.abonnieren("starter")).status, 502);
@@ -176,44 +192,33 @@ async function zweiMalAbonniert(h) {
 }
 
 for (const typ of ["customer.subscription.created", "customer.subscription.updated"]) {
-  test(`abweichende Kennung: ${typ} fuer anderes Abo ueberschreibt Kennung und Plan nicht und loest Alarm aus`, async () => {
-    await mitHermes(async (h) => {
+  test(`abweichende Kennung: ${typ} fuer anderes Abo ueberschreibt Kennung und Plan nicht, wenn Stripe zwei laufende Abos liefert`, async () => {
+    await mitHermes(ZWEI_LAUFENDE, async (h) => {
       await zweiMalAbonniert(h);
       const vorher = h.store.tenantSubscription(KUNDE_TENANT);
       const antwort = await h.sende(aboEreignis(typ, ABO_A, ZUM_KUNDEN));
       assert.equal(antwort.status, 200);
       const nachher = h.store.tenantSubscription(KUNDE_TENANT);
       assert.deepEqual(nachher, vorher);
-      const meldungen = await h.betterStack.aufMeldungen(1);
-      assert.equal(meldungen.length, 1);
       assert.equal(h.sms.length, 0, "keine SMS mehr");
-      assert.equal(
-        meldungen[0].text,
-        `[Hermes] Abweichendes Abo: tenant=${KUNDE_TENANT} gespeichert=${ABO_B} ereignis=${ABO_A}`,
-      );
-      assert.deepEqual(
-        h.protokoll.filter(([aktion]) => aktion === "stripe_webhook_subscription_conflict"),
-        [["stripe_webhook_subscription_conflict", `tenant=${KUNDE_TENANT} stored=${ABO_B} event=${ABO_A}`]],
-      );
     });
   });
 }
 
-test("abweichende Kennung: Kuendigungsvormerkung fuer anderes Abo aendert nichts und loest Alarm aus", async () => {
-  await mitHermes(async (h) => {
+test("abweichende Kennung: Kuendigungsvormerkung fuer anderes Abo aendert nichts, wenn Stripe zwei laufende Abos liefert", async () => {
+  await mitHermes(ZWEI_LAUFENDE, async (h) => {
     await zweiMalAbonniert(h);
     const vorher = h.store.tenantSubscription(KUNDE_TENANT);
     const ereignis = aboEreignis("customer.subscription.updated", ABO_A, ZUM_KUNDEN);
     ereignis.data.object.cancel_at_period_end = true;
     assert.equal((await h.sende(ereignis)).status, 200);
     assert.deepEqual(h.store.tenantSubscription(KUNDE_TENANT), vorher);
-    assert.equal((await h.betterStack.aufMeldungen(1)).length, 1);
     assert.equal(h.sms.length, 0, "keine SMS mehr");
   });
 });
 
-test("gleiche Kennung wie gespeichert: Plan wird gesetzt, kein Alarm", async () => {
-  await mitHermes(async (h) => {
+test("gleiche Kennung wie gespeichert: Plan wird aus dem Abo bei Stripe gesetzt, kein Alarm", async () => {
+  await mitHermes([stripeAbo(ABO_B, "active", STARTER_PREIS)], async (h) => {
     await zweiMalAbonniert(h);
     const antwort = await h.sende(aboEreignis("customer.subscription.updated", ABO_B, { ...ZUM_KUNDEN, plan_slug: "starter" }));
     assert.equal(antwort.status, 200);
@@ -222,8 +227,8 @@ test("gleiche Kennung wie gespeichert: Plan wird gesetzt, kein Alarm", async () 
   });
 });
 
-test("Tenant ohne gespeicherte Kennung: created setzt Kennung und Plan, kein Alarm", async () => {
-  await mitHermes(async (h) => {
+test("Tenant ohne gespeicherte Kennung: created setzt Kennung und Plan aus dem Abo bei Stripe, kein Alarm", async () => {
+  await mitHermes([stripeAbo(ABO_A, "active", STARTER_PREIS)], async (h) => {
     assert.equal((await h.abonnieren("starter")).status, 502);
     assert.equal((await h.sende(aboEreignis("customer.subscription.created", ABO_A, ZUM_KUNDEN))).status, 200);
     const abo = h.store.tenantSubscription(KUNDE_TENANT);
@@ -233,16 +238,17 @@ test("Tenant ohne gespeicherte Kennung: created setzt Kennung und Plan, kein Ala
   });
 });
 
-test("Ende eines anderen Abos loest keinen Abweichungs-Alarm aus", async () => {
-  await mitHermes(async (h) => {
+test("Ende eines anderen Abos loest keinen Abweichungs-Alarm aus und laesst das laufende Abo stehen", async () => {
+  await mitHermes([stripeAbo(ABO_A, "canceled", STARTER_PREIS), stripeAbo(ABO_B, "active", BUSINESS_PREIS)], async (h) => {
     await zweiMalAbonniert(h);
     assert.equal((await h.sende(aboEreignis("customer.subscription.deleted", ABO_A, ZUM_KUNDEN))).status, 200);
+    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, ABO_B);
     assert.equal(h.sms.length, 0);
   });
 });
 
-test("Ereignis ohne Abo-Kennung fuer Tenant mit Kennung: Plan wird gesetzt, kein Alarm", async () => {
-  await mitHermes(async (h) => {
+test("Ereignis ohne Abo-Kennung fuer Tenant mit Kennung: Plan wird aus dem Abo bei Stripe gesetzt, kein Alarm", async () => {
+  await mitHermes([stripeAbo(ABO_B, "active", STARTER_PREIS)], async (h) => {
     await zweiMalAbonniert(h);
     const ereignis = aboEreignis("customer.subscription.updated", undefined, ZUM_KUNDEN);
     assert.equal((await h.sende(ereignis)).status, 200);

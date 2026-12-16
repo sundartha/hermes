@@ -47,11 +47,24 @@ const UMGEBUNG = {
   ...PLAN_PRICE_BOOT_ENV,
 };
 
+const STRIPE_KUNDE = "cus_kauf_echt";
+
+const aboBeiStripe = () => ({
+  id: ABO,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status: "active",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID } }] },
+});
+
 function stripeAntwort({ req, res, vermerke }) {
   vermerke({ methode: req.method, pfad: req.url });
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
   if (req.method === "POST" && req.url === "/v1/payment_intents")
     return res.end(JSON.stringify({ id: "pi_kauf_echt" }));
+  if (req.url.startsWith("/v1/subscriptions?"))
+    return res.end(JSON.stringify({ object: "list", data: [aboBeiStripe()], has_more: false }));
   if (req.url.startsWith("/v1/subscriptions/"))
     return res.end(
       JSON.stringify({
@@ -78,7 +91,7 @@ function ereignis({ id, abo, zeit }) {
         ...(abo ? { id: abo } : {}),
         status: "active",
         cancel_at_period_end: false,
-        metadata: { tenant_ref: MANDANT },
+        customer: STRIPE_KUNDE, metadata: { tenant_ref: MANDANT },
       },
     },
   });

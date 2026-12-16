@@ -143,8 +143,25 @@ function nummerVergeben(store) {
 const ALT = "sub_ende_alt";
 const NEU = "sub_ende_neu";
 
-function mitHermes(fn) {
-  return withStripeStub(async () => new Response("{}", { status: 404 }), async () => {
+const stripeAbo = (id, status, { kuendigungZumPeriodenende = false } = {}) => ({
+  id,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status,
+  cancel_at_period_end: kuendigungZumPeriodenende,
+  cancel_at: null,
+  items: { object: "list", data: [{ id: `si_${id}`, price: { id: "price_starter_abo_plan" } }] },
+});
+
+const stripeMitAbos = (liste) => async (url, optionen = {}) => {
+  const ziel = new URL(String(url));
+  if (ziel.pathname === "/v1/subscriptions" && (optionen.method ?? "GET") === "GET")
+    return Response.json({ object: "list", data: liste, has_more: false });
+  return new Response("{}", { status: 404 });
+};
+
+function mitHermes(liste, fn) {
+  return withStripeStub(stripeMitAbos(liste), async () => {
     const { store, runner } = await makePgTestStore();
     const protokoll = [];
     const messaging = () => ({ sendSms: async () => {} });
@@ -182,22 +199,17 @@ const status = (h) =>
     return rows[0].status;
   });
 
+const ALTES_BEENDET_NEUES_LAEUFT = [stripeAbo(ALT, "canceled"), stripeAbo(NEU, "active", { kuendigungZumPeriodenende: true })];
+
 test("Ende eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nicht", async () => {
-  await mitHermes(async (h) => {
+  await mitHermes(ALTES_BEENDET_NEUES_LAEUFT, async (h) => {
     await aktivMit(h, NEU);
     nummerVergeben(h.store);
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
-    const vorher = h.store.tenantSubscription(KUNDE_TENANT);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "active");
-    assert.deepEqual(h.store.tenantSubscription(KUNDE_TENANT), vorher);
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, NEU);
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).cancelAtPeriodEnd, true);
-    assert.deepEqual(
-      h.protokoll.filter(([aktion]) => aktion === "stripe_webhook_ignored"),
-      [["stripe_webhook_ignored", `action=suspend tenant=${KUNDE_TENANT} reason=not_held_subscription`]],
-    );
-    assert.equal(h.protokoll.some(([aktion]) => aktion === "stripe_webhook_suspend"), false);
     assert.equal((await h.holeMitSitzung("/api/self-service/state")).status, 200);
     const zustand = h.store.load();
     assert.equal(zustand.numbers.find((n) => n.id === "n_ende").status, "active");
@@ -206,17 +218,17 @@ test("Ende eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nich
   });
 });
 
-test("Ende des gespeicherten Abos sperrt und leert die Kennung", async () => {
-  await mitHermes(async (h) => {
+test("Ende des gespeicherten Abos sperrt und behaelt die Kennung in der Kopie", async () => {
+  await mitHermes([stripeAbo(ALT, "canceled")], async (h) => {
     await aktivMit(h, ALT);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "suspended");
-    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, null);
+    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, ALT, "die Kopie behält die Kennung des beendeten Abos");
   });
 });
 
 test("Ende eines Abos bei leerer gespeicherter Kennung sperrt weiterhin", async () => {
-  await mitHermes(async (h) => {
+  await mitHermes([stripeAbo(ALT, "canceled")], async (h) => {
     await aktivMit(h, null);
     assert.equal((await h.sende(geloescht(ALT))).status, 200);
     assert.equal(await status(h), "suspended");
@@ -224,7 +236,7 @@ test("Ende eines Abos bei leerer gespeicherter Kennung sperrt weiterhin", async 
 });
 
 test("fehlgeschlagene Zahlung eines alten Abos sperrt den Tenant mit anderem gespeicherten Abo nicht", async () => {
-  await mitHermes(async (h) => {
+  await mitHermes(ALTES_BEENDET_NEUES_LAEUFT, async (h) => {
     await aktivMit(h, NEU);
     assert.equal((await h.sende(zahlungFehlt(ALT))).status, 200);
     assert.equal(await status(h), "active");
@@ -232,11 +244,12 @@ test("fehlgeschlagene Zahlung eines alten Abos sperrt den Tenant mit anderem ges
   });
 });
 
-test("fehlgeschlagene Zahlung ohne Abo-Kennung sperrt weiterhin und behaelt die Kennung", async () => {
-  await mitHermes(async (h) => {
+test("fehlgeschlagene Zahlung ohne Abo-Kennung ergibt zahlung_offen, laesst den Tenant aktiv und behaelt die Kennung", async () => {
+  await mitHermes([stripeAbo(NEU, "past_due")], async (h) => {
     await aktivMit(h, NEU);
     assert.equal((await h.sende(zahlungFehlt(null))).status, 200);
-    assert.equal(await status(h), "suspended");
+    assert.equal(h.store.tenantSubscription(KUNDE_TENANT).zustand, "zahlung_offen", "Kopie hat den Zustand zahlung_offen");
+    assert.equal(await status(h), "active", "das Login bleibt, die Sperre kommt aus der Kopie");
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, NEU);
   });
 });

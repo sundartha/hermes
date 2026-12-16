@@ -8,6 +8,7 @@ const MIT_NAMEN = "t_mit_namen";
 const OHNE_NAMEN = "t_ohne_namen";
 const UNBEKANNT = "t_unbekannt";
 const NUMMER = "+4930123456";
+const ABO_ENDET_AM_S = 1893456000;
 
 async function speicherMitMandanten() {
   const { store, db } = await makePgTestStore();
@@ -96,6 +97,8 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     activationPending: false,
     periodCreditRevoked: false,
     cancelAtPeriodEnd: false,
+    zustand: null,
+    endetAm: null,
   };
   assert.deepEqual(store.tenantSubscription(OHNE_NAMEN), standard);
   assert.deepEqual(store.tenantSubscription(UNBEKANNT), standard);
@@ -107,6 +110,8 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     activationPending: true,
     periodCreditRevoked: true,
     cancelAtPeriodEnd: true,
+    zustand: "zahlung_offen",
+    endetAm: ABO_ENDET_AM_S,
   });
   assert.deepEqual(store.tenantSubscription(MIT_NAMEN), {
     subscriptionId: "sub_x1",
@@ -117,5 +122,7 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     activationPending: true,
     periodCreditRevoked: true,
     cancelAtPeriodEnd: true,
+    zustand: "zahlung_offen",
+    endetAm: ABO_ENDET_AM_S,
   });
 });

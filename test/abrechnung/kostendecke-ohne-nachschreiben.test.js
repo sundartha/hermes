@@ -3,14 +3,17 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
 import { PRICES } from "../_prices.js";
+import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import {
   STRIPE_LESEN_SCHLUESSEL,
   STRIPE_ROUTEN_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
+const STRIPE_BASIS = "http://127.0.0.1:1";
+
 Object.assign(process.env, {
   PAYMENT_ENABLED: "true",
-  STRIPE_API_BASE: "http://127.0.0.1:1",
+  STRIPE_API_BASE: STRIPE_BASIS,
   STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   STRIPE_STARTER_PRICE_ID: "price_decke_starter",
@@ -86,16 +89,49 @@ function tarifwechsel(tenantId) {
   };
 }
 
+const starterAbo = () => ({
+  id: ABO,
+  object: "subscription",
+  customer: KUNDE,
+  status: "active",
+  cancel_at_period_end: false,
+  latest_invoice: { total: 0 },
+  items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: "price_decke_starter" } }] },
+});
+
+function stripeAntwort(adresse) {
+  if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === KUNDE)
+    return Response.json({ object: "list", data: [starterAbo()], has_more: false });
+  if (adresse.pathname === `/v1/subscriptions/${ABO}`) return Response.json(starterAbo());
+  return Response.json({}, { status: 404 });
+}
+
+async function mitStripeAbo(ablauf) {
+  const echtesFetch = globalThis.fetch;
+  globalThis.fetch = async (ziel, init) => {
+    const adresse = new URL(String(ziel));
+    if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
+    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+  };
+  try {
+    return await ablauf();
+  } finally {
+    globalThis.fetch = echtesFetch;
+  }
+}
+
 async function zustellen(hermes, ereignis) {
   const koerper = JSON.stringify(ereignis);
   const mac = createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS)
     .update(`${ZEIT_S}.${koerper}`)
     .digest("hex");
-  const antwort = await hermes.anfrage("/webhooks/stripe", {
-    method: "POST",
-    headers: { "content-type": "application/json", "stripe-signature": `t=${ZEIT_S},v1=${mac}` },
-    body: koerper,
-  });
+  const antwort = await mitStripeAbo(() =>
+    hermes.anfrage("/webhooks/stripe", {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": `t=${ZEIT_S},v1=${mac}` },
+      body: koerper,
+    }),
+  );
   await antwort.arrayBuffer();
   await store.drainFlushes();
   return antwort.status;

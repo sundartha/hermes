@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
-import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
@@ -12,6 +13,9 @@ const TENANT = "t_tausch_wege";
 const ALTE_NUMMER = "+4915799990003";
 const ERSATZ_NUMMER = "+12025550133";
 const JSON_KOPF = { "content-type": "application/json" };
+const STRIPE_KUNDE = `cus_${TENANT}`;
+const STRIPE_BASIS = "https://stripe.tausch-wege.invalid";
+const STARTER_PREIS = "price_starter_tausch_wege";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
@@ -20,6 +24,7 @@ const { runNummerntausch } = await import("../../src/worker/nummerntausch.ts");
 
 async function mandantMitDeutscherNummer() {
   store.load().tenants.push({ id: TENANT, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
+  store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
   store.load().numbers.push({
     id: "num_tausch_wege",
     tenantId: TENANT,
@@ -38,7 +43,39 @@ async function mandantMitDeutscherNummer() {
     maxNumbers: NUMMERN_OBERGRENZE,
     maxNumbersPerTenant: 1,
   });
-  Object.assign(config.billing, { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS });
+  Object.assign(config.billing, {
+    paymentEnabled: true,
+    stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
+    stripeSecretKey: STRIPE_TAUSCH_WEGE_SCHLUESSEL,
+    stripeApiBase: STRIPE_BASIS,
+    stripeStarterPriceId: STARTER_PREIS,
+  });
+}
+
+const aktivesAbo = () => ({
+  id: `sub_${TENANT}`,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status: "active",
+  cancel_at_period_end: false,
+  latest_invoice: { total: 0 },
+  items: { object: "list", data: [{ id: `si_${TENANT}`, price: { id: STARTER_PREIS } }] },
+});
+
+async function mitAktivemAbo(ablauf) {
+  const echtesFetch = globalThis.fetch;
+  globalThis.fetch = (ziel, init = {}) => {
+    const adresse = new URL(String(ziel));
+    if (adresse.origin !== STRIPE_BASIS)
+      return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]) });
+    if (adresse.pathname === "/v1/subscriptions") return Promise.resolve(Response.json({ object: "list", data: [aktivesAbo()], has_more: false }));
+    return Promise.resolve(Response.json(aktivesAbo()));
+  };
+  try {
+    return await ablauf();
+  } finally {
+    globalThis.fetch = echtesFetch;
+  }
 }
 
 async function betreiberAnfrage(pfad, koerper) {
@@ -59,16 +96,18 @@ async function zahlungSenden() {
   const rumpf = JSON.stringify({
     type: "customer.subscription.created",
     data: {
-      object: { id: `sub_${TENANT}`, status: "active", metadata: { tenant_ref: TENANT, plan_slug: "starter" } },
+      object: { id: `sub_${TENANT}`, customer: STRIPE_KUNDE, status: "active", metadata: { tenant_ref: TENANT, plan_slug: "starter" } },
     },
   });
   const zeit = Math.floor(Date.now() / MS_PER_S);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  return laufendesHermes().anfrage("/webhooks/stripe", {
-    method: "POST",
-    headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
-    body: rumpf,
-  });
+  return mitAktivemAbo(() =>
+    laufendesHermes().anfrage("/webhooks/stripe", {
+      method: "POST",
+      headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
+      body: rumpf,
+    }),
+  );
 }
 
 function nummernDesMandanten() {

@@ -1,28 +1,37 @@
 import type { Response } from "express";
-import { verifyStripeSignature, applyStripeWebhookSerialized } from "../billing/webhook.ts";
+import { z } from "zod";
+import { verifyStripeSignature } from "../billing/webhook.ts";
+import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis } from "../billing/abo-abgleich.ts";
+import { provisionAuditDetail } from "../billing/provision-outcome.ts";
 import { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
 import { HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
-type Ereignis = Parameters<typeof applyStripeWebhookSerialized>[0];
-type WebhookAbhaengigkeiten = Parameters<typeof applyStripeWebhookSerialized>[1];
+type AbgleichDeps = AbgleichAbhaengigkeiten["deps"];
 
 interface Konfiguration {
-  billing: { paymentEnabled: boolean; stripeWebhookSecret: string | null | undefined };
+  billing: AbgleichDeps["config"]["billing"] & { paymentEnabled: boolean; stripeWebhookSecret: string | null | undefined };
 }
 
-interface Abhaengigkeiten extends Omit<WebhookAbhaengigkeiten, "req"> {
+type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
   config: Konfiguration;
   messaging: unknown;
-}
+  store: AbgleichDeps["store"] & { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined };
+};
 
 interface Anfrage {
   rawBody: Buffer;
   headers: { "stripe-signature"?: string | undefined };
 }
 
-const parseEreignis: (text: string) => Ereignis = JSON.parse;
+export const AKTIVIERUNG_ALARM_PRAEFIX = "[Hermes] Aktivierung wartet auf Provisioning: ";
+
+const TEXT_ODER_LEER = z.string().nullish().catch(null);
+const MELDUNGS_OBJEKT = z.object({ object: TEXT_ODER_LEER, id: TEXT_ODER_LEER, customer: TEXT_ODER_LEER }).passthrough();
+const MELDUNGS_DATEN = z.object({ object: MELDUNGS_OBJEKT });
+const MELDUNG = z.object({ id: TEXT_ODER_LEER, data: MELDUNGS_DATEN.nullish().catch(null) });
+
 const sendeAlarm: (args: {
   messaging: unknown;
   config: unknown;
@@ -33,55 +42,80 @@ const sendeAlarm: (args: {
   jetzt: () => Date;
 }) => void = sendBootstrapAlertSms;
 
-export function makeStripeWebhookRoute({
-  config,
-  store,
-  audit,
-  accounts,
-  sessions,
-  billing,
-  provision,
-  messaging,
-  numberProvisioner,
-  workos,
-  auditStore,
-  sipRegistrar,
-}: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
+function kundeDerMeldung(text: string): { kunde: string | null; ereignis: string | undefined } | null {
+  let roh: unknown;
+  try {
+    roh = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const meldung = MELDUNG.safeParse(roh);
+  if (!meldung.success) return null;
+  const { id, data } = meldung.data;
+  const objekt = data?.object;
+  const kunde = objekt?.object === "customer" ? objekt.id : objekt?.customer;
+  return { kunde: kunde ?? null, ereignis: id ?? undefined };
+}
+
+type Alarmwege = Pick<Abhaengigkeiten, "config" | "store" | "messaging">;
+
+function aktivierungAlarmieren({ messaging, config, store }: Alarmwege, mandant: string, abgleich: AbgleichErgebnis): void {
+  if (abgleich.aktivierung?.activated !== false) return;
+  sendeAlarm({
+    messaging, config, store, prefix: AKTIVIERUNG_ALARM_PRAEFIX,
+    detail: `tenant=${mandant} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}`,
+    logTag: "stripe-money-event", jetzt: () => jetztDatum(),
+  });
+}
+
+function signaturGueltig(req: Anfrage, config: Konfiguration): boolean {
+  return verifyStripeSignature({
+    rawBody: req.rawBody,
+    signatureHeader: req.headers["stripe-signature"],
+    secret: config.billing.stripeWebhookSecret,
+    nowS: Math.floor(jetztMs() / MS_PER_SECOND),
+  });
+}
+
+type Verlauf = { art: "kein_mandant" } | { art: "fehler" } | { art: "ok"; mandant: string; abgleich: AbgleichErgebnis };
+
+async function abgleichFuer(
+  meldung: { kunde: string | null; ereignis: string | undefined },
+  { store, ...rest }: Omit<Abhaengigkeiten, "messaging">,
+  req: unknown,
+): Promise<Verlauf> {
+  try {
+    const mandant = (meldung.kunde ? store.findTenantByCustomer(meldung.kunde) : null)?.id ?? null;
+    if (mandant === null) return { art: "kein_mandant" };
+    const abgleich = await aboAbgleichen({ tenant: mandant, deps: { ...rest, store, req } });
+    return abgleich.stripeFehler ? { art: "fehler" } : { art: "ok", mandant, abgleich };
+  } catch (err) {
+    console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(meldung.ereignis)}: ${err instanceof Error ? err.message : String(err)}`);
+    return { art: "fehler" };
+  }
+}
+
+export function makeStripeWebhookRoute(abhaengigkeiten: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
+  const { messaging, ...dienste } = abhaengigkeiten;
+  const { config, store, audit } = dienste;
   return async (req, res) => {
-    const ok = verifyStripeSignature({
-      rawBody: req.rawBody,
-      signatureHeader: req.headers["stripe-signature"],
-      secret: config.billing.stripeWebhookSecret,
-      nowS: Math.floor(jetztMs() / MS_PER_SECOND),
-    });
-    if (!ok) {
-      audit("stripe_webhook_rejected", req, "signature");
+    if (!signaturGueltig(req, config)) {
+      audit?.("stripe_webhook_rejected", req, "signature");
       antworteFehler(res, HTTP_BAD_REQUEST, "invalid_signature");
       return;
     }
-    let event: Ereignis;
-    try {
-      event = parseEreignis(req.rawBody.toString("utf8"));
-    } catch {
+    const meldung = kundeDerMeldung(req.rawBody.toString("utf8"));
+    if (!meldung) {
       antworteFehler(res, HTTP_BAD_REQUEST, "bad_payload");
       return;
     }
-    let outcome: Awaited<ReturnType<typeof applyStripeWebhookSerialized>>;
-    try {
-      outcome = await applyStripeWebhookSerialized(event, {
-        store, accounts, sessions, audit, req, provision, billing,
-        numberProvisioner, workos, auditStore, sipRegistrar,
-      });
-    } catch (err) {
-      console.error(`[stripe-webhook] Ereignis nicht angewendet event=${String(event.id)}: ${err instanceof Error ? err.message : String(err)}`);
+    const verlauf = await abgleichFuer(meldung, dienste, req);
+    if (verlauf.art === "fehler") {
       antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
       return;
     }
-    if (outcome?.alarm)
-      sendeAlarm({
-        messaging, config, store, prefix: outcome.alarm.prefix, detail: outcome.alarm.detail,
-        logTag: "stripe-money-event", jetzt: () => jetztDatum(),
-      });
+    if (verlauf.art === "kein_mandant") audit?.("stripe_webhook_ignored", req, "no_tenant");
+    else aktivierungAlarmieren({ messaging, config, store }, verlauf.mandant, verlauf.abgleich);
     res.json({ received: true });
   };
 }

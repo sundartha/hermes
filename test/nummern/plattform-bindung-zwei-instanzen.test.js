@@ -7,6 +7,7 @@ import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { TAUSCH_ERGEBNIS } from "../../src/store.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -26,6 +27,23 @@ const GESCHLOSSEN_ZEIT = "2026-11-24T10:00:00.000Z";
 const MS_JE_SEKUNDE = 1_000;
 const JETZT_MS = Date.parse("2026-11-24T10:00:00.000Z");
 const NUMMERN_OBERGRENZE = 50;
+const STRIPE_KUNDE = "cus_pnu_kunde";
+const STRIPE_KONFIG = {
+  stripeStarterPriceId: "price_starter_pnu",
+  stripeBusinessPriceId: "price_business_pnu",
+};
+const KUENDIGUNG_ZUM_S = JETZT_MS / MS_JE_SEKUNDE;
+const beendetesAbo = () => ({
+  id: ABO,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status: "canceled",
+  cancel_at_period_end: true,
+  items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: STRIPE_KONFIG.stripeStarterPriceId }, current_period_end: KUENDIGUNG_ZUM_S }] },
+});
+
+const stripeMitBeendetemAbo = stripeAboAttrappe(() => [beendetesAbo()]);
+
 const KONFIGURATION = withConfigNamespaces({
   provisioningEnabled: true,
   maxNumbers: NUMMERN_OBERGRENZE,
@@ -74,7 +92,7 @@ function aboEnde() {
     id: "evt_pnu_kunde",
     type: "customer.subscription.deleted",
     created: JETZT_MS / MS_JE_SEKUNDE,
-    data: { object: { id: ABO, metadata: { tenant_ref: KUNDE } } },
+    data: { object: { id: ABO, customer: STRIPE_KUNDE, metadata: { tenant_ref: KUNDE } } },
   });
   const zeit = JETZT_MS / MS_JE_SEKUNDE;
   const mac = createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${koerper}`).digest("hex");
@@ -83,15 +101,16 @@ function aboEnde() {
 
 async function kuendigen(t, store) {
   t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
-  store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true });
+  store.setTenantStripe(KUNDE, { customerId: STRIPE_KUNDE });
+  store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" });
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
+    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
     store,
     audit: () => {},
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },
-    billing: {},
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
     workos: null,

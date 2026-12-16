@@ -8,6 +8,7 @@ import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { STRIPE_ALARM_GEHEIMNIS, TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -242,15 +243,34 @@ const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt"
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
 await speicher.zustandNachladen();
+const STARTER_PREIS = "price_starter_waechter";
+const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
+const aktivesAbo = () => ({
+  id: "sub_waechter",
+  object: "subscription",
+  customer: "cus_waechter",
+  status: "active",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: "si_waechter", price: { id: STARTER_PREIS } }] },
+});
+const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
 let ereignisNr = 0;
-async function sendeRueckbuchung(messaging, betterstackAlertUrl) {
+async function sendeAktivierungOhneNummer(messaging, betterstackAlertUrl) {
   ereignisNr += 1;
-  const koerper = JSON.stringify({ id: `evt_waechter_${ereignisNr}`, type: "charge.dispute.created", data: { object: { customer: "cus_waechter" } } });
+  const abo = { id: "sub_waechter", object: "subscription", status: "active", customer: "cus_waechter" };
+  const ereignis = { id: `evt_waechter_${ereignisNr}`, type: "customer.subscription.updated", data: { object: { ...abo, metadata: { tenant_ref: "t_waechter", plan_slug: "starter" } } } };
+  const koerper = JSON.stringify(ereignis);
   const zeit = Math.floor(Date.now() / 1000);
   const mac = crypto.createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${koerper}`).digest("hex");
   const route = makeStripeWebhookRoute({
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, platformAlertSmsTo: SMS_ZIEL, betterstackAlertUrl }),
-    store: speicher, audit: () => {}, accounts: {}, sessions: {}, billing: {}, provision: async () => {}, messaging,
+    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, platformAlertSmsTo: SMS_ZIEL, betterstackAlertUrl, ...STRIPE_KONFIG }),
+    store: speicher,
+    audit: () => {},
+    accounts: { setStatus: async () => {} },
+    sessions: { invalidateByTenant: async () => {} },
+    billing: stripeBilling,
+    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
+    messaging,
   });
   const res = { json: (antwort) => antwort, status: () => res };
   await route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, res);
@@ -276,12 +296,12 @@ test("Alarm-SMS an den Betreiber: ohne Bootstrap-Nummer nur die Warnung, mit Num
     const betterStack = await starteBetterStackAttrappe({ antwortStatus: 500 });
     const versendet = [];
     try {
-      await sendeRueckbuchung(() => ({ sendSms: async (sms) => versendet.push(sms) }), betterStack.url);
+      await sendeAktivierungOhneNummer(() => ({ sendSms: async (sms) => versendet.push(sms) }), betterStack.url);
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 1);
       assert.deepEqual(versendet, []);
       await warteBis(t, { quellen: [ereignisse] }, () => zeilen.some((zeile) => /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: HTTP 500$/.test(zeile)));
       speicher.load().numbers.push({ id: "num_boot", e164: SENDER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active" });
-      await sendeRueckbuchung(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
+      await sendeAktivierungOhneNummer(() => ({ sendSms: async () => Promise.reject(new Error("sms kaputt")) }), betterStack.url);
       await warteBis(t, { quellen: [betterStack.ereignisse] }, () => betterStack.meldungen.length >= 2);
       assert.ok(!zeilen.includes(WARNUNG_OHNE_BOOTSTRAP), "kein SMS-Weg mehr");
       assert.ok(!zeilen.includes(GELD_WARNUNG), "kein SMS-Weg mehr");

@@ -5,6 +5,7 @@ export function mitSperreGelesen(store) {
       inactive: () => store.tenantInactive(tenantId),
       billingHold: () => store.billingHoldActive(tenantId),
       activeSubscriber: (minLevel) => store.tenantActiveSubscriber(tenantId, minLevel),
+      aboZustand: () => store.tenantSubscription?.(tenantId)?.zustand ?? null,
     }),
   });
 }

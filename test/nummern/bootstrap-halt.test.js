@@ -12,6 +12,7 @@ import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP_MANDANT } from "../../src/begriffe/mandant.ts";
 
 const BOOTSTRAP_NUMMER = "+15005550006";
@@ -25,6 +26,23 @@ const MS_JE_SEKUNDE = 1_000;
 const HALT_ZWECK = "bootstrap_number_hold";
 const HALT_NOTIZ = "abgeleitet aus der aktiven Bootstrap-Nummer (Halt gegen Freigabe)";
 const ABO = "sub_bootstrap_halt";
+const STRIPE_KUNDE = "cus_bootstrap_halt";
+const STRIPE_KONFIG = {
+  stripeStarterPriceId: "price_starter_bootstrap_halt",
+  stripeBusinessPriceId: "price_business_bootstrap_halt",
+};
+const KUENDIGUNG_ZUM_S = 1767225600;
+const GEKUENDIGTE_KOPIE = { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" };
+const beendetesAbo = () => ({
+  id: ABO,
+  object: "subscription",
+  customer: STRIPE_KUNDE,
+  status: "canceled",
+  cancel_at_period_end: true,
+  items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: STRIPE_KONFIG.stripeStarterPriceId }, current_period_end: KUENDIGUNG_ZUM_S }] },
+});
+
+const stripeMitBeendetemAbo = stripeAboAttrappe(() => [beendetesAbo()]);
 
 const NUTZUNG_SQL = `SELECT id, e164, purpose, provider, tenant_id AS "tenantId", note,
   bound_at::text AS "boundAt", released_at::text AS "releasedAt"
@@ -70,7 +88,7 @@ function aboEnde() {
     id: "evt_bootstrap_halt",
     type: "customer.subscription.deleted",
     created: Math.floor(Date.now() / MS_JE_SEKUNDE),
-    data: { object: { id: ABO, metadata: { tenant_ref: BOOTSTRAP_MANDANT } } },
+    data: { object: { id: ABO, customer: STRIPE_KUNDE, metadata: { tenant_ref: BOOTSTRAP_MANDANT } } },
   });
   const zeit = Math.floor(Date.now() / MS_JE_SEKUNDE);
   const mac = createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${koerper}`).digest("hex");
@@ -140,15 +158,16 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     boundAt: "x",
     releasedAt: null,
   });
-  store.setTenantSubscription(BOOTSTRAP_MANDANT, { subscriptionId: ABO, cancelAtPeriodEnd: true });
+  store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
+  store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
+    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
     store,
     audit: () => {},
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },
-    billing: {},
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
     workos: null,
@@ -251,7 +270,8 @@ async function kuendigeMitStartzeilen(gestartet) {
     releasedAt: null,
   });
   zustand.platformNumberUse.find((zeile) => zeile.purpose === ALERT_ZWECK).releasedAt = "geschlossen";
-  store.setTenantSubscription(BOOTSTRAP_MANDANT, { subscriptionId: ABO, cancelAtPeriodEnd: true });
+  store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
+  store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const vorher = offeneZeilen(store.load(), ALERT_ZWECK).length;
   const provisioner = fakeProvisioner();
   const eintraege = [];
@@ -260,12 +280,12 @@ async function kuendigeMitStartzeilen(gestartet) {
     auditStore: { record: (eintrag) => { eintraege.push(eintrag); return Promise.resolve(); } },
     store,
     workos: null,
-    billing: {},
+    billing: stripeMitBeendetemAbo,
     provision: async () => {},
     sessions: { invalidateByTenant: async () => {} },
     accounts: { setStatus: async () => {} },
     audit: () => {},
-    config: withConfigNamespaces({ stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, paymentEnabled: true }),
+    config: withConfigNamespaces({ stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, paymentEnabled: true, ...STRIPE_KONFIG }),
   });
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };

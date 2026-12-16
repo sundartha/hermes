@@ -9,7 +9,8 @@ const ZEITPUNKT = 1_900_000_000;
 function wertFuer(feld, standard) {
   if (feld === "planSlug") return "starter";
   if (typeof standard === "boolean") return !standard;
-  if (feld.startsWith("currentPeriod")) return ZEITPUNKT;
+  if (feld.startsWith("currentPeriod") || feld === "endetAm") return ZEITPUNKT;
+  if (feld === "zustand") return "zahlung_offen";
   return "sub_5389";
 }
 

@@ -1,0 +1,131 @@
+import { z } from "zod";
+import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
+
+export { KUNDENZUSTAND };
+
+export const ABGLEICH_ERGEBNIS = Object.freeze({
+  WEISS_NICHT: "weiss_nicht",
+  ZWEI_LAUFENDE: "zwei_laufende",
+});
+
+type Zustand = (typeof KUNDENZUSTAND)[keyof typeof KUNDENZUSTAND];
+
+const ZUSTAND_JE_STATUS: Readonly<Record<string, Zustand>> = Object.freeze({
+  active: KUNDENZUSTAND.AKTIV,
+  trialing: KUNDENZUSTAND.AKTIV,
+  past_due: KUNDENZUSTAND.ZAHLUNG_OFFEN,
+  unpaid: KUNDENZUSTAND.ZAHLUNG_OFFEN,
+  incomplete: KUNDENZUSTAND.ZAHLUNG_OFFEN,
+  paused: KUNDENZUSTAND.ZAHLUNG_OFFEN,
+  canceled: KUNDENZUSTAND.BEENDET,
+  incomplete_expired: KUNDENZUSTAND.BEENDET,
+});
+
+const ZEITPUNKT = z.number().nullish().catch(null);
+const WAHRHEITSWERT = z.boolean().nullish().catch(null);
+const PREIS = z.object({ id: z.string() });
+const PREIS_ODER_LEER = PREIS.nullish().catch(null);
+const POSTEN = z.object({ price: PREIS_ODER_LEER }).passthrough();
+const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
+const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
+const STRIPE_ABO = z
+  .object({
+    id: z.string().min(1),
+    status: z.string(),
+    cancel_at_period_end: WAHRHEITSWERT,
+    cancel_at: ZEITPUNKT,
+    ended_at: ZEITPUNKT,
+    canceled_at: ZEITPUNKT,
+    created: ZEITPUNKT,
+    items: POSTEN_ODER_LEER,
+  })
+  .passthrough();
+
+type StripeAbo = z.infer<typeof STRIPE_ABO>;
+
+export interface Kundenzustand {
+  ergebnis: Zustand | (typeof ABGLEICH_ERGEBNIS)[keyof typeof ABGLEICH_ERGEBNIS];
+  aboKennung: string | null;
+  planSlug: string | null;
+  currentPeriodStart: number | null;
+  currentPeriodEnd: number | null;
+  endetAm: number | null;
+  kuendigungVorgemerkt: boolean;
+  paymentMethodId: string | null;
+  paymentMethodType: string | null;
+  kennungen: string[];
+}
+
+interface Optionen {
+  tarifZuPreis: Readonly<Record<string, string | null | undefined>>;
+  kennungInKopie: string | null | undefined;
+}
+
+const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = []): Kundenzustand => ({
+  ergebnis,
+  aboKennung: null,
+  planSlug: null,
+  currentPeriodStart: null,
+  currentPeriodEnd: null,
+  endetAm: null,
+  kuendigungVorgemerkt: false,
+  paymentMethodId: null,
+  paymentMethodType: null,
+  kennungen,
+});
+
+const laeuft = (abo: StripeAbo): boolean => ZUSTAND_JE_STATUS[abo.status] !== KUNDENZUSTAND.BEENDET;
+
+function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
+  const posten = abo.items?.data[0];
+  const preis = posten?.price?.id;
+  if (!preis) return null;
+  return Object.keys(tarifZuPreis).find((tarif) => tarifZuPreis[tarif] === preis) ?? null;
+}
+
+function endetAmVon(abo: StripeAbo, periodenende: number | null): number | null {
+  if (typeof abo.cancel_at === "number") return abo.cancel_at;
+  return abo.cancel_at_period_end === true ? periodenende : null;
+}
+
+function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
+  const periode = periodFieldsOf(abo);
+  const periodenende = periode.currentPeriodEnd ?? null;
+  return {
+    ergebnis: ZUSTAND_JE_STATUS[abo.status] ?? ABGLEICH_ERGEBNIS.WEISS_NICHT,
+    aboKennung: abo.id,
+    planSlug,
+    currentPeriodStart: periode.currentPeriodStart ?? null,
+    currentPeriodEnd: periodenende,
+    endetAm: endetAmVon(abo, periodenende),
+    kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
+    paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
+    paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
+    kennungen: [abo.id],
+  };
+}
+
+const beendetSeit = (abo: StripeAbo): number => abo.ended_at ?? abo.canceled_at ?? abo.created ?? 0;
+
+function beendetesAbo(beendete: StripeAbo[], kennungInKopie: string | null | undefined): StripeAbo | null {
+  if (kennungInKopie) return beendete.find((abo) => abo.id === kennungInKopie) ?? null;
+  return [...beendete].sort((links, rechts) => beendetSeit(rechts) - beendetSeit(links))[0] ?? null;
+}
+
+export function kundenzustandAus(abos: readonly unknown[], { tarifZuPreis, kennungInKopie }: Optionen): Kundenzustand {
+  const gelesen = abos.map((abo) => STRIPE_ABO.safeParse(abo));
+  const alle = gelesen.flatMap((abo) => (abo.success ? [abo.data] : []));
+  if (alle.length === 0 || alle.length !== gelesen.length) return ohneAntwort(ABGLEICH_ERGEBNIS.WEISS_NICHT);
+  if (alle.some((abo) => ZUSTAND_JE_STATUS[abo.status] === undefined)) return ohneAntwort(ABGLEICH_ERGEBNIS.WEISS_NICHT);
+  const laufende = alle.filter(laeuft);
+  if (laufende.length > 1) return ohneAntwort(ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE, laufende.map((abo) => abo.id));
+  const laufend = laufende[0];
+  if (laufend) {
+    const planSlug = planDesPreises(laufend, tarifZuPreis);
+    return planSlug ? zusammenstellen(laufend, planSlug) : ohneAntwort(ABGLEICH_ERGEBNIS.WEISS_NICHT);
+  }
+  const beendet = beendetesAbo(alle, kennungInKopie);
+  if (!beendet) return ohneAntwort(ABGLEICH_ERGEBNIS.WEISS_NICHT);
+  return { ...zusammenstellen(beendet, planDesPreises(beendet, tarifZuPreis)), endetAm: null, kuendigungVorgemerkt: false };
+}

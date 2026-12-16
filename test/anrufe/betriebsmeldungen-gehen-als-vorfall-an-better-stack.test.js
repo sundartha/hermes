@@ -1,35 +1,76 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { makePgTestStore } from "../pg-helpers.js";
+import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const BETTERSTACK_FRIST_MS = 5000;
 const MELDEZEILE_MAX_ZEICHEN = 1000;
 const KUNDE = "cus_vorfall1";
-const MELDEZEILE_VOR_MANDANT = "[Hermes] Zahlungsereignis: type=charge.dispute.created tenant=";
+const STARTER_PREIS = "price_starter_vorfall";
+const STRIPE_KONFIG = {
+  stripeStarterPriceId: STARTER_PREIS,
+  stripeBusinessPriceId: "price_business_vorfall",
+};
+const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
+const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";
 const ANLASS = "stripe-money-event";
+const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, stripe_customer_id)
+  VALUES ($1, 'suspended', 'Kunde Vorfall', 'Kunde', $2) ON CONFLICT (id) DO NOTHING`;
+const echtesFetch = globalThis.fetch;
+
+const speicher = await makePgTestStore();
+
+const aktivesAbo = () => ({
+  id: "sub_vorfall1",
+  object: "subscription",
+  customer: KUNDE,
+  status: "active",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: "si_vorfall1", price: { id: STARTER_PREIS } }] },
+});
+
+const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
+
+const weiterreichen = (ziel, init) =>
+  echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+
+const kundeVon = (mandant) => `${KUNDE}_${mandant}`;
+
+async function mandantMitAbo(mandant) {
+  const { store, db } = speicher;
+  await db.query(MANDANT_SQL, [mandant, kundeVon(mandant)]);
+  await store.ensureTenant(mandant);
+  return store;
+}
 
 async function melde({ adresse, mandant = "t_vorfall1" }) {
-  const rumpf = JSON.stringify({ id: "evt_vorfall1", type: "charge.dispute.created", data: { object: { customer: KUNDE } } });
+  const store = await mandantMitAbo(mandant);
+  const abo = { id: `sub_vorfall_${randomUUID()}`, object: "subscription", status: "active", customer: kundeVon(mandant) };
+  const ereignis = {
+    id: `evt_vorfall_${randomUUID()}`,
+    type: "customer.subscription.updated",
+    data: { object: { ...abo, metadata: { tenant_ref: mandant, plan_slug: "starter" } } },
+  };
+  const rumpf = JSON.stringify(ereignis);
   const zeit = Math.floor(Date.now() / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const route = makeStripeWebhookRoute({
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, betterstackAlertUrl: adresse }),
-    store: {
-      findTenantByCustomer: (kunde) => (kunde === KUNDE ? { id: mandant } : null),
-      findTenantBySubscription: () => null,
-    },
+    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, betterstackAlertUrl: adresse, ...STRIPE_KONFIG }),
+    store,
     audit: () => {},
-    accounts: {},
-    sessions: {},
-    billing: {},
-    provision: async () => {},
+    accounts: { setStatus: async () => {} },
+    sessions: { invalidateByTenant: async () => {} },
+    billing: stripeBilling,
+    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
   });
   const antwort = { status: () => antwort, json: () => antwort };
   await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": `t=${zeit},v1=${mac}` } }, antwort);
@@ -63,7 +104,7 @@ test("S3: eine Betriebsmeldung geht als genau ein alert-Vorfall per POST an den 
     assert.deepEqual(Object.keys(meldung.koerper).sort(), ["incident", "text"]);
     assert.deepEqual(Object.keys(meldung.koerper.incident).sort(), ["id", "status"]);
     assert.equal(meldung.status, "alert");
-    assert.equal(meldung.text, `${MELDEZEILE_VOR_MANDANT}t_eins`);
+    assert.equal(meldung.text, `${MELDEZEILE_VOR_MANDANT}t_eins${MELDEZEILE_NACH_MANDANT}`);
   });
 });
 
@@ -84,14 +125,14 @@ test("S16: zwei Meldezeilen im selben Lauf ergeben zwei verschiedene Vorfall-Sch
 
 test("die Meldezeile wird auf 1000 Zeichen gekuerzt, 1000 Zeichen bleiben ganz", FRIST, async (t) => {
   await mitAttrappe(t, {}, async (attrappe) => {
-    const auffuellung = MELDEZEILE_MAX_ZEICHEN - MELDEZEILE_VOR_MANDANT.length;
+    const auffuellung = MELDEZEILE_MAX_ZEICHEN - MELDEZEILE_VOR_MANDANT.length - MELDEZEILE_NACH_MANDANT.length;
     await melde({ adresse: attrappe.url, mandant: "a".repeat(auffuellung) });
     await melde({ adresse: attrappe.url, mandant: "b".repeat(auffuellung + 1) });
     await attrappe.aufMeldungen(2);
     const texte = attrappe.meldungen.map((meldung) => meldung.text).sort();
     assert.deepEqual(texte, [
-      `${MELDEZEILE_VOR_MANDANT}${"a".repeat(auffuellung)}`,
-      `${MELDEZEILE_VOR_MANDANT}${"b".repeat(auffuellung)}`,
+      `${MELDEZEILE_VOR_MANDANT}${"a".repeat(auffuellung)}${MELDEZEILE_NACH_MANDANT}`,
+      `${MELDEZEILE_VOR_MANDANT}${"b".repeat(auffuellung + 1)}${MELDEZEILE_NACH_MANDANT}`.slice(0, MELDEZEILE_MAX_ZEICHEN),
     ]);
   });
 });
@@ -140,9 +181,14 @@ test("nicht lesbare Adresse: kein Wurf, die Logzeile nennt nur den Fehlernamen, 
 test("die Frist des POST betraegt 5000 Millisekunden", FRIST, async (t) => {
   await mitAttrappe(t, {}, async (attrappe) => {
     const original = AbortSignal.timeout.bind(AbortSignal);
+    const fristenDesPost = [];
     const fristen = mock.method(AbortSignal, "timeout", (millisekunden) => original(millisekunden));
+    mock.method(globalThis, "fetch", (ziel, init) => {
+      const letzteFrist = fristen.mock.calls.at(-1);
+      fristenDesPost.push(letzteFrist.arguments);
+      return weiterreichen(ziel, init);
+    });
     await melde({ adresse: attrappe.url });
-    const fristenDesPost = fristen.mock.calls.map((aufruf) => aufruf.arguments);
     fristen.mock.restore();
     await attrappe.aufMeldungen(1);
     assert.deepEqual(fristenDesPost, [[BETTERSTACK_FRIST_MS]]);

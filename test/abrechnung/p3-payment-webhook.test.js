@@ -412,6 +412,8 @@ test("C(e) Abo-Daten: unbekannter Mandant wirft, leerer Plan erlaubt, Standardwe
     activationPending: false,
     periodCreditRevoked: false,
     cancelAtPeriodEnd: false,
+    zustand: null,
+    endetAm: null,
   });
   assert.equal(tenantSubscription(zustand, UNBEKANNTER_MANDANT).activationPending, false);
   setTenantStripe(zustand, "t_abo", { customerId: "cus_abo" });

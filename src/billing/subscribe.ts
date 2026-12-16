@@ -4,6 +4,7 @@ import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { activatePaidTenant } from "./activation.ts";
 import { bindPaymentMethodOnTenant, customerMatches } from "./card-setup.ts";
 import { spracheVon } from "../i18n/sprache.ts";
+import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type Activated = Awaited<ReturnType<typeof activatePaidTenant>>;
@@ -12,6 +13,7 @@ type Provisioned = Activated["provisioned"];
 
 interface Subscription {
   subscriptionId?: string | null | undefined;
+  zustand?: string | null | undefined;
 }
 
 interface Stripe {
@@ -147,7 +149,10 @@ export function checkoutSessionIdempotencyKey({
 }
 
 export function hasActiveSubscription(store: SubscriptionReader, tenant: string): boolean {
-  return !!store.tenantSubscription(tenant).subscriptionId;
+  const { zustand, subscriptionId } = store.tenantSubscription(tenant);
+  if (zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) return true;
+  if (zustand === KUNDENZUSTAND.BEENDET || zustand === KUNDENZUSTAND.OHNE_ABO) return false;
+  return !!subscriptionId;
 }
 
 export function clearSubscriptionReference(store: SubscriptionClearer, tenant: string): void {

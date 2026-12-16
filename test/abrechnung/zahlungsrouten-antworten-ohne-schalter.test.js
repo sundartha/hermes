@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { once } from "node:events";
+import http from "node:http";
 import { test } from "node:test";
 
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -104,13 +106,35 @@ test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe
   }
 });
 
+const OFFENES_ABO = {
+  id: ABO,
+  object: "subscription",
+  customer: KUNDE,
+  status: "past_due",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: `si_${ABO}`, price: { id: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID } }] },
+};
+
+async function stripeMitOffenemAbo(t) {
+  const server = http.createServer((anfrage, antwort) => {
+    const adresse = new URL(anfrage.url, "http://stripe.invalid");
+    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === KUNDE)
+      return antwort.end(JSON.stringify({ object: "list", data: [OFFENES_ABO], has_more: false }));
+    return antwort.end(JSON.stringify(OFFENES_ABO));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((zu) => server.close(zu)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
 const ZAHLUNG_UMGEBUNG = {
   PAYMENT_ENABLED: "false",
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
   WORKOS_API_BASE: "https://workos.ohne-schalter.invalid",
   STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
-  STRIPE_API_BASE: "http://127.0.0.1:9",
   NUMBER_SETUP_FEE_CENTS: "500",
   ...PLAN_PRICE_BOOT_ENV,
 };
@@ -134,14 +158,15 @@ async function serverZeitS(srv) {
   return rows[0].jetzt;
 }
 
-test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewendet, falsche Signatur abgelehnt", { timeout: ZEITGRENZE_MS }, async () => {
+test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewendet, falsche Signatur abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const stripeAdresse = await stripeMitOffenemAbo(t);
   const srv = await starteHermesAufPglite({
-    env: ZAHLUNG_UMGEBUNG,
+    env: { ...ZAHLUNG_UMGEBUNG, STRIPE_API_BASE: stripeAdresse },
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", stripeCustomerId: KUNDE }] }),
   });
-  const sperre = async () => {
-    const { rows } = await srv.sql("SELECT stripe_billing_hold AS sperre FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
-    return rows[0].sperre;
+  const aboZustand = async () => {
+    const { rows } = await srv.sql("SELECT abo_zustand FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
+    return rows[0].abo_zustand;
   };
   try {
     const zeit = await serverZeitS(srv);
@@ -150,12 +175,12 @@ test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewen
     const gefaelscht = await sendeEreignis(srv, `t=${zeit},v1=${"0".repeat(pruefsumme.length)}`);
     assert.equal(gefaelscht.status, HTTP_BAD_REQUEST, "falsche Signatur wird abgelehnt, die Route gibt es ohne Schalter");
     assert.deepEqual(await gefaelscht.json(), { error: "invalid_signature" });
-    assert.notEqual(await sperre(), "payment_action", "ein abgelehntes Ereignis ändert nichts");
+    assert.notEqual(await aboZustand(), "zahlung_offen", "ein abgelehntes Ereignis ändert nichts");
 
     const angenommen = await sendeEreignis(srv, `t=${zeit},v1=${pruefsumme}`);
     assert.equal(angenommen.status, HTTP_OK, "das signierte Ereignis wird angenommen");
     assert.deepEqual(await angenommen.json(), { received: true });
-    assert.equal(await sperre(), "payment_action", "das Ereignis wirkt auf den Mandanten");
+    assert.equal(await aboZustand(), "zahlung_offen", "das Ereignis weckt den Abgleich, Stripe liefert past_due");
   } finally {
     await srv.stop();
   }

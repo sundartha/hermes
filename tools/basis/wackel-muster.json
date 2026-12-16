@@ -1,7 +1,4 @@
 {
-  "test/abrechnung/stripe-ereignis-register-fehlerwege.test.js": {
-    "harter-abschuss": 2
-  },
   "test/anrufe/hermes-mit-postgres.js": {
     "harter-abschuss": 1
   },

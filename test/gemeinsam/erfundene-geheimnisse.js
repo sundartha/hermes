@@ -145,3 +145,9 @@ export const STRIPE_START_TEST_SCHLUESSEL = "sk_test_erfunden_startpruefung";
 export const STRIPE_START_TEST_SCHLUESSEL_EINGESCHRAENKT = "rk_test_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL = "sk_live_erfunden_startpruefung";
 export const STRIPE_START_LIVE_SCHLUESSEL_EINGESCHRAENKT = "rk_live_erfunden_startpruefung";
+
+export const STRIPE_NUR_US_SCHLUESSEL = "sk_test_nur_us";
+export const STRIPE_ABGLEICH_SCHLUESSEL = "sk_test_abgleich";
+export const STRIPE_SPERRE_ABO_SCHLUESSEL = "sk_test_sperre_abo";
+export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
+export const STRIPE_TAUSCH_WEGE_SCHLUESSEL = "sk_test_tausch_wege";

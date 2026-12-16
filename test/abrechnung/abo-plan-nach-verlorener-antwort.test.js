@@ -20,6 +20,7 @@ const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
 const STARTER_DECKE_CENT = 300;
 const METADATUM = /^metadata\[(.+)\]$/;
+const PREIS_OHNE_TARIF = "price_gold_abo_plan";
 
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub;
 
@@ -63,6 +64,12 @@ function stripeMitAbgerissenerAntwort() {
     if (ziel === abos && optionen.method === "POST") {
       aboAnlagen.push(new URLSearchParams(String(optionen.body)));
       throw new TypeError("fetch failed", { cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }) });
+    }
+    if (ziel.startsWith(`${abos}?`) && (optionen.method ?? "GET") === "GET") {
+      const preis = aboAnlagen.length === 1 ? aboAnlagen[0].get("items[0][price]") : PREIS_OHNE_TARIF;
+      const posten = { object: "list", data: [{ id: `si_${aboKennung}`, price: { id: preis } }] };
+      const abo = { id: aboKennung, object: "subscription", customer: STRIPE_KUNDE, status: "active", cancel_at_period_end: false, items: posten };
+      return Response.json({ object: "list", data: [abo], has_more: false });
     }
     if (ziel.startsWith(`${abos}/${aboKennung}`)) {
       const abo = { id: aboKennung, status: "active", cancel_at_period_end: false, latest_invoice: { total: 1900 } };
@@ -164,7 +171,7 @@ function aboAngelegt(aboKennung, metadata) {
 
 const budgetZeile = (store) => (store.load().tenantBudgets || []).find((zeile) => zeile.tenantId === KUNDE_TENANT);
 
-test("abo-plan: Abo mit abgerissener Stripe-Antwort bekommt seinen Plan aus dem signierten created", async () => {
+test("abo-plan: Abo mit abgerissener Stripe-Antwort bekommt seinen Plan nach dem signierten created aus dem Abo bei Stripe", async () => {
   await mitHermes(async ({ store, stripe, abonnieren, sendeSigniert }) => {
     assert.equal((await abonnieren("starter")).status, 502);
     const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, stripe.aufgezeichneteMetadaten()));
@@ -185,17 +192,13 @@ test("[NIE1] abgerissene Stripe-Antwort: 502 billing_unavailable, weder Abo-Kenn
   });
 });
 
-test("[NIE2] signiertes created mit unbekanntem plan_slug setzt keinen Plan und schaltet nicht frei", async () => {
-  await mitHermes(async ({ store, accounts, protokoll, stripe, sendeSigniert }) => {
-    const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, { tenant_ref: KUNDE_TENANT, plan_slug: "gold" }));
+test("[NIE2] signiertes created, zu dem Stripe einen Preis ohne Tarif liefert, setzt keinen Plan und schaltet nicht frei", async () => {
+  await mitHermes(async ({ store, accounts, stripe, sendeSigniert }) => {
+    const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, { tenant_ref: KUNDE_TENANT, plan_slug: "starter" }));
     assert.equal(webhook.status, 200);
     assert.equal(store.tenantSubscription(KUNDE_TENANT).planSlug, null);
     assert.equal(store.tenantSubscription(KUNDE_TENANT).subscriptionId, null);
     assert.equal((await accounts.resolve(KUNDE_SUB)).status, "suspended", "Mandant bleibt gesperrt");
-    assert.deepEqual(
-      protokoll.filter(([action]) => action === "stripe_webhook_ignored"),
-      [["stripe_webhook_ignored", `action=activate tenant=${KUNDE_TENANT} unknown_plan`]],
-    );
   });
 });
 
@@ -210,7 +213,7 @@ test("[NIE3] nach dem Abriss nichts im Store, erst das created aus den aufgezeic
     assert.equal(webhook.status, 200);
     const nachher = store.tenantSubscription(KUNDE_TENANT);
     assert.equal(nachher.subscriptionId, stripe.aboKennung);
-    assert.equal(nachher.planSlug, "starter", "Plan folgt den Metadaten der Abo-Anlage");
+    assert.equal(nachher.planSlug, "starter", "Plan folgt dem Preis der Abo-Anlage bei Stripe");
     assert.equal(store.tenantBudgetSnapshot(KUNDE_TENANT, config.billing).capCents, STARTER_DECKE_CENT);
   });
 });
