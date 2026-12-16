@@ -21,6 +21,7 @@ const ECHTE_KOSTEN_MIKRO_CENT = 4321;
 
 const EINE_MINUTE_NACH_ENDE_S = 95;
 const ZWEIEINHALB_MINUTEN_NACH_ENDE_S = 150;
+const DREI_MINUTEN_NACH_ENDE_S = 180;
 const VOR_DER_REIFEZEIT_MS = 4 * MS_JE_STUNDE + 50 * MS_JE_MINUTE;
 const UEBER_DIE_REIFEZEIT_MS = 10 * MS_JE_MINUTE;
 const SECHS_STUNDEN_S = 6 * 3600;
@@ -146,6 +147,9 @@ async function zeilen(srv) {
   return Object.fromEntries(rows.map(({ call_id: callId, ...werte }) => [callId, werte]));
 }
 
+const kostenMeldungen = (srv, callId = null) =>
+  srv.stdout.split("\n").filter((logZeile) => logZeile.includes("[anrufkosten] quelle=") && (callId === null || logZeile.endsWith(` call=${callId}`)));
+
 const laeufeBisher = (srv) => Math.max(0, ...[...srv.stdout.matchAll(TAKT_ZEILEN)].map((treffer) => Number(treffer[1])));
 
 async function warteLaeufe(t, srv, anzahl = LAEUFE_ZUR_SICHERHEIT) {
@@ -240,6 +244,12 @@ test("anrufkosten: scheitert die Nachprüfung, bleiben Betrag und vorläufiger S
     await srv.uhr.vorstellen(5 * MS_JE_STUNDE);
     await srv.warteBis(t, () => attrappe.abrufe("conv_ak_nachpruefung") >= 3);
     assert.deepEqual((await zeilen(srv)).call_ak_nachpruefung, vorlaeufig, "Status 500 bei der Nachprüfung lässt Betrag und leeres elevenlabs_geprueft_am stehen");
+    await srv.warteBis(t, () => kostenMeldungen(srv, anruf.id).length > 0);
+    const meldungen = kostenMeldungen(srv, anruf.id);
+    assert.ok(
+      meldungen.every((meldung) => /\[anrufkosten\] quelle=elevenlabs grund=\S+ call=/.test(meldung)),
+      `die gescheiterte Nachprüfung meldet nur ElevenLabs als Quelle, nicht den Speicher: ${meldungen.join("\n")}`,
+    );
 
     attrappe.antworte("conv_ak_nachpruefung", gespraechMitMetadaten({ call_duration_secs: GESPRAECH_61_S }));
     const bisher = attrappe.abrufe("conv_ak_nachpruefung");
@@ -284,11 +294,35 @@ test("anrufkosten: eingehend gilt der Eingangspreis, ohne Annahme und ohne Gespr
       zeile(BOOTSTRAP_TENANT_ID, { el: 0, geprueft: true, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
       "abgewiesener eingehender Anruf mit Ansage: ElevenLabs 0, Telnyx nach Minuten",
     );
+    await warteLaeufe(t, srv);
+    assert.deepEqual(kostenMeldungen(srv), [], "haben alle fälligen Anrufe ihre Zeile, meldet kein weiterer Lauf eine fehlende Quelle");
     await srv.uhr.vorstellen(5 * MS_JE_STUNDE + MS_JE_MINUTE);
     const geprueft = await warteZeilen(t, srv, (z) => z.call_ak_eingehend?.geprueft);
     assert.deepEqual(
       geprueft.call_ak_eingehend,
       zeile(BOOTSTRAP_TENANT_ID, { el: EINGEHEND_BETRAG_MIKRO_USD, geprueft: true, minuten: 1, telnyx: EINGEHEND_EINE_MINUTE_MIKRO_USD }),
+    );
+  });
+});
+
+test("anrufkosten: scheitert das Ablegen einer Zeile, wird es gemeldet und der nächste fällige Anruf bekommt trotzdem seine Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gesperrt = beendeterAnruf({ id: "call_ak_gesperrt" });
+  const frei = beendeterAnruf({ id: "call_ak_frei" });
+  await mitDienst(t, [gesperrt, frei], async ({ srv }) => {
+    await erwarteTabelle(srv);
+    await srv.sql(`ALTER TABLE anruf_kosten ADD CONSTRAINT test_sperre CHECK (call_id <> '${gesperrt.id}')`);
+    await srv.uhr.anhalten();
+    await setzeZeiten(srv, gesperrt.id, { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S, gespraechSekunden: GESPRAECH_61_S });
+    await setzeZeiten(srv, frei.id, { endeVorSekunden: ZWEIEINHALB_MINUTEN_NACH_ENDE_S, gespraechSekunden: GESPRAECH_61_S });
+
+    const stand = await warteZeilen(t, srv, (z) => z.call_ak_frei);
+    assert.deepEqual(stand.call_ak_frei, zeile(BOOTSTRAP_TENANT_ID, { el: 0, geprueft: true, minuten: 2, telnyx: MOBIL_ZWEI_MINUTEN_MIKRO_USD }));
+    await warteLaeufe(t, srv);
+    assert.equal((await zeilen(srv)).call_ak_gesperrt, undefined, "scheitert das Ablegen, steht für den Anruf keine Zeile");
+    assert.match(
+      kostenMeldungen(srv, gesperrt.id).join("\n"),
+      /\[anrufkosten\] quelle=speicher grund=\S+ call=/,
+      "scheitert das Ablegen in der Datenbank, meldet der Lauf quelle=speicher mit Grund und Anruf",
     );
   });
 });

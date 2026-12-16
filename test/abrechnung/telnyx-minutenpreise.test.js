@@ -42,6 +42,8 @@ const PREISE = [
   { fall: "ausgehend Frankreich ohne Eintrag", richtung: "outbound", nummer: "+33612345678", preis: null },
   { fall: "ausgehend Großbritannien ohne Eintrag", richtung: "outbound", nummer: "+447700900123", preis: null },
   { fall: "eingehend USA ohne Eintrag", richtung: "inbound", nummer: "+14155550100", preis: null },
+  { fall: "ausgehend ohne Zielnummer", richtung: "outbound", nummer: null, preis: null },
+  { fall: "eingehend ohne eigene Nummer", richtung: "inbound", nummer: null, preis: null },
 ];
 
 test("telnyx-minutenpreise: längster passender Präfix je Richtung, unbekanntes Ziel ohne Preis", async () => {
