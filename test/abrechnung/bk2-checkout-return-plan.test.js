@@ -535,3 +535,26 @@ test("(35) return ?plan=starter, Stripe liefert keine Abos (weiss nicht) -> sub=
   t.mock.method(console, "error", () => {});
   await aboRueckkehrScheitert({ setupOptionen: { stripeAbos: [] }, outcome: "weiss_nicht" });
 });
+
+test("(36) return ?plan=starter, Kopie ohne Abo-Kennung, Stripe liefert nur ein beendetes fremdes Abo -> sub=failed, Audit outcome=weiss_nicht, Kopie nicht beendet, keine Sperre", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const s = await setup({ stripeAbos: [stripeAbo({ id: "sub_beendet", status: "canceled" })] });
+  try {
+    const statusVorher = (await s.accounts.resolve(SUB)).status;
+    const ret = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
+    assert.equal(ret.status, 302, "die Rueckkehr mit Tarif leitet ohne Absturz weiter");
+    assert.equal(ret.location, "/app?sub=failed", "ein beendetes Abo ohne passende Kennung fuehrt auf den Fehlschlag-Weg");
+    assert.deepEqual(
+      auditDetail(s, "self_service_subscribe"),
+      [`tenant=${TENANT} plan=starter outcome=weiss_nicht`],
+      "das Audit meldet einen unklaren Abo-Zustand, keinen Stripe-Ausfall",
+    );
+    assert.deepEqual(s.provisionSpy, [], "kein Provisioning");
+    const kopie = s.store.tenantSubscription(TENANT);
+    assert.equal(kopie.subscriptionId ?? null, null, "die Kopie bekommt keine fremde Abo-Kennung");
+    assert.notEqual(kopie.zustand, "beendet", "die Kopie wird nicht als beendet gespeichert");
+    assert.equal((await s.accounts.resolve(SUB)).status, statusVorher, "der Mandant wird nicht gesperrt");
+  } finally {
+    await s.close();
+  }
+});
