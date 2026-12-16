@@ -19,6 +19,7 @@ interface Register {
 }
 
 interface AboPatch {
+  dauerhaft?: boolean;
   zustand: string;
   subscriptionId: string | null;
   planSlug?: string;
@@ -112,7 +113,7 @@ async function zahlungsartBinden(
 }
 
 async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
-  const patch: AboPatch = { zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
+  const patch: AboPatch = { dauerhaft: true, zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) {
     if (zustand.planSlug) patch.planSlug = zustand.planSlug;
     if (zustand.currentPeriodStart != null) patch.currentPeriodStart = zustand.currentPeriodStart;
