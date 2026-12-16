@@ -93,7 +93,7 @@ export const PUBLIC_ROUTES = Object.freeze([
     path: "/webhooks/stripe",
     reason:
       "HANDLER-INTERNE AUTH: Stripe kann keine Credentials senden. Sicherung ist die " +
-      "HMAC-Signaturpruefung gegen STRIPE_WEBHOOK_SECRET (fail-closed); ohne PAYMENT_ENABLED 404.",
+      "HMAC-Signaturpruefung gegen STRIPE_WEBHOOK_SECRET (fail-closed).",
   },
   {
     method: "POST",

@@ -1,6 +1,5 @@
 import type { Response } from "express";
 import { verifyStripeSignature, applyStripeWebhookSerialized } from "../billing/webhook.ts";
-import { requirePaymentEnabled } from "../billing/payment-gate.ts";
 import { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
 import { HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
@@ -49,7 +48,6 @@ export function makeStripeWebhookRoute({
   sipRegistrar,
 }: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
   return async (req, res) => {
-    if (!requirePaymentEnabled(res, config)) return;
     const ok = verifyStripeSignature({
       rawBody: req.rawBody,
       signatureHeader: req.headers["stripe-signature"],
