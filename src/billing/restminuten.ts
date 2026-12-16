@@ -1,3 +1,4 @@
+import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 
 export interface LaufenderAnruf {
@@ -37,4 +38,10 @@ export function restminuten({ kontingent, gebuchteMinuten, laufende, jetztMs }: 
 export function restsekunden({ kontingent, gebuchteMinuten, laufende, jetztMs }: RestEingabe): number {
   const laufendeSekunden = laufende.reduce((summe, anruf) => summe + Math.floor(laufMs(anruf, jetztMs) / MS_PER_SECOND), 0);
   return Math.max(0, (ganzesKontingent(kontingent) - gebuchteMinuten) * SEKUNDEN_JE_MINUTE - laufendeSekunden);
+}
+
+export function kontingentFuerTarif(tarife: MinutenJeTarif, planSlug: string | null | undefined): number | undefined {
+  if (planSlug === "starter") return tarife.starter;
+  if (planSlug === "business") return tarife.business;
+  return undefined;
 }

@@ -110,11 +110,6 @@ export function voiceMinutesUsedSince(state, tenantId, sinceIso) {
     .reduce((sum, usageEvent) => sum + usageEvent.quantity, 0);
 }
 
-export function planMinutesExceeded(state, tenantId, { includedMinutes, periodStartIso } = {}) {
-  if (!periodStartIso || !Number.isFinite(includedMinutes)) return true;
-  return voiceMinutesUsedSince(state, tenantId, periodStartIso) >= includedMinutes;
-}
-
 export function callCostEvidence(state, callId) {
   return state.callCostEvidence
     .filter((zeile) => zeile.callId === callId)

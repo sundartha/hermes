@@ -106,7 +106,7 @@ async function paymentView({ bereiche, store }, config, tenant) {
   return {
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
-    quota: tenantQuotaView(store, tenant),
+    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   };
 }
 

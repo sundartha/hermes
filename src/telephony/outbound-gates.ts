@@ -13,8 +13,7 @@ import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { emergencyBrakeSeconds } from "../call-duration.ts";
 import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
-import { findPlan } from "../plans.ts";
-import { resolvePeriodStartIso } from "../billing/period.ts";
+import { liesRestminuten } from "../billing/restminuten-lesen.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
@@ -70,10 +69,7 @@ interface Speicher extends PausenSpeicher {
     filter: { tenantId: string; to?: string },
   ) => number | Promise<number>;
   tenantSubscription: (tenantId: string) => Abonnement;
-  planMinutesExceeded: (
-    tenantId: string,
-    optionen: { includedMinutes: number | undefined; periodStartIso: string | null },
-  ) => boolean;
+  activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   tenantBudgetSnapshot: (tenantId: string, cfg: Konfiguration["billing"]) => BudgetStand;
   claimPlatformSpendWarning: (cfg: Konfiguration["billing"], nowIso: string) => Ausgabenwarnung | null;
   tryReserveOutboundBudget: (tenantId: string, cents: number, cfg: Konfiguration["billing"]) => boolean;
@@ -83,7 +79,7 @@ interface Speicher extends PausenSpeicher {
   tenantContext: (tenantId: string) => { ownerName?: string | null | undefined };
   resolveProfile: (tenantId: string) => Profil;
   budgetExceeded: (tenantId: string, cfg: Konfiguration["billing"]) => boolean;
-  nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string | null }) => unknown;
+  nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string }) => unknown;
 }
 
 interface Fehlschlag {
@@ -372,15 +368,6 @@ export function makeOutboundGates({
     };
   }
 
-  function planMinutesExhausted(tenantId: string) {
-    const sub = store.tenantSubscription(tenantId);
-    const plan = sub.planSlug ? findPlan(sub.planSlug) : null;
-    return store.planMinutesExceeded(tenantId, {
-      includedMinutes: plan?.includedMinutes,
-      periodStartIso: resolvePeriodStartIso(sub),
-    });
-  }
-
   async function callQuotaError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
     const { profile, tenantId } = caller;
     if (await tenantHourReached(profile, tenantId))
@@ -667,10 +654,13 @@ export function makeOutboundGates({
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
-        await store.nutzungsereignisseNachladen?.(ctx.tenantId, {
-          abIso: resolvePeriodStartIso(store.tenantSubscription(ctx.tenantId)),
+        const rest = await liesRestminuten({
+          store,
+          minutenJeTarif: config.billing.minutenJeTarif,
+          tenantId: ctx.tenantId,
+          jetztMs: jetztMs(),
         });
-        if (!planMinutesExhausted(ctx.tenantId)) return null;
+        if (rest > 0) return null;
         return deny(
           402,
           { error: "minutes" },

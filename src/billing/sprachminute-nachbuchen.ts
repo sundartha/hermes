@@ -22,12 +22,12 @@ interface Abhaengigkeiten<Anruf> {
   now: () => number;
 }
 
-export function makeNachbuchlauf<Anruf extends { endedAt: string }>({ store, abrechnen, now }: Abhaengigkeiten<Anruf>): Nachbuchlauf {
+export function makeNachbuchlauf<Anruf extends { answeredAt: string }>({ store, abrechnen, now }: Abhaengigkeiten<Anruf>): Nachbuchlauf {
   return {
     async nachbuchen() {
       const seitIso = new Date(now() - FENSTER_MS).toISOString();
       for (const { call, ereignisVorhanden } of await store.offeneSprachminuten(seitIso)) {
-        await abrechnen(call, { occurredAt: call.endedAt, ereignisVorhanden }).catch((err: unknown) => {
+        await abrechnen(call, { occurredAt: call.answeredAt, ereignisVorhanden }).catch((err: unknown) => {
           console.error(NACHBUCHEN_LOG, fehlerText(err));
         });
       }

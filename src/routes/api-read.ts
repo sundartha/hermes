@@ -10,6 +10,7 @@ import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
 import { jetztDatum } from "../utils/zeitquelle.ts";
+import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 
 type Zustand = Parameters<typeof activeNumberFor>[0];
 type AnrufSicht = Parameters<typeof publicCall>[0];
@@ -46,6 +47,7 @@ interface Bereiche {
 }
 
 interface Konfiguration {
+  billing: { minutenJeTarif: MinutenJeTarif };
   llm: { claudeModel: string };
   voice: { voiceEngine: string };
 }
@@ -138,7 +140,7 @@ async function zeigeZustand({
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
       usage: store.usageOf(tenantId),
-      quota: tenantQuotaView(store, tenantId),
+      quota: tenantQuotaView(store, tenantId, config.billing.minutenJeTarif),
       callsThisMonth,
     }),
     notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),

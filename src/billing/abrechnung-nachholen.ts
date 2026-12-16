@@ -61,7 +61,7 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, schr
     if (!gelesen || gelesen.billedAt) return true;
     const call = gelesen.answeredAt && gelesen.status === ANRUF_AKTIV ? await beendeNach(callId, ende) : gelesen;
     if (!call || (call.answeredAt && !beendet(call))) return false;
-    await abrechnen(call, { occurredAt: call.endedAt ?? "", ereignisVorhanden: false });
+    await abrechnen(call, { occurredAt: call.answeredAt ?? "", ereignisVorhanden: false });
     await nachAbschluss(call);
     return true;
   }
