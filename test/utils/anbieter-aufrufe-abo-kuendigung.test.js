@@ -77,6 +77,7 @@ const ERFOLG = {
   },
   "POST /v1/subscriptions": { id: ABO },
   [`POST /v1/subscriptions/${ABO}`]: { id: ABO },
+  "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
 
 const VORGAENGE = [
@@ -109,6 +110,12 @@ const VORGAENGE = [
     ziel: `POST /v1/subscriptions/${ABO}`,
     vorbereitung: { aktiv: true, abo: { subscriptionId: ABO, planSlug: "starter", cancelAtPeriodEnd: true } },
     aufruf: ["POST", "/api/self-service/billing/resume", {}],
+  },
+  {
+    vorgang: "kundenportal-oeffnen",
+    ziel: "POST /v1/billing_portal/sessions",
+    vorbereitung: { stripe: { customerId: KUNDE } },
+    aufruf: ["GET", "/api/self-service/billing/portal"],
   },
 ];
 
