@@ -668,8 +668,6 @@
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
     "src/ui/widget-bind.js",
-    "src/ui/wing-canvas-engine.js",
-    "src/ui/wing-canvas-mount-idle.js",
     "src/utils/healthz-route.js",
     "src/web-auth.js",
     "src/wiring/web-login.js",

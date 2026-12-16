@@ -12,3 +12,4 @@ Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `star
 - Imports nur innerhalb von `src/ui/widgets/`; der Bau bricht sonst ab.
 - Keine Node-Globals (`process`, `require`, `Buffer`, `__dirname`): Die Typprüfung (`tsconfig.json` hier, `types: []`) kennt sie nicht.
 - Gebaut wird nur über `src/ui/widget-bauen.ts`.
+- Die HTML-Widgets neben diesem Dokument bekommen gemeinsamen Code bis zu ihrem Umzug nur über das Bündel aus `widget-bauen.ts`.

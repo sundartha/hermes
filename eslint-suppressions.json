@@ -561,49 +561,6 @@
       "count": 1
     }
   },
-  "src/ui/wing-canvas-engine.js": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 39
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 80
-    },
-    "no-negated-condition": {
-      "count": 1
-    },
-    "no-param-reassign": {
-      "count": 4
-    },
-    "no-restricted-syntax": {
-      "count": 16
-    },
-    "no-undef": {
-      "count": 15
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "src/ui/wing-canvas-mount-idle.js": {
-    "id-length": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 2
-    },
-    "no-undef": {
-      "count": 6
-    }
-  },
   "src/util.ts": {
     "id-length": {
       "count": 4
