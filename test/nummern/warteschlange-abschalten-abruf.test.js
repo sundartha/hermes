@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
-import { fakeProvisioner } from "../helpers.js";
+import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
@@ -22,6 +22,7 @@ const NUMMER_B = "num_abruf_b";
 
 const state = {
   numberAssignments: [],
+  tenants: [{ id: TENANT, stripeCustomerId: "cus_abruf", stripePaymentMethodId: "pm_abruf", stripePaymentMethodType: "card" }],
   numbers: [NUMMER_A, NUMMER_B].map((id) => ({
     id,
     tenantId: TENANT,
@@ -78,8 +79,8 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
       provisioningRedriveMaxAgeMs: REDRIVE_MAX_ALTER_MS,
     }),
     queue: umgebung.queue,
-    billing: {},
-    metering: {},
+    billing: fakeBilling(),
+    metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => anbieter,
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),

@@ -43,7 +43,7 @@ function orchestratorFuer(store, queue, anbieter) {
     store,
     config: withConfigNamespaces({ paymentEnabled: false }),
     queue,
-    billing: {},
+    billing: abrechnungsAttrappe(),
     metering: { recordNumberMonthMeter() {}, recordDueNumberMonthMeters: () => ({}) },
     numberProvisioning: () => anbieter,
     handleProvisionJob,
@@ -64,6 +64,7 @@ for (const land of ANGEFRAGTE_LAENDER) {
       const { store } = await makePgTestStore();
       await store.ensureTenant(TENANT);
       const state = store.load();
+      state.tenants.push({ id: TENANT, status: "active", stripeCustomerId: "cus_nur_us", stripePaymentMethodId: "pm_nur_us", stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD });
       state.numbers.push({
         id: NUMMER_ID,
         tenantId: TENANT,

@@ -272,22 +272,27 @@ test("Drain mit PAYMENT_ENABLED reicht Billing, den Hold des Landes und die Waeh
   }
 });
 
-test("Drain ohne PAYMENT_ENABLED kauft ohne Billing, ohne Hold und ohne Waehrung", async () => {
+test("Drain mit PAYMENT_ENABLED=false reicht trotzdem Billing, den Hold des Landes und die Waehrung an den Kauf", async () => {
   const s = withNumbers({ ...makeNumber("num-fr", "t1"), country: "FR" });
   const handler = mock.fn(fakeHandleProvisionJob);
-  const { orchestrator } = makeOrchestrator(makeFakeStore(s), { handleProvisionJob: handler });
+  const billing = { name: "billing" };
+  const { orchestrator } = makeOrchestrator(makeFakeStore(s), { paymentEnabled: false, billing, handleProvisionJob: handler });
 
   await orchestrator.queueProvisioning("num-fr", "t1");
   await orchestrator.runProvisioningDrainExclusive();
 
   const calls = recordedCalls(handler);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].opts, localNumberSearch("US"));
-  assert.equal("billing" in calls[0].deps, false, "ohne Zahlpflicht wird kein Betrag gehalten");
+  assert.deepEqual(
+    calls[0].opts,
+    { ...localNumberSearch("US"), holdAmountCents: SETUP_FEE_CENTS, currency: "usd" },
+    "jeder Kauf haelt die Einrichtungsgebuehr in der Zahlwaehrung, ohne Schalter",
+  );
+  assert.equal(calls[0].deps.billing, billing, "jeder Kauf haelt den Betrag ueber das Billing");
   assert.equal(findNumber(s, "num-fr").status, NUMBER_STATUS.ACTIVE);
 });
 
-test("Monatsbeleg nur fuer die neu aktivierte Nummer und nur mit PAYMENT_ENABLED", async () => {
+test("Monatsbeleg fuer die neu aktivierte Nummer, auch mit PAYMENT_ENABLED=false", async () => {
   const bezahlt = withNumbers(makeNumber("num1", "t1"));
   const meteringBezahlt = meteringStub();
   const vorher = Date.now();
@@ -310,11 +315,12 @@ test("Monatsbeleg nur fuer die neu aktivierte Nummer und nur mit PAYMENT_ENABLED
 
   const frei = withNumbers(makeNumber("num1", "t1"));
   const meteringFrei = meteringStub();
-  const freier = makeOrchestrator(makeFakeStore(frei), { metering: meteringFrei });
+  const freier = makeOrchestrator(makeFakeStore(frei), { paymentEnabled: false, metering: meteringFrei });
   await freier.orchestrator.queueProvisioning("num1", "t1");
   await freier.orchestrator.runProvisioningDrainExclusive();
 
-  assert.deepEqual(meteringFrei.belege, [], "ohne Zahlpflicht kein Monatsbeleg");
+  assert.equal(meteringFrei.belege.length, 1, "jeder Kauf bucht den ersten Nummernmonat, ohne Schalter");
+  assert.equal(meteringFrei.belege[0][0], findNumber(frei, "num1"));
   assert.equal(findNumber(frei, "num1").status, NUMBER_STATUS.ACTIVE);
 });
 

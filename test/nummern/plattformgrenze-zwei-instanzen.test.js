@@ -12,7 +12,7 @@ import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { makeConfigOverrides } from "../helpers.js";
+import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
@@ -125,7 +125,7 @@ async function aufbau(t) {
     }
   };
   for (const mandant of MANDANTEN) {
-    await sql(mandant, "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')", [mandant]);
+    await sql(mandant, "INSERT INTO tenant (id, status, idp_subject, country, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'cus_kauf', 'pm_kauf', 'card')", [mandant]);
   }
   const attrappe = anbieter();
   const instanz = async (konfiguration, query) => {
@@ -133,7 +133,7 @@ async function aufbau(t) {
     await store.init();
     speicher.push(store);
     const orchestrator = makeProvisioningOrchestrator({
-      store, config: konfiguration, billing: {}, metering: {}, audit: () => {}, handleProvisionJob,
+      store, config: konfiguration, billing: fakeBilling(), metering: { recordNumberMonthMeter: () => {} }, audit: () => {}, handleProvisionJob,
       queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),
       numberProvisioning: attrappe.numberProvisioning,
       ...stubs(),

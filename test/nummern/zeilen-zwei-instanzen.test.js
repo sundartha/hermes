@@ -8,7 +8,7 @@ import { ersatzSpurEntfernen } from "../../src/store.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeConfigOverrides } from "../helpers.js";
+import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
@@ -63,7 +63,7 @@ async function aufbau() {
   const db = await pgliteAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await kontext(db);
-  await db.query("INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')", [MANDANT]);
+  await db.query("INSERT INTO tenant (id, status, idp_subject, country, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
   return db;
 }
 
@@ -73,8 +73,8 @@ function orchestratorFuer(store) {
     store,
     config: konfig,
     queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),
-    billing: {},
-    metering: {},
+    billing: fakeBilling(),
+    metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: E164 }],
       orderNumber: async ({ e164 }) => {
