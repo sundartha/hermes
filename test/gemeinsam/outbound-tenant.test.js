@@ -4,6 +4,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "./kontingent-saat.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
@@ -32,9 +33,9 @@ function seedTenants({ extraNumbers = [], usage } = {}) {
   const s = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card" },
-      { id: B, status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card" },
-      { id: C, status: "active", idpSubject: SUB_C, ownerName: "Carol", kycLevel: "card" },
+      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card", ...kontingentSaat() },
+      { id: B, status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card", ...kontingentSaat() },
+      { id: C, status: "active", idpSubject: SUB_C, ownerName: "Carol", kycLevel: "card", ...kontingentSaat() },
     ],
     numbers: [activeNumber("num_a", NUM_A, A), activeNumber("num_b", NUM_B, B), ...extraNumbers],
     profiles: { [A]: PROVISIONED_PROFILE, [B]: PROVISIONED_PROFILE, [C]: PROVISIONED_PROFILE },

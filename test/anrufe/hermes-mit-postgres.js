@@ -13,6 +13,7 @@ import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
@@ -25,6 +26,7 @@ const ZIEL_VORWAHL = "+49151123401";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
 const REGISTRIERUNG = "phnum_pg_seed";
+const KONTINGENT = Object.freeze(kontingentSaat());
 
 const EL_WEG = Object.freeze({
   ...elInboundInitSpawnEnv("agent_pg"),
@@ -485,7 +487,14 @@ export async function starteAttrappeMitGespraechsende(optionen = {}) {
 
 export async function seedeMandant(
   sql,
-  { id, sub, e164, privateNumber = null, stripePlanSlug = null, stripeCurrentPeriodStart = null },
+  {
+    id,
+    sub,
+    e164,
+    privateNumber = null,
+    stripePlanSlug = KONTINGENT.stripePlanSlug,
+    stripeCurrentPeriodStart = KONTINGENT.stripeCurrentPeriodStart,
+  },
 ) {
   await sql(
     `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, private_number,
