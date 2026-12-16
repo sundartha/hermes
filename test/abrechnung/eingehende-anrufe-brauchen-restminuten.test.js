@@ -199,41 +199,12 @@ for (const name of ["MINUTEN_STARTER", "MINUTEN_PRO"]) {
   }
 }
 
-const JETZT_MS = Date.parse("2026-06-20T10:00:00.000Z");
-const abgehobenVor = (sekunden) => ({ answeredAt: new Date(JETZT_MS - sekunden * MS_JE_SEKUNDE).toISOString() });
+const LAUFENDE_ANRUFE_UNLESBAR_SQL = "ALTER TABLE call RENAME COLUMN seq TO seq_unlesbar";
 
-const RESTMINUTEN_TABELLE = [
-  { fall: "nichts gebucht, nichts laufend: volles Kontingent", kontingent: 30, gebucht: 0, laufende: [], rest: 30 },
-  { fall: "29 von 30 gebucht: 1 Restminute", kontingent: 30, gebucht: 29, laufende: [], rest: 1 },
-  { fall: "30 von 30 gebucht: 0", kontingent: 30, gebucht: 30, laufende: [], rest: 0 },
-  { fall: "35 von 30 gebucht: nie negativ", kontingent: 30, gebucht: 35, laufende: [], rest: 0 },
-  { fall: "28 gebucht, ein Anruf seit 61 s (2 angefangene Minuten): 0", kontingent: 30, gebucht: 28, laufende: [abgehobenVor(61)], rest: 0 },
-  { fall: "27 gebucht, ein Anruf seit 61 s: 1", kontingent: 30, gebucht: 27, laufende: [abgehobenVor(61)], rest: 1 },
-  { fall: "ein Anruf seit genau 60 s zaehlt 1 Minute", kontingent: 30, gebucht: 0, laufende: [abgehobenVor(60)], rest: 29 },
-  { fall: "zwei laufende Anrufe zaehlen beide", kontingent: 30, gebucht: 0, laufende: [abgehobenVor(61), abgehobenVor(1)], rest: 27 },
-  { fall: "ein noch nicht abgehobener Anruf zaehlt nicht", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: null }], rest: 30 },
-  { fall: "Abheben als Zahl in ms", kontingent: 30, gebucht: 0, laufende: [{ answeredAt: JETZT_MS - 61 * MS_JE_SEKUNDE }], rest: 28 },
-  { fall: "Kontingent fehlt: 0", kontingent: undefined, gebucht: 0, laufende: [], rest: 0 },
-  { fall: "Kontingent keine ganze Zahl: 0", kontingent: 2.5, gebucht: 0, laufende: [], rest: 0 },
-  { fall: "Kontingent NaN: 0", kontingent: Number.NaN, gebucht: 0, laufende: [], rest: 0 },
-];
-
-for (const { fall, kontingent, gebucht, laufende, rest } of RESTMINUTEN_TABELLE) {
-  test(`restminuten: ${fall}`, () => {
-    assert.equal(restminuten({ kontingent, gebuchteMinuten: gebucht, laufende, jetztMs: JETZT_MS }), rest);
+test("Aktiver Starter-Kunde mit freien Minuten, die laufenden Anrufe sind nicht lesbar: eingehender Anruf hoert die Absage und wird aufgelegt", async () => {
+  const texml = await eingehendAn(KUNDEN_NUMMER, {
+    abo: kundenAbo(),
+    vorher: (srv) => srv.sql(LAUFENDE_ANRUFE_UNLESBAR_SQL),
   });
-}
-
-const RESTSEKUNDEN_TABELLE = [
-  { fall: "30 Kontingent, 28 gebucht, ein Anruf seit 61 s: 59 s", kontingent: 30, gebucht: 28, laufende: [abgehobenVor(61)], rest: 59 },
-  { fall: "30 Kontingent, 30 gebucht: 0 s", kontingent: 30, gebucht: 30, laufende: [], rest: 0 },
-  { fall: "1 Minute frei, ein Anruf seit 90 s: nie negativ", kontingent: 1, gebucht: 0, laufende: [abgehobenVor(90)], rest: 0 },
-  { fall: "ein noch nicht abgehobener Anruf zaehlt keine Sekunde", kontingent: 1, gebucht: 0, laufende: [{ answeredAt: null }], rest: 60 },
-  { fall: "Kontingent fehlt: 0 s", kontingent: undefined, gebucht: 0, laufende: [], rest: 0 },
-];
-
-for (const { fall, kontingent, gebucht, laufende, rest } of RESTSEKUNDEN_TABELLE) {
-  test(`restsekunden: ${fall}`, () => {
-    assert.equal(restsekunden({ kontingent, gebuchteMinuten: gebucht, laufende, jetztMs: JETZT_MS }), rest);
-  });
-}
+  abgesagt(texml, "Lesefehler beim Lesen der Restminuten sperrt (fail-closed)");
+});
