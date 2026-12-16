@@ -1,21 +1,16 @@
 import { listenLesen } from "./newsletter-liste-sql.ts";
 import {
-  billingHoldActive,
   findTenant,
   tenantAboZustand,
   kycReached,
   tenantActiveSubscriber,
   tenantInactive,
 } from "./zustand/mandant.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   idpSubject: "idp_subject",
   kycLevel: "kyc_level",
   suspendedAt: "suspended_at",
-  stripeActivationPending: "stripe_activation_pending",
-  billingHold: "stripe_billing_hold",
-  billingHoldDueAt: "stripe_billing_hold_due_at",
   stripeCustomerId: "stripe_customer_id",
   stripePaymentMethodId: "stripe_payment_method_id",
   stripePaymentMethodType: "stripe_payment_method_type",
@@ -24,7 +19,6 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripeCurrentPeriodEnd: "stripe_current_period_end",
   stripeCurrentPeriodStart: "stripe_current_period_start",
   stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
-  stripePeriodCreditRevoked: "stripe_period_credit_revoked",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   stripeAboZustand: "abo_zustand",
   stripeEndetAm: "stripe_endet_am",
@@ -50,9 +44,6 @@ function zeileZuSperre(zeile) {
     status: zeile.status,
     kycLevel: zeile.kyc_level,
     suspendedAt: zeile.suspended_at,
-    stripeActivationPending: zeile.stripe_activation_pending,
-    billingHold: zeile.stripe_billing_hold,
-    billingHoldDueAt: zeile.stripe_billing_hold_due_at,
     stripeAboZustand: zeile.abo_zustand,
   };
 }
@@ -61,7 +52,6 @@ function sperreAusZustand(zustand, tenantId) {
   return {
     kycReached: (minLevel) => kycReached(zustand, tenantId, minLevel),
     inactive: () => tenantInactive(zustand, tenantId),
-    billingHold: () => billingHoldActive(zustand, tenantId, jetztDatum().toISOString()),
     activeSubscriber: (minLevel) => tenantActiveSubscriber(zustand, tenantId, minLevel),
     aboZustand: () => tenantAboZustand(zustand, tenantId),
   };

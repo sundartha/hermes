@@ -80,17 +80,6 @@ test("past_due setzt die Achse NICHT zurueck, auch wenn die Kopie die neue Perio
   assert.equal(store.budgetExceeded(tenantId, config.billing), true, "Achse bleibt gesperrt");
 });
 
-test("aktiver billingHold verhindert den Reset trotz status=active", async () => {
-  const tenantId = "t_gap01_hold";
-  const store = await makeExhaustedTenant(tenantId);
-  store.setBillingHold(tenantId, { reason: "payment_failed" });
-  assert.ok(store.billingHoldActive(tenantId), "Vorbedingung: Hold ist scharf");
-
-  await applyAbo(store, tenantId, periodUpdateAbo());
-
-  assert.equal(store.budgetExceeded(tenantId, config.billing), true, "kein Freikontingent bei offener Rechnung");
-});
-
 test("derselbe Abgleich zweimal oeffnet genau EIN Fenster (Baseline unveraendert)", async () => {
   const tenantId = "t_gap01_retry";
   const store = await makeExhaustedTenant(tenantId);

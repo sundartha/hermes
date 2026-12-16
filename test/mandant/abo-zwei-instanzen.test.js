@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
-const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, stripe_period_credit_revoked, stripe_cancel_at_period_end, stripe_activation_pending FROM tenant WHERE id = $1`;
+const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, stripe_cancel_at_period_end, abo_zustand FROM tenant WHERE id = $1`;
 const PERIODE_ENDE = 1_900_000_000;
 const PERIODE_START = 1_897_000_000;
 const NEUER_START = 1_898_000_000;
@@ -57,7 +57,7 @@ test("Kriterium 19: der neuere Plan von A bleibt nach dem letzten Flush einer ve
   assert.equal(neu.tenantSubscription(tenant).planSlug, "starter");
 });
 
-test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Widerruf werden gezielt geschrieben", async () => {
+test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Kündigungsvermerk werden gezielt geschrieben", async () => {
   const { a, tenant } = await zweiInstanzen();
 
   a.setTenantSubscription(tenant, {
@@ -65,7 +65,6 @@ test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Widerruf werden gezielt 
     currentPeriodEnd: PERIODE_ENDE,
     currentPeriodStart: PERIODE_START,
     numberSetupFeeExempt: true,
-    periodCreditRevoked: true,
     cancelAtPeriodEnd: true,
   });
   await a.drainFlushes();
@@ -75,7 +74,6 @@ test("Kriterium 19: Abo-Kennung, Periode, Befreiung und Widerruf werden gezielt 
   assert.equal(Number(zeile.stripe_current_period_end), PERIODE_ENDE);
   assert.equal(Number(zeile.stripe_current_period_start), PERIODE_START);
   assert.equal(zeile.stripe_number_setup_fee_exempt, true);
-  assert.equal(zeile.stripe_period_credit_revoked, true);
   assert.equal(zeile.stripe_cancel_at_period_end, true);
 });
 
@@ -122,15 +120,15 @@ test("Kriterium 19: verschiedene Felder von A und B stehen beide in der Zeile", 
   assert.equal(Number(zeile.stripe_current_period_start), NEUER_START);
 });
 
-test("Kriterium 19: Plan und Aktivierungsvermerk in einem Aufruf stehen beide in der Zeile", async () => {
+test("Kriterium 19: Plan und Kopie des Kundenzustands in einem Aufruf stehen beide in der Zeile", async () => {
   const { a, tenant } = await zweiInstanzen();
 
-  a.setTenantSubscription(tenant, { planSlug: "starter", activationPending: true });
+  a.setTenantSubscription(tenant, { planSlug: "starter", zustand: "aktiv" });
   await a.drainFlushes();
 
   const zeile = await aboZeile(tenant);
   assert.equal(zeile.stripe_plan_slug, "starter");
-  assert.equal(zeile.stripe_activation_pending, true);
+  assert.equal(zeile.abo_zustand, "aktiv");
 });
 
 test("Kriterium 19: ein leeres Setzen schreibt nichts und die Kopie bleibt unverändert", async (t) => {

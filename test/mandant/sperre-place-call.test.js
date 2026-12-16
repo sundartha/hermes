@@ -24,13 +24,13 @@ const ZAHLUNG_AN = Object.freeze({
   NUMBER_SETUP_FEE_CENTS: "500",
   ...PLAN_PRICE_BOOT_ENV,
 });
-const ZAHLUNGSSPERRE = "paused";
+const KOPIE_OFFEN = "zahlung_offen";
 const SUSPENDIERT = "2026-01-01T00:00:00.000Z";
-const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, stripe_billing_hold FROM tenant WHERE id = $1`;
-const SPERRE_SETZEN_SQL = `UPDATE tenant SET stripe_billing_hold = $2 WHERE id = $1`;
+const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1`;
+const SPERRE_SETZEN_SQL = `UPDATE tenant SET abo_zustand = $2 WHERE id = $1`;
 const SUSPENDIEREN_SQL = `UPDATE tenant SET status = 'suspended', suspended_at = $2 WHERE id = $1`;
 const KYC_SETZEN_SQL = `UPDATE tenant SET kyc_level = $2 WHERE id = $1`;
-const SPALTE_VERSTECKT = "stripe_billing_hold_versteckt";
+const SPALTE_VERSTECKT = "abo_zustand_versteckt";
 const GATE_FEHLER_AUDIT = "grund=gate_error gate=kyc";
 
 function signiert(ereignis) {
@@ -82,18 +82,18 @@ async function abgelehntMit(instanz, { rufeAn, anbieter }, { status, audit }) {
   assert.match(instanz.stdout, new RegExp(`place_call_denied.*${audit}`));
 }
 
-test("Kriterium 15 und 17: eine Zahlungssperre in der Datenbank lehnt B ab, aufgehoben startet B wieder", async (t) => {
+test("Kriterium 15 und 17: eine Kopie zahlung_offen in der Datenbank lehnt B mit Grund abo ab, wieder aktiv startet B wieder", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, {}, async ({ b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
     assert.equal((await rufeAn(b)).status, HTTP_OK, "Ausgangslage: ohne Sperre startet B den Anruf");
     assert.equal(anbieter.starts().length, 1);
 
-    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, ZAHLUNGSSPERRE]);
-    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=billing_hold" });
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, KOPIE_OFFEN]);
+    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
 
-    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, null]);
-    assert.equal((await rufeAn(b)).status, HTTP_OK, "aufgehoben, dieselbe Instanz startet wieder");
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "aktiv"]);
+    assert.equal((await rufeAn(b)).status, HTTP_OK, "wieder aktiv, dieselbe Instanz startet wieder");
     assert.equal(anbieter.starts().length, 2);
   });
 });
@@ -139,10 +139,10 @@ test("Kriterium 15: eine KYC-Stufe, die in der Datenbank sinkt, lehnt B ab", asy
   });
 });
 
-test("Kriterium 16: der letzte Flush von B hebt Sperre, Suspendierung und KYC-Stufe nicht auf", async (t) => {
+test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen, Suspendierung und KYC-Stufe nicht auf", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, {}, async ({ b, starte, sql }) => {
-    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, ZAHLUNGSSPERRE]);
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, KOPIE_OFFEN]);
     await sql(SUSPENDIEREN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
     await sql(KYC_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "none"]);
 
@@ -150,7 +150,7 @@ test("Kriterium 16: der letzte Flush von B hebt Sperre, Suspendierung und KYC-St
     await starte();
 
     const { rows } = await sql(SPERRE_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
-    assert.equal(rows[0].stripe_billing_hold, ZAHLUNGSSPERRE);
+    assert.equal(rows[0].abo_zustand, KOPIE_OFFEN);
     assert.equal(rows[0].status, "suspended");
     assert.equal(rows[0].suspended_at, SUSPENDIERT);
     assert.equal(rows[0].kyc_level, "none");
@@ -161,11 +161,11 @@ test("Kriterium 18: sind die Sperr-Spalten nicht lesbar, lehnt B ab und der Grun
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, {}, async ({ b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
-    await sql(`ALTER TABLE tenant RENAME COLUMN stripe_billing_hold TO ${SPALTE_VERSTECKT}`);
+    await sql(`ALTER TABLE tenant RENAME COLUMN abo_zustand TO ${SPALTE_VERSTECKT}`);
     try {
       await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_UNAVAILABLE, audit: GATE_FEHLER_AUDIT });
     } finally {
-      await sql(`ALTER TABLE tenant RENAME COLUMN ${SPALTE_VERSTECKT} TO stripe_billing_hold`);
+      await sql(`ALTER TABLE tenant RENAME COLUMN ${SPALTE_VERSTECKT} TO abo_zustand`);
     }
 
     assert.equal((await rufeAn(b)).status, HTTP_OK, "wieder lesbar, startet B wieder");

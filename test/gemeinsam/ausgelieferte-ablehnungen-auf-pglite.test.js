@@ -6,7 +6,7 @@ import { GERMAN_STOPWORDS } from "./deutsch-erkennung.mjs";
 const ZEITGRENZE_MS = 180_000;
 const HILFE = "ausgelieferte-ablehnungen.js";
 const NEUE_FASSUNG = "gateRejectionTextsAufPglite";
-const FAELLE_OHNE_UNLESBAREN_VERBRAUCH = 12;
+const FAELLE_OHNE_UNLESBAREN_VERBRAUCH = 11;
 
 async function neueFassung() {
   const { gateRejectionTextsAufPglite } = await import("./ausgelieferte-ablehnungen.js");
@@ -19,7 +19,7 @@ async function neueFassung() {
 }
 
 test(
-  "Ablehnungen auf pglite: 12 Gate-Faelle ohne den unlesbaren Verbrauch liefern je einen nicht leeren englischen Text",
+  "Ablehnungen auf pglite: 11 Gate-Faelle ohne den unlesbaren Verbrauch liefern je einen nicht leeren englischen Text",
   { timeout: ZEITGRENZE_MS },
   async () => {
     const gateRejectionTextsAufPglite = await neueFassung();

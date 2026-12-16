@@ -11,8 +11,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  billingHoldActive,
-  clearBillingHold,
   stampBudgetPeriod,
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
@@ -25,12 +23,12 @@ function storeOn(s, { ensureTenantCalls = [] } = {}) {
     findTenantBySubscription: () => null,
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
-    billingHoldActive: (t) => billingHoldActive(s, t, new Date().toISOString()),
+    billingHoldActive: () => null,
     stampBudgetPeriod: (t, iso) => stampBudgetPeriod(s, t, iso).changed,
+    clearBillingHold: async () => {},
     ensureTenant: async (t) => {
       ensureTenantCalls.push(t);
     },
-    clearBillingHold: (tenant) => clearBillingHold(s, tenant),
   };
 }
 
@@ -74,41 +72,6 @@ test("already_provisioned aktiviert (Reaktivierungs-Regression: ein wieder zahle
   const { accounts, r } = await runActivation(PROVISION_REASON.ALREADY_PROVISIONED);
   assert.equal(r.activated, true);
   assert.deepEqual(accounts.calls.setStatus, [["t_order", "active"]]);
-});
-
-test("Marker gesetzt VOR provision(), geloescht NUR bei Erfolg", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "t_marker", {});
-  setTenantSubscription(s, "t_marker", { planSlug: "starter" });
-  const seenDuringProvision = [];
-  await activatePaidTenant({
-    store: storeOn(s),
-    accounts: fakeAccounts(),
-    provision: async () => {
-      seenDuringProvision.push(tenantSubscription(s, "t_marker").activationPending);
-      return { ok: false, fehler: PROVISION_REASON.GLOBAL_CAP };
-    },
-    billing: undefined,
-    tenant: "t_marker",
-  });
-  assert.deepEqual(seenDuringProvision, [true], "Marker steht VOR provision()");
-  assert.equal(
-    tenantSubscription(s, "t_marker").activationPending,
-    true,
-    "Marker bleibt bei fehlgeschlagenem Provisioning gesetzt (Operator-Retry findet den Tenant)",
-  );
-
-  const s2 = makeDefaultState();
-  registerTenant(s2, "t_marker2", {});
-  setTenantSubscription(s2, "t_marker2", { planSlug: "starter" });
-  await activatePaidTenant({
-    store: storeOn(s2),
-    accounts: fakeAccounts(),
-    provision: async () => ({ ok: true, wert: { reason: PROVISION_REASON.QUEUED } }),
-    billing: undefined,
-    tenant: "t_marker2",
-  });
-  assert.equal(tenantSubscription(s2, "t_marker2").activationPending, false);
 });
 
 test("KYC wird in JEDEM Fall gesetzt (Erfolg und Fehlschlag)", async () => {

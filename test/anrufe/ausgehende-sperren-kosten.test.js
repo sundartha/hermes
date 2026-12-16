@@ -68,16 +68,15 @@ test("3395-R4: Tenant-Budget - Decke 0, Reserve knapp ueber dem Rest, genau pass
   });
 });
 
-test("3395-R4: Plan-Minuten - ohne Tarif, ohne Periode oder mit entzogenem Guthaben gesperrt, Betreiber-Mandant ausgenommen", async () => {
+test("3395-R4: Plan-Minuten - ohne Tarif oder ohne Periode gesperrt, Betreiber-Mandant ausgenommen", async () => {
   const periode = { stripePlanSlug: "starter", stripeCurrentPeriodStart: nowSeconds() - STUNDE_S };
   const zeilen = [
     { name: "ohneplan" },
     { name: "ohneperiode", tenant: { stripePlanSlug: "starter" } },
-    { name: "entzogen", tenant: { ...periode, stripePeriodCreditRevoked: true } },
     { name: "gueltig", tenant: periode },
   ];
   await mitServer({ seed: aufbau(zeilen), env: ZAHLUNG_ENV }, async (srv) => {
-    for (const name of ["ohneplan", "ohneperiode", "entzogen"]) {
+    for (const name of ["ohneplan", "ohneperiode"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
       assert.deepEqual(await anrufeVon(srv, name), [], name);
     }

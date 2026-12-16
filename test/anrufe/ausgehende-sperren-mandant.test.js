@@ -22,43 +22,49 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 const TEXTE = {
   kyc: "kyc",
   abo: "abo",
-  halt: "billing_hold",
   stunde: "stundenlimit",
   ziel: "ziel_limit",
 };
 
-test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlungsstopp, Name, Nummer, unbekannte Identitaet", async () => {
+const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2, stripe_billing_hold = $3 WHERE id = $1";
+
+const kopieSetzen = (srv, name, { aboZustand, halt = null }) => srv.sql(KOPIE_SETZEN_SQL, [`t-${name}`, aboZustand, halt]);
+
+test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbekannte Identitaet", async () => {
   const zeilen = [
     { name: "ok", tenant: kontingentSaat() },
     { name: "otp", tenant: { kycLevel: "otp", ...kontingentSaat() } },
     { name: "none", tenant: { kycLevel: "none", ...kontingentSaat() } },
     { name: "ohnekyc", tenant: { kycLevel: undefined, ...kontingentSaat() } },
     { name: "gesperrt", tenant: { status: "suspended", ...kontingentSaat() } },
-    { name: "halt", tenant: { billingHold: "payment_failed", ...kontingentSaat() } },
-    { name: "haltvorbei", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(MIN_S), ...kontingentSaat() } },
-    { name: "haltspaeter", tenant: { billingHold: "payment_failed", billingHoldDueAt: isoVor(-STUNDE_S), ...kontingentSaat() } },
+    { name: "offen", tenant: kontingentSaat() },
+    { name: "beendet", tenant: kontingentSaat() },
+    { name: "althalt", tenant: kontingentSaat() },
     { name: "ohnename", tenant: { ownerName: "", ...kontingentSaat() } },
     { name: "ohnenummer", nr: null, tenant: kontingentSaat() },
   ];
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
+    await kopieSetzen(srv, "offen", { aboZustand: "zahlung_offen" });
+    await kopieSetzen(srv, "beendet", { aboZustand: "beendet" });
+    await kopieSetzen(srv, "althalt", { aboZustand: "aktiv", halt: "payment_failed" });
     abgelehnt(await rufe(srv, "otp"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
     abgelehnt(await rufe(srv, "none"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
     abgelehnt(await rufe(srv, "ohnekyc"), [HTTP_FORBIDDEN, "kyc"], TEXTE.kyc);
     abgelehnt(await rufe(srv, "gesperrt"), [HTTP_FORBIDDEN, "abo"], TEXTE.abo);
-    abgelehnt(await rufe(srv, "halt"), [HTTP_FORBIDDEN, "billing_hold"], TEXTE.halt);
-    abgelehnt(await rufe(srv, "haltvorbei"), [HTTP_FORBIDDEN, "billing_hold"], TEXTE.halt);
+    abgelehnt(await rufe(srv, "offen"), [HTTP_FORBIDDEN, "abo"], TEXTE.abo);
+    abgelehnt(await rufe(srv, "beendet"), [HTTP_FORBIDDEN, "abo"], TEXTE.abo);
     abgelehnt(await rufe(srv, "ohnename"), [HTTP_FORBIDDEN, "keine_identitaet"], "keine_identitaet",
     );
     abgelehnt(await rufe(srv, "ohnenummer"), [HTTP_FORBIDDEN, "keine_tenant_nummer"], "keine_tenant_nummer",
     );
     abgelehnt(await rufe(srv, "unbekannt"), [HTTP_FORBIDDEN, "tenant_unbekannt"], "tenant_unbekannt",
     );
-    for (const name of ["otp", "none", "ohnekyc", "gesperrt", "halt", "haltvorbei", "ohnename", "ohnenummer"])
+    for (const name of ["otp", "none", "ohnekyc", "gesperrt", "offen", "beendet", "ohnename", "ohnenummer"])
       assert.deepEqual(await anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);
 
-    for (const name of ["ok", "haltspaeter"]) {
+    for (const name of ["ok", "althalt"]) {
       const antwort = await rufe(srv, name);
-      assert.equal(antwort.status, HTTP_OK, `${name}: ${JSON.stringify(antwort.body)}`);
+      assert.equal(antwort.status, HTTP_OK, `${name}: ein Mandant mit Kopie aktiv wird trotz altem Zahlungs-Halt nicht abgelehnt (${JSON.stringify(antwort.body)})`);
       assert.equal((await anrufeVon(srv, name)).length, 1);
     }
   });

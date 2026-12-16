@@ -976,16 +976,6 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
 
     findTenantByCustomer: (customerId) => ops.findTenantByCustomer(requireState(), customerId),
     tenantExists: (tenantId) => ops.tenantExists(requireState(), tenantId),
-    setBillingHold(tenantId, patch) {
-      ops.setBillingHold(requireState(), tenantId, patch);
-      return mandant.schreibenPflicht(tenantId, ["billingHold", "billingHoldDueAt"]);
-    },
-    clearBillingHold(tenantId) {
-      ops.clearBillingHold(requireState(), tenantId);
-      return mandant.schreibenPflicht(tenantId, ["billingHold", "billingHoldDueAt"]);
-    },
-    billingHoldActive: (tenantId) =>
-      ops.billingHoldActive(requireState(), tenantId, jetztDatum().toISOString()),
 
     setContractEndCleanupPending(tenantId, patch) {
       const tenant = ops.setContractEndCleanupPending(requireState(), tenantId, patch);
@@ -1285,8 +1275,7 @@ const TENANT_COLUMNS =
   "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
   "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
   "country, timezone, private_number, number_provision_skip_reason, number_provision_skip_at, " +
-  "suspended_at, stripe_activation_pending, stripe_billing_hold, stripe_billing_hold_due_at, " +
-  "stripe_period_credit_revoked, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
+  "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
   "number_release_pending, workos_delete_pending, " +
   "cancellation_mail_pending, cancellation_mail_received_at, cancellation_mail_language, " +
   "newsletter_consent, newsletter_consent_at, " +
@@ -1318,11 +1307,6 @@ function rowToTenant(r) {
     tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
   if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
   if (r.suspended_at != null) tenant.suspendedAt = r.suspended_at;
-  if (r.stripe_activation_pending != null) tenant.stripeActivationPending = r.stripe_activation_pending;
-  if (r.stripe_billing_hold != null) tenant.billingHold = r.stripe_billing_hold;
-  if (r.stripe_billing_hold_due_at != null) tenant.billingHoldDueAt = r.stripe_billing_hold_due_at;
-  if (r.stripe_period_credit_revoked != null)
-    tenant.stripePeriodCreditRevoked = r.stripe_period_credit_revoked;
   if (r.stripe_cancel_at_period_end != null)
     tenant.stripeCancelAtPeriodEnd = r.stripe_cancel_at_period_end;
   if (r.abo_zustand != null) tenant.stripeAboZustand = r.abo_zustand;

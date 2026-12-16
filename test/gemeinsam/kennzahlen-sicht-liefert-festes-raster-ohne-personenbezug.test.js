@@ -33,12 +33,12 @@ function schluessel(zeile) {
 }
 
 async function mandantEinfuegen(db, id, { spalten, kontoZeiten }) {
-  await db.query(`INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, stripe_billing_hold) VALUES ($1, $2, $3, $4, $5)`, [
+  await db.query(`INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, abo_zustand) VALUES ($1, $2, $3, $4, $5)`, [
     id,
     spalten.status,
     spalten.abo ?? null,
     spalten.plan ?? null,
-    spalten.sperre ?? null,
+    spalten.kopie ?? null,
   ]);
   for (const [nr, zeit] of kontoZeiten.entries()) {
     await db.query(`INSERT INTO account (sub, email, tenant_id, created_at) VALUES ($1, $2, $3, $4)`, [`sub_${id}_${nr}`, `${id}_${nr}@kennzahlen.invalid`, id, zeit]);
@@ -92,7 +92,7 @@ test("Summen je Regel: Ergebnis, Ziel, Dauer, Rückfragen, Kosten, Anmeldungen u
   await anrufEinfuegen(db, { started_at: zeitpunkt(1, "23:30:00"), answered_at: zeitpunkt(1, "23:31:00"), ended_at: zeitpunkt(1, "23:40:00"), objective_achieved: "true", estimated_cost_cents: 500 });
   await mandantEinfuegen(db, "t_neu", { spalten: { status: "active", abo: "sub_1", plan: "starter" }, kontoZeiten: [heute("08:00:00")] });
   await mandantEinfuegen(db, "t_alt", { spalten: { status: "active", abo: "sub_2", plan: "business" }, kontoZeiten: [zeitpunkt(5, "08:00:00"), heute("09:00:00")] });
-  await mandantEinfuegen(db, "t_gehalten", { spalten: { status: "active", abo: "sub_3", plan: "starter", sperre: "payment_failed" }, kontoZeiten: [heute("07:00:00")] });
+  await mandantEinfuegen(db, "t_zahlung_offen", { spalten: { status: "active", abo: "sub_3", plan: "starter", kopie: "zahlung_offen" }, kontoZeiten: [heute("07:00:00")] });
   await mandantEinfuegen(db, "t_inaktiv", { spalten: { status: "suspended", abo: "sub_4", plan: "business" }, kontoZeiten: [zeitpunkt(3, "08:00:00")] });
   await mandantEinfuegen(db, "t_sonderplan", { spalten: { status: "active", abo: "sub_5", plan: "gratis" }, kontoZeiten: [] });
 

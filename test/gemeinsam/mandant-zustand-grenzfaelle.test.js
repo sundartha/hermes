@@ -57,17 +57,6 @@ test("kycReached und tenantActiveSubscriber: Stufe, Status und fehlender Mandant
   assert.equal(store.tenantInactive(UNBEKANNT), false);
 });
 
-test("billingHoldActive: ohne Faelligkeit sofort aktiv, mit Faelligkeit erst ab dem Zeitpunkt, ohne Mandant leer", async () => {
-  const store = await speicherMitMandanten();
-  await store.setBillingHold(OHNE_NAMEN, { reason: "grund" });
-  assert.equal(store.billingHoldActive(OHNE_NAMEN), "grund");
-  await store.setBillingHold(MIT_NAMEN, { reason: "spaeter", dueAtIso: "2999-01-01T00:00:00.000Z" });
-  assert.equal(store.billingHoldActive(MIT_NAMEN), null);
-  await store.setBillingHold(MIT_NAMEN, { reason: "vorbei", dueAtIso: "2000-01-01T00:00:00.000Z" });
-  assert.equal(store.billingHoldActive(MIT_NAMEN), "vorbei");
-  assert.equal(store.billingHoldActive(UNBEKANNT), null);
-});
-
 test("numberRecordByE164: aktive Nummer wird gefunden, unbekannte und leere nicht", async () => {
   const store = await speicherMitMandanten();
   await store.seedBootstrapNumber(NUMMER, OHNE_NAMEN, "telnyx");
@@ -94,8 +83,6 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     currentPeriodEnd: null,
     currentPeriodStart: null,
     numberSetupFeeExempt: false,
-    activationPending: false,
-    periodCreditRevoked: false,
     cancelAtPeriodEnd: false,
     zustand: null,
     endetAm: null,
@@ -107,8 +94,6 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     currentPeriodEnd: "2030-02-01T00:00:00.000Z",
     currentPeriodStart: "2030-01-01T00:00:00.000Z",
     numberSetupFeeExempt: true,
-    activationPending: true,
-    periodCreditRevoked: true,
     cancelAtPeriodEnd: true,
     zustand: "zahlung_offen",
     endetAm: ABO_ENDET_AM_S,
@@ -119,8 +104,6 @@ test("tenantSubscription: gesetzte Abo-Felder kommen je Schluessel an, ungesetzt
     currentPeriodEnd: "2030-02-01T00:00:00.000Z",
     currentPeriodStart: "2030-01-01T00:00:00.000Z",
     numberSetupFeeExempt: true,
-    activationPending: true,
-    periodCreditRevoked: true,
     cancelAtPeriodEnd: true,
     zustand: "zahlung_offen",
     endetAm: ABO_ENDET_AM_S,

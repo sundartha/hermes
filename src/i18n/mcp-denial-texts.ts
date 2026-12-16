@@ -33,9 +33,6 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
     allowlist:
       "Outbound calls are not enabled for your Hermes account. No call was placed. Please " +
       "check your account status in the Hermes dashboard.",
-    billing_hold:
-      "Outbound calls are on hold because of an open payment issue. No call was placed. " +
-      "Please check your payment details in the Hermes dashboard.",
     keine_tenant_nummer:
       "Your Hermes account has no active phone number to call from. No call was placed. " +
       "Please check your number in the Hermes dashboard.",

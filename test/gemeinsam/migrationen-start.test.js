@@ -62,6 +62,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "47", name: "0047_anruf_ki_kosten" },
   { version: "48", name: "0048_abo_zustand" },
   { version: "49", name: "0049_alte_sprachspalten_loeschen" },
+  { version: "50", name: "0050_halt_in_abo_zustand" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -198,6 +199,7 @@ test(
         "0047_anruf_ki_kosten",
         "0048_abo_zustand",
         "0049_alte_sprachspalten_loeschen",
+        "0050_halt_in_abo_zustand",
       ],
       "ein Name je Datei: 0001_ausgang",
     );

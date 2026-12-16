@@ -13,12 +13,10 @@ interface Subscription {
 interface Store {
   tenantSubscription: (tenant: string) => Subscription;
   setTenantSubscription: (tenant: string, patch: Record<string, boolean>) => unknown;
-  billingHoldActive: (tenant: string) => boolean;
   stampBudgetPeriod: (tenant: string, periodStartIso: string | null) => unknown;
   setProfile: (tenant: string, tier: unknown) => { changed: string[] };
   setKycLevel: (tenant: string, level: string) => unknown;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
-  clearBillingHold: (tenant: string) => Promise<unknown>;
   ensureTenant: (tenant: string) => Promise<unknown>;
 }
 
@@ -40,12 +38,8 @@ interface ProfileResult {
   keys: number;
 }
 
-function stampPeriodAndRestoreCreditIfPaid({ store, tenant }: { store: Store; tenant: string }): boolean {
-  if (store.billingHoldActive(tenant)) return false;
-  const periodStarted =
-    store.stampBudgetPeriod(tenant, resolvePeriodStartIso(store.tenantSubscription(tenant))) === true;
-  if (periodStarted) store.setTenantSubscription(tenant, { periodCreditRevoked: false });
-  return periodStarted;
+function stampPeriod({ store, tenant }: { store: Store; tenant: string }): boolean {
+  return store.stampBudgetPeriod(tenant, resolvePeriodStartIso(store.tenantSubscription(tenant))) === true;
 }
 
 function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): ProfileResult {
@@ -105,25 +99,7 @@ async function activateAccountAndRefreshMirror({
   tenant: string;
 }): Promise<void> {
   await accounts.setStatus(tenant, TENANT_STATUS.ACTIVE);
-  store.setTenantSubscription(tenant, { activationPending: false });
   await store.ensureTenant(tenant);
-}
-
-async function clearBillingHold({ store, tenant }: { store: Store; tenant: string }): Promise<boolean> {
-  await store.clearBillingHold(tenant);
-  return !store.billingHoldActive(tenant);
-}
-
-function stampPeriodAndRestoreCreditAfterHoldClear({
-  store,
-  tenant,
-  holdCleared,
-}: {
-  store: Store;
-  tenant: string;
-  holdCleared: boolean;
-}): boolean {
-  return holdCleared && stampPeriodAndRestoreCreditIfPaid({ store, tenant });
 }
 
 export async function activatePaidTenant({
@@ -146,19 +122,11 @@ export async function activatePaidTenant({
 }> {
   store.setKycLevel(tenant, KYC_LEVEL.CARD);
   await store.clearSuspendedAt(tenant);
-  const budgetPeriodStarted = stampPeriodAndRestoreCreditIfPaid({ store, tenant });
-  store.setTenantSubscription(tenant, { activationPending: true });
+  const budgetPeriodStarted = stampPeriod({ store, tenant });
   const provisioned = await provisionAfterSetupFeeExemptionSync({ store, billing, provision, tenant });
   const profile = provisionPlanProfile({ store, tenant });
   if (!provisionCleared(provisioned))
     return { profile, activated: false, provisioned, budgetPeriodStarted };
   await activateAccountAndRefreshMirror({ store, accounts, tenant });
-  const holdCleared = await clearBillingHold({ store, tenant });
-  const budgetPeriodStartedAfterHold = stampPeriodAndRestoreCreditAfterHoldClear({ store, tenant, holdCleared });
-  return {
-    profile,
-    activated: true,
-    provisioned,
-    budgetPeriodStarted: budgetPeriodStarted || budgetPeriodStartedAfterHold,
-  };
+  return { profile, activated: true, provisioned, budgetPeriodStarted };
 }
