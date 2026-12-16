@@ -8,14 +8,15 @@ const { makePgStore, pgliteAlsRolleOhneSuperuser } = speicherHilfe;
 const TENANT = "t_sperre_lesen";
 const NEUER_MANDANT = "t_sperre_lesen_neu";
 const KYC_ZIEL = "card";
-const ZAHLUNGSSPERRE = "paused";
-const SPAETERE_SPERRE = "payment_action";
+const KOPIE_OFFEN = "zahlung_offen";
+const KOPIE_AKTIV = "aktiv";
+const KOPIE_BEENDET = "beendet";
 const SUSPENDIERT = "2026-01-01T00:00:00.000Z";
-const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, stripe_billing_hold FROM tenant WHERE id = $1`;
-const SPERRE_SETZEN_SQL = `UPDATE tenant SET stripe_billing_hold = $2 WHERE id = $1`;
+const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1`;
+const SPERRE_SETZEN_SQL = `UPDATE tenant SET abo_zustand = $2 WHERE id = $1`;
 const SUSPENDIEREN_SQL = `UPDATE tenant SET status = 'suspended', suspended_at = $2 WHERE id = $1`;
 const SPERRE_LESEN = /^SELECT status, kyc_level/;
-const SPERRE_SCHREIBEN = /^UPDATE tenant SET stripe_billing_hold = /;
+const SPERRE_SCHREIBEN = /^UPDATE tenant SET abo_zustand = /;
 const SUSPENDIERUNG_SCHREIBEN = /^UPDATE tenant SET suspended_at = /;
 const SPERRE_LESEN_ZEILE = /FROM tenant WHERE id = \$1/;
 
@@ -63,7 +64,7 @@ async function zweiInstanzen({ kyc = KYC_ZIEL, nachQuery } = {}, vorQuery) {
 const sperreAusKopie = (speicher, tenantId) => ({
   kycReached: (stufe) => speicher.kycReached(tenantId, stufe),
   inactive: () => speicher.tenantInactive(tenantId),
-  billingHold: () => speicher.billingHoldActive(tenantId),
+  aboZustand: () => speicher.tenantSubscription(tenantId).zustand,
   activeSubscriber: (stufe) => speicher.tenantActiveSubscriber(tenantId, stufe),
 });
 
@@ -72,6 +73,10 @@ const sperreVon = async (speicher, tenantId) =>
     ? speicherHilfe.mandantSperreGelesenVon(speicher.load(), tenantId)
     : sperreAusKopie(speicher, tenantId);
 const sperreZeile = async (db, tenantId) => (await db.query(SPERRE_ZEILE_SQL, [tenantId])).rows[0];
+
+const kopieSetzen = (speicher, tenantId, zustand) => speicher.setTenantSubscription(tenantId, { zustand, dauerhaft: true });
+
+const kopieVon = (speicher, tenantId) => speicher.tenantSubscription(tenantId).zustand;
 
 function angehalten(muster, nummer) {
   const zustand = { gesehen: 0 };
@@ -87,23 +92,23 @@ function angehalten(muster, nummer) {
   return { haken, freigeben: () => freigeben() };
 }
 
-test("Kriterium 15: eine Zahlungssperre, die A setzt, sieht B sofort in der Datenbank", async () => {
+test("Kriterium 15: eine Kopie zahlung_offen, die A setzt, sieht B sofort in der Datenbank", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  assert.equal((await sperreVon(b, tenant)).billingHold(), null, "Ausgangslage: keine Sperre");
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), null, "Ausgangslage: keine Sperre");
 
-  a.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
+  kopieSetzen(a, tenant, KOPIE_OFFEN);
   await a.drainFlushes();
 
-  assert.equal((await sperreVon(b, tenant)).billingHold(), ZAHLUNGSSPERRE);
-  assert.equal(b.billingHoldActive(tenant), ZAHLUNGSSPERRE, "die Kopie von B zieht nach");
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
+  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN, "die Kopie von B zieht nach");
 });
 
-test("Kriterium 15: A sieht die eigene Sperre sofort, auch wenn das Schreiben noch aussteht", async () => {
+test("Kriterium 15: A sieht die eigene Kopie zahlung_offen sofort, auch wenn das Schreiben noch aussteht", async () => {
   const { a, tenant } = await zweiInstanzen();
 
-  a.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
+  kopieSetzen(a, tenant, KOPIE_OFFEN);
 
-  assert.equal((await sperreVon(a, tenant)).billingHold(), ZAHLUNGSSPERRE);
+  assert.equal((await sperreVon(a, tenant)).aboZustand(), KOPIE_OFFEN);
 });
 
 test("Kriterium 15: liest B die Sperre, zieht die Kopie von B Status und KYC-Stufe nach", async () => {
@@ -120,17 +125,17 @@ test("Kriterium 15: liest B die Sperre, zieht die Kopie von B Status und KYC-Stu
 test("Kriterium 15: B sieht die Sperre eines Mandanten, den A nach dem Start von B angelegt hat", async () => {
   const { db, b } = await zweiInstanzen();
   await db.query(
-    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, stripe_billing_hold)
+    `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, abo_zustand)
      VALUES ($1, 'active', 'Mandant Neu', 'Mandant', $2, $3)`,
-    [NEUER_MANDANT, KYC_ZIEL, ZAHLUNGSSPERRE],
+    [NEUER_MANDANT, KYC_ZIEL, KOPIE_OFFEN],
   );
 
-  assert.equal((await sperreVon(b, NEUER_MANDANT)).billingHold(), ZAHLUNGSSPERRE);
+  assert.equal((await sperreVon(b, NEUER_MANDANT)).aboZustand(), KOPIE_OFFEN);
 });
 
-test("Kriterium 16: der letzte Flush von B hebt Zahlungssperre und Suspendierung nicht auf", async () => {
+test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen und Suspendierung nicht auf", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
-  a.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
+  kopieSetzen(a, tenant, KOPIE_OFFEN);
   a.setSuspendedAtIfAbsent(tenant);
   await a.drainFlushes();
   await db.query(`UPDATE tenant SET status = 'suspended' WHERE id = $1`, [tenant]);
@@ -140,11 +145,11 @@ test("Kriterium 16: der letzte Flush von B hebt Zahlungssperre und Suspendierung
 
   const zeile = await sperreZeile(db, tenant);
   assert.equal(zeile.status, "suspended");
-  assert.equal(zeile.stripe_billing_hold, ZAHLUNGSSPERRE);
+  assert.equal(zeile.abo_zustand, KOPIE_OFFEN);
   assert.ok(zeile.suspended_at, "suspended_at bleibt gesetzt");
   const frisch = await sperreVon(await instanz(runnerFuer(db)), tenant);
   assert.equal(frisch.inactive(), true);
-  assert.equal(frisch.billingHold(), ZAHLUNGSSPERRE);
+  assert.equal(frisch.aboZustand(), KOPIE_OFFEN);
 });
 
 test("Kriterium 16: der letzte Flush von B setzt die KYC-Stufe von A nicht zurueck, und B sieht sie sofort", async () => {
@@ -172,36 +177,36 @@ test("Kriterium 16: hebt A die Suspendierung auf, schreibt B, die sie gelesen ha
   assert.equal((await sperreZeile(db, tenant)).suspended_at, null);
 });
 
-test("Kriterium 17: hebt A die Sperre auf, sieht B, dieselbe Instanz, sie sofort nicht mehr", async () => {
+test("Kriterium 17: setzt A die Kopie wieder auf aktiv, sieht B, dieselbe Instanz, das sofort", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  a.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
+  kopieSetzen(a, tenant, KOPIE_OFFEN);
   await a.drainFlushes();
-  assert.equal((await sperreVon(b, tenant)).billingHold(), ZAHLUNGSSPERRE);
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
 
-  a.clearBillingHold(tenant);
+  kopieSetzen(a, tenant, KOPIE_AKTIV);
   await a.drainFlushes();
 
-  assert.equal((await sperreVon(b, tenant)).billingHold(), null);
-  assert.equal(b.billingHoldActive(tenant), null, "die Kopie von B zieht nach");
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_AKTIV);
+  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie von B zieht nach");
 });
 
 test("Kriterium 17: das Lesen wartet auf das eigene Schreiben, danach zieht die Kopie wieder aus der Datenbank nach", async () => {
   const zweites = angehalten(SPERRE_SCHREIBEN, 2);
   const { db, b, tenant } = await zweiInstanzen(undefined, zweites.haken);
 
-  const erst = b.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
-  const dann = b.clearBillingHold(tenant);
+  const erst = kopieSetzen(b, tenant, KOPIE_OFFEN);
+  const dann = kopieSetzen(b, tenant, KOPIE_AKTIV);
   await erst;
-  assert.equal(b.billingHoldActive(tenant), null, "die Kopie behaelt den neueren Wert");
+  assert.equal(kopieVon(b, tenant), KOPIE_AKTIV, "die Kopie behaelt den neueren Wert");
 
   const lesen = sperreVon(b, tenant);
   zweites.freigeben();
-  assert.equal((await lesen).billingHold(), null, "das Lesen wartet auf das eigene Schreiben");
+  assert.equal((await lesen).aboZustand(), KOPIE_AKTIV, "das Lesen wartet auf das eigene Schreiben");
   await dann;
 
-  await db.query(SPERRE_SETZEN_SQL, [tenant, SPAETERE_SPERRE]);
+  await db.query(SPERRE_SETZEN_SQL, [tenant, KOPIE_BEENDET]);
   await sperreVon(b, tenant);
-  assert.equal(b.billingHoldActive(tenant), SPAETERE_SPERRE);
+  assert.equal(kopieVon(b, tenant), KOPIE_BEENDET);
 });
 
 test("Kriterium 17: ein spaet ankommendes aelteres Lesen setzt die Kopie von B nicht zurueck", async () => {
@@ -209,12 +214,12 @@ test("Kriterium 17: ein spaet ankommendes aelteres Lesen setzt die Kopie von B n
   const { a, b, tenant } = await zweiInstanzen({ nachQuery: erstesLesen.haken });
 
   const alt = sperreVon(b, tenant);
-  await a.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE });
-  assert.equal((await sperreVon(b, tenant)).billingHold(), ZAHLUNGSSPERRE);
+  await kopieSetzen(a, tenant, KOPIE_OFFEN);
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), KOPIE_OFFEN);
   erstesLesen.freigeben();
   await alt;
 
-  assert.equal(b.billingHoldActive(tenant), ZAHLUNGSSPERRE);
+  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN);
 });
 
 test("Kriterium 18: sind die Sperr-Spalten nicht lesbar, wirft das Lesen statt zu erlauben", async () => {
@@ -227,7 +232,7 @@ test("Kriterium 18: sind die Sperr-Spalten nicht lesbar, wirft das Lesen statt z
   await assert.rejects(sperreVon(b, tenant), /Datenbank weg/);
   lesenKaputt = false;
 
-  assert.equal((await sperreVon(b, tenant)).billingHold(), null, "wieder lesbar");
+  assert.equal((await sperreVon(b, tenant)).aboZustand(), null, "wieder lesbar");
 });
 
 test("Kriterium 18: einen Mandanten, den die Datenbank nicht kennt, liest B als gesperrt und ohne KYC-Stufe", async () => {
@@ -241,7 +246,7 @@ test("Kriterium 18: einen Mandanten, den die Datenbank nicht kennt, liest B als 
   assert.equal(sperre.activeSubscriber(KYC_ZIEL), false);
 });
 
-test("Kriterium 16: eine gescheiterte Zahlungssperre bleibt in der Kopie von B, auch wenn B danach liest", async () => {
+test("Kriterium 16: eine gescheiterte Kopie zahlung_offen bleibt in der Kopie von B, auch wenn B danach liest", async () => {
   let schreibenKaputt = false;
   const { b, tenant } = await zweiInstanzen(undefined, (text) => {
     if (schreibenKaputt && SPERRE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
@@ -249,10 +254,10 @@ test("Kriterium 16: eine gescheiterte Zahlungssperre bleibt in der Kopie von B, 
   await sperreVon(b, tenant);
 
   schreibenKaputt = true;
-  await assert.rejects(b.setBillingHold(tenant, { reason: ZAHLUNGSSPERRE }));
+  await assert.rejects(kopieSetzen(b, tenant, KOPIE_OFFEN));
   await sperreVon(b, tenant);
 
-  assert.equal(b.billingHoldActive(tenant), ZAHLUNGSSPERRE);
+  assert.equal(kopieVon(b, tenant), KOPIE_OFFEN);
 });
 
 test("Kriterium 16: eine gescheiterte Suspendierung schreibt B beim naechsten Setzen erneut", async () => {

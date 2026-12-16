@@ -10,8 +10,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  billingHoldActive,
-  clearBillingHold,
   stampBudgetPeriod,
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
@@ -24,9 +22,9 @@ function storeOn(s) {
     findTenantBySubscription: () => null,
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
-    billingHoldActive: (t) => billingHoldActive(s, t, new Date().toISOString()),
+    billingHoldActive: () => null,
     stampBudgetPeriod: (t, iso) => stampBudgetPeriod(s, t, iso).changed,
-    clearBillingHold: (tenant) => clearBillingHold(s, tenant),
+    clearBillingHold: async () => {},
   };
 }
 

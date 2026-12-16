@@ -38,7 +38,6 @@ const GATE_SERVER_ENV = Object.freeze({
 const GATE_CASES = Object.freeze([
   { grund: "kyc", status: HTTP_FORBIDDEN, tenant: { kycLevel: "otp" } },
   { grund: "abo", status: HTTP_FORBIDDEN, tenant: { status: "suspended" } },
-  { grund: "billing_hold", status: HTTP_FORBIDDEN, tenant: { billingHold: "paused" } },
   { grund: "denylist", status: HTTP_FORBIDDEN, to: "+870123456789" },
   { grund: "format", status: HTTP_BAD_REQUEST, to: "+4901737123456", ohneGrund: true },
   {
@@ -287,7 +286,6 @@ const DENIAL_REASONS = Object.freeze([
   "ziel_limit",
   "abo",
   "allowlist",
-  "billing_hold",
   "keine_tenant_nummer",
   "herkunft",
   "budget_tenant",

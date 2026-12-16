@@ -4,11 +4,7 @@ import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 const CENT_JE_EURO = 100;
 
 const ZEILENBEREICHE = Object.freeze({
-  tenants: {
-    tabelle: "tenant",
-    konflikt: "id",
-    spalten: { billingHold: "stripe_billing_hold", billingHoldDueAt: "stripe_billing_hold_due_at" },
-  },
+  tenants: { tabelle: "tenant", konflikt: "id" },
   numbers: { tabelle: "number" },
   calls: { tabelle: "call", spalten: { from: "from_e164", to: "to_e164" } },
   actionItems: { tabelle: "action_item", jeAnruf: true },

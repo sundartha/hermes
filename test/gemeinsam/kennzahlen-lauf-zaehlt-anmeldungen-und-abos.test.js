@@ -13,6 +13,7 @@ const MS_PER_S = 1000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const STRIPE_BASIS = "https://stripe.kennzahlen.invalid";
+const NUMMERN_PLATTFORM_HOECHSTENS = 20;
 const PREIS_JE_TARIF = { starter: "price_starter_kennzahlen", business: "price_business_kennzahlen" };
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -35,6 +36,7 @@ Object.assign(config.billing, {
   stripeStarterPriceId: PREIS_JE_TARIF.starter,
   stripeBusinessPriceId: PREIS_JE_TARIF.business,
 });
+Object.assign(config.provisioning, { maxNumbers: NUMMERN_PLATTFORM_HOECHSTENS });
 const abosBeiStripe = new Map();
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
 
@@ -145,4 +147,33 @@ test("S7: zwei Kunden mit starter, einer mit business und einer ohne Abo ergeben
   const zeilen = await takt();
   assert.equal(wertVon(zeilen, "abos", { plan: "starter" }), 2);
   assert.equal(wertVon(zeilen, "abos", { plan: "business" }), 1);
+});
+
+test("Kriterium 18: ein Abo, das bei Stripe past_due ist (Kopie zahlung_offen), zählt in abos business nicht mehr", async () => {
+  const vorher = wertVon(await takt(), "abos", { plan: "business" });
+  const tenantId = await kundeMitKonto("zahlung_offen", 5);
+  await aboAnlegen(tenantId, "sub_zahlung_offen", "business");
+  assert.equal(wertVon(await takt(), "abos", { plan: "business" }) - vorher, 1);
+  abosBeiStripe.set(stripeKunde(tenantId), [stripeAbo(tenantId, { abo: "sub_zahlung_offen", plan: "business", status: "past_due" })]);
+  await stripeSenden({
+    type: "invoice.payment_failed",
+    data: { object: { subscription: "sub_zahlung_offen", customer: stripeKunde(tenantId), metadata: { tenant_ref: tenantId } } },
+  });
+  assert.equal(
+    wertVon(await takt(), "abos", { plan: "business" }) - vorher,
+    0,
+    "ein Mandant mit Kopie zahlung_offen zählt nicht in der Kennzahl abos",
+  );
+});
+
+test("Kriterium 18: ein Abo mit Kopie aktiv zählt in abos business mit, auch wenn das alte Zahlungs-Halt-Feld gesetzt ist", async () => {
+  const vorher = wertVon(await takt(), "abos", { plan: "business" });
+  const tenantId = await kundeMitKonto("alter_halt", 5);
+  await aboAnlegen(tenantId, "sub_alter_halt", "business");
+  await laufendesHermes().db.query("UPDATE tenant SET stripe_billing_hold = $2 WHERE id = $1", [tenantId, "payment_failed"]);
+  assert.equal(
+    wertVon(await takt(), "abos", { plan: "business" }) - vorher,
+    1,
+    "ein Mandant mit Kopie aktiv zählt trotz gesetztem altem Zahlungs-Halt-Feld",
+  );
 });

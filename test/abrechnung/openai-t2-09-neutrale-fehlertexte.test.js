@@ -50,6 +50,14 @@ test("T2: jeder Ablehnungstext (nur Englisch) und die fuenf neuen englischen Feh
     assert.doesNotMatch(txt, GERMAN_SIGNAL_WORDS, `en.denials.${grund}: deutsches Signalwort`);
 });
 
+test("Ablehnungstexte: fuer den abgeschafften Zahlungs-Halt billing_hold gibt es keinen Text mehr", () => {
+  assert.equal(
+    Object.hasOwn(MCP_DENIAL_TEXTS.en, "billing_hold"),
+    false,
+    "nach dem Loeschen des Zahlungs-Halts gibt es keinen Ablehnungsgrund billing_hold und keinen Text dafuer",
+  );
+});
+
 test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert bei franzoesischem Auftrag den neutralen englischen Text, kein Env-Name", async () => {
   const srv = await starteHermesAufPglite({
     env: { OUTBOUND_FROZEN: "true" },

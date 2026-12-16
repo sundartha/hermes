@@ -4,11 +4,12 @@ import { test } from "node:test";
 import { HTTP_FORBIDDEN, aufbau, mitServer, rufe, anrufeVon } from "../helpers/ausgehende-sperren.js";
 
 const KENNUNG = /^[a-z0-9_]+$/;
+const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
 
 const SPERREN_AM_EINGANG = [
   { fall: "KYC-Stufe zu niedrig", mandant: "otp", tenant: { kycLevel: "otp" }, status: HTTP_FORBIDDEN, kennung: "kyc" },
   { fall: "Abo gesperrt", mandant: "gesperrt", tenant: { status: "suspended" }, status: HTTP_FORBIDDEN, kennung: "abo" },
-  { fall: "Zahlungsstopp", mandant: "halt", tenant: { billingHold: "payment_failed" }, status: HTTP_FORBIDDEN, kennung: "billing_hold" },
+  { fall: "Zahlung offen", mandant: "offen", kopie: "zahlung_offen", status: HTTP_FORBIDDEN, kennung: "abo" },
   { fall: "kein Auftraggeber-Name", mandant: "ohnename", tenant: { ownerName: "" }, status: HTTP_FORBIDDEN, kennung: "keine_identitaet" },
   { fall: "keine aktive Absendernummer", mandant: "ohnenummer", nr: null, status: HTTP_FORBIDDEN, kennung: "keine_tenant_nummer" },
   { fall: "Absendernummer nicht im Zielland", mandant: "fremd", nr: "+436601234567", tenant: { country: "DE" }, status: HTTP_FORBIDDEN, kennung: "herkunft" },
@@ -29,6 +30,8 @@ test("POST /api/calls: Kontosperren nennen in error den Sperrgrund aus reason, S
     ...(tenant ? { tenant } : {}),
   }));
   await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
+    for (const { mandant, kopie } of SPERREN_AM_EINGANG.filter((zeile) => zeile.kopie))
+      await srv.sql(KOPIE_SETZEN_SQL, [`t-${mandant}`, kopie]);
     for (const zeile of SPERREN_AM_EINGANG) {
       erwarteKennung(await rufe(srv, zeile.mandant), zeile);
       assert.deepEqual(await anrufeVon(srv, zeile.mandant), [], `${zeile.fall}: kein Call-Datensatz`);

@@ -35,7 +35,6 @@ const ABLEHNUNGSGRUENDE = Object.freeze([
   "ziel_limit",
   "abo",
   "allowlist",
-  "billing_hold",
   "keine_tenant_nummer",
   "herkunft",
   "budget_tenant",

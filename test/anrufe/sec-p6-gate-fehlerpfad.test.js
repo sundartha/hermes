@@ -202,7 +202,6 @@ const KETTEN_QUELLEN = Object.freeze({
   resolveProfile: VARIANTE.STANDARD,
   countOutboundCallsSince: VARIANTE.STANDARD,
   tenantInactive: VARIANTE.STANDARD,
-  billingHoldActive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
   planMinutesExceeded: VARIANTE.BEZAHLPFLICHTIG,
   budgetExceeded: VARIANTE.STANDARD,
@@ -215,6 +214,7 @@ const KETTEN_QUELLEN = Object.freeze({
 });
 
 const NICHT_KETTEN_QUELLEN = Object.freeze([
+  "billingHoldActive",
   "numberRecordByE164",
   "claimPlatformSpendWarning",
   "activeCallsFor",

@@ -149,6 +149,7 @@ test("Heilung Kuendigungsfall: Stripe liefert das Abo canceled + Kuendigung war 
 
   assert.deepEqual(calls.abfragen, ["cus_t_heal"], "der Lauf fragt je Kandidat die Abo-Liste seines Stripe-Kunden ab");
   assert.equal(result.checked, 1);
+  assert.equal(result.healed, 1, "ein Abgleich mit Ergebnis beendet zaehlt als geheilt");
   assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
   assert.equal(s.tenants[0].stripeAboZustand, "beendet", "die Kopie steht nach dem Abgleich auf beendet");
   assert.deepEqual(calls.setStatus, [["t_heal", "suspended"]], "Tenant gesperrt");
@@ -191,6 +192,7 @@ test("Stripe liefert past_due -> Kopie zahlung_offen, keine Sperre, Nummer unang
   const result = await runStripeSubscriptionReconcile(deps.sweepDeps);
 
   assert.equal(result.errors, 0, "der Abgleich je Kandidat laeuft ohne Fehler durch");
+  assert.equal(result.healed, 0, "zahlung_offen zaehlt nicht als geheilt");
   assert.equal(s.tenants[0].stripeAboZustand, "zahlung_offen", "der Abgleich schreibt den Zustand von Stripe in die Kopie");
   assert.deepEqual(deps.calls.setStatus, [], "kein Suspend");
   assert.equal(s.tenants[0].suspendedAt, null, "kein Grace-Anker");

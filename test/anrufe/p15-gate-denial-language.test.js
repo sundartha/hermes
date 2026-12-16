@@ -95,14 +95,6 @@ const CASES = [
     ctx: { profile: PLAIN_PROFILE },
   },
   {
-    label: "billing_hold",
-    gate: "number_gate",
-    status: 403,
-    grund: "billing_hold",
-    deps: { store: { billingHoldActive: () => ({ reason: "payment_failed" }) } },
-    ctx: { profile: PLAIN_PROFILE },
-  },
-  {
     label: "allowlist",
     gate: "number_gate",
     status: 403,
