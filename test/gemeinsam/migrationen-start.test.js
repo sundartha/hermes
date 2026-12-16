@@ -63,6 +63,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "48", name: "0048_abo_zustand" },
   { version: "49", name: "0049_alte_sprachspalten_loeschen" },
   { version: "50", name: "0050_halt_in_abo_zustand" },
+  { version: "51", name: "0051_nummernkauf_anspruch" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -200,6 +201,7 @@ test(
         "0048_abo_zustand",
         "0049_alte_sprachspalten_loeschen",
         "0050_halt_in_abo_zustand",
+        "0051_nummernkauf_anspruch",
       ],
       "ein Name je Datei: 0001_ausgang",
     );
