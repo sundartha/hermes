@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startInboundHarness } from "../helpers/inbound-router-harness.js";
 
@@ -15,7 +16,7 @@ const posten = (url, pfad, felder) =>
 
 test("Gespraechsrunde ohne Sprache bei einem Anrufer, der noch nichts gesagt hat: die Stillezaehlung bleibt stehen", async () => {
   const harness = await startInboundHarness({
-    seed: { numbers: [{ id: "num_s", e164: NUMMER, tenantId: "t_stille", provider: "telnyx", status: "active", language: "de" }] },
+    seed: { numbers: [{ id: "num_s", e164: NUMMER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", language: "de" }] },
   });
   try {
     const { store } = harness;

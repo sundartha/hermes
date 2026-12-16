@@ -8,6 +8,7 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const MANDANT = "t_eingang_a";
@@ -45,7 +46,11 @@ async function instanz(db, optionen = {}, vorQuery) {
 
 async function mandantAnlegen(db, id) {
   await kontext(db, id);
-  await db.query("INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')", [id]);
+  const { stripePlanSlug, stripeCurrentPeriodStart } = kontingentSaat();
+  await db.query(
+    "INSERT INTO tenant (id, status, idp_subject, country, abo_zustand, stripe_plan_slug, stripe_current_period_start) VALUES ($1, 'active', $1, 'US', 'aktiv', $2, $3)",
+    [id, stripePlanSlug, stripeCurrentPeriodStart],
+  );
 }
 
 async function aufbau() {
@@ -73,6 +78,7 @@ function appMit(store, audits) {
         skipTwilioSignatureCheck: true,
         machineDetection: { enabled: false, timeoutS: 25 },
         publicUrl: "https://hermes.test",
+        minutenJeTarif: { starter: 30, business: 120 },
         elevenLabsInbound: { sipUser: "u", sipPassword: "p".repeat(32), begruessungslautEnabled: false },
       }),
       audit: (art) => audits.push(art),

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -187,7 +188,7 @@ test("eingehender Anruf ohne registrierte Nummer: ein asynchroner Speicher bleib
 });
 
 test("eingehender Anruf ohne EL-Beleg: der Fehlersatz nennt den Namen aus dem asynchronen Speicher", async () => {
-  await mitEigenenRouten({ elInbound: ELEVENLABS_ZUGANG }, { numbers: [nummer({ language: "de" })] }, async ({ url, store }) => {
+  await mitEigenenRouten({ elInbound: ELEVENLABS_ZUGANG }, { numbers: [nummer({ language: "de", tenantId: BOOTSTRAP_TENANT_ID })] }, async ({ url, store }) => {
     const aufrufe = alsAsynchron(store, ["tenantContext"], { tenantContext: () => ({ ownerName: OWNER, settings: {} }) });
     const uebergabe = await posten(url, "/voice/incoming", { From: "+491700000000", To: NUMMER, CallSid: "CAanrufeb3" });
     assert.match(await uebergabe.text(), /dial_sip/);

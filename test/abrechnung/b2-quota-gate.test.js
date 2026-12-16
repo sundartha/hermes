@@ -5,6 +5,7 @@ import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { findPlan } from "../../src/plans.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { resolvePeriodStartIso, periodStartFromEnd } from "../../src/billing/period.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -187,16 +188,20 @@ test("PAYMENT_ENABLED=false: Mandant mit Plan, Periodenbeginn und freien Minuten
   assert.equal(callCount, 1, "Call wird erzeugt (nicht geblockt)");
 });
 
-test("Inbound nicht minuten-gegated: erschoepfte Minuten -> normale Begruessung (200)", async () => {
+test("Inbound minuten-gegated: aktiver Kunde mit erschoepften Minuten -> Absage-Ansage und Hangup (200)", async () => {
   const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
   const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: PAY_ENV, seed });
   try {
+    await srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [A, "aktiv"]);
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
       body: new URLSearchParams({ CallSid: "CAtest", From: "+4915199999999", To: NUM_A }),
     });
-    assert.equal(res.status, 200, "Inbound trotz erschoepfter Minuten erreichbar");
-    assert.match(await res.text(), /<Dial[^>]*><Sip /, "Uebergabe an ElevenLabs, kein Budget-Hangup");
+    assert.equal(res.status, 200, "Inbound antwortet mit TeXML");
+    const texml = await res.text();
+    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `erschoepfte Minuten -> Absage-Ansage budgetExhaustedHangup: ${texml}`);
+    assert.match(texml, /<Hangup\/>/, "erschoepfte Minuten -> aufgelegt");
+    assert.doesNotMatch(texml, /<Dial\b/, "erschoepfte Minuten -> keine Uebergabe an ElevenLabs");
   } finally {
     await srv.stop();
   }
