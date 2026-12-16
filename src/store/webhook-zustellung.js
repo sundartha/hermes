@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { config } from "../config.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -12,7 +11,11 @@ const CIPHER = "aes-256-gcm";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KENNUNG_BYTES = 16;
-const zugriffFristMs = () => config.store.webhookZustellungZugriffFristMs;
+async function zugriffFristMs() {
+  const { config } = await import("../config.ts");
+  const { webhookZustellungZugriffFristMs } = config.store;
+  return webhookZustellungZugriffFristMs;
+}
 const FRIST_SQLSTATES = new Set(["57014", "55P03"]);
 
 export function leiteSchluesselAb(secret) {
@@ -54,7 +57,7 @@ async function inTransaktion(client, { frist, arbeit, abschluss = () => "COMMIT"
   if (nurFrist) return arbeit(anweisung);
   await anweisung.query("BEGIN");
   try {
-    await anweisung.query(ZEITGRENZE_SQL, [String(zugriffFristMs())]);
+    await anweisung.query(ZEITGRENZE_SQL, [String(await zugriffFristMs())]);
     const ergebnis = await arbeit(anweisung);
     await anweisung.query(abschluss(ergebnis));
     return ergebnis;
@@ -67,12 +70,13 @@ async function inTransaktion(client, { frist, arbeit, abschluss = () => "COMMIT"
 const abschlussNachAnnahme = (ergebnis) => (ergebnis.eigen ? "COMMIT" : "ROLLBACK");
 
 export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung = () => {}) {
+  const fristMs = await zugriffFristMs();
   const frist = { abgelaufen: false };
   const ablauf = Promise.withResolvers();
   const zeitgeber = stelleWecker(() => {
     frist.abgelaufen = true;
     ablauf.reject(fristFehler());
-  }, zugriffFristMs());
+  }, fristMs);
   try {
     const zugriff = runner.withClient((client) => inTransaktion(client, { frist, ...transaktion }));
     zugriff.then(

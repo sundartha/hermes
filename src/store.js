@@ -1,4 +1,3 @@
-import { config } from "./config.ts";
 import { macheSpeicherSperre } from "./store/sperre.js";
 import { zustandsFunktionen } from "./store/zustand/anbindung.js";
 import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
@@ -23,6 +22,7 @@ async function oeffnePgSpeicher(makePgStore, runner) {
 }
 
 async function createPgBackend() {
+  const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("./config.ts"), import("./store/eigene-kennung.ts")]);
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
@@ -43,7 +43,6 @@ async function createPgBackend() {
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner);
-  const pruefeVerbindung = () => runner.withClient((client) => client.query("SELECT 1"));
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner, schluessel: zustellungsSchluessel })
@@ -58,9 +57,9 @@ async function createPgBackend() {
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
   const mitAnrufSperre = (tenantId, arbeit) => anrufSperre.mitAnrufSperre(runner, tenantId, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
-  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, anfrage);
+  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
-    const takt = makeInstanzTakt(runner, { ...optionen, nachschreiben: () => store.nummernWiederholen() });
+    const takt = makeInstanzTakt(runner, { ...optionen, kennung, nachschreiben: () => store.nummernWiederholen() });
     await takt.starten();
     return { stoppen: takt.stoppen, abmelden: takt.abmelden, nachschreiben: takt.nachschreiben };
   };
@@ -70,7 +69,7 @@ async function createPgBackend() {
   return {
     ...store,
     poolZustand,
-    pruefeVerbindung,
+    pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
     beanspruecheInboundElNachlauf,
     stripeEreignisRegister: makeStripeEreignisRegister(runner),
@@ -108,7 +107,7 @@ async function createPgBackend() {
     mitStartSperre,
     mitAnrufSperre,
     nummernVorhanden,
-    besitzLage: () => besitzLageVon(runner),
+    besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
     starteInstanzTakt,
     rolleVorhanden,
@@ -199,7 +198,7 @@ export const budgetReservierung = {
   freigeben: (anfrage) => aktiveBudgetReservierung().freigeben(anfrage),
 };
 
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: () => besitzLageVon(runner) });
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
   offenesBackend = neu;

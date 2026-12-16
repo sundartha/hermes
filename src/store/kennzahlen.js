@@ -1,5 +1,4 @@
 import pg from "pg";
-import { config } from "../config.ts";
 import { merkeKennzahlenPasswort } from "./kennzahlen-passwort.js";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
 import { KENNZAHLEN_LESER_ROLLE } from "../db/migrate.js";
@@ -53,6 +52,7 @@ function mitFrist(arbeit) {
 }
 
 async function verbindungOeffnen() {
+  const { config } = await import("../config.ts");
   merkeKennzahlenPasswort(config.store.kennzahlenDatabaseUrl);
   const client = new pg.Client({
     connectionString: config.store.kennzahlenDatabaseUrl,
