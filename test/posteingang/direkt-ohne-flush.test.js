@@ -190,3 +190,23 @@ test("Posteingang direkt: eine bereits geschriebene Meldung wird beim naechsten 
     [],
   );
 });
+
+function logzeilenMitAnfang(fehlerausgabe, anfang) {
+  const aufrufe = fehlerausgabe.mock.calls;
+  return aufrufe.map((aufruf) => aufruf.arguments).filter((argumente) => argumente[0] === anfang);
+}
+
+test("Posteingang direkt: ein abgelehntes Schreiben steht mit der Fehlermeldung im Log und kommt als derselbe Fehler beim Speichern an", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const { runner } = await makePgTestStore();
+  const a = await instanz(runnerMit(runner, { abgelehnt: (text) => text.includes("INSERT INTO notification") }));
+  neueMeldung(a, { id: "n_abgelehnt", title: "Hinweis" });
+  a.save();
+  const fehler = await a.drainFlushes().then(() => null, (grund) => grund);
+  assert.ok(fehler instanceof Error, "der abgelehnte Posteingang kommt als Error beim Speichern an");
+  assert.equal(fehler.message, "Posteingang abgelehnt");
+  assert.deepEqual(
+    logzeilenMitAnfang(log, "[pg] Posteingang speichern fehlgeschlagen:"),
+    [["[pg] Posteingang speichern fehlgeschlagen:", "Posteingang abgelehnt"]],
+  );
+});

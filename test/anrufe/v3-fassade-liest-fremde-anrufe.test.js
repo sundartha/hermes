@@ -62,3 +62,52 @@ test("V3-F4: eine zweite Instanz liest Posteingang-Anrufe und Aktionspunkte aus 
   const c = await neueInstanz(db);
   assert.deepEqual((await c.callActionItems(callId)).map((punkt) => punkt.text), ["Rückruf klären"]);
 });
+
+const EXPORT_FEHLER_LOG = "[pg] anruf-export lesen fehlgeschlagen:";
+
+function logzeilenMitAnfang(fehlerausgabe, anfang) {
+  const aufrufe = fehlerausgabe.mock.calls;
+  return aufrufe.map((aufruf) => aufruf.arguments).filter((argumente) => argumente[0] === anfang);
+}
+
+async function instanzMitLesefehler(db) {
+  const zustand = { kaputt: false };
+  const store = makePgStore({
+    withClient: (arbeit) =>
+      arbeit({
+        query: async (text, params) => {
+          if (zustand.kaputt && /FROM call WHERE tenant_id = \$1/.test(text)) throw new Error("Export weg");
+          return db.query(text, params);
+        },
+        exec: (sql) => db.exec(sql),
+      }),
+  });
+  await store.init();
+  return { store, zustand };
+}
+
+test("V3-F5: scheitert das Lesen fuer den Anruf-Export, steht die Fehlermeldung im Log und der Fehler kommt beim Aufrufer an", async (t) => {
+  const { db } = await aufbau();
+  const { store, zustand } = await instanzMitLesefehler(db);
+  const fehlerausgabe = t.mock.method(console, "error", () => {});
+
+  zustand.kaputt = true;
+  await assert.rejects(store.zaehleAnrufeSeit(KUNDE, "2000-01-01T00:00:00.000Z"), /^Error: Export weg$/);
+  await assert.rejects(store.exportTenantDataGelesen(KUNDE), /^Error: Export weg$/);
+  await assert.rejects(store.exportTenantDataGelesen(KUNDE, { anrufe: 1 }), /^Error: Export weg$/);
+
+  assert.deepEqual(
+    logzeilenMitAnfang(fehlerausgabe, EXPORT_FEHLER_LOG),
+    [
+      [EXPORT_FEHLER_LOG, "Export weg"],
+      [EXPORT_FEHLER_LOG, "Export weg"],
+      [EXPORT_FEHLER_LOG, "Export weg"],
+    ],
+  );
+});
+
+test("V3-F6: der Anruf-Export einer zweiten Instanz liefert die neuesten Anrufe des Mandanten aus der Datenbank", async () => {
+  const { b, callId } = await aufbau();
+  assert.deepEqual((await b.exportTenantDataGelesen(KUNDE, { anrufe: 1 })).calls.map((call) => call.id), [callId]);
+  assert.deepEqual((await b.exportTenantDataGelesen(KUNDE)).calls.map((call) => call.id), [callId]);
+});
