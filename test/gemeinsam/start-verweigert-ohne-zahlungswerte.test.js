@@ -6,7 +6,6 @@ import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 const FAELLE = [
   ["ohne STRIPE_SECRET_KEY", { STRIPE_SECRET_KEY: "" }, /fehlt\/ungueltig: STRIPE_SECRET_KEY/],
   ["ohne STRIPE_WEBHOOK_SECRET", { STRIPE_WEBHOOK_SECRET: "" }, /fehlt\/ungueltig: STRIPE_WEBHOOK_SECRET/],
-  ["mit NUMBER_SETUP_FEE_CENTS=0", { NUMBER_SETUP_FEE_CENTS: "0" }, /fehlt\/ungueltig: NUMBER_SETUP_FEE_CENTS/],
   [
     "mit Warnschwelle 80 und leerem PLATFORM_ALERT_SMS_TO",
     { PLATFORM_SPEND_WARN_PERCENT: "80", PLATFORM_ALERT_SMS_TO: "" },

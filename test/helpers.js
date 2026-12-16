@@ -120,7 +120,6 @@ export const STRIPE_BOOT_ENV = Object.freeze({
 export const STRIPE_KONFIGURATION_OK = Object.freeze({
   stripeSecretKey: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
   stripeWebhookSecret: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
-  numberSetupFeeCents: EINRICHTUNGSGEBUEHR_CENT,
 });
 
 export const BASE_ENV = {

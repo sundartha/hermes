@@ -14,7 +14,6 @@ import {
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
-import { holdAmountForCountry } from "../../src/telephony/provisioning-geo.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
@@ -23,13 +22,13 @@ const SECRET = "p5-onboarding-secret-0123456789";
 const SUB = "sub-p5";
 const TENANT = "t_sub-p5";
 const PERIOD_END = 1893456000;
+const EINRICHTUNG_RUFNUMMER_CENT = 200;
 const CONFIG = {
   paymentEnabled: true,
   minutenJeTarif: KONTINGENT_JE_TARIF,
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
-  numberSetupFeeCents: 500,
   paymentCurrency: "eur",
 };
 
@@ -170,10 +169,10 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
       hasCard: false,
       planSlug: null,
       status: "suspended",
-      numberSetupFeeCents: 500,
+      numberSetupFeeCents: EINRICHTUNG_RUFNUMMER_CENT,
       currency: "eur",
       statusLine: "Status being checked · No number · No minutes · Next: reload this page in a few minutes · Contact: kontakt@sundartha.com",
-    }, "der Zahlungsstatus nennt Karte, Plan, Status, Einrichtungsgebühr und die Statuszeile eines Kontos ohne Zustand in der Kopie, ohne Feld paymentEnabled");
+    }, "der Zahlungsstatus nennt Karte, Plan, Status, den Preis Einrichtung Rufnummer aus dem Katalog und die Statuszeile eines Kontos ohne Zustand in der Kopie, ohne Feld paymentEnabled");
   } finally {
     await s.close();
   }
@@ -210,21 +209,20 @@ test("(8) numberSetupFeeCents/currency drift-frei zwischen /state und /billing/s
     assert.equal((await subscribe(s, "starter")).status, 200);
     const stateRes = await request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
     const state = JSON.parse(stateRes.body);
-    assert.equal(state.numberSetupFeeCents, 500);
+    assert.equal(state.numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Zustand nennt den Preis Einrichtung Rufnummer aus dem Katalog");
     assert.equal(state.currency, "eur");
   } finally {
     await s.close();
   }
 });
 
-test("(9) numberSetupFeeCents folgt tenant.country (Delegation an holdAmountForCountry)", async () => {
+test("(9) numberSetupFeeCents ist auch mit tenant.country FR der Preis Einrichtung Rufnummer aus dem Katalog", async () => {
   const s = await setup({ card: false });
   try {
     const state = s.store.load();
     ops.setTenantGeo(state, TENANT, { country: "FR" });
     const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
-    const expected = holdAmountForCountry("FR", CONFIG.numberSetupFeeCents);
-    assert.equal(JSON.parse(res.body).numberSetupFeeCents, expected);
+    assert.equal(JSON.parse(res.body).numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Preis Einrichtung Rufnummer hängt nicht vom Land ab");
   } finally {
     await s.close();
   }

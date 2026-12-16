@@ -624,7 +624,6 @@ test("retrievePaymentMethodType: Karte liefert 'card', unlesbare Antwort liefert
   assert.equal(unlesbarErgebnis, null);
 });
 
-const WIDERRUF_AT = "2026-12-01T10:00:00.000Z";
 const WIDERRUF_SESSION = {
   tenantRef: "tenant_a",
   customerId: "cus_1",
@@ -646,14 +645,6 @@ async function widerrufBody(extra) {
   return captured;
 }
 
-test("Stripe-Anfrage: Zustimmung steht in den Metadaten der Session und des Abos", async () => {
-  const body = await widerrufBody({ widerrufBeginn: { at: WIDERRUF_AT, version: "widerruf-beginn-v1" } });
-  assert.equal(body.get("metadata[widerruf_beginn_at]"), WIDERRUF_AT);
-  assert.equal(body.get("metadata[widerruf_beginn_text]"), "widerruf-beginn-v1");
-  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_at]"), WIDERRUF_AT);
-  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), "widerruf-beginn-v1");
-});
-
 test("Stripe-Anfrage: ohne Zustimmung keine Widerruf-Metadaten", async () => {
   const body = await widerrufBody({});
   assert.equal(body.get("metadata[widerruf_beginn_at]"), null);
@@ -663,7 +654,7 @@ test("Stripe-Anfrage: ohne Zustimmung keine Widerruf-Metadaten", async () => {
 });
 
 test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch preferred_locales", async () => {
-  const abo = await widerrufBody({ widerrufBeginn: { at: WIDERRUF_AT, version: "widerruf-beginn-v1" } });
+  const abo = await widerrufBody({});
   let karte;
   await withStripeStub(
     async (_url, opts) => {

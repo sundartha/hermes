@@ -1720,7 +1720,6 @@ function ladeAbrechnungRohwerte(umgebung) {
 }
 
 const ABRECHNUNG_ZAHLEN = [
-  ["NUMBER_SETUP_FEE_CENTS", "numberSetupFeeCents", 0, 0, undefined],
   ["PROVIDER_TO_BUCKET_RATE_MICRO", "providerToBucketRateMicro", 920000, 1, undefined],
   ["COST_TRUING_DELAY_MINUTES", "costTruingDelayMinutes", 30, 0, undefined],
   ["COST_TRUING_SWEEP_INTERVAL_MS", "costTruingSweepIntervalMs", 3600000, 60000, 2147483647],
@@ -1786,6 +1785,7 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     budgetMonthEnabled: false,
     stripeStarterPriceId: "",
     stripeBusinessPriceId: "",
+    stripeNumberSetupPriceId: "",
     stripeWebhookSecret: "",
   });
   for (const [name, schluessel, standard] of ABRECHNUNG_ZAHLEN) {
@@ -1856,6 +1856,17 @@ test("Rohwerte Abrechnung: genau an der Obergrenze gilt der Wert, darueber wird 
     assert.equal(amMaximum.billing[schluessel], maximum, name);
     assert.equal(darueber.billing[schluessel], maximum, name);
   }
+});
+
+test("Rohwerte Abrechnung: NUMBER_SETUP_FEE_CENTS wird nicht mehr gelesen, der Preis Einrichtung Rufnummer kommt aus STRIPE_NUMBER_SETUP_PRICE_ID", () => {
+  const ist = ladeAbrechnungRohwerte({ NUMBER_SETUP_FEE_CENTS: "-1", STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_rufnummer" });
+  assert.deepEqual(
+    ist.fehler.filter((befund) => befund.includes("NUMBER_SETUP_FEE_CENTS")),
+    [],
+    "eine ungueltige alte Einrichtungsgebuehr ergibt keinen Befund mehr",
+  );
+  assert.equal("numberSetupFeeCents" in ist.billing, false, "die Abrechnung hat kein Feld numberSetupFeeCents mehr");
+  assert.equal(ist.billing.stripeNumberSetupPriceId, "price_einrichtung_rufnummer", "der Stripe-Preis Einrichtung Rufnummer steht in der Abrechnung");
 });
 
 test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden den Namen und behalten die Standardwerte", () => {

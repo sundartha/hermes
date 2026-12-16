@@ -52,7 +52,6 @@ billing.inboundOutageAlertWindowMs
 billing.kostenHeartbeatFensterH
 billing.minutenJeTarif
 billing.numberMonthlyCostCents
-billing.numberSetupFeeCents
 billing.outageAlertDebounceMs
 billing.outageAlertFailSharePercent
 billing.outageAlertMinAttempts
@@ -75,6 +74,7 @@ billing.providerToBucketRateMicro
 billing.stripeApiBase
 billing.stripeBusinessPriceId
 billing.stripeCustomerRetryDelayMs
+billing.stripeNumberSetupPriceId
 billing.stripeSecretKey
 billing.stripeStarterPriceId
 billing.stripeWebhookSecret
@@ -373,7 +373,6 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
 
 const MONEY_CONFIG_KEYS = Object.freeze([
   "platformSpendCapCents",
-  "numberSetupFeeCents",
   "voiceTariffDomesticCents",
   "voiceTariffDefaultCents",
   "voiceTariffInboundCents",
