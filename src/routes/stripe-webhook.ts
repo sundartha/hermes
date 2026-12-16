@@ -64,7 +64,7 @@ function aktivierungAlarmieren({ messaging, config, store }: Alarmwege, mandant:
   sendeAlarm({
     messaging, config, store, prefix: AKTIVIERUNG_ALARM_PRAEFIX,
     detail: `tenant=${mandant} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}`,
-    logTag: "stripe-aktivierung", jetzt: () => jetztDatum(),
+    logTag: "stripe-money-event", jetzt: () => jetztDatum(),
   });
 }
 
