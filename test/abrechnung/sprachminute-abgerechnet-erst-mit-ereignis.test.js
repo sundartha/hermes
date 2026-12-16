@@ -220,10 +220,10 @@ test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis a
   assert.equal(await gebucht(danach), KOSTEN_CENT);
 });
 
-test("Bei abgeschalteter Zahlung entsteht kein Ereignis, die Kostendecke ist gebucht und der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Bei abgeschalteter Zahlung entsteht das Sprachminuten-Ereignis, die Kostendecke ist gebucht und der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { zahlung: "false" });
 
-  assert.deepEqual(await zeilen(lauf), []);
+  assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)], "auch mit PAYMENT_ENABLED=false schreibt das Anrufende das Sprachminuten-Ereignis");
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(true));
   assert.equal(await gebucht(lauf), KOSTEN_CENT);
 });
