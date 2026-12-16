@@ -11,6 +11,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 
 const HTTP_OK = 200;
@@ -90,8 +91,8 @@ function seedZweiTenants() {
   return seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: TENANT_A, status: "active", idpSubject: SUBJECT_A, ownerName: "Alice A", kycLevel: "card", privateNumber: PRIVATNUMMER_A },
-      { id: TENANT_B, status: "active", idpSubject: SUBJECT_B, ownerName: "Bob B", kycLevel: "card" },
+      { id: TENANT_A, status: "active", idpSubject: SUBJECT_A, ownerName: "Alice A", kycLevel: "card", privateNumber: PRIVATNUMMER_A, ...kontingentSaat() },
+      { id: TENANT_B, status: "active", idpSubject: SUBJECT_B, ownerName: "Bob B", kycLevel: "card", ...kontingentSaat() },
     ],
     numbers: [
       {

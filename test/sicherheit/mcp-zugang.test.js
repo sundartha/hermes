@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { planProfileFor } from "../../src/plans.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import {
   mcpPost,
   readToolResult,
@@ -41,6 +42,7 @@ const customer = (id, idpSubject) => ({
   status: "active",
   ownerName: `${id} Kunde`,
   kycLevel: KYC_LEVEL.CARD,
+  ...kontingentSaat(),
 });
 
 const ownNumber = {

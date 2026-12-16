@@ -7,6 +7,7 @@ import { TELNYX_TEST_OWNER_NUMBER, placeCall, seedState, EL_OUTBOUND_BOOT_ENV } 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -34,6 +35,7 @@ before(async () => {
           status: "active",
           ownerName: "Kundin Neun",
           kycLevel: KYC_LEVEL.CARD,
+          ...kontingentSaat(),
         },
       ],
       numbers: [
