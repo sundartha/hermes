@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_GATEWAY = 502;
@@ -24,6 +25,7 @@ const laufendesHermes = await starteHermesMitPglite({
   alarmPostfach: "postfach@en.invalid",
   vorspannWahlAbgelehnt: true,
 });
+const store = await import("../../src/store.js");
 
 let zaehler = 0;
 const rufeAn = (hermes, to) =>
@@ -42,6 +44,13 @@ const setzeNummer = async (hermes, sessionCookie, privateNumber) => {
   assert.equal(res.status, HTTP_OK);
 };
 
+async function betreiberMitKontingent(hermes) {
+  const tenantId = await hermes.betreiberDarfAnrufen();
+  Object.assign(store.load().tenants.find((eintrag) => eintrag.id === tenantId), kontingentSaat());
+  store.save();
+  await store.drainFlushes();
+}
+
 async function vierAnrufeGehenDurch(hermes, to) {
   for (let i = 0; i <= ZIEL_DECKEL; i++) assert.equal((await rufeAn(hermes, to)).status, HTTP_BAD_GATEWAY);
 }
@@ -55,7 +64,7 @@ async function naechsterAnrufAbgelehnt(hermes, to) {
 test("EN-AEND-1: nach Aenderung der eigenen Nummer endet der naechste Anruf an die alte Nummer mit ziel_limit", async () => {
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
-  await hermes.betreiberDarfAnrufen();
+  await betreiberMitKontingent(hermes);
   await setzeNummer(hermes, sessionCookie, NUMMER_ALT);
   await vierAnrufeGehenDurch(hermes, NUMMER_ALT);
   await setzeNummer(hermes, sessionCookie, NUMMER_ANDERE);
@@ -65,7 +74,7 @@ test("EN-AEND-1: nach Aenderung der eigenen Nummer endet der naechste Anruf an d
 test("EN-AEND-2: nach Loeschen der eigenen Nummer endet der naechste Anruf an die alte Nummer mit ziel_limit", async () => {
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
-  await hermes.betreiberDarfAnrufen();
+  await betreiberMitKontingent(hermes);
   await setzeNummer(hermes, sessionCookie, NUMMER_GELOESCHT);
   await vierAnrufeGehenDurch(hermes, NUMMER_GELOESCHT);
   await setzeNummer(hermes, sessionCookie, null);

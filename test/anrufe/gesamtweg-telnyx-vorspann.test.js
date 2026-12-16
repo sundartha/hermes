@@ -17,6 +17,7 @@ import {
   toolCall,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -48,7 +49,7 @@ const GESPRAECH_FERTIG = Object.freeze({
 const seed = () =>
   seedState({
     settings: { allowSummaries: true },
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Gw Kunde", kycLevel: "card" }],
+    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Gw Kunde", kycLevel: "card", ...kontingentSaat() }],
     profiles: { [TENANT]: { ...planProfileFor("business"), maxCallsPerHour: 100 } },
     numbers: [
       { id: "num_gw", e164: ABSENDER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null, providerAgentPhoneNumberId: "phnum_gw_6182" },
