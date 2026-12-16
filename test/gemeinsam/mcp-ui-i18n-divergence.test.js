@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
-import { WIDGET_LOCALE_META_KEY, WIDGET_SCHLUESSEL, knownLabels, translate } from "../../src/ui/widget-i18n.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+import { uebersetzungLaden, woerterbuch } from "../helpers/widget-uebersetzung.js";
 
 const INHALTSSPRACHE_META_KEY = "hermes/content_locale";
 
@@ -105,6 +105,7 @@ async function widgetSprache({ tool, mandant, gateway, args = {} }) {
     const handlers = captureTools({ identity: null, scopedTenant: "tenant-x", language: mandant, uiHost: { enabled: true } });
     const result = await handlers.get(tool)(args);
     const meta = result._meta ?? {};
+    const { WIDGET_LOCALE_META_KEY } = woerterbuch();
     return { result, tag: meta[WIDGET_LOCALE_META_KEY], hatInhaltssprache: INHALTSSPRACHE_META_KEY in meta };
   });
 }
@@ -207,6 +208,7 @@ async function ausgelieferteWidgets() {
 }
 
 test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", async () => {
+  const { WIDGET_SCHLUESSEL } = woerterbuch();
   const widgets = await ausgelieferteWidgets();
   const callHtml = widgets.find((html) => html.includes("var FAILURE_REASON_LABELS"));
   const used = new Set([...Object.values(extractFailureReasonLabels(callHtml)), "Result being evaluated"]);
@@ -221,13 +223,16 @@ test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im 
 });
 
 test("T-i18n-keys-nicht-leer: kein Schluessel im Bestand ist leer oder nur Leerzeichen, sonst scheitert die Uebersetzung jeder Sprache", () => {
+  const { WIDGET_SCHLUESSEL } = woerterbuch();
   WIDGET_SCHLUESSEL.forEach((schluessel, stelle) => {
     const davor = stelle === 0 ? "Anfang" : `"${WIDGET_SCHLUESSEL[stelle - 1]}"`;
     assert.notEqual(schluessel.trim(), "", `Schluessel an Stelle ${stelle} (nach ${davor}) ist leer: ${JSON.stringify(schluessel)}`);
   });
 });
 
-test("T-i18n-known-labels: der Widget-Gastgeber uebernimmt nur eigene Texte zu bekannten Schluesseln, alles andere bleibt englisch und wirft nicht", () => {
+test("T-i18n-known-labels: der Widget-Gastgeber uebernimmt nur eigene Texte zu bekannten Schluesseln, alles andere bleibt englisch und wirft nicht", async () => {
+  const { WIDGET_SCHLUESSEL } = woerterbuch();
+  const { knownLabels } = await uebersetzungLaden();
   const faelle = [
     { name: "null", kandidat: null, erwartet: {} },
     { name: "undefined", kandidat: undefined, erwartet: {} },
@@ -247,7 +252,8 @@ test("T-i18n-known-labels: der Widget-Gastgeber uebernimmt nur eigene Texte zu b
   }
 });
 
-test("T-i18n-translate-tabelle: mit Beschriftung deren Text, ohne Beschriftung der Schluessel selbst, ein Schluessel nur des Prototyps bleibt Schluessel", () => {
+test("T-i18n-translate-tabelle: mit Beschriftung deren Text, ohne Beschriftung der Schluessel selbst, ein Schluessel nur des Prototyps bleibt Schluessel", async () => {
+  const { translate } = await uebersetzungLaden();
   const faelle = [
     { name: "mit Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Duration", erwartet: "Dauer" },
     { name: "ohne Beschriftung", beschriftungen: { Duration: "Dauer" }, schluessel: "Call ended", erwartet: "Call ended" },

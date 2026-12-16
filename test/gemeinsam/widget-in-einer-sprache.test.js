@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { parsers } from "prettier/plugins/html";
+import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
@@ -467,13 +468,6 @@ test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist en
   assert.deepEqual([...eingeordnet].filter((feld) => !felder.includes(feld)), [], "Zuordnung ohne Feld im Widget");
 });
 
-const ERGEBNISBESTAND_IM_SKRIPT = /var ERGEBNIS_SCHLUESSEL = (\[.*?\]);/;
-
-function ergebnisbestandIm(html) {
-  const treffer = ERGEBNISBESTAND_IM_SKRIPT.exec(html);
-  return treffer ? JSON.parse(treffer[1]) : [];
-}
-
 function i18nMitSchluessel(html, schluessel) {
   const beschriftung = fakeLabel(schluessel);
   const listeners = {};
@@ -494,8 +488,8 @@ function i18nMitSchluessel(html, schluessel) {
 test("WSP-21 (Ergebnisbestand) - in jedem Widget gilt jeder Text aus ERGEBNIS_SCHLUESSEL als bekannter Schluessel, seine Beschriftung aus hermes/labels wird angezeigt", () => {
   for (const id of ALL_WIDGET_IDS) {
     const html = widgetHtml(id);
-    const ergebnisSchluessel = ergebnisbestandIm(html);
-    assert.ok(ergebnisSchluessel.length > 0, `${id}: das Widget bringt var ERGEBNIS_SCHLUESSEL mit`);
+    const ergebnisSchluessel = ergebnisbestandAus(html);
+    assert.ok(ergebnisSchluessel.length > 0, `${id}: das Widget kennt die Ergebnissaetze aus ERGEBNIS_SCHLUESSEL`);
     for (const [nummer, schluessel] of ergebnisSchluessel.entries()) {
       const widget = i18nMitSchluessel(html, schluessel);
       const text = `etiqueta ${String(nummer)}`;

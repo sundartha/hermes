@@ -313,7 +313,7 @@ test("T-Wb-BIND6: BIND_SCRIPT projiziert Binding + Handshake (eine Quelle, kein 
 });
 
 const FELDER = "direction,counterparty,status";
-const UEBERSETZT = { t: (schluessel) => `de:${schluessel}` };
+const UEBERSETZT = { uebersetze: (schluessel) => `de:${schluessel}` };
 
 function zeichne(eintraege, { i18n, mitDefaultView = true, mitSetAttribute = true } = {}) {
   const doc = { createElement: (tag) => makeEl(tag, mitSetAttribute) };
@@ -337,10 +337,10 @@ test("WSP-12 (Anrufzeile, Elemente) - jede Zeile ist ein div, jede Zelle ein spa
 test("WSP-13 (Anrufzeile, Beschriftung) - ohne nutzbares Woerterbuch bleibt die englische Beschriftung stehen, mit ihm erscheint die uebersetzte", () => {
   const faelle = [
     { name: "kein HermesI18n", optionen: { i18n: undefined }, erwartet: ["Outbound", "+4930", "Completed"] },
-    { name: "HermesI18n ohne t", optionen: { i18n: {} }, erwartet: ["Outbound", "+4930", "Completed"] },
-    { name: "t ist keine Funktion", optionen: { i18n: { t: "Completed" } }, erwartet: ["Outbound", "+4930", "Completed"] },
+    { name: "HermesI18n ohne uebersetze", optionen: { i18n: {} }, erwartet: ["Outbound", "+4930", "Completed"] },
+    { name: "uebersetze ist keine Funktion", optionen: { i18n: { uebersetze: "Completed" } }, erwartet: ["Outbound", "+4930", "Completed"] },
     { name: "kein defaultView", optionen: { mitDefaultView: false }, erwartet: ["Outbound", "+4930", "Completed"] },
-    { name: "uebersetzendes t", optionen: { i18n: UEBERSETZT }, erwartet: ["de:Outbound", "+4930", "de:Completed"] },
+    { name: "uebersetzendes uebersetze", optionen: { i18n: UEBERSETZT }, erwartet: ["de:Outbound", "+4930", "de:Completed"] },
   ];
   for (const { name, optionen, erwartet } of faelle) {
     assert.deepEqual(texte(zeichne([EINTRAG], optionen))[0], erwartet, name);

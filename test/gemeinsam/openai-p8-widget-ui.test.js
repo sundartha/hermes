@@ -14,9 +14,11 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
-import { WIDGET_LOCALE_META_KEY } from "../../src/ui/widget-i18n.js";
+import { woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { makeDefaultState, registerTenant, setTenantGeo } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+
+const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
 
 const WIDGET_TOOL_COUNT = 4;
 const WIDGET_RESOURCE_COUNT = 4;
@@ -356,14 +358,14 @@ test("P8-K (HTTP, T2-02/S6): get_agent_number traegt _meta['hermes/locale'] in d
     const resultEn = await readToolResult(resEn);
     assert.notEqual(resultDe.isError, true, "DE-Aufruf ist kein Fehler");
     assert.notEqual(resultEn.isError, true, "EN-Aufruf ist kein Fehler");
-    assert.equal(resultDe._meta?.[WIDGET_LOCALE_META_KEY], "de", "DE-Mandant -> Sprachfeld de");
-    assert.equal(resultEn._meta?.[WIDGET_LOCALE_META_KEY], "de", "US-Mandant -> ohne Anruf ebenfalls Sprachfeld de");
+    assert.equal(resultDe._meta?.[sprachMetaSchluessel()], "de", "DE-Mandant -> Sprachfeld de");
+    assert.equal(resultEn._meta?.[sprachMetaSchluessel()], "de", "US-Mandant -> ohne Anruf ebenfalls Sprachfeld de");
 
     const nonWidgetRes = await mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_action_items"));
     const nonWidgetResult = await readToolResult(nonWidgetRes);
     assert.notEqual(nonWidgetResult.isError, true, "list_action_items ist kein Fehler");
     assert.equal(
-      WIDGET_LOCALE_META_KEY in (nonWidgetResult._meta || {}),
+      sprachMetaSchluessel() in (nonWidgetResult._meta || {}),
       false,
       "list_action_items traegt kein Widget - kein Sprachfeld am Ergebnis",
     );
@@ -394,7 +396,7 @@ test("P8-L (HTTP, T2-02/S6): ein isError-Ergebnis traegt kein Sprachfeld", async
     const result = await readToolResult(res);
     assert.equal(result.isError, true, "degradierte Gateway-Antwort -> isError (AC5/AC6)");
     assert.equal(
-      WIDGET_LOCALE_META_KEY in (result._meta || {}),
+      sprachMetaSchluessel() in (result._meta || {}),
       false,
       "ein Fehlerergebnis traegt niemals das Sprachfeld",
     );
@@ -414,7 +416,7 @@ test("P8-M (stdio, T2-02/S6, DP-1): get_agent_number traegt _meta['hermes/locale
       );
       assert.notEqual(numberResult.isError, true, `stdio get_agent_number ist kein Fehler (stderr: ${stderr()})`);
       assert.equal(
-        numberResult._meta?.[WIDGET_LOCALE_META_KEY],
+        numberResult._meta?.[sprachMetaSchluessel()],
         "en",
         "stdio: kein Tenant-Kontext -> Weltdefault",
       );
@@ -425,7 +427,7 @@ test("P8-M (stdio, T2-02/S6, DP-1): get_agent_number traegt _meta['hermes/locale
       );
       assert.notEqual(itemsResult.isError, true, "stdio list_action_items ist kein Fehler");
       assert.equal(
-        WIDGET_LOCALE_META_KEY in (itemsResult._meta || {}),
+        sprachMetaSchluessel() in (itemsResult._meta || {}),
         false,
         "list_action_items traegt kein Widget - kein Sprachfeld ueber stdio",
       );
@@ -445,7 +447,7 @@ test("P8-N (stdio, T2-02/S6): ein isError-Ergebnis traegt ueber den echten Kindp
       );
       assert.equal(result.isError, true, `degradierte Gateway-Antwort -> isError (stderr: ${stderr()})`);
       assert.equal(
-        WIDGET_LOCALE_META_KEY in (result._meta || {}),
+        sprachMetaSchluessel() in (result._meta || {}),
         false,
         "ein Fehlerergebnis traegt niemals das Sprachfeld (stdio)",
       );

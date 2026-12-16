@@ -112,7 +112,7 @@ function seite(sprache, mitWoerterbuch = true) {
       ziel.beobachter.push(this.rueckruf);
     }
   }
-  const i18n = { t: (key) => (i18n.sprache === "en" ? key : (WOERTERBUCH[i18n.sprache]?.[key] ?? key)) };
+  const i18n = { uebersetze: (key) => (i18n.sprache === "en" ? key : (WOERTERBUCH[i18n.sprache]?.[key] ?? key)) };
   i18n.sprache = sprache;
   const fenster = mitWoerterbuch ? { HermesI18n: i18n } : {};
   const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });
