@@ -452,6 +452,48 @@ test("ki-kosten: meldet der Anbieter keine Nutzung und scheitert der Vermerk, ho
   });
 });
 
+const MANDANT_GELOESCHT = "call_kk_fk";
+const KONTROLLE = "call_kk_fk_kontrolle";
+const FREMDSCHLUESSEL_STOERUNG = `CREATE OR REPLACE FUNCTION test_ki_mandant_geloescht() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF NEW.call_id = '${MANDANT_GELOESCHT}' THEN RAISE EXCEPTION 'test: Mandant geloescht' USING ERRCODE = 'foreign_key_violation';
+    ELSE RAISE EXCEPTION 'test: Schreiben gestoert'; END IF;
+  END $$`;
+const fremdschluesselAn = (tabelle) =>
+  `CREATE TRIGGER test_mandant_geloescht_${tabelle} BEFORE INSERT ON ${tabelle} FOR EACH ROW
+    WHEN (NEW.call_id IN ('${MANDANT_GELOESCHT}', '${KONTROLLE}')) EXECUTE FUNCTION test_ki_mandant_geloescht()`;
+const fremdschluesselAus = (tabelle) => `DROP TRIGGER test_mandant_geloescht_${tabelle} ON ${tabelle}`;
+
+test("ki-kosten: scheitern Ablegen und Vermerk, weil der Mandant gelöscht ist (23503), verwirft der Prozess die Antwort, statt sie nachzuholen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anrufe = {
+    [MANDANT_GELOESCHT]: { summary: "Mandant geloescht: Termin abgesagt." },
+    [KONTROLLE]: { summary: "Kontrolle: Termin verschoben." },
+  };
+  const seed = { ...seedState({ calls: Object.entries(anrufe).map(beendeterAnruf) }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
+  await mitDienst({ seed, env: { ...LLM_ENV, ...vorladen(TAKT_VORLADEN) } }, async (srv) => {
+    await erwarteTabellen(srv);
+    for (const id of Object.keys(anrufe)) await legeKostenzeileAn(srv, id);
+    await srv.sql(FREMDSCHLUESSEL_STOERUNG);
+    await srv.sql(fremdschluesselAn("anruf_ki_kosten"));
+    await srv.sql(fremdschluesselAn("anruf_ki_offen"));
+
+    for (const [id, { summary }] of Object.entries(anrufe)) {
+      assert.equal(await zusammenfassungEs(srv, id), uebersetzt(summary), `${id}: scheitern Ablegen und Vermerk, kommt die Übersetzung unverändert`);
+      assert.deepEqual(await kiZeilen(srv, id), [], `Voraussetzung: ${id} hat keine Zeile, das Ablegen ist gescheitert`);
+      assert.deepEqual(await vermerke(srv, id), [], `Voraussetzung: ${id} hat keinen Vermerk, der Vermerk ist gescheitert`);
+      assert.equal(anfragenFuer("uebersetzung", summary).length, 1, `Voraussetzung: ${id} hat die KI genau einmal angefragt`);
+    }
+
+    await srv.sql(fremdschluesselAus("anruf_ki_kosten"));
+    await srv.sql(fremdschluesselAus("anruf_ki_offen"));
+    await srv.warteBis(t, async () => (await kiZeilen(srv, KONTROLLE)).length > 0);
+    assert.deepEqual(await kiZeilen(srv, KONTROLLE), [kiZeile(KONTROLLE, "uebersetzung", UEBERSETZUNG_GERUNDET_MIKRO_USD)], "Voraussetzung: das Nachholen hat die Kontrollantwort abgelegt");
+    await warteLaeufe(t, srv);
+    assert.deepEqual(await kiZeilen(srv, MANDANT_GELOESCHT), [], "eine Antwort für einen gelöschten Mandanten wird verworfen und nie nachgeholt");
+    assert.deepEqual(await vermerke(srv, MANDANT_GELOESCHT), [], "für einen gelöschten Mandanten bleibt kein Vermerk");
+  });
+});
+
 const BRIEFING_ENV = {
   ...LLM_ENV,
   ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
