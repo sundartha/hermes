@@ -178,8 +178,8 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
 
   assert.deepEqual(gesehen, [[["provisioning", null]]]);
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
-    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne", payment_intent_id: "pi_fake_1" },
-  ], "jeder Kauf haelt die Einrichtungsgebuehr, die Nummer traegt den PaymentIntent");
+    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne", payment_intent_id: null },
+  ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
 
@@ -303,8 +303,8 @@ test("K9: ohne Auftragseintrag, aber mit Nummer, sichert der Lauf den Mandanten 
   await speicher.drainFlushes().catch(() => {});
 
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
-    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: "pi_fake_1" },
-  ], "jeder Kauf haelt die Einrichtungsgebuehr, die Nummer traegt den PaymentIntent");
+    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag", payment_intent_id: null },
+  ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
   assert.deepEqual(aufrufe.map(([mandant]) => mandant).filter((m) => m !== MANDANT_OHNE_EINTRAG), []);
   assert.equal(aufrufe.length, aufrufeMit.length);
   assert.ok(aufrufe.length > 0);
