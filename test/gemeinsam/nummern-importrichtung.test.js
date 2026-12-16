@@ -11,10 +11,12 @@ test("nummern-importrichtung: anrufe importiert nichts mehr aus nummern, der Bes
 });
 
 for (const datei of ["src/telephony/adapters/telnyx/numbers.js"]) {
-  test(`nummern-importrichtung: ${datei} gehört zu anrufe, nicht mehr zu nummern und ist kein Eingang`, () => {
+  test(`nummern-importrichtung: ${datei} gehört zu telefonie, nicht mehr zu nummern und ist kein Eingang`, () => {
+    assert.ok(baustein("telefonie"), "Bereich telefonie muss in der Karte stehen");
     assert.equal(baustein("nummern").quellen.includes(datei), false);
     assert.equal(baustein("nummern").eingaenge.includes(datei), false);
     assert.equal(baustein("anrufe").eingaenge.includes(datei), false);
+    assert.equal(baustein("telefonie").eingaenge.includes(datei), false);
   });
 }
 

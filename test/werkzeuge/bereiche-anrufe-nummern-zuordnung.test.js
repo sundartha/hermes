@@ -14,8 +14,8 @@ function treffer(baustein, liste, datei) {
 
 const NUMBERS = "src/telephony/adapters/telnyx/numbers.js";
 
-test("Bereichskarte: telnyx numbers gehoert zu anrufe", () => {
-  assert.equal(treffer("anrufe", "quellen", NUMBERS), true);
+test("Bereichskarte: telnyx numbers gehoert zu telefonie", () => {
+  assert.equal(treffer("telefonie", "quellen", NUMBERS), true, "numbers.js muss zum Bereich telefonie gehören");
 });
 
 test("Bereichskarte: telnyx numbers nicht in nummern-quellen", () => {
