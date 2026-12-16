@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from "../helpers.js";
+import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
-const { withConfigOverrides } = makeConfigOverrides(config);
+const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
 
 const REQUIRED_OK = {

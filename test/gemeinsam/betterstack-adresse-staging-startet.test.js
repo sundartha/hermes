@@ -3,11 +3,17 @@ import { test } from "node:test";
 
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
 
 const PRODUKTION = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
   DASHBOARD_PASSWORD: "prod-geheim",
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
+};
+const STAGING = {
+  ...PFLICHT_SCHLUESSEL_GESETZT,
+  TELNYX_API_BASE: "http://127.0.0.1:9",
+  ELEVENLABS_ENVIRONMENT: "staging",
 };
 const GUELTIG = "https://in.logs.betterstack.com/geheimes-token-4711";
 const HTTP_OK = 200;
@@ -27,7 +33,7 @@ async function startetMitHealthz(t, env) {
 for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
   test(`Staging ohne nutzbare Better-Stack-Adresse (${adresse || "leer"}): startet, healthz 200, Warnung im Log`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { status, stdout } = await startetMitHealthz(t, {
-      ELEVENLABS_ENVIRONMENT: "staging",
+      ...STAGING,
       BETTERSTACK_ALERT_URL: adresse,
     });
     assert.equal(status, HTTP_OK);
@@ -37,7 +43,7 @@ for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
 
 test("Staging mit gueltiger Adresse: startet ohne Warnung, Adresse nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { status, stdout } = await startetMitHealthz(t, {
-    ELEVENLABS_ENVIRONMENT: "staging",
+    ...STAGING,
     BETTERSTACK_ALERT_URL: GUELTIG,
   });
   assert.equal(status, HTTP_OK);

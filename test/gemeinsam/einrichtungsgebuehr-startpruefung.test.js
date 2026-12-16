@@ -3,8 +3,9 @@ import { test } from "node:test";
 
 import { config, assertConfig } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
+import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 
-const { withConfigOverrides } = makeConfigOverrides(config);
+const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 
 const MIT_ALARMKANAL = {
   ...CONFIG_REQUIRED_OK,
