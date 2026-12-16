@@ -1,4 +1,5 @@
 import { provisionNumber } from "../onboarding.ts";
+import { mitKaufAnspruch } from "./provisioning.ts";
 import { searchParamsForCountry } from "../telephony/provisioning-geo.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { performNumberRelease } from "../release-reconcile.ts";
@@ -91,10 +92,14 @@ async function fordereErsatzAn({ store, bereiche, config }: Kontext, alt: Alt): 
 
 async function kaufeErsatz({ store, deps }: Kontext, number: Nummer): Promise<Ausgang> {
   try {
-    await provisionNumber(store.load(), deps, {
-      numberId: number.id,
-      ...searchParamsForCountry(number.country),
-    });
+    const zustand = store.load();
+    const ergebnis = await mitKaufAnspruch(zustand, { tenantId: number.tenantId, numberId: number.id }, () =>
+      provisionNumber(zustand, deps, {
+        numberId: number.id,
+        ...searchParamsForCountry(number.country),
+      }),
+    );
+    if ("skipped" in ergebnis) return TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN;
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   } catch (err) {
     deps.logger.error(
