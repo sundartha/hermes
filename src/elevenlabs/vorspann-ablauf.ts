@@ -7,7 +7,6 @@ import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "../telephony/call-termination.ts";
-import { beanspruchtesEnde } from "../telephony/ende-anspruch.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import { EL_CALL_BINDING_SIP_HEADER, elSipZiel } from "./inbound-sip-uri.ts";
@@ -192,18 +191,15 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
   await beiVorspannFrist({ frist, call, ladeZustand, melde, beineAuf: (zustand) => beineAuf(call, zustand) });
 };
 
-const protokolliereFehler = (callId: string, aktion: string, schritt: () => Promise<void>) => async () => {
-  try {
-    await schritt();
-  } catch (fehler) {
-    logFehler(aktion, callId, fehler);
-  }
-};
-
-const beanspruchtGeschuetzt = ({ store, call, abgehoben, endStatus, auflegen, nurEinmal, beiEndefehler }: { store: Speicher; call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; auflegen: HangUp; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"] }) => {
-  const anspruch = beanspruchtesEnde({ store, callId: call.id, endstatus: endStatus, grund: abgehoben ? null : callFailureReason({ status: "no-answer" }), auflegen, nurEinmal, beiEndefehler });
-  return { ende: protokolliereFehler(call.id, "ende", anspruch.ende), auflegen: anspruch.auflegen };
-};
+const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler }: { call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"] }) => ({
+  endstatus: endStatus,
+  fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
+  nurEinmal,
+  beiEndefehler,
+  beiSchreibfehler: (fehler: unknown) => {
+    logFehler("ende", call.id, fehler);
+  },
+});
 
 const auflegenFuer = ({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }: { warBereitsGebunden: boolean; aufzeichnung: Anruf; traegerAuflegen: HangUp; awaitAndPersistInboundElResult: Ergebnisabruf }) =>
   warBereitsGebunden ? hangUpForCall({ call: aufzeichnung, hangUp: traegerAuflegen, awaitAndPersistInboundElResult }) : traegerAuflegen;
@@ -358,9 +354,9 @@ export function makeVorspannAblauf({
     const nochOffen = andereBeinId && !aufgelegt.has(andereBeinId);
     const aufzeichnung = await store.leseCall(call.id);
     const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt), traegerAuflegen = nochOffen ? () => legeBeinAuf(voiceControl(call.provider), call.id, andereBeinId) : null;
-    const { ende, auflegen } = beanspruchtGeschuetzt({ store, call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler, auflegen: auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }) });
+    const auflegen = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende, auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler }), auflegen, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
   }
 
