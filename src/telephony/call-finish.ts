@@ -343,7 +343,7 @@ export function makeCallFinish({
   async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
     if (call.billedAt) return;
     if (call.answeredAt && !endeGespeichert(call)) throw new Error("Ende nicht gespeichert");
-    const meldet = config.billing.paymentEnabled && !nachbuchung?.ereignisVorhanden;
+    const meldet = !nachbuchung?.ereignisVorhanden;
     const ereignis = meldet ? metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt) : null;
     await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
     await store.markBilled(call.id);
