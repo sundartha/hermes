@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
-import { BIND_SCRIPT } from "./widget-bind.js";
 import { gemeinsamesSkript, widgetSkript } from "./widget-bauen.ts";
 import {
   WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
@@ -76,11 +75,12 @@ const WIDGET_DEFS: Record<WidgetId, WidgetDef> = {
 };
 
 const BODY_CLOSE = "</body>";
+const BRUECKEN_SKRIPT = widgetSkript("bruecke");
 
 function withBindScript(html: string): string {
   const idx = html.lastIndexOf(BODY_CLOSE);
-  if (idx === -1) return html + BIND_SCRIPT;
-  return html.slice(0, idx) + BIND_SCRIPT + html.slice(idx);
+  if (idx === -1) return html + BRUECKEN_SKRIPT;
+  return html.slice(0, idx) + BRUECKEN_SKRIPT + html.slice(idx);
 }
 
 const WING_CSS_PLACEHOLDER = "/*__WING_CSS__*/";

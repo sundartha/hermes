@@ -553,14 +553,6 @@
       "count": 1
     }
   },
-  "src/ui/widget-bind.js": {
-    "id-length": {
-      "count": 2
-    },
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "src/util.ts": {
     "id-length": {
       "count": 4

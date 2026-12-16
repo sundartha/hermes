@@ -79,7 +79,7 @@ export function seiteBauen({ arbeitsordner, widget }: { arbeitsordner: string; w
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");
   const mitAussehen = einsetzen(geruest, MARKE_AUSSEHEN, aussehen);
-  return einsetzen(mitAussehen, MARKE_CODE, `<script>\n${code}\n</script>`);
+  return einsetzen(mitAussehen, MARKE_CODE, skript);
 }
 
 const gemerkt = new Map<string, string>();
