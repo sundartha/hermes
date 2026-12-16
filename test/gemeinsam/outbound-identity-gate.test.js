@@ -5,6 +5,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const TO = "+4915112345678";
 const A = "tenant-a",
@@ -27,6 +28,7 @@ function seedIdentity(ownerName) {
         status: "active",
         idpSubject: SUB_A,
         kycLevel: "card",
+        ...kontingentSaat(),
         ...(ownerName ? { ownerName } : {}),
       },
     ],
