@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +10,9 @@ import { jobGelaufen } from "./herkunft.mjs";
 import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_PIN_TAKTE, STAGING_TAKTE, wiederholenBisFrist } from "./takt.mjs";
 
+const PFLICHT_LISTE = fileURLToPath(new URL("../../src/konfiguration/pflicht-einstellungen.json", import.meta.url));
+const NAME_MUSTER = /^[A-Z][A-Z0-9_]{0,79}$/;
+const STAGING_UMGEBUNG = "staging";
 const PROBE_AUTH = fileURLToPath(new URL("../../scripts/probe-auth.sh", import.meta.url));
 const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
@@ -370,8 +374,34 @@ async function stagingDienste(einstellungen) {
   return dienste;
 }
 
+function stagingPflichtnamen() {
+  let liste;
+  try {
+    liste = JSON.parse(readFileSync(PFLICHT_LISTE, "utf8"));
+  } catch {
+    throw new Abbruch("staging_pflichtwerte");
+  }
+  const gueltig = (eintrag) =>
+    NAME_MUSTER.test(eintrag?.name ?? "") && Array.isArray(eintrag?.pflicht) && typeof eintrag?.zweck === "string";
+  if (!Array.isArray(liste) || !liste.every(gueltig)) throw new Abbruch("staging_pflichtwerte");
+  return liste.filter((eintrag) => eintrag.pflicht.includes(STAGING_UMGEBUNG)).map((eintrag) => eintrag.name);
+}
+
+async function stagingPflichtwerteGeprueft(dienste, ausgabe) {
+  const pflicht = stagingPflichtnamen();
+  const staging = dienste.find((dienst) => dienst.name === "hermes-staging");
+  if (staging === undefined) throw new Abbruch("staging_dienst");
+  const { status, namen } = await staging.render.einstellungen();
+  if (status !== HTTP_OK) throw new Abbruch("staging_pflichtwerte", status);
+  const fehlend = pflicht.filter((name) => !namen.has(name));
+  for (const name of fehlend) ausgabe.melde("staging_pflicht_fehlt", { pflichtname: name });
+  if (fehlend.length > 0) throw new Abbruch("staging_pflichtwerte");
+}
+
 export async function stagingBauenAusloesen({ einstellungen, commit, ausgabe }) {
-  for (const { name, render } of await stagingDienste(einstellungen)) {
+  const dienste = await stagingDienste(einstellungen);
+  await stagingPflichtwerteGeprueft(dienste, ausgabe);
+  for (const { name, render } of dienste) {
     const { status } = await render.ausloesen(commit);
     if (status !== HTTP_ANGELEGT && status !== HTTP_ANGENOMMEN) throw new Abbruch("staging_bauen", status);
     ausgabe.melde("staging_dienst_gebaut", { dienst: name, commit, http: status });

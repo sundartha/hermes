@@ -17,6 +17,8 @@ const HEALTHZ_PFAD = "/healthz";
 const ANRUFPAUSE_PFAD = "/intern/anrufpause";
 const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
+const EINSTELLUNGEN_SEITE = 100;
+const EINSTELLUNGEN_SEITEN_HOECHSTENS = 50;
 const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
 const EREIGNIS_GROESSE = "100";
 const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
@@ -119,6 +121,27 @@ function ereignisFilter(seit) {
   return "/events?" + filter.toString();
 }
 
+async function gesetzteNamen(adresse, kopf) {
+  const namen = new Set();
+  let cursor = null;
+  for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
+    const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
+    if (cursor !== null) filter.set("cursor", cursor);
+    const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
+    if (status !== HTTP_OK || !Array.isArray(daten)) return { status: status === HTTP_OK ? KEINE_ANTWORT : status, namen };
+    for (const eintrag of daten) {
+      const wert = eintrag?.envVar?.value;
+      if (typeof eintrag?.envVar?.key === "string" && typeof wert === "string" && wert.trim() !== "") {
+        namen.add(eintrag.envVar.key);
+      }
+    }
+    if (daten.length < EINSTELLUNGEN_SEITE) return { status: HTTP_OK, namen };
+    cursor = daten.at(-1)?.cursor;
+    if (typeof cursor !== "string" || cursor === "") return { status: KEINE_ANTWORT, namen };
+  }
+  return { status: KEINE_ANTWORT, namen };
+}
+
 export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
   const kopf = { authorization: "Bearer " + renderSchluessel };
   const dienst = renderUrl + "/services/" + encodeURIComponent(serviceId);
@@ -130,6 +153,7 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
+    einstellungen: () => gesetzteNamen(dienst + "/env-vars", kopf),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
