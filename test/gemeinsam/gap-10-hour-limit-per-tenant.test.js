@@ -5,6 +5,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const A = "tenant-gap10-a",
   SUB_A = "sub-gap10-a",
@@ -31,8 +32,8 @@ function seedTenants(calls = []) {
   return seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card" },
-      { id: B, status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card" },
+      { id: A, status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card", ...kontingentSaat() },
+      { id: B, status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card", ...kontingentSaat() },
     ],
     numbers: [activeNumber("num_gap10_a", NUM_A, A), activeNumber("num_gap10_b", NUM_B, B)],
     profiles: { [A]: PROFILE, [B]: PROFILE },
