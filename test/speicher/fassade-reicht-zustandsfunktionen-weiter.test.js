@@ -5,7 +5,6 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
 import * as fassade from "../../src/store.js";
-import * as zustandsfunktionen from "../../src/store/state-ops.js";
 import { ROOT } from "../helpers.js";
 
 const DOPPELTE_NAMEN = [
@@ -82,9 +81,59 @@ const MANDANT = "t1";
 const ANDERER_MANDANT = "t2";
 const UNBEKANNTER_MANDANT = "t_unbekannt";
 
+const WEITERREICHUNG_AUS_STATE_OPS =
+  "ExportNamedDeclaration[source.value=/(^|\\/)state-ops(\\.js)?$/] > ExportSpecifier";
+const ALLE_NAMEN = [
+  ...NAMEN_UNTER_EIGENEM_NAMEN,
+  ...BISHER_WEITERGEREICHT,
+  ...NUR_IM_SPEICHER_GEBRAUCHT,
+  ...DOPPELTE_NAMEN,
+];
+const PAARE = [
+  ...[...NAMEN_UNTER_EIGENEM_NAMEN, ...BISHER_WEITERGEREICHT].map((name) => [name, name]),
+  ...DOPPELTE_NAMEN.map((name) => [`${name}ImZustand`, name]),
+];
+
+async function weiterreichungenAusStateOps() {
+  const suchen = [
+    ...ALLE_NAMEN.map((name) => ({
+      selector: `${WEITERREICHUNG_AUS_STATE_OPS}[exported.name="${name}"]`,
+      message: `name:${name}`,
+    })),
+    ...PAARE.map(([exportiert, lokal]) => ({
+      selector: `${WEITERREICHUNG_AUS_STATE_OPS}[exported.name="${exportiert}"][local.name="${lokal}"]`,
+      message: `paar:${exportiert}<-${lokal}`,
+    })),
+  ];
+  const eslint = new ESLint({
+    cwd: ROOT,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.js"],
+        languageOptions: { parser: tseslint.parser, sourceType: "module" },
+        rules: { "no-restricted-syntax": ["error", ...suchen] },
+      },
+    ],
+  });
+  const [ergebnis] = await eslint.lintFiles(["src/store.js"]);
+  assert.deepEqual(
+    ergebnis.messages.filter((meldung) => meldung.fatal),
+    [],
+    "src/store.js ließ sich nicht lesen",
+  );
+  const treffer = new Set(ergebnis.messages.map((meldung) => meldung.message));
+  return {
+    reichtWeiter: (exportiert, lokal) => treffer.has(`paar:${exportiert}<-${lokal}`),
+    has: (exportiert) => treffer.has(`name:${exportiert}`),
+  };
+}
+
+const weitergereicht = await weiterreichungenAusStateOps();
+
 test("fassade-reicht-zustandsfunktionen-weiter: jeder außerhalb des Speichers gebrauchte Name ist an der Fassade dieselbe Funktion wie in state-ops.js", () => {
   const abweichend = NAMEN_UNTER_EIGENEM_NAMEN.filter(
-    (name) => zustandsfunktionen[name] === undefined || fassade[name] !== zustandsfunktionen[name],
+    (name) => !weitergereicht.reichtWeiter(name, name) || fassade[name] === undefined,
   );
   assert.deepEqual(
     abweichend,
@@ -97,8 +146,8 @@ test("fassade-reicht-zustandsfunktionen-weiter: die bisherigen Weiterreichungen 
   for (const name of BISHER_WEITERGEREICHT) {
     assert.notEqual(fassade[name], undefined, `src/store.js liefert ${name}`);
     assert.equal(
-      fassade[name],
-      zustandsfunktionen[name],
+      weitergereicht.reichtWeiter(name, name),
+      true,
       `store.${name} bleibt die Weiterreichung aus state-ops.js`,
     );
   }
@@ -106,16 +155,25 @@ test("fassade-reicht-zustandsfunktionen-weiter: die bisherigen Weiterreichungen 
 
 for (const name of DOPPELTE_NAMEN) {
   test(`fassade-reicht-zustandsfunktionen-weiter: ${name}ImZustand ist die reine Funktion, ${name} bleibt der Backend-Aufruf`, () => {
-    assert.equal(typeof zustandsfunktionen[name], "function", `state-ops.js liefert ${name}`);
     assert.equal(
-      fassade[`${name}ImZustand`],
-      zustandsfunktionen[name],
+      weitergereicht.reichtWeiter(`${name}ImZustand`, name),
+      true,
       `erwartet: store.${name}ImZustand ist dieselbe Funktion wie ${name} aus state-ops.js`,
     );
+    assert.equal(
+      typeof fassade[`${name}ImZustand`],
+      "function",
+      `erwartet: src/store.js liefert ${name}ImZustand`,
+    );
     assert.equal(typeof fassade[name], "function", `erwartet: store.${name} bleibt vorhanden`);
+    assert.equal(
+      weitergereicht.has(name),
+      false,
+      `erwartet: store.${name} bleibt der Backend-Aufruf, nicht die Zustandsfunktion`,
+    );
     assert.notEqual(
       fassade[name],
-      zustandsfunktionen[name],
+      fassade[`${name}ImZustand`],
       `erwartet: store.${name} bleibt der Backend-Aufruf, nicht die Zustandsfunktion`,
     );
   });
@@ -153,7 +211,11 @@ test("fassade-reicht-zustandsfunktionen-weiter: tenantInactiveImZustand ist nur 
 
 test("fassade-reicht-zustandsfunktionen-weiter: was außerhalb des Speichers niemand braucht, reicht die Fassade nicht durch", () => {
   for (const name of NUR_IM_SPEICHER_GEBRAUCHT) {
-    assert.equal(typeof zustandsfunktionen[name], "function", `state-ops.js liefert ${name}`);
+    assert.equal(
+      weitergereicht.has(name),
+      false,
+      `erwartet: src/store.js reicht ${name} nicht aus state-ops.js weiter`,
+    );
     assert.equal(
       fassade[name],
       undefined,
