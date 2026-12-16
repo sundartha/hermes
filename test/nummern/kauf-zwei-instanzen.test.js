@@ -341,3 +341,93 @@ test("Die Grenze je Mandant gilt genau: zwei lebende Nummern bei Grenze 2 sperre
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
+
+const SPALTEN_DER_NUMMER = "SELECT column_name FROM information_schema.columns WHERE table_name = 'number'";
+const ANSPRUCH_SETZEN = "UPDATE number SET kauf_lauf = $2, kauf_anspruch_bis = now() + $3::interval WHERE id = $1";
+const ANSPRUCH_LESEN = "SELECT status, kauf_lauf, kauf_anspruch_bis FROM number WHERE id = $1";
+const ANSPRUCH_LAEUFT_NOCH = "1 hour";
+const ANSPRUCH_ABGELAUFEN = "-1 minute";
+const KAUF_LAEUFT = { skipped: true, status: "kauf_laeuft" };
+
+function verzoegerteBestellung() {
+  const bestellungen = [];
+  let erreicht;
+  let freigeben;
+  const ersteBestellungErreicht = new Promise((aufloesen) => {
+    erreicht = aufloesen;
+  });
+  const ersteBestellungFrei = new Promise((aufloesen) => {
+    freigeben = aufloesen;
+  });
+  const provisioner = {
+    searchNumbers: async () => [{ e164: E164 }],
+    orderNumber: async ({ e164 }) => {
+      bestellungen.push(e164);
+      if (bestellungen.length === 1) {
+        erreicht();
+        await ersteBestellungFrei;
+      }
+      return { e164, providerNumberId: `pn_${bestellungen.length}` };
+    },
+    releaseNumber: async () => {},
+  };
+  return { bestellungen, provisioner, ersteBestellungErreicht, freigeben };
+}
+
+async function angelegteNummer(umgebung) {
+  const anleger = await umgebung.instanz(undefined, konfig({ provisioningEnabled: false }));
+  const angelegt = await anleger.orchestrator.triggerTenantProvisioning(MANDANT);
+  assert.equal(angelegt.wert.reason, "dry_run");
+  return angelegt.wert.numberId;
+}
+
+function kaufLauf(instanz, numberId, provisioner) {
+  return handleProvisionJob(instanz.store.load(), { payload: { numberId } }, {
+    provisioner,
+    sichern: (tenantId) => instanz.store.nummernSichern(tenantId),
+    opts: { countryCode: "US" },
+  }).catch((fehler) => ({ fehler: fehler.message }));
+}
+
+test("Zwei Instanzen kaufen dieselbe Nummer gleichzeitig: nur der Lauf mit dem Anspruch bestellt, der andere tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  const numberId = await angelegteNummer(umgebung);
+  const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
+  const telnyx = verzoegerteBestellung();
+  const laufA = kaufLauf(a, numberId, telnyx.provisioner);
+  await telnyx.ersteBestellungErreicht;
+  const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
+  telnyx.freigeben();
+  const ergebnisA = await laufA;
+  assert.equal(telnyx.bestellungen.length, 1, "waehrend Instanz A kauft, bestellt Instanz B dieselbe Nummer nicht ein zweites Mal");
+  assert.deepEqual(ergebnisB, KAUF_LAEUFT, "der Lauf ohne Anspruch endet ohne Fehler mit kauf_laeuft");
+  assert.equal(ergebnisA.number?.status, "active");
+  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
+    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
+  ]);
+});
+
+test("Ein noch gueltiger Anspruch eines anderen Laufs sperrt den Kauf, ein abgelaufener wird uebernommen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  const spalten = (await umgebung.sql(SPALTEN_DER_NUMMER)).map((zeile) => zeile.column_name);
+  assert.ok(
+    spalten.includes("kauf_lauf") && spalten.includes("kauf_anspruch_bis"),
+    "die Nummer traegt in der Datenbank den Anspruch auf den Kauf mit Ablaufzeit",
+  );
+  const numberId = await angelegteNummer(umgebung);
+  await umgebung.sql(ANSPRUCH_SETZEN, [numberId, "lauf_gestorbene_instanz", ANSPRUCH_LAEUFT_NOCH]);
+  const telnyx = verzoegerteBestellung();
+  telnyx.freigeben();
+  const gesperrt = await kaufLauf(await umgebung.instanz(), numberId, telnyx.provisioner);
+  assert.deepEqual(gesperrt, KAUF_LAEUFT);
+  assert.deepEqual(telnyx.bestellungen, []);
+  await umgebung.sql(ANSPRUCH_SETZEN, [numberId, "lauf_gestorbene_instanz", ANSPRUCH_ABGELAUFEN]);
+  const uebernommen = await kaufLauf(await umgebung.instanz(), numberId, telnyx.provisioner);
+  assert.equal(uebernommen.number?.status, "active");
+  assert.deepEqual(telnyx.bestellungen, [E164]);
+  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
+    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
+  ]);
+});

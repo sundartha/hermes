@@ -48,6 +48,7 @@ import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { empfaengerAbmelden, empfaengerAnhaengen, empfaengerBestaetigen, empfaengerEntfernen } from "./newsletter-liste-sql.ts";
 import { machePlattformNutzungSql } from "./plattform-nutzung-sql.ts";
 import { macheNummernSql } from "./nummern-sql.js";
+import { bindeKaufAnspruch, macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
@@ -251,6 +252,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => jetztDatum().toISOString() });
+    bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
     anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten });
     return state;
   }
