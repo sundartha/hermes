@@ -50,9 +50,17 @@ process.env.TELNYX_API_BASE = API_BASE;
 process.env.TELNYX_API_KEY = API_KEY;
 process.env.PROVIDER_CURRENCY = "USD";
 
-const { parseDecimalToMicroCents, parseNonNegativeInteger } = await import(
-  "../../src/telephony/adapters/telnyx/cost-parse.ts"
-);
+const umrechnung = await import("../../src/begriffe/kosten-umrechnung.ts").catch(() => ({}));
+
+function parseDecimalToMicroCents(wert) {
+  assert.equal(typeof umrechnung.parseDecimalToMicroCents, "function", "Umrechnung liegt in src/begriffe/kosten-umrechnung.ts und exportiert parseDecimalToMicroCents");
+  return umrechnung.parseDecimalToMicroCents(wert);
+}
+
+function parseNonNegativeInteger(wert) {
+  assert.equal(typeof umrechnung.parseNonNegativeInteger, "function", "Umrechnung liegt in src/begriffe/kosten-umrechnung.ts und exportiert parseNonNegativeInteger");
+  return umrechnung.parseNonNegativeInteger(wert);
+}
 const {
   telnyxVoice,
   COST_RECORD_TYPES,
