@@ -11,7 +11,11 @@ const CIPHER = "aes-256-gcm";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KENNUNG_BYTES = 16;
-const zugriffFristMs = async () => (await import("../config.ts")).config.store.webhookZustellungZugriffFristMs;
+async function zugriffFristMs() {
+  const { config } = await import("../config.ts");
+  const { webhookZustellungZugriffFristMs } = config.store;
+  return webhookZustellungZugriffFristMs;
+}
 const FRIST_SQLSTATES = new Set(["57014", "55P03"]);
 
 export function leiteSchluesselAb(secret) {

@@ -22,8 +22,7 @@ async function oeffnePgSpeicher(makePgStore, runner) {
 }
 
 async function createPgBackend() {
-  const { config } = await import("./config.ts");
-  const { EIGENE_KENNUNG: kennung } = await import("./store/eigene-kennung.ts");
+  const [{ config }, { EIGENE_KENNUNG: kennung }] = await Promise.all([import("./config.ts"), import("./store/eigene-kennung.ts")]);
   const { createPgPoolRunner } = await import("./store/pg-runner.js");
   const {
     makePgStore,
@@ -44,7 +43,6 @@ async function createPgBackend() {
   const { makePostgresKonsultPlaetze } = await import("./store/konsult-plaetze-pg.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner);
-  const pruefeVerbindung = () => runner.withClient((client) => client.query("SELECT 1"));
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner, schluessel: zustellungsSchluessel })
@@ -71,7 +69,7 @@ async function createPgBackend() {
   return {
     ...store,
     poolZustand,
-    pruefeVerbindung,
+    pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
     beanspruecheInboundElNachlauf,
     stripeEreignisRegister: makeStripeEreignisRegister(runner),
