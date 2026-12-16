@@ -200,8 +200,9 @@ test("zustandsfunktionen-nur-ueber-fassade: store.js stellt die 53 gleichnamigen
     [],
     "jeder Name, den Dateien außerhalb des Speichers brauchen, kommt aus src/store.js",
   );
-  assert.ok(
-    Array.isArray(eingang.SUBSCRIPTION_PATCH_FIELDS),
+  assert.equal(
+    eingang.SUBSCRIPTION_PATCH_FIELDS?.planSlug,
+    "stripePlanSlug",
     "SUBSCRIPTION_PATCH_FIELDS bleibt weitergereicht",
   );
 });
