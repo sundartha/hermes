@@ -12,6 +12,9 @@ const NUMMER_ID = "num_kauf_takt";
 const AUFTRAG_ID = "job_kauf_takt";
 const BESITZER = "ausgefallen-host:00000000-0000-4000-8000-0000000000d4";
 const TELNYX_BASIS = "https://telnyx.kauf-takt.invalid";
+const STRIPE_BASIS = "https://stripe.kauf-takt.invalid";
+const ZAHLUNGSABSICHT_ID = "pi_kauf_takt";
+const KARTE = { stripeCustomerId: "cus_kauf_takt", stripePaymentMethodId: "pm_kauf_takt", stripePaymentMethodType: "card" };
 const ERSATZ = "+12025550192";
 const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
@@ -25,6 +28,7 @@ function umgebungSetzen() {
     TELNYX_API_KEY: "KEYtest-kauf-takt",
     TELNYX_API_BASE: TELNYX_BASIS,
     TELNYX_CONNECTION_ID: "kauf-takt-verbindung",
+    STRIPE_API_BASE: STRIPE_BASIS,
   });
 }
 
@@ -42,6 +46,10 @@ const alsJson = (koerper) => new Response(JSON.stringify(koerper), { status: 200
 
 const abgefangen = new EventEmitter();
 
+function istStripeZahlungsabsicht(ziel, methode) {
+  return ziel.origin === STRIPE_BASIS && methode === "POST" && ziel.pathname.startsWith("/v1/payment_intents");
+}
+
 function aussenweltAbfangen() {
   const bestellungen = [];
   globalThis.fetch = async (url, optionen = {}) => {
@@ -54,6 +62,7 @@ function aussenweltAbfangen() {
       abgefangen.emit("aenderung", "bestellung");
       throw new Error("Testaufbau: Bestellung nicht fortgefuehrt");
     }
+    if (istStripeZahlungsabsicht(ziel, methode)) return alsJson({ id: ZAHLUNGSABSICHT_ID, status: "requires_capture" });
     throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${methode} ${ziel.origin}${ziel.pathname})`);
   };
   return bestellungen;
@@ -69,7 +78,7 @@ async function mandantMitAktiverNummer(store) {
 
 async function mandantMitOffenemAuftrag(store, db) {
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Kauf Takt" });
+  zustand.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Kauf Takt", ...KARTE });
   zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "requested", country: "US", language: "en", providerNumberId: null, paymentIntentId: null });
   store.save();
   await store.drainFlushes();
