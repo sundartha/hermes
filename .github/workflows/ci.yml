@@ -662,11 +662,88 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  nachgestellter-anruf:
+    name: Nachgestellter Anruf
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Betrifft die Änderung den Anrufbereich?
+        id: auswahl
+        run: |
+          set -euo pipefail
+          auswahl=$(node tools/nachgestellter-anruf.mjs --basis HEAD^1)
+          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
+          jq -r '.dateien[]' <<< "$auswahl" > "$RUNNER_TEMP/anruf-dateien.txt"
+
+      - name: Postgres starten
+        if: steps.auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/postgres
+
+      - name: Nachgestellter Anruf, Szenario mit zwei Instanzen, Attrappen und signierten Meldungen
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -euo pipefail
+          mapfile -t dateien < "$RUNNER_TEMP/anruf-dateien.txt"
+          if [ "${#dateien[@]}" -eq 0 ]; then
+            echo "Die Liste der Szenario-Dateien ist leer."
+            exit 1
+          fi
+          npm test -- "${dateien[@]}" --ohne-ueberspringen
+
+      - name: Rotproben, jede gebrochene Variante macht genau ihren Test rot
+        if: steps.auswahl.outputs.betroffen == 'true'
+        run: |
+          set -uo pipefail
+          mapfile -t dateien < "$RUNNER_TEMP/anruf-dateien.txt"
+          for probe in "getrennt:Zustand über zwei Instanzen" "signatur-aus:Signaturprüfung" "widget-aus:Anrufstart bis Ergebnis im Widget"; do
+            art="${probe%%:*}"
+            erwartet="${probe#*:}"
+            if NACHGESTELLTER_ANRUF_ROTPROBE="$art" npm test -- "${dateien[@]}" --ohne-ueberspringen > "$RUNNER_TEMP/rotprobe-$art.log" 2>&1; then
+              echo "Rotprobe $art: der Lauf blieb grün, erwartet war rot im Test „$erwartet“"
+              exit 1
+            fi
+            rote=$(grep -E '^ *not ok [0-9]+ - Nachgestellter Anruf: ' "$RUNNER_TEMP/rotprobe-$art.log" | sed -E 's/^ *not ok [0-9]+ - //' | sort -u || true)
+            if [ "$(printf '%s\n' "$rote" | grep -c .)" -ne 1 ] || ! grep -qF "$erwartet" <<< "$rote"; then
+              echo "Rotprobe $art: erwartet war genau der Test „$erwartet“ rot, rot waren:"
+              echo "$rote"
+              exit 1
+            fi
+            echo "Rotprobe $art: rot im Test „$erwartet“, wie erwartet."
+          done
+
+      - name: Zusammenfassung
+        if: always()
+        env:
+          BETROFFEN: ${{ steps.auswahl.outputs.betroffen }}
+        run: |
+          {
+            echo "### Nachgestellter Anruf"
+            echo "Abgedeckt: Zustand über zwei Instanzen, Signaturprüfung, MCP-Werkzeuge, Ergebnis im Widget."
+            echo "Nicht abgedeckt: Medienweg, Ton und Verhalten des Sprachagenten (siehe #7221)."
+            if [ "$BETROFFEN" = "false" ]; then
+              echo "Die Änderung ist nicht betroffen: kein Szenario-Lauf."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   ci:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, wiederholung, testschutz, lastlauf, widget-browser]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, testschutz, lastlauf, widget-browser, nachgestellter-anruf]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -679,7 +756,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
-          rot=$(jq -r 'to_entries[] | select(.value.result != "success" and ((.key != "wiederholung" and .key != "testschutz" and .key != "lastlauf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r 'to_entries[] | select(.value.result != "success" and ((.key != "wiederholung" and .key != "testschutz" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

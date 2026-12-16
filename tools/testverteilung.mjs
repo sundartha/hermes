@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { TESTDATEI } from "./pruefen.mjs";
+import { SZENARIO_ORDNER, TESTDATEI } from "./pruefen.mjs";
 
 export const TEILE = 40;
 const KLEINSTE_DAUER = 1;
@@ -64,7 +64,7 @@ function ausgabeVon(befehl, argumente) {
 
 export function testListe() {
   const browser = new Set(JSON.parse(ausgabeVon(process.execPath, [PRUEFEN, "widget-browser", "--alle"])).dateien);
-  return ausgabeVon("git", ["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !browser.has(pfad));
+  return ausgabeVon("git", ["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !browser.has(pfad) && !pfad.startsWith(SZENARIO_ORDNER));
 }
 
 function alsAusgaben(verteilung) {

@@ -17,6 +17,7 @@ import { testschutzUrteilLokal } from "./testschutz.mjs";
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
 export const TESTDATEI = /^test\/.*\.test\.[cm]?[jt]s$/;
+export const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 const WEB_TESTDATEI = /^apps\/web\/test\/.*\.test\.js$/;
 const WIDGET_LADER = ["test/gemeinsam/ausgelieferte-widgets.js", "test/gemeinsam/hilfe-7235-widgets.js"];
 const AUSGELIEFERT = /^src\/ui\//;
@@ -594,7 +595,7 @@ function ohneWidgetBrowser(tests, basis) {
 
 function mutationTests(basis) {
   const geaendert = new Set(git(["diff", "--name-only", "--diff-filter=AMR", basis, "--", "test"]).split("\n"));
-  const tests = ohneWidgetBrowser(git(["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad)).sort(), basis);
+  const tests = ohneWidgetBrowser(git(["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !pfad.startsWith(SZENARIO_ORDNER)).sort(), basis);
   return { tests, geaendert: tests.filter((pfad) => geaendert.has(pfad)) };
 }
 
