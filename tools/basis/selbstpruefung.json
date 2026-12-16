@@ -74,7 +74,6 @@
     "test/abrechnung/openai-t2-20-reviewer-seed-pg.test.js",
     "test/abrechnung/openai-t2-20-reviewer-seed.test.js",
     "test/abrechnung/p4-activation-order.test.js",
-    "test/abrechnung/p4-money-events.test.js",
     "test/abrechnung/plan-cap-derivation.test.js",
     "test/abrechnung/profile-a2-activation.test.js",
     "test/abrechnung/prov01-boot-reconcile.test.js",

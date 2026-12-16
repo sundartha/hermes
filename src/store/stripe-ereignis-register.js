@@ -11,22 +11,10 @@ const NEHMEN_SQL = `
     sperre_inhaber = EXCLUDED.sperre_inhaber,
     sperre_bis = EXCLUDED.sperre_bis
   WHERE r.sperre_bis IS NULL OR r.sperre_bis < now()
-  RETURNING ereignis_id, erstellt_s, aktion`;
+  RETURNING schluessel`;
 const GEBEN_SQL = `
   UPDATE stripe_ereignis_register SET sperre_inhaber = NULL, sperre_bis = NULL
   WHERE schluessel = $1 AND sperre_inhaber = $2`;
-const EINTRAGEN_SQL = `
-  UPDATE stripe_ereignis_register SET
-    ereignis_id = $3,
-    erstellt_s = $4,
-    aktion = $5,
-    angewendet_um = now()
-  WHERE schluessel = $1 AND sperre_inhaber = $2
-    AND (erstellt_s IS NULL OR $4::bigint IS NULL OR erstellt_s <= $4::bigint)`;
-
-function ankerAusZeile(zeile) {
-  return { eventId: zeile.ereignis_id, createdAt: Number.parseFloat(zeile.erstellt_s), action: zeile.aktion };
-}
 
 export function makeStripeEreignisRegister(runner) {
   const abfrage = (sql, werte) =>
@@ -52,17 +40,9 @@ export function makeStripeEreignisRegister(runner) {
   return {
     async mitSchluessel(schluessel, arbeit) {
       const inhaber = randomUUID();
-      const zeile = await nehmen(schluessel, inhaber);
-      const eintragen = (anker) =>
-        abfrage(EINTRAGEN_SQL, [
-          schluessel,
-          inhaber,
-          anker.eventId,
-          Number.isFinite(anker.createdAt) ? anker.createdAt : null,
-          anker.action,
-        ]);
+      await nehmen(schluessel, inhaber);
       try {
-        return await arbeit({ letzter: ankerAusZeile(zeile), eintragen });
+        return await arbeit();
       } finally {
         await abfrage(GEBEN_SQL, [schluessel, inhaber]);
       }

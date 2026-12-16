@@ -302,11 +302,6 @@
       "count": 1
     }
   },
-  "src/billing/webhook.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/boot-guard.ts": {
     "id-length": {
       "count": 2
