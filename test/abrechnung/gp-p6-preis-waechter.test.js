@@ -8,9 +8,8 @@ import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/plans.ts";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
 import { makeStripeStub } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
 
 const STARTER_PRICE = "price_starter";
@@ -22,7 +21,6 @@ const MINDESTFRIST_MS = 86_400_000;
 const ENTPRELLUNG_MS = 21_600_000;
 const STUNDE_MS = 3_600_000;
 const T0 = Date.parse("2026-09-11T00:00:00.000Z");
-const HTTP_OK = 200;
 
 const GESUNDE_PREISE = Object.freeze({
   [STARTER_PRICE]: { unitAmountCents: 499, currency: "eur" },
@@ -215,17 +213,9 @@ test("GP-P6: P6-3c ein unbekannter Lauf schliesst einen offenen Preis-Befund NIC
   );
 });
 
-const PAY_BOOT_ENV = Object.freeze({
-  PAYMENT_ENABLED: "true",
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_test_x",
-  STRIPE_API_BASE: "http://127.0.0.1:9",
-  NUMBER_SETUP_FEE_CENTS: "500",
-});
-
-test("GP-P6: P6-4 Katalog-Slug ohne Price-Id bei PAYMENT_ENABLED=true -> Boot-Refusal VOR app.listen", async () => {
+test("GP-P6: P6-4 Katalog-Slug ohne Price-Id -> Boot-Refusal VOR app.listen", async () => {
   const { code, output } = await starteHermesAufPgliteBisAbbruch({
-    env: { ...PAY_BOOT_ENV, STRIPE_STARTER_PRICE_ID: "price_a", STRIPE_BUSINESS_PRICE_ID: "" },
+    env: { PAYMENT_ENABLED: "false", STRIPE_BUSINESS_PRICE_ID: "" },
   });
   assert.equal(code, 1, `erwartet exit(1), Ausgabe:\n${output}`);
   assert.match(output, /Katalog-Tarif\(e\) ohne Stripe-Price-Id: business/);
@@ -234,16 +224,6 @@ test("GP-P6: P6-4 Katalog-Slug ohne Price-Id bei PAYMENT_ENABLED=true -> Boot-Re
     /Hermes Gateway laeuft auf/,
     "das Gate muss VOR app.listen greifen - ein gestarteter Listener waere bereits erreichbar",
   );
-});
-
-test("GP-P6: P6-5 ohne aktiven Geldpfad sind leere Price-Ids folgenlos - der Dienst startet", async () => {
-  const srv = await starteHermesAufPglite({});
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, HTTP_OK);
-  } finally {
-    await srv.stop();
-  }
 });
 
 test("GP-P6: P6-6 Mindestfrist 0 bzw. Payment aus -> lesePreis wird NIE gerufen (Rollback-Hebel)", async () => {

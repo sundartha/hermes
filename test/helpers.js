@@ -15,7 +15,12 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { starteAnthropicAttrappe } from "./helpers/anthropic-attrappe.js";
 import { testkostenZaehler } from "./testkosten.js";
 import { abrufMitFrist } from "./gemeinsam/antwortfrist.mjs";
-import { EL_OUTBOUND_AGENT_ID_BEISPIEL, EL_OUTBOUND_SCHLUESSEL_BEISPIEL } from "./gemeinsam/erfundene-geheimnisse.js";
+import {
+  EL_OUTBOUND_AGENT_ID_BEISPIEL,
+  EL_OUTBOUND_SCHLUESSEL_BEISPIEL,
+  STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+  STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+} from "./gemeinsam/erfundene-geheimnisse.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "./gemeinsam/elternwaechter.mjs";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
@@ -96,6 +101,27 @@ export function elFakeFuerStart(env) {
   const signaturUmgangen = { ...BASE_ENV, ...env }.SKIP_TWILIO_SIGNATURE_CHECK === "true";
   return eigenerWeg || !signaturUmgangen ? { ...env } : { ...env, FAKE_ORIGINATE_ELEVENLABS: "true" };
 }
+
+export const PLAN_PRICE_BOOT_ENV = Object.freeze({
+  STRIPE_STARTER_PRICE_ID: "price_test_starter",
+  STRIPE_BUSINESS_PRICE_ID: "price_test_business",
+});
+
+const EINRICHTUNGSGEBUEHR_CENT = 500;
+
+export const STRIPE_BOOT_ENV = Object.freeze({
+  STRIPE_SECRET_KEY: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+  STRIPE_WEBHOOK_SECRET: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+  STRIPE_API_BASE: "http://127.0.0.1:9",
+  NUMBER_SETUP_FEE_CENTS: String(EINRICHTUNGSGEBUEHR_CENT),
+  ...PLAN_PRICE_BOOT_ENV,
+});
+
+export const STRIPE_KONFIGURATION_OK = Object.freeze({
+  stripeSecretKey: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+  stripeWebhookSecret: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+  numberSetupFeeCents: EINRICHTUNGSGEBUEHR_CENT,
+});
 
 export const BASE_ENV = {
   NODE_ENV: "test",
@@ -227,9 +253,7 @@ export const BASE_ENV = {
   THINKING_SIGNAL_ENABLED: "false",
   TOOL_FOLLOW_UP_ENABLED: "false",
   PAYMENT_ENABLED: "false",
-  STRIPE_SECRET_KEY: "",
-  STRIPE_API_BASE: "",
-  NUMBER_SETUP_FEE_CENTS: "0",
+  ...STRIPE_BOOT_ENV,
   PAYMENT_CURRENCY: "eur",
   PROVIDER_CURRENCY: "USD",
   PROVIDER_TO_BUCKET_RATE_MICRO: "920000",
@@ -245,9 +269,6 @@ export const BASE_ENV = {
   COST_DRIFT_WARN_PERCENT: "50",
   COST_ALERT_DEBOUNCE_MS: "86400000",
   COST_CALIBRATION_MIN_SAMPLES: "20",
-  STRIPE_STARTER_PRICE_ID: "",
-  STRIPE_BUSINESS_PRICE_ID: "",
-  STRIPE_WEBHOOK_SECRET: "",
   VOICE_TARIFF_DOMESTIC_CENTS: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "0",
   VOICE_TARIFF_INBOUND_CENTS: "0",
@@ -655,6 +676,8 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   mcpAuth: "",
   databaseUrl: "postgres://x",
   paymentEnabled: false,
+  ...STRIPE_KONFIGURATION_OK,
+  platformSpendWarnPercent: 0,
 });
 
 export const TELNYX_TEST_OWNER_NUMBER = Object.freeze({
@@ -687,11 +710,6 @@ export function makeTelnyxSigner() {
     },
   };
 }
-
-export const PLAN_PRICE_BOOT_ENV = Object.freeze({
-  STRIPE_STARTER_PRICE_ID: "price_test_starter",
-  STRIPE_BUSINESS_PRICE_ID: "price_test_business",
-});
 
 export function placeCall(srv, to = TELNYX_TEST_PEER_NUMBER) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {

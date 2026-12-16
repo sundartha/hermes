@@ -6,7 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { AUSFALLPROBE_SCHLUESSEL, PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../../test/gemeinsam/erfundene-geheimnisse.js";
+import {
+  AUSFALLPROBE_SCHLUESSEL,
+  PLATFORM_ALERT_SMS_TO_BEISPIEL,
+  STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+  STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+} from "../../test/gemeinsam/erfundene-geheimnisse.js";
 import { ANFRAGE_FRIST_MS, BEREIT_FRIST_MS, STOPP_FRIST_MS } from "./schwellen.mjs";
 import { LOOPBACK } from "./ziel.mjs";
 
@@ -45,6 +50,11 @@ export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, 
     ELEVENLABS_API_BASE: weicheUrl,
     TELNYX_API_BASE: weicheUrl,
     STRIPE_API_BASE: weicheUrl,
+    STRIPE_SECRET_KEY: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+    STRIPE_WEBHOOK_SECRET: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+    STRIPE_STARTER_PRICE_ID: "price_ausfallprobe_starter",
+    STRIPE_BUSINESS_PRICE_ID: "price_ausfallprobe_business",
+    NUMBER_SETUP_FEE_CENTS: "1000",
     WORKOS_API_BASE: weicheUrl,
     EXA_API_BASE: weicheUrl,
   };

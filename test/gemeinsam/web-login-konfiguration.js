@@ -1,3 +1,7 @@
+import { STRIPE_GRUNDUMGEBUNG_GEHEIMNIS, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "./erfundene-geheimnisse.js";
+
+const EINRICHTUNGSGEBUEHR_CENT = 500;
+
 export function webLoginBasisKonfiguration(workosApiBase) {
   return {
     tenancy: { selfServiceEnabled: false, multiTenant: false },
@@ -14,7 +18,13 @@ export function webLoginBasisKonfiguration(workosApiBase) {
     },
     server: { publicUrl: "http://localhost", webDistDir: "" },
     provisioning: { releaseGraceMs: 0 },
-    billing: { paymentEnabled: false },
+    billing: {
+      paymentEnabled: false,
+      stripeSecretKey: STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
+      stripeWebhookSecret: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
+      stripeApiBase: "http://127.0.0.1:9",
+      numberSetupFeeCents: EINRICHTUNGSGEBUEHR_CENT,
+    },
     safety: { csrfEnforce: true },
     mail: { smtpHost: "" },
   };

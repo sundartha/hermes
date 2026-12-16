@@ -105,17 +105,16 @@ const REQUIRED_CONFIG = (
     name: "DATABASE_URL",
   },
   {
-    fehlt: () => config.billing.paymentEnabled && !config.billing.stripeSecretKey,
-    name: "STRIPE_SECRET_KEY (weil PAYMENT_ENABLED=true)",
+    fehlt: () => !config.billing.stripeSecretKey,
+    name: "STRIPE_SECRET_KEY",
   },
   {
-    fehlt: () => config.billing.paymentEnabled && !config.billing.stripeWebhookSecret,
-    name: "STRIPE_WEBHOOK_SECRET (weil PAYMENT_ENABLED=true)",
+    fehlt: () => !config.billing.stripeWebhookSecret,
+    name: "STRIPE_WEBHOOK_SECRET",
   },
   {
-    fehlt: () =>
-      config.billing.paymentEnabled && !isPositiveIntegerFee(config.billing.numberSetupFeeCents),
-    name: "NUMBER_SETUP_FEE_CENTS (weil PAYMENT_ENABLED=true, muss ganzzahlig > 0 sein)",
+    fehlt: () => !isPositiveIntegerFee(config.billing.numberSetupFeeCents),
+    name: "NUMBER_SETUP_FEE_CENTS (muss ganzzahlig > 0 sein)",
   },
   {
     fehlt: () =>
@@ -213,9 +212,9 @@ function warnConfigurationHints(
     console.error(
       "[Hinweis] PROFILES_JSON wird nicht mehr gelesen; Rechteprofile liegen nur noch im Speicher.",
     );
-  if (config.billing.paymentEnabled && !config.provisioning.provisioningEnabled)
+  if (!config.provisioning.provisioningEnabled)
     console.error(
-      "[Konfiguration] PAYMENT_ENABLED ohne PROVISIONING_ENABLED ist wirkungslos (kein echter Kauf -> kein Capture).",
+      "[Konfiguration] PROVISIONING_ENABLED aus: Zahlung ohne Nummernkauf (kein echter Kauf -> kein Capture).",
     );
   if (isSelfServiceLive(config) && !webLoginInfraReady(config))
     console.error(

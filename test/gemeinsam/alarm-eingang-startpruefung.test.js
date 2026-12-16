@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { config, assertConfig } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
@@ -15,6 +16,7 @@ const AUF_POSTGRES = Object.freeze({ ...CONFIG_REQUIRED_OK, ...pgSpeicherKonfigu
 
 const PRODUKTIV_OK = {
   ...AUF_POSTGRES,
+  stripeSecretKey: STRIPE_START_LIVE_SCHLUESSEL,
   dashboardPassword: "geheim",
   skipTwilioSignatureCheck: false,
   publicUrlExplicit: true,

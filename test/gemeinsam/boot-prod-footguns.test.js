@@ -3,10 +3,16 @@ import assert from "node:assert/strict";
 import { startServerExpectExit } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
 
-const PROD_SAFE = { RENDER_EXTERNAL_URL: "https://agent.onrender.com", DASHBOARD_PASSWORD: "prod-geheim", SKIP_TWILIO_SIGNATURE_CHECK: "false" };
+const PROD_SAFE = {
+  RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  DASHBOARD_PASSWORD: "prod-geheim",
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+  STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL,
+};
 const PROD_STARTFAEHIG = { ...PROD_SAFE, BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.com/x" };
 
 async function hochgefahren(t, env) {
