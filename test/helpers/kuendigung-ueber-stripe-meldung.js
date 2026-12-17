@@ -68,9 +68,8 @@ async function laden() {
   withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
 }
 
-export function gekuendigtesAbo({ textfassung = KUENDIGUNG.textfassungDeutsch, kuendigungZumEnde = true } = {}) {
+export function gekuendigtesAbo({ metadata = { sprache: "de" }, kuendigungZumEnde = true } = {}) {
   const abo = stripeAbo({ id: KUENDIGUNG.abo, kuendigungZumEnde });
-  const metadata = textfassung === null ? {} : { widerruf_beginn_text: textfassung };
   return { ...abo, customer: KUENDIGUNG.stripeKunde, metadata: { tenant_ref: KUENDIGUNG.tenant, ...metadata } };
 }
 
@@ -230,12 +229,12 @@ export function wirkungsdatum(locale) {
 
 export function pruefeDeutscheMail(mail) {
   assert.deepEqual(mail.to, [KUENDIGUNG.mail], "die Bestätigung geht an die Kontoadresse");
-  assert.equal(mail.subject, BETREFF.deutsch, "Textfassung mit Endung -de ergibt den deutschen Betreff");
+  assert.equal(mail.subject, BETREFF.deutsch, "Sprache de am Abo ergibt den deutschen Betreff");
   assert.ok(mail.text.includes(wirkungsdatum("de-DE")), "der Text nennt das Periodenende als Wirkungsdatum");
 }
 
 export function pruefeEnglischeMail(mail) {
   assert.deepEqual(mail.to, [KUENDIGUNG.mail], "die Bestätigung geht an die Kontoadresse");
-  assert.equal(mail.subject, BETREFF.englisch, "Textfassung ohne Endung -de ergibt den englischen Betreff");
+  assert.equal(mail.subject, BETREFF.englisch, "ohne deutsche Sprachangabe am Abo kommt der englische Betreff");
   assert.ok(mail.text.includes(wirkungsdatum("en-GB")), "der Text nennt das Periodenende als Wirkungsdatum");
 }

@@ -309,7 +309,7 @@ test("Integration: Kuendigung im Kundenportal, die Stripe-Meldung loest den Vers
     assert.equal(mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt genau eine Bestätigung");
     const [mail] = mails;
     assert.deepEqual(mail.to, [ACCOUNT_EMAIL], "die ECHTE, ueber accounts.accountByTenant gelesene Adresse");
-    assert.equal(mail.subject, "Bestätigung deiner Kündigung", "Textfassung -de ergibt deutschen Betreff in du-Form");
+    assert.equal(mail.subject, "Bestätigung deiner Kündigung", "Sprache de am Abo ergibt deutschen Betreff in du-Form");
     assert.match(mail.text, /Starter/);
     assert.ok(mail.text.includes(wirkungsdatum("de-DE")));
 

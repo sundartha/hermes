@@ -23,7 +23,8 @@ const PUBLIC_URL = "https://kuendigung-sprache.example";
 const ABO = "sub_kuendigung_sprache";
 const STRIPE_KUNDE = "cus_kuendigung_sprache";
 const WEBHOOK_PFAD = "/webhooks/stripe";
-const TEXTFASSUNG = Object.freeze({ de: "widerruf-beginn-v1-de", en: "widerruf-beginn-v1-en" });
+const TEXTFASSUNG = Object.freeze({ de: "widerruf-beginn-v1-de", en: "widerruf-beginn-v1-en", ohneSprache: "widerruf-beginn-v1" });
+const ABO_METADATEN = "subscription_data[metadata][";
 const PLAN_SLUG = "starter";
 const PLAN_NAME = "Starter";
 const ALTES_PERIODENENDE = 1893456000;
@@ -80,14 +81,33 @@ function eingangEnglisch(zeitpunkt) {
   );
 }
 
-function aboBeiStripe(textfassung) {
-  const metadata = textfassung === null ? {} : { widerruf_beginn_text: textfassung };
+function aboBeiStripe(metadatenFeld) {
   const abo = stripeAbo({ id: ABO, preis: "price_starter", ende: NEUES_PERIODENENDE, kuendigungZumEnde: true });
-  return { ...abo, customer: STRIPE_KUNDE, metadata };
+  return { ...abo, customer: STRIPE_KUNDE, ...metadatenFeld };
+}
+
+function metadatenDesCheckouts(koerper) {
+  const metadata = {};
+  for (const [feld, wert] of koerper) {
+    if (feld.startsWith(ABO_METADATEN)) metadata[feld.slice(ABO_METADATEN.length, -1)] = wert;
+  }
+  return metadata;
+}
+
+function stripeAntwort(zustand, ziel, optionen) {
+  const methode = optionen.method ?? "GET";
+  if (methode === "GET" && ziel.pathname === "/v1/subscriptions") {
+    return Response.json({ object: "list", data: zustand.abos, has_more: false });
+  }
+  if (methode === "POST" && ziel.pathname === "/v1/checkout/sessions") {
+    zustand.checkouts.push(new URLSearchParams(String(optionen.body)));
+    return Response.json({ id: "cs_kuendigung_sprache", url: "https://stripe.test/c/cs_kuendigung_sprache" });
+  }
+  return Response.json({}, { status: HTTP_NICHT_GEFUNDEN });
 }
 
 function anbieter(echtesFetch) {
-  const zustand = { erreichbar: true, abos: [] };
+  const zustand = { erreichbar: true, abos: [], checkouts: [] };
   const brevo = {
     mails: [],
     faelltAus: () => (zustand.erreichbar = false),
@@ -101,15 +121,10 @@ function anbieter(echtesFetch) {
       brevo.mails.push({ subject: koerper.subject, text: koerper.textContent });
       return Response.json({}, { status: HTTP_CREATED });
     }
-    if (ziel.origin === STRIPE_ORIGIN) {
-      if ((optionen.method ?? "GET") === "GET" && ziel.pathname === "/v1/subscriptions") {
-        return Response.json({ object: "list", data: zustand.abos, has_more: false });
-      }
-      return Response.json({}, { status: HTTP_NICHT_GEFUNDEN });
-    }
+    if (ziel.origin === STRIPE_ORIGIN) return stripeAntwort(zustand, ziel, optionen);
     return echtesFetch(adresse, optionen);
   };
-  const stripe = { setzeAbos: (liste) => (zustand.abos = liste) };
+  const stripe = { setzeAbos: (liste) => (zustand.abos = liste), checkouts: zustand.checkouts };
   return { brevo, stripe, fetch };
 }
 
@@ -181,9 +196,11 @@ async function mitHermes(t, lauf) {
     const { store, db, runner } = await makePgTestStore();
     const aenderungen = new EventEmitter();
     const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
-    await anmelden(base, accounts);
+    const cookie = await anmelden(base, accounts);
     store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
-    store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
+    const kopieMitAbo = () =>
+      store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
+    kopieMitAbo();
     const nachversandMit = (anmeldenVon) => async () => {
       await anmeldenVon();
       await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
@@ -191,9 +208,17 @@ async function mitHermes(t, lauf) {
     await lauf({
       store,
       brevo,
-      kuendigen: (textfassung) => {
-        stripe.setzeAbos([aboBeiStripe(textfassung)]);
+      kuendigen: (metadatenFeld) => {
+        stripe.setzeAbos([aboBeiStripe(metadatenFeld)]);
         return signiertMelden(base);
+      },
+      abschliessen: async (koerper) => {
+        store.setTenantSubscription(TENANT, { subscriptionId: null, planSlug: null, currentPeriodEnd: null });
+        const antwort = await request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: koerper });
+        assert.equal(antwort.status, HTTP_OK, `Testaufbau: Checkout gescheitert (${antwort.status} ${antwort.body})`);
+        assert.equal(stripe.checkouts.length, 1, "genau eine Checkout-Session bei Stripe");
+        kopieMitAbo();
+        return metadatenDesCheckouts(stripe.checkouts[0]);
       },
       nachversand: nachversandMit(zeitplaeneAnmelden),
       neustart: async () => {
@@ -230,7 +255,7 @@ function pruefeDeutscheMail(mail) {
 
 test("Kündigung im Portal, Abo auf der englischen Seite abgeschlossen: die Bestätigung kommt sofort englisch", async (t) => {
   await mitHermes(t, async ({ brevo, kuendigen }) => {
-    const antwort = await kuendigen(TEXTFASSUNG.en);
+    const antwort = await kuendigen({ metadata: { sprache: "en" } });
 
     assert.equal(antwort.status, HTTP_OK);
     assert.equal(brevo.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt sofort genau eine Bestätigung");
@@ -240,7 +265,7 @@ test("Kündigung im Portal, Abo auf der englischen Seite abgeschlossen: die Best
 
 test("Kündigung im Portal, Abo auf der deutschen Seite abgeschlossen: die Bestätigung kommt sofort deutsch und duzt", async (t) => {
   await mitHermes(t, async ({ brevo, kuendigen }) => {
-    const antwort = await kuendigen(TEXTFASSUNG.de);
+    const antwort = await kuendigen({ metadata: { sprache: "de" } });
 
     assert.equal(antwort.status, HTTP_OK);
     assert.equal(brevo.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt sofort genau eine Bestätigung");
@@ -248,26 +273,54 @@ test("Kündigung im Portal, Abo auf der deutschen Seite abgeschlossen: die Best�
   });
 });
 
-const KEINE_GUELTIGE_SPRACHE = [
-  ["ohne Textfassung", null],
-  ["mit Textfassung ohne Sprachendung", "widerruf-beginn-v1"],
-  ["mit Endung -fr", "widerruf-beginn-v1-fr"],
-  ["mit de ohne Bindestrich", "widerruf-beginn-v1de"],
-  ["mit leerer Textfassung", ""],
+const SPRACHE_JE_METADATEN = [
+  ["Sprache de", { metadata: { sprache: "de" } }, "de"],
+  ["Sprache en", { metadata: { sprache: "en" } }, "en"],
+  ["Sprache en, alte Textfassung -de", { metadata: { sprache: "en", widerruf_beginn_text: TEXTFASSUNG.de } }, "en"],
+  ["Sprache de, alte Textfassung -en", { metadata: { sprache: "de", widerruf_beginn_text: TEXTFASSUNG.en } }, "de"],
+  ["ohne Sprache, Textfassung -de (Abo von vor #7976)", { metadata: { widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
+  ["ohne Sprache, Textfassung -en", { metadata: { widerruf_beginn_text: TEXTFASSUNG.en } }, "en"],
+  ["ohne Sprache, Textfassung ohne Sprachendung", { metadata: { widerruf_beginn_text: TEXTFASSUNG.ohneSprache } }, "en"],
+  ["ohne Sprache und ohne Textfassung", { metadata: {} }, "en"],
+  ["Sprache fr, Textfassung -de", { metadata: { sprache: "fr", widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
+  ["leere Sprache, Textfassung -de", { metadata: { sprache: "", widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
+  ["Sprache als Zahl, Textfassung -de", { metadata: { sprache: 1, widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
+  ["Sprache als Wahrheitswert, Textfassung -de", { metadata: { sprache: true, widerruf_beginn_text: TEXTFASSUNG.de } }, "de"],
+  ["Sprache fr, ohne Textfassung", { metadata: { sprache: "fr" } }, "en"],
+  ["leere Sprache, ohne Textfassung", { metadata: { sprache: "" } }, "en"],
+  ["Sprache als Zahl, ohne Textfassung", { metadata: { sprache: 1 } }, "en"],
+  ["Sprache in Großbuchstaben DE, ohne Textfassung", { metadata: { sprache: "DE" } }, "en"],
+  ["Abo ohne metadata", {}, "en"],
+  ["Abo mit metadata null", { metadata: null }, "en"],
+  ["Textfassung als Zahl", { metadata: { widerruf_beginn_text: 1 } }, "en"],
 ];
 
-for (const [fall, textfassung] of KEINE_GUELTIGE_SPRACHE) {
-  test(`Kündigung im Portal, Abo ${fall}: die Kündigung gilt, die Bestätigung kommt englisch`, async (t) => {
+for (const [fall, metadatenFeld, sprache] of SPRACHE_JE_METADATEN) {
+  test(`Kündigung im Portal, Abo mit ${fall}: die Kündigung gilt, die Bestätigung kommt ${sprache === "de" ? "deutsch" : "englisch"}`, async (t) => {
     await mitHermes(t, async ({ store, brevo, kuendigen }) => {
-      const antwort = await kuendigen(textfassung);
+      const antwort = await kuendigen(metadatenFeld);
 
       assert.equal(antwort.status, HTTP_OK, "die Stripe-Meldung scheitert nie an der Sprachangabe");
       assert.equal(store.tenantSubscription(TENANT).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
       assert.equal(brevo.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt sofort genau eine Bestätigung");
-      pruefeEnglischeMail(brevo.mails[0]);
+      if (sprache === "de") pruefeDeutscheMail(brevo.mails[0]);
+      else pruefeEnglischeMail(brevo.mails[0]);
     });
   });
 }
+
+test("durchgehend: Abo auf der deutschen Seite abgeschlossen, die Metadaten des Checkouts stehen am Abo, die Kündigung im Portal bestätigt deutsch", async (t) => {
+  await mitHermes(t, async ({ brevo, kuendigen, abschliessen }) => {
+    const metadata = await abschliessen({ plan: PLAN_SLUG, widerrufBeginn: true, sprache: "de" });
+    assert.equal(metadata.sprache, "de", "der Checkout schreibt die Sprache der Seite als subscription_data[metadata][sprache] ans Abo");
+
+    const antwort = await kuendigen({ metadata });
+
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal(brevo.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt sofort genau eine Bestätigung");
+    pruefeDeutscheMail(brevo.mails[0]);
+  });
+});
 
 const NACHVERSAND = [
   ["de", pruefeDeutscheMail],
@@ -279,7 +332,7 @@ for (const [sprache, pruefeMail] of NACHVERSAND) {
     await mitHermes(t, async ({ store, brevo, kuendigen, nachversand, spracheInDatenbank }) => {
       brevo.faelltAus();
 
-      assert.equal((await kuendigen(TEXTFASSUNG[sprache])).status, HTTP_OK);
+      assert.equal((await kuendigen({ metadata: { sprache } })).status, HTTP_OK);
       assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
       assert.equal(store.cancellationMailPending(TENANT).pending, true, "der Versandauftrag bleibt offen");
       assert.equal(await spracheInDatenbank(), sprache, "solange der Versand offen ist, steht die Sprache am Mandanten");
@@ -361,7 +414,7 @@ for (const [fall, sprache, wirkungsdatumOhneUhrzeit, absatz] of ABSAETZE_UND_WIR
 test("Neustart aus Postgres: der offene Versandauftrag behält die Sprache aus dem Abo, und der Nachversand kommt deutsch", async (t) => {
   await mitHermes(t, async ({ store, brevo, kuendigen, neustart }) => {
     brevo.faelltAus();
-    assert.equal((await kuendigen(TEXTFASSUNG.de)).status, HTTP_OK);
+    assert.equal((await kuendigen({ metadata: { sprache: "de" } })).status, HTTP_OK);
     assert.equal(brevo.mails.length, 0, "der erste Versand ist gescheitert");
     const eingangVorDemNeustart = store.cancellationMailPending(TENANT).receivedAt;
 

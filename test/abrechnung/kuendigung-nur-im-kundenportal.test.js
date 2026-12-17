@@ -31,8 +31,8 @@ for (const route of ["cancel", "resume"]) {
   });
 }
 
-test("Kriterium 5: Stripe meldet die Kündigung im Portal, Textfassung -de, genau eine deutsche Bestätigung an die Kontoadresse", async (t) => {
-  await mitHermes(t, { abos: [gekuendigtesAbo({ textfassung: KUENDIGUNG.textfassungDeutsch })] }, async (h) => {
+test("Kriterium 5: Stripe meldet die Kündigung im Portal, Sprache de am Abo, genau eine deutsche Bestätigung an die Kontoadresse", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo({ metadata: { sprache: "de" } })] }, async (h) => {
     assert.equal((await h.sende(aboGeaendert(gekuendigtesAbo()))).status, HTTP_OK);
 
     assert.equal(kopie(h.store).cancelAtPeriodEnd, true, "die Kopie hat die Kündigung vorgemerkt");
@@ -41,15 +41,16 @@ test("Kriterium 5: Stripe meldet die Kündigung im Portal, Textfassung -de, gena
   });
 });
 
-const ENGLISCHE_TEXTFASSUNGEN = [
-  ["Endung -en", KUENDIGUNG.textfassungEnglisch],
-  ["ohne Sprachendung", KUENDIGUNG.textfassungOhneSprache],
-  ["ohne Textfassung im Abo", null],
+const ENGLISCHE_ABOS = [
+  ["Sprache en am Abo", { sprache: "en" }],
+  ["altes Abo mit Textfassung -en", { widerruf_beginn_text: KUENDIGUNG.textfassungEnglisch }],
+  ["altes Abo mit Textfassung ohne Sprachendung", { widerruf_beginn_text: KUENDIGUNG.textfassungOhneSprache }],
+  ["Abo ohne Sprachangabe", {}],
 ];
 
-for (const [fall, textfassung] of ENGLISCHE_TEXTFASSUNGEN) {
-  test(`Kriterium 5: Stripe meldet die Kündigung im Portal, Textfassung ${fall}, genau eine englische Bestätigung`, async (t) => {
-    const abo = gekuendigtesAbo({ textfassung });
+for (const [fall, metadata] of ENGLISCHE_ABOS) {
+  test(`Kriterium 5: Stripe meldet die Kündigung im Portal, ${fall}, genau eine englische Bestätigung`, async (t) => {
+    const abo = gekuendigtesAbo({ metadata });
     await mitHermes(t, { abos: [abo] }, async (h) => {
       assert.equal((await h.sende(aboGeaendert(abo))).status, HTTP_OK);
 
