@@ -2,6 +2,7 @@ import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
 import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
@@ -65,7 +66,7 @@ function calleeAnfrage({ call, config }: { call: Anruf; config: Konfiguration })
     to: call.to,
     from: call.from,
     webhookUrl: `${config.server.publicUrl}${VORSPANN_PFAD}?callId=${call.id}`,
-    timeLimitS: call.maxDurationS,
+    timeLimitS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
     commandId: `vorspann-${call.id}`,
   };
 }

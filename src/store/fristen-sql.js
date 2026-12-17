@@ -69,7 +69,7 @@ const FRISTEN = Object.freeze({
 });
 const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3, max_duration_s = COALESCE($4::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_GELD_SQL =
-  "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
+  "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0, frist_geld_lease_bis = NULL WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_RESERVE_SQL =
   "UPDATE call SET frist_reserve_at = $3, frist_reserve_versuche = 0 WHERE tenant_id = $1 AND id = $2";
 const SETZEN_ABFRAGE_SQL =

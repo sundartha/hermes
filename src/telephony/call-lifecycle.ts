@@ -1,3 +1,8 @@
+import { liesRestsekunden } from "../billing/restminuten-lesen.ts";
+import type { RestminutenSpeicher } from "../billing/restminuten-lesen.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
@@ -16,6 +21,8 @@ import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
 const ZOMBIE_ALTER_MINUTEN = 10;
+
+const MINUTEN_LESEN_FRIST_MS = 3000;
 
 export const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
 
@@ -55,7 +62,7 @@ interface FristEintrag {
 
 type FristSchreiber = (frist: FristEintrag) => Promise<unknown>;
 
-interface Store extends Endespeicher, Partial<Anspruchsspeicher> {
+interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpeicher {
   load: () => { calls: Call[] };
   getCall: (callId: string) => Call | null | undefined;
   anrufHierBewacht?: (callId: string) => boolean;
@@ -76,15 +83,6 @@ interface TerminateRequest {
 }
 
 type TerminateActiveCall = (request: TerminateRequest) => Promise<void>;
-type BlockingBudgetAxis = (query: { store: Store; billing: unknown; tenantId: string }) => unknown;
-
-interface BudgetAxisSeamDeps {
-  store: Store;
-  billing: unknown;
-  blockingBudgetAxis: BlockingBudgetAxis;
-  terminateActiveCall: TerminateActiveCall;
-}
-
 interface ReattachResult {
   call?: Call | null;
 }
@@ -92,7 +90,7 @@ interface ReattachResult {
 interface CallLifecycleDeps {
   store: Store;
   config: {
-    billing: unknown;
+    billing: { minutenJeTarif: MinutenJeTarif };
     safety: { reserveReleaseGraceMs: number };
   };
   finishCall: unknown;
@@ -111,7 +109,6 @@ interface CallLifecycleDeps {
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
   cappedEndedAtMs: (call: Call, carrierEndMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
-  blockingBudgetAxis: BlockingBudgetAxis;
 }
 
 interface CallLifecycle {
@@ -120,7 +117,7 @@ interface CallLifecycle {
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
-  blockingAxisFor: (mandant: { tenantId: string }) => unknown;
+  minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   releaseReserve: (call: Call, optionen?: { wirfBeiFehler?: boolean }) => unknown;
   abgelaufeneAktive: () => Call[];
 }
@@ -191,29 +188,31 @@ async function readCallOrNull(store: Store, callId: string): Promise<{ call: Cal
   }
 }
 
-function makeBudgetAxisSeam({
-  store, billing, blockingBudgetAxis, terminateActiveCall,
-}: BudgetAxisSeamDeps) {
-  function blockingAxisFor({ tenantId }: { tenantId: string }): unknown {
-    return blockingBudgetAxis({ store, billing, tenantId });
+function makeMinutenPruefung({
+  store, minutenJeTarif, terminateActiveCall,
+}: { store: Store; minutenJeTarif: () => MinutenJeTarif; terminateActiveCall: TerminateActiveCall }) {
+  async function minutenErschoepft({ tenantId }: { tenantId: string }): Promise<boolean> {
+    if (tenantId === BOOTSTRAP_TENANT_ID) return false;
+    const lesen = liesRestsekunden({ store, minutenJeTarif: minutenJeTarif(), tenantId, jetztMs: jetztMs() });
+    return ((await ergebnisOderNull(lesen, MINUTEN_LESEN_FRIST_MS)) ?? 0) <= 0;
   }
 
   async function terminateOverBudgetCall(
     { callId, providerCallSid, origin }: { callId: string; providerCallSid: string; origin: string },
   ): Promise<void> {
-    console.warn(`[budget] ${origin}: Guthaben erschoepft (call=${callId}) -> terminalisiert`);
+    console.warn(`[minuten] ${origin}: Restminuten aufgebraucht (call=${callId}) -> terminalisiert`);
     await terminateActiveCall({
       callId, providerCallSid, status: "completed", failureReason: BUDGET_FAILURE_REASON,
     });
   }
 
-  return { blockingAxisFor, terminateOverBudgetCall };
+  return { minutenErschoepft, terminateOverBudgetCall };
 }
 
 async function beendeUeberBudgetOhneWeg(
   call: Call,
   ohneWeg: (call: Call, grund: string) => Promise<void>,
-  { terminateOverBudgetCall }: Pick<ReturnType<typeof makeBudgetAxisSeam>, "terminateOverBudgetCall">,
+  { terminateOverBudgetCall }: Pick<ReturnType<typeof makeMinutenPruefung>, "terminateOverBudgetCall">,
 ): Promise<void> {
   await ohneWeg(call, BUDGET_FAILURE_REASON);
   const { id: callId, twilioSid: providerCallSid } = call;
@@ -223,7 +222,6 @@ async function beendeUeberBudgetOhneWeg(
 export function makeCallLifecycle({
   store, config, finishCall, releaseReserve, voiceControl, terminateAndBillCall, hangUpAction, billThunk,
   endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
-  blockingBudgetAxis,
 }: CallLifecycleDeps): CallLifecycle {
   async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
     try {
@@ -263,8 +261,8 @@ export function makeCallLifecycle({
     await terminateActiveCall({ callId, providerCallSid, status, failureReason: CAP_FAILURE_REASON });
   }
 
-  const budgetAxis = makeBudgetAxisSeam({
-    store, billing: config.billing, blockingBudgetAxis, terminateActiveCall,
+  const minuten = makeMinutenPruefung({
+    store, minutenJeTarif: () => config.billing.minutenJeTarif, terminateActiveCall,
   });
 
   const ohneWeg = (call: Call, grund: string) =>
@@ -277,7 +275,7 @@ export function makeCallLifecycle({
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 
-  const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, budgetAxis);
+  const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
 
   function scheduleMaxDurationEnd(call: Call, providerCallSid: string, ms: number): void {
     const abgehobenMs = Date.parse(call.answeredAt ?? "");
@@ -298,9 +296,9 @@ export function makeCallLifecycle({
     const result = await reattachActiveCallCore(callId, {
       attachActiveCall: store.attachActiveCall, maxCallDurationS: MAX_CALL_DURATION_CAP_S,
       terminateCappedCall, scheduleMaxDurationEnd,
-      budgetAxisFor: budgetAxis.blockingAxisFor,
+      budgetAxisFor: minuten.minutenErschoepft,
       terminateOverBudgetCall: (id: string, providerCallSid: string) =>
-        budgetAxis.terminateOverBudgetCall({ callId: id, providerCallSid, origin: BUDGET_TERMINATION_ORIGIN.REATTACH }),
+        minuten.terminateOverBudgetCall({ callId: id, providerCallSid, origin: BUDGET_TERMINATION_ORIGIN.REATTACH }),
     });
     return result;
   }
@@ -308,6 +306,6 @@ export function makeCallLifecycle({
   return {
     abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, armReserveReleaseTimer, reattachActiveCall,
     terminateExpiredCall, terminateOverBudgetExpired,
-    blockingAxisFor: budgetAxis.blockingAxisFor, releaseReserve,
+    minutenErschoepft: minuten.minutenErschoepft, releaseReserve,
   };
 }

@@ -3,7 +3,7 @@ import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { resolvePeriodStartIso } from "./period.ts";
-import { kontingentFuerTarif, restminuten } from "./restminuten.ts";
+import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 
@@ -27,7 +27,7 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
-export async function liesRestminuten({ store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
+async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   try {
     const abo = store.tenantSubscription(tenantId);
     const periodenbeginn = resolvePeriodStartIso(abo);
@@ -35,7 +35,7 @@ export async function liesRestminuten({ store, minutenJeTarif, tenantId, jetztMs
     const gelesen = await store.nutzungsereignisseNachladen?.(tenantId, { abIso: periodenbeginn });
     if (gelesen === false) return 0;
     const laufende = await store.activeCallsForSql(tenantId);
-    return restminuten({
+    return rechne({
       kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
       gebuchteMinuten: Number(voiceMinutesUsedSince(store.load(), tenantId, periodenbeginn)),
       laufende,
@@ -46,6 +46,10 @@ export async function liesRestminuten({ store, minutenJeTarif, tenantId, jetztMs
     return 0;
   }
 }
+
+export const liesRestminuten = (auftrag: LeseAuftrag): Promise<number> => liesRest(restminuten, auftrag);
+
+export const liesRestsekunden = (auftrag: LeseAuftrag): Promise<number> => liesRest(restsekunden, auftrag);
 
 interface AbgehobenerAnruf {
   id: string;

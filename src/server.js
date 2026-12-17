@@ -30,7 +30,6 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./telephony/reattach.ts";
 import { makeCallLifecycle } from "./telephony/call-lifecycle.ts";
-import { blockingBudgetAxisFrisch } from "./budget-gate.js";
 import {
   recordProvisioningJob,
   markProvisioningJob,
@@ -202,7 +201,6 @@ const lifecycle = makeCallLifecycle({
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
-  blockingBudgetAxis: blockingBudgetAxisFrisch,
 });
 
 const inboundBridges = makeInboundBridges({

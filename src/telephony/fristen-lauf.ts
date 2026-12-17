@@ -1,5 +1,8 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { MINUTEN_WACHE_TAKT_MS } from "../begriffe/anrufe.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
@@ -9,6 +12,7 @@ const UEBERGABE = "uebergabe";
 const VORSPANN = "vorspann";
 const MAX_VERSUCHE = 3;
 const LESEFEHLER_BIS_ENDE = 2;
+const TAKT_SPIEL_MS = 1000;
 
 interface Anruf {
   id: string;
@@ -23,10 +27,8 @@ interface Treffer {
   frist?: string;
 }
 
-interface GeldAbhaengigkeiten {
-  intervalMs: number;
-  jetzt: () => number;
-  blockingAxisFor: (mandant: { tenantId: string }) => unknown;
+interface MinutenAbhaengigkeiten {
+  erschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   beende: (call: Anruf) => Promise<unknown>;
 }
 
@@ -67,7 +69,7 @@ interface FristenLaufAbhaengigkeiten {
     leereVorspannFrist: (frist: { callId: string; tenantId: string; frist: string | undefined }) => Promise<unknown>;
   };
   beende: (call: Anruf) => Promise<unknown>;
-  geld?: GeldAbhaengigkeiten;
+  minuten?: MinutenAbhaengigkeiten;
   reserve?: ReserveAbhaengigkeiten;
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
@@ -127,10 +129,10 @@ async function behandleVorspannFrist(
 }
 
 export function makeFristenLauf({
-  store, beende, limitJeMandant, leaseMs, geld, reserve, abfrage, uebergabe, vorspann, abgelaufeneHier,
+  store, beende, limitJeMandant, leaseMs, minuten, reserve, abfrage, uebergabe, vorspann, abgelaufeneHier,
 }: FristenLaufAbhaengigkeiten): {
   takt: () => Promise<TaktErgebnis>;
-  geldTakt: () => Promise<TaktErgebnis>;
+  minutenTakt: () => Promise<TaktErgebnis>;
   reserveTakt: () => Promise<TaktErgebnis>;
   abfrageTakt: () => Promise<TaktErgebnis>;
   uebergabeTakt: () => Promise<TaktErgebnis>;
@@ -138,9 +140,10 @@ export function makeFristenLauf({
 } {
   const hoechstdauerFaellig = (): Promise<boolean> => Promise.resolve(true);
 
-  const geldFaellig = (wache: GeldAbhaengigkeiten) => async ({ callId, tenantId }: Treffer): Promise<boolean> => {
-    if (await wache.blockingAxisFor({ tenantId })) return true;
-    const faelligAt = new Date(wache.jetzt() + wache.intervalMs).toISOString();
+  const minutenAufgebraucht = (wache: MinutenAbhaengigkeiten) => async ({ callId, tenantId }: Treffer): Promise<boolean> => {
+    if (tenantId === BOOTSTRAP_TENANT_ID) return false;
+    if (await wache.erschoepft({ tenantId })) return true;
+    const faelligAt = new Date(jetztMs() + MINUTEN_WACHE_TAKT_MS - TAKT_SPIEL_MS).toISOString();
     await store.setzeGeldFrist({ callId, tenantId, faelligAt });
     return false;
   };
@@ -229,7 +232,7 @@ export function makeFristenLauf({
 
   return {
     takt: hoechstdauerTakt,
-    geldTakt: async () => (geld ? runde(GELD, async (treffer) => bearbeite(treffer, geldFaellig(geld), geld.beende)) : nichts),
+    minutenTakt: async () => (minuten ? runde(GELD, async (treffer) => bearbeite(treffer, minutenAufgebraucht(minuten), minuten.beende)) : nichts),
     reserveTakt: async () => (reserve ? runde(RESERVE, async (treffer) => gibReserveFrei(reserve, treffer)) : nichts),
     abfrageTakt: async () => (abfrage ? runde(ABFRAGE, async (treffer) => starteAbfrage(abfrage, treffer)) : nichts),
     uebergabeTakt: async () => (uebergabe ? runde(UEBERGABE, async (treffer) => leiteUm(uebergabe, treffer)) : nichts),
@@ -255,7 +258,7 @@ function starteAbfrageRunde(abfrageTakt: () => Promise<unknown>): void {
 
 async function alleRunden(lauf: {
   takt: () => Promise<unknown>;
-  geldTakt: () => Promise<unknown>;
+  minutenTakt: () => Promise<unknown>;
   reserveTakt: () => Promise<unknown>;
   abfrageTakt: () => Promise<unknown>;
   uebergabeTakt: () => Promise<unknown>;
@@ -266,7 +269,7 @@ async function alleRunden(lauf: {
     starteAbfrageRunde(lauf.abfrageTakt);
     return Promise.resolve();
   };
-  const runden = [lauf.takt, lauf.geldTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
+  const runden = [lauf.takt, lauf.minutenTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {
