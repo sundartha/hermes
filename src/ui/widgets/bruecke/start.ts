@@ -1,3 +1,3 @@
 import { run } from "../gemeinsam/bruecke-host.ts";
 
-run(window);
+run(window as unknown as Parameters<typeof run>[0]);
