@@ -12,6 +12,7 @@ interface Dokument {
 }
 
 interface Fenster {
+  readonly document: unknown;
   readonly HermesI18n?: { uebersetze: (schluessel: string) => string };
 }
 
