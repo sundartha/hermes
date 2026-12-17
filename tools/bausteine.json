@@ -229,7 +229,6 @@
       "quellen": [
         "src/billing/",
         "src/plans.ts",
-        "src/budget-gate.js",
         "src/llm-usage.js",
         "src/elevenlabs/kosten-beleg.ts",
         "src/routes/api-billing.ts",
@@ -257,7 +256,6 @@
         "src/billing/stripe-reconcile.ts",
         "src/billing/stripe.ts",
         "src/billing/subscribe.ts",
-        "src/budget-gate.js",
         "src/elevenlabs/kosten-beleg.ts",
         "src/llm-usage.js",
         "src/plans.ts",
@@ -565,7 +563,6 @@
     "src/boot.js",
     "src/brand-icon-data.js",
     "src/brevo-mail.js",
-    "src/budget-gate.js",
     "src/claude.js",
     "src/config-fingerprint.js",
     "src/cookie-consent-log.js",

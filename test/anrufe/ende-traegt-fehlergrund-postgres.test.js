@@ -16,7 +16,7 @@ const HTTP_OK = 200;
 const FREMDER_GRUND = "busy";
 const FREMDES_ENDE_AT = "2030-01-02T03:04:05.000Z";
 
-const ENV = Object.freeze({ FRISTEN_TAKT_MS: "40", BUDGET_WATCHDOG_INTERVAL_MS: "600000" });
+const ENV = Object.freeze({ FRISTEN_TAKT_MS: "40" });
 const KUNDE = Object.freeze({ id: "t_ende_grund_a", sub: "ende-grund-a", e164: "+4930555006761" });
 const ANDERER = Object.freeze({ id: "t_ende_grund_b", sub: "ende-grund-b", e164: "+4930555006762" });
 

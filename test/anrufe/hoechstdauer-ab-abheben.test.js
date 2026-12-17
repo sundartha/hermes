@@ -238,6 +238,44 @@ test("Ausgehend: Waehlen bei t0, call.answered bei t0+60 s, Auflegen bei t0+121 
   assert.equal(abstandMs(buchung.occurred_at, zeile.answered_at), 0, "die Buchung traegt den Zeitpunkt des Abhebens");
 });
 
+const FRIST_JETZT_FAELLIG_SQL = "UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second' WHERE id = $1 AND status = 'active'";
+const GEBUCHT_SQL = "SELECT coalesce(sum(quantity), 0)::int AS minuten FROM usage_event WHERE tenant_id = $1 AND kind = $2";
+const KAPPUNGSGRUND = "max-duration-cap";
+
+async function gebuchteMinutenDesKunden() {
+  const {
+    rows: [{ minuten }],
+  } = await umgebung.srv.sql(GEBUCHT_SQL, [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE]);
+  return minuten;
+}
+
+test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anruf mit dem Kappungsgrund, bucht 3 Minuten, danach sind die Restminuten 0", GRENZE, async (t) => {
+  await uhrAnhalten(umgebung.srv);
+  const callId = await kundeRuftAus();
+  await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
+  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
+  pruefeFristAbAbheben(await abgehobenUnd(t, callId), DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
+  await uhrVorstellen(umgebung.srv, (DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE + 1) * MS_JE_SEKUNDE);
+  await umgebung.srv.sql(FRIST_JETZT_FAELLIG_SQL, [callId]);
+  const ende = await umgebung.srv.warteBis(t, async () => {
+    const buchungen = await buchungenVon(callId);
+    return buchungen.length > 0 ? buchungen : null;
+  });
+
+  const zeile = await umgebung.srv.sql("SELECT status, failure_reason FROM call WHERE id = $1", [callId]);
+  assert.equal(zeile.rows[0].failure_reason, KAPPUNGSGRUND, "Hermes beendet den Anruf an der Hoechstdauer der Restminuten");
+  assert.equal(ende.length, 1, "der Anruf wird genau einmal gebucht");
+  assert.equal(Number(ende[0].quantity), DREI_RESTMINUTEN, "gebucht werden die 3 Restminuten ab dem Abheben");
+  assert.equal(await gebuchteMinutenDesKunden(), KONTINGENT_STARTER, "danach sind die Restminuten 0");
+});
+
+test("Ausgehend: beim Waehlen bekommt Telnyx time_limit_secs = 7200 als Rueckhalt, falls der Fristenlauf ausfaellt", GRENZE, async () => {
+  await kundeRuftAus();
+  const [wahl] = umgebung.attrappe.waehlaufrufe.filter((aufruf) => String(aufruf.command_id ?? "").startsWith("vorspann-") && !String(aufruf.command_id).endsWith("-el"));
+  assert.ok(wahl, "Vorbedingung: Hermes waehlt den Angerufenen ueber Telnyx");
+  assert.equal(wahl.time_limit_secs, ELEVENLABS_HOECHSTDAUER_S, "die Wahl traegt den ElevenLabs-Hoechstwert als Zeitgrenze beim Anbieter, nicht keine");
+});
+
 test("Ausgehend: sind die Restminuten beim Abheben 0, legt Hermes sofort auf und spielt keinen Vorspann", GRENZE, async (t) => {
   const callId = await kundeRuftAus();
   await anrufLaeuftInAnderemProzess(LAUFEND_SEIT_DREI_MINUTEN_S);

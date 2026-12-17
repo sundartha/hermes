@@ -369,14 +369,8 @@ export async function mitHermesAufPostgresHartNeustartbar(t, { env = {} }, lauf)
   }
 }
 
-const CENT_JE_EURO = 100;
 const ANRUF_AN_SQL =
   "SELECT id, status, failure_reason, elevenlabs_conversation_id AS konversation FROM call WHERE to_e164 = $1";
-const VERBRAUCH_SQL = `INSERT INTO usage (tenant_id, cost_eur) VALUES ($1, $2)
-  ON CONFLICT (tenant_id) DO UPDATE SET cost_eur = EXCLUDED.cost_eur`;
-const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
-  to_e164, goal, started_at, answered_at, max_duration_s)
-  VALUES ($1, $2, $3, 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), $4, $5, $6, $6, $7)`;
 
 export function rufeAnMit(srv, auftrag) {
   const koerper = { objective: `Auftrag ${auftrag.to}`, ...auftrag };
@@ -401,16 +395,6 @@ const FRIST_FAELLIG_SQL = `UPDATE call SET frist_hoechstdauer_at = now() - inter
 
 export async function hoechstdauerFaellig(sql, ziel, kontext) {
   await zeilenMitKontext(verlangeKontext("hoechstdauerFaellig", kontext), async () => (await sql(FRIST_FAELLIG_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
-}
-
-export async function seedeVerbrauch(sql, cent) {
-  await sql(VERBRAUCH_SQL, [BOOTSTRAP_TENANT_ID, cent / CENT_JE_EURO]);
-}
-
-export async function seedeLaufendenAnruf(sql, { ziel, laeuftSeitMs, maxDurationS }) {
-  const beginn = new Date(Date.now() - laeuftSeitMs).toISOString();
-  const parameter = ["call_pg_laufend", BOOTSTRAP_TENANT_ID, "tok_pg_laufend", ziel];
-  await sql(LAUFENDER_ANRUF_SQL, [...parameter, `Laufender Anruf ${ziel}`, beginn, maxDurationS]);
 }
 
 export async function mitHermesAufPostgresGeseedet(t, { env = {}, seed }, lauf) {

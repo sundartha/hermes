@@ -447,27 +447,21 @@ function ablehnungsZeilen(srv, muster) {
   return zeilen.filter((zeile) => muster.test(zeile)).length;
 }
 const KOSTENDECKE_ABGELEHNT = /\[el-consult\] abgelehnt grund=budget_tenant/;
-const FEHLERZEILE = /\[el-consult\] fehler:/;
 const kanalAbgelehnt = (callId) => new RegExp(`\\[el-consult\\] abgelehnt grund=kanal_nicht_freigegeben call=${callId}`);
 
 test("Klingel-Antwort nach dem Gespraechsstart bei gerissener Kostendecke (IN_CALL_CONSULT_ENABLED aus)", async (ctx) => {
   await mitServer({ ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "false" }, async (srv) => {
-    await ctx.test("Kostendecke: der Abruf wird genau einmal mit 402 abgelehnt, die spaete Klingel-Antwort bleibt zustellbar", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await ctx.test("Kostendecke: auch bei gerissener Decke wird die spaete Klingel-Antwort zugestellt und nie mit 402 abgelehnt", { timeout: ZEITGRENZE_MS }, async () => {
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_KLINGEL_ANTWORT) });
-      assert.equal(ergebnis.status, HTTP_PAYMENT_REQUIRED, `bei gerissener Decke wird die Klingel-Antwort nicht zugestellt (${ergebnis.text})`);
-      assert.deepEqual(ergebnis.body, { error: "budget_tenant" });
-      assert.ok(!ergebnis.text.includes(SPAETE_KLINGEL_ANTWORT), ergebnis.text);
-
-      const schranke = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT) });
-      assert.equal(schranke.status, HTTP_NOT_FOUND, schranke.text);
-      await srv.warteBis(t, () => kanalAbgelehnt(ANRUF_DECKE_OHNE_KLINGEL_ANTWORT).test(srv.stdout));
-      assert.equal(ablehnungsZeilen(srv, KOSTENDECKE_ABGELEHNT), 1, `der Abruf antwortet genau einmal mit 402 und laeuft danach nicht weiter:\n${srv.stdout}`);
-      assert.equal(ablehnungsZeilen(srv, kanalAbgelehnt(ANRUF_DECKE_KLINGEL_ANTWORT)), 0, `nach der 402 laeuft der Abruf nicht in den heutigen Weg:\n${srv.stdout}`);
-      assert.equal(ablehnungsZeilen(srv, FEHLERZEILE), 0, `nach der 402 wird keine zweite Antwort versucht:\n${srv.stdout}`);
+      assert.notEqual(ergebnis.status, HTTP_PAYMENT_REQUIRED, `ein ElevenLabs-Werkzeug antwortet nie 402 wegen der Kostendecke, die Minuten-Wache beendet den Anruf (${ergebnis.text})`);
+      assert.equal(ergebnis.status, HTTP_OK, `die spaete Klingel-Antwort wird trotz gerissener Decke zugestellt (${ergebnis.text})`);
+      assert.equal(ergebnis.body.status, "answered", ergebnis.text);
+      assert.ok(ergebnis.text.includes(SPAETE_KLINGEL_ANTWORT), ergebnis.text);
+      assert.equal(ablehnungsZeilen(srv, KOSTENDECKE_ABGELEHNT), 0, `kein Abruf wird wegen der Kostendecke abgelehnt:\n${srv.stdout}`);
 
       const rueckfragen = await rueckfragenVon(srv, ANRUF_DECKE_KLINGEL_ANTWORT);
-      assert.equal(rueckfragen.length, 1, "bei gerissener Decke entsteht keine neue Rueckfrage");
-      assert.ok(!rueckfragen[0].deliveredAt, "die abgelehnte Klingel-Antwort gilt nicht als zugestellt");
+      assert.equal(rueckfragen.length, 1, "es entsteht keine neue Rueckfrage");
+      assert.ok(rueckfragen[0].deliveredAt, "die zugestellte Klingel-Antwort gilt als zugestellt");
     });
 
     await ctx.test("Kostendecke: ein ausgehender Anruf ohne spaete Klingel-Antwort wird wie heute mit kein_laufender_anruf abgelehnt", async () => {

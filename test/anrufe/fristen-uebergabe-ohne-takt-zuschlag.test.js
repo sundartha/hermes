@@ -6,6 +6,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_uebergabe_ohne_zuschlag";
 const ANRUF = "call_uebergabe_ohne_zuschlag";
@@ -39,7 +40,7 @@ const imMandanten = (anweisung, parameter = []) =>
 
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag" });
+store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag", ...kontingentSaat() });
 store.load().numbers.push({
   id: "num_uebergabe_ohne_zuschlag",
   tenantId: MANDANT,

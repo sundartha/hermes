@@ -7,6 +7,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_abfrage_boot";
 const ANRUF = "call_abfrage_boot";
@@ -106,7 +107,7 @@ globalThis.fetch = async (url) => {
 };
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Abfrage Boot" });
+store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Abfrage Boot", ...kontingentSaat() });
 store.load().numbers.push({
   id: "num_abfrage_boot",
   tenantId: MANDANT,

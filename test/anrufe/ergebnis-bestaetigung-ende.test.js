@@ -7,6 +7,7 @@ import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const speicherStand = (t, srv, genug) =>
   srv.warteBis(t, async () => {
@@ -110,7 +111,7 @@ before(async (t) => {
       FRISTEN_TAKT_MS: "40",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
+      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel", ...kontingentSaat() }],
       settings: { allowSummaries: true },
       calls,
     }),

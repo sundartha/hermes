@@ -19,7 +19,6 @@ function aufbau({ abfrageLesen, aenderungen = new EventEmitter() }) {
     },
     getCall: () => null,
     attachActiveCall: async () => null,
-    setzeGeldFrist: async () => {},
     setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async () => {},
   };
@@ -32,7 +31,6 @@ function aufbau({ abfrageLesen, aenderungen = new EventEmitter() }) {
     },
     loescheTakt: () => {},
   };
-  const geld = { intervalMs: 1000, jetzt: () => 0, blockingAxisFor: async () => false, beende: async () => {} };
   const start = () =>
     starteFristenTakt({
       store,
@@ -41,7 +39,6 @@ function aufbau({ abfrageLesen, aenderungen = new EventEmitter() }) {
       leaseMs: LEASE_MS,
       taktMs: 1000,
       uhr,
-      geld,
       reserve: { freigeben: async () => {} },
       abfrage: { pollen: async () => {} },
       uebergabe: { umleiten: async () => {} },
@@ -57,14 +54,14 @@ function aufbau({ abfrageLesen, aenderungen = new EventEmitter() }) {
   return { geholt, start, tickVorNaechstemTakt, letzterTick };
 }
 
-test("Abfrage-Runde haengt: im naechsten Takt laufen Hoechstdauer-, Geld-, Reserve- und Uebergabe-Runde trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Abfrage-Runde haengt: im naechsten Takt laufen Hoechstdauer-, Reserve- und Uebergabe-Runde trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { geholt, start, tickVorNaechstemTakt, letzterTick } = aufbau({ abfrageLesen: () => new Promise(() => {}) });
   start();
   await tickVorNaechstemTakt();
-  await letzterTick(t, () => geholt.length >= 10);
+  await letzterTick(t, () => geholt.length >= 8);
   assert.deepEqual(geholt, [
-    "hoechstdauer", "geld", "reserve", "abfrage", "uebergabe",
-    "hoechstdauer", "geld", "reserve", "abfrage", "uebergabe",
+    "hoechstdauer", "reserve", "abfrage", "uebergabe",
+    "hoechstdauer", "reserve", "abfrage", "uebergabe",
   ]);
 });
 

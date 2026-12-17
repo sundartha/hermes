@@ -4,9 +4,7 @@ import { test } from "node:test";
 import { warteBis } from "../pg-helpers.js";
 import { beobachtung, EINMAL, frageGeschlossen, HOECHSTDAUER_GRUND, lebendeInstanz, mitDatenbank, neueInstanzMitKennung, anrufAnlegen, schemaAnlegen, starteTelnyxAttrappe, zeile, ZEITGRENZE_MS } from "./hilfe-7305-uebernahme.js";
 
-const BUDGET_GRUND = "budget-exhausted";
 const RUECKFRAGEN_GESCHLOSSEN = "[boot] verwaiste Rueckfragen geschlossen";
-const BUDGET_UMGEBUNG = { DEFAULT_TENANT_BUDGET_CENTS: "100", VOICE_TARIFF_INBOUND_CENTS: "20" };
 
 async function toteSofort(instanz) {
   const weg = new Promise((fertig) => instanz.child.once("exit", fertig));
@@ -32,24 +30,6 @@ test("Uebernahme: B nimmt den Anruf des mit SIGKILL beendeten A im laufenden Tak
     assert.equal(frageGeschlossen(ende), true);
     assert.notEqual(ende.billed_at, null);
     assert.equal(attrappe.auflegen("CA_call_uebernahme_kill"), EINMAL);
-  }),
-);
-
-test("Kostendecke: liegt der Mandant ueber der Decke, beendet B den Anruf des ausgefallenen A mit dem Budget-Grund, einmal aufgelegt und einmal abgerechnet", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const attrappe = await starteTelnyxAttrappe(t);
-    const aenderungen = await schemaAnlegen(t, { db, attrappe });
-    const { a, b } = await lebendeInstanz(t, { db, sql, attrappe, aenderungen, env: BUDGET_UMGEBUNG });
-    await toteSofort(a.instanz);
-    await anrufAnlegen(sql, { id: "call_budget_uebernahme", besitzer: a.kennung, laeuftSeitS: 600 });
-    await sql.query(`UPDATE instanz_lebenszeichen SET gemeldet_um = now() - interval '40 seconds' WHERE kennung = $1`, [a.kennung]);
-    const ende = await warteBis(t, beobachtung({ aenderungen, attrappe }, b.instanz), async () => {
-      const aktuell = await zeile(sql, "call_budget_uebernahme");
-      return aktuell.status !== "active" && aktuell.billed_at !== null && aktuell;
-    });
-    assert.equal(ende.failure_reason, BUDGET_GRUND);
-    assert.notEqual(ende.billed_at, null);
-    assert.equal(attrappe.auflegen("CA_call_budget_uebernahme"), EINMAL);
   }),
 );
 

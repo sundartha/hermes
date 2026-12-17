@@ -775,7 +775,7 @@ export async function bootServer({
     provisioning,
   );
 
-  starteFristenTakt({ store, lifecycle, config, fristen: fristenEinstellungen, abfrage: { pollen: elevenLabsOutbound.abfrageDurchLauf }, uebergabe: { umleiten: inboundBridges.uebergabeDurchLauf }, vorspann: { bei: vorspannAblauf.beiFrist }, nachholen: nachholliste.nachholen });
+  starteFristenTakt({ store, lifecycle, fristen: fristenEinstellungen, abfrage: { pollen: elevenLabsOutbound.abfrageDurchLauf }, uebergabe: { umleiten: inboundBridges.uebergabeDurchLauf }, vorspann: { bei: vorspannAblauf.beiFrist }, nachholen: nachholliste.nachholen });
 
   const uebernimmVerwaisteArbeit = async () => {
     await provisioning.reconcileOrphanedProvisioning();

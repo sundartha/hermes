@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
+import { TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
@@ -18,22 +18,6 @@ const AUDIO_BYTES = 200_000;
 const EL_BEIN_ENDUNG = "-el";
 const ZEITGRENZE_MS = 120_000;
 const MAX_DAUER_SPRUNG_MS = 7_300_000;
-const GELD_SPRUNG_MS = 240_000;
-const KOSTENDECKE_CENT = 1000;
-const RESTBUDGET_CENT = 100;
-
-const BUDGET_ENV = Object.freeze({
-  DEFAULT_TENANT_BUDGET_CENTS: String(KOSTENDECKE_CENT),
-  VOICE_TARIFF_DOMESTIC_CENTS: "20",
-  VOICE_TARIFF_DEFAULT_CENTS: "20",
-  BUDGET_WATCHDOG_INTERVAL_MS: "200",
-});
-
-function verbrauchSeed() {
-  const seed = seedState();
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: { costCents: KOSTENDECKE_CENT - RESTBUDGET_CENT } };
-  return seed;
-}
 
 async function anbieterMitHebel() {
   const anfragen = [];
@@ -128,12 +112,5 @@ test("6222 AK2: endet die Max-Dauer den Anruf, waehrend die Antwort der Anbieter
   await mitHaengenderWahl(t, { env: serverUhrUmgebung(MAX_DAUER_SPRUNG_MS) }, async (lauf) => {
     stelleServerUhrVor(lauf.srv);
     await beendetVorAntwortDerWahl(lauf, "max-duration-cap");
-  });
-});
-
-test("6222 AK1: endet die Geld-Wache den Anruf mit budget-exhausted, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHaengenderWahl(t, { env: { ...BUDGET_ENV, ...serverUhrUmgebung(GELD_SPRUNG_MS) }, seed: verbrauchSeed() }, async (lauf) => {
-    stelleServerUhrVor(lauf.srv);
-    await beendetVorAntwortDerWahl(lauf, "budget-exhausted");
   });
 });

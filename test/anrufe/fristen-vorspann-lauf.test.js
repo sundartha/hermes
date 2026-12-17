@@ -23,7 +23,6 @@ function makeBetrieb(frist = "wiedergabe") {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeGeldFrist: async () => {},
     setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async (anfrage) => {
@@ -59,7 +58,6 @@ test("Vorspann-Lauf: eine faellige Frist wird behandelt und danach geleert, der 
 test("Vorspann-Lauf: die anderen Runden lesen keine Vorspann-Fristen", async () => {
   const { betrieb, lauf } = makeBetrieb();
   await lauf().takt();
-  await lauf().geldTakt();
   await lauf().uebergabeTakt();
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
   assert.deepEqual(betrieb.behandelt, []);
@@ -150,7 +148,6 @@ function takt({ hierKaputt, aenderungen = new EventEmitter() }) {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeGeldFrist: async () => {},
     setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async () => {},

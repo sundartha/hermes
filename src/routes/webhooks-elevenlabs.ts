@@ -2,7 +2,6 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { blockingBudgetAxisFrisch } from "../budget-gate.js";
 import { consultAllowedForCall } from "../consult/gate.ts";
 import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
 import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
@@ -26,7 +25,6 @@ import {
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NOT_FOUND,
-  HTTP_PAYMENT_REQUIRED,
   HTTP_SERVER_ERROR,
   antworteFehler,
 } from "../utils/http.ts";
@@ -105,7 +103,6 @@ interface Speicher {
 interface Konfiguration {
   voice: { elevenLabsToolToken?: unknown; elevenLabsTenantTokenRequired?: unknown };
   tenancy: { inCallConsultEnabled?: unknown };
-  billing: unknown;
 }
 
 interface Suchergebnis {
@@ -250,14 +247,9 @@ async function klingelAntwortAbholen(call: Anruf, store: Speicher): Promise<stri
 }
 
 async function lieferKlingelAntwort(
-  { call, res, store, config }: { call: Anruf; res: Response; store: Speicher; config: Konfiguration },
+  { call, res, store }: { call: Anruf; res: Response; store: Speicher },
 ): Promise<boolean> {
   if (!klingelAntwortZustellbar(call, store)) return false;
-  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
-  if (budgetAxis) {
-    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
-    return true;
-  }
   const facts = await klingelAntwortAbholen(call, store);
   if (!facts.length) return false;
   console.log(`[${CONSULT_LOG_TAG}] call=${call.id} ergebnis=klingel_antwort`);
@@ -268,21 +260,15 @@ async function lieferKlingelAntwort(
 type KlingelWarten = (anfrage: { callId: string; consultId: string }) => Promise<KonsultErgebnis>;
 
 async function wartetAufKlingelRueckfrage(
-  { call, res, store, config, onOpeningAwaited }: {
+  { call, res, store, onOpeningAwaited }: {
     call: Anruf;
     res: Response;
     store: Speicher;
-    config: Konfiguration;
     onOpeningAwaited: KlingelWarten;
   },
 ): Promise<boolean> {
   if (call.direction !== "outbound" || !klingelRueckfrageWartbar(call)) return false;
   if (!consultAllowedForCall(call, store.resolveProfile(call.tenantId))) return false;
-  const budgetAxis = await blockingBudgetAxisFrisch({ store, billing: config.billing, tenantId: call.tenantId });
-  if (budgetAxis) {
-    toolDenied({ res, tag: CONSULT_LOG_TAG, status: HTTP_PAYMENT_REQUIRED, logGrund: budgetAxis });
-    return true;
-  }
   const consultId = z.string().nullable().parse(await speicherBereiche(store).rueckfrage.claimOpeningWait(call.id));
   if (!consultId) return false;
   const outcome = await onOpeningAwaited({ callId: call.id, consultId });
@@ -292,7 +278,7 @@ async function wartetAufKlingelRueckfrage(
 }
 
 async function klingelWegBedient(
-  umfeld: { call: Anruf; res: Response; store: Speicher; config: Konfiguration; onOpeningAwaited: KlingelWarten },
+  umfeld: { call: Anruf; res: Response; store: Speicher; onOpeningAwaited: KlingelWarten },
 ): Promise<boolean> {
   return (await lieferKlingelAntwort(umfeld)) || (await wartetAufKlingelRueckfrage(umfeld));
 }
@@ -448,19 +434,6 @@ async function handleLookup(
       callId: call.id,
     });
 
-  const budgetAxis = await blockingBudgetAxisFrisch({
-    store,
-    billing: config.billing,
-    tenantId: call.tenantId,
-  });
-  if (budgetAxis)
-    return toolDenied({
-      res,
-      tag: LOOKUP_LOG_TAG,
-      status: HTTP_PAYMENT_REQUIRED,
-      logGrund: budgetAxis,
-    });
-
   const query = lookupPayloadQuery(koerper);
   if (!query)
     return toolDenied({
@@ -543,7 +516,7 @@ export function makeElevenLabsWebhookRoutes({
       });
     const call = bindung.call;
 
-    if (await klingelWegBedient({ call, res, store, config, onOpeningAwaited })) return undefined;
+    if (await klingelWegBedient({ call, res, store, onOpeningAwaited })) return undefined;
 
     if (!consultAllowed(call))
       return denyBoundCall({
@@ -551,19 +524,6 @@ export function makeElevenLabsWebhookRoutes({
         tag: CONSULT_LOG_TAG,
         logGrund: "kanal_nicht_freigegeben",
         callId: call.id,
-      });
-
-    const budgetAxis = await blockingBudgetAxisFrisch({
-      store,
-      billing: config.billing,
-      tenantId: call.tenantId,
-    });
-    if (budgetAxis)
-      return toolDenied({
-        res,
-        tag: CONSULT_LOG_TAG,
-        status: HTTP_PAYMENT_REQUIRED,
-        logGrund: budgetAxis,
       });
 
     const question = payloadQuestion(koerper);

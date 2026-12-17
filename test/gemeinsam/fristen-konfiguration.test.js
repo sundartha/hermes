@@ -15,7 +15,11 @@ function pruefe(env, takt, limit) {
     env: kindUmgebung({ ...BASE_ENV, NODE_ENV: "test", ...env }),
     encoding: "utf8",
   });
-  assert.deepEqual(JSON.parse(ausgabe), { fristenTaktMs: takt, fristenLimitJeMandant: limit });
+  assert.deepEqual(
+    JSON.parse(ausgabe),
+    { fristenTaktMs: takt, fristenLimitJeMandant: limit },
+    "der Takt der Fristen kommt nur aus FRISTEN_TAKT_MS (hoechstens 15000 ms), nicht aus der entfallenen Geld-Wache",
+  );
 }
 
 test("Fristen-Einstellungen: ohne Angabe gelten Takt 15000 ms und Limit 20", () => {
@@ -42,18 +46,18 @@ test("Fristen-Einstellungen: genau 15000 ms und genau 1000 gelten unveraendert",
   pruefe({ FRISTEN_TAKT_MS: "15000", FRISTEN_LIMIT_JE_MANDANT: "1000" }, 15000, 1000);
 });
 
-const GELD_WACHE_FALLE = [
-  ["Geld-Wache schneller als der Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "5000" }, 5000],
-  ["Geld-Wache gleich dem Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "15000" }, 15000],
-  ["Geld-Wache langsamer als der Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "20000" }, 15000],
-  ["Geld-Wache aus (0): eingestellter Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "0", FRISTEN_TAKT_MS: "9000" }, 9000],
-  ["Geld-Wache aus (0): Standardtakt", { BUDGET_WATCHDOG_INTERVAL_MS: "0" }, 15000],
-  ["Takt kleiner als die Geld-Wache", { BUDGET_WATCHDOG_INTERVAL_MS: "5000", FRISTEN_TAKT_MS: "3000" }, 3000],
-  ["Geld-Wache 1 ms", { BUDGET_WATCHDOG_INTERVAL_MS: "1" }, 1],
+const ALTE_GELD_WACHE_FALLE = [
+  ["schneller als der Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "5000" }, 15000],
+  ["gleich dem Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "15000" }, 15000],
+  ["langsamer als der Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "20000" }, 15000],
+  ["aus (0) mit eingestelltem Takt", { BUDGET_WATCHDOG_INTERVAL_MS: "0", FRISTEN_TAKT_MS: "9000" }, 9000],
+  ["aus (0) mit Standardtakt", { BUDGET_WATCHDOG_INTERVAL_MS: "0" }, 15000],
+  ["5000 bei Takt 3000", { BUDGET_WATCHDOG_INTERVAL_MS: "5000", FRISTEN_TAKT_MS: "3000" }, 3000],
+  ["1 ms", { BUDGET_WATCHDOG_INTERVAL_MS: "1" }, 15000],
 ];
 
-for (const [name, env, takt] of GELD_WACHE_FALLE) {
-  test(`Fristen-Takt an Geld-Wache gebunden: ${name}`, () => {
+for (const [name, env, takt] of ALTE_GELD_WACHE_FALLE) {
+  test(`Fristen-Takt haengt nicht mehr an BUDGET_WATCHDOG_INTERVAL_MS: ${name}`, () => {
     pruefe(env, takt, 20);
   });
 }

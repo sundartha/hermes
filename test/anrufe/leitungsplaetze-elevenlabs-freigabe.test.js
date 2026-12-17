@@ -21,14 +21,6 @@ const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (EL-Freigabe)";
 const EL_PLAETZE_NUTZBAR = 4;
 const KUNDEN = EL_PLAETZE_NUTZBAR + 1;
-const KOSTENDECKE_CENT = 1000;
-const TARIF_CENT = "20";
-const WACHE_ENV = Object.freeze({
-  DEFAULT_TENANT_BUDGET_CENTS: String(KOSTENDECKE_CENT),
-  VOICE_TARIFF_DOMESTIC_CENTS: TARIF_CENT,
-  VOICE_TARIFF_DEFAULT_CENTS: TARIF_CENT,
-  BUDGET_WATCHDOG_INTERVAL_MS: "1000",
-});
 const EL_ENV = Object.freeze({
   ...EL_OUTBOUND_BOOT_ENV,
   ELEVENLABS_AGENT_ID: "agent_elf",
@@ -158,43 +150,6 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
     assert.equal(gewaehlt.calls.find((call) => call.id === wartendeId).status, "active");
   });
 });
-
-const WACHE_TAKT_MS = 200;
-const VERZOEGERUNG_VOR_ABHEBEN_MS = 500;
-const VERBRAUCH_UNTER_DECKE_CENT = 765;
-
-async function s22Lauf(t, { verzoegerungMs }) {
-  const env = { ...WACHE_ENV, BUDGET_WATCHDOG_INTERVAL_MS: String(WACHE_TAKT_MS), FRISTEN_TAKT_MS: "40" };
-  await aufDemElWeg(t, { env, seed: seedKunden({ 0: VERBRAUCH_UNTER_DECKE_CENT }) }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, 0, 1)).status, HTTP_OK);
-    const { calls } = await srv.leseSpeicher();
-    const erster = calls.find((call) => call.tenantId === kundeVon(0) && call.goal === AUFTRAG);
-    const ersterAuftrag = (s) => s.calls.find((call) => call.id === erster.id);
-    const platziertUm = Date.now();
-    await srv.warteBis(t, () => Date.now() - platziertUm >= verzoegerungMs);
-    await initInhaltAufPglite(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
-    const stand = await srv.leseSpeicher();
-    assert.equal(ersterAuftrag(stand).status, "active", "vor dem Ueberschreiten der Kostendecke laeuft der Anruf");
-    assert.equal((await rufeAn(srv, 0, 2)).status, HTTP_OK);
-    for (let index = 1; index < EL_PLAETZE_NUTZBAR - 1; index += 1) {
-      assert.equal((await rufeAn(srv, index, index + 2)).status, HTTP_OK);
-    }
-    const beendet = ersterAuftrag(
-      await srv.warteBis(t, async () => {
-        const gelesen = await srv.leseSpeicher();
-        return ersterAuftrag(gelesen).status !== "active" && gelesen;
-      }),
-    );
-    assert.equal(beendet.failureReason, "budget-exhausted");
-    await srv.warteBis(t, () => anbieter.beendetGespraech(beendet.id), [anbieter.auflegen]);
-    await assertWartet(srv, 902);
-  });
-}
-
-test("S22: das Ende durch die Budget-Wache bei einem ElevenLabs-Anruf gibt den Platz nicht frei", { timeout: ZEITGRENZE_MS }, (t) => s22Lauf(t, { verzoegerungMs: 0 }));
-
-test("S22: das Ende durch die Budget-Wache kommt nie vor dem Abheben, auch wenn das Abheben laenger als ein Wache-Takt dauert", { timeout: ZEITGRENZE_MS }, (t) =>
-  s22Lauf(t, { verzoegerungMs: VERZOEGERUNG_VOR_ABHEBEN_MS }));
 
 const START_MS = 1_800_000_000_000;
 const SEKUNDE_MS = 1000;

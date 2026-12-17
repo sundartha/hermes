@@ -11,7 +11,6 @@ import type { VoiceProfile } from "../telephony/directives.ts";
 import { SPEAK_OUTCOME } from "../telephony/registry.ts";
 import { kundentext } from "../i18n/kundentext.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
-import { BUDGET_AXIS } from "../budget-gate.js";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmessung.ts";
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
@@ -344,12 +343,14 @@ function inboundPfadFuer({ config, tenantId, numberRecord }: { config: Konfigura
   return pfad;
 }
 
+const ABWEISUNG_GRUND = "budget_tenant";
+
 function sendKostendeckeAbweisung(
   { res, provider, locale, to }: { res: Antwort; provider: string; locale: Sprachtexte; to: string },
   { render }: VoiceDeps,
 ): void {
   console.log(`${INBOUND_LOG_PREFIX} kostendecke to=${e164Endung(to)}`);
-  zaehleAnrufAbgelehnt(BUDGET_AXIS.TENANT);
+  zaehleAnrufAbgelehnt(ABWEISUNG_GRUND);
   const ansage = sayD(locale.budgetExhaustedHangup, locale.voiceProfile);
   res.type("text/xml").send(render([ansage, hangupD()], provider));
 }
@@ -819,8 +820,11 @@ export function makeVoiceRoutes({
       };
       const angelegt = erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, voiceDeps);
       call = angelegt;
-      await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
-      await store.persistCall(angelegt.id);
+      try {
+        await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
+      } finally {
+        await store.persistCall(angelegt.id);
+      }
       store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
       const jetztIso = (): string => new Date(jetztMs()).toISOString();
       const frist = (abgehobenAt: string): void => {

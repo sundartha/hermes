@@ -26,7 +26,8 @@ Lokal laufen nur Lint, Typen und einzelne Testdateien (`npm test -- <datei>`), k
 Alles, was Calls, SMS, Auth oder Budget-Gates beruehrt, gilt automatisch als nicht-trivial.
 1. **SAFETY-GATES**: die per-Tenant-Verifikation als Outbound-Permit (Abo+KYC) und der globale
    Kill-Switch `OUTBOUND_FROZEN`, Denylist/Land-Gate/Stundenlimit, **die
-   pro-Tenant-Kostendecke**, Max-Gespraechsdauer und die Provider-Signaturpruefung (Telnyx
+   pro-Tenant-Minutengrenze** (Zustand Aktiv und Restminuten, sperrt ein- und ausgehend und
+   beendet im Gespraech), Max-Gespraechsdauer und die Provider-Signaturpruefung (Telnyx
    Ed25519, fail-closed) duerfen NIEMALS entfernt, aufgeweicht oder per Default umgangen werden.
    Neue Endpunkte, die Calls/SMS ausloesen koennen, brauchen dieselben Gates.
    (`ALLOWED_NUMBERS` ist seit dem outbound-p3-Cutover wirkungslos — der
@@ -35,10 +36,9 @@ Alles, was Calls, SMS, Auth oder Budget-Gates beruehrt, gilt automatisch als nic
    `SKIP_TWILIO_SIGNATURE_CHECK` bleibt trotz des Namens: der Schalter ist der **globale**
    `/voice`-Bypass (`routes/voice.ts`), kein Twilio-Schalter, und `boot-guard.ts` haengt daran.
    Ein Rename ist eine eigene Entscheidung.
-   **Owner-Entscheidung 2026-07-30 (E10): `MAX_BUDGET_EUR` ist KEIN geschuetztes Gate mehr.**
-   Die pro-Tenant-Kostendecke sperrt weiterhin BEIDE Richtungen, Inbound eingeschlossen.
-   Ohne dieses Gate kann eingehender Verkehr die Tenant-Decke unbegrenzt ueberziehen.
-   Nicht ohne ausdrueckliche Owner-Entscheidung anfassen.
+   **Owner-Entscheidung 2026-12-13 (#7975):** die Minutengrenze ersetzt die Euro-Kostendecke,
+   und `MAX_BUDGET_EUR` ist kein geschuetztes Gate. Die Minutengrenze nicht ohne ausdrueckliche
+   Owner-Entscheidung anfassen; ausgenommen ist allein der Betreiber-Mandant.
 2. **OFFENLEGUNG**: Der Offenlegungssatz bei Outbound-Calls (Wortlaut aus `LOCALES.<lang>.disclosure`, vor dem ElevenLabs-Anrufstart geprueft in `src/elevenlabs/convai.ts`) bleibt
    fest verdrahtet als allererster Satz — kein KI-Ermessen, kein Setting, das ihn abschaltet.
    **Owner-Entscheidung 2026-08-20 (OC): der Offenlegungssatz entfaellt bei einem Anruf an die eigene

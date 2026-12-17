@@ -23,7 +23,6 @@ function makeBetrieb() {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeGeldFrist: async () => {},
     setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
@@ -58,7 +57,6 @@ test("Uebergabe-Lauf: eine faellige Uebergabe leitet den Anruf um und leert die 
 test("Uebergabe-Lauf: die anderen Runden lesen keine Uebergabe-Fristen und leiten nichts um", async () => {
   const { betrieb, lauf } = makeBetrieb();
   await lauf().takt();
-  await lauf().geldTakt();
   await lauf().reserveTakt();
   await lauf().abfrageTakt();
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
@@ -118,7 +116,7 @@ test("Uebergabe-Lauf: scheitert nur das Leeren der Frist, bleibt die Zeile offen
   assert.deepEqual(zeilen, ["[fristen] Uebergabe umleiten fehlgeschlagen: call_uebergabe Error: schreiben verweigert"]);
 });
 
-test("Fristentakt: ein Takt ruft nach Hoechstdauer, Geld, Reserve und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fristentakt: ein Takt ruft nach Hoechstdauer, Reserve und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, store, uebergabe, aenderungen } = makeBetrieb();
   const handles = [];
   const uhr = {

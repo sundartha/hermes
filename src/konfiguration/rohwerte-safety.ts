@@ -1,21 +1,10 @@
 import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/timer.ts";
-import { umgebungMit } from "./umgebung.ts";
-
-type NumEnv = ReturnType<typeof umgebungMit>["numEnv"];
-
-function geldWacheIntervallMs(raw: string | undefined, numEnv: NumEnv): number {
-  return numEnv("BUDGET_WATCHDOG_INTERVAL_MS", raw, {
-    fallback: 15000,
-    min: 0,
-    max: 600000,
-  });
-}
+import type { umgebungMit } from "./umgebung.ts";
 
 export function rohwerteFristen(
   env: {
     FRISTEN_TAKT_MS?: string | undefined;
     FRISTEN_LIMIT_JE_MANDANT?: string | undefined;
-    BUDGET_WATCHDOG_INTERVAL_MS?: string | undefined;
   },
   { numEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv">,
 ): { fristenTaktMs: number; fristenLimitJeMandant: number } {
@@ -24,12 +13,8 @@ export function rohwerteFristen(
     min: 1,
     max: 15000,
   });
-  const geldWacheMs = geldWacheIntervallMs(
-    env.BUDGET_WATCHDOG_INTERVAL_MS,
-    umgebungMit([], {}).numEnv,
-  );
   return {
-    fristenTaktMs: geldWacheMs > 0 ? Math.min(takt, geldWacheMs) : takt,
+    fristenTaktMs: takt,
     fristenLimitJeMandant: numEnv("FRISTEN_LIMIT_JE_MANDANT", env.FRISTEN_LIMIT_JE_MANDANT, {
       fallback: 20,
       min: 1,
@@ -47,7 +32,6 @@ export function rohwerteSafety(
     PER_TARGET_WINDOW_MS?: string | undefined;
     CAP_FAREWELL_LEAD_MS?: string | undefined;
     RESERVE_RELEASE_GRACE_MS?: string | undefined;
-    BUDGET_WATCHDOG_INTERVAL_MS?: string | undefined;
     RATE_LIMIT_PER_MIN?: string | undefined;
     SERVER_INSTANCES?: string | undefined;
     CSRF_ENFORCE?: string | undefined;
@@ -65,7 +49,6 @@ export function rohwerteSafety(
   perTargetWindowMs: number;
   capFarewellLeadMs: number;
   reserveReleaseGraceMs: number;
-  budgetWatchdogIntervalMs: number;
   rateLimitPerMin: number;
   serverInstanzen: number;
   csrfEnforce: boolean;
@@ -98,7 +81,6 @@ export function rohwerteSafety(
       fallback: 15000,
       min: 0,
     }),
-    budgetWatchdogIntervalMs: geldWacheIntervallMs(env.BUDGET_WATCHDOG_INTERVAL_MS, numEnv),
     rateLimitPerMin: numEnv("RATE_LIMIT_PER_MIN", env.RATE_LIMIT_PER_MIN, {
       fallback: 120,
       min: 0,

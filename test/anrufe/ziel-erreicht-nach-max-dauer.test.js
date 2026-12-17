@@ -4,6 +4,7 @@ import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 600000;
@@ -79,7 +80,7 @@ before(async (t) => {
       FRISTEN_TAKT_MS: "40",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
+      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel", ...kontingentSaat() }],
       calls: [
         seedCall({
           id: ANRUF_ID,

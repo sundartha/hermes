@@ -39,6 +39,7 @@ const SIP_PASSWORT = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD;
 const FEHLER_DETAIL = "detail-mit-geheimnis";
 const DEPLOY_TOKEN = "3365-vorspann-deploy-token-mindestens-32";
 const TRAEGER_SID = "v3:ob-3365-h2a2";
+const ELEVENLABS_HOECHSTDAUER_S = 7_200;
 const NACH_BETREIBER_HOECHSTDAUER_MS = 7_300_000;
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
@@ -184,7 +185,7 @@ test("3365-B2: Schalter an, Vorspann bereit -> genau ein POST /v2/calls mit alle
     to,
     from: call.from,
     webhook_url: `${PUBLIC_URL}/voice/vorspann?callId=${callId}`,
-    time_limit_secs: call.maxDurationS,
+    time_limit_secs: ELEVENLABS_HOECHSTDAUER_S,
     command_id: `vorspann-${callId}`,
   });
 });

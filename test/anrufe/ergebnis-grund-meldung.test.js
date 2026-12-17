@@ -8,6 +8,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const speicherStand = (t, srv, genug) =>
   srv.warteBis(t, async () => {
@@ -152,7 +153,7 @@ before(async (t) => {
       ANTHROPIC_API_KEY: "test-4059-key",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
+      tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel", ...kontingentSaat() }],
       settings: { allowSummaries: true },
       calls,
     }),

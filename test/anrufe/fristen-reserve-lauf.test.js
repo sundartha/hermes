@@ -27,7 +27,6 @@ function makeBetrieb({ imSpiegel = true } = {}) {
     },
     attachActiveCall: async () => null,
     getCall: () => (imSpiegel ? call : null),
-    setzeGeldFrist: async () => {},
     setzeReserveFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
       betrieb.geleert.push(frist);
@@ -66,10 +65,9 @@ test("Reserve-Lauf: kennt dieser Prozess den Anruf nicht (Neustart), wird die Re
   assert.deepEqual(betrieb.geleert, [{ callId: ANRUF, tenantId: MANDANT, faelligAt: null }]);
 });
 
-test("Reserve-Lauf: die Hoechstdauer- und die Geld-Runde lesen keine Reserve-Fristen", async () => {
+test("Reserve-Lauf: die Hoechstdauer-Runde liest keine Reserve-Fristen", async () => {
   const { betrieb, lauf } = makeBetrieb();
   await lauf().takt();
-  await lauf().geldTakt();
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
   assert.deepEqual(betrieb.freigegeben, []);
 });

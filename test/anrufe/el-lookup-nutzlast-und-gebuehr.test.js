@@ -132,13 +132,14 @@ async function logBarrier(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("EL-LOOKUP L4: gerissene Kostendecke -> 402, Suchdienst NIE gerufen (Absolute Regel 1)", async () => {
+test("EL-LOOKUP L4: auch bei gerissener Kostendecke antwortet die Recherche nie 402, der Suchdienst wird gerufen", async () => {
   const seed = seedOwnAndForeign();
   seed.usage = { [BOOTSTRAP_TENANT_ID]: { inputTokens: 0, outputTokens: 0, costEur: 99, calls: 1 } };
   await withLookupServer({ seed }, async ({ srv, exa }) => {
     const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_PAYMENT_REQUIRED);
-    assert.equal(exa.requests.length, 0);
+    assert.notEqual(res.status, HTTP_PAYMENT_REQUIRED, "ein ElevenLabs-Werkzeug antwortet nie 402 wegen der Kostendecke, die Minuten-Wache beendet den Anruf");
+    assert.equal(res.status, HTTP_OK);
+    assert.equal(exa.requests.length, 1, "die Recherche laeuft trotz gerissener Kostendecke");
   });
 });
 

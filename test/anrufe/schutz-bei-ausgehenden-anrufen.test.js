@@ -190,41 +190,6 @@ test("GW0-EIGENE-NUMMER ohne Pin: die eigene Nummer eines nicht gepinnten Tenant
   });
 });
 
-const KOSTENDECKE_CENT = 1000;
-const RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT = 210;
-const RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT = 230;
-const TARIF_CENT = "20";
-const LAUFENDER_ANRUF_MS = (9 * 60 + 5) * 1000;
-
-function laufenderAnrufSeed(verbraucht) {
-  const beginn = new Date(Date.now() - LAUFENDER_ANRUF_MS).toISOString();
-  const seed = seedState({
-    calls: [
-      {
-        id: "call_gw0_laufend",
-        direction: "outbound",
-        status: "active",
-        tenantId: BOOTSTRAP_TENANT_ID,
-        from: TELNYX_TEST_OWNER_NUMBER.e164,
-        to: "+4915112340002",
-        goal: "Laufender Anruf (GW0)",
-        startedAt: beginn,
-        answeredAt: beginn,
-        maxDurationS: 1800,
-      },
-    ],
-  });
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: { costCents: verbraucht } };
-  return seed;
-}
-
-const WACHE_ENV = Object.freeze({
-  DEFAULT_TENANT_BUDGET_CENTS: String(KOSTENDECKE_CENT),
-  VOICE_TARIFF_DOMESTIC_CENTS: TARIF_CENT,
-  VOICE_TARIFF_DEFAULT_CENTS: TARIF_CENT,
-  BUDGET_WATCHDOG_INTERVAL_MS: "200",
-});
-
 async function endeDesAuftragsAnrufs(t, srv) {
   const store = await srv.warteBis(t, async () => {
     const gelesen = await srv.leseSpeicher();
@@ -232,23 +197,6 @@ async function endeDesAuftragsAnrufs(t, srv) {
   });
   return auftragsAnruf(store);
 }
-
-test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-Anruf, sobald die Decke erreicht ist", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40" }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UNTER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv)).status, HTTP_OK);
-    const callId = auftragsAnruf(await srv.leseSpeicher()).id;
-    const ereignis = { data: { id: "evt-gw0-kostendecke", event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
-    const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(ereignis),
-    });
-    assert.equal(angenommen.status, HTTP_OK);
-    const anruf = await endeDesAuftragsAnrufs(t, srv);
-    assert.equal(anruf.failureReason, "budget-exhausted");
-    await srv.warteBis(t, () => anbieter.beendetGespraech(anruf.id), [anbieter.auflegen]);
-  });
-});
 
 async function auftragsAnrufHebtAb(t, srv) {
   const callId = auftragsAnruf(await srv.leseSpeicher()).id;
@@ -260,15 +208,6 @@ async function auftragsAnrufHebtAb(t, srv) {
     return zeile?.frist_hoechstdauer_at;
   });
 }
-
-test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv }) => {
-    assert.equal((await rufeAn(srv)).status, HTTP_OK);
-    await auftragsAnrufHebtAb(t, srv);
-    stelleServerUhrVor(srv);
-    assert.equal((await endeDesAuftragsAnrufs(t, srv)).failureReason, "max-duration-cap");
-  });
-});
 
 test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() } }, async ({ srv, anbieter }) => {
