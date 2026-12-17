@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { liveVoiceSpendCents, voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -245,10 +246,26 @@ test("IEL-B4-5: Frist zaehlt ab dem Marker, nicht ab dem Anbieter-Deckel - 20 mi
   });
 });
 
-test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call mit demselben answeredAt schliesst im ersten Takt ueber den Anbieter-Deckel ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechstdauer wird weiter abgefragt, kein Deckel von 600 s beendet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S });
+  const harness = baueHarness(state);
+  const transcript = [{ role: "agent", message: "Guten Tag." }, { role: "user", message: "Hallo." }];
+  const anbieter = makeAnbieter(async () => okAntwort({ ...CONVERSATION_IN_PROGRESS, transcript }));
+
+  await mitAnbieter({ state, anbieter }, async () => {
+    await harness.el.abfrageDurchLauf(call.id);
+    await warteBis(t, { quellen: [anbieter.ereignisse, harness.ereignisse] }, () => anbieter.gets >= MINDEST_TAKTE || call.status !== "active");
+    assert.equal(call.status, "active", "das Gespraech laeuft nach 20 min weiter");
+    await beendeSchleifen(state, anbieter, t);
+  });
+});
+
+test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer schliesst 7200 s nach dem Abheben im ersten Takt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  schleifeWachHalten(t);
+  const state = ops.makeDefaultState();
+  const call = seedOutboundElCall(state, { answeredVorS: ELEVENLABS_HOECHSTDAUER_S + FRIST_UEBERZUG_S });
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
 

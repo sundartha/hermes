@@ -1,4 +1,4 @@
-import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 const ERSTER_PLATZ_NACH_LEASE = 4;
@@ -16,8 +16,8 @@ const FRISTEN = Object.freeze({
     bedingung: AKTIV_SQL,
     offen: istAktiv,
     faelligUm: `COALESCE(frist_hoechstdauer_at, ${ABGEHOBEN_PLUS_DAUER})`,
-    parameter: [MAX_CALL_DURATION_CAP_S],
-    dauerS: (call) => call.maxDurationS || MAX_CALL_DURATION_CAP_S,
+    parameter: [ELEVENLABS_HOECHSTDAUER_S],
+    dauerS: (call) => call.maxDurationS || ELEVENLABS_HOECHSTDAUER_S,
   },
   geld: {
     feld: "fristGeldAt",

@@ -1431,7 +1431,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     maxCallsPerHour: 6,
     perTargetCallCap: 3,
     perTargetWindowMs: 86400000,
-    capFarewellLeadMs: 20000,
     reserveReleaseGraceMs: 15000,
     rateLimitPerMin: 120,
     serverInstanzen: 1,
@@ -1483,7 +1482,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   MAX_CALLS_PER_HOUR: "9",
   PER_TARGET_CALL_CAP: "4",
   PER_TARGET_WINDOW_MS: "5000",
-  CAP_FAREWELL_LEAD_MS: "1234",
   RESERVE_RELEASE_GRACE_MS: "2345",
   RATE_LIMIT_PER_MIN: "77",
   SERVER_INSTANCES: "6",
@@ -1532,7 +1530,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     maxCallsPerHour: 9,
     perTargetCallCap: 4,
     perTargetWindowMs: 5000,
-    capFarewellLeadMs: 1234,
     reserveReleaseGraceMs: 2345,
     rateLimitPerMin: 77,
     serverInstanzen: 6,
@@ -1582,7 +1579,6 @@ const SICHERHEIT_STIMME_GRENZEN = [
   ["MAX_CALLS_PER_HOUR", ["safety", "maxCallsPerHour"], 0, 6],
   ["PER_TARGET_CALL_CAP", ["safety", "perTargetCallCap"], 0, 3],
   ["PER_TARGET_WINDOW_MS", ["safety", "perTargetWindowMs"], 1, 86400000],
-  ["CAP_FAREWELL_LEAD_MS", ["safety", "capFarewellLeadMs"], 0, 20000],
   ["RESERVE_RELEASE_GRACE_MS", ["safety", "reserveReleaseGraceMs"], 0, 15000],
   ["RATE_LIMIT_PER_MIN", ["safety", "rateLimitPerMin"], 0, 120],
   ["SERVER_INSTANCES", ["safety", "serverInstanzen"], 1, 1],
@@ -1599,7 +1595,6 @@ const SICHERHEIT_STIMME_GRENZEN = [
 ];
 
 const SICHERHEIT_STIMME_OBERGRENZEN = [
-  ["CAP_FAREWELL_LEAD_MS", ["safety", "capFarewellLeadMs"], 60000, 20000],
   ["ELEVENLABS_SYNTH_TIMEOUT_MS", ["voice", "elevenLabsPlayTts", "synthTimeoutMs"], 10000, 2000],
   ["ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS", ["voice", "elevenLabsPlayTts", "synthTotalTimeoutMs"], 30000, 10000],
   ["ELEVENLABS_TTS_TOKEN_TTL_MS", ["voice", "elevenLabsPlayTts", "tokenTtlMs"], 600000, 60000],

@@ -9,7 +9,7 @@ const B = "t_fw_b";
 const LEASE_MS = 60_000;
 const MINUTE_MS = 60_000;
 const SEKUNDE_MS = 1000;
-const STANDARD_S = 1800;
+const STANDARD_S = 7200;
 const NEUN_STUNDEN_MS = 9 * 60 * MINUTE_MS;
 const ANFRAGE = { art: "hoechstdauer", limitJeMandant: 10, leaseMs: LEASE_MS };
 
@@ -90,7 +90,7 @@ test("Altzeile: ohne Frist faellt ein Anruf nach Abheben plus eigener Hoechstdau
   assert.equal(Date.parse(gefunden.faelligAt), Date.parse(rows[0].answered_at) + 60 * SEKUNDE_MS);
 });
 
-test("Altzeile: ohne eigene Hoechstdauer gilt die Kappung von 1800 Sekunden", async () => {
+test("Altzeile: ohne eigene Hoechstdauer gilt der ElevenLabs-Hoechstwert von 7200 Sekunden", async () => {
   await anruf(B, "alt_kappe_faellig", { abgehobenVorMs: (STANDARD_S + 60) * SEKUNDE_MS });
   await anruf(B, "alt_kappe_offen", { abgehobenVorMs: (STANDARD_S - 60) * SEKUNDE_MS });
   const treffer = ids(await speicher.faelligeFristen(ANFRAGE));

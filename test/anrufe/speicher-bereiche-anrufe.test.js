@@ -121,7 +121,7 @@ async function mitHarness(seed, lauf) {
 function eigeneKonfiguration(elInbound) {
   return {
     billing: { voiceTariffInboundCents: 6, defaultTenantBudgetCents: 150000, platformSpendCapCents: 300000, budgetMonthEnabled: false },
-    safety: { capFarewellLeadMs: 0, skipTwilioSignatureCheck: true },
+    safety: { skipTwilioSignatureCheck: true },
     server: { publicUrl: "https://agent.test" },
     telnyx: { telnyxElevenLabs: { voiceId: "" } },
     voice: { elevenLabsInbound: elInbound, inboundOwnerGreetingEnabled: false, inboundOwnerGreetingTenantIds: [] },

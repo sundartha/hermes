@@ -11,9 +11,9 @@ export function callStartAnchorMs(call: AnrufZeiten): number {
   return Date.parse(call.answeredAt ?? call.startedAt ?? "");
 }
 
-function callLimitMs(call: AnrufZeiten, defaultMaxDurationS: number): number {
+export function callLimitMs(call: AnrufZeiten, defaultMaxDurationS: number): number {
   const eigene = call.maxDurationS ?? 0;
-  const sekunden = eigene === 0 || Number.isNaN(eigene) ? defaultMaxDurationS : eigene;
+  const sekunden = eigene > 0 ? eigene : defaultMaxDurationS;
   return sekunden * MS_PER_SECOND;
 }
 

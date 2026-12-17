@@ -24,7 +24,7 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
@@ -121,9 +121,9 @@ test("IEL-B8-4: elUebergabeDirektiven - Dial/Sip als erstes Verb, Redirect dial_
   assert.equal(renderDirectives(directives), erwartet);
 });
 
-test("IEL-B8-6: timeLimitS folgt maxDurationS des Calls, ohne Wert der absoluten Obergrenze", () => {
+test("IEL-B8-6: timeLimitS folgt maxDurationS des Calls, ohne Wert dem ElevenLabs-Hoechstwert", () => {
   assert.equal(uebergabe()[0].timeLimitS, TEST_MAX_DAUER_S);
-  assert.equal(uebergabe({ call: uebergabeCall({ maxDurationS: null }) })[0].timeLimitS, MAX_CALL_DURATION_CAP_S);
+  assert.equal(uebergabe({ call: uebergabeCall({ maxDurationS: null }) })[0].timeLimitS, ELEVENLABS_HOECHSTDAUER_S);
 });
 
 test("IEL-B8-7: Klingelfrist und innere Frist enden vor der aeusseren Frist", () => {

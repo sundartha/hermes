@@ -6,7 +6,6 @@ import { endConversation, REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai
 import {
   makeElevenLabsOutbound,
   answeredAnchorOutcome,
-  ELEVENLABS_PROVIDER_MAX_DURATION_S,
   EL_ABORT_PROVIDER_TIMEOUT_MS,
   PERMANENT_ERROR_STREAK_LIMIT,
 } from "../../src/elevenlabs/outbound.js";
@@ -20,6 +19,7 @@ import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
@@ -367,7 +367,7 @@ async function postCancel(deps, callId) {
 }
 
 test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Leitungs-Abbruch (nennt N)", async () => {
-  const call = elShapedCall("call_cancel_el");
+  const call = { ...elShapedCall("call_cancel_el"), maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
@@ -383,7 +383,21 @@ test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Lei
   assert.deepEqual(endCalls, [call.id], "der Beende-Versuch lief (heute: ueberhaupt nicht)");
   assert.equal(body.status, "cancelled", "Datensatz storniert");
   assert.equal(body.line_hangup_confirmed, false, "keine Behauptung, die Leitung sei bestaetigt unten");
-  assert.equal(body.max_line_s, ELEVENLABS_PROVIDER_MAX_DURATION_S, "nennt die Obergrenze statt zu schweigen");
+  assert.equal(body.max_line_s, ELEVENLABS_HOECHSTDAUER_S, "nennt die Obergrenze statt zu schweigen");
+});
+
+test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueber 600 s", async () => {
+  for (const maxDurationS of [180, 1800]) {
+    const call = { ...elShapedCall(`call_cancel_el_${maxDurationS}`), maxDurationS };
+    const store = {
+      getCall: (id) => (id === call.id ? call : null),
+      endCallRecord: (id, status) => {
+        call.status = status;
+      },
+    };
+    const { body } = await postCancel(baseRouteDeps(store, { elevenLabsHangUpAction, endActiveCall: async () => {} }), call.id);
+    assert.equal(body.max_line_s, maxDurationS, "die Leitung haelt laengstens so lange wie die Hoechstdauer des Anrufs");
+  }
 });
 
 test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, kein EL-Versuch)", async () => {
@@ -404,7 +418,7 @@ test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, 
 });
 
 test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem die ehrliche Antwortform", async () => {
-  const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null };
+  const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null, maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
@@ -420,7 +434,7 @@ test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem di
   assert.equal(endCalls.length, 0, "keine Kennung -> kein Griff auf das Gespraech, kein Versuch");
   assert.equal(body.status, "cancelled", "Datensatz storniert");
   assert.equal(body.line_hangup_confirmed, false);
-  assert.equal(body.max_line_s, ELEVENLABS_PROVIDER_MAX_DURATION_S);
+  assert.equal(body.max_line_s, ELEVENLABS_HOECHSTDAUER_S);
   assert.equal(
     body.hangup_attempted,
     false,
@@ -507,7 +521,7 @@ test("S2: gueltiger endedAtIso + positive Dauer liefert weiterhin den echten Ank
   assert.equal(anchor.unclearReason, null);
 });
 
-test("EL-Deckel: die Konstante fuer cancel_call ist an den besessenen Vorlagenwert gebunden", async () => {
+test("EL-Hoechstwert: die Obergrenze fuer cancel_call ist an den besessenen Vorlagenwert gebunden", async () => {
   const { readFile } = await import("node:fs/promises");
   const vorlage = JSON.parse(
     await readFile(new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url), "utf8"),
@@ -515,7 +529,7 @@ test("EL-Deckel: die Konstante fuer cancel_call ist an den besessenen Vorlagenwe
   const gespraechsteil = vorlage.agent.conversation_config;
   const sollWert = gespraechsteil.conversation.max_duration_seconds;
   assert.equal(
-    ELEVENLABS_PROVIDER_MAX_DURATION_S,
+    ELEVENLABS_HOECHSTDAUER_S,
     sollWert,
     "cancel_call nennt eine andere Obergrenze als die, die am Anbieter besessen und bewacht ist",
   );
@@ -539,9 +553,9 @@ function fristenTaktAttrappe() {
 
 const POLL_ZOMBIE_MARGIN_S = 60;
 
-test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_PROVIDER_MAX_DURATION_S terminiert statt endlos weiter zu pollen (Anbieter bleibt unerreichbar)", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert statt endlos weiter zu pollen (Anbieter bleibt unerreichbar)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const laengstAbgelaufen = new Date(
-    Date.now() - (ELEVENLABS_PROVIDER_MAX_DURATION_S + POLL_ZOMBIE_MARGIN_S) * MS_PER_SECOND,
+    Date.now() - (ELEVENLABS_HOECHSTDAUER_S + POLL_ZOMBIE_MARGIN_S) * MS_PER_SECOND,
   ).toISOString();
   const call = {
     id: "call_zombie_poll",

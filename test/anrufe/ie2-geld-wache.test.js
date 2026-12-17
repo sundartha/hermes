@@ -16,8 +16,6 @@ const TAKT_MS = 15000;
 const MAX_DURATION_S = 180;
 const RECENTLY_STARTED_MS = 30000;
 
-const KEINE_KOSTENDECKE = () => null;
-
 function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
   const call = {
     id: callId,
@@ -70,7 +68,6 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, order, capTimers, billed, store };
 }
@@ -109,6 +106,38 @@ test("IE2-6: erfolgreicher Re-Attach stellt keinen Takt im Prozess (die pg-Spieg
   assert.deepEqual(harness.capTimers, [], "das wiedergefundene Leg bekommt keinen Timer im Prozess");
 });
 
+const GEWAEHLT_VOR_1900_S_MS = 1_900_000;
+const GEWAEHLT_VOR_7230_S_MS = 7_230_000;
+const GEWAEHLT_VOR_7900_S_MS = 7_900_000;
+
+function nieAbgehoben(vorMs) {
+  const harness = makeHarness();
+  Object.assign(harness.call, { startedAt: new Date(Date.now() - vorMs).toISOString(), answeredAt: null, maxDurationS: null });
+  return harness;
+}
+
+test("Wiederanbindung: ein seit 1900 s klingelnder Anruf ohne eigene Hoechstdauer bleibt bestehen, 7230 s nach dem Waehlen endet er", async () => {
+  const klingelt = nieAbgehoben(GEWAEHLT_VOR_1900_S_MS);
+  const angebunden = await klingelt.lifecycle.reattachActiveCall(klingelt.call.id);
+  assert.equal(klingelt.call.status, "active", "der klingelnde Anruf wird nach einem Neustart nicht beendet");
+  assert.equal(angebunden.call?.id, klingelt.call.id);
+
+  const haengt = nieAbgehoben(GEWAEHLT_VOR_7230_S_MS);
+  const verworfen = await haengt.lifecycle.reattachActiveCall(haengt.call.id);
+  await haengt.billed;
+  assert.equal(verworfen.call, null);
+  assert.equal(haengt.call.status, "failed");
+});
+
+test("Zombie-Einordnung: ohne eigene Hoechstdauer zaehlt sie ab 7200 s, 30 s danach completed, 700 s danach failed", async () => {
+  for (const [vorMs, endstatus] of [[GEWAEHLT_VOR_7230_S_MS, "completed"], [GEWAEHLT_VOR_7900_S_MS, "failed"]]) {
+    const { lifecycle, call, billed } = nieAbgehoben(vorMs);
+    await lifecycle.terminateExpiredCall(call);
+    await billed;
+    assert.equal(call.status, endstatus, `gewaehlt vor ${vorMs / 1000} s`);
+  }
+});
+
 test("IE2-8: doppelte Armierung desselben Anrufs stellt keinen Timer im Prozess (kein Timer-Leck)", async () => {
   const harness = makeHarness();
   const { call } = harness;
@@ -132,7 +161,6 @@ function fristHarness(setzeHoechstdauerFrist) {
     finishCall: () => {},
     releaseReserve: () => {},
     voiceControl: () => ({}),
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call };
 }
@@ -234,7 +262,6 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { store, lifecycle };
 }
@@ -414,7 +441,6 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, order, capTimers, billed, store };
 }
@@ -527,6 +553,7 @@ test("Neustart: ohne faellige Frist beendet der Lauf nichts, schreibt keine Logz
 });
 
 const GNADE_MS = 45_000;
+const NACH_7200_S_UND_GNADENFRIST = "2031-01-01T02:00:45.000Z";
 
 function reserveHarness(setzeReserveFrist, { maxDurationS = 90 } = {}) {
   const call = { id: "call_rf", tenantId: "tenant_rf", status: "active", twilioSid: "CA_rf", maxDurationS };
@@ -538,7 +565,6 @@ function reserveHarness(setzeReserveFrist, { maxDurationS = 90 } = {}) {
     finishCall: () => {},
     releaseReserve: (angefragt) => void freigaben.push(angefragt),
     voiceControl: () => ({}),
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, freigaben };
 }
@@ -556,7 +582,7 @@ test("Reserve-Frist beim Anrufstart: ein Anruf ohne eigene Hoechstdauer bekommt 
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2031-01-01T00:00:00.000Z") });
   const { lifecycle, call } = reserveHarness(async (frist) => void geschrieben.push(frist), { maxDurationS: 0 });
   lifecycle.armReserveReleaseTimer(call);
-  assert.deepEqual(geschrieben, [{ callId: "call_rf", tenantId: "tenant_rf", faelligAt: "2031-01-01T00:30:45.000Z" }]);
+  assert.deepEqual(geschrieben, [{ callId: "call_rf", tenantId: "tenant_rf", faelligAt: NACH_7200_S_UND_GNADENFRIST }]);
 });
 
 test("Reserve-Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Timer bleibt gestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -703,7 +729,6 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   await lifecycle.terminateExpiredCall(call);
   assert.deepEqual(grundBeimEnde, [CAP_FAILURE_REASON]);

@@ -20,7 +20,7 @@ const HTTP_NOT_FOUND = 404;
 const CALL_LAUFZEIT_S = 5;
 const KONSTRUIERTE_DAUER_S = 42;
 const ERWARTETE_MINUTEN_AB_ABHEBEN = 1;
-const ZOMBIE_LAUFZEIT_S = 700;
+const ZOMBIE_LAUFZEIT_S = 7300;
 
 function seedActiveCall() {
   const state = ops.makeDefaultState();

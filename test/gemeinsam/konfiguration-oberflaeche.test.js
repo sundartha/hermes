@@ -134,7 +134,6 @@ research.researchEnabled
 research.researchMaxUses
 research.researchSearchFeeCents
 safety.allowedCountryCodes
-safety.capFarewellLeadMs
 safety.csrfEnforce
 safety.fakeOriginate
 safety.maxCallsPerHour

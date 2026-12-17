@@ -50,6 +50,8 @@ import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmes
 import { ANRUFSTART_SPERR_TORE, makeAnrufstartAuftrag } from "../elevenlabs/anrufstart-auftrag.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { callMaxDurationMs } from "../call-duration.ts";
+import { MS_PER_SECOND } from "../utils/timer.ts";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { invalidLanguageBody } from "./_call-request.ts";
 import {
@@ -1061,7 +1063,7 @@ export function makeCallRoutes({
       return res.json({
         status: "cancelled",
         line_hangup_confirmed: false,
-        max_line_s: elevenlabsOutbound().ELEVENLABS_PROVIDER_MAX_DURATION_S,
+        max_line_s: callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND,
         hangup_attempted: Boolean(elHangUp),
       });
     return res.json({ status: "cancelled" });

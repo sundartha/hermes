@@ -5,7 +5,7 @@ import {
   tariffCentsPerMin,
 } from "../../src/telephony/outbound-gates.ts";
 import { config } from "../../src/config.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { outboundReserveCents } from "../../src/begriffe/abrechnung.ts";
 
 const US_TARGET = "+15551234567";
@@ -33,8 +33,8 @@ test("PAY-26: bei grossem Guthaben ist die Frist die absolute Obergrenze, die Re
   const { maxDur, reserveCents } = await gateCtxFor();
   assert.equal(
     maxDur,
-    MAX_CALL_DURATION_CAP_S,
-    "die Frist waechst hoechstens bis zur absoluten Obergrenze",
+    ELEVENLABS_HOECHSTDAUER_S,
+    "die Frist waechst hoechstens bis zum ElevenLabs-Hoechstwert",
   );
   assert.equal(
     reserveCents,
