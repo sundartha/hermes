@@ -7,7 +7,7 @@ import {
   addNewsletterRecipient,
   removeNewsletterRecipient,
 } from "./api.js";
-import { PLAN_CATALOG, formatPlanPrice, findPlan } from "./plans.js";
+import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
 import { el } from "./render.js";
 import { getLang, t, STRINGS } from "./i18n.js";
 
@@ -26,8 +26,6 @@ function scopedMessage(prefix, key) {
 const PLAN_ATTR = "plan";
 const FEE_NOTICE_PREFIX = "+ ";
 
-const MS_PER_SECOND = 1000;
-const DATE_LOCALE = "en-US";
 
 export const SUBSCRIBE_MESSAGES = englishDict("subMsg_", [
   "booked",
@@ -78,25 +76,6 @@ function planTile(doc, plan, fee) {
 
 export function planTiles(doc, fee = null) {
   return PLAN_CATALOG.map((plan) => planTile(doc, plan, fee));
-}
-
-function renewDate(epochSeconds) {
-  if (!epochSeconds) return "";
-  const d = new Date(epochSeconds * MS_PER_SECOND);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(getLang() === "de" ? DATE_LOCALE_DE : DATE_LOCALE);
-}
-
-function planName(slug) {
-  const plan = findPlan(slug);
-  if (plan) return plan.name;
-  return slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : "";
-}
-
-export function subscriptionLine(sub) {
-  const name = planName(sub.planSlug);
-  const date = renewDate(sub.currentPeriodEnd);
-  return fill(t(date ? "subActivePlanRenews" : "subActivePlan"), { name, date });
 }
 
 export function quotaLine(quota) {
@@ -185,61 +164,6 @@ export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
 export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts here";
 export function cancelButtonLabel() {
   return getLang() === "de" ? CANCEL_BUTTON_LABEL : CANCEL_BUTTON_LABEL_EN;
-}
-
-const DATE_LOCALE_DE = "de-DE";
-
-export function cancelStatusLine(sub) {
-  const date = renewDate(sub.currentPeriodEnd);
-  return fill(t(date ? "subCancelStatus" : "subCancelStatusNoDate"), { date });
-}
-
-export const BILLING_STATUS = Object.freeze({
-  NO_CARD: "no_card",
-  NO_SUB: "no_sub",
-  ACTIVE: "active",
-  CANCELLED: "cancelled",
-});
-
-const BILLING_STATUS_BADGE_CLASS = Object.freeze({
-  [BILLING_STATUS.NO_CARD]: "pending",
-  [BILLING_STATUS.NO_SUB]: "pending",
-  [BILLING_STATUS.ACTIVE]: "active",
-  [BILLING_STATUS.CANCELLED]: "cancelled",
-});
-
-export function billingStatusKind({ hasCard, sub }) {
-  if (sub.planSlug) return sub.cancelAtPeriodEnd ? BILLING_STATUS.CANCELLED : BILLING_STATUS.ACTIVE;
-  return hasCard ? BILLING_STATUS.NO_SUB : BILLING_STATUS.NO_CARD;
-}
-
-export function billingStatusBadge(kind) {
-  return Object.values(BILLING_STATUS).includes(kind) ? t(`subBadge_${kind}`) : "";
-}
-
-export function billingStatusBadgeClass(kind) {
-  return BILLING_STATUS_BADGE_CLASS[kind] || "pending";
-}
-
-export function billingStatusText(kind, sub) {
-  if (kind === BILLING_STATUS.ACTIVE) return subscriptionLine(sub);
-  if (kind === BILLING_STATUS.CANCELLED) return `${planName(sub.planSlug)} — ${cancelStatusLine(sub)}`;
-  if (kind === BILLING_STATUS.NO_CARD) return t("subNoCardText");
-  return t("subNoSubText");
-}
-
-export function billingStatusHeadline(kind, sub) {
-  if (kind === BILLING_STATUS.ACTIVE || kind === BILLING_STATUS.CANCELLED) return planName(sub.planSlug);
-  return billingStatusBadge(kind);
-}
-
-export function billingStatusDetail(kind, sub) {
-  if (kind === BILLING_STATUS.ACTIVE) {
-    const date = renewDate(sub.currentPeriodEnd);
-    return date ? fill(t("subRenews"), { date }) : "";
-  }
-  if (kind === BILLING_STATUS.CANCELLED) return cancelStatusLine(sub);
-  return billingStatusText(kind, sub);
 }
 
 async function postNewsletterConsent(consent) {

@@ -6,6 +6,7 @@ import {
   AUTH_STATE,
   agentInfo,
   cardStatus,
+  fetchBillingStatus,
   fetchTenantState,
   isNumberProvisioning,
   logout,
@@ -61,6 +62,42 @@ test("fetchTenantState gibt JSON bei 200 zurueck und ruft same-origin ohne Auth-
     f.restore();
   }
 });
+
+for (const lang of ["de", "en"]) {
+  test(`fetchBillingStatus fragt den Zahlungsstatus in der Sprache der Seite ab (${lang})`, async () => {
+    const payload = { statusLine: "Beendet · Keine Nummer", planSlug: null };
+    const fetchStub = stubFetch(() => fakeResponse({ ok: true, status: 200, json: payload }));
+    try {
+      let data;
+      await withLangAsync(lang, async () => {
+        data = await fetchBillingStatus();
+      });
+      assert.deepEqual(data, payload);
+      assert.equal(fetchStub.calls.length, 1);
+      const [{ path, options }] = fetchStub.calls;
+      assert.equal(
+        path,
+        `/api/self-service/billing/status?sprache=${lang}`,
+        "der Zahlungsstatus wird mit ?sprache=<Seitensprache> abgefragt, sonst kommt die Statuszeile immer englisch",
+      );
+      assert.equal(options.credentials, "same-origin");
+    } finally {
+      fetchStub.restore();
+    }
+  });
+}
+
+async function withLangAsync(lang, fn) {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, "localStorage");
+  const original = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => lang };
+  try {
+    await fn();
+  } finally {
+    if (had) globalThis.localStorage = original;
+    else delete globalThis.localStorage;
+  }
+}
 
 test("apiRequest wirft ApiError mit Status bei non-2xx", async () => {
   const f = stubFetch(() => fakeResponse({ ok: false, status: 500, json: {} }));

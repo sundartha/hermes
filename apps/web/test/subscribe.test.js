@@ -6,7 +6,6 @@ import { getLang } from "../src/lib/i18n.js";
 import { PLAN_CATALOG } from "../src/lib/plans.js";
 import {
   planTiles,
-  subscriptionLine,
   quotaLine,
   quotaUsedPercent,
   wireSubscribe,
@@ -15,13 +14,6 @@ import {
   renderPlanChoice,
   dismissPlanChoice,
   CANCEL_BUTTON_LABEL,
-  BILLING_STATUS,
-  billingStatusKind,
-  billingStatusBadge,
-  billingStatusBadgeClass,
-  billingStatusText,
-  billingStatusHeadline,
-  billingStatusDetail,
   newsletterConsentFrom,
   accountEmailFrom,
   NEWSLETTER_MESSAGES,
@@ -149,17 +141,6 @@ test("planTiles: mit fee -> jede Kachel traegt die Setup-Gebuehr-Zeile", () => {
 test("planTiles: ohne fee (Default) -> keine Gebuehren-Zeile (Regressions-Pin)", () => {
   const tiles = planTiles(fakeDocument);
   for (const tile of tiles) assert.ok(!textOf([tile]).includes("setup fee"));
-});
-
-test("subscriptionLine: Name + Verlaengerungsdatum (en-US), ohne Datum nur Name", () => {
-  const epoch = 1781000000;
-  const expectedDate = new Date(epoch * 1000).toLocaleDateString("en-US");
-  assert.equal(
-    subscriptionLine({ planSlug: "starter", currentPeriodEnd: epoch }),
-    `Active plan: Starter (renews ${expectedDate}).`,
-  );
-  assert.equal(subscriptionLine({ planSlug: "business", currentPeriodEnd: 0 }), "Active plan: Pro.");
-  assert.equal(subscriptionLine({ planSlug: "ghost", currentPeriodEnd: 0 }), "Active plan: Ghost.");
 });
 
 test("quotaLine: 'remaining of included minutes remaining' oder null", () => {
@@ -409,84 +390,6 @@ test("wireSubscribe: nach Abschluss eines Requests loest ein neuer Klick wieder 
   }
 });
 
-test("billingStatusKind: kein Abo + keine Karte -> no_card", () => {
-  assert.equal(billingStatusKind({ hasCard: false, sub: { planSlug: "" } }), BILLING_STATUS.NO_CARD);
-});
-
-test("billingStatusKind: kein Abo + Karte vorhanden -> no_sub", () => {
-  assert.equal(billingStatusKind({ hasCard: true, sub: { planSlug: "" } }), BILLING_STATUS.NO_SUB);
-});
-
-test("billingStatusKind: aktives Abo -> active (unabhaengig von hasCard)", () => {
-  assert.equal(
-    billingStatusKind({ hasCard: true, sub: { planSlug: "starter", cancelAtPeriodEnd: false } }),
-    BILLING_STATUS.ACTIVE,
-  );
-});
-
-test("billingStatusKind: Abo mit cancelAtPeriodEnd -> cancelled", () => {
-  assert.equal(
-    billingStatusKind({ hasCard: true, sub: { planSlug: "starter", cancelAtPeriodEnd: true } }),
-    BILLING_STATUS.CANCELLED,
-  );
-});
-
-test("billingStatusBadge/-BadgeClass: eine kurze Beschriftung + ein bekannter CSS-Suffix je Zustand", () => {
-  for (const kind of Object.values(BILLING_STATUS)) {
-    assert.ok(billingStatusBadge(kind).length > 0, `Badge-Text fehlt fuer ${kind}`);
-    assert.match(billingStatusBadgeClass(kind), /^(pending|active|cancelled)$/);
-  }
-});
-
-test("billingStatusText: aktiv nutzt subscriptionLine (EINE Quelle), cancelled nennt den Plan", () => {
-  const epoch = 1781000000;
-  const activeSub = { planSlug: "starter", currentPeriodEnd: epoch, cancelAtPeriodEnd: false };
-  assert.equal(billingStatusText(BILLING_STATUS.ACTIVE, activeSub), subscriptionLine(activeSub));
-
-  const cancelledSub = { planSlug: "business", currentPeriodEnd: epoch, cancelAtPeriodEnd: true };
-  const text = billingStatusText(BILLING_STATUS.CANCELLED, cancelledSub);
-  assert.match(text, /\bPro\b/, "Plan-Name fehlt in der Cancelled-Statuszeile");
-});
-
-test("billingStatusText: no_card/no_sub tragen einen statischen naechsten Schritt", () => {
-  const noCardText = billingStatusText(BILLING_STATUS.NO_CARD, { planSlug: "" });
-  const noSubText = billingStatusText(BILLING_STATUS.NO_SUB, { planSlug: "" });
-  assert.match(noCardText, /payment method/i);
-  assert.match(noSubText, /plan/i);
-  assert.notEqual(noCardText, noSubText, "no_card und no_sub muessen unterscheidbare Saetze zeigen");
-});
-
-test("billingStatusHeadline: aktiv/gekuendigt -> Plan-Name, sonst dieselbe Beschriftung wie die Status-Pille", () => {
-  const activeSub = { planSlug: "starter", currentPeriodEnd: 0, cancelAtPeriodEnd: false };
-  assert.equal(billingStatusHeadline(BILLING_STATUS.ACTIVE, activeSub), "Starter");
-  const cancelledSub = { planSlug: "business", currentPeriodEnd: 0, cancelAtPeriodEnd: true };
-  assert.equal(billingStatusHeadline(BILLING_STATUS.CANCELLED, cancelledSub), "Pro");
-  assert.equal(
-    billingStatusHeadline(BILLING_STATUS.NO_CARD, { planSlug: "" }),
-    billingStatusBadge(BILLING_STATUS.NO_CARD),
-  );
-  assert.equal(
-    billingStatusHeadline(BILLING_STATUS.NO_SUB, { planSlug: "" }),
-    billingStatusBadge(BILLING_STATUS.NO_SUB),
-  );
-});
-
-test("billingStatusDetail: aktiv -> Renews-Datum (oder leer ohne Termin)", () => {
-  const epoch = 1781000000;
-  const expectedDate = new Date(epoch * 1000).toLocaleDateString("en-US");
-  assert.equal(
-    billingStatusDetail(BILLING_STATUS.ACTIVE, { planSlug: "starter", currentPeriodEnd: epoch }),
-    `Renews ${expectedDate}`,
-  );
-  assert.equal(billingStatusDetail(BILLING_STATUS.ACTIVE, { planSlug: "starter", currentPeriodEnd: 0 }), "");
-});
-
-test("billingStatusDetail: no_card/no_sub -> derselbe erklaerende Satz wie billingStatusText", () => {
-  const sub = { planSlug: "" };
-  assert.equal(billingStatusDetail(BILLING_STATUS.NO_CARD, sub), billingStatusText(BILLING_STATUS.NO_CARD, sub));
-  assert.equal(billingStatusDetail(BILLING_STATUS.NO_SUB, sub), billingStatusText(BILLING_STATUS.NO_SUB, sub));
-});
-
 test("newsletterConsentFrom: Default nicht eingewilligt (fehlendes/kaputtes Feld -> false, NIE vorangekreuzt)", () => {
   assert.equal(newsletterConsentFrom({}), false);
   assert.equal(newsletterConsentFrom(null), false);
@@ -585,25 +488,9 @@ test("wireNewsletterToggle: 401 -> Session abgelaufen, Haekchen faellt zurueck",
   }
 });
 
-test("DE-Modus: renewDate/subscriptionLine nutzen das deutsche Datumsformat (TT.MM.JJJJ), Woertlichkeit sonst deutsch", () => {
-  withLang("de", () => {
-    const epoch = 1781000000;
-    const expectedDate = new Date(epoch * 1000).toLocaleDateString("de-DE");
-    assert.equal(
-      subscriptionLine({ planSlug: "starter", currentPeriodEnd: epoch }),
-      `Aktiver Tarif: Starter (verlängert sich am ${expectedDate}).`,
-    );
-    assert.equal(subscriptionLine({ planSlug: "business", currentPeriodEnd: 0 }), "Aktiver Tarif: Pro.");
-  });
-});
-
-test("DE-Modus: quotaLine/billingStatusBadge/billingStatusText sind deutsch", () => {
+test("DE-Modus: quotaLine ist deutsch", () => {
   withLang("de", () => {
     assert.equal(quotaLine({ remainingMinutes: 5, includedMinutes: 30 }), "5 von 30 Minuten übrig");
-    assert.equal(billingStatusBadge(BILLING_STATUS.NO_CARD), "Keine Karte");
-    assert.equal(billingStatusBadge(BILLING_STATUS.ACTIVE), "Aktiv");
-    assert.match(billingStatusText(BILLING_STATUS.NO_CARD, { planSlug: "" }), /Zahlungsmittel/);
-    assert.match(billingStatusText(BILLING_STATUS.NO_SUB, { planSlug: "" }), /Tarif/);
   });
 });
 

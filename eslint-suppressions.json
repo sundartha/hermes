@@ -63,7 +63,7 @@
   },
   "apps/web/src/lib/subscribe.js": {
     "id-length": {
-      "count": 3
+      "count": 2
     },
     "no-magic-numbers": {
       "count": 1
@@ -120,7 +120,7 @@
       "count": 35
     },
     "no-magic-numbers": {
-      "count": 12
+      "count": 9
     },
     "no-restricted-syntax": {
       "count": 10

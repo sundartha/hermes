@@ -16,8 +16,15 @@ const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_BLOCKED = 599;
+const LANG_STORAGE_NAME = "hermes.lang.v2";
+const SERVER_DEFAULT_LANG = "en";
 
 export const NUMBER_SETUP_FEE_CENTS = 700;
+
+export const PENDING_STATUS_LINES = Object.freeze({
+  en: "Ended · No number · No minutes · Next: choose a new plan under Billing · Contact: kontakt@sundartha.com",
+  de: "Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter Abrechnung einen neuen Tarif wählen · Kontakt: kontakt@sundartha.com",
+});
 
 const PENDING_BILLING_STATUS = Object.freeze({
   hasCard: false,
@@ -26,6 +33,11 @@ const PENDING_BILLING_STATUS = Object.freeze({
   numberSetupFeeCents: NUMBER_SETUP_FEE_CENTS,
   currency: "eur",
 });
+
+function pendingBillingStatus(sprache) {
+  const statusLine = PENDING_STATUS_LINES[sprache] ?? PENDING_STATUS_LINES[SERVER_DEFAULT_LANG];
+  return { ...PENDING_BILLING_STATUS, statusLine };
+}
 
 function jsonResponse(window, status, body) {
   return new window.Response(JSON.stringify(body), {
@@ -45,7 +57,7 @@ function interceptor(requests, scriptsRan) {
         return jsonResponse(window, HTTP_FORBIDDEN, { error: "account_pending" });
       }
       if (url.pathname === BILLING_STATUS_PATH)
-        return jsonResponse(window, HTTP_OK, PENDING_BILLING_STATUS);
+        return jsonResponse(window, HTTP_OK, pendingBillingStatus(url.searchParams.get("sprache")));
       if (!url.pathname.startsWith(ASSET_PREFIX))
         return jsonResponse(window, HTTP_NOT_FOUND, { error: "not_found" });
       return undefined;
@@ -80,7 +92,7 @@ async function settle(window, ready) {
   await window.happyDOM.waitUntilComplete();
 }
 
-async function openPendingShell(dir) {
+async function openPendingShell(dir, lang) {
   const requests = [];
   let releaseState;
   const scriptsRan = new Promise((resolve) => {
@@ -104,6 +116,7 @@ async function openPendingShell(dir) {
   });
   const errors = [];
   window.addEventListener("error", (event) => errors.push(String(event.error ?? event.message)));
+  if (lang) window.localStorage.setItem(LANG_STORAGE_NAME, lang);
   try {
     window.document.write(readFileSync(join(dir, SHELL_HTML), "utf8"));
     const document = window.document;
@@ -111,8 +124,12 @@ async function openPendingShell(dir) {
     if (modules.length === 0) throw new Error("Shell-Seite lädt keine Modul-Skripte");
     afterAll(modules).then(releaseState);
     const region = () => document.getElementById("region-pending");
-    const statusAsked = () =>
-      requests.some((href) => new URL(href).pathname === BILLING_STATUS_PATH);
+    const statusQueries = () =>
+      requests
+        .map((href) => new URL(href))
+        .filter((url) => url.pathname === BILLING_STATUS_PATH)
+        .map((url) => url.search);
+    const statusAsked = () => statusQueries().length > 0;
     await settle(window, () => region() !== null && isDrawn(region()) && statusAsked());
     for (const entry of window.happyDOM.virtualConsolePrinter.read()) {
       if (entry.level >= VirtualConsoleLogLevelEnum.error)
@@ -123,6 +140,8 @@ async function openPendingShell(dir) {
     return {
       pendingShown: region() ? isDrawn(region()) : false,
       billingStatusAsked: statusAsked(),
+      billingStatusQueries: statusQueries(),
+      pendingText: region() ? region().textContent.replace(/\s+/g, " ").trim() : "",
       tiles: tiles ? tiles.children.length : 0,
       tilesText: tiles ? tiles.textContent : "",
       skipShown: skip ? isDrawn(skip) : false,
@@ -135,6 +154,6 @@ async function openPendingShell(dir) {
 }
 
 if (import.meta.url === pathToFileURL(argv[1]).href) {
-  const [dir] = argv.slice(FIRST_ARGUMENT);
-  stdout.write(JSON.stringify(await openPendingShell(dir)));
+  const [dir, lang] = argv.slice(FIRST_ARGUMENT);
+  stdout.write(JSON.stringify(await openPendingShell(dir, lang)));
 }
