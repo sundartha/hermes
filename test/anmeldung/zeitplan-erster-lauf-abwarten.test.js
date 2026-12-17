@@ -47,8 +47,8 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
     await warteBis(t, { quellen: [angemeldet] }, () => anmelden.fertig || namen.length >= ZEITPLAENE);
     assert.deepEqual(
       namen.sort(),
-      ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"],
-      "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
+      ["abgleich", "cancellation-mail", "contract-end", "session-aufbewahrung"],
+      "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
     );
   } finally {
     for (const m of stumm) m.mock.restore();

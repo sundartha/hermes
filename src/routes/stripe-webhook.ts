@@ -43,19 +43,21 @@ const sendeAlarm: (args: {
   jetzt: () => Date;
 }) => void = sendBootstrapAlertSms;
 
-function kundeDerMeldung(text: string): { kunde: string | null; ereignis: string | undefined } | null {
-  let roh: unknown;
-  try {
-    roh = JSON.parse(text);
-  } catch {
-    return null;
-  }
+export function kundeDesEreignisses(roh: unknown): { kunde: string | null; ereignis: string | undefined } | null {
   const meldung = MELDUNG.safeParse(roh);
   if (!meldung.success) return null;
   const { id, data } = meldung.data;
   const objekt = data?.object;
   const kunde = objekt?.object === "customer" ? objekt.id : objekt?.customer;
   return { kunde: kunde ?? null, ereignis: id ?? undefined };
+}
+
+function kundeDerMeldung(text: string): { kunde: string | null; ereignis: string | undefined } | null {
+  try {
+    return kundeDesEreignisses(JSON.parse(text));
+  } catch {
+    return null;
+  }
 }
 
 type Alarmwege = Pick<Abhaengigkeiten, "config" | "store" | "messaging">;

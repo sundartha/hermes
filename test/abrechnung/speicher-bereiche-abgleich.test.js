@@ -29,7 +29,7 @@ async function schliessZeiten() {
 
 const iso = (ms) => new Date(ms).toISOString();
 
-test("abgleich: die drei Kandidatenlisten liefern je ihre Mandanten als Promise und lesen load erst beim Aufruf", async () => {
+test("abgleich: die Kandidatenlisten liefern je ihre Mandanten als Promise und lesen load erst beim Aufruf", async () => {
   const zustand = {
     tenants: [
       { id: "t_stripe", status: "active", stripeSubscriptionId: "sub_1" },
@@ -42,15 +42,14 @@ test("abgleich: die drei Kandidatenlisten liefern je ihre Mandanten als Promise 
   const speicher = {};
   const { abgleich } = speicherBereiche(speicher);
   speicher.load = () => zustand;
-  const stripe = abgleich.stripeKandidaten();
-  assert.ok(stripe instanceof Promise);
-  assert.deepEqual((await stripe).map(({ id }) => id), ["t_stripe"]);
-  assert.deepEqual((await abgleich.veralteteAboKandidaten()).map(({ id }) => id), ["t_alt"]);
+  const veraltet = abgleich.veralteteAboKandidaten();
+  assert.ok(veraltet instanceof Promise);
+  assert.deepEqual((await veraltet).map(({ id }) => id), ["t_alt"]);
   assert.deepEqual((await abgleich.zahlartTypKandidaten()).map(({ id }) => id), ["t_karte"]);
   speicher.load = () => {
     throw new Error("kaputt");
   };
-  await assert.rejects(abgleich.stripeKandidaten(), /kaputt/);
+  await assert.rejects(abgleich.veralteteAboKandidaten(), /kaputt/);
 });
 
 test("ausfall: offeneMarkerSchliessen schliesst nur offene Marker, die das Urteil trifft, und zaehlt sie", async () => {

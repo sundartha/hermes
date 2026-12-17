@@ -34,8 +34,6 @@ const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const VERTRAGSENDE_LAUF = "contract-end";
 const MELDUNG_ERSTELLT_S = PERIODE.beginn;
-const PLATZHALTER_TENANT = "t_abo_ende_platzhalter";
-const STRIPE_PLATZHALTER = "cus_abo_ende_platzhalter";
 
 let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub;
 
@@ -74,10 +72,10 @@ function anbieterAttrappe(abosBeiStripe) {
   stand.freigabenVergessen = () => {
     stand.telnyxFreigaben.length = 0;
   };
-  const aboListe = (ziel) => {
-    const anlauf = ziel.searchParams.get("customer") === STRIPE_PLATZHALTER;
-    if (anlauf) anlaufGeprueft.resolve();
-    return Response.json({ object: "list", data: anlauf ? [] : stand.abos, has_more: false });
+  const aboListe = () => Response.json({ object: "list", data: stand.abos, has_more: false });
+  const ereignisListe = () => {
+    anlaufGeprueft.resolve();
+    return Response.json({ object: "list", data: [], has_more: false });
   };
   const nummerFreigeben = (ziel) => {
     stand.telnyxFreigaben.push(ziel.pathname.split("/").pop());
@@ -89,6 +87,7 @@ function anbieterAttrappe(abosBeiStripe) {
   };
   const wege = [
     { passt: (ziel, methode) => ziel.pathname === "/v1/subscriptions" && methode === "GET", antwort: aboListe },
+    { passt: (ziel, methode) => ziel.pathname === "/v1/events" && methode === "GET", antwort: ereignisListe },
     { passt: (ziel, methode) => ziel.origin === TELNYX_BASIS && methode === "DELETE", antwort: nummerFreigeben },
     { passt: (ziel, methode) => ziel.origin === WORKOS_BASIS && methode === "DELETE", antwort: loginLoeschen },
   ];
@@ -99,13 +98,6 @@ function anbieterAttrappe(abosBeiStripe) {
     return weg ? weg.antwort(ziel) : new Response("{}", { status: 404 });
   };
   return stand;
-}
-
-async function platzhalterMitAbo({ store, db }) {
-  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [PLATZHALTER_TENANT]);
-  await store.init();
-  await store.setTenantStripe(PLATZHALTER_TENANT, { customerId: STRIPE_PLATZHALTER });
-  await store.setTenantSubscription(PLATZHALTER_TENANT, { dauerhaft: true, zustand: "aktiv", planSlug: "starter", subscriptionId: "sub_platzhalter" });
 }
 
 async function kundeMitNummer({ store, db, runner }, kopie) {
@@ -205,7 +197,6 @@ function mitHermes({ abos, kopie }, ablauf) {
   const anbieter = anbieterAttrappe(abos);
   return withStripeStub(anbieter.fetch, async () => {
     const pg = await makePgTestStore();
-    await platzhalterMitAbo(pg);
     const hermes = await hermesStarten(pg);
     await anbieter.anlaufGeprueft;
     await kundeMitNummer(pg, kopie);

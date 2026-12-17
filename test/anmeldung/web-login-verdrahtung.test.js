@@ -28,7 +28,7 @@ function meldendeListe() {
 }
 const WORKOS = "https://api.workos.test";
 function neuerStub({ stripeStatus = "active" } = {}) {
-  return { workosUser: null, stripeStatus, stripeAbrufe: meldendeListe() };
+  return { workosUser: null, stripeStatus, stripeAbrufe: meldendeListe(), ereignisAbrufe: meldendeListe(), stripeEreignisse: [] };
 }
 let stub = neuerStub();
 
@@ -41,6 +41,13 @@ globalThis.fetch = async (url, opts = {}) => {
       JSON.stringify({ user: stub.workosUser, access_token: `h.${payload}.s` }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
+  }
+  if (/\/v1\/events\?/.test(u)) {
+    stub.ereignisAbrufe.push(u);
+    return new Response(JSON.stringify({ object: "list", data: stub.stripeEreignisse, has_more: false }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   }
   if (/\/subscriptions\?customer=/.test(u)) {
     stub.stripeAbrufe.push(u);
@@ -100,6 +107,7 @@ function makeStore({ tenants = [] } = {}) {
       if (tenant && patch.zustand !== undefined) tenant.stripeAboZustand = patch.zustand;
     },
     tenantStripe: (id) => ({ customerId: state.tenants.find((t) => t.id === id)?.stripeCustomerId }),
+    findTenantByCustomer: (kunde) => state.tenants.find((t) => t.stripeCustomerId === kunde) ?? null,
   };
   const store = new Proxy(base, {
     get(t, k) {
@@ -162,7 +170,7 @@ async function boot(overrides = {}) {
   try {
     result = await wireWebLogin(deps);
     await result.zeitplaeneAnmelden();
-    if (overrides.warten) await bisGeschehen(overrides.warten, { logs: capture.logs, log, stripeAbrufe: stub.stripeAbrufe, audits });
+    if (overrides.warten) await bisGeschehen(overrides.warten, { logs: capture.logs, log, stripeAbrufe: stub.stripeAbrufe, ereignisAbrufe: stub.ereignisAbrufe, audits });
     await hintergrundlaeufeAbwarten();
   } finally {
     capture.restore();
@@ -177,6 +185,7 @@ async function boot(overrides = {}) {
     log,
     audits,
     stripeAbrufe: stub.stripeAbrufe,
+    ereignisAbrufe: stub.ereignisAbrufe,
     logs: capture.logs,
     result,
     url: `http://127.0.0.1:${srv.address().port}`,
@@ -464,9 +473,10 @@ test("Hintergrundlaeufe starten mit dem Store und melden keinen Fehler", { timeo
   }
 });
 
-const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
+const STUNDE_MS = 60 * 60 * 1000;
+const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
 const mitZahlung = { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } };
-const SWEEP_TAGS = ["contract-end", "cancellation-mail", "stripe-reconcile"];
+const SWEEP_TAGS = ["contract-end", "cancellation-mail"];
 
 async function zeitVorstellen(t, ms, bis) {
   const capture = captureConsole();
@@ -484,25 +494,31 @@ const anzahl = (calls, name) => calls.filter((c) => c[0] === name).length;
 const vorkommen = (text, teil) => text.split(teil).length - 1;
 const aktiveTimer = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
 
-test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Hintergrundlaeufe wiederholen sich nach sechs Stunden, nicht frueher, und der Abgleich fragt Stripe jede Stunde", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", status: "active" }] });
-  const laeufe = (zahl) => ({ log, stripeAbrufe }) =>
-    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl && anzahl(log.calls, "tenantsPendingCancellationMail") >= zahl && stripeAbrufe.length >= zahl;
-  const w = await boot({ fake, stub: { stripeStatus: "canceled" }, deps: { config: mitZahlung }, warten: { t, bis: laeufe(1) } });
+  const laeufe = (zahl) => ({ log }) =>
+    anzahl(log.calls, "tenantsPendingContractEndCleanup") >= zahl && anzahl(log.calls, "tenantsPendingCancellationMail") >= zahl;
+  const abgleiche = (zahl) => () => w.ereignisAbrufe.length >= zahl;
+  const w = await boot({ fake, deps: { config: mitZahlung }, warten: { t, bis: (stand) => laeufe(1)(stand) && stand.ereignisAbrufe.length + stand.stripeAbrufe.length >= 1 } });
   try {
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
-    assert.equal(w.stripeAbrufe.length, 1);
-    await zeitVorstellen(t, SECHS_STUNDEN_MS - 1);
+    assert.equal(w.ereignisAbrufe.length, 1, "der Abgleich fragt Stripe beim Anmelden einmal nach Ereignissen");
+    await zeitVorstellen(t, STUNDE_MS - 1);
+    assert.equal(w.ereignisAbrufe.length, 1, "vor Ablauf einer Stunde fragt der Abgleich Stripe nicht erneut");
+    await zeitVorstellen(t, 1, abgleiche(2));
+    assert.equal(w.ereignisAbrufe.length, 2, "nach einer Stunde fragt der Abgleich Stripe erneut");
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
-    assert.equal(w.stripeAbrufe.length, 1);
-    const logs = await zeitVorstellen(t, 1, (neue) => laeufe(2)({ log: fake.log, stripeAbrufe: w.stripeAbrufe }) && /\[stripe-reconcile\] .*geheilt tenant=t_heil/.test(neue.warn));
+    await zeitVorstellen(t, SECHS_STUNDEN_MS - STUNDE_MS - 1, abgleiche(6));
+    assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 1);
+    assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 1);
+    const logs = await zeitVorstellen(t, 1, () => laeufe(2)({ log: fake.log }) && abgleiche(7)());
     assert.equal(anzahl(fake.log.calls, "tenantsPendingContractEndCleanup"), 2);
     assert.equal(anzahl(fake.log.calls, "tenantsPendingCancellationMail"), 2);
-    assert.equal(w.stripeAbrufe.length, 2);
-    assert.match(logs.warn, /\[stripe-reconcile\] .*geheilt tenant=t_heil/);
+    assert.equal(w.ereignisAbrufe.length, 7, "in sechs Stunden laeuft der Abgleich sechsmal nach dem ersten Lauf");
+    assert.deepEqual(w.stripeAbrufe, [], "ohne Ereignis bei Stripe fragt der Abgleich kein Abo ab");
     assert.equal(logs.err, "");
   } finally {
     w.close();
@@ -560,13 +576,30 @@ test("Konten- und Audit-Zugriff der Verdrahtung arbeiten auf der Datenbank des L
   }
 });
 
-test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo bei Stripe ab", async () => {
-  const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", status: "active" }] });
+function stripeEreignis(kunde) {
+  return { id: `evt_${kunde}`, object: "event", type: "customer.subscription.updated", data: { object: { object: "subscription", id: `sub_${kunde}`, customer: kunde } } };
+}
+
+function aufzeichnenderZeitplan() {
   const plaene = [];
-  const w = await boot({ fake, deps: { zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) } } });
+  return { plaene, plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) };
+}
+
+async function abgleichNachErstemLauf(t, w, plaene) {
+  const abgleich = plaene.find((p) => p.name === "abgleich");
+  assert.ok(abgleich, "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein");
+  await warteBis(t, { quellen: [hintergrund] }, () => w.ereignisAbrufe.length >= 1);
+  await hintergrundlaeufeAbwarten();
+  return abgleich;
+}
+
+test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant und fragt das Abo eines Kunden mit Ereignis bei Stripe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fake = makeStore({ tenants: [{ id: "t_ohne", stripeSubscriptionId: "sub_ohne", stripeCustomerId: "cus_ohne", status: "active" }] });
+  const zeitplan = aufzeichnenderZeitplan();
+  const w = await boot({ fake, deps: { zeitplan } });
   try {
-    const abgleich = plaene.find((p) => p.name === "stripe-reconcile");
-    assert.ok(abgleich, "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein");
+    const abgleich = await abgleichNachErstemLauf(t, w, zeitplan.plaene);
+    stub.stripeEreignisse = [stripeEreignis("cus_ohne")];
     await abgleich.lauf.lauf();
     assert.ok(w.stripeAbrufe.some((url) => /customer=cus_ohne/.test(url)), "der Abgleich fragt die Abos des Kunden cus_ohne bei Stripe ab");
   } finally {
@@ -574,27 +607,23 @@ test("Stripe-Abgleich: auch mit PAYMENT_ENABLED=false ist der Abgleich geplant u
   }
 });
 
-test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo eines Kunden mit Ereignis abgefragt und ein beendetes Abo geheilt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fake = makeStore({ tenants: [{ id: "t_heil", stripeSubscriptionId: "sub_heil", stripeCustomerId: "cus_heil", status: "active" }] });
-  const geheilt = ({ logs, log, stripeAbrufe, audits }) =>
-    stripeAbrufe.length >= 1 &&
-    /\[stripe-reconcile\] .*geheilt tenant=t_heil/.test(logs.warn) &&
-    log.calls.some((c) => c[0] === "setSuspendedAtIfAbsent" && c[1] === "t_heil") &&
-    log.calls.some((c) => c[0] === "setTenantSubscription" && c[1] === "t_heil") &&
-    audits.some((a) => a[0] === "stripe_abgleich_beendet");
+  const zeitplan = aufzeichnenderZeitplan();
   const w = await boot({
-    warten: { t, bis: geheilt },
     fake,
     stub: { stripeStatus: "canceled" },
-    deps: { config: { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } } },
+    deps: { zeitplan, config: { ...baseConfig, billing: { paymentEnabled: true, stripeWebhookSecret: "whsec_x" } } },
   });
+  const capture = captureConsole();
   try {
-    assert.equal(w.stripeAbrufe.length, 1);
+    const abgleich = await abgleichNachErstemLauf(t, w, zeitplan.plaene);
+    stub.stripeEreignisse = [stripeEreignis("cus_heil"), stripeEreignis("cus_heil")];
+    await abgleich.lauf.lauf();
+    assert.equal(w.stripeAbrufe.length, 1, "zwei Ereignisse desselben Kunden ergeben genau eine Abo-Abfrage");
     assert.match(w.stripeAbrufe[0], /customer=cus_heil/);
     assert.match(w.stripeAbrufe[0], /status=all/);
-    assert.doesNotMatch(w.logs.err, /stripe-reconcile/);
-    assert.doesNotMatch(w.logs.warn, /Abgleich fehlgeschlagen/);
-    assert.match(w.logs.warn, /\[stripe-reconcile\] .*geheilt tenant=t_heil/);
+    assert.doesNotMatch(capture.logs.err, /\[abgleich\]/);
     assert.ok(
       fake.log.calls.some((c) => c[0] === "setSuspendedAtIfAbsent" && c[1] === "t_heil"),
       "Tenant wurde ueber den Abgleich suspendiert",
@@ -607,6 +636,7 @@ test("Stripe-Abgleich: mit PAYMENT_ENABLED wird das Abo abgefragt und ein beende
       "Audit-Eintrag ueber die uebergebene audit-Funktion",
     );
   } finally {
+    capture.restore();
     w.close();
   }
 });
