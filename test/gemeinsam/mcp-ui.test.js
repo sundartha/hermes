@@ -694,7 +694,17 @@ const RICH_STATE = {
   calls: [{ id: "c1", from: "+49170000000" }],
 };
 const RESOURCE_URI_AGENT = uiResourceUri(WIDGET_AGENT_STATUS);
-const AGENT_KEYS = ["calls", "callsThisMonth", "number", "owner", "permissions", "planUsagePercent", "portalUrl", "statusLine"];
+const AGENT_KEYS = [
+  "calls",
+  "callsThisMonth",
+  "number",
+  "numberStatusText",
+  "owner",
+  "permissions",
+  "planUsagePercent",
+  "portalUrl",
+  "statusLine",
+];
 const PERMISSIONS_STR_DE = "Darf Zusammenfassungen weitergeben";
 const agentStatusOutput = z.object({
   number: z.string().nullable(),
@@ -705,6 +715,7 @@ const agentStatusOutput = z.object({
   permissions: z.string(),
   statusLine: z.string(),
   portalUrl: z.string(),
+  numberStatusText: z.string(),
 });
 
 test("T-W3-AC1: Stufe 0 additiv - Backward-Compat-Text + schema-validiertes structuredContent", async () => {
@@ -938,7 +949,7 @@ const BATCH_LEAKS = [
 ];
 const RESOURCE_URI_MY = uiResourceUri(WIDGET_MY_NUMBER);
 const RESOURCE_URI_CALLS = uiResourceUri(WIDGET_CALLS);
-const myNumberOutput = z.object({ number: z.string().nullable() });
+const myNumberOutput = z.object({ number: z.string().nullable(), numberStatusText: z.string() });
 const callsOutput = z.object({
   calls: z.array(
     z.object({
@@ -965,8 +976,12 @@ test("T-Wb-MY-AC1: Stufe 0 - Backward-Compat-Text {number} + schema-validiertes 
     const result = await handler({ language: "en" });
 
     assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
-    assert.deepEqual(JSON.parse(result.content[0].text), { number: "+18643028341" }, "Text byte-identisch");
-    assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number"]);
+    assert.deepEqual(
+      JSON.parse(result.content[0].text),
+      { number: "+18643028341", numberStatusText: "" },
+      "Text traegt Nummer und Statussatz wie structuredContent",
+    );
+    assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number", "numberStatusText"]);
     assert.equal(result.structuredContent.number, "+18643028341");
     assert.doesNotThrow(() => myNumberOutput.parse(result.structuredContent));
   });
@@ -990,7 +1005,7 @@ test("T-Wb-MY-AC3: Fallback fail-closed - kein _meta/Resource, structuredContent
       assert.equal(resources.filter((resource) => resource.uri === RESOURCE_URI_MY).length, 0, `${label}: keine Resource`);
       assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
       const result = await handler({ language: "en" });
-      assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number"], `${label}: structuredContent bleibt`);
+      assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number", "numberStatusText"], `${label}: structuredContent bleibt`);
     }
   });
 });
@@ -1001,7 +1016,7 @@ test("T-Wb-MY-AC4: Whitelist - NUR { number }, kein agent-LEAK/PII", async () =>
     const result = await tools.get("get_agent_number").handler({ language: "en" });
     const serialized = JSON.stringify(result);
     for (const leak of BATCH_LEAKS) assert.ok(!serialized.includes(leak), `kein Leck von ${leak}`);
-    assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number"]);
+    assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number", "numberStatusText"]);
 
     const html = await readResourceText(resources, RESOURCE_URI_MY);
     for (const leak of BATCH_LEAKS) assert.ok(!html.includes(leak), `Resource-HTML statisch, kein ${leak}`);
