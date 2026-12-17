@@ -17,6 +17,7 @@ const konfig = __KONFIG__;
 {
   if (window.top === window) {
     window.__mess = { rafs: [], zeichnungen: [], proben: [], ereignisse: [], langaufgaben: [], verschiebungen: [], fenster: { von: null, bis: null, von_sim_ms: null, bis_sim_ms: null } };
+    window.__hermesZustellen = function (post, nachricht, rest) { post.apply(null, [nachricht].concat(rest)); };
   } else {
   const mess = parent.__mess;
   const jetzt = () => Math.round(parent.simMs() * konfig.tempo * 10) / 10;
@@ -61,17 +62,17 @@ const konfig = __KONFIG__;
         erzwingeLayouts(probe.vor);
         hermesFensterStart();
         erzwingeLayouts(probe.im);
-        post(nachricht, ...rest);
+        parent.__hermesZustellen(post, nachricht, rest);
       });
     } else if (status && status !== "in_progress" && anker.start && !anker.ende) {
       anker.ende = true;
       nachZweiBildern(() => {
         hermesFensterEnde();
         erzwingeLayouts(probe.nach);
-        post(nachricht, ...rest);
+        parent.__hermesZustellen(post, nachricht, rest);
       });
     } else {
-      post(nachricht, ...rest);
+      parent.__hermesZustellen(post, nachricht, rest);
     }
   };
   function pruefe() {

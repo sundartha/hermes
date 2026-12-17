@@ -56,9 +56,10 @@ function starteAusgeliefertesSkript(skript, doc, zusatz = {}) {
   };
   fenster.parent = { postMessage: (message) => fenster.posted.push(message) };
   vm.runInNewContext(skript, { window: fenster });
-  const sende = (data) => empfaenger.forEach((empfang) => empfang({ data }));
+  const sendeVon = (source, data) => empfaenger.forEach((empfang) => empfang({ data, source }));
+  const sende = (data) => sendeVon(fenster.parent, data);
   const laden = () => ladeEmpfaenger.forEach((empfang) => empfang({}));
-  return { fenster, sende, laden };
+  return { fenster, sende, sendeVon, laden };
 }
 
 function makeResizeObserver() {
@@ -175,6 +176,24 @@ for (const widget of AUSGELIEFERTE_WIDGETS) {
     sende(werkzeugErgebnis({ result_summary: fremd }));
     assert.equal(zusammenfassung.textContent, fremd, `${widget}: result_summary steht wörtlich als Text da`);
     assert.equal(zusammenfassung.children.length, 0, `${widget}: aus dem fremden Text entsteht kein Element`);
+  });
+
+  test(`${widget}: das ausgelieferte Skript verwirft Nachrichten, die nicht vom Elternfenster kommen`, () => {
+    const zusammenfassung = makeElement("div");
+    const doc = makeSlotDoc({ result_summary: zusammenfassung });
+    const { fenster, sende, sendeVon } = starteAusgeliefertesSkript(bindeskript(widget), doc);
+    const vorher = fenster.posted.length;
+    const fremderAbsender = { postMessage() {} };
+    for (const absender of [fremderAbsender, fenster, null, undefined]) {
+      sendeVon(absender, initAntwort({ hostContext: { theme: "light" } }));
+      sendeVon(absender, kontextWechsel({ theme: "dark" }));
+      sendeVon(absender, werkzeugErgebnis({ result_summary: "fremd" }));
+    }
+    assert.equal(doc.documentElement.style.colorScheme, "", `${widget}: eine Nachricht von einem fremden Absender setzt kein Farbschema`);
+    assert.equal(zusammenfassung.textContent, "", `${widget}: ein tool-result von einem fremden Absender füllt kein Feld`);
+    assert.equal(fenster.posted.length, vorher, `${widget}: auf eine Nachricht von einem fremden Absender folgt keine Meldung an das Chat-Programm`);
+    sende(werkzeugErgebnis({ result_summary: "vom Host" }));
+    assert.equal(zusammenfassung.textContent, "vom Host", `${widget}: dasselbe tool-result vom Elternfenster füllt das Feld`);
   });
 
   test(`${widget}: das ausgelieferte Skript ignoriert eine unbekannte Nachricht und läuft ohne document ohne Fehler`, () => {

@@ -241,8 +241,8 @@ function anrufListeImBrowser() {
   vm.runInContext(I18N_SKRIPT, sandbox);
   vm.runInContext(skriptMit(widgetHtml(WIDGET_CALLS), "function renderRows"), sandbox);
   return {
-    emit: (params) => listeners.forEach((handler) => handler({ data: { method: METHOD_TOOL_RESULT, params } })),
-    nachricht: (data) => listeners.forEach((handler) => handler({ data })),
+    emit: (params) => listeners.forEach((handler) => handler({ data: { method: METHOD_TOOL_RESULT, params }, source: sandbox.parent })),
+    nachricht: (data) => listeners.forEach((handler) => handler({ data, source: sandbox.parent })),
     zeilen: () => container.children.map((zeile) => zellenwerte(zeile, (zelle) => zelle.textContent)),
   };
 }

@@ -186,7 +186,7 @@ function runOwnScript(doc, options) {
 
   return {
     emit: (data) => {
-      for (const h of listeners.message || []) h({ data });
+      for (const h of listeners.message || []) h({ data, source: sandbox.parent });
     },
     posted: sandbox._posted,
     intervalFns,

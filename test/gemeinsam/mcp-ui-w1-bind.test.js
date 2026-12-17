@@ -108,7 +108,7 @@ function makeRoot(doc) {
       if (type === "message") messageHandler = h;
     },
     posted: [],
-    emit: (data) => messageHandler && messageHandler({ data }),
+    emit: (data) => messageHandler && messageHandler({ data, source: root.parent }),
   };
   return root;
 }
