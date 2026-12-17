@@ -39,7 +39,6 @@ import {
   RESUME_BUTTON_LABEL,
 } from "../../lib/subscribe.js";
 import { BILLING_PORTAL_PATH } from "../../lib/api.js";
-import WiderrufZustimmung from "./WiderrufZustimmung.astro";
 ---
 
 <!-- Default versteckt: ohne hasCard (kein Boolean) bleibt der
@@ -96,7 +95,6 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
   <div id="billing-plans-section" class="billing-section">
     <h3 id="sub-tiles-title" class="billing-section__title" hidden data-i18n="choosePlan">Choose your plan</h3>
     <div id="sub-tiles" class="plans" hidden></div>
-    <WiderrufZustimmung prefix="billing" />
     <p id="sub-msg" class="billing-msg" hidden></p>
   </div>
 
@@ -191,7 +189,6 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
   const plansSectionEl = document.getElementById("billing-plans-section");
   const subTilesTitleEl = document.getElementById("sub-tiles-title");
   const subTilesEl = document.getElementById("sub-tiles");
-  const consentBlockEl = document.getElementById("billing-consent-block");
   const subMsgEl = document.getElementById("sub-msg");
 
   // 312k-P3: die vier festen Kuendigungs-Steuerelemente + Nebenbereiche.
@@ -277,8 +274,6 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
     subTilesTitleEl.hidden = !showTiles;
     subTilesEl.hidden = !showTiles;
     subTilesEl.replaceChildren(...(showTiles ? planTiles(document, numberSetupFeeFrom(data)) : []));
-    consentBlockEl.hidden = !showTiles;
-    syncConsent();
   }
 
   // 5. 312k-P3: Kuendigungs-Region. NUR mit aktivem Abo sichtbar; cancelAtPeriodEnd
@@ -370,13 +365,7 @@ import WiderrufZustimmung from "./WiderrufZustimmung.astro";
   // Kein onSubscribed mehr: der Klick verlaesst die Seite Richtung Stripe-Checkout
   // (auch MIT Karte-on-file) - es gibt im Klick-Pfad keine Buchung, die ein Re-Fetch
   // zeigen koennte. Die Rueckkehr laedt die Seite ohnehin neu und meldet ?sub=ok.
-  const syncConsent = wireSubscribe(subTilesEl, {
-    onMessage: showSubMsg,
-    consent: {
-      box: document.getElementById("billing-consent"),
-      hint: document.getElementById("billing-consent-hint"),
-    },
-  });
+  wireSubscribe(subTilesEl, { onMessage: showSubMsg });
 
   // 312k-P3: die vier festen Kuendigungs-Steuerelemente. onDone re-fetcht denselben Weg
   // wie onSubscribed (der Webhook bestaetigt den geschriebenen Zustand ohnehin kurz

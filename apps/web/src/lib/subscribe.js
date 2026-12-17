@@ -26,8 +26,6 @@ function scopedMessage(prefix, key) {
 }
 
 const PLAN_ATTR = "plan";
-const HTTP_BAD_REQUEST = 400;
-const CONSENT_REQUIRED_CODE = "consent_required";
 const FEE_NOTICE_PREFIX = "+ ";
 
 const MS_PER_SECOND = 1000;
@@ -39,7 +37,6 @@ export const SUBSCRIBE_MESSAGES = englishDict("subMsg_", [
   "sessionExpired",
   "failed",
   "checkoutFailed",
-  "consentRequired",
 ]);
 function subscribeMessage(key) {
   return scopedMessage("subMsg_", key);
@@ -126,12 +123,7 @@ function isUnauthorized(err) {
   return err instanceof ApiError && err.status === HTTP_UNAUTHORIZED;
 }
 
-function isConsentRequired(err) {
-  return err instanceof ApiError && err.status === HTTP_BAD_REQUEST && err.code === CONSENT_REQUIRED_CODE;
-}
-
 function checkoutErrorMessage(err) {
-  if (isConsentRequired(err)) return subscribeMessage("consentRequired");
   if (isConflict(err)) return subscribeMessage("alreadySubscribed");
   if (isUnauthorized(err)) return subscribeMessage("sessionExpired");
   return subscribeMessage("checkoutFailed");
@@ -139,7 +131,7 @@ function checkoutErrorMessage(err) {
 
 async function runSubscribe(plan, opts) {
   try {
-    const url = await startBillingSetupCheckout(plan, { widerrufBeginn: opts.widerrufBeginn });
+    const url = await startBillingSetupCheckout(plan);
     opts.navigate(url);
   } catch (err) {
     opts.onMessage(checkoutErrorMessage(err), false);
@@ -150,29 +142,16 @@ function browserNavigate(url) {
   window.location.assign(url);
 }
 
-export function wireSubscribe(container, { onMessage, navigate = browserNavigate, consent } = {}) {
+export function wireSubscribe(container, { onMessage, navigate = browserNavigate } = {}) {
   let busy = false;
-  const sync = () => {
-    if (!consent) return;
-    const { box, hint } = consent;
-    for (const btn of container.querySelectorAll("[data-plan]")) btn.disabled = !box.checked;
-    hint.hidden = box.checked;
-  };
-  consent?.box.addEventListener("change", sync);
   container.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-plan]");
     if (!btn || busy) return undefined;
-    if (consent && !consent.box.checked) {
-      onMessage(subscribeMessage("consentRequired"), false);
-      return undefined;
-    }
     busy = true;
-    const widerrufBeginn = Boolean(consent);
-    return runSubscribe(btn.dataset[PLAN_ATTR], { onMessage, navigate, widerrufBeginn }).finally(() => {
+    return runSubscribe(btn.dataset[PLAN_ATTR], { onMessage, navigate }).finally(() => {
       busy = false;
     });
   });
-  return sync;
 }
 
 export const PLAN_CHOICE_COPY = englishDict("subChoice_", ["title", "subtitle", "bannerTitle", "bannerText"]);
