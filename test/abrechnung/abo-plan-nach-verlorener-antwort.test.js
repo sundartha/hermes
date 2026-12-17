@@ -4,10 +4,8 @@ import crypto from "node:crypto";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
-import request from "../gemeinsam/testserver-anfrage.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const ERWARTETER_FEHLER = "Abo mit abgerissener Antwort hat nach dem Webhook keinen Plan";
 const KUNDE_SUB = "abo-plan-kunde";
 const KUNDE_TENANT = `t_${KUNDE_SUB}`;
 const KUNDE_MAIL = "kunde@abo-plan.invalid";
@@ -18,7 +16,6 @@ const WEBHOOK_PFAD = "/webhooks/stripe";
 const LOKAL = "http://127.0.0.1:";
 const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
-const STARTER_DECKE_CENT = 300;
 const METADATUM = /^metadata\[(.+)\]$/;
 const PREIS_OHNE_TARIF = "price_gold_abo_plan";
 
@@ -147,12 +144,11 @@ function mitHermes(fn) {
   return withStripeStub(stripe.abrufen, async () => {
     const { store, runner } = await makePgTestStore();
     const protokoll = [];
-    const { accounts, cookie } = await kundeOhneAbo(store, runner);
+    const { accounts } = await kundeOhneAbo(store, runner);
     const { basis, schliessen } = await hermesStarten({ store, runner, protokoll });
-    const abonnieren = (plan) => request("POST", `${basis}/api/self-service/billing/subscribe`, { cookie, body: { plan } });
     const sendeSigniert = (ereignis) => signiertSenden(basis, ereignis);
     try {
-      return await fn({ store, accounts, protokoll, stripe, abonnieren, sendeSigniert });
+      return await fn({ store, accounts, protokoll, stripe, sendeSigniert });
     } finally {
       await schliessen();
     }
@@ -168,29 +164,6 @@ function aboAngelegt(aboKennung, metadata) {
   };
 }
 
-const budgetZeile = (store) => (store.load().tenantBudgets || []).find((zeile) => zeile.tenantId === KUNDE_TENANT);
-
-test("abo-plan: Abo mit abgerissener Stripe-Antwort bekommt seinen Plan nach dem signierten created aus dem Abo bei Stripe", async () => {
-  await mitHermes(async ({ store, stripe, abonnieren, sendeSigniert }) => {
-    assert.equal((await abonnieren("starter")).status, 502);
-    const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, stripe.aufgezeichneteMetadaten()));
-    assert.equal(webhook.status, 200);
-    assert.equal(store.tenantSubscription(KUNDE_TENANT).planSlug, "starter", ERWARTETER_FEHLER);
-  });
-});
-
-test("[NIE1] abgerissene Stripe-Antwort: 502 billing_unavailable, weder Abo-Kennung noch Plan gespeichert", async () => {
-  await mitHermes(async ({ store, stripe, abonnieren }) => {
-    const antwort = await abonnieren("starter");
-    assert.equal(antwort.status, 502);
-    assert.deepEqual(JSON.parse(antwort.body), { error: "billing_unavailable" });
-    assert.equal(stripe.aboAnlagen.length, 1, "Stripe hat die Abo-Anlage erhalten");
-    const abo = store.tenantSubscription(KUNDE_TENANT);
-    assert.equal(abo.subscriptionId, null, "keine erfundene Abo-Kennung");
-    assert.equal(abo.planSlug, null, "kein Plan ohne Bestätigung");
-  });
-});
-
 test("[NIE2] signiertes created, zu dem Stripe einen Preis ohne Tarif liefert, setzt keinen Plan und schaltet nicht frei", async () => {
   await mitHermes(async ({ store, accounts, stripe, sendeSigniert }) => {
     const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, { tenant_ref: KUNDE_TENANT, plan_slug: "starter" }));
@@ -198,21 +171,5 @@ test("[NIE2] signiertes created, zu dem Stripe einen Preis ohne Tarif liefert, s
     assert.equal(store.tenantSubscription(KUNDE_TENANT).planSlug, null);
     assert.equal(store.tenantSubscription(KUNDE_TENANT).subscriptionId, null);
     assert.equal((await accounts.resolve(KUNDE_SUB)).status, "suspended", "Mandant bleibt gesperrt");
-  });
-});
-
-test("[NIE3] nach dem Abriss nichts im Store, erst das created aus den aufgezeichneten Metadaten setzt starter mit 300 ct", async () => {
-  await mitHermes(async ({ store, stripe, abonnieren, sendeSigniert }) => {
-    assert.equal((await abonnieren("starter")).status, 502);
-    const vorher = store.tenantSubscription(KUNDE_TENANT);
-    assert.equal(vorher.subscriptionId, null, "keine Abo-Kennung vor dem Webhook");
-    assert.equal(vorher.planSlug, null, "kein Plan vor dem Webhook");
-    assert.equal(budgetZeile(store), undefined, "keine Budget-Zeile vor dem Webhook");
-    const webhook = await sendeSigniert(aboAngelegt(stripe.aboKennung, stripe.aufgezeichneteMetadaten()));
-    assert.equal(webhook.status, 200);
-    const nachher = store.tenantSubscription(KUNDE_TENANT);
-    assert.equal(nachher.subscriptionId, stripe.aboKennung);
-    assert.equal(nachher.planSlug, "starter", "Plan folgt dem Preis der Abo-Anlage bei Stripe");
-    assert.equal(store.tenantBudgetSnapshot(KUNDE_TENANT, config.billing).capCents, STARTER_DECKE_CENT);
   });
 });

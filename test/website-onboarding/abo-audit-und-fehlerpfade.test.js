@@ -19,7 +19,6 @@ const CONFIG = {
 
 function billingOhneTermin() {
   return {
-    createSubscription: async () => ({ subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END }),
     scheduleCancellation: async (p) => ({ subscriptionId: p.subscriptionId, cancelAtPeriodEnd: true }),
     unscheduleCancellation: async (p) => ({ subscriptionId: p.subscriptionId, cancelAtPeriodEnd: false }),
   };
@@ -79,7 +78,6 @@ async function post(s, path, body) {
   });
   return { status: res.status, body: await res.text() };
 }
-const subscribe = (s, plan) => post(s, "/api/self-service/billing/subscribe", { plan });
 const cancel = (s) => post(s, "/api/self-service/billing/cancel");
 const resume = (s) => post(s, "/api/self-service/billing/resume");
 
@@ -87,32 +85,6 @@ async function auditDetails(s, action) {
   return s.auditRows.filter((r) => r.tenantId === TENANT && r.action === action).map((r) => r.detail);
 }
 const eintraege = (s, action) => s.audits.filter((a) => a.action === action).map((a) => a.detail);
-
-test("subscribe ohne Karte -> Ablehnung wird mit Grund auditiert", async () => {
-  const s = await setup({ card: false });
-  try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 409);
-    assert.deepEqual(eintraege(s, "self_service_subscribe_rejected"), [`tenant=${TENANT} reason=no_card`]);
-    assert.deepEqual(eintraege(s, "self_service_subscribe"), []);
-  } finally {
-    await s.close();
-  }
-});
-
-test("subscribe Erfolg -> Audit traegt Tenant, Plan, Profil- und Provisionierungsstatus", async () => {
-  const s = await setup();
-  try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 200);
-    const e = eintraege(s, "self_service_subscribe");
-    assert.equal(e.length, 1);
-    assert.match(e[0], new RegExp(`^tenant=${TENANT} plan=starter profile=\\S+ provision=\\S+$`));
-    assert.deepEqual(eintraege(s, "self_service_subscribe_rejected"), []);
-  } finally {
-    await s.close();
-  }
-});
 
 test("cancel ohne Abo -> 409 und Ablehnung mit Grund auditiert", async () => {
   const s = await setup();

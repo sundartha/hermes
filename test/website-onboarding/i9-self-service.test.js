@@ -19,21 +19,15 @@ const SUB_SUSPENDED = "sub-susp";
 const TENANT_SUSPENDED = "t_sub-susp";
 
 const FAKE_CUST = "cus_b";
-const FAKE_PM = "pm_b";
 const FAKE_SESSION = "cs_b";
 const PUBLIC_URL = "https://test.local";
-const OTHER_SESSION = "cs_other";
 function fakeBilling() {
   return {
     createCustomer: async () => ({ customerId: FAKE_CUST }),
-    createSetupCheckoutSession: async () => ({
+    createSubscriptionCheckoutSession: async () => ({
       url: `https://stripe.test/c/${FAKE_SESSION}`,
       sessionId: FAKE_SESSION,
     }),
-    getCheckoutSessionResult: async (id) =>
-      id === OTHER_SESSION
-        ? { customerId: "cus_other", paymentMethodId: "pm_other" }
-        : { customerId: FAKE_CUST, paymentMethodId: FAKE_PM },
   };
 }
 
@@ -105,7 +99,12 @@ async function setup({ bankData } = {}) {
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const app = express();
   app.use(express.json());
-  const cfg = withConfigNamespaces({ paymentEnabled: true, publicUrl: PUBLIC_URL });
+  const cfg = withConfigNamespaces({
+    paymentEnabled: true,
+    publicUrl: PUBLIC_URL,
+    stripeStarterPriceId: "price_starter",
+    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
+  });
   app.use(
     makeSelfServiceRoutes({
       store,
@@ -138,9 +137,7 @@ const getState = (s) => request("GET", `${s.base}/api/self-service/state`, { coo
 const postSettings = (s, body, cookie = s.cookieB) =>
   request("POST", `${s.base}/api/self-service/settings`, { cookie, body });
 const postSetupCheckout = (s, cookie = s.cookieB) =>
-  request("POST", `${s.base}/api/self-service/billing/setup-checkout`, { cookie });
-const getCardReturn = (s, sessionId, cookie = s.cookieB) =>
-  request("GET", `${s.base}/api/self-service/billing/return?session_id=${sessionId}`, { cookie });
+  request("POST", `${s.base}/api/self-service/billing/setup-checkout`, { cookie, body: { plan: "starter" } });
 
 test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, mit greetingTemplates", async () => {
   const s = await setup();
@@ -335,25 +332,6 @@ test("(f3) Fail-closed: POST als suspendierter Tenant -> 403, kein Write", async
   }
 });
 
-test("(g1) hasCard: false ohne Karte, true nach Bindung; payment_method im B-Bucket", async () => {
-  const s = await setup();
-  try {
-    const before = JSON.parse((await getState(s)).body);
-    assert.equal(before.hasCard, false, "ohne Karte: false");
-
-    await postSetupCheckout(s);
-    const ret = await getCardReturn(s, FAKE_SESSION);
-    assert.equal(ret.status, 302);
-
-    const after = JSON.parse((await getState(s)).body);
-    assert.equal(after.hasCard, true, "nach Bindung: true");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripePaymentMethodId, FAKE_PM, "payment_method gespeichert");
-  } finally {
-    await s.close();
-  }
-});
-
 test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", async () => {
   const s = await setup();
   try {
@@ -366,31 +344,6 @@ test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", as
     );
     const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
     assert.equal(t.stripeCustomerId, FAKE_CUST, "Customer im B-Bucket");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g3) return mit fremder session_id -> 403, KEIN payment_method gebunden (Customer-Match)", async () => {
-  const s = await setup();
-  try {
-    await postSetupCheckout(s);
-    const ret = await getCardReturn(s, OTHER_SESSION);
-    assert.equal(ret.status, 403);
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripePaymentMethodId ?? null, null, "kein fremdes payment_method gebunden");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g4) return -> 302 mit Location /app?card=ok", async () => {
-  const s = await setup();
-  try {
-    await postSetupCheckout(s);
-    const ret = await getCardReturn(s, FAKE_SESSION);
-    assert.equal(ret.status, 302);
-    assert.equal(ret.location, "/app?card=ok", "Redirect in die UI");
   } finally {
     await s.close();
   }

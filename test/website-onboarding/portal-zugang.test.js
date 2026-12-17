@@ -7,7 +7,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
-const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -128,42 +127,6 @@ test("AUTH-P7-5: Pre-Mortem-Gegenprobe - der In-Process-MCP-Pfad lebt (echter Lo
     assert.equal(res.status, HTTP_OK, "das gesetzte DASHBOARD_PASSWORD bewirkt nichts");
     const state = await res.json();
     assert.ok(Array.isArray(state.calls), "internalOnly sperrt den echten Loopback nicht aus");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AUTH-P7-7: das Legacy-Checkout-Paar traegt internalOnly", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: GATE_DETEKTOR });
-  try {
-    const setup = await abrufMitFrist(`${srv.localUrl}/api/billing/setup-checkout`, {
-      method: "POST",
-      headers: { ...EXTERN, "Content-Type": "application/json" },
-      body: "{}",
-    });
-    assert.equal(setup.status, HTTP_FORBIDDEN, "extern: POST /api/billing/setup-checkout");
-    keineBasicChallenge(setup, "POST /api/billing/setup-checkout");
-    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/billing\/setup-checkout grund=not_local/.test(srv.stdout));
-
-    const ret = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return?session_id=cs_1`, {
-      headers: EXTERN,
-    });
-    assert.equal(ret.status, HTTP_FORBIDDEN, "extern: GET /api/billing/checkout-return");
-    keineBasicChallenge(ret, "GET /api/billing/checkout-return");
-    assert.doesNotMatch(srv.stdout, /session_id/, "keine session_id in der Audit-Zeile");
-    assert.doesNotMatch(srv.stdout, /cs_1/, "kein cs_1 in der Audit-Zeile");
-
-    const setupLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/setup-checkout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    assert.notEqual(setupLocal.status, HTTP_FORBIDDEN, "intern: POST /api/billing/setup-checkout kommt an internalOnly vorbei");
-    assert.notEqual(setupLocal.status, HTTP_NOT_FOUND, "intern: POST /api/billing/setup-checkout antwortet auch ohne Zahlungsschalter");
-
-    const retLocal = await abrufMitFrist(`${srv.localUrl}/api/billing/checkout-return`);
-    assert.equal(retLocal.status, HTTP_BAD_REQUEST, "intern: GET /api/billing/checkout-return prüft die Abfrage");
-    assert.deepEqual(await retLocal.json(), { error: "session_id_required" });
   } finally {
     await srv.stop();
   }

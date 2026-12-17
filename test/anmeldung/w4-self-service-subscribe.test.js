@@ -18,15 +18,13 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
 };
+const PREIS_JE_TARIF = { starter: CONFIG.stripeStarterPriceId, business: CONFIG.stripeBusinessPriceId };
 
 function fakeBilling(spy = {}) {
   return {
-    createSubscription: async (params) => {
-      spy.params = params;
-      return { subscriptionId: "sub_new", currentPeriodEnd: 1893456000 };
-    },
-    listCustomerSubscriptions: async () => (spy.params ? [stripeAbo(spy.params.priceId)] : []),
+    listCustomerSubscriptions: async () => (spy.priceId ? [stripeAbo(spy.priceId)] : []),
     retrievePaymentMethodType: async () => "card",
   };
 }
@@ -101,26 +99,26 @@ async function setup({ card = true, billing } = {}) {
   };
 }
 
-const subscribe = (s, plan, cookie = s.cookieB) =>
-  request("POST", `${s.base}/api/self-service/billing/subscribe`, { cookie, body: { plan } });
+function bezahltUndZurueck(s, plan, cookie = s.cookieB) {
+  s.billingSpy.priceId = PREIS_JE_TARIF[plan];
+  return request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_b&plan=${plan}`, { cookie });
+}
 const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
-test("(a) Happy: subscribe mit Karte -> Abo persistiert + Tenant aktiv (accounts.setStatus)", async () => {
+test("(a) Happy: Rueckkehr von der Bezahlseite mit Abo bei Stripe -> Abo persistiert + Tenant aktiv (accounts.setStatus)", async () => {
   const s = await setup();
   try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 200);
-    const body = JSON.parse(res.body);
-    assert.equal(body.plan, "starter");
-    assert.equal(body.currentPeriodEnd, 1893456000);
+    const res = await bezahltUndZurueck(s, "starter");
+    assert.equal(res.status, 302);
+    assert.equal(res.location, "/app?sub=ok");
     const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
     assert.equal(t.stripeSubscriptionId, "sub_new");
     assert.equal(t.stripePlanSlug, "starter");
     assert.equal(s.store.tenantSubscription(TENANT_B).zustand, "aktiv", "die Kopie kommt aus dem Abgleich bei Stripe");
     const acct = await s.accounts.resolve(SUB_B);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
-    assert.equal(s.billingSpy.params.priceId, "price_starter");
+    assert.equal(s.store.tenantSubscription(TENANT_B).currentPeriodEnd, 1893456000);
     assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
     assert.deepEqual(s.provisionSpy, [TENANT_B], "Provisioning genau 1x mit dem eigenen Tenant");
   } finally {
@@ -131,62 +129,11 @@ test("(a) Happy: subscribe mit Karte -> Abo persistiert + Tenant aktiv (accounts
 test("(b) state zeigt das Abo (planSlug/currentPeriodEnd), KEIN subscriptionId-Leak", async () => {
   const s = await setup();
   try {
-    await subscribe(s, "business");
+    await bezahltUndZurueck(s, "business");
     const st = JSON.parse((await getState(s)).body);
     assert.equal(st.subscription.planSlug, "business");
     assert.equal(st.subscription.currentPeriodEnd, 1893456000);
     assert.equal("subscriptionId" in st.subscription, false, "sub_-Referenz nicht in der UI-View");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(c) ohne Karte -> 409 no_card + Funnel-Hinweis (next/plan), kein Abo, kein Status-Flip", async () => {
-  const s = await setup({ card: false });
-  try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 409);
-    const body = JSON.parse(res.body);
-    assert.equal(body.error, "no_card");
-    assert.equal(body.next, "setup-checkout");
-    assert.equal(body.plan, "starter");
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripeSubscriptionId ?? null, null, "kein Abo ohne Karte");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(d) bereits abonniert -> 409 already_subscribed (Doppelabbuchungs-Schutz)", async () => {
-  const s = await setup();
-  try {
-    assert.equal((await subscribe(s, "starter")).status, 200);
-    const second = await subscribe(s, "business");
-    assert.equal(second.status, 409);
-    assert.equal(JSON.parse(second.body).error, "already_subscribed");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(e) unbekannter Plan -> 400 unknown_plan", async () => {
-  const s = await setup();
-  try {
-    const res = await subscribe(s, "gold");
-    assert.equal(res.status, 400);
-    assert.equal(JSON.parse(res.body).error, "unknown_plan");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g) ohne Session-Cookie -> 401, kein Abo", async () => {
-  const s = await setup();
-  try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/subscribe`, {
-      body: { plan: "starter" },
-    });
-    assert.equal(res.status, 401);
   } finally {
     await s.close();
   }
@@ -198,9 +145,8 @@ function throwingBilling() {
   };
   return {
     createCustomer: boom("createCustomer"),
-    createSetupCheckoutSession: boom("createSetupCheckoutSession"),
-    createSubscription: boom("createSubscription"),
-    getCheckoutSessionResult: boom("getCheckoutSessionResult"),
+    createSubscriptionCheckoutSession: boom("createSubscriptionCheckoutSession"),
+    listCustomerSubscriptions: boom("listCustomerSubscriptions"),
   };
 }
 
@@ -209,7 +155,7 @@ test("(h) setup-checkout: unerwarteter Stripe-Wurf -> 502 billing_unavailable (k
   try {
     const res = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
       cookie: s.cookieB,
-      body: {},
+      body: { plan: "starter" },
     });
     assert.equal(res.status, 502);
     assert.equal(JSON.parse(res.body).error, "billing_unavailable");
@@ -218,38 +164,14 @@ test("(h) setup-checkout: unerwarteter Stripe-Wurf -> 502 billing_unavailable (k
   }
 });
 
-test("(i) subscribe: unerwarteter Stripe-Wurf -> 502 billing_unavailable (kein Hang)", async () => {
+test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=failed (kein Hang)", async () => {
   const s = await setup({ billing: throwingBilling() });
   try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 502);
-    assert.equal(JSON.parse(res.body).error, "billing_unavailable");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect card=error (kein Hang)", async () => {
-  const s = await setup({ billing: throwingBilling() });
-  try {
-    const res = await request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_x`, {
+    const res = await request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_x&plan=starter`, {
       cookie: s.cookieB,
     });
     assert.equal(res.status, 302);
-    assert.match(res.headers.location, /card=error/);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(k) subscribe: plan als Zahl, Array, Objekt oder fehlend -> 400 unknown_plan, kein Abo", async () => {
-  const s = await setup();
-  try {
-    for (const plan of [7, ["starter"], { slug: "starter" }, undefined]) {
-      const res = await subscribe(s, plan);
-      assert.equal(res.status, 400);
-      assert.equal(JSON.parse(res.body).error, "unknown_plan");
-    }
+    assert.match(res.headers.location, /sub=failed/);
   } finally {
     await s.close();
   }

@@ -41,9 +41,13 @@ function makeBillingSpy() {
         calls.push({ op: "unscheduleCancellation", params });
         return { subscriptionId: params.subscriptionId, cancelAtPeriodEnd: false, currentPeriodEnd: PERIOD_END };
       },
-      createSubscription: async (params) => {
-        calls.push({ op: "createSubscription", params });
-        return { subscriptionId: SUBSCRIPTION_ID, currentPeriodEnd: PERIOD_END };
+      createCustomer: async (params) => {
+        calls.push({ op: "createCustomer", params });
+        return { customerId: "cus_p3" };
+      },
+      createSubscriptionCheckoutSession: async (params) => {
+        calls.push({ op: "createSubscriptionCheckoutSession", params });
+        return { url: "https://checkout.stripe.test/c/p3", sessionId: "cs_p3" };
       },
     },
   };
@@ -119,7 +123,7 @@ const postSettings = (ctx, body, opts = {}) =>
 const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
   { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
-  { path: "/api/self-service/billing/subscribe", body: { plan: "starter" } },
+  { path: "/api/self-service/billing/setup-checkout", body: { plan: "starter" } },
   { path: "/api/self-service/billing/cancel", body: {} },
 ];
 

@@ -2,7 +2,6 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
   customerMatches,
-  bindCardFromSession,
   ensureCustomer,
   startCheckoutWithStaleCustomerHeal,
 } from "../../src/billing/card-setup.ts";
@@ -31,31 +30,6 @@ test("customerMatches: gespeicherter Customer weicht ab -> false (fremde session
 test("customerMatches: gespeicherter Customer == Session-Customer -> true", () => {
   const store = fakeStore({ customerId: "cus_x" });
   assert.equal(customerMatches(store, TENANT, "cus_x"), true);
-});
-
-test("bindCardFromSession: fremder Customer -> ok:false, nichts persistiert", async () => {
-  const store = fakeStore({ customerId: "cus_owner" });
-  const billing = {
-    getCheckoutSessionResult: async () => ({ customerId: "cus_fremd", paymentMethodId: "pm_new" }),
-  };
-  const result = await bindCardFromSession({ store, billing, tenant: TENANT, sessionId: "cs_1" });
-  assert.deepEqual(result, { ok: false, fehler: "customer_mismatch" });
-  assert.equal(store.state.stripe.paymentMethodId, null, "keine fremde Karte gebunden");
-});
-
-test("bindCardFromSession: passender Customer -> ok:true, Karte UND Typ persistiert", async () => {
-  const store = fakeStore({ customerId: "cus_x" });
-  const billing = {
-    getCheckoutSessionResult: async () => ({
-      customerId: "cus_x",
-      paymentMethodId: "pm_new",
-      paymentMethodType: "card",
-    }),
-  };
-  const result = await bindCardFromSession({ store, billing, tenant: TENANT, sessionId: "cs_1" });
-  assert.deepEqual(result, { ok: true, wert: null });
-  assert.equal(store.state.stripe.paymentMethodId, "pm_new");
-  assert.equal(store.state.stripe.paymentMethodType, "card", "GP-P2: der Typ wandert mit");
 });
 
 test("ensureCustomer: existierender Customer wird wiederverwendet, kein zweiter Stripe-Call", async () => {

@@ -15,7 +15,6 @@ const BUSINESS_PREIS = "price_business_rueckkehr";
 const ABO_LISTE = "/v1/subscriptions";
 const ZAHLUNGSARTEN = "/v1/payment_methods/";
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
-const ABO_PFAD = "/api/self-service/billing/subscribe";
 const BEZAHLSEITE = "cs_test_1";
 const ERFOLG = "/app?sub=ok";
 const FEHLSCHLAG = "/app?sub=failed";
@@ -23,16 +22,12 @@ const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const PERIODENBEGINN = 1767225600;
 const PERIODENENDE = 1769904000;
-const BEGINN_BEIM_ANLEGEN = 1;
-const ENDE_BEIM_ANLEGEN = 2;
 const RECHNUNG_CENT = 1900;
-const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const NEU = "sub_rueckkehr_neu";
-const DIREKT = "sub_rueckkehr_direkt";
 const KARTE = "pm_karte_1";
 const ALTE_KARTE = "pm_schon_gebunden";
 const NUMMER_EINGEREIHT = { ok: true, wert: { reason: "queued" } };
@@ -90,11 +85,8 @@ function stripeAttrappe({ abos = [], liste = null }) {
     if (liste) return liste();
     return Response.json({ object: "list", data: abos, has_more: false });
   }
-  const angelegt = () =>
-    Response.json(abo({ id: DIREKT, beginn: BEGINN_BEIM_ANLEGEN, ende: ENDE_BEIM_ANLEGEN }));
   const WEGE = [
     { methode: "GET", passt: (pfad) => pfad === ABO_LISTE, antwort: abosAntwort },
-    { methode: "POST", passt: (pfad) => pfad === ABO_LISTE, antwort: angelegt },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ZAHLUNGSARTEN), antwort: stripeFehler },
   ];
   async function fetchAttrappe(ziel, init = {}) {
@@ -128,16 +120,6 @@ function senden(basis, { methode, pfad, kopf, rumpf }) {
     );
     anfrage.on("error", scheitern);
     anfrage.end(rumpf);
-  });
-}
-
-function aboAbschliessen(basis, cookie, plan) {
-  const rumpf = JSON.stringify({ plan });
-  return senden(basis, {
-    methode: "POST",
-    pfad: ABO_PFAD,
-    kopf: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), Cookie: cookie },
-    rumpf,
   });
 }
 
@@ -196,7 +178,6 @@ async function mitHermes({ stripe = {}, status = "suspended", zahlungsart = null
         runner,
         anfragen: attrappe.anfragen,
         kehreZurueck: (plan = "starter") => zurueckkehren(basis, cookie, plan),
-        abonniere: (plan) => aboAbschliessen(basis, cookie, plan),
       });
     } finally {
       await schliessen();
@@ -221,9 +202,9 @@ async function stand(h) {
   };
 }
 
-function istAktivWieBeiStripe(kopie, kennung = NEU) {
+function istAktivWieBeiStripe(kopie) {
   assert.equal(kopie.zustand, "aktiv", "Kopie hat den Zustand aktiv");
-  assert.equal(kopie.subscriptionId, kennung);
+  assert.equal(kopie.subscriptionId, NEU);
   assert.equal(kopie.planSlug, "starter");
   assert.equal(kopie.currentPeriodStart, PERIODENBEGINN);
   assert.equal(kopie.currentPeriodEnd, PERIODENENDE);
@@ -285,14 +266,12 @@ test("Szenario: die Rückkehr nach einer schon abgeglichenen Rückkehr ändert d
   });
 });
 
-test("Kriterium 15: die Rückkehr bindet die Zahlungsart aus dem Abo, ein anschließendes Direkt-Abo scheitert nicht an no_card", async () => {
+test("Kriterium 15: die Rückkehr bindet die Zahlungsart aus dem Abo", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
     assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
     const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
     assert.equal(paymentMethodId, KARTE, `${KARTE} ist nach der Rückkehr am Mandanten gebunden`);
     assert.equal(paymentMethodType, "card");
-    const antwort = await h.abonniere("starter");
-    assert.notEqual(antwort.koerper?.error, "no_card", "das Direkt-Abo scheitert nicht an der fehlenden Karte");
   });
 });
 
@@ -311,25 +290,5 @@ test("Kriterium 15: eine schon gebundene Zahlungsart bleibt bei der Rückkehr, a
     assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
     assert.equal(h.store.tenantSubscription(MANDANT).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.deepEqual(h.store.tenantStripe(MANDANT), vorher, "die gebundene Zahlungsart bleibt");
-  });
-});
-
-test("Kriterium 11: das Direkt-Abo legt das Abo bei Stripe an, die Kopie entsteht aus dem Abgleich", async () => {
-  await mitHermes({ stripe: { abos: [abo({ id: DIREKT })] }, zahlungsart: ALTE_KARTE }, async (h) => {
-    const antwort = await h.abonniere("starter");
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === ABO_LISTE).length, 1, "genau ein Abo bei Stripe angelegt");
-    istAktivWieBeiStripe(h.store.tenantSubscription(MANDANT), DIREKT);
-  });
-});
-
-test("Kriterium 11: scheitert der Abgleich nach dem Direkt-Abo bei Stripe, bleibt die Kopie feldgleich und ohne Zustand aktiv", async () => {
-  await mitHermes({ stripe: { liste: stripeFehler }, zahlungsart: ALTE_KARTE }, async (h) => {
-    const vorher = h.store.tenantSubscription(MANDANT);
-    await h.abonniere("starter");
-    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === ABO_LISTE).length, 1, "das Abo wurde bei Stripe angelegt");
-    const nachher = h.store.tenantSubscription(MANDANT);
-    assert.notEqual(nachher.zustand, "aktiv");
-    assert.deepEqual(nachher, vorher, "nur der Abgleich schreibt die Kopie, nicht das Anlegen");
   });
 });

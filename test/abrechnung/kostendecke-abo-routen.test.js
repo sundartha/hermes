@@ -11,7 +11,6 @@ import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
-const HTTP_CONFLICT = 409;
 const HTTP_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const SUB = "sub-abo-decke";
@@ -169,11 +168,6 @@ async function speicherStarten() {
 
 function anbieter() {
   return {
-    createSubscription: async () => ({
-      subscriptionId: ABO,
-      currentPeriodStart: PERIODE_ANFANG,
-      currentPeriodEnd: PERIODE_ENDE,
-    }),
     getSubscriptionCheckoutResult: async () => ({
       customerId: KUNDE,
       paymentMethodId: KARTE,
@@ -234,7 +228,6 @@ async function instanz(t, db, { ohneDeckenSchreiben = false } = {}) {
         body,
       });
     return {
-      buchen: () => senden("POST", "subscribe", { plan: "starter" }),
       rueckkehr: (zusatz = "&plan=starter") =>
         senden("GET", `return?session_id=cs_abo_decke${zusatz}`),
       kuendigen: () => senden("POST", "cancel"),
@@ -296,40 +289,9 @@ async function gestoert(t, mandant) {
 const inhalt = (antwort) => ({ status: antwort.status, inhalt: JSON.parse(antwort.body) });
 const ziel = (antwort) => ({ status: antwort.status, ziel: antwort.location });
 const weiter = (pfad) => ({ status: HTTP_FOUND, ziel: pfad });
-const GEBUCHT = { status: HTTP_OK, inhalt: { plan: "starter", currentPeriodEnd: PERIODE_ENDE } };
 const zumKuendigungsstand = (cancelAtPeriodEnd) => ({
   status: HTTP_OK,
   inhalt: { cancelAtPeriodEnd, currentPeriodEnd: PERIODE_ENDE },
-});
-
-test("Buchen: scheitert das Schreiben der Decke, antwortet die Route 502 und der Audit-Eintrag steht", async (t) => {
-  const { db, hermes } = await gestoert(t, OHNE_ABO);
-  const kunde = await hermes.kunde();
-
-  const antwort = await kunde.buchen();
-
-  assert.deepEqual(inhalt(antwort), { status: HTTP_BAD_GATEWAY, inhalt: NICHT_ERREICHBAR });
-  assert.ok(hermes.meldungen.includes("self_service_subscribe"));
-  assert.deepEqual(await decken(db), [ALT]);
-});
-
-test("Buchen: im Gutfall steht die Decke aus dem Tarif in der Datenbank", async (t) => {
-  const { db, hermes } = await aufbau(t, OHNE_ABO);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.buchen()), GEBUCHT);
-  assert.deepEqual(await decken(db), [STARTER]);
-});
-
-test("Buchen: ein bestehendes Abo antwortet 409 und schreibt die Decke nicht", async (t) => {
-  const { db, hermes } = await aufbau(t, MIT_ABO);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.buchen()), {
-    status: HTTP_CONFLICT,
-    inhalt: { error: "already_subscribed" },
-  });
-  assert.deepEqual(await decken(db), [ALT]);
 });
 
 test("Rückkehr: scheitert das Schreiben der Decke, führt sie auf den Fehlerweg, Audit ist erfolgt, keine eigene Bestätigungsmail", async (t) => {
@@ -365,14 +327,6 @@ test("Rückkehr: ein schon aktiviertes Abo bleibt auf dem Erfolgsweg, der Abglei
 
   assert.deepEqual(ziel(await kunde.rueckkehr()), weiter("/app?sub=ok"));
   assert.deepEqual(await decken(db), [STARTER], "die Rueckkehr gleicht ab und schreibt die Decke aus dem Tarif");
-});
-
-test("Rückkehr ohne Tarif: die Karte wird gespeichert und die Decke nicht geschrieben", async (t) => {
-  const { db, hermes } = await aufbau(t, MIT_ABO);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(ziel(await kunde.rueckkehr("")), weiter("/app?card=ok"));
-  assert.deepEqual(await decken(db), [ALT]);
 });
 
 test("Kündigen: scheitert das Schreiben der Decke, antwortet die Route 502, Nachweis und Bestätigung sind erfolgt", async (t) => {
@@ -454,13 +408,6 @@ test("Sperren: gescheitertes Schreiben antwortet 500, der wiederholte Aufruf nac
 });
 
 const OHNE_SCHREIBER = { ohneDeckenSchreiben: true };
-
-test("Speicher ohne Decken-Schreiber: Buchen antwortet wie im Gutfall", async (t) => {
-  const { hermes } = await aufbau(t, OHNE_ABO, OHNE_SCHREIBER);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.buchen()), GEBUCHT);
-});
 
 test("Speicher ohne Decken-Schreiber: die Rückkehr führt auf den Erfolgsweg", async (t) => {
   const { hermes } = await aufbau(t, OHNE_ABO, OHNE_SCHREIBER);

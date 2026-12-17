@@ -28,7 +28,10 @@ const WEBHOOK_PFAD = "/webhooks/stripe";
 const ABO_LISTE = "/v1/subscriptions";
 const ABO_EINZELN = "/v1/subscriptions/";
 const ZAHLUNGSARTEN = "/v1/payment_methods/";
-const ABO_PFAD = "/api/self-service/billing/subscribe";
+const BEZAHLSEITE_PFAD = "/api/self-service/billing/setup-checkout";
+const CHECKOUT_SITZUNGEN = "/v1/checkout/sessions";
+const PORTAL_SITZUNGEN = "/v1/billing_portal/sessions";
+const PORTAL_ADRESSE = "https://billing.stripe.abgleich.invalid/p/session";
 const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
@@ -43,13 +46,11 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const ZEITFENSTER_UEBERSCHRITTEN_S = 301;
 const HTTP_NOT_FOUND = 404;
-const HTTP_CONFLICT = 409;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_SERVER_ERROR = 500;
 const ALT = "sub_abgleich_alt";
 const NEU = "sub_abgleich_neu";
 const ZWEITES = "sub_abgleich_zwei";
-const DIREKT = "sub_abgleich_direkt";
 const KARTE = "pm_karte_1";
 const ALTE_KARTE = "pm_schon_gebunden";
 const AKTIVIERUNGS_ALARM = "[Hermes] Aktivierung wartet auf Provisioning: ";
@@ -77,10 +78,12 @@ before(async () => {
     stripeApiBase: STRIPE_BASIS,
     stripeStarterPriceId: STARTER_PREIS,
     stripeBusinessPriceId: BUSINESS_PREIS,
+    stripeNumberSetupPriceId: "price_einrichtung_abgleich",
     betterstackAlertUrl: VORFALL_ADRESSE,
   });
   Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
   config.auth.sessionSecret = WEB_SITZUNGS_GEHEIMNIS;
+  config.server.publicUrl = "https://hermes.abgleich.invalid";
 });
 
 function abo({
@@ -138,7 +141,8 @@ function stripeAttrappe({ abos = [], liste = null, zahlungsartArt = null }) {
   };
   const WEGE = [
     { methode: "GET", passt: (pfad) => pfad === ABO_LISTE, antwort: (_pfad, adresse, init) => abosAntwort(adresse, init) },
-    { methode: "POST", passt: (pfad) => pfad === ABO_LISTE, antwort: () => Response.json(abo({ id: DIREKT })) },
+    { methode: "POST", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ id: "cs_abgleich", url: "https://checkout.stripe.abgleich.invalid/c" }) },
+    { methode: "POST", passt: (pfad) => pfad === PORTAL_SITZUNGEN, antwort: () => Response.json({ id: "bps_abgleich", url: PORTAL_ADRESSE }) },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ABO_EINZELN), antwort: aboAntwort },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ZAHLUNGSARTEN), antwort: zahlungsartAntwort },
   ];
@@ -208,11 +212,11 @@ async function signiertSenden(basis, meldung, { geheimnis = STRIPE_ROUTEN_GEHEIM
   });
 }
 
-function aboAbschliessen(basis, cookie, plan) {
+function bezahlseiteOeffnen(basis, cookie, plan) {
   const rumpf = JSON.stringify({ plan });
   return senden(basis, {
     methode: "POST",
-    pfad: ABO_PFAD,
+    pfad: BEZAHLSEITE_PFAD,
     kopf: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), Cookie: cookie },
     rumpf,
   });
@@ -274,7 +278,7 @@ async function mitHermes(
         anfragen: attrappe.anfragen,
         vorfaelle: attrappe.vorfaelle,
         melde: (meldung, signatur) => signiertSenden(basis, meldung, signatur),
-        abonniere: (plan) => aboAbschliessen(basis, cookie, plan),
+        oeffneBezahlseite: (plan) => bezahlseiteOeffnen(basis, cookie, plan),
       });
     } finally {
       await schliessen();
@@ -556,12 +560,10 @@ for (const [fall, status, zustand] of [
   });
 }
 
-test("Kriterium 15: nach der Bindung scheitert ein Direkt-Abo nicht an no_card", async () => {
+test("Kriterium 15: die Meldung bindet die Zahlungsart aus dem Abo am Mandanten", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
     assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
-    const antwort = await h.abonniere("starter");
-    assert.notEqual(antwort.koerper?.error, "no_card", "das Direkt-Abo scheitert nicht an der fehlenden Karte");
   });
 });
 
@@ -603,20 +605,21 @@ test("Kriterium 15: scheitert die Nachfrage nach dem Typ, wird die Zahlungsart o
   });
 });
 
-test("Kriterium 16a: leere Kopie mit Abo-Kennung (Bestand) bekommt 409 already_subscribed, bei Stripe entsteht kein Abo", async () => {
+test("Kriterium 16a: leere Kopie mit Abo-Kennung (Bestand) bekommt das Kundenportal, bei Stripe entsteht keine Checkout-Session", async () => {
   await mitHermes({ status: "active", zahlungsart: ALTE_KARTE, kopie: { subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
-    const antwort = await h.abonniere("starter");
-    assert.equal(antwort.status, HTTP_CONFLICT);
-    assert.equal(antwort.koerper.error, "already_subscribed");
-    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === "/v1/subscriptions").length, 0);
+    const antwort = await h.oeffneBezahlseite("starter");
+    assert.equal(antwort.status, HTTP_OK);
+    assert.deepEqual(antwort.koerper, { url: PORTAL_ADRESSE });
+    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === CHECKOUT_SITZUNGEN).length, 0);
   });
 });
 
-test("Kriterium 16a und 12: Kopie beendet bekommt kein already_subscribed, das neue Abo entsteht bei Stripe mit fester API-Version", async () => {
+test("Kriterium 16a und 12: Kopie beendet bekommt kein Kundenportal, die Bezahlseite für das neue Abo entsteht bei Stripe mit fester API-Version", async () => {
   await mitHermes({ status: "suspended", zahlungsart: ALTE_KARTE, kopie: { zustand: "beendet", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
-    const antwort = await h.abonniere("starter");
-    assert.notEqual(antwort.status, HTTP_CONFLICT, `Kopie beendet heißt kein laufendes Abo (${JSON.stringify(antwort.koerper)})`);
-    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === "/v1/subscriptions").length, 1);
+    const antwort = await h.oeffneBezahlseite("starter");
+    assert.equal(antwort.status, HTTP_OK, `Kopie beendet heißt kein laufendes Abo (${JSON.stringify(antwort.koerper)})`);
+    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === CHECKOUT_SITZUNGEN).length, 1);
+    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === PORTAL_SITZUNGEN).length, 0);
     alleMitVersion(h.anfragen);
   });
 });

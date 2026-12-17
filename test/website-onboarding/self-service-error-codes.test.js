@@ -73,7 +73,7 @@ test("WEB-10 (SOLL, rot) - fehlende PUBLIC_URL liefert einen sprachneutralen Cod
     const res = await abrufMitFrist(`${srv.base}/api/self-service/billing/setup-checkout`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: srv.cookie },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ plan: "starter" }),
     });
     assert.equal(res.status, 500);
     const json = await res.json();
