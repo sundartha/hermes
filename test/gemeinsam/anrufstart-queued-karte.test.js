@@ -7,7 +7,6 @@ import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const KARTE = (await ausgelieferteWidgets()).call;
 const BLOECKE = skriptbloecke(KARTE);
-const I18N_BLOCK = BLOECKE.find((code) => code.includes("HermesI18n = {"));
 const BIND_BLOCK = BLOECKE.find((code) => code.includes("function renderRows"));
 const EIGENER_BLOCK = kartenSkript(KARTE);
 
@@ -82,7 +81,6 @@ function starteKarte(doc) {
   sandbox.setTimeout = () => 1;
   sandbox.clearTimeout = () => {};
   vm.createContext(sandbox);
-  vm.runInContext(I18N_BLOCK, sandbox);
   vm.runInContext(EIGENER_BLOCK, sandbox);
   return (structuredContent, meta) =>
     lauscher.forEach((handler) => handler({ data: nachricht(structuredContent, meta) }));

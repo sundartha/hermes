@@ -39,6 +39,7 @@ function neutralesElement() {
     firstChild: null,
     appendChild: (kind) => kind,
     removeChild: (kind) => kind,
+    addEventListener() {},
   };
 }
 
@@ -64,7 +65,13 @@ export function nachgestelltesFenster({ readyState = "complete", beschriftungen 
   };
   fenster.MutationObserver = NeutralerBeobachter;
   fenster.addEventListener = (art, fn) => {
-    hoerer[art] = fn;
+    const bisher = hoerer[art];
+    hoerer[art] = bisher
+      ? (ereignis) => {
+          bisher(ereignis);
+          fn(ereignis);
+        }
+      : fn;
   };
   return {
     fenster,
@@ -93,11 +100,6 @@ function setztUebersetzung(code) {
     typeof api.observe === "function" &&
     typeof api.ERGEBNIS_SAETZE === "object"
   );
-}
-
-export function uebersetzungsskripteImKopf(html) {
-  const kopf = html.slice(0, html.indexOf("<body"));
-  return skriptbloecke(kopf).filter((code) => setztUebersetzung(code));
 }
 
 export function uebersetzungsskripte(html) {

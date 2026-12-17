@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { kartenFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const UI_READY_EVENT = "hermes:ui-ready";
 const UI_READY_FLAG = "__hermesUiReady";
 const CALL_SKRIPT = kartenSkript((await ausgelieferteWidgets()).call);
+const BILDER_JE_MELDUNG = 6;
 
 function makeElement(onRingWrite) {
   return {
@@ -31,7 +33,8 @@ function startCard() {
   let ringWrites = 0;
   const countRingWrite = () => { ringWrites += 1; };
   const elements = new Map();
-  const doc = {
+  const fluegel = kartenFluegel();
+  const kartenDokument = {
     querySelector(sel) {
       if (!elements.has(sel)) elements.set(sel, makeElement(sel.startsWith("[data-ring") ? countRingWrite : () => {}));
       return elements.get(sel);
@@ -40,10 +43,9 @@ function startCard() {
     documentElement: { lang: "" },
     createElement: () => makeElement(() => {}),
   };
-  const setStatusCalls = [];
-  const sandbox = { document: doc, parent: { postMessage() {} } };
+  const doc = fluegel.dokument(kartenDokument);
+  const sandbox = { document: doc, parent: { postMessage() {} }, ...fluegel.globale };
   sandbox.window = sandbox;
-  sandbox.HermesWingCanvas = { mount: () => ({ setStatus: (s) => setStatusCalls.push(s) }) };
   const listeners = {};
   sandbox.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
   sandbox.CustomEvent = function CustomEvent(type) { this.type = type; };
@@ -54,6 +56,7 @@ function startCard() {
   sandbox.clearTimeout = () => {};
   vm.createContext(sandbox);
   vm.runInContext(CALL_SKRIPT, sandbox);
+  fluegel.naechstesBild();
   sandbox[UI_READY_FLAG] = true;
   sandbox.dispatchEvent(new sandbox.CustomEvent(UI_READY_EVENT));
   const meldung = (status) => {
@@ -61,7 +64,7 @@ function startCard() {
       params: { structuredContent: { call_id: "c1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } };
     for (const fn of listeners.message || []) fn({ data: nachricht });
   };
-  return { meldung, setStatusCalls, ringWrites: () => ringWrites, doc };
+  return { meldung, fluegel, ringWrites: () => ringWrites, doc };
 }
 
 test("T-karte-status-gleich: wiederholte Antworten mit gleichem Status fassen Pille, Ring und Klassen nicht an", () => {
@@ -69,22 +72,30 @@ test("T-karte-status-gleich: wiederholte Antworten mit gleichem Status fassen Pi
   karte.meldung("in_progress");
   const ringNachErster = karte.ringWrites();
   const wingNachErster = karte.doc.querySelector("[data-wing]").classWrites;
+  const gezeichnet = [karte.fluegel.bilder(BILDER_JE_MELDUNG)];
   karte.meldung("in_progress");
+  gezeichnet.push(karte.fluegel.bilder(BILDER_JE_MELDUNG));
   karte.meldung("in_progress");
+  gezeichnet.push(karte.fluegel.bilder(BILDER_JE_MELDUNG));
 
   assert.equal(karte.ringWrites(), ringNachErster);
   assert.equal(karte.doc.querySelector("[data-wing]").classWrites, wingNachErster);
-  assert.ok(karte.setStatusCalls.every((s) => s === "working"));
+  const [durchgehend] = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_JE_MELDUNG * gezeichnet.length]] });
+  assert.ok(durchgehend.length > 0);
+  assert.deepEqual(gezeichnet.flat(), durchgehend, "der Flügel schlägt bei gleichem Status working ohne Neustart weiter");
   assert.equal(karte.doc.querySelector("[data-mcp=\"status\"]").textContent, "in_progress");
 });
 
 test("T-karte-status-wechsel: ein anderer Status erreicht Fluegel und Ring genau einmal", () => {
   const karte = startCard();
   karte.meldung("in_progress");
+  const vorher = karte.fluegel.bilder(BILDER_JE_MELDUNG);
   const ringVorher = karte.ringWrites();
   karte.meldung("completed");
   karte.meldung("completed");
+  const danach = karte.fluegel.bilder(BILDER_JE_MELDUNG);
 
-  assert.equal(karte.setStatusCalls.at(-1), "success");
+  const erwartet = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_JE_MELDUNG], ["success", BILDER_JE_MELDUNG]] });
+  assert.deepEqual([vorher, danach], erwartet, "der Flügel zeigt nach dem Wechsel genau einmal success");
   assert.ok(karte.ringWrites() > ringVorher);
 });

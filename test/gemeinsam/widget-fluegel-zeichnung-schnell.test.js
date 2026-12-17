@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineSkript } from "./hilfe-7235-widgets.js";
 
 const BILD = 224;
 const ZELLEN_FEIN = 16 * 24;
 const DREIECKE_FEIN = ZELLEN_FEIN * 2;
 const WIDGETS = await ausgelieferteWidgets();
-const ENGINE = skriptbloecke(WIDGETS.call).find((block) => block.includes("HermesWingCanvas") && block.includes("FPS_CAP_DEFAULT"));
+const ENGINE = fluegelEngineSkript(WIDGETS.calls);
 
 function tinte(bis) {
   const data = new Uint8ClampedArray(BILD * BILD * 4);

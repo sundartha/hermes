@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const UI_INITIALIZE_ID = 1;
 const CALL_ID = "call_sprache_1";
 const WIDGETS = await ausgelieferteWidgets();
-const SKRIPT_I18N = skriptbloecke(WIDGETS.call).find((code) => code.includes("HermesI18n = {"));
 const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 
 function element() {
@@ -67,7 +66,6 @@ function karteImBrowser() {
   };
   sandbox.dispatchEvent = () => {};
   vm.createContext(sandbox);
-  vm.runInContext(SKRIPT_I18N, sandbox);
   vm.runInContext(SKRIPT_CALL, sandbox);
   hole('[data-mcp="call_id"]').textContent = CALL_ID;
   const sende = (daten) => hoerer.forEach((h) => h({ data: daten }));

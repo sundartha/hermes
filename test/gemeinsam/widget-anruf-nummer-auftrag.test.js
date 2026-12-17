@@ -44,7 +44,7 @@ function karte() {
   const hoerer = [];
   const gesendet = [];
   const fenster = {
-    document: { querySelector: hole },
+    document: { querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage: (nachricht) => gesendet.push(nachricht.params) },
     __hermesUiReady: true,

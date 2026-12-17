@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import crypto from "node:crypto";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineSkript } from "./hilfe-7235-widgets.js";
 
 const WING_BASE64_MAX = 20000;
 const GRENZE_ROH = { call: 102400, "my-number": 71680, calls: 71680, "agent-status": 71680 };
@@ -75,11 +75,9 @@ function wartendesBild(eigenschaften) {
   return bild;
 }
 
-async function engineAusCall() {
-  const { call } = await ausgelieferteWidgets();
-  const engine = skriptbloecke(call).find((block) => block.includes("HermesWingCanvas"));
-  assert.ok(engine, "Engine nicht im ausgelieferten Widget");
-  return engine;
+async function ausgelieferteEngine() {
+  const { calls } = await ausgelieferteWidgets();
+  return fluegelEngineSkript(calls);
 }
 
 function rundeWege(wege) {
@@ -96,7 +94,7 @@ const ERSTE_PUNKTE = [[-3.38, 0.96], [9.35, 0.78], [9.18, 9.39], [-3.12, 0.59]];
 const LETZTER_PUNKT = [76.47, 92.76];
 
 test("Ein 500-px-Bild wird in der Karte an festen Koordinaten gezeichnet", async () => {
-  const wege = zeichne(baueUmgebung(await engineAusCall(), { image: fertigesBild(500) }, KEIN_NEUES_BILD));
+  const wege = zeichne(baueUmgebung(await ausgelieferteEngine(), { image: fertigesBild(500) }, KEIN_NEUES_BILD));
   assert.equal(wege.length, WEGE_ANZAHL);
   assert.equal(hashVon(rundeWege(wege)), WEGE_HASH);
   ERSTE_PUNKTE.forEach(([x, y], i) => {
@@ -107,7 +105,7 @@ test("Ein 500-px-Bild wird in der Karte an festen Koordinaten gezeichnet", async
 });
 
 test("Ein 224-px-Bild landet an denselben festen Koordinaten, ohne dass ein Bild neu geladen wird", async () => {
-  const engine = await engineAusCall();
+  const engine = await ausgelieferteEngine();
   const klein = zeichne(baueUmgebung(engine, { image: fertigesBild(224) }, KEIN_NEUES_BILD));
   assert.equal(klein.length, WEGE_ANZAHL);
   ERSTE_PUNKTE.forEach(([x, y], i) => {
@@ -117,7 +115,7 @@ test("Ein 224-px-Bild landet an denselben festen Koordinaten, ohne dass ein Bild
 });
 
 test("Ein noch nicht geladenes Bild wird erst nach dem load-Ereignis gezeichnet", async () => {
-  const engine = await engineAusCall();
+  const engine = await ausgelieferteEngine();
   const bild = wartendesBild({ complete: false, naturalWidth: 224 });
   const umgebung = baueUmgebung(engine, { image: bild }, KEIN_NEUES_BILD);
   assert.equal(typeof bild.geladen, "function", "kein load-Handler registriert");
@@ -127,7 +125,7 @@ test("Ein noch nicht geladenes Bild wird erst nach dem load-Ereignis gezeichnet"
 });
 
 test("Ein Bild ohne Breite wird erst nach dem load-Ereignis gezeichnet, auch wenn es als fertig gilt", async () => {
-  const engine = await engineAusCall();
+  const engine = await ausgelieferteEngine();
   const bild = wartendesBild({ complete: true, naturalWidth: 0 });
   const umgebung = baueUmgebung(engine, { image: bild }, KEIN_NEUES_BILD);
   assert.equal(typeof bild.geladen, "function", "kein load-Handler registriert");
@@ -135,7 +133,7 @@ test("Ein Bild ohne Breite wird erst nach dem load-Ereignis gezeichnet, auch wen
 });
 
 test("Ein Bild, das nicht als fertig gilt, wartet auch bei vorhandener Breite", async () => {
-  const engine = await engineAusCall();
+  const engine = await ausgelieferteEngine();
   const bild = wartendesBild({ naturalWidth: 224 });
   const umgebung = baueUmgebung(engine, { image: bild }, KEIN_NEUES_BILD);
   assert.equal(typeof bild.geladen, "function", "kein load-Handler registriert");
@@ -143,7 +141,7 @@ test("Ein Bild, das nicht als fertig gilt, wartet auch bei vorhandener Breite", 
 });
 
 test("Ohne Option image lädt die Engine das Bild über src in ein neues Image", async () => {
-  const engine = await engineAusCall();
+  const engine = await ausgelieferteEngine();
   const geladen = [];
   function BildKlasse() {
     this.complete = true;
