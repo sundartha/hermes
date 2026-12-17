@@ -1,4 +1,4 @@
-import { MAX_CALL_DURATION_CAP_S, MANDATE_OUT_OF_SCOPE_VALUES, KEY_FACTS_LIMITS } from "./begriffe/anrufe.ts";
+import { MANDATE_OUT_OF_SCOPE_VALUES, KEY_FACTS_LIMITS } from "./begriffe/anrufe.ts";
 import { CONSULT_ANSWER_MODE } from "./begriffe/rueckfrage.ts";
 import "./call-result.ts";
 import "./restricted-data.ts";
@@ -21,7 +21,6 @@ export { pickTranscript } from "./mcp/anruf-ergebnis.ts";
 
 export function registerTools(server, optionen = {}) {
   const begriffe = {
-    MAX_CALL_DURATION_CAP_S,
     MANDATE_OUT_OF_SCOPE_VALUES,
     KEY_FACTS_LIMITS,
     CONSULT_ANSWER_MODE,

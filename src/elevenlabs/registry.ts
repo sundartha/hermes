@@ -1,7 +1,6 @@
 import { fetchConversation, fetchPhoneNumber } from "./convai.ts";
 import {
   ANSWERED_REASON_NOT_ANSWERED,
-  ELEVENLABS_PROVIDER_MAX_DURATION_S,
   anrufSprechtextHatKlammer,
   endeZeitpunktFuer,
   makeElevenLabsOutbound,
@@ -27,7 +26,6 @@ interface AnrufstartPort {
   inboundElLocaleOf: typeof inboundElLocaleOf;
   anrufSprechtextHatKlammer: typeof anrufSprechtextHatKlammer;
   endeZeitpunktFuer: typeof endeZeitpunktFuer;
-  ELEVENLABS_PROVIDER_MAX_DURATION_S: typeof ELEVENLABS_PROVIDER_MAX_DURATION_S;
   ANSWERED_REASON_NOT_ANSWERED: typeof ANSWERED_REASON_NOT_ANSWERED;
 }
 
@@ -41,7 +39,6 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
   inboundElLocaleOf,
   anrufSprechtextHatKlammer,
   endeZeitpunktFuer,
-  ELEVENLABS_PROVIDER_MAX_DURATION_S,
   ANSWERED_REASON_NOT_ANSWERED,
 });
 

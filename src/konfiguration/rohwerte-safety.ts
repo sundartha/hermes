@@ -1,4 +1,4 @@
-import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_DAY } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 export function rohwerteFristen(
@@ -30,7 +30,6 @@ export function rohwerteSafety(
     MAX_CALLS_PER_HOUR?: string | undefined;
     PER_TARGET_CALL_CAP?: string | undefined;
     PER_TARGET_WINDOW_MS?: string | undefined;
-    CAP_FAREWELL_LEAD_MS?: string | undefined;
     RESERVE_RELEASE_GRACE_MS?: string | undefined;
     RATE_LIMIT_PER_MIN?: string | undefined;
     SERVER_INSTANCES?: string | undefined;
@@ -47,7 +46,6 @@ export function rohwerteSafety(
   maxCallsPerHour: number;
   perTargetCallCap: number;
   perTargetWindowMs: number;
-  capFarewellLeadMs: number;
   reserveReleaseGraceMs: number;
   rateLimitPerMin: number;
   serverInstanzen: number;
@@ -71,11 +69,6 @@ export function rohwerteSafety(
     perTargetWindowMs: numEnv("PER_TARGET_WINDOW_MS", env.PER_TARGET_WINDOW_MS, {
       fallback: MS_PER_DAY,
       min: 1,
-    }),
-    capFarewellLeadMs: numEnv("CAP_FAREWELL_LEAD_MS", env.CAP_FAREWELL_LEAD_MS, {
-      fallback: 20000,
-      min: 0,
-      max: MS_PER_MINUTE,
     }),
     reserveReleaseGraceMs: numEnv("RESERVE_RELEASE_GRACE_MS", env.RESERVE_RELEASE_GRACE_MS, {
       fallback: 15000,

@@ -4,7 +4,7 @@ import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { ergebnisOderNull } from "./ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
@@ -123,7 +123,7 @@ interface CallLifecycle {
 }
 
 function callMaxDurationMs(call: Call): number {
-  return computeMaxDurationMs(call, MAX_CALL_DURATION_CAP_S);
+  return computeMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S);
 }
 
 interface FristZiel {
@@ -172,7 +172,7 @@ function activeCallsOf(store: Store): Call[] {
 
 function abgelaufeneVon(store: Store, classifyCallTime: CallLifecycleDeps["classifyCallTime"]): Call[] {
   const nowMs = jetztMs();
-  return activeCallsOf(store).filter((call) => classifyCallTime(call, nowMs, MAX_CALL_DURATION_CAP_S).expired);
+  return activeCallsOf(store).filter((call) => classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired);
 }
 
 function readCall(store: Store, callId: string): Promise<Call | null | undefined> | Call | null | undefined {
@@ -238,7 +238,7 @@ export function makeCallLifecycle({
         return;
       }
       const endedAtIso = new Date(
-        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), MAX_CALL_DURATION_CAP_S),
+        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), ELEVENLABS_HOECHSTDAUER_S),
       ).toISOString();
       await beendeAnruf(
         { id: callId },
@@ -271,7 +271,7 @@ export function makeCallLifecycle({
   async function terminateExpiredCall(call: Call): Promise<void> {
     if (call.bridgedAt) zaehleFristVersaeumt(VERSAEUMTE_FRIST.abschluss);
     await ohneWeg(call, CAP_FAILURE_REASON);
-    const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, MAX_CALL_DURATION_CAP_S).expired;
+    const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
 
@@ -294,7 +294,7 @@ export function makeCallLifecycle({
 
   async function reattachActiveCall(callId: string): Promise<ReattachResult> {
     const result = await reattachActiveCallCore(callId, {
-      attachActiveCall: store.attachActiveCall, maxCallDurationS: MAX_CALL_DURATION_CAP_S,
+      attachActiveCall: store.attachActiveCall, maxCallDurationS: ELEVENLABS_HOECHSTDAUER_S,
       terminateCappedCall, scheduleMaxDurationEnd,
       budgetAxisFor: minuten.minutenErschoepft,
       terminateOverBudgetCall: (id: string, providerCallSid: string) =>

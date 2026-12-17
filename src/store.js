@@ -550,7 +550,7 @@ export { zustandsFunktionen };
 export { ersatzNummerEintragen, ersatzSpurEntfernen } from "./store/ersatz-spur.js";
 export { speicherBereiche } from "./store/bereiche.js";
 export { kaufAnspruchVon } from "./store/nummernkauf-anspruch-sql.ts";
-export { MAX_CALL_DURATION_CAP_S } from "./begriffe/anrufe.ts";
+export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
 export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
 export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";

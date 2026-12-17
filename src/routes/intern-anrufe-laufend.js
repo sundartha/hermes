@@ -21,7 +21,7 @@ const LESE_FRIST_MS = LESE_FRIST_S * MS_PER_SECOND;
 
 function laeuft(call, nowMs, store) {
   if (call.status !== ANRUF_AKTIV) return false;
-  return !store.classifyCallTime(call, nowMs, store.MAX_CALL_DURATION_CAP_S).expired;
+  return !store.classifyCallTime(call, nowMs, store.ELEVENLABS_HOECHSTDAUER_S).expired;
 }
 
 export async function laufendeAnrufe(store, nowMs) {

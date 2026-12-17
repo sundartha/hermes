@@ -4,7 +4,7 @@ import { elSipUri } from "./inbound-sip-uri.ts";
 import { dialSip, hangup, redirect, sayWithVoiceId } from "../telephony/directives.ts";
 import { callMaxDurationMs } from "../call-duration.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
 interface Anruf {
@@ -113,7 +113,7 @@ export function elUebergabeDirektiven({
       password: zugang.password,
       callerId: did,
       timeoutS: EL_DIAL_RING_TIMEOUT_S,
-      timeLimitS: callMaxDurationMs(call, MAX_CALL_DURATION_CAP_S) / MS_PER_SECOND,
+      timeLimitS: callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND,
       statusCallbackUrl: `${publicUrl}${elBeinUrl(call.id)}`,
       answerOnBridge: EL_DIAL_ANSWER_ON_BRIDGE,
       ringbackAudioUrl: begruessungslautUrl,

@@ -6,7 +6,8 @@ import { LOCALES, afterGreeting } from "../i18n/locales.ts";
 import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { callMaxDurationMs } from "../call-duration.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
@@ -58,18 +59,13 @@ const PERMANENT_FETCH_STATUS = Object.freeze([HTTP_UNAUTHORIZED, HTTP_NOT_FOUND]
 
 export { PERMANENT_ERROR_STREAK_LIMIT } from "./fehlerserie.ts";
 
-export const ELEVENLABS_PROVIDER_MAX_DURATION_S = 600;
+const INBOUND_NACHLAUF_FRIST_S = 600;
 
-export const INBOUND_NACHLAUF_FRIST_MS = ELEVENLABS_PROVIDER_MAX_DURATION_S * MS_PER_SECOND;
+export const INBOUND_NACHLAUF_FRIST_MS = INBOUND_NACHLAUF_FRIST_S * MS_PER_SECOND;
 
 
 const ABFRAGE_UEBERNAHME_MS = 30_000;
 const ABFRAGE_FRIST_FEHLER = "[fristen] Abfrage-Frist schreiben fehlgeschlagen:";
-
-function callUnderProviderCap(call) {
-  const eigeneFrist = Number(call.maxDurationS) || ELEVENLABS_PROVIDER_MAX_DURATION_S;
-  return { ...call, maxDurationS: Math.min(eigeneFrist, ELEVENLABS_PROVIDER_MAX_DURATION_S) };
-}
 
 export const EL_ABORT_PROVIDER_TIMEOUT_MS = 10000;
 
@@ -566,7 +562,7 @@ export function initiationContent({
       lookupAllowed,
       tenantToken,
       eroeffnungGesagt,
-      callLimitS: String(callUnderProviderCap(call).maxDurationS),
+      callLimitS: String(callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
     }),
     conversation_config_override: start.override,
     ...(environment === "production" ? {} : { environment }),
@@ -587,7 +583,7 @@ export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
 }
 
 function carrierEndeIso(call, nowMs) {
-  return new Date(cappedEndedAtMs(call, carrierEndMsOf(call, nowMs), MAX_CALL_DURATION_CAP_S)).toISOString();
+  return new Date(cappedEndedAtMs(call, carrierEndMsOf(call, nowMs), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 const TRAEGER_ANKER_BLEIBT = keepAnchor(null);
@@ -595,7 +591,7 @@ const ankerFuerPolitik = (politik, anbieterAnker) => (politik.ankerNachziehen ? 
 
 function pollFristAbgelaufen(call, nowMs, politik) {
   if (politik.fristAnker === FRIST_ANKER.NACHLAUF_START) return nachlaufFristAbgelaufen(call, nowMs);
-  return classifyCallTime(callUnderProviderCap(call), nowMs, ELEVENLABS_PROVIDER_MAX_DURATION_S).expired;
+  return classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
 }
 
 function nachlaufFristAbgelaufen(call, nowMs) {
@@ -610,7 +606,7 @@ export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
 
 function endeOhneErgebnisIso({ call, nowMs, politik }) {
   if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE) return carrierEndeIso(call, nowMs);
-  return new Date(cappedEndedAtMs(callUnderProviderCap(call), nowMs, ELEVENLABS_PROVIDER_MAX_DURATION_S)).toISOString();
+  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 async function finishWithoutProviderResult({
