@@ -219,7 +219,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     body.set("metadata[tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
-    if (locale) body.set("locale", locale);
+    if (locale) {
+      body.set("locale", locale);
+      body.set("subscription_data[metadata][sprache]", locale);
+    }
     const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
       method: "POST",
       headers,

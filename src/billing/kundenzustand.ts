@@ -25,7 +25,7 @@ const ZUSTAND_JE_STATUS: Readonly<Record<string, Zustand>> = Object.freeze({
 const ZEITPUNKT = z.number().nullish().catch(null);
 const WAHRHEITSWERT = z.boolean().nullish().catch(null);
 const TEXT_ODER_LEER = z.string().nullish().catch(null);
-const TEXTFASSUNG = z.object({ widerruf_beginn_text: TEXT_ODER_LEER }).passthrough();
+const TEXTFASSUNG = z.object({ sprache: TEXT_ODER_LEER, widerruf_beginn_text: TEXT_ODER_LEER }).passthrough();
 const METADATEN = TEXTFASSUNG.nullish().catch(null);
 const PREIS = z.object({ id: z.string() });
 const PREIS_ODER_LEER = PREIS.nullish().catch(null);
@@ -95,8 +95,11 @@ function endetAmVon(abo: StripeAbo, periodenende: number | null): number | null 
   return abo.cancel_at_period_end === true ? periodenende : null;
 }
 
-const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] =>
-  abo.metadata?.widerruf_beginn_text?.endsWith("-de") ? "de" : "en";
+const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] => {
+  const angabe = abo.metadata?.sprache;
+  if (angabe === "de" || angabe === "en") return angabe;
+  return abo.metadata?.widerruf_beginn_text?.endsWith("-de") ? "de" : "en";
+};
 
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
