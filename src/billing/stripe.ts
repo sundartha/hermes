@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { config } from "../config.ts";
-import { paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
+import { paymentMethodTypeOf } from "./webhook.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
@@ -8,7 +8,6 @@ import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
-const periodFieldsVon: (sub: unknown) => { currentPeriodStart: unknown; currentPeriodEnd: unknown } = periodFieldsOf;
 const anfrage: (
   url: string,
   optionen: { method: string; headers: Kopfzeilen; body?: URLSearchParams; fristMs: number },

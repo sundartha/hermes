@@ -444,7 +444,7 @@
   },
   "src/self-service-routes.js": {
     "id-length": {
-      "count": 7
+      "count": 6
     },
     "max-lines-per-function": {
       "count": 1
