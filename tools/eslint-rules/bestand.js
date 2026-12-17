@@ -48,11 +48,13 @@ export function gezaehlt(eintraege) {
 
 export function kontingent(anzahl) {
   const uebrig = new Map(anzahl);
-  return (schluessel) => {
+  const pruefe = (schluessel) => {
     const frei = uebrig.get(schluessel) ?? 0;
     uebrig.set(schluessel, frei - 1);
     return frei > 0;
   };
+  pruefe.uebrig = () => [...uebrig.values()].reduce((summe, frei) => summe + Math.max(frei, 0), 0);
+  return pruefe;
 }
 
 function nachDateiGezaehlt(befunde) {
@@ -80,5 +82,6 @@ export function bestandDerDatei(context) {
   const [{ bestand } = {}] = context.options;
   const datei = pfadInDerWurzel(context.cwd, context.filename);
   const nachDatei = bestand === undefined ? new Map() : gelesenerBestand(resolve(context.cwd, bestand));
-  return { datei, eingefroren: kontingent(nachDatei.get(datei) ?? []) };
+  const eingefroren = kontingent(nachDatei.get(datei) ?? []);
+  return { datei, eingefroren, uebrig: eingefroren.uebrig };
 }

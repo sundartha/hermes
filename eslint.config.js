@@ -47,6 +47,7 @@ const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
 export const HERMES_REGELN_DATEI = new URL("./tools/eslint-rules/index.js", import.meta.url);
 const QUELLTEXT_BESTAND = "tools/basis/quelltext-als-text.json";
+const MODULWEITE_SAMMLUNG_BESTAND = "tools/basis/modulweite-sammlung.json";
 const WURZEL = new URL("./", import.meta.url);
 const vorhanden = (datei) => existsSync(new URL(datei, WURZEL));
 function vorhandenerPfad(datei) {
@@ -324,6 +325,11 @@ const hermesBloecke = [
     rules: {
       "hermes/kein-quelltext-als-text": ["error", { bestand: QUELLTEXT_BESTAND }],
     },
+  },
+  {
+    name: "hermes-modulweite-sammlung",
+    files: ["src/elevenlabs/**/*.{js,ts}", "src/telephony/**/*.{js,ts}", "src/routes/**/*.{js,ts}"],
+    rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
   {
     name: "hermes-wort-nur-in",

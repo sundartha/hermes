@@ -7,6 +7,7 @@ import { pfadInDerWurzel } from "./bestand.js";
 import { festerText, knotenUnter, schluesselName, zugriffsName } from "./knoten.js";
 import keinQuelltextAlsText from "./kein-quelltext-als-text.js";
 import keineKommentare from "./keine-kommentare.js";
+import modulweiteSammlung from "./modulweite-sammlung.js";
 import { ANRUFENDE_WOERTER, ANRUF_FELDER, ANRUF_FELDER_MELDUNG } from "./anrufende.js";
 
 const GEPRUEFTE_KNOTEN = ["Identifier", "PrivateIdentifier", "Literal", "TemplateElement"];
@@ -1026,6 +1027,7 @@ export default {
   rules: {
     "keine-kommentare": keineKommentare,
     "kein-quelltext-als-text": keinQuelltextAlsText,
+    "modulweite-sammlung": modulweiteSammlung,
     "wort-nur-in": wortNurIn,
     ablehnungsgruende,
     "keine-steuerung-ueber-meldung": keineSteuerungUeberMeldung,
