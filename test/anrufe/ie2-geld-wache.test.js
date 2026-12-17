@@ -553,6 +553,7 @@ test("Neustart: ohne faellige Frist beendet der Lauf nichts, schreibt keine Logz
 });
 
 const GNADE_MS = 45_000;
+const NACH_7200_S_UND_GNADENFRIST = "2031-01-01T02:00:45.000Z";
 
 function reserveHarness(setzeReserveFrist, { maxDurationS = 90 } = {}) {
   const call = { id: "call_rf", tenantId: "tenant_rf", status: "active", twilioSid: "CA_rf", maxDurationS };
@@ -581,7 +582,7 @@ test("Reserve-Frist beim Anrufstart: ein Anruf ohne eigene Hoechstdauer bekommt 
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2031-01-01T00:00:00.000Z") });
   const { lifecycle, call } = reserveHarness(async (frist) => void geschrieben.push(frist), { maxDurationS: 0 });
   lifecycle.armReserveReleaseTimer(call);
-  assert.deepEqual(geschrieben, [{ callId: "call_rf", tenantId: "tenant_rf", faelligAt: "2031-01-01T00:30:45.000Z" }]);
+  assert.deepEqual(geschrieben, [{ callId: "call_rf", tenantId: "tenant_rf", faelligAt: NACH_7200_S_UND_GNADENFRIST }]);
 });
 
 test("Reserve-Frist beim Anrufstart: scheitert das Schreiben, steht der Fehler mit Anruf-ID im Log und der Timer bleibt gestellt", { timeout: ZEITGRENZE_MS }, async (t) => {

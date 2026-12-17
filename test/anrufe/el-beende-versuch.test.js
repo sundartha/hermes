@@ -367,7 +367,7 @@ async function postCancel(deps, callId) {
 }
 
 test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Leitungs-Abbruch (nennt N)", async () => {
-  const call = elShapedCall("call_cancel_el");
+  const call = { ...elShapedCall("call_cancel_el"), maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
@@ -418,7 +418,7 @@ test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, 
 });
 
 test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem die ehrliche Antwortform", async () => {
-  const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null };
+  const call = { ...elShapedCall("call_cancel_el_ringing"), elevenlabsConversationId: null, maxDurationS: undefined };
   const store = {
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
