@@ -11,6 +11,7 @@ import {
 import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
 import {
   claimOutageAlert,
+  mandantenMitHaengenderNummer,
   openOutageAlert,
 } from "./zustand/nummern.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
@@ -216,6 +217,7 @@ function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
+    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer(speicher.load()),
     legeNummerAn: async (eingabe) => {
       const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);
       if (gebucht?.ok) speicher.nummerAlsGelesen(eingabe.number);

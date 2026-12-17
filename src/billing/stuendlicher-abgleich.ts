@@ -11,6 +11,9 @@ interface Logger {
 
 interface Abhaengigkeiten {
   store: { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined };
+  bereiche: { nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> } };
+  provision: (tenantId: string) => Promise<unknown>;
+  anrufe: () => Promise<void>;
   billing: { listEvents: (abfrage: { seitSekunden: number }) => Promise<unknown[]> };
   abgleichDeps: AbgleichAbhaengigkeiten["deps"];
   logger?: Logger;
@@ -41,9 +44,23 @@ async function stripeSchritt(deps: Required<Abhaengigkeiten>): Promise<void> {
   }
 }
 
+async function bestellungenSchritt({ bereiche, provision, logger }: Required<Abhaengigkeiten>): Promise<void> {
+  for (const mandant of await bereiche.nummernkauf.mandantenMitHaengenderNummer()) {
+    try {
+      await provision(mandant);
+    } catch (err) {
+      logger.warn(`[abgleich] bestellungen tenant=${mandant}: ${fehlertext(err)}`);
+    }
+  }
+}
+
 export async function runStuendlicherAbgleich(abhaengigkeiten: Abhaengigkeiten): Promise<void> {
   const deps = { logger: console, ...abhaengigkeiten };
-  const schritte: { name: string; lauf: () => Promise<void> }[] = [{ name: "stripe", lauf: () => stripeSchritt(deps) }];
+  const schritte: { name: string; lauf: () => Promise<void> }[] = [
+    { name: "stripe", lauf: () => stripeSchritt(deps) },
+    { name: "bestellungen", lauf: () => bestellungenSchritt(deps) },
+    { name: "anrufe", lauf: () => deps.anrufe() },
+  ];
   for (const { name, lauf } of schritte) {
     try {
       await lauf();
