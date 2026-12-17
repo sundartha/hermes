@@ -97,7 +97,7 @@ test("T-i18n-en-default: data-i18n-Elemente tragen den Key selbst als englischen
   }
 });
 
-test("T-i18n-inject: jede ausgelieferte Seite hat genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, bei calls im Buendel der Karte im <body>, sonst genau eins im Dokument, kein Platzhalter-Leak", () => {
+test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, bei calls im Buendel der Karte am Ende des <body>, kein Platzhalter-Leak", () => {
   for (const { file, html } of widgetSources()) {
     assert.ok(!html.includes("__I18N__"), `${file}: Platzhalter nicht ersetzt`);
     if (file === WIDGET_CALLS) {

@@ -12,7 +12,7 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 45, call: 65 };
+const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 46, call: 65 };
 const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
 const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
 
