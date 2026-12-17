@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const HTTP_OK = 200;
 
@@ -273,6 +274,7 @@ const AGENT_STATE = {
   actionItems: [],
   usage: { calls: 0 },
   settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
+  ...STATUSFELDER,
 };
 const FULL_GATEWAY = {
   "POST /api/calls": { callId: CALL_ID },
@@ -282,6 +284,7 @@ const FULL_GATEWAY = {
   [`GET /api/calls/${CALL_ID}?language=en`]: FINISHED_CALL,
   [`POST /api/calls/${CALL_ID}/cancel`]: { ok: true },
   "GET /api/state": AGENT_STATE,
+  "GET /api/state?language=en": AGENT_STATE,
   "POST /api/inbox/poll": { entries: [], remaining: 0 },
 };
 
@@ -465,7 +468,7 @@ const EXPECTED_GATEWAY_ROUTES = [
   "GET /api/state",
   "POST /api/inbox/poll",
   "GET /api/state",
-  "GET /api/state",
+  "GET /api/state?language=en",
 ];
 
 async function callAllTools(handlers) {

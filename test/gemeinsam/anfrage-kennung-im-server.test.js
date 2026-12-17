@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, seedWithTelnyxNumber, stdioServerTransport } from "../helpers.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -168,7 +169,7 @@ test("[NIE1] mit Schalter bleibt eine Nummer in einer Logzeile waehrend der Anfr
 const NUMMER_IM_WERKZEUG = "+491511234567";
 
 test("[NIE2] mit Schalter liefert der stdio-MCP-Einstieg die Werkzeugantwort auf stdout unmaskiert", async () => {
-  const koerper = { agent: { number: NUMMER_IM_WERKZEUG, owner: "Jonas" }, usage: { calls: 1 }, settings: {} };
+  const koerper = { agent: { number: NUMMER_IM_WERKZEUG, owner: "Jonas" }, usage: { calls: 1 }, settings: {}, ...STATUSFELDER };
   const gateway = await starteJsonAttrappe(koerper);
   try {
     const { transport, stderr } = stdioServerTransport({ ...MIT_KENNUNG_IN_LOGS, GATEWAY_URL: gateway.url });

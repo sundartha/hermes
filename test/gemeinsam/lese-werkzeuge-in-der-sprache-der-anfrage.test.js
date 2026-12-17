@@ -19,6 +19,7 @@ import {
   pruefeBeschriftungen,
 } from "../helpers/beschriftungen-server.js";
 import { starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const SPRACHE = "hermes/locale";
 const HTTP_OK = 200;
@@ -167,6 +168,7 @@ const STAND = Object.freeze({
   usage: { calls: 0 },
   settings: {},
   calls: [],
+  ...STATUSFELDER,
 });
 
 async function mitStdioClient(lauf) {

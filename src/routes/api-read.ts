@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { statuszeileAusKopie } from "../billing/statuszeile.ts";
 import { tenantQuotaView, planUsagePercent } from "../billing/meter.js";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
@@ -9,6 +10,7 @@ import { anrufAusgewertet } from "../call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
+import { KUNDENPORTAL_PFAD } from "../begriffe/app-pfad.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 
@@ -42,6 +44,12 @@ interface Bereiche {
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
   konto: {
+    tenantSubscription: (tenantId: string) => Promise<{
+      zustand?: string | null;
+      cancelAtPeriodEnd?: boolean | null;
+      endetAm?: number | null;
+      currentPeriodEnd?: number | null;
+    }>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
@@ -50,6 +58,7 @@ interface Konfiguration {
   billing: { minutenJeTarif: MinutenJeTarif };
   llm: { claudeModel: string };
   voice: { voiceEngine: string };
+  server: { publicUrl?: string };
 }
 
 export interface ZusammenfassungAnfrage {
@@ -119,12 +128,14 @@ async function zeigeZustand({
   bereiche,
   config,
   tenantId,
+  language,
   res,
 }: {
   store: Speicher;
   bereiche: Bereiche;
   config: Konfiguration;
   tenantId: string;
+  language: string | undefined;
   res: Response;
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
@@ -133,14 +144,23 @@ async function zeigeZustand({
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
   const s = store.load();
+  const quota = tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
+  const agentNummer = { number: aktiveNummerVon(s, tenantId), numberStatus: numberStatusFor(s, tenantId) };
   res.json({
+    statusLine: statuszeileAusKopie({
+      sprache: language,
+      abo: await bereiche.konto.tenantSubscription(tenantId),
+      agent: agentNummer,
+      quota,
+    }),
+    portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
       usage: store.usageOf(tenantId),
-      quota: tenantQuotaView(store, tenantId, config.billing.minutenJeTarif),
+      quota,
       callsThisMonth,
     }),
     notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),
@@ -266,7 +286,9 @@ export function makeReadRoutes({
     neuerBegrenzer(),
     einstellungenNachladen,
     (req, res, next) => {
-      zeigeZustand({ store, bereiche, config, tenantId: requestTenant(req), res }).catch(next);
+      const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
+      if (!abfrage) return;
+      zeigeZustand({ store, bereiche, config, tenantId: requestTenant(req), language: abfrage.language, res }).catch(next);
     },
   );
 

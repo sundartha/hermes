@@ -83,10 +83,10 @@ async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: Re
     return true;
   } catch (err) {
     if (providerStatus(err) === PROVIDER_NOT_FOUND) {
-      logger.warn(`[did-release] provider 404 (bereits weg) number=${number.id} -> Store nachziehen`);
+      logger.warn(`[nummer-freigabe] provider 404 (bereits weg) number=${number.id} -> Store nachziehen`);
       return true;
     }
-    logger.warn(`[did-release] provider-release fehlgeschlagen number=${number.id}: ${fehlerText(err)}`);
+    logger.warn(`[nummer-freigabe] provider-release fehlgeschlagen number=${number.id}: ${fehlerText(err)}`);
     return false;
   }
 }
@@ -146,13 +146,13 @@ export async function performNumberRelease({
     return abortRelease({
       audit, actor, number, logger,
       reason: ABORT_REASON.RECHECK_VOR_DELETE,
-      message: `[did-release] recheck-abbruch VOR provider-delete number=${number.id}`,
+      message: `[nummer-freigabe] recheck-abbruch VOR provider-delete number=${number.id}`,
     });
   if (!(await providerReleaseOrGone(provisioner, number, logger)))
     return abortRelease({
       audit, actor, number, logger,
       reason: ABORT_REASON.PROVIDER_ERROR,
-      message: `[did-release] provider-delete fehlgeschlagen number=${number.id}`,
+      message: `[nummer-freigabe] provider-delete fehlgeschlagen number=${number.id}`,
     });
   if (sipRegistrar && number.providerAgentPhoneNumberId)
     await sipRegistrar.removeRegistration(number.providerAgentPhoneNumberId);
@@ -177,10 +177,10 @@ export async function performNumberRelease({
     return abortRelease({
       audit, actor, number, logger,
       reason: ABORT_REASON.STORE_MUTATION_NACH_DELETE,
-      message: `[did-release] store-mutation fehlgeschlagen NACH provider-delete number=${number.id}: ${fehlerText(err)}`,
+      message: `[nummer-freigabe] store-mutation fehlgeschlagen NACH provider-delete number=${number.id}: ${fehlerText(err)}`,
     });
   }
-  logger.log(`[did-release] freigegeben number=${number.id} tenant=${number.tenantId}`);
+  logger.log(`[nummer-freigabe] freigegeben number=${number.id} tenant=${number.tenantId}`);
   await recordDidAudit(audit, {
     actor,
     tenantId: number.tenantId,
@@ -204,7 +204,7 @@ export async function releaseTenantNumbersOnErase({
   let aborted = 0;
   for (const { number, reason } of hold) {
     aborted++;
-    logger.warn(`[did-release] HOLD number=${number.id} tenant=${tenantId} grund=${reason}`);
+    logger.warn(`[nummer-freigabe] HOLD number=${number.id} tenant=${tenantId} grund=${reason}`);
     await recordDidAudit(audit, {
       actor: ERASE_ACTOR,
       tenantId,

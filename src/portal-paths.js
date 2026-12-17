@@ -1,4 +1,6 @@
-export const APP_PATH = "/app";
+import { APP_PATH } from "./begriffe/app-pfad.ts";
+
+export { APP_PATH };
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
 

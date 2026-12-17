@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { starteListenUebersetzer, uebersetzung } from "../helpers/uebersetzer-jeder-liste.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const HTTP_OK = 200;
 const SITZUNGSSPRACHE = "de";
@@ -30,6 +31,7 @@ const antworten = {
     usage: { calls: 1 },
     settings: ZUSAMMENFASSUNGEN_UND_PERSOENLICHE_DATEN,
     calls: [],
+    ...STATUSFELDER,
   },
   anruf: null,
   consult: { event: "done", eventId: null, questions: [] },

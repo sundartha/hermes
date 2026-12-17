@@ -42,8 +42,9 @@ const KONFIGURATION = {
     paymentCurrency: "eur",
     stripeCustomerRetryDelayMs: 0,
     numberSetupFeeCents: 0,
+    minutenJeTarif: { starter: 100, business: 300 },
   },
-  provisioning: { releaseGraceMs: 0, provisioningCountry: "DE" },
+  provisioning: { provisioningCountry: "DE" },
 };
 
 const ABO_POSITIONEN = { data: [{ current_period_start: PERIODE_START, current_period_end: PERIODE_ENDE }] };

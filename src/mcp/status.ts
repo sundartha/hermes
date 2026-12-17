@@ -21,6 +21,8 @@ interface Zustand {
   agent: { number?: string | null; owner?: string | null };
   usage: { calls: number; callsThisMonth?: number; planUsagePercent?: number | null };
   settings: Einstellungen;
+  statusLine: string;
+  portalUrl: string;
 }
 
 interface StatusTexte {
@@ -95,6 +97,8 @@ function pickAgentStatus(state: Zustand, permissions: string) {
     callsThisMonth: state.usage.callsThisMonth ?? 0,
     planUsagePercent: state.usage.planUsagePercent ?? null,
     permissions,
+    statusLine: state.statusLine,
+    portalUrl: state.portalUrl,
   };
 }
 
@@ -142,8 +146,8 @@ export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage)
       ...widget,
     },
     async ({ language }) => {
-      const state = await call("GET", "/api/state");
-      requireFields(state, { agent: "object", usage: "object", settings: "object" });
+      const state = await call("GET", `/api/state?language=${encodeURIComponent(language)}`);
+      requireFields(state, { agent: "object", usage: "object", settings: "object", statusLine: "string", portalUrl: "string" });
       const data = pickAgentStatus(state, await berechtigungsSatz(state.settings, language));
       const agentStatusTexts = MCP_TEXTS.en.agentStatus;
       return {
@@ -154,7 +158,8 @@ export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage)
               `${agentStatusTexts.number}: ${String(data.number)}\n${agentStatusTexts.owner}: ${String(data.owner)}\n` +
               `${agentStatusTexts.calls}: ${String(data.calls)}\n` +
               `${planUsageLine(data.planUsagePercent, agentStatusTexts)}\n` +
-              `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, MCP_TEXTS.en.permissionLabels)}`,
+              `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, MCP_TEXTS.en.permissionLabels)}\n` +
+              `${data.statusLine}\n${data.portalUrl}`,
           },
         ],
         structuredContent: data,
