@@ -47,7 +47,7 @@ export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },
   { datei: "tools/bausteine.json", feld: "altlast" },
   { datei: "tools/basis/lieferkette-ausnahmen.json" },
-  ...["fester-importpfad", "keine-speicher-attrappe", "quelltext-als-text", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
+  ...["fester-importpfad", "modulweite-sammlung", "keine-speicher-attrappe", "quelltext-als-text", "zeitglieder-bestand", "echte-wartezeiten"].map((name) => ({ datei: `tools/basis/${name}.json` })),
   { datei: "tools/basis/selbstpruefung.json", nurSchranke: true },
   ...["befunde", "uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"].map((feld) => ({ datei: "tools/basis/selbstpruefung.json", feld })),
   { datei: "tools/basis/wackel-muster.json", ohneZahl: Number.POSITIVE_INFINITY },

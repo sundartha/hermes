@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const REGEL = "hermes/modulweite-sammlung";
 const BESTAND = "tools/basis/modulweite-sammlung.json";
 const eslint = new ESLint({ cwd: WURZEL });
 
 const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/telephony/call-lifecycle.ts", "src/routes/api-calls.ts"];
+const WEITERE_ENDUNGEN = ["src/elevenlabs/neu.mts", "src/telephony/neu.mts", "src/routes/neu.mts", "src/telephony/neu.mjs", "src/telephony/neu.cts", "src/telephony/neu.cjs"];
 const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/store/anruf-ende.ts"];
 const HEUTIGE_STELLEN_JE_DATEI = {
   "src/elevenlabs/anrufstart-messung.ts": 1,
@@ -103,4 +107,52 @@ test("modulweite-sammlung: ein überholter Eintrag der Bestandsliste wird gemeld
   const gefunden = await regelMeldungen("src/elevenlabs/outbound.js", "export const a = 1;\n");
   assert.ok(gefunden.length > 0, "zwei Einträge für src/elevenlabs/outbound.js ohne Stelle sollen als überholt gemeldet werden");
   for (const meldung of gefunden) assert.match(meldung.message, /überholt/);
+});
+
+test("modulweite-sammlung: die Regel gilt unter elevenlabs, telephony und routes auch für .mts, .cts, .mjs und .cjs", async () => {
+  for (const datei of WEITERE_ENDUNGEN) {
+    const konfiguriert = await eslint.calculateConfigForFile(resolve(WURZEL, datei));
+    assert.ok(konfiguriert?.rules?.[REGEL], `${REGEL} soll für ${datei} eingeschaltet sein wie für eine .ts-Datei`);
+  }
+});
+
+function gitUmgebung() {
+  const umgebung = { ...process.env };
+  for (const name of Object.keys(umgebung)) if (name.startsWith("GIT_")) delete umgebung[name];
+  return umgebung;
+}
+
+function git(ordner, ...args) {
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" }).trim();
+}
+
+function schreibeBestand(ordner, befunde) {
+  mkdirSync(dirname(join(ordner, BESTAND)), { recursive: true });
+  writeFileSync(join(ordner, BESTAND), `${JSON.stringify({ befunde }, null, 2)}\n`);
+}
+
+function bestaendeNach(t, vorher, nachher) {
+  const ordner = mkdtempSync(join(tmpdir(), "modulweite-sammlung-"));
+  t.after(() => rmSync(ordner, { recursive: true, force: true }));
+  git(ordner, "init", "-q");
+  writeFileSync(join(ordner, ".gitignore"), "node_modules\n");
+  schreibeBestand(ordner, vorher);
+  symlinkSync(join(WURZEL, "node_modules"), join(ordner, "node_modules"));
+  git(ordner, "add", "--", ".");
+  git(ordner, "commit", "-q", "-m", "basis");
+  const basis = git(ordner, "rev-parse", "HEAD");
+  schreibeBestand(ordner, nachher);
+  const lauf = spawnSync(process.execPath, [PRUEFEN, "bestaende", "--basis", basis], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" });
+  return { gruen: lauf.status === 0, text: `${lauf.stdout}${lauf.stderr}` };
+}
+
+const ALTE_STELLE = "src/telephony/call-finish.ts|aaaaaaaaaaaaaaaa";
+const NEUE_STELLE = "src/telephony/call-finish.ts|bbbbbbbbbbbbbbbb";
+
+test("modulweite-sammlung: die Bestandsliste wächst nie, sie darf nur schrumpfen", (t) => {
+  const gewachsen = bestaendeNach(t, [ALTE_STELLE], [ALTE_STELLE, NEUE_STELLE]);
+  assert.equal(gewachsen.gruen, false, `ein neuer Eintrag in ${BESTAND} soll den Schritt bestaende rot machen:\n${gewachsen.text}`);
+  assert.match(gewachsen.text, /tools\/basis\/modulweite-sammlung\.json: neu oder öfter eingefroren/);
+  const geschrumpft = bestaendeNach(t, [ALTE_STELLE, NEUE_STELLE], [ALTE_STELLE]);
+  assert.equal(geschrumpft.gruen, true, `ein gestrichener Eintrag in ${BESTAND} lässt den Schritt bestaende grün:\n${geschrumpft.text}`);
 });
