@@ -1,0 +1,16 @@
+  .nutzung{margin-top:24px;display:flex;flex-direction:column;gap:14px}
+  .nutzung .zahl{display:flex;align-items:baseline;gap:12px;font-size:15px;line-height:21px;color:var(--fg2)}
+  .nutzung .zahl b{font-size:40px;line-height:44px;font-weight:500;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;color:var(--fg)}
+  .nutzung:not(.bereit) .satz,.nutzung:not(.bereit) .proz{display:none}
+  .nutzung:not(.bereit) .knob{visibility:hidden}
+  .balken{position:relative;height:9px;--wert:0%}
+  .balken .linie{position:absolute;left:0;right:0;top:4px;height:1px;background:var(--fg2)}
+  @keyframes grow{from{transform:scaleX(0)}to{transform:none}}
+  @keyframes slide{from{left:0}}
+  .balken .fill{position:absolute;left:0;top:3px;height:3px;width:var(--wert);border-radius:2px;background:var(--accent);transform-origin:left center}
+  .balken .knob{position:absolute;top:0;left:var(--wert);box-sizing:border-box;width:9px;height:9px;margin-left:-4px;border-radius:50%;background:var(--bg);border:1px solid var(--fg)}
+  .bereit .fill{animation:grow 1.2s cubic-bezier(.22,1,.36,1) .2s both}
+  .bereit .knob{animation:slide 1.2s cubic-bezier(.22,1,.36,1) .2s both}
+  .angaben{margin-top:24px;padding:4px 12px 8px;--spalte:132px}
+  .angaben .zeile+.zeile{border-top:1px solid var(--hair)}
+  @media (prefers-reduced-motion:reduce){.bereit .fill,.bereit .knob{animation:none !important}}

@@ -9,15 +9,15 @@ interface Element {
   readonly style: { display: string };
 }
 
-interface Fenster {
-  readonly HermesWingCanvas?: { mount?: (host: Element, opts: FluegelOptionen) => unknown };
+interface Fenster<Wirt> {
+  readonly HermesWingCanvas?: { mount?: (host: Wirt, opts: FluegelOptionen) => unknown };
 }
 
-interface Dokument {
-  querySelector(auswahl: string): Element | null;
+interface Dokument<Wirt> {
+  querySelector(auswahl: string): (Element & Wirt) | null;
 }
 
-export function setzeRuhendenFluegel(fenster: Fenster, dokument: Dokument): void {
+export function setzeRuhendenFluegel<Wirt>(fenster: Fenster<Wirt>, dokument: Dokument<Wirt>): void {
   const engine = fenster.HermesWingCanvas;
   if (typeof engine?.mount !== "function") return;
   const host = dokument.querySelector("[data-wing-canvas]");

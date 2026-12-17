@@ -1,0 +1,43 @@
+<!-- @dsCard group="MCP" name="get_agent_status" subtitle="Agent number, engine, usage & permissions" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hermes — Agent Status</title>
+<style>
+  /*__HUD_CARD_CSS__*/
+  /*__WING_CSS__*/
+  /*__AUSSEHEN__*/
+</style>
+</head>
+<body>
+  <div class="w klein">
+    <div class="szene" aria-hidden="true">
+      <span class="glow gb" style="width:240px;height:240px;right:-40px;top:-130px"></span>
+      <span class="glow ga" style="width:220px;height:220px;right:-70px;bottom:-60px"></span>
+      <span class="glow gc" style="width:280px;height:280px;left:-100px;bottom:-130px"></span>
+    </div>
+    <div class="marke" style="height:48px">
+      <span class="wing-wrap" aria-hidden="true">
+        <!--__WING_MARKUP__-->
+        <span class="wing-canvas-mount" data-wing-canvas data-wing-size="48"></span>
+      </span>
+      <b>Hermes</b>
+    </div>
+    <h1 class="rise"><span data-i18n="Hermes is">Hermes is</span> <em data-i18n="ready.">ready.</em></h1>
+    <div class="nutzung rise d1">
+      <div class="zahl"><b><span data-mcp="planUsagePercent">—</span><span class="proz"> %</span></b><span class="satz" data-i18n="of your monthly allowance is used.">of your monthly allowance is used.</span></div>
+      <div class="balken" aria-hidden="true"><span class="linie"></span><span class="fill"></span><span class="knob"></span></div>
+    </div>
+    <dl class="sheet angaben">
+      <div class="zeile rise d1"><dt data-i18n="Owner">Owner</dt><dd data-mcp="owner">—</dd></div>
+      <div class="zeile rise d2"><dt data-i18n="Number">Number</dt><dd data-mcp="number">—</dd></div>
+      <div class="zeile rise d3"><dt data-i18n="Calls">Calls</dt><dd data-mcp="callsThisMonth">—</dd></div>
+      <div class="zeile rise d4"><dt data-i18n="Permissions">Permissions</dt><dd data-mcp="permissions">—</dd></div>
+    </dl>
+    <span class="rimcard" aria-hidden="true"></span>
+  </div>
+<!--__CODE__-->
+</body>
+</html>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
-import { gemeinsamesSkript, widgetSkript } from "./widget-bauen.ts";
+import { gemeinsamesSkript, widgetSeite, widgetSkript } from "./widget-bauen.ts";
 import {
   WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
   WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
@@ -25,7 +25,7 @@ const WING_DARK_LIVE = "dark-live";
 type WingVariant = typeof WING_DARK_STATIC | typeof WING_DARK_LIVE;
 
 interface WidgetDef {
-  file: string;
+  file?: string;
   title: string;
   wing: WingVariant;
 }
@@ -68,7 +68,7 @@ export function withHudCardCss(html: string): string {
 }
 
 const WIDGET_DEFS: Record<WidgetId, WidgetDef> = {
-  [WIDGET_AGENT_STATUS]: { file: "agent-status.html", title: "Hermes Agent Status", wing: WING_DARK_STATIC },
+  [WIDGET_AGENT_STATUS]: { title: "Hermes Agent Status", wing: WING_DARK_STATIC },
   [WIDGET_MY_NUMBER]: { file: "my-number.html", title: "Hermes Agent Number", wing: WING_DARK_STATIC },
   [WIDGET_CALLS]: { file: "calls.html", title: "Hermes Call List", wing: WING_DARK_STATIC },
   [WIDGET_CALL]: { file: "call.html", title: "Hermes Call", wing: WING_DARK_LIVE },
@@ -94,7 +94,7 @@ function withWingAssets(html: string, def: WidgetDef): string {
 const widgetDir = path.join(QUELLORDNER, "ui", "widgets") + path.sep;
 const WIDGET_BASE_HTML = Object.fromEntries(
   Object.entries(WIDGET_DEFS).map(([id, def]): [string, string] => {
-    const raw = readFileSync(widgetDir + def.file, "utf8");
+    const raw = def.file ? readFileSync(widgetDir + def.file, "utf8") : widgetSeite(id);
     const withCss = withHudCardCss(raw);
     const withAssets = withWingAssets(withCss, def);
     const withEngine = withWingEngine(withAssets);
