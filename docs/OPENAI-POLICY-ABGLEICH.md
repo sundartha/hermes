@@ -667,9 +667,9 @@ Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
 Bei einem ausgehenden Terminauftrag liefert `get_call_result` den Termin als Daten (`appointment`
 mit Datum, Uhrzeit und der bestaetigenden Person, `src/telephony/ergebnis-zustand.ts#terminLage`);
 das Anruf-Widget setzt daraus den Satz in der Sprache der Anfrage zusammen
-(`src/ui/widgets/call.html#appointmentSentence`), und ohne Bestaetigung nennt es den naechsten Schritt. Den Namen der Person uebernimmt der Server nur,
+(`src/ui/widgets/call/ergebnis.ts#appointmentSentence`), und ohne Bestaetigung nennt es den naechsten Schritt. Den Namen der Person uebernimmt der Server nur,
 wenn er in einer Zeile der Gegenseite steht. Das Anruf-Widget zeigt `result_state` und
-`result_reason` als eigene Zeile (`src/ui/widgets/call.html#stateLabelKey`).
+`result_reason` als eigene Zeile (`src/ui/widgets/call/ergebnis.ts#stateLabelKey`).
 
 ### Beruehrung besonderer Kategorien (Art. 9 DSGVO)
 
