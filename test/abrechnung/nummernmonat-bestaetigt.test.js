@@ -238,6 +238,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   store.load().numbers.push(nummer);
   store.save();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+  const einreihen = t.mock.method(queue, "enqueue");
   const protokoll = [];
   const bestaetigung = () => (ablehnung ? Promise.reject(ablehnung) : Promise.resolve());
   const abgelehnt = ablehnung && { status: "rejected", reason: ablehnung };
@@ -273,7 +274,8 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   async function lauf() {
     assert.equal((await orchestrator.queueProvisioning("num_job", BOOTSTRAP_TENANT_ID)).ok, true);
     await orchestrator.runProvisioningDrainExclusive();
-    const jobId = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: {}, idempotencyKey: "provision_num_job" });
+    const [eingereiht] = einreihen.mock.calls;
+    const jobId = eingereiht.result;
     const { rows } = await db.query("SELECT status FROM number WHERE tenant_id = $1 AND id = $2", [BOOTSTRAP_TENANT_ID, "num_job"]);
     return { job: queue.jobStatus(jobId), protokoll, nummer: rows[0] };
   }

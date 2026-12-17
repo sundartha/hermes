@@ -339,6 +339,7 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
       throw new Error("Telnyx 402: Guthaben leer");
     },
   });
+  const einreihen = t.mock.method(queue, "enqueue");
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
@@ -351,11 +352,8 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
     [PROVISIONING_JOB_STATUS.FAILED],
     "der Fehlschlag wird gespeichert",
   );
-  const queueId = queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: {},
-    idempotencyKey: job.idempotencyKey,
-  });
+  const [eingereiht] = einreihen.mock.calls;
+  const queueId = eingereiht.result;
   assert.equal(
     queue.jobStatus(queueId),
     PROVISIONING_JOB_STATUS.FAILED,
@@ -402,6 +400,7 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
     throw new Error("Ledger nicht schreibbar");
   };
   const { orchestrator, queue } = makeOrchestrator(store, { paymentEnabled: true, metering });
+  const einreihen = t.mock.method(queue, "enqueue");
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
@@ -411,11 +410,8 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
   assert.equal(job.status, PROVISIONING_JOB_STATUS.DONE);
   assert.equal(job.lastError, null, "der Kauf traegt keinen Fehlergrund");
   assert.deepEqual(store.saves.at(-1), [PROVISIONING_JOB_STATUS.DONE]);
-  const queueId = queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: {},
-    idempotencyKey: job.idempotencyKey,
-  });
+  const [eingereiht] = einreihen.mock.calls;
+  const queueId = eingereiht.result;
   assert.equal(queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.DONE);
   assert.deepEqual(loggedErrors(errors), [
     "[provision-worker] Monatsbeleg fehlgeschlagen: Ledger nicht schreibbar",
