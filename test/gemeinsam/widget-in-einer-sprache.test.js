@@ -15,6 +15,7 @@ const WIDGET_AGENT_STATUS = "agent-status";
 const WIDGET_MY_NUMBER = "my-number";
 const WIDGET_CALLS = "calls";
 const WIDGET_CALL = "call";
+const SKRIPT_VOR_DER_BRUECKE = -2;
 const WIDGETS = await ausgelieferteWidgets();
 const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
@@ -460,7 +461,7 @@ function callWidgetImBrowser() {
   sandbox.dispatchEvent = () => {};
   vm.createContext(sandbox);
   const html = widgetHtml(WIDGET_CALL);
-  const eigenes = skriptMit(html, "function init()");
+  const eigenes = skriptbloecke(html).at(SKRIPT_VOR_DER_BRUECKE);
   vm.runInContext(I18N_SKRIPT, sandbox);
   vm.runInContext(eigenes, sandbox);
   element('[data-mcp="call_id"]').textContent = "call_1";
