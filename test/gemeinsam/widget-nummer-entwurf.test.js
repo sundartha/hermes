@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import crypto from "node:crypto";
-import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 45, calls: 45, call: 65 };
+const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 45, call: 65 };
+const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
+const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
 
 function erstesKind(h) {
   return h.kinder[0];
@@ -74,17 +75,10 @@ function seiteMitNummer() {
   const quelle = knoten("span");
   quelle.text = "—";
   const ziel = knoten("p");
-  const montiert = [];
-  const wingBild = { src: "data:wing" };
-  const wing = knoten("span");
-  const host = knoten("span");
   const document = {
     querySelector(sel) {
       if (sel === '[data-mcp="number"]') return quelle;
       if (sel === ".nummer") return ziel;
-      if (sel === "[data-wing-canvas]") return host;
-      if (sel === ".wing img") return wingBild;
-      if (sel === ".wing") return wing;
       return null;
     },
     createElement: knoten,
@@ -97,13 +91,9 @@ function seiteMitNummer() {
       ziel2.beobachter.push(this.rueckruf);
     }
   }
-  const fenster = { HermesWingCanvas: { mount: (h, opt) => montiert.push({ h, opt }) } };
-  const kontext = vm.createContext({ document, MutationObserver, window: fenster });
-  for (const code of skriptbloecke(NUMMER).filter((s) => s.includes("gruppen"))) vm.runInContext(code, kontext);
-  for (const code of skriptbloecke(NUMMER).filter((s) => s.includes("HermesWingCanvas") && !s.includes("gruppen"))) {
-    vm.runInContext(code, kontext);
-  }
-  return { quelle, ziel, montiert, wing, host };
+  assert.equal(typeof karte.nummerZeigen, "function", `${KARTE_MODUL} stellt nummerZeigen bereit`);
+  karte.nummerZeigen(document, MutationObserver);
+  return { quelle, ziel };
 }
 
 function gruppenNach(wert) {
@@ -157,12 +147,8 @@ test("widget-nummer-entwurf K9: ohne Nummer steht ein ruhiger Strich statt undef
 });
 
 test("widget-nummer-entwurf K1: der Flügel sitzt 48 px groß ruhig neben dem Schriftzug", () => {
-  const seite = seiteMitNummer();
-  assert.equal(seite.montiert.length, 1);
-  const flügel = seite.montiert[0].opt;
-  assert.equal(flügel.size, 48);
-  assert.equal(flügel.status, "idle");
-  assert.equal(seite.wing.style.display, "none");
+  const platz = /<[^>]*\bdata-wing-canvas\b[^>]*>/.exec(NUMMER)?.[0] ?? "";
+  assert.match(platz, /\bdata-wing-size="48"/, "der Flügel-Platz trägt data-wing-size=48");
   assert.match(regel(stil(NUMMER), ".klein .wing-wrap"), /--wing-size:48px;margin-left:-6px/);
   assert.match(NUMMER, /<b>Hermes<\/b>/);
   assert.match(regel(stil(NUMMER), ".marke b"), /text-transform:uppercase/);
@@ -212,8 +198,8 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
   );
 });
 
-const NEUE_VERSION_NUMMER = "46";
-const LETZTER_PIN_NUMMER_VORHER = ["45", "a296d5352bde179265805f12292c85c87a8b56ca9a58c31ee2026c3d2c1126e0"];
+const NEUE_VERSION_NUMMER = "47";
+const LETZTER_PIN_NUMMER_VORHER = ["46", "1fcd76ae67e8f27c020b64f4c9bf6b2b7c2bc0b7adddb72d4a986a9950270553"];
 const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 46, call: 66 };
 
 function ziffernVon(gruppen) {
