@@ -4,7 +4,7 @@ import { KAUF_ANSPRUCH_MS } from "../begriffe/nummern-vergabe.ts";
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const BEANSPRUCHEN_SQL = `
   UPDATE number SET kauf_lauf = $3, kauf_anspruch_bis = now() + make_interval(secs => $4)
-  WHERE tenant_id = $1 AND id = $2 AND status IN ('requested', 'provisioning')
+  WHERE tenant_id = $1 AND id = $2 AND status = 'provisioning'
     AND (kauf_anspruch_bis IS NULL OR kauf_anspruch_bis < now())`;
 const FREIGEBEN_SQL = `
   UPDATE number SET kauf_lauf = NULL, kauf_anspruch_bis = NULL

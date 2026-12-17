@@ -14,8 +14,7 @@ const SAETZE = Object.freeze({
 
 export function nummerStatusText(sprache: string | null | undefined, numberStatus: string): string {
   const saetze = spracheVon(sprache) === "de" ? SAETZE.de : SAETZE.en;
-  if (numberStatus === NUMBER_DISPLAY_STATUS.PROVISIONING || numberStatus === NUMBER_DISPLAY_STATUS.REQUESTED)
-    return saetze.wirdEingerichtet;
+  if (numberStatus === NUMBER_DISPLAY_STATUS.PROVISIONING) return saetze.wirdEingerichtet;
   if (numberStatus === NUMBER_DISPLAY_STATUS.FAILED) return saetze.gescheitert;
   return "";
 }

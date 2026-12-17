@@ -1,5 +1,4 @@
 import {
-  beginProvisioning,
   activateNumber,
   attachNumberRegistration,
   markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
@@ -9,14 +8,13 @@ import {
 } from "./store.js";
 import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
 import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF } from "./begriffe/nummern-vergabe.ts";
-import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
 import { zaehleNummernkaufAufgegeben } from "./utils/betriebsmessung.ts";
 
-type OnboardingState = Parameters<typeof beginProvisioning>[0] & Parameters<typeof activateNumber>[0];
+type OnboardingState = Parameters<typeof failNumber>[0] & Parameters<typeof activateNumber>[0];
 type OnboardingNumber = ReturnType<typeof activateNumber>;
 type ProviderPreis = Parameters<typeof monthlyCostCentsForProviderPrice>[0];
 
@@ -93,14 +91,12 @@ const kundenreferenz = (numberId: string) => `hermes-${numberId}`;
 
 const sichernFuer = ({ deps, number }: KaufKontext): Sichern => () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
 
-async function beginneBereitstellung(kontext: KaufKontext): Promise<void> {
+async function sichereVorBestellung(kontext: KaufKontext, { nochNieBestellt }: { nochNieBestellt: boolean }): Promise<void> {
   const { state, number } = kontext;
-  if (number.status !== NUMBER_STATUS.REQUESTED) return;
-  beginProvisioning(state, number.id);
   try {
     await sichernFuer(kontext)();
   } catch (err) {
-    failNumber(state, number.id);
+    if (nochNieBestellt) failNumber(state, number.id);
     throw err;
   }
 }
@@ -161,8 +157,6 @@ export async function provisionNumber(
   if (!number) throw new Error(`provisionNumber: Nummer ${numberId} nicht gefunden`);
   const kontext: KaufKontext = { state, deps, number };
 
-  await beginneBereitstellung(kontext);
-
   const bisher = await deps.provisioner.bestellungenZurReferenz(kundenreferenz(numberId));
   const erfolgreich = bisher.find((bestellung) => bestellung.status === BESTELLSTATUS.ERFOLG);
   if (erfolgreich?.e164 && erfolgreich.providerNumberId)
@@ -172,6 +166,7 @@ export async function provisionNumber(
   const gescheitert = bisher.filter((bestellung) => bestellung.status === BESTELLSTATUS.GESCHEITERT);
   if (gescheitert.length >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
 
+  await sichereVorBestellung(kontext, { nochNieBestellt: bisher.length === 0 });
   const kandidaten = await sucheKandidaten(state, numberId, { provisioner: deps.provisioner, countryCode, type });
   const versucht = new Set(gescheitert.map((bestellung) => bestellung.e164));
   return bestelleBisErfolg(kontext, {
