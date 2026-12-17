@@ -1,6 +1,6 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { persistEndMitErgebnis, vermerkeFehlergrund } from "./call-termination.ts";
+import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, BeendetesErgebnis, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
@@ -24,15 +24,14 @@ type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
 type Endevermerk = Endeangabe &
   (
-    | { nurEinmal?: false; nachEnde?: (beendet: BeendetesErgebnis) => unknown }
-    | { nurEinmal: boolean; nachEnde?: never }
+    | { nurEinmal?: undefined; nachEnde?: (beendet: BeendetesErgebnis) => unknown; nurWennNochAktiv?: boolean }
+    | { nurEinmal: boolean; nachEnde?: never; nurWennNochAktiv?: never }
   );
 
 interface Endeangabe {
   endstatus: AnrufZustand;
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
-  nurWennNochAktiv?: boolean;
   grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
@@ -40,7 +39,7 @@ interface Endeangabe {
 }
 
 interface Abschlussgrund {
-  ende: Endevermerk | EndeSchritt;
+  ende: Endevermerk;
   auflegen?: HangUp;
   beiAuflegefehler?: HangUpFehler;
 }
@@ -111,7 +110,7 @@ function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher):
 
 interface Endeauftrag {
   call: Anruf;
-  ende: Endevermerk | EndeSchritt;
+  ende: Endevermerk;
   auflegen: HangUp | undefined;
   store: Endespeicher;
 }
@@ -129,12 +128,11 @@ function abgeschirmt(ende: EndeSchritt, beiFehler: ((fehler: unknown) => void) |
 }
 
 function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
-  if (typeof ende === "function") return { ende, auflegen };
   const schritte = schritteAus({ call, ende, auflegen, store });
   return { ende: abgeschirmt(schritte.ende, ende.beiSchreibfehler), auflegen: schritte.auflegen };
 }
 
-function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Endevermerk }): { ende: EndeSchritt; auflegen: HangUp } {
+function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
   const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
   const anspruch = beanspruchtesEnde({
@@ -169,14 +167,4 @@ export async function beendeAnruf<Fertig, Speicher extends Endespeicher>(
     onHangUpError: grund.beiAuflegefehler,
     callId: call.id,
   });
-}
-
-export async function beendeOhneAbrechnung(
-  call: Anruf,
-  { fehlergrund, ...ende }: Ende & { fehlergrund?: string },
-  { store }: { store: Endespeicher },
-): Promise<void> {
-  const geschrieben = fehlergrund === undefined ? undefined : vermerkeFehlergrund({ store, callId: call.id, reason: fehlergrund });
-  await endeSchreiben(call.id, { ...ende, grund: fehlergrund }, store);
-  await geschrieben;
 }

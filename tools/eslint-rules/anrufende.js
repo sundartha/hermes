@@ -3,6 +3,7 @@ const ABSCHLUSS = "src/telephony/anruf-abschluss.ts";
 export const ANRUFENDE_WOERTER = [
   ["anrufabschluss", /^terminateAndBillCall$/],
   ["ende-ohne-abrechnung", /^beendeOhneAbrechnung$/],
+  ["ende-schritt", /^(endeSchreiben|beanspruchtesEnde|endeMitAnspruchWennMoeglich|persistEndWithReason|persistEndMitErgebnis)$/],
   ["anrufende-schreiber", /^(endCallRecord|setCallEndedAt|recordProviderCallResult)$/],
 ];
 
@@ -16,9 +17,15 @@ export const anrufendeEintraege = (speicherDateien) => [
   },
   {
     name: "ende-ohne-abrechnung",
-    nurIn: [ABSCHLUSS, "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
+    nurIn: [ABSCHLUSS],
     meldung:
-      "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.",
+      "Ein Anrufende ohne Abrechnung schreibt nur der Abschluss-Eingang; rufe beendeAnruf aus src/telephony/anruf-abschluss.ts ohne terminateAndBillCall auf.",
+  },
+  {
+    name: "ende-schritt",
+    nurIn: [ABSCHLUSS, "src/telephony/call-termination.ts", "src/telephony/ende-anspruch.ts"],
+    meldung:
+      "Ein Anrufende beschreibst du als Angabe an beendeAnruf aus src/telephony/anruf-abschluss.ts; Ende-Schreiber und Ende-Anspruch nennen nur src/telephony/anruf-abschluss.ts, src/telephony/call-termination.ts und src/telephony/ende-anspruch.ts.",
   },
   {
     name: "anrufende-schreiber",
