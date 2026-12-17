@@ -547,6 +547,7 @@ export {
   setTenantGeo as setTenantGeoImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
   tenantGeo as tenantGeoImZustand,
+  tenantInactive as tenantInactiveImZustand,
   tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
