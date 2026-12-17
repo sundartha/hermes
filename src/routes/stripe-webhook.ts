@@ -12,6 +12,7 @@ type AbgleichDeps = AbgleichAbhaengigkeiten["deps"];
 
 interface Konfiguration {
   billing: AbgleichDeps["config"]["billing"] & { stripeWebhookSecret: string | null | undefined };
+  server: AbgleichDeps["config"]["server"];
 }
 
 type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {

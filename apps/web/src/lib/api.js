@@ -72,6 +72,7 @@ export async function logout() {
 
 export const BILLING_SETUP_CHECKOUT_PATH = "/api/self-service/billing/setup-checkout";
 export const BILLING_PORTAL_PATH = "/api/self-service/billing/portal";
+export const BILLING_PORTAL_CANCEL_PATH = `${BILLING_PORTAL_PATH}?ziel=kuendigen`;
 
 export async function startBillingSetupCheckout(plan) {
   const body = { plan, sprache: getLang() };
@@ -79,13 +80,6 @@ export async function startBillingSetupCheckout(plan) {
   if (typeof url !== "string" || url === "")
     throw new ApiError(0, "billing setup-checkout: Antwort ohne url");
   return url;
-}
-
-export function startBillingCancel() {
-  return apiRequest("/api/self-service/billing/cancel", { method: "POST", body: { sprache: getLang() } });
-}
-export function startBillingResume() {
-  return apiRequest("/api/self-service/billing/resume", { method: "POST" });
 }
 
 export function fetchBillingStatus() {

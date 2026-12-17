@@ -56,8 +56,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       createCustomer: "kunde-anlegen",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
       createPortalSession: "kundenportal-oeffnen",
-      scheduleCancellation: "kuendigung-vormerken",
-      unscheduleCancellation: "kuendigung-zuruecknehmen",
       retrieveSubscription: "abo-lesen",
       retrievePaymentMethodType: "zahlart-lesen",
       retrievePriceAmount: "preis-lesen",

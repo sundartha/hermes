@@ -55,11 +55,6 @@ interface Antwort {
 
 type Kopfzeilen = Record<string, string>;
 
-interface CancellationArgs {
-  subscriptionId: string;
-  idempotencyKey?: string | undefined;
-}
-
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
@@ -311,29 +306,4 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       cancelAtPeriodEnd: typeof json.cancel_at_period_end === "boolean" ? json.cancel_at_period_end : null,
     };
   },
-
-  async scheduleCancellation({ subscriptionId, idempotencyKey }: CancellationArgs) {
-    return await patchCancelAtPeriodEnd(subscriptionId, true, idempotencyKey);
-  },
-  async unscheduleCancellation({ subscriptionId, idempotencyKey }: CancellationArgs) {
-    return await patchCancelAtPeriodEnd(subscriptionId, false, idempotencyKey);
-  },
 });
-
-async function patchCancelAtPeriodEnd(
-  subscriptionId: string,
-  cancelAtPeriodEnd: boolean,
-  idempotencyKey: string | undefined,
-) {
-  const headers = idempotentHeaders(idempotencyKey);
-  const body = new URLSearchParams({ cancel_at_period_end: String(cancelAtPeriodEnd) });
-  const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}/${subscriptionId}`, {
-    method: "POST",
-    headers,
-    body,
-    fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
-  });
-  assertOk(res, cancelAtPeriodEnd ? "scheduleCancellation" : "unscheduleCancellation");
-  const json: StripeAntwort = await res.json().catch(() => ({}));
-  return { subscriptionId: json.id ?? subscriptionId, cancelAtPeriodEnd, ...periodFieldsVon(json) };
-}

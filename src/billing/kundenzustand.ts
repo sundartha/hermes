@@ -24,6 +24,9 @@ const ZUSTAND_JE_STATUS: Readonly<Record<string, Zustand>> = Object.freeze({
 
 const ZEITPUNKT = z.number().nullish().catch(null);
 const WAHRHEITSWERT = z.boolean().nullish().catch(null);
+const TEXT_ODER_LEER = z.string().nullish().catch(null);
+const TEXTFASSUNG = z.object({ widerruf_beginn_text: TEXT_ODER_LEER }).passthrough();
+const METADATEN = TEXTFASSUNG.nullish().catch(null);
 const PREIS = z.object({ id: z.string() });
 const PREIS_ODER_LEER = PREIS.nullish().catch(null);
 const POSTEN = z.object({ price: PREIS_ODER_LEER }).passthrough();
@@ -39,6 +42,7 @@ const STRIPE_ABO = z
     canceled_at: ZEITPUNKT,
     created: ZEITPUNKT,
     items: POSTEN_ODER_LEER,
+    metadata: METADATEN,
   })
   .passthrough();
 
@@ -52,6 +56,7 @@ export interface Kundenzustand {
   currentPeriodEnd: number | null;
   endetAm: number | null;
   kuendigungVorgemerkt: boolean;
+  sprache: "de" | "en";
   paymentMethodId: string | null;
   paymentMethodType: string | null;
   kennungen: string[];
@@ -70,6 +75,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   currentPeriodEnd: null,
   endetAm: null,
   kuendigungVorgemerkt: false,
+  sprache: "en",
   paymentMethodId: null,
   paymentMethodType: null,
   kennungen,
@@ -89,6 +95,9 @@ function endetAmVon(abo: StripeAbo, periodenende: number | null): number | null 
   return abo.cancel_at_period_end === true ? periodenende : null;
 }
 
+const spracheDesAbos = (abo: StripeAbo): Kundenzustand["sprache"] =>
+  abo.metadata?.widerruf_beginn_text?.endsWith("-de") ? "de" : "en";
+
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
   const periodenende = periode.currentPeriodEnd ?? null;
@@ -100,6 +109,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
     kuendigungVorgemerkt: abo.cancel_at_period_end === true || typeof abo.cancel_at === "number",
+    sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
     kennungen: [abo.id],

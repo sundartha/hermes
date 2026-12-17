@@ -259,7 +259,6 @@
         "src/billing/stripe-reconcile.ts",
         "src/billing/stripe.ts",
         "src/billing/subscribe.ts",
-        "src/billing/subscription-cancellation.ts",
         "src/budget-gate.js",
         "src/elevenlabs/kosten-beleg.ts",
         "src/llm-usage.js",

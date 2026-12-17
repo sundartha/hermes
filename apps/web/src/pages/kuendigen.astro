@@ -3,7 +3,7 @@
 // Kuendigungsmoeglichkeit - im eingeloggten Kundenbereich allein waere das strittig.
 // Diese Seite ist deshalb OEFFENTLICH (kein Login noetig, um sie zu ERREICHEN) und
 // erklaert den Weg; der eigentliche Kuendigungsvorgang selbst braucht weiterhin eine
-// Identitaet (POST /api/self-service/billing/cancel hinter webAuthMw) - OHNE
+// Identitaet (Direktlink ins Kundenportal, GET /api/self-service/billing/portal hinter Anmeldung) - OHNE
 // Identitaetspruefung koennte sonst jeder fremde Vertraege kuendigen. Ruhende Fassung
 // im Stil von so-funktionierts.astro/impressum.astro (Hermes-Huelle, KEIN eigener
 // Login-Flow hier). Der Inhalt steht in components/site/CancelInfo.astro - derselbe
