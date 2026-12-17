@@ -48,7 +48,7 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { liesRestminuten as liesRestminutenAusSpeicher } from "../billing/restminuten-lesen.ts";
+import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../billing/restminuten-lesen.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
@@ -822,12 +822,19 @@ export function makeVoiceRoutes({
       await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
       await store.persistCall(angelegt.id);
       store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
-      const abheben = Promise.resolve(store.markAnswered(angelegt.id));
-      const abgehobenAt = angelegt.answeredAt ?? new Date(jetztMs()).toISOString();
-      abheben.catch((fehler: unknown) => {
-        console.error(ABHEBEN_LOG_PREFIX, angelegt.id, fehlerText(fehler));
-      });
-      lifecycle.armMaxDurationTimer({ ...angelegt, answeredAt: abgehobenAt }, body.CallSid);
+      const jetztIso = (): string => new Date(jetztMs()).toISOString();
+      const frist = (abgehobenAt: string): void => {
+        lifecycle.armMaxDurationTimer({ ...angelegt, answeredAt: abgehobenAt }, body.CallSid);
+      };
+      Promise.resolve(store.markAnswered(angelegt.id)).then(
+        (abgehoben) => {
+          frist(abgehobenAtVon(abgehoben) ?? jetztIso());
+        },
+        (fehler: unknown) => {
+          console.error(ABHEBEN_LOG_PREFIX, angelegt.id, fehlerText(fehler));
+          frist(jetztIso());
+        },
+      );
       await pfad.antworte({ res, call: angelegt, locale }, voiceDeps);
     } catch (err) {
       console.error("[incoming]", fehlerText(err));
