@@ -73,7 +73,7 @@ async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigene
   const bekannte = await bereiche.nummernkauf.bekannteNummern();
   if (!bekannte) throw new Error("Nummern von Hermes nicht lesbar");
   if (bekannte.length === 0) {
-    logger.warn("[abgleich-nummern] Hermes kennt keine Nummer, es wird nichts geloescht");
+    logger.warn("[abgleich-nummern] Hermes kennt 0 Nummern, es wird nichts geloescht");
     return;
   }
   const zuLoeschen = ohneKonto(telnyx, bekannte, verbindung);

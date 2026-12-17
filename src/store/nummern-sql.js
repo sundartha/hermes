@@ -147,8 +147,15 @@ async function bekannteLesen(client) {
   const { rows: mandanten } = await client.query(MANDANTEN_SQL);
   const bekannte = [];
   for (const { id } of mandanten) {
-    await client.query(KONTEXT_SQL, [id]);
-    bekannte.push(...(await client.query(BEKANNTE_SQL, [id, NUMBER_STATUS.RELEASED])).rows);
+    await client.query("BEGIN");
+    try {
+      await client.query(KONTEXT_SQL, [id]);
+      bekannte.push(...(await client.query(BEKANNTE_SQL, [id, NUMBER_STATUS.RELEASED])).rows);
+      await client.query("COMMIT");
+    } catch (fehler) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw fehler;
+    }
   }
   bekannte.push(...(await client.query(BINDUNGEN_SQL)).rows);
   return bekannte.map((zeile) => ({ anbieterId: zeile.provider_number_id ?? null, e164: zeile.e164 ?? null }));
