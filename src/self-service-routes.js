@@ -150,6 +150,7 @@ function checkoutVoraussetzungen({ config, planSlug }) {
   if (!planSlug) return { priceId: null };
   const priceId = priceIdForPlan(planSlug, config);
   if (!priceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "plan_unconfigured" } };
+  if (!config.billing.stripeNumberSetupPriceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "setup_price_unconfigured" } };
   return { priceId };
 }
 
