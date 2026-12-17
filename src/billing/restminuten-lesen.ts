@@ -50,7 +50,6 @@ export async function liesRestminuten({ store, minutenJeTarif, tenantId, jetztMs
 interface AbgehobenerAnruf {
   id: string;
   tenantId: string;
-  maxDurationS?: number | null | undefined;
 }
 
 interface HoechstdauerSpeicher extends RestminutenSpeicher {
@@ -71,7 +70,6 @@ export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, 
       ? ELEVENLABS_HOECHSTDAUER_S
       : ((await liesRestminuten({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs: abgehobenMs })) * MS_PER_MINUTE) / MS_PER_SECOND;
   if (dauerS <= 0) return 0;
-  call.maxDurationS = dauerS;
   await store.setzeHoechstdauerFrist?.({
     callId: call.id,
     tenantId: call.tenantId,
@@ -79,4 +77,9 @@ export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, 
     maxDurationS: dauerS,
   });
   return dauerS;
+}
+
+export function abgehobenAtVon(ergebnis: unknown): string | null {
+  const abgehobenAt: unknown = Reflect.get(Object(ergebnis), "answeredAt");
+  return typeof abgehobenAt === "string" ? abgehobenAt : null;
 }
