@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { abdeckungImPlan, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 
-const AUSFUEHRBAR = 0o755;
 const MUTANT = "4";
-const KATALOG = 'export const eingebettet = new URL("./eingebettet.js", import.meta.url);\n';
+const VERWEIS = 'export const ziel = new URL("./ziel.js", import.meta.url);\n';
+const ZIEL_DATEI = "src/ui/ziel.js";
+const ZIEL_QUELLE = ["globalThis.a = 1;", `void stryMutAct_9fa48("${MUTANT}");`, "function stryMutAct_9fa48() {", "  return false;", "}", ""].join("\n");
+const FUEHRT_ZIEL_AUS = ['import { test } from "node:test";', `import "../${ZIEL_DATEI}";`, 'test("führt das Ziel aus", () => {});', ""].join("\n");
 
 function umgebungOhneGit(zusatz) {
   const eintraege = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && name !== "TEIL" && name !== "TEILE");
@@ -25,37 +27,29 @@ function legeAn(ordner, pfad, inhalt) {
   writeFileSync(join(ordner, pfad), inhalt);
 }
 
-function programm(pfad, zeilen) {
-  writeFileSync(pfad, ["#!/bin/sh", ...zeilen, ""].join("\n"));
-  chmodSync(pfad, AUSFUEHRBAR);
-}
-
-function messe(arbeit) {
+function messeVerweis(arbeit) {
   const ordner = join(arbeit, "repo");
   mkdirSync(ordner);
   imRepo(ordner, "init", "-q");
-  legeAn(ordner, "src/ui/katalog.js", KATALOG);
-  legeAn(ordner, "src/ui/eingebettet.js", "globalThis.a = 1;\n");
-  legeAn(ordner, "test/unbeteiligt.test.js", "export default 1;\n");
-  legeAn(ordner, "test/anderer.test.js", "export default 2;\n");
   legeAn(ordner, "package.json", JSON.stringify({ type: "module" }));
-  legeAn(ordner, "test/testbaenke-run.mjs", "");
+  legeAn(ordner, "src/ui/verweis.js", VERWEIS);
+  legeAn(ordner, ZIEL_DATEI, "export {};\n");
+  legeAn(ordner, "test/fuehrt-ziel-aus.test.js", FUEHRT_ZIEL_AUS);
+  legeAn(ordner, "test/unbeteiligt.test.js", 'import { test } from "node:test";\ntest("unbeteiligt", () => {});\n');
   imRepo(ordner, "add", "--", ".");
   imRepo(ordner, "commit", "-q", "-m", "basis");
   const basis = imRepo(ordner, "rev-parse", "HEAD");
-  legeAn(ordner, "src/ui/eingebettet.js", `globalThis.a = 1;\nvoid stryMutAct_9fa48("${MUTANT}");\n`);
-  mkdirSync(join(ordner, "node_modules/.bin"), { recursive: true });
-  programm(join(ordner, "node_modules/.bin/depcruise"), ["echo depcruise darf nicht laufen >&2", "exit 1"]);
+  legeAn(ordner, ZIEL_DATEI, ZIEL_QUELLE);
   const ablage = join(arbeit, "testlauf");
-  const lauf = testlaufMessen({ repo: ordner, basis, dateien: ["test/anderer.test.js", "test/unbeteiligt.test.js"], ablage });
+  const lauf = testlaufMessen({ repo: ordner, basis, dateien: ["test/fuehrt-ziel-aus.test.js", "test/unbeteiligt.test.js"], ablage });
   assert.equal(lauf.status, 0, lauf.ausgabe);
-  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: "src/ui/eingebettet.js", kennung: MUTANT }] }).abdeckung;
+  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: ZIEL_DATEI, kennung: MUTANT }] }).abdeckung;
 }
 
-test("Ein Mutant in einem eingebetteten Skript ist Kandidat jeder Testdatei, auch ohne depcruise", () => {
-  const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-ungefiltert-")));
+test("Ein Mutant in einer Datei, auf die eine Quelldatei über new URL(…, import.meta.url) verweist, gehört nur zu dem Test, der sie ausführt, nicht ungefiltert zu jedem", () => {
+  const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-verweis-")));
   try {
-    assert.deepEqual(messe(arbeit), { "test/anderer.test.js": [MUTANT], "test/unbeteiligt.test.js": [MUTANT] });
+    assert.deepEqual(messeVerweis(arbeit), { "test/fuehrt-ziel-aus.test.js": [MUTANT], "test/unbeteiligt.test.js": [] }, "Ein Verweis über new URL(…, import.meta.url) macht keinen Mutanten zum Kandidaten jeder Testdatei");
   } finally {
     rmSync(arbeit, { recursive: true, force: true });
   }
