@@ -271,7 +271,6 @@
     "test/nummern/number-gate.test.js",
     "test/nummern/nummerntausch-absender.test.js",
     "test/nummern/nummerntausch-gesperrte-wege.test.js",
-    "test/nummern/prov01-retry-redrive-http.test.js",
     "test/nummern/provisioning-enqueue-order.test.js",
     "test/pglite-helfer.js",
     "test/posteingang/aktionspunkte-per-sql.test.js",
