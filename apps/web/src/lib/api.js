@@ -105,7 +105,7 @@ export function agentInfo(data) {
     number: agent.number || "",
     owner: agent.owner || "",
     numberStatus: agent.numberStatus || "",
-    numberStatusReason: agent.numberStatusReason || "",
+    numberStatusText: agent.numberStatusText || "",
   };
 }
 
@@ -133,38 +133,12 @@ export function shouldPollNumberStatus(result, attemptCount) {
 }
 
 export function numberPlaceholderText(data) {
+  const { numberStatus, numberStatusText } = agentInfo(data);
+  if (numberStatusText) return numberStatusText;
   if (isNumberProvisioning(data)) return t("dashNumSettingUp");
-  const { numberStatus } = agentInfo(data);
   if (numberStatus === NUMBER_STATUS.FAILED) return t("dashNumFailed");
   if (numberStatus === NUMBER_STATUS.BLOCKED) return t("dashNumBlocked");
   return t("dashNumNone");
-}
-
-export const NUMBER_REASON = Object.freeze({
-  PAYMENT_METHOD: "payment_method_unsuitable",
-  RETRY_PENDING: "retry_pending",
-  MANUAL: "manual_review",
-});
-export function numberStatusReason(data) {
-  const reason = agentInfo(data).numberStatusReason;
-  return typeof reason === "string" ? reason : "";
-}
-
-export function numberPlaceholderAction(data) {
-  const { numberStatus } = agentInfo(data);
-  if (numberStatus !== NUMBER_STATUS.FAILED) return null;
-  const reason = numberStatusReason(data);
-  if (reason && reason !== NUMBER_REASON.PAYMENT_METHOD) return null;
-  return {
-    label: t("dashNumFix"),
-    href: BILLING_SETUP_CHECKOUT_PATH,
-  };
-}
-
-const NUMBER_HINT_REASONS = Object.freeze(Object.values(NUMBER_REASON));
-export function numberPlaceholderHint(data) {
-  const reason = numberStatusReason(data);
-  return NUMBER_HINT_REASONS.includes(reason) ? t(`dashNumHint_${reason}`) : "";
 }
 
 export function cardStatus(data) {

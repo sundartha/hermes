@@ -18,7 +18,7 @@ interface Einstellungen {
 }
 
 interface Zustand {
-  agent: { number?: string | null; owner?: string | null };
+  agent: { number?: string | null; owner?: string | null; numberStatusText?: string };
   usage: { calls: number; callsThisMonth?: number; planUsagePercent?: number | null };
   settings: Einstellungen;
   statusLine: string;
@@ -99,11 +99,12 @@ function pickAgentStatus(state: Zustand, permissions: string) {
     permissions,
     statusLine: state.statusLine,
     portalUrl: state.portalUrl,
+    numberStatusText: state.agent.numberStatusText ?? "",
   };
 }
 
 function pickMyNumber(state: Zustand) {
-  return { number: state.agent.number ?? null };
+  return { number: state.agent.number ?? null, numberStatusText: state.agent.numberStatusText ?? "" };
 }
 
 export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }: Ablage): void {
@@ -118,11 +119,11 @@ export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }: Ablage)
       ...widget,
     },
     async ({ language }) => {
-      const state = await call("GET", "/api/state");
+      const state = await call("GET", `/api/state?language=${encodeURIComponent(language)}`);
       requireFields(state, { agent: "object" });
       const data = pickMyNumber(state);
       return {
-        content: [{ type: "text", text: jsonText({ number: state.agent.number }) }],
+        content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,
         ...(await widgetMeta(widget, language)),
       };
@@ -159,7 +160,7 @@ export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage)
               `${agentStatusTexts.calls}: ${String(data.calls)}\n` +
               `${planUsageLine(data.planUsagePercent, agentStatusTexts)}\n` +
               `${agentStatusTexts.permissions}: ${permissionsSummary(state.settings, MCP_TEXTS.en.permissionLabels)}\n` +
-              `${data.statusLine}\n${data.portalUrl}`,
+              `${data.numberStatusText ? `${data.numberStatusText}\n` : ""}${data.statusLine}\n${data.portalUrl}`,
           },
         ],
         structuredContent: data,

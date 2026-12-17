@@ -100,9 +100,10 @@ export const AGENT_STATUS_OUTPUT = {
   permissions: z.string(),
   statusLine: z.string(),
   portalUrl: z.string(),
+  numberStatusText: z.string(),
 };
 
-export const MY_NUMBER_OUTPUT = { number: z.string().nullable() };
+export const MY_NUMBER_OUTPUT = { number: z.string().nullable(), numberStatusText: z.string() };
 
 const CALL_LIST_ENTRY = z.object({
   id: z.string(),

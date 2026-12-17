@@ -464,7 +464,7 @@ const EXPECTED_GATEWAY_ROUTES = [
   `GET /api/calls/${CALL_ID}`,
   `GET /api/calls/${CALL_ID}?language=en`,
   `POST /api/calls/${CALL_ID}/cancel`,
-  "GET /api/state",
+  "GET /api/state?language=en",
   "GET /api/state",
   "POST /api/inbox/poll",
   "GET /api/state",

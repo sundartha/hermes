@@ -141,6 +141,19 @@ test("Kompatibilitaetsvertrag: get_agent_status liefert statusLine und portalUrl
   assert.ok(vertrag.required.includes("portalUrl"), "der Vertrag nennt portalUrl als Pflichtfeld von get_agent_status");
 });
 
+test("Kompatibilitaetsvertrag: get_agent_number und get_agent_status liefern den Satz zur Nummer als numberStatusText", () => {
+  for (const werkzeugName of ["get_agent_number", "get_agent_status"]) {
+    for (const [profilId, draht] of Object.entries(gemessen)) {
+      const werkzeug = draht.tools.find((tool) => tool.name === werkzeugName);
+      if (!werkzeug) continue;
+      const eigenschaften = werkzeug.outputSchema.properties;
+      assert.equal(eigenschaften.numberStatusText?.type, "string", `${profilId}: ${werkzeugName} fuehrt numberStatusText als Text in der Ausgabe`);
+    }
+    const vertrag = VERTRAG.werkzeuge[werkzeugName].ausgabe;
+    assert.equal(vertrag.properties.numberStatusText?.type, "string", `der Vertrag nennt numberStatusText in der Ausgabe von ${werkzeugName}`);
+  }
+});
+
 const WIDGET_PINS = widgetPins();
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 

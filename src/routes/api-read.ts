@@ -9,6 +9,7 @@ import { monthStart } from "../utils/month.ts";
 import { anrufAusgewertet } from "../call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
+import { nummerStatusText } from "../i18n/nummer-status-text.ts";
 import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
 import { KUNDENPORTAL_PFAD } from "../begriffe/app-pfad.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
@@ -145,7 +146,8 @@ async function zeigeZustand({
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
   const s = store.load();
   const quota = tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
-  const agentNummer = { number: aktiveNummerVon(s, tenantId), numberStatus: numberStatusFor(s, tenantId) };
+  const numberStatus = numberStatusFor(s, tenantId);
+  const agentNummer = { number: aktiveNummerVon(s, tenantId), numberStatus };
   res.json({
     statusLine: statuszeileAusKopie({
       sprache: language,
@@ -166,7 +168,8 @@ async function zeigeZustand({
     notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),
     agent: {
       number: aktiveNummerVon(s, tenantId),
-      numberStatus: numberStatusFor(s, tenantId),
+      numberStatus,
+      numberStatusText: nummerStatusText(language, numberStatus),
       owner: ctx.ownerName,
       model: config.llm.claudeModel,
       voiceEngine: config.voice.voiceEngine,

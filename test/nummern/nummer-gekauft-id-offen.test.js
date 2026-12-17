@@ -77,12 +77,12 @@ test("Kauf ok, Nummern-ID nicht auflösbar: der nächste Anstoß übernimmt die 
   assert.equal(nummer.providerNumberId, GEKAUFTE_NUMMERN_ID);
 });
 
-test("Auftrag: abgelehnter Kauf bleibt ein Kauffehler -> failed", async () => {
+test("Auftrag: fachlich abgelehnter Kauf bleibt ein Kauffehler -> failed", async () => {
   const seed = await seedRequested();
   const telnyx = telnyxMitBestellungen({ e164: E164 });
   telnyx.bestellantwort = BESTELLANTWORT.ABGELEHNT;
   const { fehler } = await provisioniere(telnyx, seed);
 
-  assert.match(fehler.message, /500/, fehler.message);
+  assert.match(fehler.message, /422/, fehler.message);
   assert.equal(nummerVon(seed.state, seed.numberId).status, NUMBER_STATUS.FAILED);
 });

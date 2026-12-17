@@ -84,6 +84,7 @@ test("widget-status K5: die Textausgabe an die KI behält die Berechtigungszeile
     "calls",
     "callsThisMonth",
     "number",
+    "numberStatusText",
     "owner",
     "permissions",
     "planUsagePercent",

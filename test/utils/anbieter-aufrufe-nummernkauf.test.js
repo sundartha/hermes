@@ -187,13 +187,13 @@ test("S10: ein 429 mit Telnyx-Code 10011 beim Nummernkauf ueber POST /api/onboar
   ]);
 });
 
-test("B9/R3: ein 500 beim Kauf laesst Nummer und Job scheitern wie ohne Messung, ohne Reservierung, und zaehlt fehler ohne Inhalte im Export", async () => {
+test("B9/R3: ein 500 beim Kauf laesst die Nummer provisioning (Bestellung offen), reserviert nichts und zaehlt fehler ohne Inhalte im Export", async () => {
   const { state, billing, jobMarkierungen, exporte } = await onboardMitKauf({
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: FEHLERTITEL, detail: FEHLERDETAIL }] },
   });
   const nummer = state.numbers.find((n) => n.tenantId === TENANT);
-  assert.equal(nummer.status, NUMBER_STATUS.FAILED);
+  assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, "nach 5xx bleibt die Bestellung offen, die Nummer wird eingerichtet");
   assert.deepEqual(jobMarkierungen, [
     {
       jobId: `job_${nummer.id}`,

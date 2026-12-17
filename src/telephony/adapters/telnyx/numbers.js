@@ -3,6 +3,7 @@ import { parseDecimalToMicroCents } from "../../../begriffe/kosten-umrechnung.ts
 import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../store.js";
 import { BESTELLSTATUS } from "../../../begriffe/nummern-vergabe.ts";
+import { HTTP_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from "../../../utils/http.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
 import { stelleWecker } from "../../../utils/zeitquelle.ts";
 
@@ -41,6 +42,8 @@ async function resolveNumberId(e164) {
 function markiereOffen(err) {
   return Object.assign(err, { bestellungOffen: true });
 }
+
+const vorlaeufig = (status) => status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR;
 
 function providerPriceOf(costInformation) {
   if (!costInformation) return null;
@@ -86,7 +89,9 @@ export const telnyxNumberProvisioning = {
     }).catch((err) => {
       throw markiereOffen(err);
     });
-    await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL);
+    await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL).catch((err) => {
+      throw vorlaeufig(res.status) ? markiereOffen(err) : err;
+    });
     const json = await res.json().catch(() => ({}));
     if (json.data?.status === BESTELLSTATUS.GESCHEITERT)
       throw new Error("Telnyx orderNumber: Bestellung mit Status failure");

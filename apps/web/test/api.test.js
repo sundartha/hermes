@@ -12,8 +12,6 @@ import {
   loadAuthState,
   NUMBER_POLL_MAX_ATTEMPTS,
   NUMBER_STATUS,
-  numberPlaceholderAction,
-  numberPlaceholderHint,
   numberPlaceholderText,
   numberSetupFeeFrom,
   shouldPollNumberStatus,
@@ -23,11 +21,13 @@ import {
   subscriptionFrom,
   addNewsletterRecipient,
   removeNewsletterRecipient,
-  BILLING_SETUP_CHECKOUT_PATH,
 } from "../src/lib/api.js";
 import { withLang } from "./lang-helper.js";
 import { getLang } from "../src/lib/i18n.js";
 import { NUMBER_DISPLAY_STATUS } from "../../../src/store/views.ts";
+
+const SATZ_WIRD_EINGERICHTET_EN = "Your number is being set up.";
+const SATZ_GESCHEITERT_EN = "We couldn't set up your number. We're on it and will get back to you.";
 
 function stubFetch(responder) {
   const calls = [];
@@ -174,7 +174,7 @@ test("loadAuthState -> ERROR bei 5xx und bei Netzwerkfehler", async () => {
 });
 
 test("agentInfo liefert leere Strings bei fehlendem data oder agent", () => {
-  const leer = { number: "", owner: "", numberStatus: "", numberStatusReason: "" };
+  const leer = { number: "", owner: "", numberStatus: "", numberStatusText: "" };
   assert.deepEqual(agentInfo(undefined), leer);
   assert.deepEqual(agentInfo(null), leer);
   assert.deepEqual(agentInfo({}), leer);
@@ -185,7 +185,7 @@ test("agentInfo faengt leere/null-Felder als leere Strings ab", () => {
     number: "",
     owner: "",
     numberStatus: "",
-    numberStatusReason: "",
+    numberStatusText: "",
   });
 });
 
@@ -196,18 +196,18 @@ test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)"
       number: "+49123",
       owner: "Alex",
       numberStatus: "active",
-      numberStatusReason: "",
+      numberStatusText: "",
     },
   );
   assert.deepEqual(
     agentInfo({
-      agent: { number: "", owner: "Alex", numberStatus: "failed", numberStatusReason: "manual_review" },
+      agent: { number: "", owner: "Alex", numberStatus: "failed", numberStatusText: SATZ_GESCHEITERT_EN },
     }),
     {
       number: "",
       owner: "Alex",
       numberStatus: "failed",
-      numberStatusReason: "manual_review",
+      numberStatusText: SATZ_GESCHEITERT_EN,
     },
   );
 });
@@ -257,16 +257,26 @@ test("shouldPollNumberStatus: false bei aufgeloester Nummer oder Nicht-Authentic
   assert.equal(shouldPollNumberStatus(undefined, 0), false);
 });
 
-test("numberPlaceholderText: eigener Text je numberStatus (Fix C: failed/blocked sichtbar)", () => {
+test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigenen Text je numberStatus", () => {
+  assert.equal(
+    numberPlaceholderText({ agent: { numberStatus: "provisioning", numberStatusText: SATZ_WIRD_EINGERICHTET_EN } }),
+    SATZ_WIRD_EINGERICHTET_EN,
+    "wird eingerichtet: das Web zeigt agent.numberStatusText",
+  );
+  assert.equal(
+    numberPlaceholderText({ agent: { numberStatus: "failed", numberStatusText: SATZ_GESCHEITERT_EN } }),
+    SATZ_GESCHEITERT_EN,
+    "gescheitert: das Web zeigt agent.numberStatusText",
+  );
   assert.equal(
     numberPlaceholderText({ agent: { numberStatus: "provisioning" } }),
-    "Setting up your number…",
+    SATZ_WIRD_EINGERICHTET_EN,
+    "ohne Satz vom Server fällt das Web auf denselben Wortlaut zurück",
   );
-  assert.equal(
-    numberPlaceholderText({ agent: { numberStatus: "requested" } }),
-    "Setting up your number…",
-  );
-  assert.equal(numberPlaceholderText({ agent: { numberStatus: "failed" } }), "Number setup failed");
+  assert.equal(numberPlaceholderText({ agent: { numberStatus: "requested" } }), SATZ_WIRD_EINGERICHTET_EN);
+  withLang("de", () => {
+    assert.equal(numberPlaceholderText({ agent: { numberStatus: "provisioning" } }), "Deine Nummer wird eingerichtet.");
+  });
   assert.equal(
     numberPlaceholderText({ agent: { numberStatus: "blocked" } }),
     "Number setup delayed — capacity limit reached",
@@ -280,53 +290,6 @@ test("numberPlaceholderText: eigener Text je numberStatus (Fix C: failed/blocked
     "No number assigned yet",
   );
   assert.equal(numberPlaceholderText(undefined), "No number assigned yet");
-});
-
-test("GP-P3: numberPlaceholderAction - failed traegt die Aktion auf die Karten-Route, sonst null", () => {
-  const action = numberPlaceholderAction({ agent: { numberStatus: "failed" } });
-  assert.equal(action.href, BILLING_SETUP_CHECKOUT_PATH);
-  assert.equal(action.href, "/api/self-service/billing/setup-checkout");
-
-  let labelEn = "";
-  let labelDe = "";
-  withLang("en", () => {
-    labelEn = numberPlaceholderAction({ agent: { numberStatus: "failed" } }).label;
-  });
-  withLang("de", () => {
-    labelDe = numberPlaceholderAction({ agent: { numberStatus: "failed" } }).label;
-  });
-  assert.notEqual(labelEn, "");
-  assert.notEqual(labelDe, "");
-  assert.notEqual(labelEn, labelDe);
-
-  for (const numberStatus of ["active", "provisioning", "requested", "blocked", "none"])
-    assert.equal(numberPlaceholderAction({ agent: { numberStatus } }), null, numberStatus);
-  assert.equal(numberPlaceholderAction(undefined), null);
-});
-
-test("GP-P5: numberPlaceholderAction folgt dem Grund - Karte nur bei payment_method_unsuitable", () => {
-  const mitGrund = (numberStatusReason) =>
-    numberPlaceholderAction({ agent: { numberStatus: "failed", numberStatusReason } });
-  assert.ok(mitGrund("payment_method_unsuitable"), "Karte hilft -> Aktion");
-  assert.equal(mitGrund("retry_pending"), null, "laeuft automatisch -> keine Aktion");
-  assert.equal(mitGrund("manual_review"), null, "Deckel erreicht -> Aktion waere leere Zusage");
-  assert.ok(numberPlaceholderAction({ agent: { numberStatus: "failed" } }));
-});
-
-test("GP-P5: numberPlaceholderHint - je Grund ein eigener Satz, sonst leer", () => {
-  const satz = (numberStatusReason) =>
-    numberPlaceholderHint({ agent: { numberStatus: "failed", numberStatusReason } });
-  const saetze = ["payment_method_unsuitable", "retry_pending", "manual_review"].map(satz);
-  for (const text of saetze) assert.notEqual(text, "");
-  assert.equal(new Set(saetze).size, saetze.length, "die drei Saetze muessen verschieden sein");
-
-  withLang("de", () => {
-    assert.match(satz("payment_method_unsuitable"), /Karte/);
-  });
-
-  assert.equal(numberPlaceholderHint({ agent: { numberStatus: "failed" } }), "");
-  assert.equal(numberPlaceholderHint({ agent: { numberStatus: "active" } }), "");
-  assert.equal(numberPlaceholderHint(undefined), "");
 });
 
 test("NUMBER_STATUS spiegelt NUMBER_DISPLAY_STATUS (kein Drift)", () => {

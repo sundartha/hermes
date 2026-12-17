@@ -1341,7 +1341,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "number"
+          "number",
+          "numberStatusText"
         ],
         "properties": {
           "number": {
@@ -1349,6 +1350,9 @@
               "null",
               "string"
             ]
+          },
+          "numberStatusText": {
+            "type": "string"
           }
         }
       },
@@ -1383,6 +1387,7 @@
           "calls",
           "callsThisMonth",
           "number",
+          "numberStatusText",
           "owner",
           "permissions",
           "planUsagePercent",
@@ -1421,6 +1426,9 @@
             "type": "string"
           },
           "portalUrl": {
+            "type": "string"
+          },
+          "numberStatusText": {
             "type": "string"
           }
         }
@@ -2450,6 +2458,12 @@
       "art": "bruch",
       "begruendung": "#7977 Haeppchen 5: get_agent_status liefert die Statuszeile (statusLine) und den Link ins Kundenportal (portalUrl) als neue Pflichtfelder der Ausgabe, damit MCP denselben Text wie die Web-Abrechnung zeigt. Das Ausgabeschema hat additionalProperties false, daher Bruch. Noch nichts veroeffentlicht.",
       "stand_sha256": "eb74a4b32e60709a054fcea6554a9e4f2c22758604a22b54540163038d63403a"
+    },
+    {
+      "datum": "2026-12-17",
+      "art": "bruch",
+      "begruendung": "#7976 Haeppchen 8: get_agent_number und get_agent_status liefern den Satz zur Nummer (numberStatusText, leer ohne Kauf) als neues Pflichtfeld der Ausgabe, damit MCP denselben Satz wie das Web zeigt. Das Ausgabeschema hat additionalProperties false, daher Bruch. Noch nichts veroeffentlicht.",
+      "stand_sha256": "2b3ef3c72bef0c45dc5fc95f66cb65b36aaae58a823b18eca69fda5f286e10ef"
     }
   ]
 }

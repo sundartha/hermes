@@ -22,10 +22,9 @@ import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
-import { PROVISION_RETRY_OUTCOME, resolveAutoProvisionRetry } from "./billing/provision-retry.ts";
+import { nummerStatusText } from "./i18n/nummer-status-text.ts";
 import {
   activeNumberFor,
-  NUMBER_DISPLAY_STATUS,
   numberStatusFor,
   publicCall,
   speicherBereiche,
@@ -55,31 +54,13 @@ import {
 } from "./utils/http.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
 
-const NUMBER_SETUP_REASON = Object.freeze({
-  PAYMENT_METHOD: "payment_method_unsuitable",
-  RETRY_PENDING: "retry_pending",
-  MANUAL: "manual_review",
-});
-
-const REASON_JE_AUSGANG = Object.freeze({
-  [PROVISION_RETRY_OUTCOME.PAYMENT_METHOD_UNSUITABLE]: NUMBER_SETUP_REASON.PAYMENT_METHOD,
-  [PROVISION_RETRY_OUTCOME.RETRY]: NUMBER_SETUP_REASON.RETRY_PENDING,
-  [PROVISION_RETRY_OUTCOME.THROTTLED]: NUMBER_SETUP_REASON.RETRY_PENDING,
-});
-
-function numberSetupReason(state, { tenantId, numberStatus, maxAttempts }) {
-  if (numberStatus !== NUMBER_DISPLAY_STATUS.FAILED) return "";
-  const { outcome } = resolveAutoProvisionRetry(state, { tenantId, maxAttempts });
-  return REASON_JE_AUSGANG[outcome] || NUMBER_SETUP_REASON.MANUAL;
-}
-
-function agentView(state, { tenantId, ownerName, maxAttempts }) {
+function agentView(state, { tenantId, ownerName, sprache }) {
   const numberStatus = numberStatusFor(state, tenantId);
   return {
     number: activeNumberFor(state, tenantId),
     owner: ownerName,
     numberStatus,
-    numberStatusReason: numberSetupReason(state, { tenantId, numberStatus, maxAttempts }),
+    numberStatusText: nummerStatusText(sprache, numberStatus),
   };
 }
 
@@ -295,7 +276,7 @@ export function makeSelfServiceRoutes({
       agent: agentView(agentState, {
         tenantId: tenant,
         ownerName: ctx.ownerName,
-        maxAttempts: config.provisioning.provisioningRetryMaxAttempts,
+        sprache: language,
       }),
     });
   });
