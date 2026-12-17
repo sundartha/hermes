@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { STATUS_VIEW } from "../../src/ui/widgets/call/ansichten.ts";
+import { FAILURE_REASON_LABELS } from "../../src/ui/widgets/call/konstanten.ts";
 import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
@@ -36,8 +38,8 @@ function pruefeEndzustand(name) {
 }
 
 test("widget-endzustand: Texte des nicht angenommenen Anrufs stehen im Widget", () => {
-  assert.match(ANRUF, /hudPhase: "Nobody picked up\."/);
-  assert.match(ANRUF, /"no-answer": "No answer"/);
+  assert.equal(STATUS_VIEW.failed.hudPhase, "Nobody picked up.", "Phasentext des nicht angenommenen Anrufs");
+  assert.equal(FAILURE_REASON_LABELS["no-answer"], "No answer", "Fehlergrund no-answer heißt No answer");
 });
 
 test("widget-endzustand: dunkles Thema, Phasentext und Grund haben mindestens 4.5:1 gegen den Hintergrund", () => {
