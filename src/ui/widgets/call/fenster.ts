@@ -1,4 +1,5 @@
-import type { UI_READY_FLAG } from "./konstanten.ts";
+import type { mount } from "../gemeinsam/fluegel-animation.ts";
+import type { UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 
 export type Uebersetzen = (schluessel: string) => string;
 
@@ -17,25 +18,16 @@ interface Uebersetzung {
   ERGEBNIS_SAETZE?: ErgebnisSaetze;
 }
 
-export interface FluegelGriff {
-  setStatus(status: string): void;
-}
-
-interface FluegelEngine {
-  mount?: (wirt: Knoten, optionen: object) => FluegelGriff;
-}
-
 export interface Nachricht {
   data?: unknown;
 }
 
-export interface Knoten {
+export interface Knoten extends FluegelWirt, FluegelBild {
   textContent: string | null;
   className: string;
   firstChild: object | null;
   style?: { display: string };
   disabled?: boolean;
-  src?: string;
   appendChild(kind: object): unknown;
   removeChild(kind: object): unknown;
   addEventListener(art: string, hoerer: () => void): void;
@@ -44,10 +36,21 @@ export interface Knoten {
   animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 
+type FluegelWirt = Parameters<typeof mount>[0];
+type FluegelBild = NonNullable<NonNullable<Parameters<typeof mount>[1]>["image"]>;
+
+interface BeschriftbarerKnoten {
+  textContent: string | null;
+  getAttribute(name: string): string | null;
+}
+
 export interface Dokument {
-  documentElement: object;
+  readyState: string;
+  documentElement: { lang: string };
   querySelector(auswahl: string): Knoten | null;
+  querySelectorAll(auswahl: string): Iterable<BeschriftbarerKnoten>;
   createElement(name: string): Knoten;
+  addEventListener(art: string, hoerer: () => void): void;
 }
 
 export interface KartenFenster {
@@ -59,6 +62,5 @@ export interface KartenFenster {
   requestIdleCallback?: (rueckruf: () => void) => unknown;
   matchMedia?: (abfrage: string) => { matches: boolean };
   HermesI18n?: Uebersetzung;
-  HermesWingCanvas?: FluegelEngine;
   [UI_READY_FLAG]?: boolean;
 }
