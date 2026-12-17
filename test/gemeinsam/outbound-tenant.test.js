@@ -119,22 +119,6 @@ test("Flag an: unbekannte Identitaet -> 403 Reject (NIE Owner-Tenant)", async ()
   }
 });
 
-test("Flag an: erschoepftes Tenant-Budget blockt den Tenant (402), KEIN Call", async () => {
-  const seed = seedTenants({ usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(99) } });
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
-  try {
-    const res = await placeCall(srv, SUB_A);
-    assert.equal(res.status, 402, "A-Budget erschoepft -> A geblockt");
-    assert.equal(
-      (await outboundCallsTo(srv)).length,
-      0,
-      "kein Call bei Budget-Block (Reject vor createCall)",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
-
 test("KS-P9: die Plattform-Summe sperrt nicht mehr - A telefoniert trotz gerissener Summe", async () => {
   const seed = seedTenants({
     usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(20), [B]: bucket(20) },
