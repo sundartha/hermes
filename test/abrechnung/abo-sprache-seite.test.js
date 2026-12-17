@@ -27,12 +27,12 @@ async function gesendeterKoerper(sprache, aufruf) {
   return JSON.parse(body);
 }
 
-test("Abo mit Haken: die Seite schickt Tarif, Zustimmung und ihre Sprache", async () => {
+test("Abo: die Seite schickt Tarif und ihre Sprache, keine eigene Zustimmung", async () => {
   for (const sprache of ["de", "en"]) {
     assert.deepEqual(
       await gesendeterKoerper(sprache, () => startBillingSetupCheckout("starter", { widerrufBeginn: true })),
-      { plan: "starter", widerrufBeginn: true, sprache },
-      `Seite ${sprache}: Sprache im Körper`,
+      { plan: "starter", sprache },
+      `Seite ${sprache}: Tarif und Sprache im Körper, die Zustimmung gibt der Kunde auf der Stripe-Seite`,
     );
   }
 });

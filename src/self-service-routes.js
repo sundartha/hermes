@@ -21,7 +21,6 @@ import { aboAbgleichen } from "./billing/abo-abgleich.ts";
 import { profileAuditDetail } from "./billing/activation.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
-import { sendeAboBestaetigung } from "./billing/abo-bestaetigung-mail.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
 import {
@@ -594,7 +593,6 @@ export function makeSelfServiceRoutes({
             (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
         );
         if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
-        await sendeAboBestaetigung({ store, mailer, accounts, config, auditStore, tenantId: tenant });
         await schreibeGeaenderteTarifDecke(store, tenant, true);
         res.redirect(subscriptionReturnPath({ ok: true }));
       },

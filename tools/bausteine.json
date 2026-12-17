@@ -237,7 +237,6 @@
       ],
       "eingaenge": [
         "src/billing/abo-abgleich.ts",
-        "src/billing/abo-bestaetigung-mail.ts",
         "src/billing/activation.ts",
         "src/billing/anrufkosten-lauf.ts",
         "src/billing/cancellation-mail.ts",

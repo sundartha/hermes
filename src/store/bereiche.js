@@ -309,12 +309,6 @@ export function speicherBereiche(speicher) {
       confirmNewsletterRecipientByToken: async (tokenHash, nowIso) => nachAbgleich(speicher, { tokenHash }, () => speicher.confirmNewsletterRecipientByToken(tokenHash, nowIso)),
       unsubscribeNewsletterRecipientByToken: async (token) => nachAbgleich(speicher, { unsubToken: token }, () => speicher.unsubscribeNewsletterRecipientByToken(token)),
     },
-    widerruf: {
-      tenantWiderrufBeginn: async (tenantId) => speicher.tenantWiderrufBeginn(tenantId),
-      erfassen: async (tenantId, eingabe) => speicher.widerrufBeginnErfassen(tenantId, eingabe),
-      bestaetigtesAbo: async (tenantId) => speicher.tenantAboBestaetigung(tenantId),
-      bestaetigungMarkieren: async (tenantId, subscriptionId) => speicher.aboBestaetigungMarkieren(tenantId, subscriptionId),
-    },
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
       answerConsult: async (callId, eingabe) => speicher.answerConsult(callId, eingabe),

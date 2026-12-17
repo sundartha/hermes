@@ -228,12 +228,6 @@
   color: var(--color-muted);
 }
 
-.billing-consent__label {
-  display: flex;
-  gap: var(--space-cozy);
-  align-items: flex-start;
-}
-
 .billing-msg--ok,
 .billing-msg--err {
   padding: var(--space-cozy);
