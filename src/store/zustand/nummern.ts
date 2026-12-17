@@ -554,6 +554,17 @@ export function mandantenMitHaengenderNummer(state: MandantUndNummern): string[]
   return [...new Set(aktive.map((number) => number.tenantId))];
 }
 
+export function aktiveKundenOhneNummer(state: MandantUndNummern): string[] {
+  return tenantsOf(state)
+    .map((tenant) => tenant.id)
+    .filter(
+      (tenantId) =>
+        mandantIstAktiverKunde(state, tenantId) &&
+        !tenantHasLiveNumber(state, tenantId) &&
+        !kaufAufgegebenFuer(state, tenantId),
+    );
+}
+
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
   const number = transitionNumber(state, numberId, NUMBER_STATUS.RELEASED);
   number.e164 = null;
