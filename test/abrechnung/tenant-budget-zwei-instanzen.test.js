@@ -4,7 +4,6 @@ import { test } from "node:test";
 import express from "express";
 
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { makePostgresBudgetReserve } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -92,46 +91,6 @@ test("Die Kostenplan-Ableitung schreibt die abgeleitete Decke und liest sie die 
   await nutzungAuffrischenVon(b.load(), MANDANT);
   assert.equal(decke(b, MANDANT), decke(a, MANDANT));
   assert.notEqual(decke(b, MANDANT), DEFAULT_DECKE);
-});
-
-const reservieren = (reserve, aenderung) =>
-  reserve.reservieren({
-    callId: "call_decke",
-    tenantId: MANDANT,
-    cents: 600,
-    capCents: 100,
-    ablaufS: 60,
-    cfg: { budgetMonthEnabled: false },
-    ...aenderung,
-  });
-
-test("Die Reserve in der Datenbank sperrt mit der Decke der Tabelle, auch wenn die Instanz eine hoehere kennt", async () => {
-  const { a, runner } = await zweiInstanzen();
-  await setzen(a, MANDANT, { budgetCents: 500, hardCapCents: 500 });
-  const reserve = await makePostgresBudgetReserve(runner);
-  assert.deepEqual(await reservieren(reserve, { capCents: 100000 }), {
-    reserviert: false,
-    grund: "decke",
-    verbleibendCents: 500,
-  });
-});
-
-test("Die Reserve in der Datenbank nimmt eine hoehere Decke der Tabelle an, auch wenn die Instanz eine niedrigere kennt", async () => {
-  const { a, runner } = await zweiInstanzen();
-  await setzen(a, MANDANT, { budgetCents: 5000, hardCapCents: 5000 });
-  const reserve = await makePostgresBudgetReserve(runner);
-  assert.deepEqual(await reservieren(reserve, { capCents: 100 }), { reserviert: true });
-});
-
-test("Ohne Zeile in der Tabelle gilt fuer die Reserve die Decke, die der Aufrufer nennt", async () => {
-  const { runner } = await zweiInstanzen();
-  const reserve = await makePostgresBudgetReserve(runner);
-  assert.deepEqual(await reservieren(reserve, { capCents: 100 }), {
-    reserviert: false,
-    grund: "decke",
-    verbleibendCents: 100,
-  });
-  assert.deepEqual(await reservieren(reserve, { capCents: 600, callId: "call_decke_zwei" }), { reserviert: true });
 });
 
 test("Ein Mandant ohne Zeile in der Tabelle behaelt nach dem Auffrischen die Standard-Decke", async () => {

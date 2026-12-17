@@ -5,21 +5,16 @@ import { planCapCents } from "../../src/billing/plan-caps.ts";
 import { CATALOG_SLUGS, findPlan } from "../../src/plans.ts";
 import { outboundReserveCents } from "../../src/begriffe/abrechnung.ts";
 import {
-  addVoiceUsageCostCents,
   deriveTenantBudgetFromPlan,
   makeDefaultState,
   registerTenant,
-  reserveExceedsBudget,
   setTenantBudget,
   setTenantSubscription,
-  tenantBudgetSnapshot,
 } from "../../src/store/state-ops.js";
 
 const BOOKING_RATES_CENTS_PER_MIN = Object.freeze([300, 30]);
 const STARTER_CAP_AT_LIVE_RATE_CENTS = 1500;
 const BUSINESS_CAP_AT_LIVE_RATE_CENTS = 4500;
-const LIVE_BOOKING_RATE_CENTS_PER_MIN = 30;
-const STARTER_SOLD_MINUTES = 30;
 
 function cfgAtRate(rateCentsPerMin) {
   return Object.freeze({
@@ -65,30 +60,6 @@ test("KS-P5a: die Decke folgt dem Buchungssatz (ein Satz, keine zweite Zahl)", (
   assert.equal(planCapCents("business", cfgAtRate(30)), BUSINESS_CAP_AT_LIVE_RATE_CENTS);
   assert.equal(planCapCents("starter", cfgAtRate(300)), 15000);
   assert.equal(planCapCents("business", cfgAtRate(300)), 45000);
-});
-
-test("KS-P5a: Starter telefoniert die verkauften Minuten leer - der letzte Anruf faellt NICHT ins Reserve-Gate", () => {
-  const cfg = cfgAtRate(LIVE_BOOKING_RATE_CENTS_PER_MIN);
-  const s = makeDefaultState();
-  const tenantId = "t_ks_p5a_starter";
-  registerTenant(s, tenantId, {});
-  setTenantSubscription(s, tenantId, { planSlug: "starter" });
-  deriveTenantBudgetFromPlan(s, tenantId, cfg);
-  assert.equal(
-    tenantBudgetSnapshot(s, tenantId, cfg).capCents,
-    STARTER_CAP_AT_LIVE_RATE_CENTS,
-    "Vorbedingung: die abgeleitete Decke folgt dem Buchungssatz",
-  );
-
-  const reserveCents = outboundReserveCents(LIVE_BOOKING_RATE_CENTS_PER_MIN);
-  const minutesBeforeLastCall = STARTER_SOLD_MINUTES - reserveCents / LIVE_BOOKING_RATE_CENTS_PER_MIN;
-  addVoiceUsageCostCents(s, tenantId, minutesBeforeLastCall * LIVE_BOOKING_RATE_CENTS_PER_MIN);
-
-  assert.equal(
-    reserveExceedsBudget(s, tenantId, reserveCents, cfg),
-    false,
-    "der letzte verkaufte Anruf muss noch durch das Reserve-Gate passen",
-  );
 });
 
 test("KS-P5a: Buchungssatz 0 (Kosten-Achse aus) schreibt KEINE 0-Decke", async () => {

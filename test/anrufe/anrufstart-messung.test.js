@@ -14,6 +14,7 @@ import {
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
@@ -146,8 +147,9 @@ test("Anrufstart-Messung S5: werfender Zaehler aendert die Antworten auf eingehe
     assert.match(await res.text(), /<Dial/);
     assert.match(srv.stdout, /\[meter-sonde\] add wirft/);
   });
-  await mitServer({ seed: seedWithTelnyxNumber(), env: { ...SONDE_ENV, MAX_BUDGET_EUR: "0" } }, async ({ srv }) => {
-    const res = await postTelnyxIncoming(srv, { from: ANRUFER });
+  const ohneRestminuten = nummerAnKundenOhneRestminuten(seedWithTelnyxNumber(), TELNYX_TEST_TENANT_NUMBER);
+  await mitServer({ seed: ohneRestminuten, env: { ...SONDE_ENV, ...MEHRERE_MANDANTEN_ENV } }, async ({ srv }) => {
+    const res = await postTelnyxIncoming(srv, { from: ANRUFER, to: TELNYX_TEST_TENANT_NUMBER });
     assert.match(await res.text(), /<Hangup\/>/);
     assert.match(srv.stdout, /\[meter-sonde\] add wirft/);
   });

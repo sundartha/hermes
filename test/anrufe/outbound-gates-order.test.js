@@ -481,9 +481,9 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(ctx.tenantId, "T");
 });
 
-const EXPECTED_CHAIN_LENGTH = 17;
+const EXPECTED_CHAIN_LENGTH = 14;
 
-test("die Gate-Kette hat 17 Glieder (OUT-14)", () => {
+test("die Gate-Kette hat 14 Glieder (OUT-14)", () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
 });

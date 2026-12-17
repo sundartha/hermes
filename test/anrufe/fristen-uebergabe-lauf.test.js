@@ -23,7 +23,6 @@ function makeBetrieb() {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
       betrieb.geleert.push(frist);
@@ -57,7 +56,6 @@ test("Uebergabe-Lauf: eine faellige Uebergabe leitet den Anruf um und leert die 
 test("Uebergabe-Lauf: die anderen Runden lesen keine Uebergabe-Fristen und leiten nichts um", async () => {
   const { betrieb, lauf } = makeBetrieb();
   await lauf().takt();
-  await lauf().reserveTakt();
   await lauf().abfrageTakt();
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
   assert.deepEqual(betrieb.umgeleitet, []);
@@ -116,7 +114,7 @@ test("Uebergabe-Lauf: scheitert nur das Leeren der Frist, bleibt die Zeile offen
   assert.deepEqual(zeilen, ["[fristen] Uebergabe umleiten fehlgeschlagen: call_uebergabe Error: schreiben verweigert"]);
 });
 
-test("Fristentakt: ein Takt ruft nach Hoechstdauer, Reserve und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fristentakt: ein Takt ruft nach Hoechstdauer und Abfrage auch die Uebergabe-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, store, uebergabe, aenderungen } = makeBetrieb();
   const handles = [];
   const uhr = {
@@ -129,8 +127,8 @@ test("Fristentakt: ein Takt ruft nach Hoechstdauer, Reserve und Abfrage auch die
   };
   t.mock.method(console, "error", () => {});
   betrieb.lesenScheitert = true;
-  starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, uebergabe, abfrage: { pollen: async () => {} }, reserve: { freigeben: () => {} } });
+  starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, uebergabe, abfrage: { pollen: async () => {} } });
   handles[0].aufgabe();
-  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 4);
-  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "reserve", "abfrage", "uebergabe"]);
+  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 3);
+  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "abfrage", "uebergabe"]);
 });

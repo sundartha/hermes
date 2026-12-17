@@ -4,11 +4,9 @@ import {
   makeDefaultState,
   addVoiceUsageCostCents,
   budgetExceeded,
-  reserveExceedsBudget,
   setTenantBudget,
   tenantBudgetSnapshot,
   usageFor,
-  tryReserveOutboundBudget,
 } from "../../src/store/state-ops.js";
 
 const TENANT_A = "tenant_a";
@@ -17,7 +15,6 @@ const TENANT_B = "tenant_b";
 const PLATFORM_CAP_CENTS = 1200;
 const TENANT_DEFAULT_CENTS = 1000;
 const NO_TENANT_DEFAULT = 0;
-const DOMESTIC_RESERVE_CENTS = 60;
 
 const CFG_WITH_DEFAULT = Object.freeze({
   platformSpendCapCents: PLATFORM_CAP_CENTS,
@@ -34,11 +31,6 @@ test("0-Sentinel: defaultTenantBudgetCents=0 -> Cap bleibt der Plattform-Cap", (
     budgetExceeded(s, TENANT_A, CFG_SENTINEL_ZERO),
     false,
     "unverbrauchter Tenant ist NIE gesperrt (ein 0-Cap waere Totalausfall der Telefonie)",
-  );
-  assert.equal(
-    reserveExceedsBudget(s, TENANT_A, DOMESTIC_RESERVE_CENTS, CFG_SENTINEL_ZERO),
-    false,
-    "normale Inlands-Reserve geht durch",
   );
   addVoiceUsageCostCents(s, TENANT_A, PLATFORM_CAP_CENTS - 1);
   assert.equal(budgetExceeded(s, TENANT_A, CFG_SENTINEL_ZERO), false, "1199 < 1200 -> frei");
@@ -62,16 +54,6 @@ test("Cross-Tenant (P2a): B wird an SEINER Decke gemessen, nicht am geteilten To
   const s = makeDefaultState();
   addVoiceUsageCostCents(s, TENANT_A, 900);
   assert.equal(budgetExceeded(s, TENANT_B, CFG_WITH_DEFAULT), false, "B unverbraucht -> frei");
-  assert.equal(
-    reserveExceedsBudget(s, TENANT_B, DOMESTIC_RESERVE_CENTS, CFG_WITH_DEFAULT),
-    false,
-    "B telefoniert normal weiter, obwohl A 900 Cent haelt",
-  );
-  assert.equal(
-    reserveExceedsBudget(s, TENANT_B, TENANT_DEFAULT_CENTS + 1, CFG_WITH_DEFAULT),
-    true,
-    "1001 > 1000 -> an der eigenen Decke gestoppt (vor P2a durfte B bis 1200 des GETEILTEN Topfes reservieren)",
-  );
 });
 
 test("Praezedenz: eine tenant_budget-Zeile schlaegt die Default-Decke", () => {
@@ -117,24 +99,6 @@ test("tenantBudgetSnapshot: Praezedenz Zeile > Default > 0-Sentinel-Plattform, g
     tenantBudgetSnapshot(s, TENANT_A, CFG_WITH_DEFAULT),
     { capCents: ROW_CAP_CENTS, spentCents: 120, remainingCents: ROW_CAP_CENTS - 120 },
     "eine tenant_budget-Zeile gewinnt gegen die Default-Decke - dieselbe Praezedenz wie budgetExceeded",
-  );
-});
-
-test("tenantBudgetSnapshot: remainingCents zieht die In-Flight-Reserve ab (reservationFor)", () => {
-  const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 100);
-  assert.equal(
-    tryReserveOutboundBudget(s, TENANT_A, DOMESTIC_RESERVE_CENTS, CFG_WITH_DEFAULT),
-    true,
-    "Vorbedingung: die Reserve muss tatsaechlich gebucht werden",
-  );
-  const snapshot = tenantBudgetSnapshot(s, TENANT_A, CFG_WITH_DEFAULT);
-  assert.equal(snapshot.capCents, TENANT_DEFAULT_CENTS);
-  assert.equal(snapshot.spentCents, 100, "settled Verbrauch bleibt unangetastet von der Reserve");
-  assert.equal(
-    snapshot.remainingCents,
-    TENANT_DEFAULT_CENTS - 100 - DOMESTIC_RESERVE_CENTS,
-    "der freie Rest schliesst die laufende In-Flight-Reserve ein, wie reserveExceedsBudget es tut",
   );
 });
 

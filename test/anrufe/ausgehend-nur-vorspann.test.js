@@ -29,10 +29,10 @@ const RESERVE_VERLAUF_ANLEGEN = [
 const RESERVE_VERLAUF_SQL = "SELECT vorgang FROM reserve_verlauf WHERE call_id = $1 ORDER BY nr";
 const RESERVE_OFFEN_SQL = "SELECT count(*)::int AS offen FROM budget_reservierung WHERE call_id = $1";
 
-async function reserveFreigegeben(srv, callId) {
+async function keineReserve(srv, callId) {
   const verlauf = (await srv.sql(RESERVE_VERLAUF_SQL, [callId])).rows.map((zeile) => zeile.vorgang);
   const [{ offen }] = (await srv.sql(RESERVE_OFFEN_SQL, [callId])).rows;
-  return offen === 0 && verlauf.join(",") === "INSERT,DELETE";
+  return offen === 0 && verlauf.length === 0;
 }
 
 async function starteAttrappe({ ttsFehler = false } = {}) {
@@ -112,9 +112,7 @@ async function anrufMitServer(t, { umgebung = {}, numbers, ttsFehler = false, zu
       return stand.calls.some((eintrag) => eintrag.to === ZIEL) && stand;
     });
     const gespeichert = zustand.calls.find((eintrag) => eintrag.to === ZIEL);
-    const reserveReleased =
-      antwort.status === HTTP_OK ? await reserveFreigegeben(srv, gespeichert.id) : await srv.warteBis(t, () => reserveFreigegeben(srv, gespeichert.id));
-    const anruf = { ...gespeichert, reserveReleased };
+    const anruf = { ...gespeichert, ohneReserve: await keineReserve(srv, gespeichert.id) };
     return { status: antwort.status, koerper, anruf, anfragen: attrappe.anfragen, stdout: srv.stdout };
   } finally {
     await srv.stop();
@@ -155,7 +153,7 @@ test("ausgehend-nur-vorspann: ohne TELNYX_CALL_CONTROL_APP_ID bricht der Anruf m
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:keine_call_control_app");
-  assert.equal(ergebnis.anruf.reserveReleased, true);
+  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
   assert.match(ergebnis.stdout, /^\[el-outbound-weg\] weg=abbruch grund=keine_call_control_app call=/m);
 });
 
@@ -166,7 +164,7 @@ test("ausgehend-nur-vorspann: Mandantennummer ohne Registrierung bricht ab, die 
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:keine_eigene_registrierung");
-  assert.equal(ergebnis.anruf.reserveReleased, true);
+  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
 });
 
 test("ausgehend-nur-vorspann: ist der Vorspann nicht erzeugbar (tts_fehler), bricht der Anruf mit Grund ab und waehlt nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -176,7 +174,7 @@ test("ausgehend-nur-vorspann: ist der Vorspann nicht erzeugbar (tts_fehler), bri
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:tts_fehler");
-  assert.equal(ergebnis.anruf.reserveReleased, true);
+  assert.equal(ergebnis.anruf.ohneReserve, true, "der abgebrochene Anruf hat nie eine Budget-Reserve angelegt");
   assert.match(ergebnis.stdout, /^\[el-vorspann\] rueckfall grund=tts_fehler call=/m);
   assert.doesNotMatch(ergebnis.stdout, /^\[el-vorspann\] bereit /m);
 });
