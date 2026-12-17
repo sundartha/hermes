@@ -8,7 +8,7 @@ import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 44;
+const NEUE_VERSION = 46;
 const ERGEBNIS = "ui/notifications/tool-result";
 const WOERTERBUCH = BESCHRIFTUNGEN;
 
@@ -123,7 +123,7 @@ function seite(sprache = "en") {
     }
   }
   const fenster = {
-    HermesI18n: { t: (key) => uebersetze(sprache, key) },
+    HermesI18n: { uebersetze: (key) => uebersetze(sprache, key) },
     addEventListener: (art, f) => hoerer.push({ art, f }),
   };
   const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });

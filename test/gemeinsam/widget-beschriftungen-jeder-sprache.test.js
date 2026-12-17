@@ -195,7 +195,7 @@ function seiteFuer(html) {
   wurzel.lang = "";
   vm.createContext(fenster);
   const melde = (daten) => {
-    for (const fn of hoerer) fn({ data: daten, source: fenster.parent });
+    for (const fn of hoerer) fn({ data: daten });
     for (const rueckruf of beobachter) rueckruf([]);
   };
   return { fenster, wurzel, koerper, gesendet, melde };

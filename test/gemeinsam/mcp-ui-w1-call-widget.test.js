@@ -2,24 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
-import { I18N_SCRIPT } from "../../src/ui/widget-i18n.js";
+import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-
-const HOST_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
-const KENNUNG_BRUECKE = "function handleHostMessage";
-const hostModul = await import("../../src/ui/widgets/gemeinsam/bruecke-host.ts").catch(() => ({}));
-
-function bruecke() {
-  assert.equal(typeof hostModul.signalUiReady, "function", `${HOST_DATEI} stellt signalUiReady bereit`);
-  assert.equal(typeof hostModul.UI_READY_FLAG, "string", `${HOST_DATEI} stellt UI_READY_FLAG bereit`);
-  assert.equal(typeof hostModul.UI_READY_EVENT, "string", `${HOST_DATEI} stellt UI_READY_EVENT bereit`);
-  return hostModul;
-}
-
-function skriptInhalte(html) {
-  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
-}
+import { uebersetzungsskripteImKopf } from "../helpers/widget-uebersetzung.js";
 
 const SLOT_NAMES = [
   "status",
@@ -119,6 +105,12 @@ function crossRealmPlain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+const KENNUNG_BRUECKE = "function handleHostMessage";
+
+function skriptInhalte(html) {
+  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
+}
+
 function ownScriptSource() {
   const eigene = skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => !inhalt.includes(KENNUNG_BRUECKE));
   assert.ok(eigene.length >= 1, "eigenes Inline-Skript in call.html gefunden");
@@ -131,10 +123,6 @@ function brueckenSkript() {
   return bloecke[0];
 }
 
-function scriptBodyOf(script) {
-  return script.match(/<script>([\s\S]*)<\/script>/)[1];
-}
-
 function zuLaufendeSkripte(options) {
   if (!(options && options.mitBruecke)) return [ownScriptSource()];
   const eigenes = ownScriptSource();
@@ -142,8 +130,13 @@ function zuLaufendeSkripte(options) {
   return skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt === eigenes || inhalt === bruecke);
 }
 
+function uebersetzungsskript() {
+  const [skript] = uebersetzungsskripteImKopf(widgetHtml(WIDGET_CALL));
+  assert.ok(skript, "call.html bringt im <head> das Uebersetzungsskript mit, das HermesI18n mit uebersetze setzt");
+  return skript;
+}
+
 function runOwnScript(doc, options) {
-  const { signalUiReady, UI_READY_FLAG } = bruecke();
   const sandbox = {};
   sandbox.document = doc;
   sandbox.window = sandbox;
@@ -181,12 +174,12 @@ function runOwnScript(doc, options) {
   if (options && options.readyBeforeScript) sandbox[UI_READY_FLAG] = true;
 
   vm.createContext(sandbox);
-  if (options && options.withI18n) vm.runInContext(scriptBodyOf(I18N_SCRIPT), sandbox);
+  if (options && options.withI18n) vm.runInContext(uebersetzungsskript(), sandbox);
   for (const skript of zuLaufendeSkripte(options)) vm.runInContext(skript, sandbox);
 
   return {
     emit: (data) => {
-      for (const h of listeners.message || []) h({ data, source: sandbox.parent });
+      for (const h of listeners.message || []) h({ data });
     },
     posted: sandbox._posted,
     intervalFns,
@@ -418,7 +411,6 @@ test("T-W1-call-F2-late-safe: Flag schon gesetzt, bevor das Inline-Skript laeuft
 });
 
 test("T-W1-call-F2-contract: Flag-/Event-Name im eigenen Skript von call == UI_READY_FLAG/UI_READY_EVENT im ausgelieferten Bruecken-Block", () => {
-  const { UI_READY_FLAG, UI_READY_EVENT } = bruecke();
   const eigenes = ownScriptSource();
   const brueckenBlock = brueckenSkript();
   assert.ok(eigenes.includes(JSON.stringify(UI_READY_FLAG)), "das eigene Skript von call kennt den Flag-Namen woertlich");
