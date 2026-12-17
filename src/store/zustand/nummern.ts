@@ -12,7 +12,7 @@ import {
 import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
+import { KUNDENZUSTAND, USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
@@ -544,9 +544,14 @@ export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean
   );
 }
 
-export function mandantenMitHaengenderNummer(state: MitNummern): string[] {
+export function mandantIstAktiverKunde(state: MandantZustand, tenantId: string): boolean {
+  return findTenant(state, tenantId)?.stripeAboZustand === KUNDENZUSTAND.AKTIV;
+}
+
+export function mandantenMitHaengenderNummer(state: MandantUndNummern): string[] {
   const mandanten = state.numbers
     .filter((number) => number.status === NUMBER_STATUS.PROVISIONING)
+    .filter((number) => mandantIstAktiverKunde(state as unknown as MandantZustand, number.tenantId))
     .map((number) => number.tenantId);
   return [...new Set(mandanten)];
 }
