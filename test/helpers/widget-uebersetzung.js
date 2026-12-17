@@ -64,7 +64,13 @@ export function nachgestelltesFenster({ readyState = "complete", beschriftungen 
   };
   fenster.MutationObserver = NeutralerBeobachter;
   fenster.addEventListener = (art, fn) => {
-    hoerer[art] = fn;
+    const bisherige = hoerer[art];
+    hoerer[art] = bisherige
+      ? (ereignis) => {
+          bisherige(ereignis);
+          fn(ereignis);
+        }
+      : fn;
   };
   return {
     fenster,
