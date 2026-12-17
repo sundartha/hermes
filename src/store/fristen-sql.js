@@ -17,7 +17,6 @@ const FRISTEN = Object.freeze({
     offen: istAktiv,
     faelligUm: `COALESCE(frist_hoechstdauer_at, ${ABGEHOBEN_PLUS_DAUER})`,
     parameter: [ELEVENLABS_HOECHSTDAUER_S],
-    dauerS: (call) => call.maxDurationS || ELEVENLABS_HOECHSTDAUER_S,
   },
   geld: {
     feld: "fristGeldAt",
@@ -29,7 +28,6 @@ const FRISTEN = Object.freeze({
     offen: istAktiv,
     faelligUm: "COALESCE(frist_geld_at, answered_at::timestamptz)",
     parameter: [],
-    dauerS: () => 0,
   },
   reserve: {
     feld: "fristReserveAt",
