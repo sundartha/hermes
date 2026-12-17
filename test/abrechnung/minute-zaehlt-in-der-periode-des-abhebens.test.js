@@ -19,10 +19,13 @@ const ZIEL = "+4915199999981";
 const ANRUF = "call_periode_abheben";
 
 const PERIODENWECHSEL_VOR_SEKUNDEN = 50;
-const ABGEHOBEN_VOR_SEKUNDEN = PERIODENWECHSEL_VOR_SEKUNDEN + 10;
-const GEWAEHLT_VOR_SEKUNDEN = ABGEHOBEN_VOR_SEKUNDEN + 10;
+const ABGEHOBEN_VOR_DEM_WECHSEL_SEKUNDEN = 10;
+const GEWAEHLT_VOR_DEM_WECHSEL_SEKUNDEN = ABGEHOBEN_VOR_DEM_WECHSEL_SEKUNDEN + 10;
 
-const sekundenVor = (sekunden) => Math.floor(Date.parse(isoVor(sekunden)) / MS_JE_SEKUNDE);
+function periodenwechsel() {
+  const sekunden = Math.floor(Date.parse(isoVor(PERIODENWECHSEL_VOR_SEKUNDEN)) / MS_JE_SEKUNDE);
+  return { sekunden, ms: sekunden * MS_JE_SEKUNDE };
+}
 
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
     started_at, answered_at, max_duration_s, provider)
@@ -30,7 +33,7 @@ const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, dire
 const ABGERECHNET_SQL = "SELECT billed_at IS NOT NULL AS abgerechnet, answered_at FROM call WHERE id = $1";
 const MINUTEN_SQL = "SELECT occurred_at FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
-function saat() {
+function saat(wechsel) {
   return seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Antonio" },
@@ -41,7 +44,7 @@ function saat() {
         ownerName: "Kunde",
         kycLevel: "card",
         stripePlanSlug: "starter",
-        stripeCurrentPeriodStart: sekundenVor(PERIODENWECHSEL_VOR_SEKUNDEN),
+        stripeCurrentPeriodStart: wechsel.sekunden,
       },
     ],
     numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: KUNDEN_NUMMER })],
@@ -53,8 +56,10 @@ async function anrufZeile(srv) {
   return rows[0];
 }
 
-async function aufgelegtNachDemPeriodenwechsel(t, srv) {
-  await srv.sql(LAUFENDER_ANRUF_SQL, [ANRUF, KUNDE, KUNDEN_NUMMER, ZIEL, isoVor(GEWAEHLT_VOR_SEKUNDEN), isoVor(ABGEHOBEN_VOR_SEKUNDEN)]);
+async function aufgelegtNachDemPeriodenwechsel(t, srv, wechsel) {
+  const gewaehlt = isoVor(GEWAEHLT_VOR_DEM_WECHSEL_SEKUNDEN, wechsel.ms);
+  const abgehoben = isoVor(ABGEHOBEN_VOR_DEM_WECHSEL_SEKUNDEN, wechsel.ms);
+  await srv.sql(LAUFENDER_ANRUF_SQL, [ANRUF, KUNDE, KUNDEN_NUMMER, ZIEL, gewaehlt, abgehoben]);
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ANRUF}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -66,9 +71,10 @@ async function aufgelegtNachDemPeriodenwechsel(t, srv) {
 }
 
 test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die gebuchte Minute traegt den Zeitpunkt des Abhebens", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat() });
+  const wechsel = periodenwechsel();
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
   try {
-    const abgehoben = await aufgelegtNachDemPeriodenwechsel(t, srv);
+    const abgehoben = await aufgelegtNachDemPeriodenwechsel(t, srv, wechsel);
     const minuten = (await srv.sql(MINUTEN_SQL, [ANRUF])).rows;
     assert.equal(minuten.length, 1, "genau eine Buchung voice_minute fuer den Anruf");
     assert.equal(
@@ -82,9 +88,10 @@ test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die gebuchte Minute
 });
 
 test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die neue Periode beginnt mit vollem Kontingent", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat() });
+  const wechsel = periodenwechsel();
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
   try {
-    await aufgelegtNachDemPeriodenwechsel(t, srv);
+    await aufgelegtNachDemPeriodenwechsel(t, srv, wechsel);
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`, { headers: { "X-Internal-Identity": IDENTITAET } });
     assert.equal(antwort.status, HTTP_OK);
     const { usage } = await antwort.json();
