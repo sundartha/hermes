@@ -152,3 +152,4 @@ export const STRIPE_ABGLEICH_SCHLUESSEL = "sk_test_abgleich";
 export const STRIPE_SPERRE_ABO_SCHLUESSEL = "sk_test_sperre_abo";
 export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
 export const STRIPE_TAUSCH_WEGE_SCHLUESSEL = "sk_test_tausch_wege";
+export const ELEVENLABS_ABGLEICH_SCHLUESSEL = "el-abgleich-erfunden-nicht-echt";
