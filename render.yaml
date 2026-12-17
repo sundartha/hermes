@@ -96,8 +96,6 @@ services:
         value: "DE"
       - key: PROVISIONING_REDRIVE_MAX_AGE_MS
         value: "0"
-      - key: PROVISIONING_RETRY_MAX_ATTEMPTS
-        value: "3"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_API_BASE

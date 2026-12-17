@@ -1,5 +1,4 @@
 import {
-  NEEDS_MANUAL_RECONCILE_REASON,
   REQUEST_NUMBER_REASON,
 } from "../begriffe/nummern-vergabe.ts";
 import type { Ergebnis } from "../utils/ergebnis.ts";
@@ -18,7 +17,6 @@ export const PROVISION_REASON = Object.freeze({
   TENANT_CAP: REQUEST_NUMBER_REASON.TENANT_CAP,
   GLOBAL_CAP: REQUEST_NUMBER_REASON.GLOBAL_CAP,
   PERSIST_ERROR: "persist_error",
-  NEEDS_MANUAL_RECONCILE: NEEDS_MANUAL_RECONCILE_REASON,
 });
 
 const CLEARING_REASONS: ReadonlySet<string | undefined> = Object.freeze(

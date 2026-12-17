@@ -38,7 +38,6 @@ const RETRY_REASON_STATUS = {
   already_provisioned: HTTP_CONFLICT,
   tenant_cap: HTTP_CONFLICT,
   global_cap: HTTP_TOO_MANY_REQUESTS,
-  needs_manual_reconcile: HTTP_CONFLICT,
   persist_error: HTTP_SERVICE_UNAVAILABLE,
 };
 const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";

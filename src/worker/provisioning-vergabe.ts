@@ -164,12 +164,11 @@ export interface AusloeserDeps extends Vergabe {
   bereiche: { nummernkauf: AusloeserNummernkauf };
   resolveProvisionRetry: (
     zustand: Zustand,
-    eingabe: { tenantId: string; nowMs: number; maxAgeMs: number; maxNumbers: number; maxNumbersPerTenant: number },
+    eingabe: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
   redriveProvisioningJobs: (jobs: Bereitstellung[]) => void;
   runProvisioningDrainExclusive: () => Promise<unknown>;
-  jetzt: () => number;
 }
 
 export function makeProvisioningAusloeser({
@@ -182,7 +181,6 @@ export function makeProvisioningAusloeser({
   settleDueNumberMonthMeters,
   redriveProvisioningJobs,
   runProvisioningDrainExclusive,
-  jetzt,
 }: AusloeserDeps): Ausloeser {
   async function nummerUnterSperre(zustand: Zustand, ergebnis: Wiederaufnahme, tenantId: string): Promise<Ergebnis<never> | null> {
     if (!ergebnis.ok || ergebnis.wert.reason === PROVISION_REASON.REDRIVE) return null;
@@ -220,8 +218,6 @@ export function makeProvisioningAusloeser({
         const zustand = store.load();
         const retry = resolveProvisionRetry(zustand, {
           tenantId,
-          nowMs: jetzt(),
-          maxAgeMs: config.provisioning.provisioningRedriveMaxAgeMs,
           maxNumbers: config.provisioning.maxNumbers,
           maxNumbersPerTenant: config.provisioning.maxNumbersPerTenant,
         });

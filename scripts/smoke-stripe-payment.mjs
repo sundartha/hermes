@@ -11,7 +11,6 @@ import {
 } from "../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../src/begriffe/nummern.ts";
 import { kauflandFuer } from "../src/begriffe/rufnummern.ts";
-import { PAYMENT_METHOD_TYPE_CARD } from "../src/billing/payment-method-eligibility.ts";
 import { fakeProvisioner } from "../test/helpers.js";
 
 const TEST_KEY_PREFIX = "sk_test_";
@@ -72,7 +71,7 @@ async function main() {
   setTenantStripe(state, SMOKE_TENANT, {
     customerId,
     paymentMethodId,
-    paymentMethodType: PAYMENT_METHOD_TYPE_CARD,
+    paymentMethodType: "card",
   });
 
   const requested = requestNumber(state, {

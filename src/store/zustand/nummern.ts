@@ -6,7 +6,6 @@ import {
   SWAP_ATTEMPTS_MAX,
   TAUSCH_ERGEBNIS,
   GLOBAL_CAP_REASON,
-  NEEDS_MANUAL_RECONCILE_REASON,
   REQUEST_NUMBER_REASON,
   NUMBER_HOLD_REASON,
 } from "../../begriffe/nummern-vergabe.ts";
@@ -146,17 +145,6 @@ function markNumberProvisionSkipped(tenant: Mandant, reason: string): void {
 function clearNumberProvisionSkip(tenant: Mandant): void {
   tenant.numberProvisionSkipReason = null;
   tenant.numberProvisionSkipAt = null;
-}
-
-export function markTenantNeedsManualReconcile(
-  state: MandantZustand,
-  tenantId: string,
-): { tenant: Mandant | null; changed: boolean } {
-  const tenant = findTenant(state, tenantId);
-  if (!tenant || tenant.numberProvisionSkipReason === NEEDS_MANUAL_RECONCILE_REASON)
-    return { tenant: tenant ?? null, changed: false };
-  markNumberProvisionSkipped(tenant, NEEDS_MANUAL_RECONCILE_REASON);
-  return { tenant, changed: true };
 }
 
 export function requestNumber(
