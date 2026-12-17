@@ -513,6 +513,8 @@ export {
   convertProviderMicroToBucketCents,
   elevenLabsLookupCount,
   failNumber,
+  kaufAufgeben,
+  kaufAufgegebenFuer,
   failedNumberCount,
   findNumber,
   hasPrunedSomething,

@@ -518,6 +518,27 @@
           "expr": "sum(increase(hermes_stripe_subscription_conflict_total[5m]))"
         }
       ]
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Nummernkauf aufgegeben (je 5 min)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 96
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(hermes_number_order_given_up_total[5m]))"
+        }
+      ]
     }
   ]
 }

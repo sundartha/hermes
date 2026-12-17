@@ -3,8 +3,9 @@ import {
   tenantGeoImZustand as tenantGeo,
   requestNumber,
   redriveAgeHoldReason,
+  kaufAufgegebenFuer,
 } from "../store.js";
-import { PROVIDER, PROVISION_NUMBER_JOB, NEEDS_MANUAL_RECONCILE_REASON } from "../begriffe/nummern-vergabe.ts";
+import { PROVIDER, PROVISION_NUMBER_JOB, NEEDS_MANUAL_RECONCILE_REASON, NUMMERNKAUF_AUFGEGEBEN_REASON } from "../begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../utils/ergebnis.ts";
@@ -31,6 +32,7 @@ export function requestNumberForPaidTenant(
 ): Ergebnis<Neuanfrage> {
   if (tenantHasLiveNumber(state, tenantId))
     return fehler("already_provisioned");
+  if (kaufAufgegebenFuer(state, tenantId)) return fehler(NUMMERNKAUF_AUFGEGEBEN_REASON);
   const tenantCountry: string | null | undefined = tenantGeo(state, tenantId).country;
   return requestNumber(state, {
     tenantId,

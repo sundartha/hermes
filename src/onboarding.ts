@@ -4,15 +4,17 @@ import {
   attachNumberRegistration,
   markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
   failNumber,
+  kaufAufgeben,
   findNumber,
 } from "./store.js";
 import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
-import { BESTELLSTATUS } from "./begriffe/nummern-vergabe.ts";
+import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF } from "./begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
+import { zaehleNummernkaufAufgegeben } from "./utils/betriebsmessung.ts";
 
 type OnboardingState = Parameters<typeof beginProvisioning>[0] & Parameters<typeof activateNumber>[0];
 type OnboardingNumber = ReturnType<typeof activateNumber>;
@@ -103,19 +105,51 @@ async function beginneBereitstellung(kontext: KaufKontext): Promise<void> {
   }
 }
 
-async function bestelle(
-  kontext: KaufKontext,
-  { e164, connectionId }: { e164: string; connectionId: string | undefined },
-) {
+const bestellungOffen = (err: unknown) => Reflect.get(Object(err), "bestellungOffen") === true;
+
+async function gibKaufAuf(kontext: KaufKontext): Promise<never> {
   const { state, deps, number } = kontext;
+  kaufAufgeben(state, number.id, jetztDatum().toISOString());
+  zaehleNummernkaufAufgegeben();
+  (deps.logger ?? console).log(`[nummernkauf-aufgegeben] number=${number.id}`);
+  await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
+  throw new Error(
+    `provisionNumber: Kauf aufgegeben nach ${String(KAUF_BESTELLUNGEN_JE_LAUF)} gescheiterten Bestellungen (${number.id})`,
+  );
+}
+
+async function scheitereOhneAufgabe(kontext: KaufKontext, err: unknown): Promise<never> {
+  const { state, deps, number } = kontext;
+  failNumber(state, number.id);
+  await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
+  throw err;
+}
+
+async function bestelleKandidat(kontext: KaufKontext, kandidat: Kandidat, connectionId: string | undefined) {
+  const { deps, number } = kontext;
   try {
-    return await deps.provisioner.orderNumber({ e164, connectionId, customerReference: kundenreferenz(number.id) });
+    return { bestellt: await deps.provisioner.orderNumber({ e164: kandidat.e164, connectionId, customerReference: kundenreferenz(number.id) }) };
   } catch (err) {
-    if (Reflect.get(Object(err), "bestellungOffen") === true) throw err;
-    failNumber(state, number.id);
-    await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
-    throw err;
+    if (bestellungOffen(err)) throw err;
+    return { abgelehnt: err };
   }
+}
+
+async function bestelleBisErfolg(
+  kontext: KaufKontext,
+  { kandidaten, connectionId, gescheitert }: { kandidaten: Kandidat[]; connectionId: string | undefined; gescheitert: number },
+): Promise<OnboardingNumber> {
+  let anzahl = gescheitert;
+  let letzterFehler: unknown = new Error("provisionNumber: keine Bestellung moeglich");
+  for (const kandidat of kandidaten) {
+    pruefeKandidat(kontext, kandidat);
+    const antwort = await bestelleKandidat(kontext, kandidat, connectionId);
+    if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt, kandidat.price);
+    letzterFehler = antwort.abgelehnt;
+    anzahl += 1;
+    if (anzahl >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
+  }
+  return scheitereOhneAufgabe(kontext, letzterFehler);
 }
 
 export async function provisionNumber(
@@ -135,13 +169,16 @@ export async function provisionNumber(
     return schliesseKaufAb(kontext, { e164: erfolgreich.e164, providerNumberId: erfolgreich.providerNumberId });
   if (bisher.some((bestellung) => bestellung.status === BESTELLSTATUS.OFFEN)) return number;
 
-  const candidate = await findPurchasableNumber(state, numberId, {
-    provisioner: deps.provisioner,
-    countryCode,
-    type,
+  const gescheitert = bisher.filter((bestellung) => bestellung.status === BESTELLSTATUS.GESCHEITERT);
+  if (gescheitert.length >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
+
+  const kandidaten = await sucheKandidaten(state, numberId, { provisioner: deps.provisioner, countryCode, type });
+  const versucht = new Set(gescheitert.map((bestellung) => bestellung.e164));
+  return bestelleBisErfolg(kontext, {
+    kandidaten: [...kandidaten.filter((kandidat) => !versucht.has(kandidat.e164)), ...kandidaten.filter((kandidat) => versucht.has(kandidat.e164))],
+    connectionId,
+    gescheitert: gescheitert.length,
   });
-  const ordered = await bestelle(kontext, { e164: candidate.e164, connectionId });
-  return schliesseKaufAb(kontext, ordered, candidate.price);
 }
 
 async function schliesseKaufAb(
@@ -224,7 +261,16 @@ async function schreibeInboundTrunkFailSoft(
   }
 }
 
-async function findPurchasableNumber(
+function pruefeKandidat(kontext: KaufKontext, kandidat: Kandidat): void {
+  try {
+    assertKaufbareRufnummer(kandidat.e164, "provisionNumber");
+  } catch (err) {
+    failNumber(kontext.state, kontext.number.id);
+    throw err;
+  }
+}
+
+async function sucheKandidaten(
   state: OnboardingState,
   numberId: string,
   {
@@ -232,7 +278,7 @@ async function findPurchasableNumber(
     countryCode,
     type,
   }: { provisioner: OnboardingProvisioner; countryCode: string | undefined; type: string | undefined },
-) {
+): Promise<Kandidat[]> {
   try {
     assertKaufbaresLand(countryCode, "provisionNumber");
     const candidates = await provisioner.searchNumbers({
@@ -240,11 +286,9 @@ async function findPurchasableNumber(
       type,
       limit: PROVISION_SEARCH_LIMIT,
     });
-    const candidate = candidates[0];
-    if (!candidate)
+    if (candidates.length === 0)
       throw new Error(`provisionNumber: keine kaufbare Nummer fuer ${String(countryCode)} verfuegbar`);
-    assertKaufbareRufnummer(candidate.e164, "provisionNumber");
-    return candidate;
+    return candidates;
   } catch (err) {
     failNumber(state, numberId);
     throw err;

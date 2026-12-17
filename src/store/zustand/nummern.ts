@@ -45,6 +45,7 @@ interface Nummernsatz extends Nummer {
   monthlyCostCents?: number;
   elInboundTrunkBelegtAt?: string | null;
   elInboundTrunkZugangFp?: string | null;
+  kaufAufgegebenAt?: string | null;
 }
 
 interface Bereitstellung {
@@ -566,6 +567,18 @@ export function activateNumber(
 
 export function failNumber(state: Uebergang, numberId: string): Nummernsatz {
   return transitionNumber(state, numberId, NUMBER_STATUS.FAILED);
+}
+
+export function kaufAufgeben(state: Uebergang, numberId: string, jetzt: string): Nummernsatz {
+  const number = failNumber(state, numberId);
+  number.kaufAufgegebenAt = jetzt;
+  return number;
+}
+
+export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean {
+  return state.numbers.some(
+    (number) => number.tenantId === tenantId && Boolean(number.kaufAufgegebenAt) && number.status !== NUMBER_STATUS.RELEASED,
+  );
 }
 
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
