@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { makeKeyedChainMutex } from "../chain-mutex.js";
+import { makeKeyedChainMutex } from "../chain-mutex.ts";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";

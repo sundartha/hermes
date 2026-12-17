@@ -51,7 +51,7 @@
       "quellen": [
         "src/utils/",
         "src/util.ts",
-        "src/chain-mutex.js",
+        "src/chain-mutex.ts",
         "src/single-flight.ts",
         "src/log-maske.ts",
         "src/metrics.ts",
@@ -566,7 +566,7 @@
     "src/brand-icon-data.js",
     "src/brevo-mail.js",
     "src/budget-gate.js",
-    "src/chain-mutex.js",
+    "src/chain-mutex.ts",
     "src/claude.js",
     "src/config-fingerprint.js",
     "src/cookie-consent-log.js",
