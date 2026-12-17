@@ -74,10 +74,10 @@ function stellenJeQuelle(stellen) {
   return jeQuelle;
 }
 
-export function abdeckungZuordnen({ dateien, stellen, blobs, eingebettet = [], melden = console.error }) {
+export function abdeckungZuordnen({ dateien, stellen, blobs, melden = console.error }) {
   const quellen = Object.assign({}, ...dateien.map((datei) => datei.quellen));
   const jeQuelle = stellenJeQuelle(stellen);
-  const ungefiltert = new Set(eingebettet);
+  const ungefiltert = new Set();
   for (const [quelle, kennungen] of Object.entries(jeQuelle)) {
     if (quellen[quelle] === blobs[quelle]) continue;
     melden(`${quelle}: Abdeckung zu anderem Stand gemessen, ungefiltert`);
