@@ -31,6 +31,7 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
 };
 
 async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {

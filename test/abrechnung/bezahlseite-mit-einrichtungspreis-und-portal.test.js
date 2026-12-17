@@ -46,7 +46,7 @@ function stripeAttrappe() {
   return { aufrufe, fetchAttrappe };
 }
 
-function konfiguration() {
+function konfiguration(abrechnungAenderung = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
@@ -61,6 +61,7 @@ function konfiguration() {
       stripeNumberSetupPriceId: EINRICHTUNG_PREIS,
       stripeCustomerRetryDelayMs: 0,
       numberSetupFeeCents: GEBUEHR_AUS_ALTER_EINSTELLUNG_CENT,
+      ...abrechnungAenderung,
     },
     safety: { ...config.safety, ...basis.safety },
   };
@@ -80,7 +81,7 @@ async function anmelden(runner) {
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SESSION_GEHEIMNIS))}`;
 }
 
-async function setup(zustand) {
+async function setup(zustand, abrechnungAenderung) {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
   store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
@@ -89,7 +90,7 @@ async function setup(zustand) {
   app.use(express.json());
   await wireWebLogin({
     app,
-    config: konfiguration(),
+    config: konfiguration(abrechnungAenderung),
     store,
     audit: () => {},
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
@@ -109,9 +110,9 @@ async function setup(zustand) {
   };
 }
 
-async function mitApp(zustand, fn) {
+async function mitApp(zustand, fn, abrechnungAenderung) {
   const stripe = stripeAttrappe();
-  const app = await setup(zustand);
+  const app = await setup(zustand, abrechnungAenderung);
   try {
     await withStripeStub(stripe.fetchAttrappe, () => fn(app, stripe));
   } finally {
@@ -199,4 +200,18 @@ test("Zahlungsstatus: numberSetupFeeCents ist 200 aus dem Katalog, nicht aus der
     assert.equal(res.status, 200, res.body);
     assert.equal(JSON.parse(res.body).numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Betrag der Einrichtung Rufnummer kommt aus dem Katalog");
   });
+});
+
+test("Neukunde wählt Starter, aber der Preis Einrichtung Rufnummer ist nicht eingestellt: 500 setup_price_unconfigured ohne Checkout-Session", async () => {
+  await mitApp(
+    "ohne_abo",
+    async (app, stripe) => {
+      const res = await bezahlen(app, { plan: "starter", sprache: "de" });
+      assert.equal(res.status, 500, `ohne Preis Einrichtung Rufnummer lehnt Hermes ab, ist aber ${res.status} ${res.body}`);
+      assert.deepEqual(JSON.parse(res.body), { error: "setup_price_unconfigured" }, "die Antwort nennt den fehlenden Preis Einrichtung Rufnummer");
+      assert.equal(aufrufeAn(stripe, CHECKOUT_PFAD).length, 0, "ohne Preis Einrichtung Rufnummer entsteht keine Checkout-Session");
+      assert.equal(aufrufeAn(stripe, PORTAL_PFAD).length, 0, "ohne Preis Einrichtung Rufnummer kein Kundenportal");
+    },
+    { stripeNumberSetupPriceId: "" },
+  );
 });
