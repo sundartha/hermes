@@ -118,6 +118,7 @@ export function run(root: Wurzel): void {
     reportSize(root);
     if (typeof root.addEventListener === "function") {
       root.addEventListener("message", (ereignis) => {
+        if (feld(ereignis, "source") !== root.parent) return;
         handleHostMessage(root, doc, feld(ereignis, "data"));
       });
       root.addEventListener("load", () => {
