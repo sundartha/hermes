@@ -33,6 +33,7 @@ interface Endeangabe {
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
   nurWennNochAktiv?: boolean;
+  grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
   beiSchreibfehler?: (fehler: unknown) => void;
@@ -147,7 +148,7 @@ function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Ende
     ...(beiGewonnen ? { beiGewonnen } : {}),
     ...(beiEndefehler ? { beiEndefehler } : {}),
   });
-  if (typeof fehlergrund !== "string") return anspruch;
+  if (typeof fehlergrund !== "string" || !ende.grundVorAnspruch) return anspruch;
   return { ende: persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall: anspruch.ende }), auflegen: anspruch.auflegen };
 }
 
