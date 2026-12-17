@@ -16,7 +16,6 @@ const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const ZEITGRENZE_MS = 120_000;
-const PERIODENENDE_S = 1_893_456_000;
 
 const MANDANT = "t_sub-ohne-schalter";
 const IDENTITAET = "sub-ohne-schalter";
@@ -26,17 +25,16 @@ const SITZUNG = "cs_ohne_schalter";
 const ABO = "sub_stripe_ohne_schalter";
 const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
 
-const stripeAttrappe = () => ({
-  createSetupCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
-  getCheckoutSessionResult: async () => ({ customerId: KUNDE, paymentMethodId: KARTE }),
-  createSubscription: async () => ({ subscriptionId: ABO, currentPeriodEnd: PERIODENENDE_S }),
+const stripeAttrappe = (config) => ({
+  createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
+  listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
+  retrievePaymentMethodType: async () => null,
 });
 
-async function starteSelbstbedienung(abo) {
+async function starteSelbstbedienung() {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
   store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
-  if (abo) store.setTenantSubscription(MANDANT, abo);
   const config = withConfigNamespaces({
     paymentEnabled: false,
     publicUrl: "https://test.local",
@@ -61,13 +59,12 @@ async function starteSelbstbedienung(abo) {
 }
 
 const SELBSTBEDIENUNG_FAELLE = [
-  { name: "Karten-Einrichtung liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: {}, antwort: { url: CHECKOUT_ADRESSE } },
-  { name: "Kauf schließt das Abo ab", pfad: "subscribe", koerper: { plan: "starter" }, antwort: { plan: "starter", currentPeriodEnd: PERIODENENDE_S } },
+  { name: "Bezahlseite liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: { plan: "starter" }, antwort: { url: CHECKOUT_ADRESSE } },
 ];
 
 for (const fall of SELBSTBEDIENUNG_FAELLE) {
   test(`Selbstbedienung mit ausgeschaltetem Zahlungsschalter: ${fall.name}`, async () => {
-    const app = await starteSelbstbedienung(fall.abo);
+    const app = await starteSelbstbedienung();
     try {
       const res = await abrufMitFrist(`${app.base}/api/self-service/billing/${fall.pfad}`, {
         method: "POST",

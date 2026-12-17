@@ -12,7 +12,6 @@ import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 const HTTP_ERROR = 500;
-const HTTP_BAD_GATEWAY = 502;
 const SUB = "sub-abo-decke";
 const MANDANT = "t_sub-abo-decke";
 const MAIL = "kunde@abo-decke.invalid";
@@ -27,8 +26,6 @@ const PERIODE_ENDE = 1893456000;
 const SITZUNG_S = 3600;
 const ALT = 111;
 const STARTER = 300;
-const BUCHUNG_BETREFF = "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn";
-const NICHT_ERREICHBAR = { error: "billing_unavailable" };
 const INTERNER_FEHLER = { error: "internal_error" };
 const KONFIG = {
   paymentEnabled: true,
@@ -281,7 +278,6 @@ async function gestoert(t, mandant) {
 const inhalt = (antwort) => ({ status: antwort.status, inhalt: JSON.parse(antwort.body) });
 const ziel = (antwort) => ({ status: antwort.status, ziel: antwort.location });
 const weiter = (pfad) => ({ status: HTTP_FOUND, ziel: pfad });
-const GEBUCHT = { status: HTTP_OK, inhalt: { plan: "starter", currentPeriodEnd: PERIODE_ENDE } };
 
 test("Rückkehr: scheitert das Schreiben der Decke, führt sie auf den Fehlerweg, Audit ist erfolgt, keine eigene Bestätigungsmail", async (t) => {
   const { db, hermes } = await gestoert(t, OHNE_ABO);
@@ -316,14 +312,6 @@ test("Rückkehr: ein schon aktiviertes Abo bleibt auf dem Erfolgsweg, der Abglei
 
   assert.deepEqual(ziel(await kunde.rueckkehr()), weiter("/app?sub=ok"));
   assert.deepEqual(await decken(db), [STARTER], "die Rueckkehr gleicht ab und schreibt die Decke aus dem Tarif");
-});
-
-test("Rückkehr ohne Tarif: die Karte wird gespeichert und die Decke nicht geschrieben", async (t) => {
-  const { db, hermes } = await aufbau(t, MIT_ABO);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(ziel(await kunde.rueckkehr("")), weiter("/app?card=ok"));
-  assert.deepEqual(await decken(db), [ALT]);
 });
 
 test("Sperren: gescheitertes Schreiben antwortet 500, der wiederholte Aufruf nach dem Neustart schreibt die Decke", async (t) => {

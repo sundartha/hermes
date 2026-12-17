@@ -100,6 +100,29 @@ function sessionKoerper(aufrufe) {
   return sessions[0].body;
 }
 
+const SPRACHE_AM_ABO = "subscription_data[metadata][sprache]";
+
+test("Abo abschließen: die Sprache der Seite steht als subscription_data[metadata][sprache] am Abo, gleich locale", async () => {
+  const faelle = [
+    ["de", "de"],
+    ["DE", "de"],
+    ["de-AT", "de"],
+    ["en", "en"],
+    ["en-GB", "en"],
+    ["fr", "en"],
+    [1, "en"],
+    ["", "en"],
+    [undefined, "en"],
+  ];
+  for (const [sprache, erwartet] of faelle) {
+    const body = sessionKoerper(await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache }));
+    const fall = `Sprache ${JSON.stringify(sprache)}`;
+    assert.equal(body.get("locale"), erwartet, `${fall}: Stripe-Seite`);
+    assert.equal(body.get(SPRACHE_AM_ABO), erwartet, `${fall}: die Sprache der Seite (${erwartet}) steht als ${SPRACHE_AM_ABO} am Abo`);
+    assert.equal(body.get("subscription_data[metadata][plan_slug]"), "starter", `${fall}: plan_slug bleibt am Abo`);
+  }
+});
+
 function ohneSpracheAmKunden(aufrufe) {
   assert.ok(aufrufe.some(({ url }) => url.endsWith("/v1/customers")), "der Stripe-Kunde wird in diesem Ablauf angelegt");
   for (const { url, body } of aufrufe) {
@@ -134,52 +157,5 @@ test("Abo ohne oder mit fremder Sprache: Stripe-Seite und Text am Häkchen en, k
     assert.equal(body.get("locale"), "en", `Sprache ${JSON.stringify(sprache)}: Stripe-Seite englisch`);
     zustimmungBeginntMit(body, ZUSTIMMUNG_EN, `Sprache ${JSON.stringify(sprache)}`);
     ohneSpracheAmKunden(aufrufe);
-  }
-});
-
-const SPRACHE_AM_ABO = "subscription_data[metadata][sprache]";
-
-test("Abo abschließen: die Sprache der Seite steht als subscription_data[metadata][sprache] am Abo, gleich locale", async () => {
-  const faelle = [
-    ["de", "de"],
-    ["DE", "de"],
-    ["de-AT", "de"],
-    ["en", "en"],
-    ["en-GB", "en"],
-    ["fr", "en"],
-    [1, "en"],
-    ["", "en"],
-    [undefined, "en"],
-  ];
-  for (const [sprache, erwartet] of faelle) {
-    const body = sessionKoerper(await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache }));
-    const fall = `Sprache ${JSON.stringify(sprache)}`;
-    assert.equal(body.get("locale"), erwartet, `${fall}: Stripe-Seite`);
-    assert.equal(body.get(SPRACHE_AM_ABO), erwartet, `${fall}: die Sprache der Seite (${erwartet}) steht als ${SPRACHE_AM_ABO} am Abo`);
-    assert.equal(body.get("subscription_data[metadata][plan_slug]"), "starter", `${fall}: plan_slug bleibt am Abo`);
-  }
-});
-
-test("Karte hinterlegen ohne Tarif: kein Checkout schreibt eine Sprache ans Abo", async () => {
-  for (const body of [{ sprache: "de" }, { sprache: "en" }, undefined]) {
-    const aufrufe = [];
-    const server = await starteServer();
-    try {
-      await withStripeStub(
-        async (url, opts) => {
-          aufrufe.push({ url: String(url), body: new URLSearchParams(opts.body) });
-          return stripeAntwort(String(url));
-        },
-        async () => {
-          const cookie = await anmelden(server.base);
-          await request("POST", `${server.base}/api/self-service/billing/setup-checkout`, { cookie, body });
-        },
-      );
-    } finally {
-      await server.close();
-    }
-    for (const { url, body: koerper } of aufrufe) {
-      assert.equal(koerper.has(SPRACHE_AM_ABO), false, `Körper ${JSON.stringify(body)}: kein ${SPRACHE_AM_ABO} an ${url}`);
-    }
   }
 });

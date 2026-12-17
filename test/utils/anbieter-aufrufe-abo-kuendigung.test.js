@@ -26,7 +26,6 @@ const STRIPE_BASIS = "https://api.stripe.test";
 const TENANT = "t_dev-user";
 const KUNDE = "cus_abo";
 const SITZUNG = "cs_abo";
-const ABO = "sub_abo";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-abo@example.test";
 
 const echtesFetch = globalThis.fetch;
@@ -66,16 +65,6 @@ const KONFIGURATION = {
 const ERFOLG = {
   "POST /v1/customers": { id: KUNDE },
   "POST /v1/checkout/sessions": { id: SITZUNG, url: "https://checkout.stripe.test/cs_abo" },
-  [`GET /v1/checkout/sessions/${SITZUNG}`]: {
-    customer: KUNDE,
-    setup_intent: { payment_method: { id: KARTE, type: "card" } },
-    subscription: {
-      id: ABO,
-      default_payment_method: { id: KARTE, type: "card" },
-      metadata: { plan_slug: "starter" },
-    },
-  },
-  "POST /v1/subscriptions": { id: ABO },
   "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
 
@@ -123,16 +112,14 @@ async function starteServer({ store, runner }) {
   return { port: server.address().port, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-async function meldeAn(s, { store, runner }, { aktiv, stripe, abo }) {
+async function meldeAn(s, store, { stripe }) {
   const login = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/dev-login`, {
     method: "POST",
     redirect: "manual",
   });
   const [gesetzt] = login.headers.getSetCookie();
   const cookie = gesetzt.split(";")[0];
-  if (aktiv) await runner.withClient((c) => c.query("UPDATE tenant SET status = 'active' WHERE id = $1", [TENANT]));
   if (stripe) store.setTenantStripe(TENANT, stripe);
-  if (abo) store.setTenantSubscription(TENANT, abo);
   return cookie;
 }
 
@@ -141,7 +128,7 @@ async function ruf({ ziel, vorbereitung, aufruf: [methode, pfad, body] }, abweic
   const { store, runner } = await makePgTestStore();
   const s = await starteServer({ store, runner });
   try {
-    const cookie = await meldeAn(s, { store, runner }, vorbereitung);
+    const cookie = await meldeAn(s, store, vorbereitung);
     const res = await mitStripe(globalThis.fetch, () => request(methode, `http://127.0.0.1:${s.port}${pfad}`, { cookie, body }));
     return { status: res.status, body: res.body, location: res.location };
   } finally {

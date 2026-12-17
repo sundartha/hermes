@@ -244,15 +244,6 @@ test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status
   );
 });
 
-test("getCheckoutSessionResult: Antwort ohne setup_intent -> Meldung kein payment_method", async () => {
-  await assert.rejects(
-    withStripeStub(async () => okJson({ customer: "cus_raender" }), () =>
-      stripeBilling.getCheckoutSessionResult("cs_raender"),
-    ),
-    /kein payment_method/,
-  );
-});
-
 async function mitBillingWert(schluessel, wert, fn) {
   const gesichert = config.billing[schluessel];
   config.billing[schluessel] = wert;
