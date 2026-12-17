@@ -181,3 +181,52 @@ test("Nur das Aufgeben nach drei gescheiterten Bestellungen kennzeichnet und zä
     assert.equal(await aufgegebenGezaehlt(messung), vorher + 1, "Kennzeichnung und Zähler entstehen nur zusammen");
   });
 });
+
+const HTTP_ZU_VIELE_ANFRAGEN = 429;
+const HTTP_SERVERFEHLER = 500;
+const HTTP_DIENST_GESTOERT = 503;
+
+for (const stoerungsstatus of [HTTP_ZU_VIELE_ANFRAGEN, HTTP_SERVERFEHLER, HTTP_DIENST_GESTOERT]) {
+  test(`Telnyx antwortet auf die Bestellung mit ${stoerungsstatus}: kein zweiter Kandidat, Nummer bleibt provisioning, kein Aufgeben und kein Zähler`, async () => {
+    await mitMessung(async (messung) => {
+      const numberId = `num_stoerung_${stoerungsstatus}`;
+      const state = angefragteNummer(numberId);
+      const telnyx = telnyxMitBestellungen({
+        e164: KANDIDATEN[0],
+        kandidaten: KANDIDATEN,
+        vorhandene: gescheitert(numberId, GESCHEITERTE_BESTELLUNGEN_BIS_AUFGABE - 1),
+      });
+      telnyx.bestellantwort = BESTELLANTWORT.STOERUNG;
+      telnyx.stoerungsstatus = stoerungsstatus;
+      const vorher = await aufgegebenGezaehlt(messung);
+
+      await kaufLauf(telnyx, state, numberId);
+
+      assert.equal(telnyx.bestellungen.length, 1, `nach ${stoerungsstatus} bestellt Hermes im selben Lauf keinen weiteren Kandidaten`);
+      const nummer = nummerVon(state, numberId);
+      assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, `nach ${stoerungsstatus} bleibt die Nummer provisioning`);
+      assert.ok(!nummer.kaufAufgegebenAt, `${stoerungsstatus} zählt nicht als gescheiterte Bestellung`);
+      assert.equal(await aufgegebenGezaehlt(messung), vorher, `${stoerungsstatus} erhöht ${AUFGEGEBEN_ZAEHLER} nicht`);
+    });
+  });
+}
+
+test("Telnyx legt die Bestellung trotz 503 an: der nächste Anstoß findet sie über die Kundenreferenz und kauft nicht ein zweites Mal", async () => {
+  const numberId = "num_angelegt_trotz_stoerung";
+  const state = angefragteNummer(numberId);
+  const telnyx = telnyxMitBestellungen({ e164: KANDIDATEN[0], kandidaten: KANDIDATEN });
+  telnyx.bestellantwort = BESTELLANTWORT.STOERUNG;
+  telnyx.angelegtTrotzStoerung = true;
+
+  await kaufLauf(telnyx, state, numberId);
+  assert.equal(telnyx.bestellungen.length, 1, "nach 503 bestellt Hermes im selben Lauf keinen weiteren Kandidaten");
+  assert.equal(nummerVon(state, numberId).status, NUMBER_STATUS.PROVISIONING, "nach 503 bleibt die Nummer provisioning");
+
+  telnyx.bestellantwort = BESTELLANTWORT.OK;
+  await kaufLauf(telnyx, state, numberId);
+
+  assert.equal(telnyx.bestellungen.length, 1, "es gibt genau eine Bestellung");
+  const nummer = nummerVon(state, numberId);
+  assert.equal(nummer.status, NUMBER_STATUS.ACTIVE, "der nächste Anstoß übernimmt die trotz 503 angelegte Bestellung");
+  assert.equal(nummer.e164, KANDIDATEN[0]);
+});

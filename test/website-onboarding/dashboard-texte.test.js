@@ -6,10 +6,7 @@ import {
   SETTINGS_RESTRICT_ONLY_FIELDS,
   SETTINGS_PERMISSION_TOGGLES,
   NUMBER_STATUS,
-  NUMBER_REASON,
   numberPlaceholderText,
-  numberPlaceholderAction,
-  numberPlaceholderHint,
   callSubtitle,
   callStatusLabel,
   turnRoleLabel,
@@ -130,8 +127,6 @@ const ANRUFE = [
 function angezeigteTexte() {
   const texte = [
     ...Object.values(NUMBER_STATUS).map((status) => numberPlaceholderText({ agent: { numberStatus: status } })),
-    numberPlaceholderAction({ agent: { numberStatus: NUMBER_STATUS.FAILED } }).label,
-    ...Object.values(NUMBER_REASON).map((grund) => numberPlaceholderHint({ agent: { numberStatusReason: grund } })),
     ...ANRUFE.flatMap((anruf) => [callSubtitle(anruf), callStatusLabel(anruf), callDirectionLabel(anruf)]),
     turnRoleLabel({ role: "caller" }),
     ...SETTINGS_PERMISSION_TOGGLES.flatMap(({ key }) => [settingsPermissionLabel(key), settingsPermissionHint(key)]),

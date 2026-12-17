@@ -1,14 +1,15 @@
 import { antwortetNie } from "../gemeinsam/kurze-antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const HTTP_SERVER_FEHLER = 500;
+const HTTP_FACHLICH_ABGELEHNT = 422;
+const HTTP_DIENST_GESTOERT = 503;
 const SUCHPFAD = "/v2/available_phone_numbers";
 const BESTELLPFAD = "/v2/number_orders";
 const NUMMERNPFAD = "/v2/phone_numbers";
 const REFERENZ_FILTER = "filter[customer_reference]";
 
 export const BESTELLSTATUS = Object.freeze({ ERFOLG: "success", OFFEN: "pending", GESCHEITERT: "failure" });
-export const BESTELLANTWORT = Object.freeze({ OK: "ok", VERLOREN: "verloren", ABGELEHNT: "abgelehnt" });
+export const BESTELLANTWORT = Object.freeze({ OK: "ok", VERLOREN: "verloren", ABGELEHNT: "abgelehnt", STOERUNG: "stoerung" });
 export const NUMMERNAUFLOESUNG = Object.freeze({ OK: "ok", HAENGT: "haengt" });
 
 export const kundenreferenz = (numberId) => `hermes-${numberId}`;
@@ -39,14 +40,20 @@ export function telnyxMitBestellungen({ e164, providerNumberId = "pn_gekauft", v
     nachfragen: [],
     auftraege: vorhandene.map((auftrag) => ({ ...auftrag })),
     bestellantwort: BESTELLANTWORT.OK,
+    stoerungsstatus: HTTP_DIENST_GESTOERT,
+    angelegtTrotzStoerung: false,
     nummernaufloesung: NUMMERNAUFLOESUNG.OK,
   };
   const bestellen = (url, init) => {
     const koerper = JSON.parse(init.body);
     attrappe.bestellungen.push({ headers: init.headers ?? {}, koerper });
     if (attrappe.bestellantwort === BESTELLANTWORT.ABGELEHNT)
-      return antwort(HTTP_SERVER_FEHLER, { errors: [{ code: "10001", title: "abgelehnt" }] });
+      return antwort(HTTP_FACHLICH_ABGELEHNT, { errors: [{ code: "10001", title: "abgelehnt" }] });
     const auftrag = { referenz: koerper.customer_reference, status: BESTELLSTATUS.ERFOLG, e164: koerper.phone_numbers[0].phone_number };
+    if (attrappe.bestellantwort === BESTELLANTWORT.STOERUNG) {
+      if (attrappe.angelegtTrotzStoerung) attrappe.auftraege.push(auftrag);
+      return antwort(attrappe.stoerungsstatus, { errors: [{ code: "10007", title: "gestoert" }] });
+    }
     attrappe.auftraege.push(auftrag);
     if (attrappe.bestellantwort === BESTELLANTWORT.VERLOREN) return antwortetNie(url, init);
     return antwort(HTTP_OK, { data: alsBestellung(auftrag, attrappe.auftraege.length - 1) });
