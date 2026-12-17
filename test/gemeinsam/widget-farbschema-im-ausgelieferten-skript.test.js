@@ -17,6 +17,18 @@ const BREITE = 735;
 const HOEHE = 492;
 const GEWACHSENE_HOEHE = 600;
 
+const LADEMELDUNGEN = 2;
+const UI_READY_FLAG = "__hermesUiReady";
+const GEFAELSCHT = "gefälscht";
+
+const VOM_ELTERNFENSTER = (fenster, data) => ({ data, source: fenster.parent });
+const FREMDE_ABSENDER = {
+  "ein fremdes Fenster": (fenster, data) => ({ data, source: { postMessage() {} } }),
+  "das Kartenfenster selbst": (fenster, data) => ({ data, source: fenster }),
+  "source null": (fenster, data) => ({ data, source: null }),
+  "ohne source": (fenster, data) => ({ data }),
+};
+
 let widgets;
 
 before(async () => {
@@ -56,9 +68,10 @@ function starteAusgeliefertesSkript(skript, doc, zusatz = {}) {
   };
   fenster.parent = { postMessage: (message) => fenster.posted.push(message) };
   vm.runInNewContext(skript, { window: fenster });
-  const sende = (data) => empfaenger.forEach((empfang) => empfang({ data }));
+  const sendeVon = (absender, data) => empfaenger.forEach((empfang) => empfang(absender(fenster, data)));
+  const sende = (data) => sendeVon(VOM_ELTERNFENSTER, data);
   const laden = () => ladeEmpfaenger.forEach((empfang) => empfang({}));
-  return { fenster, sende, laden };
+  return { fenster, sende, sendeVon, laden };
 }
 
 function makeResizeObserver() {
@@ -204,3 +217,30 @@ test("calls: ein tool-result mit einem abgeschlossenen Anruf zeigt im ausgeliefe
   assert.equal(statuszelle.textContent, "Completed", "calls: die Statuszelle zeigt Completed");
   assert.equal(statuszelle.attribute["data-i18n"], "Completed", "calls: die Statuszelle trägt data-i18n Completed");
 });
+
+function dreiHostNachrichten(senden) {
+  senden(initAntwort({ hostContext: { theme: "light" } }));
+  senden(kontextWechsel({ theme: "dark" }));
+  senden(werkzeugErgebnis({ result_summary: GEFAELSCHT }));
+}
+
+for (const widget of AUSGELIEFERTE_WIDGETS) {
+  for (const [absenderName, absender] of Object.entries(FREMDE_ABSENDER)) {
+    test(`${widget}: die Brücke verwirft Nachrichten von ${absenderName} vollständig, danach wirkt dieselbe Nachricht vom Elternfenster`, () => {
+      const zusammenfassung = makeElement("div");
+      const doc = makeSlotDoc({ result_summary: zusammenfassung });
+      const { fenster, sendeVon } = starteAusgeliefertesSkript(bindeskript(widget), doc);
+      assert.equal(fenster.posted.length, LADEMELDUNGEN, `${widget}: beim Laden gehen genau ui/initialize und size-changed hinaus`);
+      assert.doesNotThrow(() => dreiHostNachrichten((data) => sendeVon(absender, data)), `${widget}: eine Nachricht von ${absenderName} wirft keinen Fehler`);
+      assert.equal(doc.documentElement.style.colorScheme, "", `${widget}: eine Nachricht von ${absenderName} setzt kein Farbschema`);
+      assert.equal(zusammenfassung.textContent, "", `${widget}: ein tool-result von ${absenderName} füllt kein Feld`);
+      assert.equal(fenster[UI_READY_FLAG], undefined, `${widget}: eine Antwort auf ui/initialize von ${absenderName} setzt kein Bereit-Signal`);
+      assert.deepEqual(methoden(fenster), [INITIALIZE, SIZE_CHANGED], `${widget}: auf Nachrichten von ${absenderName} geht keine weitere Nachricht an das Chat-Programm`);
+      dreiHostNachrichten((data) => sendeVon(VOM_ELTERNFENSTER, data));
+      assert.equal(doc.documentElement.style.colorScheme, "dark", `${widget}: nach dem Verwerfen setzt das Elternfenster das Farbschema`);
+      assert.ok(methoden(fenster).includes(INITIALIZED), `${widget}: nach dem Verwerfen schickt die Karte auf die Antwort des Elternfensters ui/notifications/initialized`);
+      assert.equal(fenster[UI_READY_FLAG], true, `${widget}: nach dem Verwerfen setzt die Antwort des Elternfensters das Bereit-Signal`);
+      assert.equal(zusammenfassung.textContent, GEFAELSCHT, `${widget}: nach dem Verwerfen füllt ein tool-result des Elternfensters das Feld`);
+    });
+  }
+}

@@ -19,6 +19,8 @@ const befund = (path, check_id, line = path === DATEI ? AUSNAHME_ZEILE : 7) => (
 
 const TOR_DATEI = "src/telephony/outbound-gates.ts";
 const REGEX_REGEL = "ajinabraham.njsscan.dos.regex_dos.regex_dos";
+const BRUECKE_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
+const POSTMESSAGE_REGEL = "javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration";
 
 test("Die Ausnahme gilt nur fuer die Datei der Ablage und die Timing-Regel", () => {
   assert.ok(Array.isArray(pruefen.SEMGREP_AUSNAHMEN), "SEMGREP_AUSNAHMEN ist eine Liste von Ausnahmen");
@@ -27,7 +29,9 @@ test("Die Ausnahme gilt nur fuer die Datei der Ablage und die Timing-Regel", () 
     [
       { datei: DATEI, regel: REGEL },
       { datei: TOR_DATEI, regel: REGEX_REGEL },
+      { datei: BRUECKE_DATEI, regel: POSTMESSAGE_REGEL },
     ],
+    "SEMGREP_AUSNAHMEN hat genau drei Eintraege, der dritte fuer die Sendezeile der Widget-Bruecke",
   );
 });
 

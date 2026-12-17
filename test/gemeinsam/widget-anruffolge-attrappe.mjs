@@ -155,6 +155,7 @@ function send(message) {
   protokoll.push({ t_ms: jetzt(), von: "host", methode: message.method || (message.error ? "fehler" : "antwort"), id: message.id === undefined ? null : message.id, inhalt: inhaltVon(message), meta: metaVon(message) });
   frame.contentWindow.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
 }
+function sendeAlsHost(post, angaben) { post(...angaben); }
 function karte() {
   const doc = frame.contentDocument;
   const text = (selector) => { const el = doc.querySelector(selector); return el ? el.textContent.trim() : null; };
