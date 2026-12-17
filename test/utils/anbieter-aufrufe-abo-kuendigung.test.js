@@ -54,6 +54,7 @@ const KONFIGURATION = {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ABO_MESSUNG_GEHEIMNIS,
     stripeStarterPriceId: "price_starter",
+    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeBusinessPriceId: "price_business",
     paymentCurrency: "eur",
     stripeCustomerRetryDelayMs: 0,
