@@ -4,8 +4,9 @@ import http from "node:http";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../../src/utils/timer.ts";
 
+const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 const ZEITGRENZE_MS = 120_000;
 const AKTIV_SEIT_MINUTEN = 40;
 const GESPRAECHSDAUER_S = 185;
