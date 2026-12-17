@@ -14,7 +14,7 @@ import { warteBis } from "../pg-helpers.js";
 const { withConfigOverrides } = makeConfigOverrides(config);
 
 const KIND = "provision_number";
-const NUMBER = { REQUESTED: "requested", ACTIVE: "active", FAILED: "failed" };
+const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active", FAILED: "failed" };
 const JOB = { QUEUED: "queued", DONE: "done", FAILED: "failed" };
 
 const ZEITGRENZE_MS = 120_000;
@@ -29,7 +29,7 @@ function zustandMitNummer() {
   const numberId = "num_takt";
   const state = {
     tenants: [{ id: TENANT, stripeCustomerId: "cus_takt", stripePaymentMethodId: "pm_takt", stripePaymentMethodType: "card" }],
-    numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER.REQUESTED, e164: null, country: "DE" }],
+    numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER.PROVISIONING, e164: null, country: "DE" }],
     provisioningJobs: [
       {
         id: "job_takt",

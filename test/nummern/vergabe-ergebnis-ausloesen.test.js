@@ -77,7 +77,7 @@ test("Ein haengender Auftrag wird mit seiner Nummer erneut eingereiht", async ()
 });
 
 test("Eine neue Anfrage ohne Kauffreigabe speichert den geraeumten Vermerk und wird als Probelauf gemeldet", async () => {
-  const number = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "requested", country: "US", language: "en" };
+  const number = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
   const vergabe = (zustand) => {
     zustand.numbers.push(number);
     return { ok: true, wert: { number } };

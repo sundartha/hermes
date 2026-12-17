@@ -4,8 +4,6 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
-  beginProvisioning,
-  beginCapturing,
   activateNumber,
   failNumber,
   releaseNumber,
@@ -21,42 +19,27 @@ import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.t
 import { GLOBAL_CAP_REASON, shouldPersistProvisionResult } from "../../src/begriffe/nummern-vergabe.ts";
 
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
+const IN_EINRICHTUNG = "die angeforderte Nummer ist sofort im Zustand provisioning";
 const seedTenant = (s, id = "t_user1") => registerTenant(s, id);
 
 test("canTransitionNumber: legale Kette erlaubt, Spruenge verboten", () => {
-  assert.equal(canTransitionNumber(NUMBER_STATUS.REQUESTED, NUMBER_STATUS.PROVISIONING), true);
   assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.ACTIVE), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.ACTIVE, NUMBER_STATUS.SUSPENDED), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.REQUESTED, NUMBER_STATUS.ACTIVE), false);
+  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.FAILED), true);
+  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.RELEASED), false);
   assert.equal(canTransitionNumber(NUMBER_STATUS.RELEASED, NUMBER_STATUS.ACTIVE), false);
   assert.equal(canTransitionNumber("garbage", NUMBER_STATUS.ACTIVE), false);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.CAPTURING), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.CAPTURING, NUMBER_STATUS.ACTIVE), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.CAPTURING, NUMBER_STATUS.FAILED), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.CAPTURING, NUMBER_STATUS.SUSPENDED), false);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.CAPTURING, NUMBER_STATUS.RELEASED), false);
+  for (const entfallen of ["requested", "capturing", "suspended"]) {
+    for (const ziel of Object.values(NUMBER_STATUS))
+      assert.equal(canTransitionNumber(entfallen, ziel), false, `aus dem entfallenen Zustand ${entfallen} fuehrt kein Weg nach ${ziel}`);
+  }
 });
 
-test("beginCapturing: provisioning -> capturing legal, aus requested illegal (fail-closed)", () => {
+test("transitionNumber: illegaler Uebergang wirft, der Zustand bleibt", () => {
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.throws(() => beginCapturing(s, number.id), /illegaler Uebergang/);
-  beginProvisioning(s, number.id);
-  beginCapturing(s, number.id);
-  assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.CAPTURING);
-});
-
-test("transitionNumber: illegaler Uebergang wirft (kein active per Shortcut)", () => {
-  const s = makeDefaultState();
-  seedTenant(s);
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.throws(() => transitionNumber(s, number.id, NUMBER_STATUS.ACTIVE), /illegaler Uebergang/);
-  assert.equal(
-    findNumber(s, number.id).status,
-    NUMBER_STATUS.REQUESTED,
-    "Status unveraendert nach Reject",
-  );
+  assert.throws(() => transitionNumber(s, number.id, NUMBER_STATUS.RELEASED), /illegaler Uebergang/);
+  assert.equal(findNumber(s, number.id).status, "provisioning", "Zustand unveraendert nach Reject");
 });
 
 test("registerTenant: idempotent, Owner existiert immer", () => {
@@ -79,13 +62,13 @@ test("registerTenant: Identitaet set-on-create (G1: firstName/lastName komponier
   assert.equal(registerTenant(s, "t_named", { firstName: "Bob" }).ownerName, "Maria Mueller");
 });
 
-test("requestNumber: happy path -> status requested, KEINE e164/Kauf", () => {
+test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => {
   const s = makeDefaultState();
   seedTenant(s);
   const res = requestNumber(s, { tenantId: "t_user1", ...CAPS });
   assert.equal(res.ok, true);
-  assert.equal(res.wert.number.status, NUMBER_STATUS.REQUESTED);
-  assert.equal(res.wert.number.e164, null, "requested Nummer hat noch keine e164");
+  assert.equal(res.wert.number.status, "provisioning", IN_EINRICHTUNG);
+  assert.equal(res.wert.number.e164, null, "Nummer in Einrichtung hat noch keine e164");
 });
 
 test("requestNumber: globaler Cap blockt (Kosten-Notbremse)", () => {
@@ -127,7 +110,7 @@ test("liveNumbers/requestNumber: RELEASED/FAILED belegen keine Kapazitaet - Cap 
   const dead1 = requestNumber(s, { tenantId: "dead1", ...caps }).wert.number;
   failNumber(s, dead1.id);
   const dead2 = requestNumber(s, { tenantId: "dead2", ...caps }).wert.number;
-  beginProvisioning(s, dead2.id);
+  assert.equal(dead2.status, "provisioning", IN_EINRICHTUNG);
   activateNumber(s, dead2.id, { e164: "+4915799990002", providerNumberId: "num_dead2" });
   releaseNumber(s, dead2.id);
   const live = requestNumber(s, { tenantId: "live1", ...caps });
@@ -171,12 +154,11 @@ test("shouldPersistProvisionResult: Erfolg UND global_cap persistieren, jeder an
   assert.equal(shouldPersistProvisionResult({ ok: false, reason: "tenant_inactive" }), false);
 });
 
-test("happy path: request -> provisioning -> active setzt e164 + legt assignment an", () => {
+test("happy path: request (provisioning) -> active setzt e164 + legt assignment an", () => {
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  beginProvisioning(s, number.id);
-  assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.PROVISIONING);
+  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   activateNumber(s, number.id, { e164: "+4915799999999", providerNumberId: "tnx_123" });
   const active = findNumber(s, number.id);
   assert.equal(active.status, NUMBER_STATUS.ACTIVE);
@@ -190,21 +172,18 @@ test("Fehlerpfad: provisioning -> failed (kein active, keine assignment)", () =>
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  beginProvisioning(s, number.id);
   failNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.FAILED);
   assert.equal(s.numberAssignments.length, 0, "keine assignment bei Fehlschlag");
 });
 
-test("findTenantByNumber: nur active routet; requested/suspended/released -> null", () => {
+test("findTenantByNumber: nur active routet; released -> null", () => {
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  beginProvisioning(s, number.id);
+  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   activateNumber(s, number.id, { e164: "+4915700000009", providerNumberId: "x" });
   assert.equal(findTenantByNumber(s, "+4915700000009"), "t_user1", "active -> routet");
-  transitionNumber(s, number.id, NUMBER_STATUS.SUSPENDED);
-  assert.equal(findTenantByNumber(s, "+4915700000009"), null, "suspended -> nicht routbar");
   transitionNumber(s, number.id, NUMBER_STATUS.RELEASED);
   assert.equal(findTenantByNumber(s, "+4915700000009"), null, "released -> nicht routbar");
 });
@@ -213,7 +192,7 @@ test("release schliesst die assignment (released_at) und gibt den Platz frei", (
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  beginProvisioning(s, number.id);
+  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   activateNumber(s, number.id, { e164: "+4915788888888", providerNumberId: "tnx_9" });
   releaseNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.RELEASED);
@@ -225,11 +204,8 @@ test("release schliesst die assignment (released_at) und gibt den Platz frei", (
 });
 
 const ERLAUBTE_UEBERGAENGE = {
-  requested: ["provisioning", "failed"],
-  provisioning: ["capturing", "active", "failed"],
-  capturing: ["active", "failed"],
-  active: ["suspended", "released"],
-  suspended: ["active", "released"],
+  provisioning: ["active", "failed"],
+  active: ["released"],
   failed: ["released"],
   released: [],
 };
@@ -240,6 +216,7 @@ const nummerAufWeg = (s, weg) => {
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
   for (const status of weg) {
     if (status === "active" && findNumber(s, number.id).status === "provisioning") {
+      assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
       activateNumber(s, number.id, { e164: "+4915755500001", providerNumberId: "tnx_nie" });
     } else {
       transitionNumber(s, number.id, status);
@@ -269,26 +246,17 @@ test("[NIE2] Nummernstatus traegt beim Anfordern bis Freigeben die vorgesehenen 
   const s = makeDefaultState();
   seedTenant(s);
   const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.equal(findNumber(s, number.id).status, "requested");
-  beginProvisioning(s, number.id);
-  assert.equal(findNumber(s, number.id).status, "provisioning");
-  beginCapturing(s, number.id);
-  assert.equal(findNumber(s, number.id).status, "capturing");
+  assert.equal(findNumber(s, number.id).status, "provisioning", IN_EINRICHTUNG);
   activateNumber(s, number.id, { e164: "+4915755500002", providerNumberId: "tnx_nie2" });
   assert.equal(findNumber(s, number.id).status, "active");
-  transitionNumber(s, number.id, NUMBER_STATUS.SUSPENDED);
-  assert.equal(findNumber(s, number.id).status, "suspended");
   releaseNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, "released");
   assert.deepEqual(
     { ...NUMBER_STATUS },
     {
-      REQUESTED: "requested",
       PROVISIONING: "provisioning",
-      CAPTURING: "capturing",
       ACTIVE: "active",
       FAILED: "failed",
-      SUSPENDED: "suspended",
       RELEASED: "released",
     },
   );
@@ -309,25 +277,21 @@ test("[NIE4] Uebergang in unbekannten Status wird aus keinem Status angenommen",
     assert.equal(canTransitionNumber(von, unbekannterStatus), false, `${von} -> unbekannt`);
   }
   const wege = {
-    requested: [],
-    provisioning: ["provisioning"],
-    capturing: ["provisioning", "capturing"],
-    active: ["provisioning", "active"],
-    suspended: ["provisioning", "active", "suspended"],
+    provisioning: [],
+    active: ["active"],
     failed: ["failed"],
-    released: ["provisioning", "active", "released"],
+    released: ["active", "released"],
   };
   for (const [status, weg] of Object.entries(wege)) {
     const s = makeDefaultState();
     const id = nummerAufWeg(s, weg);
-    assert.equal(findNumber(s, id).status, status);
+    assert.equal(findNumber(s, id).status, status, `Weg nach ${status}`);
     assert.throws(() => transitionNumber(s, id, unbekannterStatus), /illegaler Uebergang/);
     assert.equal(findNumber(s, id).status, status, "Status unveraendert");
   }
 });
 
 import {
-  attachNumberPaymentIntent,
   attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
   clearNumberElInboundTrunkBeleg,
@@ -349,7 +313,7 @@ const BEZUGSZEIT_MS = Date.parse(BEZUGSZEIT_ISO);
 const aktiveNummer = (zustand, tenantId, e164) => {
   registerTenant(zustand, tenantId);
   const { number } = requestNumber(zustand, { tenantId, ...CAPS }).wert;
-  beginProvisioning(zustand, number.id);
+  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
   activateNumber(zustand, number.id, { e164, providerNumberId: `tnx_${tenantId}` });
   return findNumber(zustand, number.id);
 };
@@ -362,7 +326,7 @@ test("transitionNumber: unbekannte Nummer wirft 'nicht gefunden'", () => {
   );
 });
 
-test("transitionNumber: Sperre durch Fremd-Bindung blockt suspended, nicht die Rueckkehr nach active", () => {
+test("transitionNumber: Sperre durch Fremd-Bindung blockt die Freigabe, die Nummer bleibt active", () => {
   const zustand = makeDefaultState();
   const number = aktiveNummer(zustand, "t_busy", "+4915755500101");
   bindPlatformNumber(zustand, {
@@ -372,28 +336,17 @@ test("transitionNumber: Sperre durch Fremd-Bindung blockt suspended, nicht die R
     tenantId: null,
   });
   assert.throws(
-    () => transitionNumber(zustand, number.id, NUMBER_STATUS.SUSPENDED),
+    () => transitionNumber(zustand, number.id, NUMBER_STATUS.RELEASED),
     /gesperrt .*abgelehnt/,
   );
-  const frei = aktiveNummer(zustand, "t_frei", "+4915755500102");
-  transitionNumber(zustand, frei.id, NUMBER_STATUS.SUSPENDED);
-  bindPlatformNumber(zustand, {
-    e164: frei.e164,
-    purpose: "fremdnutzung",
-    provider: PROVIDER.TELNYX,
-    tenantId: null,
-  });
-  transitionNumber(zustand, frei.id, NUMBER_STATUS.ACTIVE);
-  assert.equal(findNumber(zustand, frei.id).status, NUMBER_STATUS.ACTIVE);
+  assert.equal(findNumber(zustand, number.id).status, NUMBER_STATUS.ACTIVE);
 });
 
-test("attachNumberPaymentIntent und attachNumberRegistration: unbekannte Nummer wirft, Registrierung bleibt beim ersten Wert", () => {
+test("attachNumberRegistration: unbekannte Nummer wirft, Registrierung bleibt beim ersten Wert", () => {
   const zustand = makeDefaultState();
-  assert.throws(() => attachNumberPaymentIntent(zustand, "num_x", "pi_1"), /nicht gefunden/);
   assert.throws(() => attachNumberRegistration(zustand, "num_x", "reg_1"), /nicht gefunden/);
   seedTenant(zustand);
   const { number } = requestNumber(zustand, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.equal(attachNumberPaymentIntent(zustand, number.id, "pi_1").paymentIntentId, "pi_1");
   attachNumberRegistration(zustand, number.id, "reg_1");
   attachNumberRegistration(zustand, number.id, "reg_2");
   assert.equal(findNumber(zustand, number.id).providerAgentPhoneNumberId, "reg_1");

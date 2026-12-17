@@ -10,7 +10,7 @@ const FREMDE = "num_nr_b";
 const SPALTEN = `SELECT id, tenant_id, e164, provider, status, provider_number_id, payment_intent_id, country,
   monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp
   FROM number WHERE id = $1`;
-const ANLEGEN = `INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')`;
+const ANLEGEN = `INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')`;
 
 async function zweiInstanzen() {
   const { store: a, runner, db } = await makePgTestStore();
@@ -95,7 +95,7 @@ test("Eine Instanz mit veralteter Kopie schreibt nur das, was sie selbst geaende
   assert.equal(stand.provider_agent_phone_number_id, "phnum_b");
   assert.equal(stand.status, "active");
   assert.equal(stand.payment_intent_id, "pi_1");
-  assert.equal(eigene(b).status, "requested");
+  assert.equal(eigene(b).status, "provisioning");
 });
 
 test("Eine neue Nummer im Speicher wird beim Speichern mit allen Spalten angelegt", async () => {
@@ -106,20 +106,20 @@ test("Eine neue Nummer im Speicher wird beim Speichern mit allen Spalten angeleg
     e164: null,
     provider: "telnyx",
     country: "DE",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   });
   await a.save();
   const { rows } = await db.query(SPALTEN, ["num_nr_neu"]);
   assert.equal(rows[0].tenant_id, MANDANT);
-  assert.equal(rows[0].status, "requested");
+  assert.equal(rows[0].status, "provisioning");
   assert.equal(rows[0].country, "DE");
 });
 
 test("Eine Nummer ohne Anbieter wird mit dem Standardanbieter angelegt", async () => {
   const { a, db } = await zweiInstanzen();
-  a.load().numbers.push({ id: "num_nr_ohne", tenantId: MANDANT, e164: null, status: "requested" });
+  a.load().numbers.push({ id: "num_nr_ohne", tenantId: MANDANT, e164: null, status: "provisioning" });
   await a.save();
   const { rows } = await db.query(SPALTEN, ["num_nr_ohne"]);
   assert.equal(rows[0].provider, "telnyx");
@@ -129,7 +129,7 @@ test("Die Aenderung der Nummer eines Mandanten beruehrt die Zeile eines anderen 
   const { a, zeile } = await zweiInstanzen();
   await aktivieren(a);
   const fremd = await zeile(FREMDE);
-  assert.equal(fremd.status, "requested");
+  assert.equal(fremd.status, "provisioning");
   assert.equal(fremd.tenant_id, ANDERER);
   assert.equal(fremd.e164, null);
   assert.equal((await zeile()).tenant_id, MANDANT);
@@ -141,17 +141,17 @@ test("Die Aenderung einer Nummer mit der Kennung eines fremden Mandanten uebersc
   eigene(a, FREMDE).tenantId = MANDANT;
   await a.save();
   const fremd = await zeile(FREMDE);
-  assert.equal(fremd.status, "requested");
+  assert.equal(fremd.status, "provisioning");
   assert.equal(fremd.tenant_id, ANDERER);
 });
 
 test("Ein Schreibfehler laesst die Aenderung beim naechsten Speichern erneut versuchen", async () => {
   const { a, db, zeile } = await zweiInstanzen();
   await db.exec("ALTER TABLE number RENAME TO number_weg");
-  nummerVon(a).status = "provisioning";
+  nummerVon(a).status = "failed";
   a.save();
   await assert.rejects(a.drainFlushes());
   await db.exec("ALTER TABLE number_weg RENAME TO number");
   await a.save();
-  assert.equal((await zeile()).status, "provisioning");
+  assert.equal((await zeile()).status, "failed");
 });

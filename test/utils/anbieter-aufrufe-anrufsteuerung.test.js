@@ -177,21 +177,19 @@ const auflegeBefehle = () => telnyx.anfragen.filter((a) => a.pfad.startsWith("/v
 const keineAbrechnung = () => {};
 
 function einrichtungOhneHold(speicher) {
-  const lauf = { fertig: null };
-  const bereit = new Promise((resolve) => {
-    lauf.fertig = resolve;
-  });
+  const lauf = Promise.withResolvers();
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_steuerung" } }),
     runProvisioningDrainExclusive: async () => {
       const state = speicher.load();
-      const nummer = state.numbers.find((n) => n.status === "requested");
+      const nummer = state.numbers.find((n) => n.tenantId === "t_steuerung");
+      const zustandVorDemKauf = nummer?.status;
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
-      await handleProvisionJob(state, { payload: { numberId: nummer.id } }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
-      lauf.fertig();
+      await handleProvisionJob(state, { payload: { numberId: nummer?.id } }, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
+      lauf.resolve(zustandVorDemKauf);
     },
   };
-  return { provisioning, bereit };
+  return { provisioning, bereit: lauf.promise };
 }
 
 async function einrichtungStarten() {
@@ -225,7 +223,7 @@ async function einrichtungStarten() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenantId: "t_steuerung" }),
     });
-    await bereit;
+    assert.equal(await bereit, "provisioning", "die angeforderte Nummer ist vor dem Kauf im Zustand provisioning");
   } finally {
     await new Promise((r) => server.close(r));
   }

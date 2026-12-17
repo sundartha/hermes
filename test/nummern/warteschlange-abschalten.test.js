@@ -13,7 +13,7 @@ import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orch
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 
 const KIND = "provision_number";
-const NUMBER = { REQUESTED: "requested", ACTIVE: "active" };
+const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
 const JOB = { QUEUED: "queued", DONE: "done" };
 
 const TAKT_MS = 30_000;
@@ -49,7 +49,7 @@ function zustandMitNummern(...numberIds) {
     numbers: numberIds.map((id) => ({
       id,
       tenantId: TENANT,
-      status: NUMBER.REQUESTED,
+      status: NUMBER.PROVISIONING,
       e164: null,
       country: "DE",
     })),

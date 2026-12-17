@@ -74,7 +74,7 @@ function resolveProvisionRetry(zustand, { tenantId }) {
   const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenantId);
   if (mandant?.status !== "active") return { ok: false, fehler: "tenant_inactive" };
   const eigene = zustand.numbers.filter((nummer) => nummer.tenantId === tenantId && lebend(nummer));
-  const haengend = eigene.find((nummer) => nummer.status === "requested");
+  const haengend = eigene.find((nummer) => nummer.status === "provisioning");
   const job = zustand.provisioningJobs.find((eintrag) => eintrag.numberId === haengend?.id && eintrag.status === "queued");
   if (job) return { ok: true, wert: { reason: "redrive", numberId: haengend.id, jobId: job.id, job } };
   if (eigene.length > 0) return { ok: false, fehler: "already_provisioned" };
@@ -85,7 +85,7 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     provider: "telnyx",
     country: "US",
     language: "en",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   };
@@ -189,7 +189,7 @@ async function ausloesenUndAbarbeiten(instanz) {
 }
 
 const ZWEI = konfig({ maxNumbersPerTenant: 2 });
-const LEBENDE_STATUS = ["requested", "active", "suspended", "provisioning"];
+const LEBENDE_STATUS = ["provisioning", "active"];
 
 test("Grenze 2: gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auftrag und eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);

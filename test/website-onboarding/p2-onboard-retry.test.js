@@ -80,7 +80,7 @@ test("(a) active subscriber ohne Nummer -> 200 dry_run + numberId", async () => 
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.reason, "dry_run", "PROVISIONING_ENABLED aus -> Dry-Run, kein echter Kauf");
-    assert.ok(json.numberId, "eine 'requested' Nummer wurde angefragt");
+    assert.ok(json.numberId, "eine 'provisioning' Nummer wurde angefragt");
   } finally {
     await app.close();
   }

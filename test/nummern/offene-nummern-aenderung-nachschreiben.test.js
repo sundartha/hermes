@@ -39,7 +39,7 @@ const mandantZeilen = async (tenantId) =>
 
 async function gescheiterteAenderung(tenantId, zeile) {
   const aufheben = await sperren(`gesperrt_${zeile.id}`, `NEW.id = '${zeile.id}'`);
-  Object.assign(zeile, { status: "provisioning" });
+  Object.assign(zeile, { status: "failed" });
   await assert.rejects(speicher.nummernSichern(tenantId), { message: `gesperrt_${zeile.id}` });
   return aufheben;
 }
@@ -89,10 +89,10 @@ test("K5: eine gescheiterte Aenderung wird binnen eines Lebenszeichen-Takts nach
   await aufheben();
   mock.timers.tick(LEBENSZEICHEN_TAKT_MS - 1);
   await speicher.drainFlushes();
-  assert.deepEqual(await statusIn(tenantId), [["num_takt_a", "requested"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_takt_a", "provisioning"]]);
 
   mock.timers.tick(1);
-  await warte(t, mitStatus(tenantId, [["num_takt_a", "provisioning"]]));
+  await warte(t, mitStatus(tenantId, [["num_takt_a", "failed"]]));
   assert.equal(uebernahmen, 1);
   uebernahmeBeenden();
 });
@@ -114,7 +114,7 @@ test("K5: nachgeschrieben werden nur Aenderungen bestehender Zeilen, weder eine 
   const takt = await laufenderTakt(t, {});
   await takt.nachschreiben();
 
-  assert.deepEqual(await statusIn(tenantId), [["num_takt_b", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_takt_b", "failed"]]);
   assert.deepEqual(await statusIn(neuerMandant), []);
   assert.equal(await mandantZeilen(neuerMandant), 0);
   zustand.numbers = zustand.numbers.filter(({ id }) => id !== "num_takt_ungeschrieben");
@@ -128,7 +128,7 @@ test("K5: nach gelungenem Nachschreiben ist der Mandant erledigt, offene Aenderu
   const andererAuftrag = auftrag(unbeteiligt, "job_takt_d", "num_takt_d");
   speicher.load().provisioningJobs.push(andererAuftrag);
   await speicher.nummernSichern(unbeteiligt);
-  Object.assign(andere, { status: "provisioning" });
+  Object.assign(andere, { status: "failed" });
   Object.assign(andererAuftrag, { status: "done" });
   const aufheben = await gescheiterteAenderung(tenantId, zeile);
   await aufheben();
@@ -136,13 +136,13 @@ test("K5: nach gelungenem Nachschreiben ist der Mandant erledigt, offene Aenderu
   const takt = await laufenderTakt(t, {});
   await takt.nachschreiben();
 
-  assert.deepEqual(await statusIn(tenantId), [["num_takt_c", "provisioning"]]);
-  assert.deepEqual(await statusIn(unbeteiligt), [["num_takt_d", "requested"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_takt_c", "failed"]]);
+  assert.deepEqual(await statusIn(unbeteiligt), [["num_takt_d", "provisioning"]]);
   assert.deepEqual(await statusIn(unbeteiligt, "provisioning_job"), [["job_takt_d", "queued"]]);
 
   Object.assign(zeile, { status: "active" });
   await takt.nachschreiben();
-  assert.deepEqual(await statusIn(tenantId), [["num_takt_c", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_takt_c", "failed"]]);
 });
 
 test("K5: Nummer und Auftrag bleiben offen, bis beide nachgeschrieben sind, jeder offene Mandant wird genannt", async (t) => {
@@ -164,7 +164,7 @@ test("K5: Nummer und Auftrag bleiben offen, bis beide nachgeschrieben sind, jede
   await andereFrei();
   await nummerFrei();
   await assert.rejects(takt.nachschreiben(), { message: `${NOCH_OFFEN}${tenantId}` });
-  assert.deepEqual(await statusIn(tenantId), [["num_takt_e", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_takt_e", "failed"]]);
   await auftragFrei();
   await takt.nachschreiben();
 
@@ -174,7 +174,7 @@ test("K5: Nummer und Auftrag bleiben offen, bis beide nachgeschrieben sind, jede
     `${MANDANT_LOG}${tenantId}: auftrag_gesperrt`,
   ]);
   assert.deepEqual(await statusIn(tenantId, "provisioning_job"), [["job_takt_e", "done"]]);
-  assert.deepEqual(await statusIn(zweiter), [["num_takt_h", "provisioning"]]);
+  assert.deepEqual(await statusIn(zweiter), [["num_takt_h", "failed"]]);
 });
 
 test("K5: ein weiter scheiterndes Nachschreiben steht im Log und der naechste Takt versucht es erneut", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -194,7 +194,7 @@ test("K5: ein weiter scheiterndes Nachschreiben steht im Log und der naechste Ta
   await aufheben();
   await warte(t, async () => {
     mock.timers.tick(LEBENSZEICHEN_TAKT_MS);
-    return mitStatus(tenantId, [["num_takt_f", "provisioning"]])();
+    return mitStatus(tenantId, [["num_takt_f", "failed"]])();
   });
 });
 
@@ -263,7 +263,7 @@ test("K6: beim Abschalten wird die offene Aenderung vor dem Ende nachgeschrieben
   const { beendet, fehler } = await abschalten(speicher, takt);
   speicher.load().provisioningJobs.splice(speicher.load().provisioningJobs.indexOf(fremd), 1);
 
-  assert.deepEqual(await statusIn(tenantId), [["num_ende_a", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_ende_a", "failed"]]);
   assert.deepEqual(beendet, [1]);
   assert.equal(fehler.length, 1);
   assert.ok(fehler[0].startsWith(FLUSH_FEHLER), fehler[0]);
@@ -298,7 +298,7 @@ test("K6: bleibt nach dem Nachschreiben etwas offen, endet der Prozess mit Exit 
   await aufheben();
   const erledigt = await abschalten(geflusht, takt);
   assert.deepEqual(erledigt.beendet, [0]);
-  assert.deepEqual(await statusIn(tenantId), [["num_ende_b", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_ende_b", "failed"]]);
   assert.equal(await lebenszeichen(), 0);
 });
 

@@ -102,7 +102,7 @@ test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Daten
       idp_subject: "k1-neu",
     },
   ]);
-  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "requested", country: "US", provider_number_id: null }]);
+  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "provisioning", country: "US", provider_number_id: null }]);
   assert.deepEqual(await mandantZeilen(FREMDER_MANDANT), []);
   assert.deepEqual(
     (await nummerZeilen(BOOTSTRAP_TENANT_ID)).map((zeile) => [zeile.id, zeile.provider_number_id]),
@@ -147,7 +147,7 @@ test("K1: das gezielte Schreiben legt die Nummer vor ihrem Auftrag an und setzt 
   await flushAbwarten();
   assert.equal((await nummerZeilen(tenantId)).length, 1);
   const zustand = speicher.load();
-  zustand.numbers.push({ id: "num_k1_zweite", tenantId, provider: "telnyx", status: "requested", country: "US" });
+  zustand.numbers.push({ id: "num_k1_zweite", tenantId, provider: "telnyx", status: "provisioning", country: "US" });
   zustand.provisioningJobs.push(auftrag("job_k1", tenantId, "num_k1_zweite"));
 
   await speicher.nummernSichern(tenantId);
@@ -257,5 +257,5 @@ test("K5: nach einem gescheiterten Onboarding blockiert kein Rest den Mandanten,
   assert.equal(zweiter.status, HTTP_OK);
   const { numberId } = await zweiter.json();
   await flushAbwarten();
-  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "requested", country: "US", provider_number_id: null }]);
+  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "provisioning", country: "US", provider_number_id: null }]);
 });

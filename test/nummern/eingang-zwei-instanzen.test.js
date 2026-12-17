@@ -169,7 +169,7 @@ test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermer
 test("28c: eine Nummer, die noch nicht aktiv ist, wird auf B nicht angenommen", async () => {
   const db = await aufbau();
   const b = await instanz(db);
-  await nummerKaufenAufA(db, { status: "requested" });
+  await nummerKaufenAufA(db, { status: "provisioning" });
   const ergebnis = await anrufAn(b, E164);
   assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.deepEqual(b.load().numbers.filter((nummer) => nummer.status === "active"), []);
@@ -267,9 +267,9 @@ test("28a: kennt B die aktive Nummer schon, nimmt es an, ohne die Schluesseltabe
 
 test("28a: hat B die Nummer nur als beantragt in der Kopie, wird sie aus der Datenbank als aktiv uebernommen und nicht doppelt gefuehrt", async () => {
   const db = await aufbau();
-  await nummerKaufenAufA(db, { status: "requested" });
+  await nummerKaufenAufA(db, { status: "provisioning" });
   const b = await instanz(db);
-  assert.deepEqual(b.load().numbers.map((nummer) => nummer.status), ["requested"]);
+  assert.deepEqual(b.load().numbers.map((nummer) => nummer.status), ["provisioning"]);
   await kontext(db, MANDANT);
   await db.query("UPDATE number SET status = 'active' WHERE id = 'num_eingang'");
   const ergebnis = await anrufAn(b, E164);

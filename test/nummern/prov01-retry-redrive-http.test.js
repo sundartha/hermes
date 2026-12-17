@@ -198,7 +198,7 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
     const stuck = await seedAndEnqueue(state, orchestrator, "t_stuck");
     state.tenants.find((tenant) => tenant.id === "t_stuck").status = TENANT_STATUS.ACTIVE;
     state.tenants.find((tenant) => tenant.id === "t_stuck").kycLevel = KYC_LEVEL.CARD;
-    assert.equal(findNumber(state, stuck.numberId).status, NUMBER_STATUS.REQUESTED);
+    assert.equal(findNumber(state, stuck.numberId).status, NUMBER_STATUS.PROVISIONING);
     assert.equal(telnyx.searchCount(), 1, "t_stuck wurde NICHT bearbeitet (Drain haengt noch)");
 
     const app = await startRetryApp({ store, orchestrator, config: cfg });
@@ -234,7 +234,7 @@ function seedHaengendeNummer(auftragAngelegtAm) {
     {
       id: "num_old_stuck",
       tenantId: "t_old",
-      status: NUMBER_STATUS.REQUESTED,
+      status: NUMBER_STATUS.PROVISIONING,
       e164: null,
       provider: PROVIDER.TELNYX,
       country: "DE",

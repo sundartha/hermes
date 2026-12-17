@@ -22,7 +22,7 @@ async function mitNummer(mandant = {}) {
     provider: "telnyx",
     country: "DE",
     language: "de",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   });

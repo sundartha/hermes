@@ -70,7 +70,7 @@ const { warteBis } = await import("../pg-helpers.js");
 
 function mandantNummerNeu(tenantId, numberId) {
   const zustand = speicher.load();
-  zustand.numbers.push({ id: numberId, tenantId, provider: "telnyx", status: "requested", country: "US" });
+  zustand.numbers.push({ id: numberId, tenantId, provider: "telnyx", status: "provisioning", country: "US" });
   zustand.provisioningJobs.push({
     id: `job_${numberId}`,
     tenantId,

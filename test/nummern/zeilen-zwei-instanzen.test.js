@@ -85,7 +85,7 @@ function orchestratorFuer(store) {
     }),
     handleProvisionJob,
     resolveProvisionRetry: (zustand, { tenantId }) => {
-      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "requested", providerNumberId: null, paymentIntentId: null };
+      const nummer = { id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en", status: "provisioning", providerNumberId: null, paymentIntentId: null };
       zustand.numbers.push(nummer);
       return { ok: true, wert: { number: nummer } };
     },
@@ -162,7 +162,7 @@ test("Eine nach dem Anlegen zurueckgegebene Nummer verschwindet auch aus der Dat
   const db = await aufbau();
   const b = await neueInstanz(db);
   const eingang = b.nummernSql();
-  const nummer = { id: "num_zurueck", tenantId: MANDANT, provider: "telnyx", status: "requested", country: "US", language: "en" };
+  const nummer = { id: "num_zurueck", tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
   assert.deepEqual(await eingang.nummerAnlegen({ tenantId: MANDANT, number: nummer, hoechstens: 2 }), { ok: true });
   assert.deepEqual((await lesen(db, NUMMERN)).map((zeile) => zeile.id), ["num_zurueck"]);
   await eingang.nummerEntfernen({ tenantId: MANDANT, numberId: "num_andere" });

@@ -10,7 +10,7 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { registerTools } from "../../src/mcp-tools.js";
-import { registerTenant, requestNumber, beginProvisioning, failNumber } from "../../src/store.js";
+import { registerTenant, requestNumber, failNumber } from "../../src/store.js";
 
 const SECRET = "nummer-satz-web-secret-0123456789";
 const SUB = "sub-nummer-satz";
@@ -31,8 +31,7 @@ const SATZ = Object.freeze({
 });
 
 const ZUSTAND_DER_NUMMER = Object.freeze({
-  angefragt: () => undefined,
-  wirdGekauft: (state, numberId) => beginProvisioning(state, numberId),
+  wirdEingerichtet: () => undefined,
   gescheitert: (state, numberId) => failNumber(state, numberId),
 });
 
@@ -144,16 +143,18 @@ async function pruefeAlleStellen(ctx, sprache, erwartet) {
   }
 }
 
-for (const zustand of ["angefragt", "wirdGekauft"]) {
-  test(`Nummer wird eingerichtet (${zustand}): Web und MCP sagen „Deine Nummer wird eingerichtet.“ bzw. englisch`, async () => {
-    const ctx = await aufbau(ZUSTAND_DER_NUMMER[zustand]);
-    try {
-      for (const sprache of ["de", "en"]) await pruefeAlleStellen(ctx, sprache, SATZ.wirdEingerichtet[sprache]);
-    } finally {
-      await ctx.close();
+test("Nummer wird eingerichtet: Web und MCP sagen „Deine Nummer wird eingerichtet.“ bzw. englisch", async () => {
+  const ctx = await aufbau(ZUSTAND_DER_NUMMER.wirdEingerichtet);
+  try {
+    for (const sprache of ["de", "en"]) {
+      await pruefeAlleStellen(ctx, sprache, SATZ.wirdEingerichtet[sprache]);
+      const agent = await selbstbedienung(ctx, sprache);
+      assert.equal(agent.numberStatus, "provisioning", "eine angeforderte Nummer wird sofort als provisioning angezeigt");
     }
-  });
-}
+  } finally {
+    await ctx.close();
+  }
+});
 
 test("Nummer gescheitert: Web und MCP nennen den ehrlichen Satz, ohne Grund und ohne Karten-Hinweis", async () => {
   const ctx = await aufbau(ZUSTAND_DER_NUMMER.gescheitert);

@@ -16,7 +16,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_nummernauftrag";
 const NUMMER = "num_auftrag";
-const NEUE_NUMMER = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "requested", country: "US", language: "en" };
+const NEUE_NUMMER = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
 
 function auftragVermerken(zustand, auftrag) {
   const vermerk = {
@@ -141,7 +141,7 @@ test("nummernauftrag: die Aufnahme antwortet mit der Auftragskennung und schreib
     JSON.stringify({
       tenantId: MANDANT,
       numberId,
-      status: "requested",
+      status: "provisioning",
       country: "DE",
       provisioning: "queued",
       jobId,

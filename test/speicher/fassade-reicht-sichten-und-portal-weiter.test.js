@@ -64,7 +64,6 @@ test("Nummernsichten aus der Fassade: aktive Nummer, Anzeige-Status und Status o
     [[], "none"],
     [[nummer("2", fassade.NUMBER_STATUS.ACTIVE)], "active"],
     [[nummer("3", fassade.NUMBER_STATUS.PROVISIONING)], "provisioning"],
-    [[nummer("4", fassade.NUMBER_STATUS.REQUESTED)], "requested"],
     [[nummer("5", fassade.NUMBER_STATUS.FAILED)], "failed"],
   ];
   for (const [nummern, erwartet] of faelle) {

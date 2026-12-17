@@ -151,7 +151,7 @@ async function aufbau(t, optionen) {
 const NICHTS = { nummern: [], auftraege: [], decken: [] };
 
 const genauEine = (numberId) => ({
-  nummern: [{ id: numberId, status: "requested" }],
+  nummern: [{ id: numberId, status: "provisioning" }],
   auftraege: [{ number_id: numberId, status: "queued" }],
   decken: [STANDARD_ZEILE],
 });
@@ -281,7 +281,7 @@ test("Scheitert auch das Wegnehmen, bleibt es bei 503 und die Nummer steht ohne 
   assert.deepEqual(antwort, ABGEWIESEN);
   const { nummern, auftraege } = await bestand(NEU);
   const zustaende = nummern.map((nummer) => nummer.status);
-  assert.deepEqual({ zustaende, auftraege }, { zustaende: ["requested"], auftraege: [] });
+  assert.deepEqual({ zustaende, auftraege }, { zustaende: ["provisioning"], auftraege: [] });
   assert.equal(hermes.imSpeicher(NEU), 1);
   assert.deepEqual(hermes.eingereiht, []);
 });

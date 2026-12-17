@@ -45,9 +45,9 @@ test("nummern: aktiveNummern liefert nur Nummern im Status active, in der Reihen
     numbers: [
       { id: "a", status: "active" },
       { id: "b", status: "released" },
-      { id: "c", status: "requested" },
+      { id: "c", status: "provisioning" },
       { id: "d", status: "active" },
-      { id: "e", status: "suspended" },
+      { id: "e", status: "failed" },
     ],
   };
   const antwort = speicherBereiche({ load: () => zustand }).nummern.aktiveNummern();

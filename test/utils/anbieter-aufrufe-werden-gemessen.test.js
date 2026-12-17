@@ -106,22 +106,20 @@ async function mitTelemetrie(lauf) {
 }
 
 function einrichtungOhneHold(store) {
-  const lauf = { fertig: null };
-  const bereit = new Promise((resolve) => {
-    lauf.fertig = resolve;
-  });
+  const lauf = Promise.withResolvers();
   const provisioning = {
     queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_messung" } }),
     runProvisioningDrainExclusive: async () => {
       const state = store.load();
-      const nummer = state.numbers.find((n) => n.status === "requested");
-      const auftrag = { payload: { numberId: nummer.id } };
+      const nummer = state.numbers.find((n) => n.tenantId === "t_messung");
+      const zustandVorDemKauf = nummer?.status;
+      const auftrag = { payload: { numberId: nummer?.id } };
       const optionen = { countryCode: "US", holdAmountCents: 0, currency: "EUR" };
       await handleProvisionJob(state, auftrag, { provisioner: numberProvisioning(), opts: optionen }).catch(() => {});
-      lauf.fertig();
+      lauf.resolve(zustandVorDemKauf);
     },
   };
-  return { provisioning, bereit };
+  return { provisioning, bereit: lauf.promise };
 }
 
 async function einrichtungStarten() {
@@ -156,7 +154,7 @@ async function einrichtungStarten() {
       body: JSON.stringify({ tenantId: "t_messung" }),
     });
     const { numberId, jobId, ...rest } = await res.json();
-    await bereit;
+    assert.equal(await bereit, "provisioning", "die angeforderte Nummer ist vor dem Kauf im Zustand provisioning");
     return { status: res.status, koerper: rest, hatKennungen: Boolean(numberId && jobId) };
   } finally {
     await new Promise((r) => server.close(r));

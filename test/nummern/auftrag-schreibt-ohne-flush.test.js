@@ -42,8 +42,8 @@ async function imMandanten(tenantId, sql) {
 const nummerZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id");
 
-const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["requested", "provisioning", "failed"]);
-const zwischenstandAlsRequested = (zeilen) => zeilen.map((z) => (STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF.has(z.status) ? { ...z, status: "requested" } : z));
+const STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF = new Set(["provisioning", "failed"]);
+const zwischenstandAlsProvisioning = (zeilen) => zeilen.map((z) => (STATUS_EINER_NEUEN_NUMMER_ZWISCHEN_BESTELLUNG_UND_KAUF.has(z.status) ? { ...z, status: "provisioning" } : z));
 
 const auftragZeilen = (tenantId) =>
   imMandanten(tenantId, "SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 ORDER BY id");
@@ -106,8 +106,8 @@ test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und
   await flushScheitert();
 
   assert.equal(jobId, `job_${numberId}`);
-  assert.deepEqual(zwischenstandAlsRequested(await nummerZeilen(tenantId)), [
-    { id: numberId, status: "requested" },
+  assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [
+    { id: numberId, status: "provisioning" },
     { id: WARTENDE_NUMMER, status: "released" },
   ].sort((a, b) => a.id.localeCompare(b.id)));
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
@@ -125,7 +125,7 @@ test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwo
   await flushScheitert();
 
   assert.equal(reason, "queued");
-  assert.deepEqual(zwischenstandAlsRequested(await nummerZeilen(tenantId)), [{ id: numberId, status: "requested" }]);
+  assert.deepEqual(zwischenstandAlsProvisioning(await nummerZeilen(tenantId)), [{ id: numberId, status: "provisioning" }]);
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
   await flushAbwarten();
 });

@@ -12,7 +12,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 const ZAHLUNGSART_KARTE = "card";
 const PLATTFORMLAND = "DE";
 const KAUFLAND = "US";
-const NUMMER = { ANGEFRAGT: "requested", AKTIV: "active" };
+const NUMMER = { IN_EINRICHTUNG: "provisioning", AKTIV: "active" };
 const NUMMER_FEHLGESCHLAGEN = "failed";
 const TENANT = "t_nur_us";
 const NUMMER_ID = "num_nur_us";
@@ -71,7 +71,7 @@ for (const land of ANGEFRAGTE_LAENDER) {
       state.numbers.push({
         id: NUMMER_ID,
         tenantId: TENANT,
-        status: NUMMER.ANGEFRAGT,
+        status: NUMMER.IN_EINRICHTUNG,
         e164: null,
         country: land,
       });
@@ -126,7 +126,7 @@ async function zahlenderMandantMitNummer() {
   state.numbers.push({
     id: NUMMER_ID,
     tenantId: SPERR_TENANT,
-    status: NUMMER.ANGEFRAGT,
+    status: NUMMER.IN_EINRICHTUNG,
     e164: null,
     country: KAUFLAND,
   });

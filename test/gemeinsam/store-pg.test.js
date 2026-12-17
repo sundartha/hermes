@@ -361,7 +361,7 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
       e164: null,
       tenantId: BOOTSTRAP_TENANT_ID,
       provider: PROVIDER.TELNYX,
-      status: "requested",
+      status: "provisioning",
       providerNumberId: null,
     });
     s.numbers.push({
@@ -379,22 +379,22 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     const nums = r1.load().numbers;
     const req = nums.find((n) => n.id === "num_req");
     const act = nums.find((n) => n.id === "num_act");
-    assert.equal(req.status, "requested");
-    assert.equal(req.e164, null, "requested e164 bleibt null (kein Kauf)");
-    assert.equal(req.paymentIntentId, null, "requested ohne PI -> null (kein undefined-Drift)");
+    assert.equal(req.status, "provisioning");
+    assert.equal(req.e164, null, "provisioning: e164 bleibt null (kein Kauf)");
+    assert.equal(req.paymentIntentId, null, "provisioning ohne PI -> null (kein undefined-Drift)");
     assert.equal(act.status, "active");
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
     assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
     assert.equal(r1.findTenantByNumber("+4915700000001"), BOOTSTRAP_TENANT_ID, "active routet");
 
-    transitionNumber(r1.load(), "num_act", NUMBER_STATUS.SUSPENDED);
+    transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
     await r1.save();
     const r2 = await reopen(db);
-    assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "suspended");
+    assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
     assert.equal(
       r2.findTenantByNumber("+4915700000001"),
       null,
-      "suspended -> fail-closed, kein Routing",
+      "released -> fail-closed, kein Routing",
     );
   }
 });
@@ -430,7 +430,7 @@ test("provisioning_job ueberlebt Flush+Re-Hydrierung; markProvisioningJob -> don
     e164: null,
     tenantId: BOOTSTRAP_TENANT_ID,
     provider: PROVIDER.TELNYX,
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
   });
   const job = recordProvisioningJob(s, {

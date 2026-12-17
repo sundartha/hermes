@@ -49,7 +49,7 @@ export function gehalteneFortsetzen() {
   for (const fortsetzen of gehalten.splice(0)) fortsetzen();
 }
 
-export const nummer = (tenantId, id) => ({ id, tenantId, provider: "telnyx", status: "requested", country: "US" });
+export const nummer = (tenantId, id) => ({ id, tenantId, provider: "telnyx", status: "provisioning", country: "US" });
 
 export const auftrag = (tenantId, id, numberId) => ({
   id,

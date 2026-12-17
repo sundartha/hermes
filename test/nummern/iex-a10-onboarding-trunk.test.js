@@ -213,7 +213,7 @@ function drainStore(state) {
 
 async function drainDeps(voice) {
   const state = makeDefaultState();
-  state.numbers = [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.REQUESTED, e164: null, country: "DE" }];
+  state.numbers = [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING, e164: null, country: "DE" }];
   const erfasst = [];
   const orchestrator = makeProvisioningOrchestrator({
     store: drainStore(state),

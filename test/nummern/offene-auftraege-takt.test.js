@@ -32,7 +32,7 @@ async function mandantenAnlegen(db, anzahl) {
 
 async function auftragAnlegen(db, mandant, { status = "queued", instanz = null } = {}) {
   await kontext(db, mandant);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status) VALUES ($1, $2, 'telnyx', 'requested')", [`num_${mandant}`, mandant]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status) VALUES ($1, $2, 'telnyx', 'provisioning')", [`num_${mandant}`, mandant]);
   await db.query(
     `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, instanz)
      VALUES ($1, $2, $3, 'provision_number', $4, $5, $6)`,

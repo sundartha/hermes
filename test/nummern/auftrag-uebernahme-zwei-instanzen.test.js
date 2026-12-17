@@ -11,7 +11,7 @@ const ALT = "alt-host:00000000-0000-4000-8000-0000000000c3";
 const NEU = "neu-host:00000000-0000-4000-8000-0000000000d4";
 
 async function legeGescheitertenAuftragAn(db) {
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER, MANDANT]);
   await db.query(
     "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at, instanz) VALUES ($1, $2, $3, 'provision_number', 'failed', 'schluessel_a', 0, now(), $4)",
     [JOB, MANDANT, NUMMER, ALT],

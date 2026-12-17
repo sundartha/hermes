@@ -84,7 +84,7 @@ test("Spur ohne Ersatznummer im Bestand -> manuell statt Absturz", async () => {
   assert.deepEqual(anspruch, { ok: false, fehler: "manuell" });
 });
 
-test("Ersatznummer requested und nicht released -> wird erneut gekauft", async () => {
+test("Ersatznummer provisioning und nicht released -> wird erneut gekauft", async () => {
   const { store, telnyx } = await nachErstemFehlschlag();
 
   await lauf(store, telnyx);
@@ -139,7 +139,7 @@ test("Scheitert die Registrierung der Ersatznummer, steht der Grund im Fehlerpro
   const { store, state, telnyx } = await nachErstemFehlschlag();
   state.numbers.find((nummer) => nummer.id !== ALT).status = "released";
   const ersatz = state.numbers.find((nummer) => nummer.id !== ALT);
-  ersatz.status = "requested";
+  ersatz.status = "provisioning";
   const bestellt = { e164: NEU, providerNumberId: "pnum_neu" };
   telnyx.orderNumber = async () => bestellt;
   const sipRegistrar = {
@@ -191,7 +191,7 @@ test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () =>
 test("Fehlt der Registrierer, bleibt die Registrierung der Ersatznummer ohne Fehlerprotokoll offen", async () => {
   const { store, state, telnyx } = await nachErstemFehlschlag();
   const ersatz = state.numbers.find((nummer) => nummer.id !== ALT);
-  ersatz.status = "requested";
+  ersatz.status = "provisioning";
   telnyx.orderNumber = async () => ({ e164: NEU, providerNumberId: "pnum_neu" });
 
   const { log, fehler } = await protokollierterLauf({ store, telnyx, sipRegistrar: null });

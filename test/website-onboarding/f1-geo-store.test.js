@@ -61,7 +61,7 @@ test("numberRecordByE164: aktive Nummer -> voller Record (tenantId+language); in
       e164: "+33222",
       tenantId: A,
       provider: "telnyx",
-      status: "requested",
+      status: "provisioning",
       country: "FR",
       language: "fr",
     },
@@ -146,7 +146,7 @@ test("requestNumber: explizites country (FR) landet auf der angefragten Nummer, 
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.country, "FR");
   assert.equal("language" in res.wert.number, false);
-  assert.equal(res.wert.number.e164, null, "requested ohne Kauf -> e164 null (Geo aendert das nicht)");
+  assert.equal(res.wert.number.e164, null, "provisioning ohne Kauf -> e164 null (Geo aendert das nicht)");
 });
 
 test("setTenantGeo: selektiver Patch - country setzen legt kein Sprachfeld an; spaeterer Patch setzt nur timezone", () => {

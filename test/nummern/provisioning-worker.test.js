@@ -79,7 +79,7 @@ test("enqueue -> drain -> active: Number aktiv, e164 gesetzt, assignment + Job '
   assert.equal(queue.jobStatus(queueJobId), PROVISIONING_JOB_STATUS.DONE, "Adapter-Job 'done'");
 });
 
-test("Worker nur fuer 'requested': andere Zustaende -> skipped, KEIN Provider-Call", async () => {
+test("Worker nur fuer 'provisioning': andere Zustaende -> skipped, KEIN Provider-Call", async () => {
   const { s, numberId } = seedRequested();
   const prov = fakeProvisioner();
   await handleProvisionJob(s, { payload: { numberId } }, { provisioner: prov, opts: ARGS });
@@ -88,7 +88,7 @@ test("Worker nur fuer 'requested': andere Zustaende -> skipped, KEIN Provider-Ca
   const result = await handleProvisionJob(s, { payload: { numberId } }, { provisioner: prov, opts: ARGS });
 
   assert.deepEqual(result, { skipped: true, status: NUMBER_STATUS.ACTIVE });
-  assert.deepEqual(prov.log, [], "kein Provider-Call fuer eine nicht-requested Number");
+  assert.deepEqual(prov.log, [], "kein Provider-Call fuer eine Nummer, die nicht provisioning ist");
 });
 
 test("Idempotenz: doppeltes enqueue = ein Job; zweiter drain ist No-op (kein Doppelkauf)", async () => {

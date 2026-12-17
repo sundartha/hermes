@@ -71,7 +71,7 @@ async function mandantMitUngeschriebenerNummer(tenantId, numberId) {
       id: numberId,
       tenantId,
       provider: "telnyx",
-      status: "requested",
+      status: "provisioning",
       country: "US",
     });
 }
@@ -123,7 +123,7 @@ test("K3: haengt das Schreiben, bricht es nach der Flush-Frist ab, die Verbindun
   await speicher.drainFlushes();
   assert.equal(speichern.stand, "geschrieben");
   assert.deepEqual(freigaben, [FRIST_MELDUNG, null]);
-  assert.deepEqual(await nummernIn(tenantId), [{ id: "num_frist_haengt", status: "requested" }]);
+  assert.deepEqual(await nummernIn(tenantId), [{ id: "num_frist_haengt", status: "provisioning" }]);
 });
 
 test("K3: ein Schreiben vor Fristablauf gelingt und die Verbindung geht in den Pool zurueck", async () => {
@@ -134,7 +134,7 @@ test("K3: ein Schreiben vor Fristablauf gelingt und die Verbindung geht in den P
   await speicher.nummernSichern(tenantId);
 
   assert.deepEqual(freigaben, [null]);
-  assert.deepEqual(await nummernIn(tenantId), [{ id: "num_frist_gelingt", status: "requested" }]);
+  assert.deepEqual(await nummernIn(tenantId), [{ id: "num_frist_gelingt", status: "provisioning" }]);
 });
 
 test("K3: eine abgelehnte Zeile ist kein Haenger, die Verbindung geht in den Pool zurueck", async () => {

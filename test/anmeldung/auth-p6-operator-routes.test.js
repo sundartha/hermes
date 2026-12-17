@@ -223,7 +223,7 @@ async function assertOperatorSuccess(app, sessionId) {
     const json = await res.json();
     if (route.path === "/api/onboard") {
       assert.equal(res.status, 200);
-      assert.equal(json.status, "requested");
+      assert.equal(json.status, "provisioning");
       assert.equal(json.provisioning, "disabled");
     } else if (route.path === "/api/onboard/retry") {
       assert.equal(res.status, 200);

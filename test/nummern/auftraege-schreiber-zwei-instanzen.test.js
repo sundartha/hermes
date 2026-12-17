@@ -9,7 +9,7 @@ const AUFTRAG = "job_au_a";
 const FREMDER = "job_au_b";
 const SPALTEN = `SELECT id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at
   FROM provisioning_job WHERE id = $1`;
-const NUMMER_ANLEGEN = `INSERT INTO number (id, tenant_id, provider, status) VALUES ($1, $2, 'telnyx', 'requested')`;
+const NUMMER_ANLEGEN = `INSERT INTO number (id, tenant_id, provider, status) VALUES ($1, $2, 'telnyx', 'provisioning')`;
 const AUFTRAG_ANLEGEN = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error)
   VALUES ($1, $2, $3, 'provision_number', 'queued', $4, 0, NULL)`;
 

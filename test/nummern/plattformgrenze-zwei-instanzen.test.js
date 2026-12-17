@@ -93,7 +93,7 @@ function stubs() {
     resolveProvisionRetry: (zustand, { tenantId }) => {
       const number = {
         id: `num_${randomUUID()}`, e164: null, tenantId, provider: "telnyx", country: "US", language: "en",
-        status: "requested", providerNumberId: null, paymentIntentId: null,
+        status: "provisioning", providerNumberId: null, paymentIntentId: null,
       };
       zustand.numbers.push(number);
       return { ok: true, wert: { number } };
@@ -212,7 +212,7 @@ test("Plattformgrenze 2 lehnt den Kauf neben zwei fremden lebenden Nummern ab", 
   if (!umgebung) return;
   const a = await umgebung.instanz(konfig({ maxNumbers: 2 }));
   await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_1", B, "active"]);
-  await umgebung.sql(C, FREMDE_NUMMER, ["num_fremd_2", C, "suspended"]);
+  await umgebung.sql(C, FREMDE_NUMMER, ["num_fremd_2", C, "provisioning"]);
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), ABGELEHNT);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal(await umgebung.gesamt(), 2);
@@ -230,11 +230,11 @@ test("Freigegebene und fehlgeschlagene Nummern anderer Mandanten zaehlen nicht g
   assert.equal(await umgebung.gesamt(), 3);
 });
 
-test("Eine fremde Nummer im Status requested zaehlt gegen die Plattformgrenze", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eine fremde Nummer im Status provisioning zaehlt gegen die Plattformgrenze", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const a = await umgebung.instanz(konfig());
-  await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_req", B, "requested"]);
+  await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_req", B, "provisioning"]);
   assert.deepEqual(await ausloesenUndAbarbeiten(a, A), ABGELEHNT);
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal(await umgebung.gesamt(), 1);
@@ -271,7 +271,7 @@ test("Die Plattformzaehlung gibt einem Mandanten nur eine Anzahl, keine fremden 
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_geheim", B, "active"]);
-  await umgebung.sql(C, FREMDE_NUMMER, ["num_fremd_geheim_2", C, "requested"]);
+  await umgebung.sql(C, FREMDE_NUMMER, ["num_fremd_geheim_2", C, "provisioning"]);
   assert.deepEqual(await umgebung.sql(A, NUMMERN_LESEN), []);
   assert.deepEqual(await umgebung.sql(A, ZAEHLER_LESEN), [{ anzahl: 2 }]);
   const zeilen = await umgebung.sql(A, ZAEHLER_ZEILEN);
@@ -282,7 +282,7 @@ test("Die Plattformzaehlung gibt einem Mandanten nur eine Anzahl, keine fremden 
 
 const nummerEingabe = (id, plattformHoechstens) => ({
   tenantId: A,
-  number: { id, provider: "telnyx", status: "requested", country: "US", language: "en" },
+  number: { id, provider: "telnyx", status: "provisioning", country: "US", language: "en" },
   hoechstens: 1,
   plattformHoechstens,
 });
@@ -293,7 +293,7 @@ test("Die eigene schon gespeicherte Nummer zaehlt nicht gegen die Plattformgrenz
   const { store } = await umgebung.instanz(konfig());
   const legeNummerAn = (eingabe) => speicherBereiche(store).nummernkauf.legeNummerAn(eingabe);
   await umgebung.sql(B, FREMDE_NUMMER, ["num_fremd_x", B, "active"]);
-  await umgebung.sql(A, FREMDE_NUMMER, ["num_eigen", A, "requested"]);
+  await umgebung.sql(A, FREMDE_NUMMER, ["num_eigen", A, "provisioning"]);
   assert.deepEqual(await legeNummerAn(nummerEingabe("num_eigen", 2)), { ok: true });
   assert.deepEqual(await legeNummerAn(nummerEingabe("num_neu", 2)), { ok: false });
   await umgebung.sql(A, STATUS_SETZEN, ["num_eigen", "released"]);

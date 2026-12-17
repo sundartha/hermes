@@ -78,7 +78,7 @@ function resolveProvisionRetry(zustand, { tenantId }) {
   const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenantId);
   if (mandant?.status !== "active") return { ok: false, fehler: "tenant_inactive" };
   const eigene = zustand.numbers.filter((nummer) => nummer.tenantId === tenantId && lebend(nummer));
-  const haengend = eigene.find((nummer) => nummer.status === "requested");
+  const haengend = eigene.find((nummer) => nummer.status === "provisioning");
   const job = zustand.provisioningJobs.find((eintrag) => eintrag.numberId === haengend?.id && eintrag.status === "queued");
   if (job) return { ok: true, wert: { reason: "redrive", numberId: haengend.id, jobId: job.id, job } };
   if (eigene.length > 0) return { ok: false, fehler: "already_provisioned" };
@@ -88,7 +88,7 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     tenantId,
     provider: "telnyx",
     country: "US",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   };
@@ -228,7 +228,7 @@ test("Zweites Anlegen mit demselben Schluessel auf einer anderen Instanz liefert
   assert.deepEqual(zweiter, { ok: true, wert: { jobId: erster.wert.jobId } });
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
   assert.deepEqual(await umgebung.sql(NUMMERN_ZEILEN, [MANDANT]), [
-    { provider: "telnyx", status: "requested", country: "US" },
+    { provider: "telnyx", status: "provisioning", country: "US" },
   ]);
   const erneut = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
   assert.deepEqual(erneut, { ok: true, wert: { jobId: erster.wert.jobId } });
@@ -308,11 +308,11 @@ test("Freigegebene und fehlgeschlagene Nummern zaehlen nicht gegen den Kauf, auc
   await umgebung.zaehlen();
 });
 
-test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf in jedem lebenden Zustand", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const a = await umgebung.instanz();
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_aktiv", MANDANT, "suspended"]);
+  await umgebung.sql(ALTE_NUMMER, ["num_alt_aktiv", MANDANT, "active"]);
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal((await umgebung.zaehlen()).nummern, 1);
@@ -341,7 +341,7 @@ test("Die Grenze je Mandant gilt genau: zwei lebende Nummern bei Grenze 2 sperre
   if (!umgebung) return;
   const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 2 }));
   await umgebung.sql(ALTE_NUMMER, ["num_alt_eins", MANDANT, "active"]);
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_zwei", MANDANT, "requested"]);
+  await umgebung.sql(ALTE_NUMMER, ["num_alt_zwei", MANDANT, "provisioning"]);
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
@@ -478,7 +478,7 @@ test("Eine Nummer, deren Zeile noch nicht in der Datenbank steht, wird trotzdem 
     tenantId: MANDANT,
     provider: "telnyx",
     country: "US",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   });
