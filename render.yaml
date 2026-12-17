@@ -104,8 +104,6 @@ services:
         sync: false
       - key: STRIPE_API_BASE
         value: "https://api.stripe.com"
-      - key: NUMBER_SETUP_FEE_CENTS
-        value: "0"
       - key: PAYMENT_CURRENCY
         value: "eur"
       - key: PROVIDER_CURRENCY
@@ -137,6 +135,8 @@ services:
       - key: STRIPE_STARTER_PRICE_ID
         sync: false
       - key: STRIPE_BUSINESS_PRICE_ID
+        sync: false
+      - key: STRIPE_NUMBER_SETUP_PRICE_ID
         sync: false
       - key: PRICE_DRIFT_MIN_INTERVAL_MS
         value: "86400000"

@@ -10,6 +10,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 
 const NOW_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const OFFEN_MS = 60_000;
+const EINRICHTUNG_RUFNUMMER_CENT = 200;
 
 function zustand() {
   return {
@@ -147,7 +148,6 @@ async function mitSelbstbedienung({ store, zahlung }, lauf) {
     config: withConfigNamespaces({
       paymentEnabled: zahlung,
       paymentCurrency: "eur",
-      numberSetupFeeCents: 300,
       minutenJeTarif: { starter: 100, business: 300 },
     }),
     billing: {},
@@ -175,7 +175,7 @@ function routenSpeicher(state, ueberschreibung = {}) {
   };
 }
 
-test("billing/status: die Nummern-Einrichtungsgebuehr kommt aus der Konfiguration, auch mit ausgeschaltetem Zahlungsschalter", async () => {
+test("billing/status: der Preis Einrichtung Rufnummer kommt aus dem Katalog, auch mit ausgeschaltetem Zahlungsschalter", async () => {
   const gebuehr = async (zahlung) => {
     let koerper = null;
     await mitSelbstbedienung({ store: routenSpeicher(zustand()), zahlung }, async (basis) => {
@@ -183,8 +183,8 @@ test("billing/status: die Nummern-Einrichtungsgebuehr kommt aus der Konfiguratio
     });
     return koerper.numberSetupFeeCents;
   };
-  assert.equal(await gebuehr(true), 300);
-  assert.equal(await gebuehr(false), 300, "die Einrichtungsgebühr steht auch mit ausgeschaltetem Zahlungsschalter im Zahlungsstatus");
+  assert.equal(await gebuehr(true), EINRICHTUNG_RUFNUMMER_CENT, "der Zahlungsstatus nennt den Preis Einrichtung Rufnummer aus dem Katalog");
+  assert.equal(await gebuehr(false), EINRICHTUNG_RUFNUMMER_CENT, "der Preis Einrichtung Rufnummer steht auch mit ausgeschaltetem Zahlungsschalter im Zahlungsstatus");
 });
 
 test("newsletter/confirm und unsubscribe: die Seite folgt der Sprachangabe, nicht dem Land des Mandanten", async () => {

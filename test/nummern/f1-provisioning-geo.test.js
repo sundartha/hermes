@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeMemoryQueue } from "../../src/queue/adapters/memory/queue.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
-import { searchParamsForCountry, holdAmountForCountry } from "../../src/telephony/provisioning-geo.ts";
+import { searchParamsForCountry } from "../../src/telephony/provisioning-geo.ts";
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makeMetering } from "../../src/billing/metering.ts";
@@ -33,17 +33,11 @@ function seedRequested(country = "DE") {
   return { s, numberId: requestFor(s, TENANT_ID, country) };
 }
 
-function drainWithGeo(queue, s, deps, defaultHoldCents, onHold) {
+function drainWithGeo(queue, s, deps) {
   return queue.drain(async (queuedJob) => {
     const record = s.provisioningJobs.find((j) => j.idempotencyKey === queuedJob.idempotencyKey);
     const number = findNumber(s, queuedJob.payload.numberId);
-    const geo = searchParamsForCountry(number?.country);
-    const holdAmountCents =
-      defaultHoldCents !== undefined
-        ? holdAmountForCountry(number?.country, defaultHoldCents)
-        : undefined;
-    if (onHold) onHold(holdAmountCents);
-    const opts = { ...geo, ...(holdAmountCents !== undefined ? { holdAmountCents } : {}) };
+    const opts = searchParamsForCountry(number?.country);
     try {
       await handleProvisionJob(s, queuedJob, { ...deps, opts: opts });
       if (record) record.status = PROVISIONING_JOB_STATUS.DONE;
@@ -110,39 +104,6 @@ test("DID-09 (SOLL, rot) - jedes bespielte Kauf-Land waehlt seinen phone_number_
   );
 });
 
-const DEFAULT_HOLD = 1234;
-
-test("holdAmountForCountry: DE (kein Eintrag) -> Default-Hold (byte-identisch)", () => {
-  assert.equal(holdAmountForCountry("DE", DEFAULT_HOLD), DEFAULT_HOLD);
-});
-
-test("holdAmountForCountry: Land ohne holdAmountCents (FR/GB) -> Default-Hold", () => {
-  assert.equal(holdAmountForCountry("FR", DEFAULT_HOLD), DEFAULT_HOLD);
-  assert.equal(holdAmountForCountry("GB", DEFAULT_HOLD), DEFAULT_HOLD);
-});
-
-test("holdAmountForCountry: unbekannt/leer/null/undefined -> Default-Hold", () => {
-  for (const c of ["ZZ", "", null, undefined]) {
-    assert.equal(holdAmountForCountry(c, DEFAULT_HOLD), DEFAULT_HOLD, `Default fuer ${c}`);
-  }
-});
-
-test("holdAmountForCountry: case-insensitiv -> Default-Hold (fr ohne eigenen Tarif)", () => {
-  assert.equal(holdAmountForCountry("fr", DEFAULT_HOLD), DEFAULT_HOLD);
-});
-
-const SENTINEL_HOLD_A = 500;
-const SENTINEL_HOLD_B = 777;
-
-test("PAY-17: holdAmountForCountry liefert fuer US denselben Betrag wie fuer DE (kein eigener US-Preis)", () => {
-  assert.equal(holdAmountForCountry("US", SENTINEL_HOLD_A), holdAmountForCountry("DE", SENTINEL_HOLD_A));
-  assert.equal(
-    holdAmountForCountry("US", SENTINEL_HOLD_B),
-    SENTINEL_HOLD_B,
-    "US traegt keinen eigenen Tarif - der Wert stammt zu 100 % vom Aufrufer-Default",
-  );
-});
-
 test("FR-Request -> Suche mit countryCode FR (per-Job aus number.country)", async () => {
   const { s, numberId } = seedRequested("FR");
   const queue = makeMemoryQueue();
@@ -178,33 +139,6 @@ test("R1: ZWEIMAL drainen -> genau EIN Kauf (Idempotenz unangetastet)", async ()
   assert.equal(processedAgain, 0, "Job 'done' -> kein erneuter Lauf");
   assert.equal(prov.log.filter((l) => l.startsWith("order")).length, 1, "order GENAU einmal");
   assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.ACTIVE);
-});
-
-test("P9: Drain reicht per-Land-Hold durch (FR/DE ohne Tarif -> Default-Hold)", async () => {
-  for (const country of ["FR", "DE"]) {
-    const { s, numberId } = seedRequested(country);
-    const queue = makeMemoryQueue();
-    const prov = fakeProvisioner();
-    enqueueProvision(queue, s, numberId);
-
-    let seenHold;
-    await drainWithGeo(queue, s, { provisioner: prov }, DEFAULT_HOLD, (h) => (seenHold = h));
-
-    assert.equal(seenHold, DEFAULT_HOLD, `${country}: ohne eigenen Tarif -> Default-Hold`);
-    assert.equal(findNumber(s, numberId).status, NUMBER_STATUS.ACTIVE);
-  }
-});
-
-test("P9: kein Geld-Pfad (Default undefined) -> kein holdAmountCents durchgereicht", async () => {
-  const { s, numberId } = seedRequested("FR");
-  const queue = makeMemoryQueue();
-  const prov = fakeProvisioner();
-  enqueueProvision(queue, s, numberId);
-
-  let seenHold = "unset";
-  await drainWithGeo(queue, s, { provisioner: prov }, undefined, (h) => (seenHold = h));
-
-  assert.equal(seenHold, undefined, "ohne Geld-Pfad bleibt der Hold undefined (byte-identisch)");
 });
 
 test("R5: 0 Treffer -> sauberer Fehler (failed), KEIN Kauf, KEIN Crash", async () => {
@@ -298,7 +232,7 @@ test("GAP-11: der Nummernkauf reserviert und bucht keine Einrichtungsgebuehr, un
   const billing = fakeSetupFeeBilling();
   enqueueProvision(queue, s, numberId);
 
-  await drainWithGeo(queue, s, { provisioner: prov, billing }, DEFAULT_HOLD);
+  await drainWithGeo(queue, s, { provisioner: prov, billing });
 
   const number = findNumber(s, numberId);
   assert.equal(number.status, NUMBER_STATUS.ACTIVE, "Vorbedingung: die Nummer wurde aktiviert");
@@ -347,7 +281,7 @@ async function provisionWithProviderPrice(price) {
   const billing = fakeSetupFeeBilling();
   enqueueProvision(queue, s, numberId);
 
-  await drainWithGeo(queue, s, { provisioner: prov, billing }, DEFAULT_HOLD);
+  await drainWithGeo(queue, s, { provisioner: prov, billing });
 
   return { billing, number: findNumber(s, numberId) };
 }

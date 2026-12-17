@@ -54,7 +54,7 @@ export function kindUmgebung({ weicheUrl, datenVerzeichnis, port, datenbankUrl, 
     STRIPE_WEBHOOK_SECRET: STRIPE_GRUNDUMGEBUNG_GEHEIMNIS,
     STRIPE_STARTER_PRICE_ID: "price_ausfallprobe_starter",
     STRIPE_BUSINESS_PRICE_ID: "price_ausfallprobe_business",
-    NUMBER_SETUP_FEE_CENTS: "1000",
+    STRIPE_NUMBER_SETUP_PRICE_ID: "price_ausfallprobe_einrichtung",
     WORKOS_API_BASE: weicheUrl,
     EXA_API_BASE: weicheUrl,
   };

@@ -22,13 +22,21 @@ const KONFIGURATION = {
     stripeStarterPriceId: "price_starter",
     stripeBusinessPriceId: "price_business",
     paymentCurrency: "eur",
+    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeCustomerRetryDelayMs: 0,
-    numberSetupFeeCents: 0,
   },
   provisioning: { provisioningCountry: "DE" },
 };
 
 const withStripeStub = makeStripeStub(config, STRIPE_LESEN_SCHLUESSEL);
+const ZUSTIMMUNG_FELD = "custom_text[terms_of_service_acceptance][message]";
+const ZUSTIMMUNG_DE = "Ich verlange ausdrücklich, dass Sundartha vor Ablauf der Widerrufsfrist mit der Leistung beginnt.";
+const ZUSTIMMUNG_EN = "I expressly request that Sundartha begins providing the service before the withdrawal period expires.";
+
+function zustimmungBeginntMit(body, wortlaut, fall) {
+  const text = body.get(ZUSTIMMUNG_FELD) ?? "";
+  assert.ok(text.startsWith(wortlaut), `${fall}: der Text am Pflicht-Häkchen steht in der Sprache der Seite, ist aber ${JSON.stringify(text)}`);
+}
 
 function stripeAntwort(url) {
   if (url.endsWith("/v1/customers")) return Response.json({ id: KUNDE });
@@ -100,33 +108,31 @@ function ohneSpracheAmKunden(aufrufe) {
   }
 }
 
-test("Abo auf der englischen Seite: Stripe-Seite englisch, Textfassung mit en an Session und Abo", async () => {
+test("Abo auf der englischen Seite: Stripe-Seite englisch, Text am Pflicht-Häkchen englisch", async () => {
   const aufrufe = await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache: "en" });
   const body = sessionKoerper(aufrufe);
   assert.equal(body.get("mode"), "subscription");
   assert.equal(body.get("locale"), "en", "Stripe-Seite in der Sprache der Seite");
-  assert.equal(body.get("metadata[widerruf_beginn_text]"), "widerruf-beginn-v1-en", "Textfassung mit Sprache an der Session");
-  assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), "widerruf-beginn-v1-en", "Textfassung mit Sprache am Abo");
+  zustimmungBeginntMit(body, ZUSTIMMUNG_EN, "Sprache en");
   ohneSpracheAmKunden(aufrufe);
 });
 
-test("Abo auf der deutschen Seite: de, DE und de-AT ergeben die deutsche Stripe-Seite und Textfassung", async () => {
+test("Abo auf der deutschen Seite: de, DE und de-AT ergeben die deutsche Stripe-Seite und den deutschen Text am Häkchen", async () => {
   for (const sprache of ["de", "DE", "de-AT"]) {
     const aufrufe = await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache });
     const body = sessionKoerper(aufrufe);
     assert.equal(body.get("locale"), "de", `Sprache ${sprache}: Stripe-Seite deutsch`);
-    assert.equal(body.get("metadata[widerruf_beginn_text]"), "widerruf-beginn-v1-de", `Sprache ${sprache}: Session`);
-    assert.equal(body.get("subscription_data[metadata][widerruf_beginn_text]"), "widerruf-beginn-v1-de", `Sprache ${sprache}: Abo`);
+    zustimmungBeginntMit(body, ZUSTIMMUNG_DE, `Sprache ${sprache}`);
     ohneSpracheAmKunden(aufrufe);
   }
 });
 
-test("Abo ohne oder mit fremder Sprache: Stripe-Seite und Textfassung en, kein fremder Text", async () => {
+test("Abo ohne oder mit fremder Sprache: Stripe-Seite und Text am Häkchen en, kein fremder Text", async () => {
   for (const sprache of [undefined, "fr", 1, "", "en-GB"]) {
     const aufrufe = await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache });
     const body = sessionKoerper(aufrufe);
     assert.equal(body.get("locale"), "en", `Sprache ${JSON.stringify(sprache)}: Stripe-Seite englisch`);
-    assert.equal(body.get("metadata[widerruf_beginn_text]"), "widerruf-beginn-v1-en", `Sprache ${JSON.stringify(sprache)}`);
+    zustimmungBeginntMit(body, ZUSTIMMUNG_EN, `Sprache ${JSON.stringify(sprache)}`);
     ohneSpracheAmKunden(aufrufe);
   }
 });

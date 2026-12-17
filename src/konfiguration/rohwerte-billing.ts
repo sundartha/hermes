@@ -32,7 +32,6 @@ interface BillingEnv {
   INBOUND_OUTAGE_ALERT_WINDOW_MS?: string | undefined;
   KOSTEN_HEARTBEAT_FENSTER_H?: string | undefined;
   NUMBER_MONTHLY_COST_CENTS?: string | undefined;
-  NUMBER_SETUP_FEE_CENTS?: string | undefined;
   OUTAGE_ALERT_DEBOUNCE_MS?: string | undefined;
   OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
   OUTAGE_ALERT_MIN_ATTEMPTS?: string | undefined;
@@ -53,6 +52,7 @@ interface BillingEnv {
   STRIPE_API_BASE?: string | undefined;
   STRIPE_BUSINESS_PRICE_ID?: string | undefined;
   STRIPE_CUSTOMER_RETRY_DELAY_MS?: string | undefined;
+  STRIPE_NUMBER_SETUP_PRICE_ID?: string | undefined;
   STRIPE_SECRET_KEY?: string | undefined;
   STRIPE_STARTER_PRICE_ID?: string | undefined;
   STRIPE_WEBHOOK_SECRET?: string | undefined;
@@ -75,10 +75,6 @@ function zahlungsRohwerte(
   return {
     stripeSecretKey: env.STRIPE_SECRET_KEY ?? "",
     stripeApiBase: stripTrailingSlash(textEnv(env.STRIPE_API_BASE, "https://api.stripe.com")),
-    numberSetupFeeCents: numEnv("NUMBER_SETUP_FEE_CENTS", env.NUMBER_SETUP_FEE_CENTS, {
-      fallback: 0,
-      min: 0,
-    }),
     paymentCurrency: textEnv(env.PAYMENT_CURRENCY, "eur").toLowerCase(),
     providerCurrency: textEnv(env.PROVIDER_CURRENCY, "USD").toUpperCase(),
     providerToBucketRateMicro: numEnv("PROVIDER_TO_BUCKET_RATE_MICRO", env.PROVIDER_TO_BUCKET_RATE_MICRO, {
@@ -259,6 +255,7 @@ function kontingentRohwerte(
     }),
     stripeStarterPriceId: env.STRIPE_STARTER_PRICE_ID ?? "",
     stripeBusinessPriceId: env.STRIPE_BUSINESS_PRICE_ID ?? "",
+    stripeNumberSetupPriceId: env.STRIPE_NUMBER_SETUP_PRICE_ID ?? "",
     priceDriftMinIntervalMs: numEnv("PRICE_DRIFT_MIN_INTERVAL_MS", env.PRICE_DRIFT_MIN_INTERVAL_MS, {
       fallback: MS_PER_DAY,
       min: 0,

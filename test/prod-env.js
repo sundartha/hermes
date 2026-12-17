@@ -60,7 +60,6 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
   DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
   STRIPE_API_BASE: "der Blueprint nennt das echte Stripe, ein Test erreicht es nie",
-  NUMBER_SETUP_FEE_CENTS: "Blueprint-Wert ist 0 (= Boot-Refusal)",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
   COST_TRUING_REQUIRED_RECORD_TYPES:
     "Blueprint-Wert ist leer (= Boot-Refusal), exakter Live-Wert aus keinem Log ablesbar",

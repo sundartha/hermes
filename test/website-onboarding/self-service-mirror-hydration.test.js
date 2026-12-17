@@ -35,6 +35,7 @@ const CONFIG = Object.freeze({
   paymentEnabled: true,
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   stripeBusinessPriceId: "price_business",
 });
 

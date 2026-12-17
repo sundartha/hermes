@@ -11,6 +11,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
+const CHECKOUT_URL = "https://stripe.test/c/cs";
+const PORTAL_URL_PRAEFIX = "https://billing.stripe.test/p/";
 
 test("Store-Roundtrip: setTenantSubscription(state, tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", () => {
   const state = makeDefaultState();
@@ -29,6 +31,7 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
 };
 
 async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
@@ -52,7 +55,8 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const billing = {
     createSetupCheckoutSession: async () => ({ url: "https://stripe.test/c/cs", sessionId: "cs_x" }),
-    createSubscriptionCheckoutSession: async () => ({ url: "https://stripe.test/c/cs", sessionId: "cs_x" }),
+    createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_URL, sessionId: "cs_x" }),
+    createPortalSession: async ({ customerId }) => ({ url: `${PORTAL_URL_PRAEFIX}${customerId}` }),
   };
   const app = express();
   app.use(express.json());
@@ -89,7 +93,7 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
 function postSetupCheckout(ctx, plan, cookie) {
   return request("POST", `${ctx.base}/api/self-service/billing/setup-checkout`, {
     cookie,
-    body: { plan, widerrufBeginn: true },
+    body: { plan },
   });
 }
 
@@ -108,12 +112,13 @@ test("Spec-Test 3: nach deleted (echter Store) antwortet setup-checkout NICHT me
     const res = await postSetupCheckout(ctx, "starter", cookie);
     assert.notEqual(res.status, HTTP_CONFLICT, "deleted hat die Referenz entwertet - kein Ausweg-los-Zustand mehr");
     assert.equal(res.status, HTTP_OK);
+    assert.equal(JSON.parse(res.body).url, CHECKOUT_URL, "ohne laufendes Abo -> neue Checkout-Session, nicht das Portal");
   } finally {
     await ctx.close();
   }
 });
 
-test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet setup-checkout weiterhin mit 409 (Doppelabbuchungs-Schutz bleibt)", async () => {
+test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet setup-checkout mit dem Kundenportal statt einer Session (Doppelabbuchungs-Schutz bleibt)", async () => {
   const tenantId = "t_cl1_route_failed";
   const ctx = await setupRoute({ tenantId });
   try {
@@ -126,8 +131,12 @@ test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet setup-checkout wei
     });
     const cookie = await ctx.loginAs();
     const res = await postSetupCheckout(ctx, "starter", cookie);
-    assert.equal(res.status, HTTP_CONFLICT);
-    assert.match(res.body, /already_subscribed/);
+    assert.equal(res.status, HTTP_OK);
+    assert.equal(
+      JSON.parse(res.body).url,
+      `${PORTAL_URL_PRAEFIX}${CUSTOMER}`,
+      "laufendes Abo (zahlung_offen) -> Stripe-Kundenportal, keine zweite Checkout-Session",
+    );
   } finally {
     await ctx.close();
   }

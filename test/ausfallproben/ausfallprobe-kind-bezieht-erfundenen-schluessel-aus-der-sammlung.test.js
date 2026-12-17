@@ -26,8 +26,7 @@ test("Ausfallprobe-Kind: der gestrichene Schalter ELEVENLABS_INBOUND_ENABLED ste
 });
 
 test("Ausfallprobe-Kind: die Umgebung nennt alle Zahlungswerte, ohne die der Start verweigert wird", () => {
-  const pflicht = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_STARTER_PRICE_ID", "STRIPE_BUSINESS_PRICE_ID"];
+  const pflicht = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_STARTER_PRICE_ID", "STRIPE_BUSINESS_PRICE_ID", "STRIPE_NUMBER_SETUP_PRICE_ID"];
   const fehlend = pflicht.filter((name) => !UMGEBUNG[name]);
   assert.deepEqual(fehlend, [], "ohne diese Werte startet das Hermes-Kind nicht");
-  assert.match(UMGEBUNG.NUMBER_SETUP_FEE_CENTS, /^[1-9]\d*$/, "die Einrichtungsgebuehr ist ganzzahlig und groesser 0");
 });

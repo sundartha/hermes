@@ -530,7 +530,6 @@
     { "von": "posteingang", "nach": "anmeldung" },
     { "von": "posteingang", "nach": "anrufe" },
     { "von": "selbstbedienung", "nach": "betrieb" },
-    { "von": "selbstbedienung", "nach": "nummern" },
     { "von": "speicher", "nach": "abrechnung" },
     { "von": "speicher", "nach": "anrufe" },
     { "von": "texte", "nach": "anrufe" }

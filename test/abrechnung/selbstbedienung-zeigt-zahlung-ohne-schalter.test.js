@@ -9,7 +9,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
-const EINRICHTUNGSGEBUEHR_CENT = 700;
+const EINRICHTUNG_RUFNUMMER_CENT = 200;
 const PERIODENENDE_S = 1_893_456_000;
 const STARTER_INKLUSIVMINUTEN = 30;
 
@@ -48,7 +48,6 @@ async function startePortal({ aktiv }) {
     config: withConfigNamespaces({
       paymentEnabled: false,
       publicUrl: "https://test.local",
-      numberSetupFeeCents: EINRICHTUNGSGEBUEHR_CENT,
       paymentCurrency: "eur",
       minutenJeTarif: KONTINGENT_JE_TARIF,
     }),
@@ -95,8 +94,8 @@ test("Portal mit ausgeschaltetem Zahlungsschalter: Zustand zeigt Karte, Abo, Kon
     );
     assert.equal(
       koerper.numberSetupFeeCents,
-      EINRICHTUNGSGEBUEHR_CENT,
-      "der Zustand nennt die Einrichtungsgebühr der Nummer",
+      EINRICHTUNG_RUFNUMMER_CENT,
+      "der Zustand nennt den Preis Einrichtung Rufnummer aus dem Katalog",
     );
     assert.equal("paymentEnabled" in koerper, false, "der Zustand hat kein Feld paymentEnabled");
   } finally {
@@ -118,8 +117,8 @@ test("Aktivierung mit ausgeschaltetem Zahlungsschalter: Zahlungsstatus nennt Kar
     assert.equal(koerper.planSlug, "starter");
     assert.equal(
       koerper.numberSetupFeeCents,
-      EINRICHTUNGSGEBUEHR_CENT,
-      "der Zahlungsstatus nennt die Einrichtungsgebühr der Nummer",
+      EINRICHTUNG_RUFNUMMER_CENT,
+      "der Zahlungsstatus nennt den Preis Einrichtung Rufnummer aus dem Katalog",
     );
     assert.equal(koerper.currency, "eur");
   } finally {

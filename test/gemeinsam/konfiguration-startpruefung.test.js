@@ -18,26 +18,8 @@ const REQUIRED_OK = {
   platformAlertSmsTo: "+15005550006",
 };
 
-test("assertConfig: NaN NUMBER_SETUP_FEE_CENTS ist fail-closed (KORR1)", () => {
-  withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: NaN }, () => {
-    assert.equal(assertConfig(), false, "ohne gueltige Einrichtungsgebuehr kein Start");
-  });
-});
-
-test("assertConfig: nicht-ganzzahliges NUMBER_SETUP_FEE_CENTS ist fail-closed", () => {
-  withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: 5.5 }, () => {
-    assert.equal(assertConfig(), false, "eine gebrochene Einrichtungsgebuehr sperrt den Start");
-  });
-});
-
-test("assertConfig: gueltiges ganzzahliges NUMBER_SETUP_FEE_CENTS > 0 ist ok", () => {
-  withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: 100 }, () => {
-    assert.equal(assertConfig(), true);
-  });
-});
-
 test("assertConfig: ohne STRIPE_WEBHOOK_SECRET ist fail-closed (W4)", () => {
-  withConfigOverrides({ ...REQUIRED_OK, numberSetupFeeCents: 100, stripeWebhookSecret: "" }, () => {
+  withConfigOverrides({ ...REQUIRED_OK, stripeWebhookSecret: "" }, () => {
     assert.equal(assertConfig(), false, "ohne STRIPE_WEBHOOK_SECRET kein Start");
   });
 });
@@ -351,11 +333,6 @@ const PFLICHT_FAELLE = [
     "ohne Stripe-Schluessel",
     { stripeSecretKey: "" },
     "fehlt/ungueltig: STRIPE_SECRET_KEY",
-  ],
-  [
-    "ungueltige Einrichtungsgebuehr",
-    { numberSetupFeeCents: 0 },
-    "fehlt/ungueltig: NUMBER_SETUP_FEE_CENTS",
   ],
 ];
 

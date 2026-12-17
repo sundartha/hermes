@@ -84,8 +84,8 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
+| `STRIPE_NUMBER_SETUP_PRICE_ID` | `price_...` einmaliger Preis „Einrichtung Rufnummer“ (Schritt 2, Live!) |
 | `PAYMENT_CURRENCY` | `eur` (E1; steht schon so in render.yaml) |
-| `NUMBER_SETUP_FEE_CENTS` | `500` (E2) |
 | `PROVISIONING_ENABLED` | `true` (sonst kein Kauf -> kein Capture) |
 | `STRIPE_API_BASE` | bleibt `https://api.stripe.com` |
 

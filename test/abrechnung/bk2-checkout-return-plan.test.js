@@ -24,6 +24,7 @@ const CHECKOUT_OUTCOME = Object.freeze({
 });
 const PROFILSCHLUESSEL_STARTER = 8;
 const PROVISIONING_GRUND = "queued";
+const PORTAL_URL = "https://billing.stripe.test/p/session_bk2";
 const KARTE_AUS_DEM_ABO = Object.freeze({ id: "pm_b", object: "payment_method", type: "card" });
 
 function stripeAbo({ id = "sub_new", status = "active", preis = "price_starter" } = {}) {
@@ -47,6 +48,7 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   stripeCustomerRetryDelayMs: 0,
 };
 
@@ -85,6 +87,10 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
       return stripeAbos;
     },
     retrievePaymentMethodType: async () => "card",
+    createPortalSession: async (p) => {
+      spy.portalAufrufe.push(p);
+      return { url: PORTAL_URL };
+    },
   };
 }
 
@@ -113,7 +119,7 @@ async function setup({
     });
   }
 
-  const billingSpy = { kundenAbfragen: [] };
+  const billingSpy = { kundenAbfragen: [], portalAufrufe: [] };
   const provisionSpy = [];
   const auditCalls = [];
   const app = await starteSelfServiceApp({
@@ -137,7 +143,7 @@ async function setup({
 const setupCheckout = (s, plan) =>
   request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
     cookie: s.cookie,
-    body: { plan, widerrufBeginn: true },
+    body: { plan },
   });
 const billingReturn = (s, query) =>
   request("GET", `${s.base}/api/self-service/billing/return?${query}`, { cookie: s.cookie });
@@ -236,12 +242,14 @@ test("(9) setup-checkout {plan:starter} ohne Price-Konfig -> 500 plan_unconfigur
   }
 });
 
-test("(10) setup-checkout {plan:starter} bei bestehendem Abo -> 409, KEINE Session (kein zweites Stripe-Abo)", async () => {
+test("(10) setup-checkout {plan:starter} bei bestehendem Abo -> Kundenportal statt Session (kein zweites Stripe-Abo)", async () => {
   const s = await setup({ subscribed: true });
   try {
     const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 409);
-    assert.equal(JSON.parse(res.body).error, "already_subscribed");
+    assert.equal(res.status, 200);
+    assert.deepEqual(JSON.parse(res.body), { url: PORTAL_URL }, "laufendes Abo -> URL des Stripe-Kundenportals");
+    const [portalAufruf] = s.billingSpy.portalAufrufe;
+    assert.equal(portalAufruf?.customerId, CUSTOMER, "Portal fuer den eigenen Stripe-Kunden");
     assert.equal("subCheckoutParams" in s.billingSpy, false);
   } finally {
     await s.close();

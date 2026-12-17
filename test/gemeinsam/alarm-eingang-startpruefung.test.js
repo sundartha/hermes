@@ -83,7 +83,6 @@ test("Eingang gesetzt: fehlende SMS ist kein Befund mehr, auch mit Outbound und 
     betterstackAlertUrl: GUELTIGE_URL,
     stripeSecretKey: "x",
     stripeWebhookSecret: "x",
-    numberSetupFeeCents: 100,
     platformSpendWarnPercent: 80,
   });
   assert.equal(ergebnis, true);
@@ -116,7 +115,6 @@ test("Eingang leer, SMS leer, Warnschwelle offen: Befund gilt wie bisher", () =>
         ...AUF_POSTGRES,
         stripeSecretKey: "x",
         stripeWebhookSecret: "x",
-        numberSetupFeeCents: 100,
         platformSpendWarnPercent: 80,
         platformAlertSmsTo: "",
         betterstackAlertUrl: "",
