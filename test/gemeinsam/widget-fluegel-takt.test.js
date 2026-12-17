@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { readFileSync } from "node:fs";
+import { fingerabdruck } from "../helpers/fluegel-browser.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const FRAME_STEP_MS = 40;
@@ -15,9 +15,12 @@ function rundung(_schluessel, wert) {
   return typeof wert === "number" ? Math.round(wert * 1000) / 1000 : wert;
 }
 
-const REFERENZ = readFileSync(new URL("../../design-system/components/brand/wing-canvas-engine.js", import.meta.url), "utf8");
+const EINGEFROREN_BIS_MITTE = {
+  classic: "2e20da8132000877c1e954c086b47315db1f763e90ef1892b19c6b258f8ab060",
+  olympian: "ed9e9b361e3d36092315aaeb103d48bb82da7c1d2e1285e9e8978a434cf5c9cb",
+};
 
-function mountWing(status, preset, quelle = ENGINE) {
+function mountWing(status, preset) {
   let pendingFrame = null;
   let nowMs = START_MS;
   const callLog = [];
@@ -40,7 +43,7 @@ function mountWing(status, preset, quelle = ENGINE) {
   sandbox.window = sandbox;
   sandbox.process = process;
   vm.createContext(sandbox);
-  vm.runInContext(quelle, sandbox);
+  vm.runInContext(ENGINE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };
   const image = { complete: true, naturalWidth: 200, naturalHeight: 400 };
   const handle = sandbox.window.HermesWingCanvas.mount(host, { status, image, size: 112, preset });
@@ -65,10 +68,6 @@ function bildfolge(status, preset, anzahl) {
   return folge(mountWing(status, preset), anzahl);
 }
 
-function referenzfolge(preset, anzahl) {
-  return folge(mountWing("working", preset, REFERENZ), anzahl);
-}
-
 test("Takt: die Anrufkarte des Neuentwurfs hat keinen drehenden Ring mehr, der Flügel allein gibt den Takt", () => {
   const css = [...call.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((treffer) => treffer[1]).join("\n");
   assert.doesNotMatch(css, /\.ring--spin|hermesRingSpin/);
@@ -88,9 +87,9 @@ for (const preset of ["classic", "olympian"]) {
 const MITTE_IM_SCHLAG = 6;
 const BILDER_BIS_MITTE = MITTE_IM_SCHLAG + 1;
 
-test("Preset: die ausgelieferte Engine zeichnet klassisch und olympian wie die Referenz-Engine", () => {
+test("Preset: die ausgelieferte Engine zeichnet klassisch und olympian wie eingefroren", () => {
   for (const preset of ["classic", "olympian"]) {
-    assert.deepEqual(bildfolge("working", preset, BILDER_BIS_MITTE), referenzfolge(preset, BILDER_BIS_MITTE), preset);
+    assert.equal(fingerabdruck(bildfolge("working", preset, BILDER_BIS_MITTE)), EINGEFROREN_BIS_MITTE[preset], preset);
   }
 });
 
@@ -104,6 +103,5 @@ test("Preset: die Anrufkarte mountet ohne preset und zeigt die klassische Zeichn
   const mountAufruf = /HermesWingCanvas\.mount\([^;]*\)/.exec(call)[0];
   assert.doesNotMatch(mountAufruf, /preset/);
   const ohne = bildfolge("working", undefined, BILDER_BIS_MITTE);
-  const klassischReferenz = referenzfolge("classic", BILDER_BIS_MITTE);
-  assert.deepEqual(ohne, klassischReferenz);
+  assert.equal(fingerabdruck(ohne), EINGEFROREN_BIS_MITTE.classic);
 });

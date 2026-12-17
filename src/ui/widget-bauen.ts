@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { buildSync } from "esbuild";
+import { buildSync, type BuildOptions } from "esbuild";
 
 import { QUELLORDNER } from "../config.ts";
 
@@ -15,12 +15,19 @@ function namePruefen(widget: string): void {
   if (!NAME_FORM.test(widget) || widget === "gemeinsam") throw new Error(`Ungültiger Widget-Name: ${widget}`);
 }
 
-function buendeln(arbeitsordner: string, widget: string): string {
+interface Buendel {
+  name: string;
+  einstieg: string;
+  zusatz?: Pick<BuildOptions, "globalName" | "minifyWhitespace">;
+}
+
+function buendeln(arbeitsordner: string, { name, einstieg, zusatz }: Buendel): string {
   let ergebnis;
   try {
     ergebnis = buildSync({
       absWorkingDir: arbeitsordner,
-      entryPoints: [`${WIDGET_WURZEL}${widget}/start.ts`],
+      ...zusatz,
+      entryPoints: [`${WIDGET_WURZEL}${einstieg}`],
       bundle: true,
       write: false,
       format: "iife",
@@ -34,13 +41,13 @@ function buendeln(arbeitsordner: string, widget: string): string {
     });
   } catch (fehler) {
     const meldung = fehler instanceof Error ? fehler.message : String(fehler);
-    throw new Error(`Widget ${widget} lässt sich nicht bündeln: ${meldung}`, { cause: fehler });
+    throw new Error(`Widget ${name} lässt sich nicht bündeln: ${meldung}`, { cause: fehler });
   }
   for (const eingabe of Object.keys(ergebnis.metafile.inputs)) {
-    if (!eingabe.startsWith(WIDGET_WURZEL)) throw new Error(`Widget ${widget} bündelt eine Datei außerhalb von ${WIDGET_WURZEL}: ${eingabe}`);
+    if (!eingabe.startsWith(WIDGET_WURZEL)) throw new Error(`Widget ${name} bündelt eine Datei außerhalb von ${WIDGET_WURZEL}: ${eingabe}`);
   }
   const ausgabe = ergebnis.outputFiles[0];
-  if (!ausgabe) throw new Error(`Widget ${widget}: esbuild lieferte keine Ausgabe`);
+  if (!ausgabe) throw new Error(`Widget ${name}: esbuild lieferte keine Ausgabe`);
   return ausgabe.text.trimEnd();
 }
 
@@ -50,14 +57,24 @@ function einsetzen(geruest: string, marke: string, text: string): string {
   return geruest.replace(marke, () => text);
 }
 
+function widgetBuendel(arbeitsordner: string, widget: string): string {
+  return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts` });
+}
+
+export function gemeinsamesSkript(modul: string, globalName: string): string {
+  namePruefen(modul);
+  const einstieg = `gemeinsam/${modul}.ts`;
+  return buendeln(ARBEITSORDNER, { name: modul, einstieg, zusatz: { globalName, minifyWhitespace: true } });
+}
+
 export function widgetSkript(widget: string): string {
   namePruefen(widget);
-  return `<script>\n${buendeln(ARBEITSORDNER, widget)}\n</script>`;
+  return `<script>\n${widgetBuendel(ARBEITSORDNER, widget)}\n</script>`;
 }
 
 export function seiteBauen({ arbeitsordner, widget }: { arbeitsordner: string; widget: string }): string {
   namePruefen(widget);
-  const code = buendeln(arbeitsordner, widget);
+  const code = widgetBuendel(arbeitsordner, widget);
   const ordner = path.join(arbeitsordner, WIDGET_WURZEL, widget);
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");

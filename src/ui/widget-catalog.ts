@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
 import { BIND_SCRIPT } from "./widget-bind.js";
-import { widgetSkript } from "./widget-bauen.ts";
+import { gemeinsamesSkript, widgetSkript } from "./widget-bauen.ts";
 import {
   WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
   WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
@@ -36,28 +36,21 @@ const WING_ASSETS_BY_VARIANT = {
   [WING_DARK_LIVE]: { css: WING_CSS_DARK_LIVE, markup: WING_MARKUP_DARK_LIVE },
 };
 
-const WING_ENGINE_JS = readFileSync(
-  path.join(QUELLORDNER, "ui", "wing-canvas-engine.js"),
-  "utf8",
-);
 const WING_ENGINE_PLACEHOLDER = "<!--__WING_ENGINE__-->";
-const WING_ENGINE_SCRIPT = `<script>\n${WING_ENGINE_JS}\n</script>`;
+const WING_ENGINE_SCRIPT = `<script>\n${gemeinsamesSkript("fluegel-animation", "HermesWingCanvas")}\n</script>`;
 
 export function withWingEngine(html: string): string {
   if (!html.includes(WING_ENGINE_PLACEHOLDER)) return html;
-  return html.replace(WING_ENGINE_PLACEHOLDER, WING_ENGINE_SCRIPT);
+  return html.replace(WING_ENGINE_PLACEHOLDER, () => WING_ENGINE_SCRIPT);
 }
 
-const WING_CANVAS_MOUNT_IDLE_JS = readFileSync(
-  path.join(QUELLORDNER, "ui", "wing-canvas-mount-idle.js"),
-  "utf8",
-);
 const WING_CANVAS_MOUNT_PLACEHOLDER = "<!--__WING_CANVAS_MOUNT__-->";
-const WING_CANVAS_MOUNT_SCRIPT = `<script>\n${WING_CANVAS_MOUNT_IDLE_JS}\n</script>`;
+const WING_CANVAS_MOUNT_CODE = gemeinsamesSkript("fluegel-ruhend", "HermesFluegelRuhend");
+const WING_CANVAS_MOUNT_SCRIPT = `<script>\n${WING_CANVAS_MOUNT_CODE}\nHermesFluegelRuhend.setzeRuhendenFluegel(window, document);\n</script>`;
 
 export function withWingCanvasMount(html: string): string {
   if (!html.includes(WING_CANVAS_MOUNT_PLACEHOLDER)) return html;
-  return html.replace(WING_CANVAS_MOUNT_PLACEHOLDER, WING_CANVAS_MOUNT_SCRIPT);
+  return html.replace(WING_CANVAS_MOUNT_PLACEHOLDER, () => WING_CANVAS_MOUNT_SCRIPT);
 }
 
 const I18N_PLACEHOLDER = "<!--__I18N__-->";
