@@ -307,12 +307,6 @@ export function tenantTimezone(state: MandantZustand, tenantId: string): string 
   return findTenant(state, tenantId)?.timezone ?? null;
 }
 
-export function failedNumberCount(state: MandantZustand, tenantId: string): number {
-  return state.numbers.filter(
-    (number) => number.tenantId === tenantId && number.status === NUMBER_STATUS.FAILED,
-  ).length;
-}
-
 export function tenantMayRequestNumber(state: MandantZustand, tenantId: string): boolean {
   const tenant = findTenant(state, tenantId);
   if (!tenant) return false;

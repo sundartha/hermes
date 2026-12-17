@@ -88,7 +88,6 @@ export {
   setTenantGeo,
   tenantGeo,
   tenantTimezone,
-  failedNumberCount,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {
@@ -150,7 +149,6 @@ export {
 } from "./zustand/einstellungen.ts";
 export {
   tenantHasLiveNumber,
-  markTenantNeedsManualReconcile,
   requestNumber,
   platformNumberBindings,
   openPlatformBindingByPurpose,

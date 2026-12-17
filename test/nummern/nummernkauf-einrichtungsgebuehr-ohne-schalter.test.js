@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
@@ -9,6 +8,7 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
+const ZAHLUNGSART_KARTE = "card";
 const MANDANT = "t_kauf_gebuehr";
 const NUMMER_ID = "num_kauf_gebuehr";
 const EINRICHTUNGSGEBUEHR_CENT = 1500;
@@ -21,7 +21,7 @@ async function kaufeOhneSchalter() {
   const { store } = await makePgTestStore();
   await store.ensureTenant(MANDANT);
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", stripeCustomerId: "cus_kauf_gebuehr", stripePaymentMethodId: "pm_kauf_gebuehr", stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD });
+  zustand.tenants.push({ id: MANDANT, status: "active", stripeCustomerId: "cus_kauf_gebuehr", stripePaymentMethodId: "pm_kauf_gebuehr", stripePaymentMethodType: ZAHLUNGSART_KARTE });
   zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, provider: "telnyx", status: "requested", e164: null, country: "US" });
   const queue = createQueue();
   queue.enqueue({ kind: "provision_number", payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });

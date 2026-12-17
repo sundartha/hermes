@@ -4,7 +4,6 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
-  markTenantNeedsManualReconcile,
   beginProvisioning,
   beginCapturing,
   activateNumber,
@@ -16,7 +15,6 @@ import {
   findTenant,
   findTenantByNumber,
   numberRecordByE164,
-  failedNumberCount,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -546,18 +544,6 @@ test("requestNumber vergibt eine Kennung mit Praefix num_", () => {
   assert.ok(number.id.startsWith("num_"));
 });
 
-test("markTenantNeedsManualReconcile gibt den Mandanten zurueck und aendert ihn nur beim ersten Aufruf", () => {
-  const state = makeDefaultState();
-  seedTenant(state);
-  assert.deepEqual(markTenantNeedsManualReconcile(state, "t_gibt_es_nicht"), { tenant: null, changed: false });
-  const first = markTenantNeedsManualReconcile(state, "t_user1");
-  assert.equal(first.changed, true);
-  assert.equal(first.tenant, findTenant(state, "t_user1"));
-  const second = markTenantNeedsManualReconcile(state, "t_user1");
-  assert.equal(second.changed, false);
-  assert.equal(second.tenant, findTenant(state, "t_user1"));
-});
-
 const UNBEKANNTER_AUSGANGSSTATUS = "stufe_unbekannt";
 
 test("C(a) numberRecordByE164: nur aktive Nummer mit dieser E.164, ohne Angabe nie ein Treffer", () => {
@@ -577,14 +563,4 @@ test("C(b) canTransitionNumber: erlaubter Uebergang ja, unbekannter Ausgangsstat
   assert.equal(Object.keys(NUMBER_TRANSITIONS).includes(UNBEKANNTER_AUSGANGSSTATUS), false);
   assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.ACTIVE), false);
   assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.RELEASED), false);
-});
-
-test("C(g) failedNumberCount: zaehlt nur die fehlgeschlagenen Nummern des eigenen Mandanten", () => {
-  const zustand = makeDefaultState();
-  zustand.numbers.push({ id: "n1", tenantId: "t_x", status: NUMBER_STATUS.FAILED });
-  zustand.numbers.push({ id: "n2", tenantId: "t_x", status: NUMBER_STATUS.FAILED });
-  zustand.numbers.push({ id: "n3", tenantId: "t_x", status: NUMBER_STATUS.ACTIVE });
-  zustand.numbers.push({ id: "n4", tenantId: "t_y", status: NUMBER_STATUS.FAILED });
-  zustand.numbers.push({ id: "n5", tenantId: "t_y", status: NUMBER_STATUS.ACTIVE });
-  assert.equal(failedNumberCount(zustand, "t_x"), 2, "nur eigene fehlgeschlagene Nummern");
 });

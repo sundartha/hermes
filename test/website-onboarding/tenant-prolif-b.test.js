@@ -361,7 +361,6 @@ const WIEDERHOLUNG_FEHLERTABELLE = [
   ["already_provisioned", HTTP_CONFLICT, "already_provisioned"],
   ["tenant_cap", HTTP_CONFLICT, "tenant_cap"],
   ["global_cap", HTTP_TOO_MANY_REQUESTS, "global_cap"],
-  ["needs_manual_reconcile", HTTP_CONFLICT, "needs_manual_reconcile"],
   ["persist_error", HTTP_SERVICE_UNAVAILABLE, "persist_error"],
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST, "grund_den_niemand_kennt"],
   ["Grund mit Leerzeichen", HTTP_BAD_REQUEST, "retry_rejected"],

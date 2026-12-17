@@ -8,24 +8,13 @@ import { makePgTestStore } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const JETZT_ISO = "2026-11-14T08:00:00.000Z";
-const GRUND = "needs_manual_reconcile";
 const CODE = "provision-retry:t_nk";
 const TENANT = "t_nk";
 
 async function aufbau() {
   const { store, db } = await makePgTestStore();
   store.load().tenants.push({ id: TENANT, status: "active", firstName: "Kunde", ownerName: "Kunde Nk" });
-  const speicherungen = [];
-  const echtesSave = store.save;
-  store.save = (...args) => {
-    speicherungen.push("save");
-    return echtesSave.apply(store, args);
-  };
-  return { store, db, speicherungen, bereiche: speicherBereiche(store) };
-}
-
-async function mikroaufgaben() {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  return { store, db, bereiche: speicherBereiche(store) };
 }
 
 async function markerVon(db) {
@@ -37,15 +26,6 @@ async function markerVon(db) {
     lastSeenAt: zeile.last_seen_at.toISOString(),
     closedAt: zeile.closed_at ? zeile.closed_at.toISOString() : null,
   }));
-}
-
-function festhalten(store) {
-  let freigeben;
-  const gehalten = new Promise((aufloesen) => {
-    freigeben = aufloesen;
-  });
-  const sperre = store.withStoreLock(() => gehalten);
-  return { freigeben, sperre };
 }
 
 test("nummernkauf: ensureTenant reicht die Kennung weiter und liefert ein Promise", async () => {
@@ -61,32 +41,6 @@ test("nummernkauf: alleMandantenIds liefert die Kennungen aller Mandanten in der
   const antwort = speicherBereiche(speicher).nummernkauf.alleMandantenIds();
   assert.ok(antwort instanceof Promise);
   assert.deepEqual(await antwort, ["t_b", "t_a"]);
-});
-
-test("nummernkauf: markTenantNeedsManualReconcile setzt den Grund und speichert nur bei Aenderung", async () => {
-  const { store, bereiche, speicherungen } = await aufbau();
-  const antwort = bereiche.nummernkauf.markTenantNeedsManualReconcile(TENANT);
-  assert.ok(antwort instanceof Promise);
-  assert.equal(await antwort, undefined);
-  const mandant = store.load().tenants.find(({ id }) => id === TENANT);
-  assert.equal(mandant.numberProvisionSkipReason, GRUND);
-  assert.deepEqual(speicherungen, ["save"]);
-  await bereiche.nummernkauf.markTenantNeedsManualReconcile(TENANT);
-  await bereiche.nummernkauf.markTenantNeedsManualReconcile("t_unbekannt");
-  assert.deepEqual(speicherungen, ["save"]);
-});
-
-test("nummernkauf: markTenantNeedsManualReconcile wartet auf die Speicher-Sperre", async () => {
-  const { store, bereiche } = await aufbau();
-  const { freigeben, sperre } = festhalten(store);
-  const antwort = bereiche.nummernkauf.markTenantNeedsManualReconcile(TENANT);
-  await mikroaufgaben();
-  const mandant = store.load().tenants.find(({ id }) => id === TENANT);
-  assert.notEqual(mandant.numberProvisionSkipReason, GRUND);
-  freigeben();
-  await sperre;
-  await antwort;
-  assert.equal(mandant.numberProvisionSkipReason, GRUND);
 });
 
 test("ausfall: beanspruchMarker legt den Marker an, wenn faellig, und schreibt ihn in die Tabelle", async () => {

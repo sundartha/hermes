@@ -9,7 +9,6 @@ export function rohwerteProvisioning(
     MAX_NUMBERS_PER_TENANT?: string | undefined;
     PROVISIONING_ENABLED?: string | undefined;
     PROVISIONING_REDRIVE_MAX_AGE_MS?: string | undefined;
-    PROVISIONING_RETRY_MAX_ATTEMPTS?: string | undefined;
     PROVISIONING_COUNTRY?: string | undefined;
     GEO_ENABLED?: string | undefined;
     GEO_DB_PATH?: string | undefined;
@@ -26,7 +25,6 @@ export function rohwerteProvisioning(
   maxNumbersPerTenant: number | undefined;
   provisioningEnabled: boolean;
   provisioningRedriveMaxAgeMs: number | undefined;
-  provisioningRetryMaxAttempts: number | undefined;
   provisioningCountry: string;
   geoEnabled: boolean;
   geoDbPath: string;
@@ -46,11 +44,6 @@ export function rohwerteProvisioning(
       "PROVISIONING_REDRIVE_MAX_AGE_MS",
       env.PROVISIONING_REDRIVE_MAX_AGE_MS,
       { fallback: 0, min: 0, max: MS_PER_DAY - 1 },
-    ),
-    provisioningRetryMaxAttempts: numEnv(
-      "PROVISIONING_RETRY_MAX_ATTEMPTS",
-      env.PROVISIONING_RETRY_MAX_ATTEMPTS,
-      { fallback: 3, min: 0 },
     ),
     provisioningCountry: textEnv(env.PROVISIONING_COUNTRY, "DE"),
     geoEnabled: boolEnv("GEO_ENABLED", env.GEO_ENABLED, { fallback: false }),

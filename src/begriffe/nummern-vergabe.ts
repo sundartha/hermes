@@ -17,7 +17,6 @@ export const GLOBAL_CAP_REASON = "global_cap";
 
 export const NUMMERNKAUF_AUFGEGEBEN_REASON = "nummernkauf_aufgegeben";
 
-export const NEEDS_MANUAL_RECONCILE_REASON = "needs_manual_reconcile";
 
 export const REQUEST_NUMBER_REASON = Object.freeze({
   TENANT_INACTIVE: "tenant_inactive",

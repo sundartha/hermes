@@ -2,16 +2,15 @@ import {
   tenantHasLiveNumber,
   tenantGeoImZustand as tenantGeo,
   requestNumber,
-  redriveAgeHoldReason,
   kaufAufgegebenFuer,
 } from "../store.js";
-import { PROVIDER, PROVISION_NUMBER_JOB, NEEDS_MANUAL_RECONCILE_REASON, NUMMERNKAUF_AUFGEGEBEN_REASON } from "../begriffe/nummern-vergabe.ts";
+import { PROVIDER, PROVISION_NUMBER_JOB, NUMMERNKAUF_AUFGEGEBEN_REASON } from "../begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { kauflandFuer } from "../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../utils/ergebnis.ts";
 
 type Zustand = Parameters<typeof tenantGeo>[0] & {
-  provisioningJobs: { id: string; numberId: string; kind?: string; status: string; createdAt?: string | null }[];
+  provisioningJobs: { id: string; numberId: string; kind?: string; status: string }[];
 };
 
 interface Neuanfrage {
@@ -45,12 +44,10 @@ export function requestNumberForPaidTenant(
 
 export function resolveProvisionRetry(
   state: Zustand,
-  opts: { tenantId: string; nowMs: number; maxAgeMs: number; maxNumbers: number; maxNumbersPerTenant: number },
+  opts: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
   const stuck = findStuckRequestedProvision(state, opts.tenantId);
   if (!stuck) return requestNumberForPaidTenant(state, opts);
-  if (stuck.number.status === NUMBER_STATUS.REQUESTED && redriveAgeHoldReason(stuck.job, opts.nowMs, opts.maxAgeMs))
-    return fehler(NEEDS_MANUAL_RECONCILE_REASON);
   return ok({ reason: "redrive", numberId: stuck.number.id, jobId: stuck.job.id, job: stuck.job });
 }
 

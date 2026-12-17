@@ -35,7 +35,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "convertProviderMicroToBucketCents",
   "elevenLabsLookupCount",
   "failNumber",
-  "failedNumberCount",
   "findNumber",
   "hasPrunedSomething",
   "inputTokensOf",
@@ -49,7 +48,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "openOutageAlert",
   "openPlatformBindingByPurpose",
   "recordProvisioningJob",
-  "redriveAgeHoldReason",
   "registerTenant",
   "releaseNumber",
   "requestNumber",
@@ -70,6 +68,8 @@ const NUR_IM_SPEICHER_GEBRAUCHT = [
   "canTransitionNumber",
   "claimOutageAlert",
   "actionItemKey",
+  "failedNumberCount",
+  "redriveAgeHoldReason",
 ];
 const PAUSCHALE_WEITERREICHUNG = "ExportAllDeclaration[source.value=/(^|\\/)state-ops(\\.js)?$/]";
 const MANDANT = "t1";

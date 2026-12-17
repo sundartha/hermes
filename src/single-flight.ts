@@ -1,6 +1,6 @@
-import { makeChainMutex } from "./chain-mutex.js";
+import { makeChainMutex } from "./chain-mutex.ts";
 
-export function makeSingleFlight(task: () => unknown): () => Promise<void> {
+export function makeSingleFlight<Ergebnis>(task: () => Ergebnis | Promise<Ergebnis>): () => Promise<Ergebnis> {
   const runExclusive = makeChainMutex();
   return function runSingleFlight() {
     return runExclusive(task);

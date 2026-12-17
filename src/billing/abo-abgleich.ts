@@ -7,7 +7,7 @@ import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan } from "./subscribe.ts";
 import { hasCardOnFile } from "../self-service.js";
-import { makeKeyedChainMutex } from "../chain-mutex.js";
+import { makeKeyedChainMutex } from "../chain-mutex.ts";
 import { CATALOG_SLUGS } from "../plans.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";

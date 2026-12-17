@@ -1,5 +1,4 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { SKIP_VERMERK_SCHLUESSEL } from "../begriffe/nummern-vergabe.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
 import * as kostenabgleich from "./zustand/kostenabgleich.js";
@@ -13,7 +12,6 @@ import {
 import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
 import {
   claimOutageAlert,
-  markTenantNeedsManualReconcile,
   openOutageAlert,
   paidWithoutNumberCandidates,
 } from "./zustand/nummern.ts";
@@ -246,12 +244,6 @@ function nummernkaufBereich(speicher) {
       const sql = speicher.nummernSql?.();
       return sql ? uebernimmAuftrag(speicher, sql, eingabe) : true;
     },
-    markTenantNeedsManualReconcile: async (tenantId) =>
-      speicher.withStoreLock(() => {
-        if (!markTenantNeedsManualReconcile(speicher.load(), tenantId).changed) return;
-        speicher.save();
-        speicher.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
-      }),
   };
 }
 

@@ -40,8 +40,9 @@ const { makeProvisioningOrchestrator } = await import("../../src/worker/provisio
 const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { createQueue } = await import("../../src/queue/registry.ts");
-const { PAYMENT_METHOD_TYPE_CARD } = await import("../../src/billing/payment-method-eligibility.ts");
 const { NUMBER_STATUS } = await import("../../src/store.js");
+
+const ZAHLUNGSART_KARTE = "card";
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));
 
@@ -101,7 +102,7 @@ async function aufbau() {
     status: "active",
     stripeCustomerId: "cus_1",
     stripePaymentMethodId: "pm_1",
-    stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD,
+    stripePaymentMethodType: ZAHLUNGSART_KARTE,
   });
   const billing = fakeBilling();
   const jobMarkierungen = [];

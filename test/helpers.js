@@ -29,7 +29,6 @@ import { laufendeAusgaben } from "./gemeinsam/instanz-ausgabe.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeDefaultState } from "../src/store/state-ops.js";
 import * as stateOps from "../src/store/state-ops.js";
-import { PAYMENT_METHOD_TYPE_CARD } from "../src/billing/payment-method-eligibility.ts";
 import {
   SIP_PASSWORD_MIN_LENGTH,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
@@ -220,7 +219,6 @@ export const BASE_ENV = {
   PROVISIONING_ENABLED: "false",
   PROVISIONING_COUNTRY: "DE",
   PROVISIONING_REDRIVE_MAX_AGE_MS: "0",
-  PROVISIONING_RETRY_MAX_ATTEMPTS: "0",
   FORCE_NUMBER_COUNTRY: "",
   GEO_ENABLED: "false",
   GEO_DB_PATH: "",
@@ -587,7 +585,7 @@ export function fakeBilling(overrides = {}) {
     },
     async retrievePaymentMethodType(id) {
       log.push(["retrievePaymentMethodType", id]);
-      return PAYMENT_METHOD_TYPE_CARD;
+      return "card";
     },
   };
   return { log, ...base, ...overrides };

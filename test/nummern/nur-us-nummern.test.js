@@ -5,11 +5,11 @@ import { createQueue } from "../../src/queue/registry.ts";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
-import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { config } from "../../src/config.ts";
 import { withFetch } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
+const ZAHLUNGSART_KARTE = "card";
 const PLATTFORMLAND = "DE";
 const KAUFLAND = "US";
 const NUMMER = { ANGEFRAGT: "requested", AKTIV: "active" };
@@ -67,7 +67,7 @@ for (const land of ANGEFRAGTE_LAENDER) {
       const { store } = await makePgTestStore();
       await store.ensureTenant(TENANT);
       const state = store.load();
-      state.tenants.push({ id: TENANT, status: "active", stripeCustomerId: "cus_nur_us", stripePaymentMethodId: "pm_nur_us", stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD });
+      state.tenants.push({ id: TENANT, status: "active", stripeCustomerId: "cus_nur_us", stripePaymentMethodId: "pm_nur_us", stripePaymentMethodType: ZAHLUNGSART_KARTE });
       state.numbers.push({
         id: NUMMER_ID,
         tenantId: TENANT,
@@ -121,7 +121,7 @@ async function zahlenderMandantMitNummer() {
     id: SPERR_TENANT,
     stripeCustomerId: "cus_sperre",
     stripePaymentMethodId: "pm_sperre",
-    stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD,
+    stripePaymentMethodType: ZAHLUNGSART_KARTE,
   });
   state.numbers.push({
     id: NUMMER_ID,
