@@ -19,13 +19,14 @@ import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
-import { MS_PER_HOUR } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_HOUR } from "../utils/timer.ts";
 import { stripeBilling } from "../billing/stripe.ts";
 import { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
 import { runStuendlicherAbgleich } from "../billing/stuendlicher-abgleich.ts";
+import { runNummernAbgleich } from "../billing/nummern-abgleich.ts";
 import { anrufeAbgleichen } from "../telephony/anruf-abgleich.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
@@ -40,9 +41,9 @@ const limitJeInstanz = () =>
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
-async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbwarten = false }, sweep) {
+async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLaufAbwarten = false, ersterLauf: sofort = true }, sweep) {
   const meldeFehler = (error) => console.error(logTag, error.message);
-  const ersterLauf = sweep().catch(meldeFehler);
+  const ersterLauf = sofort ? sweep().catch(meldeFehler) : null;
   if (ersterLaufAbwarten) await ersterLauf;
   await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeFehler });
 }
@@ -62,6 +63,16 @@ const ABGLEICH_INTERVAL_MS = MS_PER_HOUR;
 function scheduleAbgleich(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "abgleich", logTag: "[abgleich]", intervalMs: ABGLEICH_INTERVAL_MS }, () =>
     runStuendlicherAbgleich(deps),
+  );
+}
+
+const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
+
+function scheduleNummernAbgleich(zeitplan, deps) {
+  return scheduleSweep(
+    zeitplan,
+    { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS, ersterLauf: false },
+    () => runNummernAbgleich(deps),
   );
 }
 
@@ -99,6 +110,13 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
+  await scheduleNummernAbgleich(zeitplan, {
+    bereiche: abgleich.bereiche,
+    provision: abgleich.provision,
+    numberProvisioner: telnyxProvisioner,
+    auditStore,
+    eigeneVerbindung: () => globaleConfig.telephony.telnyxConnectionId,
+  });
 }
 
 export async function wireWebLogin({

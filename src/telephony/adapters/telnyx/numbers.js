@@ -11,6 +11,8 @@ const AVAILABLE_PATH = "/v2/available_phone_numbers";
 const ORDERS_PATH = "/v2/number_orders";
 const NUMBERS_PATH = "/v2/phone_numbers";
 const DEFAULT_SEARCH_LIMIT = 1;
+const NUMMERN_SEITENGROESSE = 250;
+const NUMMERN_SEITEN_HOECHSTENS = 200;
 const INCLUDE_TELNYX_DETAIL = { includeDetail: true };
 const SUCHE_FEHLER_MIT_STATUS = { ...INCLUDE_TELNYX_DETAIL, attachStatus: true };
 
@@ -52,6 +54,24 @@ function providerPriceOf(costInformation) {
   const monthlyMicroCents = parseDecimalToMicroCents(costInformation.monthly_cost);
   if (!currency || upfrontMicroCents === null || monthlyMicroCents === null) return null;
   return { upfrontMicroCents, monthlyMicroCents, currency };
+}
+
+const alsNummer = (eintrag) => ({
+  id: eintrag.id,
+  e164: eintrag.phone_number ?? null,
+  connectionId: eintrag.connection_id ?? null,
+  gekauftAm: eintrag.purchased_at ?? eintrag.created_at ?? null,
+});
+
+async function nummernSeiteLesen(seite) {
+  const query = new URLSearchParams();
+  query.set("page[size]", String(NUMMERN_SEITENGROESSE));
+  query.set("page[number]", String(seite));
+  const res = await anfrage(`${url(NUMBERS_PATH)}?${query}`, { headers: authHeaders(), fristMs: NUMMERN_LESEN_FRIST_MS });
+  await assertTelnyxOk(res, "alleNummern", INCLUDE_TELNYX_DETAIL);
+  const json = await res.json().catch(() => null);
+  if (!Array.isArray(json?.data)) throw new Error("Telnyx alleNummern: Antwort ohne Liste");
+  return { eintraege: json.data, seiten: Number(json.meta?.total_pages ?? 1) };
 }
 
 export const telnyxNumberProvisioning = {
@@ -123,6 +143,16 @@ export const telnyxNumberProvisioning = {
         return ergebnis;
       }),
     );
+  },
+
+  async alleNummern() {
+    const nummern = [];
+    for (let seite = 1; seite <= NUMMERN_SEITEN_HOECHSTENS; seite++) {
+      const { eintraege, seiten } = await nummernSeiteLesen(seite);
+      nummern.push(...eintraege.map(alsNummer));
+      if (seite >= seiten) return nummern;
+    }
+    throw new Error("Telnyx alleNummern: zu viele Seiten");
   },
 
   async releaseNumber(providerNumberId) {

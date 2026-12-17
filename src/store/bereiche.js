@@ -10,6 +10,7 @@ import {
 } from "./zustand/listen.js";
 import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
 import {
+  aktiveKundenOhneNummer,
   claimOutageAlert,
   mandantenMitHaengenderNummer,
   openOutageAlert,
@@ -218,6 +219,8 @@ function nummernkaufBereich(speicher) {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer(speicher.load()),
+    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer(speicher.load()),
+    bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     legeNummerAn: async (eingabe) => {
       const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);
       if (gebucht?.ok) speicher.nummerAlsGelesen(eingabe.number);
