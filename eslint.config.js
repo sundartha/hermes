@@ -328,7 +328,7 @@ const hermesBloecke = [
   },
   {
     name: "hermes-modulweite-sammlung",
-    files: ["src/elevenlabs/**/*.{js,ts}", "src/telephony/**/*.{js,ts}", "src/routes/**/*.{js,ts}"],
+    files: ["src/elevenlabs", "src/telephony", "src/routes"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
   {
