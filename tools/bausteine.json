@@ -566,7 +566,6 @@
     "src/brand-icon-data.js",
     "src/brevo-mail.js",
     "src/budget-gate.js",
-    "src/chain-mutex.ts",
     "src/claude.js",
     "src/config-fingerprint.js",
     "src/cookie-consent-log.js",
