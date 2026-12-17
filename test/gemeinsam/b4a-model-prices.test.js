@@ -201,9 +201,8 @@ test("[NIE3] die Tageswerte aus config.js bleiben 86 400 000 ms", () => {
       config.billing.costAlertDebounceMs,
       config.billing.priceDriftMinIntervalMs,
       config.safety.perTargetWindowMs,
-      config.provisioning.provisioningRetryMinIntervalMs,
     ],
-    [DAY, DAY, DAY, DAY],
+    [DAY, DAY, DAY],
   );
 });
 

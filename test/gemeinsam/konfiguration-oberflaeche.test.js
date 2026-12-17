@@ -128,7 +128,6 @@ provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
 provisioning.provisioningRetryMaxAttempts
-provisioning.provisioningRetryMinIntervalMs
 research.exaApiBase
 research.exaApiKey
 research.lookupEnabled

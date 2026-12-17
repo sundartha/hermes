@@ -21,7 +21,6 @@ const SKRIPTE = [
   ["kv2-7-nachlauf-phasenschnitt.js", []],
   ["kv2-9-nachlauf-zwangssettlement.js", []],
   ["reconcile-orphan-accounts.js", []],
-  ["reconcile-payment-method-types.js", []],
   ["reconcile-stale-subscriptions.js", []],
   ["seed-owner-number.js", [TELNYX_NUMMER, "telnyx"]],
   ["seed-reviewer-demo.mjs", ["--apply", "--tenant", "owner", "--dienst-gestoppt"]],
