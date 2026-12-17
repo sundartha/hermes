@@ -24,10 +24,9 @@ interface Gelesen {
 interface Abhaengigkeiten<Anruf extends Gelesen> {
   store: {
     leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
-    recordFailureReason: (callId: string, grund: string) => unknown;
   };
   nachAbschluss: (call: Anruf) => Promise<unknown>;
-  schreibeEnde: (callId: string, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string }) => unknown;
+  beende: (callId: string, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string; fehlergrund?: string }) => unknown;
   abrechnen: (call: Anruf) => Promise<void>;
 }
 
@@ -39,7 +38,7 @@ export interface Nachholliste {
 
 const beendet = (call: Gelesen): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
-export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, schreibeEnde, nachAbschluss }: Abhaengigkeiten<Anruf>): Nachholliste {
+export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, beende, nachAbschluss }: Abhaengigkeiten<Anruf>): Nachholliste {
   const vermerke = new Map<string, Vermerk>();
   const gemeldet = new Set<string>();
 
@@ -50,8 +49,8 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, schr
 
   async function beendeNach(callId: string, ende: Ende | undefined): Promise<Anruf | null | undefined> {
     if (!ende) return undefined;
-    if (ende.grund) await store.recordFailureReason(callId, ende.grund);
-    await schreibeEnde(callId, ende);
+    const { endstatus, zeitpunkt, grund } = ende;
+    await beende(callId, { endstatus, zeitpunkt, ...(grund ? { fehlergrund: grund } : {}) });
     return store.leseCallUngebunden(callId);
   }
 
