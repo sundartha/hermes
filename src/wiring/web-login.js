@@ -25,7 +25,7 @@ import { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
-import { runStripeSubscriptionReconcile } from "../billing/stripe-reconcile.ts";
+import { runStuendlicherAbgleich } from "../billing/stuendlicher-abgleich.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
@@ -56,11 +56,11 @@ function scheduleCancellationMailSweep(zeitplan, deps) {
   return scheduleSweep(zeitplan, { name: "cancellation-mail", logTag: "[cancellation-mail]", intervalMs: CANCELLATION_MAIL_SWEEP_INTERVAL_MS }, () => runCancellationMailSweep(deps));
 }
 
-const STRIPE_RECONCILE_INTERVAL_MS = 6 * MS_PER_HOUR;
+const ABGLEICH_INTERVAL_MS = MS_PER_HOUR;
 
-function scheduleStripeReconcile(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "stripe-reconcile", logTag: "[stripe-reconcile]", intervalMs: STRIPE_RECONCILE_INTERVAL_MS }, () =>
-    runStripeSubscriptionReconcile(deps),
+function scheduleAbgleich(zeitplan, deps) {
+  return scheduleSweep(zeitplan, { name: "abgleich", logTag: "[abgleich]", intervalMs: ABGLEICH_INTERVAL_MS }, () =>
+    runStuendlicherAbgleich(deps),
   );
 }
 
@@ -97,7 +97,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
-  await scheduleStripeReconcile(zeitplan, { store, abgleichDeps: { ...stripeWebhookDeps, config, req: null } });
+  await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null } });
 }
 
 export async function wireWebLogin({

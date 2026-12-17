@@ -1,0 +1,54 @@
+import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
+import { kundeDesEreignisses } from "../routes/stripe-webhook.ts";
+import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
+
+const LESEFENSTER_STUNDEN = 2;
+
+interface Logger {
+  warn: (message: string) => void;
+}
+
+interface Abhaengigkeiten {
+  store: { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined };
+  billing: { listEvents: (abfrage: { seitSekunden: number }) => Promise<unknown[]> };
+  abgleichDeps: AbgleichAbhaengigkeiten["deps"];
+  logger?: Logger;
+}
+
+const fehlertext = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+async function mandantAbgleichen(mandant: string, { abgleichDeps, logger }: Required<Abhaengigkeiten>): Promise<void> {
+  try {
+    const abgleich = await aboAbgleichen({ tenant: mandant, deps: abgleichDeps });
+    if (abgleich.stripeFehler) logger.warn(`[abgleich] stripe Abgleich fehlgeschlagen tenant=${mandant}: Stripe nicht erreichbar`);
+  } catch (err) {
+    logger.warn(`[abgleich] stripe Abgleich fehlgeschlagen tenant=${mandant}: ${fehlertext(err)}`);
+  }
+}
+
+async function stripeSchritt(deps: Required<Abhaengigkeiten>): Promise<void> {
+  const seitSekunden = Math.floor(jetztMs() / MS_PER_SECOND) - LESEFENSTER_STUNDEN * (MS_PER_HOUR / MS_PER_SECOND);
+  const ereignisse = await deps.billing.listEvents({ seitSekunden });
+  const kunden = new Set<string>();
+  for (const ereignis of ereignisse) {
+    const kunde = kundeDesEreignisses(ereignis)?.kunde;
+    if (kunde) kunden.add(kunde);
+  }
+  for (const kunde of kunden) {
+    const mandant = deps.store.findTenantByCustomer(kunde)?.id;
+    if (mandant) await mandantAbgleichen(mandant, deps);
+  }
+}
+
+export async function runStuendlicherAbgleich(abhaengigkeiten: Abhaengigkeiten): Promise<void> {
+  const deps = { logger: console, ...abhaengigkeiten };
+  const schritte: { name: string; lauf: () => Promise<void> }[] = [{ name: "stripe", lauf: () => stripeSchritt(deps) }];
+  for (const { name, lauf } of schritte) {
+    try {
+      await lauf();
+    } catch (err) {
+      deps.logger.warn(`[abgleich] ${name} ${fehlertext(err)}`);
+    }
+  }
+}

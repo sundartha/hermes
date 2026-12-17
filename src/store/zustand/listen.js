@@ -40,10 +40,6 @@ export function tenantsPendingCancellationMail(state) {
   return tenantsOf(state).filter((tenant) => tenant.cancellationMailPending);
 }
 
-export function tenantsForStripeReconcile(state) {
-  return tenantsOf(state).filter((tenant) => tenant.stripeSubscriptionId && !tenant.suspendedAt);
-}
-
 export function tenantsForStaleSubscriptionReconcile(state) {
   return tenantsOf(state).filter(
     (tenant) => tenant.stripeSubscriptionId && tenant.status !== TENANT_STATUS.ACTIVE,

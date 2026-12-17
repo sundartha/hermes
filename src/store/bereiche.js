@@ -6,7 +6,6 @@ import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
   tenantsForStaleSubscriptionReconcile,
-  tenantsForStripeReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
 import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
@@ -126,7 +125,6 @@ function ausfallBereich(speicher) {
 
 function abgleichBereich(speicher) {
   return {
-    stripeKandidaten: async () => tenantsForStripeReconcile(speicher.load()),
     veralteteAboKandidaten: async () => tenantsForStaleSubscriptionReconcile(speicher.load()),
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
     mandantenMitProfilen: async () => tenantsMitProfilen(speicher.load()),

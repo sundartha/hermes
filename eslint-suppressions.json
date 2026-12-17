@@ -552,7 +552,7 @@
       "count": 1
     },
     "no-magic-numbers": {
-      "count": 3
+      "count": 2
     }
   },
   "test/_outbound-harness.js": {
@@ -629,11 +629,6 @@
   "test/abrechnung/prov01-boot-reconcile.test.js": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "test/abrechnung/stripe-reconcile-sweep.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/anmeldung/auth-p4-deleted-routes.test.js": {
@@ -765,11 +760,6 @@
   },
   "test/gemeinsam/b5-llm-registry.test.js": {
     "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "test/gemeinsam/budget-failure-reason.test.js": {
-    "no-param-reassign": {
       "count": 3
     }
   },
