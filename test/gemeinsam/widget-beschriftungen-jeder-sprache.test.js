@@ -6,7 +6,7 @@ import { parsers } from "prettier/plugins/html";
 import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
@@ -227,7 +227,7 @@ function anrufkarte() {
   const html = WIDGETS.call;
   const seite = seiteFuer(html);
   vm.runInContext(skriptMit(html, "HermesI18n = {"), seite.fenster);
-  vm.runInContext(skriptMit(html, "function init()"), seite.fenster);
+  vm.runInContext(kartenSkript(html), seite.fenster);
   seite.wurzel.querySelector('[data-mcp="call_id"]').textContent = "anruf_1";
   return seite;
 }

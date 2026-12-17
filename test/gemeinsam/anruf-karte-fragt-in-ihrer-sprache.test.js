@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const UI_INITIALIZE_ID = 1;
 const CALL_ID = "call_sprache_1";
 const WIDGETS = await ausgelieferteWidgets();
 const SKRIPT_I18N = skriptbloecke(WIDGETS.call).find((code) => code.includes("HermesI18n = {"));
-const SKRIPT_CALL = skriptbloecke(WIDGETS.call).find((code) => code.includes("function init()"));
+const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 
 function element() {
   const attrs = {};

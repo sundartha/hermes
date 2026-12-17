@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
+import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungLaden, woerterbuch } from "../helpers/widget-uebersetzung.js";
 
@@ -188,12 +189,6 @@ test("WSP-S6: ein Fehlerergebnis eines Widget-Werkzeugs kommt ohne Sprach-Metada
   assert.equal(erfolg.result._meta["hermes/locale"], "de", "der Erfolg traegt die Mandantensprache");
 });
 
-function extractFailureReasonLabels(html) {
-  const match = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
-  if (match === null) throw new Error("FAILURE_REASON_LABELS-Objekt-Literal nicht in call.html gefunden");
-  return new Function(`return ${match[1]};`)();
-}
-
 async function ausgelieferteWidgets() {
   const leser = [];
   const fakeServer = {
@@ -210,8 +205,7 @@ async function ausgelieferteWidgets() {
 test("T-i18n-keys-covered: jeder data-i18n-/t()-Key der Widget-Quellen steht im englischen Schluesselbestand", async () => {
   const { WIDGET_SCHLUESSEL } = woerterbuch();
   const widgets = await ausgelieferteWidgets();
-  const callHtml = widgets.find((html) => html.includes("var FAILURE_REASON_LABELS"));
-  const used = new Set([...Object.values(extractFailureReasonLabels(callHtml)), "Result being evaluated"]);
+  const used = new Set([...Object.values(await ausKarte("konstanten", "FAILURE_REASON_LABELS")), "Result being evaluated"]);
   for (const html of widgets) {
     for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
     for (const m of html.matchAll(/\bt\("([^"]+)"\)/g)) used.add(m[1]);

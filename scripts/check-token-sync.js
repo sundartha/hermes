@@ -30,6 +30,8 @@ const HASHED_RELS = [...SOURCE_TOKEN_RELS, ...COPY_TOKEN_RELS];
 const MCP_MOCKUP_DIR = "design-system/mcp";
 const WIDGET_DIR = "src/ui/widgets";
 const HTML_EXT = ".html";
+const GERUEST_NAME = "geruest.html";
+const AUSSEHEN_NAME = "aussehen.css";
 const DSCARD_MARKER = "@dsCard";
 const IMPORT_AT_RULE = "@import";
 const JSON_INDENT = 2;
@@ -67,6 +69,14 @@ function listHtmlRels(rootDir, relDir, problems) {
   return readdirSync(absDir)
     .filter((name) => name.endsWith(HTML_EXT))
     .map((name) => `${relDir}/${name}`);
+}
+
+function listOrdnerRels(rootDir, relDir, name) {
+  const absDir = join(rootDir, relDir);
+  if (!existsSync(absDir)) return [];
+  return readdirSync(absDir, { withFileTypes: true })
+    .filter((eintrag) => eintrag.isDirectory() && existsSync(join(absDir, eintrag.name, name)))
+    .map((eintrag) => `${relDir}/${eintrag.name}/${name}`);
 }
 
 function readLock(rootDir, problems) {
@@ -130,7 +140,12 @@ export function checkTokens({ rootDir = REPO_ROOT } = {}) {
   const mockupRels = listHtmlRels(rootDir, MCP_MOCKUP_DIR, problems);
   const widgetRels = listHtmlRels(rootDir, WIDGET_DIR, problems);
 
-  for (const rel of widgetRels) assertNoImport(rootDir, rel, problems);
+  const geruestRels = listOrdnerRels(rootDir, WIDGET_DIR, GERUEST_NAME);
+  const aussehenRels = listOrdnerRels(rootDir, WIDGET_DIR, AUSSEHEN_NAME);
+
+  for (const rel of [...widgetRels, ...geruestRels, ...aussehenRels]) assertNoImport(rootDir, rel, problems);
+
+  for (const rel of geruestRels) assertDsCardLine1(rootDir, rel, problems);
 
   for (const rel of mockupRels) assertDsCardLine1(rootDir, rel, problems);
 

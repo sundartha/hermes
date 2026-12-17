@@ -23,18 +23,13 @@ import {
   uebersetzungsskripte,
   woerterbuch,
 } from "../helpers/widget-uebersetzung.js";
+import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const DEFAULT_LOCALE = "en";
 const SPRACHEN_OHNE_EINGECHECKTE_TABELLE = ["es", "pt-br", "el", "ja"];
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
-
-function extractFailureReasonLabels(html) {
-  const match = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
-  if (match === null) throw new Error("FAILURE_REASON_LABELS-Objekt-Literal nicht in call.html gefunden");
-  return new Function(`return ${match[1]};`)();
-}
 
 async function servedWidgets() {
   return Promise.all(
@@ -46,7 +41,6 @@ async function servedWidgets() {
 }
 
 const SERVED_WIDGETS = await servedWidgets();
-const CALL_HTML_SOURCE = SERVED_WIDGETS.find(({ file }) => file === WIDGET_CALL).html;
 
 function widgetSources() {
   return SERVED_WIDGETS;
@@ -72,13 +66,13 @@ test("T-i18n-translate: ohne mitgelieferte Beschriftung der Schluessel selbst, m
 
 const REAL_BASE_TOKENS = () => new Set([...FAILURE_REASON_BASE_TOKENS, CAP_FAILURE_REASON, BUDGET_FAILURE_REASON]);
 
-test("T-i18n-failure-labels: jedes Basis-Token (Provider + intern) hat ein Label im ausgelieferten call.html", () => {
-  const labels = extractFailureReasonLabels(CALL_HTML_SOURCE);
-  assert.equal(labels["no-answer"], "No answer", "Extraktion liefert nicht das bekannte Bestandslabel");
+test("T-i18n-failure-labels: jedes Basis-Token (Provider + intern) hat ein Label in der Anrufkarte", async () => {
+  const labels = await ausKarte("konstanten", "FAILURE_REASON_LABELS");
+  assert.equal(labels["no-answer"], "No answer", "die Tabelle traegt nicht das bekannte Bestandslabel");
   for (const token of REAL_BASE_TOKENS()) {
     assert.ok(
       Object.prototype.hasOwnProperty.call(labels, token),
-      `Basis-Token "${token}" hat kein Label in call.html#FAILURE_REASON_LABELS - failureReasonLabel() zeigt den rohen Token`,
+      `Basis-Token "${token}" hat kein Label in call/konstanten.ts#FAILURE_REASON_LABELS - die Karte zeigt nur "Failed"`,
     );
   }
 });

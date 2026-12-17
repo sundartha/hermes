@@ -16,7 +16,7 @@ const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
 const BESTAND = {
   "README.md": "Probe\n",
   "src/telephony/anruf.js": "export const anruf = 1;\n",
-  "src/ui/widgets/call.html": "<div>Anruf</div>\n",
+  "src/ui/widgets/call/geruest.html": "<div>Anruf</div>\n",
   ".github/actions/chromium/fest.json": `${JSON.stringify({ version: "131.0.6778.85", sha256: "0".repeat(64) })}\n`,
   ".github/actions/chromium/action.yml": "name: Chromium\n",
   ".github/workflows/ci.yml": "name: CI\n",
@@ -152,9 +152,9 @@ function erwarteRot(ergebnis, anlass, genannt) {
   assert.ok(ergebnis.ausgabe.includes(genannt), `${anlass}: die Auswahl soll ${genannt} nennen, Ausgabe:\n${ergebnis.ausgabe}`);
 }
 
-test("Ein PR, der src/ui/widgets/call.html ändert, führt alle Widget-Browserdateien aus, einer, der nur src/telephony ändert, keine", () => {
+test("Ein PR, der src/ui/widgets/call/geruest.html ändert, führt alle Widget-Browserdateien aus, einer, der nur src/telephony ändert, keine", () => {
   mitProbe(({ auswahl }) => {
-    erwarteAlleBrowserdateien(auswahl(aendere("src/ui/widgets/call.html")), "call.html geändert");
+    erwarteAlleBrowserdateien(auswahl(aendere("src/ui/widgets/call/geruest.html")), "call/geruest.html geändert");
   });
   mitProbe(({ auswahl }) => {
     const ergebnis = auswahl(aendere("src/telephony/anruf.js", "export const anruf = 2;\n"));

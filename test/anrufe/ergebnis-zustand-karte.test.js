@@ -4,6 +4,7 @@ import vm from "node:vm";
 
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
@@ -21,7 +22,7 @@ const KARTE = (await ausgelieferteWidgetsAufPglite()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(KARTE);
 const SKRIPTE = skriptbloecke(KARTE);
 const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
-const KARTEN_SKRIPT = SKRIPTE.find((code) => code.includes("function init()"));
+const KARTEN_SKRIPT = kartenSkript(KARTE);
 const ZEILE = '[data-row="state"]';
 const WERT = "[data-state-display]";
 

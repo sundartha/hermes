@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { ausgelieferteWidgets, skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
+import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
@@ -14,7 +15,7 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const ERGEBNIS = "ui/notifications/tool-result";
 const ANRUF = (await ausgelieferteWidgets()).call;
 const SKRIPT_I18N = skriptbloecke(ANRUF).find((code) => code.includes("HermesI18n = {"));
-const SKRIPT_CALL = skriptbloecke(ANRUF).filter((code) => code.includes("TOOL_GET_STATUS")).at(-1);
+const SKRIPT_CALL = kartenSkript(ANRUF);
 
 const umgebung = {};
 const ANRUFSTATUS_SQL = "SELECT status FROM call WHERE id = $1";

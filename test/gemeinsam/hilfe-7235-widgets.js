@@ -14,3 +14,11 @@ export async function ausgelieferteWidgets() {
 export function skriptbloecke(html) {
   return [...html.matchAll(SKRIPTBLOCK)].map(([, inhalt]) => inhalt);
 }
+
+const VORLETZTER = -2;
+
+export function kartenSkript(html) {
+  const skript = skriptbloecke(html).at(VORLETZTER);
+  if (skript === undefined) throw new Error("die ausgelieferte Anrufkarte trägt ihr Skript direkt vor dem Skript der Brücke");
+  return skript;
+}

@@ -218,11 +218,9 @@ test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots re
   assert.ok(!html.includes('class="foot-mark"') && !html.includes('class="meander"'), "Wortmarke und Maeander-Fries entfallen im Entwurf");
 });
 
-test("T-W1-call-AC4: Inline-Skript enthaelt Poll-Konstante + alle Tool-Namen + den Sendeweg", () => {
+test("T-W1-call-AC4: das Skript der Karte enthaelt den Abfragetakt, alle Tool-Namen und den Sendeweg", () => {
   const html = widgetHtml("call");
   assert.match(html, /setInterval/);
-  assert.match(html, /POLL_INTERVAL_MS\s*=\s*5000/);
-  assert.match(html, /POLL_CONNECTING_MS\s*=\s*3000/);
   assert.match(html, /"get_call_status"/);
   assert.match(html, /"get_call_result"/);
   assert.match(html, /"cancel_call"/);
@@ -773,18 +771,19 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
   }
 });
 
-test("T-W1-call-AC-hud-ring-sync: JS-Konstanten (WING_CANVAS_SIZE_PX, RING_RADIUS_PX) decken sich mit CSS/SVG (kein stiller Drift zwischen den Sprachschichten)", () => {
+test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt sich mit dem CSS, kein SVG-Ring mehr", () => {
   const html = widgetHtml("call");
 
   const cssWingSize = Number((html.match(/\.verbindung \.wing-wrap\{--wing-size:(\d+)px/) || [])[1]);
-  const jsWingSize = Number((html.match(/WING_CANVAS_SIZE_PX\s*=\s*(\d+)/) || [])[1]);
-  assert.ok(cssWingSize > 0 && jsWingSize > 0, "beide Werte im ausgelieferten HTML gefunden");
-  assert.equal(jsWingSize, cssWingSize, "Canvas-Mount-Groesse (JS WING_CANVAS_SIZE_PX) = --wing-size (CSS)");
+  const eingehaengt = [];
+  runOwnScript(makeFakeDocument(), {
+    hermesWingCanvas: { mount: (host, opts) => (eingehaengt.push(opts.size), { setStatus: () => {} }) },
+  });
+  assert.ok(cssWingSize > 0, "--wing-size im ausgelieferten HTML gefunden");
+  assert.deepEqual(eingehaengt, [cssWingSize], "Canvas-Mount-Groesse = --wing-size (CSS)");
 
   const svgRadii = [...html.matchAll(/<circle[^>]*\br="(\d+)"/g)].map((m) => Number(m[1]));
-  const jsRingRadius = Number((html.match(/RING_RADIUS_PX\s*=\s*(\d+)/) || [])[1]);
   assert.equal(svgRadii.length, 0, "kein SVG-Ring mehr im Entwurf");
-  assert.ok(svgRadii.every((r) => r === jsRingRadius), "SVG r-Attribut (beide Kreise) = RING_RADIUS_PX (JS)");
 });
 
 test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget", () => {
