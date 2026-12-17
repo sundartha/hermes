@@ -49,7 +49,7 @@ export const HUD_CARD_CSS = `
   .phase{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--color-on-night-4)}
   .hero-title{font-family:var(--font-serif);font-size:22px;font-weight:400;color:var(--color-white)}
   /* Objekt-Listen-Wrapper (calls.html) + Basis-Regeln fuer die von
-     renderRows() erzeugten Kind-Elemente (widget-bind.js: ROW_CLASS=row,
+     renderRows() erzeugten Kind-Elemente (bruecke-felder.ts: ROW_CLASS=row,
      CELL_CLASS=cell, DOM ist .list > .row > .cell) - hier als EINE Quelle
      statt lokal dupliziert (G5/S2). Mit .list gescoped, damit diese
      Basis-Regeln NICHT mit dem andersartigen .row in agent-status.html

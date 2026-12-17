@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { seedState, mcpPost, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { BIND_SCRIPT, signalUiReady } from "../../src/ui/widget-bind.js";
 
 const UI_ENV = { MCP_UI_ENABLED: "true" };
 const OLD_CALL_RESULT_NAME = "get_transcript";
@@ -88,14 +87,25 @@ function makeAutoDocument() {
   };
 }
 
+const HOST_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
+const KENNUNG_BRUECKE = "function handleHostMessage";
+const hostModul = await import("../../src/ui/widgets/gemeinsam/bruecke-host.ts").catch(() => ({}));
+
+function signalUiReadyAusBruecke() {
+  assert.equal(typeof hostModul.signalUiReady, "function", `${HOST_DATEI} stellt signalUiReady bereit`);
+  return hostModul.signalUiReady;
+}
+
 function ownScriptFromWire(html) {
-  const withoutBind = html.replace(BIND_SCRIPT, "");
-  const matches = [...withoutBind.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "eigenes Inline-Skript im Draht-HTML gefunden");
-  return matches[matches.length - 1][1];
+  const eigene = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((treffer) => treffer[1])
+    .filter((inhalt) => !inhalt.includes(KENNUNG_BRUECKE));
+  assert.ok(eigene.length >= 1, "eigenes Inline-Skript im Draht-HTML gefunden");
+  return eigene[eigene.length - 1];
 }
 
 function driveToCompletion(scriptSource) {
+  const signalUiReady = signalUiReadyAusBruecke();
   const doc = makeAutoDocument();
   const sandbox = { document: doc };
   sandbox.window = sandbox;

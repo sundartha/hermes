@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
-import { BIND_SCRIPT, signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widget-bind.js";
+import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungsskripteImKopf } from "../helpers/widget-uebersetzung.js";
@@ -105,11 +105,29 @@ function crossRealmPlain(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+const KENNUNG_BRUECKE = "function handleHostMessage";
+
+function skriptInhalte(html) {
+  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
+}
+
 function ownScriptSource() {
-  const html = widgetHtml(WIDGET_CALL).replace(BIND_SCRIPT, "");
-  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.ok(matches.length >= 1, "eigenes Inline-Skript in call.html gefunden");
-  return matches[matches.length - 1][1];
+  const eigene = skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => !inhalt.includes(KENNUNG_BRUECKE));
+  assert.ok(eigene.length >= 1, "eigenes Inline-Skript in call.html gefunden");
+  return eigene[eigene.length - 1];
+}
+
+function brueckenSkript() {
+  const bloecke = skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt.includes(KENNUNG_BRUECKE));
+  assert.equal(bloecke.length, 1, "call.html enthaelt genau einen Bruecken-Block");
+  return bloecke[0];
+}
+
+function zuLaufendeSkripte(options) {
+  if (!(options && options.mitBruecke)) return [ownScriptSource()];
+  const eigenes = ownScriptSource();
+  const bruecke = brueckenSkript();
+  return skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt === eigenes || inhalt === bruecke);
 }
 
 function uebersetzungsskript() {
@@ -157,11 +175,11 @@ function runOwnScript(doc, options) {
 
   vm.createContext(sandbox);
   if (options && options.withI18n) vm.runInContext(uebersetzungsskript(), sandbox);
-  vm.runInContext(ownScriptSource(), sandbox);
+  for (const skript of zuLaufendeSkripte(options)) vm.runInContext(skript, sandbox);
 
   return {
     emit: (data) => {
-      for (const h of listeners.message || []) h({ data });
+      for (const h of listeners.message || []) h({ data, source: sandbox.parent });
     },
     posted: sandbox._posted,
     intervalFns,
@@ -180,12 +198,6 @@ test("T-W1-call-AC1: hasWidget/widgetTitle kennen das call-Widget", () => {
   assert.equal(WIDGET_CALL, "call");
   assert.equal(hasWidget("call"), true);
   assert.equal(widgetTitle("call"), "Hermes Call");
-});
-
-test('T-W1-call-AC2: BIND_SCRIPT genau einmal in widgetHtml("call")', () => {
-  const html = widgetHtml("call");
-  assert.equal(html.split(BIND_SCRIPT).length, 2, "BIND_SCRIPT genau einmal eingefuegt");
-  assert.ok(html.lastIndexOf(BIND_SCRIPT) < html.lastIndexOf("</body>"), "BIND_SCRIPT vor </body>");
 });
 
 test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots restlos raus", () => {
@@ -367,6 +379,27 @@ test("T-W1-call-F2: kein tools/call vor dem Handshake - erst das ready-Signal st
   assert.equal(env.intervalFns.size, 1, "Poll-Timer laeuft ab dem Handshake");
 });
 
+test("Szenario 3: Bruecken-Block und eigenes Skript von call im selben Fenster - erst nach der Antwort auf ui/initialize genau ein tools/call get_call_status fuer call_1", () => {
+  const doc = makeFakeDocument();
+  doc.slot("call_id").textContent = "call_1";
+  const env = runOwnScript(doc, { mitBruecke: true });
+
+  const methodenVorher = env.posted.map((message) => message.method);
+  assert.equal(methodenVorher[0], "ui/initialize", "die Bruecke schickt beim Laden zuerst ui/initialize");
+  assert.ok(!methodenVorher.includes("tools/call"), "kein tools/call vor der Antwort auf ui/initialize");
+
+  env.posted.length = 0;
+  env.emit({ jsonrpc: "2.0", id: 1, result: { hostContext: {} } });
+
+  const methodenNachher = env.posted.map((message) => message.method);
+  assert.ok(methodenNachher.includes("ui/notifications/initialized"), "nach der Antwort schickt die Karte ui/notifications/initialized");
+  const werkzeugaufrufe = env.posted.filter((message) => message.method === "tools/call");
+  assert.equal(werkzeugaufrufe.length, 1, "nach der Antwort genau ein tools/call");
+  const [{ params: aufruf }] = werkzeugaufrufe;
+  assert.equal(aufruf.name, "get_call_status");
+  assert.equal(aufruf.arguments.call_id, "call_1");
+});
+
 test("T-W1-call-F2-late-safe: Flag schon gesetzt, bevor das Inline-Skript laeuft -> Sofortstart", () => {
   const doc = makeFakeDocument();
   doc.slot("call_id").textContent = "call_1";
@@ -377,12 +410,13 @@ test("T-W1-call-F2-late-safe: Flag schon gesetzt, bevor das Inline-Skript laeuft
   assert.equal(env.intervalFns.size, 1, "Poll-Timer laeuft sofort");
 });
 
-test("T-W1-call-F2-contract: Flag-/Event-Name in call.html == UI_READY_FLAG/UI_READY_EVENT aus widget-bind.js", () => {
-  const html = widgetHtml("call");
-  assert.ok(html.includes(JSON.stringify(UI_READY_FLAG)), "call.html kennt den Flag-Namen woertlich");
-  assert.ok(BIND_SCRIPT.includes(JSON.stringify(UI_READY_FLAG)), "BIND_SCRIPT kennt den Flag-Namen woertlich");
-  assert.ok(html.includes(JSON.stringify(UI_READY_EVENT)), "call.html kennt den Event-Namen woertlich");
-  assert.ok(BIND_SCRIPT.includes(JSON.stringify(UI_READY_EVENT)), "BIND_SCRIPT kennt den Event-Namen woertlich");
+test("T-W1-call-F2-contract: Flag-/Event-Name im eigenen Skript von call == UI_READY_FLAG/UI_READY_EVENT im ausgelieferten Bruecken-Block", () => {
+  const eigenes = ownScriptSource();
+  const brueckenBlock = brueckenSkript();
+  assert.ok(eigenes.includes(JSON.stringify(UI_READY_FLAG)), "das eigene Skript von call kennt den Flag-Namen woertlich");
+  assert.ok(brueckenBlock.includes(JSON.stringify(UI_READY_FLAG)), "der Bruecken-Block kennt den Flag-Namen woertlich");
+  assert.ok(eigenes.includes(JSON.stringify(UI_READY_EVENT)), "das eigene Skript von call kennt den Event-Namen woertlich");
+  assert.ok(brueckenBlock.includes(JSON.stringify(UI_READY_EVENT)), "der Bruecken-Block kennt den Event-Namen woertlich");
 });
 
 test("T-W1-call-F3: 3 aufeinanderfolgende JSON-RPC-Fehler stoppen das Polling; ein Erfolg setzt zurueck; Karte behaelt letzten Stand", () => {

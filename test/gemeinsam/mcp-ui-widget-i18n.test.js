@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { METHOD_TOOL_RESULT } from "../../src/ui/widget-bind.js";
+import { METHOD_TOOL_RESULT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import {
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,

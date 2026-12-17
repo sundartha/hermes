@@ -128,13 +128,13 @@
   <!-- Vereintes Widget: EIN Iframe fuer den gesamten Anruf-Lebenszyklus
        (dialing -> in_progress -> completed/failed/cancelled). Der initiale call_id/
        status-Push von place_call laeuft ueber den GETEILTEN, bereits bewiesenen
-       Empfangspfad (widget-bind.js, von der Katalog-Ladefunktion unten injiziert).
+       Empfangspfad (bruecke-host.ts, von der Katalog-Ladefunktion unten injiziert).
        Alles danach - Self-Poll, der ausgehende tools/call an den Host, Terminal-
        Erkennung, get_call_result, Cancel - lebt in DIESEM eigenen Inline-Skript:
        kein neues widget-bridge.js-Modul, keine Katalog-Aenderung, exakt das
        etablierte Muster der mittlerweile entfernten Vorlaeufer-Widgets
        (Cancel-Callback bzw. Bruecken-Kandidaten-Spike).
-       Eine minimale eigene Slot-Fuell-Funktion statt Import aus widget-bind.js ist
+       Eine minimale eigene Slot-Fuell-Funktion statt Import aus bruecke-felder.ts ist
        bewusst dupliziert - ein self-contained Iframe-Script kann keinen ES-Import
        ziehen (derselbe Kompromiss wie im inzwischen entfernten Bruecken-Spike).
        XSS-Disziplin unveraendert: Werte landen NUR ueber textContent, nie als

@@ -61,17 +61,17 @@ const konfig = __KONFIG__;
         erzwingeLayouts(probe.vor);
         hermesFensterStart();
         erzwingeLayouts(probe.im);
-        post(nachricht, ...rest);
+        parent.sendeAlsHost(post, [nachricht, ...rest]);
       });
     } else if (status && status !== "in_progress" && anker.start && !anker.ende) {
       anker.ende = true;
       nachZweiBildern(() => {
         hermesFensterEnde();
         erzwingeLayouts(probe.nach);
-        post(nachricht, ...rest);
+        parent.sendeAlsHost(post, [nachricht, ...rest]);
       });
     } else {
-      post(nachricht, ...rest);
+      parent.sendeAlsHost(post, [nachricht, ...rest]);
     }
   };
   function pruefe() {

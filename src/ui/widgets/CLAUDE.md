@@ -13,3 +13,5 @@ Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `star
 - Keine Node-Globals (`process`, `require`, `Buffer`, `__dirname`): Die Typprüfung (`tsconfig.json` hier, `types: []`) kennt sie nicht.
 - Gebaut wird nur über `src/ui/widget-bauen.ts`.
 - Die HTML-Widgets neben diesem Dokument bekommen gemeinsamen Code bis zu ihrem Umzug nur über das Bündel aus `widget-bauen.ts`.
+
+`bruecke/` hat nur `start.ts`: den Einstieg der Brücke zum Chat-Programm (`gemeinsam/bruecke-felder.ts`, `gemeinsam/bruecke-host.ts`). Der Katalog setzt sie vor `</body>` jedes Widgets ein. Die Brücke nimmt nur Nachrichten vom Elternfenster an.

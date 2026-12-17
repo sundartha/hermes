@@ -42,6 +42,11 @@ export const SEMGREP_AUSNAHMEN = [{
   regel: "ajinabraham.njsscan.dos.regex_dos.regex_dos",
   zeile: "E164.test(to)",
   grund: "Fehlalarm: Regex ohne verschachtelte Wiederholung, linear gemessen; vom Inhaber freigegeben am 14.12.2026 (#7915)",
+}, {
+  datei: "src/ui/widgets/gemeinsam/bruecke-host.ts",
+  regel: "javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration",
+  zeile: 'parent.postMessage(message, "*")',
+  grund: "Wortgleich aus widget-bind.js verschoben; der Host-Ursprung im Sandbox-Iframe ist unbekannt, die Nachrichten tragen nur das Protokoll der Karte; vom Inhaber freigegeben am 17.12.2026 (#8067), entfällt mit dem Umstieg auf ext-apps 2.x",
 }];
 export const BESTAENDE = [
   { datei: "eslint-suppressions.json" },

@@ -1,19 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BIND_SCRIPT,
-  bind,
-  applyField,
-  renderLines,
-  renderRows,
-  rowFields,
-  run,
-  isObject,
-  handleHostMessage,
-  INIT_ID,
-  METHOD_HOST_CONTEXT_CHANGED,
-} from "../../src/ui/widget-bind.js";
-import {
   widgetHtml,
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,
@@ -27,6 +14,36 @@ const WIDGET_IDS = [
   WIDGET_CALLS,
   WIDGET_CALL,
 ];
+
+const FELDER_DATEI = "src/ui/widgets/gemeinsam/bruecke-felder.ts";
+const HOST_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
+const FELDER_FUNKTIONEN = ["renderLines", "rowFields", "renderRows", "applyField", "bind"];
+const HOST_FUNKTIONEN = ["postToHost", "reportSize", "signalUiReady", "applyHostTheme", "handleHostMessage", "run"];
+const KENNUNG_BRUECKE = "function handleHostMessage";
+
+const felderModul = await import("../../src/ui/widgets/gemeinsam/bruecke-felder.ts").catch(() => ({}));
+const hostModul = await import("../../src/ui/widgets/gemeinsam/bruecke-host.ts").catch(() => ({}));
+
+function mitFunktionen(modul, datei, namen) {
+  for (const name of namen) assert.equal(typeof modul[name], "function", `${datei} stellt ${name} bereit`);
+  return modul;
+}
+
+const felder = () => mitFunktionen(felderModul, FELDER_DATEI, FELDER_FUNKTIONEN);
+const host = () => mitFunktionen(hostModul, HOST_DATEI, HOST_FUNKTIONEN);
+
+function brueckenBloecke(html) {
+  const bloecke = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
+  return bloecke
+    .filter(([, inhalt]) => inhalt.includes(KENNUNG_BRUECKE))
+    .map((treffer) => ({ inhalt: treffer[1], ende: treffer.index + treffer[0].length }));
+}
+
+function brueckenBlock(id) {
+  const bloecke = brueckenBloecke(widgetHtml(id));
+  assert.equal(bloecke.length, 1, `${id}: genau ein Skriptblock mit ${KENNUNG_BRUECKE}`);
+  return bloecke[0];
+}
 
 function makeEl(tag = "div", mitSetAttribute = true) {
   const el = {
@@ -91,7 +108,7 @@ function makeRoot(doc) {
       if (type === "message") messageHandler = h;
     },
     posted: [],
-    emit: (data) => messageHandler && messageHandler({ data }),
+    emit: (data) => messageHandler && messageHandler({ data, source: root.parent }),
   };
   return root;
 }
@@ -99,23 +116,34 @@ function makeRoot(doc) {
 test("T-W1-AC1: jede Widget-HTML traegt GENAU EINE Quelle des Binding-Scripts (G5/S2)", () => {
   for (const id of WIDGET_IDS) {
     const html = widgetHtml(id);
-    assert.equal(
-      html.split(BIND_SCRIPT).length,
-      2,
-      `${id}: BIND_SCRIPT genau einmal eingefuegt`,
-    );
-    assert.ok(html.lastIndexOf(BIND_SCRIPT) < html.lastIndexOf("</body>"), `${id}: vor </body>`);
+    const block = brueckenBlock(id);
+    assert.ok(block.ende <= html.lastIndexOf("</body>"), `${id}: vor </body>`);
   }
 });
 
-test("T-W1-AC2: BIND_SCRIPT erzeugt NIE innerHTML + kein href/<link>/@import (AC6-Invariante)", () => {
-  assert.ok(!BIND_SCRIPT.includes("innerHTML"), "kein innerHTML im Script-Text (XSS-Gate, S1)");
-  assert.ok(!BIND_SCRIPT.includes("@import"), "kein @import");
-  assert.doesNotMatch(BIND_SCRIPT, /<link[\s>]/, "kein <link>-Element");
-  assert.doesNotMatch(BIND_SCRIPT, /href\s*=/, "kein href-Linkback");
+test("T-W1-AC2: das ausgelieferte Brücken-Skript erzeugt NIE innerHTML + kein href/<link>/@import (AC6-Invariante)", () => {
+  for (const id of WIDGET_IDS) {
+    const { inhalt } = brueckenBlock(id);
+    assert.ok(!inhalt.includes("innerHTML"), `${id}: kein innerHTML im Script-Text (XSS-Gate, S1)`);
+    assert.ok(!inhalt.includes("@import"), `${id}: kein @import`);
+    assert.doesNotMatch(inhalt, /<link[\s>]/, `${id}: kein <link>-Element`);
+    assert.doesNotMatch(inhalt, /href\s*=/, `${id}: kein href-Linkback`);
+  }
+});
+
+test("Brücken-Dateien: ein Import allein schickt keine Nachricht und stellt die Konstanten bereit", () => {
+  felder();
+  const modul = host();
+  assert.equal(modul.INIT_ID, 1);
+  assert.equal(modul.METHOD_TOOL_RESULT, "ui/notifications/tool-result");
+  assert.equal(modul.METHOD_HOST_CONTEXT_CHANGED, "ui/notifications/host-context-changed");
+  assert.equal(modul.UI_READY_FLAG, "__hermesUiReady");
+  assert.equal(modul.UI_READY_EVENT, "hermes:ui-ready");
+  assert.equal(globalThis.__hermesUiReady, undefined, "der Import setzt kein Bereit-Signal");
 });
 
 test("T-W1-AC3: host-gepushter String landet als textContent, nie als Markup (XSS)", () => {
+  const { bind } = felder();
   const doc = makeDoc(["result_summary"]);
   const payload = '<img src=x onerror=alert(1)>';
   bind(doc, { result_summary: payload });
@@ -124,6 +152,7 @@ test("T-W1-AC3: host-gepushter String landet als textContent, nie als Markup (XS
 });
 
 test("T-W1-AC4: Array-Feld -> je Zeile ein <div class=turn>; erneutes Binden doppelt nicht", () => {
+  const { bind } = felder();
   const doc = makeDoc(["last_transcript_lines"]);
   const lines = ["hi", "yo"];
   bind(doc, { last_transcript_lines: lines });
@@ -138,12 +167,14 @@ test("T-W1-AC4: Array-Feld -> je Zeile ein <div class=turn>; erneutes Binden dop
 });
 
 test("T-W1-AC5: unbekannte Schluessel + null/undefined-Werte aendern keinen Slot", () => {
+  const { bind } = felder();
   const doc = makeDoc(["status"]);
   assert.doesNotThrow(() => bind(doc, { unknown_key: "x", status: null, missing: undefined }));
   assert.equal(slot(doc, "status").textContent, "", "null-Wert uebersprungen -> Slot unberuehrt");
 });
 
 test("T-W1-AC6: MCP-Apps-Handshake - ui/initialize beim Laden, tool-result bindet structuredContent", () => {
+  const { run } = host();
   const doc = makeDoc(["status", "call_id"]);
   const root = makeRoot(doc);
   run(root);
@@ -173,12 +204,10 @@ test("T-W1-AC6: MCP-Apps-Handshake - ui/initialize beim Laden, tool-result binde
   });
   assert.equal(slot(doc, "status").textContent, "in_progress", "structuredContent gebunden");
   assert.equal(slot(doc, "call_id").textContent, "c1");
-
-  assert.equal(isObject({}), true);
-  assert.equal(isObject(null), false);
 });
 
 test("T-W1-AC7: run ist fail-safe ohne DOM/Host und ignoriert unbekannte Nachrichten", () => {
+  const { run } = host();
   assert.doesNotThrow(() => run({}), "kein document -> no-op");
   assert.doesNotThrow(() => run(null), "kein root -> no-op");
 
@@ -190,6 +219,7 @@ test("T-W1-AC7: run ist fail-safe ohne DOM/Host und ignoriert unbekannte Nachric
 });
 
 test("T-W1-AC8: ein Binding deckt alle Slot-Namen beider Whitelists ab (Kontrakt)", () => {
+  const { bind } = felder();
   const statusDoc = makeDoc(["status", "duration_s", "last_transcript_lines", "call_id"]);
   bind(statusDoc, {
     call_id: "call_1",
@@ -214,6 +244,7 @@ test("T-W1-AC8: ein Binding deckt alle Slot-Namen beider Whitelists ab (Kontrakt
 });
 
 test("T-W1-AC9: applyField/renderLines direkt - mehrere Slots gleichen Schluessels", () => {
+  const { renderLines, applyField } = felder();
   const doc = makeDoc([]);
   doc.slots.set("status", [makeEl(), makeEl()]);
   applyField(doc, "status", "done");
@@ -225,6 +256,7 @@ test("T-W1-AC9: applyField/renderLines direkt - mehrere Slots gleichen Schluesse
 });
 
 test("T-Wb-BIND1: rowFields parst data-mcp-row; fehlend/leer -> []", () => {
+  const { rowFields } = felder();
   const el = makeEl();
   el.setAttribute("data-mcp-row", "direction, counterparty ,status,");
   assert.deepEqual(rowFields(el), ["direction", "counterparty", "status"], "trim + leere uebersprungen");
@@ -237,6 +269,7 @@ test("T-Wb-BIND1: rowFields parst data-mcp-row; fehlend/leer -> []", () => {
 });
 
 test("T-Wb-BIND2: renderRows - je Objekt eine Row mit Zellen je Feld; fehlend -> leere Zelle", () => {
+  const { renderRows } = felder();
   const doc = { createElement: () => makeEl() };
   const container = makeEl();
   const fields = ["counterparty", "status", "summary"];
@@ -261,6 +294,7 @@ test("T-Wb-BIND2: renderRows - je Objekt eine Row mit Zellen je Feld; fehlend ->
 });
 
 test("T-Wb-BIND3: renderRows XSS - Feldwert landet als textContent, nie als Markup", () => {
+  const { renderRows } = felder();
   const doc = { createElement: () => makeEl() };
   const container = makeEl();
   container.setAttribute("data-mcp-row", "summary");
@@ -272,6 +306,7 @@ test("T-Wb-BIND3: renderRows XSS - Feldwert landet als textContent, nie als Mark
 });
 
 test("T-Wb-BIND4: applyField-Dispatch - Objekt-Liste (data-mcp-row) -> Rows; Skalar-Array -> turns", () => {
+  const { applyField } = felder();
   const rowDoc = makeDoc(["calls"]);
   slot(rowDoc, "calls").setAttribute("data-mcp-row", "counterparty,status");
   applyField(rowDoc, "calls", [{ counterparty: "+49170", status: "completed" }]);
@@ -288,6 +323,7 @@ test("T-Wb-BIND4: applyField-Dispatch - Objekt-Liste (data-mcp-row) -> Rows; Ska
 });
 
 test("T-Wb-BIND5: bind end-to-end - { calls: [...] } in den data-mcp=calls-Slot", () => {
+  const { bind } = felder();
   const doc = makeDoc(["calls"]);
   slot(doc, "calls").setAttribute("data-mcp-row", "direction,counterparty,status,startedAt,summary");
   bind(doc, {
@@ -303,19 +339,11 @@ test("T-Wb-BIND5: bind end-to-end - { calls: [...] } in den data-mcp=calls-Slot"
   assert.equal(container.children[1].children[4].textContent, "", "c2 ohne summary -> leere Zelle");
 });
 
-test("T-Wb-BIND6: BIND_SCRIPT projiziert Binding + Handshake (eine Quelle, kein innerHTML)", () => {
-  assert.ok(BIND_SCRIPT.includes("function rowFields"), "rowFields projiziert");
-  assert.ok(BIND_SCRIPT.includes("function renderRows"), "renderRows projiziert");
-  assert.ok(BIND_SCRIPT.includes("ui/initialize"), "ui/initialize-Handshake projiziert");
-  assert.ok(BIND_SCRIPT.includes("ui/notifications/size-changed"), "Hoehen-Reporting projiziert");
-  assert.ok(BIND_SCRIPT.includes("run(window);"), "run(window) am Ende");
-  assert.ok(!BIND_SCRIPT.includes("innerHTML"), "kein innerHTML (XSS-Gate, S1)");
-});
-
 const FELDER = "direction,counterparty,status";
 const UEBERSETZT = { uebersetze: (schluessel) => `de:${schluessel}` };
 
 function zeichne(eintraege, { i18n, mitDefaultView = true, mitSetAttribute = true } = {}) {
+  const { renderRows } = felder();
   const doc = { createElement: (tag) => makeEl(tag, mitSetAttribute) };
   if (mitDefaultView) doc.defaultView = { HermesI18n: i18n };
   const container = makeEl("div");
@@ -395,8 +423,8 @@ function makeThemeRoot(doc) {
   return root;
 }
 
-const initAntwort = (result) => ({ jsonrpc: "2.0", id: INIT_ID, result });
-const kontextWechsel = (params) => ({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params });
+const initAntwort = (result) => ({ jsonrpc: "2.0", id: hostModul.INIT_ID, result });
+const kontextWechsel = (params) => ({ jsonrpc: "2.0", method: hostModul.METHOD_HOST_CONTEXT_CHANGED, params });
 const methoden = (root) => root.posted.map((message) => message.method);
 
 function handschlagVollstaendig(root, fall) {
@@ -410,6 +438,7 @@ const GUELTIGE_THEMES = [
 ];
 
 test("Antwort auf ui/initialize mit theme light oder dark setzt das Farbschema des Dokuments auf diesen Wert", () => {
+  const { handleHostMessage } = host();
   for (const { theme, farbschema } of GUELTIGE_THEMES) {
     const doc = makeThemeDoc();
     const root = makeThemeRoot(doc);
@@ -424,6 +453,7 @@ test("Antwort auf ui/initialize mit theme light oder dark setzt das Farbschema d
 });
 
 test("Ein Fehler beim Setzen des Farbschemas verhindert weder initialized noch die Größenmeldung", () => {
+  const { handleHostMessage } = host();
   const doc = makeThemeDoc();
   Object.defineProperty(doc.documentElement, "style", {
     get() {
@@ -462,6 +492,7 @@ const UNGUELTIGE_KONTEXTE = [
 ];
 
 test("Ungültiges oder fehlendes theme erklärt kein Farbschema, ein später gemeldetes gültiges theme gilt dann", () => {
+  const { handleHostMessage } = host();
   for (const { fall, result } of UNGUELTIGE_KONTEXTE) {
     const doc = makeThemeDoc();
     const root = makeThemeRoot(doc);
@@ -475,6 +506,7 @@ test("Ungültiges oder fehlendes theme erklärt kein Farbschema, ein später gem
 });
 
 test("host-context-changed mit ungültigem theme lässt das vorige Farbschema stehen, ein gültiges wechselt es", () => {
+  const { handleHostMessage } = host();
   const doc = makeThemeDoc();
   const root = makeThemeRoot(doc);
   handleHostMessage(root, doc, initAntwort({ hostContext: { theme: "dark" } }));
