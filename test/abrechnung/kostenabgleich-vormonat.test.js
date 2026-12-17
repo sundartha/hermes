@@ -125,12 +125,12 @@ const LOESCHZEILE = "[retention] geloescht: 1 Calls";
 const BOOT_BANNER = "Hermes Gateway laeuft auf";
 const HTTP_NICHT_GEFUNDEN = 404;
 const WIEDERANLAUF_ZEILE = "[provision-retry-sweep]";
-const ZEILEN_DER_SECHS_WAECHTER = [
+const WACHE_BEZAHLT_OHNE_NUMMER_ZEILE = "[paid-no-number]";
+const ZEILEN_DER_FUENF_WAECHTER = [
   "[cost-truing] sweep trigger=interval",
   "[number-month] faellig=",
   "[cost-cross-check] monat=",
   "[outage] alert_channel_self_test",
-  "[paid-no-number] kandidaten=",
   "[price-drift] anlass=sweep",
 ];
 const TAKT_SONDE = [
@@ -182,7 +182,6 @@ async function starteKindprozess() {
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
       COST_TRUING_SWEEP_INTERVAL_MS: String(KIND_SWEEP_TAKT_MS),
       OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: String(TAG_MS),
-      PAID_WITHOUT_NUMBER_GRACE_MS: String(TAG_MS),
       PAYMENT_ENABLED: "true",
       STRIPE_SECRET_KEY: "sk_test_takt",
       STRIPE_WEBHOOK_SECRET: "whsec_test_takt",
@@ -253,11 +252,16 @@ test("[NIE1] nach dem Start löscht der 6-Stunden-Takt bei jedem Lauf erneut abg
   assert.equal(await anrufGespeichert("call_aufbewahrung_lauf2"), false, "zweiter Lauf nach dem Start löscht nicht");
 });
 
-test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle sechs Wächter und keinen Wiederanlauf des Nummernkaufs", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle fünf Wächter, keine Wache „bezahlt ohne Nummer“ und keinen Wiederanlauf des Nummernkaufs", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = await hermesImKindprozess();
-  for (const zeile of ZEILEN_DER_SECHS_WAECHTER) {
+  for (const zeile of ZEILEN_DER_FUENF_WAECHTER) {
     assert.ok(await srv.warteBis(t, () => srv.stdout.includes(zeile)), `kein Lauf "${zeile}" im Sweep-Takt:\n${srv.stdout}`);
   }
+  assert.equal(
+    srv.stdout.includes(WACHE_BEZAHLT_OHNE_NUMMER_ZEILE),
+    false,
+    `erwartet: der Sweep-Takt startet keine Wache "bezahlt ohne Nummer" mehr:\n${srv.stdout}`,
+  );
   assert.equal(
     srv.stdout.includes(WIEDERANLAUF_ZEILE),
     false,
@@ -267,7 +271,7 @@ test("[NIE2] der Sweep-Takt im Abstand COST_TRUING_SWEEP_INTERVAL_MS weckt alle 
 
 test("[NIE3] Aufbewahrungs- und Sweep-Takt halten den Prozess nicht am Leben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = await hermesImKindprozess();
-  assert.ok(await srv.warteBis(t, () => srv.stdout.includes(ZEILEN_DER_SECHS_WAECHTER[0])), `Sweep-Takt läuft nicht:\n${srv.stdout}`);
+  assert.ok(await srv.warteBis(t, () => srv.stdout.includes(ZEILEN_DER_FUENF_WAECHTER[0])), `Sweep-Takt läuft nicht:\n${srv.stdout}`);
   for (const abstand of [SECHS_STUNDEN_MS, KIND_SWEEP_TAKT_MS]) {
     const takte = takteMitAbstand(srv.stdout, abstand);
     assert.ok(takte.length > 0, `kein Takt mit ${abstand} ms:\n${srv.stdout}`);

@@ -337,16 +337,11 @@ import {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   platformHoldEscalationCandidates,
-  paidWithoutNumberCandidates,
   bindPlatformNumber,
   setSuspendedAtIfAbsent,
-  setKycLevel,
-  setTenantSubscription,
 } from "../../src/store/state-ops.js";
-import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
-const GRACE_MS = 60_000;
 const MAX_AGE_MS = 120_000;
 const BEZUGSZEIT_ISO = "2026-01-01T00:00:00.000Z";
 const BEZUGSZEIT_MS = Date.parse(BEZUGSZEIT_ISO);
@@ -513,26 +508,6 @@ test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt dur
     platformHoldEscalationCandidates(zustand, { nowMs: grenze, maxAgeMs: MAX_AGE_MS }).map((n) => n.id);
   assert.deepEqual(ids(nowMs + 1), [festgehalten.id]);
   assert.deepEqual(ids(nowMs), []);
-});
-
-test("paidWithoutNumberCandidates: zahlender Abonnent ohne Live-Nummer nach Karenz, Grenze exakt", () => {
-  const zustand = makeDefaultState();
-  const paidSinceSec = BEZUGSZEIT_MS / 1000;
-  const bezahlt = (tenantId) => {
-    registerTenant(zustand, tenantId);
-    setKycLevel(zustand, tenantId, KYC_LEVEL.CARD);
-    setTenantSubscription(zustand, tenantId, { currentPeriodStart: paidSinceSec });
-  };
-  bezahlt("t_ohne");
-  bezahlt("t_mit");
-  requestNumber(zustand, { tenantId: "t_mit", ...CAPS });
-  registerTenant(zustand, "t_ohne_abo");
-  setTenantSubscription(zustand, "t_ohne_abo", { currentPeriodStart: paidSinceSec });
-  const kyc = { graceMs: GRACE_MS, kycMinLevel: KYC_LEVEL.CARD };
-  assert.deepEqual(paidWithoutNumberCandidates(zustand, { nowMs: BEZUGSZEIT_MS + GRACE_MS, ...kyc }), []);
-  assert.deepEqual(paidWithoutNumberCandidates(zustand, { nowMs: BEZUGSZEIT_MS + GRACE_MS + 1, ...kyc }), [
-    { tenantId: "t_ohne", paidSinceIso: BEZUGSZEIT_ISO },
-  ]);
 });
 
 test("requestNumber vergibt eine Kennung mit Praefix num_", () => {

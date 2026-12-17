@@ -1738,7 +1738,6 @@ const ABRECHNUNG_ZAHLEN = [
   ["INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS", "inboundOutageAlertMinAttempts", 20, 1, undefined],
   ["INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT", "inboundOutageAlertFailSharePercent", 10, 0, 100],
   ["PLATFORM_HOLD_ESCALATION_MAX_AGE_MS", "platformHoldEscalationMaxAgeMs", 86400000, 0, undefined],
-  ["PAID_WITHOUT_NUMBER_GRACE_MS", "paidWithoutNumberGraceMs", 3600000, 0, undefined],
   ["TTS_CHARACTER_QUOTA", "ttsCharacterQuota", 39981, 1, undefined],
   ["TTS_CHARACTER_QUOTA_WARN_PERCENT", "ttsCharacterQuotaWarnPercent", 75, 0, 100],
   ["TTS_QUOTA_CYCLE_ANCHOR_DAY", "ttsQuotaCycleAnchorDay", 3, 1, 28],
