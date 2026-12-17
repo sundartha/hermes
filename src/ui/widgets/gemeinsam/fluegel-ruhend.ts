@@ -1,9 +1,9 @@
-import type { FluegelOptionen, Wirt } from "./fluegel-animation.ts";
+import type { FluegelOptionen } from "./fluegel-animation.ts";
 
 const RUHE_GROESSE_PX = 86;
 const RUHE_BILDRATE = 24;
 
-interface Element extends Wirt {
+interface Element {
   readonly dataset?: { readonly wingSize?: string };
   readonly src: string;
   readonly style: { display: string };

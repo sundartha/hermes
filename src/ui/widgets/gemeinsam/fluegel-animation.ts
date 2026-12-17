@@ -55,7 +55,7 @@ interface Leinwand {
   getContext(art: "2d"): Zeichenflaeche | null;
 }
 
-export interface Wirt {
+interface Wirt {
   readonly ownerDocument: Tintendokument<Bild>;
   appendChild(kind: Leinwand): unknown;
   removeChild(kind: Leinwand): unknown;
