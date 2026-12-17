@@ -26,6 +26,7 @@ import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
 import { runStuendlicherAbgleich } from "../billing/stuendlicher-abgleich.ts";
+import { anrufeAbgleichen } from "../telephony/anruf-abgleich.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
@@ -89,7 +90,7 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps }) {
+async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleContractEndCleanup(zeitplan, {
     store,
@@ -97,7 +98,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
-  await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null } });
+  await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
 }
 
 export async function wireWebLogin({
@@ -111,6 +112,7 @@ export async function wireWebLogin({
   stripeWebhookPath,
   appPath,
   messaging,
+  anrufAbschluss,
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
@@ -187,8 +189,15 @@ export async function wireWebLogin({
 
   console.log("[boot] Web-Login aktiv");
 
+  const abgleich = {
+    bereiche: speicherBereiche(store),
+    provision,
+    anrufe: async () => {
+      if (anrufAbschluss) await anrufeAbgleichen({ logger: console, leseGespraech: anrufAbschluss.leseGespraech, wege: { ...anrufAbschluss.wege, store } });
+    },
+  };
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps });
+    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

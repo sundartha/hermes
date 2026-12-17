@@ -95,6 +95,9 @@ const durableAudit = makeDurableAudit({ audit, auditStoreRef });
 
 const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, tenantId });
 
+const leseGespraech = (conversationId) =>
+  elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId });
+
 const elKostenRead = {
   fetchConversation: (conversationId) =>
     elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId }),
@@ -291,6 +294,7 @@ const deps = {
   store,
   audit,
   callFinish,
+  leseGespraech,
   lifecycle,
   provisioning,
   outboundGates,

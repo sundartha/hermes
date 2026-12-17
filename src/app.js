@@ -312,6 +312,7 @@ export async function buildApp(deps) {
     store,
     audit,
     callFinish,
+    leseGespraech,
     lifecycle,
     provisioning,
     ttsStore,
@@ -356,6 +357,7 @@ export async function buildApp(deps) {
         stripeWebhookPath: STRIPE_WEBHOOK_PATH,
         appPath: APP_PATH,
         messaging,
+        anrufAbschluss: { leseGespraech, wege: { finishCall: callFinish.finishCall, terminateAndBillCall, billThunk } },
       });
     });
   }

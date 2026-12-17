@@ -544,6 +544,13 @@ export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean
   );
 }
 
+export function mandantenMitHaengenderNummer(state: MitNummern): string[] {
+  const mandanten = state.numbers
+    .filter((number) => number.status === NUMBER_STATUS.PROVISIONING)
+    .map((number) => number.tenantId);
+  return [...new Set(mandanten)];
+}
+
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
   const number = transitionNumber(state, numberId, NUMBER_STATUS.RELEASED);
   number.e164 = null;
