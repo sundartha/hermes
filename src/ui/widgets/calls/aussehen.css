@@ -1,0 +1,15 @@
+  .w{max-height:760px}
+  .liste{box-sizing:border-box;flex:0 1 auto;min-height:0;max-height:480px;overflow-y:auto;margin-top:20px;padding:4px 12px 8px;display:flex;flex-direction:column}
+  .liste:empty{display:none}
+  .liste .row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"kreis name zeit" "kreis text zeit";column-gap:14px;align-items:start;padding:14px 0}
+  .liste .row+.row{border-top:1px solid var(--hair)}
+  .liste .cell[data-field="direction"],.liste .cell[data-field="status"]{display:none}
+  .liste .cell[data-field="counterparty"]{grid-area:name;font-size:16px;line-height:22px;font-weight:500;overflow-wrap:anywhere}
+  .liste .cell[data-field="summary"]{grid-area:text;font-size:14px;line-height:20px;color:var(--fg2);overflow-wrap:anywhere}
+  .liste .cell[data-field="summary"]:empty{display:none}
+  .liste .cell[data-field="startedAt"]{grid-area:zeit;font-size:13px;line-height:22px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .kreis{grid-area:kreis;box-sizing:border-box;width:36px;height:36px;margin-top:3px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .kreis::before{content:"";width:14px;height:14px;background:currentColor;-webkit-mask:center/14px 14px no-repeat var(--pfeil);mask:center/14px 14px no-repeat var(--pfeil)}
+  .kreis.ein{--pfeil:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4l6 6M10 5v5H5'/%3E%3C/svg%3E");border:1px solid var(--fg);color:var(--fg)}
+  .kreis.aus{--pfeil:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10L10 4M5 4h5v5'/%3E%3C/svg%3E");background:var(--fg);color:var(--bg)}
+  .kreis.verpasst{background:transparent;border:1px dashed var(--line2);color:var(--fg2)}
