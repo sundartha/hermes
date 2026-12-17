@@ -25,7 +25,7 @@ const KONFIGURATION = {
     stripeCustomerRetryDelayMs: 0,
     numberSetupFeeCents: 0,
   },
-  provisioning: { releaseGraceMs: 0, provisioningCountry: "DE" },
+  provisioning: { provisioningCountry: "DE" },
 };
 
 const withStripeStub = makeStripeStub(config, STRIPE_LESEN_SCHLUESSEL);

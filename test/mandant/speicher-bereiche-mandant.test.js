@@ -69,6 +69,7 @@ async function starteSelbstbedienung(store) {
       paymentEnabled: true,
       paymentCurrency: "eur",
       numberSetupFeeCents: 0,
+      minutenJeTarif: { starter: 100, business: 300 },
     }),
     billing: {},
     accounts: null,

@@ -433,7 +433,7 @@ test("Neuer Tenant erhaelt das Land aus provisioningCountry", async () => {
     deps: {
       config: {
         ...devConfig,
-        provisioning: { releaseGraceMs: 0, provisioningCountry: "FR" },
+        provisioning: { provisioningCountry: "FR" },
       },
     },
   });
