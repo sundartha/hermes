@@ -59,7 +59,6 @@ billing.outageAlertMinFailures
 billing.outageAlertRetryMs
 billing.outageAlertSelfTestIntervalMs
 billing.outageAlertWindowMs
-billing.paidWithoutNumberGraceMs
 billing.paymentCurrency
 billing.platformAlertSmsTo
 billing.betterstackAlertUrl

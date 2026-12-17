@@ -15,7 +15,6 @@ import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
-import { resolvePeriodStartIso } from "../../billing/period.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
 import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
@@ -27,7 +26,6 @@ import {
   findTenant,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
-  tenantSubscription,
   type KycStufe,
   type Mandant,
   type MandantZustand,
@@ -710,24 +708,6 @@ export function platformHoldEscalationCandidates(
     const { hold } = tenantNumbersForErase(state, tenant.id);
     for (const { number, reason } of hold)
       if (reason === NUMBER_HOLD_REASON.PLATFORM_IN_USE) candidates.push(number);
-  }
-  return candidates;
-}
-
-export function paidWithoutNumberCandidates(
-  state: MandantUndNummern,
-  { nowMs, graceMs, kycMinLevel }: { nowMs: number; graceMs: number; kycMinLevel: KycStufe },
-): { tenantId: string; paidSinceIso: string }[] {
-  const candidates: { tenantId: string; paidSinceIso: string }[] = [];
-  for (const tenant of state.tenants) {
-    if (!tenantActiveSubscriber(state, tenant.id, kycMinLevel)) continue;
-    if (tenantHasLiveNumber(state, tenant.id)) continue;
-    const paidSinceIso = resolvePeriodStartIso(tenantSubscription(state, tenant.id));
-    if (!paidSinceIso) continue;
-    const paidSinceMs = Date.parse(paidSinceIso);
-    if (Number.isNaN(paidSinceMs)) continue;
-    if (nowMs - paidSinceMs <= graceMs) continue;
-    candidates.push({ tenantId: tenant.id, paidSinceIso });
   }
   return candidates;
 }

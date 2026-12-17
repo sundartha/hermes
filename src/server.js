@@ -19,7 +19,6 @@ import { terminateAndBillCall, hangUpAction, billThunk } from "./telephony/call-
 import { makeCallFinish } from "./telephony/call-finish.ts";
 import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./telephony/outage-report.ts";
-import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
@@ -132,7 +131,6 @@ const inboundTrunkSweep = makeTrunkSweep({
   jetzt: jetztDatum,
 });
 
-const paidWithoutNumberWatch = makePaidWithoutNumberWatch({ store, config, audit: durableAudit });
 
 const priceDriftWatch = makePriceDriftWatch({
   store,
@@ -309,7 +307,6 @@ const deps = {
   durableAudit,
   durableAuditFor,
   outageWatch,
-  paidWithoutNumberWatch,
   priceDriftWatch,
   nachbuchlauf,
   anrufkostenLauf,

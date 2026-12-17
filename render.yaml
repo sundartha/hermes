@@ -250,8 +250,6 @@ services:
         value: "10"
       - key: PLATFORM_HOLD_ESCALATION_MAX_AGE_MS
         value: "86400000"
-      - key: PAID_WITHOUT_NUMBER_GRACE_MS
-        value: "3600000"
       - key: PLATFORM_ALERT_MAIL_TO
         sync: false
       - key: BUDGET_MONTH_ENABLED

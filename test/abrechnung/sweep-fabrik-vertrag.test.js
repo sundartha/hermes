@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeOutageWatch } from "../../src/telephony/outage-report.ts";
-import { makePaidWithoutNumberWatch } from "../../src/billing/paid-without-number-watch.ts";
 import { makePriceDriftWatch } from "../../src/billing/price-drift-watch.ts";
 import { runSweepTick } from "../../src/boot.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -52,14 +51,9 @@ function aufzeichnend(fabrikErgebnis, watchName, gerufen) {
   });
 }
 
-test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben aller drei Wachen-Fabriken durch und ruft jede Wache", () => {
+test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben beider Wachen-Fabriken durch und ruft jede Wache", () => {
   const gerufen = new Set();
   const outageWatch = makeOutageWatch(fakeDeps());
-  const paidWithoutNumberWatch = makePaidWithoutNumberWatch({
-    store: fakeDeps().store,
-    config: withConfigNamespaces({ paidWithoutNumberGraceMs: 0 }),
-    audit: () => {},
-  });
   const priceDriftWatch = makePriceDriftWatch({
     ...fakeDeps(),
     config: withConfigNamespaces({ paymentEnabled: false, priceDriftMinIntervalMs: 0 }),
@@ -74,7 +68,6 @@ test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben aller drei Wachen-Fabr
     runSweepTick({
       ...uebrigeLaeufe,
       outageWatch: aufzeichnend(outageWatch, "outageWatch", gerufen),
-      paidWithoutNumberWatch: aufzeichnend(paidWithoutNumberWatch, "paidWithoutNumberWatch", gerufen),
       priceDriftWatch: aufzeichnend(priceDriftWatch, "priceDriftWatch", gerufen),
     }),
   );
@@ -82,7 +75,6 @@ test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben aller drei Wachen-Fabr
     "outageWatch.runAlertChannelSelfTest",
     "outageWatch.runHoldEscalationSweep",
     "outageWatch.runRecoverySweep",
-    "paidWithoutNumberWatch.runPaidWithoutNumberSweep",
     "priceDriftWatch.runPriceDriftSweep",
   ]);
 });
@@ -106,7 +98,6 @@ const TEILLAEUFE = [
   { name: "outage-recovery", zweig: "outageWatch", methode: "runRecoverySweep", logTag: "[outage-watch]" },
   { name: "outage-selftest", zweig: "outageWatch", methode: "runAlertChannelSelfTest", logTag: "[outage-watch]" },
   { name: "outage-hold-escalation", zweig: "outageWatch", methode: "runHoldEscalationSweep", logTag: "[outage-watch]" },
-  { name: "paid-without-number", zweig: "paidWithoutNumberWatch", methode: "runPaidWithoutNumberSweep", logTag: "[paid-no-number]" },
   { name: "price-drift", zweig: "priceDriftWatch", methode: "runPriceDriftSweep", logTag: "[price-drift]" },
   { name: "vorspann-aufraeumen", zweig: "vorspannZustand", methode: "raeumeAbgelaufene", logTag: "[vorspann-aufraeumen]" },
   { name: "sprachminute-nachbuchen", zweig: "nachbuchlauf", methode: "nachbuchen", logTag: "[billing] nachbuchen:" },

@@ -29,7 +29,6 @@ const TEILLAEUFE = [
   { name: "outage-recovery", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runRecoverySweep() },
   { name: "outage-selftest", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runAlertChannelSelfTest() },
   { name: "outage-hold-escalation", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runHoldEscalationSweep() },
-  { name: "paid-without-number", logTag: "[paid-no-number]", lauf: (wachen) => wachen.paidWithoutNumberWatch.runPaidWithoutNumberSweep() },
   { name: "price-drift", logTag: "[price-drift]", lauf: (wachen) => wachen.priceDriftWatch.runPriceDriftSweep() },
   { name: "vorspann-aufraeumen", logTag: "[vorspann-aufraeumen]", lauf: async (wachen) => wachen.vorspannZustand.raeumeAbgelaufene() },
   { name: "sprachminute-nachbuchen", logTag: NACHBUCHEN_LOG, lauf: async (wachen) => wachen.nachbuchlauf.nachbuchen() },
