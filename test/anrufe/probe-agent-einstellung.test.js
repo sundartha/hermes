@@ -25,6 +25,7 @@ const ZIEL = "+12722205602";
 const GUT = Object.freeze({ status: "active", ownerName: "Probe GmbH", firstName: "Anna" });
 const SOLL = Object.freeze({ auftraggeber: "Probe GmbH", vorname: "Anna" });
 const NICHT_LESBAR = ["agent_nicht_lesbar"];
+const ELEVENLABS_HOECHSTDAUER_S = 7200;
 const LAUF_FRIST_MS = 60_000;
 const ABWEICHUNGEN = Object.freeze([
   ["agent.language", "de"],
@@ -86,6 +87,7 @@ async function erwarteMaengel(konfiguration, erwartet) {
 }
 
 test("Agent-Einstellung: entspricht der Agent der Vorlage, ist die Liste leer, nach einem Abruf mit dem Schlüssel des Dienstes", async () => {
+  assert.equal(vorlagenKonfiguration().conversation.max_duration_seconds, ELEVENLABS_HOECHSTDAUER_S, "die Vorlage fuehrt die Hoechstdauer 7200 s");
   await mitDienst({}, async ({ maengel, abrufe }) => {
     assert.deepEqual(await maengel(), []);
     assert.deepEqual(abrufe, [{ methode: "GET", pfad: `/v1/convai/agents/${AGENT_ID}`, schluessel: ANBIETER_SCHLUESSEL }]);

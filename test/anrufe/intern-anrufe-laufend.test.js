@@ -7,7 +7,7 @@ import {
   laufendeAnrufe,
   makeInternAnrufeLaufendRoutes,
 } from "../../src/routes/intern-anrufe-laufend.js";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
@@ -24,13 +24,15 @@ const ZWEI_MINUTEN_MS = 120_000;
 const FUENF_MINUTEN_MS = 300_000;
 const SECHS_MINUTEN_MS = 360_000;
 const DREI_STUNDEN_MS = 10_800_000;
+const KLINGELT_SEIT_1900_S_MS = 1_900_000;
+const KLINGELT_SEIT_7201_S_MS = 7_201_000;
 const EIGENE_HOECHSTDAUER_S = 60;
 const FESTE_UHR_MS = Date.parse("2026-10-04T12:00:00.000Z");
 const ERWARTET_LAUFEND = 2;
 const ABGELEHNT = Object.freeze({ error: "unauthorized" });
 const KEIN_ZWISCHENSPEICHER = "no-store";
 const AUTH_FEHLER_ZEILE = "auth_failed";
-const FASSADEN_TEIL = Object.freeze({ classifyCallTime, MAX_CALL_DURATION_CAP_S });
+const FASSADEN_TEIL = Object.freeze({ classifyCallTime, ELEVENLABS_HOECHSTDAUER_S });
 
 function vor(abstandMs, bezugMs) {
   return new Date(bezugMs - abstandMs).toISOString();
@@ -150,10 +152,18 @@ test("Paket 15: gezaehlt werden nur aktive Anrufe innerhalb ihrer Hoechstdauer",
   assert.equal(await nur("call_p15_abgebrochen"), 0);
 });
 
-test("Paket 15: die Speicher-Fassade reicht classifyCallTime und MAX_CALL_DURATION_CAP_S an den Endpunkt weiter", async () => {
+test("Ein klingelnder Anruf ohne answeredAt zaehlt 1900 s nach dem Waehlen als laufend, nach 7201 s nicht mehr", async () => {
+  const klingelt = (seitMs) => ({ id: "call_klingelt", status: "active", startedAt: vor(seitMs, FESTE_UHR_MS) });
+  const { speicher: fassade } = await oeffneFassadeAufPglite();
+  const zaehlen = (call) => laufendeAnrufe({ ...fassade, aktiveAnrufeAlle: async () => [call] }, FESTE_UHR_MS);
+  assert.equal(await zaehlen(klingelt(KLINGELT_SEIT_1900_S_MS)), 1, "ein seit 1900 s klingelnder Anruf laeuft noch, der Deploy wartet auf ihn");
+  assert.equal(await zaehlen(klingelt(KLINGELT_SEIT_7201_S_MS)), 0, "7200 s nach dem Waehlen gilt er als abgelaufen");
+});
+
+test("Paket 15: die Speicher-Fassade reicht classifyCallTime und ELEVENLABS_HOECHSTDAUER_S an den Endpunkt weiter", async () => {
   const { speicher: fassade } = await oeffneFassadeAufPglite();
   assert.equal(fassade.classifyCallTime, classifyCallTime);
-  assert.equal(fassade.MAX_CALL_DURATION_CAP_S, MAX_CALL_DURATION_CAP_S);
+  assert.equal(fassade.ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_HOECHSTDAUER_S);
 });
 
 test("Paket 15: jede Antwort des Endpunkts verbietet das Zwischenspeichern", async () => {

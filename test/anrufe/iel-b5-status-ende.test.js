@@ -135,7 +135,6 @@ function baueLifecycle({ harness, folge }) {
     reattachActiveCallCore,
     cappedEndedAtMs: ops.cappedEndedAtMs,
     classifyCallTime: ops.classifyCallTime,
-    blockingBudgetAxis: () => "tenant",
     setBudgetWatchTimer: (fn) => {
       budgetTimers.push(fn);
       return { unref() {} };

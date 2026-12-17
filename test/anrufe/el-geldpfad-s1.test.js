@@ -6,12 +6,11 @@ import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { REQUEST_TIMEOUT_MS } from "../../src/elevenlabs/convai.ts";
 import {
   EL_ABORT_PROVIDER_TIMEOUT_MS,
-  ELEVENLABS_PROVIDER_MAX_DURATION_S,
   makeElevenLabsOutbound,
 } from "../../src/elevenlabs/outbound.js";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { publicCall } from "../../src/store/views.ts";
 import { billThunk, elevenLabsHangUpAction, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
@@ -59,13 +58,13 @@ function makeOutbound(store, extra) {
 }
 
 const ZOMBIE_UEBERZUG_S = 600;
-const ANBIETER_MINUTEN = ELEVENLABS_PROVIDER_MAX_DURATION_S / SECONDS_PER_MINUTE;
-const PLATTFORM_MINUTEN = MAX_CALL_DURATION_CAP_S / SECONDS_PER_MINUTE;
+const EIGENE_FRIST_S = 1800;
+const EIGENE_FRIST_MINUTEN = EIGENE_FRIST_S / SECONDS_PER_MINUTE;
 
-test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht werden die ANBIETER-Minuten, nicht die Plattform-Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht werden die 30 Minuten der eigenen Frist, kein Deckel von 600 s", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { state, call } = seedActiveCall({
-    maxDurationS: MAX_CALL_DURATION_CAP_S,
-    laufzeitSekunden: MAX_CALL_DURATION_CAP_S + ZOMBIE_UEBERZUG_S,
+    maxDurationS: EIGENE_FRIST_S,
+    laufzeitSekunden: EIGENE_FRIST_S + ZOMBIE_UEBERZUG_S,
   });
   const store = storeOpsFacade(state);
   let billed = false;
@@ -88,26 +87,21 @@ test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht wer
   const gebuchteSekunden = (Date.parse(call.endedAt) - Date.parse(call.answeredAt)) / MS_PER_SECOND;
   assert.equal(
     gebuchteSekunden,
-    ELEVENLABS_PROVIDER_MAX_DURATION_S,
-    "der gekappte Ende-Anker muss am ANBIETER-Deckel haengen, nicht an der anrufeigenen Frist",
+    EIGENE_FRIST_S,
+    "der gekappte Ende-Anker haengt an der Hoechstdauer des Anrufs",
   );
   assert.equal(
     voiceMinutesOf(call),
-    ANBIETER_MINUTEN,
-    `gebucht gehoeren ${ANBIETER_MINUTEN} Minuten (Anbieter-Deckel)`,
-  );
-  assert.notEqual(
-    voiceMinutesOf(call),
-    PLATTFORM_MINUTEN,
-    `${PLATTFORM_MINUTEN} statt ${ANBIETER_MINUTEN} Minuten ist der Defekt: das Dreifache, bei 30 ct/min 9,00 statt 3,00 EUR je Anruf`,
+    EIGENE_FRIST_MINUTEN,
+    `gebucht gehoeren ${EIGENE_FRIST_MINUTEN} Minuten (Hoechstdauer des Anrufs)`,
   );
 });
 
-test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das Minimum, kein Festwert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - gekappt wird an der Frist des Anrufs, kein Festwert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const KURZE_FRIST_S = 120;
   const { state, call } = seedActiveCall({
     maxDurationS: KURZE_FRIST_S,
-    laufzeitSekunden: MAX_CALL_DURATION_CAP_S,
+    laufzeitSekunden: ELEVENLABS_HOECHSTDAUER_S,
   });
   const store = storeOpsFacade(state);
   let billed = false;
@@ -130,7 +124,7 @@ test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - die Kappung ist das
   assert.equal(
     (Date.parse(call.endedAt) - Date.parse(call.answeredAt)) / MS_PER_SECOND,
     KURZE_FRIST_S,
-    "eine Frist UNTER dem Anbieter-Deckel muss weiterhin gewinnen - sonst waere aus dem Minimum ein Festwert geworden",
+    "gekappt wird an der eigenen Frist des Anrufs, nicht an einem Festwert",
   );
 });
 
@@ -140,7 +134,7 @@ const GRUND_LAUFEND = "call_duration_secs_unknown_conversation_in_progress";
 
 test("S1-B: Abbruch auf ein LAUFENDES Gespraech (in-progress, Dauer 0) loescht den Buchungsanker NICHT - vier Minuten bleiben vier Minuten", async () => {
   const { state, call } = seedActiveCall({
-    maxDurationS: MAX_CALL_DURATION_CAP_S,
+    maxDurationS: ELEVENLABS_HOECHSTDAUER_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
   });
   const store = storeOpsFacade(state);
@@ -181,7 +175,7 @@ test("S1-B: Abbruch auf ein LAUFENDES Gespraech (in-progress, Dauer 0) loescht d
 
 test("S1-B: meldet ElevenLabs ein BEENDETES Gespraech mit Dauer 0, bleibt answeredAt der Zeitpunkt aus call.answered und gebucht wird ab dort", async () => {
   const { state, call } = seedActiveCall({
-    maxDurationS: MAX_CALL_DURATION_CAP_S,
+    maxDurationS: ELEVENLABS_HOECHSTDAUER_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
   });
   const store = storeOpsFacade(state);
@@ -214,7 +208,7 @@ test("S1-B: meldet ElevenLabs ein BEENDETES Gespraech mit Dauer 0, bleibt answer
 
 test("S1-B: der Grund verlaesst den Server ueber den Anruf-Datensatz (publicCall/GET /api/calls/{id}) - ohne Kostenfelder", () => {
   const { state, call } = seedActiveCall({
-    maxDurationS: MAX_CALL_DURATION_CAP_S,
+    maxDurationS: ELEVENLABS_HOECHSTDAUER_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
   });
   ops.recordAnsweredUnclearReason(state, call.id, GRUND_LAUFEND);
@@ -263,7 +257,7 @@ const stummerAnbieter = (_url, init) =>
 
 test("S1-C: ein stummer Anbieter laesst den Abbruch nach der KURZEN Frist zurueckkommen, nicht nach 120 s", async () => {
   const { state, call } = seedActiveCall({
-    maxDurationS: MAX_CALL_DURATION_CAP_S,
+    maxDurationS: ELEVENLABS_HOECHSTDAUER_S,
     laufzeitSekunden: GESPRAECHSDAUER_S,
   });
   const el = makeOutbound(storeOpsFacade(state));

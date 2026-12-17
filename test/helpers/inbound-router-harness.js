@@ -11,7 +11,7 @@ function makeHarnessConfig() {
       platformSpendCapCents: 300000,
       budgetMonthEnabled: false,
     },
-    safety: { capFarewellLeadMs: 0, skipTwilioSignatureCheck: true },
+    safety: { skipTwilioSignatureCheck: true },
     server: { publicUrl: "https://agent.test" },
     voice: {
       elevenLabsInbound: { enabled: false },

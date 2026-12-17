@@ -9,6 +9,7 @@ import {
   classifyCallTime,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 
 const ANCHOR = Date.parse("2026-01-01T00:00:00.000Z");
 const DEFAULT_MAX_S = 300;
@@ -90,6 +91,24 @@ test("classifyCallTime: ueberzogen (remaining=0) -> expired=true", () => {
   const c = call({ answeredAt: new Date(ANCHOR).toISOString(), maxDurationS: 180 });
   const nowMs = ANCHOR + SECONDS_400 * MS_PER_S;
   assert.deepEqual(classifyCallTime(c, nowMs, DEFAULT_MAX_S), { remaining: 0, expired: true });
+});
+
+const GRENZE_EINES_LAUFENDEN_ANRUFS = [
+  { fall: "klingelt seit 40 s", gewaehltVorS: 40, abgelaufen: false },
+  { fall: "klingelt seit 1900 s", gewaehltVorS: 1900, abgelaufen: false },
+  { fall: "nie abgehoben, vor 7201 s gewaehlt", gewaehltVorS: 7201, abgelaufen: true },
+  { fall: "vor 5 s abgehoben, Hoechstdauer noch nicht geschrieben", gewaehltVorS: 45, abgehobenVorS: 5, abgelaufen: false },
+  { fall: "vor 5 s abgehoben, Hoechstdauer 0", gewaehltVorS: 45, abgehobenVorS: 5, maxDurationS: 0, abgelaufen: false },
+  { fall: "vor 181 s abgehoben, Hoechstdauer 180 s", gewaehltVorS: 200, abgehobenVorS: 181, maxDurationS: 180, abgelaufen: true },
+  { fall: "vor 1801 s abgehoben, Hoechstdauer 7200 s", gewaehltVorS: 1830, abgehobenVorS: 1801, maxDurationS: 7200, abgelaufen: false },
+];
+
+test("classifyCallTime mit dem Hoechstwert 7200 s: Anker ist answeredAt, sonst startedAt; Grenze ist maxDurationS, sonst 7200 s", () => {
+  const vor = (sekunden) => (sekunden === undefined ? null : new Date(ANCHOR - sekunden * MS_PER_S).toISOString());
+  for (const { fall, gewaehltVorS, abgehobenVorS, maxDurationS = null, abgelaufen } of GRENZE_EINES_LAUFENDEN_ANRUFS) {
+    const c = call({ startedAt: vor(gewaehltVorS), answeredAt: vor(abgehobenVorS), maxDurationS });
+    assert.equal(classifyCallTime(c, ANCHOR, ELEVENLABS_HOECHSTDAUER_S).expired, abgelaufen, fall);
+  }
 });
 
 test("setCallEndedAt: aktiver Call wird terminalisiert mit dem EXPLIZITEN Anker (nicht Date.now())", () => {
