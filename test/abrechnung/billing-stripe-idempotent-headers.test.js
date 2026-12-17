@@ -50,16 +50,15 @@ test("Stripe-Fristen: antwortet Stripe auf createSubscriptionCheckoutSession nic
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
 });
 
-test("Stripe-Fristen: antwortet Stripe auf scheduleCancellation nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
+test("Stripe-Fristen: antwortet Stripe auf createSubscription nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
   const fristen = await fristenBeiSchweigendemStripe(() =>
-    stripeBilling.scheduleCancellation({ subscriptionId: "sub_1", idempotencyKey: "cancel_key_1" }),
-  );
-  assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
-});
-
-test("Stripe-Fristen: antwortet Stripe auf unscheduleCancellation nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
-  const fristen = await fristenBeiSchweigendemStripe(() =>
-    stripeBilling.unscheduleCancellation({ subscriptionId: "sub_1", idempotencyKey: "cancel_key_2" }),
+    stripeBilling.createSubscription({
+      tenantRef: "tenant_a",
+      customerId: "cus_1",
+      priceId: "price_1",
+      paymentMethodId: "pm_1",
+      idempotencyKey: "sub_key_1",
+    }),
   );
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
 });

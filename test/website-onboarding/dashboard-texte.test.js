@@ -20,10 +20,7 @@ import { STRINGS } from "../../apps/web/src/lib/i18n.js";
 import {
   CANCEL_BUTTON_LABEL,
   CANCEL_BUTTON_LABEL_EN,
-  CONFIRM_CANCEL_BUTTON_LABEL,
-  CONFIRM_CANCEL_BUTTON_LABEL_EN,
   cancelButtonLabel,
-  confirmCancelButtonLabel,
   planTiles,
 } from "../../apps/web/src/lib/subscribe.js";
 
@@ -164,32 +161,26 @@ for (const sprache of ["en", "de"]) {
 }
 
 const KUENDIGUNGS_WORTLAUT = {
-  de: { kuendigen: "Verträge kündigen", bestaetigen: "Jetzt kündigen" },
-  en: { kuendigen: "Cancel contracts", bestaetigen: "Cancel now" },
+  de: "Verträge hier kündigen",
+  en: "Cancel contracts here",
 };
 
 function textTeile(wert) {
   return [wert].flat().map((teil) => (typeof teil === "string" ? teil : (teil?.text ?? "")));
 }
 
-test("§ 312k: die Kündigungsknöpfe tragen je Sprache genau den gesetzlichen Wortlaut", () => {
-  assert.equal(CANCEL_BUTTON_LABEL, KUENDIGUNGS_WORTLAUT.de.kuendigen);
-  assert.equal(CONFIRM_CANCEL_BUTTON_LABEL, KUENDIGUNGS_WORTLAUT.de.bestaetigen);
-  assert.equal(CANCEL_BUTTON_LABEL_EN, KUENDIGUNGS_WORTLAUT.en.kuendigen);
-  assert.equal(CONFIRM_CANCEL_BUTTON_LABEL_EN, KUENDIGUNGS_WORTLAUT.en.bestaetigen);
+test("§ 312k: der Kündigungslink trägt je Sprache genau seinen Wortlaut", () => {
+  assert.equal(CANCEL_BUTTON_LABEL, KUENDIGUNGS_WORTLAUT.de);
+  assert.equal(CANCEL_BUTTON_LABEL_EN, KUENDIGUNGS_WORTLAUT.en);
   for (const sprache of ["de", "en"]) {
-    const angezeigt = mitSprache(sprache, () => ({
-      kuendigen: cancelButtonLabel(),
-      bestaetigen: confirmCancelButtonLabel(),
-    }));
-    assert.deepEqual(angezeigt, KUENDIGUNGS_WORTLAUT[sprache], `§ 312k-Wortlaut auf ${sprache} muss unverändert sein`);
+    const angezeigt = mitSprache(sprache, () => cancelButtonLabel());
+    assert.equal(angezeigt, KUENDIGUNGS_WORTLAUT[sprache], `Wortlaut des Kündigungslinks auf ${sprache}`);
   }
 });
 
-test("§ 312k: der Wortlaut der Kündigungsknöpfe steht in keinem Wert von STRINGS.de", () => {
-  const verboten = [CANCEL_BUTTON_LABEL, CONFIRM_CANCEL_BUTTON_LABEL];
+test("§ 312k: der Wortlaut des Kündigungslinks steht in keinem Wert von STRINGS.de", () => {
   const treffer = Object.entries(STRINGS.de).filter(([, wert]) =>
-    textTeile(wert).some((teil) => verboten.some((wortlaut) => teil.includes(wortlaut))),
+    textTeile(wert).some((teil) => teil.includes(CANCEL_BUTTON_LABEL)),
   );
   assert.deepEqual(treffer, [], "der gesetzlich vorgegebene § 312k-Wortlaut darf nie übersetzbar im Wörterbuch stehen");
 });

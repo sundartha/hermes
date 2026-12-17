@@ -16,8 +16,6 @@ import {
   numberSetupFeeFrom,
   shouldPollNumberStatus,
   startBillingSetupCheckout,
-  startBillingCancel,
-  startBillingResume,
   subscriptionFrom,
   addNewsletterRecipient,
   removeNewsletterRecipient,
@@ -389,58 +387,6 @@ test("subscriptionFrom: fehlendes Feld/fehlender Block -> neutrale Defaults, can
     currentPeriodEnd: 1,
     cancelAtPeriodEnd: false,
   });
-});
-
-test("startBillingCancel postet same-origin die Sprache der Seite, KEIN Authorization-Header", async () => {
-  const f = stubFetch(() =>
-    fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: true, currentPeriodEnd: 123 } }),
-  );
-  try {
-    const result = await startBillingCancel();
-    assert.deepEqual(result, { cancelAtPeriodEnd: true, currentPeriodEnd: 123 });
-    const { path, options } = f.calls[0];
-    assert.equal(path, "/api/self-service/billing/cancel");
-    assert.equal(options.method, "POST");
-    assert.equal(options.credentials, "same-origin");
-    assert.deepEqual(
-      JSON.parse(options.body ?? "null"),
-      { sprache: getLang() },
-      "nur die Sprache der Seite -- Identitaet kommt aus der Session",
-    );
-    assert.equal(options.headers.Authorization, undefined);
-  } finally {
-    f.restore();
-  }
-});
-
-test("startBillingCancel wirft ApiError bei non-2xx (409 no_subscription)", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 409, json: { error: "no_subscription" } }));
-  try {
-    await assert.rejects(startBillingCancel(), (err) => {
-      assert.ok(err instanceof ApiError);
-      assert.equal(err.status, 409);
-      assert.equal(err.code, "no_subscription");
-      return true;
-    });
-  } finally {
-    f.restore();
-  }
-});
-
-test("startBillingResume postet same-origin ohne Body", async () => {
-  const f = stubFetch(() =>
-    fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: false, currentPeriodEnd: 123 } }),
-  );
-  try {
-    const result = await startBillingResume();
-    assert.deepEqual(result, { cancelAtPeriodEnd: false, currentPeriodEnd: 123 });
-    const { path, options } = f.calls[0];
-    assert.equal(path, "/api/self-service/billing/resume");
-    assert.equal(options.method, "POST");
-    assert.equal(options.body, undefined);
-  } finally {
-    f.restore();
-  }
 });
 
 test("addNewsletterRecipient postet {email, sprache} same-origin, KEIN Authorization-Header", async () => {

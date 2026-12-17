@@ -15,13 +15,6 @@ import {
   renderPlanChoice,
   dismissPlanChoice,
   CANCEL_BUTTON_LABEL,
-  CONFIRM_CANCEL_BUTTON_LABEL,
-  CANCEL_ABORT_LABEL,
-  RESUME_BUTTON_LABEL,
-  CANCEL_MESSAGES,
-  cancelConfirmText,
-  cancelStatusLine,
-  wireCancelControls,
   BILLING_STATUS,
   billingStatusKind,
   billingStatusBadge,
@@ -33,10 +26,7 @@ import {
   accountEmailFrom,
   NEWSLETTER_MESSAGES,
   wireNewsletterToggle,
-  cancelAbortLabel,
   cancelButtonLabel,
-  confirmCancelButtonLabel,
-  resumeButtonLabel,
   newsletterRecipientsFrom,
   hasPendingNewsletterRecipient,
   newsletterRecipientStatusLabel,
@@ -377,191 +367,8 @@ test("dismissPlanChoice: Pending-Banner, Kacheln+Skip weg, KEIN subscribe/setSta
   }
 });
 
-test("CANCEL_BUTTON_LABEL/CONFIRM_CANCEL_BUTTON_LABEL: gesetzlich vorgegebener Wortlaut", () => {
-  assert.equal(CANCEL_BUTTON_LABEL, "Verträge kündigen");
-  assert.equal(CONFIRM_CANCEL_BUTTON_LABEL, "Jetzt kündigen");
-});
-
-test("cancelConfirmText (EN-Default): nennt Plan-Name + Wirkungstermin (en-US formatiert)", () => {
-  const epoch = 1781000000;
-  const expectedDate = new Date(epoch * 1000).toLocaleDateString("en-US");
-  const text = cancelConfirmText({ planSlug: "starter", currentPeriodEnd: epoch });
-  assert.ok(text.includes("Starter"), "Plan-Name fehlt");
-  assert.ok(text.includes(expectedDate), "en-US formatiertes Datum fehlt");
-});
-
-test("cancelConfirmText: ohne Termin -> Satz ohne Datum, kein 'undefined'/'Invalid Date'", () => {
-  const text = cancelConfirmText({ planSlug: "business", currentPeriodEnd: 0 });
-  assert.match(text, /\bPro\b/);
-  assert.ok(!text.includes("undefined"));
-  assert.ok(!text.includes("Invalid Date"));
-});
-
-test("cancelStatusLine (EN-Default): 'Cancelled — active until <en-US-Datum>.'", () => {
-  const epoch = 1781000000;
-  const expectedDate = new Date(epoch * 1000).toLocaleDateString("en-US");
-  assert.equal(cancelStatusLine({ currentPeriodEnd: epoch }), `Cancelled — active until ${expectedDate}.`);
-  assert.equal(cancelStatusLine({ currentPeriodEnd: 0 }), "Cancelled.");
-});
-
-function fakeToggle(initialHidden) {
-  let handler = null;
-  return {
-    hidden: initialHidden,
-    addEventListener(name, fn) {
-      assert.equal(name, "click");
-      handler = fn;
-    },
-    click() {
-      return handler();
-    },
-  };
-}
-
-function fakeCancelEls() {
-  return {
-    openBtn: fakeToggle(false),
-    confirmPanel: fakeToggle(true),
-    confirmBtn: fakeToggle(false),
-    abortBtn: fakeToggle(false),
-    resumeBtn: fakeToggle(true),
-  };
-}
-
-test("wireCancelControls: openBtn-Klick zeigt die Bestaetigung, blendet Stufe 1 aus (kein Netz)", () => {
-  const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: {} }));
-  try {
-    const els = fakeCancelEls();
-    wireCancelControls(els, { onMessage: () => {}, onDone: async () => {} });
-    els.openBtn.click();
-    assert.equal(els.confirmPanel.hidden, false);
-    assert.equal(els.openBtn.hidden, true);
-    assert.equal(f.calls.length, 0, "Stufe 1 -> 2 loest KEINEN Stripe-Call aus");
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: abortBtn-Klick nimmt die Bestaetigung zurueck (kein Netz)", () => {
-  const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: {} }));
-  try {
-    const els = fakeCancelEls();
-    wireCancelControls(els, { onMessage: () => {}, onDone: async () => {} });
-    els.openBtn.click();
-    els.abortBtn.click();
-    assert.equal(els.confirmPanel.hidden, true);
-    assert.equal(els.openBtn.hidden, false);
-    assert.equal(f.calls.length, 0);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: confirmBtn-Klick postet an /cancel, meldet 'cancelled', ruft onDone(result)", async () => {
-  const f = stubFetch(() =>
-    fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: true, currentPeriodEnd: 1 } }),
-  );
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    const done = [];
-    wireCancelControls(els, {
-      onMessage: (text, ok) => messages.push({ text, ok }),
-      onDone: async (result) => done.push(result),
-    });
-    await els.confirmBtn.click();
-    assert.equal(f.calls[0].path, "/api/self-service/billing/cancel");
-    assert.equal(f.calls[0].options.method, "POST");
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.cancelled, ok: true }]);
-    assert.deepEqual(done, [{ cancelAtPeriodEnd: true, currentPeriodEnd: 1 }]);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: confirmBtn 409 -> 'no active subscription' Hinweis, KEIN onDone", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 409, json: { error: "no_subscription" } }));
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    let doneCount = 0;
-    wireCancelControls(els, {
-      onMessage: (text, ok) => messages.push({ text, ok }),
-      onDone: async () => {
-        doneCount += 1;
-      },
-    });
-    await els.confirmBtn.click();
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.noSubscription, ok: false }]);
-    assert.equal(doneCount, 0);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: confirmBtn 401 -> Session abgelaufen", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 401, json: {} }));
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    wireCancelControls(els, { onMessage: (text, ok) => messages.push({ text, ok }), onDone: async () => {} });
-    await els.confirmBtn.click();
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.sessionExpired, ok: false }]);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: confirmBtn 5xx -> generischer cancelFailed-Hinweis", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 500, json: {} }));
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    wireCancelControls(els, { onMessage: (text, ok) => messages.push({ text, ok }), onDone: async () => {} });
-    await els.confirmBtn.click();
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.cancelFailed, ok: false }]);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: resumeBtn-Klick postet an /resume, meldet 'resumed'", async () => {
-  const f = stubFetch(() =>
-    fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: false, currentPeriodEnd: 1 } }),
-  );
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    const done = [];
-    wireCancelControls(els, {
-      onMessage: (text, ok) => messages.push({ text, ok }),
-      onDone: async (result) => done.push(result),
-    });
-    await els.resumeBtn.click();
-    assert.equal(f.calls[0].path, "/api/self-service/billing/resume");
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.resumed, ok: true }]);
-    assert.deepEqual(done, [{ cancelAtPeriodEnd: false, currentPeriodEnd: 1 }]);
-  } finally {
-    f.restore();
-  }
-});
-
-test("wireCancelControls: resumeBtn 409 -> 'no active subscription' Hinweis (eigener Fehlertext-Zweig)", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 409, json: { error: "no_subscription" } }));
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    wireCancelControls(els, { onMessage: (text, ok) => messages.push({ text, ok }), onDone: async () => {} });
-    await els.resumeBtn.click();
-    assert.deepEqual(messages, [{ text: CANCEL_MESSAGES.noSubscription, ok: false }]);
-  } finally {
-    f.restore();
-  }
-});
-
-test("CANCEL_ABORT_LABEL/RESUME_BUTTON_LABEL: nicht gesetzlich vorgegeben, Englisch (Dashboard-Sprache)", () => {
-  assert.equal(CANCEL_ABORT_LABEL, "Never mind");
-  assert.equal(RESUME_BUTTON_LABEL, "Resume subscription");
+test("CANCEL_BUTTON_LABEL: Wortlaut des Kündigungslinks ins Kundenportal", () => {
+  assert.equal(CANCEL_BUTTON_LABEL, "Verträge hier kündigen");
 });
 
 test("wireSubscribe: Doppelklick waehrend ein Request laeuft macht nur EINEN Fetch (Guard)", async () => {
@@ -602,30 +409,6 @@ test("wireSubscribe: nach Abschluss eines Requests loest ein neuer Klick wieder 
   }
 });
 
-test("wireCancelControls: Doppelklick auf confirmBtn waehrend ein Request laeuft macht nur EINEN Fetch (Guard)", async () => {
-  let resolveFetch;
-  const f = stubFetch(
-    () =>
-      new Promise((resolve) => {
-        resolveFetch = () =>
-          resolve(fakeResponse({ ok: true, status: 200, json: { cancelAtPeriodEnd: true, currentPeriodEnd: 1 } }));
-      }),
-  );
-  try {
-    const els = fakeCancelEls();
-    const messages = [];
-    wireCancelControls(els, { onMessage: (text, ok) => messages.push({ text, ok }), onDone: async () => {} });
-    const first = els.confirmBtn.click();
-    const second = els.confirmBtn.click();
-    resolveFetch();
-    await first;
-    await second;
-    assert.equal(f.calls.length, 1, "der zweite Klick waehrend eines laufenden Requests darf keinen Fetch ausloesen");
-  } finally {
-    f.restore();
-  }
-});
-
 test("billingStatusKind: kein Abo + keine Karte -> no_card", () => {
   assert.equal(billingStatusKind({ hasCard: false, sub: { planSlug: "" } }), BILLING_STATUS.NO_CARD);
 });
@@ -655,7 +438,7 @@ test("billingStatusBadge/-BadgeClass: eine kurze Beschriftung + ein bekannter CS
   }
 });
 
-test("billingStatusText: aktiv/cancelled nutzen subscriptionLine/cancelStatusLine (EINE Quelle)", () => {
+test("billingStatusText: aktiv nutzt subscriptionLine (EINE Quelle), cancelled nennt den Plan", () => {
   const epoch = 1781000000;
   const activeSub = { planSlug: "starter", currentPeriodEnd: epoch, cancelAtPeriodEnd: false };
   assert.equal(billingStatusText(BILLING_STATUS.ACTIVE, activeSub), subscriptionLine(activeSub));
@@ -663,7 +446,6 @@ test("billingStatusText: aktiv/cancelled nutzen subscriptionLine/cancelStatusLin
   const cancelledSub = { planSlug: "business", currentPeriodEnd: epoch, cancelAtPeriodEnd: true };
   const text = billingStatusText(BILLING_STATUS.CANCELLED, cancelledSub);
   assert.match(text, /\bPro\b/, "Plan-Name fehlt in der Cancelled-Statuszeile");
-  assert.ok(text.includes(cancelStatusLine(cancelledSub)), "cancelStatusLine-Wortlaut fehlt");
 });
 
 test("billingStatusText: no_card/no_sub tragen einen statischen naechsten Schritt", () => {
@@ -697,11 +479,6 @@ test("billingStatusDetail: aktiv -> Renews-Datum (oder leer ohne Termin)", () =>
     `Renews ${expectedDate}`,
   );
   assert.equal(billingStatusDetail(BILLING_STATUS.ACTIVE, { planSlug: "starter", currentPeriodEnd: 0 }), "");
-});
-
-test("billingStatusDetail: gekuendigt -> dieselbe Zeile wie cancelStatusLine (EINE Quelle)", () => {
-  const cancelledSub = { planSlug: "business", currentPeriodEnd: 1781000000, cancelAtPeriodEnd: true };
-  assert.equal(billingStatusDetail(BILLING_STATUS.CANCELLED, cancelledSub), cancelStatusLine(cancelledSub));
 });
 
 test("billingStatusDetail: no_card/no_sub -> derselbe erklaerende Satz wie billingStatusText", () => {
@@ -830,7 +607,7 @@ test("DE-Modus: quotaLine/billingStatusBadge/billingStatusText sind deutsch", ()
   });
 });
 
-test("DE-Modus: SUBSCRIBE_MESSAGES/CANCEL_MESSAGES/NEWSLETTER_MESSAGES/PLAN_CHOICE_COPY laufen ueber wireSubscribe/wireCancelControls/wireNewsletterToggle deutsch", async () => {
+test("DE-Modus: SUBSCRIBE_MESSAGES/NEWSLETTER_MESSAGES/PLAN_CHOICE_COPY laufen ueber wireSubscribe/wireNewsletterToggle deutsch", async () => {
   await withLangAsync("de", async () => {
     const f = stubFetch(() => fakeResponse({ ok: false, status: 401, json: {} }));
     try {
@@ -857,32 +634,15 @@ async function withLangAsync(lang, fn) {
   }
 }
 
-test("Kuendigungs-Weg sprachbewusst: DE-Modus woertlicher Pflichtwortlaut + deutsche Saetze, EN-Modus eindeutige englische Formulierung", () => {
-  const epoch = 1781000000;
-  const expectedGermanDate = new Date(epoch * 1000).toLocaleDateString("de-DE");
-  const expectedEnDate = new Date(epoch * 1000).toLocaleDateString("en-US");
-
-  assert.equal(CANCEL_BUTTON_LABEL, "Verträge kündigen");
-  assert.equal(cancelButtonLabel(), "Cancel contracts");
-  assert.equal(confirmCancelButtonLabel(), "Cancel now");
-  assert.ok(cancelConfirmText({ planSlug: "starter", currentPeriodEnd: epoch }).includes(expectedEnDate));
+test("Kuendigungs-Weg sprachbewusst: DE-Modus woertlicher Linktext, EN-Modus eindeutige englische Formulierung", () => {
+  assert.equal(CANCEL_BUTTON_LABEL, "Verträge hier kündigen");
+  assert.equal(cancelButtonLabel(), "Cancel contracts here");
 
   withLang("de", () => {
-    assert.equal(cancelAbortLabel(), "Doch nicht");
-    assert.equal(resumeButtonLabel(), "Abo fortsetzen");
-    assert.equal(cancelButtonLabel(), "Verträge kündigen");
-    assert.equal(confirmCancelButtonLabel(), "Jetzt kündigen");
-    const confirmDe = cancelConfirmText({ planSlug: "starter", currentPeriodEnd: epoch });
-    assert.ok(confirmDe.includes("Starter"), "Plan-Name fehlt im DE-Satz");
-    assert.ok(confirmDe.includes(expectedGermanDate), "deutsches Datum fehlt im DE-Satz");
-    assert.ok(confirmDe.includes("endet am"), "deutscher Satzbau fehlt");
-    assert.equal(cancelStatusLine({ currentPeriodEnd: epoch }), `Gekündigt — aktiv bis ${expectedGermanDate}.`);
-    assert.equal(cancelStatusLine({ currentPeriodEnd: 0 }), "Gekündigt.");
+    assert.equal(cancelButtonLabel(), "Verträge hier kündigen");
   });
 
-  assert.equal(cancelAbortLabel(), "Never mind");
-  assert.equal(resumeButtonLabel(), "Resume subscription");
-  assert.equal(cancelButtonLabel(), "Cancel contracts");
+  assert.equal(cancelButtonLabel(), "Cancel contracts here");
 });
 
 test("newsletterRecipientsFrom: liest data.newsletterRecipients, fail-closed leer bei fehlendem/kaputtem Feld", () => {

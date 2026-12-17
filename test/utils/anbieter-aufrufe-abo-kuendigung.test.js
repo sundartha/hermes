@@ -66,7 +66,16 @@ const KONFIGURATION = {
 const ERFOLG = {
   "POST /v1/customers": { id: KUNDE },
   "POST /v1/checkout/sessions": { id: SITZUNG, url: "https://checkout.stripe.test/cs_abo" },
-  [`POST /v1/subscriptions/${ABO}`]: { id: ABO },
+  [`GET /v1/checkout/sessions/${SITZUNG}`]: {
+    customer: KUNDE,
+    setup_intent: { payment_method: { id: KARTE, type: "card" } },
+    subscription: {
+      id: ABO,
+      default_payment_method: { id: KARTE, type: "card" },
+      metadata: { plan_slug: "starter" },
+    },
+  },
+  "POST /v1/subscriptions": { id: ABO },
   "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
 
@@ -76,18 +85,6 @@ const VORGAENGE = [
     ziel: "POST /v1/checkout/sessions",
     vorbereitung: {},
     aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
-  },
-  {
-    vorgang: "kuendigung-vormerken",
-    ziel: `POST /v1/subscriptions/${ABO}`,
-    vorbereitung: { aktiv: true, abo: { subscriptionId: ABO, planSlug: "starter" } },
-    aufruf: ["POST", "/api/self-service/billing/cancel", {}],
-  },
-  {
-    vorgang: "kuendigung-zuruecknehmen",
-    ziel: `POST /v1/subscriptions/${ABO}`,
-    vorbereitung: { aktiv: true, abo: { subscriptionId: ABO, planSlug: "starter", cancelAtPeriodEnd: true } },
-    aufruf: ["POST", "/api/self-service/billing/resume", {}],
   },
   {
     vorgang: "kundenportal-oeffnen",

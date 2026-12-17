@@ -26,12 +26,10 @@ const SITZUNG = "cs_ohne_schalter";
 const ABO = "sub_stripe_ohne_schalter";
 const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
 
-const stripeAttrappe = (config) => ({
-  createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
-  listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
-  retrievePaymentMethodType: async () => null,
-  scheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: true }),
-  unscheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: false }),
+const stripeAttrappe = () => ({
+  createSetupCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
+  getCheckoutSessionResult: async () => ({ customerId: KUNDE, paymentMethodId: KARTE }),
+  createSubscription: async () => ({ subscriptionId: ABO, currentPeriodEnd: PERIODENENDE_S }),
 });
 
 async function starteSelbstbedienung(abo) {
@@ -62,17 +60,9 @@ async function starteSelbstbedienung(abo) {
   });
 }
 
-const laufendesAbo = (cancelAtPeriodEnd) => ({
-  subscriptionId: ABO,
-  planSlug: "starter",
-  currentPeriodEnd: PERIODENENDE_S,
-  cancelAtPeriodEnd,
-});
-
 const SELBSTBEDIENUNG_FAELLE = [
-  { name: "Bezahlseite liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: { plan: "starter" }, antwort: { url: CHECKOUT_ADRESSE } },
-  { name: "Kündigung wird vorgemerkt", pfad: "cancel", koerper: {}, abo: laufendesAbo(false), antwort: { cancelAtPeriodEnd: true, currentPeriodEnd: PERIODENENDE_S } },
-  { name: "Rücknahme der Kündigung wirkt", pfad: "resume", koerper: {}, abo: laufendesAbo(true), antwort: { cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_S } },
+  { name: "Karten-Einrichtung liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: {}, antwort: { url: CHECKOUT_ADRESSE } },
+  { name: "Kauf schließt das Abo ab", pfad: "subscribe", koerper: { plan: "starter" }, antwort: { plan: "starter", currentPeriodEnd: PERIODENENDE_S } },
 ];
 
 for (const fall of SELBSTBEDIENUNG_FAELLE) {

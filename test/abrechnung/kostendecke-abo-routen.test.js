@@ -27,7 +27,7 @@ const PERIODE_ENDE = 1893456000;
 const SITZUNG_S = 3600;
 const ALT = 111;
 const STARTER = 300;
-const KUENDIGUNG_BETREFF = "Confirmation of your cancellation";
+const BUCHUNG_BETREFF = "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn";
 const NICHT_ERREICHBAR = { error: "billing_unavailable" };
 const INTERNER_FEHLER = { error: "internal_error" };
 const KONFIG = {
@@ -77,7 +77,6 @@ async function alsMandant(db, sql, werte) {
 
 const OHNE_ABO = { abo: null, tarif: null, gekuendigt: null, karte: KARTE };
 const MIT_ABO = { abo: ABO, tarif: "starter", gekuendigt: false, karte: KARTE };
-const GEKUENDIGT = { ...MIT_ABO, gekuendigt: true };
 
 async function datenbank(t, { abo, tarif, gekuendigt, karte }) {
   t.mock.method(console, "error", () => {});
@@ -187,11 +186,6 @@ function anbieter() {
       }),
     ],
     retrievePaymentMethodType: async () => "card",
-    scheduleCancellation: async () => ({ cancelAtPeriodEnd: true, currentPeriodEnd: PERIODE_ENDE }),
-    unscheduleCancellation: async () => ({
-      cancelAtPeriodEnd: false,
-      currentPeriodEnd: PERIODE_ENDE,
-    }),
   };
 }
 
@@ -230,8 +224,6 @@ async function instanz(t, db, { ohneDeckenSchreiben = false } = {}) {
     return {
       rueckkehr: (zusatz = "&plan=starter") =>
         senden("GET", `return?session_id=cs_abo_decke${zusatz}`),
-      kuendigen: () => senden("POST", "cancel"),
-      fortsetzen: () => senden("POST", "resume"),
     };
   }
 
@@ -289,10 +281,7 @@ async function gestoert(t, mandant) {
 const inhalt = (antwort) => ({ status: antwort.status, inhalt: JSON.parse(antwort.body) });
 const ziel = (antwort) => ({ status: antwort.status, ziel: antwort.location });
 const weiter = (pfad) => ({ status: HTTP_FOUND, ziel: pfad });
-const zumKuendigungsstand = (cancelAtPeriodEnd) => ({
-  status: HTTP_OK,
-  inhalt: { cancelAtPeriodEnd, currentPeriodEnd: PERIODE_ENDE },
-});
+const GEBUCHT = { status: HTTP_OK, inhalt: { plan: "starter", currentPeriodEnd: PERIODE_ENDE } };
 
 test("Rückkehr: scheitert das Schreiben der Decke, führt sie auf den Fehlerweg, Audit ist erfolgt, keine eigene Bestätigungsmail", async (t) => {
   const { db, hermes } = await gestoert(t, OHNE_ABO);
@@ -329,60 +318,11 @@ test("Rückkehr: ein schon aktiviertes Abo bleibt auf dem Erfolgsweg, der Abglei
   assert.deepEqual(await decken(db), [STARTER], "die Rueckkehr gleicht ab und schreibt die Decke aus dem Tarif");
 });
 
-test("Kündigen: scheitert das Schreiben der Decke, antwortet die Route 502, Nachweis und Bestätigung sind erfolgt", async (t) => {
-  const { db, hermes } = await gestoert(t, MIT_ABO);
-  const kunde = await hermes.kunde();
-
-  const antwort = await kunde.kuendigen();
-
-  assert.deepEqual(inhalt(antwort), { status: HTTP_BAD_GATEWAY, inhalt: NICHT_ERREICHBAR });
-  assert.ok(hermes.nachweise.includes("self_service_cancel_scheduled"));
-  assert.deepEqual(hermes.mails, [KUENDIGUNG_BETREFF], "ohne Sprachangabe geht die Bestätigung englisch raus");
-  assert.ok(hermes.meldungen.includes("self_service_cancel"));
-  assert.deepEqual(await decken(db), [ALT]);
-});
-
-test("Kündigen: im Gutfall steht die Decke aus dem Tarif in der Datenbank", async (t) => {
+test("Rückkehr ohne Tarif: die Karte wird gespeichert und die Decke nicht geschrieben", async (t) => {
   const { db, hermes } = await aufbau(t, MIT_ABO);
   const kunde = await hermes.kunde();
 
-  assert.deepEqual(inhalt(await kunde.kuendigen()), zumKuendigungsstand(true));
-  assert.deepEqual(await decken(db), [STARTER]);
-});
-
-test("Kündigen: eine schon vorgemerkte Kündigung antwortet 200 und schreibt die Decke nicht", async (t) => {
-  const { db, hermes } = await aufbau(t, GEKUENDIGT);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.kuendigen()), zumKuendigungsstand(true));
-  assert.deepEqual(await decken(db), [ALT]);
-});
-
-test("Fortsetzen: scheitert das Schreiben der Decke, antwortet die Route 502 und der Nachweis steht", async (t) => {
-  const { db, hermes } = await gestoert(t, GEKUENDIGT);
-  const kunde = await hermes.kunde();
-
-  const antwort = await kunde.fortsetzen();
-
-  assert.deepEqual(inhalt(antwort), { status: HTTP_BAD_GATEWAY, inhalt: NICHT_ERREICHBAR });
-  assert.ok(hermes.nachweise.includes("self_service_cancel_resumed"));
-  assert.ok(hermes.meldungen.includes("self_service_resume"));
-  assert.deepEqual(await decken(db), [ALT]);
-});
-
-test("Fortsetzen: im Gutfall steht die Decke aus dem Tarif in der Datenbank", async (t) => {
-  const { db, hermes } = await aufbau(t, GEKUENDIGT);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.fortsetzen()), zumKuendigungsstand(false));
-  assert.deepEqual(await decken(db), [STARTER]);
-});
-
-test("Fortsetzen: ein nicht gekündigtes Abo antwortet 200 und schreibt die Decke nicht", async (t) => {
-  const { db, hermes } = await aufbau(t, MIT_ABO);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.fortsetzen()), zumKuendigungsstand(false));
+  assert.deepEqual(ziel(await kunde.rueckkehr("")), weiter("/app?card=ok"));
   assert.deepEqual(await decken(db), [ALT]);
 });
 
@@ -414,20 +354,6 @@ test("Speicher ohne Decken-Schreiber: die Rückkehr führt auf den Erfolgsweg", 
   const kunde = await hermes.kunde();
 
   assert.deepEqual(ziel(await kunde.rueckkehr()), weiter("/app?sub=ok"));
-});
-
-test("Speicher ohne Decken-Schreiber: Kündigen antwortet wie im Gutfall", async (t) => {
-  const { hermes } = await aufbau(t, MIT_ABO, OHNE_SCHREIBER);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.kuendigen()), zumKuendigungsstand(true));
-});
-
-test("Speicher ohne Decken-Schreiber: Fortsetzen antwortet wie im Gutfall", async (t) => {
-  const { hermes } = await aufbau(t, GEKUENDIGT, OHNE_SCHREIBER);
-  const kunde = await hermes.kunde();
-
-  assert.deepEqual(inhalt(await kunde.fortsetzen()), zumKuendigungsstand(false));
 });
 
 test("Speicher ohne Decken-Schreiber: Sperren antwortet wie im Gutfall", async (t) => {

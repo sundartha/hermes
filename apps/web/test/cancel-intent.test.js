@@ -13,12 +13,14 @@ import {
   pendingCancelIntent,
   rememberCancelIntent,
 } from "../src/lib/cancel-intent.js";
+import * as kuendigungsAuftrag from "../src/lib/cancel-intent.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(WEB_ROOT, path), "utf8");
 const NOW = 1_790_000_000_000;
 const MINUTE_MS = 60_000;
 const TTL_MINUTES = 15;
+const KUENDIGEN_IM_PORTAL = "/api/self-service/billing/portal?ziel=kuendigen";
 
 function memoryStorage() {
   const map = new Map();
@@ -54,13 +56,16 @@ test("Kuendigungs-Auftrag: jeder Link der Website zeigt auf den Anker der App-Sh
   }
 });
 
-test("Kuendigungs-Auftrag: eingeloggt -> Bestaetigung oeffnen", () => {
+test("Kuendigungs-Auftrag: eingeloggt -> weiter auf den Kuendigungs-Direktlink im Kundenportal", () => {
   const intent = pendingCancelIntent({ hash: CANCEL_INTENT_HASH, storage: memoryStorage(), now: NOW });
   assert.deepEqual(intent, { pending: true, viaLogin: false });
   assert.equal(cancelIntentStep(AUTH_STATE.AUTHENTICATED, intent), CANCEL_INTENT_STEP.OPEN);
+  assert.equal(kuendigungsAuftrag.CANCEL_INTENT_TARGET, KUENDIGEN_IM_PORTAL, "der offene Auftrag fuehrt auf die Portal-Route mit ziel=kuendigen");
+  const island = read("src/components/app/BillingIsland.astro");
+  assert.ok(island.includes("CANCEL_INTENT_TARGET"), "die Insel leitet den offenen Auftrag auf den Kuendigungs-Direktlink");
 });
 
-test("Kuendigungs-Auftrag: anonym -> Login, danach (gemerkt) Bestaetigung oeffnen", () => {
+test("Kuendigungs-Auftrag: anonym -> Login, danach (gemerkt) weiter auf den Kuendigungs-Direktlink", () => {
   const storage = memoryStorage();
   const fromWebsite = pendingCancelIntent({ hash: CANCEL_INTENT_HASH, storage, now: NOW });
   assert.equal(cancelIntentStep(AUTH_STATE.ANONYMOUS, fromWebsite), CANCEL_INTENT_STEP.LOGIN);
@@ -69,6 +74,7 @@ test("Kuendigungs-Auftrag: anonym -> Login, danach (gemerkt) Bestaetigung oeffne
   const afterLogin = pendingCancelIntent({ hash: "", storage, now: NOW + MINUTE_MS });
   assert.deepEqual(afterLogin, { pending: true, viaLogin: true });
   assert.equal(cancelIntentStep(AUTH_STATE.AUTHENTICATED, afterLogin), CANCEL_INTENT_STEP.OPEN);
+  assert.equal(kuendigungsAuftrag.CANCEL_INTENT_TARGET, KUENDIGEN_IM_PORTAL, "nach dem Login fuehrt der gemerkte Auftrag auf die Portal-Route mit ziel=kuendigen");
 });
 
 test("Kuendigungs-Auftrag: nach dem Login-Umweg immer noch anonym -> keine Login-Schleife", () => {
