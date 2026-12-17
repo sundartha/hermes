@@ -8,7 +8,7 @@ import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
-const NEUE_VERSION = 66;
+const NEUE_VERSION = 67;
 const ERGEBNIS = "ui/notifications/tool-result";
 
 const UEBERSCHRIFT = {

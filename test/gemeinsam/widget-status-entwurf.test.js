@@ -147,7 +147,7 @@ test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen englisc
 test("widget-status-entwurf K8: agent-status hat eine neue Version, die alten Pins bleiben", () => {
   const pins = widgetPins();
   assert.equal(Object.keys(pins.calls).length, 46);
-  assert.equal(Object.keys(pins.call).length, 66);
+  assert.equal(Object.keys(pins.call).length, 67);
   assert.equal(Object.keys(pins["agent-status"]).length, NEUE_VERSION);
   assert.match(pins["agent-status"][NEUE_VERSION], /^[0-9a-f]{64}$/);
   assert.equal(
