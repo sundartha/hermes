@@ -28,7 +28,6 @@ const PERIODE_ENDE = 1893456000;
 const SITZUNG_S = 3600;
 const ALT = 111;
 const STARTER = 300;
-const BUCHUNG_BETREFF = "Bestätigung deiner Buchung und deiner Zustimmung zum Leistungsbeginn";
 const KUENDIGUNG_BETREFF = "Confirmation of your cancellation";
 const NICHT_ERREICHBAR = { error: "billing_unavailable" };
 const INTERNER_FEHLER = { error: "internal_error" };
@@ -333,14 +332,14 @@ test("Buchen: ein bestehendes Abo antwortet 409 und schreibt die Decke nicht", a
   assert.deepEqual(await decken(db), [ALT]);
 });
 
-test("Rückkehr: scheitert das Schreiben der Decke, führt sie auf den Fehlerweg, Bestätigung und Audit sind erfolgt", async (t) => {
+test("Rückkehr: scheitert das Schreiben der Decke, führt sie auf den Fehlerweg, Audit ist erfolgt, keine eigene Bestätigungsmail", async (t) => {
   const { db, hermes } = await gestoert(t, OHNE_ABO);
   const kunde = await hermes.kunde();
 
   const antwort = await kunde.rueckkehr();
 
   assert.deepEqual(ziel(antwort), weiter("/app?card=error"));
-  assert.deepEqual(hermes.mails, [BUCHUNG_BETREFF]);
+  assert.deepEqual(hermes.mails, [], "nach der Rückkehr verschickt Hermes keine eigene Bestätigungsmail");
   assert.ok(hermes.meldungen.includes("self_service_subscribe"));
   assert.deepEqual(await decken(db), [ALT]);
 });
