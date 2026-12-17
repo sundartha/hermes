@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { mitAnruffolge } from "./widget-anruffolge-attrappe.mjs";
 
@@ -78,7 +78,6 @@ function karte(sprache = "en") {
   };
   sandbox.dispatchEvent = () => {};
   vm.createContext(sandbox);
-  vm.runInContext(skriptbloecke(WIDGET).find((code) => code.includes("HermesI18n = {")), sandbox);
   vm.runInContext(kartenSkript(WIDGET), sandbox);
   hole('[data-mcp="call_id"]').textContent = "c1";
   const meta = anrufMeta(sprache);

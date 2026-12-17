@@ -1,3 +1,4 @@
+import { UI_READY_EVENT, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
@@ -5,7 +6,7 @@ import { Anzeige, groupNumber } from "./anzeige.ts";
 import { failureReasonKey, isAwaitPlaceholder, resultLine, stateLabelKey, type Texte } from "./ergebnis.ts";
 import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
 import { Fluegel } from "./fluegel.ts";
-import { isTerminalStatus, UI_READY_EVENT, UI_READY_FLAG } from "./konstanten.ts";
+import { isTerminalStatus } from "./konstanten.ts";
 import { updateHudPhase, wingStatusFor, zeigeKopf } from "./kopf.ts";
 import { Laufzeit } from "./laufzeit.ts";
 import { alsText } from "./textfeld.ts";
@@ -48,7 +49,7 @@ export class Karte implements Ziel {
     });
     this.zeigeStatus("dialing");
     this.nachErstemBild(() => {
-      this.fluegel.einhaengen(this.fenster, this.anzeige, wingStatusFor(this.aktuell));
+      this.fluegel.einhaengen(this.anzeige, wingStatusFor(this.aktuell));
     });
     this.fenster.addEventListener("message", (ereignis) => {
       this.abfrage.empfange(ereignis?.data);

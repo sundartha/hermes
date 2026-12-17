@@ -1,5 +1,6 @@
-import { postToHost } from "../gemeinsam/bruecke-host.ts";
+import { postToHost, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
+import { METHOD_TOOL_RESULT } from "../gemeinsam/nachrichten.ts";
 import { jetztMs, loescheTakt, loescheWecker, stelleTakt, stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import type { Anzeige } from "./anzeige.ts";
 import type { KartenFenster } from "./fenster.ts";
@@ -8,7 +9,6 @@ import {
   FALLBACK_TIMEOUT_MS,
   MAX_CONSECUTIVE_RPC_ERRORS,
   MAX_RESULT_RETRIES,
-  METHOD_TOOL_RESULT,
   METHOD_TOOLS_CALL,
   POLL_CONNECTING_MS,
   POLL_INTERVAL_MS,
@@ -16,7 +16,6 @@ import {
   TOOL_CANCEL,
   TOOL_GET_CALL_RESULT,
   TOOL_GET_STATUS,
-  UI_READY_FLAG,
 } from "./konstanten.ts";
 
 export function pollPeriodFor(status: string): number {

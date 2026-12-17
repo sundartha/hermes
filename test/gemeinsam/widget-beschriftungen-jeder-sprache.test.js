@@ -226,7 +226,6 @@ const skriptMit = (html, teil) => skriptbloecke(html).find((code) => code.includ
 function anrufkarte() {
   const html = WIDGETS.call;
   const seite = seiteFuer(html);
-  vm.runInContext(skriptMit(html, "HermesI18n = {"), seite.fenster);
   vm.runInContext(kartenSkript(html), seite.fenster);
   seite.wurzel.querySelector('[data-mcp="call_id"]').textContent = "anruf_1";
   return seite;

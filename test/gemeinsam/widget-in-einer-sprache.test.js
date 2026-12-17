@@ -47,7 +47,7 @@ function sichtbareTexte(html) {
   return texte;
 }
 const skriptMit = (html, teil) => skriptbloecke(html).find((code) => code.includes(teil));
-const I18N_SKRIPT = skriptMit(widgetHtml("call"), "HermesI18n = {");
+const I18N_SKRIPT = skriptMit(widgetHtml(WIDGET_CALLS), "HermesI18n = {");
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const UI_INITIALIZE_ID = 1;
@@ -367,7 +367,6 @@ function callWidgetImBrowser() {
   vm.createContext(sandbox);
   const html = widgetHtml(WIDGET_CALL);
   const eigenes = kartenSkript(html);
-  vm.runInContext(I18N_SKRIPT, sandbox);
   vm.runInContext(eigenes, sandbox);
   element('[data-mcp="call_id"]').textContent = "call_1";
   return {

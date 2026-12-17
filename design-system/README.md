@@ -249,7 +249,7 @@ UI kits:
   settings / billing), composing the bundle components. Starting point.
 - `mcp/` — `index.html` (result card in a chatbot), `wing-status.html`
   (concept showcase, Pixi/CDN — not the production path), `call.html` (unified
-  call card across its 5 lifecycle states, mirrors `src/ui/widgets/call.html`),
+  call card across its 5 lifecycle states, mirrors `src/ui/widgets/call/`),
   `agent-status.html`, `my-number.html`, `calls.html` (the 3
   read-only cards, mirror `src/ui/widgets/*`). **Design only.**
 

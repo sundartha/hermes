@@ -8,7 +8,7 @@ import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
-const NEUE_VERSION = 67;
+const NEUE_VERSION = 68;
 const ERGEBNIS = "ui/notifications/tool-result";
 
 const UEBERSCHRIFT = {
@@ -51,7 +51,7 @@ function karte() {
   const hoerer = [];
   const gesendet = [];
   const fenster = {
-    document: { querySelector: hole },
+    document: { querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage: (nachricht) => gesendet.push(nachricht.params) },
     __hermesUiReady: true,

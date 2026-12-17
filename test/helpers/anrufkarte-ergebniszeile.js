@@ -1,6 +1,6 @@
 import vm from "node:vm";
 
-import { kartenSkript, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
+import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { seiteKenntSchluessel, woerterbuch } from "./widget-uebersetzung.js";
 
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
@@ -72,8 +72,6 @@ export function anrufkarte(html) {
     addEventListener() {},
   };
   vm.createContext(fenster);
-  const skripte = skriptbloecke(html);
-  vm.runInContext(skripte.find((code) => code.includes("HermesI18n = {")), fenster);
   vm.runInContext(kartenSkript(html), fenster);
   hole('[data-mcp="call_id"]').textContent = "anruf_karte";
   const melde = ({ _meta, structuredContent }) => {

@@ -10,9 +10,6 @@ export const TOOL_GET_CALL_RESULT = "get_call_result";
 export const TOOL_CANCEL = "cancel_call";
 
 export const METHOD_TOOLS_CALL = "tools/call";
-export const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
-export const UI_READY_FLAG = "__hermesUiReady";
-export const UI_READY_EVENT = "hermes:ui-ready";
 
 export const EMDASH = "—";
 export const I18N_ATTR = "data-i18n";

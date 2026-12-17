@@ -2,14 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { fingerabdruck } from "../helpers/fluegel-browser.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { anrufkarteMitFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
+import { ausgelieferteWidgets, fluegelEngineSkript, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const FRAME_STEP_MS = 40;
 const START_MS = 1000;
 const FRAMES_PER_WING_CYCLE = 30;
 const ACTIVE_FRAMES = [3, 6, 9, 12, 15, 18, 21];
-const call = (await ausgelieferteWidgets()).call;
-const ENGINE = skriptbloecke(call).find((block) => block.includes("HermesWingCanvas"));
+const WIDGETS = await ausgelieferteWidgets();
+const call = WIDGETS.call;
+const ENGINE = fluegelEngineSkript(WIDGETS.calls);
 
 function rundung(_schluessel, wert) {
   return typeof wert === "number" ? Math.round(wert * 1000) / 1000 : wert;
@@ -100,8 +102,13 @@ test("Preset: klassisch und olympian zeichnen mitten im Schlag verschieden", () 
 });
 
 test("Preset: die Anrufkarte mountet ohne preset und zeigt die klassische Zeichnung", () => {
-  const mountAufruf = /HermesWingCanvas\.mount\([^;]*\)/.exec(call)[0];
-  assert.doesNotMatch(mountAufruf, /preset/);
+  const karte = anrufkarteMitFluegel(kartenSkript(call));
+  karte.melde("in_progress");
+  const gezeichnet = karte.fluegel.bilder(BILDER_BIS_MITTE);
+  const [klassisch] = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_BIS_MITTE]], preset: "classic" });
+  const [olympisch] = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_BIS_MITTE]], preset: "olympian" });
+  assert.deepEqual(gezeichnet, klassisch, "die Engine der Karte zeichnet klassisch");
+  assert.notDeepEqual(gezeichnet, olympisch, "die Engine der Karte zeichnet nicht olympian");
   const ohne = bildfolge("working", undefined, BILDER_BIS_MITTE);
   assert.equal(fingerabdruck(ohne), EINGEFROREN_BIS_MITTE.classic);
 });

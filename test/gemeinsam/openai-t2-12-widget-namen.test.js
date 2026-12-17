@@ -82,6 +82,7 @@ function makeAutoDocument() {
   return {
     querySelector: get,
     querySelectorAll: () => [],
+    documentElement: { lang: "" },
     createElement: () => makeAutoElement(),
     slot: (name) => get(`[data-mcp="${name}"]`),
   };

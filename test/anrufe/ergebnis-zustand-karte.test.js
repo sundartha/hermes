@@ -3,7 +3,6 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
-import { skriptbloecke } from "../gemeinsam/ausgelieferte-widgets.js";
 import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
@@ -20,8 +19,6 @@ async function ausgelieferteWidgetsAufPglite() {
 
 const KARTE = (await ausgelieferteWidgetsAufPglite()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(KARTE);
-const SKRIPTE = skriptbloecke(KARTE);
-const WOERTERBUCH_SKRIPT = SKRIPTE.find((code) => code.includes("HermesI18n = {"));
 const KARTEN_SKRIPT = kartenSkript(KARTE);
 const ZEILE = '[data-row="state"]';
 const WERT = "[data-state-display]";
@@ -111,7 +108,6 @@ function oeffneKarte(sprache, anruf) {
     addEventListener: nichts,
   };
   vm.createContext(fenster);
-  vm.runInContext(WOERTERBUCH_SKRIPT, fenster);
   vm.runInContext(KARTEN_SKRIPT, fenster);
   const schiebe = (structuredContent) => {
     const params = { structuredContent: { call_id: "c1", ...structuredContent }, _meta: anrufMeta(sprache) };

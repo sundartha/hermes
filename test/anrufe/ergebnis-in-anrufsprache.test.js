@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "../gemeinsam/hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -426,8 +426,6 @@ function anrufkarte() {
     addEventListener() {},
   };
   vm.createContext(fenster);
-  const skripte = skriptbloecke(WIDGETS.call);
-  vm.runInContext(skripte.find((code) => code.includes("HermesI18n = {")), fenster);
   vm.runInContext(kartenSkript(WIDGETS.call), fenster);
   hole('[data-mcp="call_id"]').textContent = ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG;
   const melde = ({ _meta, structuredContent }) => {

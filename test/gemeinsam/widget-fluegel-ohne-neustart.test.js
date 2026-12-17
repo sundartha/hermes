@@ -1,14 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineSkript } from "./hilfe-7235-widgets.js";
 
 const FRAME_STEP_MS = 40;
 const START_MS = 1000;
 const WARM_FRAMES = 10;
-const ENGINE = skriptbloecke((await ausgelieferteWidgets()).call).find((block) =>
-  block.includes("HermesWingCanvas"),
-);
+const ENGINE = fluegelEngineSkript((await ausgelieferteWidgets()).calls);
 
 function loadedImage() {
   return { complete: true, naturalWidth: 200, naturalHeight: 400 };

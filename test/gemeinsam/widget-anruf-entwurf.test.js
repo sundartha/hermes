@@ -3,13 +3,15 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
+import { kartenFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const ANRUF = WIDGETS.call;
-const NEUE_VERSION = 67;
+const NEUE_VERSION = 68;
 const ERGEBNIS = "ui/notifications/tool-result";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
+const BILDER_JE_STATUS = 8;
 
 function stil(html) {
   return [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
@@ -45,27 +47,27 @@ function knoten() {
 function karte(optionen = {}) {
   const w = knoten();
   w.className = "w";
-  const elemente = { ".w": w, "[data-wing-canvas]": knoten(), "[data-wing] img": { src: "data:wing" }, "[data-wing]": knoten() };
+  const elemente = { ".w": w, "[data-wing-canvas]": knoten(), "[data-wing] img": knoten(), "[data-wing]": knoten() };
   const hoerer = [];
-  const montiert = [];
+  const fluegel = kartenFluegel();
+  const kartenDokument = { documentElement: { lang: "" }, querySelectorAll: () => [], querySelector: (sel) => elemente[sel] ?? null, createElement: knoten };
   const fenster = {
-    document: { querySelector: (sel) => elemente[sel] ?? null },
+    document: optionen.fluegel ? fluegel.dokument(kartenDokument) : kartenDokument,
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage() {} },
     setInterval: () => 1,
     clearInterval() {},
     setTimeout: () => 1,
     clearTimeout() {},
-    HermesWingCanvas: optionen.fluegel
-      ? { mount: (host, o) => (montiert.push(o), { setStatus: (s) => montiert.push(s) }) }
-      : undefined,
+    ...(optionen.fluegel ? fluegel.globale : {}),
   };
   fenster.window = fenster;
   const kontext = vm.createContext(fenster);
   const eigenes = kartenSkript(ANRUF);
   vm.runInContext(eigenes, kontext);
+  if (optionen.fluegel) fluegel.naechstesBild();
   const melde = (status) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", status } } } }));
-  return { w, melde, montiert };
+  return { w, melde, fluegel };
 }
 
 test("widget-anruf K6: beide Themen mit den Variablen der Vorlage, Karte 36 px, Überschrift 44/46 px", () => {
@@ -159,10 +161,13 @@ test("widget-anruf Zustände: die Karte trägt je Status die Klasse ph-dial, ph-
 test("widget-anruf Flügel: die Canvas-Engine bekommt 72 px und folgt dem Status", () => {
   assert.match(stil(ANRUF), /\.verbindung \.wing-wrap\{--wing-size:72px;margin-left:-8px\}/);
   const s = karte({ fluegel: true });
-  assert.equal(s.montiert[0].size, 72);
-  assert.equal(s.montiert[0].status, "connecting");
+  const { leinwand } = s.fluegel;
+  assert.equal(leinwand.style.width, "72px");
+  const [beimEinhaengen, nachLive] = referenzBilder({ bild: s.fluegel.bild, schritte: [["connecting", BILDER_JE_STATUS], ["working", BILDER_JE_STATUS]] });
+  assert.ok(beimEinhaengen.length > 0);
+  assert.deepEqual(s.fluegel.bilder(BILDER_JE_STATUS), beimEinhaengen, "die Engine zeichnet nach dem Einhängen connecting");
   s.melde("in_progress");
-  assert.equal(s.montiert.at(-1), "working");
+  assert.deepEqual(s.fluegel.bilder(BILDER_JE_STATUS), nachLive, "die Engine zeichnet bei in_progress working");
 });
 
 test("widget-anruf K8: call hat eine neue Version, die alten Pins bleiben", () => {
