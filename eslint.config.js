@@ -281,6 +281,8 @@ const KONFIG_TABELLE = { datei: "src/config.ts", tabelle: "CONFIG_NAMESPACES" };
 const STATUS_MODUL = "src/utils/http.ts";
 const ZEIT_MODUL = "src/utils/timer.ts";
 const ZEITQUELLE_MODUL = "src/utils/zeitquelle.ts";
+const WIDGET_ZEITQUELLE = "src/ui/widgets/gemeinsam/zeitquelle.ts";
+const WIDGET_DATEIEN = `src/ui/widgets/**/*.${ENDUNGEN}`;
 const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
@@ -384,14 +386,26 @@ const hermesBloecke = [
   {
     name: "hermes-zeiteinheiten-aus-timer",
     files: [QUELL_DATEIEN],
-    ignores: ["src/ui/widgets/gemeinsam/fluegel-animation.ts"],
+    ignores: ["src/ui/widgets/**"],
     rules: { "hermes/zeiteinheiten-aus-timer": ["error", { quelle: ZEIT_MODUL }] },
+  },
+  {
+    name: "hermes-widget-zeiteinheiten-aus-timer",
+    files: [WIDGET_DATEIEN],
+    ignores: ["src/ui/widgets/gemeinsam/fluegel-animation.ts"],
+    rules: { "hermes/zeiteinheiten-aus-timer": ["error", { quelle: WIDGET_ZEITQUELLE }] },
   },
   {
     name: "hermes-uhr-nur-aus-zeitquelle",
     files: [QUELL_DATEIEN],
-    ignores: ["src/ui/widgets/gemeinsam/fluegel-animation.ts"],
+    ignores: ["src/ui/widgets/**"],
     rules: { "hermes/uhr-nur-aus-zeitquelle": ["error", { quelle: ZEITQUELLE_MODUL }] },
+  },
+  {
+    name: "hermes-widget-uhr-nur-aus-zeitquelle",
+    files: [WIDGET_DATEIEN],
+    ignores: ["src/ui/widgets/gemeinsam/fluegel-animation.ts"],
+    rules: { "hermes/uhr-nur-aus-zeitquelle": ["error", { quelle: WIDGET_ZEITQUELLE }] },
   },
   {
     name: "hermes-monatsrechnung-aus-month",
