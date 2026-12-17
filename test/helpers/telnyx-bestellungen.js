@@ -33,7 +33,7 @@ function alsBestellung(auftrag, stelle) {
   };
 }
 
-export function telnyxMitBestellungen({ e164, providerNumberId = "pn_gekauft", vorhandene = [] }) {
+export function telnyxMitBestellungen({ e164, providerNumberId = "pn_gekauft", vorhandene = [], kandidaten = [e164] }) {
   const attrappe = {
     bestellungen: [],
     nachfragen: [],
@@ -66,7 +66,8 @@ export function telnyxMitBestellungen({ e164, providerNumberId = "pn_gekauft", v
   };
   attrappe.fetchImpl = (url, init = {}) => {
     const adresse = new URL(String(url));
-    if (adresse.pathname === SUCHPFAD) return antwort(HTTP_OK, { data: [{ phone_number: e164 }] });
+    if (adresse.pathname === SUCHPFAD)
+      return antwort(HTTP_OK, { data: kandidaten.map((kandidat) => ({ phone_number: kandidat })) });
     if (adresse.pathname === BESTELLPFAD && init.method === "POST") return bestellen(url, init);
     if (adresse.pathname === BESTELLPFAD) return nachfragen(adresse);
     if (adresse.pathname === NUMMERNPFAD && (init.method ?? "GET") === "GET") return nummernId(url, init, adresse);
