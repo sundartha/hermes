@@ -154,8 +154,8 @@ test(
       seede: async (ausfuehren) => {
         await ausfuehren(
           `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, country, stripe_customer_id,
-             stripe_payment_method_id, stripe_payment_method_type)
-           VALUES ($1, 'active', 'Kunde Haengt', 'Kunde', 'card', 'US', $2, $3, 'card')`,
+             stripe_payment_method_id, stripe_payment_method_type, abo_zustand)
+           VALUES ($1, 'active', 'Kunde Haengt', 'Kunde', 'card', 'US', $2, $3, 'card', 'aktiv')`,
           [fall.mandant, fall.kunde, `pm_${fall.mandant}`],
         );
         await ausfuehren("INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)", [fall.sub, `${fall.sub}@test.invalid`, fall.mandant]);
