@@ -28,6 +28,7 @@ import {
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { BESTELLSTATUS, PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
+import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling } from "../helpers.js";
 import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
@@ -407,6 +408,11 @@ async function hermesMitAbgleich(t) {
   const { store, runner } = await makePgTestStore();
   await legeMandantAn(store, ABGLEICH_MANDANT);
   await store.init();
+  const setzeKundenzustand = async (zustand) => {
+    await store.setTenantSubscription(ABGLEICH_MANDANT, { dauerhaft: true, zustand });
+    await store.drainFlushes();
+  };
+  await setzeKundenzustand(KUNDENZUSTAND.AKTIV);
   const { orchestrator, cfg } = orchestratorAufSpeicher(store);
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
@@ -440,7 +446,7 @@ async function hermesMitAbgleich(t) {
     await orchestrator.triggerTenantProvisioning(ABGLEICH_MANDANT);
     await fertig();
   };
-  return { store, meldungen, laufen, erstkauf };
+  return { store, meldungen, laufen, erstkauf, setzeKundenzustand };
 }
 
 const nummernDesMandanten = (store) => store.load().numbers.filter((nummer) => nummer.tenantId === ABGLEICH_MANDANT);
@@ -513,3 +519,50 @@ test("Stundenabgleich-Bestellung-3: ist die Bestellung bei Telnyx noch offen, bl
     assert.deepEqual(attrappe.bestellt, [], "bei offener Bestellung kauft kein Lauf neu");
   });
 });
+
+const NICHT_ZAHLENDE_KUNDENZUSTAENDE = [KUNDENZUSTAND.BEENDET, KUNDENZUSTAND.OHNE_ABO, KUNDENZUSTAND.ZAHLUNG_OFFEN];
+
+for (const kundenzustand of NICHT_ZAHLENDE_KUNDENZUSTAENDE) {
+  for (const auftragsstatus of [PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
+    test(`Stundenabgleich-Bestellung-4: Kundenzustand ${kundenzustand}, letzter Kaufauftrag ${auftragsstatus}, bei Telnyx eine gescheiterte Bestellung, ein Lauf von abgleich fragt Telnyx nicht und bestellt nicht neu`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      await mitAbgleichAttrappe(t, async (attrappe) => {
+        const hermes = await hermesMitAbgleich(t);
+        const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus });
+        await hermes.setzeKundenzustand(kundenzustand);
+        attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
+        const referenz = `hermes-${nummer.id}`;
+        const nachfragen = () => attrappe.referenzAbrufe.filter((abgefragt) => abgefragt === referenz).length;
+        const vorher = nachfragen();
+
+        await hermes.laufen();
+
+        assert.deepEqual(attrappe.bestellt, [], `fuer einen Mandanten im Kundenzustand ${kundenzustand} geht bei Telnyx keine neue Bestellung ein`);
+        assert.equal(nachfragen(), vorher, `fuer einen Mandanten im Kundenzustand ${kundenzustand} fragt der Lauf Telnyx nicht nach der Referenz`);
+        assert.equal(findNumber(hermes.store.load(), nummer.id).status, NUMBER_STATUS.PROVISIONING);
+      });
+    });
+  }
+
+  test(`Stundenabgleich-Bestellung-5: Kundenzustand ${kundenzustand}, bei Telnyx eine erfolgreiche Bestellung, ein Lauf von abgleich uebernimmt sie nicht; wird der Mandant aktiv, uebernimmt der naechste Lauf sie`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    await mitAbgleichAttrappe(t, async (attrappe) => {
+      const hermes = await hermesMitAbgleich(t);
+      const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.DONE });
+      await hermes.setzeKundenzustand(kundenzustand);
+      attrappe.setzeBestellungen([{ status: BESTELLSTATUS.ERFOLG, e164: BEI_TELNYX_GEKAUFT }]);
+
+      await hermes.laufen();
+
+      const liegenGelassen = findNumber(hermes.store.load(), nummer.id);
+      assert.equal(liegenGelassen.status, NUMBER_STATUS.PROVISIONING, `fuer einen Mandanten im Kundenzustand ${kundenzustand} bleibt die Nummer provisioning`);
+      assert.notEqual(liegenGelassen.e164, BEI_TELNYX_GEKAUFT, "die Rufnummer der Bestellung wird nicht uebernommen");
+
+      await hermes.setzeKundenzustand(KUNDENZUSTAND.AKTIV);
+      await hermes.laufen();
+
+      const uebernommen = findNumber(hermes.store.load(), nummer.id);
+      assert.equal(uebernommen.status, NUMBER_STATUS.ACTIVE, "ist der Mandant aktiv, uebernimmt der naechste Lauf die Nummer");
+      assert.equal(uebernommen.e164, BEI_TELNYX_GEKAUFT);
+      assert.deepEqual(attrappe.bestellt, [], "bei Telnyx geht keine neue Bestellung ein");
+    });
+  });
+}
