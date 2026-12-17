@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { makeOutboundGates, tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
+import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { callTariffCentsPerMin, makeMetering } from "../../src/billing/metering.ts";
-import { RESERVE_LEAD_MINUTES, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const TENANT_A = "t_origin";
 const DE_OWN_DID = "+4930111222333";
@@ -148,32 +148,6 @@ test("Herkunfts-Achse (ORIG-03): Inbound bucht den kalibrierten Inbound-Satz - u
     voiceCostOf(storeDe),
     [config.billing.voiceTariffInboundCents],
     "DE-DID: derselbe Inbound-Satz, kein Inlandsrabatt mehr ueber die eigene DID",
-  );
-});
-
-test("Reserve und Buchung rechnen dieselbe Konstellation mit demselben Satz", async () => {
-  const store = fakeStore();
-  const { gates } = makeOutboundGates({ store, config });
-  const computeReserve = gates.find((g) => g.name === "compute_reserve");
-  assert.ok(computeReserve, "compute_reserve-Gate existiert");
-
-  const ctx = { b: {}, to: DE_TARGET, fromNumber: US_OWN_DID, tenantId: "t_origin" };
-  await computeReserve.run(ctx);
-  const reservedPerMinute = ctx.reserveCents / RESERVE_LEAD_MINUTES;
-
-  const { reconcileVoiceBudget } = makeMetering({ store, config });
-  reconcileVoiceBudget(makeCall({ to: DE_TARGET, from: US_OWN_DID }));
-  const [booked] = store.voiceCostCents;
-
-  assert.equal(
-    reservedPerMinute,
-    config.billing.voiceTariffDefaultCents,
-    "die Reserve sieht die Herkunft",
-  );
-  assert.equal(
-    booked.costCents,
-    reservedPerMinute,
-    "reserviert und gebucht wird derselbe Minutensatz",
   );
 });
 

@@ -4,13 +4,8 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, nutzungAuffrischenVon } from "../pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
-const FREMDER_TENANT = "tenant_fremd";
 const JUNI = "2026-06";
-const DECKE_CENT = 100;
-const CFG = Object.freeze({ budgetMonthEnabled: false });
 const ZEILE_SQL = "SELECT * FROM usage WHERE tenant_id = $1";
-const RESERVE_SQL = `INSERT INTO budget_reservierung (call_id, tenant_id, cents, ablauf_um)
-  VALUES ($1, $2, $3, now() + make_interval(secs => $4))`;
 
 async function weitereSpeicher(anzahl) {
   const { store, runner, db } = await makePgTestStore();
@@ -33,9 +28,6 @@ function kosten(speicher, cents, monat = JUNI) {
   usage.spendMonthCostCents = usage.spendMonthKey === monat ? usage.spendMonthCostCents + cents : cents;
   usage.spendMonthKey = monat;
 }
-
-const reservieren = (db, { callId, tenantId = TENANT, cents, ablaufS }) =>
-  db.query(RESERVE_SQL, [callId, tenantId, cents, ablaufS]);
 
 test("Auffrischen: die Buchung eines anderen Speichers ist danach im eigenen Spiegel, ohne Neustart", async () => {
   const { speicher: [a, b] } = await weitereSpeicher(2);
@@ -93,28 +85,10 @@ test("Auffrischen: ein Mandant ohne Zeile in der Datenbank behaelt seine eigenen
   assert.equal(Number((await zeile(runner)).cost_eur), 0.25);
 });
 
-test("Auffrischen: offene Reserven des Mandanten kuerzen den Rest, abgelaufene und fremde nicht, die groessere von Prozess und Datenbank zaehlt", async () => {
-  const { speicher: [a], db } = await weitereSpeicher(1);
-  a.setTenantBudget(TENANT, { budgetCents: DECKE_CENT, hardCapCents: DECKE_CENT });
-  const rest = () => a.tenantBudgetSnapshot(TENANT, CFG).remainingCents;
-  assert.equal(rest(), DECKE_CENT);
-  await reservieren(db, { callId: "call_offen", cents: 60, ablaufS: 60 });
-  await reservieren(db, { callId: "call_abgelaufen", cents: 30, ablaufS: -60 });
-  await reservieren(db, { callId: "call_fremd", tenantId: FREMDER_TENANT, cents: 7, ablaufS: 60 });
-  assert.equal(rest(), DECKE_CENT);
-  assert.equal(await nutzungAuffrischenVon(a.load(), TENANT), true);
-  assert.equal(rest(), 40);
-  assert.equal(a.tryReserveOutboundBudget(TENANT, 80, CFG), true);
-  assert.equal(rest(), -40);
-  await db.query("DELETE FROM budget_reservierung");
-  assert.equal(await nutzungAuffrischenVon(a.load(), TENANT), true);
-  assert.equal(rest(), DECKE_CENT);
-});
-
-test("Auffrischen: fehlt die Tabelle der Reservierungen, ist die Antwort false und die Nutzung bleibt unveraendert", async () => {
+test("Auffrischen: ohne Tabelle der Reservierungen frischt die Nutzung trotzdem auf und behaelt die eigene Buchung", async () => {
   const { speicher: [a], db } = await weitereSpeicher(1);
   kosten(a, 15);
   await db.query("DROP TABLE budget_reservierung");
-  assert.equal(await nutzungAuffrischenVon(a.load(), TENANT), false);
+  assert.equal(await nutzungAuffrischenVon(a.load(), TENANT), true, "das Auffrischen liest keine Reservierungen mehr und gelingt");
   assert.equal(nutzung(a).costCents, 15);
 });

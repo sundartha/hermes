@@ -98,7 +98,7 @@ test("Uebergabe-Frist: das Limit gilt je Mandant, die aelteste Uebergabe kommt z
 
 test("Uebergabe-Frist: die anderen Arten finden einen Anruf mit Uebergabe-Frist nicht", async () => {
   await anruf(A, "u_nur_uebergabe", { uebergabe: "-1 minute" });
-  for (const art of ["reserve", "abfrage"])
+  for (const art of ["geld", "abfrage"])
     assert.ok(!ids(await speicher.faelligeFristen({ ...ANFRAGE, art })).includes("u_nur_uebergabe"));
 });
 

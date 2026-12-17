@@ -17,17 +17,11 @@ const HTTP_SERVER_ERROR = 500;
 const HTTP_CONFLICT = 409;
 
 const TARGET = "+12025550199";
-const OTHER_TARGET = "+12025550177";
 const HOME_COUNTRY_TARGET = "+4915112345678";
 const NICHT_KAUFBARER_ABSENDER = "+33612345678";
 const OBJECTIVE = "Book a table for two";
 const OPENING_SENTENCE = "Here's what I'm calling about: Book a table for two.";
 const MAX_CALLS_PER_HOUR = 100;
-const CAP_FOR_ONE_CALL_CENTS = 60;
-const CAP_NEAR_EXHAUSTED_CENTS = 800;
-const SPENT_NEAR_CAP_CENTS = 779;
-const SMALL_CAP_CENTS = 100;
-const UNREADABLE_SPENT_CENTS = -5;
 
 const GATE_SERVER_ENV = Object.freeze({
   PER_TARGET_CALL_CAP: "1",
@@ -60,32 +54,7 @@ const GATE_CASES = Object.freeze([
     tenant: { country: "DE" },
     absender: NICHT_KAUFBARER_ABSENDER,
   },
-  {
-    grund: "budget_tenant",
-    status: HTTP_PAYMENT_REQUIRED,
-    cap: SMALL_CAP_CENTS,
-    spent: SMALL_CAP_CENTS,
-  },
-  {
-    grund: "budget_tenant",
-    status: HTTP_PAYMENT_REQUIRED,
-    cap: SMALL_CAP_CENTS,
-    spent: UNREADABLE_SPENT_CENTS,
-  },
-  {
-    grund: "reserve_ueber_rest",
-    status: HTTP_PAYMENT_REQUIRED,
-    cap: CAP_NEAR_EXHAUSTED_CENTS,
-    spent: SPENT_NEAR_CAP_CENTS,
-  },
-  {
-    grund: "reserve_erschoepft",
-    status: HTTP_PAYMENT_REQUIRED,
-    cap: CAP_FOR_ONE_CALL_CENTS,
-    spent: 0,
-    firstCall: TARGET,
-    to: OTHER_TARGET,
-  },
+  { grund: "minutes", status: HTTP_PAYMENT_REQUIRED, tenant: { stripeCurrentPeriodStart: null } },
 ]);
 
 const NUMMER_ENDSTELLEN = 2;
@@ -122,9 +91,6 @@ const earlierCallRows = (fall, index) =>
     startedAt: new Date().toISOString(),
   }));
 
-const budgetCases = (faelle) =>
-  faelle.map((fall, index) => [fall, index]).filter(([fall]) => fall.cap !== undefined);
-
 async function placeCallAs(srv, tenantId, to) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
@@ -136,25 +102,12 @@ async function placeCallAs(srv, tenantId, to) {
 
 async function gateRejection(srv, fall, index) {
   const tenantId = tenantIdOf(index);
-  if (fall.firstCall) {
-    const accepted = await placeCallAs(srv, tenantId, fall.firstCall);
-    assert.equal(accepted.status, HTTP_OK, `${fall.grund}: der erste Anruf muss angenommen werden`);
-  }
   const { status, body } = await placeCallAs(srv, tenantId, fall.to ?? TARGET);
   assert.equal(status, fall.status, `${fall.grund}: Status der Ablehnung`);
   assert.equal(body.reason, fall.ohneGrund ? undefined : fall.grund, `${fall.grund}: Grund der Ablehnung`);
   assert.match(body.error, /\S/, `${fall.grund}: Text fehlt`);
   return body.error;
 }
-
-const BUDGET_SQL =
-  "INSERT INTO tenant_budget (tenant_id, budget_cents, hard_cap_cents) VALUES ($1, $2, $2)";
-const VERBRAUCH_SQL = `INSERT INTO usage (tenant_id, cost_eur, spend_month_key, spend_month_cost_cents)
-  VALUES ($1, $2, $3, $4)`;
-const UNLESBARER_VERBRAUCH_SQL = "INSERT INTO usage (tenant_id, cost_eur) VALUES ($1, $2)";
-const UNLESBARER_VERBRAUCH_EUR = -0.004;
-const CENT_JE_EURO = 100;
-const MONAT_ZEICHEN = 7;
 
 const nummerOhneSprache = (fall, index) =>
   Object.fromEntries(Object.entries(numberRow(fall, index)).filter(([schluessel]) => schluessel !== "language"));
@@ -172,32 +125,15 @@ const pgGateSeed = (faelle) =>
     calls: faelle.flatMap(earlierCallRows),
   });
 
-async function verbrauchUndDeckenSaeen(srv, faelle, mitUnlesbaremVerbrauch) {
-  const monat = new Date().toISOString().slice(0, MONAT_ZEICHEN);
-  for (const [fall, index] of budgetCases(faelle)) {
-    await srv.sql(BUDGET_SQL, [tenantIdOf(index), fall.cap]);
-    if (mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) {
-      await srv.sql(UNLESBARER_VERBRAUCH_SQL, [tenantIdOf(index), UNLESBARER_VERBRAUCH_EUR]);
-      continue;
-    }
-    await srv.sql(VERBRAUCH_SQL, [tenantIdOf(index), fall.spent / CENT_JE_EURO, monat, fall.spent]);
-  }
-  return srv.neustart();
-}
-
-export async function gateRejectionTextsAufPglite({ mitUnlesbaremVerbrauch = false } = {}) {
+export async function gateRejectionTextsAufPglite() {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
-  let srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufPglite({
     seed: pgGateSeed(GATE_CASES),
     env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
   });
   try {
-    srv = await verbrauchUndDeckenSaeen(srv, GATE_CASES, mitUnlesbaremVerbrauch);
     const texts = [];
-    for (const [index, fall] of GATE_CASES.entries()) {
-      if (!mitUnlesbaremVerbrauch && fall.spent === UNREADABLE_SPENT_CENTS) continue;
-      texts.push(await gateRejection(srv, fall, index));
-    }
+    for (const [index, fall] of GATE_CASES.entries()) texts.push(await gateRejection(srv, fall, index));
     return texts;
   } finally {
     await srv.stop();
@@ -288,11 +224,7 @@ const DENIAL_REASONS = Object.freeze([
   "allowlist",
   "keine_tenant_nummer",
   "herkunft",
-  "budget_tenant",
-  "reserve_erschoepft",
-  "reserve_ueber_rest",
   "minutes",
-  "reserve_error",
   "gate_error",
 ]);
 

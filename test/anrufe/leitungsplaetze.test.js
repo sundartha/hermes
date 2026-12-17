@@ -15,7 +15,6 @@ import { starteHermesAufPgliteMitBudgets } from "./hilfe-7257-budget-saat.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
-const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAVAILABLE = 503;
@@ -139,7 +138,7 @@ async function reserveVon(srv, callId) {
   return rows.length === 0 ? [undefined, true] : [rows[0].cents, false];
 }
 
-test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S9: der wartende Anruf haelt seinen Platz ohne zu waehlen und legt keine Budget-Reserve an", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(
     4,
     async ({ srv, anbieter }) => {
@@ -147,14 +146,12 @@ test("S9: der wartende Anruf haelt Platz und Budget-Reserve, ohne zu waehlen", {
       const wartend = await rufeAn(srv, KNAPPER_KUNDE, zielVon(900));
       assert.equal(wartend.status, HTTP_OK);
       assert.equal(wartend.body.status, "dialing");
-      const zweiter = await rufeAn(srv, KNAPPER_KUNDE, zielVon(901));
-      assert.equal(zweiter.status, HTTP_PAYMENT_REQUIRED);
-      assert.equal(zweiter.body.reason, "reserve_erschoepft", "die Reserve haelt der wartende Anruf");
       const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 5));
       const anrufeDesKunden = stand.calls.filter((call) => call.tenantId === kundeVon(KNAPPER_KUNDE));
       assert.deepEqual(
         await Promise.all(anrufeDesKunden.map(async (call) => [call.status, Boolean(call.callControlId), call.failureReason, ...(await reserveVon(srv, call.id))])),
-        [["active", false, null, BUDGET_FUER_EINEN_ANRUF_CENTS, false]],
+        [["active", false, null, undefined, true]],
+        "der wartende Anruf haelt keine Budget-Reserve in budget_reservierung",
       );
       assert.equal(anbieter.starts().length, 4);
     },

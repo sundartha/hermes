@@ -48,11 +48,6 @@ test("P4 Test 3 (KS-P9): beide Tenants bleiben frei, obwohl die Plattform-Summe 
   ops.trackUsage(s, TENANT_B, tokensOf(6_000_000, 0), PRICES);
   assert.equal(ops.budgetExceeded(s, TENANT_A, PRICES), false, "A einzeln unter Cap");
   assert.equal(ops.budgetExceeded(s, TENANT_B, PRICES), false, "B einzeln unter Cap");
-  assert.equal(
-    ops.tryReserveOutboundBudget(s, TENANT_A, 10, PRICES),
-    true,
-    "die Plattform-Summe hat keine Sperrwirkung mehr",
-  );
 });
 
 test("P4 Test 4: countOutboundCallsSince pro-Tenant + pro-Nutzer + global", async () => {
@@ -250,12 +245,10 @@ test("P6b3 Test 7: usage_event ist tenant-isoliert (Cross-Tenant-Read = leer, RL
   }
 });
 
-test("outbound-p1c Test 8 (pg): reserveExceedsBudget + addVoiceUsageCostCents ueber den Wrapper", async () => {
+test("outbound-p1c Test 8 (pg): addVoiceUsageCostCents ueber den Wrapper", async () => {
   const { store } = await makePgTestStore();
   const s = store.load();
   ops.setTenantBudget(s, TENANT_A, { budgetCents: 150, hardCapCents: 150 });
-  assert.equal(store.reserveExceedsBudget(TENANT_A, 1500, PRICES), true, "15 EUR Reserve > 1.50 EUR Cap");
-  assert.equal(store.reserveExceedsBudget(TENANT_A, 60, PRICES), false, "0.60 EUR Reserve < 1.50 EUR Cap");
   store.addVoiceUsageCostCents(TENANT_A, 200);
   assert.equal(store.budgetExceeded(TENANT_A, PRICES), true, "Ist-Minuten reissen den Cap");
 });

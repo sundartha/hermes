@@ -7,8 +7,6 @@ import {
   addVoiceUsageCostCents,
   spendMonthUsageCents,
   budgetExceeded,
-  reserveExceedsBudget,
-  tryReserveOutboundBudget,
 } from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -157,7 +155,7 @@ test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefa
   assert.equal(usage.spendMonthCostCents, 0);
 });
 
-test("(k) INERTHEIT: alle fuenf Gate-Praedikate sind gegen die Spend-Monat-Achse blind", () => {
+test("(k) INERTHEIT: das Gate-Praedikat budgetExceeded ist gegen die Spend-Monat-Achse blind", () => {
   const cfg = PRICES;
   function buildState(costCents, monthAxis) {
     const s = makeDefaultState();
@@ -173,16 +171,6 @@ test("(k) INERTHEIT: alle fuenf Gate-Praedikate sind gegen die Spend-Monat-Achse
       budgetExceeded(neutral, TENANT_A, cfg),
       budgetExceeded(loud, TENANT_A, cfg),
       `budgetExceeded muss bei costCents=${costCents} unabhaengig von der Monats-Achse sein`,
-    );
-    assert.equal(
-      reserveExceedsBudget(neutral, TENANT_A, 10, cfg),
-      reserveExceedsBudget(loud, TENANT_A, 10, cfg),
-      `reserveExceedsBudget bei costCents=${costCents}`,
-    );
-    assert.equal(
-      tryReserveOutboundBudget(neutral, TENANT_A, 10, cfg),
-      tryReserveOutboundBudget(loud, TENANT_A, 10, cfg),
-      `tryReserveOutboundBudget bei costCents=${costCents}`,
     );
   }
 });

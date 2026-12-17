@@ -118,8 +118,8 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "recordElDetectorCounts", "recordElevenlabsConversationId", "recordFailureReason",
   "recordProviderCallResult", "recordProviderCollectedFields",
   "recordRelayTtsCharacters", "recordSipCallId", "recordTenantTtsCharacters", "recordTtsCharacters",
-  "recordUsageEvent", "recordWebhookAnchors", "registrierungAnhaengen", "releaseOutboundReserve",
-  "releaseOutboundReserveCents", "removeNewsletterRecipient", "reservationOf", "reserveExceedsBudget",
+  "recordUsageEvent", "recordWebhookAnchors", "registrierungAnhaengen",
+  "removeNewsletterRecipient", "reservationOf",
   "resolveProfile", "resolveTenant", "save", "schliesseKostenAbgleich",
   "seedBootstrapNumber", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
@@ -129,7 +129,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
   "tenantsPendingContractEndCleanup", "timeOutStagedConsult", "toggleActionItem", "trackUsage",
-  "tryReserveOutboundBudget", "unsubscribeNewsletterRecipientByToken", "updateSettings",
+  "unsubscribeNewsletterRecipientByToken", "updateSettings",
   "usageOf", "withStoreLock", "zaehleAnrufeSeit",
 ];
 

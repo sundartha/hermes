@@ -104,41 +104,6 @@ test("(b) Downgrade business(900)->starter(300): Verbrauch 400 wird erst NACH de
   );
 });
 
-const BUSINESS_CAP_CENTS = 900;
-const STARTER_CAP_CENTS = 300;
-
-test("PAY-24: Downgrade business->starter wirkt sofort auf eine bereits offene Nicht-Inlands-Reserve", () => {
-  const s = ops.makeDefaultState();
-  const tenantId = "t_pay24";
-  ops.registerTenant(s, tenantId, {});
-  ops.setTenantSubscription(s, tenantId, { planSlug: "business" });
-  ops.deriveTenantBudgetFromPlan(s, tenantId, config.billing);
-  assert.equal(
-    ops.tenantBudgetSnapshot(s, tenantId, config.billing).capCents,
-    BUSINESS_CAP_CENTS,
-    "Vorbedingung: Business-Decke unclamped (MAX_BUDGET_EUR=30 am Dateikopf)",
-  );
-
-  assert.equal(
-    ops.tryReserveOutboundBudget(s, tenantId, BUSINESS_CAP_CENTS, config.billing),
-    true,
-    "Vorbedingung: die volle Decke ist als In-Flight-Reserve gebucht",
-  );
-
-  ops.setTenantSubscription(s, tenantId, { planSlug: "starter" });
-  ops.deriveTenantBudgetFromPlan(s, tenantId, config.billing);
-  assert.equal(
-    ops.tenantBudgetSnapshot(s, tenantId, config.billing).capCents,
-    STARTER_CAP_CENTS,
-    "Decke gesunken",
-  );
-  assert.equal(
-    ops.reserveExceedsBudget(s, tenantId, 1, config.billing),
-    true,
-    "die 900er-Reserve allein sprengt die neue 300er-Decke - schon ein Cent mehr wird abgelehnt",
-  );
-});
-
 test("(c) Tenant ohne stripePlanSlug: keine tenant_budget-Zeile, Cap = Registrierungs-Default", async () => {
   const { store } = await makeTestStore();
   const tenantId = "t_c";

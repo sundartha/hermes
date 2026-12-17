@@ -5,11 +5,11 @@ import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
-const KOSTENDECKE_ERREICHT_ENV = Object.freeze({ MAX_BUDGET_EUR: "0" });
 const ZEILEN_TRENNER = "\n";
 
 async function mitServer(optionen, lauf) {
@@ -24,8 +24,8 @@ async function mitServer(optionen, lauf) {
 const zeilenMit = (srv, marke) => srv.stdout.split(ZEILEN_TRENNER).filter((zeile) => zeile.includes(marke));
 const alsRegex = (text) => new RegExp(text.replaceAll(/[[\]]/g, String.raw`\$&`));
 
-test("Kostendecke erreicht: eine Logzeile mit Grund und Endung der Nummer, nie die volle Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const optionen = { seed: seedWithTelnyxNumber(), env: KOSTENDECKE_ERREICHT_ENV };
+test("Kunde ohne Restminuten: eine Logzeile mit Grund und Endung der Nummer, nie die volle Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const optionen = { seed: nummerAnKundenOhneRestminuten(seedWithTelnyxNumber(), TELNYX_TEST_TENANT_NUMBER), env: MEHRERE_MANDANTEN_ENV };
   await mitServer(optionen, async (srv) => {
     const res = await postTelnyxIncoming(srv);
     assert.match(res.headers.get("content-type"), /^text\/xml/);

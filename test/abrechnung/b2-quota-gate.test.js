@@ -127,15 +127,15 @@ test("erschoepfte Plan-Minuten blocken den Outbound (402 grund=minutes), KEIN Ca
   assert.equal(callCount, 0, "Block VOR createCall -> kein Call-Record");
 });
 
-test("Minuten- und Budget-Achse sind getrennt (verschiedene 402-Meldungen)", async () => {
+test("Nur die Minuten sperren: verbrauchte Kostendecke mit freien Minuten passiert, aufgebrauchte Minuten -> 402 minutes", async () => {
   const budgetSeed = seedQuota({
     subscription: STARTER_SUB,
     usageEvents: [],
     usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(99) },
   });
   const budgetRes = await tryOutbound(PAY_ENV, budgetSeed, SUB_A);
-  assert.equal(budgetRes.status, 402, "Budget erschoepft -> geblockt");
-  assert.equal(JSON.parse(budgetRes.body).error, "budget_tenant", "Budget-Gate feuert VOR dem Minuten-Gate");
+  assert.equal(budgetRes.status, 500, `Kostendecke verbraucht, Minuten frei -> passiert die Kette, scheitert erst am Offline-Originate, bekommen ${budgetRes.status} ${budgetRes.body}`);
+  assert.equal(budgetRes.callCount, 1, "Call wird erzeugt (keine Sperre wegen der Kostendecke)");
 
   const minutesSeed = seedQuota({
     subscription: STARTER_SUB,

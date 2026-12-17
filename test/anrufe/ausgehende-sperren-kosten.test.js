@@ -42,7 +42,7 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
   });
 });
 
-test("3395-R4: Tenant-Budget - Decke 0, Reserve knapp ueber dem Rest, genau passend, danach erschoepft", async () => {
+test("3395-R4: Kostendecke - Decke 0, knapp unter der Reserve oder genau passend sperrt keinen aktiven Kunden mit Restminuten", async () => {
   const nr = "+15005550006";
   const zeilen = [
     { name: "null", nr, tenant: kontingentSaat() },
@@ -56,15 +56,14 @@ test("3395-R4: Tenant-Budget - Decke 0, Reserve knapp ueber dem Rest, genau pass
     hardCapCents: cents,
   }));
   await mitServer({ seed: aufbau(zeilen, { budgets }), env: { ...TARIFE, DEFAULT_TENANT_BUDGET_CENTS: "5000" } }, async (srv) => {
-    abgelehnt(await rufe(srv, "null"), [HTTP_PAYMENT_REQUIRED, "budget_tenant"], "budget_tenant",
-    );
-    abgelehnt(await rufe(srv, "knapp"), [HTTP_PAYMENT_REQUIRED, "reserve_ueber_rest"], "reserve_ueber_rest",
-    );
-    assert.equal((await rufe(srv, "genau")).status, HTTP_OK);
-    const danach = await rufe(srv, "genau", { to: "+4915112340001" });
-    abgelehnt(danach, [HTTP_PAYMENT_REQUIRED, "reserve_erschoepft"], "reserve_erschoepft");
-    for (const name of ["null", "knapp"]) assert.deepEqual(await anrufeVon(srv, name), []);
-    assert.equal((await anrufeVon(srv, "genau")).length, 1);
+    for (const name of ["null", "knapp", "genau"]) {
+      const antwort = await rufe(srv, name);
+      assert.equal(antwort.status, HTTP_OK, `Decke ${decke[name]} Cent darf den Anruf von ${name} nicht sperren: ${JSON.stringify(antwort.body)}`);
+    }
+    const zweiter = await rufe(srv, "genau", { to: "+4915112340001" });
+    assert.equal(zweiter.status, HTTP_OK, `ein zweiter Anruf wird nicht wegen der Reserve des ersten abgelehnt: ${JSON.stringify(zweiter.body)}`);
+    for (const name of ["null", "knapp"]) assert.equal((await anrufeVon(srv, name)).length, 1, name);
+    assert.equal((await anrufeVon(srv, "genau")).length, 2);
   });
 });
 

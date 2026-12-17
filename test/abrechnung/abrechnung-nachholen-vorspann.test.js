@@ -19,8 +19,6 @@ import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../he
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
 const HTTP_ANGENOMMEN = new Set([200, 201, 202]);
-const ABGELEHNT_KOSTENDECKE = 402;
-const GRUND_KOSTENDECKE = "budget_tenant";
 const UHR_SCHRITT_MS = 30_000;
 const MS_PRO_SEKUNDE = 1_000;
 const MS_PRO_MINUTE = 60_000;
@@ -29,8 +27,6 @@ const EL_FRIST_MS = 2 * UHR_SCHRITT_MS;
 const EINMAL = 1;
 const NIE = 0;
 const TARIF_CENTS = 7;
-const RESERVE_MINUTEN = 2;
-const DECKE_CENTS = TARIF_CENTS * RESERVE_MINUTEN;
 const NUMMER_PRAEFIX = "+4915112396";
 const AUDIO_BYTES = 200_000;
 const FEHLVERSUCHE_IM_TAKT = 3;
@@ -78,22 +74,6 @@ BEGIN
     EXECUTE format('CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()', tabelle);
   END LOOP;
 END $$`;
-const SPERRE_ABRECHNUNG_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_TABLE_NAME = 'call' THEN
-    IF to_jsonb(NEW) -> 'billed_at' IS NOT DISTINCT FROM to_jsonb(OLD) -> 'billed_at'
-      AND to_jsonb(NEW) -> 'estimated_cost_cents' IS NOT DISTINCT FROM to_jsonb(OLD) -> 'estimated_cost_cents' THEN RETURN NEW; END IF;
-  END IF;
-  RAISE EXCEPTION 'speicher gesperrt';
-END $$`;
-const SPERRE_ABRECHNUNG_ANHAENGEN = `DO $$
-DECLARE tabelle text;
-BEGIN
-  FOR tabelle IN SELECT unnest(ARRAY['usage', 'usage_event']) LOOP
-    EXECUTE format('CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()', tabelle);
-  END LOOP;
-  CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON public.call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
-END $$`;
 const SPERRE_ENTFERNEN = `DO $$
 DECLARE tabelle text;
 BEGIN
@@ -103,7 +83,6 @@ BEGIN
 END $$`;
 const SPERRFUNKTION_ENTFERNEN = "DROP FUNCTION IF EXISTS test_speicher_gesperrt()";
 const SPERRE_ALLES = [SPERRE_ALLES_ANLEGEN, SPERRE_ALLES_ANHAENGEN];
-const SPERRE_ABRECHNUNG = [SPERRE_ABRECHNUNG_ANLEGEN, SPERRE_ABRECHNUNG_ANHAENGEN];
 
 const serverUhrVorstellen = () => stelleServerUhrVor(umgebung.srv);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -411,30 +390,4 @@ test("8136-K2: scheitert die Abrechnung eines nie abgehobenen Anrufs beim Aufleg
   assert.equal(anruf.answeredAt, null, "der Anruf wurde nie abgehoben");
   assert.equal(await ersteZeile(MINUTE_SQL, [callId]), undefined, "für den nie abgehobenen Anruf ist keine Sprachminute gebucht");
   assert.equal(await kostenCents(), vorher, "der nie abgehobene Anruf kostet den Kunden nichts");
-});
-
-test("7775-K6: erst die nachgeholten 7 Cent erreichen die Kostendecke; danach lehnt POST /api/calls wie bei erreichter Kostendecke ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await starteHermes({ DEFAULT_TENANT_BUDGET_CENTS: String(DECKE_CENTS) });
-  const { srv } = umgebung;
-  const callId = await nachWiedergabeFrist(t);
-  const nachgeholt = [callId];
-  const vorNachholen = await mitSperre(SPERRE_ABRECHNUNG, async () => {
-    await sende(callId, "call.hangup");
-    await speicherBis(t, () => abrechnungGescheitert(callId));
-    await srv.abschlussAbwarten();
-    return gewaehlterAnruf(t);
-  });
-  await hebtAb(t, vorNachholen);
-  await mitSperre(SPERRE_ABRECHNUNG, async () => {
-    await sende(vorNachholen, "call.hangup");
-    await speicherBis(t, async () => (await anrufIn(vorNachholen)).status !== "active");
-    await speicherBis(t, () => abrechnungGescheitert(vorNachholen));
-    await srv.abschlussAbwarten();
-    nachgeholt.push(vorNachholen);
-  });
-  for (const id of nachgeholt) await abgerechnetOderTakteVorbei(t, id);
-  assert.equal(await kostenCents(), DECKE_CENTS, "erst die nachgeholten Anrufe zu je 7 Cent füllen die Kostendecke");
-  const antwort = await anrufAnfragen();
-  assert.equal(antwort.status, ABGELEHNT_KOSTENDECKE, "nach dem Nachholen ist die Kostendecke erreicht");
-  assert.equal((await antwort.json()).reason, GRUND_KOSTENDECKE, "derselbe Fehlercode wie bei erreichter Kostendecke");
 });

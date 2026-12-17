@@ -93,16 +93,6 @@ test("Anrufstart-Messung S3/B3: die Sperrliste zaehlt hermes.call.denied mit gru
   });
 });
 
-test("Anrufstart-Messung S4: erreichte Kostendecke bei eingehendem Anruf zaehlt hermes.call.denied mit grund budget_tenant", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer({ seed: seedWithTelnyxNumber(), env: { MAX_BUDGET_EUR: "0" } }, async ({ srv, empfaenger }) => {
-    const res = await postTelnyxIncoming(srv, { from: ANRUFER });
-    assert.match(await res.text(), /<Hangup\/>/);
-    const punkte = await zaehlerExportiert(t, { srv, empfaenger }, ABGELEHNT);
-    assert.deepEqual(punkte, [{ labels: { grund: "budget_tenant" }, wert: 1 }]);
-    assert.ok(keinZaehler(empfaenger, GESTARTET));
-  });
-});
-
 const HTTP_TOO_MANY = 429;
 const SDK_URL = pathToFileURL(createRequire(import.meta.url).resolve("@opentelemetry/sdk-metrics")).href;
 const WERFENDER_METER = [

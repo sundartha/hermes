@@ -32,30 +32,6 @@ function fange(t, name) {
 
 const aufrufe = (spion) => spion.mock.calls.map((aufruf) => aufruf.arguments);
 
-test("Freigabe der Reserve scheitert mit einem Text: das Betreiber-Log nennt den Text", async (t) => {
-  const fehler = fange(t, "error");
-  const speicher = {
-    releaseOutboundReserve: async () => {
-      throw "Sperre kaputt";
-    },
-  };
-  const { abschluss, call } = await baue({ speicher });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[reserve] release:", "Sperre kaputt"]]);
-});
-
-test("Freigabe der Reserve scheitert mit einem Error: das Betreiber-Log nennt dessen Meldung", async (t) => {
-  const fehler = fange(t, "error");
-  const speicher = {
-    releaseOutboundReserve: async () => {
-      throw new Error("Sperre defekt");
-    },
-  };
-  const { abschluss, call } = await baue({ speicher });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[reserve] release:", "Sperre defekt"]]);
-});
-
 test("Abrechnung scheitert mit einem Text: finishCall lehnt mit dem Text ab, ohne eigene Logzeile, und der Anruf wird trotzdem abgeschlossen", async (t) => {
   const fehler = fange(t, "error");
   const abgeschlossen = [];

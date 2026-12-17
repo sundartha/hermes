@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresBudgetReserve } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon, pflichtSchreibwegeVon } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -9,7 +8,6 @@ const MANDANT = BOOTSTRAP_TENANT_ID;
 const ANDERER_MANDANT = "tenant_gueltig";
 const DECKE_CENT = 1000;
 const CFG = Object.freeze({ budgetMonthEnabled: false });
-const CFG_MONATSACHSE = Object.freeze({ budgetMonthEnabled: true });
 const KI_PREISE = Object.freeze({ ...PRICES, usdToEur: 1 });
 const TOKENS_JE_CENT = 10_000;
 const NEUTRALER_KURS = 1_000_000;
@@ -23,7 +21,6 @@ const KAPUTTE_WERTE = ["-5", "-0.004", "-0.001", "-0.005", "NaN", "Infinity", "-
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const ZEILE_SQL = `SELECT cost_eur::text AS kosten, calls, spend_month_key AS monat, spend_month_cost_cents::text AS monat_cent,
   budget_period_key AS zeitraum, budget_period_baseline_cents::text AS anker FROM usage WHERE tenant_id = $1`;
-const RESERVEN_SQL = "SELECT call_id FROM budget_reservierung WHERE tenant_id = $1";
 
 async function sql(db, { tenantId, text, parameter }) {
   await db.query(MANDANT_SETZEN_SQL, [tenantId]);
@@ -63,7 +60,6 @@ const ankerMeldung = (zeilen, tenantId) => zeilen.find((z) => z.includes("grund=
 function assertGesperrt(speicher, was, tenantId = MANDANT) {
   assert.equal(speicher.budgetExceeded(tenantId, CFG), true, `${was}: die Kostendecke muss gesperrt sein`);
   assert.equal(speicher.tenantBudgetSnapshot(tenantId, CFG).spentCents, null, `${was}: der Verbrauch muss unlesbar sein`);
-  assert.equal(speicher.tryReserveOutboundBudget(tenantId, 1, CFG), false, `${was}: es darf keine Reserve geben`);
 }
 
 async function gesperrtGeladen(t, roh, zusatz = {}) {
@@ -105,35 +101,6 @@ test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt d
     assertGesperrt(speicher, name);
   }
   assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.01"), `Logzeile beim Auffrischen fehlt:\n${log.text()}`);
-});
-
-for (const roh of ["-0.004", "NaN"]) {
-  test(`Datenbank-Reserve: bei Verbrauch ${roh} keine Reserve, Grund db und eigene Logzeile statt „Datenbank nicht erreichbar“`, async (t) => {
-    const { db, runner } = await makePgTestStore();
-    await setzeZeile(db, { cost_eur: roh });
-    const reserve = await makePostgresBudgetReserve(runner);
-    const log = protokoll(t);
-    const ergebnis = await reserve.reservieren({ callId: "call_gesperrt", tenantId: MANDANT, cents: 1, capCents: DECKE_CENT, ablaufS: 60, cfg: CFG });
-    assert.deepEqual(ergebnis, { reserviert: false, grund: "db" }, "ein unbuchbarer Verbrauch gewährt keine Reserve");
-    const reserven = await sql(db, { tenantId: MANDANT, text: RESERVEN_SQL, parameter: [MANDANT] });
-    assert.deepEqual(reserven.rows, []);
-    assert.equal(korruptZeilen(log.zeilen, MANDANT, roh).length, 1, `genau eine Logzeile grund=usage_korrupt mit Mandant und Rohwert (vom Lesen):\n${log.text()}`);
-    assert.equal(korruptZeilen(log.zeilen, MANDANT).length, 1, `keine zweite Logzeile für denselben Befund im selben Aufruf:\n${log.text()}`);
-    assert.ok(!log.text().includes("Datenbank nicht erreichbar"), "kein Datenbankfehler gemeldet");
-  });
-}
-
-test("Datenbank-Reserve mit aktiver Monatsachse und lesbarem Monatszähler 20: bei Verbrauch -0.004 keine Reserve, Grund db", async (t) => {
-  const { db, runner } = await makePgTestStore();
-  await setzeZeile(db, { cost_eur: "-0.004", spend_month_key: SPAETER_MONAT, spend_month_cost_cents: 20 });
-  const reserve = await makePostgresBudgetReserve(runner);
-  const log = protokoll(t);
-  const ergebnis = await reserve.reservieren({ callId: "call_monat", tenantId: MANDANT, cents: 1, capCents: DECKE_CENT, ablaufS: 60, cfg: CFG_MONATSACHSE });
-  assert.deepEqual(ergebnis, { reserviert: false, grund: "db" }, "ein lesbarer Monatszähler öffnet die Decke nicht, wenn der Gesamtverbrauch unbuchbar ist");
-  const reserven = await sql(db, { tenantId: MANDANT, text: RESERVEN_SQL, parameter: [MANDANT] });
-  assert.deepEqual(reserven.rows, []);
-  assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.004"), `Logzeile grund=usage_korrupt mit Mandant fehlt:\n${log.text()}`);
-  assert.ok(!log.text().includes("Datenbank nicht erreichbar"), "kein Datenbankfehler gemeldet");
 });
 
 test("Gesperrt geladen: KI-Kosten von 6 Euro, Anrufkosten, Kostenkorrektur nach oben und eine Gutschrift machen den Verbrauch nicht wieder lesbar", async (t) => {
@@ -196,7 +163,6 @@ test("Speichern zweier Mandanten: B wird gespeichert und normal geprüft, bei A 
   assert.deepEqual([Number(a.kosten), a.calls], [-5, 1], "A: cost_eur unverändert, calls gespeichert");
   assert.deepEqual([Number(b.kosten), b.calls], [0.3, 2], "B wird gespeichert");
   assert.equal(speicher.budgetExceeded(ANDERER_MANDANT, CFG), false, "B wird normal geprüft");
-  assert.equal(speicher.tryReserveOutboundBudget(ANDERER_MANDANT, 10, CFG), true, "B bekommt eine Reserve");
   assert.ok(!log.text().includes("Nutzung speichern fehlgeschlagen"), log.text());
 });
 

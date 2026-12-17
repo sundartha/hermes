@@ -98,7 +98,7 @@ test("Sprachreinheit: germanLeakCount ueber sieben Kanaele ist 0 fuer einen EN-T
   leaksOf("summarySms", sms[0] || "", leaks);
   leaksOf("notificationTitle", notify[0] || "", leaks);
 
-  leaksOf("gateRejectionLiterals", (await gateRejectionTextsAufPglite({ mitUnlesbaremVerbrauch: true })).join(" "), leaks);
+  leaksOf("gateRejectionLiterals", (await gateRejectionTextsAufPglite()).join(" "), leaks);
   leaksOf("mcpErrorLiterals", (await mcpErrorTexts()).join(" "), leaks);
 
   const app = express();
