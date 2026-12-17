@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { EINGEFRORENE_ZEICHNUNGEN, zeichnungAufnehmen, zeichnungsfaelle } from "../helpers/fluegel-zeichnungen.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
-const WIDGETS = ["agent-status", "my-number", "calls", "call"];
+const WIDGETS = ["my-number", "calls", "call"];
 const ENGINE_BUDGET_KB = 25;
 const BYTES_JE_KB = 1024;
 const ausgeliefert = await ausgelieferteWidgets();

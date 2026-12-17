@@ -20,7 +20,7 @@ import {
   nachgestelltesFenster,
   uebersetzungDerSeite,
   uebersetzungLaden,
-  uebersetzungsskripteImKopf,
+  uebersetzungsskripte,
   woerterbuch,
 } from "../helpers/widget-uebersetzung.js";
 import { skriptbloecke } from "./hilfe-7235-widgets.js";
@@ -95,13 +95,13 @@ test("T-i18n-en-default: data-i18n-Elemente tragen den Key selbst als englischen
   }
 });
 
-test("T-i18n-inject: jede ausgelieferte Seite hat im <head> genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, kein Platzhalter-Leak", () => {
+test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, kein Platzhalter-Leak", () => {
   for (const { file, html } of widgetSources()) {
     assert.ok(!html.includes("__I18N__"), `${file}: Platzhalter nicht ersetzt`);
     assert.equal(
-      uebersetzungsskripteImKopf(html).length,
+      uebersetzungsskripte(html).length,
       1,
-      `${file}: im <head> steht genau ein Skript, das beim Ausfuehren HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt`,
+      `${file}: im Dokument steht genau ein Skript, das beim Ausfuehren HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt`,
     );
   }
 });

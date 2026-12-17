@@ -18,7 +18,7 @@ function namePruefen(widget: string): void {
 interface Buendel {
   name: string;
   einstieg: string;
-  zusatz?: Pick<BuildOptions, "globalName" | "minifyWhitespace">;
+  zusatz?: Pick<BuildOptions, "globalName" | "minifyWhitespace"> | undefined;
 }
 
 function buendeln(arbeitsordner: string, { name, einstieg, zusatz }: Buendel): string {
@@ -57,8 +57,8 @@ function einsetzen(geruest: string, marke: string, text: string): string {
   return geruest.replace(marke, () => text);
 }
 
-function widgetBuendel(arbeitsordner: string, widget: string): string {
-  return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts` });
+function widgetBuendel(arbeitsordner: string, widget: string, zusatz?: Buendel["zusatz"]): string {
+  return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts`, zusatz });
 }
 
 export function gemeinsamesSkript(modul: string, globalName: string): string {
@@ -74,7 +74,7 @@ export function widgetSkript(widget: string): string {
 
 export function seiteBauen({ arbeitsordner, widget }: { arbeitsordner: string; widget: string }): string {
   namePruefen(widget);
-  const code = widgetBuendel(arbeitsordner, widget);
+  const code = widgetBuendel(arbeitsordner, widget, { minifyWhitespace: true });
   const ordner = path.join(arbeitsordner, WIDGET_WURZEL, widget);
   const geruest = readFileSync(path.join(ordner, "geruest.html"), "utf8");
   const aussehen = readFileSync(path.join(ordner, "aussehen.css"), "utf8");
