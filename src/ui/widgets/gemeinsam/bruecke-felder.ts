@@ -22,10 +22,6 @@ const ROW_TOKEN_KEYS: Record<string, Record<string, string>> = {
 const ROW_TOKEN_UNKNOWN_KEYS: Record<string, string> = { status: "Result unknown" };
 const I18N_ATTR = "data-i18n";
 
-interface MitUebersetzung {
-  HermesI18n?: { uebersetze?: (schluessel: string) => unknown };
-}
-
 export interface Knoten {
   firstChild: object | null;
   className: string;
@@ -37,7 +33,7 @@ export interface Knoten {
 }
 
 export interface Dokument {
-  defaultView?: MitUebersetzung | null;
+  defaultView?: object | null;
   createElement(name: string): Knoten;
   querySelectorAll(auswahl: string): Iterable<Knoten>;
 }
@@ -78,8 +74,11 @@ function tokenKey(field: string, value: string): string | null {
 }
 
 function translateKey(doc: Dokument, key: string): string {
-  const i18n = doc.defaultView?.HermesI18n;
-  return typeof i18n?.uebersetze === "function" ? text(i18n.uebersetze(key)) : key;
+  const i18n = feld(doc.defaultView, "HermesI18n");
+  const uebersetze = feld(i18n, "uebersetze");
+  if (typeof uebersetze !== "function") return key;
+  const ergebnis: unknown = Reflect.apply(uebersetze, i18n, [key]);
+  return text(ergebnis);
 }
 
 function renderCell(doc: Dokument, field: string, value: unknown): Knoten {
