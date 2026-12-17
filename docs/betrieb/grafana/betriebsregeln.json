@@ -73,5 +73,20 @@
     "for": "0m",
     "labels": {"bereich":"abrechnung"},
     "annotations": {"summary":"Stripe: Kunde hat zwei laufende Abos","runbook_url":"docs/betrieb/alarme/stripe-zwei-abos.md"}
+  },
+  {
+    "uid": "nummernkauf-aufgegeben",
+    "title": "Nummernkauf aufgegeben: drei Bestellungen gescheitert",
+    "condition": "C",
+    "data": [
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_number_order_given_up_total[5m])) or vector(0)"}},
+      {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
+      {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
+    ],
+    "soll": {"vergleich":"gt","wert":0,"dauer":"0m","ohneDaten":"OK"},
+    "noDataState": "OK",
+    "for": "0m",
+    "labels": {"bereich":"abrechnung"},
+    "annotations": {"summary":"Nummernkauf aufgegeben: drei Bestellungen gescheitert","runbook_url":"docs/betrieb/alarme/nummernkauf-aufgegeben.md"}
   }
 ]

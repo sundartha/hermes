@@ -39,6 +39,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       sendSms: "sms-senden",
       searchNumbers: "nummern-suchen",
       orderNumber: "nummer-kaufen",
+      bestellungenZurReferenz: "bestellungen-nachfragen",
       releaseNumber: "nummer-freigeben",
       findPhoneNumber: "nummer-nachschlagen",
     }),

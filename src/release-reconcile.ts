@@ -190,6 +190,17 @@ export async function performNumberRelease({
   return true;
 }
 
+export async function gebeFehlgeschlageneNummernFrei(store: ReleaseStore, tenantId: string): Promise<void> {
+  const state = store.load();
+  const betroffene = state.numbers.filter((number) => number.tenantId === tenantId && number.status === NUMBER_STATUS.FAILED);
+  if (betroffene.length === 0) return;
+  await store.withStoreLock(async () => {
+    for (const number of betroffene) releaseNumber(store.load(), number.id);
+    store.save();
+    await store.nummernSichern?.(tenantId);
+  });
+}
+
 export async function releaseTenantNumbersOnErase({
   store,
   provisioner,

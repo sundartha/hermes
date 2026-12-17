@@ -172,6 +172,7 @@ const nummernSchreiber = macheNummernSchreiber({
   providerAgentPhoneNumberId: "provider_agent_phone_number_id",
   elInboundTrunkBelegtAt: "el_inbound_trunk_belegt_at",
   elInboundTrunkZugangFp: "el_inbound_trunk_zugang_fp",
+  kaufAufgegebenAt: "kauf_aufgegeben_at",
 });
 
 const auftraegeSchreiber = macheAuftraegeSchreiber();
@@ -1354,7 +1355,7 @@ async function loadTenantRows(client, tenantId) {
   ).rows;
   const numberRows = (
     await client.query(
-      `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp FROM number WHERE tenant_id = $1`,
+      `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
       [tenantId],
     )
   ).rows;
@@ -1504,6 +1505,10 @@ function brueckenKennungFelder(zeile) {
 }
 function brueckenKennungWerte(call) {
   return [call.bridgedAt ?? null, call.elCallControlId ?? null];
+}
+function kaufAufgegebenFelder(zeile) {
+  const aufgegebenAt = isoZeitpunktOderNull(zeile.kauf_aufgegeben_at);
+  return aufgegebenAt === null ? {} : { kaufAufgegebenAt: aufgegebenAt };
 }
 function inboundTrunkBelegFelder(zeile) {
   const belegtAt = isoZeitpunktOderNull(zeile.el_inbound_trunk_belegt_at);
@@ -1933,6 +1938,7 @@ function rowToNumber(r) {
     country: r.country ?? null,
     providerAgentPhoneNumberId: r.provider_agent_phone_number_id ?? null,
     ...inboundTrunkBelegFelder(r),
+    ...kaufAufgegebenFelder(r),
     ...(r.monthly_cost_cents === null || r.monthly_cost_cents === undefined
       ? {} : { monthlyCostCents: r.monthly_cost_cents }),
   });

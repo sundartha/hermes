@@ -1,5 +1,5 @@
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { releaseTenantNumbersOnErase } from "../release-reconcile.ts";
+import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "../release-reconcile.ts";
 import type { ReleaseProvisioner, ReleaseSipRegistrar, ReleaseStore } from "../release-reconcile.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 
@@ -52,6 +52,7 @@ export async function attemptContractEndCleanup({
   let numberReleasePending = true;
   try {
     if (numberProvisioner) {
+      await gebeFehlgeschlageneNummernFrei(store, tenantId);
       const { aborted } = await releaseTenantNumbersOnErase({
         store,
         provisioner: numberProvisioner,

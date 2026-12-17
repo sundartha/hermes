@@ -172,6 +172,8 @@ export {
   beginCapturing,
   activateNumber,
   failNumber,
+  kaufAufgeben,
+  kaufAufgegebenFuer,
   releaseNumber,
   recordProvisioningJob,
   redriveAgeHoldReason,
