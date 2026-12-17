@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
-import { NummerGekauftIdOffen } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -10,7 +9,6 @@ import { makePgTestStore } from "../pg-helpers.js";
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const KUNDE = "cus_fehlerwege";
 const ZAHLUNGSMITTEL = "pm_fehlerwege";
-const GEKAUFT = "+12025550188";
 const NUMMER = "num_fehlerwege";
 
 async function mitNummer(mandant = {}) {
@@ -106,32 +104,6 @@ test("Registrierung gelingt schon vorhanden: Log nennt angelegt=false", async ()
   await handleProvisionJob(state, auftrag(numberId), { provisioner: fakeProvisioner(), logger, sipRegistrar, opts: ARGS });
 
   assert.deepEqual(zeilen.log, [`[el-registrierung] number=${numberId} angelegt=false`]);
-});
-
-test("Kauf gekauft, ID offen: Warnung nennt Nummer, E164 und Ursache, die Nummer behält die E164 und bleibt in Bereitstellung", async () => {
-  const { state, numberId } = await angelegt();
-  const { zeilen, logger } = protokoll();
-  const provisioner = fakeProvisioner({
-    async orderNumber() {
-      throw new NummerGekauftIdOffen(GEKAUFT, new Error("Bestellung ohne Nummern-ID"));
-    },
-  });
-
-  await assert.rejects(
-    handleProvisionJob(state, auftrag(numberId), { provisioner, logger, opts: ARGS }),
-    NummerGekauftIdOffen,
-  );
-
-  assert.equal(zeilen.warn.length, 1);
-  assert.ok(
-    zeilen.warn[0].startsWith(
-      `[nummer-gekauft-id-offen] number=${numberId} e164=${GEKAUFT}: Telnyx orderNumber: Nummer gekauft, Nummern-ID offen (Bestellung ohne Nummern-ID)`,
-    ),
-    zeilen.warn[0],
-  );
-  assert.doesNotMatch(zeilen.warn[0], /Hold/, "beim Nummernkauf gibt es keine Kartenreservierung mehr, die Warnung nennt keine");
-  assert.equal(nummer(state).e164, GEKAUFT);
-  assert.equal(nummer(state).status, NUMBER_STATUS.PROVISIONING);
 });
 
 test("Mandant ohne Zahlungsmittel: Nummer wird aktiv, ohne Reservierung oder Abbuchung", async () => {

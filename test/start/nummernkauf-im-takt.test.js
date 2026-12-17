@@ -50,13 +50,18 @@ function istStripeZahlungsabsicht(ziel, methode) {
   return ziel.origin === STRIPE_BASIS && methode === "POST" && ziel.pathname.startsWith("/v1/payment_intents");
 }
 
+const telnyxLesen = () => ({
+  "/v2/available_phone_numbers": { data: [{ phone_number: ERSATZ }] },
+  "/v2/number_orders": { data: [] },
+});
+
 function aussenweltAbfangen() {
   const bestellungen = [];
   globalThis.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
     const methode = (optionen.method ?? "GET").toUpperCase();
-    if (ziel.origin === TELNYX_BASIS && methode === "GET" && ziel.pathname === "/v2/available_phone_numbers")
-      return alsJson({ data: [{ phone_number: ERSATZ }] });
+    const gelesen = ziel.origin === TELNYX_BASIS && methode === "GET" ? telnyxLesen()[ziel.pathname] : undefined;
+    if (gelesen) return alsJson(gelesen);
     if (ziel.origin === TELNYX_BASIS && methode === "POST" && ziel.pathname === "/v2/number_orders") {
       bestellungen.push(ziel.pathname);
       abgefangen.emit("aenderung", "bestellung");
@@ -125,8 +130,10 @@ test("Nummernkauf im Takt: der Start laesst den Auftrag der lebenden Instanz lie
   assert.deepEqual(bestellungen, []);
   await db.query("DELETE FROM instanz_lebenszeichen WHERE kennung = $1", [BESITZER]);
   await warteBis(t, { quellen: [abgefangen] }, () => bestellungen.length >= EINMAL);
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
-  const { rows } = await db.query("SELECT instanz FROM provisioning_job WHERE id = $1", [AUFTRAG_ID]);
+  const { rows } = await db.transaction(async (transaktion) => {
+    await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
+    return transaktion.query("SELECT instanz FROM provisioning_job WHERE id = $1", [AUFTRAG_ID]);
+  });
   const lage = await store.besitzLage();
   assert.equal(rows[0].instanz, lage.eigene);
   assert.equal(bestellungen.length, EINMAL);

@@ -17,6 +17,9 @@ function anbieter() {
     async searchNumbers() {
       return [{ e164: NEU }];
     },
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber() {
       spur.bestellungen += 1;
       throw new Error("Telnyx lehnt ab");

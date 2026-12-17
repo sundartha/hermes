@@ -226,7 +226,7 @@ test("R5: 0 Treffer -> sauberer Fehler (failed), KEIN Kauf, KEIN Crash", async (
 const TENANT_ID_B = "t_user2";
 const E164_JE_LAND = Object.freeze({ US: "+12025550123" });
 
-test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennte, number-id-gebundene Idempotency-Keys", async () => {
+test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennte, number-id-gebundene Kundenreferenzen", async () => {
   const s = makeDefaultState();
   const usId = requestFor(s, TENANT_ID, "US");
   const frId = requestFor(s, TENANT_ID_B, "FR");
@@ -241,7 +241,7 @@ test("DID-19 (Mechanismus, gruen) - zwei Laender in einem Lauf bekommen getrennt
 
   await drainWithGeo(queue, s, { provisioner: prov });
 
-  const keys = prov.orderCalls.map((c) => c.idempotencyKey);
+  const keys = prov.orderCalls.map((c) => c.customerReference);
   assert.equal(new Set(keys).size, 2, "zwei Nummern -> zwei verschiedene Schluessel (keine Land-Kollision)");
   for (const id of [usId, frId]) {
     assert.ok(

@@ -137,7 +137,7 @@ test("payment-off byte-identisch: ohne billing -> active, kein Hold/Capture", as
   const num = findNumber(s, numberId);
   assert.equal(num.status, NUMBER_STATUS.ACTIVE);
   assert.equal(num.paymentIntentId, null, "kein PI ohne billing");
-  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:order_${numberId}`]);
+  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
 });
 
 test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der Marker verhindert den zweiten Kauf", async (t) => {

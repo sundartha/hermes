@@ -63,6 +63,9 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
     kaufBegonnen = fertig;
   });
   const anbieter = fakeProvisioner({
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber() {
       bestellt.push(1);
       kaufBegonnen();

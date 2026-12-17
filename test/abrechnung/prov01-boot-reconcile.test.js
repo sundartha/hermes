@@ -9,7 +9,7 @@ import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
 const NUMBER_ID = "num_x";
-const ORDER_KEY = `order_${NUMBER_ID}`;
+const ORDER_KEY = `hermes-${NUMBER_ID}`;
 const PROVISION_KEY = `provision_${NUMBER_ID}`;
 const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
@@ -35,13 +35,19 @@ async function startTelnyxOrderIdempotentMock({ seedPreOrder = false } = {}) {
       if (req.url.startsWith("/v2/available_phone_numbers"))
         return res.end(JSON.stringify({ data: [{ phone_number: ORDERED_E164 }] }));
       if (req.url === "/v2/number_orders" && req.method === "POST") {
-        const key = req.headers["idempotency-key"];
+        const key = JSON.parse(body).customer_reference;
         orderPosts.push(key);
         if (!orders.has(key)) create(key);
         const order = orders.get(key);
         return res.end(
-          JSON.stringify({ data: { phone_numbers: [{ id: order.id, phone_number: order.phone_number }] } }),
+          JSON.stringify({ data: { status: "success", customer_reference: key, phone_numbers: [{ id: order.id, phone_number: order.phone_number }] } }),
         );
+      }
+      if (req.url.startsWith("/v2/number_orders?")) {
+        const key = new URL(req.url, "http://telnyx.test").searchParams.get("filter[customer_reference]");
+        const order = orders.get(key);
+        const treffer = order ? [{ id: order.id, status: "success", customer_reference: key, phone_numbers: [{ phone_number: order.phone_number, status: "success" }] }] : [];
+        return res.end(JSON.stringify({ data: treffer }));
       }
       if (req.url.startsWith("/v2/phone_numbers?"))
         return res.end(JSON.stringify({ data: [{ id: PROVIDER_NUMBER_ID, phone_number: ORDERED_E164 }] }));
@@ -157,7 +163,7 @@ async function auftragMitStatus(srv, id, status) {
 
 const settle = () => new Promise((r) => setTimeout(r, 400));
 
-test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE effektive Order trotz Vor-Order, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -177,7 +183,7 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, GENAU EINE 
     assert.equal(num.providerNumberId, PROVIDER_NUMBER_ID);
     assert.equal(telnyx.orderCreations[ORDER_KEY], 1, "genau EINE effektive Order fuer den Key");
     assert.equal(Object.keys(telnyx.orderCreations).length, 1, "keine zweite (neue-numberId-)Order");
-    assert.equal(telnyx.orderPosts.length, 1, "single-flight: genau EIN Order-POST");
+    assert.equal(telnyx.orderPosts.length, 0, "die Vor-Order der Kundenreferenz wird uebernommen, kein weiterer Order-POST");
     assert.equal(stripe.intents.size, 0, "der Nummernkauf reserviert nichts");
     assert.equal(stripe.captured.size, 0, "der Nummernkauf bucht nichts ab");
     assert.equal((await srv.leseSpeicher()).provisioningJobs.find((j) => j.id === "job_x").status, "done");

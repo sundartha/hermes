@@ -33,9 +33,12 @@ async function mitDiagnose({ a, b, stripe }, schritt) {
   }
 }
 
-export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, seede }) {
+export async function kaufAufbau(t, { umgebung, stripeAntwort, mandant, sub, seede, telnyxBestellungen = [] }) {
   const db = await echteDatenbankMitRolle(t);
-  const [telnyx, stripe] = [await startTelnyxProvisioningMock(), await starteAnbieterServer(stripeAntwort)];
+  const [telnyx, stripe] = [
+    await startTelnyxProvisioningMock({ bestellungen: telnyxBestellungen }),
+    await starteAnbieterServer(stripeAntwort),
+  ];
   const gestartet = [];
   t.after(() => Promise.all([...gestartet.map((prozess) => prozess.stop()), telnyx.close(), stripe.close()]));
   const env = gemeinsameUmgebung(db.adresse, { ...umgebung, TELNYX_API_BASE: telnyx.url, STRIPE_API_BASE: stripe.url });

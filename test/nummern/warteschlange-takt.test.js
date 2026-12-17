@@ -158,6 +158,9 @@ test("K1b-T1b: ein gescheiterter Kauf bleibt in der Job-Spur failed, die übersp
   const { state, numberId } = zustandMitNummer();
   let kaeufe = 0;
   const anbieter = fakeProvisioner({
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber() {
       kaeufe += 1;
       throw new Error(ANBIETER_FEHLER);
@@ -231,6 +234,9 @@ test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach
     kaufBegonnen = fertig;
   });
   const anbieter = fakeProvisioner({
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber() {
       kaufBegonnen();
       await kaufLaeuft;

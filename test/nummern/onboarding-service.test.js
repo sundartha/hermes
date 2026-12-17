@@ -27,7 +27,7 @@ test("happy path: search -> order -> active mit e164 + providerNumberId (kein co
   assert.equal(result.status, NUMBER_STATUS.ACTIVE);
   assert.equal(result.e164, "+12025550101");
   assert.equal(result.providerNumberId, "num_ext_1");
-  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:order_${numberId}`]);
+  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
   assert.ok(!prov.log.some((l) => l.startsWith("configure")), "kein configure-Aufruf");
   assert.equal(prov.orderCalls.at(-1).connectionId, "conn_1");
   assert.ok(s.numberAssignments.find((a) => a.numberId === numberId && !a.releasedAt));

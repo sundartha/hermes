@@ -184,6 +184,9 @@ function kauf(ereignisse, tor) {
     stand.begonnen = fertig;
   });
   const anbieter = fakeProvisioner({
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber() {
       stand.begonnen();
       await tor.offen;

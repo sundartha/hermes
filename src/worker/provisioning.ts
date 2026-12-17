@@ -41,10 +41,12 @@ export async function handleProvisionJob(
 ): Promise<ProvisionErgebnis> {
   const { numberId } = job.payload;
   const number = findNumber(state, numberId);
-  if (number?.status !== NUMBER_STATUS.REQUESTED)
+  if (number?.status !== NUMBER_STATUS.REQUESTED && number?.status !== NUMBER_STATUS.PROVISIONING)
     return { skipped: true, status: number?.status ?? null };
   const ergebnis = await mitKaufAnspruch(state, { tenantId: number.tenantId, numberId }, () =>
     provisionNumber(state, deps, { numberId, ...opts }),
   );
-  return "skipped" in ergebnis ? ergebnis : { number: ergebnis };
+  if ("skipped" in ergebnis) return ergebnis;
+  if (ergebnis.status !== NUMBER_STATUS.ACTIVE) return { skipped: true, status: ergebnis.status };
+  return { number: ergebnis };
 }

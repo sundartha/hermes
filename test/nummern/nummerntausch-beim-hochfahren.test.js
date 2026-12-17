@@ -51,10 +51,16 @@ async function datenbankAnlegen(storeHolen) {
 
 const alsJson = (koerper) => new Response(JSON.stringify(koerper), { status: 200 });
 
+const telnyxLesen = () => ({
+  "/v2/available_phone_numbers": { data: [{ phone_number: ERSATZ }] },
+  "/v2/number_orders": { data: [] },
+  "/v2/phone_numbers": { data: [{ id: ERSATZ_ANBIETER_ID, phone_number: ERSATZ }] },
+});
+
 function telnyxAntwort(methode, pfad, freigaben) {
-  if (methode === "GET" && pfad === "/v2/available_phone_numbers") return alsJson({ data: [{ phone_number: ERSATZ }] });
+  const gelesen = methode === "GET" ? telnyxLesen()[pfad] : undefined;
+  if (gelesen) return alsJson(gelesen);
   if (methode === "POST" && pfad === "/v2/number_orders") return alsJson({ data: { phone_numbers: [{ phone_number: ERSATZ }] } });
-  if (methode === "GET" && pfad === "/v2/phone_numbers") return alsJson({ data: [{ id: ERSATZ_ANBIETER_ID, phone_number: ERSATZ }] });
   if (methode === "DELETE" && pfad.startsWith(FREIGABE_PFAD)) {
     freigaben.push(pfad.slice(FREIGABE_PFAD.length));
     return alsJson({ data: {} });
