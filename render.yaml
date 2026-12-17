@@ -98,8 +98,6 @@ services:
         value: "0"
       - key: PROVISIONING_RETRY_MAX_ATTEMPTS
         value: "3"
-      - key: PROVISIONING_RETRY_MIN_INTERVAL_MS
-        value: "86400000"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_API_BASE

@@ -21,7 +21,6 @@ import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./telephony/outage-report.ts";
 import { makePaidWithoutNumberWatch } from "./billing/paid-without-number-watch.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
-import { makeProvisionRetryWatch } from "./billing/provision-retry-sweep.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
 import { makeElConfigRead } from "./telephony/outbound-config-soll.ts";
@@ -238,14 +237,6 @@ const provisioning = makeProvisioningOrchestrator({
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
 
-const provisionRetryWatch = makeProvisionRetryWatch({
-  store,
-  config,
-  provision: provisioning.triggerTenantProvisioning,
-  audit: durableAudit,
-  billing: stripeBilling,
-});
-
 const ttsStore = createTtsStore({
   ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs,
   ablage: store.ttsAblage,
@@ -319,7 +310,6 @@ const deps = {
   durableAuditFor,
   outageWatch,
   paidWithoutNumberWatch,
-  provisionRetryWatch,
   priceDriftWatch,
   nachbuchlauf,
   anrufkostenLauf,

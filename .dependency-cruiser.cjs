@@ -14,7 +14,6 @@ const SERVER_PFLICHT_MODULE = [
   ["ausfall-meldung", "src/telephony/outage-report.ts"],
   ["bezahlt-ohne-nummer", "src/billing/paid-without-number-watch.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
-  ["bereitstellung-wiederholen", "src/billing/provision-retry-sweep.ts"],
 ].map(([name, modul]) => [name, vorhandenesModul(modul)]);
 const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];
 const ANRUFE_FACHLOGIK = ["anrufe", "telefonie", "elevenlabs", "begriffe"].flatMap(fachlogikVon);
