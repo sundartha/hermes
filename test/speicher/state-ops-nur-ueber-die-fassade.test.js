@@ -37,7 +37,6 @@ const DOPPELTE_NAMEN = [
 ];
 
 const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
-  "src/billing/provision-retry-sweep.ts": ["tenantStripe"],
   "src/billing/provision-retry.ts": ["tenantActiveSubscriber", "tenantStripe"],
   "src/billing/provision-trigger.ts": ["tenantGeo"],
   "src/boot.js": ["pendingConsult"],

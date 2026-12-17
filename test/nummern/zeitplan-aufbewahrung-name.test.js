@@ -35,7 +35,6 @@ const SWEEP_NAMEN = [
   "outage-selftest",
   "outage-hold-escalation",
   "paid-without-number",
-  "provision-retry",
   "price-drift",
   "vorspann-aufraeumen",
   "sprachminute-nachbuchen",

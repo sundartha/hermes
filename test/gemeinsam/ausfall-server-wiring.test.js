@@ -16,6 +16,7 @@ const PREISSONDE_OHNE_SPERRFRIST_MS = "1";
 const ZIEL = "+4915112345678";
 const AUSFALL_EIMER = "not-placed:invite-403";
 const ABWEICHENDER_PREIS = { unit_amount: 1, currency: "eur" };
+const WIEDERANLAUF_ZEILE = "[provision-retry-sweep]";
 const PREIS_ABWEICHUNG_BEIM_START =
   /\[price-drift\] anlass=boot geprueft=\d+ abweichungen=[1-9]\d* unbekannt=0/;
 
@@ -28,7 +29,6 @@ const SCHNELLER_TAKT = {
   COST_TRUING_SWEEP_INTERVAL_MS: String(SWEEP_TAKT_MS),
   OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: String(TAG_MS),
   PAID_WITHOUT_NUMBER_GRACE_MS: String(TAG_MS),
-  PROVISIONING_RETRY_MIN_INTERVAL_MS: String(TAG_MS),
   OUTAGE_ALERT_WINDOW_MS: String(TAG_MS),
   NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(taktVerkuerzen)}`,
 };
@@ -95,7 +95,7 @@ const stripeEnv = (stripeUrl) => ({
 });
 
 test(
-  "E3B-01 / GP-P0 / GP-P4 / GP-P6: der laufende Server ruft im Sweep-Takt jede Wache auf",
+  "E3B-01 / GP-P0 / GP-P6: der laufende Server ruft im Sweep-Takt jede Wache auf und keinen zeitgesteuerten Wiederanlauf des Nummernkaufs",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitAttrappe([], (stripe) =>
@@ -106,10 +106,14 @@ test(
             `[outage] outage_recovered klasse=${AUSFALL_EIMER}`,
             "[outage] alert_channel_self_test",
             "[paid-no-number] kandidaten=",
-            "[provision-retry-sweep] geprueft=",
             "[price-drift] anlass=sweep",
           ])
             await erwarteAusgabe(t, srv, zeile);
+          assert.equal(
+            srv.stdout.includes(WIEDERANLAUF_ZEILE),
+            false,
+            `erwartet: der Sweep-Takt startet keinen zeitgesteuerten Wiederanlauf des Nummernkaufs mehr:\n${srv.stdout}`,
+          );
         },
       ),
     ),

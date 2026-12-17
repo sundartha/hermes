@@ -34,7 +34,6 @@ const SERVER_ENV = Object.freeze({
   OUTAGE_ALERT_WINDOW_MS: String(TAG_MS),
   PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
   PAID_WITHOUT_NUMBER_GRACE_MS: String(TAG_MS),
-  PROVISIONING_RETRY_MIN_INTERVAL_MS: String(TAG_MS),
   NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(taktVerkuerzen)}`,
 });
 
