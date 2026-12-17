@@ -1,3 +1,4 @@
+import { postToHost } from "../gemeinsam/bruecke-host.ts";
 import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
 import { jetztMs, loescheTakt, loescheWecker, stelleTakt, stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import type { Anzeige } from "./anzeige.ts";
@@ -168,7 +169,7 @@ export class Abfrage {
     this.laufnummer += 1;
     const id = `call-widget-${String(this.laufnummer)}`;
     this.offen.set(id, { werkzeug, gesendetMs: jetztMs() });
-    eltern.postMessage({ jsonrpc: "2.0", id, method: METHOD_TOOLS_CALL, params: { name: werkzeug, arguments: argumente } }, "*");
+    postToHost({ parent: eltern }, { jsonrpc: "2.0", id, method: METHOD_TOOLS_CALL, params: { name: werkzeug, arguments: argumente } });
     return true;
   }
 
