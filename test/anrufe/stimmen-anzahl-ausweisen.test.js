@@ -16,6 +16,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
@@ -98,7 +99,7 @@ async function mitAnruf(t, { richtung, agentAntwort }, lauf) {
       FRISTEN_TAKT_MS: "40",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde" }],
+      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde", ...kontingentSaat() }],
       profiles: { [TENANT]: planProfileFor("business") },
       calls: [anrufDerRichtung(richtung)],
     }),
@@ -198,7 +199,7 @@ async function mitEigenerNummer(t, { richtung, sprache, agentAntwort }, lauf) {
       FRISTEN_TAKT_MS: "40",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde" }],
+      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde", ...kontingentSaat() }],
       profiles: { [TENANT]: planProfileFor("business") },
       numbers: [{ id: NUMMER_ID, e164: EIGENE_NUMMER, tenantId: TENANT, provider: "telnyx", status: "active", providerNumberId: null }],
       calls: [{ ...anrufDerRichtung(richtung), language: undefined }],

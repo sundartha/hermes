@@ -5,6 +5,7 @@ import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_frist_boot";
 const ANRUF = "call_frist_boot";
@@ -50,7 +51,7 @@ function aussenweltAbfangen() {
 }
 
 async function mandantAnlegen(store) {
-  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Frist Boot" });
+  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Frist Boot", ...kontingentSaat() });
   store.load().numbers.push({
     id: "num_frist_boot",
     tenantId: MANDANT,

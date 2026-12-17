@@ -16,6 +16,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
@@ -95,7 +96,7 @@ async function mitAnruf(t, { richtung, agentAntwort, vorspannGespielt = false },
       FRISTEN_TAKT_MS: "40",
     },
     seed: seedState({
-      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde" }],
+      tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Stimmen Kunde", ...kontingentSaat() }],
       profiles: { [TENANT]: planProfileFor("business") },
       calls: [anrufDerRichtung(richtung, vorspannGespielt)],
     }),

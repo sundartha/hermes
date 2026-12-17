@@ -4,6 +4,7 @@ import http from "node:http";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const HTTP_BAD_REQUEST = 400;
 const JSON_HEADER = { "content-type": "application/json" };
@@ -162,7 +163,7 @@ before(async (t) => {
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT, status: "active", ownerName: "Eva Beispiel" },
-        { id: TENANT_MIT_ZUSAMMENFASSUNG, status: "active", ownerName: "Jonas Beispiel" },
+        { id: TENANT_MIT_ZUSAMMENFASSUNG, status: "active", ownerName: "Jonas Beispiel", ...kontingentSaat() },
       ],
       settings: { allowSummaries: false },
       calls,

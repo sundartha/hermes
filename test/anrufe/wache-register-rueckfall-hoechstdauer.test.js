@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter } from "node:events";
 import pg from "pg";
 import { BASE_ENV } from "../helpers.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
@@ -99,7 +100,7 @@ function aussenweltAbfangen() {
 }
 
 async function mandantAnlegen(speicher) {
-  speicher.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Rückfall" });
+  speicher.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Wache Rückfall", ...kontingentSaat() });
   speicher.load().numbers.push({
     id: "num_wache_rueckfall",
     tenantId: MANDANT,

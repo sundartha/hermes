@@ -6,6 +6,7 @@ import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_uebergabe_boot";
 const ANRUF = "call_uebergabe_boot";
@@ -65,7 +66,7 @@ globalThis.fetch = async (url, optionen = {}) => {
 };
 store = await import("../../src/store.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Boot" });
+store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Uebergabe Boot", ...kontingentSaat() });
 store.load().numbers.push({
   id: "num_uebergabe_boot",
   tenantId: MANDANT,
