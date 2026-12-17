@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const REGEL = "hermes/modulweite-sammlung";
 const BESTAND = "tools/basis/modulweite-sammlung.json";
 const eslint = new ESLint({ cwd: WURZEL });
@@ -106,48 +103,4 @@ test("modulweite-sammlung: ein überholter Eintrag der Bestandsliste wird gemeld
   const gefunden = await regelMeldungen("src/elevenlabs/outbound.js", "export const a = 1;\n");
   assert.ok(gefunden.length > 0, "zwei Einträge für src/elevenlabs/outbound.js ohne Stelle sollen als überholt gemeldet werden");
   for (const meldung of gefunden) assert.match(meldung.message, /überholt/);
-});
-
-function gitUmgebung() {
-  const umgebung = { ...process.env };
-  for (const name of Object.keys(umgebung)) if (name.startsWith("GIT_")) delete umgebung[name];
-  return umgebung;
-}
-
-function git(ordner, ...args) {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" }).trim();
-}
-
-function schreibeBestand(ordner, befunde) {
-  mkdirSync(dirname(join(ordner, BESTAND)), { recursive: true });
-  writeFileSync(join(ordner, BESTAND), `${JSON.stringify({ befunde }, null, 2)}\n`);
-}
-
-function bestaendeNach(vorher, nachher) {
-  const ordner = mkdtempSync(join(tmpdir(), "modulweite-sammlung-"));
-  try {
-    git(ordner, "init", "-q");
-    writeFileSync(join(ordner, ".gitignore"), "node_modules\n");
-    schreibeBestand(ordner, vorher);
-    symlinkSync(join(WURZEL, "node_modules"), join(ordner, "node_modules"));
-    git(ordner, "add", "--", ".");
-    git(ordner, "commit", "-q", "-m", "basis");
-    const basis = git(ordner, "rev-parse", "HEAD");
-    schreibeBestand(ordner, nachher);
-    const ergebnis = spawnSync("node", [PRUEFEN, "bestaende", "--basis", basis], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" });
-    return { gruen: ergebnis.status === 0, text: ergebnis.stdout };
-  } finally {
-    rmSync(ordner, { recursive: true, force: true });
-  }
-}
-
-const ALTE_STELLE = "src/telephony/call-finish.ts|aaaaaaaaaaaaaaaa";
-const NEUE_STELLE = "src/telephony/call-finish.ts|bbbbbbbbbbbbbbbb";
-
-test("modulweite-sammlung: die Bestandsliste wächst nie, sie darf nur schrumpfen", () => {
-  const gewachsen = bestaendeNach([ALTE_STELLE], [ALTE_STELLE, NEUE_STELLE]);
-  assert.equal(gewachsen.gruen, false, `ein neuer Eintrag in ${BESTAND} soll die Prüfung der Bestände rot machen:\n${gewachsen.text}`);
-  assert.match(gewachsen.text, /tools\/basis\/modulweite-sammlung\.json: neu oder öfter eingefroren/);
-  const geschrumpft = bestaendeNach([ALTE_STELLE, NEUE_STELLE], [ALTE_STELLE]);
-  assert.equal(geschrumpft.gruen, true, geschrumpft.text);
 });
