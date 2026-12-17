@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { speicherBereiche } from "../../src/store.js";
 import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -15,7 +14,6 @@ const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 const SPALTEN_SQL = `SELECT number_provision_skip_reason, number_provision_skip_at, number_release_pending,
   workos_delete_pending, cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
 const GLOBALE_DECKE = "global_cap";
-const ABGEBROCHEN = "needs_manual_reconcile";
 const EINGANG = "2026-11-18T10:00:00.000Z";
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -142,17 +140,6 @@ test("Kriterium 1: ein erfolgreiches Onboarding loescht den Ueberspringgrund in 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
   assert.equal(zeile.number_provision_skip_at, null);
-});
-
-test("Kriterium 1+2: der Abbruch-Vermerk zum Nummernkauf von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {
-  const { a, b, tenant } = await zweiInstanzen();
-
-  await speicherBereiche(a).nummernkauf.markTenantNeedsManualReconcile(tenant);
-  await letzteFlushs(a, b);
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.number_provision_skip_reason, ABGEBROCHEN);
-  assert.ok(zeile.number_provision_skip_at);
 });
 
 test("Kriterium 1+2: der Ueberspringgrund aus dem Webhook-Nummernkauf von A steht nach den letzten Flushs beider Instanzen in der Zeile", async () => {

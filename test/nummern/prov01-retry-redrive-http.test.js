@@ -34,6 +34,7 @@ import { warteBis } from "../pg-helpers.js";
 const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
+const LANGE_HER = "2020-01-01T00:00:00.000Z";
 const CONNECTION_ID = "conn_1";
 const ZEITGRENZE_MS = 120_000;
 
@@ -226,7 +227,7 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
   });
 });
 
-function seedTooOldStuck() {
+function seedHaengendeNummer(auftragAngelegtAm) {
   const s = makeDefaultState();
   s.tenants = [{ id: "t_old", status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD, ownerName: "Old Tester" }];
   s.numbers = [
@@ -250,31 +251,42 @@ function seedTooOldStuck() {
       idempotencyKey: "provision_num_old_stuck",
       attempts: 0,
       lastError: null,
-      createdAt: new Date(Date.now() - 2 * ONE_HOUR_MS).toISOString(),
+      createdAt: auftragAngelegtAm,
     },
   ];
   return s;
 }
 
-test("needs_manual_reconcile: 409 + Kennung needs_manual_reconcile bei zu altem stuck-Job, KEIN Kauf", async (t) => {
-  const telnyx = await startHangableTelnyxMock(t);
-  await withTelnyxMock(telnyx.url, async () => {
-    const state = seedTooOldStuck();
-    const { store, orchestrator, config: cfg } = buildOrchestrator(state);
-    const app = await startRetryApp({ store, orchestrator, config: cfg });
-    try {
-      const res = await retry(app, "t_old");
-      assert.equal(res.status, 409);
-      const json = await res.json();
-      assert.equal(json.error, "needs_manual_reconcile", "Kennung needs_manual_reconcile statt des Runbook-Satzes");
-      assert.equal(telnyx.orderRequests.length, 0, "kein Kauf-Versuch");
-      assert.equal(
-        findNumber(state, "num_old_stuck").status,
-        "requested",
-        "Nummer bleibt unangetastet",
-      );
-    } finally {
-      await app.close();
-    }
+const HAENGENDE_AUFTRAEGE = [
+  ["Auftrag aelter als die Altersgrenze des Boot-Abgleichs", LANGE_HER, ONE_HOUR_MS],
+  ["Auftrag ohne Anlagezeit", null, ONE_HOUR_MS],
+  ["Boot-Abgleich beobachtet nur (Altersgrenze 0)", LANGE_HER, 0],
+];
+
+for (const [fall, auftragAngelegtAm, provisioningRedriveMaxAgeMs] of HAENGENDE_AUFTRAEGE) {
+  test(`haengende Nummer wird beim Anstoss wieder aufgenommen: ${fall}, GENAU EIN Kauf`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const telnyx = await startHangableTelnyxMock(t);
+    await withTelnyxMock(telnyx.url, async () => {
+      const state = seedHaengendeNummer(auftragAngelegtAm);
+      const { store, orchestrator, config: cfg } = buildOrchestrator(state, { provisioningRedriveMaxAgeMs });
+      const app = await startRetryApp({ store, orchestrator, config: cfg });
+      try {
+        const res = await retry(app, "t_old");
+        assert.equal(res.status, 200, "erwartet: der Anstoss nimmt die haengende Nummer ohne Altersgrenze wieder auf");
+        const json = await res.json();
+        assert.equal(json.reason, "redrive");
+        assert.equal(json.numberId, "num_old_stuck", "dieselbe Nummer, keine Neuanfrage");
+        assert.equal(json.jobId, "job_old_stuck", "derselbe Auftrag");
+
+        await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
+        telnyx.release();
+        await warteBis(t, { quellen: [store.ereignisse] }, () => findNumber(state, "num_old_stuck").status === "active");
+        assert.equal(findNumber(state, "num_old_stuck").e164, ORDERED_E164);
+        assert.equal(state.numbers.length, 1, "keine zweite Nummer angelegt");
+        assert.deepEqual(telnyx.orderRequests, ["hermes-num_old_stuck"], "genau eine Bestellung fuer die haengende Nummer");
+      } finally {
+        await app.close();
+      }
+    });
   });
-});
+}

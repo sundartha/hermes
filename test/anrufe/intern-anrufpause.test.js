@@ -386,7 +386,6 @@ const ONBOARD_ABLEHNUNGEN = [
 const WIEDERHOLUNG_ABLEHNUNGEN = [
   ["tenant_cap", HTTP_CONFLICT],
   ["already_provisioned", HTTP_CONFLICT],
-  ["needs_manual_reconcile", HTTP_CONFLICT],
   ["global_cap", HTTP_TOO_MANY_REQUESTS],
   ["persist_error", HTTP_SERVICE_UNAVAILABLE],
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST],

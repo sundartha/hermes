@@ -127,7 +127,6 @@ provisioning.maxNumbersPerTenant
 provisioning.provisioningCountry
 provisioning.provisioningEnabled
 provisioning.provisioningRedriveMaxAgeMs
-provisioning.provisioningRetryMaxAttempts
 research.exaApiBase
 research.exaApiKey
 research.lookupEnabled

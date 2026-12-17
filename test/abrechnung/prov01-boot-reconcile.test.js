@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { PAYMENT_METHOD_TYPE_CARD } from "../../src/billing/payment-method-eligibility.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
+const ZAHLUNGSART_KARTE = "card";
 const NUMBER_ID = "num_x";
 const ORDER_KEY = `hermes-${NUMBER_ID}`;
 const PROVISION_KEY = `provision_${NUMBER_ID}`;
@@ -107,7 +107,7 @@ function seedStuck(jobOverrides = {}) {
       ownerName: "Uwe Test",
       stripeCustomerId: "cus_1",
       stripePaymentMethodId: "pm_1",
-      stripePaymentMethodType: PAYMENT_METHOD_TYPE_CARD,
+      stripePaymentMethodType: ZAHLUNGSART_KARTE,
     },
   ];
   s.numbers = [
