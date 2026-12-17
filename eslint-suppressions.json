@@ -69,7 +69,7 @@
       "count": 1
     },
     "no-param-reassign": {
-      "count": 17
+      "count": 13
     },
     "no-restricted-syntax": {
       "count": 1
@@ -77,10 +77,10 @@
   },
   "apps/web/test/api.test.js": {
     "id-length": {
-      "count": 17
+      "count": 14
     },
     "no-magic-numbers": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/web/test/links.test.js": {
@@ -117,13 +117,13 @@
   },
   "apps/web/test/subscribe.test.js": {
     "id-length": {
-      "count": 44
+      "count": 35
     },
     "no-magic-numbers": {
-      "count": 16
+      "count": 12
     },
     "no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "design-system/_ds_bundle.js": {
@@ -412,7 +412,7 @@
   },
   "src/self-service-routes.js": {
     "id-length": {
-      "count": 7
+      "count": 6
     },
     "max-lines-per-function": {
       "count": 1
@@ -566,11 +566,6 @@
   "test/_outbound-harness.js": {
     "no-param-reassign": {
       "count": 3
-    }
-  },
-  "test/abrechnung/312k-p5-cancellation-mail.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "test/abrechnung/api-cost-truing-sweep.test.js": {

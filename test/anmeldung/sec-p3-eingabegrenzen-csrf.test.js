@@ -33,14 +33,6 @@ function makeBillingSpy() {
   return {
     calls,
     billing: {
-      scheduleCancellation: async (params) => {
-        calls.push({ op: "scheduleCancellation", params });
-        return { subscriptionId: params.subscriptionId, cancelAtPeriodEnd: true, currentPeriodEnd: PERIOD_END };
-      },
-      unscheduleCancellation: async (params) => {
-        calls.push({ op: "unscheduleCancellation", params });
-        return { subscriptionId: params.subscriptionId, cancelAtPeriodEnd: false, currentPeriodEnd: PERIOD_END };
-      },
       createCustomer: async (params) => {
         calls.push({ op: "createCustomer", params });
         return { customerId: "cus_p3" };
@@ -124,7 +116,6 @@ const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
   { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
   { path: "/api/self-service/billing/setup-checkout", body: { plan: "starter" } },
-  { path: "/api/self-service/billing/cancel", body: {} },
 ];
 
 const postRoute = (ctx, route, opts) =>
@@ -235,7 +226,7 @@ test("(a4) die 400-Antwort echot den abgelehnten Wert NICHT zurueck", async () =
   }
 });
 
-test("(b1) fremder Origin -> 403 auf ALLEN vier Schreibrouten, kein Zustandswechsel", async () => {
+test("(b1) fremder Origin -> 403 auf ALLEN drei Schreibrouten, kein Zustandswechsel", async () => {
   const ctx = await setup();
   try {
     for (const route of SCHREIBROUTEN) {
@@ -251,7 +242,7 @@ test("(b1) fremder Origin -> 403 auf ALLEN vier Schreibrouten, kein Zustandswech
   }
 });
 
-test("(b2) OHNE Origin laufen dieselben vier Routen durch (S2S/Webhook-Aufrufer)", async () => {
+test("(b2) OHNE Origin laufen dieselben drei Routen durch (S2S/Webhook-Aufrufer)", async () => {
   const ctx = await setup();
   try {
     for (const route of SCHREIBROUTEN) {

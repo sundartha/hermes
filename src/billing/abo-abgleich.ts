@@ -2,16 +2,19 @@ import { z } from "zod";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, customerMatches } from "./card-setup.ts";
+import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan } from "./subscribe.ts";
 import { hasCardOnFile } from "../self-service.js";
 import { makeKeyedChainMutex } from "../chain-mutex.js";
 import { CATALOG_SLUGS } from "../plans.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
+type MailStore = Parameters<typeof attemptCancellationMailConfirm>[0]["store"];
 type CardStore = Parameters<typeof customerMatches>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
 
@@ -45,6 +48,7 @@ type Store = {
   stripeEreignisRegister?: Register | null | undefined;
 } & ActivationArgs["store"] &
   CardStore &
+  MailStore &
   CleanupArgs["store"];
 
 interface Billing {
@@ -59,8 +63,9 @@ export interface AbgleichAbhaengigkeiten {
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
-    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string> };
-    accounts: ActivationArgs["accounts"];
+    config: { billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>; server: { publicUrl: string } };
+    mailer?: Parameters<typeof attemptCancellationMailConfirm>[0]["mailer"];
+    accounts: ActivationArgs["accounts"] & Parameters<typeof attemptCancellationMailConfirm>[0]["accounts"];
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
     numberProvisioner: CleanupArgs["numberProvisioner"];
@@ -168,10 +173,26 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
 }
 
+async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten, sprache: Kundenzustand["sprache"]): Promise<void> {
+  const { store, mailer, accounts, config, auditStore } = deps;
+  try {
+    await store.setCancellationMailPending(tenant, { pending: true, receivedAt: jetztDatum().toISOString(), sprache });
+    await attemptCancellationMailConfirm({ store, mailer, accounts, config, auditStore, tenantId: tenant });
+  } catch (fehler) {
+    const art = fehler instanceof Error ? fehler.name : typeof fehler;
+    console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${art}`);
+  }
+}
+
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
-  const vorher = deps.store.tenantSubscription(tenant).zustand;
+  const davor = deps.store.tenantSubscription(tenant);
+  const { zustand: vorher } = davor;
+  const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
   await kopieSchreiben(auftrag, zustand);
+  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) {
+    await kuendigungBestaetigen(auftrag, zustand.sprache);
+  }
   if (vorher === KUNDENZUSTAND.BEENDET) await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;

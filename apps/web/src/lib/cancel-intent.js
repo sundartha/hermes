@@ -1,6 +1,7 @@
-import { AUTH_STATE } from "./api.js";
+import { AUTH_STATE, BILLING_PORTAL_CANCEL_PATH } from "./api.js";
 
 export const CANCEL_INTENT_HASH = "#kuendigen";
+export const CANCEL_INTENT_TARGET = BILLING_PORTAL_CANCEL_PATH;
 const STORAGE_KEY = "hermes.cancelIntent";
 
 const MS_PER_MINUTE = 60_000;

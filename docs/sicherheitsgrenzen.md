@@ -102,8 +102,6 @@ Die Art ist `Werkzeug` für ein registriertes MCP-Werkzeug, `Webhook` für eine 
 | Route | GET /api/self-service/billing/portal | SG-02, SG-09, SG-23 |
 | Route | POST /api/self-service/billing/setup-checkout | SG-02, SG-09, SG-23 |
 | Route | GET /api/self-service/billing/return | SG-02, SG-07, SG-23 |
-| Route | POST /api/self-service/billing/cancel | SG-02, SG-23 |
-| Route | POST /api/self-service/billing/resume | SG-02, SG-23 |
 | Webhook | POST /webhooks/stripe | SG-07 |
 | Route | GET /tenant.html | SG-22, SG-23 |
 | Route | GET /app/* | SG-22, SG-23 |

@@ -179,7 +179,7 @@ export async function wireWebLogin({
   }
 
   const stripeWebhookDeps = {
-    store, accounts, sessions, audit, provision, billing: stripeBilling,
+    store, accounts, sessions, audit, provision, billing: stripeBilling, mailer,
     numberProvisioner: telnyxProvisioner,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   };

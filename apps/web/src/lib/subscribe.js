@@ -4,8 +4,6 @@ import {
   HTTP_UNAUTHORIZED,
   notifySessionExpired,
   startBillingSetupCheckout,
-  startBillingCancel,
-  startBillingResume,
   addNewsletterRecipient,
   removeNewsletterRecipient,
 } from "./api.js";
@@ -183,89 +181,17 @@ export function manageSubscriptionLabel() {
   return getLang() === "de" ? "Abo verwalten" : "Manage subscription";
 }
 
-export const CANCEL_BUTTON_LABEL = "Verträge kündigen";
-export const CONFIRM_CANCEL_BUTTON_LABEL = "Jetzt kündigen";
-export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts";
-export const CONFIRM_CANCEL_BUTTON_LABEL_EN = "Cancel now";
+export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
+export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts here";
 export function cancelButtonLabel() {
   return getLang() === "de" ? CANCEL_BUTTON_LABEL : CANCEL_BUTTON_LABEL_EN;
-}
-export function confirmCancelButtonLabel() {
-  return getLang() === "de" ? CONFIRM_CANCEL_BUTTON_LABEL : CONFIRM_CANCEL_BUTTON_LABEL_EN;
-}
-export const CANCEL_ABORT_LABEL = STRINGS.en.subCancelAbort;
-export const RESUME_BUTTON_LABEL = STRINGS.en.subResume;
-export function cancelAbortLabel() {
-  return t("subCancelAbort");
-}
-export function resumeButtonLabel() {
-  return t("subResume");
 }
 
 const DATE_LOCALE_DE = "de-DE";
 
-export function cancelConfirmText(sub) {
-  const name = planName(sub.planSlug);
-  const date = renewDate(sub.currentPeriodEnd);
-  return fill(t(date ? "subCancelConfirm" : "subCancelConfirmNoDate"), { name, date });
-}
-
 export function cancelStatusLine(sub) {
   const date = renewDate(sub.currentPeriodEnd);
   return fill(t(date ? "subCancelStatus" : "subCancelStatusNoDate"), { date });
-}
-
-export const CANCEL_MESSAGES = Object.freeze({
-  ...englishDict("subCancelMsg_", ["cancelled", "resumed", "noSubscription", "cancelFailed", "resumeFailed"]),
-  sessionExpired: SUBSCRIBE_MESSAGES.sessionExpired,
-});
-function cancelMessage(key) {
-  return scopedMessage("subCancelMsg_", key);
-}
-
-async function runCancellationStep(op, messages, opts) {
-  try {
-    const result = await op();
-    opts.onMessage(messages.ok, true);
-    await opts.onDone(result);
-  } catch (err) {
-    if (isConflict(err)) return opts.onMessage(messages.conflict, false);
-    if (isUnauthorized(err)) return opts.onMessage(cancelMessage("sessionExpired"), false);
-    return opts.onMessage(messages.failed, false);
-  }
-}
-
-export function wireCancelControls(els, { onMessage, onDone } = {}) {
-  els.openBtn.addEventListener("click", () => {
-    els.confirmPanel.hidden = false;
-    els.openBtn.hidden = true;
-  });
-  els.abortBtn.addEventListener("click", () => {
-    els.confirmPanel.hidden = true;
-    els.openBtn.hidden = false;
-  });
-  let busy = false;
-  function guardedStep(op, messages) {
-    if (busy) return undefined;
-    busy = true;
-    return runCancellationStep(op, messages, { onMessage, onDone }).finally(() => {
-      busy = false;
-    });
-  }
-  els.confirmBtn.addEventListener("click", () =>
-    guardedStep(startBillingCancel, {
-      ok: cancelMessage("cancelled"),
-      conflict: cancelMessage("noSubscription"),
-      failed: cancelMessage("cancelFailed"),
-    }),
-  );
-  els.resumeBtn.addEventListener("click", () =>
-    guardedStep(startBillingResume, {
-      ok: cancelMessage("resumed"),
-      conflict: cancelMessage("noSubscription"),
-      failed: cancelMessage("resumeFailed"),
-    }),
-  );
 }
 
 export const BILLING_STATUS = Object.freeze({

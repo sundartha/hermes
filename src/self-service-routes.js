@@ -20,8 +20,6 @@ import { aboAbgleichen } from "./billing/abo-abgleich.ts";
 import { profileAuditDetail } from "./billing/activation.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
-import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
-import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";
 import {
   activeNumberFor,
@@ -151,7 +149,6 @@ const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
 const EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const EMPFAENGER_KOERPER = koerperMit({ email: z.unknown(), sprache: z.unknown() });
-const KUENDIGUNG_KOERPER = koerperMit({ sprache: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
   sprache: z.unknown(),
@@ -230,7 +227,7 @@ export function makeSelfServiceRoutes({
   const router = Router();
   const bereiche = speicherBereiche(store);
   const abgleichDienste = (req) => ({
-    store, billing, config, accounts, sessions, provision, numberProvisioner, auditStore, sipRegistrar, audit, req, deckeSchreibtAufrufer: true,
+    store, billing, config, accounts, sessions, provision, numberProvisioner, auditStore, sipRegistrar, audit, req, mailer, deckeSchreibtAufrufer: true,
   });
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
@@ -537,87 +534,6 @@ export function makeSelfServiceRoutes({
         res.redirect(subscriptionReturnPath({ ok: true }));
       },
       (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),
-    ),
-  );
-
-  router.post(
-    "/api/self-service/billing/cancel",
-    webAuthMw,
-    asyncBilling(
-      async (req, res) => {
-        const tenant = req.tenant.tenantId;
-        const sprache = seitenSprache(pruefeKoerper(res, { schema: KUENDIGUNG_KOERPER }, req.body).sprache);
-        const result = await setSubscriptionCancellation({ store, billing, tenant, cancel: true });
-        if (!result.ok) {
-          audit("self_service_cancel_rejected", req, `tenant=${tenant} reason=${result.fehler}`);
-          return res.status(HTTP_CONFLICT).json({ error: result.fehler });
-        }
-        if (!result.wert.alreadyApplied) {
-          await auditStore.record({
-            actorSub: req.tenant.sub,
-            tenantId: tenant,
-            action: "self_service_cancel_scheduled",
-            detail: `current_period_end=${result.wert.currentPeriodEnd ?? "unknown"}`,
-          });
-          try {
-            store.setCancellationMailPending(tenant, {
-              pending: true,
-              receivedAt: jetztDatum().toISOString(),
-              sprache,
-            });
-            await attemptCancellationMailConfirm({
-              store,
-              mailer,
-              accounts,
-              config,
-              auditStore,
-              tenantId: tenant,
-            });
-          } catch (e) {
-            const fehlerart = e instanceof Error ? e.name : typeof e;
-            console.error(`[cancellation-mail] Ausloesen fehlgeschlagen tenant=${tenant}: ${fehlerart}`);
-          }
-        }
-        audit(
-          "self_service_cancel",
-          req,
-          `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
-        );
-        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
-        res.json({ cancelAtPeriodEnd: true, currentPeriodEnd: result.wert.currentPeriodEnd });
-      },
-      billingUnavailable,
-    ),
-  );
-
-  router.post(
-    "/api/self-service/billing/resume",
-    webAuthMw,
-    asyncBilling(
-      async (req, res) => {
-        const tenant = req.tenant.tenantId;
-        const result = await setSubscriptionCancellation({ store, billing, tenant, cancel: false });
-        if (!result.ok) {
-          audit("self_service_resume_rejected", req, `tenant=${tenant} reason=${result.fehler}`);
-          return res.status(HTTP_CONFLICT).json({ error: result.fehler });
-        }
-        if (!result.wert.alreadyApplied) {
-          await auditStore.record({
-            actorSub: req.tenant.sub,
-            tenantId: tenant,
-            action: "self_service_cancel_resumed",
-            detail: `current_period_end=${result.wert.currentPeriodEnd ?? "unknown"}`,
-          });
-        }
-        audit(
-          "self_service_resume",
-          req,
-          `tenant=${tenant} already_applied=${result.wert.alreadyApplied}`,
-        );
-        await schreibeGeaenderteTarifDecke(store, tenant, !result.wert.alreadyApplied);
-        res.json({ cancelAtPeriodEnd: false, currentPeriodEnd: result.wert.currentPeriodEnd });
-      },
-      billingUnavailable,
     ),
   );
 

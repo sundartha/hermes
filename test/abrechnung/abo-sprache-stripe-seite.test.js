@@ -100,6 +100,29 @@ function sessionKoerper(aufrufe) {
   return sessions[0].body;
 }
 
+const SPRACHE_AM_ABO = "subscription_data[metadata][sprache]";
+
+test("Abo abschließen: die Sprache der Seite steht als subscription_data[metadata][sprache] am Abo, gleich locale", async () => {
+  const faelle = [
+    ["de", "de"],
+    ["DE", "de"],
+    ["de-AT", "de"],
+    ["en", "en"],
+    ["en-GB", "en"],
+    ["fr", "en"],
+    [1, "en"],
+    ["", "en"],
+    [undefined, "en"],
+  ];
+  for (const [sprache, erwartet] of faelle) {
+    const body = sessionKoerper(await stripeAufrufe({ plan: "starter", widerrufBeginn: true, sprache }));
+    const fall = `Sprache ${JSON.stringify(sprache)}`;
+    assert.equal(body.get("locale"), erwartet, `${fall}: Stripe-Seite`);
+    assert.equal(body.get(SPRACHE_AM_ABO), erwartet, `${fall}: die Sprache der Seite (${erwartet}) steht als ${SPRACHE_AM_ABO} am Abo`);
+    assert.equal(body.get("subscription_data[metadata][plan_slug]"), "starter", `${fall}: plan_slug bleibt am Abo`);
+  }
+});
+
 function ohneSpracheAmKunden(aufrufe) {
   assert.ok(aufrufe.some(({ url }) => url.endsWith("/v1/customers")), "der Stripe-Kunde wird in diesem Ablauf angelegt");
   for (const { url, body } of aufrufe) {

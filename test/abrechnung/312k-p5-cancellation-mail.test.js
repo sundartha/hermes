@@ -1,25 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  request,
-  express,
-  makePgTestStore,
-  SESSION_COOKIE_NAME,
-  webAuth,
-  makeAccounts,
-  makeSessions,
-  signValue,
-  makeSelfServiceRoutes,
-  withConfigNamespaces,
-} from "../gemeinsam/kuendigung-importkopf.js";
+import { makeAccounts } from "../../src/web-auth.js";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeAuditStore } from "../../src/audit-store.js";
-import * as ops from "../../src/store/state-ops.js";
 import {
   attemptCancellationMailConfirm,
   runCancellationMailSweep,
   buildCancellationMailText,
 } from "../../src/billing/cancellation-mail.ts";
-import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import {
+  KUENDIGUNG,
+  aboGeaendert,
+  gekuendigtesAbo,
+  mitHermes,
+  wirkungsdatum,
+} from "../helpers/kuendigung-ueber-stripe-meldung.ts";
 
 const TENANT = "t_mail";
 const PLAN_SLUG = "starter";
@@ -286,167 +281,65 @@ test("Pflichttest 6: weder Passwort noch Empfaengeradresse erscheinen in Log ode
   assert.doesNotMatch(auditText, new RegExp(KUNDE_EMAIL), "keine Empfaengeradresse im Audit-Detail");
 });
 
-const SECRET = "312k-p5-web-secret-0123456789";
-const SUB_M = "sub-m";
-const TENANT_M = "t_sub-m";
-const OLD_PERIOD_END = 1893456000;
-const NEW_PERIOD_END = 1896134400;
-const SUBSCRIPTION_ID = "sub_m1";
-const ACCOUNT_EMAIL = "m@kunde.de";
+const ACCOUNT_EMAIL = KUENDIGUNG.mail;
+const TENANT_M = KUENDIGUNG.tenant;
+const laufendesAbo = () => gekuendigtesAbo({ kuendigungZumEnde: false });
 
-function fakeBilling() {
-  return {
-    scheduleCancellation: async (params) => ({
-      subscriptionId: params.subscriptionId,
-      cancelAtPeriodEnd: true,
-      currentPeriodEnd: NEW_PERIOD_END,
-    }),
-    unscheduleCancellation: async (params) => ({
-      subscriptionId: params.subscriptionId,
-      cancelAtPeriodEnd: false,
-      currentPeriodEnd: NEW_PERIOD_END,
-    }),
-  };
+function portalKuendigung(h) {
+  h.setzeAbos([gekuendigtesAbo()]);
+  return h.sende(aboGeaendert(gekuendigtesAbo()));
 }
 
-const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
-
-async function setupIntegration({ mailer } = {}) {
-  const { store, runner } = await makePgTestStore();
-  const accounts = makeAccounts(runner);
-  const sessions = makeSessions(runner);
-  const auditStore = makeAuditStore(runner);
-
-  const s = store.load();
-  ops.registerTenant(s, TENANT_M, { firstName: "Kunde", lastName: "M" });
-  const t = s.tenants.find((x) => x.id === TENANT_M);
-  t.idpSubject = SUB_M;
-  await accounts.upsertOnFirstLogin({ sub: SUB_M, email: ACCOUNT_EMAIL });
-  await accounts.setStatus(TENANT_M, "active");
-  const { id: sessionId } = await sessions.create({ sub: SUB_M, tenantId: TENANT_M, ttlSeconds: 3600 });
-
-  store.setTenantSubscription(TENANT_M, {
-    subscriptionId: SUBSCRIPTION_ID,
-    planSlug: PLAN_SLUG,
-    currentPeriodEnd: OLD_PERIOD_END,
-  });
-
-  const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeSelfServiceRoutes({
-      store,
-      webAuthMw,
-      webAuthPendingMw: webAuthMw,
-      audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: true, publicUrl: PUBLIC_URL }),
-      billing: fakeBilling(),
-      accounts,
-      provision: async () => {},
-      auditStore,
-      mailer,
-    }),
-  );
-  const server = await new Promise((r) => {
-    const sv = app.listen(0, "127.0.0.1", () => r(sv));
-  });
-  return {
-    base: `http://127.0.0.1:${server.address().port}`,
-    store,
-    accounts,
-    auditStore,
-    cookie: cookieFor(sessionId),
-    close: () => new Promise((r) => server.close(r)),
-  };
+function portalRuecknahme(h) {
+  h.setzeAbos([laufendesAbo()]);
+  return h.sende(aboGeaendert(laufendesAbo()));
 }
 
-test("Integration: Kuendigung ueber die echte Route loest den Versand mit der echten Kontoadresse aus", async () => {
-  const mailer = successfulMailer();
-  const s = await setupIntegration({ mailer });
-  try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/cancel`, {
-      cookie: s.cookie,
-      body: { sprache: "de" },
-    });
-    assert.equal(res.status, 200);
-
-    assert.equal(mailer.calls.length, 1);
-    assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL, "die ECHTE, ueber accounts.accountByTenant gelesene Adresse");
-    assert.equal(mailer.calls[0].subject, "Bestätigung deiner Kündigung", "deutsche Seite ergibt deutschen Betreff in du-Form");
-    assert.match(mailer.calls[0].text, /Starter/);
-    const expectedEffective = new Intl.DateTimeFormat("de-DE", {
-      timeZone: "Europe/Berlin",
-      dateStyle: "medium",
-    }).format(new Date(NEW_PERIOD_END * 1000));
-    assert.ok(mailer.calls[0].text.includes(expectedEffective));
-
-    assert.equal(s.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
-  } finally {
-    await s.close();
-  }
-});
-
-test("Integration: SMTP nicht konfiguriert (kein mailer injiziert) -> Kuendigung bleibt gueltig, Vermerk offen", async () => {
-  const s = await setupIntegration({ mailer: null });
-  try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/cancel`, { cookie: s.cookie });
-    assert.equal(res.status, 200, "die Kuendigung selbst scheitert NIE an der Mail");
-    assert.equal(JSON.parse(res.body).cancelAtPeriodEnd, true);
-    assert.equal(s.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, true, "Kuendigung ist gueltig");
-    assert.equal(s.store.cancellationMailPending(TENANT_M).pending, true, "Bestaetigung bleibt offen vermerkt");
-  } finally {
-    await s.close();
-  }
-});
-
-function postBilling(s, action) {
-  return request("POST", `${s.base}/api/self-service/billing/${action}`, { cookie: s.cookie });
-}
-
-function sweepWith(s, mailer) {
+function sweepWith(h, mailer) {
   return runCancellationMailSweep({
-    store: s.store, mailer, accounts: s.accounts, config: fakeConfig(), auditStore: s.auditStore, logger: fakeLogger(),
+    store: h.store, mailer, accounts: makeAccounts(h.runner), config: fakeConfig(), auditStore: makeAuditStore(h.runner), logger: fakeLogger(),
   });
 }
 
-async function withRoutesWithoutMailer(steps) {
-  const s = await setupIntegration({ mailer: null });
-  try {
-    return await steps(s);
-  } finally {
-    await s.close();
-  }
-}
+test("Integration: Kuendigung im Kundenportal, die Stripe-Meldung loest den Versand mit der echten Kontoadresse aus", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()] }, async (h) => {
+    assert.equal((await portalKuendigung(h)).status, 200);
 
-async function abgleichMitKuendigungsmarke(s, cancelAtPeriodEnd) {
-  await abgleichMitAbos({
-    tenant: TENANT_M,
-    store: s.store,
-    abos: [stripeAbo({ id: SUBSCRIPTION_ID, tarif: PLAN_SLUG, ende: NEW_PERIOD_END, kuendigungZumEnde: cancelAtPeriodEnd })],
-    accounts: s.accounts,
-    auditStore: s.auditStore,
+    const { mails } = h.anbieter;
+    assert.equal(mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt genau eine Bestätigung");
+    const [mail] = mails;
+    assert.deepEqual(mail.to, [ACCOUNT_EMAIL], "die ECHTE, ueber accounts.accountByTenant gelesene Adresse");
+    assert.equal(mail.subject, "Bestätigung deiner Kündigung", "Sprache de am Abo ergibt deutschen Betreff in du-Form");
+    assert.match(mail.text, /Starter/);
+    assert.ok(mail.text.includes(wirkungsdatum("de-DE")));
+
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
   });
-  assert.equal(s.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, cancelAtPeriodEnd);
-}
+});
 
-test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt keine Kuendigungsbestaetigung", async () => {
-  await withRoutesWithoutMailer(async (s) => {
-    assert.equal((await postBilling(s, "cancel")).status, 200);
-    assert.equal(s.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk offen nach Kuendigung");
-    const resumed = await postBilling(s, "resume");
-    assert.equal(resumed.status, 200);
-    assert.equal(JSON.parse(resumed.body).cancelAtPeriodEnd, false);
-    assert.equal(s.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, false);
+test("Integration: SMTP nicht konfiguriert (kein Mailer) -> Kuendigung bleibt gueltig, Vermerk offen", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
+    assert.equal((await portalKuendigung(h)).status, 200, "die Stripe-Meldung scheitert NIE an der Mail");
+    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, true, "Kuendigung ist gueltig");
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Bestaetigung bleibt offen vermerkt");
+  });
+});
+
+test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt keine Kuendigungsbestaetigung", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
+    assert.equal((await portalKuendigung(h)).status, 200);
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk offen nach Kuendigung");
+    assert.equal((await portalRuecknahme(h)).status, 200);
+    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, false);
 
     const mailer = successfulMailer();
-    await sweepWith(s, mailer);
+    await sweepWith(h, mailer);
 
     assert.equal(mailer.calls.length, 0, "Kündigungsbestätigung nach Rücknahme der Kündigung verschickt");
-    assert.equal(s.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk bleibt offen");
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk bleibt offen");
 
     const stillPending = await attemptCancellationMailConfirm({
-      store: s.store, mailer, accounts: s.accounts, config: fakeConfig(), auditStore: s.auditStore,
+      store: h.store, mailer, accounts: makeAccounts(h.runner), config: fakeConfig(), auditStore: makeAuditStore(h.runner),
       logger: fakeLogger(), tenantId: TENANT_M,
     });
     assert.equal(stillPending, true, "direkter Versuch meldet den Vermerk als offen");
@@ -454,42 +347,44 @@ test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt kein
   });
 });
 
-test("[NIE1] Kuendigung ohne Mailer, Sweep ohne Fortsetzen: genau eine Bestaetigung an die Kontoadresse, Vermerk erledigt", async () => {
-  await withRoutesWithoutMailer(async (s) => {
-    assert.equal((await postBilling(s, "cancel")).status, 200);
+test("[NIE1] Kuendigung ohne Mailer, Sweep ohne Fortsetzen: genau eine Bestaetigung an die Kontoadresse, Vermerk erledigt", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
+    assert.equal((await portalKuendigung(h)).status, 200);
     const mailer = successfulMailer();
-    await sweepWith(s, mailer);
+    await sweepWith(h, mailer);
 
-    assert.equal(mailer.calls.length, 1);
+    assert.equal(mailer.calls.length, 1, "der Sweep verschickt die offene Bestätigung genau einmal");
     assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL);
-    assert.equal(s.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, false, "Vermerk erledigt");
   });
 });
 
-test("[NIE2] Kuendigen, Fortsetzen, erneut Kuendigen ohne Mailer: der Sweep verschickt genau eine Bestaetigung", async () => {
-  await withRoutesWithoutMailer(async (s) => {
-    for (const action of ["cancel", "resume", "cancel"]) {
-      assert.equal((await postBilling(s, action)).status, 200, action);
+test("[NIE2] Kuendigen, Fortsetzen, erneut Kuendigen ohne Mailer: der Sweep verschickt genau eine Bestaetigung", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
+    for (const schritt of [portalKuendigung, portalRuecknahme, portalKuendigung]) {
+      assert.equal((await schritt(h)).status, 200, schritt.name);
     }
     const mailer = successfulMailer();
-    await sweepWith(s, mailer);
+    await sweepWith(h, mailer);
 
-    assert.equal(mailer.calls.length, 1);
+    assert.equal(mailer.calls.length, 1, "der Sweep verschickt die offene Bestätigung genau einmal");
     assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL);
   });
 });
 
-test("[NIE3] veraltetes Stripe-Ereignis cancel_at_period_end false, dann true: zusammen genau eine Bestaetigung", async () => {
-  await withRoutesWithoutMailer(async (s) => {
-    assert.equal((await postBilling(s, "cancel")).status, 200);
+test("[NIE3] veraltetes Stripe-Ereignis cancel_at_period_end false, dann true: zusammen genau eine Bestaetigung", async (t) => {
+  await mitHermes(t, { abos: [gekuendigtesAbo()], ohneMailer: true }, async (h) => {
+    assert.equal((await portalKuendigung(h)).status, 200);
     const mailer = successfulMailer();
 
-    await abgleichMitKuendigungsmarke(s, false);
-    await sweepWith(s, mailer);
-    await abgleichMitKuendigungsmarke(s, true);
-    await sweepWith(s, mailer);
+    assert.equal((await portalRuecknahme(h)).status, 200);
+    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, false);
+    await sweepWith(h, mailer);
+    assert.equal((await portalKuendigung(h)).status, 200);
+    assert.equal(h.store.tenantSubscription(TENANT_M).cancelAtPeriodEnd, true);
+    await sweepWith(h, mailer);
 
-    assert.equal(mailer.calls.length, 1);
+    assert.equal(mailer.calls.length, 1, "der Sweep verschickt die offene Bestätigung genau einmal");
     assert.equal(mailer.calls[0].to, ACCOUNT_EMAIL);
   });
 });

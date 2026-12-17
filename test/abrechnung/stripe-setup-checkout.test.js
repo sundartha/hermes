@@ -244,21 +244,6 @@ test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status
   );
 });
 
-test("scheduleCancellation: id der Antwort gilt vor der angefragten id", async () => {
-  const result = await withStripeStub(
-    async () => okJson({ id: "sub_antwort" }),
-    () => stripeBilling.scheduleCancellation({ subscriptionId: "sub_angefragt", idempotencyKey: "k" }),
-  );
-  assert.equal(result.subscriptionId, "sub_antwort");
-});
-
-test("scheduleCancellation: Antwort ohne id -> angefragte id", async () => {
-  const result = await withStripeStub(async () => okJson({}), () =>
-    stripeBilling.scheduleCancellation({ subscriptionId: "sub_angefragt", idempotencyKey: "k" }),
-  );
-  assert.equal(result.subscriptionId, "sub_angefragt");
-});
-
 async function mitBillingWert(schluessel, wert, fn) {
   const gesichert = config.billing[schluessel];
   config.billing[schluessel] = wert;

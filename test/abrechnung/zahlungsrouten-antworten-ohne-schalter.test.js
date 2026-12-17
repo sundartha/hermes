@@ -16,7 +16,6 @@ const HTTP_OK = 200;
 const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const ZEITGRENZE_MS = 120_000;
-const PERIODENENDE_S = 1_893_456_000;
 
 const MANDANT = "t_sub-ohne-schalter";
 const IDENTITAET = "sub-ohne-schalter";
@@ -30,15 +29,12 @@ const stripeAttrappe = (config) => ({
   createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
   listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
   retrievePaymentMethodType: async () => null,
-  scheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: true }),
-  unscheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: false }),
 });
 
-async function starteSelbstbedienung(abo) {
+async function starteSelbstbedienung() {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
   store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
-  if (abo) store.setTenantSubscription(MANDANT, abo);
   const config = withConfigNamespaces({
     paymentEnabled: false,
     publicUrl: "https://test.local",
@@ -62,22 +58,13 @@ async function starteSelbstbedienung(abo) {
   });
 }
 
-const laufendesAbo = (cancelAtPeriodEnd) => ({
-  subscriptionId: ABO,
-  planSlug: "starter",
-  currentPeriodEnd: PERIODENENDE_S,
-  cancelAtPeriodEnd,
-});
-
 const SELBSTBEDIENUNG_FAELLE = [
   { name: "Bezahlseite liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: { plan: "starter" }, antwort: { url: CHECKOUT_ADRESSE } },
-  { name: "Kündigung wird vorgemerkt", pfad: "cancel", koerper: {}, abo: laufendesAbo(false), antwort: { cancelAtPeriodEnd: true, currentPeriodEnd: PERIODENENDE_S } },
-  { name: "Rücknahme der Kündigung wirkt", pfad: "resume", koerper: {}, abo: laufendesAbo(true), antwort: { cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_S } },
 ];
 
 for (const fall of SELBSTBEDIENUNG_FAELLE) {
   test(`Selbstbedienung mit ausgeschaltetem Zahlungsschalter: ${fall.name}`, async () => {
-    const app = await starteSelbstbedienung(fall.abo);
+    const app = await starteSelbstbedienung();
     try {
       const res = await abrufMitFrist(`${app.base}/api/self-service/billing/${fall.pfad}`, {
         method: "POST",

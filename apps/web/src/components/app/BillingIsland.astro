@@ -1,6 +1,6 @@
 ---
 // Billing-Insel (W3 + P2, Dashboard-Design-Spec §10): Zahlungsmittel-Status, Abo
-// buchen, Kuendigen/Reaktivieren -- der heute existierende Backend-Umfang, NUR
+// buchen, Kuendigen ueber das Stripe-Kundenportal -- der heute existierende Backend-Umfang, NUR
 // neu angeordnet/dargestellt (keine Datenwege/Endpunkte/Payloads geaendert).
 // Reihenfolge laut Spec §10 (unveraendert zum vorherigen Stand):
 //   1. aktueller Tarif + Status (Serif-Statuswert + Mono-Nebenangabe -- s.
@@ -32,13 +32,8 @@
 // Inseln auf den frischen Stand). Anzeige-Strings nur ueber textContent (XSS-Schutz).
 // Optik lebt in styles/app/panels.css (Trupp-C-Stylesheet, Muster shell.css/calls.css)
 // -- kein inline-Style-Block mehr hier.
-import {
-  CANCEL_BUTTON_LABEL,
-  CONFIRM_CANCEL_BUTTON_LABEL,
-  CANCEL_ABORT_LABEL,
-  RESUME_BUTTON_LABEL,
-} from "../../lib/subscribe.js";
-import { BILLING_PORTAL_PATH } from "../../lib/api.js";
+import { CANCEL_BUTTON_LABEL } from "../../lib/subscribe.js";
+import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.js";
 ---
 
 <!-- Default versteckt: ohne hasCard (kein Boolean) bleibt der
@@ -97,26 +92,14 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     <p id="sub-msg" class="billing-msg" hidden></p>
   </div>
 
-  <!-- 5. 312k-P3: zweistufiger Kuendigungsweg (§ 312k BGB), ruhig ganz unten. Sichtbar
-       NUR mit aktivem Abo (renderCancelBlock blendet den Block sonst aus). Stufe 1:
-       ruhiger Text-Link (.cancel-link), kein roter Schreckknopf -- bleibt trotzdem
-       unmittelbar sichtbar und erreichbar. Stufe 2: cancel-confirm nennt WAS/WANN
-       sowie den Abbruch. Bereits gekuendigt -> cancel-status + Ruecknahme.
-       Beschriftungen sprachbewusst (renderCancelBlock): DE-Modus zeigt den
-       gesetzlich vorgegebenen deutschen Wortlaut WOERTLICH, EN-Modus die
-       eindeutige englische Formulierung (Owner-Entscheidung 2026-08-14,
-       s. subscribe.js); das SSR-Markup traegt den deutschen Pflichtwortlaut
-       als Default. -->
+  <!-- 5. § 312k BGB: der Kuendigungslink ist ein Direktlink in die Kuendigungsseite des
+       Stripe-Kundenportals (Route billing/portal?ziel=kuendigen). Sichtbar nur mit
+       laufendem Abo; ist die Kuendigung schon vorgemerkt, steht der Zustand darueber.
+       Die Beschriftung setzt renderCancelBlock sprachbewusst; das SSR-Markup traegt den
+       deutschen Pflichtwortlaut als Default. -->
   <div id="cancel-block" class="billing-section" hidden>
     <p id="cancel-status" class="muted" hidden></p>
-    <button id="cancel-open" class="cancel-link" type="button" hidden>{CANCEL_BUTTON_LABEL}</button>
-    <div id="cancel-confirm" class="cancel-confirm" hidden>
-      <p id="cancel-confirm-text"></p>
-      <button id="cancel-confirm-btn" class="btn" type="button">{CONFIRM_CANCEL_BUTTON_LABEL}</button>
-      <button id="cancel-abort" class="plan-skip" type="button">{CANCEL_ABORT_LABEL}</button>
-    </div>
-    <button id="resume-btn" class="btn" type="button" hidden>{RESUME_BUTTON_LABEL}</button>
-    <p id="cancel-msg" class="billing-msg" hidden></p>
+    <a id="cancel-link" class="cancel-link" href={BILLING_PORTAL_CANCEL_PATH}>{CANCEL_BUTTON_LABEL}</a>
   </div>
 
   <p class="billing-footnote" data-i18n="billingFootnote">Payments are processed securely via Stripe.</p>
@@ -137,9 +120,7 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     planTiles,
     quotaLine,
     wireSubscribe,
-    cancelConfirmText,
     cancelStatusLine,
-    wireCancelControls,
     showsPortalLink,
     manageSubscriptionLabel,
     billingStatusKind,
@@ -147,14 +128,12 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     billingStatusBadgeClass,
     billingStatusHeadline,
     billingStatusDetail,
-    cancelAbortLabel,
-    resumeButtonLabel,
     cancelButtonLabel,
-    confirmCancelButtonLabel,
   } from "../../lib/subscribe.js";
   import { t } from "../../lib/i18n.js";
   import {
     CANCEL_INTENT_STEP,
+    CANCEL_INTENT_TARGET,
     cancelIntentStep,
     clearCancelIntent,
     pendingCancelIntent,
@@ -189,13 +168,7 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
   // 312k-P3: die vier festen Kuendigungs-Steuerelemente + Nebenbereiche.
   const cancelBlockEl = document.getElementById("cancel-block");
   const cancelStatusEl = document.getElementById("cancel-status");
-  const cancelOpenEl = document.getElementById("cancel-open");
-  const cancelConfirmEl = document.getElementById("cancel-confirm");
-  const cancelConfirmTextEl = document.getElementById("cancel-confirm-text");
-  const cancelConfirmBtnEl = document.getElementById("cancel-confirm-btn");
-  const cancelAbortEl = document.getElementById("cancel-abort");
-  const resumeBtnEl = document.getElementById("resume-btn");
-  const cancelMsgEl = document.getElementById("cancel-msg");
+  const cancelLinkEl = document.getElementById("cancel-link");
 
   // Ruhige, farblich abgesetzte Rueckmeldung statt roher Textzeilen: EINE
   // Implementierung fuer alle drei Meldungs-Absaetze dieser Insel (Muster
@@ -216,7 +189,6 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     showMessage(subMsgEl, text, ok);
     if (text) plansSectionEl.hidden = false;
   };
-  const showCancelMsg = (text, ok) => showMessage(cancelMsgEl, text, ok);
 
   // 1. Status-Zeile: Badge + Serif-Hauptwert + Mono-Nebenangabe (billingStatusKind/
   // -Badge/-Headline/-Detail, lib/subscribe.js -- EINE Quelle, G5).
@@ -270,37 +242,15 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     subTilesEl.replaceChildren(...(showTiles ? planTiles(document, numberSetupFeeFrom(data)) : []));
   }
 
-  // 5. 312k-P3: Kuendigungs-Region. NUR mit aktivem Abo sichtbar; cancelAtPeriodEnd
-  // -> Zustand + Ruecknahme, sonst die zweistufige Kuendigung (Stufe 1 sichtbar,
-  // Stufe 2 erst nach Klick). Der Bestaetigungstext wird bei JEDEM Render neu gesetzt
-  // (aktueller Plan/Termin), die Sichtbarkeit der zweiten Stufe bleibt dabei unberuehrt
-  // (kein Zuklappen mitten im Bestaetigungs-Dialog durch einen Hintergrund-Re-Render).
-  function renderCancelBlock(sub) {
-    // Die Kuendigungs-Beschriftungen sind serverseitig aus subscribe.js in die
-    // Karte gerendert (Astro-Frontmatter, ohne Sprachkontext); renderCancelBlock
-    // laeuft bei jedem AUTH_EVENT (inkl. des vom Sprachumschalter re-dispatchten)
-    // und bringt alle auf die aktuelle Sprache. cancelButtonLabel()/
-    // confirmCancelButtonLabel() liefern im DE-Modus den gesetzlich vorgegebenen
-    // Wortlaut woertlich, im EN-Modus die eindeutige englische Formulierung
-    // (Owner-Entscheidung 2026-08-14, s. subscribe.js).
-    cancelOpenEl.textContent = cancelButtonLabel();
-    cancelConfirmBtnEl.textContent = confirmCancelButtonLabel();
-    cancelAbortEl.textContent = cancelAbortLabel();
-    resumeBtnEl.textContent = resumeButtonLabel();
-    cancelBlockEl.hidden = !sub.planSlug;
-    if (!sub.planSlug) return;
-    cancelConfirmTextEl.textContent = cancelConfirmText(sub);
-    if (sub.cancelAtPeriodEnd) {
-      cancelStatusEl.textContent = cancelStatusLine(sub);
-      cancelStatusEl.hidden = false;
-      cancelOpenEl.hidden = true;
-      cancelConfirmEl.hidden = true;
-      resumeBtnEl.hidden = false;
-    } else {
-      cancelStatusEl.hidden = true;
-      resumeBtnEl.hidden = true;
-      if (cancelConfirmEl.hidden) cancelOpenEl.hidden = false; // Stufe 2 nicht schon offen
-    }
+  // 5. Kuendigungs-Region: Link in die Kuendigungsseite des Kundenportals, nur mit
+  // laufendem Abo; vorgemerkte Kuendigung -> zusaetzlich der Zustand.
+  function renderCancelBlock(sub, zustand) {
+    cancelLinkEl.textContent = cancelButtonLabel();
+    const laeuft = showsPortalLink(zustand);
+    cancelBlockEl.hidden = !laeuft;
+    if (!laeuft) return;
+    cancelStatusEl.hidden = !sub.cancelAtPeriodEnd;
+    if (sub.cancelAtPeriodEnd) cancelStatusEl.textContent = cancelStatusLine(sub);
   }
 
   // Sichtbarkeit + alle fuenf Abschnitte aus genau dem state, den die Auth-Insel
@@ -315,7 +265,7 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     renderCardSection(hasCard);
     renderQuotaSection(quotaFrom(data));
     renderPlanTiles(data, sub);
-    renderCancelBlock(sub);
+    renderCancelBlock(sub, data.subscription?.zustand);
   }
 
   // Re-Fetch nach erfolgreicher Aktion: den State neu laden und per AUTH_EVENT an
@@ -333,21 +283,6 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
   // (auch MIT Karte-on-file) - es gibt im Klick-Pfad keine Buchung, die ein Re-Fetch
   // zeigen koennte. Die Rueckkehr laedt die Seite ohnehin neu und meldet ?sub=ok.
   wireSubscribe(subTilesEl, { onMessage: showSubMsg });
-
-  // 312k-P3: die vier festen Kuendigungs-Steuerelemente. onDone re-fetcht denselben Weg
-  // wie onSubscribed (der Webhook bestaetigt den geschriebenen Zustand ohnehin kurz
-  // danach noch einmal - der Re-Fetch hier zeigt nur schneller, was der Server bereits
-  // gespeichert hat, s. self-service-routes.js setSubscriptionCancellation).
-  wireCancelControls(
-    {
-      openBtn: cancelOpenEl,
-      confirmPanel: cancelConfirmEl,
-      confirmBtn: cancelConfirmBtnEl,
-      abortBtn: cancelAbortEl,
-      resumeBtn: resumeBtnEl,
-    },
-    { onDone: refreshState, onMessage: showCancelMsg },
-  );
 
   // Rueckkehr von Stripe Checkout: kurze Rueckmeldung. Der echte Status kommt ohnehin
   // aus dem naechsten state-Fetch (AUTH_EVENT). ?card=ok|canceled|error = reiner
@@ -432,14 +367,14 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   }
 
-  // Mit aktivem Abo: Stufe 2 (Bestaetigung mit "Jetzt kündigen") aufklappen und den
-  // Knopf fokussieren. Schon gekuendigt: zum Status + "Kuendigung zuruecknehmen".
-  // Ohne Abo: zur Abrechnungskarte (dort steht, dass nichts zu kuendigen ist).
+  // Mit laufendem Abo geht es direkt in die Kuendigungsseite des Kundenportals. Ohne
+  // laufendes Abo: zur Abrechnungskarte (dort steht, dass nichts zu kuendigen ist).
   function openCancellation() {
-    if (!cancelOpenEl.hidden) cancelOpenEl.click();
-    const target = cancelBlockEl.hidden ? cardEl : cancelBlockEl;
-    if (!target.hidden) target.scrollIntoView({ block: "center" });
-    if (!cancelConfirmEl.hidden) cancelConfirmBtnEl.focus({ preventScroll: true });
+    if (!cancelBlockEl.hidden) {
+      window.location.assign(CANCEL_INTENT_TARGET);
+      return;
+    }
+    if (!cardEl.hidden) cardEl.scrollIntoView({ block: "center" });
   }
 
   function goToLogin() {
