@@ -3,11 +3,10 @@ import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMe
 import { callLocaleOf } from "./call-locale.ts";
 import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";
-import { cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
+import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { callMaxDurationMs } from "../call-duration.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
@@ -562,7 +561,7 @@ export function initiationContent({
       lookupAllowed,
       tenantToken,
       eroeffnungGesagt,
-      callLimitS: String(callMaxDurationMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+      callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
     }),
     conversation_config_override: start.override,
     ...(environment === "production" ? {} : { environment }),
