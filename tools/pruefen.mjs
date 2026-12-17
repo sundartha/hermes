@@ -100,19 +100,6 @@ const GELOESCHT = "D";
 const HINZUGEFUEGT = "A";
 const MUTANT = "__STRYKER_ACTIVE_MUTANT__";
 const MUTATION_PLAN = "MUTATION_PLAN";
-const MUTANT_OHNE_PROCESS = [
-  'import fs from "node:fs";',
-  'import { syncBuiltinESMExports } from "node:module";',
-  'const anker = "(g.__stryker__ = {})";',
-  'const ersatz = "(g.__stryker__ = { activeMutant: " + JSON.stringify(process.env.__STRYKER_ACTIVE_MUTANT__) + " })";',
-  "const lesen = fs.readFileSync;",
-  "fs.readFileSync = function (...args) {",
-  "  const inhalt = lesen.apply(this, args);",
-  '  return typeof inhalt === "string" ? inhalt.replaceAll(anker, ersatz) : inhalt;',
-  "};",
-  "syncBuiltinESMExports();",
-].join("\n");
-const MUTANT_VORLADEN = `--import=data:text/javascript,${encodeURIComponent(MUTANT_OHNE_PROCESS)}`;
 const MUTATION_PARALLEL = 4;
 const MUTANTEN_JE_TEIL = 2;
 const MUTANT_TESTS_HOECHSTENS = 300;
@@ -155,7 +142,6 @@ const TEXT_MUTIERT_UNTER = "src/i18n/";
 const EINGEBAUTE_FEHLER = ["Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError"];
 const CODE_DATEI = /\.[cm]?[jt]sx?$/;
 const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
-const EINBETTUNG = /new URL\(\s*["'`](\.{1,2}\/[\w./-]+\.m?js)["'`]\s*,\s*import\.meta\.url\s*\)/g;
 const STRYKER_AUFRUF = /\bstry\w+(?:\([^()]*\))?|(["'`])\1/g;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
 const TS_ENDUNG = /(?<=\w)\.ts(?!\w)/g;
@@ -531,11 +517,6 @@ export function geaenderteBereiche(basis) {
   return bereiche;
 }
 
-function einbettungen() {
-  return git(["ls-files", "src"]).split("\n").filter((datei) => CODE.test(datei)).flatMap((pfad) =>
-    [...readFileSync(pfad, "utf8").matchAll(EINBETTUNG)].map(([, verweis]) => ({ pfad, ziel: join(dirname(pfad), verweis) })));
-}
-
 function istBrowsersuche(knoten) {
   if (knoten.type === "FunctionDeclaration" || knoten.type === "VariableDeclarator") return knoten.id?.name === "findChrome";
   if (knoten.type === "AssignmentExpression") return knoten.left.name === "findChrome";
@@ -641,7 +622,7 @@ async function testdateiGruen(datei, { mitMutant, fristMs, mitAusgabe } = {}, la
   gestartet.push(datei);
   const eintrag = { datei, start: Date.now() };
   aktiv.add(eintrag);
-  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, [MUTANT]: mitMutant ? env[MUTANT] : undefined, ...(mitMutant && { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} ${MUTANT_VORLADEN}`.trim() }) };
+  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, [MUTANT]: mitMutant ? env[MUTANT] : undefined };
   const ergebnis = await mitAusgabeDatei(mitAusgabe, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
   return { ...ergebnis, zeitueberschritten: !ergebnis.gruen && fristMs !== undefined && Date.now() - eintrag.start >= fristMs };
 }
@@ -669,13 +650,12 @@ function stellenLaden() {
   return Object.fromEntries(Object.entries(stellen).filter(([, { datei }]) => existsSync(datei)).map(([kennung, { datei, offset }]) => [kennung, { quelle: datei, datei: realpathSync(resolve(datei)), offset }]));
 }
 
-function abdeckungLaden(eingebettete) {
+function abdeckungLaden() {
   const dateien = abdeckungDateien(ABDECKUNG_LAUF);
   const stellen = stellenLaden();
   if (dateien.length === 0 || Object.keys(stellen).length === 0) return { abdeckung: {}, bekannt: {} };
   const blobs = Object.fromEntries([...new Set(Object.values(stellen).map(({ quelle }) => quelle))].map((quelle) => [quelle, git(["hash-object", quelle])]));
-  const eingebettet = Object.entries(stellen).filter(([, { quelle }]) => quelle in eingebettete).map(([kennung]) => kennung);
-  const zugeordnet = abdeckungZuordnen({ dateien, stellen, blobs, eingebettet, melden: (zeile) => console.log(zeile) });
+  const zugeordnet = abdeckungZuordnen({ dateien, stellen, blobs, melden: (zeile) => console.log(zeile) });
   return { abdeckung: zugeordnet, bekannt: Object.fromEntries(Object.keys(stellen).map((kennung) => [kennung, true])) };
 }
 const dauerLaden = () => Object.assign({}, ...abdeckungDateien(DAUER_TEIL));
@@ -891,9 +871,8 @@ function mutationVorbereiten(basis, bereiche) {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-"));
   const [planDatei, bericht, konfiguration, protokoll, meldungen] = ["plan.json", "bericht.json", "stryker.json", "protokoll.jsonl", "meldungen.txt"].map((name) => join(ordner, name));
   const dateien = [...new Set(bereiche.map(({ datei }) => datei))];
-  const eingebettete = Object.fromEntries(einbettungen().map(({ ziel }) => [ziel, true]));
-  const { abdeckung, bekannt } = abdeckungLaden(eingebettete);
-  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung, bekannt, dauer: dauerLaden(), eingebettete };
+  const { abdeckung, bekannt } = abdeckungLaden();
+  const plan = { frist: Date.now() + MUTATION_FRIST_MS, testdateiFrist: MUTANT_TESTDATEI_FRIST_MS, ...mutationTests(basis), protokoll, meldungen, basisRot: join(ordner, "basis-rot.json"), dateien, abdeckung, bekannt, dauer: dauerLaden() };
   writeFileSync(planDatei, JSON.stringify(plan));
   const mutate = bereiche.map(({ datei, von, bis }) => `${datei}:${von}-${bis}`);
   writeFileSync(konfiguration, JSON.stringify(strykerKonfiguration(mutate, bericht)));
