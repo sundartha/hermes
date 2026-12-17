@@ -62,7 +62,7 @@ function konfiguration() {
       stripeBusinessPriceId: "price_business",
       paymentCurrency: "eur",
       stripeCustomerRetryDelayMs: 0,
-      numberSetupFeeCents: 0,
+      stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     },
     provisioning: { provisioningCountry: "DE" },
     mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
