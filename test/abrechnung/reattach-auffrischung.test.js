@@ -11,12 +11,18 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const KURZE_HOECHSTDAUER_S = 8;
-const DECKE_CENT = 100;
+const KUNDE = "t_reattach_minuten";
+const KONTINGENT_STARTER = 30;
+const PERIODENBEGINN_2026_01_01_SEKUNDEN = Date.UTC(2026, 0, 1) / 1000;
+const GEBUCHT_AM_2026_06_01 = "2026-06-01T00:00:00.000Z";
+const ENDGRUND_MINUTEN_ERSCHOEPFT = "budget-exhausted";
+const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
+  VALUES ($1, $2, NULL, 'voice_minute', $3, 0, $4, false)`;
 
 Object.assign(process.env, BASE_ENV, {
   ...pgSpeicherUmgebung("postgres://reattach-auffrischung.invalid/hermes"),
   SESSION_SECRET: "x",
-  DEFAULT_TENANT_BUDGET_CENTS: String(DECKE_CENT),
+  MINUTEN_STARTER: String(KONTINGENT_STARTER),
 });
 
 const pglite = await neuePglite();
@@ -26,6 +32,14 @@ const { BOOTSTRAP_TENANT_ID, makePgStore, warteBis } = await import("../pg-helpe
 const store = await import("../../src/store.js");
 await store.oeffneSpeicher();
 store.load().numbers.push({ id: "num_reattach", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
+store.load().tenants.push({
+  id: KUNDE,
+  status: "active",
+  kycLevel: "card",
+  ownerName: "Kunde Wiederanbindung",
+  stripePlanSlug: "starter",
+  stripeCurrentPeriodStart: PERIODENBEGINN_2026_01_01_SEKUNDEN,
+});
 store.save();
 await store.drainFlushes();
 
@@ -39,15 +53,15 @@ const basis = `http://127.0.0.1:${server.address().port}`;
 const andereInstanz = makePgStore({ withClient: (arbeit) => arbeit(db) });
 await andereInstanz.init();
 
-async function aktiverAnrufDerAnderenInstanz() {
-  const anruf = andereInstanz.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, maxDurationS: KURZE_HOECHSTDAUER_S });
+async function aktiverAnrufDerAnderenInstanz(tenantId = BOOTSTRAP_TENANT_ID) {
+  const anruf = andereInstanz.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId, maxDurationS: KURZE_HOECHSTDAUER_S });
   andereInstanz.markAnswered(anruf.id);
   await andereInstanz.save();
   await andereInstanz.drainFlushes();
   return anruf.id;
 }
 
-test("Ein Anruf unter der Kostendecke endet nach der Wiederanbindung ueber /voice/status nicht als Guthaben erschoepft", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ein Anruf des Betreibers endet nach der Wiederanbindung ueber /voice/status nicht als Minuten erschoepft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await aktiverAnrufDerAnderenInstanz();
   const antwort = await abrufMitFrist(`${basis}/voice/status?callId=${callId}`, {
     method: "POST",
@@ -56,20 +70,23 @@ test("Ein Anruf unter der Kostendecke endet nach der Wiederanbindung ueber /voic
   });
   assert.equal(antwort.status, HTTP_OK);
   await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(callId))?.status === "completed");
-  assert.notEqual((await store.leseCallUngebunden(callId)).failureReason, "budget-exhausted");
+  assert.notEqual((await store.leseCallUngebunden(callId)).failureReason, ENDGRUND_MINUTEN_ERSCHOEPFT);
 });
 
-test("Ein Anruf der anderen Instanz endet bei der Wiederanbindung als Guthaben erschoepft, wenn die andere Instanz die Decke gebucht hat", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await aktiverAnrufDerAnderenInstanz();
-  const nutzung = andereInstanz.load().usage[BOOTSTRAP_TENANT_ID];
-  nutzung.costCents += DECKE_CENT;
-  await andereInstanz.save();
+test("Ein Anruf der anderen Instanz endet bei der Wiederanbindung mit dem Grund der Minuten-Wache, wenn die andere Instanz die Restminuten des Kunden gebucht hat", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await pglite.query("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", [KUNDE]);
+  const callId = await aktiverAnrufDerAnderenInstanz(KUNDE);
+  await pglite.query(NUTZUNGSEREIGNIS_SQL, ["ue_reattach_minuten", KUNDE, KONTINGENT_STARTER, GEBUCHT_AM_2026_06_01]);
   const antwort = await abrufMitFrist(`${basis}/voice/status?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: "in-progress" }).toString(),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(callId))?.failureReason === "budget-exhausted");
-  assert.notEqual((await store.leseCallUngebunden(callId)).status, "active");
+  await warteBis(t, { quellen: [pgliteAenderungen] }, async () => (await store.leseCallUngebunden(callId))?.status !== "active");
+  assert.equal(
+    (await store.leseCallUngebunden(callId)).failureReason,
+    ENDGRUND_MINUTEN_ERSCHOEPFT,
+    "die Restminuten des Kunden sind 0, die Wiederanbindung beendet den Anruf, statt ihn bis zur Hoechstdauer laufen zu lassen",
+  );
 });

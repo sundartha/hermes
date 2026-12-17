@@ -1,14 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import {
-  makeCallLifecycle,
-  BUDGET_FAILURE_REASON,
-} from "../../src/telephony/call-lifecycle.ts";
+import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { terminateAndBillCall, hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";
-import { blockingBudgetAxis, BUDGET_AXIS } from "../../src/budget-gate.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
@@ -16,21 +13,15 @@ import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
-const TAKT_AUS = 0;
 const MAX_DURATION_S = 180;
 const RECENTLY_STARTED_MS = 30000;
-const TERMINATION_ORDER = ["recordFailureReason", "setCallEndedAt", "endCall", "bill"];
 
-function makeHarness({
-  callId = "call_ie2",
-  intervalMs = TAKT_MS,
-  budgetExhausted = true,
-  budgetAxis = blockingBudgetAxis,
-  storeErgaenzung = {},
-} = {}) {
+const KEINE_KOSTENDECKE = () => null;
+
+function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
   const call = {
     id: callId,
-    tenantId: "tenant_ie2",
+    tenantId: BOOTSTRAP_TENANT_ID,
     status: "active",
     provider: "telnyx",
     twilioSid: "CA_ie2",
@@ -58,15 +49,11 @@ function makeHarness({
       if (!call.failureReason) call.failureReason = reason;
     },
     activeCallsFor: () => [],
-    liveBudgetExceeded: () => budgetExhausted,
     ...storeErgaenzung,
   };
   const lifecycle = makeCallLifecycle({
     store,
-    config: withConfigNamespaces({
-      billing: {},
-      budgetWatchdogIntervalMs: intervalMs,
-    }),
+    config: withConfigNamespaces({ billing: {} }),
     finishCall: () => {
       order.push("bill");
       settleBill();
@@ -83,7 +70,7 @@ function makeHarness({
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: budgetAxis,
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, order, capTimers, billed, store };
 }
@@ -101,72 +88,8 @@ async function withCapturedCapTimers(harness, body) {
   }
 }
 
-test("IE2-1: Achse sperrt ohne Turn und ohne Werkzeugaufruf - der Takt des Fristenlaufs allein beendet den Anruf mit dem Geld-Grund", async () => {
+test("IE2-5: armMaxDurationTimer stellt nirgends einen Takt im Prozess", async () => {
   const harness = makeHarness();
-  const { call } = harness;
-  const { lauf } = geldLauf(harness);
-  await withCapturedCapTimers(harness, async () => {
-    harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
-    assert.deepEqual(harness.capTimers, [], "armMaxDurationTimer stellt keine Geld-Achse im Speicher");
-    await lauf.geldTakt();
-    await harness.billed;
-  });
-  assert.equal(call.status, "completed", "technisch gesundes Leg -> completed, nicht failed");
-  assert.equal(call.failureReason, BUDGET_FAILURE_REASON, "der Geld-Grund steht am Record");
-  assert.deepEqual(
-    harness.order,
-    TERMINATION_ORDER,
-    "Grund vor Provider-Hangup vor Settlement - derselbe EINE Terminierungspfad",
-  );
-});
-
-test("IE2-2: Achse frei - der Lauf beendet NICHTS und schreibt die naechste Pruefung", async () => {
-  const harness = makeHarness({ budgetExhausted: false });
-  const { call } = harness;
-  const { lauf, geldFristen } = geldLauf(harness);
-  await withCapturedCapTimers(harness, async () => {
-    harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
-    await lauf.geldTakt();
-  });
-  assert.equal(call.status, "active", "der Anruf laeuft weiter");
-  assert.equal(call.failureReason, undefined, "kein Grund geschrieben");
-  assert.deepEqual(harness.order, [], "kein Hangup, kein Settlement");
-  assert.equal(geldFristen.length, 1, "die naechste Runde steht als Frist an der Zeile");
-});
-
-test("IE2-3: Geld-Wache und Max-Dauer-Cap ergeben GENAU EINE Terminalisierung", async () => {
-  const harness = makeHarness();
-  const { call } = harness;
-  const { lauf } = geldLauf(harness);
-  await withCapturedCapTimers(harness, async () => {
-    harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
-    await lauf.geldTakt();
-    await harness.billed;
-    await harness.lifecycle.terminateExpiredCall(call);
-  });
-  assert.deepEqual(harness.order, TERMINATION_ORDER, "der Cap fuegt keine zweite Runde hinzu");
-  assert.equal(
-    harness.order.filter((step) => step === "endCall").length,
-    1,
-    "genau EIN Provider-Hangup",
-  );
-  assert.equal(call.failureReason, BUDGET_FAILURE_REASON, "der Geld-Grund bleibt stehen");
-});
-
-test("IE2-4: der Fristen-Lauf beendet ein ueberlebendes Leg ueber der Kostendecke, ohne dass ein Takt neu gestellt wird", async () => {
-  const harness = makeHarness();
-  const { call } = harness;
-  await withCapturedCapTimers(harness, async () => {
-    await harness.lifecycle.terminateOverBudgetExpired(call);
-    await harness.billed;
-  });
-  assert.deepEqual(harness.capTimers, [], "kein Takt im Speicher des Prozesses");
-  assert.equal(call.status, "completed", "der Lauf terminalisiert wie der Takt am Anrufstart");
-  assert.equal(call.failureReason, BUDGET_FAILURE_REASON);
-});
-
-test("IE2-5: Takt 0 stellt nirgends einen Takt - der Rueckfall-Hebel ist byte-identisch zum Bestand", async () => {
-  const harness = makeHarness({ intervalMs: TAKT_AUS });
   const { call } = harness;
   await withCapturedCapTimers(harness, async () => {
     harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
@@ -176,7 +99,7 @@ test("IE2-5: Takt 0 stellt nirgends einen Takt - der Rueckfall-Hebel ist byte-id
 });
 
 test("IE2-6: erfolgreicher Re-Attach stellt keinen Takt im Prozess (die pg-Spiegel-Luecke deckt der Fristenlauf)", async () => {
-  const harness = makeHarness({ budgetExhausted: false });
+  const harness = makeHarness();
   const { call } = harness;
   let result;
   await withCapturedCapTimers(harness, async () => {
@@ -186,42 +109,8 @@ test("IE2-6: erfolgreicher Re-Attach stellt keinen Takt im Prozess (die pg-Spieg
   assert.deepEqual(harness.capTimers, [], "das wiedergefundene Leg bekommt keinen Timer im Prozess");
 });
 
-test("IE2-7: wirft die Achse, bleibt der Anruf offen und der naechste Takt des Fristenlaufs beendet ihn", async () => {
-  const axisFailure = new Error("Achse nicht antwortbar");
-  let axisCalls = 0;
-  const harness = makeHarness({
-    budgetAxis: () => {
-      axisCalls += 1;
-      if (axisCalls === 1) throw axisFailure;
-      return BUDGET_AXIS.TENANT;
-    },
-  });
-  const { call } = harness;
-  const { lauf } = geldLauf(harness);
-  const realConsoleError = console.error;
-  const errorLines = [];
-  console.error = (line) => errorLines.push(line);
-  try {
-    await withCapturedCapTimers(harness, async () => {
-      harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
-      assert.deepEqual(await lauf.geldTakt(), { beendet: 0, offen: 1, gelesen: true });
-      assert.equal(call.status, "active", "eine gescheiterte Runde terminalisiert nichts");
-      assert.equal(errorLines.length, 1, "genau EINE Fehlerzeile");
-      assert.deepEqual(harness.capTimers, [], "kein Timer im Prozess");
-      await lauf.geldTakt();
-      await harness.billed;
-    });
-  } finally {
-    console.error = realConsoleError;
-  }
-  assert.match(errorLines[0], /Beenden fehlgeschlagen/, "die Zeile benennt den Fehlschlag");
-  assert.match(errorLines[0], new RegExp(call.id), "mit Korrelation auf die server-generierte callId");
-  assert.equal(call.status, "completed", "die zweite Runde terminalisiert");
-  assert.equal(call.failureReason, BUDGET_FAILURE_REASON, "mit dem Geld-Grund");
-});
-
 test("IE2-8: doppelte Armierung desselben Anrufs stellt keinen Timer im Prozess (kein Timer-Leck)", async () => {
-  const harness = makeHarness({ budgetExhausted: false });
+  const harness = makeHarness();
   const { call } = harness;
   await withCapturedCapTimers(harness, async () => {
     harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
@@ -239,11 +128,11 @@ function fristHarness(setzeHoechstdauerFrist) {
   };
   const lifecycle = makeCallLifecycle({
     store,
-    config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: TAKT_AUS }),
+    config: withConfigNamespaces({ billing: {} }),
     finishCall: () => {},
     releaseReserve: () => {},
     voiceControl: () => ({}),
-    blockingBudgetAxis: () => null,
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call };
 }
@@ -316,11 +205,10 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
       melde();
     },
     activeCallsFor: () => [],
-    liveBudgetExceeded: () => false,
   };
   const lifecycle = makeCallLifecycle({
     store,
-    config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: TAKT_MS }),
+    config: withConfigNamespaces({ billing: {} }),
     finishCall: (call) => {
       betrieb.rechnungen.push(call.id);
       melde();
@@ -346,7 +234,7 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis,
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { store, lifecycle };
 }
@@ -505,12 +393,11 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
       call.failureReason ??= reason;
     },
     activeCallsFor: () => [],
-    liveBudgetExceeded: () => true,
     ...storeErgaenzung,
   };
   const lifecycle = makeCallLifecycle({
     store,
-    config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: TAKT_MS }),
+    config: withConfigNamespaces({ billing: {} }),
     finishCall: () => {
       order.push("bill");
       settleBill();
@@ -527,7 +414,7 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis: () => "budget_tenant",
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, order, capTimers, billed, store };
 }
@@ -577,61 +464,6 @@ test("Hoechstdauer: liest der Leser den Anruf als nicht aktiv, endet die Frist s
   assert.equal(harness.call.status, "active");
 });
 
-test("Geld-Wache: wirft der Leser, bleibt der Anruf aktiv und der naechste Takt des Fristenlaufs beendet ihn", async () => {
-  let versuche = 0;
-  const harness = lesefehlerHarness({
-    lese: (call) => async () => {
-      versuche += 1;
-      if (versuche === 1) throw new Error("Lesen kaputt");
-      return call;
-    },
-  });
-  const { lauf } = geldLauf(harness);
-  await mitErfasstenFristenUndFehlern(harness, async (fehlerzeilen) => {
-    harness.lifecycle.armMaxDurationTimer(harness.call, harness.call.twilioSid);
-    assert.deepEqual(await lauf.geldTakt(), { beendet: 0, offen: 1, gelesen: true });
-    assert.equal(harness.call.status, "active");
-    assert.deepEqual(harness.order, []);
-    assert.deepEqual(harness.capTimers, [], "kein Timer im Prozess");
-    assert.match(fehlerzeilen.join("\n"), /\[max-duration\] Anruf nicht lesbar: call_lf Lesen kaputt/);
-    await lauf.geldTakt();
-    await harness.billed;
-  });
-  assert.equal(harness.call.status, "completed");
-  assert.equal(harness.call.failureReason, BUDGET_FAILURE_REASON);
-});
-
-test("Geld-Wache: bei langsamem Leser beendet der Lauf den Anruf ueber der Kostendecke trotzdem, mit genau einer Lesung", async () => {
-  let lesevorgaenge = 0;
-  let oeffne;
-  const offen = new Promise((resolve) => {
-    oeffne = resolve;
-  });
-  const harness = lesefehlerHarness({
-    lese: (call) => async () => {
-      lesevorgaenge += 1;
-      await offen;
-      return call;
-    },
-  });
-  const { lauf } = geldLauf(harness);
-  await mitErfasstenFristenUndFehlern(harness, async () => {
-    harness.lifecycle.armMaxDurationTimer(harness.call, harness.call.twilioSid);
-    const takt = lauf.geldTakt();
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(lesevorgaenge, 1);
-    assert.equal(harness.call.status, "active", "solange der Zugriff offen ist, ist nichts entschieden");
-    assert.deepEqual(harness.capTimers, [], "kein Timer im Prozess");
-    oeffne();
-    await takt;
-    await harness.billed;
-  });
-  assert.equal(lesevorgaenge, 1, "die Beendigung liest den Anruf genau einmal");
-  assert.equal(harness.call.status, "completed");
-  assert.equal(harness.call.failureReason, BUDGET_FAILURE_REASON);
-  assert.deepEqual(harness.order, ["recordFailureReason", "setCallEndedAt", "endCall", "bill"]);
-});
-
 function neustartHarness() {
   const alleAnrufe = [neuerAnruf("call_t1", "tenant_1"), neuerAnruf("call_t2", "tenant_2", LANGE_HER_MS)];
   return lesefehlerHarness({
@@ -657,32 +489,14 @@ function neustartLauf(harness, { faellig }) {
       },
       getCall: anruf,
       attachActiveCall: async (id) => anruf(id),
-      setzeGeldFrist: async () => {},
     },
     beende: beende("hoechstdauer", "failed"),
-    geld: {
-      intervalMs: TAKT_MS,
-      jetzt: Date.now,
-      blockingAxisFor: harness.lifecycle.blockingAxisFor,
-      beende: beende("geld", "completed"),
-    },
     abgelaufeneHier: harness.lifecycle.abgelaufeneAktive,
     limitJeMandant: 5,
     leaseMs: TAKT_MS,
   });
   return { lauf, beendet };
 }
-
-test("Neustart: Hoechstdauer und Geld-Wache kommen aus der Datenbank, der Lauf beendet ohne neu gestellte Timer", async () => {
-  const harness = neustartHarness();
-  const { lauf, beendet } = neustartLauf(harness, { faellig: { hoechstdauer: ["call_t2"], geld: ["call_t1"] } });
-  await mitErfasstenFristenUndFehlern(harness, async () => {
-    await lauf.takt();
-    await lauf.geldTakt();
-  });
-  assert.deepEqual(beendet, [["hoechstdauer", "call_t2"], ["geld", "call_t1"]]);
-  assert.deepEqual(harness.capTimers, [], "keine Frist im Speicher des Prozesses");
-});
 
 test("Neustart: ein Lesefehler im Lauf beendet nach dem zweiten Takt den abgelaufenen Anruf dieses Prozesses, den laufenden nie", async () => {
   const harness = neustartHarness();
@@ -699,14 +513,13 @@ test("Neustart: ein Lesefehler im Lauf beendet nach dem zweiten Takt den abgelau
 
 test("Neustart: ohne faellige Frist beendet der Lauf nichts, schreibt keine Logzeile und stellt keinen Timer", async (t) => {
   const harness = neustartHarness();
-  const { lauf, beendet } = neustartLauf(harness, { faellig: { hoechstdauer: [], geld: [] } });
+  const { lauf, beendet } = neustartLauf(harness, { faellig: { hoechstdauer: [] } });
   const zeilen = [];
   t.mock.method(console, "log", (...args) => {
     zeilen.push(args.join(" "));
   });
   await mitErfasstenFristenUndFehlern(harness, async () => {
     await lauf.takt();
-    await lauf.geldTakt();
   });
   assert.deepEqual(zeilen, []);
   assert.deepEqual(beendet, []);
@@ -721,11 +534,11 @@ function reserveHarness(setzeReserveFrist, { maxDurationS = 90 } = {}) {
   const store = { load: () => ({ calls: [call] }), getCall: () => call, setzeReserveFrist };
   const lifecycle = makeCallLifecycle({
     store,
-    config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: 0, reserveReleaseGraceMs: GNADE_MS }),
+    config: withConfigNamespaces({ billing: {}, reserveReleaseGraceMs: GNADE_MS }),
     finishCall: () => {},
     releaseReserve: (angefragt) => void freigaben.push(angefragt),
     voiceControl: () => ({}),
-    blockingBudgetAxis: () => null,
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   return { lifecycle, call, freigaben };
 }
@@ -783,7 +596,7 @@ test("Reserve-Frist beim Anrufstart: die Freigabe nach Ablauf bekommt den aktuel
 
 test("Hoechstdauer-Frist: der Anrufstart stellt keinen Timer im Prozess, die Hoechstdauer steht nur als Frist", async () => {
   const geschrieben = [];
-  const harness = makeHarness({ budgetExhausted: false, storeErgaenzung: { setzeHoechstdauerFrist: async (frist) => void geschrieben.push(frist) } });
+  const harness = makeHarness({ storeErgaenzung: { setzeHoechstdauerFrist: async (frist) => void geschrieben.push(frist) } });
   await withCapturedCapTimers(harness, async () => {
     harness.lifecycle.armMaxDurationTimer(harness.call, harness.call.twilioSid);
   });
@@ -795,68 +608,30 @@ test("Hoechstdauer-Frist: der Anrufstart stellt keinen Timer im Prozess, die Hoe
 test("Hoechstdauer-Frist: die Wiederanbindung schreibt die Restzeit als Frist und stellt keinen Timer im Prozess", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2031-01-01T00:00:00.000Z") });
   const geschrieben = [];
-  const harness = makeHarness({ budgetExhausted: false, storeErgaenzung: { setzeHoechstdauerFrist: async (frist) => void geschrieben.push(frist) } });
+  const harness = makeHarness({ storeErgaenzung: { setzeHoechstdauerFrist: async (frist) => void geschrieben.push(frist) } });
   let ergebnis;
   await withCapturedCapTimers(harness, async () => {
     ergebnis = await harness.lifecycle.reattachActiveCall(harness.call.id);
   });
   assert.equal(ergebnis.call?.id, harness.call.id);
   assert.deepEqual(harness.capTimers, []);
-  assert.deepEqual(geschrieben, [{ callId: "call_ie2", tenantId: "tenant_ie2", faelligAt: "2031-01-01T00:02:30.000Z" }]);
+  assert.deepEqual(geschrieben, [{ callId: "call_ie2", tenantId: BOOTSTRAP_TENANT_ID, faelligAt: "2031-01-01T00:02:30.000Z" }]);
 });
 
-function geldLauf(harness, { geldFaellig = true } = {}) {
+function hoechstdauerLauf(harness) {
   const { call } = harness;
-  const geldFristen = [];
   const lauf = makeFristenLauf({
     store: {
       faelligeFristen: async () => [{ callId: call.id, tenantId: call.tenantId, versuche: 1 }],
       getCall: harness.store.getCall,
       attachActiveCall: harness.store.attachActiveCall,
-      setzeGeldFrist: async (frist) => void geldFristen.push(frist),
     },
     beende: harness.lifecycle.terminateExpiredCall,
-    geld: geldFaellig
-      ? {
-          intervalMs: TAKT_MS,
-          jetzt: () => 1_000_000,
-          blockingAxisFor: harness.lifecycle.blockingAxisFor,
-          beende: harness.lifecycle.terminateOverBudgetExpired,
-        }
-      : undefined,
     limitJeMandant: 5,
     leaseMs: TAKT_MS,
   });
-  return { lauf, geldFristen };
+  return { lauf };
 }
-
-test("Geld-Wache an der Zeile: Anrufstart und Wiederanbindung stellen keinen Timer im Prozess, der Lauf beendet den Anruf ueber der Kostendecke", async () => {
-  let gesperrt = false;
-  const harness = makeHarness({ budgetAxis: () => (gesperrt ? BUDGET_AXIS.TENANT : null) });
-  const { call } = harness;
-  const { lauf } = geldLauf(harness);
-  await withCapturedCapTimers(harness, async () => {
-    harness.lifecycle.armMaxDurationTimer(call, call.twilioSid);
-    await harness.lifecycle.reattachActiveCall(call.id);
-  });
-  gesperrt = true;
-  assert.deepEqual(harness.capTimers, [], "weder Anrufstart noch Wiederanbindung stellen eine Geld-Wache im Speicher");
-  assert.equal(call.status, "active", "ohne Lauf endet nichts");
-  assert.deepEqual(await lauf.geldTakt(), { beendet: 1, offen: 0, gelesen: true });
-  assert.equal(call.status, "completed");
-  assert.equal(call.failureReason, BUDGET_FAILURE_REASON);
-  assert.deepEqual(harness.order, TERMINATION_ORDER);
-});
-
-test("Geld-Wache an der Zeile: unter der Kostendecke schreibt der Lauf die naechste Pruefung im Abstand des Takts und beendet nichts", async () => {
-  const harness = makeHarness({ budgetExhausted: false });
-  const { lauf, geldFristen } = geldLauf(harness);
-  assert.deepEqual(await lauf.geldTakt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.equal(harness.call.status, "active");
-  assert.deepEqual(geldFristen, [
-    { callId: harness.call.id, tenantId: harness.call.tenantId, faelligAt: new Date(1_000_000 + TAKT_MS).toISOString() },
-  ]);
-});
 
 test("Hoechstdauer: wirft der Leser, plant der Prozess keinen neuen Versuch, der naechste Takt des Fristenlaufs beendet den Anruf", async () => {
   let versuche = 0;
@@ -867,7 +642,7 @@ test("Hoechstdauer: wirft der Leser, plant der Prozess keinen neuen Versuch, der
       return call;
     },
   });
-  const { lauf } = geldLauf(harness, { geldFaellig: false });
+  const { lauf } = hoechstdauerLauf(harness);
   await mitErfasstenFristenUndFehlern(harness, async (fehlerzeilen) => {
     assert.deepEqual(await lauf.takt(), { beendet: 0, offen: 1, gelesen: true });
     assert.equal(harness.call.status, "active", "ein Lesefehler gibt den Anruf nicht frei");
@@ -905,7 +680,7 @@ import { CAP_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
 
 test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund der Hoechstdauer beim ersten beendeten Stand fest", async () => {
   const grundBeimEnde = [];
-  const harness = makeHarness({ budgetExhausted: false });
+  const harness = makeHarness();
   const { call } = harness;
   call.provider = "elevenlabs";
   call.costProfile = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
@@ -928,7 +703,7 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
     reattachActiveCallCore,
     cappedEndedAtMs,
     classifyCallTime,
-    blockingBudgetAxis,
+    blockingBudgetAxis: KEINE_KOSTENDECKE,
   });
   await lifecycle.terminateExpiredCall(call);
   assert.deepEqual(grundBeimEnde, [CAP_FAILURE_REASON]);

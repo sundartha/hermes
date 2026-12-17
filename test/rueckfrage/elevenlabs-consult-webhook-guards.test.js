@@ -223,7 +223,7 @@ test("EL-CONSULT S2: fremde bzw. erfundene conversation_id -> 404, kein Zugriff 
   }
 });
 
-test("EL-CONSULT S3: gerissene Budget-Achse -> 402, die Rueckfrage wird nicht weitergereicht", async (ctx) => {
+test("EL-CONSULT S3: auch bei gerissener Kostendecke antwortet die Rueckfrage nie 402 und wird weitergereicht", async (ctx) => {
   const erster = await starteHermesAufPglite({
     env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
     seed: seedOwnAndForeign(),
@@ -237,12 +237,13 @@ test("EL-CONSULT S3: gerissene Budget-Achse -> 402, die Rueckfrage wird nicht we
       question: QUESTION,
     });
 
-    await ctx.test("Geld-Denial nach Bestandsmuster -> 402", async () => {
-      assert.equal(res.status, HTTP_PAYMENT_REQUIRED);
+    await ctx.test("kein Geld-Denial: ein ElevenLabs-Werkzeug antwortet nie 402 wegen der Kostendecke", async () => {
+      assert.notEqual(res.status, HTTP_PAYMENT_REQUIRED, "die Minuten-Wache beendet den Anruf, das Werkzeug sperrt nicht ueber Geld");
+      assert.ok(res.ok, `2xx erwartet, war ${res.status}`);
     });
 
-    await ctx.test("die Rueckfrage ist nicht weitergereicht worden", async () => {
-      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 0);
+    await ctx.test("die Rueckfrage ist weitergereicht worden", async () => {
+      assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1);
     });
   } finally {
     await srv.stop();

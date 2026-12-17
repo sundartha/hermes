@@ -245,7 +245,6 @@ const { OWNER_TEST_NUMBER } = await import("../helpers.js");
 
 const SCHUTZ_HTTP_OK = 200;
 const SCHUTZ_HTTP_BAD_REQUEST = 400;
-const SCHUTZ_HTTP_PAYMENT_REQUIRED = 402;
 const SCHUTZ_HTTP_FORBIDDEN = 403;
 const SCHUTZ_HTTP_SERVER_ERROR = 500;
 
@@ -257,7 +256,6 @@ const DEFEKT_CONVERSATION_ID = "conv_el_schutz_defekt_1";
 const UNBEKANNTE_CONVERSATION_ID = "conv_el_schutz_unbekannt";
 const FALSCHES_TOOL_TOKEN = "el-tool-token-falsch";
 const LOOKUP_QUERY = "opening hours Grove Street Auto Repair Portland";
-const GERISSENE_DECKE_EUR = 99;
 
 const SCHUTZ_WEBHOOK_ENV = Object.freeze({
   ...CONSULT_ON_ENV,
@@ -338,46 +336,6 @@ test("[NIE1] Konsultations- und Recherche-Webhook antworten mit 403, 404, 400 un
       consultCount(await callOf(srv, SCHUTZ_CALL_ID)),
       0,
       "keine abgelehnte Rueckfrage legt einen Consult an",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("[NIE1] Konsultations- und Recherche-Webhook antworten bei erschoepftem Guthaben mit 402 und budget_tenant", async () => {
-  const seed = schutzSeed();
-  seed.usage = {
-    [BOOTSTRAP_TENANT_ID]: {
-      inputTokens: 0,
-      outputTokens: 0,
-      costEur: GERISSENE_DECKE_EUR,
-      calls: 1,
-    },
-  };
-  const srv = await starteHermesAufPglite({ env: SCHUTZ_WEBHOOK_ENV, seed });
-  try {
-    const consult = await webhookAntwort(srv, {
-      pfad: CONSULT_PATH,
-      body: { conversation_id: SCHUTZ_CONVERSATION_ID, question: QUESTION },
-    });
-    assert.deepEqual(consult, {
-      status: SCHUTZ_HTTP_PAYMENT_REQUIRED,
-      body: { error: "budget_tenant" },
-    });
-
-    const lookup = await webhookAntwort(srv, {
-      pfad: LOOKUP_PATH,
-      body: { conversation_id: SCHUTZ_CONVERSATION_ID, query: LOOKUP_QUERY },
-    });
-    assert.deepEqual(lookup, {
-      status: SCHUTZ_HTTP_PAYMENT_REQUIRED,
-      body: { error: "budget_tenant" },
-    });
-
-    assert.equal(
-      consultCount(await callOf(srv, SCHUTZ_CALL_ID)),
-      0,
-      "bei gerissener Decke entsteht kein Consult",
     );
   } finally {
     await srv.stop();

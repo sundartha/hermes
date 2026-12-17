@@ -35,7 +35,6 @@ function umgebungSetzen() {
     TELNYX_API_BASE: TELNYX_BASIS,
     TELNYX_ACCOUNT_SID: KONTO,
     FRISTEN_TAKT_MS: "40",
-    BUDGET_WATCHDOG_INTERVAL_MS: "0",
   });
 }
 

@@ -24,7 +24,7 @@ function mitschnitt(runner) {
   return { staende, runner: { ...runner, withClient } };
 }
 
-test("SG-32 Reservierung setzt lock_timeout und statement_timeout auf 5000 ms vor Sperre und Tabellenzugriff", async () => {
+test("Reservierung setzt lock_timeout und statement_timeout auf 5000 ms vor Sperre und Tabellenzugriff", async () => {
   const { runner } = await makePgTestStore();
   const { staende, runner: beobachtet } = mitschnitt(runner);
   const reserve = await makePostgresBudgetReserve(beobachtet);

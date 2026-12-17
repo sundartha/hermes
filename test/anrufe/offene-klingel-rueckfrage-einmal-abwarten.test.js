@@ -313,14 +313,14 @@ test("offene Klingel-Rueckfrage bei gerissener Kostendecke und bei eingehendem A
     offeneKlingelAm({ id: ANRUF_EINGEHEND_OFFENE_KLINGEL, to: "+4915122349996", direction: "inbound" }),
   ];
   await mitServer(rueckfrageEnv({ antwortfristMs: ANTWORTFRIST_LANG_MS, imGespraech: false }), async (srv) => {
-    await ctx.test("Kostendecke: der Abruf wartet nicht, sondern wird mit 402 abgelehnt, das einmalige Warten bleibt unverbraucht", async () => {
+    await ctx.test("Kostendecke: auch bei gerissener Decke wartet der Abruf auf die offene Klingel-Rueckfrage und wird nie mit 402 abgelehnt", { timeout: ZEITGRENZE_MS }, async () => {
       assert.equal((await rueckfragenVon(srv, ANRUF_DECKE_OFFENE_KLINGEL))[0]?.status, "open", "Vorbedingung: die Klingel-Rueckfrage ist offen");
       const ergebnis = await abruf(srv, { conversationId: gespraechVon(ANRUF_DECKE_OFFENE_KLINGEL) });
-      assert.equal(ergebnis.status, HTTP_PAYMENT_REQUIRED, `bei gerissener Decke wird nicht gewartet (${ergebnis.text})`);
-      assert.deepEqual(ergebnis.body, { error: "budget_tenant" });
+      assert.notEqual(ergebnis.status, HTTP_PAYMENT_REQUIRED, `ein ElevenLabs-Werkzeug antwortet nie 402 wegen der Kostendecke, die Minuten-Wache beendet den Anruf (${ergebnis.text})`);
+      assertFristAbgelaufen(ergebnis);
       const rueckfragen = await rueckfragenVon(srv, ANRUF_DECKE_OFFENE_KLINGEL);
-      assert.equal(rueckfragen.length, 1);
-      assert.ok(!rueckfragen[0].openingAwaitedAt, "die abgelehnte Anfrage verbraucht das Warten nicht");
+      assert.equal(rueckfragen.length, 1, "das Warten stellt keine neue Rueckfrage");
+      assert.ok(rueckfragen[0].openingAwaitedAt, "der Abruf hat auf die Klingel-Rueckfrage gewartet");
     });
 
     await ctx.test("eingehender Anruf: auf eine offene Klingel-Rueckfrage wird nur bei ausgehenden Anrufen gewartet", async () => {

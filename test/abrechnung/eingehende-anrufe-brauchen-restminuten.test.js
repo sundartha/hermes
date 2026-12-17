@@ -130,7 +130,7 @@ test("Minuten aus der vorigen Periode zaehlen nicht: aktiver Kunde mit vollem Ko
   durchgestellt(texml, "30 Minuten in der vorigen Periode, 0 in dieser");
 });
 
-test("Kontingent 30, gebucht 28, ein laufender Anruf seit 61 s in einem anderen Prozess (2 angefangene Minuten): der naechste eingehende Anruf wird abgelehnt", async () => {
+test("SG-32 Zwei Prozesse: Kontingent 30, gebucht 28, ein laufender Anruf seit 61 s in einem anderen Prozess (2 angefangene Minuten): der naechste eingehende Anruf wird abgelehnt", async () => {
   const texml = await eingehendAn(KUNDEN_NUMMER, {
     abo: kundenAbo(),
     gebucht: [gebuchteMinuten(28)],

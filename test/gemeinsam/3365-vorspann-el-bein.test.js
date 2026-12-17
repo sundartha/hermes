@@ -349,52 +349,7 @@ async function mitEigenemServer({ env, seed }, run) {
   }
 }
 
-const KOSTENDECKE_CENT = 800;
-const MINUTENTARIF_CENT = "200";
-const WACHE_MS = "200";
-const MS_JE_SEKUNDE = 1000;
-const LAUFZEIT_ZWEI_MINUTEN_S = 90;
-
-function seedMitLaufendemFremdanruf() {
-  const seed = mandant();
-  const beginn = new Date(Date.now() - LAUFZEIT_ZWEI_MINUTEN_S * MS_JE_SEKUNDE).toISOString();
-  seed.calls = [
-    {
-      id: "call_3365_laufend",
-      direction: "outbound",
-      status: "active",
-      tenantId: TENANT_ID,
-      from: "+4915112340001",
-      to: "+4915112340002",
-      goal: "Laufender Anruf",
-      startedAt: beginn,
-      answeredAt: beginn,
-      maxDurationS: 1800,
-    },
-  ];
-  return seed;
-}
 const UNGUELTIGE_NUMMER = "+49151x123";
-
-test("3365-K18: die Tenant-Kostendecke reisst nach dem Abheben -> beide Beine aufgelegt, Endgrund budget-exhausted", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe } = umgebung;
-  const env = {
-    DEFAULT_TENANT_BUDGET_CENTS: String(KOSTENDECKE_CENT),
-    VOICE_TARIFF_DOMESTIC_CENTS: MINUTENTARIF_CENT,
-    VOICE_TARIFF_DEFAULT_CENTS: MINUTENTARIF_CENT,
-    BUDGET_WATCHDOG_INTERVAL_MS: WACHE_MS,
-  };
-  await mitEigenemServer({ env, seed: seedMitLaufendemFremdanruf() }, async () => {
-    const callId = await neuerAnruf();
-    await hebeAb(t, callId);
-    assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-    assert.equal((await anrufIn(callId)).status, "active");
-    await neuerAnruf();
-    await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
-    await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status === "completed");
-    assert.equal((await anrufIn(callId)).failureReason, "budget-exhausted");
-  });
-});
 
 test("3365-K8: aktive Nummer ohne gueltige E.164 -> keine EL-Wahl, Angerufener aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe } = umgebung;

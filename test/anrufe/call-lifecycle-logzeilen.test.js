@@ -37,7 +37,7 @@ function aktiverAnruf(id, overrides = {}) {
 
 test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beendet, laufende bleiben und das Betriebslog meldet keinen Neuaufbau", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
-    env: { BUDGET_WATCHDOG_INTERVAL_MS: String(TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
+    env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
       calls: [
         aktiverAnruf("live1"),

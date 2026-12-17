@@ -21,7 +21,6 @@ const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://rueckfall-kostendecke-attrappe.invalid/hermes"), {
     SESSION_SECRET: "rueckfall-kostendecke-signierwert",
-    BUDGET_WATCHDOG_INTERVAL_MS: "0",
     VOICE_TARIFF_INBOUND_CENTS: String(EINGANGSTARIF_CENT_JE_MINUTE),
   });
 }

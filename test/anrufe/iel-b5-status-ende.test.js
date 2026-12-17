@@ -59,7 +59,6 @@ const ENDE_NACH_S = 90;
 const CAP_S = 400;
 const NACHLAUF_VOR_CAP_S = 300;
 const MINUTEN_BIS_MARKER = 2;
-const TAKT_MS = 15000;
 const NACHLAUF_LOG = "[el-inbound] nachlauf gestartet";
 const NACHLAUF_LOG_MUSTER = /\[el-inbound\] nachlauf gestartet/;
 const EINMAL = 1;
@@ -121,7 +120,7 @@ function baueLifecycle({ harness, folge }) {
   const budgetTimers = [];
   const lifecycle = makeCallLifecycle({
     store: harness.store,
-    config: withConfigNamespaces({ billing: {}, budgetWatchdogIntervalMs: TAKT_MS }),
+    config: withConfigNamespaces({ billing: {} }),
     finishCall: harness.callFinish.finishCall,
     releaseReserve: () => {},
     voiceControl: () => ({

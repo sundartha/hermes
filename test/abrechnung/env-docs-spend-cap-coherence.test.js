@@ -126,18 +126,10 @@ test("IE3-7: ELEVENLABS_INBOUND_ENABLED ist weder in src/config.ts noch in .env.
   assert.ok(!renderYaml.includes(name), "render.yaml");
 });
 
-const BUDGET_WATCHDOG_SHIPPED_MS = 15000;
-
-test("IE2: BUDGET_WATCHDOG_INTERVAL_MS sagt in src/config.ts, .env.example und render.yaml dasselbe (Blueprint gegen Code)", () => {
+test("IE2: die Geld-Wache entfaellt, BUDGET_WATCHDOG_INTERVAL_MS steht weder in .env.example noch in render.yaml", () => {
   const name = "BUDGET_WATCHDOG_INTERVAL_MS";
-  const standard = gebauteStandardwerte({ [name]: "safety.budgetWatchdogIntervalMs" });
   const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
   const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
-  assert.equal(
-    standard[name],
-    BUDGET_WATCHDOG_SHIPPED_MS,
-    "src/config.ts numEnv-Fallback",
-  );
-  assert.equal(Number(readEnvValue(envExample, name)), BUDGET_WATCHDOG_SHIPPED_MS, ".env.example");
-  assert.equal(Number(readRenderValue(renderYaml, name)), BUDGET_WATCHDOG_SHIPPED_MS, "render.yaml");
+  assert.ok(!envExample.includes(name), ".env.example nennt die entfallene Einstellung der Geld-Wache nicht mehr");
+  assert.ok(!renderYaml.includes(name), "render.yaml setzt die entfallene Einstellung der Geld-Wache nicht mehr");
 });

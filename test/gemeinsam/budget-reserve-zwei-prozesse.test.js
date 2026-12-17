@@ -130,7 +130,7 @@ test(
 );
 
 test(
-  "SG-32 Datenbank der Reservierungen antwortet nicht binnen 5 Sekunden: ausgehender Anruf wird abgelehnt und nichts gewählt",
+  "Datenbank der Reservierungen antwortet nicht binnen 5 Sekunden: ausgehender Anruf wird abgelehnt und nichts gewählt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");

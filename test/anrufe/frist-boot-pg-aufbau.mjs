@@ -3,6 +3,7 @@ import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TELNYX_BASIS = "https://telnyx.frist-boot-pg.invalid";
 
@@ -42,7 +43,7 @@ function aussenweltAbfangen() {
 }
 
 async function mandantAnlegen(store, mandant) {
-  store.load().tenants.push({ id: mandant, status: "active", kycLevel: "card", ownerName: "Frist Boot Pg" });
+  store.load().tenants.push({ id: mandant, status: "active", kycLevel: "card", ownerName: "Frist Boot Pg", ...kontingentSaat() });
   store.load().numbers.push({
     id: `num_${mandant}`,
     tenantId: mandant,
