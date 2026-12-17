@@ -181,7 +181,6 @@ export {
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
   platformHoldEscalationCandidates,
-  paidWithoutNumberCandidates,
   ersatzZuAlterNummer,
   numbersDueForMonthMeter,
 } from "./zustand/nummern.ts";

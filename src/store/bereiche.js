@@ -13,7 +13,6 @@ import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
 import {
   claimOutageAlert,
   openOutageAlert,
-  paidWithoutNumberCandidates,
 } from "./zustand/nummern.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -131,8 +130,6 @@ function abgleichBereich(speicher) {
     veralteteAboKandidaten: async () => tenantsForStaleSubscriptionReconcile(speicher.load()),
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
     mandantenMitProfilen: async () => tenantsMitProfilen(speicher.load()),
-    zahlendOhneNummerKandidaten: async (auswahl) =>
-      paidWithoutNumberCandidates(speicher.load(), auswahl),
   };
 }
 

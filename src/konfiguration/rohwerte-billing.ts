@@ -9,7 +9,6 @@ const OUTAGE_ALERT_RETRY_MINUTES_DEFAULT = 15;
 const INBOUND_OUTAGE_ALERT_WINDOW_HOURS_DEFAULT = 6;
 const OUTAGE_ALERT_SELF_TEST_DAYS_DEFAULT = 30;
 const PLATFORM_HOLD_ESCALATION_HOURS_DEFAULT = 24;
-const PAID_WITHOUT_NUMBER_GRACE_HOURS_DEFAULT = 1;
 
 interface BillingEnv {
   BETTERSTACK_ALERT_URL?: string | undefined;
@@ -39,7 +38,6 @@ interface BillingEnv {
   OUTAGE_ALERT_RETRY_MS?: string | undefined;
   OUTAGE_ALERT_SELF_TEST_INTERVAL_MS?: string | undefined;
   OUTAGE_ALERT_WINDOW_MS?: string | undefined;
-  PAID_WITHOUT_NUMBER_GRACE_MS?: string | undefined;
   PAYMENT_CURRENCY?: string | undefined;
   PLATFORM_ALERT_SMS_TO?: string | undefined;
   PLATFORM_FIXED_COST_CENTS_PER_MONTH?: string | undefined;
@@ -213,11 +211,6 @@ function alarmRohwerte(
       "PLATFORM_HOLD_ESCALATION_MAX_AGE_MS",
       env.PLATFORM_HOLD_ESCALATION_MAX_AGE_MS,
       { fallback: PLATFORM_HOLD_ESCALATION_HOURS_DEFAULT * MS_PER_HOUR, min: 0 },
-    ),
-    paidWithoutNumberGraceMs: numEnv(
-      "PAID_WITHOUT_NUMBER_GRACE_MS",
-      env.PAID_WITHOUT_NUMBER_GRACE_MS,
-      { fallback: PAID_WITHOUT_NUMBER_GRACE_HOURS_DEFAULT * MS_PER_HOUR, min: 0 },
     ),
   };
 }

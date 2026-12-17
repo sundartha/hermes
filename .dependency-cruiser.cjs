@@ -12,7 +12,6 @@ const vorhandenesModul = (modul) => {
 };
 const SERVER_PFLICHT_MODULE = [
   ["ausfall-meldung", "src/telephony/outage-report.ts"],
-  ["bezahlt-ohne-nummer", "src/billing/paid-without-number-watch.ts"],
   ["preisdrift", "src/billing/price-drift-watch.ts"],
 ].map(([name, modul]) => [name, vorhandenesModul(modul)]);
 const TEST_ZIELE_ERLAUBT = [...(KARTE.testEingaenge ?? []), ...BAUSTEINE.flatMap((eintrag) => eintrag.fachlogik ?? [])];

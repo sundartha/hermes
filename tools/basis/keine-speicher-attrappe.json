@@ -20,8 +20,6 @@
     "test/gemeinsam/alarmkanal-selbsttest.test.js|dd923882a8c32c86",
     "test/gemeinsam/ausfall-meldeweg.test.js|dd923882a8c32c86",
     "test/gemeinsam/ausfall-verdrahtung-call-finish.test.js|dd923882a8c32c86",
-    "test/abrechnung/gp-p0-paid-without-number.test.js|dd923882a8c32c86",
-    "test/abrechnung/gp-p0-paid-without-number.test.js|dd923882a8c32c86",
     "test/abrechnung/gp-p1-ablehnungsgrund.test.js|e84f9abe08db5a70",
     "test/abrechnung/gp-p3-wiederanlauf-kartenwechsel.test.js|dd923882a8c32c86",
     "test/abrechnung/gp-p4-zeitgesteuerter-wiederanlauf.test.js|e84f9abe08db5a70",
