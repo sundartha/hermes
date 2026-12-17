@@ -77,8 +77,11 @@ test("Zeiteinheiten-Regel: das Browser-Modul fluegel-animation.ts ist ausgenomme
   assert.deepEqual(abbrueche, [], `${FLUEGEL_ANIMATION} gibt es und ESLint prüft sie mit den Regeln für src/`);
   await erwarteKeinen(FLUEGEL_ANIMATION, ROH);
 });
-test("Zeiteinheiten-Regel: eine andere Datei unter src/ui/widgets/gemeinsam/ ist nicht ausgenommen", () =>
-  erwarteBefund("export const a = (x) => x / 1000;\n", "src/ui/widgets/gemeinsam/fluegel-netz.ts"));
+test("Zeiteinheiten-Regel: eine andere Datei unter src/ui/widgets/gemeinsam/ ist nicht ausgenommen", async () => {
+  const gefunden = await befunde("src/ui/widgets/gemeinsam/fluegel-netz.ts", "export const a = (x) => x / 1000;\n");
+  assert.equal(gefunden.length, 1, "x / 1000 in fluegel-netz.ts wird gemeldet");
+  assert.match(gefunden[0].message, /src\/ui\/widgets\/gemeinsam\/zeitquelle\.ts/, "die Meldung verweist auf die Zeitquelle der Widgets");
+});
 test("Zeiteinheiten-Regel: test/ ist nicht Teil der Regel", () => erwarteKeinen("test/probe-zeit.js", ROH));
 test("Zeiteinheiten-Regel: scripts/ ist nicht Teil der Regel", () => erwarteKeinen("scripts/probe-zeit.mjs", ROH));
 
