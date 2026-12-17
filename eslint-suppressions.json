@@ -163,38 +163,6 @@
       "count": 4
     }
   },
-  "design-system/components/brand/wing-canvas-engine.js": {
-    "complexity": {
-      "count": 1
-    },
-    "id-length": {
-      "count": 39
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 80
-    },
-    "no-negated-condition": {
-      "count": 1
-    },
-    "no-param-reassign": {
-      "count": 4
-    },
-    "no-restricted-syntax": {
-      "count": 16
-    },
-    "no-undef": {
-      "count": 15
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "design-system/components/brand/wing-engine.js": {
     "id-length": {
       "count": 10
