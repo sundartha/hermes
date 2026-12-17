@@ -51,8 +51,8 @@ export async function attemptContractEndCleanup({
   }
   let numberReleasePending = true;
   try {
-    await gebeFehlgeschlageneNummernFrei(store, tenantId);
     if (numberProvisioner) {
+      await gebeFehlgeschlageneNummernFrei(store, tenantId);
       const { aborted } = await releaseTenantNumbersOnErase({
         store,
         provisioner: numberProvisioner,
