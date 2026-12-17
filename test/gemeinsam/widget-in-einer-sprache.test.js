@@ -6,7 +6,7 @@ import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { nachgestelltesFenster, uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
 const WIDGET_CONTENT_LOCALE_META_KEY = "hermes/content_locale";
@@ -366,7 +366,7 @@ function callWidgetImBrowser() {
   sandbox.dispatchEvent = () => {};
   vm.createContext(sandbox);
   const html = widgetHtml(WIDGET_CALL);
-  const eigenes = skriptMit(html, "function init()");
+  const eigenes = kartenSkript(html);
   vm.runInContext(I18N_SKRIPT, sandbox);
   vm.runInContext(eigenes, sandbox);
   element('[data-mcp="call_id"]').textContent = "call_1";

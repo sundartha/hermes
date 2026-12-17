@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { test } from "node:test";
 
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 
 const KARTE = (await ausgelieferteWidgets()).call;
 const BLOECKE = skriptbloecke(KARTE);
 const I18N_BLOCK = BLOECKE.find((code) => code.includes("HermesI18n = {"));
 const BIND_BLOCK = BLOECKE.find((code) => code.includes("function renderRows"));
-const EIGENER_BLOCK = BLOECKE.filter((code) => code.includes("TOOL_GET_STATUS")).at(-1);
+const EIGENER_BLOCK = kartenSkript(KARTE);
 
 const RING_DIALING = "ring ring--spin ring--accent";
 const SELEKTOREN = [

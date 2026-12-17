@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 
 const chrome = findChrome();
@@ -97,7 +97,7 @@ async function meldeStatus(reduziert, statusfolge) {
   const { call } = await aufbereiten();
   const { kasten, lauscher, bogen } = karteMitBogen(reduziert);
   vm.createContext(kasten);
-  vm.runInContext(skriptbloecke(call).find((block) => block.includes("updateRingForStatus")), kasten);
+  vm.runInContext(kartenSkript(call), kasten);
   kasten.__hermesUiReady = true;
   kasten.dispatchEvent(new kasten.CustomEvent("hermes:ui-ready"));
   for (const status of statusfolge) {

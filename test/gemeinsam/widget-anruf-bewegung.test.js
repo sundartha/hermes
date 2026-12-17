@@ -3,7 +3,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const NEUE_VERSION = 66;
@@ -45,7 +45,7 @@ function karte(optionen = {}) {
   };
   fenster.window = fenster;
   const kontext = vm.createContext(fenster);
-  vm.runInContext(skriptbloecke(ANRUF).filter((s) => s.includes("TOOL_GET_STATUS")).at(-1), kontext);
+  vm.runInContext(kartenSkript(ANRUF), kontext);
   const melde = (status) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", status } } } }));
   return { melde, engine, takt };
 }

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const START_MS = 1000;
 const FRAMES = 12;
 const WIDGETS = await ausgelieferteWidgets();
 const ENGINE = skriptbloecke(WIDGETS.call).find((block) => block.includes("HermesWingCanvas") && block.includes("FPS_CAP_DEFAULT"));
-const CALL_SKRIPT = skriptbloecke(WIDGETS.call).find((block) => block.includes("updateForStatus"));
+const CALL_SKRIPT = kartenSkript(WIDGETS.call);
 
 function zeichneteBilder(zeitschritte, optionen) {
   let pendingFrame = null;

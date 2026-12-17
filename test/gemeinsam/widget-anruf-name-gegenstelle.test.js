@@ -3,7 +3,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const ERGEBNIS = "ui/notifications/tool-result";
@@ -51,7 +51,7 @@ function karte(sprache) {
     clearTimeout() {},
   };
   fenster.window = fenster;
-  vm.runInContext(skriptbloecke(ANRUF).filter((s) => s.includes("TOOL_GET_STATUS")).at(-1), vm.createContext(fenster));
+  vm.runInContext(kartenSkript(ANRUF), vm.createContext(fenster));
   const schicke = (inhalt) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", ...inhalt } } } }));
   const kopf = () => hole("[data-hud-phase]").text;
   return { schicke, kopf, hole };

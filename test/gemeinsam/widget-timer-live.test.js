@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const FRAME_MS = 16;
 const SERVER_START_MS = Date.parse("2026-11-08T10:00:00.000Z");
 const ANSWERED_AT = "2026-11-08T10:00:00.000Z";
 const CALL_ID = "anruf-timer-1";
-const WIDGET_SKRIPT = skriptbloecke((await ausgelieferteWidgets()).call).find((block) => block.includes("POLL_INTERVAL_MS"));
+const WIDGET_SKRIPT = kartenSkript((await ausgelieferteWidgets()).call);
 
 function fakeElement() {
   return {

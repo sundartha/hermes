@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const CALL_HTML = WIDGETS.call;
 const SKRIPT_I18N = skriptbloecke(CALL_HTML).find((code) => code.includes("HermesI18n = {"));
-const SKRIPT_CALL = skriptbloecke(CALL_HTML).find((code) => code.includes("function init()"));
+const SKRIPT_CALL = kartenSkript(CALL_HTML);
 
 function element() {
   const attrs = {};
