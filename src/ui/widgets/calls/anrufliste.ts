@@ -43,51 +43,64 @@ export function anruflisteStarten(fenster: ListenFenster): void {
   const nach = dokument.querySelector('[data-kopf="nach"]');
   let anzahl: number | null = null;
 
-  function t(schluessel: string): string {
+  function uebersetzt(schluessel: string): string {
     const i18n = fenster.HermesI18n;
     return i18n && typeof i18n.uebersetze === "function" ? i18n.uebersetze(schluessel) : schluessel;
   }
   function setze(knoten: Knoten | null, schluessel: string): void {
     if (!knoten) return;
-    knoten.setAttribute("data-i18n", schluessel);
-    knoten.textContent = t(schluessel);
+    const ziel = knoten;
+    ziel.setAttribute("data-i18n", schluessel);
+    ziel.textContent = uebersetzt(schluessel);
   }
-  function zahlwort(n: number): string {
-    const schluessel = `number ${n}`;
-    const wort = t(schluessel);
-    return wort === schluessel ? String(n) : wort;
+  function zahlwort(menge: number): string {
+    const schluessel = `number ${String(menge)}`;
+    const wort = uebersetzt(schluessel);
+    return wort === schluessel ? String(menge) : wort;
   }
   function kopf(): void {
     if (anzahl === null || !zahl) return;
     if (anzahl === 0) {
       setze(vor, "Hermes has handled");
-      zahl.textContent = t("no calls");
+      zahl.textContent = uebersetzt("no calls");
       setze(nach, "yet.");
       return;
     }
     setze(vor, "Hermes handled");
-    zahl.textContent = t(anzahl === 1 ? "{n} call" : "{n} calls").replace("{n}", zahlwort(anzahl));
+    zahl.textContent = uebersetzt(anzahl === 1 ? "{n} call" : "{n} calls").replace("{n}", zahlwort(anzahl));
     setze(nach, "recently.");
   }
   function zelle(zeile: Knoten, name: string): Knoten | null {
     return zeile.querySelector(`[data-field="${name}"]`);
   }
   function zeitSetzen(knoten: Knoten): void {
-    let iso = knoten.getAttribute("data-iso");
-    if (iso === null) {
-      iso = knoten.textContent ?? "";
-      knoten.setAttribute("data-iso", iso);
-    }
+    const gemerkt = knoten.getAttribute("data-iso");
+    const iso = gemerkt ?? knoten.textContent ?? "";
+    if (gemerkt === null) knoten.setAttribute("data-iso", iso);
     const moment = new Date(iso);
     if (Number.isNaN(moment.getTime())) return;
     const sprache = primaryLanguage(dokument.documentElement.lang) || undefined;
-    knoten.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
+    const ziel = knoten;
+    ziel.textContent = moment.toLocaleString(sprache, ZEIT_FORMAT);
   }
   function zeiten(): void {
     for (const zeile of liste?.children ?? []) {
       const zeit = zelle(zeile, "startedAt");
       if (zeit) zeitSetzen(zeit);
     }
+  }
+  function kreisBauen(richtung: Knoten, status: Knoten): Knoten {
+    const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
+    const verpasst = VERPASST.includes(status.getAttribute("data-i18n") ?? "") ? " verpasst" : "";
+    const kreis = dokument.createElement("span");
+    kreis.className = `kreis ${art}${verpasst}`;
+    kreis.setAttribute("role", "img");
+    kreis.setAttribute("aria-label", `${richtung.textContent ?? ""}, ${status.textContent ?? ""}`);
+    return kreis;
+  }
+  function nameSetzen(gegenueber: Knoten): void {
+    const name = gegenueber;
+    if ((name.textContent ?? "") === "") name.textContent = uebersetzt("Unknown number");
   }
   function markiere(zeile: Knoten, index: number): void {
     const zeit = zelle(zeile, "startedAt");
@@ -97,16 +110,11 @@ export function anruflisteStarten(fenster: ListenFenster): void {
     const status = zelle(zeile, "status");
     const gegenueber = zelle(zeile, "counterparty");
     if (!richtung || !status || !gegenueber) return;
-    const art = richtung.getAttribute("data-i18n") === "Inbound" ? "ein" : "aus";
-    const kreis = dokument.createElement("span");
-    const verpasst = VERPASST.includes(status.getAttribute("data-i18n") ?? "") ? " verpasst" : "";
-    kreis.className = `kreis ${art}${verpasst}`;
-    kreis.setAttribute("role", "img");
-    kreis.setAttribute("aria-label", `${richtung.textContent}, ${status.textContent}`);
-    zeile.insertBefore(kreis, zeile.firstChild);
-    if (!gegenueber.textContent) gegenueber.textContent = t("Unknown number");
-    zeile.classList.add("rise");
-    zeile.style.animationDelay = `${index * STEP_MS}ms`;
+    zeile.insertBefore(kreisBauen(richtung, status), zeile.firstChild);
+    nameSetzen(gegenueber);
+    const reihe = zeile;
+    reihe.classList.add("rise");
+    reihe.style.animationDelay = `${String(index * STEP_MS)}ms`;
   }
   function zeilen(): void {
     let index = 0;
