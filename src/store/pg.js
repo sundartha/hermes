@@ -522,17 +522,21 @@ function plattformBindungMethoden({ requireState, plattformNutzung }) {
 }
 
 function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, attachActiveCallImMandanten, attachActiveCallByKey, leseAnruf, leseAnrufUngebunden, leseAnrufAusDatenbank, anrufAnlegen, anlegenZuruecknehmen, anrufe, posteingang, posteingangAnrufe }) {
+  const neuAngelegte = new Map();
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId) => anrufe.markAnswered(requireState(), callId));
   return {
     createCall(input) {
       const call = ops.createCall({ calls: [], usage: requireState().usage }, { ...input, instanz: EIGENE_KENNUNG });
       wache.eintragen(call, false);
+      neuAngelegte.set(call.id, call);
       save();
       anrufAnlegen.beginne(call);
       return call;
     },
     async persistCall(callId) {
       const tenantId = wache.mandantVon(callId);
+      wache.nachfuehren(neuAngelegte.get(callId));
+      neuAngelegte.delete(callId);
       try {
         await anrufAnlegen.bestaetige(callId);
         wache.bestaetigen(callId);
@@ -562,7 +566,6 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
         throw err;
       }
     },
-    trueUpAnsweredAt: nachgefuehrt(wache, (callId, answeredAtIso) => anrufe.trueUpAnsweredAt(requireState(), callId, answeredAtIso)),
     recordAnsweredUnclearReason: (callId, reason) => anrufe.recordAnsweredUnclearReason(requireState(), callId, reason),
     recordElDetectorCounts: (callId, zaehlung) => anrufe.recordElDetectorCounts(requireState(), callId, zaehlung),
     recordBridgedAt: nachgefuehrt(wache, (callId, bridgedAtIso) => anrufe.recordBridgedAt(requireState(), callId, bridgedAtIso)),

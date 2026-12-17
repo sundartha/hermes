@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
-import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../i18n/anruf-eingabe-texte.ts";
@@ -532,7 +532,7 @@ async function belegePlatzOderWarte({
     const { entscheidung } = await leitungsplaetze.belegenAusgehend({
       ...platzAnfrage(ctx),
       callId: felder.id,
-      maxDauerS: ctx.maxDur,
+      maxDauerS: ELEVENLABS_HOECHSTDAUER_S,
     });
     if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return { wartet: false, abgelehnt: null };
     if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL) return { wartet: false, abgelehnt: entscheidung };
@@ -801,7 +801,7 @@ export function makeCallRoutes({
     const { entscheidung } = await leitungsplaetze.belegenAusgehend({
       ...platzAnfrage(call),
       callId: call.id,
-      maxDauerS: call.maxDurationS,
+      maxDauerS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
     });
     return entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
   }
@@ -919,7 +919,6 @@ export function makeCallRoutes({
         mandate: ctx.mandate,
         language: requestedLanguage,
         languageExplicit: requestedLanguage !== undefined,
-        maxDurationS: ctx.maxDur,
         requestedBy: ctx.requestedBy,
         tenantId: ctx.tenantId,
         provider: ctx.outboundProvider,

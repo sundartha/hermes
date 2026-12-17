@@ -89,7 +89,7 @@ const FAELLE = {
     gespraech: (name) => angenommenesGespraech(name, { status: "done", terminationReason: NORMALES_ENDE }),
   },
   normal_leer: { sprache: "de", gespraech: (name) => angenommenesGespraech(name, { status: "done", terminationReason: "" }) },
-  nicht_angenommen: { sprache: "de", gespraech: nichtAngenommen },
+  nicht_angenommen: { sprache: "de", gespraech: nichtAngenommen, nieAbgehoben: true },
   nicht_angenommen_sip: { sprache: "de", gespraech: nichtAngenommen, costProfile: KOSTENPROFIL_TELNYX_OUTBOUND_EL },
   eingehend_schutzregel: { sprache: "de", gespraech: schutzregelGespraech, direction: "inbound" },
 };
@@ -107,7 +107,7 @@ function anrufZu(name, fall) {
     language: fall.sprache,
     goal: marke(name),
     status: "active",
-    answeredAt: angenommenUm,
+    answeredAt: fall.nieAbgehoben ? null : angenommenUm,
     fristAbfrageAt: angenommenUm,
     startedAt: angenommenUm,
     maxDurationS: LANGE_HOECHSTDAUER_S,

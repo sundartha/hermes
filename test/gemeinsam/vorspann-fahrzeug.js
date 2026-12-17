@@ -74,10 +74,8 @@ const angenommeneAnrufzeile = (srv, callId, signal) =>
     return null;
   });
 
-export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS) }) {
-  const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
+export async function angerufenerHebtAb(srv, callId, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS)) {
   const { calleeVon } = await import("../anrufe/el-bein-attrappe.js");
-  const { initBindungsKoerper } = await import("../_iel-inbound-harness.js");
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
   const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
   const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
@@ -86,7 +84,14 @@ export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`
     body: JSON.stringify(ereignis),
   });
   assert.equal(angenommen.status, HTTP_OK);
-  const { stream_token: streamToken, from_e164: from } = await angenommeneAnrufzeile(srv, callId, signal);
+  return angenommeneAnrufzeile(srv, callId, signal);
+}
+
+export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal = AbortSignal.timeout(ANNAHME_WARTEZEIT_MS) }) {
+  const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
+  const { initBindungsKoerper } = await import("../_iel-inbound-harness.js");
+  const { abrufMitFrist } = await import("./antwortfrist.mjs");
+  const { stream_token: streamToken, from_e164: from } = await angerufenerHebtAb(srv, callId, signal);
   const koerper = { ...initBindungsKoerper({ bindung: streamToken, agentId, conversationId: `conv_${callId}` }), called_number: from };
   const antwort = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
     method: "POST",

@@ -1,4 +1,7 @@
 import { voiceMinutesUsedSince } from "../store.js";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { resolvePeriodStartIso } from "./period.ts";
 import { kontingentFuerTarif, restminuten } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
@@ -42,4 +45,41 @@ export async function liesRestminuten({ store, minutenJeTarif, tenantId, jetztMs
     console.error(`[restminuten] nicht lesbar tenant=${tenantId}:`, Reflect.get(Object(fehler), "message"));
     return 0;
   }
+}
+
+interface AbgehobenerAnruf {
+  id: string;
+  tenantId: string;
+}
+
+interface HoechstdauerSpeicher extends RestminutenSpeicher {
+  setzeHoechstdauerFrist?: (frist: { callId: string; tenantId: string; faelligAt: string; maxDurationS: number }) => Promise<unknown>;
+}
+
+interface HoechstdauerAuftrag {
+  store: HoechstdauerSpeicher;
+  minutenJeTarif: MinutenJeTarif;
+  call: AbgehobenerAnruf;
+  abgehobenAt: string;
+}
+
+export async function setzeHoechstdauerAbAbheben({ store, minutenJeTarif, call, abgehobenAt }: HoechstdauerAuftrag): Promise<number> {
+  const abgehobenMs = Date.parse(abgehobenAt);
+  const dauerS =
+    call.tenantId === BOOTSTRAP_TENANT_ID
+      ? ELEVENLABS_HOECHSTDAUER_S
+      : ((await liesRestminuten({ store, minutenJeTarif, tenantId: call.tenantId, jetztMs: abgehobenMs })) * MS_PER_MINUTE) / MS_PER_SECOND;
+  if (dauerS <= 0) return 0;
+  await store.setzeHoechstdauerFrist?.({
+    callId: call.id,
+    tenantId: call.tenantId,
+    faelligAt: new Date(abgehobenMs + dauerS * MS_PER_SECOND).toISOString(),
+    maxDurationS: dauerS,
+  });
+  return dauerS;
+}
+
+export function abgehobenAtVon(ergebnis: unknown): string | null {
+  const abgehobenAt: unknown = Reflect.get(Object(ergebnis), "answeredAt");
+  return typeof abgehobenAt === "string" ? abgehobenAt : null;
 }

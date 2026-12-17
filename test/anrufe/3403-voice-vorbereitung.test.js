@@ -17,6 +17,7 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
+const ELEVENLABS_HOECHSTDAUER_S = 7200;
 const FORMULAR = { "content-type": "application/x-www-form-urlencoded" };
 
 function baueApp({ store, lifecycle, optionen = {} }) {
@@ -131,17 +132,25 @@ test("3403 Statusereignis fuer gebundenen Anruf: Nachlauf startet, Beenden und A
   assert.deepEqual(beendet, []);
 });
 
-test("3403 Statusereignis ohne Anruf angenommen: markAnswered mit der Anrufkennung, kein Beenden", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3403 Statusereignis angenommen: kein markAnswered, das Abheben zaehlt nur aus call.answered bzw. der Annahme durch Hermes, kein Beenden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = seedCall({ id: CALL_ID, status: "active", provider: "telnyx" });
-  const { liste: angenommen, quelle, fuege } = meldendeListe();
+  const angenommen = [];
+  const { liste: protokolliert, quelle, fuege } = meldendeListe();
   const beendet = [];
-  const store = { ...statusStore(call), anrufHierBewacht: () => true, markAnswered: async (id) => fuege(id) };
-  await mitApp(baueApp({ store, lifecycle: { reattachActiveCall: async () => ({ call }) }, optionen: { beende: async () => beendet.push(1) } }), async (basis) => {
-    await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "in-progress" })).text();
-    await warteBis(t, { quellen: [quelle] }, () => angenommen.length > 0);
-    await rundeVorNegativprobe();
+  const store = { ...statusStore(call), anrufHierBewacht: () => true, markAnswered: async (id) => angenommen.push(id) };
+  const log = mock.method(console, "log", (...teile) => {
+    if (String(teile[0]).startsWith("[voice/status]")) fuege(teile.join(" "));
   });
-  assert.deepEqual(angenommen, [CALL_ID]);
+  try {
+    await mitApp(baueApp({ store, lifecycle: { reattachActiveCall: async () => ({ call }) }, optionen: { beende: async () => beendet.push(1) } }), async (basis) => {
+      await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "in-progress" })).text();
+      await warteBis(t, { quellen: [quelle] }, () => protokolliert.length > 0);
+      await rundeVorNegativprobe();
+    });
+  } finally {
+    log.mock.restore();
+  }
+  assert.deepEqual(angenommen, [], "in-progress im Statusrueckruf setzt answeredAt nicht");
   assert.deepEqual(beendet, []);
 });
 
@@ -448,7 +457,7 @@ test("3403 Eingehender EL-Anruf mit Begruessungslaut-Schalter: der Dial traegt d
   assert.match(texml, /audioUrl="[^"]+"/);
 });
 
-test("3403 Eingehender Anruf ohne EL-Zugang: die Notbremse-Frist folgt dem Minutentarif und dem Restguthaben", async () => {
+test("3403 Eingehender Anruf des Betreibers ohne EL-Zugang: die Hoechstdauer ist der ElevenLabs-Hoechstwert 7200 s, keine Notbremse aus dem Restguthaben", async () => {
   const angelegt = [];
   const store = {
     numberRecordByE164: async () => ({ tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" }),
@@ -491,7 +500,7 @@ test("3403 Eingehender Anruf ohne EL-Zugang: die Notbremse-Frist folgt dem Minut
   }
   assert.deepEqual(fehler.mock.calls.map((a) => a.arguments.join(" ")), ["[incoming] Abbruch nach dem Anlegen"]);
   assert.equal(angelegt.length, 1);
-  assert.equal(angelegt[0].maxDurationS, 660);
+  assert.equal(angelegt[0].maxDurationS, ELEVENLABS_HOECHSTDAUER_S, "der Betreiber bekommt bei der Annahme 7200 s");
 });
 
 test("3403 Eingehender Anruf scheitert vor dem Anlegen: die Fehlerantwort kommt trotzdem als 200 mit Ansage", async () => {

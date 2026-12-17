@@ -109,12 +109,12 @@ test("Wiederanbindung /voice/status: Treffer ueber die Anruf-Kennung des Anbiete
   assert.deepEqual(protokoll.wiederaufnahmen, [FREMD]);
 });
 
-test("Wiederanbindung /voice/status: bewachter Anruf wird angenommen markiert", async () => {
+test("Wiederanbindung /voice/status: bewachter Anruf wird vom Statusrueckruf nicht als abgehoben markiert", async () => {
   const protokoll = { wiederaufnahmen: [], angenommen: [] };
   await mitServer(routenMitMenge(new Set([BEWACHT]), protokoll), async (post) => {
     await post(`/voice/status?callId=${BEWACHT}`, { CallStatus: "in-progress" });
   });
-  assert.deepEqual(protokoll.angenommen, [BEWACHT]);
+  assert.deepEqual(protokoll.angenommen, [], "Das Abheben zaehlt nur ab call.answered, nicht ab dem Statusrueckruf");
 });
 
 for (const [pfad, felder] of ROUTEN) {
@@ -142,7 +142,7 @@ for (const pfad of ["/voice/status"]) {
       await post(`${pfad}?callId=${BEENDET}`, { CallStatus: "in-progress" });
     });
     assert.deepEqual(protokoll.wiederaufnahmen, []);
-    assert.deepEqual(protokoll.angenommen, [BEENDET]);
+    assert.deepEqual(protokoll.angenommen, []);
   });
 }
 
@@ -171,7 +171,7 @@ test("Wiederanbindung /voice/status: Spiegeltreffer ohne Menge-Eintrag, Wiederan
     await post(`/voice/status?callId=${FREMD}`, { CallStatus: "in-progress" });
   });
   assert.deepEqual(protokoll.wiederaufnahmen, [FREMD]);
-  assert.deepEqual(protokoll.angenommen, [FREMD]);
+  assert.deepEqual(protokoll.angenommen, []);
 });
 
 const WIRD_NIE_FERTIG = () => new Promise(() => {});

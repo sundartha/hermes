@@ -2,7 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { angerufenerHebtAb, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const HTTP_OK = 200;
@@ -37,6 +37,13 @@ async function placeCappedCall(t) {
   });
   assert.equal(res.status, HTTP_OK);
   const body = await res.json();
+  await angerufenerHebtAb(srv, body.callId);
+  await srv.warteBis(t, async () => {
+    const {
+      rows: [zeile],
+    } = await srv.sql("SELECT frist_hoechstdauer_at FROM call WHERE id = $1", [body.callId]);
+    return zeile?.frist_hoechstdauer_at;
+  });
   stelleServerUhrVor(srv);
   const stand = await srv.warteBis(t, async () => {
     const st = await srv.leseSpeicher();

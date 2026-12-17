@@ -22,7 +22,7 @@ const BREMS_SCHRITTE = 200;
 const SPEICHERN_FEHLER = "Speichern der Konversations-ID abgelehnt";
 const FLUSH_MELDUNG = "[pg] Flush fehlgeschlagen:";
 const ID_SCHREIBEN = /elevenlabs_conversation_id\s*=\s*(\$3|EXCLUDED|COALESCE\(call\.elevenlabs_conversation_id,\s*EXCLUDED)/;
-const ANTWORT_SQL = "UPDATE call SET answered_at";
+const ABFRAGE_FRIST_SQL = "UPDATE call SET frist_abfrage_at";
 const ZEILE_SQL = "SELECT status, answered_at, elevenlabs_conversation_id AS id, frist_abfrage_at FROM call WHERE id = $1";
 
 const naechsterDurchlauf = () => new Promise((fertig) => setImmediate(fertig));
@@ -36,7 +36,7 @@ const unbeobachtet = (db) => ({
 });
 
 function beobachteteDatenbank(db, { bremsSchritte, ablehnen }) {
-  const beobachtung = { gebremst: 0, abgelehnt: 0, idBeiAntwort: undefined };
+  const beobachtung = { gebremst: 0, abgelehnt: 0, idBeiAbfrageFrist: undefined };
   const query = async (text, params) => {
     if (ID_SCHREIBEN.test(text)) {
       beobachtung.gebremst += 1;
@@ -46,9 +46,9 @@ function beobachteteDatenbank(db, { bremsSchritte, ablehnen }) {
         throw new Error(SPEICHERN_FEHLER);
       }
     }
-    if (text.startsWith(ANTWORT_SQL)) {
+    if (text.startsWith(ABFRAGE_FRIST_SQL)) {
       const { rows } = await db.query("SELECT elevenlabs_conversation_id AS id FROM call WHERE id = $1", [params[1]]);
-      beobachtung.idBeiAntwort = rows[0]?.id ?? null;
+      beobachtung.idBeiAbfrageFrist = rows[0]?.id ?? null;
     }
     return db.query(text, params);
   };
@@ -123,19 +123,19 @@ async function gleicheAb({ store, call }) {
   return { ausgang, anfragen };
 }
 
-test("h5493 K1: bei verzoegertem Speichern steht die Konversations-ID schon in der Zeile, wenn der Abgleich-Anruf abhebt", async () => {
+test("h5493 K1: bei verzoegertem Speichern steht die Konversations-ID schon in der Zeile, wenn die Abfrage-Frist des Abgleich-Anrufs gesetzt wird; answeredAt setzt der Start nicht", async () => {
   const { db, store, call, beobachtung } = await neuerAufbau();
   const { ausgang } = await gleicheAb({ store, call });
   assert.equal(ausgang, "abgeglichen");
   assert.ok(beobachtung.gebremst > 0, "die Bremse hat das Speichern der ID verzoegert");
-  assert.equal(beobachtung.idBeiAntwort, KONVERSATION);
+  assert.equal(beobachtung.idBeiAbfrageFrist, KONVERSATION);
   const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
   assert.equal(zeile.status, "active");
   assert.equal(zeile.id, KONVERSATION);
-  assert.ok(zeile.answered_at);
+  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
 });
 
-test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anruf hebt trotzdem ab und die Abfrage-Frist ist gesetzt", async (t) => {
+test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anruf bleibt aktiv ohne answeredAt und die Abfrage-Frist ist gesetzt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, store, call, beobachtung } = await neuerAufbau({ bremsSchritte: 0, ablehnen: true });
@@ -145,7 +145,7 @@ test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anru
   assert.ok(meldungen.some((meldung) => meldung.includes(FLUSH_MELDUNG) && meldung.includes(SPEICHERN_FEHLER)), meldungen.join("\n"));
   const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
   assert.equal(zeile.status, "active");
-  assert.ok(zeile.answered_at);
+  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
   assert.ok(zeile.frist_abfrage_at);
 });
 
@@ -174,7 +174,7 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   assert.notEqual(zeile.status, "active");
 });
 
-test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Fehlertext hinter der Flush-Meldung im Protokoll und der Anruf hebt trotzdem ab", async (t) => {
+test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Fehlertext hinter der Flush-Meldung im Protokoll und der Anruf bleibt aktiv ohne answeredAt", async (t) => {
   const meldungen = [];
   t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
   const { db, store, call } = await neuerAufbau({ bremsSchritte: 0 });
@@ -189,5 +189,5 @@ test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, steht der Feh
   assert.ok(meldungen.includes(`${FLUSH_MELDUNG} Zeile lehnt die ID ab`), meldungen.join("\n"));
   const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
   assert.equal(zeile.status, "active");
-  assert.ok(zeile.answered_at);
+  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
 });

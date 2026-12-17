@@ -18,6 +18,8 @@ const speicherStandBis = (t, srv, genug) =>
   });
 
 const MS_JE_S = 1000;
+const ANGELEGT_VOR_S = 50;
+const KLINGELZEIT_S = 9;
 const HTTP_OK = 200;
 const ENDE = "hermes.call.ended";
 const DAUER = "hermes.call.duration";
@@ -129,21 +131,28 @@ test("EL-Ende S25: done mit sip status 403 ohne Dauer zaehlt als failed not-plac
   });
 });
 
-test("EL-Ende S12/S13: Dauer 42 s und 600 s landen in den Eimern", { timeout: ZEITGRENZE_MS }, async (t) => {
+const dauerAbAbhebenS = (stand, id) => {
+  const anruf = stand.calls.find((c) => c.id === id);
+  return (Date.parse(anruf.endedAt) - Date.parse(anruf.answeredAt)) / MS_JE_S;
+};
+
+test("EL-Ende S12/S13: Dauer ab dem Abheben nach Hermes' Uhr landet in den Eimern, die Anbieterdauer 42 s und 600 s zaehlt nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = {
     conv_kurz: gespraech("kurz", "done", { call_duration_secs: 42, error: null }),
     conv_lang: gespraech("lang", "done", { call_duration_secs: 600, error: null }),
   };
-  const anrufe = [elAnruf("kurz", 50), elAnruf("lang", 605)];
+  const anrufe = [elAnruf("kurz", 30), elAnruf("lang", 590)];
   await mitAnbieter({ gespraeche, anrufe }, async ({ srv, empfaenger }) => {
     await beendet(t, srv, "kurz");
     await beendet(t, srv, "lang");
+    const stand = await srv.leseSpeicher();
+    const erwartet = dauerAbAbhebenS(stand, "kurz") + dauerAbAbhebenS(stand, "lang");
     const dauer = await exportBis(t, empfaenger, (e) => {
       const punkte = histogrammeVon(e, DAUER);
       return punkte.length === 1 && punkte[0].anzahl === 2 ? punkte : [];
     });
     assert.deepEqual(dauer[0].labels, { direction: "outbound" });
-    assert.ok(Math.abs(dauer[0].summe - 642) < 1, `Summe ${dauer[0].summe}`);
+    assert.ok(Math.abs(dauer[0].summe - erwartet) < 0.001, `Summe ${dauer[0].summe} statt ${erwartet} (Ende minus Abheben)`);
     assert.equal(bisGrenze(dauer[0], 60), 1);
     assert.equal(bisGrenze(dauer[0], 600), 2);
   });
@@ -151,10 +160,10 @@ test("EL-Ende S12/S13: Dauer 42 s und 600 s landen in den Eimern", { timeout: ZE
 
 test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annahmezeit zwischen 8 und 10 s", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_ein: gespraech("ein", "done", { call_duration_secs: 42, error: null }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("ein", 50)] }, async ({ srv, empfaenger }) => {
+  await mitAnbieter({ gespraeche, anrufe: [elAnruf("ein", ANGELEGT_VOR_S, { answeredAt: vorSekunden(ANGELEGT_VOR_S - KLINGELZEIT_S) })] }, async ({ srv, empfaenger }) => {
     await beendet(t, srv, "ein");
     const gespeichert = (await srv.leseSpeicher()).calls.find((c) => c.id === "ein");
-    const erwartet = (Date.parse(gespeichert.endedAt) - 42 * MS_JE_S - Date.parse(gespeichert.startedAt)) / MS_JE_S;
+    const erwartet = (Date.parse(gespeichert.answeredAt) - Date.parse(gespeichert.startedAt)) / MS_JE_S;
     const [annahme] = await exportBis(t, empfaenger, (e) => histogrammeVon(e, ANNAHME));
     assert.equal(annahme.anzahl, 1);
     assert.ok(Math.abs(annahme.summe - erwartet) < 0.001, `Summe ${annahme.summe} statt ${erwartet}`);
@@ -165,7 +174,7 @@ test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annah
 
 test("EL-Ende S15: 0 s Dauer liefert weder Dauer noch Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = { conv_null: gespraech("null", "done", { call_duration_secs: 0, error: null }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("null", 5)] }, async ({ srv, empfaenger }) => {
+  await mitAnbieter({ gespraeche, anrufe: [elAnruf("null", 5, { answeredAt: null })] }, async ({ srv, empfaenger }) => {
     await beendet(t, srv, "null");
     await endeExportBis(t, empfaenger);
     const nachEnde = empfaenger.exporte.length;

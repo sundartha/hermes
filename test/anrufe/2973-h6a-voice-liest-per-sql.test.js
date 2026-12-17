@@ -127,14 +127,14 @@ async function ohneLog(fn) {
   return zeilen;
 }
 
-test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der Datenbank und markiert ihn als angenommen", async () => {
+test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der Datenbank und setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered", async () => {
   const { db, b, call } = await zweiInstanzen();
   const protokoll = neuesProtokoll();
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "in-progress" });
     assert.equal(antwort.status, 200);
   });
-  assert.notEqual((await zeile(db, call.id)).answered_at, null);
+  assert.equal((await zeile(db, call.id)).answered_at, null, "in-progress im Statusrueckruf setzt answeredAt nicht");
 });
 
 test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht die Wiederanbindung dreimal und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {

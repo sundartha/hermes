@@ -195,7 +195,7 @@ test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bi
     await verbinde(dienst, ohneAbschluss);
     stelleServerUhrVor(dienst.srv);
     await erwarteVersaeumt(dienst, ALLE_DREI, { el_angenommen: 0, abschluss: 1 });
-    assert.equal((await anrufIn(dienst, nieAngenommen)).failureReason, "max-duration-cap");
+    assert.equal((await anrufIn(dienst, nieAngenommen)).failureReason, "no-answer", "Ein nie abgehobener Anruf hat keine Hoechstdauer, ihn beendet die Klingelfrist");
     assert.equal((await anrufIn(dienst, ohneAbschluss)).failureReason, "max-duration-cap");
   });
 });

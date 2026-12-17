@@ -20,14 +20,14 @@ import {
 
 const ELEVENLABS_ANRUFE_JE_SERVER = 4;
 
-test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher Vorwahl, Dauer nie ueber der Notbremse", async () => {
+test("3395-R4: Tarif und Reserve - Inlandstarif nur bei gleicher Vorwahl; die Hoechstdauer setzt erst call.answered", async () => {
   const faelle = [
-    { name: "inland", nr: "+4930111222333", to: ZIEL, reserve: 40, dauer: 360, tenant: kontingentSaat() },
-    { name: "ausland", nr: "+4930111222333", to: AT_ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
-    { name: "andereVorwahl", nr: "+4930111222333", to: "+33612345678", reserve: 60, dauer: 240, tenant: kontingentSaat() },
-    { name: "franzoesisch", nr: "+33123456789", to: "+33612345678", reserve: 40, dauer: 360, tenant: kontingentSaat() },
-    { name: "plattform", nr: "+15005550006", to: ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
-    { name: "plattformAusland", nr: "+15005550006", to: AT_ZIEL, reserve: 60, dauer: 240, tenant: kontingentSaat() },
+    { name: "inland", nr: "+4930111222333", to: ZIEL, reserve: 40, tenant: kontingentSaat() },
+    { name: "ausland", nr: "+4930111222333", to: AT_ZIEL, reserve: 60, tenant: kontingentSaat() },
+    { name: "andereVorwahl", nr: "+4930111222333", to: "+33612345678", reserve: 60, tenant: kontingentSaat() },
+    { name: "franzoesisch", nr: "+33123456789", to: "+33612345678", reserve: 40, tenant: kontingentSaat() },
+    { name: "plattform", nr: "+15005550006", to: ZIEL, reserve: 60, tenant: kontingentSaat() },
+    { name: "plattformAusland", nr: "+15005550006", to: AT_ZIEL, reserve: 60, tenant: kontingentSaat() },
   ];
   for (let von = 0; von < faelle.length; von += ELEVENLABS_ANRUFE_JE_SERVER) {
     const gruppe = faelle.slice(von, von + ELEVENLABS_ANRUFE_JE_SERVER);
@@ -37,10 +37,9 @@ test("3395-R4: Tarif, Reserve und Hoechstdauer - Inlandstarif nur bei gleicher V
         const antwort = await rufe(srv, name, { to });
         assert.equal(antwort.status, HTTP_OK, `${name}: ${JSON.stringify(antwort.body)}`);
       }
-      for (const { name, reserve, dauer } of gruppe) {
+      for (const { name, reserve } of gruppe) {
         const [anruf] = await anrufeVon(srv, name);
         assert.equal(await reserveVon(srv, anruf), reserve, `${name}: Reserve`);
-        assert.equal(anruf.maxDurationS, dauer, `${name}: Hoechstdauer`);
       }
     });
   }

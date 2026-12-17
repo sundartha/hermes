@@ -1,6 +1,6 @@
 import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
-import { maxDurationSOf } from "../call-duration.ts";
+import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
@@ -65,7 +65,7 @@ function calleeAnfrage({ call, config }: { call: Anruf; config: Konfiguration })
     to: call.to,
     from: call.from,
     webhookUrl: `${config.server.publicUrl}${VORSPANN_PFAD}?callId=${call.id}`,
-    timeLimitS: maxDurationSOf(call),
+    timeLimitS: call.maxDurationS,
     commandId: `vorspann-${call.id}`,
   };
 }
@@ -168,6 +168,30 @@ const meldeNichtAbgespielt = ({ call, store }: { call: Pick<Anruf, "id">; store:
   meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: NICHT_ABGESPIELT_URSACHE.KEIN_ENDE_EREIGNIS });
   vermerkeNichtAbgespielt({ call, store });
 };
+
+interface Annahme {
+  call: Anruf;
+  store: Speicher;
+  config: Konfiguration;
+  now: () => number;
+  beineAuf: () => Promise<unknown>;
+  ende: () => Promise<unknown>;
+}
+
+async function nimmAbgehobenAn({ call, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
+  try {
+    const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
+    store.save();
+    const dauerS = await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
+    if (dauerS > 0) return { ...call, maxDurationS: dauerS };
+    await beineAuf();
+    await ende();
+  } catch (fehler) {
+    logFehler("ereignis", call.id, fehler);
+    await beineAuf();
+  }
+  return null;
+}
 
 async function setzeFristenGeschuetzt({ call, store, config, now }: { call: Anruf; store: Speicher; config: Konfiguration; now: () => number }) {
   try {
@@ -313,15 +337,14 @@ export function makeVorspannAblauf({
     return { callControlId };
   }
 
-  async function beiAbgehoben({ call, zustand, zugang }: Auftrag & { zugang: Zugang }) {
-    if (call.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(call)))) return;
-    try {
-      await store.markAnswered(call.id);
-      store.save();
-    } catch (fehler) {
-      logFehler("ereignis", call.id, fehler);
-      return legeBeideBeineAufMitUhr({ call, zustand, steuerung: voiceControl(call.provider) });
-    }
+  async function beiAbgehoben({ call: gerufen, zustand, zugang }: Auftrag & { zugang: Zugang }) {
+    if (gerufen.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(gerufen)))) return;
+    const call = await nimmAbgehobenAn({
+      call: gerufen, store, config, now,
+      beineAuf: () => legeBeideBeineAufMitUhr({ call: gerufen, zustand, steuerung: voiceControl(gerufen.provider) }),
+      ende: () => beiAufgelegt({ call: gerufen, zustand, vomElBein: false, abgehoben: true }),
+    });
+    if (!call) return;
     zustand.stand.set(STAND.ABGEHOBEN, now());
     await speichereZustand({ vorspannZustand, call, zustand });
     if (!(await setzeFristenGeschuetzt({ call, store, config, now }))) return legeBeideBeineAufMitUhr({ call, zustand, steuerung: voiceControl(call.provider) });

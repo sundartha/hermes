@@ -14,7 +14,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/billing/kostenarten.ts";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -49,7 +48,6 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
     transcript: [],
     summary: undefined,
     objectiveAchieved: undefined,
-    answeredAtIso: undefined,
     unclearReasons: [],
     failureReasons: [],
     actualSender: undefined,
@@ -71,7 +69,7 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
       captured.actualSender = sender;
     },
     trueUpAnsweredAt: (_id, answeredAtIso) => {
-      captured.answeredAtIso = answeredAtIso;
+      call.answeredAt = answeredAtIso;
     },
     recordAnsweredUnclearReason: (_id, reason) => captured.unclearReasons.push(reason),
     recordFailureReason: (_id, reason) => captured.failureReasons.push(reason),
@@ -112,7 +110,7 @@ async function pollFixtureConversation(t, fixture) {
   return { call, captured, state };
 }
 
-test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN Buchungsanker, der Anbieterfehler traegt seinen eigenen Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, answeredAt bleibt aus call.answered, der Anbieterfehler traegt seinen eigenen Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, captured } = await pollFixtureConversation(t, CONVERSATION_FAILED_INVALID_DESTINATION);
 
   assert.equal(call.status, "failed", "Anbieter-Status 'failed' -> unser Status 'failed'");
@@ -123,12 +121,7 @@ test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN B
     "unclear",
     "analysis:null -> objectiveAchievedOf faellt auf 'unclear' zurueck, statt zu werfen (Pflicht d)",
   );
-  assert.equal(captured.answeredAtIso, null, "ein Anbieterfehler vor jeder Rufannahme setzt keinen Buchungsanker");
-  assert.deepEqual(
-    captured.unclearReasons,
-    ["provider_rejected_before_answer"],
-    "ein gemeldeter Anbieterfehler ist der staerkere Beleg als 'Dauer 0' allein",
-  );
+  assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, die Meldung von ElevenLabs aendert es nicht");
   assert.deepEqual(
     captured.failureReasons,
     ["unreachable:invite-404-D11"],
@@ -144,7 +137,7 @@ test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, KEIN B
 const ERWARTETE_ZUSAMMENFASSUNG =
   'The AI assistant conducted a test call for Jonas Beispiel. The user provided feedback, noting clear audio but slightly off quality, slow pace, and an "American" sounding voice. The user also asked if the AI could perform internet lookups (e.g., weather), to which the AI replied it currently lacks browsing capabilities, its role being limited to the test. The user considered the test a success, finding this version an improvement over the live one, specifically praising the ability to converse indefinitely without interruption. Future enhancements, such as internet browsing tools, were suggested for upcoming tests.';
 
-test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung kommen WOERTLICH (maskiert) an, Buchungsanker aus echter Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung kommen WOERTLICH (maskiert) an, answeredAt bleibt aus call.answered", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_ANALYSIS);
 
   assert.equal(call.status, "completed", "Anbieter-Status 'done' -> unser Status 'completed'");
@@ -166,27 +159,18 @@ test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung k
     "unclear",
     "call_successful:'failure' -> objectiveAchieved unclear (das Sammelurteil des Anbieters bestimmt das Auftragsziel nicht)",
   );
-  assert.ok(captured.answeredAtIso, "call_duration_secs=149 (positiv) -> ein echter Buchungsanker wird gesetzt");
-  assert.equal(
-    new Date(call.endedAt).getTime() - new Date(captured.answeredAtIso).getTime(),
-    CONVERSATION_DONE_WITH_ANALYSIS.metadata.call_duration_secs * MS_PER_SECOND,
-    "der Anker liegt exakt call_duration_secs vor dem Gespraechsende",
-  );
+  assert.equal(call.answeredAt, call.startedAt, "call_duration_secs=149 von ElevenLabs zieht answeredAt nicht nach, es bleibt der Zeitpunkt aus call.answered");
   assert.deepEqual(captured.unclearReasons, [], "ein brauchbarer Anker braucht keinen Unklar-Grund");
 });
 
-test("Fixture CLOSE-1008 (fehlende dynamische Variable): winziger, aber ECHTER Anker (1s) - kein leerer Wert trotz leerem Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fixture CLOSE-1008 (fehlende dynamische Variable): die gemeldete Dauer von 1 s aendert answeredAt nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, captured } = await pollFixtureConversation(t, CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES);
 
   assert.equal(call.status, "completed");
   assert.deepEqual(captured.transcript, [], "agent_redet:false (gemessen) - kein gesprochener Inhalt");
   assert.equal(captured.summary, null, "analysis:null (plausibel abgeleitet) -> keine Zusammenfassung");
   assert.equal(captured.objectiveAchieved, "unclear");
-  assert.ok(captured.answeredAtIso, "eine positive (wenn auch winzige) Dauer ergibt einen echten Anker, keinen Nullwert");
-  assert.equal(
-    new Date(call.endedAt).getTime() - new Date(captured.answeredAtIso).getTime(),
-    CONVERSATION_CLOSED_MISSING_DYNAMIC_VARIABLES.metadata.call_duration_secs * MS_PER_SECOND,
-  );
+  assert.equal(call.answeredAt, call.startedAt, "die gemeldete Dauer von ElevenLabs zieht answeredAt nicht nach, es bleibt der Zeitpunkt aus call.answered");
   assert.deepEqual(captured.unclearReasons, []);
 });
 

@@ -57,9 +57,8 @@ async function beendetenAnrufAnlegen(speicher, angenommen) {
   speicher.load().numbers.push({ id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
   speicher.save();
   const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT, provider: "telnyx" });
+  call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
-  await speicher.markAnswered(call.id);
-  await speicher.trueUpAnsweredAt(call.id, angenommen);
   await speicher.setCallEndedAt(call.id, "completed", BEENDET);
   await speicher.drainFlushes();
   return call.id;

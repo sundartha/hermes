@@ -23,7 +23,7 @@ const DECKE_CENT = "100";
 const TARIF_CENT = "30";
 const NACHLAUF_MS = 2_500;
 const NACHLAUF_AUFGERUNDET_S = 3;
-const BREMSE_BEI_DECKE_S = 240;
+const BETREIBER_HOECHSTDAUER_S = 7200;
 const MANDANT = "owner";
 const FREMDER_MANDANT = "tenant_fremd";
 const SPERRE_NAMENSRAUM = 2666;
@@ -79,7 +79,7 @@ test(
       const { rows } = await sql(
         "SELECT EXTRACT(EPOCH FROM ablauf_um - angelegt_um)::int AS frist_s FROM budget_reservierung",
       );
-      assert.deepEqual(rows, [{ frist_s: BREMSE_BEI_DECKE_S + NACHLAUF_AUFGERUNDET_S }]);
+      assert.deepEqual(rows, [{ frist_s: BETREIBER_HOECHSTDAUER_S + NACHLAUF_AUFGERUNDET_S }]);
       assert.equal((await rufeAnMit(b, { to: ziel() })).status, HTTP_PAYMENT_REQUIRED);
       await hoechstdauerFaellig(sql, erster, { t, aenderungen });
       await anrufAnBis(sql, { ziel: erster, genug: beendet, t, aenderungen });

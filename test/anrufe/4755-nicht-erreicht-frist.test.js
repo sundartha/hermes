@@ -96,14 +96,13 @@ const beendet = (srv) => anrufWenn(srv, (call) => call.status !== "active");
 const beendetMitGrund = (srv) => anrufWenn(srv, (call) => call.status === "failed" && Boolean(call.failureReason));
 
 describe("4755 Frist und Annahme", { concurrency: 2 }, () => {
-  test("4755 K1: nach 75 s ohne Annahme ist der Anruf failed/no-answer, ohne Buchungsanker, beim Anbieter beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  test("4755 K1: nach 75 s ohne Annahme durch ElevenLabs ist der Anruf failed/no-answer, beim Anbieter beendet, answeredAt bleibt aus call.answered", { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitAnruf(t, { alterS: FRIST_S + 1, gespraech: laufend() }, async (srv, attrappe) => {
       const call = await srv.warteBis(t, anrufWenn(srv, (eintrag) => eintrag.status !== "active" && attrappe.anfragen.includes("DELETE")), [attrappe.ereignisse]);
 
       assert.equal(call.status, "failed");
       assert.equal(call.failureReason, "no-answer");
-      assert.equal(call.answeredAt, null);
-      assert.equal(call.answeredUnclearReason, "call_duration_secs_zero_not_answered");
+      assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, die Meldung von ElevenLabs loescht es nicht");
       const sicht = await leseAnruf(srv);
       assert.equal(sicht.status, "failed");
       assert.equal(sicht.failureReason, "no-answer");
@@ -139,7 +138,7 @@ describe("4755 Frist und Annahme", { concurrency: 2 }, () => {
 
       assert.equal(call.status, "failed");
       assert.equal(call.failureReason, "no-answer");
-      assert.equal(call.answeredAt, null);
+      assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, die Meldung von ElevenLabs loescht es nicht");
     });
   });
 
@@ -150,7 +149,7 @@ describe("4755 Frist und Annahme", { concurrency: 2 }, () => {
 
       assert.equal(call.status, "failed");
       assert.equal(call.failureReason, "no-answer");
-      assert.equal(call.answeredAt, null);
+      assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, die Meldung von ElevenLabs loescht es nicht");
       const sicht = await leseAnruf(srv);
       assert.equal(sicht.status, "failed");
       assert.equal(sicht.failureReason, "no-answer");

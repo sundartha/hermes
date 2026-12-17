@@ -39,8 +39,8 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
       twilioSid: sid,
       maxDurationS: MAX_DAUER_S,
     });
+    call.answeredAt = new Date(jetzt - vorMs).toISOString();
     await store.persistCall(call.id);
-    await store.trueUpAnsweredAt(call.id, new Date(jetzt - vorMs).toISOString());
     return call;
   };
   const abgelaufen = await neu(CARRIER_ID, 2 * MINUTE_MS);

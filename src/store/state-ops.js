@@ -432,13 +432,6 @@ export function markAnswered(state, callId) {
   return setOnceTimestamp(getCall(state, callId), "answeredAt");
 }
 
-export function trueUpAnsweredAt(state, callId, answeredAtIso) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.answeredAt = answeredAtIso;
-  return { call, changed: true };
-}
-
 export function setCallEndedAt(s, callId, status, endedAtIso) {
   const call = getCall(s, callId);
   if (!call) return { call: null, changed: false };

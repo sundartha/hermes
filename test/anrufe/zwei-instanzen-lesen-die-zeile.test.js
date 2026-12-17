@@ -43,8 +43,9 @@ async function datenbankMitKunde() {
   return db;
 }
 
-async function angelegt(store) {
+async function angelegt(store, { answeredAt } = {}) {
   const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
+  if (answeredAt) call.answeredAt = answeredAt;
   await store.persistCall(call.id);
   return call;
 }
@@ -143,9 +144,8 @@ async function vonAndererInstanzBeendet() {
   const lage = { kaputt: false };
   const a = await neueInstanz(db, lage);
   const b = await neueInstanz(db);
-  const call = await angelegt(a);
+  const call = await angelegt(a, { answeredAt: ANGENOMMEN_AM });
   await b.leseCall(call.id);
-  await b.trueUpAnsweredAt(call.id, ANGENOMMEN_AM);
   await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.setzeZusammenfassung(call.id, "Termin vereinbart");
   await b.endCallRecord(call.id, "failed", { grund: "el_uebergabe_gescheitert" });

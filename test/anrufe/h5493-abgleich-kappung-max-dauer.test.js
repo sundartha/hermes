@@ -19,6 +19,9 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
 const ANRUF_SQL = "SELECT to_e164, tenant_id FROM call WHERE id = $1";
 const MARKER_SQL = "INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, now())";
 const STATUS_SQL = "SELECT status, failure_reason, elevenlabs_conversation_id AS id FROM call WHERE id = $1";
+const BETREIBER_HOECHSTDAUER_S = 7200;
+const ABGEHOBEN_VOR_DER_HOECHSTDAUER_SQL = `UPDATE call SET answered_at = now() - make_interval(secs => $2 + 1), max_duration_s = $2,
+  frist_hoechstdauer_at = now() - interval '1 second' WHERE id = $1 AND status = 'active' RETURNING id`;
 
 const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:${tenantId}`).digest("hex");
 
@@ -67,6 +70,8 @@ test("Abgleich-Anruf: nach der Uebernahme beendet der echte Fristen-Takt ihn mit
     };
     await sql(MARKER_SQL, [callId, mandant]);
     await sql("DELETE FROM leitungsplatz");
+    await warteBis(t, async () => (await sql(STATUS_SQL, [callId])).rows[0]?.id);
+    assert.equal((await sql(ABGEHOBEN_VOR_DER_HOECHSTDAUER_SQL, [callId, BETREIBER_HOECHSTDAUER_S])).rows.length, 1);
     await hoechstdauerFaellig(sql, ziel, { t, aenderungen });
     const [ende] = await warteBis(t, async () => {
       const zeilen = (await sql(STATUS_SQL, [callId])).rows;

@@ -39,6 +39,7 @@ const SIP_PASSWORT = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD;
 const FEHLER_DETAIL = "detail-mit-geheimnis";
 const DEPLOY_TOKEN = "3365-vorspann-deploy-token-mindestens-32";
 const TRAEGER_SID = "v3:ob-3365-h2a2";
+const NACH_BETREIBER_HOECHSTDAUER_MS = 7_300_000;
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const warteAufSpeicher = (t, pruefe) => warteAuf(t, async () => pruefe(await umgebung.srv.leseSpeicher()));
@@ -120,7 +121,7 @@ const serverEinstellungen = (attrappe, env = {}) => ({
     HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN,
     FRISTEN_TAKT_MS: "40",
     ELEVENLABS_SYNTH_TIMEOUT_MS: "10000",
-    ...serverUhrUmgebung(),
+    ...serverUhrUmgebung(NACH_BETREIBER_HOECHSTDAUER_MS),
     ...env,
   },
   seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
@@ -188,14 +189,18 @@ test("3365-B2: Schalter an, Vorspann bereit -> genau ein POST /v2/calls mit alle
   });
 });
 
-test("3365-B2: Max-Dauer-Timer des Anrufs legt das Call-Control-Bein auf und beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-B2: Max-Dauer-Timer des Anrufs legt nach dem Abheben das Call-Control-Bein auf und beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const to = naechsteNummer();
   const { callId } = await (await anrufStarten(to)).json();
-  assert.equal(koerper(wahlen(attrappe, callId)[0]).time_limit_secs, (await anrufIn(callId)).maxDurationS);
+  const abgehoben = JSON.stringify({ data: { id: `evt-3365-b2-${callId}`, event_type: "call.answered", payload: { call_control_id: beinVon(callId) } } });
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, { method: "POST", headers: { "content-type": "application/json" }, body: abgehoben });
+  assert.equal(antwort.status, HTTP_OK);
+  await warteAufSpeicher(t, (stand) => Boolean(anrufAus(stand, callId).answeredAt && anrufAus(stand, callId).maxDurationS));
   stelleServerUhrVor(srv);
   await warteAuf(t, () => aufleger(attrappe, callId).length === EINMAL);
-  await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status === "completed");
+  const beendet = await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status !== "active" && anrufAus(stand, callId));
+  assert.equal(beendet.failureReason, "max-duration-cap", "die Hoechstdauer ab dem Abheben beendet den Anruf");
 });
 
 test("3365-B3: Wahl scheitert (HTTP 422) -> kein TeXML-Versuch, Anruf failed, Fehlerdetail des Anbieters nicht im Log", async () => {

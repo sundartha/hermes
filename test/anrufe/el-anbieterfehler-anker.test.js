@@ -19,7 +19,7 @@ const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const CALL_LAUFZEIT_S = 5;
 const KONSTRUIERTE_DAUER_S = 42;
-const ERWARTETE_MINUTEN_BEI_42S = 1;
+const ERWARTETE_MINUTEN_AB_ABHEBEN = 1;
 const ZOMBIE_LAUFZEIT_S = 700;
 
 function seedActiveCall() {
@@ -76,16 +76,15 @@ async function pollFixtureConversation(t, fixture) {
   return call;
 }
 
-test("gemessener 403-Fall (Dauer 0): KEIN Buchungsanker, 0 gebuchte Minuten - identisch zum Bestand, NUR das Label ist neu", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("gemessener 403-Fall (Dauer 0): answeredAt bleibt der Zeitpunkt aus call.answered, die Meldung von ElevenLabs aendert die Buchung nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = await pollFixtureConversation(t, CONVERSATION_FAILED_UNVERIFIED_ORIGINATION);
 
-  assert.equal(call.answeredAt, null, "kein Buchungsanker ohne Anbieter-Dauer");
-  assert.equal(voiceMinutesOf(call), 0, "ohne Anker werden 0 Minuten gebucht - unveraendert");
-  assert.equal(call.answeredUnclearReason, "provider_rejected_before_answer");
+  assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, Dauer 0 von ElevenLabs loescht es nicht");
+  assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_AB_ABHEBEN, "gebucht wird ab call.answered, angefangene Minute");
   assert.equal(call.failureReason, "not-placed:invite-403-D51");
 });
 
-test("Anbieterfehler bei 42 Sekunden gelaufener Dauer: der Anker BLEIBT, die Minuten bleiben, der Fehlergrund ist provider-error", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Anbieterfehler bei 42 Sekunden gemeldeter Dauer: answeredAt bleibt der Zeitpunkt aus call.answered, der Fehlergrund ist provider-error", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fixtureMit42s = {
     ...CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
     metadata: {
@@ -95,10 +94,8 @@ test("Anbieterfehler bei 42 Sekunden gelaufener Dauer: der Anker BLEIBT, die Min
   };
   const call = await pollFixtureConversation(t, fixtureMit42s);
 
-  assert.notEqual(call.answeredAt, null, "eine brauchbare Anbieter-Dauer MUSS einen Anker setzen, auch bei metadata.error");
-  const erwarteteAnkerMs = Date.parse(call.endedAt) - KONSTRUIERTE_DAUER_S * MS_PER_SECOND;
-  assert.equal(Date.parse(call.answeredAt), erwarteteAnkerMs, "der Anker muss aus endedAt minus der Anbieter-Dauer gebildet sein");
-  assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_BEI_42S, "42 Sekunden werden aufgerundet auf 1 Minute gebucht - unveraendert");
+  assert.equal(call.answeredAt, call.startedAt, "die Dauer von ElevenLabs zieht answeredAt nicht nach, es bleibt der Zeitpunkt aus call.answered");
+  assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_AB_ABHEBEN, "gebucht wird ab call.answered, angefangene Minute");
   assert.equal(call.failureReason, "provider-error", "ein nach der Annahme vom Anbieter mit failed beendeter ausgehender Anruf traegt den Fehlergrund provider-error");
   assert.equal(call.answeredUnclearReason, null, "kein unklarer Grund, wenn die Dauer brauchbar war");
 });
@@ -117,22 +114,16 @@ test("laufendes Gespraech mit gesetztem Anbieterfehler: keepAnchor, Grund unvera
   });
 });
 
-test("echte Nicht-Rufannahme (Dauer 0, kein Anbieterfehler): byte-identisch zum Bestand", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Dauer 0 ohne Anbieterfehler: answeredAt bleibt der Zeitpunkt aus call.answered, der Fehlergrund ist no-answer", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fixtureOhneFehler = {
     ...CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
     metadata: { ...CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.metadata, error: null },
   };
   const call = await pollFixtureConversation(t, fixtureOhneFehler);
 
-  assert.equal(call.answeredAt, null);
-  assert.equal(voiceMinutesOf(call), 0);
-  assert.equal(call.answeredUnclearReason, "call_duration_secs_zero_not_answered");
+  assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, Dauer 0 von ElevenLabs loescht es nicht");
+  assert.equal(voiceMinutesOf(call), ERWARTETE_MINUTEN_AB_ABHEBEN, "gebucht wird ab call.answered, angefangene Minute");
   assert.equal(call.failureReason, "no-answer", "Dauer 0 ohne gesprochene Zeile heisst: niemand hat abgenommen");
-  assert.notEqual(
-    call.answeredUnclearReason,
-    "provider_rejected_before_answer",
-    "eine echte Nichtannahme und ein Anbieterfehler duerfen NIE dasselbe Label tragen",
-  );
 });
 
 test("Poll-Obergrenze ueberschritten (Zombie-Anruf): failureReason = result-unknown:poll-timeout", { timeout: ZEITGRENZE_MS }, async (t) => {

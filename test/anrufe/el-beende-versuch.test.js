@@ -118,8 +118,8 @@ test("endActiveCall: Ergebnisabruf (GET) wird ZUERST geholt und persistiert, ERS
   assert.deepEqual(methods, ["GET", "DELETE"], "Reihenfolge: Ergebnisabruf VOR dem Loeschversuch");
   assert.deepEqual(
     store.order,
-    ["addTranscript", "recordProviderCallResult", "trueUpAnsweredAt"],
-    "Transkript und Buchungsanker sind PERSISTIERT, bevor der Loeschversuch laeuft",
+    ["addTranscript", "recordProviderCallResult"],
+    "Transkript und Ergebnis sind PERSISTIERT, bevor der Loeschversuch laeuft; die Dauer von ElevenLabs zieht answeredAt nicht nach",
   );
 });
 

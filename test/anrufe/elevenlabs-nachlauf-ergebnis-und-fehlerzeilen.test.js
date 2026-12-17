@@ -25,7 +25,6 @@ import { ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 const LAUFZEIT_S = 60;
 const ANBIETER_DAUER_S = 30;
 const ENDE = "2026-08-15T10:00:00.000Z";
-const ANFANG_AUS_ANBIETER_DAUER = "2026-08-15T09:59:30.000Z";
 const ZWEITES_GESPRAECH = "conv_zweiter_anruf";
 const KOSTEN_USD = 0.1;
 const HTTP_ABGELEHNT = 422;
@@ -102,10 +101,10 @@ async function beendeUeberAnbieter(gespraech, aufbauten = aufbau()) {
   return { ...aufbauten, ...protokoll };
 }
 
-test("Beim Beenden beginnt die Buchung um die Anbieter-Dauer vor dem Ende, ohne Stimmenzahl zu melden", async () => {
+test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, ohne Stimmenzahl zu melden", async () => {
   const { gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { transcript_summary: "Kurz besprochen." } }));
 
-  assert.deepEqual(gespeichert.anker, [ANFANG_AUS_ANBIETER_DAUER]);
+  assert.deepEqual(gespeichert.anker, [], "answeredAt kommt allein aus call.answered, die Dauer von ElevenLabs schreibt keinen Anker");
   assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 0, elB1: 0 }]);
   assert.deepEqual(gespeichert.ergebnisse, [{ summary: "Kurz besprochen.", objectiveAchieved: "unclear" }]);
 });

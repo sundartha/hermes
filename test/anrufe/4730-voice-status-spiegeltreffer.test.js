@@ -70,7 +70,7 @@ async function statusEreignis(t, anbinden, erwarteteFehler) {
       body: new URLSearchParams({ CallStatus: "in-progress" }).toString(),
     });
     await antwort.text();
-    await warteBis(t, { quellen: [ereignisse] }, () => aufrufe.length > 0 && angenommen.length > 0 && fehler.length >= erwarteteFehler);
+    await warteBis(t, { quellen: [ereignisse] }, () => aufrufe.length > 0 && fehler.length >= erwarteteFehler);
   } finally {
     console.error = original;
     server.closeAllConnections();
@@ -82,13 +82,13 @@ async function statusEreignis(t, anbinden, erwarteteFehler) {
 test("Status mit gelesener Zeile: genau ein Aufruf der Wiederanbindung, kein Verwerfen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { aufrufe, fehler, angenommen } = await statusEreignis(t, async () => ({ call: null, fehlgeschlagen: true }), 0);
   assert.deepEqual(aufrufe, [FREMD]);
-  assert.deepEqual(angenommen, [FREMD]);
+  assert.deepEqual(angenommen, [], "Der Statusrueckruf markiert den Anruf nicht als abgehoben");
   assert.deepEqual(fehler, []);
 });
 
 test("Status mit gelesener Zeile: abgelehnte Wiederanbindung wird mit Praefix und callId protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { aufrufe, fehler, angenommen } = await statusEreignis(t, () => Promise.reject(new Error("Datenbank haengt")), 1);
   assert.deepEqual(aufrufe, [FREMD]);
-  assert.deepEqual(angenommen, [FREMD]);
+  assert.deepEqual(angenommen, [], "Der Statusrueckruf markiert den Anruf nicht als abgehoben");
   assert.deepEqual(fehler, [`[voice/status] Wiederanbindung abgelehnt (callId=${FREMD}): Datenbank haengt`]);
 });

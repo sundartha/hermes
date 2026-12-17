@@ -13,7 +13,7 @@ import { DISCLOSURE_JONAS, KI_HINWEIS_JONAS } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { angerufenerHebtAb, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -250,9 +250,21 @@ test("GW0-KOSTENDECKE im Gespraech: die Geld-Wache beendet einen laufenden EL-An
   });
 });
 
+async function auftragsAnrufHebtAb(t, srv) {
+  const callId = auftragsAnruf(await srv.leseSpeicher()).id;
+  await angerufenerHebtAb(srv, callId);
+  await srv.warteBis(t, async () => {
+    const {
+      rows: [zeile],
+    } = await srv.sql("SELECT frist_hoechstdauer_at FROM call WHERE id = $1", [callId]);
+    return zeile?.frist_hoechstdauer_at;
+  });
+}
+
 test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-Wache den EL-Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { ...WACHE_ENV, FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() }, seed: laufenderAnrufSeed(KOSTENDECKE_CENT - RESTBUDGET_UEBER_DEN_LAUFENDEN_KOSTEN_CENT) }, async ({ srv }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
+    await auftragsAnrufHebtAb(t, srv);
     stelleServerUhrVor(srv);
     assert.equal((await endeDesAuftragsAnrufs(t, srv)).failureReason, "max-duration-cap");
   });
@@ -261,6 +273,7 @@ test("GW0-KOSTENDECKE im Gespraech Kontrolle: unter der Decke beendet die Geld-W
 test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterdeckel", { timeout: ZEITGRENZE_MS }, async (t) => {
   await aufDemElWeg({ env: { FRISTEN_TAKT_MS: "40", ...serverUhrUmgebung() } }, async ({ srv, anbieter }) => {
     assert.equal((await rufeAn(srv)).status, HTTP_OK);
+    await auftragsAnrufHebtAb(t, srv);
     stelleServerUhrVor(srv);
     const anruf = await endeDesAuftragsAnrufs(t, srv);
     assert.equal(anruf.status, "completed");

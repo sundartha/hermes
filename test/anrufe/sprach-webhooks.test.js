@@ -93,14 +93,15 @@ test("/voice/status provider-bewusst: Telnyx-Lifecycle + Diagnose + Store-Effekt
     assert.equal(antwort.status, HTTP_OK);
     ev = await statusEvent(t, srv, "st_default_prog");
     assert.equal(ev.provider, "telnyx", "Call ohne provider faellt bewusst auf DEFAULT_PROVIDER");
-    await srv.warteBis(t, standWenn(srv, (store) => storedCall(store, "st_default_prog").answeredAt));
+    assert.equal((await postStatus(srv, "st_tnx_unk_dur", { CallStatus: "completed" })).status, HTTP_OK);
+    await srv.warteBis(t, standWenn(srv, (store) => storedCall(store, "st_tnx_unk_dur").endedAt));
 
     const calls = Object.fromEntries((await srv.leseSpeicher()).calls.map((anruf) => [anruf.id, anruf]));
     assert.equal(calls.st_tnx_done.status, "completed");
     assert.ok(calls.st_tnx_done.endedAt, "completed: endedAt muss gesetzt sein");
-    assert.ok(calls.st_tnx_ans.answeredAt, "answered: answeredAt muss gesetzt sein");
+    assert.equal(calls.st_tnx_ans.answeredAt, null, "answered im Statusrueckruf setzt answeredAt nicht, das Abheben zaehlt allein aus call.answered bzw. der Annahme durch Hermes");
     assert.equal(calls.st_tnx_ans.status, "active");
-    assert.ok(calls.st_default_prog.answeredAt, "in-progress: answeredAt muss gesetzt sein");
+    assert.equal(calls.st_default_prog.answeredAt, null, "in-progress im Statusrueckruf setzt answeredAt nicht");
     assert.equal(calls.st_tnx_unk.answeredAt, null);
     assert.equal(calls.st_tnx_unk.status, "active");
 
