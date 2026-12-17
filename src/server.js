@@ -78,9 +78,6 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-  audit,
-  messaging,
-  budgetReservierung: store.budgetReservierung,
 });
 
 const metering = makeMetering({ store });
@@ -142,7 +139,6 @@ const priceDriftWatch = makePriceDriftWatch({
 
 const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
-  await callFinishOhneUrteil.releaseReserve(call);
 };
 
 const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
@@ -158,7 +154,6 @@ const callFinishOhneUrteil = makeCallFinish({
   qualifiesAsInboxEntry,
   metrics,
   leitungsplaetze: store.leitungsplaetze,
-  budgetReservierung: store.budgetReservierung,
   nachholliste,
 });
 
@@ -192,7 +187,6 @@ const lifecycle = makeCallLifecycle({
   store,
   config,
   finishCall: callFinish.finishCall,
-  releaseReserve: callFinish.releaseReserve,
   voiceControl,
   terminateAndBillCall,
   hangUpAction,

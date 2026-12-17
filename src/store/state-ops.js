@@ -29,10 +29,7 @@ import {
   gateNutzungCents,
   liveBudgetUeberschritten,
   budgetUeberschritten,
-  reserveUeberschreitetBudget,
   budgetStandLesen,
-  ausgangsReserveVersuchen,
-  anrufReserveFreigeben,
 } from "./zustand/budget.js";
 export {
   callStartAnchorMs,
@@ -52,7 +49,6 @@ export {
   aiCostCents,
   reservationFor,
   reservationsTotal,
-  releaseOutboundReserveCents,
 } from "./zustand/budget.js";
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
@@ -1151,22 +1147,8 @@ export function budgetExceeded(state, tenantId, cfg, nowIso) {
   return budgetUeberschritten(state, { tenantId, cfg, nowIso });
 }
 
-export function reserveExceedsBudget(state, tenantId, reserveCents, cfg, nowIso) {
-  return reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso });
-}
-
 export function tenantBudgetSnapshot(state, tenantId, cfg, nowIso) {
   return budgetStandLesen(state, { tenantId, cfg, nowIso });
-}
-
-export function tryReserveOutboundBudget(state, tenantId, reserveCents, cfg, nowIso) {
-  return ausgangsReserveVersuchen(state, { tenantId, reserveCents, cfg, nowIso });
-}
-
-export function releaseOutboundReserve(state, call, freigeben = anrufReserveFreigeben) {
-  if (!freigeben(state, call)) return false;
-  call.reserveReleased = true;
-  return true;
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

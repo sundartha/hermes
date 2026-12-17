@@ -1,7 +1,7 @@
 import { CENTS_PER_EUR, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
-import { BUDGET_RESERVIERUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { NUTZUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { emptyUsage } from "./leerzustaende.js";
-import { dbReserveSetzen, reserveUeberschreitetBudget, setTenantBudget } from "./zustand/budget.js";
+import { setTenantBudget } from "./zustand/budget.js";
 import { CORRECTION_DIVISOR, laterMonotonicKey, usageFor } from "./zustand/nutzung.js";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -32,8 +32,6 @@ const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config(
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
 const BUDGET_LESEN_SQL = `SELECT budget_cents, hard_cap_cents FROM tenant_budget WHERE tenant_id = $1`;
-const OFFENE_RESERVE_SQL = `SELECT coalesce(sum(cents), 0)::float8 AS cents FROM budget_reservierung
-  WHERE tenant_id = $1 AND ablauf_um > now()`;
 
 const standJeZustand = new WeakMap();
 
@@ -221,7 +219,7 @@ export async function offeneNutzungSchreiben(client, state) {
 export async function inMandantTransaktion(client, tenantId, arbeit) {
   await client.query("BEGIN");
   try {
-    await client.query(FRIST_SQL, [String(BUDGET_RESERVIERUNG_DB_FRIST_MS)]);
+    await client.query(FRIST_SQL, [String(NUTZUNG_DB_FRIST_MS)]);
     await client.query(MANDANT_SQL, [tenantId]);
     const ergebnis = await arbeit(client);
     await client.query("COMMIT");
@@ -232,14 +230,13 @@ export async function inMandantTransaktion(client, tenantId, arbeit) {
   }
 }
 
-function dbStandUebernehmen(state, tenantId, { zeile, reserveCents }) {
+function dbStandUebernehmen(state, tenantId, { zeile }) {
   const db = zeile ? ausZeile(zeile, tenantId) : bildVon(emptyUsage());
   const aktuell = usageFor(state, tenantId);
   const stand = standVon(state);
   const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
   Object.assign(aktuell, zusammenfuehren({ db, aktuell: bildVon(aktuell), basis, tenantId }));
   stand.geladen.set(tenantId, db);
-  dbReserveSetzen(state, tenantId, reserveCents);
 }
 
 export async function budgetLesen(client, tenantId) {
@@ -253,8 +250,7 @@ async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
     const { rows } = await client.query(LESEN_SQL, [tenantId]);
     const budget = await budgetLesen(client, tenantId);
     if (budget && tenantBudget.zeileGilt(tenantId, budget)) setTenantBudget(state, tenantId, budget);
-    const offen = await client.query(OFFENE_RESERVE_SQL, [tenantId]);
-    dbStandUebernehmen(state, tenantId, { zeile: rows[0], reserveCents: offen.rows[0].cents });
+    dbStandUebernehmen(state, tenantId, { zeile: rows[0] });
   });
 }
 
@@ -279,25 +275,3 @@ export function nutzungAuffrischen({ einreihen, state, ...ziel }) {
   );
   return binnenFrist(gelesen);
 }
-
-const offeneReserve = (state, tenantId) => state.dbReserven?.[tenantId] ?? 0;
-
-export function reserveSpiegelVersuchen(state, { tenantId, reserveCents, cfg, nowIso }) {
-  if (!isBookableCents(reserveCents)) return false;
-  if (reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso })) return false;
-  dbReserveSetzen(state, tenantId, offeneReserve(state, tenantId) + reserveCents);
-  return true;
-}
-
-export function reserveSpiegelFreigeben(state, tenantId, cents) {
-  if (!isBookableCents(cents)) return false;
-  dbReserveSetzen(state, tenantId, Math.max(0, offeneReserve(state, tenantId) - cents));
-  return true;
-}
-
-export function anrufReserveSpiegelFreigeben(state, call) {
-  if (!call || !call.reserveCents || call.reserveReleased) return false;
-  return reserveSpiegelFreigeben(state, call.tenantId, call.reserveCents);
-}
-
-export const reserveSpiegelOffen = offeneReserve;

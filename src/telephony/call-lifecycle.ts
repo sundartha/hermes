@@ -39,7 +39,6 @@ const LESE_FEHLER = "[max-duration] Anruf nicht lesbar:";
 
 const FRIST_FEHLER = "[fristen] Hoechstdauer-Frist schreiben fehlgeschlagen:";
 
-const RESERVE_FRIST_FEHLER = "[fristen] Reserve-Frist schreiben fehlgeschlagen:";
 
 const carrierEndMs: (call: Call, nowMs: number) => number = carrierEndMsOf;
 
@@ -70,7 +69,6 @@ interface Store extends Endespeicher, Partial<Anspruchsspeicher>, RestminutenSpe
   leseCall?: (callId: string) => Promise<Call | null | undefined>;
   attachActiveCall: (callId: string, optionen?: { mandant: string }) => Promise<Call | null | undefined>;
   setzeHoechstdauerFrist?: FristSchreiber;
-  setzeReserveFrist?: FristSchreiber;
 }
 
 type HangUp = (() => Promise<unknown>) | null | undefined;
@@ -91,10 +89,8 @@ interface CallLifecycleDeps {
   store: Store;
   config: {
     billing: { minutenJeTarif: MinutenJeTarif };
-    safety: { reserveReleaseGraceMs: number };
   };
   finishCall: unknown;
-  releaseReserve: (call: Call, optionen?: { wirfBeiFehler?: boolean }) => unknown;
   voiceControl: unknown;
   terminateAndBillCall: (request: {
     persistEnd: EndeSchritt;
@@ -113,12 +109,10 @@ interface CallLifecycleDeps {
 
 interface CallLifecycle {
   armMaxDurationTimer: (call: Call, providerCallSid: string) => void;
-  armReserveReleaseTimer: (call: Call) => void;
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
   minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
-  releaseReserve: (call: Call, optionen?: { wirfBeiFehler?: boolean }) => unknown;
   abgelaufeneAktive: () => Call[];
 }
 
@@ -136,10 +130,6 @@ function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: numb
   Promise.resolve(schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt })).catch((fehler: unknown) => {
     console.error(fehlerText, call.id, String(fehler));
   });
-}
-
-function planeReserveFreigabe({ store }: Pick<CallLifecycleDeps, "store">, call: Call, delayMs: number): void {
-  schreibeFrist({ schreibe: (frist) => store.setzeReserveFrist?.(frist), fehlerText: RESERVE_FRIST_FEHLER }, call, delayMs);
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {
@@ -220,7 +210,7 @@ async function beendeUeberBudgetOhneWeg(
 }
 
 export function makeCallLifecycle({
-  store, config, finishCall, releaseReserve, voiceControl, terminateAndBillCall, hangUpAction, billThunk,
+  store, config, finishCall, voiceControl, terminateAndBillCall, hangUpAction, billThunk,
   endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
 }: CallLifecycleDeps): CallLifecycle {
   async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
@@ -288,10 +278,6 @@ export function makeCallLifecycle({
     scheduleMaxDurationEnd(call, providerCallSid, callMaxDurationMs(call));
   }
 
-  function armReserveReleaseTimer(call: Call): void {
-    planeReserveFreigabe({ store }, call, callMaxDurationMs(call) + config.safety.reserveReleaseGraceMs);
-  }
-
   async function reattachActiveCall(callId: string): Promise<ReattachResult> {
     const result = await reattachActiveCallCore(callId, {
       attachActiveCall: store.attachActiveCall, maxCallDurationS: ELEVENLABS_HOECHSTDAUER_S,
@@ -304,8 +290,8 @@ export function makeCallLifecycle({
   }
 
   return {
-    abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, armReserveReleaseTimer, reattachActiveCall,
+    abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, reattachActiveCall,
     terminateExpiredCall, terminateOverBudgetExpired,
-    minutenErschoepft: minuten.minutenErschoepft, releaseReserve,
+    minutenErschoepft: minuten.minutenErschoepft,
   };
 }

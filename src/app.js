@@ -236,7 +236,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       store,
       mitAnrufSperre: store.mitAnrufSperre,
       leitungsplaetze: store.leitungsplaetze,
-      budgetReservierung: store.budgetReservierung,
       config,
       audit,
       outboundGates,
@@ -253,7 +252,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       finishCall: callFinish.finishCall,
       arm: {
         armMaxDurationTimer: lifecycle.armMaxDurationTimer,
-        armReserveReleaseTimer: lifecycle.armReserveReleaseTimer,
       },
       anrufstart: {
         einreihen: provisioning?.reiheAnrufstartEin,

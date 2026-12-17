@@ -15,9 +15,6 @@ import {
   nutzungAuffrischen,
   nutzungGeladen,
   offeneNutzungSchreiben,
-  reserveSpiegelFreigeben,
-  reserveSpiegelOffen,
-  reserveSpiegelVersuchen,
 } from "./nutzung-pg.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
@@ -52,7 +49,6 @@ import { bindeKaufAnspruch, macheNummernkaufAnspruch } from "./nummernkauf-anspr
 import { macheNummernSichern } from "./nummern-sichern-sql.ts";
 import { macheOffeneSprachminutenSql } from "./offene-sprachminuten-sql.ts";
 import { macheAuftraegeSchreiber } from "./auftraege-schreiber-sql.ts";
-import { reserveZeileFreigeben } from "./budget-reserve-pg.js";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheNummernSchreiber } from "./nummern-schreiber-sql.ts";
 import {
@@ -795,7 +791,7 @@ function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, wache, runner, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ requireState, save, wache, kostenvergleich, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage(tenantId, tokens, cfg) {
@@ -813,8 +809,6 @@ function kostenBudgetMethoden({ requireState, save, wache, runner, kostenverglei
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
-    reserveExceedsBudget: (tenantId, reserveCents, cfg) =>
-      ops.reserveExceedsBudget(requireState(), tenantId, reserveCents, cfg, jetztDatum().toISOString()),
     tenantBudgetSnapshot: (tenantId, cfg) =>
       ops.tenantBudgetSnapshot(requireState(), tenantId, cfg, jetztDatum().toISOString()),
     addVoiceUsageCostCents(tenantId, costCents) {
@@ -834,16 +828,7 @@ function kostenBudgetMethoden({ requireState, save, wache, runner, kostenverglei
     },
     usageOf: (tenantId) => ops.usageOf(requireState(), tenantId),
 
-    tryReserveOutboundBudget: (tenantId, reserveCents, cfg) =>
-      reserveSpiegelVersuchen(requireState(), { tenantId, reserveCents, cfg, nowIso: jetztDatum().toISOString() }),
-    async releaseOutboundReserve(call) {
-      if (!call?.id || !call.tenantId) return false;
-      const cents = await reserveZeileFreigeben(runner, { callId: call.id, tenantId: call.tenantId });
-      ops.releaseOutboundReserve({ calls: [] }, call, () => true);
-      return cents > 0 && reserveSpiegelFreigeben(requireState(), call.tenantId, cents);
-    },
-    releaseOutboundReserveCents: (tenantId, cents) => reserveSpiegelFreigeben(requireState(), tenantId, cents),
-    reservationOf: (tenantId) => reserveSpiegelOffen(requireState(), tenantId),
+    reservationOf: (tenantId) => ops.reservationFor(requireState(), tenantId),
     claimPlatformSpendWarning: (cfg, nowIso) =>
       ops.claimPlatformSpendWarning(requireState(), cfg, nowIso),
 

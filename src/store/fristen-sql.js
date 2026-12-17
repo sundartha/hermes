@@ -31,17 +31,6 @@ const FRISTEN = Object.freeze({
     parameter: [],
     dauerS: () => 0,
   },
-  reserve: {
-    feld: "fristReserveAt",
-    leaseFeld: "fristReserveLeaseBis",
-    versucheFeld: "fristReserveVersuche",
-    leaseSpalte: "frist_reserve_lease_bis",
-    versucheSpalte: "frist_reserve_versuche",
-    bedingung: "frist_reserve_at IS NOT NULL",
-    offen: (call) => Boolean(call.fristReserveAt),
-    faelligUm: "frist_reserve_at",
-    parameter: [],
-  },
   abfrage: {
     feld: "fristAbfrageAt",
     leaseFeld: "fristAbfrageLeaseBis",
@@ -70,8 +59,6 @@ const FRISTEN = Object.freeze({
 const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3, max_duration_s = COALESCE($4::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_GELD_SQL =
   "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0, frist_geld_lease_bis = NULL WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
-const SETZEN_RESERVE_SQL =
-  "UPDATE call SET frist_reserve_at = $3, frist_reserve_versuche = 0 WHERE tenant_id = $1 AND id = $2";
 const SETZEN_ABFRAGE_SQL =
   "UPDATE call SET frist_abfrage_at = $3, frist_abfrage_versuche = 0 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const FEHLERSERIE_SQL =
@@ -144,8 +131,6 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_SQL, [tenantId, callId, faelligAt, maxDurationS]])),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
-    setzeReserve: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_RESERVE_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
     fortschreibeFehlerserie: async ({ callId, tenantId, permanent }) => {

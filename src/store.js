@@ -89,10 +89,6 @@ async function createPgBackend() {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeGeld(anfrage);
     },
-    setzeReserveFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeReserve(anfrage);
-    },
     setzeAbfrageFrist: async (anfrage) => {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeAbfrage(anfrage);
@@ -102,7 +98,6 @@ async function createPgBackend() {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeUebergabe(anfrage);
     },
-    budgetReservierung: await makePostgresBudgetReserve(runner),
     starteZustellungsLoeschtakt,
     mitStartSperre,
     mitAnrufSperre,
@@ -186,18 +181,6 @@ export const konsultPlaetze = {
   offenJeAnruf: (callId) => aktiveKonsultPlaetze().offenJeAnruf(callId),
 };
 
-export async function makePostgresBudgetReserve(runner) {
-  const { makePostgresBudgetReserve: bauen } = await import("./store/budget-reserve-pg.js");
-  return bauen(runner);
-}
-
-const aktiveBudgetReservierung = () => geoeffnetesBackend().budgetReservierung;
-
-export const budgetReservierung = {
-  reservieren: (anfrage) => aktiveBudgetReservierung().reservieren(anfrage),
-  freigeben: (anfrage) => aktiveBudgetReservierung().freigeben(anfrage),
-};
-
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
@@ -267,7 +250,6 @@ export const {
   faelligeFristen,
   setzeHoechstdauerFrist,
   setzeGeldFrist,
-  setzeReserveFrist,
   setzeAbfrageFrist,
   fortschreibeFehlerserie,
   setzeUebergabeFrist,
@@ -378,7 +360,6 @@ export const {
   findConflict,
   trackUsage,
   budgetExceeded,
-  reserveExceedsBudget,
   liveBudgetExceeded,
   activeCallsFor,
   activeCallsForSql,
@@ -390,9 +371,6 @@ export const {
   addVoiceUsageCostCents,
   addResearchFeeCostCents,
   applyCostCorrectionCents,
-  tryReserveOutboundBudget,
-  releaseOutboundReserve,
-  releaseOutboundReserveCents,
   reservationOf,
   claimPlatformSpendWarning,
   recordTtsCharacters,
@@ -542,7 +520,6 @@ export {
   tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
-export { KEINE_DB_RESERVIERUNG, RESERVIERUNG_GRUND } from "./store/budget-reserve.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";

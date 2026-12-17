@@ -6,7 +6,6 @@ import { jetztMs } from "../utils/zeitquelle.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
-const RESERVE = "reserve";
 const ABFRAGE = "abfrage";
 const UEBERGABE = "uebergabe";
 const VORSPANN = "vorspann";
@@ -30,10 +29,6 @@ interface Treffer {
 interface MinutenAbhaengigkeiten {
   erschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   beende: (call: Anruf) => Promise<unknown>;
-}
-
-interface ReserveAbhaengigkeiten {
-  freigeben: (call: { id: string; tenantId: string }) => unknown;
 }
 
 interface AbfrageAbhaengigkeiten {
@@ -64,13 +59,11 @@ interface FristenLaufAbhaengigkeiten {
     leseCallUngebunden?: (callId: string) => Promise<(Anruf & { tenantId: string }) | null | undefined>;
     attachActiveCall: (callId: string) => Promise<Anruf | null | undefined>;
     setzeGeldFrist: (frist: { callId: string; tenantId: string; faelligAt: string }) => Promise<unknown>;
-    setzeReserveFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
     setzeUebergabeFrist: (frist: { callId: string; tenantId: string; faelligAt: string | null }) => Promise<unknown>;
     leereVorspannFrist: (frist: { callId: string; tenantId: string; frist: string | undefined }) => Promise<unknown>;
   };
   beende: (call: Anruf) => Promise<unknown>;
   minuten?: MinutenAbhaengigkeiten;
-  reserve?: ReserveAbhaengigkeiten;
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
   vorspann?: VorspannAbhaengigkeiten;
@@ -129,11 +122,10 @@ async function behandleVorspannFrist(
 }
 
 export function makeFristenLauf({
-  store, beende, limitJeMandant, leaseMs, minuten, reserve, abfrage, uebergabe, vorspann, abgelaufeneHier,
+  store, beende, limitJeMandant, leaseMs, minuten, abfrage, uebergabe, vorspann, abgelaufeneHier,
 }: FristenLaufAbhaengigkeiten): {
   takt: () => Promise<TaktErgebnis>;
   minutenTakt: () => Promise<TaktErgebnis>;
-  reserveTakt: () => Promise<TaktErgebnis>;
   abfrageTakt: () => Promise<TaktErgebnis>;
   uebergabeTakt: () => Promise<TaktErgebnis>;
   vorspannTakt: () => Promise<TaktErgebnis>;
@@ -162,17 +154,6 @@ export function makeFristenLauf({
       if (await nochBewacht(store, callId)) return offen(callId, versuche);
     } catch (fehler) {
       console.error(`[fristen] Beenden fehlgeschlagen: ${callId}`, String(fehler));
-      return offen(callId, versuche);
-    }
-    return "beendet";
-  }
-
-  async function gibReserveFrei(wache: ReserveAbhaengigkeiten, { callId, tenantId, versuche }: Treffer): Promise<"beendet" | "offen"> {
-    try {
-      await wache.freigeben((await leseAnruf(store, callId)) ?? { id: callId, tenantId });
-      await store.setzeReserveFrist({ callId, tenantId, faelligAt: null });
-    } catch (fehler) {
-      console.error(`[fristen] Reserve freigeben fehlgeschlagen: ${callId}`, String(fehler));
       return offen(callId, versuche);
     }
     return "beendet";
@@ -233,7 +214,6 @@ export function makeFristenLauf({
   return {
     takt: hoechstdauerTakt,
     minutenTakt: async () => (minuten ? runde(GELD, async (treffer) => bearbeite(treffer, minutenAufgebraucht(minuten), minuten.beende)) : nichts),
-    reserveTakt: async () => (reserve ? runde(RESERVE, async (treffer) => gibReserveFrei(reserve, treffer)) : nichts),
     abfrageTakt: async () => (abfrage ? runde(ABFRAGE, async (treffer) => starteAbfrage(abfrage, treffer)) : nichts),
     uebergabeTakt: async () => (uebergabe ? runde(UEBERGABE, async (treffer) => leiteUm(uebergabe, treffer)) : nichts),
     vorspannTakt: async () => (vorspann ? runde(VORSPANN, async (treffer) => behandleVorspannFrist(store, vorspann, treffer)) : nichts),
@@ -259,7 +239,6 @@ function starteAbfrageRunde(abfrageTakt: () => Promise<unknown>): void {
 async function alleRunden(lauf: {
   takt: () => Promise<unknown>;
   minutenTakt: () => Promise<unknown>;
-  reserveTakt: () => Promise<unknown>;
   abfrageTakt: () => Promise<unknown>;
   uebergabeTakt: () => Promise<unknown>;
   vorspannTakt: () => Promise<unknown>;
@@ -269,7 +248,7 @@ async function alleRunden(lauf: {
     starteAbfrageRunde(lauf.abfrageTakt);
     return Promise.resolve();
   };
-  const runden = [lauf.takt, lauf.minutenTakt, lauf.reserveTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {

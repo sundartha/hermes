@@ -52,7 +52,6 @@ export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergab
     beende: lifecycle.terminateExpiredCall,
     abgelaufeneHier: lifecycle.abgelaufeneAktive,
     minuten: { erschoepft: lifecycle.minutenErschoepft, beende: lifecycle.terminateOverBudgetExpired },
-    reserve: { freigeben: (call) => lifecycle.releaseReserve(call, { wirfBeiFehler: true }) },
     abfrage,
     uebergabe,
     vorspann,
