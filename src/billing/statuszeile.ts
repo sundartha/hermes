@@ -7,7 +7,7 @@ import { spracheVon } from "../i18n/sprache.ts";
 const TRENNER = " · ";
 const MS_PRO_S = 1000;
 const DATUM_LAENGE = 10;
-const NUMMER_OHNE = new Set<string>([NUMBER_DISPLAY_STATUS.NONE, NUMBER_STATUS.RELEASED, ""]);
+const NUMMER_OHNE = new Set<string>([NUMBER_DISPLAY_STATUS.NONE, NUMBER_STATUS.RELEASED]);
 
 export interface StatuszeilenEingabe {
   sprache: unknown;
