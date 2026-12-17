@@ -10,12 +10,14 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const QUELLE = "tools/eslint-rules/anrufende.js";
 const EINGANG = "src/telephony/anruf-abschluss.ts";
 const ROUTE = "src/routes/api-read.ts";
-const ANRUFENDE_NAMEN = ["anrufabschluss", "ende-ohne-abrechnung", "anrufende-schreiber"];
+const ANRUFENDE_NAMEN = ["anrufabschluss", "ende-ohne-abrechnung", "ende-schritt", "anrufende-schreiber"];
 
 const MELDUNG_ANRUFABSCHLUSS =
   "Einen Anruf beendet und rechnet nur beendeAnruf aus src/telephony/anruf-abschluss.ts ab; rufe diese Funktion auf, terminateAndBillCall reichst du höchstens unter demselben Namen durch.";
 const MELDUNG_ENDE_OHNE_ABRECHNUNG =
-  "Ein Anrufende ohne Abrechnung schreiben nur src/routes/voice.ts und src/telephony/call-lifecycle.ts; jeder andere Weg ruft beendeAnruf aus src/telephony/anruf-abschluss.ts auf, damit der Anruf abgerechnet wird.";
+  "Ein Anrufende ohne Abrechnung schreibt nur der Abschluss-Eingang; rufe beendeAnruf aus src/telephony/anruf-abschluss.ts ohne terminateAndBillCall auf.";
+const MELDUNG_ENDE_SCHRITT =
+  "Ein Anrufende beschreibst du als Angabe an beendeAnruf aus src/telephony/anruf-abschluss.ts; Ende-Schreiber und Ende-Anspruch nennen nur src/telephony/anruf-abschluss.ts, src/telephony/call-termination.ts und src/telephony/ende-anspruch.ts.";
 const MELDUNG_ANRUFENDE_SCHREIBER =
   "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.";
 const MELDUNG_ANRUF_FELDER =
@@ -54,16 +56,20 @@ async function anrufende() {
 
 const ohneArtLeer = ({ name, art, nurIn, meldung }) => ({ name, art, nurIn, meldung });
 
-test("anrufende-eine-quelle: die Wörter der drei Einträge stehen in der einen Quelle", async () => {
+test("anrufende-eine-quelle: die Wörter der vier Einträge stehen in der einen Quelle", async () => {
   const { ANRUFENDE_WOERTER } = await anrufende();
   const woerter = new Map(ANRUFENDE_WOERTER);
-  assert.deepEqual([...woerter.keys()], ANRUFENDE_NAMEN, "die drei Einträge in derselben Reihenfolge wie heute");
+  assert.deepEqual([...woerter.keys()], ANRUFENDE_NAMEN, "die vier Einträge in fester Reihenfolge");
   assert.equal(woerter.get("anrufabschluss").source, "^terminateAndBillCall$");
   assert.equal(woerter.get("ende-ohne-abrechnung").source, "^beendeOhneAbrechnung$");
+  assert.equal(
+    woerter.get("ende-schritt").source,
+    "^(endeSchreiben|beanspruchtesEnde|endeMitAnspruchWennMoeglich|persistEndWithReason|persistEndMitErgebnis)$",
+  );
   assert.equal(woerter.get("anrufende-schreiber").source, "^(endCallRecord|setCallEndedAt|recordProviderCallResult)$");
 });
 
-test("anrufende-eine-quelle: die drei Einträge nennen dieselben erlaubten Stellen und Meldungen wie heute", async () => {
+test("anrufende-eine-quelle: die vier Einträge nennen ihre erlaubten Stellen und Meldungen", async () => {
   const { anrufendeEintraege } = await anrufende();
   const speicher = ["src/store/beispiel.js", "src/store/zustand/beispiel.ts"];
   assert.deepEqual(anrufendeEintraege(speicher).map(ohneArtLeer), [
@@ -71,8 +77,14 @@ test("anrufende-eine-quelle: die drei Einträge nennen dieselben erlaubten Stell
     {
       name: "ende-ohne-abrechnung",
       art: undefined,
-      nurIn: [EINGANG, "src/routes/voice.ts", "src/telephony/call-lifecycle.ts"],
+      nurIn: [EINGANG],
       meldung: MELDUNG_ENDE_OHNE_ABRECHNUNG,
+    },
+    {
+      name: "ende-schritt",
+      art: undefined,
+      nurIn: [EINGANG, "src/telephony/call-termination.ts", "src/telephony/ende-anspruch.ts"],
+      meldung: MELDUNG_ENDE_SCHRITT,
     },
     {
       name: "anrufende-schreiber",
