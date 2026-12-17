@@ -200,7 +200,7 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
 
 const NEUE_VERSION_NUMMER = "47";
 const LETZTER_PIN_NUMMER_VORHER = ["46", "1fcd76ae67e8f27c020b64f4c9bf6b2b7c2bc0b7adddb72d4a986a9950270553"];
-const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 46, call: 66 };
+const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 47, call: 66 };
 
 function ziffernVon(gruppen) {
   return gruppen.join("").replace(/\D/g, "");

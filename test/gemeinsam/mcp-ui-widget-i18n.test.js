@@ -21,6 +21,8 @@ import {
   uebersetzungDerSeite,
   uebersetzungLaden,
   uebersetzungsskripte,
+  uebersetzungsskripteImKoerper,
+  uebersetzungsskripteImKopf,
   woerterbuch,
 } from "../helpers/widget-uebersetzung.js";
 import { skriptbloecke } from "./hilfe-7235-widgets.js";
@@ -95,9 +97,16 @@ test("T-i18n-en-default: data-i18n-Elemente tragen den Key selbst als englischen
   }
 });
 
-test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, kein Platzhalter-Leak", () => {
+test("T-i18n-inject: jede ausgelieferte Seite hat genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, bei calls im Buendel der Karte im <body>, sonst genau eins im Dokument, kein Platzhalter-Leak", () => {
   for (const { file, html } of widgetSources()) {
     assert.ok(!html.includes("__I18N__"), `${file}: Platzhalter nicht ersetzt`);
+    if (file === WIDGET_CALLS) {
+      assert.equal(uebersetzungsskripteImKopf(html).length, 0, `${file}: im <head> steht kein Skript, die Uebersetzung kommt mit dem Buendel der Karte`);
+      const imKoerper = uebersetzungsskripteImKoerper(html);
+      assert.equal(imKoerper.length, 1, `${file}: im <body> steht genau ein Skript, das HermesI18n setzt: das Buendel der Karte`);
+      assert.equal(imKoerper[0], skriptbloecke(html).at(-2), `${file}: das Buendel der Karte steht am Ende des <body>, direkt vor der Bruecke`);
+      continue;
+    }
     assert.equal(
       uebersetzungsskripte(html).length,
       1,

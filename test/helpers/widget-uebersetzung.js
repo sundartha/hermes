@@ -100,6 +100,11 @@ export function uebersetzungsskripteImKopf(html) {
   return skriptbloecke(kopf).filter((code) => setztUebersetzung(code));
 }
 
+export function uebersetzungsskripteImKoerper(html) {
+  const koerper = html.slice(html.indexOf("<body"));
+  return skriptbloecke(koerper).filter((code) => setztUebersetzung(code));
+}
+
 export function uebersetzungsskripte(html) {
   return skriptbloecke(html).filter((code) => setztUebersetzung(code));
 }
