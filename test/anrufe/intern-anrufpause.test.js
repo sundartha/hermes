@@ -523,21 +523,6 @@ test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Ken
   assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER }, "Kennung statt Satz");
 });
 
-test("Abrechnung: Kartenrueckkehr ohne session_id gibt 400, mit fremdem Kunden 403, je mit ihrer Kennung", async () => {
-  const router = billingRouten({
-    billing: { getCheckoutSessionResult: async () => ({ customerId: "cus_fremd" }) },
-  });
-  const adresse = "/api/billing/checkout-return";
-  const ergebnisse = await mitRoutenServer(router, async (basis) => [
-    await antwortVon(await abrufMitFrist(`${basis}${adresse}`)),
-    await antwortVon(await abrufMitFrist(`${basis}${adresse}?session_id=cs_x`)),
-  ]);
-  assert.deepEqual(ergebnisse, [
-    { status: HTTP_BAD_REQUEST, koerper: { error: "session_id_required" } },
-    { status: HTTP_FORBIDDEN, koerper: { error: "customer_mismatch" } },
-  ]);
-});
-
 test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 je Grund", async () => {
   for (const [grund, nummern, erwartet] of ONBOARD_ABLEHNUNGEN) {
     const tenantId = `t_fehlerantwort_nie1_${grund}`;
@@ -587,15 +572,12 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
 
 test("[NIE3] die Statuscodes der Abrechnungs-, Posteingangs- und Webhook-Routen kommen unveraendert an", async () => {
   const abrechnung = billingRouten({
-    billing: { getCheckoutSessionResult: async () => ({ customerId: "cus_fremd" }) },
     billingKonfig: { platformFixedCostUsdCentsPerMonth: Number.MAX_SAFE_INTEGER },
   });
   const abrechnungStatus = await mitRoutenServer(abrechnung, async (basis) => [
-    (await abrufMitFrist(`${basis}/api/billing/checkout-return`)).status,
-    (await abrufMitFrist(`${basis}/api/billing/checkout-return?session_id=cs_x`)).status,
     (await abrufMitFrist(`${basis}/api/billing/platform-costs`)).status,
   ]);
-  assert.deepEqual(abrechnungStatus, [HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVER_ERROR]);
+  assert.deepEqual(abrechnungStatus, [HTTP_SERVER_ERROR]);
 
   const posteingang = makeInboxRoutes({
     store: speicher,

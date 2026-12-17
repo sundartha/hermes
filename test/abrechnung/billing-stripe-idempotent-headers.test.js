@@ -20,16 +20,6 @@ async function fristenBeiSchweigendemStripe(aufruf) {
   return fristen;
 }
 
-test("Stripe-Fristen: antwortet Stripe auf getCheckoutSessionResult nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
-  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.getCheckoutSessionResult("cs_1"));
-  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
-});
-
-test("Stripe-Fristen: antwortet Stripe auf getSubscriptionCheckoutResult nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
-  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.getSubscriptionCheckoutResult("cs_1"));
-  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
-});
-
 test("Stripe-Fristen: antwortet Stripe auf retrievePaymentMethodType nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
   const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.retrievePaymentMethodType("pm_1"));
   assert.deepEqual(fristen, [LESEN_FRIST_MS]);
@@ -55,19 +45,6 @@ test("Stripe-Fristen: antwortet Stripe auf createSubscriptionCheckoutSession nic
       successUrl: "https://example.test/ok",
       cancelUrl: "https://example.test/abbruch",
       idempotencyKey: "subcs_key_1",
-    }),
-  );
-  assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
-});
-
-test("Stripe-Fristen: antwortet Stripe auf createSubscription nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
-  const fristen = await fristenBeiSchweigendemStripe(() =>
-    stripeBilling.createSubscription({
-      tenantRef: "tenant_a",
-      customerId: "cus_1",
-      priceId: "price_1",
-      paymentMethodId: "pm_1",
-      idempotencyKey: "sub_key_1",
     }),
   );
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);

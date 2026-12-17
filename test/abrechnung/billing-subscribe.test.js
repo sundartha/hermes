@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createTenantSubscription,
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
@@ -16,42 +15,8 @@ const CONFIG = withConfigNamespaces({
   stripeBusinessPriceId: "price_business",
 });
 
-function fakeStore({ card = true, sub = null, pm = "pm_x" } = {}) {
-  const state = {
-    stripe: card
-      ? { customerId: "cus_x", paymentMethodId: pm }
-      : { customerId: null, paymentMethodId: null },
-    subscription: { subscriptionId: sub, planSlug: null, currentPeriodEnd: null },
-    kycLevel: null,
-  };
-  return {
-    state,
-    tenantStripe: () => state.stripe,
-    tenantSubscription: () => state.subscription,
-    setTenantStripe: (_t, patch) => Object.assign(state.stripe, patch),
-    setTenantSubscription: (_t, patch) => {
-      Object.assign(state.subscription, patch);
-      return state.subscription;
-    },
-    setKycLevel: (_t, level) => {
-      state.kycLevel = level;
-    },
-    setProfile: () => ({ changed: ["maxNumbers"] }),
-    clearSuspendedAt: () => {},
-    billingHoldActive: () => null,
-    stampBudgetPeriod: () => false,
-    ensureTenant: async () => {},
-    clearBillingHold: () => {},
-  };
-}
-
-function fakeBilling(spy = {}) {
-  return {
-    createSubscription: async (params) => {
-      spy.params = params;
-      return { subscriptionId: "sub_new", currentPeriodEnd: 1893456000, currentPeriodStart: 1890864000 };
-    },
-  };
+function fakeStore({ sub = null } = {}) {
+  return { tenantSubscription: () => ({ subscriptionId: sub, planSlug: null, currentPeriodEnd: null }) };
 }
 
 test("priceIdForPlan: bekannte Slugs -> Price, unbekannt/unkonfiguriert -> null", () => {
@@ -70,76 +35,6 @@ test("priceIdForPlan: liest config.billing[key] vom ECHTEN config-Singleton (kei
       assert.equal(priceIdForPlan("business", realConfig), "price_real_business");
     },
   );
-});
-
-test("createTenantSubscription: unbekannter Plan -> unknown_plan, kein Stripe-Call", async () => {
-  const spy = {};
-  const r = await createTenantSubscription({
-    store: fakeStore(), billing: fakeBilling(spy), config: CONFIG, tenant: TENANT, planSlug: "gold",
-  });
-  assert.deepEqual(r, { ok: false, fehler: "unknown_plan" });
-  assert.equal(spy.params, undefined, "kein createSubscription bei unbekanntem Plan");
-});
-
-test("createTenantSubscription: konfigurierter Tier ohne Price -> plan_unconfigured", async () => {
-  const r = await createTenantSubscription({
-    store: fakeStore(), billing: fakeBilling(), config: withConfigNamespaces({}), tenant: TENANT, planSlug: "starter",
-  });
-  assert.deepEqual(r, { ok: false, fehler: "plan_unconfigured" });
-});
-
-test("createTenantSubscription: ohne Karte -> no_card, kein Stripe-Call", async () => {
-  const spy = {};
-  const r = await createTenantSubscription({
-    store: fakeStore({ card: false }), billing: fakeBilling(spy), config: CONFIG, tenant: TENANT, planSlug: "starter",
-  });
-  assert.deepEqual(r, { ok: false, fehler: "no_card" });
-  assert.equal(spy.params, undefined, "kein createSubscription ohne Karte");
-});
-
-test("createTenantSubscription: bereits abonniert -> already_subscribed (Doppelabbuchungs-Schutz)", async () => {
-  const spy = {};
-  const r = await createTenantSubscription({
-    store: fakeStore({ sub: "sub_old" }), billing: fakeBilling(spy), config: CONFIG, tenant: TENANT, planSlug: "starter",
-  });
-  assert.deepEqual(r, { ok: false, fehler: "already_subscribed" });
-  assert.equal(spy.params, undefined, "kein zweites Abo");
-});
-
-test("createTenantSubscription: Happy-Pfad legt das Abo an und reicht den Idempotency-Key durch, die Kopie schreibt nur der Abgleich", async () => {
-  const spy = {};
-  const store = fakeStore();
-  const r = await createTenantSubscription({
-    store, billing: fakeBilling(spy), config: CONFIG, tenant: TENANT, planSlug: "business",
-  });
-  assert.equal(r.ok, true);
-  assert.equal(r.wert.planSlug, "business");
-  assert.equal(r.wert.subscriptionId, "sub_new");
-  assert.equal(r.wert.currentPeriodEnd, 1893456000);
-  assert.equal(spy.params.priceId, "price_business");
-  assert.equal(spy.params.customerId, "cus_x");
-  assert.equal(spy.params.paymentMethodId, "pm_x");
-  assert.equal(spy.params.idempotencyKey, "sub_t_x_business_pm_x");
-  assert.deepEqual(
-    store.state.subscription,
-    { subscriptionId: null, planSlug: null, currentPeriodEnd: null },
-    "das Anlegen schreibt die Kopie nicht, sie entsteht allein aus dem Abgleich",
-  );
-});
-
-test("createTenantSubscription: andere Karte -> anderer Idempotenz-Key (kein Param-Konflikt nach Karten-Neuwahl), gleiche Karte dedupt", async () => {
-  const a = {}, b = {}, again = {};
-  const runWith = (pm, spy) =>
-    createTenantSubscription({
-      store: fakeStore({ pm }), billing: fakeBilling(spy), config: CONFIG, tenant: TENANT, planSlug: "starter",
-    });
-  await runWith("pm_first", a);
-  await runWith("pm_second", b);
-  await runWith("pm_first", again);
-  assert.notEqual(a.params.idempotencyKey, b.params.idempotencyKey, "neue Karte -> neuer Key");
-  assert.equal(a.params.idempotencyKey, again.params.idempotencyKey, "gleiche Karte -> selber Key (Doppelklick dedupt)");
-  assert.ok(a.params.idempotencyKey.startsWith("sub_t_x_starter_"), "Tenant+Plan bleiben stabil im Key");
-  assert.ok(a.params.idempotencyKey.endsWith("pm_first"), "nur das PM-Suffix, nie ein anderer Wert");
 });
 
 const idemKey = (tenant, planSlug, priceId, customerId = "cus_a") =>

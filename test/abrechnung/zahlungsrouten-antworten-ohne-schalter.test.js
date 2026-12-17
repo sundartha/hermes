@@ -8,6 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -25,10 +26,10 @@ const SITZUNG = "cs_ohne_schalter";
 const ABO = "sub_stripe_ohne_schalter";
 const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
 
-const stripeAttrappe = () => ({
-  createSetupCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
-  getCheckoutSessionResult: async () => ({ customerId: KUNDE, paymentMethodId: KARTE }),
-  createSubscription: async () => ({ subscriptionId: ABO, currentPeriodEnd: PERIODENENDE_S }),
+const stripeAttrappe = (config) => ({
+  createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
+  listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
+  retrievePaymentMethodType: async () => null,
   scheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: true }),
   unscheduleCancellation: async ({ subscriptionId }) => ({ subscriptionId, cancelAtPeriodEnd: false }),
 });
@@ -38,6 +39,13 @@ async function starteSelbstbedienung(abo) {
   store.load().tenants.push({ id: MANDANT, status: "active", firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
   store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
   if (abo) store.setTenantSubscription(MANDANT, abo);
+  const config = withConfigNamespaces({
+    paymentEnabled: false,
+    publicUrl: "https://test.local",
+    stripeStarterPriceId: "price_starter",
+    stripeBusinessPriceId: "price_business",
+    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
+  });
   return starteSelfServiceApp({
     store,
     runner,
@@ -47,13 +55,8 @@ async function starteSelbstbedienung(abo) {
     email: "ohne-schalter@kunde.invalid",
     aktiv: true,
     audit: () => {},
-    config: withConfigNamespaces({
-      paymentEnabled: false,
-      publicUrl: "https://test.local",
-      stripeStarterPriceId: "price_starter",
-      stripeBusinessPriceId: "price_business",
-    }),
-    billing: stripeAttrappe(),
+    config,
+    billing: stripeAttrappe(config),
     provision: async () => {},
     auditStore: { record: async () => {} },
   });
@@ -67,8 +70,7 @@ const laufendesAbo = (cancelAtPeriodEnd) => ({
 });
 
 const SELBSTBEDIENUNG_FAELLE = [
-  { name: "Karten-Einrichtung liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: {}, antwort: { url: CHECKOUT_ADRESSE } },
-  { name: "Kauf schließt das Abo ab", pfad: "subscribe", koerper: { plan: "starter" }, antwort: { plan: "starter", currentPeriodEnd: PERIODENENDE_S } },
+  { name: "Bezahlseite liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: { plan: "starter" }, antwort: { url: CHECKOUT_ADRESSE } },
   { name: "Kündigung wird vorgemerkt", pfad: "cancel", koerper: {}, abo: laufendesAbo(false), antwort: { cancelAtPeriodEnd: true, currentPeriodEnd: PERIODENENDE_S } },
   { name: "Rücknahme der Kündigung wirkt", pfad: "resume", koerper: {}, abo: laufendesAbo(true), antwort: { cancelAtPeriodEnd: false, currentPeriodEnd: PERIODENENDE_S } },
 ];
@@ -91,16 +93,16 @@ for (const fall of SELBSTBEDIENUNG_FAELLE) {
   });
 }
 
-test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe bindet die Karte und leitet ins Portal", async () => {
+test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe gleicht das Abo ab und leitet ins Portal", async () => {
   const app = await starteSelbstbedienung();
   try {
-    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/return?session_id=${SITZUNG}`, {
+    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/return?session_id=${SITZUNG}&plan=starter`, {
       headers: { cookie: app.cookie },
       redirect: "manual",
     });
     await res.arrayBuffer();
     assert.equal(res.status, HTTP_FOUND, "die Rückkehr antwortet mit der Umleitung, nicht mit payment_disabled");
-    assert.match(res.headers.get("location"), /card=ok/);
+    assert.match(res.headers.get("location"), /sub=ok/);
   } finally {
     await app.close();
   }

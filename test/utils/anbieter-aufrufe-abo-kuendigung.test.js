@@ -25,7 +25,6 @@ const BREVO_ORIGIN = "https://api.brevo.com";
 const STRIPE_BASIS = "https://api.stripe.test";
 const TENANT = "t_dev-user";
 const KUNDE = "cus_abo";
-const KARTE = "pm_abo";
 const SITZUNG = "cs_abo";
 const ABO = "sub_abo";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-abo@example.test";
@@ -67,16 +66,6 @@ const KONFIGURATION = {
 const ERFOLG = {
   "POST /v1/customers": { id: KUNDE },
   "POST /v1/checkout/sessions": { id: SITZUNG, url: "https://checkout.stripe.test/cs_abo" },
-  [`GET /v1/checkout/sessions/${SITZUNG}`]: {
-    customer: KUNDE,
-    setup_intent: { payment_method: { id: KARTE, type: "card" } },
-    subscription: {
-      id: ABO,
-      default_payment_method: { id: KARTE, type: "card" },
-      metadata: { plan_slug: "starter" },
-    },
-  },
-  "POST /v1/subscriptions": { id: ABO },
   [`POST /v1/subscriptions/${ABO}`]: { id: ABO },
   "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
@@ -87,18 +76,6 @@ const VORGAENGE = [
     ziel: "POST /v1/checkout/sessions",
     vorbereitung: {},
     aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
-  },
-  {
-    vorgang: "checkout-karte-lesen",
-    ziel: `GET /v1/checkout/sessions/${SITZUNG}`,
-    vorbereitung: { stripe: { customerId: KUNDE } },
-    aufruf: ["GET", `/api/self-service/billing/return?session_id=${SITZUNG}`],
-  },
-  {
-    vorgang: "abo-anlegen",
-    ziel: "POST /v1/subscriptions",
-    vorbereitung: { stripe: { customerId: KUNDE, paymentMethodId: KARTE } },
-    aufruf: ["POST", "/api/self-service/billing/subscribe", { plan: "starter" }],
   },
   {
     vorgang: "kuendigung-vormerken",

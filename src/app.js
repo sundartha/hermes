@@ -19,7 +19,6 @@ import {
   providerFromHeaders,
 } from "./telephony/registry.ts";
 import { terminateAndBillCall, hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
-import { stripeBilling } from "./billing/stripe.ts";
 import { makeVoiceRoutes } from "./routes/voice.ts";
 import { makeElevenLabsWebhookRoutes } from "./routes/webhooks-elevenlabs.ts";
 import {
@@ -293,8 +292,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       config,
       store,
       audit,
-      billing: stripeBilling,
-      tenant: { requireTenant },
       costTruing,
       operatorAuth,
     }),

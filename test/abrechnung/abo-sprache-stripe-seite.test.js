@@ -136,19 +136,3 @@ test("Abo ohne oder mit fremder Sprache: Stripe-Seite und Text am Häkchen en, k
     ohneSpracheAmKunden(aufrufe);
   }
 });
-
-test("Karte ohne Tarif: Setup-Seite in der Sprache der Seite, ohne Körper oder mit fremder Sprache en", async () => {
-  const faelle = [
-    [{ sprache: "de" }, "de"],
-    [{ sprache: "en" }, "en"],
-    [undefined, "en"],
-    [{ sprache: "fr" }, "en"],
-  ];
-  for (const [body, locale] of faelle) {
-    const aufrufe = await stripeAufrufe(body);
-    const koerper = sessionKoerper(aufrufe);
-    assert.equal(koerper.get("mode"), "setup");
-    assert.equal(koerper.get("locale"), locale, `Körper ${JSON.stringify(body)}: locale ${locale}`);
-    ohneSpracheAmKunden(aufrufe);
-  }
-});

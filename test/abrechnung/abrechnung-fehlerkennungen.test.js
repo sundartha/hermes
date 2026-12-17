@@ -14,7 +14,6 @@ import { makePgTestStore } from "../pg-helpers.js";
 
 const KENNUNG = /^[a-z0-9_]+$/;
 const HTTP_BAD_REQUEST = 400;
-const HTTP_FORBIDDEN = 403;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_UNAVAILABLE = 503;
 const MS_JE_SEKUNDE = 1000;
@@ -32,7 +31,7 @@ async function mitAbrechnung(billingKonfig, ablauf) {
       config: withConfigNamespaces(billingKonfig),
       store,
       audit: () => {},
-      billing: { getCheckoutSessionResult: async () => ({ customerId: "cus_fremd" }) },
+      billing: {},
       tenant: { requireTenant: () => MANDANT },
       costTruing: {},
       operatorAuth: operatorAuthPassThrough(),
@@ -49,8 +48,6 @@ async function mitAbrechnung(billingKonfig, ablauf) {
 }
 
 const ABRECHNUNG_FAELLE = [
-  { route: "GET /api/billing/checkout-return", ausloeser: "ohne session_id", konfig: EINGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return", status: HTTP_BAD_REQUEST, kennung: "session_id_required" },
-  { route: "GET /api/billing/checkout-return", ausloeser: "fremde Sitzung", konfig: EINGESCHALTET, methode: "GET", pfad: "/api/billing/checkout-return?session_id=cs_fremd", status: HTTP_FORBIDDEN, kennung: "customer_mismatch" },
   { route: "GET /api/billing/platform-costs", ausloeser: "Fixkosten nicht berechenbar", konfig: { ...EINGESCHALTET, platformFixedCostUsdCentsPerMonth: UEBERLAUF_USD_CENTS }, methode: "GET", pfad: "/api/billing/platform-costs", status: HTTP_SERVER_ERROR, kennung: "fixed_costs_not_computable" },
 ];
 

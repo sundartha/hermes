@@ -35,63 +35,6 @@ test("createCustomer: POST /v1/customers, Bearer + form-urlencoded, metadata[ten
   assert.deepEqual(result, { customerId: "cus_new1" });
 });
 
-test("createSetupCheckoutSession: POST /v1/checkout/sessions, mode=setup + customer + URLs, parst url/sessionId", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({ id: "cs_1", url: "https://stripe.test/c/cs_1" });
-    },
-    () =>
-      stripeBilling.createSetupCheckoutSession({
-        tenantRef: "tenant_a",
-        customerId: "cus_new1",
-        successUrl: "https://agent.test/ok",
-        cancelUrl: "https://agent.test/no",
-      }),
-  );
-  assert.ok(captured.url.endsWith("/v1/checkout/sessions"), "URL endet auf /v1/checkout/sessions");
-  assert.equal(captured.opts.method, "POST");
-  assert.equal(captured.opts.body.get("mode"), "setup");
-  assert.equal(captured.opts.body.get("customer"), "cus_new1");
-  assert.equal(captured.opts.body.get("success_url"), "https://agent.test/ok");
-  assert.equal(captured.opts.body.get("cancel_url"), "https://agent.test/no");
-  assert.equal(captured.opts.body.get("metadata[tenant_ref]"), "tenant_a");
-  assert.equal(captured.opts.body.get("currency"), config.billing.paymentCurrency);
-  assert.deepEqual(result, { url: "https://stripe.test/c/cs_1", sessionId: "cs_1" });
-});
-
-test("getCheckoutSessionResult: GET /v1/checkout/sessions/<id>?expand[]=setup_intent, parst customer + payment_method", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({ customer: "cus_new1", setup_intent: { payment_method: "pm_1" } });
-    },
-    () => stripeBilling.getCheckoutSessionResult("cs_1"),
-  );
-  assert.ok(captured.url.includes("/v1/checkout/sessions/cs_1"), "URL traegt die session_id");
-  assert.ok(captured.url.includes("expand[]=setup_intent"), "setup_intent wird expandiert");
-  assert.equal(captured.opts.method, "GET");
-  assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
-  assert.deepEqual(result, {
-    customerId: "cus_new1",
-    paymentMethodId: "pm_1",
-    paymentMethodType: null,
-  });
-});
-
-test("getCheckoutSessionResult: fehlendes payment_method -> wirft (Karte nicht gespeichert), KEIN stilles null", async () => {
-  await withStripeStub(
-    async () => okJson({ customer: "cus_new1", setup_intent: {} }),
-    () =>
-      assert.rejects(
-        () => stripeBilling.getCheckoutSessionResult("cs_1"),
-        /Karte nicht gespeichert/,
-      ),
-  );
-});
-
 test("Leak-Guard: Nicht-2xx -> wirft mit HTTP-Status, OHNE Secret-Key (createCustomer)", async () => {
   await withStripeStub(
     async () => ({ ok: false, status: 402, json: async () => ({}) }),
@@ -105,56 +48,6 @@ test("Leak-Guard: Nicht-2xx -> wirft mit HTTP-Status, OHNE Secret-Key (createCus
         },
       ),
   );
-});
-
-test("createSubscription: liest current_period_end aus items.data[0] (aktuelle Stripe-API)", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({
-        id: "sub_1",
-        items: { data: [{ current_period_end: 1893456000, current_period_start: 1890864000 }] },
-      });
-    },
-    () =>
-      stripeBilling.createSubscription({
-        tenantRef: "tenant_a",
-        customerId: "cus_1",
-        priceId: "price_starter",
-        paymentMethodId: "pm_1",
-        idempotencyKey: "sub_tenant_a_starter",
-      }),
-  );
-  assert.ok(captured.url.endsWith("/v1/subscriptions"), "URL endet auf /v1/subscriptions");
-  assert.equal(captured.opts.method, "POST");
-  assert.equal(captured.opts.body.get("items[0][price]"), "price_starter");
-  assert.equal(captured.opts.body.get("default_payment_method"), "pm_1");
-  assert.equal(captured.opts.body.get("off_session"), "true");
-  assert.equal(captured.opts.headers["Idempotency-Key"], "sub_tenant_a_starter");
-  assert.deepEqual(result, {
-    subscriptionId: "sub_1",
-    currentPeriodEnd: 1893456000,
-    currentPeriodStart: 1890864000,
-  });
-});
-
-test("createSubscription: Fallback auf top-level current_period_end/start (aeltere API)", async () => {
-  const result = await withStripeStub(
-    async () =>
-      okJson({ id: "sub_2", current_period_end: 1700000000, current_period_start: 1697408000 }),
-    () =>
-      stripeBilling.createSubscription({
-        tenantRef: "tenant_a",
-        customerId: "cus_1",
-        priceId: "price_starter",
-      }),
-  );
-  assert.deepEqual(result, {
-    subscriptionId: "sub_2",
-    currentPeriodEnd: 1700000000,
-    currentPeriodStart: 1697408000,
-  });
 });
 
 test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_promotion_codes + subscription_data-Metadata + Idempotency-Key-Header", async () => {
@@ -264,29 +157,6 @@ test("createSubscriptionCheckoutSession: Stripe resource_missing/customer -> Cus
   );
 });
 
-test("createSetupCheckoutSession: Stripe resource_missing/customer -> ebenfalls CustomerMissingError (beweist den assertOk->assertOkWithDetail-Switch)", async () => {
-  await withStripeStub(
-    async () =>
-      errJson(400, {
-        error: { code: "resource_missing", param: "customer", message: "No such customer: 'cus_x'" },
-      }),
-    () =>
-      assert.rejects(
-        () =>
-          stripeBilling.createSetupCheckoutSession({
-            tenantRef: "tenant_a",
-            customerId: "cus_x",
-            successUrl: "https://agent.test/ok",
-            cancelUrl: "https://agent.test/no",
-          }),
-        (err) => {
-          assert.ok(err instanceof CustomerMissingError);
-          return true;
-        },
-      ),
-  );
-});
-
 test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN param (price) -> generischer Error, NICHT CustomerMissingError (Praezisions-Guard)", async () => {
   await withStripeStub(
     async () => errJson(400, { error: { code: "resource_missing", param: "price" } }),
@@ -308,90 +178,6 @@ test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN para
         },
       ),
   );
-});
-
-test("getSubscriptionCheckoutResult: GET /v1/checkout/sessions/<id>?expand[]=subscription+default_payment_method, parst alle Felder", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({
-        customer: "cus_new1",
-        subscription: {
-          id: "sub_new",
-          default_payment_method: { id: "pm_b" },
-          items: { data: [{ current_period_start: 1890864000, current_period_end: 1893456000 }] },
-          metadata: { plan_slug: "starter" },
-        },
-      });
-    },
-    () => stripeBilling.getSubscriptionCheckoutResult("cs_sub_1"),
-  );
-  assert.ok(captured.url.includes("/v1/checkout/sessions/cs_sub_1"));
-  assert.ok(captured.url.includes("expand[]=subscription"));
-  assert.ok(captured.url.includes("expand[]=subscription.default_payment_method"));
-  assert.equal(captured.opts.method, "GET");
-  assert.deepEqual(result, {
-    customerId: "cus_new1",
-    paymentMethodId: "pm_b",
-    paymentMethodType: null,
-    subscriptionId: "sub_new",
-    currentPeriodStart: 1890864000,
-    currentPeriodEnd: 1893456000,
-    planSlug: "starter",
-  });
-});
-
-test("getSubscriptionCheckoutResult: fehlende Subscription -> wirft (Session nicht abgeschlossen)", async () => {
-  await withStripeStub(
-    async () => okJson({ customer: "cus_new1", subscription: null }),
-    () =>
-      assert.rejects(
-        () => stripeBilling.getSubscriptionCheckoutResult("cs_sub_1"),
-        /Session nicht abgeschlossen/,
-      ),
-  );
-});
-
-test("getSubscriptionCheckoutResult: fehlendes default_payment_method -> wirft (Karte nicht gespeichert)", async () => {
-  await withStripeStub(
-    async () =>
-      okJson({
-        customer: "cus_new1",
-        subscription: { id: "sub_new", default_payment_method: null, items: { data: [] } },
-      }),
-    () =>
-      assert.rejects(
-        () => stripeBilling.getSubscriptionCheckoutResult("cs_sub_1"),
-        /Karte nicht gespeichert/,
-      ),
-  );
-});
-
-test("getSubscriptionCheckoutResult: unexpandiertes pm-String + top-level-Perioden-Fallback + fehlender plan_slug -> null", async () => {
-  const result = await withStripeStub(
-    async () =>
-      okJson({
-        customer: "cus_new1",
-        subscription: {
-          id: "sub_new",
-          default_payment_method: "pm_string",
-          current_period_start: 1600000000,
-          current_period_end: 1602592000,
-          items: { data: [] },
-        },
-      }),
-    () => stripeBilling.getSubscriptionCheckoutResult("cs_sub_1"),
-  );
-  assert.deepEqual(result, {
-    customerId: "cus_new1",
-    paymentMethodId: "pm_string",
-    paymentMethodType: null,
-    subscriptionId: "sub_new",
-    currentPeriodStart: 1600000000,
-    currentPeriodEnd: 1602592000,
-    planSlug: null,
-  });
 });
 
 test("retrieveSubscription: GET /v1/subscriptions/<id> liefert Tarif, Status und Kündigung, ohne Befreiung von der Einrichtungsgebühr", async () => {
@@ -438,12 +224,14 @@ test("retrieveSubscription: cancel_at_period_end true/false -> cancelAtPeriodEnd
   assert.equal(laufend.cancelAtPeriodEnd, false, "laufendes Abo meldet false, nicht null");
 });
 
-test("createSetupCheckoutSession: Fehlerkoerper null -> Fehler mit Status, kein TypeError", async () => {
+test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status, kein TypeError", async () => {
   await assert.rejects(
     withStripeStub(async () => errJson(400, null), () =>
-      stripeBilling.createSetupCheckoutSession({
+      stripeBilling.createSubscriptionCheckoutSession({
         tenantRef: "t_raender",
         customerId: "cus_raender",
+        priceId: "price_raender",
+        planSlug: "starter",
         successUrl: "https://example.test/ok",
         cancelUrl: "https://example.test/no",
       }),
@@ -453,15 +241,6 @@ test("createSetupCheckoutSession: Fehlerkoerper null -> Fehler mit Status, kein 
       assert.equal(err.providerStatus, 400);
       return true;
     },
-  );
-});
-
-test("getCheckoutSessionResult: Antwort ohne setup_intent -> Meldung kein payment_method", async () => {
-  await assert.rejects(
-    withStripeStub(async () => okJson({ customer: "cus_raender" }), () =>
-      stripeBilling.getCheckoutSessionResult("cs_raender"),
-    ),
-    /kein payment_method/,
   );
 });
 
@@ -502,6 +281,8 @@ function zaehlendeAnfrage() {
 const SITZUNG_ARGUMENTE = {
   tenantRef: "tenant_a",
   customerId: "cus_1",
+  priceId: "price_1",
+  planSlug: "starter",
   successUrl: "https://agent.test/ok",
   cancelUrl: "https://agent.test/no",
 };
@@ -539,28 +320,6 @@ test("Konfiguration: ohne Stripe-Adresse geht keine Anfrage an eine Adresse 'und
   assert.deepEqual(aufrufe, []);
 });
 
-test("Konfiguration: ohne Waehrung geht keine Checkout-Sitzung mit Waehrung 'undefined' raus", async () => {
-  const { aufrufe, fetchImpl } = zaehlendeAnfrage();
-  await assert.rejects(
-    withStripeStub(fetchImpl, () =>
-      mitBillingWert("paymentCurrency", undefined, () => stripeBilling.createSetupCheckoutSession(SITZUNG_ARGUMENTE)),
-    ),
-    { name: "ZodError" },
-  );
-  assert.deepEqual(aufrufe, []);
-});
-
-test("Konfiguration: mit gueltigen Werten geht die Anfrage mit Waehrung und Schluessel aus der Konfiguration raus", async () => {
-  const { aufrufe, fetchImpl } = zaehlendeAnfrage();
-  await withStripeStub(fetchImpl, () =>
-    mitBillingWert("paymentCurrency", "usd", () => stripeBilling.createSetupCheckoutSession(SITZUNG_ARGUMENTE)),
-  );
-  assert.equal(aufrufe.length, 1);
-  assert.ok(aufrufe[0].url.endsWith("/v1/checkout/sessions"));
-  assert.equal(aufrufe[0].waehrung, "usd");
-  assert.equal(aufrufe[0].auth, `Bearer ${SECRET}`);
-});
-
 const unlesbar = () => ({
   ok: true,
   status: 200,
@@ -571,7 +330,7 @@ const unlesbar = () => ({
 
 const MIT_UNLESBARER_ANTWORT = [
   ["createCustomer", () => stripeBilling.createCustomer({ tenantRef: "tenant_a" }), { customerId: undefined }],
-  ["createSetupCheckoutSession", () => stripeBilling.createSetupCheckoutSession(SITZUNG_ARGUMENTE), {
+  ["createSubscriptionCheckoutSession", () => stripeBilling.createSubscriptionCheckoutSession(SITZUNG_ARGUMENTE), {
     url: undefined,
     sessionId: undefined,
   }],
@@ -589,20 +348,6 @@ for (const [name, aufruf, erwartet] of MIT_UNLESBARER_ANTWORT) {
     assert.deepEqual(ergebnis, erwartet);
   });
 }
-
-test("Antwort ohne lesbaren Koerper: getCheckoutSessionResult meldet die fehlende Karte", async () => {
-  await assert.rejects(
-    withStripeStub(async () => unlesbar(), () => stripeBilling.getCheckoutSessionResult("cs_1")),
-    { message: "Stripe getCheckoutSessionResult: kein payment_method (Karte nicht gespeichert)" },
-  );
-});
-
-test("Antwort ohne lesbaren Koerper: getSubscriptionCheckoutResult meldet die fehlende Subscription", async () => {
-  await assert.rejects(
-    withStripeStub(async () => unlesbar(), () => stripeBilling.getSubscriptionCheckoutResult("cs_1")),
-    { message: "Stripe getSubscriptionCheckoutResult: keine Subscription (Session nicht abgeschlossen)" },
-  );
-});
 
 test("Fehlermeldung ohne Detail: HTTP-Status steht ohne Nachsatz und ohne Leerzeichen am Ende", async () => {
   await assert.rejects(
@@ -655,16 +400,6 @@ test("Stripe-Anfrage: ohne Zustimmung keine Widerruf-Metadaten", async () => {
 
 test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch preferred_locales", async () => {
   const abo = await widerrufBody({});
-  let karte;
-  await withStripeStub(
-    async (_url, opts) => {
-      karte = opts.body;
-      return okJson({ id: "cs_2", url: "https://stripe.test/c/cs_2" });
-    },
-    () => stripeBilling.createSetupCheckoutSession(WIDERRUF_SESSION),
-  );
-  for (const body of [abo, karte]) {
-    assert.equal(body.get("locale"), null);
-    assert.deepEqual([...body.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
-  }
+  assert.equal(abo.get("locale"), null);
+  assert.deepEqual([...abo.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
 });

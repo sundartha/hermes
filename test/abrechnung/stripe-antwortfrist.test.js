@@ -57,7 +57,6 @@ const ABO_BEI_STRIPE = stripeAboFuer({
 });
 
 const STRIPE_GUTFALL_ANTWORTEN = {
-  "POST /v1/subscriptions": { id: ABO, items: ABO_POSITIONEN },
   "GET /v1/subscriptions": { object: "list", data: [ABO_BEI_STRIPE], has_more: false },
   [`GET /v1/subscriptions/${ABO}`]: { id: ABO, status: "active" },
   "POST /v1/checkout/sessions": { id: SITZUNG, url: CHECKOUT_URL },
@@ -86,19 +85,6 @@ const verbindungReisstAb = async () => ({
 });
 
 const keinGueltigesJson = async () => new Response("<html>kein json</html>", { status: 200 });
-
-const karteAbgelehnt = async () =>
-  Response.json(
-    {
-      error: {
-        type: "card_error",
-        code: "card_declined",
-        decline_code: "insufficient_funds",
-        message: "Your card was declined.",
-      },
-    },
-    { status: 402 },
-  );
 
 async function starteServer() {
   const { store, runner } = await makePgTestStore();
@@ -146,7 +132,6 @@ async function mitMandant(abo, pruefung) {
 }
 
 const ABRECHNUNG = "/api/self-service/billing";
-const SUBSCRIBE = { method: "POST", pfad: `${ABRECHNUNG}/subscribe`, body: { plan: "starter" } };
 const CHECKOUT = { method: "POST", pfad: `${ABRECHNUNG}/setup-checkout`, body: { plan: "starter" } };
 const RUECKKEHR = { method: "GET", pfad: `${ABRECHNUNG}/return?session_id=${SITZUNG}&plan=starter` };
 const KUENDIGEN = { method: "POST", pfad: `${ABRECHNUNG}/cancel` };
@@ -179,21 +164,6 @@ const NICHT_FREIGESCHALTET = { status: "suspended", planSlug: null, aboReferenz:
 const FREIGESCHALTET = { status: "active", planSlug: "starter", aboReferenz: ABO };
 const ABRECHNUNG_NICHT_ERREICHBAR = { error: "billing_unavailable" };
 
-test("Stripe-Körperfrist: bleibt der Körper der Abo-Anlage aus, antwortet subscribe mit 502 und schaltet den Mandanten nicht frei", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(koerperBleibtAus, s, SUBSCRIBE);
-    assert.equal(res.status, 502, ERWARTETER_FEHLER);
-    assert.deepEqual(res.body, ABRECHNUNG_NICHT_ERREICHBAR);
-    assert.deepEqual(await abrechnungsstand(s), NICHT_FREIGESCHALTET);
-  }));
-
-test("Stripe-Körperfrist: reißt die Verbindung im Körper der Abo-Anlage ab, antwortet subscribe mit 502 und schaltet den Mandanten nicht frei", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(verbindungReisstAb, s, SUBSCRIBE);
-    assert.equal(res.status, 502, ERWARTETER_FEHLER);
-    assert.deepEqual(await abrechnungsstand(s), NICHT_FREIGESCHALTET);
-  }));
-
 test("Stripe-Körperfrist: bleibt der Körper der Checkout-Sitzung aus, antwortet setup-checkout mit 502 statt einer leeren Adresse", () =>
   mitMandant(null, async (s) => {
     const res = await mitStripe(koerperBleibtAus, s, CHECKOUT);
@@ -201,25 +171,18 @@ test("Stripe-Körperfrist: bleibt der Körper der Checkout-Sitzung aus, antworte
     assert.deepEqual(res.body, ABRECHNUNG_NICHT_ERREICHBAR);
   }));
 
-test("[NIE1] nach Körperabbruch der Abo-Anlage bleibt der Mandant gesperrt, ohne Plan und ohne Abo-Referenz", async () => {
+test("[NIE1] nach Körperabbruch bei der Rückkehr bleibt der Mandant gesperrt, ohne Plan und ohne Abo-Referenz", async () => {
   for (const stripe of [koerperBleibtAus, verbindungReisstAb]) {
     await mitMandant(null, async (s) => {
-      const { status } = await mitStripe(stripe, s, SUBSCRIBE);
+      await mitStripe(stripe, s, RUECKKEHR);
       assert.deepEqual(
-        { status, ...(await abrechnungsstand(s)) },
-        { status: 502, ...NICHT_FREIGESCHALTET },
-        `Abo-Anlage nach Körperabbruch (${stripe.name}) darf nicht freischalten`,
+        await abrechnungsstand(s),
+        NICHT_FREIGESCHALTET,
+        `Rückkehr nach Körperabbruch (${stripe.name}) darf nicht freischalten`,
       );
     });
   }
 });
-
-test("[NIE2] rechtzeitige Antwort mit gültigem JSON: subscribe legt das Abo an und schaltet frei", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(stripeGutfall, s, SUBSCRIBE);
-    assert.deepEqual(res.body, { plan: "starter", currentPeriodEnd: PERIODE_ENDE });
-    assert.deepEqual(await abrechnungsstand(s), FREIGESCHALTET);
-  }));
 
 test("[NIE2] rechtzeitige Antwort mit gültigem JSON: setup-checkout liefert die Checkout-Adresse", () =>
   mitMandant(null, async (s) => {
@@ -234,28 +197,10 @@ test("[NIE2] rechtzeitige Antwort mit gültigem JSON: die Rückkehr bindet das A
     assert.deepEqual(await abrechnungsstand(s), FREIGESCHALTET);
   }));
 
-test("[NIE3] Körper einer rechtzeitigen 200-Antwort ist kein JSON: setup-checkout und subscribe antworten wie heute mit leerem Ergebnis", () =>
+test("[NIE3] Körper einer rechtzeitigen 200-Antwort ist kein JSON: setup-checkout antwortet wie heute mit leerem Ergebnis", () =>
   mitMandant(null, async (s) => {
     const checkout = await mitStripe(keinGueltigesJson, s, CHECKOUT);
     assert.deepEqual({ status: checkout.status, body: checkout.body }, { status: 200, body: {} });
-    const abo = await mitStripe(keinGueltigesJson, s, SUBSCRIBE);
-    assert.deepEqual({ status: abo.status, body: abo.body }, { status: 200, body: { plan: "starter" } });
-  }));
-
-test("[NIE4] Ablehnung der Karte bei der Abo-Anlage: subscribe antwortet weiter mit 502 billing_unavailable", () =>
-  mitMandant(null, async (s) => {
-    const anfragen = [];
-    const res = await mitStripe(
-      (url, init) => {
-        anfragen.push(`${init.method} ${new URL(url).pathname}`);
-        return karteAbgelehnt();
-      },
-      s,
-      SUBSCRIBE,
-    );
-    assert.deepEqual(anfragen, ["POST /v1/subscriptions"]);
-    assert.deepEqual({ status: res.status, body: res.body }, { status: 502, body: ABRECHNUNG_NICHT_ERREICHBAR });
-    assert.deepEqual(await abrechnungsstand(s), NICHT_FREIGESCHALTET);
   }));
 
 test("[NIE5] Stripe-Körperfrist: bleibt der Körper von Kündigen nach Status 200 aus, antwortet cancel wie heute mit Erfolg", () =>
@@ -278,17 +223,10 @@ test("Stripe-Körperfrist: das Protokoll der Route nennt bei Körperabbruch den 
   mitMandant(null, async (s) => {
     const fehler = [];
     t.mock.method(console, "error", (...args) => fehler.push(args.join(" ")));
-    await mitStripe(koerperBleibtAus, s, SUBSCRIBE);
-    await mitStripe(verbindungReisstAb, s, SUBSCRIBE);
     await mitStripe(koerperBleibtAus, s, CHECKOUT);
     await mitStripe(verbindungReisstAb, s, CHECKOUT);
     assert.deepEqual(
       fehler.filter((zeile) => zeile.startsWith(ROUTENFEHLER)),
-      [
-        `${ROUTENFEHLER} Die Frist ist abgelaufen`,
-        `${ROUTENFEHLER} terminated`,
-        `${ROUTENFEHLER} Die Frist ist abgelaufen`,
-        `${ROUTENFEHLER} terminated`,
-      ],
+      [`${ROUTENFEHLER} Die Frist ist abgelaufen`, `${ROUTENFEHLER} terminated`],
     );
   }));

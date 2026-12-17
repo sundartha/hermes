@@ -5,12 +5,10 @@ import express from "express";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { CHECKOUT_RETURN } from "../../src/portal-paths.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const HTTP_SERVER_ERROR = 500;
 const TENANT = "t-h11";
 
 function stubStore() {
@@ -43,77 +41,6 @@ async function mitApp(billing, ablauf, { audit = () => {}, store = stubStore(), 
     await new Promise((resolve) => server.close(resolve));
   }
 }
-
-test("h11 setup-checkout: scheitert Stripe beim Anlegen der Sitzung, antwortet der Server 500 statt gar nicht", async () => {
-  const billing = { createSetupCheckoutSession: () => Promise.reject(new Error("stripe down")) };
-  await mitApp(billing, async (base) => {
-    const res = await abrufMitFrist(`${base}/api/billing/setup-checkout`, { method: "POST" });
-    assert.equal(res.status, HTTP_SERVER_ERROR);
-  });
-});
-
-test("h11 checkout-return: scheitert Stripe beim Lesen der Sitzung, antwortet der Server 500 statt gar nicht", async () => {
-  const billing = { getCheckoutSessionResult: () => Promise.reject(new Error("stripe down")) };
-  await mitApp(billing, async (base) => {
-    const res = await abrufMitFrist(`${base}/api/billing/checkout-return?session_id=cs_h11`);
-    assert.equal(res.status, HTTP_SERVER_ERROR);
-  });
-});
-
-test("h11 setup-checkout: Rueckkehr-Adressen und Antwort stammen aus der oeffentlichen Adresse, Audit nennt den Mandanten", async () => {
-  const aufrufe = [];
-  const audits = [];
-  const billing = {
-    createSetupCheckoutSession: (args) => {
-      aufrufe.push(args);
-      return Promise.resolve({ url: "https://stripe.test/c/1" });
-    },
-  };
-  await mitApp(
-    billing,
-    async (base) => {
-      const res = await abrufMitFrist(`${base}/api/billing/setup-checkout`, { method: "POST" });
-      assert.deepEqual(await res.json(), { url: "https://stripe.test/c/1" });
-    },
-    { audit: (aktion, _req, detail) => audits.push([aktion, detail]) },
-  );
-  assert.deepEqual(aufrufe, [
-    {
-      tenantRef: TENANT,
-      customerId: "cus_h11",
-      successUrl: "https://agent.test/api/billing/checkout-return?session_id={CHECKOUT_SESSION_ID}",
-      cancelUrl: `https://agent.test${CHECKOUT_RETURN.CARD_CANCELED}`,
-      locale: "en",
-    },
-  ]);
-  assert.deepEqual(audits, [["billing_setup_checkout", `tenant=${TENANT}`]]);
-});
-
-test("h11 setup-checkout: die Karten-Session bekommt die Sprache der Seite, ohne oder mit fremder Sprache en", async () => {
-  const aufrufe = [];
-  const billing = {
-    createSetupCheckoutSession: (args) => {
-      aufrufe.push(args);
-      return Promise.resolve({ url: "https://stripe.test/c/1" });
-    },
-  };
-  const koerper = [{ sprache: "de" }, { sprache: "en" }, { sprache: "de-AT" }, { sprache: "fr" }, { sprache: 1 }, {}];
-  await mitApp(billing, async (base) => {
-    for (const body of koerper) {
-      const res = await abrufMitFrist(`${base}/api/billing/setup-checkout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      assert.equal(res.status, 200, JSON.stringify(body));
-    }
-  });
-  assert.deepEqual(
-    aufrufe.map((args) => args.locale),
-    ["de", "en", "de", "en", "en", "en"],
-    "locale der Seite an Stripe, sonst en",
-  );
-});
 
 test("h11 cost-truing sweep: Audit nennt uebersprungen und Deckung, ohne Deckung einen Strich", async () => {
   const audits = [];

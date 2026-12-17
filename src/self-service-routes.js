@@ -8,10 +8,9 @@ import { promptLineRejection } from "./routes/_validation.ts";
 import { selfServicePatch, hasCardOnFile, lockedSelfServiceKeys } from "./self-service.js";
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
-import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "./billing/card-setup.ts";
+import { startCheckoutWithStaleCustomerHeal } from "./billing/card-setup.ts";
 import { requirePublicUrl } from "./billing/payment-gate.ts";
 import {
-  createTenantSubscription,
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
@@ -23,11 +22,7 @@ import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { provisionAuditDetail } from "./billing/provision-outcome.ts";
 import { attemptCancellationMailConfirm } from "./billing/cancellation-mail.ts";
 import { setSubscriptionCancellation } from "./billing/subscription-cancellation.ts";
-import {
-  PROVISION_RETRY_OUTCOME,
-  resolveAutoProvisionRetry,
-  retriggerFailedProvisioning,
-} from "./billing/provision-retry.ts";
+import { PROVISION_RETRY_OUTCOME, resolveAutoProvisionRetry } from "./billing/provision-retry.ts";
 import {
   activeNumberFor,
   NUMBER_DISPLAY_STATUS,
@@ -50,19 +45,15 @@ import {
 } from "./newsletter-recipients.ts";
 import { newsletterConfirmUrl } from "./begriffe/newsletter-links.ts";
 import { hashEmail } from "./util.ts";
-import { ok } from "./utils/ergebnis.ts";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
-  HTTP_FORBIDDEN,
   HTTP_SEE_OTHER,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "./utils/http.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
-
-const NEXT_SETUP_CHECKOUT = "setup-checkout";
 
 const NUMBER_SETUP_REASON = Object.freeze({
   PAYMENT_METHOD: "payment_method_unsuitable",
@@ -119,14 +110,12 @@ async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
 
 function returnSuccessUrl(publicUrl, planSlug) {
   const base = `${publicUrl}/api/self-service/billing/return?session_id={CHECKOUT_SESSION_ID}`;
-  return planSlug ? `${base}&plan=${planSlug}` : base;
+  return `${base}&plan=${planSlug}`;
 }
 
 function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }) {
   const successUrl = returnSuccessUrl(config.server.publicUrl, planSlug);
   const cancelUrl = `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`;
-  if (!planSlug)
-    return billing.createSetupCheckoutSession({ tenantRef: tenant, customerId, successUrl, cancelUrl, locale });
   return billing.createSubscriptionCheckoutSession({
     tenantRef: tenant,
     customerId,
@@ -146,18 +135,10 @@ function createCheckoutSession({ billing, config, tenant, customerId, planSlug, 
 }
 
 function checkoutVoraussetzungen({ config, planSlug }) {
-  if (!planSlug) return { priceId: null };
   const priceId = priceIdForPlan(planSlug, config);
   if (!priceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "plan_unconfigured" } };
   if (!config.billing.stripeNumberSetupPriceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "setup_price_unconfigured" } };
   return { priceId };
-}
-
-async function subscribeAndActivate({ store, billing, config, tenant, planSlug, abgleichen }) {
-  const result = await createTenantSubscription({ store, billing, config, tenant, planSlug });
-  if (!result.ok) return result;
-  const { aktivierung } = await abgleichen();
-  return ok({ ...result.wert, profile: aktivierung?.profile, provisioned: aktivierung?.provisioned });
 }
 
 function asyncBilling(fn, onError) {
@@ -177,16 +158,6 @@ async function schreibeGeaenderteTarifDecke(store, tenant, aboGeaendert) {
   if (aboGeaendert) await store.tarifDeckeSchreiben?.(tenant);
 }
 
-async function finishCardOnlyReturn({ store, provision, config, audit, req, tenant }) {
-  const { outcome } = await retriggerFailedProvisioning({
-    store,
-    provision,
-    tenantId: tenant,
-    maxAttempts: config.provisioning.provisioningRetryMaxAttempts,
-  });
-  audit("self_service_card_saved", req, `tenant=${tenant} wiederanlauf=${outcome}`);
-}
-
 const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown() });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
@@ -200,7 +171,6 @@ const CONSENT_KOERPER = koerperMit({ consent: z.unknown() });
 const EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const EMPFAENGER_KOERPER = koerperMit({ email: z.unknown(), sprache: z.unknown() });
 const KUENDIGUNG_KOERPER = koerperMit({ sprache: z.unknown() });
-const ABO_KOERPER = koerperMit({ plan: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({
   plan: BEKANNTER_PLAN,
   sprache: z.unknown(),
@@ -537,7 +507,8 @@ export function makeSelfServiceRoutes({
         const tenant = req.tenant.tenantId;
         const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
         const locale = seitenSprache(sprache);
-        if (planSlug && hasActiveSubscription(store, tenant)) {
+        if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
+        if (hasActiveSubscription(store, tenant)) {
           const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant, null);
           if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
           audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
@@ -555,7 +526,7 @@ export function makeSelfServiceRoutes({
         audit(
           "self_service_setup_checkout",
           req,
-          `tenant=${tenant}${planSlug ? ` plan=${planSlug} mode=subscription` : ""}`,
+          `tenant=${tenant} plan=${planSlug} mode=subscription`,
         );
         res.json({ url: session.url });
       },
@@ -571,25 +542,13 @@ export function makeSelfServiceRoutes({
         const tenant = req.tenant.tenantId;
         const abfrage = pruefeAbfrage(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
         if (abfrage === undefined) return;
-        const sessionId = abfrage.session_id;
-
-        const carriedPlan = abfrage.plan;
-        if (!carriedPlan) {
-          const { ok } = await bindCardFromSession({ store, billing, tenant, sessionId });
-          if (!ok) {
-            audit("self_service_card_mismatch", req, `tenant=${tenant}`);
-            return res.status(HTTP_FORBIDDEN).json({ error: "customer_mismatch" });
-          }
-          await finishCardOnlyReturn({ store, provision, config, audit, req, tenant });
-          return res.redirect(CHECKOUT_RETURN.CARD_OK);
-        }
 
         const abgleich = await aboAbgleichen({ tenant, deps: abgleichDienste(req) });
         const aktiv = abgleich.ergebnis === KUNDENZUSTAND.AKTIV;
         audit(
           "self_service_subscribe",
           req,
-          `tenant=${tenant} plan=${carriedPlan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
+          `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
             (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
         );
         if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
@@ -597,33 +556,6 @@ export function makeSelfServiceRoutes({
         res.redirect(subscriptionReturnPath({ ok: true }));
       },
       (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),
-    ),
-  );
-
-  router.post(
-    "/api/self-service/billing/subscribe",
-    webAuthPendingMw,
-    asyncBilling(
-      async (req, res) => {
-        const tenant = req.tenant.tenantId;
-        const { plan: planSlug } = pruefeKoerper(res, { schema: ABO_KOERPER }, req.body);
-        const result = await subscribeAndActivate({
-          store, billing, config, tenant, planSlug, abgleichen: () => aboAbgleichen({ tenant, deps: abgleichDienste(req) }),
-        });
-        if (!result.ok) {
-          audit("self_service_subscribe_rejected", req, `tenant=${tenant} reason=${result.fehler}`);
-          const { status, body } = subscribeReject(result.fehler, planSlug);
-          return res.status(status).json(body);
-        }
-        audit(
-          "self_service_subscribe",
-          req,
-          `tenant=${tenant} plan=${planSlug} ${profileAuditDetail(result.wert.profile)} ${provisionAuditDetail(result.wert.provisioned)}`,
-        );
-        await store.tarifDeckeSchreiben?.(tenant);
-        res.json({ plan: result.wert.planSlug, currentPeriodEnd: result.wert.currentPeriodEnd });
-      },
-      billingUnavailable,
     ),
   );
 
@@ -736,12 +668,4 @@ function rejectInvalidAgentName(audit) {
     audit("self_service_settings_denied", req, `field=agentName reason=${rejection}`);
     res.status(HTTP_BAD_REQUEST).json({ error: "invalid_agent_name", reason: rejection });
   };
-}
-
-function subscribeReject(reason, planSlug) {
-  if (reason === "no_card")
-    return { status: HTTP_CONFLICT, body: { error: reason, next: NEXT_SETUP_CHECKOUT, plan: planSlug } };
-  if (reason === "already_subscribed") return { status: HTTP_CONFLICT, body: { error: reason } };
-  if (reason === "plan_unconfigured") return { status: HTTP_SERVER_ERROR, body: { error: reason } };
-  return { status: HTTP_BAD_REQUEST, body: { error: reason } };
 }

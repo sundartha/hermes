@@ -666,9 +666,6 @@
   "test/abrechnung/billing-subscribe.test.js": {
     "max-params": {
       "count": 1
-    },
-    "no-param-reassign": {
-      "count": 1
     }
   },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
@@ -760,7 +757,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/anmeldung/web-auth-pg.test.js": {
@@ -1049,7 +1046,7 @@
   },
   "test/website-onboarding/i9-self-service.test.js": {
     "no-restricted-syntax": {
-      "count": 25
+      "count": 23
     }
   },
   "test/website-onboarding/newsletter-recipients-confirm-unsub.test.js": {

@@ -1,4 +1,3 @@
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { CustomerMissingError } from "./errors.ts";
 import { schlafe } from "../utils/zeitquelle.ts";
 
@@ -9,11 +8,6 @@ interface Store {
 
 interface Billing {
   createCustomer: (args: { tenantRef: string }) => Promise<{ customerId: string }>;
-  getCheckoutSessionResult: (sessionId: string) => Promise<{
-    customerId: string;
-    paymentMethodId: string;
-    paymentMethodType?: string | null;
-  }>;
 }
 
 interface TenantStripePatch {
@@ -98,22 +92,4 @@ export function clearTenantPaymentMethod(store: Store, tenant: string): void {
     paymentMethodId: null,
     paymentMethodType: null,
   });
-}
-
-export async function bindCardFromSession({
-  store,
-  billing,
-  tenant,
-  sessionId,
-}: {
-  store: Store;
-  billing: Billing;
-  tenant: string;
-  sessionId: string;
-}): Promise<Ergebnis<null, "customer_mismatch">> {
-  const { customerId, paymentMethodId, paymentMethodType } =
-    await billing.getCheckoutSessionResult(sessionId);
-  if (!customerMatches(store, tenant, customerId)) return fehler("customer_mismatch");
-  bindPaymentMethodOnTenant(store, tenant, { customerId, paymentMethodId, paymentMethodType });
-  return ok(null);
 }

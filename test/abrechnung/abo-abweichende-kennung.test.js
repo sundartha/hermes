@@ -160,9 +160,10 @@ function mitHermes(liste, fn) {
     const betterStack = await starteBetterStackAttrappe();
     config.billing.betterstackAlertUrl = betterStack.url;
     const { basis, schliessen } = await hermesStarten({ store, runner, protokoll, messaging });
-    const abonnieren = (plan) => request("POST", `${basis}/api/self-service/billing/subscribe`, { cookie, body: { plan } });
+    const zurueckkehren = (plan) =>
+      request("GET", `${basis}/api/self-service/billing/return?session_id=cs_abweichend&plan=${plan}`, { cookie });
     try {
-      return await fn({ store, protokoll, sms, betterStack, abonnieren, sende: (ereignis) => signiertSenden(basis, ereignis) });
+      return await fn({ store, protokoll, sms, betterStack, zurueckkehren, sende: (ereignis) => signiertSenden(basis, ereignis) });
     } finally {
       await schliessen();
       await betterStack.close();
@@ -182,15 +183,14 @@ function aboEreignis(typ, aboKennung, metadata) {
 const ZUM_KUNDEN = { tenant_ref: KUNDE_TENANT, plan_slug: "starter" };
 const ZWEI_LAUFENDE = [stripeAbo(ABO_A, "active", STARTER_PREIS), stripeAbo(ABO_B, "active", BUSINESS_PREIS)];
 
-async function zweiMalAbonniert(h) {
-  assert.equal((await h.abonnieren("starter")).status, 502);
-  assert.equal((await h.abonnieren("business")).status, 200);
+async function zurueckVonDerBezahlseite(h) {
+  assert.equal((await h.zurueckkehren("business")).status, 302);
 }
 
 for (const typ of ["customer.subscription.created", "customer.subscription.updated"]) {
   test(`abweichende Kennung: ${typ} fuer anderes Abo ueberschreibt Kennung und Plan nicht, wenn Stripe zwei laufende Abos liefert`, async () => {
     await mitHermes(ZWEI_LAUFENDE, async (h) => {
-      await zweiMalAbonniert(h);
+      await zurueckVonDerBezahlseite(h);
       const vorher = h.store.tenantSubscription(KUNDE_TENANT);
       const antwort = await h.sende(aboEreignis(typ, ABO_A, ZUM_KUNDEN));
       assert.equal(antwort.status, 200);
@@ -203,7 +203,7 @@ for (const typ of ["customer.subscription.created", "customer.subscription.updat
 
 test("abweichende Kennung: Kuendigungsvormerkung fuer anderes Abo aendert nichts, wenn Stripe zwei laufende Abos liefert", async () => {
   await mitHermes(ZWEI_LAUFENDE, async (h) => {
-    await zweiMalAbonniert(h);
+    await zurueckVonDerBezahlseite(h);
     const vorher = h.store.tenantSubscription(KUNDE_TENANT);
     const ereignis = aboEreignis("customer.subscription.updated", ABO_A, ZUM_KUNDEN);
     ereignis.data.object.cancel_at_period_end = true;
@@ -215,7 +215,7 @@ test("abweichende Kennung: Kuendigungsvormerkung fuer anderes Abo aendert nichts
 
 test("gleiche Kennung wie gespeichert: Plan wird aus dem Abo bei Stripe gesetzt, kein Alarm", async () => {
   await mitHermes([stripeAbo(ABO_B, "active", STARTER_PREIS)], async (h) => {
-    await zweiMalAbonniert(h);
+    await zurueckVonDerBezahlseite(h);
     const antwort = await h.sende(aboEreignis("customer.subscription.updated", ABO_B, { ...ZUM_KUNDEN, plan_slug: "starter" }));
     assert.equal(antwort.status, 200);
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).planSlug, "starter");
@@ -225,7 +225,6 @@ test("gleiche Kennung wie gespeichert: Plan wird aus dem Abo bei Stripe gesetzt,
 
 test("Tenant ohne gespeicherte Kennung: created setzt Kennung und Plan aus dem Abo bei Stripe, kein Alarm", async () => {
   await mitHermes([stripeAbo(ABO_A, "active", STARTER_PREIS)], async (h) => {
-    assert.equal((await h.abonnieren("starter")).status, 502);
     assert.equal((await h.sende(aboEreignis("customer.subscription.created", ABO_A, ZUM_KUNDEN))).status, 200);
     const abo = h.store.tenantSubscription(KUNDE_TENANT);
     assert.equal(abo.subscriptionId, ABO_A);
@@ -236,7 +235,7 @@ test("Tenant ohne gespeicherte Kennung: created setzt Kennung und Plan aus dem A
 
 test("Ende eines anderen Abos loest keinen Abweichungs-Alarm aus und laesst das laufende Abo stehen", async () => {
   await mitHermes([stripeAbo(ABO_A, "canceled", STARTER_PREIS), stripeAbo(ABO_B, "active", BUSINESS_PREIS)], async (h) => {
-    await zweiMalAbonniert(h);
+    await zurueckVonDerBezahlseite(h);
     assert.equal((await h.sende(aboEreignis("customer.subscription.deleted", ABO_A, ZUM_KUNDEN))).status, 200);
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).subscriptionId, ABO_B);
     assert.equal(h.sms.length, 0);
@@ -245,7 +244,7 @@ test("Ende eines anderen Abos loest keinen Abweichungs-Alarm aus und laesst das 
 
 test("Ereignis ohne Abo-Kennung fuer Tenant mit Kennung: Plan wird aus dem Abo bei Stripe gesetzt, kein Alarm", async () => {
   await mitHermes([stripeAbo(ABO_B, "active", STARTER_PREIS)], async (h) => {
-    await zweiMalAbonniert(h);
+    await zurueckVonDerBezahlseite(h);
     const ereignis = aboEreignis("customer.subscription.updated", undefined, ZUM_KUNDEN);
     assert.equal((await h.sende(ereignis)).status, 200);
     assert.equal(h.store.tenantSubscription(KUNDE_TENANT).planSlug, "starter");

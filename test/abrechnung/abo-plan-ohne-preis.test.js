@@ -37,12 +37,13 @@ test("Abo mit Tarif ohne hinterlegten Stripe-Preis -> 500 plan_unconfigured, kei
     audit: () => {},
     config: withConfigNamespaces(CONFIG),
     billing: {
-      createSubscription: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      createCustomer: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
+      createSubscriptionCheckoutSession: async () => assert.fail("Stripe darf ohne Preis nicht aufgerufen werden"),
     },
     provision: async () => {},
   });
   try {
-    const res = await request("POST", `${app.base}/api/self-service/billing/subscribe`, {
+    const res = await request("POST", `${app.base}/api/self-service/billing/setup-checkout`, {
       cookie: app.cookie,
       body: { plan: "starter" },
     });

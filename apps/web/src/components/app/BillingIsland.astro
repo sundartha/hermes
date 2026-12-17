@@ -1,5 +1,5 @@
 ---
-// Billing-Insel (W3 + P2, Dashboard-Design-Spec §10): Karte hinterlegen, Abo
+// Billing-Insel (W3 + P2, Dashboard-Design-Spec §10): Zahlungsmittel-Status, Abo
 // buchen, Kuendigen/Reaktivieren -- der heute existierende Backend-Umfang, NUR
 // neu angeordnet/dargestellt (keine Datenwege/Endpunkte/Payloads geaendert).
 // Reihenfolge laut Spec §10 (unveraendert zum vorherigen Stand):
@@ -9,8 +9,8 @@
 //      "Fehler" ist keine Karten-/Abo-LAGE, sondern eine fehlgeschlagene AKTION
 //      -- s. die farblich abgesetzten Ruecklauf-/Fehlermeldungen weiter unten,
 //      showMessage)
-//   2. Zahlungsmittel ("Add payment method" -> POST .../setup-checkout -> Stripe-
-//      Redirect. Rueckkehr ueber ?card=ok|canceled|error)
+//   2. Zahlungsmittel (nur Status; Zahlungsarten verwaltet das Stripe-Kundenportal.
+//      Rueckkehr von der Bezahlseite ueber ?card=canceled|error)
 //   3. verbrauchtes/verbleibendes Kontingent (nur mit aktivem Abo, quotaFrom) +
 //      Minuten-Fortschrittsbalken (quotaUsedPercent, §10)
 //   4. Tarifwechsel: die Plan-Kacheln (aus dem Build-Spiegel lib/plans.js), NUR ohne
@@ -69,7 +69,6 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
         <rect x="1" y="4.5" width="22" height="3" fill="currentColor"></rect>
       </svg>
       <p id="billing-card-status" class="payment-card__status muted"></p>
-      <button id="billing-add" class="payment-card__action" type="button" data-i18n="addPaymentMethod">Add payment method</button>
     </div>
   </div>
 
@@ -125,16 +124,13 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
 
 <script>
   import {
-    ApiError,
     AUTH_STATE,
     AUTH_EVENT,
-    HTTP_UNAUTHORIZED,
     cardStatus,
     subscriptionFrom,
     quotaFrom,
     numberSetupFeeFrom,
     fetchTenantState,
-    startBillingSetupCheckout,
   } from "../../lib/api.js";
   import { quotaFillPercent } from "../../lib/quota-fill.js";
   import {
@@ -181,7 +177,6 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
   const portalSectionEl = document.getElementById("billing-portal-section");
   const portalLinkEl = document.getElementById("billing-portal");
   const cardStatusEl = document.getElementById("billing-card-status");
-  const addBtn = document.getElementById("billing-add");
   const quotaSectionEl = document.getElementById("billing-quota-section");
   const quotaBarEl = document.getElementById("quota-bar");
   const quotaBarFillEl = document.getElementById("quota-bar-fill");
@@ -246,10 +241,9 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     portalLinkEl.textContent = manageSubscriptionLabel();
   }
 
-  // 2. Zahlungsmittel: Karten-Status + Button-Text (1:1 zum Bestand).
+  // 2. Zahlungsmittel: Karten-Status.
   function renderCardSection(hasCard) {
     cardStatusEl.textContent = hasCard ? t("cardOnFile") : t("noCardOnFile");
-    addBtn.textContent = hasCard ? t("addDifferentCard") : t("addPaymentMethod");
   }
 
   // 3. Kontingent: quotaLine liefert null ohne aktives Abo -> die ganze Sektion UND
@@ -323,33 +317,6 @@ import { BILLING_PORTAL_PATH } from "../../lib/api.js";
     renderPlanTiles(data, sub);
     renderCancelBlock(sub);
   }
-
-  // Fehler -> kurze Meldung wie in der Vorlage (tenant.html addCard): 401 sagt
-  // "Session expired" (neu anmelden), alles andere die generische Meldung.
-  function checkoutErrorText(err) {
-    if (err instanceof ApiError && err.status === HTTP_UNAUTHORIZED) return t("billingSessionExpired");
-    return t("checkoutError");
-  }
-
-  // Checkout starten: POST liefert die Stripe-URL -> Browser dorthin leiten.
-  // Doppelklick-Schutz: der Button ist waehrend des Requests deaktiviert.
-  addBtn.addEventListener("click", async () => {
-    addBtn.disabled = true;
-    try {
-      const url = await startBillingSetupCheckout();
-      window.location.assign(url); // Redirect zur Stripe-Checkout-Seite
-    } catch (err) {
-      showBillingMsg(checkoutErrorText(err), false);
-      addBtn.disabled = false;
-    }
-  });
-
-  // Zurueck-Knopf aus dem Stripe-Checkout (18.09.2026): im Erfolgsfall bleibt der Knopf
-  // gesperrt, weil die Seite verlassen wird. Aus dem bfcache wiederhergestellt, liefe
-  // kein Skript neu -- ohne diese Zeile waere "Add a different card" danach tot.
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) addBtn.disabled = false;
-  });
 
   // Re-Fetch nach erfolgreicher Aktion: den State neu laden und per AUTH_EVENT an
   // ALLE Inseln (inkl. dieser) verteilen -> aktiver Plan, ggf. Nummer, ohne Reload.

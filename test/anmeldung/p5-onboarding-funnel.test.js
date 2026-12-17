@@ -21,7 +21,6 @@ import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 const SECRET = "p5-onboarding-secret-0123456789";
 const SUB = "sub-p5";
 const TENANT = "t_sub-p5";
-const PERIOD_END = 1893456000;
 const EINRICHTUNG_RUFNUMMER_CENT = 200;
 const CONFIG = {
   paymentEnabled: true,
@@ -29,19 +28,22 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   paymentCurrency: "eur",
 };
+const PORTAL_URL = "https://billing.stripe.test/p/session/p5";
 
-function fakeBilling() {
+function fakeBilling(checkoutSessions) {
   const angelegt = [];
   return {
-    createSubscription: async ({ planSlug }) => {
-      angelegt.push(stripeAboFuer({ config: { billing: CONFIG }, planSlug, aboKennung: "sub_new", kunde: "cus_p5" }));
-      return { subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END };
-    },
+    angelegt,
     listCustomerSubscriptions: async () => angelegt,
     retrievePaymentMethodType: async () => "card",
-    createSetupCheckoutSession: async () => ({ url: "https://stripe.test/checkout" }),
+    createSubscriptionCheckoutSession: async (params) => {
+      checkoutSessions.push(params);
+      return { url: "https://stripe.test/checkout", sessionId: "cs_p5" };
+    },
+    createPortalSession: async () => ({ url: PORTAL_URL }),
   };
 }
 
@@ -65,6 +67,8 @@ async function setup({ card = true, configOverride = {} } = {}) {
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const provisionSpy = [];
+  const checkoutSessions = [];
+  const billing = fakeBilling(checkoutSessions);
   const app = express();
   app.use(express.json());
   app.use(
@@ -74,7 +78,7 @@ async function setup({ card = true, configOverride = {} } = {}) {
       webAuthPendingMw,
       audit: () => {},
       config: withConfigNamespaces({ ...CONFIG, ...configOverride }),
-      billing: fakeBilling(),
+      billing,
       accounts,
       provision: async (t) => {
         provisionSpy.push(t);
@@ -90,19 +94,24 @@ async function setup({ card = true, configOverride = {} } = {}) {
     store,
     accounts,
     provisionSpy,
+    checkoutSessions,
+    stripeAbos: billing.angelegt,
     cookie: cookieFor(sessionId),
     close: () => new Promise((r) => server.close(r)),
   };
 }
 
-const subscribe = (s, plan) =>
-  request("POST", `${s.base}/api/self-service/billing/subscribe`, { cookie: s.cookie, body: { plan } });
+function bezahltUndZurueck(s, plan) {
+  s.stripeAbos.push(stripeAboFuer({ config: { billing: CONFIG }, planSlug: plan, aboKennung: "sub_new", kunde: "cus_p5" }));
+  return request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_p5&plan=${plan}`, { cookie: s.cookie });
+}
 
-test("(1) suspended + Karte -> subscribe aktiviert voll: active + kyc=card + provision 1x", async () => {
+test("(1) suspended + Karte -> Rueckkehr von der Bezahlseite aktiviert voll: active + kyc=card + provision 1x", async () => {
   const s = await setup();
   try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 200);
+    const res = await bezahltUndZurueck(s, "starter");
+    assert.equal(res.status, 302);
+    assert.equal(res.location, "/app?sub=ok");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "PG-Account ueber accounts.setStatus aktiviert");
     const t = s.store.load().tenants.find((x) => x.id === TENANT);
@@ -131,25 +140,12 @@ test("(2) suspended -> GET /state 403 (kein Daten-Leak: kein calls/settings)", a
   }
 });
 
-test("(3) suspended + KEINE Karte -> subscribe 409 no_card, keine Aktivierung", async () => {
-  const s = await setup({ card: false });
-  try {
-    const res = await subscribe(s, "starter");
-    assert.equal(res.status, 409);
-    assert.equal(JSON.parse(res.body).error, "no_card");
-    const acct = await s.accounts.resolve(SUB);
-    assert.equal(acct.status, "suspended", "kein Status-Flip ohne Karte");
-    assert.deepEqual(s.provisionSpy, [], "kein Provisioning ohne Karte");
-  } finally {
-    await s.close();
-  }
-});
-
 test("(4) suspended -> POST /billing/setup-checkout 200 {url} (nicht 403)", async () => {
   const s = await setup();
   try {
     const res = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
       cookie: s.cookie,
+      body: { plan: "starter" },
     });
     assert.equal(res.status, 200);
     assert.equal(typeof JSON.parse(res.body).url, "string");
@@ -178,11 +174,11 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
   }
 });
 
-test("(6) closed -> subscribe 403 (pending-mw Hard-Block, kein Reaktivieren)", async () => {
+test("(6) closed -> Rueckkehr 403 (pending-mw Hard-Block, kein Reaktivieren)", async () => {
   const s = await setup();
   try {
     await s.accounts.setStatus(TENANT, "closed");
-    const res = await subscribe(s, "starter");
+    const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 403);
     assert.deepEqual(s.provisionSpy, [], "geschlossener Tenant provisioniert nie");
   } finally {
@@ -190,13 +186,17 @@ test("(6) closed -> subscribe 403 (pending-mw Hard-Block, kein Reaktivieren)", a
   }
 });
 
-test("(7) idempotent: zweiter subscribe -> 409 already_subscribed, provision bleibt bei 1", async () => {
+test("(7) idempotent: zweiter Abschluss mit laufendem Abo -> Kundenportal statt zweiter Session, provision bleibt bei 1", async () => {
   const s = await setup();
   try {
-    assert.equal((await subscribe(s, "starter")).status, 200);
-    const second = await subscribe(s, "business");
-    assert.equal(second.status, 409);
-    assert.equal(JSON.parse(second.body).error, "already_subscribed");
+    assert.equal((await bezahltUndZurueck(s, "starter")).status, 302);
+    const second = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
+      cookie: s.cookie,
+      body: { plan: "business" },
+    });
+    assert.equal(second.status, 200);
+    assert.deepEqual(JSON.parse(second.body), { url: PORTAL_URL });
+    assert.deepEqual(s.checkoutSessions, [], "kein zweites Abo ueber eine neue Checkout-Session");
     assert.deepEqual(s.provisionSpy, [TENANT], "kein zweites Provisioning (Invariante 4)");
   } finally {
     await s.close();
@@ -206,7 +206,7 @@ test("(7) idempotent: zweiter subscribe -> 409 already_subscribed, provision ble
 test("(8) numberSetupFeeCents/currency drift-frei zwischen /state und /billing/status", async () => {
   const s = await setup();
   try {
-    assert.equal((await subscribe(s, "starter")).status, 200);
+    assert.equal((await bezahltUndZurueck(s, "starter")).status, 302);
     const stateRes = await request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
     const state = JSON.parse(stateRes.body);
     assert.equal(state.numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Zustand nennt den Preis Einrichtung Rufnummer aus dem Katalog");

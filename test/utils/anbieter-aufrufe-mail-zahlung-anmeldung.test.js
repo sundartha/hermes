@@ -63,6 +63,7 @@ const KONFIGURATION = {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ABO_MESSUNG_GEHEIMNIS,
     stripeStarterPriceId: "price_starter",
+    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeBusinessPriceId: "price_business",
     paymentCurrency: "eur",
     stripeCustomerRetryDelayMs: 0,
@@ -151,7 +152,7 @@ const empfaengerEintragen = (s, cookie) =>
   });
 
 const karteEinrichten = (s, cookie) =>
-  request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/setup-checkout`, { cookie, body: {} });
+  request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/setup-checkout`, { cookie, body: { plan: "starter" } });
 
 async function newsletterEintrag(brevo) {
   attrappe.brevo = brevo;
@@ -226,10 +227,10 @@ test("B2: wirft das Erfassen, bleibt die Antwort gleich und die Logzeile nennt n
   assert.deepEqual(ergebnis.zeilen, ["[anbieter-messung] Erfassen fehlgeschlagen anbieter=brevo vorgang=mail-senden"]);
 });
 
-test("S4: scheitert das Anlegen der Karten-Sitzung mit 500, zaehlt stripe/checkout-karte-anlegen/fehler", async () => {
+test("S4: scheitert das Anlegen der Abo-Sitzung mit 500, zaehlt stripe/checkout-abo-anlegen/fehler", async () => {
   const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, "kaputt")));
   assert.deepEqual(zaehlerPunkte(exporte), [
-    { anbieter: "stripe", vorgang: "checkout-karte-anlegen", ergebnis: "fehler", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
 });
@@ -239,7 +240,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
   const { ergebnis, exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_ZU_VIELE, "zu viele")));
   assert.deepEqual(antwortVon(ergebnis), antwortVon(ohne));
   assert.deepEqual(zaehlerPunkte(exporte), [
-    { anbieter: "stripe", vorgang: "checkout-karte-anlegen", ergebnis: "429", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "429", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   attrappe.stripe = (ziel) =>
@@ -256,20 +257,20 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
 
 test("PM6: ein Stripe-Fehler 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export", async () => {
   const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, FEHLERTEXT_MIT_429)));
-  const punkte = zaehlerPunkte(exporte).filter((p) => p.vorgang === "checkout-karte-anlegen");
-  assert.deepEqual(punkte, [{ anbieter: "stripe", vorgang: "checkout-karte-anlegen", ergebnis: "fehler", wert: 1 }]);
+  const punkte = zaehlerPunkte(exporte).filter((p) => p.vorgang === "checkout-abo-anlegen");
+  assert.deepEqual(punkte, [{ anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 }]);
   assert.ok(!JSON.stringify(exporte).includes("429 fuer"));
 });
 
 test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag mit nur anbieter und vorgang", async () => {
   const { exporte } = await gemessen(() => karteMitStripe(checkoutOk));
   assert.deepEqual(zaehlerPunkte(exporte), [
-    { anbieter: "stripe", vorgang: "checkout-karte-anlegen", ergebnis: "ok", wert: 1 },
+    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
   ]);
   const dauer = dauerPunkte(exporte).sort((a, b) => a.attribute.vorgang.localeCompare(b.attribute.vorgang));
   assert.deepEqual(dauer, [
-    { attribute: { anbieter: "stripe", vorgang: "checkout-karte-anlegen" }, anzahl: 1 },
+    { attribute: { anbieter: "stripe", vorgang: "checkout-abo-anlegen" }, anzahl: 1 },
     { attribute: { anbieter: "stripe", vorgang: "kunde-anlegen" }, anzahl: 1 },
   ]);
 });
