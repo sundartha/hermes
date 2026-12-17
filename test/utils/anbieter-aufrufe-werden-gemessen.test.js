@@ -21,11 +21,13 @@ const ERWARTETE_GRENZEN = 8;
 
 let vorgestellteNs = 0n;
 let telnyxAntwort = { status: HTTP_OK, koerper: { data: [] }, verzoegerungMs: 0 };
+const NACHFRAGE_OHNE_BESTELLUNG = { status: HTTP_OK, koerper: { data: [] } };
+let nachfrageAntwort = NACHFRAGE_OHNE_BESTELLUNG;
 const telnyxStub = http.createServer(async (req, res) => {
   req.resume();
   if (req.url.startsWith("/v2/number_orders?")) {
-    res.writeHead(HTTP_OK, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ data: [] }));
+    res.writeHead(nachfrageAntwort.status, { "content-type": "application/json" });
+    return res.end(JSON.stringify(nachfrageAntwort.koerper));
   }
   vorgestellteNs += BigInt(telnyxAntwort.verzoegerungMs) * NANOSEKUNDEN_JE_MS;
   res.writeHead(telnyxAntwort.status, { "content-type": "application/json" });
@@ -78,6 +80,8 @@ const zaehlerPunkte = (exporte) =>
   );
 const SUCHE = "nummern-suchen";
 const suchPunkte = (exporte) => zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === SUCHE);
+const NACHFRAGE = "bestellungen-nachfragen";
+const nachfragePunkte = (exporte) => zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === NACHFRAGE);
 const dauerPunkte = (exporte) =>
   metrikenVon(exporte, DAUER).flatMap((m) =>
     m.histogram.dataPoints.map((p) => ({ attribute: attribute(p), anzahl: Number(p.count), summe: p.sum })),
@@ -183,6 +187,32 @@ test("S1: eine erfolgreiche Nummernsuche zaehlt telnyx/nummern-suchen/ok genau e
   ]);
 });
 
+test("S1: die Nachfrage nach Bestellungen vor dem Kauf zaehlt telnyx/bestellungen-nachfragen/ok genau einmal", async () => {
+  const { exporte } = await einrichtungMitMessung(SUCHE_OK);
+  assert.deepEqual(
+    nachfragePunkte(exporte),
+    [{ anbieter: "telnyx", vorgang: NACHFRAGE, ergebnis: "ok", wert: 1 }],
+    "die Nachfrage ueber die Kundenreferenz wird gemessen",
+  );
+  const dauer = dauerPunkte(exporte).filter((punkt) => punkt.attribute.vorgang === NACHFRAGE);
+  assert.deepEqual(dauer.map((punkt) => punkt.anzahl), [1]);
+});
+
+test("S1: scheitert die Nachfrage nach Bestellungen mit 500, zaehlt sie als fehler und es wird nicht gesucht", async () => {
+  nachfrageAntwort = { status: HTTP_FEHLER, koerper: { errors: [{ code: "20000", title: "Stoerung" }] } };
+  let exporte;
+  try {
+    ({ exporte } = await einrichtungMitMessung(SUCHE_OK));
+  } finally {
+    nachfrageAntwort = NACHFRAGE_OHNE_BESTELLUNG;
+  }
+  assert.deepEqual(
+    zaehlerPunkte(exporte),
+    [{ anbieter: "telnyx", vorgang: NACHFRAGE, ergebnis: "fehler", wert: 1 }],
+    "die gescheiterte Nachfrage wird als fehler gemessen",
+  );
+});
+
 test("S2: eine Antwort 429 zaehlt als ergebnis 429", async () => {
   const { exporte } = await einrichtungMitMessung(SUCHE_429);
   assert.deepEqual(suchPunkte(exporte), [
@@ -243,10 +273,13 @@ test("B2: wirft das Erfassen bei jedem Messwert, ist die Antwort an den Kunden g
     warnung.mock.restore();
     return { antwortAnKunde, versuche: erfassen.mock.callCount(), warnungen };
   });
-  assert.equal(mitAusfall.versuche, 1);
-  assert.equal(mitAusfall.warnungen.length, 1);
-  assert.match(mitAusfall.warnungen[0], /anbieter=telnyx vorgang=nummern-suchen/);
-  assert.ok(!mitAusfall.warnungen[0].includes("Erfassen kaputt"));
+  const gemesseneVorgaenge = [NACHFRAGE, SUCHE];
+  assert.equal(mitAusfall.versuche, gemesseneVorgaenge.length, "Nachfrage und Suche werden beide gemessen");
+  assert.equal(mitAusfall.warnungen.length, gemesseneVorgaenge.length);
+  for (const [stelle, vorgang] of gemesseneVorgaenge.entries()) {
+    assert.match(mitAusfall.warnungen[stelle], new RegExp(`anbieter=telnyx vorgang=${vorgang}$`));
+  }
+  assert.ok(!mitAusfall.warnungen.join("\n").includes("Erfassen kaputt"));
   assert.deepEqual(mitAusfall.antwortAnKunde, ohne);
 });
 
@@ -289,6 +322,7 @@ const VORGAENGE = [
   ["sms-senden", () => messaging("telnyx").sendSms({ from: "+1", to: "+2", body: "x" })],
   ["nummern-suchen", () => numberProvisioning("telnyx").searchNumbers({ countryCode: "US" })],
   ["nummer-kaufen", () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100" })],
+  ["bestellungen-nachfragen", () => numberProvisioning("telnyx").bestellungenZurReferenz("hermes-num_x")],
   ["nummer-freigeben", () => numberProvisioning("telnyx").releaseNumber("pn_x")],
   ["nummer-nachschlagen", () => providerConfigRead("telnyx").findPhoneNumber("+12025550100")],
 ];
