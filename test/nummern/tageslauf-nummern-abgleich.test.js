@@ -402,7 +402,7 @@ test(`Tageslauf-11: genau ${HOECHSTENS_LOESCHEN_JE_LAUF} Nummern ohne Konto werd
 
 const NEUER_KUNDE = "t_tageslauf_neu";
 
-const bestellteNummerDes = (store, tenantId) => store.load().numbers.find((nummer) => nummer.tenantId === tenantId);
+const bestellteNummerDes = (store, tenantId) => store.load().numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status !== "released");
 
 function kaufteilLief(hermes, attrappe) {
   const neu = bestellteNummerDes(hermes.store, NEUER_KUNDE);
