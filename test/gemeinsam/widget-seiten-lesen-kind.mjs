@@ -1,5 +1,6 @@
 import { registerTools } from "../../src/mcp-tools.js";
 
+const SETZT_UEBERSETZUNG = /HermesI18n\s*=\s*\{/;
 const leser = [];
 const server = {
   registerTool() {},
@@ -10,4 +11,4 @@ const server = {
 };
 registerTools(server, { uiHost: { enabled: true }, language: "en" });
 const seiten = await Promise.all(leser.map(async (lesen) => (await lesen()).contents[0].text));
-process.stdout.write(JSON.stringify({ seiten: seiten.length, mitUebersetzung: seiten.filter((html) => html.includes("HermesI18n = {")).length }));
+process.stdout.write(JSON.stringify({ seiten: seiten.length, mitUebersetzung: seiten.filter((html) => SETZT_UEBERSETZUNG.test(html)).length }));

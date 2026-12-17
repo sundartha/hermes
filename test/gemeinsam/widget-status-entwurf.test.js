@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+
+const karte = await import("../../src/ui/widgets/agent-status/karte.ts").catch(() => ({}));
 
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["agent-status"]);
 const STATUS = WIDGETS["agent-status"];
-const NEUE_VERSION = 44;
+const NEUE_VERSION = 45;
 
 function stil(html) {
   return [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
@@ -74,8 +75,8 @@ function seiteMitStatus() {
       ziel.beobachter.push(this.rueckruf);
     }
   }
-  const kontext = vm.createContext({ document, MutationObserver, window: {} });
-  for (const code of skriptbloecke(STATUS).filter((s) => s.includes("planUsagePercent"))) vm.runInContext(code, kontext);
+  assert.equal(typeof karte.nutzungZeigen, "function", "src/ui/widgets/agent-status/karte.ts stellt nutzungZeigen(dokument, Beobachter) bereit");
+  karte.nutzungZeigen(document, MutationObserver);
   return { quelle, nutzung, balken };
 }
 

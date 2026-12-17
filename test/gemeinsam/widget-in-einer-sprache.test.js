@@ -5,6 +5,7 @@ import { parsers } from "prettier/plugins/html";
 import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
+import { nachgestelltesFenster, uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
@@ -470,18 +471,14 @@ test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist en
 
 function i18nMitSchluessel(html, schluessel) {
   const beschriftung = fakeLabel(schluessel);
-  const listeners = {};
-  const sandbox = {};
-  sandbox.window = sandbox;
-  sandbox.document = { documentElement: { lang: "" }, readyState: "complete", querySelectorAll: () => [beschriftung], addEventListener() {} };
-  sandbox.addEventListener = (type, handler) => {
-    listeners[type] = handler;
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(skriptMit(html, "HermesI18n = {"), sandbox);
+  const [skript] = uebersetzungsskripte(html);
+  assert.ok(skript, "das Widget bringt das Skript mit, das HermesI18n setzt");
+  const seite = nachgestelltesFenster({ beschriftungen: [beschriftung] });
+  vm.createContext(seite.fenster);
+  vm.runInContext(skript, seite.fenster);
   return {
     beschriftung,
-    toolResult: (meta) => listeners.message({ data: { method: METHOD_TOOL_RESULT, params: { _meta: meta } } }),
+    toolResult: (meta) => seite.werkzeugergebnis(meta),
   };
 }
 

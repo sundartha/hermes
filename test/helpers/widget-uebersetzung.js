@@ -28,6 +28,24 @@ export async function uebersetzungLaden() {
   return modul;
 }
 
+const FLUEGEL_PLATZ = "[data-wing-canvas]";
+
+function neutralesElement() {
+  return {
+    textContent: "",
+    style: { setProperty() {} },
+    classList: { toggle() {} },
+    setAttribute() {},
+    firstChild: null,
+    appendChild: (kind) => kind,
+    removeChild: (kind) => kind,
+  };
+}
+
+class NeutralerBeobachter {
+  observe() {}
+}
+
 export function nachgestelltesFenster({ readyState = "complete", beschriftungen = [] } = {}) {
   const documentElement = { lang: "" };
   const hoerer = {};
@@ -38,10 +56,13 @@ export function nachgestelltesFenster({ readyState = "complete", beschriftungen 
     documentElement,
     readyState,
     querySelectorAll: (selektor) => (selektor === "[data-i18n]" ? beschriftungen : []),
+    querySelector: (selektor) => (selektor === FLUEGEL_PLATZ ? null : neutralesElement()),
+    createElement: () => neutralesElement(),
     addEventListener: (art, fn) => {
       dokumentHoerer[art] = fn;
     },
   };
+  fenster.MutationObserver = NeutralerBeobachter;
   fenster.addEventListener = (art, fn) => {
     hoerer[art] = fn;
   };
@@ -79,9 +100,13 @@ export function uebersetzungsskripteImKopf(html) {
   return skriptbloecke(kopf).filter((code) => setztUebersetzung(code));
 }
 
+export function uebersetzungsskripte(html) {
+  return skriptbloecke(html).filter((code) => setztUebersetzung(code));
+}
+
 export function uebersetzungDerSeite(html, optionen) {
-  const [skript] = uebersetzungsskripteImKopf(html);
-  assert.ok(skript, "die Seite bringt im <head> das Skript mit, das beim Ausfuehren HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt");
+  const [skript] = uebersetzungsskripte(html);
+  assert.ok(skript, "die Seite bringt das Skript mit, das beim Ausfuehren HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt");
   const seite = nachgestelltesFenster(optionen);
   vm.createContext(seite.fenster);
   vm.runInContext(skript, seite.fenster);

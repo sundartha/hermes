@@ -5,6 +5,7 @@ import { parsers } from "prettier/plugins/html";
 
 import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
+import { uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
@@ -50,7 +51,11 @@ class Knoten {
     this.attribute = new Map(Object.entries(attribute));
     this.kinder = [];
     this.eigenerText = "";
-    this.style = {};
+    this.style = {
+      setProperty: (name, wert) => {
+        this.style[name] = wert;
+      },
+    };
     this.className = attribute.class ?? "";
     this.classList = {
       add: (name) => this.klassen(name, true),
@@ -239,8 +244,9 @@ function anrufliste() {
 function statuskarte() {
   const html = WIDGETS["agent-status"];
   const seite = seiteFuer(html);
-  vm.runInContext(skriptMit(html, "HermesI18n = {"), seite.fenster);
-  vm.runInContext(skriptMit(html, "callsThisMonth"), seite.fenster);
+  const [kartenskript] = uebersetzungsskripte(html);
+  assert.ok(kartenskript, "die ausgelieferte Statuskarte bringt das Kartenskript mit, das HermesI18n setzt");
+  vm.runInContext(kartenskript, seite.fenster);
   return seite;
 }
 

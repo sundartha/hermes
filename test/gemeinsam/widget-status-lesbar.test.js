@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
-import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+
+const karte = await import("../../src/ui/widgets/agent-status/karte.ts").catch(() => ({}));
 
 const STATUS = (await ausgelieferteWidgets())["agent-status"];
 const WOERTERBUCH = BESCHRIFTUNGEN;
@@ -121,8 +122,8 @@ function seite(sprache, mitWoerterbuch = true) {
   const i18n = { uebersetze: (key) => (i18n.sprache === "en" ? key : (WOERTERBUCH[i18n.sprache]?.[key] ?? key)) };
   i18n.sprache = sprache;
   const fenster = mitWoerterbuch ? { HermesI18n: i18n } : {};
-  const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });
-  for (const code of skriptbloecke(STATUS).filter((s) => s.includes('data-mcp="callsThisMonth"'))) vm.runInContext(code, kontext);
+  assert.equal(typeof karte.anrufeZeigen, "function", "src/ui/widgets/agent-status/karte.ts stellt anrufeZeigen(dokument, Beobachter, fenster) bereit");
+  karte.anrufeZeigen(dokument, MutationObserver, fenster);
   return { anrufe, wurzel, i18n };
 }
 
