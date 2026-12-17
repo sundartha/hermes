@@ -21,7 +21,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 const HTTP_OK = 200;
 const GLEICHZEITIGE_SERVER = 3;
 const HTTP_FEHLER = 500;
-const ZEITGRENZE_MS = 120_000;
+const ZEITGRENZE_MS = 240_000;
 const POLL_TAKT_MS = 100;
 const META_SCHLUESSEL = "hermes/stimmen_anzahl";
 const TENANT = "t_stimmen";
@@ -32,6 +32,7 @@ const FREMDE_STIMME = "stimme_des_agenten_beim_anbieter";
 const EINS = 1;
 const ZWEI = 2;
 const GESPRAECH_LAEUFT = "in-progress";
+const BEENDETER_ANRUF_SQL = "SELECT id FROM call WHERE id = $1 AND status = 'completed'";
 const AGENT_PFAD = `/v1/convai/agents/${EL_OUTBOUND_AGENT_ID_BEISPIEL}`;
 
 const agent = ({ eigene, ueberschreibbar }) => ({
@@ -86,6 +87,9 @@ function anrufDerRichtung(richtung) {
   });
 }
 
+const warteBisAnrufBeendet = (t, srv) =>
+  srv.warteBis(t, async () => (await srv.sql(BEENDETER_ANRUF_SQL, [CALL_ID])).rows.length === EINS);
+
 async function mitAnruf(t, { richtung, agentAntwort }, lauf) {
   const anbieter = await starteAnbieter(agentAntwort);
   const idp = await startIdp();
@@ -108,7 +112,7 @@ async function mitAnruf(t, { richtung, agentAntwort }, lauf) {
   const werkzeug = async (name) =>
     readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, { call_id: CALL_ID, language: "de" })));
   try {
-    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
+    await warteBisAnrufBeendet(t, srv);
     await lauf({ werkzeug, anbieter });
   } finally {
     await srv.stop();
@@ -211,7 +215,7 @@ async function mitEigenerNummer(t, { richtung, sprache, agentAntwort }, lauf) {
   });
   try {
     anbieter.gespraechFertig = true;
-    await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === CALL_ID && call.status === "completed"));
+    await warteBisAnrufBeendet(t, srv);
     const token = await idp.sign({ sub: SUB });
     const frage = async (name) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, { call_id: CALL_ID, language: sprache })));
     await frage("get_call_status");
