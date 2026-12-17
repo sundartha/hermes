@@ -549,11 +549,9 @@ export function mandantIstAktiverKunde(state: MandantZustand, tenantId: string):
 }
 
 export function mandantenMitHaengenderNummer(state: MandantUndNummern): string[] {
-  const mandanten = state.numbers
-    .filter((number) => number.status === NUMBER_STATUS.PROVISIONING)
-    .filter((number) => mandantIstAktiverKunde(state as unknown as MandantZustand, number.tenantId))
-    .map((number) => number.tenantId);
-  return [...new Set(mandanten)];
+  const haengende = state.numbers.filter((number) => number.status === NUMBER_STATUS.PROVISIONING);
+  const aktive = haengende.filter((number) => mandantIstAktiverKunde(state, number.tenantId));
+  return [...new Set(aktive.map((number) => number.tenantId))];
 }
 
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {
