@@ -19,7 +19,7 @@ const MELDUNG_ENDE_OHNE_ABRECHNUNG =
 const MELDUNG_ENDE_SCHRITT =
   "Ein Anrufende beschreibst du als Angabe an beendeAnruf aus src/telephony/anruf-abschluss.ts; Ende-Schreiber und Ende-Anspruch nennen nur src/telephony/anruf-abschluss.ts, src/telephony/call-termination.ts und src/telephony/ende-anspruch.ts.";
 const MELDUNG_ANRUFENDE_SCHREIBER =
-  "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe endeSchreiben oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.";
+  "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store.js und src/store/ nur src/telephony/anruf-abschluss.ts; rufe beendeAnruf oder ergebnisSchreiben von dort auf und beziehe den Speichertyp als Endespeicher von dort.";
 const MELDUNG_ANRUF_FELDER =
   "{{feld}} an einem Anruf schreibt nur {{eingang}}: setzeEnde oder setzeZusammenfassung von dort nutzen (ausserhalb der Speicherschicht über src/store.js oder src/telephony/anruf-abschluss.ts). Ist das Objekt kein Anruf, braucht es in tools/eslint-rules/anrufende.js ein Paar aus Datei und Objektname mit seinem Begriff.";
 
