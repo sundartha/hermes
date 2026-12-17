@@ -1,6 +1,7 @@
 import { jetztMs } from "../utils/zeitquelle.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
+import { kundenreferenz } from "../begriffe/nummern-vergabe.ts";
 
 const MINDESTALTER_MS = MS_PER_DAY;
 const HOECHSTENS_LOESCHEN_JE_LAUF = 3;
@@ -18,6 +19,10 @@ interface BekannteNummer {
   e164: string | null;
 }
 
+interface HermesNummer extends BekannteNummer {
+  offeneNummerId: string | null;
+}
+
 interface Logger {
   warn: (message: string) => void;
 }
@@ -26,13 +31,14 @@ interface Abhaengigkeiten {
   bereiche: {
     nummernkauf: {
       aktiveKundenOhneNummer: () => Promise<string[]>;
-      bekannteNummern: () => Promise<BekannteNummer[] | null>;
+      bekannteNummern: () => Promise<HermesNummer[] | null>;
     };
   };
   provision: (tenantId: string) => Promise<unknown>;
   numberProvisioner: {
     alleNummern: () => Promise<TelnyxNummer[]>;
     releaseNumber: (providerNumberId: string) => Promise<unknown>;
+    bestellungenZurReferenz: (referenz: string) => Promise<{ e164: string | null }[]>;
   } | null;
   auditStore: { record: (eintrag: { action: string; detail: string }) => Promise<unknown> };
   eigeneVerbindung: () => string | null | undefined;
@@ -66,6 +72,19 @@ function ohneKonto(telnyx: TelnyxNummer[], bekannte: BekannteNummer[], eigeneVer
   );
 }
 
+async function bestellteNummern(
+  numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>,
+  bekannte: HermesNummer[],
+): Promise<BekannteNummer[]> {
+  const bestellt: BekannteNummer[] = [];
+  for (const { offeneNummerId } of bekannte) {
+    if (!offeneNummerId) continue;
+    const bestellungen = await numberProvisioner.bestellungenZurReferenz(kundenreferenz(offeneNummerId));
+    bestellt.push(...bestellungen.map(({ e164 }) => ({ anbieterId: null, e164 })));
+  }
+  return bestellt;
+}
+
 async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigeneVerbindung, logger }: Required<Abhaengigkeiten>): Promise<void> {
   const verbindung = eigeneVerbindung();
   if (!verbindung || !numberProvisioner) return;
@@ -76,7 +95,8 @@ async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigene
     logger.warn("[abgleich-nummern] Hermes kennt 0 Nummern, es wird nichts geloescht");
     return;
   }
-  const zuLoeschen = ohneKonto(telnyx, bekannte, verbindung);
+  const bestellt = await bestellteNummern(numberProvisioner, bekannte);
+  const zuLoeschen = ohneKonto(telnyx, [...bekannte, ...bestellt], verbindung);
   if (zuLoeschen.length > HOECHSTENS_LOESCHEN_JE_LAUF) {
     logger.warn(`[abgleich-nummern] ${String(zuLoeschen.length)} Nummern ohne Konto, mehr als ${String(HOECHSTENS_LOESCHEN_JE_LAUF)}: es wird nichts geloescht`);
     return;

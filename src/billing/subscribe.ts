@@ -11,10 +11,6 @@ interface SubscriptionReader {
   tenantSubscription: (tenant: string) => Subscription;
 }
 
-interface SubscriptionClearer extends SubscriptionReader {
-  setTenantSubscription: (tenant: string, patch: { subscriptionId: null }) => unknown;
-}
-
 interface Config {
   billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>;
 }
@@ -59,9 +55,4 @@ export function hasActiveSubscription(store: SubscriptionReader, tenant: string)
   if (zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) return true;
   if (zustand === KUNDENZUSTAND.BEENDET || zustand === KUNDENZUSTAND.OHNE_ABO) return false;
   return !!subscriptionId;
-}
-
-export function clearSubscriptionReference(store: SubscriptionClearer, tenant: string): void {
-  if (!hasActiveSubscription(store, tenant)) return;
-  store.setTenantSubscription(tenant, { subscriptionId: null });
 }

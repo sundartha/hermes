@@ -1,4 +1,3 @@
-import { TENANT_STATUS } from "../../begriffe/mandant.ts";
 import { safeEqual } from "../../util.ts";
 import { MS_PER_DAY } from "../../utils/timer.ts";
 import { tenantsOf } from "./grundlagen.js";
@@ -38,12 +37,6 @@ export function cancellationMailPending(state, tenantId) {
 
 export function tenantsPendingCancellationMail(state) {
   return tenantsOf(state).filter((tenant) => tenant.cancellationMailPending);
-}
-
-export function tenantsForStaleSubscriptionReconcile(state) {
-  return tenantsOf(state).filter(
-    (tenant) => tenant.stripeSubscriptionId && tenant.status !== TENANT_STATUS.ACTIVE,
-  );
 }
 
 export function tenantsForPaymentMethodTypeReconcile(state) {

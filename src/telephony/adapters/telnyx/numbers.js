@@ -71,7 +71,9 @@ async function nummernSeiteLesen(seite) {
   await assertTelnyxOk(res, "alleNummern", INCLUDE_TELNYX_DETAIL);
   const json = await res.json().catch(() => null);
   if (!Array.isArray(json?.data)) throw new Error("Telnyx alleNummern: Antwort ohne Liste");
-  return { eintraege: json.data, seiten: Number(json.meta?.total_pages ?? 1) };
+  const seiten = json.meta?.total_pages;
+  if (!Number.isInteger(seiten)) throw new Error("Telnyx alleNummern: Antwort ohne Seitenzahl");
+  return { eintraege: json.data, seiten };
 }
 
 export const telnyxNumberProvisioning = {

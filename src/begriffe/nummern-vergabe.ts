@@ -13,6 +13,8 @@ export const NUMBER_HOLD_REASON = Object.freeze({
   NON_TELNYX: "non_telnyx_manual",
 });
 
+export const kundenreferenz = (numberId: string): string => `hermes-${numberId}`;
+
 export const GLOBAL_CAP_REASON = "global_cap";
 
 export const NUMMERNKAUF_AUFGEGEBEN_REASON = "nummernkauf_aufgegeben";
