@@ -4,7 +4,7 @@ import { env } from "node:process";
 const SPRUNG_SCHLUESSEL = "SERVER_UHR_SPRUNG_MS";
 const NUR_DATE_NOW_SCHLUESSEL = "SERVER_UHR_NUR_DATE_NOW";
 const SPRUNG_SIGNAL = "SIGUSR2";
-const NACH_HOECHSTDAUER_MS = 1_900_000;
+const NACH_HOECHSTDAUER_MS = 7_300_000;
 const MELDUNG = "[test-uhr] versatz_ms=";
 const GEMELDETE_VERSAETZE = /\[test-uhr\] versatz_ms=(\d+)\n/g;
 const EREIGNIS_AENDERUNG = "aenderung";

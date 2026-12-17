@@ -297,7 +297,10 @@ async function gewaehlterAnruf(t) {
 }
 
 async function abgehobenerAnruf(t) {
-  const callId = await gewaehlterAnruf(t);
+  return hebtAb(t, await gewaehlterAnruf(t));
+}
+
+async function hebtAb(t, callId) {
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
   await speicherBis(t, () =>
@@ -415,11 +418,14 @@ test("7775-K6: erst die nachgeholten 7 Cent erreichen die Kostendecke; danach le
   const { srv } = umgebung;
   const callId = await nachWiedergabeFrist(t);
   const nachgeholt = [callId];
-  await mitSperre(SPERRE_ABRECHNUNG, async () => {
+  const vorNachholen = await mitSperre(SPERRE_ABRECHNUNG, async () => {
     await sende(callId, "call.hangup");
     await speicherBis(t, () => abrechnungGescheitert(callId));
     await srv.abschlussAbwarten();
-    const vorNachholen = await abgehobenerAnruf(t);
+    return gewaehlterAnruf(t);
+  });
+  await hebtAb(t, vorNachholen);
+  await mitSperre(SPERRE_ABRECHNUNG, async () => {
     await sende(vorNachholen, "call.hangup");
     await speicherBis(t, async () => (await anrufIn(vorNachholen)).status !== "active");
     await speicherBis(t, () => abrechnungGescheitert(vorNachholen));

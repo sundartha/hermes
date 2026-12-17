@@ -9,6 +9,8 @@ import { HTTP_OK, baueHarness, beendeAktiveCalls, leererZustand, seedAusgehender
 
 const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
+const ABGEHOBEN_VOR_S = 30;
+const EINE_ANGEFANGENE_MINUTE = 1;
 const GESPRAECH = {
   conversation_id: "conv_poll_fristabbruch_5113",
   status: "done",
@@ -23,7 +25,7 @@ const GESPRAECH = {
 
 test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht gefangen: kein Ende, keine Abrechnung, keine Freigabe, keine Fehlermeldung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
-  const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
+  const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const freigegeben = [];
   const { el, store, gebucht } = baueHarness(state);
   store.addActionItem = () => {
@@ -79,7 +81,7 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
 
 test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabbruch ist, wird im Nachlauf gemeldet; Anrufende und Freigabe laufen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
-  const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
+  const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const freigegeben = [];
   const freigaben = new EventEmitter();
   const { el, store, gebucht } = baueHarness(state);
@@ -105,13 +107,13 @@ test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabb
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(`call=${call.id}`)), zeilen.join("\n"));
   assert.equal(call.status, "completed");
   assert.deepEqual(freigegeben, [call.id]);
-  assert.deepEqual(gebucht, [1]);
+  assert.deepEqual(gebucht, [EINE_ANGEFANGENE_MINUTE]);
 });
 
 for (const [name, ablehnen] of [["null", () => Promise.reject(null)], ["undefined", () => Promise.reject(undefined)]]) {
   test(`Scheitert das Sichern im Nachlauf mit ${name}, wird es gemeldet; Anrufende und Freigabe laufen`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const state = leererZustand();
-    const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
+    const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
     const freigegeben = [];
     const freigaben = new EventEmitter();
     const { el, store, gebucht } = baueHarness(state);
@@ -135,6 +137,6 @@ for (const [name, ablehnen] of [["null", () => Promise.reject(null)], ["undefine
     assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(`call=${call.id}`)), zeilen.join("\n"));
     assert.equal(call.status, "completed");
     assert.deepEqual(freigegeben, [call.id]);
-    assert.deepEqual(gebucht, [1]);
+    assert.deepEqual(gebucht, [EINE_ANGEFANGENE_MINUTE]);
   });
 }

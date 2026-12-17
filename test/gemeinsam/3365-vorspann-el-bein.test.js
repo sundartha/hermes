@@ -27,6 +27,7 @@ const EINMAL = 1;
 const AUDIO_BYTES = 200_000;
 const ZWEIMAL = 2;
 const EL_KLINGEL_FRIST_S = 10;
+const BETREIBER_HOECHSTDAUER_S = 7200;
 const AGENT_ID = "agent_3365_h2b";
 const OBJECTIVE = "Termin am Donnerstag vereinbaren";
 const APP_ID = "cc_app_3365_2b";
@@ -206,7 +207,7 @@ test("3365-D1: call.answered -> EL-Wahl und playback_start laufen gleichzeitig, 
       sip_auth_password: SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD,
       sip_transport_protocol: "TCP",
       timeout_secs: EL_KLINGEL_FRIST_S,
-      time_limit_secs: call.maxDurationS,
+      time_limit_secs: BETREIBER_HOECHSTDAUER_S,
       webhook_url: `${PUBLIC_URL}/voice/vorspann?callId=${callId}`,
       command_id: `vorspann-${callId}-el`,
     });

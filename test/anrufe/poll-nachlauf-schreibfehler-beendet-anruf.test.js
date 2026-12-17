@@ -9,6 +9,8 @@ import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_
 
 const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
+const ABGEHOBEN_VOR_S = 30;
+const EINE_ANGEFANGENE_MINUTE = 1;
 const NAECHSTER_SCHRITT = "Bring the vehicle registration to the appointment on March 3.";
 const GESPRAECH = {
   conversation_id: "conv_poll_schreibfehler_5113",
@@ -24,7 +26,7 @@ const GESPRAECH = {
 
 test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wird gemeldet, Anrufende und Leitungsplatz-Freigabe laufen trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
-  const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
+  const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const freigegeben = [];
   const freigaben = new EventEmitter();
   const { el, store, gebucht } = baueHarness(state);
@@ -60,6 +62,6 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
   assert.ok(call.endedAt);
   assert.deepEqual(freigegeben, [call.id]);
   assert.deepEqual(unbehandelt, []);
-  assert.deepEqual(gebucht, [1]);
+  assert.deepEqual(gebucht, [EINE_ANGEFANGENE_MINUTE], "gebucht wird ab dem Abheben nach Hermes' Uhr, nicht nach der Anbieterdauer");
   assert.deepEqual(state.actionItems.filter((punkt) => punkt.callId === call.id), []);
 });
