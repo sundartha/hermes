@@ -136,6 +136,7 @@ test("Nummerntausch: eine Nummer, die dem alten PLATFORM_ANI_E164 gleicht, ist w
   const zeilen = [];
   const anbieter = {
     searchNumbers: async () => [{ e164: "+12025550100" }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => ({ e164, providerNumberId: "pnum_neu" }),
     releaseNumber: async () => {},
   };

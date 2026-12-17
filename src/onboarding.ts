@@ -4,11 +4,11 @@ import {
   attachNumberRegistration,
   markNumberElInboundTrunkBelegtImZustand as markNumberElInboundTrunkBelegt,
   failNumber,
-  markNumberGekauft,
   findNumber,
 } from "./store.js";
 import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
-import { NummerGekauftIdOffen } from "./begriffe/nummern-vergabe.ts";
+import { BESTELLSTATUS } from "./begriffe/nummern-vergabe.ts";
+import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
@@ -23,13 +23,20 @@ interface Kandidat {
   price?: ProviderPreis;
 }
 
+interface Bestellung {
+  status: string;
+  e164: string | null;
+  providerNumberId?: string;
+}
+
 interface OnboardingProvisioner {
   searchNumbers: (suche: { countryCode: string | undefined; type: string | undefined; limit: number }) => Promise<Kandidat[]>;
   orderNumber: (bestellung: {
     e164: string;
     connectionId: string | undefined;
-    idempotencyKey: string;
+    customerReference: string;
   }) => Promise<{ e164: string; providerNumberId: string }>;
+  bestellungenZurReferenz: (referenz: string) => Promise<Bestellung[]>;
   releaseNumber: (providerNumberId: string) => Promise<unknown>;
 }
 
@@ -72,57 +79,86 @@ interface ProvisionAuftrag {
 
 const PROVISION_SEARCH_LIMIT = 10;
 
+type Nummernsatz = NonNullable<ReturnType<typeof findNumber>>;
+
+interface KaufKontext {
+  state: OnboardingState;
+  deps: OnboardingDeps;
+  number: Nummernsatz;
+}
+
+const kundenreferenz = (numberId: string) => `hermes-${numberId}`;
+
+const sichernFuer = ({ deps, number }: KaufKontext): Sichern => () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
+
+async function beginneBereitstellung(kontext: KaufKontext): Promise<void> {
+  const { state, number } = kontext;
+  if (number.status !== NUMBER_STATUS.REQUESTED) return;
+  beginProvisioning(state, number.id);
+  try {
+    await sichernFuer(kontext)();
+  } catch (err) {
+    failNumber(state, number.id);
+    throw err;
+  }
+}
+
+async function bestelle(
+  kontext: KaufKontext,
+  { e164, connectionId }: { e164: string; connectionId: string | undefined },
+) {
+  const { state, deps, number } = kontext;
+  try {
+    return await deps.provisioner.orderNumber({ e164, connectionId, customerReference: kundenreferenz(number.id) });
+  } catch (err) {
+    if (Reflect.get(Object(err), "bestellungOffen") === true) throw err;
+    failNumber(state, number.id);
+    await sichereFailSoft(sichernFuer(kontext), deps.logger ?? console, number.id);
+    throw err;
+  }
+}
+
 export async function provisionNumber(
   state: OnboardingState,
   deps: OnboardingDeps,
   { numberId, countryCode, connectionId, type }: ProvisionAuftrag,
 ): Promise<OnboardingNumber> {
-  const { provisioner, sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
   const number = findNumber(state, numberId);
   if (!number) throw new Error(`provisionNumber: Nummer ${numberId} nicht gefunden`);
+  const kontext: KaufKontext = { state, deps, number };
 
-  const sichern: Sichern = () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
+  await beginneBereitstellung(kontext);
 
-  beginProvisioning(state, numberId);
-  try {
-    await sichern();
-  } catch (err) {
-    failNumber(state, numberId);
-    throw err;
-  }
+  const bisher = await deps.provisioner.bestellungenZurReferenz(kundenreferenz(numberId));
+  const erfolgreich = bisher.find((bestellung) => bestellung.status === BESTELLSTATUS.ERFOLG);
+  if (erfolgreich?.e164 && erfolgreich.providerNumberId)
+    return schliesseKaufAb(kontext, { e164: erfolgreich.e164, providerNumberId: erfolgreich.providerNumberId });
+  if (bisher.some((bestellung) => bestellung.status === BESTELLSTATUS.OFFEN)) return number;
 
   const candidate = await findPurchasableNumber(state, numberId, {
-    provisioner,
+    provisioner: deps.provisioner,
     countryCode,
     type,
   });
+  const ordered = await bestelle(kontext, { e164: candidate.e164, connectionId });
+  return schliesseKaufAb(kontext, ordered, candidate.price);
+}
 
-  const idempotencyKey = `order_${numberId}`;
-
-  let ordered;
-  try {
-    ordered = await provisioner.orderNumber({ e164: candidate.e164, connectionId, idempotencyKey });
-  } catch (err) {
-    if (err instanceof NummerGekauftIdOffen) {
-      const gekauftE164 = err.e164;
-      markNumberGekauft(state, numberId, gekauftE164);
-      logger.warn(`[nummer-gekauft-id-offen] number=${numberId} e164=${gekauftE164}: ${err.message} - manuelle Klaerung`);
-      await sichereFailSoft(sichern, logger, numberId);
-      throw err;
-    }
-    failNumber(state, numberId);
-    await sichereFailSoft(sichern, logger, numberId);
-    throw err;
-  }
-
-  const activatedNumber = activateNumber(state, numberId, {
-    e164: ordered.e164,
-    providerNumberId: ordered.providerNumberId,
-    monthlyCostCents: monthlyCostCentsForProviderPrice(candidate.price),
+async function schliesseKaufAb(
+  kontext: KaufKontext,
+  gekauft: { e164: string; providerNumberId: string },
+  price?: ProviderPreis,
+): Promise<OnboardingNumber> {
+  const { state, deps, number } = kontext;
+  const { sipRegistrar, inboundTrunkSchreiber, logger = console } = deps;
+  const activatedNumber = activateNumber(state, number.id, {
+    e164: gekauft.e164,
+    providerNumberId: gekauft.providerNumberId,
+    monthlyCostCents: monthlyCostCentsForProviderPrice(price),
   });
-  await sichereFailSoft(sichern, logger, numberId);
+  await sichereFailSoft(sichernFuer(kontext), logger, number.id);
   await registriereNummerFailSoft(state, activatedNumber, { sipRegistrar, logger });
-  await schreibeInboundTrunkFailSoft(state, activatedNumber, { e164: ordered.e164, inboundTrunkSchreiber, logger });
+  await schreibeInboundTrunkFailSoft(state, activatedNumber, { e164: gekauft.e164, inboundTrunkSchreiber, logger });
   return activatedNumber;
 }
 

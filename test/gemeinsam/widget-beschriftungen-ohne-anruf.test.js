@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { ANTHROPIC_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { BASE_ENV } from "../helpers.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
 import { ANTWORT, platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 
@@ -84,6 +85,7 @@ const STAND_OHNE_ANRUF = Object.freeze({
   usage: { calls: 0 },
   settings: {},
   calls: [],
+  ...STATUSFELDER,
 });
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");

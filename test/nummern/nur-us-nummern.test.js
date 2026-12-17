@@ -29,6 +29,9 @@ function attrappe() {
       suchen.push(countryCode);
       return [{ e164: "+12025550100" }];
     },
+    async bestellungenZurReferenz() {
+      return [];
+    },
     async orderNumber({ e164 }) {
       bestellungen.push(e164);
       return { e164, providerNumberId: "num_ext_1" };

@@ -68,7 +68,7 @@ const KONFIGURATION = {
     stripeCustomerRetryDelayMs: 0,
     numberSetupFeeCents: 0,
   },
-  provisioning: { releaseGraceMs: 0, provisioningCountry: "DE" },
+  provisioning: { provisioningCountry: "DE" },
   mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
 };
 

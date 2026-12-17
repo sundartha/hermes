@@ -7,7 +7,7 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeAblageBisFreigabe } from "./tts/ablage-bis-freigabe.ts";
 import { createTtsStore } from "./tts/store.ts";
 import { makeDirectiveSynth } from "./tts/directive-synth.ts";
-import { endeSchreiben } from "./telephony/anruf-abschluss.ts";
+import { beendeAnruf } from "./telephony/anruf-abschluss.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./elevenlabs/vorspann-ablauf.ts";
 import { audit } from "./util.ts";
@@ -149,7 +149,7 @@ const gebeFrei = async (call) => {
   await callFinishOhneUrteil.releaseReserve(call);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), schreibeEnde: (callId, ende) => endeSchreiben(callId, ende, store), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
 
 const callFinishOhneUrteil = makeCallFinish({
   store,

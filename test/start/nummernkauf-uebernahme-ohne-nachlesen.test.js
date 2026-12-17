@@ -78,6 +78,7 @@ async function instanz(umgebung, kennung, kauf = konfig) {
     metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: `+1202555020${bestellungen.length}` }],
+      bestellungenZurReferenz: async () => [],
       orderNumber: async ({ e164 }) => {
         bestellungen.push(kennung);
         return { e164, providerNumberId: "pn_besitz" };

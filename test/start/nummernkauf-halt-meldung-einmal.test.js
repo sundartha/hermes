@@ -68,7 +68,7 @@ async function instanz(umgebung, kennung) {
     queue,
     billing: {},
     metering: {},
-    numberProvisioning: () => ({ searchNumbers: async () => [], orderNumber: async () => ({}) }),
+    numberProvisioning: () => ({ searchNumbers: async () => [], bestellungenZurReferenz: async () => [], orderNumber: async () => ({}) }),
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},

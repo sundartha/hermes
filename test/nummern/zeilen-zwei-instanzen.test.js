@@ -77,6 +77,7 @@ function orchestratorFuer(store) {
     metering: { recordNumberMonthMeter: () => {} },
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: E164 }],
+      bestellungenZurReferenz: async () => [],
       orderNumber: async ({ e164 }) => {
         bestellungen.push(e164);
         return { e164, providerNumberId: "pn_1" };

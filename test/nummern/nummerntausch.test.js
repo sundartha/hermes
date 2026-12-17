@@ -35,8 +35,11 @@ function attrappe({ bestellungScheitert = () => false } = {}) {
       spur.suchen.push(countryCode);
       return [{ e164: `+1202555${NEU_ENDUNG}` }];
     },
-    async orderNumber({ e164, idempotencyKey }) {
-      spur.bestellungen.push(idempotencyKey);
+    async bestellungenZurReferenz() {
+      return [];
+    },
+    async orderNumber({ e164, customerReference }) {
+      spur.bestellungen.push(customerReference);
       if (bestellungScheitert(spur.bestellungen.length)) throw new Error("Telnyx lehnt ab");
       return { e164, providerNumberId: `pnum_${spur.bestellungen.length}` };
     },
@@ -167,7 +170,7 @@ for (const zustand of [NUMMER.ANGEFRAGT, NUMMER.BESTELLT, NUMMER.FEHLGESCHLAGEN]
 
     assert.equal(ersatzNummern(state, TENANT_A).length, 1, "kein zweiter Datensatz");
     assert.equal(ersatz.status, NUMMER.AKTIV);
-    assert.deepEqual(anbieter.spur.bestellungen, [`order_${ersatz.id}`, `order_${ersatz.id}`]);
+    assert.deepEqual(anbieter.spur.bestellungen, [`hermes-${ersatz.id}`, `hermes-${ersatz.id}`]);
     assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
   });
 }
@@ -449,7 +452,7 @@ test("Kriterium 8 beim Start: scheitert der Kauf, nimmt der naechste Start dense
   assert.match(ersterStart[0], /ergebnis=kauf_fehlgeschlagen$/);
   assert.match(zweiterStart[0], /ergebnis=getauscht$/);
   const [ersatz] = ersatzNummern(state, TENANT_A);
-  assert.deepEqual(anbieter.spur.bestellungen, [`order_${ersatz.id}`, `order_${ersatz.id}`]);
+  assert.deepEqual(anbieter.spur.bestellungen, [`hermes-${ersatz.id}`, `hermes-${ersatz.id}`]);
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT_A}`]);
 });
 

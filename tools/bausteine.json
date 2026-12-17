@@ -126,7 +126,8 @@
         "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
         "^src/i18n/locales\\.[jt]s$",
         "^src/i18n/sprache\\.[jt]s$",
-        "^src/i18n/kundentext\\.[jt]s$"
+        "^src/i18n/kundentext\\.[jt]s$",
+        "^src/i18n/statuszeile-texte\\.[jt]s$"
       ]
     },
     {
@@ -255,6 +256,7 @@
         "src/billing/provision-retry.ts",
         "src/billing/restminuten.ts",
         "src/billing/restminuten-lesen.ts",
+        "src/billing/statuszeile.ts",
         "src/billing/stripe-reconcile.ts",
         "src/billing/stripe.ts",
         "src/billing/subscribe.ts",
@@ -268,7 +270,7 @@
       "nutzt": [],
       "fachlogik": [
         "^src/plans\\.[jt]s$",
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|restminuten|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|payment-method-eligibility|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {

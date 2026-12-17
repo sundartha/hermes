@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { TOOL_COUNT_WITH_CONSULT } from "../helpers.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-secret-do-not-leak";
@@ -51,6 +52,7 @@ const GATEWAY_BODY = {
   actionItems: [{ text: "Rueckruf", ...AUDIO_FROM_GATEWAY }],
   usage: { calls: 1, ...AUDIO_FROM_GATEWAY },
   settings: { allowSummaries: true, ...AUDIO_FROM_GATEWAY },
+  ...STATUSFELDER,
 };
 const CANCEL_BODY = { status: "cancelled" };
 const TOOL_ARGS = {

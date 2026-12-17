@@ -99,6 +99,7 @@ const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {
   const bestellt = [];
   const attrappe = fakeProvisioner({
     searchNumbers: async () => [{ e164 }],
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164: gewaehlt }) => {
       bestellt.push(gewaehlt);
       return { e164: gewaehlt, providerNumberId };
@@ -167,6 +168,7 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE);
   const gesehen = [];
   const provisioner = anbieter("+12025550111", "pn_k9_ohne", {
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => {
       gesehen.push((await nummerZeilen(MANDANT_OHNE)).map((zeile) => [zeile.status, zeile.e164]));
       return { e164, providerNumberId: "pn_k9_ohne" };
@@ -188,6 +190,7 @@ test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach activ
   const vorBestellung = [];
   const billing = fakeBilling();
   const provisioner = anbieter("+12025550112", "pn_k9_bezahlt", {
+    bestellungenZurReferenz: async () => [],
     orderNumber: async ({ e164 }) => {
       vorBestellung.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => zeile.status));
       return { e164, providerNumberId: "pn_k9_bezahlt" };

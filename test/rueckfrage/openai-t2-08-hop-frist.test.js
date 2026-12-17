@@ -7,6 +7,7 @@ import { CONSULT_POLL_ABORT_MS } from "../../src/consult/delivery.ts";
 import { CONSULT_EVENT } from "../../src/consult/delivery.ts";
 import { config } from "../../src/config.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 import {
   EL_TERMINATION_RESULT_ATTEMPTS,
   EL_ABORT_PROVIDER_TIMEOUT_MS,
@@ -285,6 +286,7 @@ const KOPF_STATE = {
   actionItems: [],
   usage: {},
   settings: {},
+  ...STATUSFELDER,
 };
 const KOPF_ROUTES = new Map([
   ["POST /api/calls", { callId: KOPF_CALL_ID }],
@@ -306,7 +308,7 @@ const KOPF_TOOL_CALLS = [
   ["list_calls", { language: "de" }, ["GET /api/state"]],
   ["check_inbox", {}, ["POST /api/inbox/poll"]],
   ["list_action_items", {}, ["GET /api/state"]],
-  ["get_agent_status", { language: "de" }, ["GET /api/state"]],
+  ["get_agent_status", { language: "de" }, ["GET /api/state?language=de"]],
 ];
 
 test("[NIE2] jeder Gateway-Aufruf der elf Werkzeuge traegt X-Internal-Identity und X-Internal-Tenant", async () => {

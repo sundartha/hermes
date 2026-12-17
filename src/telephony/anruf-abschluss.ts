@@ -33,6 +33,7 @@ interface Endeangabe {
   zeitpunkt?: Zeitpunkt | undefined;
   fehlergrund?: string | null;
   nurWennNochAktiv?: boolean;
+  grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
   beiSchreibfehler?: (fehler: unknown) => void;
@@ -136,17 +137,19 @@ function endeVon({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchr
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag & { ende: Endevermerk }): { ende: EndeSchritt; auflegen: HangUp } {
   if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
   const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
-  return beanspruchtesEnde({
+  const anspruch = beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
     callId: call.id,
     endstatus,
     grund: fehlergrund ?? null,
     auflegen,
     nurEinmal: ende.nurEinmal,
-    ...(typeof zeitpunkt === "function" ? { zeitpunkt: async () => zeitpunkt() } : {}),
+    ...(zeitpunkt === undefined ? {} : { zeitpunkt: () => zeitpunktAufloesen(zeitpunkt) }),
     ...(beiGewonnen ? { beiGewonnen } : {}),
     ...(beiEndefehler ? { beiEndefehler } : {}),
   });
+  if (typeof fehlergrund !== "string" || !ende.grundVorAnspruch) return anspruch;
+  return { ende: persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall: anspruch.ende }), auflegen: anspruch.auflegen };
 }
 
 export async function beendeAnruf<Fertig, Speicher extends Endespeicher>(

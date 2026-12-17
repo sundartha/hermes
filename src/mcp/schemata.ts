@@ -98,6 +98,8 @@ export const AGENT_STATUS_OUTPUT = {
   callsThisMonth: z.number(),
   planUsagePercent: z.number().nullable(),
   permissions: z.string(),
+  statusLine: z.string(),
+  portalUrl: z.string(),
 };
 
 export const MY_NUMBER_OUTPUT = { number: z.string().nullable() };

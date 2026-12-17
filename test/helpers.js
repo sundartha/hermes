@@ -513,25 +513,39 @@ export function storeOpsFacade(state) {
   };
 }
 
-export async function startTelnyxProvisioningMock() {
+export async function startTelnyxProvisioningMock({ bestellungen = [] } = {}) {
   const requests = [];
+  const auftraege = bestellungen.map((bestellung) => ({ ...bestellung }));
+  const alsBestellung = (auftrag, stelle) => ({
+    id: `ord_${stelle + 1}`,
+    status: auftrag.status,
+    customer_reference: auftrag.referenz,
+    phone_numbers: [{ id: `ord_sub_${stelle + 1}`, phone_number: auftrag.e164, status: auftrag.status }],
+  });
+  const bestellen = (body) => {
+    const koerper = JSON.parse(body || "{}");
+    const e164 = koerper.phone_numbers?.[0]?.phone_number ?? "+12025550101";
+    auftraege.push({ referenz: koerper.customer_reference, status: "success", e164 });
+    return { data: alsBestellung(auftraege.at(-1), auftraege.length - 1) };
+  };
+  const nachfragen = (adresse) => {
+    const referenz = adresse.searchParams.get("filter[customer_reference]");
+    return { data: auftraege.map(alsBestellung).filter((bestellung) => bestellung.customer_reference === referenz) };
+  };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
     req.on("end", () => {
       requests.push({ method: req.method, path: req.url, body });
       res.setHeader("content-type", "application/json");
+      const adresse = new URL(req.url, "http://telnyx.test");
       if (req.url.startsWith("/v2/available_phone_numbers"))
         return res.end(JSON.stringify({ data: [{ phone_number: "+12025550101" }] }));
-      if (req.url === "/v2/number_orders")
-        return res.end(
-          JSON.stringify({
-            data: { phone_numbers: [{ id: "ord_sub_1", phone_number: "+12025550101" }] },
-          }),
-        );
+      if (adresse.pathname === "/v2/number_orders" && req.method === "POST") return res.end(JSON.stringify(bestellen(body)));
+      if (adresse.pathname === "/v2/number_orders") return res.end(JSON.stringify(nachfragen(adresse)));
       if (req.url.startsWith("/v2/phone_numbers?"))
         return res.end(
-          JSON.stringify({ data: [{ id: "num_ext_1", phone_number: "+12025550101" }] }),
+          JSON.stringify({ data: [{ id: "num_ext_1", phone_number: adresse.searchParams.get("filter[phone_number]") }] }),
         );
       res.end(JSON.stringify({ data: {} }));
     });
@@ -540,6 +554,7 @@ export async function startTelnyxProvisioningMock() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     requests,
+    auftraege,
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -583,21 +598,26 @@ export function fakeBilling(overrides = {}) {
 export function fakeProvisioner(overrides = {}) {
   const log = [];
   const orderCalls = [];
+  const referenzAnfragen = [];
   const base = {
     async searchNumbers({ countryCode } = {}) {
       log.push(`search:${countryCode}`);
       return [{ e164: "+12025550101" }];
     },
-    async orderNumber({ e164, connectionId, idempotencyKey }) {
-      log.push(`order:${e164}:${idempotencyKey}`);
-      orderCalls.push({ e164, connectionId, idempotencyKey });
+    async orderNumber({ e164, connectionId, customerReference }) {
+      log.push(`order:${e164}:${customerReference}`);
+      orderCalls.push({ e164, connectionId, customerReference });
       return { e164, providerNumberId: "num_ext_1" };
+    },
+    async bestellungenZurReferenz(referenz) {
+      referenzAnfragen.push(referenz);
+      return [];
     },
     async releaseNumber(id) {
       log.push(`release:${id}`);
     },
   };
-  return { log, orderCalls, ...base, ...overrides };
+  return { log, orderCalls, referenzAnfragen, ...base, ...overrides };
 }
 
 export function fakeSipRegistrar(overrides = {}) {

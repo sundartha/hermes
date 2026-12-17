@@ -172,7 +172,8 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
       status: "suspended",
       numberSetupFeeCents: 500,
       currency: "eur",
-    }, "der Zahlungsstatus nennt Karte, Plan, Status und Einrichtungsgebühr, ohne Feld paymentEnabled");
+      statusLine: "Status being checked · No number · No minutes · Next: reload this page in a few minutes · Contact: kontakt@sundartha.com",
+    }, "der Zahlungsstatus nennt Karte, Plan, Status, Einrichtungsgebühr und die Statuszeile eines Kontos ohne Zustand in der Kopie, ohne Feld paymentEnabled");
   } finally {
     await s.close();
   }

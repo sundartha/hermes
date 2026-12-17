@@ -518,7 +518,6 @@ export {
   inputTokensOf,
   isConsultEventId,
   klingelRueckfrageWartbar,
-  markNumberGekauft,
   markProvisioningJob,
   nextCostTruingAttempt,
   normalizePrivateNumber,

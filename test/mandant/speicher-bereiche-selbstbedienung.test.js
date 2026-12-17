@@ -148,6 +148,7 @@ async function mitSelbstbedienung({ store, zahlung }, lauf) {
       paymentEnabled: zahlung,
       paymentCurrency: "eur",
       numberSetupFeeCents: 300,
+      minutenJeTarif: { starter: 100, business: 300 },
     }),
     billing: {},
     accounts: null,

@@ -22,6 +22,7 @@ import {
   uiServerExtension,
 } from "../../src/ui/contract.ts";
 import { config } from "../../src/config.ts";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
 
@@ -686,13 +687,14 @@ const RICH_STATE = {
     allowBankData: false,
     secretSetting: "settings-LEAK",
   },
+  ...STATUSFELDER,
   email: "secret@example.com",
   apiKey: "sk_live_LEAK",
   tenantId: "tenant-XYZ",
   calls: [{ id: "c1", from: "+49170000000" }],
 };
 const RESOURCE_URI_AGENT = uiResourceUri(WIDGET_AGENT_STATUS);
-const AGENT_KEYS = ["calls", "callsThisMonth", "number", "owner", "permissions", "planUsagePercent"];
+const AGENT_KEYS = ["calls", "callsThisMonth", "number", "owner", "permissions", "planUsagePercent", "portalUrl", "statusLine"];
 const PERMISSIONS_STR_DE = "Darf Zusammenfassungen weitergeben";
 const agentStatusOutput = z.object({
   number: z.string().nullable(),
@@ -701,6 +703,8 @@ const agentStatusOutput = z.object({
   callsThisMonth: z.number(),
   planUsagePercent: z.number().nullable(),
   permissions: z.string(),
+  statusLine: z.string(),
+  portalUrl: z.string(),
 });
 
 test("T-W3-AC1: Stufe 0 additiv - Backward-Compat-Text + schema-validiertes structuredContent", async () => {

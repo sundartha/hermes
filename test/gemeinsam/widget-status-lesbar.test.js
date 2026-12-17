@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const STATUS = (await ausgelieferteWidgets())["agent-status"];
@@ -38,6 +39,7 @@ function zustand([zusammenfassungen, persoenlich, bank], monatsanrufe) {
     agent: { number: "+18643028341", owner: "Antonio" },
     usage: { calls: 19, planUsagePercent: 40, ...(monatsanrufe === undefined ? {} : { callsThisMonth: monatsanrufe }) },
     settings: { allowSummaries: zusammenfassungen, allowPersonalData: persoenlich, allowBankData: bank },
+    ...STATUSFELDER,
   };
 }
 
@@ -75,7 +77,8 @@ test("widget-status K5: die Textausgabe an die KI behält die Berechtigungszeile
     ergebnis.content[0].text,
     "Agent number: +18643028341\nOwner: Antonio\nCalls so far: 19\n" +
       "Monthly usage: 40% of your included minutes\n" +
-      "Permissions: Summaries=true, PersonalData=false, BankData=false",
+      "Permissions: Summaries=true, PersonalData=false, BankData=false\n" +
+      `${STATUSFELDER.statusLine}\n${STATUSFELDER.portalUrl}`,
   );
   assert.deepEqual(Object.keys(ergebnis.structuredContent).sort(), [
     "calls",
@@ -84,6 +87,8 @@ test("widget-status K5: die Textausgabe an die KI behält die Berechtigungszeile
     "owner",
     "permissions",
     "planUsagePercent",
+    "portalUrl",
+    "statusLine",
   ]);
   assert.equal(ergebnis.structuredContent.calls, 19);
 });

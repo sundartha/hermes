@@ -23,6 +23,10 @@ let vorgestellteNs = 0n;
 let telnyxAntwort = { status: HTTP_OK, koerper: { data: [] }, verzoegerungMs: 0 };
 const telnyxStub = http.createServer(async (req, res) => {
   req.resume();
+  if (req.url.startsWith("/v2/number_orders?")) {
+    res.writeHead(HTTP_OK, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ data: [] }));
+  }
   vorgestellteNs += BigInt(telnyxAntwort.verzoegerungMs) * NANOSEKUNDEN_JE_MS;
   res.writeHead(telnyxAntwort.status, { "content-type": "application/json" });
   res.end(JSON.stringify(telnyxAntwort.koerper));
@@ -72,6 +76,8 @@ const zaehlerPunkte = (exporte) =>
   metrikenVon(exporte, ZAEHLER).flatMap((m) =>
     m.sum.dataPoints.map((p) => ({ ...attribute(p), wert: Number(p.asInt ?? p.asDouble) })),
   );
+const SUCHE = "nummern-suchen";
+const suchPunkte = (exporte) => zaehlerPunkte(exporte).filter((punkt) => punkt.vorgang === SUCHE);
 const dauerPunkte = (exporte) =>
   metrikenVon(exporte, DAUER).flatMap((m) =>
     m.histogram.dataPoints.map((p) => ({ attribute: attribute(p), anzahl: Number(p.count), summe: p.sum })),
@@ -172,14 +178,14 @@ const SUCHE_429 = { status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "99999", 
 
 test("S1: eine erfolgreiche Nummernsuche zaehlt telnyx/nummern-suchen/ok genau einmal", async () => {
   const { exporte } = await einrichtungMitMessung(SUCHE_OK);
-  assert.deepEqual(zaehlerPunkte(exporte), [
+  assert.deepEqual(suchPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "nummern-suchen", ergebnis: "ok", wert: 1 },
   ]);
 });
 
 test("S2: eine Antwort 429 zaehlt als ergebnis 429", async () => {
   const { exporte } = await einrichtungMitMessung(SUCHE_429);
-  assert.deepEqual(zaehlerPunkte(exporte), [
+  assert.deepEqual(suchPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "nummern-suchen", ergebnis: "429", wert: 1 },
   ]);
 });
@@ -190,7 +196,7 @@ test("S8: ein 500 mit '429' im Fehlertext zaehlt als fehler, nicht als 429, und 
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: text }] },
   });
-  assert.deepEqual(zaehlerPunkte(exporte), [
+  assert.deepEqual(suchPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "nummern-suchen", ergebnis: "fehler", wert: 1 },
   ]);
   assert.ok(!JSON.stringify(exporte).includes(NUMMER_IM_FEHLERTEXT));
@@ -209,7 +215,7 @@ test("S6: die Dauer einer langsamen Antwort steht im Histogramm nach anbieter un
   assert.equal(dauerMetrik.unit, "ms");
   const [erstesPunkt] = dauerMetrik.histogram.dataPoints;
   assert.equal(erstesPunkt.explicitBounds.length, ERWARTETE_GRENZEN);
-  const [punkt, ...weitere] = dauerPunkte(exporte);
+  const [punkt, ...weitere] = dauerPunkte(exporte).filter((eintrag) => eintrag.attribute.vorgang === SUCHE);
   assert.equal(weitere.length, 0);
   assert.deepEqual(punkt.attribute, { anbieter: "telnyx", vorgang: "nummern-suchen" });
   assert.equal(punkt.anzahl, 1);
@@ -353,7 +359,7 @@ test("Ein Fehlerwert ohne Eigenschaften wird unveraendert weitergeworfen und als
 });
 
 test("Drosselcode: beim Nummernkauf zaehlt 429 mit Telnyx-Code 10011 (ohne Status am Fehler) als 429, ohne den Code als fehler", async () => {
-  const kaufen = () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100", idempotencyKey: "order_x" });
+  const kaufen = () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100", customerReference: "hermes-num_x" });
   telnyxAntwort = { verzoegerungMs: 0, status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "10011", title: "Rate limit" }] } };
   const mitCode = await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
     await kaufen().catch(() => {});

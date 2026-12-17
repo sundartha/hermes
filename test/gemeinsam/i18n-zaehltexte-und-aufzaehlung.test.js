@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 
 import { localeFor } from "../../src/i18n/locales.ts";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
+import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 let gateway;
 let antwort;
@@ -48,6 +49,7 @@ test("get_agent_status bei 42 Prozent Nutzung: englische Nutzungszeile mit Proze
     agent: { number: "+4930123", owner: "Firma" },
     usage: { calls: 3, planUsagePercent: 42 },
     settings: { allowSummaries: true, allowPersonalData: false, allowBankData: false },
+    ...STATUSFELDER,
   };
   const zeilen = (await werkzeugText("get_agent_status", { language: "en" })).split("\n");
   assert.ok(zeilen.includes("Monthly usage: 42% of your included minutes"), zeilen.join("\n"));

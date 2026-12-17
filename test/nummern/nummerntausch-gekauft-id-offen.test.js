@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mitKurzerFrist, antwortetNie } from "../gemeinsam/kurze-antwortfrist.mjs";
+import { mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { withFetch } from "../helpers.js";
+import { NUMMERNAUFLOESUNG, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-tausch-id-offen";
@@ -13,32 +14,7 @@ const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 const TENANT = "t_tausch_id_offen";
 const GEKAUFT = "+12025550177";
-const HTTP_OK = 200;
 const LOGZEILE = /ergebnis=(\S+)$/;
-
-function antwort(body) {
-  return Promise.resolve({
-    ok: true,
-    status: HTTP_OK,
-    headers: new Headers(),
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-  });
-}
-
-function telnyxMitOffenerId() {
-  const bestellungen = [];
-  const fetchImpl = (url, init = {}) => {
-    const pfad = String(url);
-    if (pfad.includes("/v2/available_phone_numbers")) return antwort({ data: [{ phone_number: GEKAUFT }] });
-    if (pfad.includes("/v2/number_orders")) {
-      bestellungen.push(init.method);
-      return antwort({ data: { phone_numbers: [{ phone_number: GEKAUFT }] } });
-    }
-    return antwortetNie(url, init);
-  };
-  return { fetchImpl, bestellungen };
-}
 
 function anbieter(bestellung) {
   const spur = { bestellungen: [] };
@@ -47,8 +23,11 @@ function anbieter(bestellung) {
     async searchNumbers() {
       return [{ e164: GEKAUFT }];
     },
-    async orderNumber({ e164, idempotencyKey }) {
-      spur.bestellungen.push(idempotencyKey);
+    async bestellungenZurReferenz() {
+      return [];
+    },
+    async orderNumber({ e164, customerReference }) {
+      spur.bestellungen.push(customerReference);
       return bestellung(spur.bestellungen.length, e164);
     },
     async releaseNumber() {},
@@ -89,24 +68,27 @@ async function mitAlterNummer() {
 
 const ersatz = (state) => state.numbers.find((nummer) => nummer.id !== `num_${TENANT}`);
 
-test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut, Ergebnis manuell, Nummer bleibt provisioning", async () => {
+test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut, er uebernimmt die Bestellung ueber die Kundenreferenz", async () => {
   const { store, state } = await mitAlterNummer();
-  const telnyx = telnyxMitOffenerId();
+  const telnyx = telnyxMitBestellungen({ e164: GEKAUFT, providerNumberId: "pnum_gekauft" });
+  telnyx.nummernaufloesung = NUMMERNAUFLOESUNG.HAENGT;
   let ergebnisse;
   await mitKurzerFrist(() =>
     withFetch(telnyx.fetchImpl, async () => {
       const provider = numberProvisioning();
-      const wrapper = { searchNumbers: (...a) => provider.searchNumbers(...a), orderNumber: (...a) => provider.orderNumber(...a), releaseNumber: (...a) => provider.releaseNumber(...a) };
-      await lauf(store, wrapper);
+      await lauf(store, provider);
       assert.equal(ersatz(state).status, "provisioning");
-      assert.equal(ersatz(state).e164, GEKAUFT);
-      ergebnisse = await lauf(store, wrapper);
+      telnyx.nummernaufloesung = NUMMERNAUFLOESUNG.OK;
+      ergebnisse = await lauf(store, provider);
     }),
   );
 
-  assert.deepEqual(ergebnisse, ["manuell"]);
-  assert.equal(telnyx.bestellungen.length, 1);
-  assert.equal(ersatz(state).status, "provisioning");
+  assert.deepEqual(ergebnisse, ["ersatz_aktiv"], "der naechste Tausch-Lauf uebernimmt die gefundene Bestellung");
+  assert.equal(telnyx.bestellungen.length, 1, "die Ersatz-Nummer wird nicht ein zweites Mal gekauft");
+  const [bestellung] = telnyx.bestellungen;
+  assert.equal(bestellung.koerper.customer_reference, `hermes-${ersatz(state).id}`, "der Tausch kauft mit der Kundenreferenz der Ersatz-Nummer");
+  assert.equal(ersatz(state).status, "active");
+  assert.equal(ersatz(state).e164, GEKAUFT);
 });
 
 test("Kriterium 2: provisioning ohne bestaetigten Kauf wird auf requested zurueckgesetzt und neu gekauft", async () => {

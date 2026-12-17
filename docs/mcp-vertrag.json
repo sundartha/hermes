@@ -1385,7 +1385,9 @@
           "number",
           "owner",
           "permissions",
-          "planUsagePercent"
+          "planUsagePercent",
+          "portalUrl",
+          "statusLine"
         ],
         "properties": {
           "number": {
@@ -1413,6 +1415,12 @@
             ]
           },
           "permissions": {
+            "type": "string"
+          },
+          "statusLine": {
+            "type": "string"
+          },
+          "portalUrl": {
             "type": "string"
           }
         }
@@ -2436,6 +2444,12 @@
       "art": "bruch",
       "begruendung": "#8066: Die Uebersetzung der Widget-Karten kommt aus einer Quelldatei statt aus zusammenkopiertem Text; die Widget-URIs bekommen ihre naechste Version (agent-status 42, my-number 44, calls 44, call 64). Noch nichts veroeffentlicht.",
       "stand_sha256": "01c86dd3ca4548ce41bf858764a101b9e98d546cc37f0c61f66e83e286b07b2c"
+    },
+    {
+      "datum": "2026-12-16",
+      "art": "bruch",
+      "begruendung": "#7977 Haeppchen 5: get_agent_status liefert die Statuszeile (statusLine) und den Link ins Kundenportal (portalUrl) als neue Pflichtfelder der Ausgabe, damit MCP denselben Text wie die Web-Abrechnung zeigt. Das Ausgabeschema hat additionalProperties false, daher Bruch. Noch nichts veroeffentlicht.",
+      "stand_sha256": "eb74a4b32e60709a054fcea6554a9e4f2c22758604a22b54540163038d63403a"
     }
   ]
 }

@@ -162,3 +162,68 @@ test("Zeichnung: mit der Option gold liegt über jedem Bild genau eine Goldschic
     "mit gold: true gleicht die Zeichnung der bisherigen Engine mit eingeschaltetem Gold",
   );
 });
+
+const BILD_BREITE_GELADEN_PX = 200;
+const BILD_HOEHE_GELADEN_PX = 400;
+
+function wartendesBild({ complete, naturalWidth }) {
+  const rueckrufe = [];
+  return {
+    complete,
+    naturalWidth,
+    naturalHeight: 0,
+    addEventListener(typ, rueckruf) {
+      rueckrufe.push([typ, rueckruf]);
+    },
+    ladeFertig() {
+      this.complete = true;
+      this.naturalWidth = BILD_BREITE_GELADEN_PX;
+      this.naturalHeight = BILD_HOEHE_GELADEN_PX;
+      for (const [typ, rueckruf] of rueckrufe) if (typ === "load") rueckruf();
+    },
+    wartetAufLoad: () => rueckrufe.some(([typ]) => typ === "load"),
+  };
+}
+
+function mitFertigemBild(optionen) {
+  const browser = fluegelBrowser();
+  const zuruecksetzen = alsGlobal(browser.fenster);
+  try {
+    modul.mount(browser.host, { image: browser.bild, ...optionen });
+    return [browser.bisher(), ...browser.bilder(KURZE_FOLGE)];
+  } finally {
+    zuruecksetzen();
+  }
+}
+
+for (const anfang of [
+  { name: "complete, aber noch ohne Breite", complete: true, naturalWidth: 0 },
+  { name: "mit Breite, aber noch nicht complete", complete: false, naturalWidth: BILD_BREITE_GELADEN_PX },
+]) {
+  test(`Laden: ein übergebenes Bild ${anfang.name} wird erst nach load gezeichnet, dann wie ein fertiges Bild`, () => {
+    assert.equal(typeof modul.mount, "function", `${MODUL} stellt mount(host, opts) bereit`);
+    const optionen = { status: "working", size: KARTE_PX };
+    const browser = fluegelBrowser();
+    const bild = wartendesBild(anfang);
+    const zuruecksetzen = alsGlobal(browser.fenster);
+    let folge;
+    try {
+      modul.mount(browser.host, { image: bild, ...optionen });
+      const vorLoad = browser.bisher();
+      assert.ok(!vorLoad.includes("drawImage"), "vor load zeichnet die Animation nichts aus dem Bild aufs Canvas");
+      assert.equal(browser.laeuft(), false, "vor load fordert die Animation kein Animationsbild an");
+      assert.deepEqual(browser.bilder(KURZE_FOLGE), [], "vor load gibt es kein Animationsbild");
+      assert.equal(bild.wartetAufLoad(), true, "die Animation meldet sich am Bild für das Ereignis load an");
+      bild.ladeFertig();
+      const nachLoad = browser.bisher();
+      folge = [[vorLoad, nachLoad].filter(Boolean).join("|"), ...browser.bilder(KURZE_FOLGE)];
+    } finally {
+      zuruecksetzen();
+    }
+    assert.equal(
+      fingerabdruck(folge),
+      fingerabdruck(mitFertigemBild(optionen)),
+      "nach load gleicht die Zeichnung der eines Mounts mit von Anfang an fertigem Bild",
+    );
+  });
+}
