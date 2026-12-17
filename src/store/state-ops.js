@@ -187,7 +187,6 @@ export {
   setCancellationMailPending,
   cancellationMailPending,
   tenantsPendingCancellationMail,
-  tenantsForStaleSubscriptionReconcile,
   tenantsForPaymentMethodTypeReconcile,
   setNewsletterConsent,
   tenantNewsletterConsent,

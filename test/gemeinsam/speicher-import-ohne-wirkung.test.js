@@ -24,7 +24,6 @@ const SKRIPTE = [
   ["kv2-9-nachlauf-zwangssettlement.js", []],
   ["check-setup.js", []],
   ["unlock-tenant.js", ["owner", "--apply"]],
-  ["reconcile-stale-subscriptions.js", []],
 ];
 
 function lauf(code, env) {

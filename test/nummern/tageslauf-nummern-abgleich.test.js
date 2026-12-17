@@ -59,7 +59,7 @@ function waisen(anzahl) {
 }
 
 function telnyxAttrappe() {
-  const stand = { nummern: [], kaputteSeite: null, listenAbrufe: 0, geloescht: [], bestellt: [] };
+  const stand = { nummern: [], kaputteSeite: null, ohneSeitenzahl: false, bestellungen: [], bestellungenKaputt: false, listenAbrufe: 0, geloescht: [], bestellt: [] };
   const antworte = (res, wert, status = 200) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(wert));
@@ -71,7 +71,13 @@ function telnyxAttrappe() {
     const seiten = Math.max(1, Math.ceil(stand.nummern.length / NUMMERN_JE_SEITE_BEI_TELNYX));
     const data = stand.nummern.slice((seite - 1) * NUMMERN_JE_SEITE_BEI_TELNYX, seite * NUMMERN_JE_SEITE_BEI_TELNYX);
     const meta = { page_number: seite, page_size: NUMMERN_JE_SEITE_BEI_TELNYX, total_pages: seiten, total_results: stand.nummern.length };
+    if (stand.ohneSeitenzahl) delete meta.total_pages;
     return antworte(res, { data, meta });
+  };
+  const bestellungenZurReferenz = (res, ziel) => {
+    if (stand.bestellungenKaputt) return antworte(res, { errors: [{ detail: "kaputt" }] }, HTTP_KAPUTT);
+    const referenz = ziel.searchParams.get("filter[customer_reference]");
+    return antworte(res, { data: stand.bestellungen.filter((bestellung) => bestellung.customer_reference === referenz) });
   };
   const wege = [
     { passt: (ziel) => ziel.pathname === "/v1/events", antwort: (res) => antworte(res, { error: { message: "kaputt" } }, HTTP_KAPUTT) },
@@ -90,7 +96,7 @@ function telnyxAttrappe() {
       },
     },
     { passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/phone_numbers", antwort: listeSeite },
-    { passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/number_orders", antwort: (res) => antworte(res, { data: [] }) },
+    { passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/number_orders", antwort: bestellungenZurReferenz },
     {
       passt: (ziel, methode) => methode === "POST" && ziel.pathname === "/v2/number_orders",
       antwort: (res, _ziel, rumpf) => {
@@ -513,4 +519,76 @@ test("Tageslauf-17: Kaufteil und Loeschteil scheitern unabhaengig: ist die Telny
 
   assert.deepEqual(attrappe.geloescht, []);
   kaufteilLief(hermes, attrappe);
+});
+
+async function alsDienstrolleOhneSonderrechte(db) {
+  await db.exec(`CREATE ROLE tageslauf_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tageslauf_app;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tageslauf_app;
+    SELECT set_config('app.current_tenant', '', false);
+    SET ROLE tageslauf_app;`);
+}
+
+test("Tageslauf-18: unter einer Datenbankrolle mit Zeilenschutz bleiben die Nummern aller Kunden bekannt, geloescht wird nur die ohne Konto", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await attrappeStarten(t);
+  const zweite = { id: "pn_zweiter_kunde", e164: "+4930555001008" };
+  attrappe.nummern = [telnyxNummer(BEKANNT), telnyxNummer(zweite), telnyxNummer(WAISE)];
+  const hermes = await hermesStarten(t, {
+    aufbau: async (db) => {
+      await mitBekannterNummer(db);
+      await nummerAnlegen(db, { id: "num_zweiter_kunde", tenantId: "t_tageslauf_zweiter", e164: zweite.e164, anbieterId: zweite.id });
+      await bindungAnlegen(db, { id: "pnu_offen", e164: "+4930555001009" });
+    },
+  });
+  await alsDienstrolleOhneSonderrechte(hermes.db);
+
+  await hermes.tageslauf();
+
+  assert.deepEqual(attrappe.geloescht, [WAISE.id], "die Nummern beider Kunden bleiben bei Telnyx");
+});
+
+test("Tageslauf-19: nennt Telnyx keine Seitenzahl, gilt die Liste als nicht vollstaendig gelesen und es geht kein DELETE", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await attrappeStarten(t);
+  attrappe.nummern = [telnyxNummer(BEKANNT), telnyxNummer(WAISE)];
+  attrappe.ohneSeitenzahl = true;
+  const hermes = await hermesStarten(t, { aufbau: mitBekannterNummer });
+
+  await hermes.tageslauf();
+
+  assert.ok(attrappe.listenAbrufe >= 1, "der Tageslauf liest die Nummernliste bei Telnyx");
+  assert.deepEqual(attrappe.geloescht, [], "ohne Seitenzahl ist offen, ob weitere Seiten fehlen: es wird nichts geloescht");
+});
+
+const SPAET_GEKAUFT = { id: "pn_4930555001010", e164: "+4930555001010" };
+
+async function mitOffenemKaufEinesBeendetenKunden(t, attrappe) {
+  attrappe.nummern.push(telnyxNummer(BEKANNT), telnyxNummer(SPAET_GEKAUFT), telnyxNummer(WAISE));
+  attrappe.bestellungen.push({ status: BESTELLSTATUS.ERFOLG, customer_reference: "hermes-num_spaet", phone_numbers: [{ phone_number: SPAET_GEKAUFT.e164 }] });
+  return hermesStarten(t, {
+    aufbau: async (db) => {
+      await mitBekannterNummer(db);
+      await nummerAnlegen(db, { id: "num_spaet", tenantId: NEUER_KUNDE, status: "provisioning" });
+    },
+    kundenzustaende: { [NEUER_KUNDE]: KUNDENZUSTAND.BEENDET },
+  });
+}
+
+test("Tageslauf-20: eine spaet gekaufte Nummer, deren Bestellung zu einer Zeile im Zustand provisioning ohne Rufnummer gehoert, wird nicht geloescht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await attrappeStarten(t);
+  const hermes = await mitOffenemKaufEinesBeendetenKunden(t, attrappe);
+
+  await hermes.tageslauf();
+
+  assert.deepEqual(attrappe.geloescht, [WAISE.id], "die Nummer der Bestellung hermes-num_spaet bleibt bei Telnyx, nur die ohne Konto wird geloescht");
+  assert.equal(findNumber(hermes.store.load(), "num_spaet")?.status, "provisioning", "fuer den beendeten Kunden wird nichts uebernommen");
+});
+
+test("Tageslauf-21: laesst sich die Bestellung zu einer Zeile im Zustand provisioning nicht lesen, geht an keine Nummer ein DELETE", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await attrappeStarten(t);
+  const hermes = await mitOffenemKaufEinesBeendetenKunden(t, attrappe);
+  attrappe.bestellungenKaputt = true;
+
+  await hermes.tageslauf();
+
+  assert.deepEqual(attrappe.geloescht, [], "ohne gelesene Bestellung ist offen, welche Nummer dazu gehoert: es wird nichts geloescht");
 });

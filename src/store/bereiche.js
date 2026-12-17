@@ -5,7 +5,6 @@ import * as kostenabgleich from "./zustand/kostenabgleich.js";
 import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
-  tenantsForStaleSubscriptionReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
 import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
@@ -127,7 +126,6 @@ function ausfallBereich(speicher) {
 
 function abgleichBereich(speicher) {
   return {
-    veralteteAboKandidaten: async () => tenantsForStaleSubscriptionReconcile(speicher.load()),
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
     mandantenMitProfilen: async () => tenantsMitProfilen(speicher.load()),
   };

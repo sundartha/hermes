@@ -25,7 +25,7 @@ const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
-const BEKANNTE_SQL = `SELECT provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
+const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 
@@ -158,7 +158,11 @@ async function bekannteLesen(client) {
     }
   }
   bekannte.push(...(await client.query(BINDUNGEN_SQL)).rows);
-  return bekannte.map((zeile) => ({ anbieterId: zeile.provider_number_id ?? null, e164: zeile.e164 ?? null }));
+  return bekannte.map((zeile) => ({
+    anbieterId: zeile.provider_number_id ?? null,
+    e164: zeile.e164 ?? null,
+    offeneNummerId: zeile.status === NUMBER_STATUS.PROVISIONING ? zeile.id : null,
+  }));
 }
 
 export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {

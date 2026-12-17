@@ -7,7 +7,7 @@ import {
   findNumber,
 } from "./store.js";
 import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
-import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF } from "./begriffe/nummern-vergabe.ts";
+import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "./begriffe/nummern-vergabe.ts";
 import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
 import { fehlerText } from "./utils/fehler-text.ts";
@@ -87,7 +87,6 @@ interface KaufKontext {
   number: Nummernsatz;
 }
 
-const kundenreferenz = (numberId: string) => `hermes-${numberId}`;
 
 const sichernFuer = ({ deps, number }: KaufKontext): Sichern => () => deps.sichern?.(number.tenantId) ?? Promise.resolve();
 
