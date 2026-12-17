@@ -1,54 +1,31 @@
 import { Router, type Request, type RequestHandler, type Response } from "express";
-import { z } from "zod";
-import { bindCardFromSession, startCheckoutWithStaleCustomerHeal } from "../billing/card-setup.ts";
-import { requirePublicUrl } from "../billing/payment-gate.ts";
-import { seitenSprache, type Seitensprache } from "../billing/subscribe.ts";
 import { SWEEP_TRIGGER, PROVIDER_COST_RECORD_WINDOW_MS } from "../billing/cost-truing.ts";
 import { kostenBuchBericht } from "../billing/kosten-deckung.ts";
 import { providerMicroCentsToBucketCents, tariffDriftReportFromConfig } from "../billing/cost-calibration.ts";
 import { MICRO_CENTS_PER_CENT } from "../begriffe/abrechnung.ts";
 import { speicherBereiche } from "../store.js";
-import { CHECKOUT_RETURN } from "../portal-paths.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
-import { createRateLimiter } from "../middleware.ts";
-import { internalOnly } from "../wiring/internal-only.ts";
-import { pruefeAbfrage, pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { HTTP_FORBIDDEN, HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
+import { HTTP_SERVER_ERROR, antworteFehler } from "../utils/http.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 
-const CARD_ON_FILE_STATUS = "card_on_file";
-const KARTENABLAUF_ABRUFE_PRO_MINUTE = 10;
-
-type KartenBindung = Parameters<typeof bindCardFromSession>[0];
 type KostenBerichtArgs = Parameters<typeof kostenBuchBericht>[0];
 type Anrufe = Parameters<typeof tariffDriftReportFromConfig>[0];
 type Abrechnung = KostenBerichtArgs["billing"] &
   Parameters<typeof tariffDriftReportFromConfig>[1] & {
     platformFixedCostUsdCentsPerMonth: number;
     numberMonthlyCostCents: number;
-    stripeCustomerRetryDelayMs: number;
   };
 type Zustand = NonNullable<KostenBerichtArgs["state"]> & { calls: Anrufe };
-type Speicher = KartenBindung["store"] & {
+interface Speicher {
   load: () => Zustand;
   save: () => unknown;
   nutzungsereignisseNachladen?: (tenantId?: string) => Promise<void>;
-};
-type Abrechner = KartenBindung["billing"] & {
-  createSetupCheckoutSession: (args: {
-    tenantRef: string;
-    customerId: string;
-    successUrl: string;
-    cancelUrl: string;
-    locale: Seitensprache;
-  }) => Promise<{ url: string | null }>;
-};
+}
 
 type Weiter = (fehler?: unknown) => void;
 
 interface Konfiguration {
   billing: Abrechnung;
-  server: { publicUrl: string | null | undefined };
 }
 
 interface Bereiche {
@@ -63,23 +40,13 @@ interface Kostenabgleich {
 }
 
 const bereicheVon: (store: Speicher) => Bereiche = speicherBereiche;
-const pruefeRueckkehr: (
-  res: Response,
-  regel: { schema: typeof RUECKKEHR_ABFRAGE; meldung: string },
-  werte: unknown,
-) => { session_id: string } | undefined = pruefeAbfrage;
 interface Abhaengigkeiten {
   config: Konfiguration;
   store: Speicher;
   audit: (aktion: string, req: Request, detail: string) => unknown;
-  billing: Abrechner;
-  tenant: { requireTenant: (req: Request, res: Response) => string | null | undefined };
   costTruing: Kostenabgleich;
   operatorAuth: { webAuthMw: RequestHandler; adminMw: RequestHandler } | null | undefined;
 }
-
-const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1) });
-const KARTEN_KOERPER = z.object({ sprache: z.unknown() }).catch({});
 
 async function zeigePlattformkosten({
   config,
@@ -123,38 +90,12 @@ export function makeBillingRoutes({
   config,
   store,
   audit,
-  billing,
-  tenant: { requireTenant },
   costTruing,
   operatorAuth,
 }: Abhaengigkeiten): Router {
   const router = Router();
   const bereiche = bereicheVon(store);
   const operator = operatorRoutes({ router, operatorAuth });
-  const sitzungBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
-  const rueckkehrBegrenzer = createRateLimiter(KARTENABLAUF_ABRUFE_PRO_MINUTE);
-
-  const legeKartenSitzungAn = async (req: Request, res: Response): Promise<void> => {
-    if (!requirePublicUrl(res, config)) return;
-    const tenant = requireTenant(req, res);
-    if (!tenant) return;
-
-    const successUrl = `${String(config.server.publicUrl)}/api/billing/checkout-return?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${String(config.server.publicUrl)}${CHECKOUT_RETURN.CARD_CANCELED}`;
-    const locale = seitenSprache(pruefeKoerper(res, { schema: KARTEN_KOERPER }, req.body)?.sprache);
-    const { session, healed } = await startCheckoutWithStaleCustomerHeal(
-      { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
-      (customerId) =>
-        billing.createSetupCheckoutSession({ tenantRef: tenant, customerId, successUrl, cancelUrl, locale }),
-    );
-    if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
-    audit("billing_setup_checkout", req, `tenant=${tenant}`);
-    res.json({ url: session.url });
-  };
-
-  router.post("/api/billing/setup-checkout", internalOnly, sitzungBegrenzer, (req: Request, res: Response, next: Weiter) => {
-    legeKartenSitzungAn(req, res).catch(next);
-  });
 
   const zeigeSweep = async (req: Request, res: Response): Promise<void> => {
     const result = await costTruing.runCostTruingSweep({ trigger: SWEEP_TRIGGER.MANUAL });
@@ -189,27 +130,6 @@ export function makeBillingRoutes({
 
   operator.get("/api/billing/kosten-deckung", (req: Request, res: Response, next: Weiter) => {
     zeigeKostenDeckung(res).catch(next);
-  });
-
-  const speichereKarteAusSitzung = async (req: Request, res: Response): Promise<void> => {
-    const tenant = requireTenant(req, res);
-    if (!tenant) return;
-    const abfrage = pruefeRueckkehr(res, { schema: RUECKKEHR_ABFRAGE, meldung: "session_id_required" }, req.query);
-    if (abfrage === undefined) return;
-    const sessionId = abfrage.session_id;
-
-    const { ok } = await bindCardFromSession({ store, billing, tenant, sessionId });
-    if (!ok) {
-      audit("billing_card_mismatch", req, `tenant=${tenant}`);
-      antworteFehler(res, HTTP_FORBIDDEN, "customer_mismatch");
-      return;
-    }
-    audit("billing_card_saved", req, `tenant=${tenant}`);
-    res.json({ status: CARD_ON_FILE_STATUS });
-  };
-
-  router.get("/api/billing/checkout-return", internalOnly, rueckkehrBegrenzer, (req: Request, res: Response, next: Weiter) => {
-    speichereKarteAusSitzung(req, res).catch(next);
   });
 
   return router;

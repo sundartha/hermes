@@ -102,7 +102,6 @@ Die Art ist `Werkzeug` für ein registriertes MCP-Werkzeug, `Webhook` für eine 
 | Route | GET /api/self-service/billing/portal | SG-02, SG-09, SG-23 |
 | Route | POST /api/self-service/billing/setup-checkout | SG-02, SG-09, SG-23 |
 | Route | GET /api/self-service/billing/return | SG-02, SG-07, SG-23 |
-| Route | POST /api/self-service/billing/subscribe | SG-02, SG-09, SG-23 |
 | Route | POST /api/self-service/billing/cancel | SG-02, SG-23 |
 | Route | POST /api/self-service/billing/resume | SG-02, SG-23 |
 | Webhook | POST /webhooks/stripe | SG-07 |
@@ -125,12 +124,10 @@ Die Art ist `Werkzeug` für ein registriertes MCP-Werkzeug, `Webhook` für eine 
 | Route | GET /api/calls/:id | SG-02, SG-24 |
 | Route | GET /api/tenant-data/export | SG-02, SG-13, SG-24 |
 | Route | POST /api/inbox/poll | SG-02, SG-10 |
-| Route | POST /api/billing/setup-checkout | SG-03, SG-09 |
 | Route | POST /api/billing/cost-truing/sweep | SG-03, SG-17 |
 | Route | GET /api/billing/cost-drift | SG-03 |
 | Route | GET /api/billing/platform-costs | SG-03 |
 | Route | GET /api/billing/kosten-deckung | SG-03 |
-| Route | GET /api/billing/checkout-return | SG-03, SG-07 |
 | Route | POST /api/onboard | SG-03, SG-09 |
 | Route | POST /api/onboard/retry | SG-03, SG-09 |
 | Route | GET /api/admin/deploy-info | SG-03, SG-13 |

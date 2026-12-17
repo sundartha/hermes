@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { config } from "../config.ts";
-import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
+import { paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 
-const paymentMethodIdVon: (paymentMethod: unknown) => string | null = paymentMethodIdOf;
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const periodFieldsVon: (sub: unknown) => { currentPeriodStart: unknown; currentPeriodEnd: unknown } = periodFieldsOf;
 const anfrage: (
@@ -35,20 +34,11 @@ interface FehlerKoerper {
   error?: StripeFehler;
 }
 
-interface StripeAbo {
-  id?: string;
-  default_payment_method?: unknown;
-  metadata?: { plan_slug?: string } | null;
-}
-
 interface StripeAntwort extends FehlerKoerper {
   id?: string;
   data?: unknown;
   has_more?: unknown;
   url?: string;
-  customer?: string;
-  setup_intent?: { payment_method?: unknown } | null;
-  subscription?: StripeAbo | null;
   unit_amount?: unknown;
   currency?: unknown;
   metadata?: { plan_slug?: string } | null;
@@ -76,12 +66,9 @@ const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
 const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
-const CHECKOUT_SETUP_MODE = "setup";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
-const OFF_SESSION = "true";
-const SUBSCRIPTION_FAILCLOSED_BEHAVIOR = "error_if_incomplete";
 
 const RESOURCE_MISSING_CODE = "resource_missing";
 const CUSTOMER_PARAM = "customer";
@@ -173,12 +160,6 @@ function classifiedError({
   return mitStatus(err, status);
 }
 
-async function assertOkClassified(res: Antwort, op: string): Promise<void> {
-  if (res.ok) return;
-  const { body } = await readErrorBody(res);
-  throw classifiedError({ body, op, status: res.status });
-}
-
 async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
   if (res.ok) return;
   const { text, body } = await readErrorBody(res);
@@ -200,61 +181,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     assertOk(res, "createCustomer");
     const json: StripeAntwort = await res.json().catch(() => ({}));
     return { customerId: json.id };
-  },
-
-  async createSetupCheckoutSession({
-    tenantRef,
-    customerId,
-    successUrl,
-    cancelUrl,
-    locale,
-  }: {
-    tenantRef: string;
-    customerId: string;
-    successUrl: string;
-    cancelUrl: string;
-    locale?: "de" | "en" | undefined;
-  }) {
-    const body = new URLSearchParams({
-      mode: CHECKOUT_SETUP_MODE,
-      customer: customerId,
-      currency: stripeKonfig().paymentCurrency,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-    });
-    body.set("metadata[tenant_ref]", tenantRef);
-    if (locale) body.set("locale", locale);
-    const res = await anfrage(url(CHECKOUT_SESSIONS_PATH), {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
-    });
-    await assertOkWithDetail(res, "createSetupCheckoutSession");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
-    return { url: json.url, sessionId: json.id };
-  },
-
-  async getCheckoutSessionResult(sessionId: string) {
-    const expand = "expand[]=setup_intent&expand[]=setup_intent.payment_method";
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${sessionId}?${expand}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    assertOk(res, "getCheckoutSessionResult");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
-    const paymentMethod = json.setup_intent?.payment_method;
-    const paymentMethodId = paymentMethodIdVon(paymentMethod);
-    if (!paymentMethodId)
-      throw new Error(
-        "Stripe getCheckoutSessionResult: kein payment_method (Karte nicht gespeichert)",
-      );
-    return {
-      customerId: json.customer,
-      paymentMethodId,
-      paymentMethodType: paymentMethodTypeVon(paymentMethod),
-    };
   },
 
   async createSubscriptionCheckoutSession({
@@ -310,35 +236,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return { url: json.url, sessionId: json.id };
   },
 
-  async getSubscriptionCheckoutResult(sessionId: string) {
-    const expand = "expand[]=subscription&expand[]=subscription.default_payment_method";
-    const res = await anfrage(`${url(CHECKOUT_SESSIONS_PATH)}/${sessionId}?${expand}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    assertOk(res, "getSubscriptionCheckoutResult");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
-    const sub = json.subscription;
-    if (!sub?.id)
-      throw new Error(
-        "Stripe getSubscriptionCheckoutResult: keine Subscription (Session nicht abgeschlossen)",
-      );
-    const paymentMethodId = paymentMethodIdVon(sub.default_payment_method);
-    if (!paymentMethodId)
-      throw new Error(
-        "Stripe getSubscriptionCheckoutResult: kein payment_method (Karte nicht gespeichert)",
-      );
-    return {
-      customerId: json.customer,
-      paymentMethodId,
-      paymentMethodType: paymentMethodTypeVon(sub.default_payment_method),
-      subscriptionId: sub.id,
-      ...periodFieldsVon(sub),
-      planSlug: sub.metadata?.plan_slug ?? null,
-    };
-  },
-
   async retrievePaymentMethodType(paymentMethodId: string) {
     const res = await anfrage(`${url(PAYMENT_METHODS_PATH)}/${paymentMethodId}`, {
       method: "GET",
@@ -361,42 +258,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       unitAmountCents: Number.isInteger(json.unit_amount) ? json.unit_amount : null,
       currency: typeof json.currency === "string" ? json.currency : null,
     };
-  },
-
-  async createSubscription({
-    tenantRef,
-    planSlug,
-    customerId,
-    priceId,
-    paymentMethodId,
-    idempotencyKey,
-  }: {
-    tenantRef: string;
-    planSlug: string;
-    customerId: string;
-    priceId: string;
-    paymentMethodId: string;
-    idempotencyKey?: string | undefined;
-  }) {
-    const headers = idempotentHeaders(idempotencyKey);
-    const body = new URLSearchParams({
-      customer: customerId,
-      "items[0][price]": priceId,
-      default_payment_method: paymentMethodId,
-      off_session: OFF_SESSION,
-      payment_behavior: SUBSCRIPTION_FAILCLOSED_BEHAVIOR,
-    });
-    body.set("metadata[tenant_ref]", tenantRef);
-    body.set("metadata[plan_slug]", planSlug);
-    const res = await anfrage(url(SUBSCRIPTIONS_PATH), {
-      method: "POST",
-      headers,
-      body,
-      fristMs: STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS,
-    });
-    await assertOkClassified(res, "createSubscription");
-    const json = await leseJsonKoerper(res);
-    return { subscriptionId: json.id, ...periodFieldsVon(json) };
   },
 
   async createPortalSession({

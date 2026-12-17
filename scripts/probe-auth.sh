@@ -65,8 +65,8 @@ sitzung|GET|/api/calls/:id/consult|403|internal|internalOnly
 sitzung|POST|/api/calls/:id/consult/answer|403|internal|internalOnly
 sitzung|GET|/api/tenant-data/export|403|internal|internalOnly - Transkripte
 sitzung|POST|/api/inbox/poll|403|internal|internalOnly - Gespraechsergebnisse
-sitzung|POST|/api/billing/setup-checkout|403|internal|internalOnly (AUTH-P7, P9 loescht) - Geld-Route
-sitzung|GET|/api/billing/checkout-return|403|internal|internalOnly (AUTH-P7, P9 loescht)
+fehlt|POST|/api/billing/setup-checkout|404|keine|in #7976 geloescht (Karten-Einrichtung)
+fehlt|GET|/api/billing/checkout-return|404|keine|in #7976 geloescht (Karten-Einrichtung)
 sitzung|POST|/api/billing/cost-truing/sweep|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|GET|/api/billing/cost-drift|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|GET|/api/billing/platform-costs|401|webauth|webAuth vor adminOnly - 401 vor 403
@@ -78,7 +78,7 @@ sitzung|POST|/api/self-service/settings|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/private-number|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/billing/status|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/billing/setup-checkout|401|webauth|Geld-Route, Sitzungs-Cookie fehlt
-sitzung|POST|/api/self-service/billing/subscribe|401|webauth|Geld-Route, Sitzungs-Cookie fehlt
+fehlt|POST|/api/self-service/billing/subscribe|404|keine|in #7976 geloescht (Direkt-Abo)
 sitzung|GET|/api/self-service/billing/return|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/admin/deploy-info|401|webauth|webAuth vor adminOnly - 401 vor 403
 sitzung|GET|/api/admin/tenants|401|webauth|webAuth vor adminOnly - 401 vor 403

@@ -1,32 +1,10 @@
-import { CATALOG_SLUGS, isKnownPlanSlug } from "../plans.ts";
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
-import { activatePaidTenant } from "./activation.ts";
+import { CATALOG_SLUGS } from "../plans.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-
-type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 
 interface Subscription {
   subscriptionId?: string | null | undefined;
   zustand?: string | null | undefined;
-}
-
-interface Stripe {
-  customerId?: string | null;
-  paymentMethodId?: string | null;
-}
-
-interface TenantStripePatch {
-  customerId?: string | null;
-  paymentMethodId?: string | null;
-  paymentMethodType?: string | null;
-}
-
-interface SubscriptionPatch {
-  subscriptionId: string | null;
-  planSlug?: string | null;
-  currentPeriodEnd?: number | null;
-  currentPeriodStart?: number | null;
 }
 
 interface SubscriptionReader {
@@ -36,35 +14,6 @@ interface SubscriptionReader {
 interface SubscriptionClearer extends SubscriptionReader {
   setTenantSubscription: (tenant: string, patch: { subscriptionId: null }) => unknown;
 }
-
-type Store = ActivationArgs["store"] & {
-  setTenantSubscription: (tenant: string, patch: SubscriptionPatch) => unknown;
-  tenantStripe: (tenant: string) => Stripe;
-  setTenantStripe: (tenant: string, patch: TenantStripePatch) => void;
-};
-
-interface Billing {
-  createSubscription: (args: {
-    tenantRef: string;
-    planSlug: string;
-    customerId: string | null | undefined;
-    paymentMethodId: string;
-    priceId: string;
-    idempotencyKey: string;
-  }) => Promise<{
-    subscriptionId: string;
-    currentPeriodEnd: number | null;
-    currentPeriodStart: number | null;
-  }>;
-}
-
-interface BookedSubscription {
-  subscriptionId: string;
-  planSlug: string;
-  currentPeriodEnd: number | null;
-}
-
-type SubscriptionRejection = "unknown_plan" | "plan_unconfigured" | "already_subscribed" | "no_card";
 
 interface Config {
   billing: Record<"stripeStarterPriceId" | "stripeBusinessPriceId", string>;
@@ -83,12 +32,6 @@ export function priceIdForPlan(slug: string, config: Config): string | null {
   const key = PLAN_PRICE_CONFIG_KEY[slug];
   if (!key) return null;
   return config.billing[key] || null;
-}
-
-const PM_KEY_SUFFIX_LEN = 12;
-
-function subscribeIdempotencyKey(tenant: string, slug: string, paymentMethodId: string): string {
-  return `sub_${tenant}_${slug}_${paymentMethodId.slice(-PM_KEY_SUFFIX_LEN)}`;
 }
 
 export type Seitensprache = "de" | "en";
@@ -121,36 +64,4 @@ export function hasActiveSubscription(store: SubscriptionReader, tenant: string)
 export function clearSubscriptionReference(store: SubscriptionClearer, tenant: string): void {
   if (!hasActiveSubscription(store, tenant)) return;
   store.setTenantSubscription(tenant, { subscriptionId: null });
-}
-
-export async function createTenantSubscription({
-  store,
-  billing,
-  config,
-  tenant,
-  planSlug,
-}: {
-  store: Store;
-  billing: Billing;
-  config: Config;
-  tenant: string;
-  planSlug: string;
-}): Promise<Ergebnis<BookedSubscription, SubscriptionRejection>> {
-  if (!isKnownPlanSlug(planSlug)) return fehler("unknown_plan");
-  const priceId = priceIdForPlan(planSlug, config);
-  if (!priceId) return fehler("plan_unconfigured");
-  if (hasActiveSubscription(store, tenant)) return fehler("already_subscribed");
-  const { customerId, paymentMethodId } = store.tenantStripe(tenant);
-  if (!paymentMethodId) return fehler("no_card");
-  const { subscriptionId, currentPeriodEnd } = await billing.createSubscription(
-    {
-      tenantRef: tenant,
-      planSlug,
-      customerId,
-      paymentMethodId,
-      priceId,
-      idempotencyKey: subscribeIdempotencyKey(tenant, planSlug, paymentMethodId),
-    },
-  );
-  return ok({ subscriptionId, planSlug, currentPeriodEnd });
 }

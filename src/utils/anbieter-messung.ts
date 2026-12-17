@@ -54,12 +54,8 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
   stripe: Object.freeze({
     vorgaenge: Object.freeze({
       createCustomer: "kunde-anlegen",
-      createSetupCheckoutSession: "checkout-karte-anlegen",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
-      getSubscriptionCheckoutResult: "checkout-abo-lesen",
-      createSubscription: "abo-anlegen",
       createPortalSession: "kundenportal-oeffnen",
-      getCheckoutSessionResult: "checkout-karte-lesen",
       scheduleCancellation: "kuendigung-vormerken",
       unscheduleCancellation: "kuendigung-zuruecknehmen",
       retrieveSubscription: "abo-lesen",
