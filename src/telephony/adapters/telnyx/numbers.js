@@ -89,8 +89,8 @@ export const telnyxNumberProvisioning = {
     }).catch((err) => {
       throw markiereOffen(err);
     });
-    await assertTelnyxOk(res, "orderNumber", SUCHE_FEHLER_MIT_STATUS).catch((err) => {
-      throw vorlaeufig(err.providerStatus) ? markiereOffen(err) : err;
+    await assertTelnyxOk(res, "orderNumber", INCLUDE_TELNYX_DETAIL).catch((err) => {
+      throw vorlaeufig(res.status) ? markiereOffen(err) : err;
     });
     const json = await res.json().catch(() => ({}));
     if (json.data?.status === BESTELLSTATUS.GESCHEITERT)
