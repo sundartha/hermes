@@ -71,6 +71,7 @@ const dashNav = [
     <h1 id="pending-title" data-i18n="pendingTitle">Account awaiting activation</h1>
     <p id="pending-text" data-i18n="pendingText">Your account has been created and is awaiting activation.
       Once it's active, your assistant will appear here.</p>
+    <p id="pending-status" class="billing-status" hidden></p>
     <div id="pending-tiles" class="plans"></div>
     <p id="pending-msg" class="billing-msg" hidden></p>
     <!-- AM3: sekundaerer "Maybe later"-Skip, nur im Payment-Aktivierungs-Pfad sichtbar.
@@ -213,6 +214,7 @@ const dashNav = [
   const pendingTextEl = document.getElementById("pending-text");
   const pendingTilesEl = document.getElementById("pending-tiles");
   const pendingMsgEl = document.getElementById("pending-msg");
+  const pendingStatusEl = document.getElementById("pending-status");
   // Element-Buendel fuer die reinen Aktivierungs-Helfer (renderPlanChoice/dismissPlanChoice).
   const pendingEls = {
     title: document.getElementById("pending-title"),
@@ -234,6 +236,8 @@ const dashNav = [
     } catch {
       return; // 401/Netzfehler -> Wartetext bleibt (kein Leak, kein Crash)
     }
+    pendingStatusEl.textContent = typeof status?.statusLine === "string" ? status.statusLine : "";
+    pendingStatusEl.hidden = !pendingStatusEl.textContent;
     // AM3: Plan-Auswahl ist der prominente Default (H1 "Choose your plan" + Kacheln + Skip).
     renderPlanChoice(document, pendingEls, numberSetupFeeFrom(status));
   }

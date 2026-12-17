@@ -3,18 +3,13 @@
 // buchen, Kuendigen ueber das Stripe-Kundenportal -- der heute existierende Backend-Umfang, NUR
 // neu angeordnet/dargestellt (keine Datenwege/Endpunkte/Payloads geaendert).
 // Reihenfolge laut Spec §10 (unveraendert zum vorherigen Stand):
-//   1. aktueller Tarif + Status (Serif-Statuswert + Mono-Nebenangabe -- s.
-//      billingStatusHeadline/-Detail in lib/subscribe.js, EINE Quelle ueber
-//      billingStatusKind/subscriptionLine/cancelStatusLine/billingStatusText.
-//      "Fehler" ist keine Karten-/Abo-LAGE, sondern eine fehlgeschlagene AKTION
-//      -- s. die farblich abgesetzten Ruecklauf-/Fehlermeldungen weiter unten,
-//      showMessage)
+//   1. Statuszeile des Servers (statusLine), nur als Text
 //   2. Zahlungsmittel (nur Status; Zahlungsarten verwaltet das Stripe-Kundenportal.
 //      Rueckkehr von der Bezahlseite ueber ?card=canceled|error)
 //   3. verbrauchtes/verbleibendes Kontingent (nur mit aktivem Abo, quotaFrom) +
 //      Minuten-Fortschrittsbalken (quotaUsedPercent, §10)
 //   4. Tarifwechsel: die Plan-Kacheln (aus dem Build-Spiegel lib/plans.js), NUR ohne
-//      aktives Abo -- eine BESTEHENDE Buchung umzustellen bietet der Server nicht an
+//      laufendes Abo (zustand) -- eine BESTEHENDE Buchung umzustellen bietet der Server nicht an
 //      (kein neuer Endpunkt). Subscribe-Klick -> Zustandsmaschine (lib/subscribe.js):
 //      ok -> Tenant aktiv + alle Inseln refreshen; 409 no_card -> gefuehrter Stripe-
 //      Checkout MIT Plan; 409 sonst -> "bereits abonniert"; 401 -> Session.
@@ -42,14 +37,8 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   <h2 data-i18n="billingTitle">Billing</h2>
   <p class="muted" data-i18n="billingSubtitle">Your plan, payment method and usage for Hermes.</p>
 
-  <!-- 1. aktueller Tarif + Status: Serif-Hauptwert + Mono-Nebenangabe (§10). -->
-  <div class="billing-status">
-    <span class="billing-status__head">
-      <span id="billing-status-badge" class="billing-status-badge"></span>
-      <span id="billing-status-value" class="billing-status-value"></span>
-    </span>
-    <span id="billing-status-detail" class="billing-status-detail"></span>
-  </div>
+  <!-- 1. Statuszeile des Servers (statusLine, dieselbe wie im MCP), nur als Text. -->
+  <p id="billing-status" class="billing-status"></p>
   <p id="billing-msg" class="billing-msg" hidden></p>
   <div id="billing-portal-section" class="billing-section" hidden>
     <a id="billing-portal" class="btn" href={BILLING_PORTAL_PATH}>Manage subscription</a>
@@ -98,7 +87,6 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
        Die Beschriftung setzt renderCancelBlock sprachbewusst; das SSR-Markup traegt den
        deutschen Pflichtwortlaut als Default. -->
   <div id="cancel-block" class="billing-section" hidden>
-    <p id="cancel-status" class="muted" hidden></p>
     <a id="cancel-link" class="cancel-link" href={BILLING_PORTAL_CANCEL_PATH}>{CANCEL_BUTTON_LABEL}</a>
   </div>
 
@@ -110,7 +98,6 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     AUTH_STATE,
     AUTH_EVENT,
     cardStatus,
-    subscriptionFrom,
     quotaFrom,
     numberSetupFeeFrom,
     fetchTenantState,
@@ -120,20 +107,13 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     planTiles,
     quotaLine,
     wireSubscribe,
-    cancelStatusLine,
     showsPortalLink,
     manageSubscriptionLabel,
-    billingStatusKind,
-    billingStatusBadge,
-    billingStatusBadgeClass,
-    billingStatusHeadline,
-    billingStatusDetail,
     cancelButtonLabel,
   } from "../../lib/subscribe.js";
   import { t } from "../../lib/i18n.js";
   import {
     CANCEL_INTENT_STEP,
-    CANCEL_INTENT_TARGET,
     cancelIntentStep,
     clearCancelIntent,
     pendingCancelIntent,
@@ -149,9 +129,7 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   const RETURN_FAILED = "failed";
 
   const cardEl = document.getElementById("billing-card");
-  const statusBadgeEl = document.getElementById("billing-status-badge");
-  const statusValueEl = document.getElementById("billing-status-value");
-  const statusDetailEl = document.getElementById("billing-status-detail");
+  const statusEl = document.getElementById("billing-status");
   const msgEl = document.getElementById("billing-msg");
   const portalSectionEl = document.getElementById("billing-portal-section");
   const portalLinkEl = document.getElementById("billing-portal");
@@ -167,7 +145,6 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
 
   // 312k-P3: die vier festen Kuendigungs-Steuerelemente + Nebenbereiche.
   const cancelBlockEl = document.getElementById("cancel-block");
-  const cancelStatusEl = document.getElementById("cancel-status");
   const cancelLinkEl = document.getElementById("cancel-link");
 
   // Ruhige, farblich abgesetzte Rueckmeldung statt roher Textzeilen: EINE
@@ -190,22 +167,9 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     if (text) plansSectionEl.hidden = false;
   };
 
-  // 1. Status-Zeile: Badge + Serif-Hauptwert + Mono-Nebenangabe (billingStatusKind/
-  // -Badge/-Headline/-Detail, lib/subscribe.js -- EINE Quelle, G5).
-  function renderStatus(hasCard, sub) {
-    const kind = billingStatusKind({ hasCard, sub });
-    const badge = billingStatusBadge(kind);
-    const headline = billingStatusHeadline(kind, sub);
-    statusBadgeEl.textContent = badge;
-    statusBadgeEl.className = `billing-status-badge billing-status-badge--${billingStatusBadgeClass(kind)}`;
-    // Ohne Tarif faellt billingStatusHeadline auf den Badge-Text zurueck (subscribe.js).
-    // Beides nebeneinander waere dieselbe Aussage zweimal -- dann traegt der Badge den
-    // Zustand allein und der Serif-Hauptwert bleibt leer (kein zweiter Wortlaut, G5).
-    const duplicate = headline === badge;
-    statusBadgeEl.hidden = !badge;
-    statusValueEl.textContent = duplicate ? "" : headline;
-    statusValueEl.hidden = duplicate;
-    statusDetailEl.textContent = billingStatusDetail(kind, sub);
+  function renderStatus(data) {
+    statusEl.textContent = typeof data.statusLine === "string" ? data.statusLine : "";
+    statusEl.hidden = !statusEl.textContent;
   }
 
   function renderPortalLink(zustand) {
@@ -234,8 +198,8 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   // aktivem Abo einen leeren 28px-Abstand mitten in die Karte -- er wird jetzt
   // mitversteckt (wie #billing-quota-section). Eine Meldung in #sub-msg haelt ihn
   // sichtbar, sonst verschwaende sie mit dem Umschlag.
-  function renderPlanTiles(data, sub) {
-    const showTiles = !sub.planSlug;
+  function renderPlanTiles(data, zustand) {
+    const showTiles = !showsPortalLink(zustand);
     plansSectionEl.hidden = !showTiles && subMsgEl.hidden;
     subTilesTitleEl.hidden = !showTiles;
     subTilesEl.hidden = !showTiles;
@@ -244,13 +208,10 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
 
   // 5. Kuendigungs-Region: Link in die Kuendigungsseite des Kundenportals, nur mit
   // laufendem Abo; vorgemerkte Kuendigung -> zusaetzlich der Zustand.
-  function renderCancelBlock(sub, zustand) {
+  function renderCancelBlock(zustand) {
     cancelLinkEl.textContent = cancelButtonLabel();
     const laeuft = showsPortalLink(zustand);
     cancelBlockEl.hidden = !laeuft;
-    if (!laeuft) return;
-    cancelStatusEl.hidden = !sub.cancelAtPeriodEnd;
-    if (sub.cancelAtPeriodEnd) cancelStatusEl.textContent = cancelStatusLine(sub);
   }
 
   // Sichtbarkeit + alle fuenf Abschnitte aus genau dem state, den die Auth-Insel
@@ -259,13 +220,13 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
     const { present, hasCard } = cardStatus(data);
     cardEl.hidden = !present;
     if (!present) return;
-    const sub = subscriptionFrom(data);
-    renderStatus(hasCard, sub);
-    renderPortalLink(data.subscription?.zustand);
+    const zustand = data.subscription?.zustand;
+    renderStatus(data);
+    renderPortalLink(zustand);
     renderCardSection(hasCard);
     renderQuotaSection(quotaFrom(data));
-    renderPlanTiles(data, sub);
-    renderCancelBlock(sub, data.subscription?.zustand);
+    renderPlanTiles(data, zustand);
+    renderCancelBlock(zustand);
   }
 
   // Re-Fetch nach erfolgreicher Aktion: den State neu laden und per AUTH_EVENT an
@@ -361,7 +322,7 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   }
 
   function dropCancelIntent() {
-    cancelIntent = { pending: false, viaLogin: false };
+    cancelIntent = { pending: false, viaLogin: false, target: null };
     clearCancelIntent(intentStorage);
     liftIntentVeil();
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -369,9 +330,9 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
 
   // Mit laufendem Abo geht es direkt in die Kuendigungsseite des Kundenportals. Ohne
   // laufendes Abo: zur Abrechnungskarte (dort steht, dass nichts zu kuendigen ist).
-  function openCancellation() {
-    if (!cancelBlockEl.hidden) {
-      window.location.assign(CANCEL_INTENT_TARGET);
+  function openIntent(target) {
+    if (!portalSectionEl.hidden) {
+      window.location.assign(target);
       return;
     }
     if (!cardEl.hidden) cardEl.scrollIntoView({ block: "center" });
@@ -380,7 +341,7 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
   function goToLogin() {
     const signIn = document.querySelector("#region-anonymous a[href]");
     if (!signIn) return;
-    rememberCancelIntent(intentStorage, Date.now());
+    rememberCancelIntent(intentStorage, Date.now(), cancelIntent.target);
     window.location.assign(signIn.href);
   }
 
@@ -391,11 +352,12 @@ import { BILLING_PORTAL_PATH, BILLING_PORTAL_CANCEL_PATH } from "../../lib/api.j
       goToLogin();
       return;
     }
+    const { target } = cancelIntent;
     dropCancelIntent();
     // Naechstes Bild: die Shell (#region-shell) schaltet ein spaeter registrierter
     // AUTH_EVENT-Listener der Seite sichtbar (pages/app/index.astro) - vorher liesse
     // sich weder scrollen noch fokussieren.
-    if (step === CANCEL_INTENT_STEP.OPEN) requestAnimationFrame(openCancellation);
+    if (step === CANCEL_INTENT_STEP.OPEN) requestAnimationFrame(() => openIntent(target));
   });
 
   // Zurueck-Taste vom Login: die Seite kommt unveraendert aus dem Cache. Der Auftrag ist

@@ -83,7 +83,7 @@ export async function startBillingSetupCheckout(plan) {
 }
 
 export function fetchBillingStatus() {
-  return apiRequest("/api/self-service/billing/status");
+  return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
 
 export function addNewsletterRecipient(email) {

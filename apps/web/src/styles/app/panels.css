@@ -38,19 +38,82 @@
    bisher in die naechste Zeile -- dann fluchtet sie mit Ueberschrift und
    Einleitung der Karte. */
 .billing-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 14px;
-  row-gap: 6px;
-  margin-top: 18px;
+  margin: 18px 0 0;
+  font-family: var(--app-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
 }
 
-.billing-status__head {
-  display: flex;
+/* .billing-status-badge hatte bisher KEINE Regel (unstyled <span> -- daher der
+   Befund: ohne Pillenform/Farbe "klebte" der rohe Text irgendwo). Gleiche
+   Pillen-Optik wie die Anruf-Status-Pillen (calls.css .status-badge, Spec §7)
+   -- selbe Farbwerte, keine neuen erfunden (aktiv=gruen, gekuendigt=gelb,
+   pending=blau/neutral fuer no_card/no_sub, s. billingStatusBadgeClass). */
+.billing-status-badge {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border: 1px solid;
+  /* Owner-Vorgabe 16.09.2026: "die sollen in der Form sein wie die blaue Box --
+     ein abgerundetes Viereck, damit das harmonisch aussieht." Die Pille (999px)
+     stand als Kapsel in einer Blase mit Radius 13 auf 52 px Hoehe. Derselbe
+     Rundungsanteil, auf die Hoehe der Pille gerechnet: 13/52 = 0,25, die Pille
+     ist rund 25 px hoch -> 6 px. Keine gegriffene Zahl, sondern die Rundung der
+     Blase im kleinen Massstab. Gilt fuer BEIDE Orte derselben Pille (Newsletter-
+     Zeilen und Billing-Kopf), sonst haette die Karte zwei Pillenformen. */
+  border-radius: 6px;
+  font-family: var(--app-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.billing-status-badge--active {
+  color: #7fe0b0;
+  border-color: rgba(127, 224, 176, 0.42);
+  background: rgba(127, 224, 176, 0.1);
+}
+
+.billing-status-badge--cancelled {
+  color: #e0c48f;
+  border-color: rgba(224, 196, 143, 0.42);
+  background: rgba(224, 196, 143, 0.1);
+}
+
+.billing-status-badge--pending {
+  color: #a9c4e4;
+  border-color: rgba(143, 182, 227, 0.4);
+  background: rgba(143, 182, 227, 0.1);
+}
+
+/* ---------------------------------------------------------- 2. Billing: Status */
+
+/* Feedback-Runde 3: Badge und Serif-Wert leben in einer eigenen Kopfzeile
+   (.billing-status__head) mit echter vertikaler Zentrierung -- baseline
+   liess die Pille optisch zu hoch neben dem grossen Serif-Wert sitzen.
+   Die Mono-Nebenangabe steht darunter auf der Karten-Innenkante. */
+/* Owner-Befund 15.09.2026 ("nicht mittig, nicht linksbuendig, sieht komisch
+   aus"): ohne Abo stand die Pille ALLEIN in einer Zeile und der Mono-Satz
+   darunter in der naechsten -- rechts daneben jeweils eine leere halbe
+   Kartenbreite, und die Pille wirkt neben einem Text darunter nie buendig, weil
+   ihre Schrift um das eigene Innenpolster (11px) eingerueckt sitzt, waehrend
+   ihr Rahmen an der Kartenkante steht.
+   Beides faellt weg, wenn Pille und Nebenangabe EINE Zeile teilen: nichts steht
+   mehr unter der Pille, die Zeile ist gefuellt, und die Pille ist senkrecht
+   mittig zum Satz. Reicht die Breite nicht (Handy), bricht die Nebenangabe wie
+   bisher in die naechste Zeile -- dann fluchtet sie mit Ueberschrift und
+   Einleitung der Karte. */
+.billing-status {
+  margin: 18px 0 0;
+  font-family: var(--app-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
 }
 
 /* .billing-status-badge hatte bisher KEINE Regel (unstyled <span> -- daher der

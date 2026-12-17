@@ -1,7 +1,12 @@
-import { AUTH_STATE, BILLING_PORTAL_CANCEL_PATH } from "./api.js";
+import { AUTH_STATE, BILLING_PORTAL_CANCEL_PATH, BILLING_PORTAL_PATH } from "./api.js";
 
 export const CANCEL_INTENT_HASH = "#kuendigen";
-export const CANCEL_INTENT_TARGET = BILLING_PORTAL_CANCEL_PATH;
+export const PORTAL_INTENT_HASH = "#kundenportal";
+const TARGET_BY_HASH = Object.freeze({
+  [CANCEL_INTENT_HASH]: BILLING_PORTAL_CANCEL_PATH,
+  [PORTAL_INTENT_HASH]: BILLING_PORTAL_PATH,
+});
+const KNOWN_TARGETS = Object.values(TARGET_BY_HASH);
 const STORAGE_KEY = "hermes.cancelIntent";
 
 const MS_PER_MINUTE = 60_000;
@@ -24,9 +29,9 @@ function readSaved(storage) {
   }
 }
 
-export function rememberCancelIntent(storage, now) {
+export function rememberCancelIntent(storage, now, target) {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify({ at: now }));
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ at: now, target }));
   } catch {
   }
 }
@@ -39,10 +44,10 @@ export function clearCancelIntent(storage) {
 }
 
 export function pendingCancelIntent({ hash, storage, now }) {
-  if (hash === CANCEL_INTENT_HASH) return { pending: true, viaLogin: false };
+  if (Object.hasOwn(TARGET_BY_HASH, hash)) return { pending: true, viaLogin: false, target: TARGET_BY_HASH[hash] };
   const saved = readSaved(storage);
-  const fresh = Number.isFinite(saved?.at) && now - saved.at <= INTENT_TTL_MS;
-  return { pending: fresh, viaLogin: fresh };
+  const fresh = Number.isFinite(saved?.at) && now - saved.at <= INTENT_TTL_MS && KNOWN_TARGETS.includes(saved.target);
+  return { pending: fresh, viaLogin: fresh, target: fresh ? saved.target : null };
 }
 
 export function cancelIntentStep(authState, intent) {
