@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alsGlobal } from "../helpers/fluegel-browser.js";
+import { alsGlobal, fingerabdruck, fluegelBrowser } from "../helpers/fluegel-browser.js";
 import { EINGEFRORENE_ZEICHNUNGEN, KARTE_PX, KURZE_FOLGE, zeichnungAufnehmen, zeichnungsfaelle } from "../helpers/fluegel-zeichnungen.js";
 
 const MODUL = "src/ui/widgets/gemeinsam/fluegel-animation.ts";
