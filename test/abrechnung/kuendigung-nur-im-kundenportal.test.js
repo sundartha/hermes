@@ -7,7 +7,7 @@ import {
   mitHermes,
   pruefeDeutscheMail,
   pruefeEnglischeMail,
-} from "../helpers/kuendigung-ueber-stripe-meldung.js";
+} from "../helpers/kuendigung-ueber-stripe-meldung.ts";
 
 const HTTP_OK = 200;
 const HTTP_NICHT_DA = 404;

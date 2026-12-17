@@ -14,7 +14,7 @@ import {
   gekuendigtesAbo,
   mitHermes,
   wirkungsdatum,
-} from "../helpers/kuendigung-ueber-stripe-meldung.js";
+} from "../helpers/kuendigung-ueber-stripe-meldung.ts";
 
 const TENANT = "t_mail";
 const PLAN_SLUG = "starter";

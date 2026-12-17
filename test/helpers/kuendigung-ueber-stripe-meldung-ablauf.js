@@ -68,9 +68,10 @@ async function laden() {
   withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
 }
 
-export function gekuendigtesAbo({ metadata = { sprache: "de" }, kuendigungZumEnde = true } = {}) {
+export function gekuendigtesAbo({ metadata, kuendigungZumEnde = true } = {}) {
   const abo = stripeAbo({ id: KUENDIGUNG.abo, kuendigungZumEnde });
-  return { ...abo, customer: KUENDIGUNG.stripeKunde, metadata: { tenant_ref: KUENDIGUNG.tenant, ...metadata } };
+  const sprachangabe = metadata ?? { sprache: "de" };
+  return { ...abo, customer: KUENDIGUNG.stripeKunde, metadata: { tenant_ref: KUENDIGUNG.tenant, ...sprachangabe } };
 }
 
 function brevoAntwort(stand, optionen) {

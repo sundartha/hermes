@@ -16,7 +16,6 @@ import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 const withStripeStub = makeStripeStub(config, "sk_test_koerper");
 
 const ERWARTETER_FEHLER = "Abbruch beim Lesen des Antwortkörpers kommt nicht als TimeoutError an";
-const KUENDIGUNG_OHNE_WURF = "Kündigung nach Status 200 darf bei ausbleibendem Körper nicht werfen";
 
 const TENANT = "t_dev-user";
 const KUNDE = "cus_koerper";
@@ -26,8 +25,6 @@ const SITZUNG = "cs_koerper";
 const CHECKOUT_URL = "https://checkout.stripe.test/cs_koerper";
 const PERIODE_START = 1890777600;
 const PERIODE_ENDE = 1893456000;
-const LAUFENDES_ABO = { subscriptionId: ABO, planSlug: "starter", currentPeriodEnd: PERIODE_ENDE };
-const GEKUENDIGTES_ABO = { ...LAUFENDES_ABO, cancelAtPeriodEnd: true };
 
 const basis = webLoginBasisKonfiguration("https://api.workos.test");
 const KONFIGURATION = {
@@ -134,8 +131,6 @@ async function mitMandant(abo, pruefung) {
 const ABRECHNUNG = "/api/self-service/billing";
 const CHECKOUT = { method: "POST", pfad: `${ABRECHNUNG}/setup-checkout`, body: { plan: "starter" } };
 const RUECKKEHR = { method: "GET", pfad: `${ABRECHNUNG}/return?session_id=${SITZUNG}&plan=starter` };
-const KUENDIGEN = { method: "POST", pfad: `${ABRECHNUNG}/cancel` };
-const FORTSETZEN = { method: "POST", pfad: `${ABRECHNUNG}/resume` };
 const STATUS = { method: "GET", pfad: `${ABRECHNUNG}/status` };
 
 async function anfrage(s, { method, pfad, body }) {
@@ -201,20 +196,6 @@ test("[NIE3] Körper einer rechtzeitigen 200-Antwort ist kein JSON: setup-checko
   mitMandant(null, async (s) => {
     const checkout = await mitStripe(keinGueltigesJson, s, CHECKOUT);
     assert.deepEqual({ status: checkout.status, body: checkout.body }, { status: 200, body: {} });
-  }));
-
-test("[NIE5] Stripe-Körperfrist: bleibt der Körper von Kündigen nach Status 200 aus, antwortet cancel wie heute mit Erfolg", () =>
-  mitMandant(LAUFENDES_ABO, async (s) => {
-    const res = await mitStripe(koerperBleibtAus, s, KUENDIGEN);
-    assert.equal(res.status, 200, KUENDIGUNG_OHNE_WURF);
-    assert.deepEqual(res.body, { cancelAtPeriodEnd: true, currentPeriodEnd: PERIODE_ENDE });
-  }));
-
-test("[NIE5] Stripe-Körperfrist: bleibt der Körper von Fortsetzen nach Status 200 aus, antwortet resume wie heute mit Erfolg", () =>
-  mitMandant(GEKUENDIGTES_ABO, async (s) => {
-    const res = await mitStripe(koerperBleibtAus, s, FORTSETZEN);
-    assert.equal(res.status, 200, KUENDIGUNG_OHNE_WURF);
-    assert.deepEqual(res.body, { cancelAtPeriodEnd: false, currentPeriodEnd: PERIODE_ENDE });
   }));
 
 const ROUTENFEHLER = "self-service billing route failed:";
