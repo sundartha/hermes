@@ -83,7 +83,7 @@ function resolveProvisionRetry(zustand, { tenantId }) {
     provider: "telnyx",
     country: "US",
     language: "en",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   };

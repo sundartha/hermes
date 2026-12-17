@@ -38,14 +38,3 @@ test("ersatzNummerAnfordern: eine schon aktive Ersatznummer wird nicht noch einm
   assert.equal(zweiter.wert.purchase, false);
   assert.equal(ersatz.status, "active");
 });
-
-test("ersatzNummerAnfordern: eine gesperrte Ersatznummer wird nicht noch einmal gekauft", async () => {
-  const { nummern, altId, ersatz } = await mitAngefragterErsatznummer("t_ersatz_gesperrt", "06");
-  ersatz.status = "suspended";
-
-  const zweiter = await nummern.ersatzNummerAnfordern({ oldNumberId: altId, maxNumbers: DECKE });
-
-  assert.equal(zweiter.ok, true);
-  assert.equal(zweiter.wert.purchase, false);
-  assert.equal(ersatz.status, "suspended");
-});

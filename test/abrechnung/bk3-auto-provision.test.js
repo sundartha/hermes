@@ -18,7 +18,7 @@ test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
   registerTenant(s, "t1", {});
   const r = requestNumberForPaidTenant(s, { tenantId: "t1", maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
-  assert.equal(r.wert.number.status, NUMBER_STATUS.REQUESTED);
+  assert.equal(r.wert.number.status, NUMBER_STATUS.PROVISIONING);
   assert.equal(s.numbers.filter((n) => n.tenantId === "t1").length, 1);
 });
 
@@ -125,5 +125,5 @@ test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent"
   await abgleichMitAbos({ tenant: "t4", store, abos, provision });
   await abgleichMitAbos({ tenant: "t4", store, abos, provision });
   assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 1, "Retry kauft nicht doppelt");
-  assert.equal(s.numbers[0].status, NUMBER_STATUS.REQUESTED);
+  assert.equal(s.numbers[0].status, NUMBER_STATUS.PROVISIONING);
 });

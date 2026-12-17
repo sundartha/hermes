@@ -33,7 +33,7 @@ test("pg-Roundtrip erhaelt createdAt exakt (flush -> hydrate, TIMESTAMPTZ -> ISO
   const s = store.load();
   s.numbers.push({
     id: "num_x", e164: null, tenantId: BOOTSTRAP_TENANT_ID,
-    provider: PROVIDER.TELNYX, status: "requested", providerNumberId: null,
+    provider: PROVIDER.TELNYX, status: "provisioning", providerNumberId: null,
   });
   const job = recordProvisioningJob(s, {
     numberId: "num_x", tenantId: BOOTSTRAP_TENANT_ID, idempotencyKey: "provision_num_x",

@@ -106,7 +106,7 @@ test("Onboarding-Antwort ohne Nummernkauf nennt keine Sprache", async () => {
   assert.deepEqual(body, {
     tenantId: "t_ohne_kauf",
     numberId: body.numberId,
-    status: "requested",
+    status: "provisioning",
     country: "FR",
     provisioning: "disabled",
   });
@@ -117,7 +117,7 @@ test("Onboarding-Antwort mit eingereihtem Nummernkauf nennt keine Sprache", asyn
   assert.deepEqual(body, {
     tenantId: "t_mit_kauf",
     numberId: body.numberId,
-    status: "requested",
+    status: "provisioning",
     country: "FR",
     provisioning: "queued",
     jobId: "job_ohne_sprache",

@@ -63,7 +63,7 @@ async function aufbau() {
   await makePgStoreMitSperre(runner).init();
   await kontext(db);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'card', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER_ID, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER_ID, MANDANT]);
   return { db, runner, bestellungen: [], zustand: { lesbar: true } };
 }
 
@@ -108,7 +108,7 @@ const recordProvisioningJob = () => null;
 const classifyQueuedProvisioningJobs = (zustand) => ({
   close: [],
   hold: [],
-  redrive: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "requested"),
+  redrive: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "provisioning"),
 });
 
 function markProvisioningJob(zustand, id, status) {

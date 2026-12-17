@@ -83,11 +83,12 @@ function mitErsatznummer({ speicher }) {
 function mitBestellterNummer({ speicher }) {
   speicher.setTenantStripe(MANDANT_A, { customerId: "cus_miete", paymentMethodId: "pm_miete", paymentMethodType: "card" });
   const zustand = speicher.load();
-  zustand.numbers.push(aktiveNummer("num_neu", null, { status: "requested", providerNumberId: null, monthlyCostCents: undefined }));
+  zustand.numbers.push(aktiveNummer("num_neu", null, { status: "provisioning", providerNumberId: null, monthlyCostCents: undefined }));
   zustand.provisioningJobs.push(auftrag("job_neu", "num_neu", { kind: PROVISION_NUMBER_JOB, idempotencyKey: "provision_num_neu", status: "queued" }));
   speicher.save();
 }
 
+const HALT_WEGEN_ZUSTAND = /\[provision-reconcile\] hold .*grund=mid_flight/;
 const ANBIETER_ANTWORTEN = Object.freeze([
   ["GET /v2/available_phone_numbers", { data: [{ phone_number: NEUE_E164, cost_information: { currency: "USD", upfront_cost: "1.00", monthly_cost: "1.00" } }] }],
   ["POST /v2/number_orders", { data: { phone_numbers: [{ phone_number: NEUE_E164 }] } }],
@@ -142,11 +143,15 @@ async function hermes(t, { ordner, abzug }, zusatz = {}) {
     const zeilen = anbindung.ausgabe().split("\n");
     return zeilen.filter((eine) => eine === zeile).length;
   };
-  const warteAuf = (zeile, mindestens = 1) => anbindung.warteBis(t, () => anzahl(zeile) >= mindestens);
+  const ohneHalt = (bedingung) => () => {
+    assert.doesNotMatch(anbindung.ausgabe(), HALT_WEGEN_ZUSTAND, "der Auftrag einer Nummer im Zustand provisioning wird ausgefuehrt, nicht gehalten");
+    return bedingung();
+  };
+  const warteAuf = (zeile, mindestens = 1) => anbindung.warteBis(t, ohneHalt(() => anzahl(zeile) >= mindestens));
   const bestelle = (nachricht) => anbindung.auftrag(nachricht);
   const lies = (sql, werte) => bestelle({ art: "lies", mandant: MANDANT_A, text: sql, werte });
   return {
-    warteBis: anbindung.warteBis,
+    warteBis: (kontext, bedingung) => anbindung.warteBis(kontext, ohneHalt(bedingung)),
     warteAuf,
     mieten: () => lies(MIETEN_SQL, [MANDANT_A]),
     nummer: async (id) => (await lies(NUMMER_SQL, [MANDANT_A, id]))[0],
@@ -229,7 +234,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   t.mock.method(console, "log", () => {});
   const { store, db } = await makePgTestStore();
-  const nummer = aktiveNummer("num_job", "+14155550103", { tenantId: BOOTSTRAP_TENANT_ID, status: "requested" });
+  const nummer = aktiveNummer("num_job", "+14155550103", { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning" });
   store.load().numbers.push(nummer);
   store.save();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());

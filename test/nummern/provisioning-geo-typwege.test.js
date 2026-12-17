@@ -56,7 +56,7 @@ function seedZustand(state) {
     provider: "telnyx",
     country: "US",
     language: "en",
-    status: "requested",
+    status: "provisioning",
     providerNumberId: null,
     paymentIntentId: null,
   });

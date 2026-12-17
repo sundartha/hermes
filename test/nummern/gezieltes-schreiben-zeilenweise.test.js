@@ -21,7 +21,7 @@ const nummer = (tenantId, id, mehr = {}) => ({
   id,
   tenantId,
   provider: "telnyx",
-  status: "requested",
+  status: "provisioning",
   country: "US",
   ...mehr,
 });
@@ -88,7 +88,7 @@ test("K4: abgelehnte neue Zeilen verhindern das Schreiben der uebrigen nicht, de
 
   await assert.rejects(store.nummernSichern(tenantId), { message: "erste_gesperrt" });
 
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_b", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_b", "provisioning"]]);
   assert.deepEqual(kurz(await auftraegeIn(tenantId)), [["job_k4_b", "queued"]]);
 
   await ersteLoesen();
@@ -98,9 +98,9 @@ test("K4: abgelehnte neue Zeilen verhindern das Schreiben der uebrigen nicht, de
   await store.nummernSichern(tenantId);
 
   assert.deepEqual(kurz(await nummernIn(tenantId)), [
-    ["num_k4_a", "requested"],
+    ["num_k4_a", "provisioning"],
     ["num_k4_b", "active"],
-    ["num_k4_c", "requested"],
+    ["num_k4_c", "provisioning"],
   ]);
   assert.deepEqual(kurz(await auftraegeIn(tenantId)), [
     ["job_k4_a", "queued"],
@@ -119,18 +119,18 @@ async function geschriebeneNummerMitAuftrag(tenantId, numberId, jobId) {
 test("K4: eine abgelehnte Aenderung an einer Nummer haelt die Aenderung am Auftrag nicht auf und bleibt offen", async () => {
   const tenantId = "t_k4_aendern";
   await geschriebeneNummerMitAuftrag(tenantId, "num_k4_d", "job_k4_d");
-  imSpeicher("numbers", "num_k4_d").status = "provisioning";
+  imSpeicher("numbers", "num_k4_d").status = "failed";
   imSpeicher("provisioningJobs", "job_k4_d").status = "done";
   const loesen = await sperren("aenderung_gesperrt", "num_k4_d", { ereignis: "UPDATE" });
 
   await assert.rejects(store.nummernSichern(tenantId), { message: "aenderung_gesperrt" });
 
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_d", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_d", "provisioning"]]);
   assert.deepEqual(kurz(await auftraegeIn(tenantId)), [["job_k4_d", "done"]]);
 
   await loesen();
   await store.nummernSichern(tenantId);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_d", "provisioning"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_d", "failed"]]);
 });
 
 test("K4: ein abgelehnter Auftrag haelt die Nummer nicht auf", async () => {
@@ -143,7 +143,7 @@ test("K4: ein abgelehnter Auftrag haelt die Nummer nicht auf", async () => {
 
   await assert.rejects(store.nummernSichern(tenantId), { message: "auftrag_gesperrt" });
 
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_e", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_e", "provisioning"]]);
   assert.deepEqual(await auftraegeIn(tenantId), []);
   await loesen();
 });
@@ -158,7 +158,7 @@ test("K4: bei einem neuen Mandanten stehen Mandant und uebrige Nummer trotz eine
   await assert.rejects(store.nummernSichern(tenantId), { message: "teil_gesperrt" });
 
   assert.equal(await mandantInDatenbank(tenantId), 1);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_g", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_g", "provisioning"]]);
   await loesen();
 });
 
@@ -177,7 +177,7 @@ test("K4: wird jede Zeile abgelehnt, steht auch der neue Mandant nicht in der Da
   await loesen();
   await store.nummernSichern(tenantId);
   assert.equal(await mandantInDatenbank(tenantId), 1);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_h", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_h", "provisioning"]]);
 });
 
 test("K7: Nachladen laesst eine ungeschriebene eigene Aenderung stehen, uebernimmt den Rest und schreibt danach nur die eigene Aenderung", async () => {
@@ -207,12 +207,12 @@ test("K7: Nachladen laesst eine ungeschriebene eigene Aenderung stehen, uebernim
     ["phnum_eigen", "active", "pnum_fremd", null],
   );
 
-  await db.query("UPDATE number SET status = 'suspended' WHERE id = 'num_k7_a'");
+  await db.query("UPDATE number SET status = 'failed' WHERE id = 'num_k7_a'");
   await store.nummernSichern(tenantId);
   assert.deepEqual(await nummernIn(tenantId), [
     {
       id: "num_k7_a",
-      status: "suspended",
+      status: "failed",
       provider_number_id: "pnum_fremd",
       agent: "phnum_eigen",
       preis: null,
@@ -225,16 +225,16 @@ test("K7: eine noch nie geschriebene eigene Nummer behaelt beim Nachladen ihre W
   const e164 = "+12025550172";
   await mandant(tenantId);
   await db.query(
-    "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_k7_f', $1, $2, 'telnyx', 'requested', 'US')",
+    "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_k7_f', $1, $2, 'telnyx', 'provisioning', 'US')",
     [tenantId, e164],
   );
-  store.load().numbers.push(nummer(tenantId, "num_k7_f", { e164, status: "provisioning" }));
+  store.load().numbers.push(nummer(tenantId, "num_k7_f", { e164, status: "failed" }));
 
   assert.equal(await store.nummerNachladen(e164), true);
-  assert.equal(imSpeicher("numbers", "num_k7_f").status, "provisioning");
+  assert.equal(imSpeicher("numbers", "num_k7_f").status, "failed");
 
   await store.nummernSichern(tenantId);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_f", "provisioning"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_f", "failed"]]);
 });
 
 test("K7: die Uebernahme eines Auftrags laesst ungeschriebene eigene Aenderungen an Nummer und Auftrag stehen", async () => {
@@ -242,7 +242,7 @@ test("K7: die Uebernahme eines Auftrags laesst ungeschriebene eigene Aenderungen
   await geschriebeneNummerMitAuftrag(tenantId, "num_k7_b", "job_k7_b");
   imSpeicher("numbers", "num_k7_b").providerNumberId = "pnum_eigen";
   imSpeicher("provisioningJobs", "job_k7_b").attempts = VERSUCHE;
-  await db.query("UPDATE number SET status = 'provisioning' WHERE id = 'num_k7_b'");
+  await db.query("UPDATE number SET status = 'failed' WHERE id = 'num_k7_b'");
   await db.query(
     "UPDATE provisioning_job SET last_error = 'fremd', instanz = $1 WHERE id = 'job_k7_b'",
     [ALT],
@@ -258,7 +258,7 @@ test("K7: die Uebernahme eines Auftrags laesst ungeschriebene eigene Aenderungen
   const eigenerAuftrag = imSpeicher("provisioningJobs", "job_k7_b");
   assert.deepEqual(
     [eigeneNummer.providerNumberId, eigeneNummer.status],
-    ["pnum_eigen", "provisioning"],
+    ["pnum_eigen", "failed"],
   );
   assert.deepEqual([eigenerAuftrag.attempts, eigenerAuftrag.lastError], [VERSUCHE, "fremd"]);
 
@@ -302,7 +302,7 @@ test("K7: eine abgelehnte Anlage gilt nicht als gelesen, das Speichern legt die 
 
   await store.nummernSichern(tenantId);
 
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_d", "requested"]]);
+  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_d", "provisioning"]]);
 });
 
 test("K7: ohne Datenbankweg legt der Nummernkauf nichts in der Datenbank an", async () => {

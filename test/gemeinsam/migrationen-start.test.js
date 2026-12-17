@@ -65,6 +65,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "50", name: "0050_halt_in_abo_zustand" },
   { version: "51", name: "0051_nummernkauf_anspruch" },
   { version: "52", name: "0052_nummernkauf_aufgegeben" },
+  { version: "53", name: "0053_nummernzustand_vier_werte" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -204,6 +205,7 @@ test(
         "0050_halt_in_abo_zustand",
         "0051_nummernkauf_anspruch",
         "0052_nummernkauf_aufgegeben",
+        "0053_nummernzustand_vier_werte",
       ],
       "ein Name je Datei: 0001_ausgang",
     );

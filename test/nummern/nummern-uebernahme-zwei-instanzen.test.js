@@ -15,7 +15,7 @@ async function aufbau() {
   const { store: a, runner, db } = await makePgTestStore();
   await legeMandantAn(a, MANDANT);
   await a.ensureTenant(MANDANT);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER, MANDANT]);
   await db.query(
     "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at, instanz) VALUES ($1, $2, $3, 'provision_number', 'queued', 'schluessel_u', 0, now(), $4)",
     [JOB, MANDANT, NUMMER, ALT],
@@ -38,10 +38,10 @@ const uebernimmAuftrag = (store) => {
 };
 
 async function uebernehmen(a, db) {
-  await db.query("UPDATE number SET status = 'provisioning' WHERE id = $1", [NUMMER]);
+  await db.query("UPDATE number SET status = 'failed' WHERE id = $1", [NUMMER]);
   const ergebnis = await uebernimmAuftrag(a);
   assert.equal(ergebnis, true);
-  assert.equal(nummerVon(a).status, "provisioning");
+  assert.equal(nummerVon(a).status, "failed");
 }
 
 test("Uebernahme: eine Spalte, die eine andere Instanz danach aendert, wird beim Speichern nicht zurueckgesetzt", async () => {
@@ -58,17 +58,17 @@ test("Uebernahme: eine Spalte, die eine andere Instanz danach aendert, wird beim
 test("Uebernahme: eine Spalte, die diese Instanz nach der Uebernahme selbst aendert, wird geschrieben", async () => {
   const { a, db } = await aufbau();
   await uebernehmen(a, db);
-  nummerVon(a).status = "failed";
+  nummerVon(a).status = "active";
   await a.save();
-  assert.equal(await statusIn(db), "failed");
+  assert.equal(await statusIn(db), "active");
 });
 
 test("Uebernahme: ein Auftrag ohne Nummer im Speicher legt die gelesene Nummer neu an", async () => {
   const { a, db } = await aufbau();
   a.load().numbers.length = 0;
-  await db.query("UPDATE number SET status = 'provisioning' WHERE id = $1", [NUMMER]);
+  await db.query("UPDATE number SET status = 'failed' WHERE id = $1", [NUMMER]);
   assert.equal(await uebernimmAuftrag(a), true);
-  assert.equal(nummerVon(a).status, "provisioning");
+  assert.equal(nummerVon(a).status, "failed");
   await db.query("UPDATE number SET status = 'active' WHERE id = $1", [NUMMER]);
   await a.save();
   assert.equal(await statusIn(db), "active");

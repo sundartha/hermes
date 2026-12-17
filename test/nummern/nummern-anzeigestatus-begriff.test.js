@@ -7,10 +7,9 @@ test("nummern-anzeigestatus-begriff: die Begriffsdatei nennt genau diese Anzeige
   assert.deepEqual(begriff.NUMBER_DISPLAY_STATUS, {
     ACTIVE: "active",
     PROVISIONING: "provisioning",
-    REQUESTED: "requested",
     FAILED: "failed",
     BLOCKED: "blocked",
     NONE: "none",
-  });
+  }, "der Anzeigewert requested entfällt");
   assert.equal(Object.isFrozen(begriff.NUMBER_DISPLAY_STATUS), true);
 });

@@ -103,10 +103,10 @@ function faelligeIds(s, opts) {
   return numbersDueForMonthMeter(s, opts).map((n) => n.id);
 }
 
-test("numbersDueForMonthMeter: nur ACTIVE (requested/failed/released nicht faellig)", () => {
+test("numbersDueForMonthMeter: nur ACTIVE (provisioning/failed/released nicht faellig)", () => {
   const s = makeDefaultState();
   seedNumber(s, { id: NUMBER_ID_A });
-  for (const status of [NUMBER_STATUS.REQUESTED, NUMBER_STATUS.FAILED, NUMBER_STATUS.RELEASED])
+  for (const status of [NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.FAILED, NUMBER_STATUS.RELEASED])
     seedNumber(s, { id: `num_${status}`, status });
 
   assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A]);

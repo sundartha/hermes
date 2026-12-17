@@ -55,7 +55,7 @@ async function aufbau() {
   await makePgStoreMitSperre(runner).init();
   await kontext(db);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'card', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER_ID, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER_ID, MANDANT]);
   return { db, runner, bestellungen: [], zustand: { lesbar: true } };
 }
 
@@ -100,7 +100,7 @@ const recordProvisioningJob = () => null;
 const classifyQueuedProvisioningJobs = (zustand) => ({
   close: [],
   hold: [],
-  redrive: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "requested"),
+  redrive: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "provisioning"),
 });
 
 function markProvisioningJob(zustand, id, status) {
@@ -128,7 +128,7 @@ async function auftragVonA(umgebung) {
 
 async function zweiterAuftragVonA(db) {
   await kontext(db);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ('num_zweiter', $1::text, 'telnyx', 'requested', 'US')", [MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ('num_zweiter', $1::text, 'telnyx', 'provisioning', 'US')", [MANDANT]);
   await db.query("INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at, instanz) SELECT $1::text, tenant_id, 'num_zweiter', kind, status, 'schluessel_zweiter', 0, created_at, instanz FROM provisioning_job LIMIT 1", [ZWEITER_AUFTRAG]);
 }
 

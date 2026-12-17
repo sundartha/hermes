@@ -279,18 +279,3 @@ test("P12: Teilindex je Rolle - dieselbe Nummer als Absender-ANI und SMS-Absende
   const open = await db.query(`SELECT purpose FROM platform_number_use WHERE released_at IS NULL AND e164=$1`, [ANI]);
   assert.deepEqual(open.rows.map((row) => row.purpose).sort(), [...purposes].sort());
 });
-
-test("P13: eine gesperrte, gebundene Nummer laesst sich wieder aktivieren - nur Freigabe und Sperre sind gesperrt", async () => {
-  const { store, db } = await makePgTestStore();
-  const state = store.load();
-  const suspended = { id: "n13", tenantId: "t13", e164: CUSTOMER_DID, status: NUMBER_STATUS.SUSPENDED };
-  ops.registerTenant(state, suspended.tenantId);
-  state.numbers.push({ ...suspended, provider: PROVIDER.TELNYX, providerNumberId: "ext_n13" });
-  ops.bindPlatformNumber(state, { e164: CUSTOMER_DID, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, provider: PROVIDER.TELNYX, tenantId: null });
-  await store.plattformBindungenSchreiben();
-  await store.save();
-
-  await db.query(`UPDATE number SET status=$2 WHERE id=$1`, [suspended.id, NUMBER_STATUS.ACTIVE]);
-  const after = await db.query(`SELECT status FROM number WHERE id=$1`, [suspended.id]);
-  assert.equal(after.rows[0].status, NUMBER_STATUS.ACTIVE);
-});

@@ -247,9 +247,9 @@ test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)"
   );
 });
 
-test("isNumberProvisioning: true fuer requested/provisioning, false fuer active/none/fehlend", () => {
+test("isNumberProvisioning: true fuer provisioning, false fuer requested (entfallen), active/none/fehlend", () => {
   assert.equal(isNumberProvisioning({ agent: { numberStatus: "provisioning" } }), true);
-  assert.equal(isNumberProvisioning({ agent: { numberStatus: "requested" } }), true);
+  assert.equal(isNumberProvisioning({ agent: { numberStatus: "requested" } }), false, "den Anzeigewert requested gibt es nicht mehr");
   assert.equal(isNumberProvisioning({ agent: { numberStatus: "active" } }), false);
   assert.equal(isNumberProvisioning({ agent: { numberStatus: "none" } }), false);
   assert.equal(isNumberProvisioning(undefined), false);
@@ -268,7 +268,7 @@ test("shouldPollNumberStatus: true nur bei AUTHENTICATED+provisioning innerhalb 
 test("shouldPollNumberStatus: false sobald der Attempt-Deckel erreicht ist", () => {
   const provisioning = {
     state: AUTH_STATE.AUTHENTICATED,
-    data: { agent: { numberStatus: "requested" } },
+    data: { agent: { numberStatus: "provisioning" } },
   };
   assert.equal(shouldPollNumberStatus(provisioning, NUMBER_POLL_MAX_ATTEMPTS), false);
 });
@@ -308,7 +308,6 @@ test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigene
     SATZ_WIRD_EINGERICHTET_EN,
     "ohne Satz vom Server fällt das Web auf denselben Wortlaut zurück",
   );
-  assert.equal(numberPlaceholderText({ agent: { numberStatus: "requested" } }), SATZ_WIRD_EINGERICHTET_EN);
   withLang("de", () => {
     assert.equal(numberPlaceholderText({ agent: { numberStatus: "provisioning" } }), "Deine Nummer wird eingerichtet.");
   });

@@ -249,7 +249,7 @@ test("IEX-A8-5: markNumberElInboundTrunkBelegt - setzt beide Felder, set-once je
 
 test("IEX-A8-5: markNumberElInboundTrunkBelegt - nicht aktive oder unbekannte Nummer bleibt unberuehrt", () => {
   const state = opsState([
-    nummer({ index: 1, status: NUMBER_STATUS.SUSPENDED }),
+    nummer({ index: 1, status: NUMBER_STATUS.PROVISIONING }),
     nummer({ index: 2, status: NUMBER_STATUS.RELEASED }),
   ]);
   const vorher = structuredClone(state.numbers);
@@ -313,7 +313,7 @@ async function reopen(runner) {
 function aktiveNummerIn(state, { tenantId, e164 }) {
   ops.registerTenant(state, tenantId);
   const { number } = ops.requestNumber(state, { tenantId, maxNumbers: 10, maxNumbersPerTenant: 5 }).wert;
-  ops.beginProvisioning(state, number.id);
+  assert.equal(number.status, "provisioning", "Anfordern legt die Nummer gleich im Zustand provisioning an");
   ops.activateNumber(state, number.id, { e164, providerNumberId: `ext_${tenantId}` });
   return number.id;
 }
@@ -464,7 +464,7 @@ test("IEX-A8-11: BELEGT setzt, ABWEICHUNG loescht, UNBEKANNT laesst stehen, nich
     nummer({ index: 2, elInboundTrunkBelegtAt: T1_ISO, elInboundTrunkZugangFp: fpAlt }),
     nummer({ index: 3, elInboundTrunkBelegtAt: T1_ISO, elInboundTrunkZugangFp: fpAlt }),
     nummer({ index: 4, registrierungsId: null }),
-    nummer({ index: 5, status: NUMBER_STATUS.SUSPENDED }),
+    nummer({ index: 5, status: NUMBER_STATUS.PROVISIONING }),
     nummer({ index: 7, status: NUMBER_STATUS.RELEASED }),
   ];
   const store = fakeStore(numbers);

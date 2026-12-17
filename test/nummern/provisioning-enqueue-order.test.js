@@ -47,7 +47,7 @@ function makeFakeStore(state, { failSaveOnce = false } = {}) {
 
 function fakeHandleProvisionJob(s, queuedJob) {
   const number = findNumber(s, queuedJob.payload.numberId);
-  if (number && number.status === NUMBER_STATUS.REQUESTED) {
+  if (number && number.status === NUMBER_STATUS.PROVISIONING) {
     number.status = NUMBER_STATUS.ACTIVE;
     number.e164 = "+4915799990000";
   }
@@ -55,7 +55,7 @@ function fakeHandleProvisionJob(s, queuedJob) {
 }
 
 function makeNumber(id, tenantId) {
-  return { id, tenantId, status: NUMBER_STATUS.REQUESTED, e164: null, country: "DE" };
+  return { id, tenantId, status: NUMBER_STATUS.PROVISIONING, e164: null, country: "DE" };
 }
 
 function meteringStub() {
@@ -176,7 +176,7 @@ test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht 
 
   assert.equal(
     findNumber(s, "num1").status,
-    NUMBER_STATUS.REQUESTED,
+    NUMBER_STATUS.PROVISIONING,
     "verwaiste num1 NICHT gekauft (nie enqueued)",
   );
   assert.equal(

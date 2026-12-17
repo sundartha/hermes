@@ -69,8 +69,8 @@ test("hasActiveNumber: aktive Nummer eines NICHT-Bootstrap-Tenants -> true (agno
   assert.equal(hasActiveNumber(s), true);
 });
 
-test("hasActiveNumber: nur 'requested' Nummern -> false (kein aktiver Eintrag)", () => {
-  const s = { numbers: [{ e164: null, tenantId: "t_x", status: NUMBER_STATUS.REQUESTED }] };
+test("hasActiveNumber: nur 'provisioning' Nummern -> false (kein aktiver Eintrag)", () => {
+  const s = { numbers: [{ e164: null, tenantId: "t_x", status: NUMBER_STATUS.PROVISIONING }] };
   assert.equal(hasActiveNumber(s), false);
 });
 

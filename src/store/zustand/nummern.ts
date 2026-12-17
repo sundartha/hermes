@@ -176,7 +176,7 @@ export function requestNumber(
     tenantId,
     provider,
     country,
-    status: NUMBER_STATUS.REQUESTED,
+    status: NUMBER_STATUS.PROVISIONING,
     providerNumberId: null,
     paymentIntentId: null,
   };
@@ -221,8 +221,6 @@ export function nummerntauschKandidaten(state: MandantUndNummern & MitJobs & Mit
   return state.numbers.filter((number) => isSwapCandidate(state, number));
 }
 
-const IN_SERVICE = new Set<string>([NUMBER_STATUS.ACTIVE, NUMBER_STATUS.SUSPENDED]);
-
 function capReached(state: MitNummern, maxNumbers: number, ownNumber: Nummernsatz | null = null): boolean {
   return liveNumbers(state).filter((number) => number !== ownNumber).length >= maxNumbers;
 }
@@ -235,7 +233,7 @@ function openReplacement(state: MitNummern & MitJobs, old: Nummernsatz, maxNumbe
     tenantId: old.tenantId,
     provider: old.provider ?? DEFAULT_PROVIDER,
     country: kauflandFuer(old.country),
-    status: NUMBER_STATUS.REQUESTED,
+    status: NUMBER_STATUS.PROVISIONING,
     providerNumberId: null,
     paymentIntentId: null,
   };
@@ -264,12 +262,12 @@ function resumeReplacement(
   maxNumbers: number,
 ): Tauschergebnis {
   const number = findNumber(state, trace.numberId);
-  if (number && IN_SERVICE.has(number.status)) return { ergebnis: ok({ number, purchase: false }) };
+  if (number?.status === NUMBER_STATUS.ACTIVE) return { ergebnis: ok({ number, purchase: false }) };
   if (!number || number.status === NUMBER_STATUS.RELEASED || trace.attempts >= SWAP_ATTEMPTS_MAX || kaufBestaetigt(number))
     return { ergebnis: fehler(TAUSCH_ERGEBNIS.MANUELL) };
   if (capReached(state, maxNumbers, number))
     return { ergebnis: fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE) };
-  number.status = NUMBER_STATUS.REQUESTED;
+  number.status = NUMBER_STATUS.PROVISIONING;
   Object.assign(trace, { attempts: trace.attempts + 1 });
   return { ergebnis: ok({ number, purchase: true }), geaendert: true };
 }
@@ -445,14 +443,12 @@ export function closeOutageAlert(
   return marker;
 }
 
-const NUMBER_OUT_OF_SERVICE = new Set<string>([NUMBER_STATUS.RELEASED, NUMBER_STATUS.SUSPENDED]);
-
 export function transitionNumber(state: Uebergang, numberId: string, toStatus: string): Nummernsatz {
   const number = findNumber(state, numberId);
   if (!number) throw new Error(`transitionNumber: Nummer ${numberId} nicht gefunden`);
   if (!canTransitionNumber(number.status, toStatus))
     throw new Error(`transitionNumber: illegaler Uebergang ${number.status} -> ${toStatus}`);
-  if (NUMBER_OUT_OF_SERVICE.has(toStatus)) {
+  if (toStatus === NUMBER_STATUS.RELEASED) {
     const busy = numberBusyReason(state, number);
     if (busy)
       throw new Error(
@@ -460,21 +456,6 @@ export function transitionNumber(state: Uebergang, numberId: string, toStatus: s
       );
   }
   number.status = toStatus;
-  return number;
-}
-
-export function beginProvisioning(state: Uebergang, numberId: string): Nummernsatz {
-  return transitionNumber(state, numberId, NUMBER_STATUS.PROVISIONING);
-}
-
-export function attachNumberPaymentIntent(
-  state: MitNummern,
-  numberId: string,
-  paymentIntentId: string | null,
-): Nummernsatz {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`attachNumberPaymentIntent: Nummer ${numberId} nicht gefunden`);
-  number.paymentIntentId = paymentIntentId;
   return number;
 }
 
@@ -522,10 +503,6 @@ export function clearNumberElInboundTrunkBeleg(
   delete number.elInboundTrunkBelegtAt;
   delete number.elInboundTrunkZugangFp;
   return { number, changed: true };
-}
-
-export function beginCapturing(state: Uebergang, numberId: string): Nummernsatz {
-  return transitionNumber(state, numberId, NUMBER_STATUS.CAPTURING);
 }
 
 export function activateNumber(
@@ -605,7 +582,6 @@ const PROVISION_CLOSE_NUMBER_STATUS = new Set<string>([
   NUMBER_STATUS.ACTIVE,
   NUMBER_STATUS.FAILED,
   NUMBER_STATUS.RELEASED,
-  NUMBER_STATUS.SUSPENDED,
 ]);
 
 export function redriveAgeHoldReason(
@@ -633,10 +609,6 @@ export function classifyQueuedProvisioningJobs(
     const number = findNumber(state, job.numberId);
     if (!number || PROVISION_CLOSE_NUMBER_STATUS.has(number.status)) {
       buckets.close.push(job);
-      continue;
-    }
-    if (number.status !== NUMBER_STATUS.REQUESTED) {
-      buckets.hold.push({ job, reason: `mid_flight_${number.status}` });
       continue;
     }
     if (!tenantActiveSubscriber(state, job.tenantId, kycMinLevel)) {

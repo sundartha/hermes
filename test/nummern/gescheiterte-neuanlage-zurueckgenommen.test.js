@@ -33,7 +33,7 @@ test("K5: die gescheiterte Neuanlage verschwindet mit ihrem Auftrag aus dem Spei
   const [bestehende] = await geschriebeneNummern(tenantId, "num_k5_bestehend");
   await mandant(fremd);
   const zustand = speicher.load();
-  Object.assign(bestehende, { status: "provisioning" });
+  Object.assign(bestehende, { status: "failed" });
   zustand.numbers.push(nummer(tenantId, "num_k5_neu"), nummer(fremd, "num_k5_fremd"));
   zustand.provisioningJobs.push(
     auftrag(tenantId, "job_k5_neu", "num_k5_neu"),
@@ -54,9 +54,9 @@ test("K5: die gescheiterte Neuanlage verschwindet mit ihrem Auftrag aus dem Spei
   speicher.save();
   await speicher.drainFlushes();
   await speicher.nummernSichern(tenantId);
-  assert.deepEqual(await statusIn(tenantId), [["num_k5_bestehend", "provisioning"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_bestehend", "failed"]]);
   assert.deepEqual(await statusIn(tenantId, "provisioning_job"), []);
-  assert.deepEqual(await statusIn(fremd), [["num_k5_fremd", "requested"]]);
+  assert.deepEqual(await statusIn(fremd), [["num_k5_fremd", "provisioning"]]);
   assert.deepEqual(await statusIn(fremd, "provisioning_job"), [["job_k5_fremd", "queued"]]);
 });
 
@@ -102,7 +102,7 @@ test("K5: ein wartender zweiter Aufruf zur selben Neuanlage meldet keinen Erfolg
 
   speicher.load().numbers.push(nummer(tenantId, "num_k5_danach"));
   await anlage(tenantId, "num_k5_danach");
-  assert.deepEqual(await statusIn(tenantId), [["num_k5_danach", "requested"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_danach", "provisioning"]]);
 });
 
 test("K5: ausserhalb der Anlage-Eingaenge bleibt die gescheiterte neue Zeile im Speicherstand, wird nicht nachgeschrieben, erst das Speichern schreibt sie", async (t) => {
@@ -128,7 +128,7 @@ test("K5: ausserhalb der Anlage-Eingaenge bleibt die gescheiterte neue Zeile im 
 
   speicher.save();
   await speicher.drainFlushes();
-  assert.deepEqual(await statusIn(tenantId), [["num_k5_bleibt", "requested"]]);
+  assert.deepEqual(await statusIn(tenantId), [["num_k5_bleibt", "provisioning"]]);
   assert.deepEqual(await statusIn(tenantId, "provisioning_job"), [["job_k5_bleibt", "queued"]]);
 });
 

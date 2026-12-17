@@ -84,7 +84,7 @@ async function mandantMitAktiverNummer(store) {
 async function mandantMitOffenemAuftrag(store, db) {
   const zustand = store.load();
   zustand.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Kauf Takt", ...KARTE });
-  zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "requested", country: "US", language: "en", providerNumberId: null, paymentIntentId: null });
+  zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "provisioning", country: "US", language: "en", providerNumberId: null, paymentIntentId: null });
   store.save();
   await store.drainFlushes();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
@@ -95,6 +95,8 @@ async function mandantMitOffenemAuftrag(store, db) {
   );
   await db.query("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())", [BESITZER]);
 }
+
+const HALT_WEGEN_ZUSTAND = /\[provision-reconcile\] hold .*grund=mid_flight/;
 
 function protokollMitschreiben() {
   const zeilen = [];
@@ -124,12 +126,21 @@ after(() => {
   server.close();
 });
 
+const ohneHalt = (bedingung) => () => {
+  assert.equal(
+    protokoll.some((zeile) => HALT_WEGEN_ZUSTAND.test(zeile)),
+    false,
+    "der Auftrag einer Nummer im Zustand provisioning wird nicht wegen dieses Zustands gehalten",
+  );
+  return bedingung();
+};
+
 test("Nummernkauf im Takt: der Start laesst den Auftrag der lebenden Instanz liegen, nach deren Ausfall bestellt der Takt einmal und traegt die eigene Kennung ein", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { warteBis } = await import("../pg-helpers.js");
-  await warteBis(t, { quellen: [abgefangen] }, () => protokoll.includes(`[provision-reconcile] fremd job=${AUFTRAG_ID}`));
+  await warteBis(t, { quellen: [abgefangen] }, ohneHalt(() => protokoll.includes(`[provision-reconcile] fremd job=${AUFTRAG_ID}`)));
   assert.deepEqual(bestellungen, []);
   await db.query("DELETE FROM instanz_lebenszeichen WHERE kennung = $1", [BESITZER]);
-  await warteBis(t, { quellen: [abgefangen] }, () => bestellungen.length >= EINMAL);
+  await warteBis(t, { quellen: [abgefangen] }, ohneHalt(() => bestellungen.length >= EINMAL));
   const { rows } = await db.transaction(async (transaktion) => {
     await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
     return transaktion.query("SELECT instanz FROM provisioning_job WHERE id = $1", [AUFTRAG_ID]);

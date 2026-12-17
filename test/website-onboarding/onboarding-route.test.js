@@ -94,21 +94,21 @@ async function startOnboardApp({ state = baseState(), config = onboardConfig(), 
 const waitForDrainRun = (t, app) =>
   warteBis(t, { quellen: [app.provisioning.ereignisse] }, () => app.provisioning.calls.drainRuns >= 1);
 
-test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'requested', KEIN Geld", async () => {
+test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'provisioning', KEIN Geld", async () => {
   const app = await startOnboardApp();
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.status, "requested");
+    assert.equal(json.status, "provisioning");
     assert.equal(json.provisioning, "disabled");
     assert.ok(
       app.state.tenants.find((t) => t.id === "t_user1"),
       "Tenant registriert",
     );
     const num = app.state.numbers.find((n) => n.id === json.numberId);
-    assert.equal(num.status, "requested");
-    assert.equal(num.e164, null, "requested Nummer hat keine e164 (kein Kauf)");
+    assert.equal(num.status, "provisioning");
+    assert.equal(num.e164, null, "Nummer in Einrichtung hat keine e164 (kein Kauf)");
     assert.equal(num.tenantId, "t_user1");
     assert.deepEqual(app.provisioning.calls.queueProvisioning, [], "Dry-Run ruft das Provisioning-Double nie");
   } finally {
@@ -181,7 +181,7 @@ test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant pers
     const res = await postJson(app, "/api/onboard", { tenantId: "t_pn2", privateNumber: "+4915112345678" });
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.status, "requested");
+    assert.equal(json.status, "provisioning");
     assert.equal(json.provisioning, "disabled");
     const tenant = app.state.tenants.find((t) => t.id === "t_pn2");
     assert.equal(tenant.privateNumber, "+4915112345678");
@@ -196,7 +196,7 @@ test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning b
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.status, "requested");
+    assert.equal(json.status, "provisioning");
     assert.equal(json.provisioning, "queued");
     assert.equal(json.jobId, "job_test1");
 

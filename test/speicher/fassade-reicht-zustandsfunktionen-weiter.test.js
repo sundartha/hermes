@@ -22,10 +22,7 @@ const DOPPELTE_NAMEN = [
 const NAMEN_UNTER_EIGENEM_NAMEN = [
   "activateNumber",
   "aiCostCents",
-  "attachNumberPaymentIntent",
   "attachNumberRegistration",
-  "beginCapturing",
-  "beginProvisioning",
   "callLookups",
   "chargeAnchorsOfCall",
   "chargeAnchorsOfUsage",

@@ -8,7 +8,7 @@ import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orch
 import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 
 const KIND = "provision_number";
-const NUMBER = { REQUESTED: "requested", ACTIVE: "active" };
+const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
 const JOB = { QUEUED: "queued", DONE: "done" };
 
 const GESAMTFRIST_MS = 8000;
@@ -26,7 +26,7 @@ const state = {
   numbers: [NUMMER_A, NUMMER_B].map((id) => ({
     id,
     tenantId: TENANT,
-    status: NUMBER.REQUESTED,
+    status: NUMBER.PROVISIONING,
     e164: null,
     country: "DE",
   })),
@@ -117,7 +117,7 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
   await gracefulShutdown("SIGTERM");
   assert.equal(bestellt.length, EIN_KAUF, "orderNumber nur fuer Nummer A");
   assert.equal(findNumber(NUMMER_A).status, NUMBER.ACTIVE);
-  assert.equal(findNumber(NUMMER_B).status, NUMBER.REQUESTED);
+  assert.equal(findNumber(NUMMER_B).status, NUMBER.PROVISIONING);
   assert.equal(spur(NUMMER_B).status, JOB.QUEUED);
   assert.equal(await umgebung.queue.jobStatus(idB), JOB.QUEUED);
   assert.deepEqual(ausstiege, [EXIT_OK]);

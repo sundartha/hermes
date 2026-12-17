@@ -94,15 +94,8 @@ export function numberStatusFor(state: Zustand, tenantId: string): string {
   const own = state.numbers.filter((number) => number.tenantId === tenantId);
   if (own.some((number) => number.status === NUMBER_STATUS.ACTIVE))
     return NUMBER_DISPLAY_STATUS.ACTIVE;
-  if (
-    own.some(
-      (number) =>
-        number.status === NUMBER_STATUS.PROVISIONING || number.status === NUMBER_STATUS.CAPTURING,
-    )
-  )
+  if (own.some((number) => number.status === NUMBER_STATUS.PROVISIONING))
     return NUMBER_DISPLAY_STATUS.PROVISIONING;
-  if (own.some((number) => number.status === NUMBER_STATUS.REQUESTED))
-    return NUMBER_DISPLAY_STATUS.REQUESTED;
   if (own.some((number) => number.status === NUMBER_STATUS.FAILED))
     return NUMBER_DISPLAY_STATUS.FAILED;
   if (findTenant(state, tenantId)?.numberProvisionSkipReason === GLOBAL_CAP_REASON)

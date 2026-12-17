@@ -7,7 +7,6 @@ import {
   numberBusyReason,
   bindPlatformNumber,
   syncPlatformBindings,
-  transitionNumber,
   releaseNumber,
   tenantNumbersForErase,
   findNumber,
@@ -75,15 +74,6 @@ test("T1: releaseNumber auf gebundene Nummer wirft, Status+e164 bleiben unangeta
   assert.throws(() => releaseNumber(state, "n1"), /platform_number_in_use/);
   assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
   assert.equal(findNumber(state, "n1").e164, CUSTOMER_DID);
-});
-
-test("T2: Uebergang nach SUSPENDED auf gebundene Nummer wirft ebenfalls", () => {
-  const state = seedTenantWithNumber({ bound: true });
-  assert.throws(
-    () => transitionNumber(state, "n1", NUMBER_STATUS.SUSPENDED),
-    /platform_number_in_use/,
-  );
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
 });
 
 test("T3 (POSITIV-KONTROLLE, Pflicht): eine NICHT gebundene Nummer wird weiterhin normal freigegeben", () => {

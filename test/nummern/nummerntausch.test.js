@@ -15,7 +15,7 @@ const PLATTFORMDECKE_EIN_PLATZ = 1;
 const GROSSE_DECKE = 50;
 const LOGZEILE = /^\[nummerntausch\] tenant=(\S+) alt=(\S+) neu=(\S+) ergebnis=(\S+)$/;
 
-const NUMMER = { AKTIV: "active", ANGEFRAGT: "requested", BESTELLT: "provisioning", FEHLGESCHLAGEN: "failed" };
+const NUMMER = { AKTIV: "active", BESTELLT: "provisioning", FEHLGESCHLAGEN: "failed" };
 
 function konfiguration(abweichung = {}) {
   return withConfigNamespaces({
@@ -157,7 +157,7 @@ test("Kriterium 8: Kauf scheitert, alte Nummer bleibt, der naechste Mandant wird
   assert.equal(aktiveNummern(state, TENANT_B).length, 2);
 });
 
-for (const zustand of [NUMMER.ANGEFRAGT, NUMMER.BESTELLT, NUMMER.FEHLGESCHLAGEN]) {
+for (const zustand of [NUMMER.BESTELLT, NUMMER.FEHLGESCHLAGEN]) {
   test(`Kriterium 8: Ersatz-Datensatz im Zustand ${zustand} wird mit demselben Bestellschluessel wieder aufgenommen`, async () => {
     const store = await neuerLauf();
     const state = await mandant(TENANT_A, ALT.a);
@@ -499,8 +499,6 @@ test("Der Start scheitert nicht, wenn der Tausch insgesamt abbricht", async () =
   assert.match(fehler[0], /^\[nummerntausch\] Lauf abgebrochen/);
 });
 
-const NUMMER_RUHEND = "suspended";
-
 function anbieterMitScheiternderFreigabe() {
   const anbieter = attrappe();
   anbieter.releaseNumber = async (providerNumberId) => {
@@ -510,13 +508,13 @@ function anbieterMitScheiternderFreigabe() {
   return anbieter;
 }
 
-test("Kriterium 13: ist die registrierte Ersatznummer nicht aktiv (suspended), wird die alte nicht freigegeben", async () => {
+test("Kriterium 13: ist die registrierte Ersatznummer nicht aktiv (released), wird die alte nicht freigegeben", async () => {
   const store = await neuerLauf();
   const state = await mandant(TENANT_A, ALT.a);
   await tauscheMitFreigabe(store, anbieterMitScheiternderFreigabe());
   const [ersatz] = ersatzNummern(state, TENANT_A);
   assert.ok(ersatz.providerAgentPhoneNumberId);
-  ersatz.status = NUMMER_RUHEND;
+  ersatz.status = NUMMER_FREIGEGEBEN;
   const zweiterStart = attrappe();
 
   const { zeilen, audit } = await tauscheMitFreigabe(store, zweiterStart);
@@ -524,5 +522,5 @@ test("Kriterium 13: ist die registrierte Ersatznummer nicht aktiv (suspended), w
   assert.deepEqual(zweiterStart.spur, { suchen: [], bestellungen: [], freigaben: [] });
   assert.equal(alteNummer(state, TENANT_A).status, NUMMER.AKTIV);
   assert.deepEqual(audit.eintraege, []);
-  assert.match(zeilen[0], /ergebnis=freigabe_fehlgeschlagen$/);
+  assert.match(zeilen[0], /ergebnis=manuell$/);
 });

@@ -47,7 +47,7 @@ function markProvisioningJob(zustand, id, status) {
 }
 
 const classifyQueuedProvisioningJobs = (zustand) => ({
-  close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "requested"),
+  close: zustand.provisioningJobs.filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status !== "provisioning"),
   hold: [],
   redrive: [],
 });
@@ -84,7 +84,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
     id: `num_${tenantId}`,
     tenantId,
     provider: "telnyx",
-    status: "requested",
+    status: "provisioning",
     country: "US",
     e164: null,
     providerNumberId: null,
@@ -273,7 +273,7 @@ test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die D
 
 test("K9: Sichern für einen Mandanten, den der Speicher nicht kennt, schreibt nichts und wirft nicht", async () => {
   const unbekannt = "t_k9_unbekannt";
-  speicher.load().numbers.push({ id: "num_k9_unbekannt", tenantId: unbekannt, status: "requested", e164: null, country: "US" });
+  speicher.load().numbers.push({ id: "num_k9_unbekannt", tenantId: unbekannt, status: "provisioning", e164: null, country: "US" });
 
   await speicher.nummernSichern(unbekannt);
 

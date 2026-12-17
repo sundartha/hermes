@@ -15,6 +15,7 @@ const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
 const ZEITGRENZE_MS = 120_000;
+const HOLD_WEGEN_ZUSTAND = /\[provision-reconcile\] hold .*grund=mid_flight/;
 const HOLD_ZU_ALT = /\[provision-reconcile\] hold .*grund=too_old/;
 
 async function startTelnyxOrderIdempotentMock({ seedPreOrder = false } = {}) {
@@ -114,7 +115,7 @@ function seedStuck(jobOverrides = {}) {
     {
       id: NUMBER_ID,
       tenantId: "t_user1",
-      status: NUMBER_STATUS.REQUESTED,
+      status: NUMBER_STATUS.PROVISIONING,
       e164: null,
       provider: PROVIDER.TELNYX,
       country: "DE",
@@ -161,9 +162,14 @@ async function auftragMitStatus(srv, id, status) {
   return job && job.status === status ? job : null;
 }
 
+const ohneHaltWegenZustand = (srv, bedingung) => () => {
+  assert.doesNotMatch(srv.stdout, HOLD_WEGEN_ZUSTAND, "der Boot-Abgleich haelt eine Nummer nicht wegen des Zustands provisioning");
+  return bedingung();
+};
+
 const settle = () => new Promise((r) => setTimeout(r, 400));
 
-test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -176,7 +182,7 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, die Vor-Ord
     },
   });
   try {
-    const num = await srv.warteBis(t, () => nummerMitStatus(srv, NUMBER_ID, "active"));
+    const num = await srv.warteBis(t, ohneHaltWegenZustand(srv, () => nummerMitStatus(srv, NUMBER_ID, "active")));
     await srv.warteBis(t, () => auftragMitStatus(srv, "job_x", "done"));
     assert.equal(num.status, "active");
     assert.equal(num.e164, ORDERED_E164);
@@ -194,7 +200,7 @@ test("scharf (maxAge=1h, PAYMENT): junger stuck-requested -> active, die Vor-Ord
   }
 });
 
-test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Observe-Only (maxAge=0): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -207,8 +213,8 @@ test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", {
     },
   });
   try {
-    await srv.warteBis(t, () => HOLD_ZU_ALT.test(srv.stdout));
-    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    await srv.warteBis(t, ohneHaltWegenZustand(srv, () => HOLD_ZU_ALT.test(srv.stdout)));
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
     assert.equal(telnyx.orderPosts.length, 0, "keine Order");
     assert.equal(stripe.captured.size, 0, "kein Capture");
     assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
@@ -219,7 +225,7 @@ test("Observe-Only (maxAge=0): stuck bleibt 'requested', hold-Log, KEIN Kauf", {
   }
 });
 
-test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("createdAt zu alt (> maxAge): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufPglite({
@@ -232,8 +238,8 @@ test("createdAt zu alt (> maxAge): stuck bleibt 'requested', hold-Log, KEIN Kauf
     },
   });
   try {
-    await srv.warteBis(t, () => HOLD_ZU_ALT.test(srv.stdout));
-    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    await srv.warteBis(t, ohneHaltWegenZustand(srv, () => HOLD_ZU_ALT.test(srv.stdout)));
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);
     assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
@@ -287,7 +293,7 @@ test("Dry-Run (PROVISIONING_ENABLED=false): Sweep No-op, KEIN Provider-Call", as
   });
   try {
     await settle();
-    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "requested");
+    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);
   } finally {

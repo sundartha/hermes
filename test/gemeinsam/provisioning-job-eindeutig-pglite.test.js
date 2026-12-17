@@ -72,7 +72,7 @@ test("Dieselbe Spur ueber den Speicher erneut speichern aendert den Status und b
     lastError: null,
     createdAt: "2026-01-01T00:00:00.000Z",
   };
-  zustand.numbers.push({ id: "n_job_a", tenantId: MANDANT_A, e164: null, status: "requested" });
+  zustand.numbers.push({ id: "n_job_a", tenantId: MANDANT_A, e164: null, status: "provisioning" });
   zustand.provisioningJobs.push(spur);
   await store.save();
   assert.deepEqual(await zeilen(MANDANT_A, "order_update"), [{ id: spur.id, status: "queued" }]);

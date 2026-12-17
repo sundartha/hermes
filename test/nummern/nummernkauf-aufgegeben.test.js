@@ -40,7 +40,7 @@ function angefragteNummer(numberId) {
     provider: "telnyx",
     country: "US",
     language: "en",
-    status: NUMBER_STATUS.REQUESTED,
+    status: NUMBER_STATUS.PROVISIONING,
     providerNumberId: null,
   });
   return state;

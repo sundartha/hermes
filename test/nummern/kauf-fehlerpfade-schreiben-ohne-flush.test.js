@@ -52,7 +52,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   const zustand = speicher.load();
   if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
   if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_f1", paymentMethodId: "pm_f1", paymentMethodType: "card" });
-  const nummer = { id: `num_${tenantId}`, tenantId, provider: "telnyx", status: "requested", country: "US", e164: null, providerNumberId: null, paymentIntentId: null };
+  const nummer = { id: `num_${tenantId}`, tenantId, provider: "telnyx", status: "provisioning", country: "US", e164: null, providerNumberId: null, paymentIntentId: null };
   zustand.numbers.push(nummer);
   const auftrag = recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
   return { nummer, auftrag };

@@ -106,7 +106,6 @@ export function agentInfo(data) {
 export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
-  REQUESTED: "requested",
   FAILED: "failed",
   BLOCKED: "blocked",
   NONE: "none",
@@ -114,7 +113,7 @@ export const NUMBER_STATUS = Object.freeze({
 
 export function isNumberProvisioning(data) {
   const { numberStatus } = agentInfo(data);
-  return numberStatus === NUMBER_STATUS.PROVISIONING || numberStatus === NUMBER_STATUS.REQUESTED;
+  return numberStatus === NUMBER_STATUS.PROVISIONING;
 }
 
 export const NUMBER_POLL_INTERVAL_MS = 4000;

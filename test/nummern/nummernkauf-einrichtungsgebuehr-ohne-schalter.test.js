@@ -22,7 +22,7 @@ async function kaufeOhneSchalter() {
   await store.ensureTenant(MANDANT);
   const zustand = store.load();
   zustand.tenants.push({ id: MANDANT, status: "active", stripeCustomerId: "cus_kauf_gebuehr", stripePaymentMethodId: "pm_kauf_gebuehr", stripePaymentMethodType: ZAHLUNGSART_KARTE });
-  zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, provider: "telnyx", status: "requested", e164: null, country: "US" });
+  zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, provider: "telnyx", status: "provisioning", e164: null, country: "US" });
   const queue = createQueue();
   queue.enqueue({ kind: "provision_number", payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
   const billing = fakeBilling();

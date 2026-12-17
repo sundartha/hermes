@@ -46,19 +46,17 @@ export function resolveProvisionRetry(
   state: Zustand,
   opts: { tenantId: string; maxNumbers: number; maxNumbersPerTenant: number },
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
-  const stuck = findStuckRequestedProvision(state, opts.tenantId);
+  const stuck = findStuckProvision(state, opts.tenantId);
   if (!stuck) return requestNumberForPaidTenant(state, opts);
   return ok({ reason: "redrive", numberId: stuck.number.id, jobId: stuck.job.id, job: stuck.job });
 }
 
-const WIEDERAUFNAHME_STATUS = new Set<string>([NUMBER_STATUS.REQUESTED, NUMBER_STATUS.PROVISIONING]);
-
-function findStuckRequestedProvision(
+function findStuckProvision(
   state: Zustand,
   tenantId: string,
 ): { number: Zustand["numbers"][number]; job: Zustand["provisioningJobs"][number] } | null {
   for (const number of state.numbers) {
-    if (number.tenantId !== tenantId || !WIEDERAUFNAHME_STATUS.has(number.status)) continue;
+    if (number.tenantId !== tenantId || number.status !== NUMBER_STATUS.PROVISIONING) continue;
     const jobs = state.provisioningJobs.filter((j) => j.numberId === number.id && j.kind === PROVISION_NUMBER_JOB);
     const job = jobs.find((j) => j.status === PROVISIONING_JOB_STATUS.QUEUED) ?? jobs.at(-1);
     if (job) return { number, job };

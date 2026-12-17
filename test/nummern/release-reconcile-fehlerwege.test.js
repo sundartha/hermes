@@ -178,10 +178,10 @@ test("Nummer verschwindet zwischen Provider-Delete und Store-Mutation: getauscht
 test("Nummer ist zwischen Provider-Delete und Store-Mutation nicht mehr aktiv: Status bleibt, getauscht", async () => {
   const welt = await mandantMitAlterNummer();
   const { ergebnis, audit } = await tausche(welt, async () => {
-    alteNummer(welt.state).status = "suspended";
+    alteNummer(welt.state).status = "failed";
   });
   assert.equal(ergebnis, "getauscht");
-  assert.equal(alteNummer(welt.state).status, "suspended");
+  assert.equal(alteNummer(welt.state).status, "failed");
   assert.deepEqual(audit.eintraege.map((e) => e.action), ["did_released"]);
 });
 

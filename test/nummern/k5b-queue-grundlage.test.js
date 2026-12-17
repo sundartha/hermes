@@ -44,7 +44,7 @@ function anrufAuftrag(callId = "call_k5b_1") {
 
 function baueOrchestrator({ queue, anrufstartHandler, provisioningEnabled = false, gesehen = [] }) {
   const state = {
-    numbers: [{ id: NUMBER_ID, tenantId: TENANT, status: "requested", e164: null, country: "DE" }],
+    numbers: [{ id: NUMBER_ID, tenantId: TENANT, status: "provisioning", e164: null, country: "DE" }],
     provisioningJobs: [],
   };
   return makeProvisioningOrchestrator({

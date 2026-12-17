@@ -46,7 +46,7 @@ async function aufbau() {
   await makePgStoreMitSperre(runner).init();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level) VALUES ($1, 'active', $1, 'US', 'card')", [MANDANT]);
-  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'requested', 'US')", [NUMMER_ID, MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER_ID, MANDANT]);
   return { db, runner, haltGrund: { wert: "too_old" } };
 }
 
@@ -77,7 +77,7 @@ async function instanz(umgebung, kennung) {
     classifyQueuedProvisioningJobs: (zustand) => ({
       close: [],
       hold: zustand.provisioningJobs
-        .filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "requested")
+        .filter((job) => job.status === "queued" && findNumber(zustand, job.numberId)?.status === "provisioning")
         .map((job) => ({ job, reason: haltGrund.wert })),
       redrive: [],
     }),

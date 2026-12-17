@@ -187,10 +187,10 @@ async function subscribeViaReturn(s) {
   assert.equal(ret.location, RETURN_SUB_OK, "Build: Abo-Aktivierung via Rueckkehr erwartet");
 }
 
-const requestedNumbersFor = (store, tenantId) =>
+const nummernInEinrichtung = (store, tenantId) =>
   store
     .load()
-    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.REQUESTED);
+    .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
 
 async function seedVoiceMinute(store, tenantId, quantity) {
   const event = ops.recordUsageEvent(store.load(), {
@@ -268,7 +268,7 @@ test("(4) Rueckkehr bucht+aktiviert+provisioniert genau eine Dry-Run-Nummer", as
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.equal("subParams" in s.billingSpy, false, "kein zweiter Geld-Call (createSubscription)");
-    assert.equal(requestedNumbersFor(s.store, TENANT).length, 1, "genau eine Dry-Run-Nummer");
+    assert.equal(nummernInEinrichtung(s.store, TENANT).length, 1, "genau eine Dry-Run-Nummer");
   } finally {
     await s.close();
   }
@@ -286,7 +286,7 @@ test("(5) active-Abgleich ist idempotent (weiterhin eine Nummer)", async () => {
       sessions: s.sessions,
       provision: realProvision(s.store),
     });
-    assert.equal(requestedNumbersFor(s.store, TENANT).length, 1, "Abgleich kauft nicht doppelt");
+    assert.equal(nummernInEinrichtung(s.store, TENANT).length, 1, "Abgleich kauft nicht doppelt");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Status durch idempotenten Abgleich unveraendert");
   } finally {
