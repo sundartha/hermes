@@ -76,21 +76,26 @@ test("T-fluegel-30-voreinstellung: ohne fpsCap zeichnet bei 16,7 ms jedes zweite
 });
 
 test("T-fluegel-60-karte: die Anrufkarte haengt die Engine mit fpsCap 60 ein", () => {
-  let optionen = null;
   const element = () => ({
     style: {}, children: [], classList: { add() {}, remove() {}, toggle() {} },
     addEventListener() {}, setAttribute() {}, appendChild(c) { return c; },
   });
+  const fluegel = kartenFluegel();
   const sandbox = {
-    document: { querySelector: () => element(), querySelectorAll: () => [], documentElement: { lang: "" }, createElement: element },
+    document: fluegel.dokument({ querySelector: () => element(), querySelectorAll: () => [], documentElement: { lang: "" }, createElement: element }),
     parent: { postMessage() {} },
     setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
     CustomEvent: function CustomEvent(type) { this.type = type; },
     addEventListener() {}, dispatchEvent() {},
+    ...fluegel.globale,
   };
   sandbox.window = sandbox;
-  sandbox.HermesWingCanvas = { mount: (_host, opts) => { optionen = opts; return { setStatus() {} }; } };
   vm.createContext(sandbox);
   vm.runInContext(CALL_SKRIPT, sandbox);
-  assert.equal(optionen.fpsCap, 60);
+  fluegel.naechstesBild();
+  const zeichnungenJeBild = Array.from({ length: FRAMES }, () => {
+    const aufrufe = (fluegel.naechstesBild(BILD_BEI_60_HERTZ_MS) ?? "").split("|");
+    return aufrufe.filter((aufruf) => aufruf.startsWith("clearRect")).length;
+  });
+  assert.deepEqual(zeichnungenJeBild, takt([1]), "bei 16,7 ms zeichnet die Engine der Karte jedes Bild, also mit fpsCap 60");
 });

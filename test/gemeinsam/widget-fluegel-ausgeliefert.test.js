@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ausgelieferteWidgets, fluegelEngineSkript, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { EINGEFRORENE_ZEICHNUNGEN, zeichnungAufnehmen, zeichnungsfaelle } from "../helpers/fluegel-zeichnungen.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte, fluegelEngineSkript, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const SKRIPTE_DER_ANRUFKARTE = 2;
 const SKRIPTE_DER_ANRUFLISTE = 2;
 const ausgeliefert = await ausgelieferteWidgets();
+
+function mountAusDemBuendel(fenster) {
+  const mount = fluegelEngineAusKarte(ausgeliefert.calls, { ...fenster, process })?.mount;
+  assert.equal(typeof mount, "function", "window.HermesWingCanvas.mount ist nach dem Laden des Bündels da");
+  return { mount, zuruecksetzen() {} };
+}
+
+test("Ausgeliefert: der Flügel im Bündel der Anrufliste zeichnet je Status, Preset und reduzierter Bewegung die eingefrorenen Bilder", () => {
+  for (const fall of zeichnungsfaelle()) {
+    assert.deepEqual(
+      zeichnungAufnehmen(fall, mountAusDemBuendel),
+      EINGEFRORENE_ZEICHNUNGEN.get(fall.name),
+      `calls: ${fall.name}`,
+    );
+  }
+});
 
 test("Ausgeliefert: die Anrufkarte bringt die Flügel-Engine in ihrem Kartenskript mit, nicht als eigenes Skript", () => {
   const anruf = ausgeliefert.call;

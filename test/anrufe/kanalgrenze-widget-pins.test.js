@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { registerTools } from "../../src/mcp-tools.js";
+import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { widgetPins } from "../../src/ui/registry.ts";
 
 const AUSGELASTET = "at-capacity";
@@ -30,17 +31,11 @@ async function ausgelieferteWidgets() {
   return widgets;
 }
 
-function beschriftungenDerKarte(html) {
-  const treffer = /var FAILURE_REASON_LABELS = (\{[\s\S]*?\n\s*\});/.exec(html);
-  assert.ok(treffer, "FAILURE_REASON_LABELS fehlt in der ausgelieferten Karte call");
-  return new Function(`return ${treffer[1]};`)();
-}
-
 const sha256Von = (html) => crypto.createHash("sha256").update(html, "utf8").digest("hex");
 
 test("[NIE3] die Karte call hat fuer at-capacity die Beschriftung At capacity", async () => {
-  const widgets = await ausgelieferteWidgets();
-  assert.equal(beschriftungenDerKarte(widgets.call.html)[AUSGELASTET], AUSGELASTET_BESCHRIFTUNG);
+  const beschriftungen = await ausKarte("konstanten", "FAILURE_REASON_LABELS");
+  assert.equal(beschriftungen[AUSGELASTET], AUSGELASTET_BESCHRIFTUNG);
 });
 
 test("[NIE3] jede Karte hat die naechste freie Version mit dem Pin des ausgelieferten HTML, bestehende Pins bleiben", async () => {

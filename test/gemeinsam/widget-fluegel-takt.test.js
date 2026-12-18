@@ -102,8 +102,13 @@ test("Preset: klassisch und olympian zeichnen mitten im Schlag verschieden", () 
 });
 
 test("Preset: die Anrufkarte mountet ohne preset und zeigt die klassische Zeichnung", () => {
-  const mountAufruf = /HermesWingCanvas\.mount\([^;]*\)/.exec(call)[0];
-  assert.doesNotMatch(mountAufruf, /preset/);
+  const karte = anrufkarteMitFluegel(kartenSkript(call));
+  karte.melde("in_progress");
+  const gezeichnet = karte.fluegel.bilder(BILDER_BIS_MITTE);
+  const [klassisch] = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_BIS_MITTE]], preset: "classic" });
+  const [olympisch] = referenzBilder({ bild: karte.fluegel.bild, schritte: [["working", BILDER_BIS_MITTE]], preset: "olympian" });
+  assert.deepEqual(gezeichnet, klassisch, "die Engine der Karte zeichnet klassisch");
+  assert.notDeepEqual(gezeichnet, olympisch, "die Engine der Karte zeichnet nicht olympian");
   const ohne = bildfolge("working", undefined, BILDER_BIS_MITTE);
   assert.equal(fingerabdruck(ohne), EINGEFROREN_BIS_MITTE.classic);
 });
