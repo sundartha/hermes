@@ -32,7 +32,6 @@ auth.probeToken
 auth.webhookZustellungSecret
 auth.workosApiBase
 auth.workosManagementApiKey
-billing.budgetMonthEnabled
 billing.costAlertDebounceMs
 billing.costCalibrationMinSamples
 billing.costDriftWarnPercent
@@ -43,7 +42,6 @@ billing.costTruingMaxAttempts
 billing.costTruingMinCoveragePercent
 billing.costTruingRequiredRecordTypes
 billing.costTruingSweepIntervalMs
-billing.defaultTenantBudgetCents
 billing.elEvidenceMinAgeMinutes
 billing.inboundOutageAlertFailSharePercent
 billing.inboundOutageAlertMinAttempts
@@ -64,8 +62,6 @@ billing.platformAlertSmsTo
 billing.betterstackAlertUrl
 billing.platformFixedCostUsdCentsPerMonth
 billing.platformHoldEscalationMaxAgeMs
-billing.platformSpendCapCents
-billing.platformSpendWarnPercent
 billing.priceDriftMinIntervalMs
 billing.priceDriftUnknownEscalateAfter
 billing.providerCurrency
@@ -366,12 +362,10 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
 });
 
 const MONEY_CONFIG_KEYS = Object.freeze([
-  "platformSpendCapCents",
   "voiceTariffDomesticCents",
   "voiceTariffDefaultCents",
   "voiceTariffInboundCents",
   "voiceTariffFullCostFloorCents",
-  "defaultTenantBudgetCents",
   "usdToEur",
   "modelPricesUsd",
   "numberMonthlyCostCents",

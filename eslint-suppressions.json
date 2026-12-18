@@ -452,7 +452,7 @@
       "count": 24
     },
     "max-params": {
-      "count": 18
+      "count": 14
     },
     "no-magic-numbers": {
       "count": 1
@@ -614,11 +614,6 @@
   "test/abrechnung/cost-truing-since.test.js": {
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "test/abrechnung/ks-p5-current-period-credits.test.js": {
-    "no-param-reassign": {
-      "count": 1
     }
   },
   "test/abrechnung/kv-p3-inbound-truing.test.js": {

@@ -6,11 +6,6 @@ import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 const FAELLE = [
   ["ohne STRIPE_SECRET_KEY", { STRIPE_SECRET_KEY: "" }, /fehlt\/ungueltig: STRIPE_SECRET_KEY/],
   ["ohne STRIPE_WEBHOOK_SECRET", { STRIPE_WEBHOOK_SECRET: "" }, /fehlt\/ungueltig: STRIPE_WEBHOOK_SECRET/],
-  [
-    "mit Warnschwelle 80 und leerem PLATFORM_ALERT_SMS_TO",
-    { PLATFORM_SPEND_WARN_PERCENT: "80", PLATFORM_ALERT_SMS_TO: "" },
-    /PLATFORM_ALERT_SMS_TO ist leer/,
-  ],
 ];
 
 for (const [name, umgebung, grund] of FAELLE) {

@@ -9,7 +9,6 @@ import {
 import { configFingerprint } from "./config-fingerprint.js";
 import {
   fakeOriginateBootBlocked,
-  spendCapCoherence,
   unpricedModels,
   unpricedPlanSlugs,
   providerRateOutOfBand,
@@ -19,8 +18,6 @@ import {
   ALARM_KANAL,
   costTruingBookingFindings,
   voiceTariffFloorFindings,
-  planCapUnderivableFindings,
-  planCapReserveFindings,
   bootstrapHealDecision,
   BOOTSTRAP_HEAL,
   latentCostPathFindings,
@@ -54,7 +51,6 @@ import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
 import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
 import { CATALOG_SLUGS } from "./plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
-import { planCapCents } from "./billing/plan-caps.ts";
 import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./turn-budget.ts";
 import { evidenceRetentionEnabled } from "./call-result.ts";
@@ -89,21 +85,6 @@ async function runRetention(store, config) {
       `${removed.diagnosticTranscripts} Diagnose-Transkripte (aelter als ${config.privacy.diagnosticRetentionDays} Tage), ` +
       `${removed.resultEvidence} Ergebnis-Zitate (aelter als ${config.privacy.evidenceRetentionDays} Tage)`,
   );
-}
-
-function assertSpendCapCoherence(config) {
-  const worstCase = { maxTariffCents: config.billing.voiceTariffDefaultCents };
-  const capForSlug = (slug) => planCapCents(slug, config.billing);
-  const findings = spendCapCoherence({
-    tenantDefaultCents: config.billing.defaultTenantBudgetCents,
-    platformCapCents: config.billing.platformSpendCapCents,
-    ...worstCase,
-  });
-  const planCapFindings = [
-    ...planCapUnderivableFindings({ slugs: CATALOG_SLUGS, capForSlug }),
-    ...planCapReserveFindings({ slugs: CATALOG_SLUGS, capForSlug, ...worstCase }),
-  ];
-  applyBootFindings([...findings, ...planCapFindings]);
 }
 
 function assertPricedModels(config) {
@@ -357,7 +338,6 @@ function assertBootGates(config, store, durableAudit) {
     process.exit(1);
   }
 
-  assertSpendCapCoherence(config);
   assertPricedModels(config);
   assertPricedPlans(config);
   warnStaleModelPrices(config);
@@ -384,12 +364,6 @@ function assertLoeschtakt(config) {
     console.error(`[boot] ${taktBefund} Kein Start.`);
     process.exit(1);
   }
-}
-
-export function budgetAxisLabel(budgetMonthEnabled, axisLabelWhenFlagOff) {
-  return budgetMonthEnabled
-    ? "Spend-Monat (BUDGET_MONTH_ENABLED=true)"
-    : `${axisLabelWhenFlagOff} (BUDGET_MONTH_ENABLED=false)`;
 }
 
 export function inboundSprechpfadBannerLine(voice) {
@@ -563,15 +537,6 @@ function logBootBanner(config, port) {
   );
   console.log(
     `  Nummern-Gates:  Land ${config.safety.allowedCountryCodes.join(",")} | max ${config.safety.maxCallsPerHour} Calls/h pro Tenant | Notruf-/Premium-Denylist aktiv`,
-  );
-  console.log(
-    `  Budget-Achse:   Tenant ${budgetAxisLabel(config.billing.budgetMonthEnabled, "Perioden-Fenster")} | ` +
-      `Plattform ${budgetAxisLabel(config.billing.budgetMonthEnabled, "Lebenszeit-Topf")} (nur Beobachtung/Warnschwelle, KS-P9)`,
-  );
-  console.log(
-    `  Kosten-Decken:  Tenant-Default ${config.billing.defaultTenantBudgetCents} ct | ` +
-      `Plattform-Warnschwelle ${config.billing.platformSpendCapCents} ct | ` +
-      `Worst-Case-Tarif ${config.billing.voiceTariffDefaultCents} ct/min`,
   );
   for (const line of costConfigBannerLines(config)) console.log(`  ${line}`);
   console.log(`  ${modelPriceScheduleBannerLine(config.llm)}`);

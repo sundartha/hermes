@@ -19,21 +19,17 @@ const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const STANDARD_DECKE = 1700;
 const PLATZ_FUER_VIELE = 5;
 const BESTAND = "t_bestand";
 const NEU = "t_neu";
-const PERSISTENZ = { error: "persistence_failed" };
 const BELEGT = { error: "tenant_cap" };
 const VOLL = { error: "global_cap" };
 const DECKE_SCHREIBEN = "INSERT INTO tenant_budget";
-const NUMMER_LOESCHEN = "DELETE FROM number";
 const NUMMER_SCHREIBEN = "INSERT INTO number";
 const NUMMERN_SQL = "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id";
 const AUFTRAEGE_SQL = "SELECT number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id";
 const DECKEN_SQL =
   "SELECT budget_cents::int AS budget_cents, hard_cap_cents::int AS hard_cap_cents FROM tenant_budget WHERE tenant_id = $1";
-const STANDARD_ZEILE = { budget_cents: STANDARD_DECKE, hard_cap_cents: STANDARD_DECKE };
 
 function stoerbar(runner, stoerung) {
   const durchlassen = (sql) => {
@@ -65,13 +61,13 @@ const nummerMitKennung = (zustand, id) => zustand.numbers.find((nummer) => numme
 
 function konfiguration({ provisioningEnabled, maxNumbers }) {
   return withConfigNamespaces({
+    ...basisKonfiguration.billing,
     ...OHNE_EL_ZUGANG,
     paymentEnabled: false,
     provisioningEnabled,
     provisioningCountry: "DE",
     forceNumberCountry: "",
     geoEnabled: false,
-    defaultTenantBudgetCents: STANDARD_DECKE,
     maxNumbers,
     maxNumbersPerTenant: 1,
   });
@@ -148,147 +144,80 @@ async function aufbau(t, optionen) {
   return { runner, hermes, bestand, fehlerausgabe };
 }
 
-const NICHTS = { nummern: [], auftraege: [], decken: [] };
 
 const genauEine = (numberId) => ({
   nummern: [{ id: numberId, status: "provisioning" }],
   auftraege: [{ number_id: numberId, status: "queued" }],
-  decken: [STANDARD_ZEILE],
+  decken: [],
 });
 
-const ABGEWIESEN = { status: HTTP_SERVICE_UNAVAILABLE, inhalt: PERSISTENZ };
+const ABGEWIESEN = { status: HTTP_SERVICE_UNAVAILABLE, inhalt: { error: "persistence_failed" } };
 
-async function keineSpurVon(tenantId, { hermes, bestand }) {
-  assert.deepEqual(await bestand(tenantId), NICHTS);
-  assert.equal(hermes.imSpeicher(tenantId), 0);
-}
 
-async function bestandUnberuehrt({ hermes, bestand, bestandNummer }) {
-  assert.equal(hermes.imSpeicher(BESTAND), 1);
-  assert.deepEqual(await bestand(BESTAND), genauEine(bestandNummer));
-}
 
-async function mitAbgewiesenemErstversuch(t) {
-  const lauf = await aufbau(t);
-  const { hermes } = lauf;
-  hermes.stoerung.anweisungen.push(DECKE_SCHREIBEN);
-  assert.deepEqual(await hermes.onboard(NEU), ABGEWIESEN);
-  return lauf;
-}
 
-async function wiederholungGelingt(instanzDanach, bestand) {
-  const antwort = await instanzDanach.onboard(NEU);
+
+
+test("Ein neuer Kunde wird ohne Kostendecke angelegt: 200, eine Nummer, ein Auftrag, keine Zeile in tenant_budget", async (t) => {
+  const { hermes, bestand } = await aufbau(t);
+
+  const antwort = await hermes.onboard(NEU);
+
   const { numberId, provisioning } = antwort.inhalt;
   assert.deepEqual({ status: antwort.status, provisioning }, { status: HTTP_OK, provisioning: "queued" });
-  assert.deepEqual(await bestand(NEU), genauEine(numberId));
-  assert.deepEqual(instanzDanach.eingereiht, [numberId]);
-  assert.equal(instanzDanach.imSpeicher(NEU), 1);
-}
-
-async function mitBestandUndGestoerterDecke(t, optionen) {
-  const lauf = await aufbau(t, optionen);
-  const { hermes } = lauf;
-  const angelegt = await hermes.onboard(BESTAND);
-  assert.equal(angelegt.status, HTTP_OK);
-  hermes.eingereiht.length = 0;
-  hermes.protokoll.length = 0;
-  hermes.stoerung.anweisungen.push(DECKE_SCHREIBEN);
-  return { ...lauf, bestandNummer: angelegt.inhalt.numberId };
-}
-
-test("AK1: scheitert die Vorbelegung, antwortet die Route 503 und die angefragte Nummer bleibt ohne Auftrag nirgends stehen", async (t) => {
-  const lauf = await mitBestandUndGestoerterDecke(t);
-  const { hermes, fehlerausgabe } = lauf;
-
-  const antwort = await hermes.onboard(NEU);
-
-  assert.deepEqual(antwort, ABGEWIESEN);
-  await keineSpurVon(NEU, lauf);
-  assert.deepEqual(hermes.eingereiht, []);
-  assert.deepEqual(hermes.protokoll, []);
-  await bestandUnberuehrt(lauf);
-  assert.ok(
-    fehlerausgabe.mock.calls.some(
-      ({ arguments: teile }) => teile[0] === "[pg] tenant-budget fehlgeschlagen:" && teile[1] === "Datenbank weg",
-    ),
+  assert.deepEqual(
+    await bestand(NEU),
+    genauEine(numberId),
+    "SOLL: das Onboarding belegt keine Kostendecke vor (keine Zeile in tenant_budget)",
   );
+  assert.deepEqual(hermes.eingereiht, [numberId]);
+  assert.equal(hermes.imSpeicher(NEU), 1);
 });
 
-test("AK2: mit abgeschaltetem Provisioning antwortet die Route 503 und es bleibt keine Nummer stehen", async (t) => {
-  const lauf = await aufbau(t, { provisioningEnabled: false });
-  const { hermes } = lauf;
+test("Ein gestörtes Schreiben in tenant_budget hält das Onboarding nicht auf", async (t) => {
+  const { hermes, bestand } = await aufbau(t);
   hermes.stoerung.anweisungen.push(DECKE_SCHREIBEN);
 
   const antwort = await hermes.onboard(NEU);
 
-  assert.deepEqual(antwort, ABGEWIESEN);
-  await keineSpurVon(NEU, lauf);
-});
-
-test("AK3: nach hartem Neustart legt der wiederholte Aufruf Decke, eine Nummer und einen Auftrag an", async (t) => {
-  const { runner, hermes, bestand } = await mitAbgewiesenemErstversuch(t);
-  const { stoerung } = hermes;
-  stoerung.beendet = true;
-
-  const neustart = await instanz(t, runner);
-
-  await wiederholungGelingt(neustart, bestand);
-});
-
-test("AK4: ohne Neustart gelingt der wiederholte Aufruf an derselben Instanz mit genau einer Nummer und der Decke", async (t) => {
-  const { hermes, bestand } = await mitAbgewiesenemErstversuch(t);
-  hermes.stoerung.anweisungen.length = 0;
-
-  await wiederholungGelingt(hermes, bestand);
+  assert.equal(antwort.status, HTTP_OK, "SOLL: ohne Kostendecke hängt das Onboarding nicht an tenant_budget");
+  assert.deepEqual(await bestand(NEU), genauEine(antwort.inhalt.numberId));
 });
 
 test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag stehen, die Antwort ist 409 tenant_cap", async (t) => {
-  const lauf = await mitBestandUndGestoerterDecke(t);
+  const { hermes, bestand } = await aufbau(t);
+  const angelegt = await hermes.onboard(BESTAND);
+  assert.equal(angelegt.status, HTTP_OK);
 
-  const antwort = await lauf.hermes.onboard(BESTAND);
+  const antwort = await hermes.onboard(BESTAND);
 
   assert.deepEqual(antwort, { status: HTTP_CONFLICT, inhalt: BELEGT });
-  await bestandUnberuehrt(lauf);
+  assert.equal(hermes.imSpeicher(BESTAND), 1);
+  const { nummern, auftraege } = await bestand(BESTAND);
+  assert.deepEqual({ nummern, auftraege }, {
+    nummern: [{ id: angelegt.inhalt.numberId, status: "provisioning" }],
+    auftraege: [{ number_id: angelegt.inhalt.numberId, status: "queued" }],
+  });
 });
 
-test("Vorbelegung scheitert an der plattformweiten Grenze: 503 und keine fremde Nummer verschwindet", async (t) => {
-  const lauf = await mitBestandUndGestoerterDecke(t, { maxNumbers: 1 });
-
-  const antwort = await lauf.hermes.onboard(NEU);
-
-  assert.deepEqual(antwort, ABGEWIESEN);
-  await keineSpurVon(NEU, lauf);
-  await bestandUnberuehrt(lauf);
-});
-
-test("Absicherung: an der plattformweiten Grenze bei gesunder Datenbank bleibt es bei 429 und die Decke steht", async (t) => {
+test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen Kunden entsteht keine Kostendecke", async (t) => {
   const { hermes, bestand } = await aufbau(t, { maxNumbers: 1 });
   assert.equal((await hermes.onboard(BESTAND)).status, HTTP_OK);
 
   const antwort = await hermes.onboard(NEU);
 
   assert.deepEqual(antwort, { status: HTTP_TOO_MANY_REQUESTS, inhalt: VOLL });
-  assert.deepEqual(await bestand(NEU), { ...NICHTS, decken: [STANDARD_ZEILE] });
+  assert.deepEqual(
+    await bestand(NEU),
+    { nummern: [], auftraege: [], decken: [] },
+    "SOLL: auch ein abgewiesener Kunde bekommt keine Kostendecke vorbelegt",
+  );
   assert.equal(hermes.imSpeicher(BESTAND), 1);
 });
 
-test("Scheitert auch das Wegnehmen, bleibt es bei 503 und die Nummer steht ohne Auftrag in Datenbank und Speicher", async (t) => {
-  const { hermes, bestand } = await aufbau(t);
-  hermes.stoerung.anweisungen.push(DECKE_SCHREIBEN, NUMMER_LOESCHEN);
-
-  const antwort = await hermes.onboard(NEU);
-
-  assert.deepEqual(antwort, ABGEWIESEN);
-  const { nummern, auftraege } = await bestand(NEU);
-  const zustaende = nummern.map((nummer) => nummer.status);
-  assert.deepEqual({ zustaende, auftraege }, { zustaende: ["provisioning"], auftraege: [] });
-  assert.equal(hermes.imSpeicher(NEU), 1);
-  assert.deepEqual(hermes.eingereiht, []);
-});
-
-test("Absicherung: scheitert schon das Schreiben der Nummer, wird sie nicht weggenommen", async (t) => {
+test("Absicherung: scheitert schon das Schreiben der Nummer, antwortet die Route 503 und es bleibt keine Nummer im Speicher", async (t) => {
   const { hermes } = await aufbau(t);
-  hermes.stoerung.anweisungen.push(NUMMER_SCHREIBEN, DECKE_SCHREIBEN);
+  hermes.stoerung.anweisungen.push(NUMMER_SCHREIBEN);
 
   const antwort = await hermes.onboard(NEU);
 

@@ -165,6 +165,10 @@ export function tokenCostUsd(tokens, cfg) {
   );
 }
 
+export function aiCostCents(tokens, cfg) {
+  return Math.round(tokenCostUsd(tokens, cfg) * cfg.usdToEur * CENTS_PER_EUR);
+}
+
 export function tokenCostMicroCents(tokens, cfg) {
   return Math.round(tokenCostUsd(tokens, cfg) * cfg.usdToEur * CENTS_PER_EUR * MICRO_CENTS_PER_CENT);
 }

@@ -89,8 +89,8 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "applyCostCorrectionCents", "attachActiveCall",
   "ausfallSql",
   "bindInboundElConversation",
-  "bindSubToTenant", "bootstrapTenant", "budgetExceeded", "callActionItems", "callCostEvidence",
-  "cancellationMailPending", "claimPlatformSpendWarning", "clearNoSpeechStreak",
+  "bindSubToTenant", "bootstrapTenant", "callActionItems", "callCostEvidence",
+  "cancellationMailPending", "clearNoSpeechStreak",
   "clearNumberElInboundTrunkBeleg", "clearSuspendedAt", "confirmNewsletterRecipientByToken",
   "confirmedNewsletterRecipients", "contractEndCleanupPending", "costCrossCheckZustand", "countCallLookup", "countCallerTurn",
   "countNoSpeechTurn", "countOutboundCallsSince",
@@ -103,7 +103,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "leseCall",
   "leseCallAusDatenbank",
   "leseCallUngebunden",
-  "listProfiles", "liveBudgetExceeded", "load", "markAnswered", "markBilled",
+  "listProfiles", "load", "markAnswered", "markBilled",
   "markConsultAnswerDelivered", "markConsultAskDelivered", "markCostCrossCheckAttempted",
   "markInboundElFallback", "markInboundElNachlaufStarted", "markInboxEntry",
   "markNumberElInboundTrunkBelegt", "newId",
@@ -119,12 +119,12 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "recordProviderCallResult", "recordProviderCollectedFields",
   "recordRelayTtsCharacters", "recordSipCallId", "recordTenantTtsCharacters", "recordTtsCharacters",
   "recordUsageEvent", "recordWebhookAnchors", "registrierungAnhaengen",
-  "removeNewsletterRecipient", "reservationOf",
+  "removeNewsletterRecipient",
   "resolveProfile", "resolveTenant", "save", "schliesseKostenAbgleich",
   "seedBootstrapNumber", "setCallEndedAt", "setCancellationMailPending",
   "setContractEndCleanupPending", "setKycLevel", "setNewsletterConsent", "setPrivateNumber", "setProfile",
-  "setSuspendedAtIfAbsent", "setTenantBudget", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
-  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "stampBudgetPeriod", "takeInboxEntries", "takeLateOpeningAnswer", "tenantActiveSubscriber", "tenantBudgetSnapshot",
+  "setSuspendedAtIfAbsent", "setTenantGeo", "setTenantStripe", "setTenantSubscription",
+  "setzeAnrufpause", "setzeZusammenfassung", "stammdatenSchreiben", "takeInboxEntries", "takeLateOpeningAnswer", "tenantActiveSubscriber",
   "tenantContext", "tenantExists", "tenantGeo", "tenantIdpSubject", "tenantInactive",
   "tenantNewsletterConsent", "tenantNewsletterRecipients", "tenantPrivateNumber", "tenantPrivateNumberLesen", "tenantStripe",
   "tenantSubscription", "tenantSuspendedAt", "tenantTimezone", "tenantsPendingCancellationMail",
@@ -134,7 +134,6 @@ const ERWARTETE_SPEICHER_METHODEN = [
 ];
 
 ERWARTETE_SPEICHER_METHODEN.push("mitPlattformBindungen", "plattformBindungenNachladen", "plattformBindungenSchreiben");
-ERWARTETE_SPEICHER_METHODEN.push("budgetVorbelegen");
 ERWARTETE_SPEICHER_METHODEN.push("callCostEvidenceNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nutzungsereignisseNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");

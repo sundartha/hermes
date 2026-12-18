@@ -1,7 +1,6 @@
 import { CENTS_PER_EUR, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
 import { NUTZUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { emptyUsage } from "./leerzustaende.js";
-import { setTenantBudget } from "./zustand/budget.js";
 import { CORRECTION_DIVISOR, laterMonotonicKey, usageFor } from "./zustand/nutzung.js";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -31,7 +30,6 @@ const SCHREIBEN_SQL = `UPDATE usage SET input_tokens=$2, output_tokens=$3, calls
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
-const BUDGET_LESEN_SQL = `SELECT budget_cents, hard_cap_cents FROM tenant_budget WHERE tenant_id = $1`;
 
 const standJeZustand = new WeakMap();
 
@@ -239,17 +237,9 @@ function dbStandUebernehmen(state, tenantId, { zeile }) {
   stand.geladen.set(tenantId, db);
 }
 
-export async function budgetLesen(client, tenantId) {
-  const { rows } = await client.query(BUDGET_LESEN_SQL, [tenantId]);
-  if (!rows[0]) return null;
-  return { budgetCents: Number(rows[0].budget_cents), hardCapCents: Number(rows[0].hard_cap_cents) };
-}
-
-async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
+async function nutzungLesen(client, state, { tenantId }) {
   return inMandantTransaktion(client, tenantId, async () => {
     const { rows } = await client.query(LESEN_SQL, [tenantId]);
-    const budget = await budgetLesen(client, tenantId);
-    if (budget && tenantBudget.zeileGilt(tenantId, budget)) setTenantBudget(state, tenantId, budget);
     dbStandUebernehmen(state, tenantId, { zeile: rows[0] });
   });
 }

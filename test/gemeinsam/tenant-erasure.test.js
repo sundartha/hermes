@@ -5,7 +5,6 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { saeeBestand } from "./pglite-bestand.js";
 import { eraseTenantData, exportTenantData } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { PRICES } from ".././_prices.js";
 
 const AT = "2026-01-01T00:00:00Z";
 const OTHER = "other";
@@ -140,7 +139,7 @@ test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICH
   assert.equal(s.calls.length, 3, "Export entfernt keine Calls");
 });
 
-test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Budget-Gate + Calendar bleiben", async () => {
+test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + Calendar bleiben", async () => {
   const { store, db } = await makePgTestStore();
   const bestand = freshState();
   bestand.tenants = [...(bestand.tenants ?? []), { id: OTHER, status: "active" }];
@@ -148,14 +147,14 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Budget-Gate +
   delete bestand.usage[BOOTSTRAP_TENANT_ID].costMicroCentsRem;
   await saeeBestand(db, bestand);
   await store.init();
-  const gateBefore = store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES);
+  const verbrauchVorher = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
   assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
   assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
   assert.equal(
-    store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES),
-    gateBefore,
-    "Budget-Gate unveraendert",
+    store.usageOf(BOOTSTRAP_TENANT_ID).costCents,
+    verbrauchVorher,
+    "Verbrauch unveraendert",
   );
 });

@@ -83,7 +83,6 @@ test("Eingang gesetzt: fehlende SMS ist kein Befund mehr, auch mit Outbound und 
     betterstackAlertUrl: GUELTIGE_URL,
     stripeSecretKey: "x",
     stripeWebhookSecret: "x",
-    platformSpendWarnPercent: 80,
   });
   assert.equal(ergebnis, true);
 });
@@ -105,24 +104,6 @@ test("Ohne Eingang, weder SMS noch Mail, Outbound an und Ausfallfenster offen: S
   });
   assert.equal(ergebnis, false);
   assert.match(ausgabe, /BETTERSTACK_ALERT_URL/);
-});
-
-test("Eingang leer, SMS leer, Warnschwelle offen: Befund gilt wie bisher", () => {
-  let ergebnis;
-  fehlerausgabeVon(() => {
-    ergebnis = withConfigOverrides(
-      {
-        ...AUF_POSTGRES,
-        stripeSecretKey: "x",
-        stripeWebhookSecret: "x",
-        platformSpendWarnPercent: 80,
-        platformAlertSmsTo: "",
-        betterstackAlertUrl: "",
-      },
-      () => assertConfig(),
-    );
-  });
-  assert.equal(ergebnis, false);
 });
 
 test("Nicht produktiv ohne Eingang: Start erlaubt", () => {

@@ -18,14 +18,14 @@ import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 
-const BUDGET_EUR_GUELTIG = 12.5;
+const BETRAG_EUR_GUELTIG = 12.5;
 const NEUNUNDZWANZIG_CENT_IN_EUR = 0.29;
 const NEUNUNDZWANZIG_CENT = 29;
 const TOTLUFT_OBERGRENZE_S = 300;
 const LEERLAUF_OBERGRENZE = 50;
 const ANRUFE_JE_STUNDE_FALLBACK = 6;
-const BUDGET_EUR_FALLBACK = 8;
-const BUDGET_EUR_MIT_NACHKOMMA = 8.5;
+const BETRAG_EUR_FALLBACK = 8;
+const BETRAG_EUR_MIT_NACHKOMMA = 8.5;
 const MS_JE_TAG = 86_400_000;
 
 function neueBefunde(vorher) {
@@ -105,18 +105,18 @@ test('Kill-Switch: OUTBOUND_FROZEN="1" -> Fatal + Fallback false (Boot-Refusal s
   }
 });
 
-test("T-P2-01: NaN-Budget -> numEnv sammelt Fatal (nennt MAX_BUDGET_EUR)", () => {
-  numEnv("MAX_BUDGET_EUR", "acht", { fallback: 8, min: 0, integer: false });
+test("T-P2-01: NaN-Dezimalwert -> numEnv sammelt Fatal (nennt BEISPIEL_BETRAG_EUR)", () => {
+  numEnv("BEISPIEL_BETRAG_EUR", "acht", { fallback: 8, min: 0, integer: false });
   assert.ok(
-    nennt(configFatalErrors(), "MAX_BUDGET_EUR"),
-    "configFatalErrors muss MAX_BUDGET_EUR nennen",
+    nennt(configFatalErrors(), "BEISPIEL_BETRAG_EUR"),
+    "configFatalErrors muss BEISPIEL_BETRAG_EUR nennen",
   );
 });
 
-test("T-P2-02: gueltiges Budget -> kein neuer Fatal, korrekter Float-Wert", () => {
+test("T-P2-02: gueltiger Dezimalwert -> kein neuer Fatal, korrekter Float-Wert", () => {
   const before = configFatalErrors().length;
-  const wert = numEnv("MAX_BUDGET_EUR", "12.5", { fallback: 8, min: 0, integer: false });
-  assert.equal(wert, BUDGET_EUR_GUELTIG);
+  const wert = numEnv("BEISPIEL_BETRAG_EUR", "12.5", { fallback: 8, min: 0, integer: false });
+  assert.equal(wert, BETRAG_EUR_GUELTIG);
   assert.equal(configFatalErrors().length, before, "valider Wert darf keinen Fatal erzeugen");
 });
 
@@ -218,14 +218,14 @@ test("T-P2-07: Int-Trailing-Muell '120abc' -> Fatal + Fallback (kein stiller Tei
 
 test("T-P2-08: Float-Trailing-Muell '8.5abc' -> Fatal + Fallback (kein stiller Teilwert 8.5)", () => {
   const before = configFatalErrors().length;
-  const wert = numEnv("MAX_BUDGET_EUR", "8.5abc", { fallback: 8, min: 0, integer: false });
+  const wert = numEnv("BEISPIEL_BETRAG_EUR", "8.5abc", { fallback: 8, min: 0, integer: false });
   assert.equal(
     wert,
-    BUDGET_EUR_FALLBACK,
+    BETRAG_EUR_FALLBACK,
     "teil-numerischer Float-Muell darf NICHT still auf 8.5 kippen, sondern Fallback",
   );
   assert.ok(
-    nennt(neueBefunde(before), "MAX_BUDGET_EUR"),
+    nennt(neueBefunde(before), "BEISPIEL_BETRAG_EUR"),
     "'8.5abc' muss einen Fatal erzeugen, der die Var nennt",
   );
 });
@@ -236,8 +236,8 @@ test("T-P2-09: Rand-Whitespace bleibt gueltig (Int '  6  ' und Float '  8.5  ' -
   assert.equal(ganzzahl, ANRUFE_JE_STUNDE_FALLBACK, "Rand-Whitespace um eine Ganzzahl bleibt gueltig");
   assert.equal(configFatalErrors().length, beforeInt, "getrimmte gueltige Ganzzahl erzeugt keinen Fatal");
   const beforeFloat = configFatalErrors().length;
-  const dezimal = numEnv("MAX_BUDGET_EUR", "  8.5  ", { fallback: 8, min: 0, integer: false });
-  assert.equal(dezimal, BUDGET_EUR_MIT_NACHKOMMA, "Rand-Whitespace um eine Dezimalzahl bleibt gueltig");
+  const dezimal = numEnv("BEISPIEL_BETRAG_EUR", "  8.5  ", { fallback: 8, min: 0, integer: false });
+  assert.equal(dezimal, BETRAG_EUR_MIT_NACHKOMMA, "Rand-Whitespace um eine Dezimalzahl bleibt gueltig");
   assert.equal(configFatalErrors().length, beforeFloat, "getrimmte gueltige Dezimalzahl erzeugt keinen Fatal");
 });
 
@@ -1710,8 +1710,6 @@ const ABRECHNUNG_ZAHLEN = [
   ["VOICE_TARIFF_DEFAULT_CENTS", "voiceTariffDefaultCents", 30, 0, undefined],
   ["VOICE_TARIFF_INBOUND_CENTS", "voiceTariffInboundCents", 6, 0, undefined],
   ["VOICE_TARIFF_FULL_COST_FLOOR_CENTS", "voiceTariffFullCostFloorCents", 15, 0, undefined],
-  ["DEFAULT_TENANT_BUDGET_CENTS", "defaultTenantBudgetCents", 1500, 0, undefined],
-  ["PLATFORM_SPEND_WARN_PERCENT", "platformSpendWarnPercent", 80, 0, 100],
   ["OUTAGE_ALERT_WINDOW_MS", "outageAlertWindowMs", 3600000, 0, undefined],
   ["OUTAGE_ALERT_MIN_FAILURES", "outageAlertMinFailures", 3, 1, undefined],
   ["OUTAGE_ALERT_MIN_ATTEMPTS", "outageAlertMinAttempts", 20, 1, undefined],
@@ -1734,10 +1732,10 @@ const ABRECHNUNG_ZAHLEN = [
   ["STRIPE_CUSTOMER_RETRY_DELAY_MS", "stripeCustomerRetryDelayMs", 2000, 0, undefined],
 ];
 
-const ABRECHNUNG_ZAHLEN_OHNE_BUDGET = new Set(ABRECHNUNG_ZAHLEN.map(([, schluessel]) => schluessel));
+const ABRECHNUNG_ZAHLEN_SCHLUESSEL = new Set(ABRECHNUNG_ZAHLEN.map(([, schluessel]) => schluessel));
 
 function abrechnungOhneZahlen(billing) {
-  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => !ABRECHNUNG_ZAHLEN_OHNE_BUDGET.has(schluessel)));
+  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => !ABRECHNUNG_ZAHLEN_SCHLUESSEL.has(schluessel)));
 }
 
 test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschranken", () => {
@@ -1745,7 +1743,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(abrechnungOhneZahlen(ist.billing), {
     minutenJeTarif: {},
-    platformSpendCapCents: 3000,
     stripeSecretKey: "",
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
@@ -1755,7 +1752,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
-    budgetMonthEnabled: false,
     stripeStarterPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
@@ -1775,15 +1771,12 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     COST_TRUING_REQUIRED_RECORD_TYPES: "a, b",
     VOICE_TARIFF_GRUNDBETRAG_CENTS: "telnyx_budget:7,el_convai_sip:9",
     PLATFORM_ALERT_SMS_TO: "+4915",
-    BUDGET_MONTH_ENABLED: "true",
     STRIPE_STARTER_PRICE_ID: "preis-a",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
-    MAX_BUDGET_EUR: "12.5",
     VOICE_TARIFF_INBOUND_CENTS: "11",
   });
   assert.deepEqual(ist.fehler, []);
-  assert.equal(ist.billing.platformSpendCapCents, 1250);
   assert.equal(ist.billing.stripeSecretKey, " sk ");
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
   assert.equal(ist.billing.paymentCurrency, "usd");
@@ -1791,7 +1784,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.deepEqual(ist.billing.costTruingRequiredRecordTypes, ["a", "b"]);
   assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, { telnyx_budget: 7, el_convai_sip: 9 });
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
-  assert.equal(ist.billing.budgetMonthEnabled, true);
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
@@ -1842,16 +1834,12 @@ test("Rohwerte Abrechnung: NUMBER_SETUP_FEE_CENTS wird nicht mehr gelesen, der P
   assert.equal(ist.billing.stripeNumberSetupPriceId, "price_einrichtung_rufnummer", "der Stripe-Preis Einrichtung Rufnummer steht in der Abrechnung");
 });
 
-test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden den Namen und behalten die Standardwerte", () => {
+test("Rohwerte Abrechnung: ungueltige Tarifkarte meldet den Namen und behaelt den Standardwert", () => {
   const ist = ladeAbrechnungRohwerte({
-    BUDGET_MONTH_ENABLED: "vielleicht",
     VOICE_TARIFF_GRUNDBETRAG_CENTS: "unbekannt:5",
   });
-  assert.equal(ist.billing.budgetMonthEnabled, false);
   assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, {});
-  for (const name of ["BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS"]) {
-    assert.equal(ist.fehler.filter((befund) => befund.includes(name)).length, 1, name);
-  }
+  assert.equal(ist.fehler.filter((befund) => befund.includes("VOICE_TARIFF_GRUNDBETRAG_CENTS")).length, 1);
 });
 
 test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert in der Umgebung steht", () => {

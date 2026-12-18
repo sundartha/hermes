@@ -89,16 +89,6 @@ export const MODEL_PRICE_RATE_FIELDS = Object.freeze([
   "outPerMTok",
 ] as const);
 
-export function globalCapCents(cfg: { platformSpendCapCents: number }): number {
-  return cfg.platformSpendCapCents;
-}
-
-export const RESERVE_LEAD_MINUTES = 2;
-
-export function outboundReserveCents(tariffCentsPerMin: number): number {
-  return tariffCentsPerMin * RESERVE_LEAD_MINUTES;
-}
-
 export interface SummierbareZeile {
   reife?: string | undefined;
   betragMikroCents?: number | null | undefined;

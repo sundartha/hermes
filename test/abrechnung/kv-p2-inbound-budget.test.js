@@ -10,7 +10,6 @@ import {
   usageOf,
   addVoiceUsageCostCents,
   recordCallEstimatedCostCents,
-  stampBudgetPeriod,
 } from "../../src/store/state-ops.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -21,7 +20,6 @@ const SHORT_CALL_MINUTES = 2;
 const HTTP_OK = 200;
 const NOW_ISO = "2026-07-30T12:00:00.000Z";
 const NOW_SPEND_MONTH_KEY = "2026-07";
-const PERIOD_START_ISO = "2026-07-01T00:00:00.000Z";
 
 const TENANT = "tenant_kv_p2";
 const OWN_DID = "+15005550006";
@@ -78,13 +76,12 @@ test("KV-P2-1: ein beendeter Inbound-Call mit 2 Minuten erhoeht spendMonthCostCe
   );
 });
 
-test("KV-P2-2: estimated_cost_cents und beide Achsen-Anker sind an der Inbound-call-Zeile gesetzt", () => {
+test("KV-P2-2: estimated_cost_cents und der Spend-Monat-Anker sind an der Inbound-call-Zeile gesetzt", () => {
   const state = makeDefaultState();
   const call = makeInboundCall(state, {
     answeredAt: "2026-07-30T11:59:00.000Z",
     endedAt: "2026-07-30T12:00:00.000Z",
   });
-  stampBudgetPeriod(state, TENANT, PERIOD_START_ISO);
   const { reconcileVoiceBudget } = makeMetering({ store: realMeteringStore(state) });
 
   reconcileVoiceBudget(call);
@@ -92,7 +89,6 @@ test("KV-P2-2: estimated_cost_cents und beide Achsen-Anker sind an der Inbound-c
   const row = getCall(state, call.id);
   assert.equal(row.estimatedCostCents, 1 * INBOUND_CENTS);
   assert.equal(row.estimatedCostSpendMonthKey, NOW_SPEND_MONTH_KEY, "= chargeAnchorsOfUsage NACH der Buchung");
-  assert.equal(row.estimatedCostPeriodKey, PERIOD_START_ISO);
 });
 
 test("KV-P2-3: ein nie beantworteter Inbound-Call bucht nichts", () => {

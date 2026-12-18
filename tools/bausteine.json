@@ -249,7 +249,6 @@
         "src/billing/nummern-abgleich.ts",
         "src/billing/payment-gate.ts",
         "src/billing/period.ts",
-        "src/billing/plan-caps.ts",
         "src/billing/provision-outcome.ts",
         "src/billing/restminuten.ts",
         "src/billing/restminuten-lesen.ts",
@@ -265,7 +264,7 @@
       "nutzt": [],
       "fachlogik": [
         "^src/plans\\.[jt]s$",
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|period|plan-caps|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kosten-abschluss|kosten-deckung|kosten-projektion|kostenarten|kundenzustand|payment-gate|period|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -345,7 +344,6 @@
         "src/telephony/anruf-fristen.ts",
         "src/telephony/anruf-vorlauf.ts",
         "src/telephony/antwortdauer.ts",
-        "src/telephony/ausgabenwarnung.ts",
         "src/telephony/call-dedup.ts",
         "src/telephony/call-finish.ts",
         "src/telephony/call-lifecycle.ts",
@@ -650,7 +648,6 @@
     "src/store/zustand/anbindung.js",
     "src/store/zustand/anrufpause.js",
     "src/store/zustand/besitz.js",
-    "src/store/zustand/budget.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/kostenabgleich.js",
     "src/store/zustand/listen.js",

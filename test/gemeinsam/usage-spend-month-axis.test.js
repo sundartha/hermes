@@ -5,8 +5,6 @@ import {
   usageFor,
   trackUsage,
   addVoiceUsageCostCents,
-  spendMonthUsageCents,
-  budgetExceeded,
 } from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -47,37 +45,21 @@ test("(a) trackUsage: Monatswechsel verwirft den alten Monats-Zaehler, costCents
   assert.equal(usage.spendMonthKey, "2026-07");
 });
 
-test("(b) spendMonthUsageCents: aelterer gespeicherter Monat liest 0, aktueller Monat liest den vollen Wert", () => {
-  const bucket = { ...emptyUsage(), spendMonthKey: "2026-06", spendMonthCostCents: 500 };
-  assert.equal(spendMonthUsageCents(bucket, JULY_ISO), 0, "gespeicherter Monat ist aelter als nowIso -> 0 (Bucket bleibt unangetastet)");
-  assert.equal(spendMonthUsageCents(bucket, JUNE_ISO), 500, "gleicher Monat -> voller Wert");
-});
-
 test("(c) MONOTONIE: ein Schreibvorgang mit AELTEREM Anker stempelt den Schluessel nicht zurueck", () => {
   const s = makeDefaultState();
   addVoiceUsageCostCents(s, TENANT_A, 700, JULY_ISO);
   let usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-07");
   assert.equal(usage.spendMonthCostCents, 700);
-  assert.equal(
-    spendMonthUsageCents(usage, JUNE_ISO),
-    700,
-    "Leseprojektion mit einem AELTEREN nowIso liest weiterhin den vollen (autoritativen) Wert",
-  );
   addVoiceUsageCostCents(s, TENANT_A, 50, JUNE_ISO);
   usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthCostCents, 750, "akkumuliert weiter auf dem autoritativen (spaeteren) Schluessel");
   assert.equal(usage.spendMonthKey, "2026-07", "kein Rueckwaerts-Stempel auf Juni");
 });
 
-test("(d) ZUKUNFT: ein Schluessel in der Zukunft liest NICHT als frischer Monat und wird nicht zurueckgestempelt", () => {
+test("(d) ZUKUNFT: ein Schluessel in der Zukunft wird nicht zurueckgestempelt", () => {
   const s = makeDefaultState();
   addVoiceUsageCostCents(s, TENANT_A, 300, SEPT_ISO);
-  assert.equal(
-    spendMonthUsageCents(usageFor(s, TENANT_A), JULY_ISO),
-    300,
-    "liest den Zukunfts-Wert, NICHT 0 - eine falsch gestellte Uhr darf den Cap nicht umgehen",
-  );
   addVoiceUsageCostCents(s, TENANT_A, 20, JULY_ISO);
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-09", "kein Rueckwaerts-Stempel auf Juli");
@@ -153,26 +135,6 @@ test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefa
   const usage = store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(usage.spendMonthKey, null);
   assert.equal(usage.spendMonthCostCents, 0);
-});
-
-test("(k) INERTHEIT: das Gate-Praedikat budgetExceeded ist gegen die Spend-Monat-Achse blind", () => {
-  const cfg = PRICES;
-  function buildState(costCents, monthAxis) {
-    const s = makeDefaultState();
-    s.usage[TENANT_A] = { ...emptyUsage(), costCents, ...monthAxis };
-    return s;
-  }
-  const NEUTRAL_AXIS = {};
-  const LOUD_AXIS = { spendMonthKey: "2026-01", spendMonthCostCents: 999_999 };
-  for (const costCents of [500, 900]) {
-    const neutral = buildState(costCents, NEUTRAL_AXIS);
-    const loud = buildState(costCents, LOUD_AXIS);
-    assert.equal(
-      budgetExceeded(neutral, TENANT_A, cfg),
-      budgetExceeded(loud, TENANT_A, cfg),
-      `budgetExceeded muss bei costCents=${costCents} unabhaengig von der Monats-Achse sein`,
-    );
-  }
 });
 
 test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der Schluessel bleibt ungestempelt", () => {

@@ -9,9 +9,8 @@ const ZWEITER_ANRUF_CENT = 20;
 const EIGEN_B_CENT = 50;
 const MAERZ = Date.parse("2027-03-31T22:00:00.000Z");
 const APRIL = Date.parse("2027-04-01T02:00:00.000Z");
-const NEUER_ZEITRAUM = "2027-04-01";
-const NUTZUNG_SQL = `SELECT cost_eur::float AS eur, spend_month_key AS monat, spend_month_cost_cents::int AS monatscent,
-  budget_period_key AS zeitraum, budget_period_baseline_cents::int AS anker FROM usage WHERE tenant_id = $1`;
+const NUTZUNG_SQL = `SELECT cost_eur::float AS eur, spend_month_key AS monat, spend_month_cost_cents::int AS monatscent
+  FROM usage WHERE tenant_id = $1`;
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 
 async function zweiInstanzen() {
@@ -34,7 +33,7 @@ async function zweiInstanzen() {
   return { a, b, db, callId, zweiterCallId };
 }
 
-test("Die Kosten stehen nach der Buchung, einem Monats- und Zeitraumwechsel und dem Flush beider Instanzen genau einmal in der Nutzung", async (t) => {
+test("Die Kosten stehen nach der Buchung, einem Monatswechsel und dem Flush beider Instanzen genau einmal in der Nutzung", async (t) => {
   mock.timers.enable({ apis: ["Date"], now: MAERZ });
   t.after(() => mock.timers.reset());
   const { a, b, db, callId, zweiterCallId } = await zweiInstanzen();
@@ -43,7 +42,6 @@ test("Die Kosten stehen nach der Buchung, einem Monats- und Zeitraumwechsel und 
   assert.equal(await pflichtSchreibwegeVon(b).bucheAnrufKosten({ callId: zweiterCallId, tenantId: MANDANT, costCents: ZWEITER_ANRUF_CENT }), true);
   mock.timers.setTime(APRIL);
   b.addVoiceUsageCostCents(MANDANT, EIGEN_B_CENT);
-  b.stampBudgetPeriod(MANDANT, NEUER_ZEITRAUM);
   await a.drainFlushes();
   await b.drainFlushes();
   await a.drainFlushes();
@@ -54,7 +52,5 @@ test("Die Kosten stehen nach der Buchung, einem Monats- und Zeitraumwechsel und 
     eur: gesamt / KOSTEN_CENT,
     monat: "2027-04",
     monatscent: EIGEN_B_CENT,
-    zeitraum: NEUER_ZEITRAUM,
-    anker: gesamt,
   });
 });

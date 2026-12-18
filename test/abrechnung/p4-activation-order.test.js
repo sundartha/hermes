@@ -11,7 +11,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  stampBudgetPeriod,
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 
@@ -24,7 +23,7 @@ function storeOn(s, { ensureTenantCalls = [] } = {}) {
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
     billingHoldActive: () => null,
-    stampBudgetPeriod: (t, iso) => stampBudgetPeriod(s, t, iso).changed,
+    stampBudgetPeriod: () => false,
     clearBillingHold: async () => {},
     ensureTenant: async (t) => {
       ensureTenantCalls.push(t);

@@ -44,7 +44,6 @@ type Store = {
   tenantStripe: (tenant: string) => { customerId?: string | null | undefined; paymentMethodId?: string | null | undefined };
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
-  tarifDeckeSchreiben?: ((tenant: string) => Promise<unknown>) | undefined;
   stripeEreignisRegister?: Register | null | undefined;
 } & ActivationArgs["store"] &
   CardStore &
@@ -71,7 +70,6 @@ export interface AbgleichAbhaengigkeiten {
     numberProvisioner: CleanupArgs["numberProvisioner"];
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
-    deckeSchreibtAufrufer?: boolean;
     audit?: Audit | undefined;
     req?: unknown;
   };
@@ -154,7 +152,7 @@ async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Ak
   deps.audit?.(
     "stripe_webhook_activate",
     deps.req,
-    `tenant=${tenant} ${profileAuditDetail(aktivierung.profile)} ${provisionAuditDetail(aktivierung.provisioned)} budget_period=${aktivierung.budgetPeriodStarted ? "reset" : "kept"}`,
+    `tenant=${tenant} ${profileAuditDetail(aktivierung.profile)} ${provisionAuditDetail(aktivierung.provisioned)}`,
   );
   return aktivierung;
 }
@@ -197,7 +195,6 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   await zahlungsartBinden(auftrag, zustand);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
-  if (!deps.deckeSchreibtAufrufer) await deps.store.tarifDeckeSchreiben?.(tenant);
   return {
     ergebnis: zustand.ergebnis,
     stripeFehler: false,
