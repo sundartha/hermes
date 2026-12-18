@@ -38,19 +38,9 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
       "Please check your number in the Hermes dashboard.",
     herkunft:
       "Your Hermes number cannot be used to call this destination country. No call was placed.",
-    budget_tenant:
-      "Outbound calls are blocked by this account's cost limit. No call was placed. Details " +
-      "are shown in the Hermes dashboard.",
-    reserve_erschoepft:
-      "Outbound calls are blocked by this account's cost limit. No call was placed. Details " +
-      "are shown in the Hermes dashboard.",
-    reserve_ueber_rest:
-      "This call does not fit into the remaining monthly cost limit. No call was placed. " +
-      "Details are shown in the Hermes dashboard.",
     minutes:
       "The call minutes included in your plan are used up. No call was placed. For more " +
       "minutes right away, upgrade your plan in the customer portal (Hermes dashboard, Billing).",
-    reserve_error: "The call could not be prepared. No call was placed. Please try again.",
     ausgelastet:
       "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
     gleichzeitig_limit:

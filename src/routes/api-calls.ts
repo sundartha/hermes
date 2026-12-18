@@ -15,7 +15,6 @@ import { isConsultEventId, newIdImZustand as newId } from "../store.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,
-  KEINE_DB_RESERVIERUNG,
   LEITUNGSPLATZ_ENTSCHEIDUNG,
   speicherBereiche,
 } from "../store.js";
@@ -144,10 +143,8 @@ interface Kontext {
   context?: AnrufKontext | undefined;
   mandate?: unknown;
   fromNumber?: string | undefined;
-  maxDur?: number | undefined;
   requestedBy?: string | undefined;
   outboundProvider?: string | undefined;
-  reserveCents?: number | undefined;
 }
 
 interface AnrufKontext {
@@ -189,7 +186,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
   withStoreLock: <T>(arbeit: () => Promise<T>) => Promise<T>;
-  releaseOutboundReserveCents: (tenantId: string | undefined, cents: number | undefined) => Promise<unknown>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
@@ -238,10 +234,6 @@ interface PlatzAnfrage {
   hoechstzahlKunde: number;
 }
 
-interface BudgetReservierung {
-  freigeben: (anfrage: { callId: string; tenantId: string | undefined }) => Promise<unknown>;
-}
-
 interface Vorspann {
   rueckfall?: string | null;
   callControlId?: string;
@@ -268,7 +260,6 @@ interface Abhaengigkeiten {
   store: Speicher;
   mitAnrufSperre?: AnrufSperre;
   leitungsplaetze: Leitungsplaetze;
-  budgetReservierung?: BudgetReservierung;
   config: Konfiguration;
   audit: Protokoll;
   outboundGates: readonly Tor<Kontext, OffeneAblehnung>[];
@@ -288,7 +279,6 @@ interface Abhaengigkeiten {
   finishCall: Parameters<typeof billThunk>[0];
   arm: {
     armMaxDurationTimer: (call: Anruf, sid: string | null | undefined) => unknown;
-    armReserveReleaseTimer: (call: Anruf) => unknown;
   };
   anrufstart?: Anrufstart;
   tenant: {
@@ -623,43 +613,28 @@ interface AntwortOhneAnruf {
   req: Request;
   res: Response;
   store: Speicher;
-  budgetReservierung: BudgetReservierung;
   audit: Protokoll;
   config: Konfiguration;
 }
 
-async function antwortOhneAnruf({ claim, ctx, req, res, store, budgetReservierung, audit, config }: AntwortOhneAnruf) {
-  await store.withStoreLock(() => store.releaseOutboundReserveCents(ctx.tenantId, ctx.reserveCents));
-  await budgetReservierung.freigeben({ callId: ctx.callId, tenantId: ctx.tenantId });
+function antwortOhneAnruf({ claim, ctx, req, res, store, audit, config }: AntwortOhneAnruf) {
   const antwort = antwortOhneNeuenAnruf({ claim, ctx, req, store, audit, config });
   return res.status(antwort.status).json(antwort.body);
 }
 
-async function gibReserveZurueckUndMelde({
-  store,
+function meldeAnlegenFehler({
   leitungsplaetze,
-  budgetReservierung,
   callId,
   ctx,
   fehler,
 }: {
-  store: Speicher;
   leitungsplaetze: Leitungsplaetze;
-  budgetReservierung: BudgetReservierung;
   callId: string;
   ctx: Kontext;
   fehler: unknown;
 }) {
   leitungsplaetze.freigeben(callId);
-  await budgetReservierung.freigeben({ callId, tenantId: ctx.tenantId });
   console.error(`[place_call] Anlegen fehlgeschlagen tenant=${String(ctx.tenantId)}:`, nachrichtOf(fehler));
-  try {
-    await store.withStoreLock(() =>
-      store.releaseOutboundReserveCents(ctx.tenantId, ctx.reserveCents),
-    );
-  } catch (freigabeFehler) {
-    console.error("[place_call] Reserve nicht freigebbar:", nachrichtOf(freigabeFehler));
-  }
 }
 
 function gibPlatzNachAuflegenFrei({ leitungsplaetze, callId, aufgelegt }: { leitungsplaetze: Leitungsplaetze | undefined; callId: string; aufgelegt: boolean }) {
@@ -670,7 +645,6 @@ export function makeCallRoutes({
   store,
   mitAnrufSperre = ohneAnrufSperre,
   leitungsplaetze,
-  budgetReservierung = KEINE_DB_RESERVIERUNG,
   config,
   audit,
   outboundGates,
@@ -685,7 +659,7 @@ export function makeCallRoutes({
   awaitAndPersistInboundElResult,
   billThunk,
   finishCall,
-  arm: { armMaxDurationTimer, armReserveReleaseTimer },
+  arm: { armMaxDurationTimer },
   anrufstart,
   tenant: { requestTenant, requireTenant, tenantOwnsCall },
   consultDelivery,
@@ -751,7 +725,6 @@ export function makeCallRoutes({
 
   function armeTimer(call: Anruf) {
     armMaxDurationTimer(call, call.twilioSid);
-    armReserveReleaseTimer(call);
   }
 
   async function beendeNachStartFehler(call: Anruf, err: unknown) {
@@ -879,7 +852,7 @@ export function makeCallRoutes({
     let wartet = false;
     try {
       const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
-      if (vorab?.denial) return await antwortOhneAnruf({ claim: vorab, ctx, req, res, store, budgetReservierung, audit, config });
+      if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, store, audit, config });
       wartet = vorab?.wartet === true;
       await store.einstellungenNachladen?.(ctx.tenantId);
       const { diagnostic, calleeIsOwnerOfThisCall } = await resolveCallPrivacyFlags({
@@ -924,7 +897,6 @@ export function makeCallRoutes({
         requestedBy: ctx.requestedBy,
         tenantId: ctx.tenantId,
         provider: ctx.outboundProvider,
-        reserveCents: ctx.reserveCents,
         diagnostic,
         calleeIsOwner: calleeIsOwnerOfThisCall,
       };
@@ -934,7 +906,7 @@ export function makeCallRoutes({
           claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
         ),
       );
-      if (!claim.created) return await antwortOhneAnruf({ claim, ctx, req, res, store, budgetReservierung, audit, config });
+      if (!claim.created) return antwortOhneAnruf({ claim, ctx, req, res, store, audit, config });
       call = claim.call;
       wartet = claim.wartet === true;
       audit(
@@ -943,7 +915,7 @@ export function makeCallRoutes({
         `to=${ctx.to} call=${call.id} provider=${String(ctx.outboundProvider)} requestedBy=${String(ctx.requestedBy)}`,
       );
     } catch (fehler) {
-      await gibReserveZurueckUndMelde({ store, leitungsplaetze, budgetReservierung, callId, ctx, fehler });
+      meldeAnlegenFehler({ leitungsplaetze, callId, ctx, fehler });
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: CLAIM_ERROR_MESSAGE });
     }
 

@@ -452,13 +452,13 @@
       "count": 24
     },
     "max-params": {
-      "count": 20
+      "count": 18
     },
     "no-magic-numbers": {
       "count": 1
     },
     "no-param-reassign": {
-      "count": 9
+      "count": 8
     },
     "no-restricted-syntax": {
       "count": 6
@@ -504,16 +504,16 @@
   },
   "src/telephony/outbound-gates.ts": {
     "id-length": {
-      "count": 13
+      "count": 9
     },
     "max-lines-per-function": {
       "count": 1
     },
     "no-magic-numbers": {
-      "count": 13
+      "count": 10
     },
     "no-param-reassign": {
-      "count": 13
+      "count": 11
     }
   },
   "src/tts/store.ts": {

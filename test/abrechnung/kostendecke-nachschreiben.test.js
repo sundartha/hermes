@@ -118,22 +118,12 @@ async function gescheiterteSenkung(t) {
   return aufbau;
 }
 
-test("Nach einem einmal gescheiterten Schreiben rechnet die Instanz mit der niedrigeren Decke, Tabelle und Reserve behalten die alte", async (t) => {
-  const { a, b, runner, stoerung, zeilen } = await gescheiterteSenkung(t);
+test("Nach einem einmal gescheiterten Schreiben rechnet die Instanz mit der niedrigeren Decke, die Tabelle behaelt die alte", async (t) => {
+  const { a, b, stoerung, zeilen } = await gescheiterteSenkung(t);
   stoerung.schreiben = false;
   assert.equal(await auffrischen(a), true);
   assert.equal(decke(a), STARTER);
   assert.deepEqual(await zeilen(), [zeile(BUSINESS)]);
-  const reserve = await speicher.makePostgresBudgetReserve(runner);
-  const antwort = await reserve.reservieren({
-    callId: "call_nachschreiben",
-    tenantId: MANDANT,
-    cents: 600,
-    capCents: 100_000,
-    ablaufS: 60,
-    cfg: { budgetMonthEnabled: false },
-  });
-  assert.deepEqual(antwort, { reserviert: true });
   await setzen(b, BUSINESS);
   assert.equal(await auffrischen(a), true);
   assert.equal(decke(a), STARTER);

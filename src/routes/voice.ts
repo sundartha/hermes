@@ -104,13 +104,11 @@ interface Speicher extends Endespeicher {
   anrufHierBewacht: (callId: string) => boolean;
   tenantContext: (tenantId: string | undefined) => { ownerName: unknown };
   tenantPrivateNumber: (tenantId: string) => unknown;
-  tenantBudgetSnapshot: (tenantId: string, billing: unknown) => { remainingCents: number };
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
   tenantSubscription: (tenantId: string) => { planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null };
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   nutzungsereignisseNachladen: (tenantId: string, optionen: { abIso: string }) => Promise<unknown>;
   load: () => unknown;
-  budgetExceeded: (tenantId: string, billing: unknown) => boolean;
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
   persistCall: (callId: string) => Promise<unknown>;
@@ -343,7 +341,7 @@ function inboundPfadFuer({ config, tenantId, numberRecord }: { config: Konfigura
   return pfad;
 }
 
-const ABWEISUNG_GRUND = "budget_tenant";
+const ABWEISUNG_GRUND = "minutes";
 
 function sendKostendeckeAbweisung(
   { res, provider, locale, to }: { res: Antwort; provider: string; locale: Sprachtexte; to: string },
@@ -802,7 +800,7 @@ export function makeVoiceRoutes({
       const locale = kundentext(language, (paket) => paket);
 
       const maxDurationS = await eingehendeHoechstdauerS(tenantId, voiceDeps);
-      if (store.budgetExceeded(tenantId, config.billing) || maxDurationS <= 0) {
+      if (maxDurationS <= 0) {
         sendKostendeckeAbweisung({ res, provider, locale, to }, voiceDeps);
         return;
       }

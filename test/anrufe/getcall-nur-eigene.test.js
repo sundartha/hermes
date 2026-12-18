@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
-const ANBIETER_ID = "CA_h7c2b3_anbieter";
 const FREMDES_ZIEL = "+4915112345679";
 
 const neuerAnruf = () => ({ direction: "outbound", from: "+4930555000300", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
@@ -44,7 +42,6 @@ function mitAusfall(runner) {
 }
 
 const ids = (liste) => liste.map((call) => call.id).sort();
-const anrufUndMandant = ({ id, tenantId }) => ({ id, tenantId });
 
 test("H7c2b3-2: activeCallsFor zaehlt ohne gelesenen Stand nur eigene Anrufe, nicht die Fremdkopie", async () => {
   const { store: a, runner } = await makePgTestStore();
@@ -145,30 +142,6 @@ test("H7c2b3-10: haengt eine Lesung und gelingt eine zweite, zaehlt activeCallsF
   assert.deepEqual(ids(b.activeCallsFor(BOOTSTRAP_TENANT_ID)), [fremd.id]);
 });
 
-test("H7c2b3-11: der Reserve-Lauf dieser Instanz gibt fuer einen von der anderen Instanz beendeten Anruf nur Anruf und Mandant frei, nicht die veraltete Fremdkopie", async () => {
-  const { store: a, db, runner } = await makePgTestStore();
-  const fremd = await legeAnrufAn(a, { reserveCents: 40 });
-  const b = await zweiteInstanz(runner);
-  await db.query(BEENDEN_SQL, [fremd.id]);
-  const treffer = { callId: fremd.id, tenantId: BOOTSTRAP_TENANT_ID, faelligAt: new Date(Date.now() - 60_000).toISOString(), versuche: 0 };
-  const freigegeben = [];
-  const lauf = makeFristenLauf({
-    store: {
-      leseCallUngebunden: b.leseCallUngebunden,
-      anrufHierBewacht: b.anrufHierBewacht,
-      faelligeFristen: async () => [treffer],
-      setzeReserveFrist: async () => {},
-    },
-    beende: async () => {},
-    limitJeMandant: 5,
-    leaseMs: 15_000,
-    reserve: { freigeben: async (call) => freigegeben.push(call) },
-  });
-  assert.deepEqual(await lauf.reserveTakt(), { beendet: 1, offen: 0, gelesen: true });
-  assert.equal(freigegeben.length, 1);
-  assert.deepEqual(anrufUndMandant(freigegeben[0]), { id: fremd.id, tenantId: BOOTSTRAP_TENANT_ID });
-});
-
 test("H7c2b3-12: nach einer gescheiterten und einer folgenden gelungenen Lesung zaehlt activeCallsFor einen von der anderen Instanz beendeten Anruf nicht mehr", async () => {
   const { store: a, db, runner } = await makePgTestStore();
   const ausfall = mitAusfall(runner);
@@ -197,28 +170,4 @@ test("H7c2b3-15: nach einer gescheiterten und einer folgenden gelungenen Lesung 
   await db.query(BEENDEN_SQL, [fremd.id]);
   await b.activeCallsForSql(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(b.activeCallsFor(BOOTSTRAP_TENANT_ID), []);
-});
-
-test("H7c2b3-14: die Reserve-Freigabe dieser Instanz beendet einen laufenden Anruf der anderen Instanz nicht mit der Fremdkopie", async () => {
-  const { store: a, runner } = await makePgTestStore();
-  const fremd = await legeAnrufAn(a, { reserveCents: 40, twilioSid: ANBIETER_ID });
-  const b = await zweiteInstanz(runner);
-  const freigegeben = [];
-  const treffer = { callId: fremd.id, tenantId: BOOTSTRAP_TENANT_ID, faelligAt: new Date(Date.now() - 60_000).toISOString(), versuche: 0 };
-  const lauf = makeFristenLauf({
-    store: {
-      leseCallUngebunden: b.leseCallUngebunden,
-      anrufHierBewacht: b.anrufHierBewacht,
-      attachActiveCall: b.attachActiveCall,
-      faelligeFristen: async () => [treffer],
-      setzeReserveFrist: async () => {},
-    },
-    beende: async () => {},
-    limitJeMandant: 5,
-    leaseMs: 15_000,
-    reserve: { freigeben: async (call) => freigegeben.push(call) },
-  });
-  assert.deepEqual(await lauf.reserveTakt(), { beendet: 1, offen: 0, gelesen: true });
-  assert.equal(freigegeben.length, 1);
-  assert.deepEqual(anrufUndMandant(freigegeben[0]), { id: fremd.id, tenantId: BOOTSTRAP_TENANT_ID });
 });

@@ -9,7 +9,6 @@ import {
   stampBudgetPeriod,
   budgetExceeded,
   gatePlatformUsageCents,
-  releaseOutboundReserveCents,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PRICES } from "../_prices.js";
@@ -193,11 +192,4 @@ test("B22 kaputte Achse: die Sperre nennt Mandant, Achse und Wert in der Fehlerz
   });
   assert.equal(gesperrt, true);
   assert.match(lifetimeZeile, /kante=tenant:tenant_a feld=lifetimeCents wert=100\.5$/);
-});
-
-test("B23 eine gueltige Reserve-Freigabe meldet true und gibt die Reserve zurueck", () => {
-  const s = makeDefaultState();
-  s.reservations[TENANT_A] = 80;
-  assert.equal(releaseOutboundReserveCents(s, TENANT_A, 30), true);
-  assert.equal(s.reservations[TENANT_A], 50);
 });

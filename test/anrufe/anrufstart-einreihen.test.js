@@ -202,7 +202,7 @@ const FEHLSCHLAEGE = [
 ];
 
 for (const fall of FEHLSCHLAEGE)
-  test(`Wartender Anruf: ${fall.name}, der Anruf endet mit 503, ohne Wahl, mit freier Reserve und Grund not-placed:warteschlange`, async (t) => {
+  test(`Wartender Anruf: ${fall.name}, der Anruf endet mit 503, ohne Wahl und mit Grund not-placed:warteschlange`, async (t) => {
     const fehlerlog = t.mock.method(console, "error", () => {});
     const ergebnis = await postBeiVollerPlattform({ anrufstart: fall.anrufstart });
     const [angelegt] = ergebnis.protokoll.angelegt;
@@ -441,14 +441,11 @@ test("Wartender Anruf: ist der Platz frei, belegt der Auftrag ihn", async () => 
   assert.equal(await verbindung.platz.belege(anruf), true);
 });
 
-test("Wartender Anruf: die Timer werden ab der Wahl mit Anruf und Sitzungs-ID gestellt", async () => {
+test("Wartender Anruf: ab der Wahl wird nur die Hoechstdauer mit Anruf und Sitzungs-ID gestellt, keine Reserve-Frist", async () => {
   const { arm, verbindung, anruf } = await wartenderAuftrag();
   anruf.twilioSid = "sid_wartend";
   verbindung.armeTimer(anruf);
-  assert.deepEqual(arm.gestellt, [
-    ["max", anruf, "sid_wartend"],
-    ["reserve", anruf],
-  ]);
+  assert.deepEqual(arm.gestellt, [["max", anruf, "sid_wartend"]], "ohne Budget-Reserve gibt es keine Frist zur Reserve-Freigabe");
 });
 
 test("Wartender Anruf: ohne eigene Uhr laufen Zeit und Warten ueber die Systemuhr", async () => {

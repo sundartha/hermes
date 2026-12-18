@@ -6,13 +6,10 @@ import {
   trackUsage,
   addVoiceUsageCostCents,
   budgetExceeded,
-  reserveExceedsBudget,
-  tryReserveOutboundBudget,
   createCall,
   recordCallEstimatedCostCents,
   NO_CHARGE_ANCHORS,
   liveBudgetExceeded,
-  releaseOutboundReserveCents,
   claimPlatformSpendWarning,
 } from "../../src/store/state-ops.js";
 import { isBookableCents, USAGE_CORRUPT_REASON } from "../../src/begriffe/abrechnung.ts";
@@ -126,38 +123,20 @@ test("T5-Raender: UNBOOKABLE wird ueberall abgelehnt, BOOKABLE bleibt buchbar (0
       100,
       `addVoiceUsageCostCents(${String(val)}) darf den Bucket nicht veraendern`,
     );
-    assert.equal(
-      tryReserveOutboundBudget(s, TENANT_A, val, PRICES),
-      false,
-      `tryReserveOutboundBudget(${String(val)}) muss ablehnen`,
-    );
   }
   for (const val of BOOKABLE) {
     assert.equal(isBookableCents(val), true, `isBookableCents(${val}) muss true sein (P1-Safety-BLOCKER)`);
   }
 });
 
-test("Reserve-Lesekante: NaN-Bucket sperrt reserveExceedsBudget", async () => {
-  const s = makeDefaultState();
-  usageFor(s, TENANT_A).costCents = NaN;
-  let a;
-  const out = await captureErr(() => {
-    a = reserveExceedsBudget(s, TENANT_A, 60, PRICES);
-  });
-  assert.equal(a, true, "reserveExceedsBudget muss bei NaN sperren, sonst wuerde reserviert");
-  assert.match(out, new RegExp(`grund=${USAGE_CORRUPT_REASON}`));
-});
-
-test("G26-Regressionstest: fraktionaler Tenant-Bucket (0.5) sperrt budgetExceeded + reserveExceedsBudget fail-closed", async () => {
+test("G26-Regressionstest: fraktionaler Tenant-Bucket (0.5) sperrt budgetExceeded fail-closed", async () => {
   const s = makeDefaultState();
   usageFor(s, TENANT_A).costCents = 0.5;
-  let a, c;
+  let a;
   const out = await captureErr(() => {
     a = budgetExceeded(s, TENANT_A, PRICES);
-    c = reserveExceedsBudget(s, TENANT_A, 60, PRICES);
   });
   assert.equal(a, true, "budgetExceeded muss bei fraktionalem Tenant-Bucket sperren");
-  assert.equal(c, true, "reserveExceedsBudget muss bei fraktionalem Tenant-Bucket sperren");
   assert.match(out, new RegExp(`grund=${USAGE_CORRUPT_REASON}`));
 });
 
@@ -212,7 +191,7 @@ test("(f) pg-Hydrierung heilt cost_eur='Infinity' fail-closed zu costCents=0, gr
   assert.match(out, new RegExp(`grund=${USAGE_CORRUPT_REASON}`));
 });
 
-test("(g) Bruch-, Unendlich- und negative Werte sperren auch Live-Kosten, Perioden- und Monatsachse, Reserve-Freigabe und Plattform-Warnung", async () => {
+test("(g) Bruch-, Unendlich- und negative Werte sperren auch Live-Kosten, Perioden- und Monatsachse und Plattform-Warnung", async () => {
   const monthCfg = { ...PRICES, budgetMonthEnabled: true };
   const warnCfg = { ...PRICES, platformSpendWarnPercent: WARN_THRESHOLD_PERCENT };
   const reached = makeDefaultState();
@@ -221,7 +200,6 @@ test("(g) Bruch-, Unendlich- und negative Werte sperren auch Live-Kosten, Period
   for (const val of UNBOOKABLE.filter((candidate) => typeof candidate === "number")) {
     const live = makeDefaultState();
     assert.equal(liveBudgetExceeded(live, TENANT_A, val, PRICES), true, `Live-Kosten ${String(val)} sperren`);
-    assert.equal(releaseOutboundReserveCents(live, TENANT_A, val), false, `Freigabe ${String(val)} wird verworfen`);
     usageFor(live, TENANT_A).costCents = val;
     assert.equal(budgetExceeded(live, TENANT_A, monthCfg), true, `Lebenszeit-Bucket ${String(val)} sperrt die Monatsachse`);
     const platform = makeDefaultState();

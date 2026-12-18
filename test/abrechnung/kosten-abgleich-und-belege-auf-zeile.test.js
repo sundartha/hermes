@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { COST_TRUING_SOURCE, REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/billing/kostenarten.ts";
-import { makePostgresBudgetReserve, speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_kosten_kunde";
@@ -12,11 +12,6 @@ const IST_KOSTEN_MIKRO_CENT = 98765;
 const ABGLEICH_GESCHLOSSEN = "2026-12-09T08:00:00.000Z";
 const SPAETER_GESCHLOSSEN = "2026-12-09T09:00:00.000Z";
 const NEUE_IST_KOSTEN_MIKRO_CENT = 12345;
-const DECKE_CENT = 10000;
-const RESERVE_CENT = 30;
-const ANDERE_RESERVE_CENT = 45;
-const RESERVE_ABLAUF_S = 600;
-const RESERVE_ZEILEN_SQL = "SELECT call_id, cents::int AS cents FROM budget_reservierung WHERE tenant_id = $1 ORDER BY cents";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const BELEGE_SQL = `SELECT tenant_id, call_id, traeger, reife, betrag_mikro_cents::int AS betrag
   FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger`;
@@ -85,7 +80,6 @@ async function mitAnruf() {
 
 const BELEG_SCHREIBEN = /INSERT\s+INTO\s+call_cost_evidence/i;
 const ANRUF_AENDERN = /^\s*UPDATE\s+call\b/i;
-const RESERVE_ZUGRIFF = /budget_reservierung/i;
 
 function beobachte(versprechen) {
   const stand = { fertig: false, wert: undefined };
@@ -109,12 +103,6 @@ const beleg = (callId) => ({
 });
 
 const anrufUpdates = (protokoll) => protokoll.filter((text) => /^\s*UPDATE\s+call\b/i.test(text));
-
-async function reserviere(runner, callId, cents) {
-  const reserve = await makePostgresBudgetReserve(runner);
-  const angelegt = await reserve.reservieren({ callId, tenantId: MANDANT, cents, capCents: DECKE_CENT, ablaufS: RESERVE_ABLAUF_S, cfg: {} });
-  assert.deepEqual(angelegt, { reserviert: true });
-}
 
 async function abfrage(db, sql, callId) {
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
@@ -292,62 +280,6 @@ test("6759 K6: ein Kostenbeleg zu einem Anruf ohne Zeile lehnt beim Aufrufer ab 
 
   assert.ok(fehler instanceof Error, "das Buchen zu einem Anruf ohne Zeile lehnt beim Aufrufer ab");
   assert.deepEqual(await abfrage(db, BELEGE_SQL, unbekannt), [], "zu einem Anruf ohne Zeile entsteht keine Belegzeile");
-});
-
-test("6759 K8: eine Instanz gibt die Reserve eines aus der Datenbank gelesenen Anrufs frei, eine zweite Freigabe gibt nichts frei, die Reserve eines anderen Anrufs bleibt", async () => {
-  const { a, db, runner, callId, neueInstanz } = await mitAnruf();
-  const anderer = a.createCall({ direction: "outbound", from: "+4930555016759", to: "+4915112356760", goal: "Termin", tenantId: MANDANT, provider: "telnyx" });
-  await a.persistCall(anderer.id);
-  await a.drainFlushes();
-  await reserviere(runner, callId, RESERVE_CENT);
-  await reserviere(runner, anderer.id, ANDERE_RESERVE_CENT);
-  const b = await neueInstanz();
-  const gelesen = await b.leseCall(callId);
-
-  const erste = await b.releaseOutboundReserve(gelesen);
-  const zweite = await b.releaseOutboundReserve(gelesen);
-
-  assert.equal(erste, true, "die Reserve des gelesenen Anrufs wird freigegeben");
-  assert.equal(zweite, false, "die zweite Freigabe desselben Anrufs gibt nichts mehr frei");
-  assert.deepEqual(
-    await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT),
-    [{ call_id: anderer.id, cents: ANDERE_RESERVE_CENT }],
-    "budget_reservierung fuehrt keine Zeile mehr zum beendeten Anruf, die Reserve des anderen Anrufs bleibt",
-  );
-});
-
-test("6759 K8: releaseOutboundReserve ohne Anruf, ohne Kennung oder ohne Mandant gibt nichts frei, wirft nicht und fragt budget_reservierung nicht ab", async () => {
-  const { a, db, runner, callId, mitProtokoll } = await mitAnruf();
-  await reserviere(runner, callId, RESERVE_CENT);
-  const protokoll = [];
-  const b = await mitProtokoll(protokoll);
-  const gelesen = await a.leseCall(callId);
-
-  const ohneAnruf = await fehlerVon(async () => assert.equal(await b.releaseOutboundReserve(undefined), false, "ohne Anruf wird nichts freigegeben"));
-  const ohneKennung = await fehlerVon(async () =>
-    assert.equal(await b.releaseOutboundReserve({ tenantId: MANDANT, reserveCents: RESERVE_CENT }), false, "ohne Anrufkennung wird nichts freigegeben"),
-  );
-  const ohneMandant = await fehlerVon(async () =>
-    assert.equal(await b.releaseOutboundReserve({ id: gelesen.id, reserveCents: RESERVE_CENT }), false, "ohne Mandant wird nichts freigegeben"),
-  );
-
-  assert.equal(ohneAnruf, null, "die Freigabe ohne Anruf wirft nicht");
-  assert.equal(ohneKennung, null, "die Freigabe ohne Anrufkennung wirft nicht");
-  assert.equal(ohneMandant, null, "die Freigabe ohne Mandant wirft nicht");
-  assert.deepEqual(protokoll.filter((text) => RESERVE_ZUGRIFF.test(text)), [], "ohne Kennung oder Mandant geht keine Abfrage an budget_reservierung");
-  assert.deepEqual(await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT), [{ call_id: callId, cents: RESERVE_CENT }], "die Reserve des Anrufs bleibt stehen");
-});
-
-test("6759 K8: nach der Freigabe traegt der uebergebene Anruf die Marke reserveReleased", async () => {
-  const { db, runner, callId, neueInstanz } = await mitAnruf();
-  await reserviere(runner, callId, RESERVE_CENT);
-  const b = await neueInstanz();
-  const gelesen = await b.leseCall(callId);
-
-  assert.equal(await b.releaseOutboundReserve(gelesen), true);
-
-  assert.equal(gelesen.reserveReleased, true, "der freigegebene Anruf ist als freigegeben markiert, wie im JSON-Speicher");
-  assert.deepEqual(await abfrage(db, RESERVE_ZEILEN_SQL, MANDANT), [], "die Reservierungszeile ist weg");
 });
 
 test("6759 K9 (9a): die Instanz, die den Anruf angehaengt hat, ist mit dem Buchen erst fertig, wenn die Belegzeile geschrieben ist", async () => {

@@ -20,10 +20,6 @@ const AUFRUFE = [
   ["anrufstartMarker.lies", 'fassade.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'fassade.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
   ["konsultPlaetze.offenJeAnruf", 'fassade.konsultPlaetze.offenJeAnruf("x")'],
-  [
-    "budgetReservierung.reservieren",
-    'fassade.budgetReservierung.reservieren({ callId: "x", tenantId: "t", cents: 1, capCents: 100, ablaufS: 60, cfg: {} })',
-  ],
   ["speicherBereiche(fassade).ausfall.offeneAusfallZustand", "fassade.speicherBereiche(fassade).ausfall.offeneAusfallZustand()"],
 ];
 

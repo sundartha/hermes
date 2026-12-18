@@ -96,7 +96,6 @@ const RESERVE_VERLAUF_ANLEGEN = [
   "CREATE TRIGGER reserve_verlauf_merken AFTER INSERT OR DELETE ON budget_reservierung FOR EACH ROW EXECUTE FUNCTION reserve_verlauf_merken()",
 ];
 const RESERVE_VERLAUF_SQL = "SELECT vorgang, cents::int AS cents FROM reserve_verlauf WHERE call_id = $1 ORDER BY nr";
-const RESERVE_OFFEN_SQL = "SELECT count(*)::int AS offen FROM budget_reservierung WHERE call_id = $1";
 
 async function starteMitReserveVerlauf(optionen) {
   const srv = await starteHermesAufPglite(optionen);
@@ -111,10 +110,7 @@ async function starteMitReserveVerlauf(optionen) {
 
 async function reserveVon(srv, callId) {
   const verlauf = (await srv.sql(RESERVE_VERLAUF_SQL, [callId])).rows;
-  const [{ offen }] = (await srv.sql(RESERVE_OFFEN_SQL, [callId])).rows;
-  const angelegt = verlauf.find((zeile) => zeile.vorgang === "INSERT");
-  const vorgaenge = verlauf.map((zeile) => zeile.vorgang).join(",");
-  return { reserveCents: angelegt?.cents, reserveReleased: offen === 0 && vorgaenge === "INSERT,DELETE" };
+  return { reserveCents: verlauf.find((zeile) => zeile.vorgang === "INSERT")?.cents };
 }
 
 async function leseMitReserve(srv) {
@@ -220,7 +216,7 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
       await ctx.test("Positiv-Kontrolle: die Buchungskette ist gelaufen, und dieses Leg ist bepreist", () => {
         const abgerechnet = nachBuchung.calls.find((eintrag) => eintrag.id === callId);
         assert.ok(abgerechnet.billedAt, "der Erfolgspfad erreicht den EINEN Beender (terminateAndBillCall) gar nicht erst");
-        assert.ok(abgerechnet.reserveCents > 0, `Wache: der Minutensatz dieses Legs ist 0 (reserveCents=${JSON.stringify(abgerechnet.reserveCents)})`);
+        assert.equal(abgerechnet.reserveCents, undefined, "der Anrufstart legt keine Budget-Reserve in budget_reservierung an");
       });
 
       await ctx.test("der Erfolgspfad bucht auf die Kosten-/Verbrauchsachse des Tenants", () => {
@@ -231,7 +227,7 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
   );
 });
 
-test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve frei, Tenant nicht blockiert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende ohne Reserve, Tenant nicht blockiert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withAnbieter(
     {
       env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
@@ -258,14 +254,14 @@ test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Reserve f
       const stand = await speicherStandBis(
         ctx,
         srv,
-        (state) => state.calls.some((call) => call.reserveReleased === true),
+        (state) => state.calls.some((call) => call.goal === OBJECTIVE && call.status === "failed"),
       );
 
-      await ctx.test("genau EIN Call-Datensatz, Status failed, Reserve freigegeben", () => {
+      await ctx.test("genau EIN Call-Datensatz, Status failed, keine Reserve", () => {
         const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
         assert.equal(eigene.length, 1, "kein Retry/Doppel-Anlegen");
         assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].reserveReleased, true);
+        assert.equal(eigene[0].reserveCents, undefined, "der Anrufstart legt keine Budget-Reserve an");
         assert.equal(eigene[0].elevenlabsConversationId ?? null, null, "keine halbe Kennung");
       });
 
@@ -301,14 +297,14 @@ test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, ke
       const stand = await speicherStandBis(
         ctx,
         srv,
-        (state) => state.calls.some((call) => call.reserveReleased === true),
+        (state) => state.calls.some((call) => call.goal === OBJECTIVE && call.status === "failed"),
       );
 
-      await ctx.test("Call failed, Reserve freigegeben, keine conversation_id", () => {
+      await ctx.test("Call failed, keine Reserve, keine conversation_id", () => {
         const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
         assert.equal(eigene.length, 1);
         assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].reserveReleased, true);
+        assert.equal(eigene[0].reserveCents, undefined, "der Anrufstart legt keine Budget-Reserve an");
         assert.equal(eigene[0].elevenlabsConversationId ?? null, null);
       });
     },

@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { seedWithTelnyxNumber, postTelnyxIncoming } from "../helpers.js";
+import { seedState, postTelnyxIncoming } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
+
+const KUNDE = "tenant-ansage-neutral";
+const KUNDEN_NUMMER = "+4915110007368";
+const ANRUFER = "+4915199997368";
+const KOPIE_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1";
+
+function kundeOhneRestminuten() {
+  return seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Antonio" },
+      { id: KUNDE, status: "active", idpSubject: "sub-ansage-neutral", ownerName: "Kunde", kycLevel: "card", stripePlanSlug: "starter" },
+    ],
+    numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: KUNDEN_NUMMER })],
+  });
+}
 
 const VERBOTEN_JE_SPRACHE = {
   de: ["demo", "budget", "kosten", "guthaben"],
@@ -33,20 +50,21 @@ function gesprocheneTexte(texml) {
   return [...texml.matchAll(/<Say\b[^>]*>([\s\S]*?)<\/Say>/g)].map((treffer) => treffer[1]);
 }
 
-test("Kostendecke erreicht: eingehender Telnyx-Anruf hoert eine neutrale englische Ansage ohne Demo, Budget oder Betrag und wird aufgelegt", async () => {
-  const srv = await starteHermesAufPglite({ env: { MAX_BUDGET_EUR: "0" }, seed: seedWithTelnyxNumber() });
+test("Restminuten aufgebraucht: eingehender Telnyx-Anruf eines aktiven Kunden hoert eine neutrale englische Ansage ohne Demo, Budget oder Betrag und wird aufgelegt", async () => {
+  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: kundeOhneRestminuten() });
   try {
-    const res = await postTelnyxIncoming(srv, { callSid: "CA7368neutral" });
+    await srv.sql(KOPIE_AKTIV_SQL, [KUNDE]);
+    const res = await postTelnyxIncoming(srv, { callSid: "CA7368neutral", from: ANRUFER, to: KUNDEN_NUMMER });
     assert.equal(res.status, HTTP_OK);
     const texml = await res.text();
     assert.match(texml, /<Say\b[^>]*>[\s\S]*<\/Say>\s*<Hangup\/>/, texml);
-    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `eingehender Anruf hoert die englische Ansage bei erreichter Kostendecke: ${texml}`);
+    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `eingehender Anruf hoert die englische Ansage bei aufgebrauchten Restminuten: ${texml}`);
     const gesprochen = gesprocheneTexte(texml).join(" ");
     assert.ok(gesprochen.length > 0, texml);
     assert.deepEqual(
       verrateneAngaben(gesprochen, ALLE_VERBOTENEN_WOERTER),
       [],
-      `die Ansage bei erreichter Kostendecke ist neutral und nennt weder Demo noch Budget, Kosten, Guthaben oder Betrag: ${gesprochen}`,
+      `die Ansage bei aufgebrauchten Restminuten ist neutral und nennt weder Demo noch Budget, Kosten, Guthaben oder Betrag: ${gesprochen}`,
     );
   } finally {
     await srv.stop();

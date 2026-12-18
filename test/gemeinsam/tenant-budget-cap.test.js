@@ -5,7 +5,6 @@ import {
   trackUsage,
   budgetExceeded,
   globalUsageTotals,
-  tryReserveOutboundBudget,
   setTenantBudget,
   usageFor,
   addVoiceUsageCostCents,
@@ -44,11 +43,6 @@ test("INV(2) KS-P9: die Plattform-Summe sperrt nicht mehr, solange jeder unter S
   trackUsage(s, TENANT_B, tokensOf(Math.floor(TOKENS_PER_EUR * 5), 0), PRICES);
   assert.equal(budgetExceeded(s, TENANT_A, PRICES), false, "A einzeln unter Cap");
   assert.equal(budgetExceeded(s, TENANT_B, PRICES), false, "B einzeln unter Cap");
-  assert.equal(
-    tryReserveOutboundBudget(s, TENANT_A, 10, PRICES),
-    true,
-    "A darf reservieren, obwohl die Plattform-Summe die Zahl reisst",
-  );
 });
 
 test("INV(2b): der pro-Tenant-Cap greift fuer sich allein (A blockt, B unberuehrt)", () => {

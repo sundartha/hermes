@@ -7,9 +7,7 @@ import {
   addVoiceUsageCostCents,
   gateUsageCents,
   budgetExceeded,
-  reserveExceedsBudget,
   gatePlatformUsageCents,
-  tryReserveOutboundBudget,
   claimPlatformSpendWarning,
   tenantBudgetSnapshot,
 } from "../../src/store/state-ops.js";
@@ -40,37 +38,6 @@ function sourceOf(relativePath) {
   return fs.readFileSync(new URL(relativePath, import.meta.url), "utf8");
 }
 
-test("T1 Prod-Symptom: veralteter Monatsschluessel (Vormonat) gibt das Kontingent frei (Flag AN)", () => {
-  const s = stateWithUsage(TENANT_A, {
-    costCents: 779,
-    spendMonthKey: "2026-06",
-    spendMonthCostCents: 779,
-  });
-  assert.equal(
-    tryReserveOutboundBudget(s, TENANT_A, 60, FLAG_ON, JULY_ISO),
-    true,
-    "der Vormonats-Schluessel rollt beim Lesen auf 0 - die Reserve passt unter den Cap (heute: false)",
-  );
-});
-
-test("T2 Gegentest: Schluessel im laufenden Monat haelt das Gate scharf (Flag AN)", () => {
-  const s = stateWithUsage(TENANT_A, {
-    costCents: 779,
-    spendMonthKey: "2026-07",
-    spendMonthCostCents: 779,
-  });
-  assert.equal(tryReserveOutboundBudget(s, TENANT_A, 60, FLAG_ON, JULY_ISO), false);
-});
-
-test("T3 Gegentest: Flag AUS bleibt beim Lebenszeit-Zaehler (Bestandsverhalten)", () => {
-  const s = stateWithUsage(TENANT_A, {
-    costCents: 779,
-    spendMonthKey: "2026-06",
-    spendMonthCostCents: 779,
-  });
-  assert.equal(tryReserveOutboundBudget(s, TENANT_A, 60, FLAG_OFF, JULY_ISO), false);
-});
-
 test("T4 Folgemonat: gateUsageCents startet bei 0, usageFor(...).costCents behaelt die Lebenszeitsumme", () => {
   const s = makeDefaultState();
   addVoiceUsageCostCents(s, TENANT_A, 200, JULY_ISO);
@@ -84,16 +51,10 @@ test("T5 beide Achsen gemeinsam: Gate-Praedikate und Plattform-Messung kippen zu
     spendMonthKey: "2026-07",
     spendMonthCostCents: 100,
   });
-  const RESERVE = 5;
   assert.notEqual(
     budgetExceeded(s, TENANT_A, FLAG_OFF, JULY_ISO),
     budgetExceeded(s, TENANT_A, FLAG_ON, JULY_ISO),
     "budgetExceeded muss zwischen den Flag-Zustaenden kippen",
-  );
-  assert.notEqual(
-    reserveExceedsBudget(s, TENANT_A, RESERVE, FLAG_OFF, JULY_ISO),
-    reserveExceedsBudget(s, TENANT_A, RESERVE, FLAG_ON, JULY_ISO),
-    "reserveExceedsBudget muss zwischen den Flag-Zustaenden kippen",
   );
   assert.notEqual(
     gatePlatformUsageCents(s, FLAG_OFF, JULY_ISO),
@@ -185,17 +146,9 @@ test("T10 Instrumentierung: jedes Praedikat loest GENAU EINE Aufloesung aus (bei
     budgetExceeded(s, TENANT_A, budgetExceededRead.cfg, JULY_ISO);
     assert.equal(budgetExceededRead.reads.count, 1, `budgetExceeded, flag=${flagValue}`);
 
-    const reserveExceedsBudgetRead = countingCfg(flagValue);
-    reserveExceedsBudget(s, TENANT_A, 5, reserveExceedsBudgetRead.cfg, JULY_ISO);
-    assert.equal(reserveExceedsBudgetRead.reads.count, 1, `reserveExceedsBudget, flag=${flagValue}`);
-
     const platformUsageRead = countingCfg(flagValue);
     gatePlatformUsageCents(s, platformUsageRead.cfg, JULY_ISO);
     assert.equal(platformUsageRead.reads.count, 1, `gatePlatformUsageCents, flag=${flagValue}`);
-
-    const tryReserveRead = countingCfg(flagValue);
-    tryReserveOutboundBudget(s, TENANT_A, 5, tryReserveRead.cfg, JULY_ISO);
-    assert.equal(tryReserveRead.reads.count, 1, `tryReserveOutboundBudget, flag=${flagValue}`);
 
     const snapshotRead = countingCfg(flagValue);
     tenantBudgetSnapshot(s, TENANT_A, snapshotRead.cfg, JULY_ISO);

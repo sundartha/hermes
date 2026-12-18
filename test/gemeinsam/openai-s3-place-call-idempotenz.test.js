@@ -21,10 +21,9 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const EIN_DATENSATZ = 1;
 const ZWEI_DATENSAETZE = 2;
 const TENANT = "T";
-const MANDANT_ZWEI_ANRUFE = "T_zwei_anrufe";
 const MANDANT_WURF_BEIM_ANLEGEN = "T_wurf_beim_anlegen";
 const MANDANT_WURF_VOR_ANLEGEN = "T_wurf_vor_anlegen";
-const MANDANTEN_TEIL_B = [TENANT, MANDANT_ZWEI_ANRUFE, MANDANT_WURF_BEIM_ANLEGEN, MANDANT_WURF_VOR_ANLEGEN];
+const MANDANTEN_TEIL_B = [TENANT, MANDANT_WURF_BEIM_ANLEGEN, MANDANT_WURF_VOR_ANLEGEN];
 const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
 const WURF_MARKER = "e3-idempotenz-defekt";
@@ -276,35 +275,7 @@ async function postCallTeilB({ store, config, tenant = TENANT, audit = () => {} 
   }
 }
 
-test("B1: Reserve nach Dedup ist EXAKT der Wert nach einem einzelnen Anruf", async () => {
-  process.env.PRECALL_BRIEFING_ENABLED = "false";
-  process.env.ASSISTANT_CONTEXT_ENABLED = "false";
-  process.env.IN_CALL_CONSULT_ENABLED = "false";
-  process.env.CONSULT_ENABLED = "false";
-  process.env.METRICS_ENABLED = "false";
-
-  const speicher = speicherTeilB;
-  const einzelStore = kettenStoreTeilB(speicher, TENANT);
-  const einzel = await postCallTeilB({ store: einzelStore, config: testConfig() });
-  assert.equal(einzel.status, HTTP_OK);
-  const reserveNachEinem = await speicher.reservationOf(TENANT);
-
-  const zweiStore = kettenStoreTeilB(speicher, MANDANT_ZWEI_ANRUFE);
-  const erster = await postCallTeilB({ store: zweiStore, config: testConfig(), tenant: MANDANT_ZWEI_ANRUFE });
-  assert.equal(erster.status, HTTP_OK);
-  assert.equal(erster.body.deduplicated, false);
-  const zweiter = await postCallTeilB({ store: zweiStore, config: testConfig(), tenant: MANDANT_ZWEI_ANRUFE });
-  assert.equal(zweiter.status, HTTP_OK);
-  assert.equal(zweiter.body.deduplicated, true);
-
-  assert.equal(
-    await speicher.reservationOf(MANDANT_ZWEI_ANRUFE),
-    reserveNachEinem,
-    "die deduplizierte Reserve ist vollstaendig zurueckgegeben - der Ledger zeigt genau EINEN Anruf",
-  );
-});
-
-test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, Reserve 0, kein Wahlversuch, kein Leak", async () => {
+test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, kein Wahlversuch, kein Leak", async () => {
   process.env.PRECALL_BRIEFING_ENABLED = "false";
   process.env.ASSISTANT_CONTEXT_ENABLED = "false";
   process.env.IN_CALL_CONSULT_ENABLED = "false";
@@ -323,7 +294,6 @@ test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, Reserve 0, kein Wa
 
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
     assert.ok(ergebnis.body.error, "die Antwort ist JSON mit error");
-    assert.equal(await speicher.reservationOf(MANDANT_WURF_BEIM_ANLEGEN), 0, "die Reserve DIESES Requests ist zurueckgegeben");
     assert.equal(ergebnis.wahlversuche, 0, "es wurde nicht gewaehlt");
     assert.ok(
       !JSON.stringify(ergebnis.body).includes(WURF_MARKER),
@@ -334,7 +304,7 @@ test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, Reserve 0, kein Wa
   }
 });
 
-test("B3: ein Werfer VOR createCall (tenantContext, nach NICHT_KETTEN_QUELLEN erst nach der Kette gelesen) -> 503, Reserve 0", async () => {
+test("B3: ein Werfer VOR createCall (tenantContext, nach NICHT_KETTEN_QUELLEN erst nach der Kette gelesen) -> 503", async () => {
   process.env.PRECALL_BRIEFING_ENABLED = "false";
   process.env.ASSISTANT_CONTEXT_ENABLED = "false";
   process.env.IN_CALL_CONSULT_ENABLED = "false";
@@ -347,6 +317,5 @@ test("B3: ein Werfer VOR createCall (tenantContext, nach NICHT_KETTEN_QUELLEN er
   const ergebnis = await postCallTeilB({ store, config: testConfig(), tenant: MANDANT_WURF_VOR_ANLEGEN });
 
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(await speicher.reservationOf(MANDANT_WURF_VOR_ANLEGEN), 0);
   assert.equal(ergebnis.wahlversuche, 0);
 });

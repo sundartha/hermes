@@ -133,18 +133,12 @@ export function budgetUeberschritten(state, { tenantId, cfg, nowIso }) {
   return liveBudgetUeberschritten(state, { tenantId, liveCents: 0, cfg, nowIso });
 }
 
-export function reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso }) {
-  const spend = tenantSpendOrDeny(state, { tenantId, cfg, nowIso });
-  if (spend.deny) return true;
-  return spend.spent + reservationFor(state, tenantId) + reserveCents > effectiveCapCents(state, tenantId, cfg);
-}
-
 export function budgetStandLesen(state, { tenantId, cfg, nowIso }) {
   const capCents = effectiveCapCents(state, tenantId, cfg);
   const axes = tenantUsageAxes(state, { tenantId, cfg, nowIso });
   if (!usageAxesBookable(axes)) return { capCents, spentCents: null, remainingCents: null };
   const spentCents = axes.gateCents;
-  const reserved = Math.max(reservationFor(state, tenantId), state.dbReserven?.[tenantId] ?? 0);
+  const reserved = reservationFor(state, tenantId);
   return { capCents, spentCents, remainingCents: capCents - spentCents - reserved };
 }
 
@@ -156,32 +150,8 @@ export function reservationFor(state, tenantId) {
   return state.reservations[tenantId] || 0;
 }
 
-export function dbReserveSetzen(state, tenantId, cents) {
-  state.dbReserven = { ...state.dbReserven, [tenantId]: cents };
-}
-
 export function reservationsTotal(state) {
-  const offen = [...Object.values(state.reservations), ...Object.values(state.dbReserven ?? {})];
-  return offen.reduce((sum, cents) => sum + cents, 0);
-}
-
-export function ausgangsReserveVersuchen(state, { tenantId, reserveCents, cfg, nowIso }) {
-  if (!isBookableCents(reserveCents)) return false;
-  if (reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso })) return false;
-  state.reservations[tenantId] = reservationFor(state, tenantId) + reserveCents;
-  return true;
-}
-
-export function anrufReserveFreigeben(state, call) {
-  if (!call || !call.reserveCents || call.reserveReleased) return false;
-  state.reservations[call.tenantId] = Math.max(0, reservationFor(state, call.tenantId) - call.reserveCents);
-  return true;
-}
-
-export function releaseOutboundReserveCents(state, tenantId, cents) {
-  if (!isBookableCents(cents)) return false;
-  state.reservations[tenantId] = Math.max(0, reservationFor(state, tenantId) - cents);
-  return true;
+  return Object.values(state.reservations).reduce((sum, cents) => sum + cents, 0);
 }
 
 function platformSpendObservedCents(state, cfg, nowIso) {

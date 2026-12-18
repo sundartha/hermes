@@ -23,7 +23,6 @@ function makeBetrieb() {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeReserveFrist: async () => {},
   };
   const abfrage = {
     pollen: async (callId) => {
@@ -52,7 +51,6 @@ test("Abfrage-Lauf: eine faellige Abfrage startet die Abfrage des Anrufs, der Ta
 test("Abfrage-Lauf: die anderen Runden lesen keine Abfrage-Fristen und starten keine Abfrage", async () => {
   const { betrieb, lauf } = makeBetrieb();
   await lauf().takt();
-  await lauf().reserveTakt();
   assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
   assert.deepEqual(betrieb.gepollt, []);
 });
@@ -97,7 +95,7 @@ test("Abfrage-Lauf: scheitert der Start, steht der Fehler mit Anruf-ID im Log, d
   ]);
 });
 
-test("Fristentakt: ein Takt ruft nach Hoechstdauer und Reserve auch die Abfrage-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fristentakt: ein Takt ruft nach der Hoechstdauer auch die Abfrage-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, store, abfrage, aenderungen } = makeBetrieb();
   const handles = [];
   const uhr = {

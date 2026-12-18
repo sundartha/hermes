@@ -30,7 +30,6 @@ export function rohwerteSafety(
     MAX_CALLS_PER_HOUR?: string | undefined;
     PER_TARGET_CALL_CAP?: string | undefined;
     PER_TARGET_WINDOW_MS?: string | undefined;
-    RESERVE_RELEASE_GRACE_MS?: string | undefined;
     RATE_LIMIT_PER_MIN?: string | undefined;
     SERVER_INSTANCES?: string | undefined;
     CSRF_ENFORCE?: string | undefined;
@@ -46,7 +45,6 @@ export function rohwerteSafety(
   maxCallsPerHour: number;
   perTargetCallCap: number;
   perTargetWindowMs: number;
-  reserveReleaseGraceMs: number;
   rateLimitPerMin: number;
   serverInstanzen: number;
   csrfEnforce: boolean;
@@ -69,10 +67,6 @@ export function rohwerteSafety(
     perTargetWindowMs: numEnv("PER_TARGET_WINDOW_MS", env.PER_TARGET_WINDOW_MS, {
       fallback: MS_PER_DAY,
       min: 1,
-    }),
-    reserveReleaseGraceMs: numEnv("RESERVE_RELEASE_GRACE_MS", env.RESERVE_RELEASE_GRACE_MS, {
-      fallback: 15000,
-      min: 0,
     }),
     rateLimitPerMin: numEnv("RATE_LIMIT_PER_MIN", env.RATE_LIMIT_PER_MIN, {
       fallback: 120,

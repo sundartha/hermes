@@ -10,7 +10,6 @@ import { starteErfolgreicheAttrappe, vorspannSeedNummer } from "./vorspann-fahrz
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-const HTTP_ZAHLUNG_NOETIG = 402;
 const HTTP_NICHT_GEFUNDEN = 404;
 const WORKOS_BASIS = "https://workos.hermes-pglite.invalid";
 const MANDANTEN = Object.freeze(["tenant_a", "tenant_b", "tenant_c"]);
@@ -187,12 +186,12 @@ async function anrufBeiVerbrauch(costCents) {
   }
 }
 
-test("Hermes auf pglite: gesaeter Verbrauch an der Kostendecke fuehrt auf POST /api/calls zu 402 ohne Anruf", async () => {
-  assert.deepEqual(await anrufBeiVerbrauch(DECKE_CENT), { status: HTTP_ZAHLUNG_NOETIG, anrufe: 0 });
-});
-
-test("Hermes auf pglite: gesaeter Verbrauch knapp unter der Kostendecke laesst den Anruf auf POST /api/calls zu", async () => {
-  assert.deepEqual(await anrufBeiVerbrauch(DECKE_CENT - 1), { status: HTTP_OK, anrufe: 1 });
+test("Hermes auf pglite: gesaeter Verbrauch an der Kostendecke sperrt POST /api/calls nicht mehr, der Anruf wird angelegt", async () => {
+  assert.deepEqual(
+    await anrufBeiVerbrauch(DECKE_CENT),
+    { status: HTTP_OK, anrufe: 1 },
+    "die Kostendecke lehnt keinen Anrufstart mehr ab, die Grenze sind die Restminuten",
+  );
 });
 
 test("Hermes auf pglite: Verbrauch in der alten Euro-Form des Bestands zaehlt in Cent", async () => {

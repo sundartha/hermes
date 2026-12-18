@@ -282,8 +282,6 @@ services:
         value: "true"
       - key: LOG_REQUEST_ID
         value: "true"
-      - key: RESERVE_RELEASE_GRACE_MS
-        value: "15000"
       - key: SHUTDOWN_DRAIN_TIMEOUT_MS
         value: "25000"
       - key: FAKE_ORIGINATE
