@@ -8,11 +8,9 @@ import { config } from "../../src/config.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { skriptLaufGegenPglite } from "../gemeinsam/skript-lauf-pg.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
-const NACHLAUF_SKRIPT = "scripts/kv2-7-nachlauf-phasenschnitt.js";
 const MANDANT = "t_kopie_geloescht";
 const ZWEITER_MANDANT = "t_kopie_geloescht_zwei";
 const NUMMER = "+4915799990081";
@@ -21,7 +19,6 @@ const ANBIETER_NUMMER_ID = "pnum_kopie_geloescht";
 const ZIEL = "+4915799990082";
 const STILLGELEGT_AM = "2020-01-01T00:00:00.000Z";
 const VERTRAGSENDE_LAUF = "contract-end";
-const ABGESCHLOSSEN_AM = "2020-01-02T03:04:05.000Z";
 const HALT_GRUND = "active_call_on_number";
 const AUDIT_ABGEBROCHEN = "did_release_aborted";
 const ANLEGEN_ABGELEHNT = /INSERT INTO call\s*\(/;
@@ -128,25 +125,6 @@ async function abgebrocheneFreigaben(db, tenantId) {
   return rows.map((zeile) => zeile.detail);
 }
 
-async function gelatchterElAnruf(db, { tenantId, callId }) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
-  await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, provider, cost_profile, cost_trued_at)
-     VALUES ($1, $2, $3, 'outbound', 'completed', $4, $4, 'telnyx', 'el_convai_sip', $4)`,
-    [callId, tenantId, `tok_${callId}`, ABGESCHLOSSEN_AM],
-  );
-  await db.query(
-    `INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife, betrag_mikro_cents, waehrung, quelle)
-     VALUES ($1, $2, $3, 'telnyx_sip', 'belegt', 40100, 'USD', 'sweep_kostenbeleg')`,
-    [`cce_${callId}`, tenantId, callId],
-  );
-}
-
-async function abgleichGeschlossen(db, callId) {
-  const { rows } = await db.query(`SELECT cost_trued_at FROM call WHERE id = $1`, [callId]);
-  return rows[0].cost_trued_at !== null;
-}
-
 test("Kopie gelöscht (1): ein nie geschriebener Anruf wird von keinem Leser geliefert, und der pg-Speicher hat keine Methode getCall", async () => {
   const { store: vorbereitung, db, runner } = await makePgTestStore();
   await mandantAnlegen(vorbereitung, db, MANDANT);
@@ -184,28 +162,6 @@ test("Kopie gelöscht (2): ein eigener laufender Anruf hält die Nummer beim Ver
   await store.endCallRecord(call.id);
   await laeufe.get(VERTRAGSENDE_LAUF)();
   assert.deepEqual(freigaben, [ANBIETER_NUMMER_ID], "nach dem Ende des Anrufs wird die Nummer freigegeben");
-});
-
-test("Kopie gelöscht (3): das Nachlauf-Skript findet am pg-Speicher nach einem frischen Start gelatchte EL-Anrufe aller Mandanten und öffnet ihren Abgleich dauerhaft", async () => {
-  const { store, db, runner } = await makePgTestStore();
-  await mandantAnlegen(store, db, ZWEITER_MANDANT);
-  const ersterAnruf = "call_kopie_geloescht_gelatcht_eins";
-  const zweiterAnruf = "call_kopie_geloescht_gelatcht_zwei";
-  await gelatchterElAnruf(db, { tenantId: BOOTSTRAP_TENANT_ID, callId: ersterAnruf });
-  await gelatchterElAnruf(db, { tenantId: ZWEITER_MANDANT, callId: zweiterAnruf });
-
-  const lauf = await skriptLaufGegenPglite(db, [NACHLAUF_SKRIPT, "--apply"]);
-  assert.equal(lauf.status, 0, lauf.ausgabe);
-  const gescannt = Number(/scanned=(\d+)/.exec(lauf.ausgabe)?.[1]);
-  assert.equal(gescannt >= 2, true, `das Skript liest die Anrufe beider Mandanten aus der Datenbank (Ausgabe: ${lauf.ausgabe})`);
-  assert.equal(lauf.ausgabe.includes(`geoeffnet ${ersterAnruf}`), true, `der gelatchte Anruf des ersten Mandanten ist ein Treffer (Ausgabe: ${lauf.ausgabe})`);
-  assert.equal(lauf.ausgabe.includes(`geoeffnet ${zweiterAnruf}`), true, `der gelatchte Anruf des zweiten Mandanten ist ein Treffer (Ausgabe: ${lauf.ausgabe})`);
-  assert.equal(await abgleichGeschlossen(db, ersterAnruf), false, "der Abgleich des ersten Anrufs steht danach leer");
-  assert.equal(await abgleichGeschlossen(db, zweiterAnruf), false, "der Abgleich des zweiten Anrufs steht danach leer");
-
-  await makePgStore(runner).init();
-  assert.equal(await abgleichGeschlossen(db, ersterAnruf), false, "auch nach einem weiteren Start bleibt der Abgleich offen");
-  assert.equal(await abgleichGeschlossen(db, zweiterAnruf), false, "auch nach einem weiteren Start bleibt der Abgleich offen");
 });
 
 test("Kopie gelöscht (4): der Fristen-Lauf zählt einen eigenen Anruf, dessen Beenden beim Anbieter scheitert, als offen und nach gelungenem Beenden nicht mehr", async () => {

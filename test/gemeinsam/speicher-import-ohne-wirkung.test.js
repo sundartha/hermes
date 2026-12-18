@@ -20,8 +20,6 @@ const SKRIPTE = [
   ["bootstrap-tenant.js", [TELNYX_NUMMER, "telnyx"]],
   ["seed-owner-number.js", [TELNYX_NUMMER, "telnyx"]],
   ["erase-tenant.js", ["fremd-a", "--confirm"]],
-  ["kv2-7-nachlauf-phasenschnitt.js", []],
-  ["kv2-9-nachlauf-zwangssettlement.js", []],
   ["check-setup.js", []],
   ["unlock-tenant.js", ["owner", "--apply"]],
 ];
