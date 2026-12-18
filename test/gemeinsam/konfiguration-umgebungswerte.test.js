@@ -1695,17 +1695,7 @@ function ladeAbrechnungRohwerte(umgebung) {
 
 const ABRECHNUNG_ZAHLEN = [
   ["PROVIDER_TO_BUCKET_RATE_MICRO", "providerToBucketRateMicro", 920000, 1, undefined],
-  ["COST_TRUING_DELAY_MINUTES", "costTruingDelayMinutes", 30, 0, undefined],
   ["COST_TRUING_SWEEP_INTERVAL_MS", "costTruingSweepIntervalMs", 3600000, 60000, 2147483647],
-  ["COST_TRUING_MAX_ATTEMPTS", "costTruingMaxAttempts", 5, 1, undefined],
-  ["COST_SETTLE_DEADLINE_HOURS", "costSettleDeadlineHours", 48, 1, undefined],
-  ["EL_EVIDENCE_MIN_AGE_MINUTES", "elEvidenceMinAgeMinutes", 15, 0, undefined],
-  ["COST_TRUING_MIN_COVERAGE_PERCENT", "costTruingMinCoveragePercent", 80, 0, 100],
-  ["COST_TRUING_COVERAGE_STALL_SWEEPS", "costTruingCoverageStallSweeps", 8, 1, undefined],
-  ["KOSTEN_HEARTBEAT_FENSTER_H", "kostenHeartbeatFensterH", 6, 0, undefined],
-  ["COST_DRIFT_WARN_PERCENT", "costDriftWarnPercent", 50, 0, undefined],
-  ["COST_ALERT_DEBOUNCE_MS", "costAlertDebounceMs", 86400000, 0, undefined],
-  ["COST_CALIBRATION_MIN_SAMPLES", "costCalibrationMinSamples", 20, 1, undefined],
   ["VOICE_TARIFF_DOMESTIC_CENTS", "voiceTariffDomesticCents", 20, 0, undefined],
   ["VOICE_TARIFF_DEFAULT_CENTS", "voiceTariffDefaultCents", 30, 0, undefined],
   ["VOICE_TARIFF_INBOUND_CENTS", "voiceTariffInboundCents", 6, 0, undefined],
@@ -1747,7 +1737,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
     providerCurrency: "USD",
-    costTruingRequiredRecordTypes: [],
     voiceTariffGrundbetragCentsJeRoute: {},
     voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
     platformAlertSmsTo: "",
@@ -1768,7 +1757,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     STRIPE_API_BASE: "https://stripe.example/",
     PAYMENT_CURRENCY: "USD",
     PROVIDER_CURRENCY: "eur",
-    COST_TRUING_REQUIRED_RECORD_TYPES: "a, b",
     VOICE_TARIFF_GRUNDBETRAG_CENTS: "telnyx_budget:7,el_convai_sip:9",
     PLATFORM_ALERT_SMS_TO: "+4915",
     STRIPE_STARTER_PRICE_ID: "preis-a",
@@ -1781,7 +1769,6 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
   assert.equal(ist.billing.paymentCurrency, "usd");
   assert.equal(ist.billing.providerCurrency, "EUR");
-  assert.deepEqual(ist.billing.costTruingRequiredRecordTypes, ["a", "b"]);
   assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, { telnyx_budget: 7, el_convai_sip: 9 });
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");

@@ -150,14 +150,12 @@ test("IE6-S2-7: Altzeile telnyx_inbound_realtime bleibt unaufgeloest (fail-close
     KOSTENART,
     KOSTENARTEN,
   } = await import("../../src/billing/kostenarten.ts");
-  const { sweepTraegerFuerProfil } = await import("../../src/billing/sweep-kostenbeleg.ts");
   const { LATENT_COST_PATH_FINDING } = await import("../../src/boot-guard.ts");
 
   const ALTES_PROFIL = "telnyx_inbound_realtime";
   assert.equal(istBekanntesKostenprofil(ALTES_PROFIL), false);
   assert.equal(kostenprofilFuerAnruf({ costProfile: ALTES_PROFIL }), ALTES_PROFIL);
   assert.equal(pflichttypenFuerProfil(ALTES_PROFIL, []), PFLICHTTYPEN_UNGEMESSEN);
-  assert.equal(sweepTraegerFuerProfil(ALTES_PROFIL), null);
 
   assert.ok(!Object.values(KOSTENART).includes("openai_realtime"));
   assert.ok(!Object.hasOwn(KOSTENARTEN, "openai_realtime"));

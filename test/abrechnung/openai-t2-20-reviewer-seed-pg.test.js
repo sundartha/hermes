@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { makePgStore } from "../../src/store/pg.js";
 import * as ops from "../../src/store/state-ops.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
-import { PROVIDER_COST_RECORD_WINDOW_MS } from "../../src/billing/cost-truing.ts";
 import {
   REVIEWER_SEED_CALLS,
   applyReviewerSeed,
@@ -22,9 +21,10 @@ const SEED_CALL_COUNT = REVIEWER_SEED_CALLS.length;
 const SEED_ITEM_COUNT = REVIEWER_SEED_CALLS.flatMap((entry) => entry.actionItems).length;
 const SEED_SUMMARIES = new Set(REVIEWER_SEED_CALLS.map((entry) => entry.summary));
 const HEARTBEAT_AUS_H = 0;
+const BELEG_FENSTER_MS = 7 * 24 * 60 * 60 * 1000;
 const ENDED_AT = reviewerSeedEndedAtIso({
   nowMs: Date.now(),
-  belegFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
+  belegFensterMs: BELEG_FENSTER_MS,
   heartbeatFensterH: HEARTBEAT_AUS_H,
 });
 

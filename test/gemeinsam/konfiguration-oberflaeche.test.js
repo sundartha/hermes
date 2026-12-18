@@ -32,22 +32,11 @@ auth.probeToken
 auth.webhookZustellungSecret
 auth.workosApiBase
 auth.workosManagementApiKey
-billing.costAlertDebounceMs
-billing.costCalibrationMinSamples
-billing.costDriftWarnPercent
-billing.costSettleDeadlineHours
-billing.costTruingCoverageStallSweeps
-billing.costTruingDelayMinutes
-billing.costTruingMaxAttempts
-billing.costTruingMinCoveragePercent
-billing.costTruingRequiredRecordTypes
 billing.costTruingSweepIntervalMs
-billing.elEvidenceMinAgeMinutes
 billing.inboundOutageAlertFailSharePercent
 billing.inboundOutageAlertMinAttempts
 billing.inboundOutageAlertMinFailures
 billing.inboundOutageAlertWindowMs
-billing.kostenHeartbeatFensterH
 billing.minutenJeTarif
 billing.numberMonthlyCostCents
 billing.outageAlertDebounceMs
@@ -203,7 +192,6 @@ werkzeug.renderApiKey
 
 const PINNED_NON_PRIMITIVE_NAMES = `
 auth.adminEmails
-billing.costTruingRequiredRecordTypes
 billing.minutenJeTarif
 billing.voiceTariffDomesticPrefixes
 billing.voiceTariffGrundbetragCentsJeRoute

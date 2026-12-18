@@ -1,6 +1,4 @@
 import { z } from "zod";
-export const MAX_CALL_DURATION_CAP_S = 1800;
-
 export const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 export const MINUTEN_WACHE_TAKT_MS = 15_000;

@@ -43,7 +43,6 @@ import { resolveProvisionRetry } from "./billing/provision-trigger.ts";
 import { createQueue } from "./queue/registry.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { makeCostTruing } from "./billing/cost-truing.ts";
 import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import {
@@ -92,11 +91,6 @@ const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, t
 const leseGespraech = (conversationId) =>
   elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId });
 
-const elKostenRead = {
-  fetchConversation: (conversationId) =>
-    elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId }),
-};
-
 const ANRUFKOSTEN_ABRUF_FRIST_MS = 10_000;
 
 const anrufkostenLauf = macheAnrufkostenLauf({
@@ -109,10 +103,6 @@ const anrufkostenLauf = macheAnrufkostenLauf({
       timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
     }),
   jetzt: jetztMs,
-});
-
-const costTruing = makeCostTruing({
-  store, config, voiceControl, audit: durableAudit, messaging, mailer, elKostenRead,
 });
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
@@ -295,7 +285,6 @@ const deps = {
   ttsStore,
   directiveSynth,
   voiceRender,
-  costTruing,
   durableAudit,
   durableAuditFor,
   outageWatch,

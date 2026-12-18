@@ -38,7 +38,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "isConsultEventId",
   "klingelRueckfrageWartbar",
   "markProvisioningJob",
-  "nextCostTruingAttempt",
   "normalizePrivateNumber",
   "numberBusyReason",
   "numbersDueForMonthMeter",

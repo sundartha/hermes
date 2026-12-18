@@ -18,8 +18,6 @@ const RETRY_TENANT_ID = "t_p6_retry";
 const OPERATOR_ROUTES = [
   { method: "POST", path: "/api/onboard", body: { tenantId: PROBE_TENANT_ID } },
   { method: "POST", path: "/api/onboard/retry", body: { tenantId: RETRY_TENANT_ID } },
-  { method: "POST", path: "/api/billing/cost-truing/sweep", body: {} },
-  { method: "GET", path: "/api/billing/cost-drift" },
   { method: "GET", path: "/api/billing/platform-costs" },
 ];
 
@@ -40,8 +38,6 @@ const OPERATOR_CONFIG = withConfigNamespaces({
   voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
   voiceTariffDomesticCents: 0,
   providerToBucketRateMicro: 920000,
-  costCalibrationMinSamples: 20,
-  costDriftWarnPercent: 50,
 });
 
 async function setup() {
@@ -90,23 +86,6 @@ async function setup() {
   };
 
   const billingDouble = { log: [] };
-  const costTruingDouble = {
-    calls: [],
-    runCostTruingSweep: async ({ trigger }) => {
-      costTruingDouble.calls.push(trigger);
-      return {
-        skipped: false,
-        candidates: 0,
-        coveragePercent: 0,
-        measured: 0,
-        incomplete: 0,
-        noEstimate: 0,
-        unavailable: 0,
-        skippedCalls: 0,
-        failed: 0,
-      };
-    },
-  };
   const provisioningDouble = {
     log: [],
     queueProvisioning: async (numberId, tenantId) => {
@@ -131,7 +110,6 @@ async function setup() {
       audit: () => {},
       billing: billingDouble,
       tenant: {},
-      costTruing: costTruingDouble,
       operatorAuth,
     }),
   );
@@ -152,7 +130,6 @@ async function setup() {
     db,
     state,
     billingDouble,
-    costTruingDouble,
     provisioningDouble,
     adminSession,
     adminRoleSession,
@@ -177,11 +154,10 @@ async function assertNoSideEffects(app) {
     "state.tenants enthaelt kein " + PROBE_TENANT_ID,
   );
   assert.deepEqual(app.billingDouble.log, [], "kein Billing-Double-Aufruf");
-  assert.deepEqual(app.costTruingDouble.calls, [], "kein Sweep-Double-Aufruf");
   assert.deepEqual(app.provisioningDouble.log, [], "kein Provisioning-Double-Aufruf");
 }
 
-test("AUTH-P6-1: ohne Sitzung -> 401 auf allen fuenf Routen, kein Basic-Challenge, keine Seiteneffekte", async () => {
+test("AUTH-P6-1: ohne Sitzung -> 401 auf allen drei Routen, kein Basic-Challenge, keine Seiteneffekte", async () => {
   const app = await setup();
   try {
     for (const route of OPERATOR_ROUTES) {
@@ -200,7 +176,7 @@ test("AUTH-P6-1: ohne Sitzung -> 401 auf allen fuenf Routen, kein Basic-Challeng
   }
 });
 
-test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen fuenf Routen, keine Seiteneffekte", async () => {
+test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen drei Routen, keine Seiteneffekte", async () => {
   const app = await setup();
   try {
     for (const route of OPERATOR_ROUTES) {
@@ -228,12 +204,6 @@ async function assertOperatorSuccess(app, sessionId) {
     } else if (route.path === "/api/onboard/retry") {
       assert.equal(res.status, 200);
       assert.equal(json.numberId, "num_p6_retry");
-    } else if (route.path === "/api/billing/cost-truing/sweep") {
-      assert.equal(res.status, 200);
-      assert.equal(typeof json.coveragePercent, "number");
-    } else if (route.path === "/api/billing/cost-drift") {
-      assert.equal(res.status, 200);
-      assert.ok(Array.isArray(json.prefixes));
     } else if (route.path === "/api/billing/platform-costs") {
       assert.equal(res.status, 200);
       assert.equal(json.currency, "EUR");
@@ -241,7 +211,7 @@ async function assertOperatorSuccess(app, sessionId) {
   }
 }
 
-test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen fuenf Routen", async () => {
+test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen drei Routen", async () => {
   const app = await setup();
   try {
     await assertOperatorSuccess(app, app.adminSession);
@@ -250,7 +220,7 @@ test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen fuenf Rout
   }
 });
 
-test("AUTH-P6-4: Admin per role='admin' (E-Mail NICHT in der Allowlist) -> Erfolg auf allen fuenf Routen", async () => {
+test("AUTH-P6-4: Admin per role='admin' (E-Mail NICHT in der Allowlist) -> Erfolg auf allen drei Routen", async () => {
   const app = await setup();
   try {
     await assertOperatorSuccess(app, app.adminRoleSession);

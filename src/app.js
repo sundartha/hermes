@@ -218,7 +218,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     callQuotaDenial,
     requestTenant,
     requireTenant,
-    costTruing,
     consultDelivery,
     elevenLabsOutbound,
     anrufstartVerdrahtung,
@@ -289,8 +288,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     makeBillingRoutes({
       config,
       store,
-      audit,
-      costTruing,
       operatorAuth,
     }),
   );

@@ -222,14 +222,12 @@ test("AUTH-P5-7: die sieben in P5 abgesicherten Routen stehen nicht mehr in der 
 });
 
 const IN_P6_ABGESICHERT = [
-  { method: "POST", path: "/api/billing/cost-truing/sweep" },
-  { method: "GET", path: "/api/billing/cost-drift" },
   { method: "GET", path: "/api/billing/platform-costs" },
   { method: "POST", path: "/api/onboard" },
   { method: "POST", path: "/api/onboard/retry" },
 ];
 
-test("AUTH-P6-9: die fuenf in P6 abgesicherten Betreiber-Routen stehen nicht mehr in der Politik, die Probe-Zeile zeigt webAuthMw", () => {
+test("AUTH-P6-9: die drei in P6 abgesicherten Betreiber-Routen stehen nicht mehr in der Politik, die Probe-Zeile zeigt webAuthMw", () => {
   for (const { method, path } of IN_P6_ABGESICHERT) {
     const schluessel = routeKey(method, path);
     assert.equal(

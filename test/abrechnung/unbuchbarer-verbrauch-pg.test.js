@@ -8,9 +8,6 @@ const MANDANT = BOOTSTRAP_TENANT_ID;
 const ANDERER_MANDANT = "tenant_gueltig";
 const KI_PREISE = Object.freeze({ ...PRICES, usdToEur: 1 });
 const TOKENS_JE_CENT = 10_000;
-const NEUTRALER_KURS = 1_000_000;
-const MIKRO_JE_CENT = 1_000_000;
-const KORREKTUR_SCHAETZUNG_CENT = 15;
 const SPAETER_MONAT = "2099-12";
 const ZEITRAUM_ALT = "2026-06-01T00:00:00.000Z";
 const KAPUTTE_WERTE = ["-5", "-0.004", "-0.001", "-0.005", "NaN", "Infinity", "-Infinity"];
@@ -96,38 +93,12 @@ test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt d
   assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.01"), `Logzeile beim Auffrischen fehlt:\n${log.text()}`);
 });
 
-test("Gesperrt geladen: KI-Kosten von 6 Euro, Anrufkosten, Kostenkorrektur nach oben und eine Gutschrift machen den Verbrauch nicht wieder lesbar", async (t) => {
+test("Gesperrt geladen: KI-Kosten von 6 Euro und Anrufkosten machen den Verbrauch nicht wieder lesbar", async (t) => {
   const { speicher } = await gesperrtGeladen(t, "-5");
   speicher.trackUsage(MANDANT, tokensOf(600 * TOKENS_JE_CENT), KI_PREISE);
   assertGesperrt(speicher, "nach KI-Kosten");
   speicher.addVoiceUsageCostCents(MANDANT, 25);
   assertGesperrt(speicher, "nach Anrufkosten");
-  speicher.applyCostCorrectionCents(MANDANT, { actualCostMicroCents: 40 * MIKRO_JE_CENT, estimatedCostCents: KORREKTUR_SCHAETZUNG_CENT, providerToBucketRateMicro: NEUTRALER_KURS, dataComplete: true });
-  assertGesperrt(speicher, "nach Kostenkorrektur nach oben");
-  speicher.applyCostCorrectionCents(MANDANT, { actualCostMicroCents: 0, estimatedCostCents: KORREKTUR_SCHAETZUNG_CENT, providerToBucketRateMicro: NEUTRALER_KURS, dataComplete: true });
-  assertGesperrt(speicher, "nach Gutschrift");
-});
-
-test("Gutschrift während der Sperre, danach Speichern: Logzeile für die verworfene Gutschrift, calls gespeichert, cost_eur, Anker und Monatszähler bleiben", async (t) => {
-  const { db, speicher, log } = await gesperrtGeladen(t, "-5", {
-    budget_period_key: ZEITRAUM_ALT,
-    budget_period_baseline_cents: 120,
-    spend_month_key: SPAETER_MONAT,
-    spend_month_cost_cents: 20,
-  });
-  log.leeren();
-  speicher.applyCostCorrectionCents(MANDANT, { actualCostMicroCents: 0, estimatedCostCents: KORREKTUR_SCHAETZUNG_CENT, providerToBucketRateMicro: NEUTRALER_KURS, dataComplete: true });
-  assert.ok(korruptZeile(log.zeilen, MANDANT), `Logzeile grund=usage_korrupt mit Mandant für die verworfene Gutschrift fehlt:\n${log.text()}`);
-  nutzung(speicher).calls += 1;
-  await speicher.save();
-  assert.ok(!log.text().includes("Nutzung speichern fehlgeschlagen"), log.text());
-  const gespeichert = await zeile(db);
-  assert.deepEqual(
-    [Number(gespeichert.kosten), gespeichert.calls, gespeichert.zeitraum, gespeichert.anker, gespeichert.monat, gespeichert.monat_cent],
-    [-5, 1, ZEITRAUM_ALT, "120", SPAETER_MONAT, "20"],
-    "cost_eur bleibt -5, calls gespeichert, Anker und Monatszähler endlich und unverändert",
-  );
-  assertGesperrt(speicher, "nach Gutschrift und Speichern");
 });
 
 test("Halber Cent: nach save() mit calls + 1 steht cost_eur weiter auf -0.004, calls ist gespeichert", async (t) => {

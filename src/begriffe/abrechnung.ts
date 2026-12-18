@@ -14,24 +14,6 @@ export const KUNDENZUSTAND = Object.freeze({
   BEENDET: "beendet",
 });
 
-export const COST_TRUING_SOURCE = Object.freeze({
-  DETAIL_RECORDS: "telnyx_detail_records",
-  KOSTENBUCH_VOLLBELEG: "kostenbuch_vollbeleg",
-  KOSTENBUCH_TEILBELEG: "kostenbuch_teilbeleg",
-  INCOMPLETE: "incomplete",
-  NO_ESTIMATE: "no_estimate",
-  UNAVAILABLE: "unavailable",
-});
-
-const BEWEISENDE_HERKUNFT: readonly unknown[] = Object.freeze([
-  COST_TRUING_SOURCE.DETAIL_RECORDS,
-  COST_TRUING_SOURCE.KOSTENBUCH_VOLLBELEG,
-]);
-
-export function istBeweisendeHerkunft(source: unknown): boolean {
-  return BEWEISENDE_HERKUNFT.includes(source);
-}
-
 export const REIFE = Object.freeze({
   ERWARTET: "erwartet",
   VORLAEUFIG: "vorlaeufig",
@@ -114,4 +96,10 @@ export function costEvidenceSumMicroCents(zeilen: SummierbareZeile[]): number {
     (summe, zeile) => summe + Number(zeile.betragMikroCents),
     0,
   );
+}
+
+export function providerMicroCentsToBucketCents(providerMicroCents: number, rateMicro: number): number | null {
+  const product = providerMicroCents * rateMicro;
+  if (!Number.isSafeInteger(product)) return null;
+  return Math.ceil(product / (MICRO_CENTS_PER_CENT * PROVIDER_RATE_SCALE));
 }

@@ -1,64 +1,9 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
-import express from "express";
-import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-
-const TENANT = "t-h11";
-
-function stubStore() {
-  return {
-    tenantStripe: () => ({ customerId: "cus_h11" }),
-    setTenantStripe: () => {},
-  };
-}
-
-async function mitApp(billing, ablauf, { audit = () => {}, store = stubStore(), costTruing } = {}) {
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeBillingRoutes({
-      config: withConfigNamespaces({ paymentEnabled: true, publicUrl: "https://agent.test" }),
-      store,
-      audit,
-      billing,
-      costTruing,
-      operatorAuth: operatorAuthPassThrough(),
-      tenant: { requireTenant: () => TENANT },
-    }),
-  );
-  const server = await new Promise((resolve) => {
-    const s = app.listen(0, "127.0.0.1", () => resolve(s));
-  });
-  try {
-    await ablauf(`http://127.0.0.1:${server.address().port}`);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
-
-test("h11 cost-truing sweep: Audit nennt uebersprungen und Deckung, ohne Deckung einen Strich", async () => {
-  const audits = [];
-  const ergebnisse = [{ skipped: false, coveragePercent: 75 }, { skipped: true }];
-  const costTruing = { runCostTruingSweep: () => Promise.resolve(ergebnisse.shift()) };
-  await mitApp(
-    {},
-    async (base) => {
-      await abrufMitFrist(`${base}/api/billing/cost-truing/sweep`, { method: "POST" });
-      await abrufMitFrist(`${base}/api/billing/cost-truing/sweep`, { method: "POST" });
-    },
-    { audit: (aktion, _req, detail) => audits.push([aktion, detail]), costTruing },
-  );
-  assert.deepEqual(audits, [
-    ["cost_truing_sweep", "skipped=false deckung=75%"],
-    ["cost_truing_sweep", "skipped=true deckung=-%"],
-  ]);
-});
 
 function signiert(koerper) {
   const zeit = Math.floor(Date.now() / 1000);

@@ -12,22 +12,11 @@ const PLATFORM_HOLD_ESCALATION_HOURS_DEFAULT = 24;
 
 interface BillingEnv {
   BETTERSTACK_ALERT_URL?: string | undefined;
-  COST_ALERT_DEBOUNCE_MS?: string | undefined;
-  COST_CALIBRATION_MIN_SAMPLES?: string | undefined;
-  COST_DRIFT_WARN_PERCENT?: string | undefined;
-  COST_SETTLE_DEADLINE_HOURS?: string | undefined;
-  COST_TRUING_COVERAGE_STALL_SWEEPS?: string | undefined;
-  COST_TRUING_DELAY_MINUTES?: string | undefined;
-  COST_TRUING_MAX_ATTEMPTS?: string | undefined;
-  COST_TRUING_MIN_COVERAGE_PERCENT?: string | undefined;
-  COST_TRUING_REQUIRED_RECORD_TYPES?: string | undefined;
   COST_TRUING_SWEEP_INTERVAL_MS?: string | undefined;
-  EL_EVIDENCE_MIN_AGE_MINUTES?: string | undefined;
   INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
   INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS?: string | undefined;
   INBOUND_OUTAGE_ALERT_MIN_FAILURES?: string | undefined;
   INBOUND_OUTAGE_ALERT_WINDOW_MS?: string | undefined;
-  KOSTEN_HEARTBEAT_FENSTER_H?: string | undefined;
   NUMBER_MONTHLY_COST_CENTS?: string | undefined;
   OUTAGE_ALERT_DEBOUNCE_MS?: string | undefined;
   OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
@@ -81,27 +70,13 @@ function zahlungsRohwerte(
 
 function abgleichRohwerte(
   env: BillingEnv,
-  { csvEnv, numEnv }: Helfer<"csvEnv" | "numEnv">,
+  { numEnv }: Helfer<"numEnv">,
 ) {
   return {
-    costTruingDelayMinutes: numEnv("COST_TRUING_DELAY_MINUTES", env.COST_TRUING_DELAY_MINUTES, { fallback: 30, min: 0 }),
     costTruingSweepIntervalMs: numEnv("COST_TRUING_SWEEP_INTERVAL_MS", env.COST_TRUING_SWEEP_INTERVAL_MS, {
       fallback: MS_PER_HOUR,
       min: MS_PER_MINUTE,
       max: MAX_TIMER_DELAY_MS,
-    }),
-    costTruingMaxAttempts: numEnv("COST_TRUING_MAX_ATTEMPTS", env.COST_TRUING_MAX_ATTEMPTS, { fallback: 5, min: 1 }),
-    costSettleDeadlineHours: numEnv("COST_SETTLE_DEADLINE_HOURS", env.COST_SETTLE_DEADLINE_HOURS, { fallback: 48, min: 1 }),
-    elEvidenceMinAgeMinutes: numEnv("EL_EVIDENCE_MIN_AGE_MINUTES", env.EL_EVIDENCE_MIN_AGE_MINUTES, { fallback: 15, min: 0 }),
-    costTruingRequiredRecordTypes: csvEnv(env.COST_TRUING_REQUIRED_RECORD_TYPES),
-    costTruingMinCoveragePercent: numEnv("COST_TRUING_MIN_COVERAGE_PERCENT", env.COST_TRUING_MIN_COVERAGE_PERCENT, { fallback: 80, min: 0, max: 100 }),
-    costTruingCoverageStallSweeps: numEnv("COST_TRUING_COVERAGE_STALL_SWEEPS", env.COST_TRUING_COVERAGE_STALL_SWEEPS, { fallback: 8, min: 1 }),
-    kostenHeartbeatFensterH: numEnv("KOSTEN_HEARTBEAT_FENSTER_H", env.KOSTEN_HEARTBEAT_FENSTER_H, { fallback: 6, min: 0 }),
-    costDriftWarnPercent: numEnv("COST_DRIFT_WARN_PERCENT", env.COST_DRIFT_WARN_PERCENT, { fallback: 50, min: 0 }),
-    costAlertDebounceMs: numEnv("COST_ALERT_DEBOUNCE_MS", env.COST_ALERT_DEBOUNCE_MS, { fallback: MS_PER_DAY, min: 0 }),
-    costCalibrationMinSamples: numEnv("COST_CALIBRATION_MIN_SAMPLES", env.COST_CALIBRATION_MIN_SAMPLES, {
-      fallback: 20,
-      min: 1,
     }),
   };
 }

@@ -24,7 +24,6 @@ async function makePgTestStore() {
   return { store, runner, db };
 }
 
-const ABGLEICH_VERSUCHE = 3;
 
 const newCall = (over = {}) => ({
   direction: "outbound",
@@ -103,23 +102,6 @@ test("B2 (pg Alt-Shape): ein Call, dessen fuenf Kosten-Felder in der Datenbank l
   assert.equal(hydrated.estimatedCostSpendMonthKey, null);
   assert.equal(hydrated.estimatedCostPeriodKey, null);
   assert.ok(!Number.isNaN(hydrated.costTruingAttempts + 1), "P3 rechnet +1 - darf nie NaN werden");
-});
-
-test("C1 (pg): costTruedSource + costTruingAttempts gesetzt NACH Create ueberleben einen zweiten Flush", async () => {
-  const { store, runner } = await makePgTestStore();
-  const created = store.createCall(newCall());
-  await store.save();
-
-  for (let versuch = 0; versuch < ABGLEICH_VERSUCHE; versuch += 1) {
-    await store.recordCallCostTruingResult(created.id, { source: "incomplete", actualCostMicroCents: null, closedAt: null });
-  }
-
-  await store.save();
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  const hydrated = await reopened.leseCall(created.id);
-  assert.equal(hydrated.costTruedSource, "incomplete", "Mutation nach Create muss den 2. Flush ueberleben");
-  assert.equal(hydrated.costTruingAttempts, ABGLEICH_VERSUCHE, "Mutation nach Create muss den 2. Flush ueberleben");
 });
 
 test("D1 (pg): migrate() zweimal auf derselben DB -> kein Throw, geschriebene Zeile bleibt unveraendert", async () => {
