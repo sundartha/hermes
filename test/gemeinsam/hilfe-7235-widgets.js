@@ -1,3 +1,5 @@
+import vm from "node:vm";
+
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 
 const UI_AN = Object.freeze({ MCP_UI_ENABLED: "true" });
@@ -13,4 +15,38 @@ export async function ausgelieferteWidgets() {
 
 export function skriptbloecke(html) {
   return [...html.matchAll(SKRIPTBLOCK)].map(([, inhalt]) => inhalt);
+}
+
+const VORLETZTER = -2;
+
+export function kartenSkript(html) {
+  const skript = skriptbloecke(html).at(VORLETZTER);
+  if (skript === undefined) throw new Error("die ausgelieferte Anrufkarte trägt ihr Skript direkt vor dem Skript der Brücke");
+  return skript;
+}
+
+const ENGINE_ANFANG = "var HermesWingCanvas=";
+
+export function fluegelEngineSkript(html) {
+  const engine = skriptbloecke(html).find((block) => block.startsWith(ENGINE_ANFANG));
+  if (engine === undefined) throw new Error("die ausgelieferte Seite trägt die Flügel-Engine als eigenes Skript, das window.HermesWingCanvas setzt");
+  return engine;
+}
+
+export function fluegelEngineAusKarte(html, fenster) {
+  const karte = Object.create(fenster, {
+    document: {
+      value: Object.create(fenster.document, {
+        documentElement: { value: { lang: "" } },
+        readyState: { value: "complete" },
+        querySelector: { value: () => null },
+        querySelectorAll: { value: () => [] },
+      }),
+    },
+    addEventListener: { value: () => {} },
+  });
+  karte.window = karte;
+  vm.createContext(karte);
+  vm.runInContext(kartenSkript(html), karte);
+  return karte.HermesWingCanvas;
 }

@@ -6,7 +6,7 @@ import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungDerSeite } from "../helpers/widget-uebersetzung.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
 const WIDGET_CONTENT_LOCALE_META_KEY = "hermes/content_locale";
@@ -15,7 +15,6 @@ const WIDGET_AGENT_STATUS = "agent-status";
 const WIDGET_MY_NUMBER = "my-number";
 const WIDGET_CALLS = "calls";
 const WIDGET_CALL = "call";
-const SKRIPT_VOR_DER_BRUECKE = -2;
 const WIDGETS = await ausgelieferteWidgets();
 const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
@@ -49,7 +48,7 @@ function sichtbareTexte(html) {
   return texte;
 }
 const skriptMit = (html, teil) => skriptbloecke(html).find((code) => code.includes(teil));
-const I18N_SKRIPT = skriptMit(widgetHtml("call"), "HermesI18n = {");
+const BUENDEL_DER_ANRUFLISTE = kartenSkript(widgetHtml(WIDGET_CALLS));
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const UI_INITIALIZE_ID = 1;
@@ -75,6 +74,7 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
   sandbox.document = {
     documentElement,
     readyState: "complete",
+    querySelector: () => null,
     querySelectorAll: () => labels,
     addEventListener() {},
   };
@@ -82,7 +82,7 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
     listeners[type] = handler;
   };
   vm.createContext(sandbox);
-  vm.runInContext(I18N_SKRIPT, sandbox);
+  vm.runInContext(BUENDEL_DER_ANRUFLISTE, sandbox);
   const send = (data) => listeners.message({ data });
   return {
     labels,
@@ -334,7 +334,7 @@ function anrufListeImBrowser() {
     if (type === "message") listeners.push(handler);
   };
   vm.createContext(sandbox);
-  vm.runInContext(I18N_SKRIPT, sandbox);
+  vm.runInContext(BUENDEL_DER_ANRUFLISTE, sandbox);
   vm.runInContext(skriptMit(widgetHtml(WIDGET_CALLS), "function renderRows"), sandbox);
   return {
     emit: (params) => listeners.forEach((handler) => handler({ data: { method: METHOD_TOOL_RESULT, params }, source: sandbox.parent })),
@@ -461,8 +461,7 @@ function callWidgetImBrowser() {
   sandbox.dispatchEvent = () => {};
   vm.createContext(sandbox);
   const html = widgetHtml(WIDGET_CALL);
-  const eigenes = skriptbloecke(html).at(SKRIPT_VOR_DER_BRUECKE);
-  vm.runInContext(I18N_SKRIPT, sandbox);
+  const eigenes = kartenSkript(html);
   vm.runInContext(eigenes, sandbox);
   element('[data-mcp="call_id"]').textContent = "call_1";
   return {

@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { kartenFluegel } from "../helpers/anrufkarte-fluegel.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const START_MS = 1000;
 const FRAMES = 12;
 const WIDGETS = await ausgelieferteWidgets();
-const ENGINE = skriptbloecke(WIDGETS.call).find((block) => block.includes("HermesWingCanvas") && block.includes("FPS_CAP_DEFAULT"));
-const CALL_SKRIPT = skriptbloecke(WIDGETS.call).find((block) => block.includes("updateForStatus"));
+const ANRUFLISTE = WIDGETS.calls;
+const BILD_BEI_60_HERTZ_MS = 16.7;
+const CALL_SKRIPT = kartenSkript(WIDGETS.call);
 
 function zeichneteBilder(zeitschritte, optionen) {
   let pendingFrame = null;
@@ -31,7 +33,7 @@ function zeichneteBilder(zeitschritte, optionen) {
   sandbox.window = sandbox;
   sandbox.process = process;
   vm.createContext(sandbox);
-  vm.runInContext(ENGINE, sandbox);
+  sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };
   const image = { complete: true, naturalWidth: 200, naturalHeight: 400 };
   sandbox.window.HermesWingCanvas.mount(host, { status: "working", image, size: 112, ...optionen });

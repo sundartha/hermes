@@ -64,10 +64,10 @@ export function nachgestelltesFenster({ readyState = "complete", beschriftungen 
   };
   fenster.MutationObserver = NeutralerBeobachter;
   fenster.addEventListener = (art, fn) => {
-    const bisherige = hoerer[art];
-    hoerer[art] = bisherige
+    const bisher = hoerer[art];
+    hoerer[art] = bisher
       ? (ereignis) => {
-          bisherige(ereignis);
+          bisher(ereignis);
           fn(ereignis);
         }
       : fn;
@@ -99,16 +99,6 @@ function setztUebersetzung(code) {
     typeof api.observe === "function" &&
     typeof api.ERGEBNIS_SAETZE === "object"
   );
-}
-
-export function uebersetzungsskripteImKopf(html) {
-  const kopf = html.slice(0, html.indexOf("<body"));
-  return skriptbloecke(kopf).filter((code) => setztUebersetzung(code));
-}
-
-export function uebersetzungsskripteImKoerper(html) {
-  const koerper = html.slice(html.indexOf("<body"));
-  return skriptbloecke(koerper).filter((code) => setztUebersetzung(code));
 }
 
 export function uebersetzungsskripte(html) {

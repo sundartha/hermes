@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte } from "./hilfe-7235-widgets.js";
 
 const BILD = 224;
 const SPALTEN = 16;
 const ZEILEN = 24;
 const RAND_PX = 4;
 const WIDGETS = await ausgelieferteWidgets();
-const ENGINE = skriptbloecke(WIDGETS.call).find((block) => block.includes("HermesWingCanvas") && block.includes("FPS_CAP_DEFAULT"));
+const ANRUFLISTE = WIDGETS.calls;
 
 function zeichne({ alpha, dpr = 1, hoehe = BILD }) {
   const aufrufe = [];
@@ -45,7 +45,7 @@ function zeichne({ alpha, dpr = 1, hoehe = BILD }) {
   sandbox.window = sandbox;
   sandbox.process = process;
   vm.createContext(sandbox);
-  vm.runInContext(ENGINE, sandbox);
+  sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el, ownerDocument: sandbox.document };
   const image = { complete: true, naturalWidth: BILD, naturalHeight: hoehe };
   sandbox.window.HermesWingCanvas.mount(host, { status: "working", image, size: 112, fpsCap: 60 });

@@ -12,7 +12,7 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 46, call: 66 };
+const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 46, call: 67 };
 const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
 const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
 
@@ -200,7 +200,7 @@ test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, di
 
 const NEUE_VERSION_NUMMER = "47";
 const LETZTER_PIN_NUMMER_VORHER = ["46", "1fcd76ae67e8f27c020b64f4c9bf6b2b7c2bc0b7adddb72d4a986a9950270553"];
-const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 47, call: 67 };
+const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 47, call: 68 };
 
 function ziffernVon(gruppen) {
   return gruppen.join("").replace(/\D/g, "");

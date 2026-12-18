@@ -21,8 +21,6 @@ import {
   uebersetzungDerSeite,
   uebersetzungLaden,
   uebersetzungsskripte,
-  uebersetzungsskripteImKoerper,
-  uebersetzungsskripteImKopf,
   woerterbuch,
 } from "../helpers/widget-uebersetzung.js";
 import { skriptbloecke } from "./hilfe-7235-widgets.js";
@@ -101,10 +99,9 @@ test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, 
   for (const { file, html } of widgetSources()) {
     assert.ok(!html.includes("__I18N__"), `${file}: Platzhalter nicht ersetzt`);
     if (file === WIDGET_CALLS) {
-      assert.equal(uebersetzungsskripteImKopf(html).length, 0, `${file}: im <head> steht kein Skript, die Uebersetzung kommt mit dem Buendel der Karte`);
-      const imKoerper = uebersetzungsskripteImKoerper(html);
-      assert.equal(imKoerper.length, 1, `${file}: im <body> steht genau ein Skript, das HermesI18n setzt: das Buendel der Karte`);
-      assert.equal(imKoerper[0], skriptbloecke(html).at(-2), `${file}: das Buendel der Karte steht am Ende des <body>, direkt vor der Bruecke`);
+      const imDokument = uebersetzungsskripte(html);
+      assert.equal(imDokument.length, 1, `${file}: im Dokument steht genau ein Skript, das HermesI18n setzt: das Buendel der Karte`);
+      assert.equal(imDokument[0], skriptbloecke(html).at(-2), `${file}: das Buendel der Karte steht am Ende des <body>, direkt vor der Bruecke`);
       continue;
     }
     assert.equal(

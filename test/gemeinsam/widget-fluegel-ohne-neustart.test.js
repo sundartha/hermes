@@ -1,14 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte } from "./hilfe-7235-widgets.js";
 
 const FRAME_STEP_MS = 40;
 const START_MS = 1000;
 const WARM_FRAMES = 10;
-const ENGINE = skriptbloecke((await ausgelieferteWidgets()).call).find((block) =>
-  block.includes("HermesWingCanvas"),
-);
+const ANRUFLISTE = (await ausgelieferteWidgets()).calls;
 
 function loadedImage() {
   return { complete: true, naturalWidth: 200, naturalHeight: 400 };
@@ -37,7 +35,7 @@ function mountWing(status, image = loadedImage()) {
   sandbox.window = sandbox;
   sandbox.process = process;
   vm.createContext(sandbox);
-  vm.runInContext(ENGINE, sandbox);
+  sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el };
   const handle = sandbox.window.HermesWingCanvas.mount(host, { status, image, size: 112 });
   const step = () => {
