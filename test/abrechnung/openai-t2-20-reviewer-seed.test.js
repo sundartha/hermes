@@ -17,7 +17,7 @@ import {
   toolCall,
   assertReauthChallenge,
 } from "../helpers.js";
-import { SPION_MARKE } from "../_import-spion-store.mjs";
+import { PG_SPEICHER_MARKE, SPION_MARKE } from "../_import-spion-store.mjs";
 import { POOL_OFFEN_MARKE, POOL_ZU_MARKE } from "../helpers/pool-spion.mjs";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -188,13 +188,18 @@ async function assertUntouched(sql, run, before) {
   assert.ok(!run.stderr.includes(SPION_MARKE), "Store nie geladen");
 }
 
+async function assertTrockenlaufUnberuehrt(sql, run, before) {
+  await assertUntouched(sql, run, before);
+  assert.ok(!run.stderr.includes(PG_SPEICHER_MARKE), "pg-Speicher nie geladen");
+}
+
 test("Reviewer-Seed: ohne Argumente Trockenlauf, nichts geschrieben, Store nie geladen", (t) =>
   mitReviewerDatenbank(t, async ({ db, sql }) => {
     const before = await abbild(sql);
     const run = runSeed(db.adresse, []);
     assert.equal(run.code, EXIT_OK, run.stderr);
     assert.match(run.stdout, /Trockenlauf/);
-    await assertUntouched(sql, run, before);
+    await assertTrockenlaufUnberuehrt(sql, run, before);
     const control = runSeed(db.adresse, [
       "--apply",
       "--tenant",
@@ -202,7 +207,7 @@ test("Reviewer-Seed: ohne Argumente Trockenlauf, nichts geschrieben, Store nie g
       "--dienst-gestoppt",
     ]);
     assert.equal(control.code, EXIT_OK, control.stderr);
-    assert.ok(control.stderr.includes(SPION_MARKE), "Spion erkennt einen Store-Import");
+    assert.ok(control.stderr.includes(PG_SPEICHER_MARKE), "Spion erkennt einen Import des pg-Speichers");
     assertPoolGeschlossen(control);
     const offen = poolSpionOhneEnde(db.adresse);
     assert.ok(
@@ -217,7 +222,7 @@ test("Reviewer-Seed: --tenant ohne --apply bleibt Trockenlauf", (t) =>
     const run = runSeed(db.adresse, ["--tenant", REVIEWER_TENANT]);
     assert.equal(run.code, EXIT_OK, run.stderr);
     assert.match(run.stdout, /Trockenlauf/);
-    await assertUntouched(sql, run, before);
+    await assertTrockenlaufUnberuehrt(sql, run, before);
   }));
 
 test("Reviewer-Seed: --apply ohne --tenant bricht ab, ohne Store-Import", (t) =>
@@ -225,7 +230,7 @@ test("Reviewer-Seed: --apply ohne --tenant bricht ab, ohne Store-Import", (t) =>
     const before = await abbild(sql);
     const run = runSeed(db.adresse, ["--apply"]);
     assert.equal(run.code, EXIT_ABORT);
-    await assertUntouched(sql, run, before);
+    await assertTrockenlaufUnberuehrt(sql, run, before);
   }));
 
 test("Reviewer-Seed: unbekannter Mandant und Betreiber-Mandant brechen ab, nichts geschrieben", (t) =>
