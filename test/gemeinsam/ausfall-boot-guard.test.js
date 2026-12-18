@@ -10,16 +10,12 @@ import {
 } from "../../src/boot-guard.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 
-const WARN_PERCENT_AUS = 0;
-const WARN_PERCENT_AN = 80;
-
 test("beide Kanaele leer + EL-Outbound an + Fenster > 0 -> fatal, neuer Code", () => {
   const findings = alertChannelFindings({
     platformAlertSmsTo: "",
     platformAlertMailTo: "",
     elevenLabsOutboundEnabled: true,
     outageAlertWindowMs: 3600000,
-    platformSpendWarnPercent: WARN_PERCENT_AUS,
   });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.BOTH_UNSET_WITH_OUTBOUND);
@@ -43,7 +39,6 @@ test("Mail-Adresse gesetzt UND Mailer konstruierbar -> die neue FATALE Pruefung 
     mailerVorhanden: true,
     elevenLabsOutboundEnabled: true,
     outageAlertWindowMs: 3600000,
-    platformSpendWarnPercent: WARN_PERCENT_AUS,
   });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET);
@@ -57,7 +52,6 @@ test("Mail-Adresse gesetzt, aber KEIN Mailer konstruierbar -> weiterhin fatal (P
     mailerVorhanden: false,
     elevenLabsOutboundEnabled: true,
     outageAlertWindowMs: 3600000,
-    platformSpendWarnPercent: WARN_PERCENT_AUS,
   });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.BOTH_UNSET_WITH_OUTBOUND);
@@ -70,15 +64,14 @@ test("beide leer, aber OUTAGE_ALERT_WINDOW_MS=0 -> WARN, nicht fatal", () => {
     platformAlertMailTo: "",
     elevenLabsOutboundEnabled: true,
     outageAlertWindowMs: 0,
-    platformSpendWarnPercent: WARN_PERCENT_AUS,
   });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET);
   assert.equal(findings[0].fatal, false);
 });
 
-test("die zwei Befunde zum leeren Alarmkanal nennen Ursache und Abhilfe im Wortlaut", () => {
-  const unsetOnly = alertChannelFindings({ platformAlertSmsTo: "", platformSpendWarnPercent: WARN_PERCENT_AUS });
+test("der Befund zum leeren Alarmkanal nennt Ursache und Abhilfe im Wortlaut", () => {
+  const unsetOnly = alertChannelFindings({ platformAlertSmsTo: "" });
   assert.equal(unsetOnly.length, 1);
   assert.equal(unsetOnly[0].code, ALERT_CHANNEL_FINDING.UNSET);
   assert.equal(unsetOnly[0].fatal, false);
@@ -87,26 +80,11 @@ test("die zwei Befunde zum leeren Alarmkanal nennen Ursache und Abhilfe im Wortl
     "PLATFORM_ALERT_SMS_TO ist leer - Plattform-Warnung und Tarif-Drift-Alarm laufen " +
       "nur ins Audit-Log, es geht KEINE SMS an einen Menschen.",
   );
-
-  const unsetWithWarning = alertChannelFindings({
-    platformAlertSmsTo: "",
-    platformSpendWarnPercent: WARN_PERCENT_AN,
-  });
-  assert.equal(unsetWithWarning.length, 1);
-  assert.equal(unsetWithWarning[0].code, ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING, "eine Warnschwelle ohne Empfaenger sperrt den Start");
-  assert.equal(unsetWithWarning[0].fatal, true);
-  assert.equal(
-    unsetWithWarning[0].message,
-    "PLATFORM_ALERT_SMS_TO ist leer, obwohl " +
-      "PLATFORM_SPEND_WARN_PERCENT>0 - die Plattform-Spend-Warnung haette keinen " +
-      "Empfaenger. Empfaenger setzen ODER PLATFORM_SPEND_WARN_PERCENT=0 (Warnung bewusst aus).",
-  );
 });
 
 test("gesetzte SMS-Nummer -> [] wie bisher, unabhaengig von den neuen Parametern", () => {
   const findings = alertChannelFindings({
     platformAlertSmsTo: "+12025550143",
-    platformSpendWarnPercent: WARN_PERCENT_AN,
   });
   assert.deepEqual(findings, []);
 });
@@ -141,12 +119,11 @@ test("PM-17: openBindings undefined -> WARN (Default leer), kein Wurf", () => {
 
 test("G5: alertChannelInputs fuehrt billing/mail/voice zu EINEM Eingabeobjekt zusammen (inkl. mailerVorhanden, G26-Fix)", () => {
   const merged = alertChannelInputs({
-    billing: { platformAlertSmsTo: "+12025550143", platformSpendWarnPercent: WARN_PERCENT_AN },
+    billing: { platformAlertSmsTo: "+12025550143" },
     mail: { platformAlertMailTo: "ops@example.test", brevoApiKey: "key-123" },
     voice: { elevenLabsOutbound: { enabled: true } },
   });
   assert.equal(merged.platformAlertSmsTo, "+12025550143");
-  assert.equal(merged.platformSpendWarnPercent, WARN_PERCENT_AN);
   assert.equal(merged.platformAlertMailTo, "ops@example.test");
   assert.equal(merged.mailerVorhanden, true);
   assert.equal(merged.elevenLabsOutboundEnabled, undefined);
@@ -197,7 +174,6 @@ test("Boot: ohne Alarmkanal und mit Ausfallfenster nennt der Befund Kanaele und 
     platformAlertSmsTo: "",
     platformAlertMailTo: "",
     outageAlertWindowMs: 1,
-    platformSpendWarnPercent: 0,
   });
   assert.equal(
     befund.message,

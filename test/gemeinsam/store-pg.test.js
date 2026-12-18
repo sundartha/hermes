@@ -172,20 +172,14 @@ test("countOutboundCallsSince mit und ohne requestedBy", async () => {
   assert.equal(await store.countOutboundCallsSince(since, { tenantId: t, requestedBy: "a@x" }), 1);
 });
 
-test("trackUsage Kostenformel + budgetExceeded-Schwelle", async () => {
-  const { store, db } = await makePgTestStore();
+test("trackUsage Kostenformel", async () => {
+  const { store } = await makePgTestStore();
   const usage = store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 1_000_000), PRICES);
   const expectedUsd = 1.0 + 5.0;
   assert.equal(usage.inputTokens, 1_000_000);
   assert.equal(usage.outputTokens, 1_000_000);
   assert.equal(usage.costCents, 558);
   assert.equal(usage.costMicroCentsRem, 0);
-  assert.equal(store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), false);
-  store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(0, 2_000_000), PRICES);
-  assert.equal(store.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true);
-  await store.save();
-  const reopened = await reopen(db);
-  assert.equal(reopened.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true);
 });
 
 test("getCalendar sortiert + addCalendarEvent + findConflict (tenantId-Signatur, I2)", async () => {
@@ -499,24 +493,6 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
     "Summary-Spalte ueberlebt den Purge",
   );
   assert.equal((await r2.leseCall(c2.id)).transcript.length, 1, "anderer Call: Transkript bleibt");
-});
-
-test("tenant_budget ueberlebt Flush+Re-Hydrierung (Money als Ganzzahl Cents, P6b3)", async () => {
-  const { store, db } = await makePgTestStore();
-  store.setTenantBudget(BOOTSTRAP_TENANT_ID, { budgetCents: 400, hardCapCents: 500 });
-  await store.save();
-  const r1 = await reopen(db);
-  const budget = r1.load().tenantBudgets.find((b) => b.tenantId === BOOTSTRAP_TENANT_ID);
-  assert.ok(budget, "tenant_budget-Zeile ueberlebt Re-Hydrierung");
-  assert.equal(budget.budgetCents, 400);
-  assert.equal(budget.hardCapCents, 500);
-  assert.equal(Number.isInteger(budget.hardCapCents), true, "Cents Ganzzahl at rest");
-  r1.setTenantBudget(BOOTSTRAP_TENANT_ID, { budgetCents: 700, hardCapCents: 900 });
-  await r1.save();
-  const r2 = await reopen(db);
-  const updated = r2.load().tenantBudgets.filter((b) => b.tenantId === BOOTSTRAP_TENANT_ID);
-  assert.equal(updated.length, 1, "PK tenant_id -> kein Duplikat");
-  assert.equal(updated[0].hardCapCents, 900);
 });
 
 test("usage_event ueberlebt Flush+Re-Hydrierung (P6b3)", async () => {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeCostTruing, SWEEP_TRIGGER, costTruingCoveragePercent } from "../../src/billing/cost-truing.ts";
-import { makeDefaultState, createCall, usageFor, budgetExceeded, setTenantBudget } from "../../src/store/state-ops.js";
+import { makeDefaultState, createCall, usageFor } from "../../src/store/state-ops.js";
 import { COST_TRUING_SOURCE } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeStubStore, fakeConfig, isoMinutesAgo } from "../cost-truing-harness.js";
@@ -105,17 +105,12 @@ test("(c) Ist 20ct > Schaetzung 5ct, Quelle 'incomplete' -> trotzdem gebucht (be
   assert.equal(usageFor(state, BOOTSTRAP_TENANT_ID).costCents, 115, "Unterschaetzung wird IMMER geheilt");
 });
 
-const PAY06_CAP_CENTS = 300;
 const PAY06_ESTIMATE_CENTS = 400;
 const PAY06_MEASURED_MICRO_CENTS = 90_000_000;
 
 function seedOverbookedTenant(nowMs, { endedMinutesAgo }) {
   const state = makeDefaultState();
   seedUsageCents(state, BOOTSTRAP_TENANT_ID, PAY06_ESTIMATE_CENTS);
-  setTenantBudget(state, BOOTSTRAP_TENANT_ID, {
-    budgetCents: PAY06_CAP_CENTS,
-    hardCapCents: PAY06_CAP_CENTS,
-  });
   makeDueOutboundCall(state, { nowMs, endedMinutesAgo, estimatedCostCents: PAY06_ESTIMATE_CENTS });
   const config = fakeConfig({ costTruingRequiredRecordTypes: FULL_RECORD_TYPES });
   const { runCostTruingSweep } = makeCostTruing({
@@ -125,31 +120,21 @@ function seedOverbookedTenant(nowMs, { endedMinutesAgo }) {
     audit: () => {},
     now: () => nowMs,
   });
-  return { state, config, runCostTruingSweep };
+  return { state, runCostTruingSweep };
 }
 
-test("PAY-06: der Sweep gibt die ueberbuchte Decke frei - budgetExceeded kippt von true auf false", async () => {
+test("PAY-06: der Sweep korrigiert die ueberschaetzte Buchung auf den Ist-Betrag", async () => {
   const nowMs = Date.now();
-  const { state, config, runCostTruingSweep } = seedOverbookedTenant(nowMs, { endedMinutesAgo: 200 });
-  assert.equal(
-    budgetExceeded(state, BOOTSTRAP_TENANT_ID, config),
-    true,
-    "Vorbedingung: die Worst-Case-Schaetzung sperrt den Tenant (400 >= 300)",
-  );
+  const { state, runCostTruingSweep } = seedOverbookedTenant(nowMs, { endedMinutesAgo: 200 });
 
   await runCostTruingSweep({ trigger: SWEEP_TRIGGER.MANUAL });
 
   assert.equal(usageFor(state, BOOTSTRAP_TENANT_ID).costCents, 90, "auf den Ist-Betrag korrigiert");
-  assert.equal(
-    budgetExceeded(state, BOOTSTRAP_TENANT_ID, config),
-    false,
-    "die Decke ist wieder frei - ohne diese Freigabe bliebe der Tenant fuer eine ueberschaetzte Buchung gesperrt",
-  );
 });
 
-test("PAY-06: ein noch NICHT faelliger Call laesst die Decke gesperrt (die Verzoegerung wirkt)", async () => {
+test("PAY-06: ein noch NICHT faelliger Call bleibt unkorrigiert (die Verzoegerung wirkt)", async () => {
   const nowMs = Date.now();
-  const { state, config, runCostTruingSweep } = seedOverbookedTenant(nowMs, { endedMinutesAgo: 10 });
+  const { state, runCostTruingSweep } = seedOverbookedTenant(nowMs, { endedMinutesAgo: 10 });
 
   const result = await runCostTruingSweep({ trigger: SWEEP_TRIGGER.MANUAL });
 
@@ -158,11 +143,6 @@ test("PAY-06: ein noch NICHT faelliger Call laesst die Decke gesperrt (die Verzo
     usageFor(state, BOOTSTRAP_TENANT_ID).costCents,
     PAY06_ESTIMATE_CENTS,
     "die Schaetzung bleibt unangetastet",
-  );
-  assert.equal(
-    budgetExceeded(state, BOOTSTRAP_TENANT_ID, config),
-    true,
-    "und die Decke bleibt gesperrt",
   );
 });
 

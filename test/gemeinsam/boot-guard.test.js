@@ -7,11 +7,9 @@ import {
   alertChannelFindings,
   bootstrapHealDecision,
   sttProfileFindings,
-  spendCapCoherence,
   stalePriceFindings,
   voiceTariffFloorFindings,
   providerRateOutOfBand,
-  planCapReserveFindings,
   costTruingBookingFindings,
   elInboundAccessFindings,
   angekuendigterOriginFindings,
@@ -102,32 +100,15 @@ test("P5-B2: alertChannelFindings(nummer) -> [] (Kanal besetzt, kein Befund)", (
   assert.deepEqual(alertChannelFindings({ platformAlertSmsTo: "+491234567890" }), []);
 });
 
-test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal + Warnschwelle>0 -> genau ein FATALER Befund", () => {
+test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal mit einer Warnschwelle aus alter Konfiguration bleibt eine Warnung, nie fatal", () => {
   const findings = alertChannelFindings({
     platformAlertSmsTo: "",
     platformSpendWarnPercent: 80,
   });
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING, "eine Warnschwelle ohne Empfaenger sperrt den Start");
-  assert.equal(findings[0].fatal, true);
-});
-
-test("Alarmkanal-Wahrheitstabelle (GAP-07): Warnschwelle 0 -> WARN statt FATAL", () => {
-  const warnOff = alertChannelFindings({
-    platformAlertSmsTo: "",
-    platformSpendWarnPercent: 0,
-  });
-  assert.equal(warnOff.length, 1);
-  assert.equal(warnOff[0].fatal, false, "abgeschaltete Warnschwelle braucht keinen Empfaenger");
-});
-
-test("Alarmkanal-Wahrheitstabelle (GAP-07): besetzter Kanal liefert auch bei scharfer Warnung [] (Nummer wird nie geloggt)", () => {
   assert.deepEqual(
-    alertChannelFindings({
-      platformAlertSmsTo: "+491234567890",
-      platformSpendWarnPercent: 80,
-    }),
-    [],
+    findings.map(({ code, fatal }) => ({ code, fatal })),
+    [{ code: ALERT_CHANNEL_FINDING.UNSET, fatal: false }],
+    "die Warnschwelle der Plattform-Ausgaben entfaellt, ein leerer Kanal sperrt den Start nicht",
   );
 });
 
@@ -222,38 +203,10 @@ test("alertChannelFindings: mit Fenster ueber null und ohne Kanal ist der Start 
   );
 });
 
-test("alertChannelFindings: mit Warnschwelle null und ohne Kanal bleibt es bei der Warnung", () => {
-  assert.deepEqual(
-    alertChannelFindings({ ...ohneKanal, platformSpendWarnPercent: 0 }).map(({ code, fatal }) => ({ code, fatal })),
-    [{ code: ALERT_CHANNEL_FINDING.UNSET, fatal: false }],
-  );
-});
-
-test("alertChannelFindings: mit Warnschwelle ueber null und ohne Kanal ist der Start fatal", () => {
-  assert.deepEqual(
-    alertChannelFindings({ ...ohneKanal, platformSpendWarnPercent: 1 }).map(({ code, fatal }) => ({ code, fatal })),
-    [{ code: ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING, fatal: true }],
-  );
-});
-
 const meldungen = (befunde) => befunde.map(({ message }) => message);
 
 test("Meldungstext: unbekanntes STT-Profil nennt den Wert", () => {
   assert.deepEqual(meldungen(sttProfileFindings("zzz")), ["STT_PROFILE='zzz' ist unbekannt. Gueltig: accurate."]);
-});
-
-test("Meldungstext: Tenant-Default 0 nennt die Plattform-Decke", () => {
-  assert.deepEqual(
-    meldungen(spendCapCoherence({ tenantDefaultCents: 0, platformCapCents: 700, maxTariffCents: 30 })),
-    ["DEFAULT_TENANT_BUDGET_CENTS=0 (Sentinel: kein Tenant-Default) - jeder Tenant ohne eigene tenant_budget-Zeile faellt auf MAX_BUDGET_EUR*100=700 als Pro-Tenant-Decke zurueck (effectiveCapCents Stufe 3)."],
-  );
-});
-
-test("Meldungstext: Worst-Case-Reserve ueber der Tenant-Decke nennt alle Zahlen", () => {
-  assert.deepEqual(
-    meldungen(spendCapCoherence({ tenantDefaultCents: 50, platformCapCents: 700, maxTariffCents: 30 })),
-    ["Worst-Case-Reserve 60 Cent (VOICE_TARIFF_DEFAULT_CENTS=30 * 2 Vorlauf-Minuten) uebersteigt die Tenant-Decke DEFAULT_TENANT_BUDGET_CENTS=50 - der teuerste Zielverkehr traegt unter dieser Decke nur noch 60s Gespraech. Abhilfe: DEFAULT_TENANT_BUDGET_CENTS auf mindestens 60 anheben."],
-  );
 });
 
 test("Meldungstext: veraltete Preisstaffel nennt die 90 Tage", () => {
@@ -274,13 +227,6 @@ test("Meldungstext: Anbieterkurs ausserhalb des Bandes nennt Band und Anker", ()
   assert.deepEqual(
     meldungen(providerRateOutOfBand(5)),
     ["PROVIDER_TO_BUCKET_RATE_MICRO=5 liegt ausserhalb des Toleranzbandes 460000..1840000 (Anker 920000 = 0,92 je Einheit). Haeufigste Ursache: Zehnerpotenz-Vertipper (920 statt 920000). Der Kurs bewegt seit der Korrekturbuchung Geld - der Start wird verweigert."],
-  );
-});
-
-test("Meldungstext: Reserve ueber der kleinsten Plan-Decke nennt Plan und Zahlen", () => {
-  assert.deepEqual(
-    meldungen(planCapReserveFindings({ slugs: ["a"], capForSlug: () => 10, maxTariffCents: 30 })),
-    ["Worst-Case-Reserve 60 Cent (VOICE_TARIFF_DEFAULT_CENTS=30 * 2 Vorlauf-Minuten) uebersteigt die kleinste Plan-Decke (a=10 Cent) - ein Tenant mit diesem Plan faellt schon beim ERSTEN Anruf ins Reserve-Gate (402). Der Tarif ist KEIN Hebel: Decke und Reserve skalieren beide mit ihm. Abhilfe: inkludierte Minuten/Kopffreiheit des Plans anheben (PLAN_CATALOG, PLAN_CAP_HEADROOM)."],
   );
 });
 

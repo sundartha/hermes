@@ -31,11 +31,9 @@ export const RENDER_ENV = parseRenderEnv();
 
 export const LIVE_MEASURED = Object.freeze({
   ALLOWED_COUNTRY_CODES: "*",
-  MAX_BUDGET_EUR: "30",
 });
 
 export const LIVE_UNMEASURED = Object.freeze({
-  BUDGET_MONTH_ENABLED: "Boot-Zeile ab P1 vorhanden; Uebernahme nach LIVE_MEASURED gehoert zu P6/P7",
   MULTI_TENANT: "kein Boot-Ausdruck; Blueprint-Wert widerspricht dem Live-Produkt",
   SELF_SERVICE_ENABLED: "kein Boot-Ausdruck; Blueprint-Wert widerspricht dem Live-Produkt",
   PLATFORM_ALERT_SMS_TO: "Wert ist eine Betreiber-Rufnummer und gehoert nicht ins Repo",
