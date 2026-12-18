@@ -1,5 +1,4 @@
 import { emptyUsage } from "../leerzustaende.js";
-import { PROVIDER } from "../../begriffe/nummern-vergabe.ts";
 import {
   USAGE_EVENT_KIND,
   MICRO_CENTS_PER_CENT,
@@ -13,7 +12,7 @@ import {
   isProviderMicroCents,
   COST_TRUING_SOURCE,
 } from "../../begriffe/abrechnung.ts";
-import { yearMonthKey, previousMonthStart, oneMonthBack } from "../../utils/month.ts";
+import { yearMonthKey, oneMonthBack } from "../../utils/month.ts";
 import {
   assertCostEvidenceInput,
   buildCostEvidenceRow,
@@ -122,19 +121,6 @@ export function ttsQuotaExhausted({ characters, quota }) {
   return quota > 0 && characters >= quota;
 }
 
-export function actualCostMicroCentsForMonth(state, monthKey) {
-  return state.calls
-    .filter(
-      (call) =>
-        call.provider === PROVIDER.TELNYX &&
-        call.costTruedAt !== null &&
-        Number.isSafeInteger(call.actualCostMicroCents) &&
-        call.actualCostMicroCents >= 0 &&
-        call.estimatedCostSpendMonthKey === monthKey,
-    )
-    .reduce((sum, call) => sum + call.actualCostMicroCents, 0);
-}
-
 export function recordTenantTtsCharacters(state, tenantId, chars) {
   if (!Number.isSafeInteger(chars) || chars <= 0) return { changed: false };
   usageFor(state, tenantId).ttsCharacters += chars;
@@ -201,12 +187,6 @@ export function parseValidDate(nowIso) {
 export function spendMonthKeyOf(nowIso) {
   const at = parseValidDate(nowIso);
   return at ? yearMonthKey(at) : null;
-}
-
-export function previousMonthKeyOf(nowIso) {
-  const at = parseValidDate(nowIso);
-  if (at === null) return null;
-  return yearMonthKey(previousMonthStart(at));
 }
 
 export function laterMonotonicKey(storedKey, nowKey) {
@@ -410,23 +390,6 @@ export function platformTtsUsageView(state, cfg, nowIso) {
   const key = ttsCycleWindowKey(row, cfg, nowIso);
   const characters = key === row.cycleKey ? row.characters : 0;
   return { characters, quota: cfg.ttsCharacterQuota, warnPercent: cfg.ttsCharacterQuotaWarnPercent, cycleKey: key };
-}
-
-export function crossCheckDueMonthKey(state, nowIso) {
-  const dueMonthKey = previousMonthKeyOf(nowIso);
-  if (dueMonthKey === null) return null;
-  const checked = laterMonotonicKey(state.costCrossCheck.lastCheckedMonthKey, dueMonthKey);
-  return checked === state.costCrossCheck.lastCheckedMonthKey && checked !== null ? null : dueMonthKey;
-}
-
-export function markCrossCheckAttempted(state, monthKey) {
-  state.costCrossCheck.lastCheckedMonthKey = laterMonotonicKey(state.costCrossCheck.lastCheckedMonthKey, monthKey);
-}
-
-export function carrierGateCostCentsForMonth(state, monthKey) {
-  return state.usageEvents
-    .filter((usageEvent) => usageEvent.kind === USAGE_EVENT_KIND.VOICE_MINUTE && spendMonthKeyOf(usageEvent.occurredAt) === monthKey)
-    .reduce((sum, usageEvent) => sum + usageEvent.costCents, 0);
 }
 
 export function nextCostTruingAttempt(call) {

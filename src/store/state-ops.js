@@ -5,7 +5,6 @@ import {
   calendarMap,
   emptyUsageMap,
   emptyPlatformTtsUsage,
-  emptyCostCrossCheck,
 } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
@@ -94,16 +93,12 @@ export {
   callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
   ttsQuotaExhausted,
-  actualCostMicroCentsForMonth,
   recordTenantTtsCharacters,
   NO_CHARGE_ANCHORS,
   convertProviderMicroToBucketCents,
   bookCostCorrectionCents,
   recordRelayTtsCharacters,
   platformTtsUsageView,
-  crossCheckDueMonthKey,
-  markCrossCheckAttempted,
-  carrierGateCostCentsForMonth,
   nextCostTruingAttempt,
   recordCallCostTruingResult,
   schliesseKostenAbgleich,
@@ -197,7 +192,6 @@ export function makeDefaultState() {
     callCostEvidence: [],
     reservations: {},
     platformTtsUsage: emptyPlatformTtsUsage(),
-    costCrossCheck: emptyCostCrossCheck(),
     anrufpause: false,
     subIndex: {},
   };

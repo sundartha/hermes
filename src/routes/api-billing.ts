@@ -32,7 +32,7 @@ interface Bereiche {
   tts: { platformTtsUsageView: (nowIso: string) => unknown };
   nummern: { aktiveNummern: () => Promise<unknown[]> };
   berichtAnrufe: { anrufeFuerBericht: () => Promise<Anrufe> };
-  kostenabgleich: { abgleichZustand: () => Promise<KostenBerichtArgs["state"]> };
+  kostenkorrektur: { abgleichZustand: () => Promise<KostenBerichtArgs["state"]> };
 }
 
 interface Kostenabgleich {
@@ -121,7 +121,7 @@ export function makeBillingRoutes({
   });
 
   const zeigeKostenDeckung = async (res: Response): Promise<void> => {
-    const state = await bereiche.kostenabgleich.abgleichZustand();
+    const state = await bereiche.kostenkorrektur.abgleichZustand();
     res.json(kostenBuchBericht({
       state, billing: config.billing, nowMs: jetztMs(),
       deckungFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,

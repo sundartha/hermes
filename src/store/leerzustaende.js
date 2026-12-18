@@ -22,10 +22,6 @@ export function emptyPlatformTtsUsage() {
   return { cycleKey: null, characters: 0, warnedCycle: null };
 }
 
-export function emptyCostCrossCheck() {
-  return { lastCheckedMonthKey: null };
-}
-
 export { DEFAULT_GREETING, defaultSettings, demoCalendar };
 
 export function defaultSettingsMap() {

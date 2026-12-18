@@ -46,7 +46,6 @@ import { makeMetering } from "./billing/metering.ts";
 import { makeCostTruing } from "./billing/cost-truing.ts";
 import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
-import { makeCostCrossCheck } from "./billing/cost-cross-check.ts";
 import {
   makeRequestTenant,
   internalIdentity,
@@ -81,8 +80,6 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
 });
 
 const metering = makeMetering({ store });
-
-const costCrossCheck = makeCostCrossCheck({ store, config, voiceControl });
 
 const mailer = selectMailer(config);
 
@@ -299,7 +296,6 @@ const deps = {
   directiveSynth,
   voiceRender,
   costTruing,
-  costCrossCheck,
   durableAudit,
   durableAuditFor,
   outageWatch,
