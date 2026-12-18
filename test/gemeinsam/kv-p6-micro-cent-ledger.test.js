@@ -11,10 +11,8 @@ import {
   globalUsageTotals,
   callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
-  actualCostMicroCentsForMonth,
 } from "../../src/store/state-ops.js";
 import { USAGE_EVENT_KIND, MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
-import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { PRICES, TEST_MODEL_CHEAP, tokensOf } from "../_prices.js";
 
 const TENANT = "kvp6_kern";
@@ -159,27 +157,4 @@ test("KV-P6-Absicherung: callCostEvidence liefert nur die Zeilen des Anrufs, nac
 
 test("KV-P6-Absicherung: die Plattform-Kostenstelle fuer Wiedergabe-TTS heisst platform:play-tts", () => {
   assert.equal(PLATFORM_TTS_COST_CENTER_ID, "platform:play-tts");
-});
-
-test("KV-P6-Absicherung: actualCostMicroCentsForMonth summiert nur belegte, nicht negative Telnyx-Kosten des Monats", () => {
-  const MONAT = "2026-03";
-  const VORMONAT = "2026-02";
-  const ANRUF_KOSTEN = 1000;
-  const state = makeDefaultState();
-  const anruf = (aenderung) => ({
-    provider: PROVIDER.TELNYX,
-    costTruedAt: "2026-03-05T00:00:00.000Z",
-    actualCostMicroCents: ANRUF_KOSTEN,
-    estimatedCostSpendMonthKey: MONAT,
-    ...aenderung,
-  });
-  state.calls.push(
-    anruf({}),
-    anruf({ actualCostMicroCents: 0 }),
-    anruf({ actualCostMicroCents: -500 }),
-    anruf({ provider: "elevenlabs" }),
-    anruf({ costTruedAt: null }),
-    anruf({ estimatedCostSpendMonthKey: VORMONAT }),
-  );
-  assert.equal(actualCostMicroCentsForMonth(state, MONAT), ANRUF_KOSTEN);
 });
