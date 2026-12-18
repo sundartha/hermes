@@ -138,7 +138,7 @@ interface Bereiche {
     offeneMarkerSchliessen(auswahl: { istZuSchliessen: (code: string) => boolean; nowMs: number }): Promise<number>;
     offenerMarker(auswahl: { code: string }): Promise<Alarmmarke | null | undefined>;
   };
-  kostenabgleich: {
+  kostenkorrektur: {
     abgleichZustand(): Promise<Zustand>;
     sweepKandidaten(istKandidat: (call: KostenAnruf) => boolean): Promise<KostenAnruf[]>;
   };
@@ -772,7 +772,7 @@ export function makeCostTruing({ store, config, voiceControl, audit, messaging, 
 
   async function sweepAllCandidates(trigger: string): Promise<Sweepergebnis> {
     const nowMs = now();
-    const candidates = await bereiche.kostenabgleich.sweepKandidaten((call) => isTruingCandidate(call, nowMs));
+    const candidates = await bereiche.kostenkorrektur.sweepKandidaten((call) => isTruingCandidate(call, nowMs));
     const controls = costRecordControlsFor(candidates);
     const retrievable = candidates.filter((call) => isRetrievable(call, controls.get(call.provider)));
     const skippedCalls = candidates.length - retrievable.length;
@@ -783,7 +783,7 @@ export function makeCostTruing({ store, config, voiceControl, audit, messaging, 
     const sammler = { ttsWarnungen: [], abschluesse: [], nowMs };
     for (const call of messbar) tally[await trueOneCall(call, pools.get(call.provider), sammler)]++;
     await schliesseFaelligeOffene(candidates, sammler, { store, config });
-    const zustand = await bereiche.kostenabgleich.abgleichZustand();
+    const zustand = await bereiche.kostenkorrektur.abgleichZustand();
     const coverage = coverageBreakdown(zustand, nowMs);
     const coveragePercent = percentFromBreakdown(coverage);
     const buch = kostenBuchBericht({ state: zustand, billing: config.billing, nowMs, deckungFensterMs: PROVIDER_COST_RECORD_WINDOW_MS });
@@ -793,7 +793,7 @@ export function makeCostTruing({ store, config, voiceControl, audit, messaging, 
     for (const warnung of sammler.ttsWarnungen) await reportTtsQuotaFinding(warnung, nowMs);
     await reportCoverage(coveragePercent, coverage, nowMs);
     for (const befund of buch.befunde) await emitFinding(befund.code, befund.detail, nowMs);
-    await reportTariffDrift(await bereiche.kostenabgleich.abgleichZustand(), nowMs);
+    await reportTariffDrift(await bereiche.kostenkorrektur.abgleichZustand(), nowMs);
     return {
       skipped: false,
       candidates: candidates.length,

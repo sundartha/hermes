@@ -371,8 +371,6 @@ export const {
   platformTtsUsageView,
   recordTenantTtsCharacters,
   recordRelayTtsCharacters,
-  markCostCrossCheckAttempted,
-  costCrossCheckZustand,
   usageOf,
   addNotification,
   pruneOldData,

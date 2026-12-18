@@ -1,7 +1,6 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
-import * as kostenabgleich from "./zustand/kostenabgleich.js";
 import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
@@ -141,8 +140,6 @@ function kostenbelegeBereich(speicher) {
       await speicher.callCostEvidenceNachladen?.(eintrag.callId);
       return speicher.recordCallCostEvidence(eintrag);
     },
-    markCostCrossCheckAttempted: async (monatsschluessel) =>
-      speicher.markCostCrossCheckAttempted(monatsschluessel),
   };
 }
 
@@ -162,17 +159,18 @@ async function kandidatenGebunden(speicher, istKandidat) {
   return gebunden;
 }
 
-function kostenabgleichBereich(speicher) {
+function kostenkorrekturBereich(speicher) {
   const zustandMitAnrufen = async () => {
     const zustand = speicher.load();
     const calls = await anrufeFuerBericht(speicher);
     return calls === zustand.calls ? zustand : { ...zustand, calls };
   };
   return {
-    abgleichZustand: async () => kostenabgleich.abgleichZustand(await zustandMitAnrufen()),
+    abgleichZustand: async () => {
+      const zustand = await zustandMitAnrufen();
+      return { calls: zustand.calls, callCostEvidence: zustand.callCostEvidence };
+    },
     sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
-    querpruefungMonat: async (nowIso) => kostenabgleich.querpruefungMonat(await speicher.costCrossCheckZustand(), nowIso),
-    querpruefungSummen: async (eingabe) => kostenabgleich.querpruefungSummen(await zustandMitAnrufen(), eingabe),
   };
 }
 
@@ -341,7 +339,7 @@ export function speicherBereiche(speicher) {
       countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
-    kostenabgleich: kostenabgleichBereich(speicher),
+    kostenkorrektur: kostenkorrekturBereich(speicher),
     tts: {
       platformTtsUsageView: async (nowIso) => speicher.platformTtsUsageView(nowIso),
     },

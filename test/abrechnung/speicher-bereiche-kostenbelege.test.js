@@ -17,7 +17,6 @@ const ANRUF = "call_kostenbelege_1";
 const KOSTENBELEGE = [
   ["callCostEvidence", [ANRUF], [{ traeger: "elevenlabs_convai" }]],
   ["recordCallCostEvidence", [{ callId: ANRUF, traeger: "telnyx_sip" }], { evidence: { id: 1 } }],
-  ["markCostCrossCheckAttempted", ["2026-07"], { attempted: true }],
 ];
 
 const TTS = [["platformTtsUsageView", ["2026-08-15T12:00:00.000Z"], { characters: 7, quota: 100 }]];

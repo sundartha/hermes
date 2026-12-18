@@ -682,7 +682,6 @@ export async function bootServer({
   lifecycle,
   provisioning,
   costTruing,
-  costCrossCheck,
   durableAudit,
   outageWatch,
   priceDriftWatch,
@@ -732,7 +731,6 @@ export async function bootServer({
     {
       costTruing,
       provisioning,
-      costCrossCheck,
       outageWatch,
           priceDriftWatch, vorspannZustand: store.vorspannZustand,
       nachbuchlauf,

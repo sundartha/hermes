@@ -25,7 +25,6 @@ export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
 const TEILLAEUFE = [
   { name: "cost-truing", logTag: "[cost-truing]", lauf: (wachen) => wachen.costTruing.runCostTruingSweep({ trigger: SWEEP_TRIGGER.INTERVAL }) },
   { name: "number-month", logTag: "[number-month]", lauf: (wachen) => wachen.provisioning.settleDueNumberMonthMeters() },
-  { name: "cost-cross-check", logTag: "[cost-cross-check]", lauf: (wachen) => wachen.costCrossCheck.runMonthlyCrossCheck() },
   { name: "outage-recovery", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runRecoverySweep() },
   { name: "outage-selftest", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runAlertChannelSelfTest() },
   { name: "outage-hold-escalation", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runHoldEscalationSweep() },

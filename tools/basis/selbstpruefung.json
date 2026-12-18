@@ -49,7 +49,6 @@
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
     "test/abrechnung/iel-b2-tarif.test.js",
     "test/abrechnung/kostenabgleich-herkunft-gespeichert.test.js",
-    "test/abrechnung/kostenabgleich-vormonat.test.js",
     "test/abrechnung/kostenabruf-messung-sweep.test.js",
     "test/abrechnung/kv-m3-coverage-denominator.test.js",
     "test/abrechnung/kv-p3-inbound-truing.test.js",
