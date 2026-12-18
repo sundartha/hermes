@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import os from "os";
 import path from "path";
-import { MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
+import { CENTS_PER_EUR, MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
 import {
   EXCHANGE_RATE_DEFAULTS,
   FX_MICRO_PER_UNIT,
@@ -92,6 +92,10 @@ export { ELEVENLABS_API_BASE_STANDARD } from "./konfiguration/rohwerte-voice.ts"
 
 export function configFatalErrors(): string[] {
   return fatalConfigErrors.slice();
+}
+
+export function eurToCents(eur: number): number {
+  return Math.round(eur * CENTS_PER_EUR);
 }
 
 export const VOICE_ENGINE = Object.freeze({ BUDGET: "budget" });
