@@ -25,7 +25,6 @@ test("P4 Test 2: trackUsage(A) beeinflusst B nicht (frischer Null-Bucket)", asyn
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodKey: null,
     budgetPeriodBaselineCents: 0,
   });
 });
@@ -225,14 +224,14 @@ test("P6b3 Test 7: usage_event ist tenant-isoliert (Cross-Tenant-Read = leer, RL
   }
 });
 
-test("outbound-p1c Test 9 (pg): costCents-Reconcile ueberlebt save()->reload", async () => {
+test("outbound-p1c Test 9 (pg): gebuchte costCents ueberleben save()->reload", async () => {
   const { store, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, "user_x", { firstName: "Max" });
-  ops.addVoiceUsageCostCents(s, "user_x", 250);
+  ops.addResearchFeeCostCents(s, "user_x", 250);
   await store.save();
 
   const store2 = makePgStore(runner);
   await store2.init();
-  assert.equal(ops.usageFor(store2.load(), "user_x").costCents, 250, "Reconcile-costCents persistiert (flushUsage)");
+  assert.equal(ops.usageFor(store2.load(), "user_x").costCents, 250, "gebuchte costCents persistieren (flushUsage)");
 });

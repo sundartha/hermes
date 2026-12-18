@@ -46,7 +46,6 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodKey: null,
     budgetPeriodBaselineCents: 0,
   });
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());

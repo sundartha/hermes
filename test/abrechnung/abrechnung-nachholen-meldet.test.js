@@ -17,6 +17,7 @@ const CALLEE_BEIN = "cc_callee_nachholenmeldet7807";
 const EL_BEIN = "cc_el_nachholenmeldet7807";
 const EINMAL = 1;
 const TARIF_CENTS = 7;
+const KEINE_CENT = 0;
 const EINE_MINUTE = 1;
 const GESCHEITERTE_NACHHOL_TAKTE = 3;
 const NACHHOLEN_LOG = "[billing] nachholen:";
@@ -130,7 +131,7 @@ test("7807-K1: scheitert das Speichern des Endes über drei Nachhol-Takte, steht
       EINMAL,
       "das gescheiterte Nachholen steht genau einmal als Zeile [billing] nachholen: mit der Anrufkennung im Log",
     );
-    assert.equal((await lage.kosten()) - vorher, TARIF_CENTS, "genau 7 Cent gebucht");
+    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht, auch nicht bei einem Tarif von 7 Cent");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Ereignis voice_minute mit einer Minute");
   });
 });

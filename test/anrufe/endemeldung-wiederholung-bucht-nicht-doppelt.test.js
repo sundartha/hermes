@@ -45,14 +45,15 @@ const anrufVon = (stand, id) => stand.calls.find((c) => c.id === id);
 
 const nutzungVon = (stand) => stand.usage[BOOTSTRAP_TENANT_ID];
 
-const buchungsstand = (stand) => {
-  const call = anrufVon(stand, GEBUCHT);
-  return {
-    billedAt: call.billedAt,
-    estimatedCostCents: call.estimatedCostCents,
-    tenantCostCents: nutzungVon(stand).costCents,
-  };
-};
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
+const GEBUCHTE_MINUTEN = 5;
+const KEINE_CENT = 0;
+
+const buchungsstand = async (srv, stand) => ({
+  billedAt: anrufVon(stand, GEBUCHT).billedAt,
+  minuten: (await srv.sql(MINUTEN_SQL, [GEBUCHT])).rows.map((zeile) => zeile.minuten),
+  tenantCostCents: nutzungVon(stand).costCents,
+});
 
 const beendeterAnruf = (id, endedAt) =>
   seedCall({
@@ -67,7 +68,7 @@ const beendeterAnruf = (id, endedAt) =>
   });
 
 test(
-  "wiederholte signierte Endemeldung nach Neustart laesst Buchung, Anrufkosten und Tenant-Nutzung unveraendert",
+  "wiederholte signierte Endemeldung nach Neustart laesst Buchung, Sprachminuten und Tenant-Nutzung unveraendert",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const umgebung = {
@@ -95,9 +96,9 @@ test(
     let neu;
     try {
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
-      davor = buchungsstand(await speicherStand(t, srv, (stand) => buchungsstand(stand).billedAt));
-      assert.equal(davor.estimatedCostCents, 100);
-      assert.equal(davor.tenantCostCents, 100);
+      davor = await buchungsstand(srv, await speicherStand(t, srv, (stand) => anrufVon(stand, GEBUCHT).billedAt));
+      assert.deepEqual(davor.minuten, [GEBUCHTE_MINUTEN]);
+      assert.equal(davor.tenantCostCents, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
       neu = await srv.neustart();
     } finally {
       if (!neu) await srv.stop();
@@ -106,14 +107,7 @@ test(
       assert.equal((await meldeCompleted(neu, GEBUCHT)).status, HTTP_OK);
       assert.equal((await meldeCompleted(neu, MARKE)).status, HTTP_OK);
       const nachher = await speicherStand(t, neu, (stand) => anrufVon(stand, MARKE).billedAt);
-      assert.deepEqual(
-        {
-          ...buchungsstand(nachher),
-          tenantCostCents:
-            buchungsstand(nachher).tenantCostCents - anrufVon(nachher, MARKE).estimatedCostCents,
-        },
-        davor,
-      );
+      assert.deepEqual(await buchungsstand(neu, nachher), davor);
     } finally {
       await neu.stop();
     }

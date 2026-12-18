@@ -4,7 +4,7 @@ import {
   makeDefaultState,
   usageFor,
   trackUsage,
-  addVoiceUsageCostCents,
+  addResearchFeeCostCents,
 } from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -47,11 +47,11 @@ test("(a) trackUsage: Monatswechsel verwirft den alten Monats-Zaehler, costCents
 
 test("(c) MONOTONIE: ein Schreibvorgang mit AELTEREM Anker stempelt den Schluessel nicht zurueck", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 700, JULY_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 700, JULY_ISO);
   let usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-07");
   assert.equal(usage.spendMonthCostCents, 700);
-  addVoiceUsageCostCents(s, TENANT_A, 50, JUNE_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 50, JUNE_ISO);
   usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthCostCents, 750, "akkumuliert weiter auf dem autoritativen (spaeteren) Schluessel");
   assert.equal(usage.spendMonthKey, "2026-07", "kein Rueckwaerts-Stempel auf Juni");
@@ -59,8 +59,8 @@ test("(c) MONOTONIE: ein Schreibvorgang mit AELTEREM Anker stempelt den Schluess
 
 test("(d) ZUKUNFT: ein Schluessel in der Zukunft wird nicht zurueckgestempelt", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 300, SEPT_ISO);
-  addVoiceUsageCostCents(s, TENANT_A, 20, JULY_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 300, SEPT_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 20, JULY_ISO);
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-09", "kein Rueckwaerts-Stempel auf Juli");
   assert.equal(usage.spendMonthCostCents, 320, "akkumuliert weiter auf dem Zukunfts-Schluessel");
@@ -139,10 +139,10 @@ test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefa
 
 test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der Schluessel bleibt ungestempelt", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 100);
+  addResearchFeeCostCents(s, TENANT_A, 100);
   trackUsage(s, TENANT_A, TOKENS_60_CENT, PRICES);
   const usage = usageFor(s, TENANT_A);
-  assert.equal(usage.costCents, 100 + CENT_TRANSFER, "100 (Voice) + 60 (Cent-Uebertrag) - Preisformel bit-identisch zum Bestand");
+  assert.equal(usage.costCents, 100 + CENT_TRANSFER, "100 (Suchgebuehr) + 60 (Cent-Uebertrag) - Preisformel bit-identisch zum Bestand");
   assert.equal(usage.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "Sub-Cent-Rest bit-identisch zum Bestand");
   assert.equal(usage.inputTokens, 650_000);
   assert.equal(usage.spendMonthKey, null, "ohne Anker wird NIE gestempelt (fail-closed: kein frischer Monat ohne Uhr)");
@@ -157,7 +157,7 @@ test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der 
 test("(m) unlesbarer Anker: Schluessel bleibt erhalten, Zaehler akkumuliert, kein Reset auf 0", () => {
   const s = makeDefaultState();
   s.usage[TENANT_A] = { ...emptyUsage(), spendMonthKey: "2026-07", spendMonthCostCents: 400 };
-  addVoiceUsageCostCents(s, TENANT_A, 50, "kaputt");
+  addResearchFeeCostCents(s, TENANT_A, 50, "kaputt");
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-07", "ein unlesbarer Anker darf den Schluessel nicht loeschen");
   assert.equal(usage.spendMonthCostCents, 450, "Zaehler akkumuliert trotz unlesbarem Anker weiter");
@@ -165,7 +165,7 @@ test("(m) unlesbarer Anker: Schluessel bleibt erhalten, Zaehler akkumuliert, kei
 
 test("(n) UTC-Ableitung schlaegt naive lokale Ableitung: ein Offset-ISO faellt in den korrekten UTC-Monat", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 10, "2026-08-01T01:00:00+02:00");
+  addResearchFeeCostCents(s, TENANT_A, 10, "2026-08-01T01:00:00+02:00");
   assert.equal(usageFor(s, TENANT_A).spendMonthKey, "2026-07");
 });
 

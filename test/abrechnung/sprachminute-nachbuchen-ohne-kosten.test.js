@@ -11,9 +11,8 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import {
   JETZT,
-  KOSTEN_CENT,
+  KEINE_CENT,
   MANDANT_A,
-  MANDANT_B,
   MINUTEN,
   MS_JE_MINUTE,
   abzugMit,
@@ -25,12 +24,8 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const AUSSERHALB_STUNDEN = 73;
-const NACHBUCHEN_LOG = "[billing] nachbuchen:";
 const UHR = pathToFileURL("test/abrechnung/nachbuchlauf-uhr.js").href;
 const CALL_ID = "call_ohne_kosten_zwei_instanzen";
-const USAGE_STOERUNG = (mandant) => `CREATE TRIGGER usage_weg BEFORE INSERT OR UPDATE ON usage
-  FOR EACH ROW WHEN (NEW.tenant_id = '${mandant}') EXECUTE FUNCTION schreiben_weg()`;
-const USAGE_HEILUNG = "DROP TRIGGER usage_weg ON usage";
 const BEENDEN_SQL = (callId, ende) => `SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
   UPDATE call SET status = 'completed', ended_at = '${ende}' WHERE id = '${callId}'`;
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
@@ -56,20 +51,20 @@ async function unberuehrt(hermes, anruf) {
 async function nachgebucht(t, hermes, anruf) {
   await hermes.abgerechnet(t, anruf);
   assert.deepEqual(await hermes.ereignisse(anruf), [minutenEreignis(anruf)]);
-  assert.equal((await hermes.anrufZeile(anruf)).kosten, KOSTEN_CENT);
+  assert.equal((await hermes.anrufZeile(anruf)).kosten, null, "am Anruf steht keine Cent-Schätzung");
 }
 
-test("Der Start bucht einen beendeten Anruf ohne Kosten im Fenster nach: Kosten einmal in usage und auf dem Anruf, Ereignis zum Abheben", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }));
+test("Der Start bucht einen beendeten Anruf ohne Kosten im Fenster nach: Ereignis zum Abheben, keine Cent-Schätzung in usage und auf dem Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher));
   const hermes = await instanz(t, lauf);
 
   await nachgebucht(t, hermes, lauf.anrufe);
 
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 test("Der Sweep-Takt bucht einen nach dem Start beendeten Anruf ohne Kosten nach, ein weiterer Takt bucht nichts mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null, beendet: false }));
+  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { beendet: false }));
   const anruf = lauf.anrufe;
   const hermes = await instanz(t, lauf);
   await unberuehrt(hermes, anruf);
@@ -80,52 +75,27 @@ test("Der Sweep-Takt bucht einen nach dem Start beendeten Anruf ohne Kosten nach
 
   await nachgebucht(t, hermes, { ...anruf });
   hermes.takt();
-  await hermes.warteBis(t, async () => (await hermes.nutzung(MANDANT_A)) === KOSTEN_CENT);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
+  assert.deepEqual(await hermes.ereignisse(anruf), [minutenEreignis(anruf)]);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
-test("Außerhalb des Fensters, laufend und ohne Dauer bleibt ein Anruf ohne Kosten unberührt, im Fenster und mit Kosten wird je einmal belastet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Außerhalb des Fensters, laufend und ohne Dauer bleibt ein Anruf ohne Kosten unberührt, im Fenster wird er ohne Cent-Schätzung nachgebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(async ({ speicher }) => {
-    const ausserhalb = await offenerAnruf(speicher, { kosten: null, endeVorStunden: AUSSERHALB_STUNDEN });
-    const laufend = await offenerAnruf(speicher, { kosten: null, endeVorStunden: 0, beendet: false });
-    const ohneDauer = await offenerAnruf(speicher, { kosten: null, dauerMinuten: 0 });
+    const ausserhalb = await offenerAnruf(speicher, { endeVorStunden: AUSSERHALB_STUNDEN });
+    const laufend = await offenerAnruf(speicher, { endeVorStunden: 0, beendet: false });
+    const ohneDauer = await offenerAnruf(speicher, { dauerMinuten: 0 });
     await speicher.drainFlushes();
-    return { ausserhalb, laufend, ohneDauer, innerhalb: await offenerAnruf(speicher, { kosten: null }), mitKosten: await offenerAnruf(speicher) };
+    return { ausserhalb, laufend, ohneDauer, innerhalb: await offenerAnruf(speicher) };
   });
-  const { ausserhalb, laufend, ohneDauer, innerhalb, mitKosten } = lauf.anrufe;
+  const { ausserhalb, laufend, ohneDauer, innerhalb } = lauf.anrufe;
 
   const hermes = await instanz(t, lauf);
 
   await nachgebucht(t, hermes, innerhalb);
-  await hermes.abgerechnet(t, mitKosten);
   await unberuehrt(hermes, ausserhalb);
   await unberuehrt(hermes, laufend);
   await unberuehrt(hermes, ohneDauer);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
-});
-
-test("Scheitert die Buchung für einen Mandanten, bleibt dessen usage unverändert, der andere läuft weiter und der nächste Takt holt nach", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(
-    async ({ speicher }) => ({
-      gestoert: await offenerAnruf(speicher, { mandant: MANDANT_A, kosten: null }),
-      vorhandenA: await offenerAnruf(speicher, { mandant: MANDANT_A, kosten: 0 }),
-      gesund: await offenerAnruf(speicher, { mandant: MANDANT_B, kosten: null }),
-    }),
-    { stoerung: USAGE_STOERUNG(MANDANT_A) },
-  );
-  const { gestoert, gesund } = lauf.anrufe;
-
-  const hermes = await instanz(t, lauf);
-
-  await nachgebucht(t, hermes, gesund);
-  await hermes.warteBis(t, () => hermes.ausgabe().includes(NACHBUCHEN_LOG));
-  assert.equal(await hermes.nutzung(MANDANT_A), 0);
-  assert.deepEqual(await hermes.anrufZeile(gestoert), { ended_at: gestoert.ende, abgerechnet: false, kosten: null });
-  await hermes.fuehreAus(USAGE_HEILUNG);
-  hermes.takt();
-  await nachgebucht(t, hermes, gestoert);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
-  assert.equal(await hermes.nutzung(MANDANT_B), KOSTEN_CENT);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre }) {
@@ -175,7 +145,7 @@ test(
       }
 
       assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL, [CALL_ID])).rows, [minutenEreignis({ callId: CALL_ID, angenommen: beginn })]);
-      assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, kosten: KOSTEN_CENT, cent: KOSTEN_CENT }]);
+      assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, kosten: null, cent: KEINE_CENT }]);
       for (const ausgabe of ausgaben) assert.doesNotMatch(ausgabe, /\[billing\] nachbuchen:/);
     });
   },

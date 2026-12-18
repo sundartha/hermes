@@ -30,13 +30,11 @@ test("Praedikate: isBookableCents(-1)===false bleibt unveraendert; isCorrectionC
   assert.equal(isCorrectionCents(-Infinity), false);
 });
 
-import { trackUsage, addVoiceUsageCostCents, addResearchFeeCostCents } from "../../src/store/state-ops.js";
+import { trackUsage, addResearchFeeCostCents } from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from ".././_prices.js";
 
 test("verworfene Buchung nennt die Kante samt Mandant im Betriebslog", () => {
   const s = makeDefaultState();
-  const voice = fehlerausgabeVon(() => addVoiceUsageCostCents(s, TENANT_A, NaN, JULY_ISO)).join("\n");
-  assert.match(voice, /kante=addVoiceUsageCostCents tenant:tenant_a wert=NaN/);
   const research = fehlerausgabeVon(() => addResearchFeeCostCents(s, TENANT_A, -1, JULY_ISO)).join("\n");
   assert.match(research, /kante=addResearchFeeCostCents tenant:tenant_a wert=-1/);
   const tokens = fehlerausgabeVon(() =>
@@ -48,7 +46,7 @@ test("verworfene Buchung nennt die Kante samt Mandant im Betriebslog", () => {
 test("Buchung mit unlesbarem Zeitstempel zaehlt im gespeicherten Monat weiter", () => {
   const s = makeDefaultState();
   seedUsage(s, TENANT_A, { costCents: 10, spendMonthKey: "2026-07", spendMonthCostCents: 10 });
-  addVoiceUsageCostCents(s, TENANT_A, 5, "kein-datum");
+  addResearchFeeCostCents(s, TENANT_A, 5, "kein-datum");
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.costCents, 15);
   assert.equal(usage.spendMonthKey, "2026-07");

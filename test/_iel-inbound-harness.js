@@ -173,11 +173,11 @@ export function baueHarness(state) {
     store,
     config: { billing: { paymentEnabled: false }, privacy: { diagnosticRetentionDays: 0 } },
     metering: {
-      recordVoiceMinuteMeter() {},
-      reconcileVoiceBudget: (call) => {
+      recordVoiceMinuteMeter: (call) => {
         beobachtung.gebucht.push(voiceMinutesOf(call));
         beobachtung.ereignisse.emit(EREIGNIS_AENDERUNG);
       },
+      reconcileVoiceBudget: () => {},
     },
     messaging: () => ({ sendSms: async () => {} }),
     summarizeCall: async (call) => {

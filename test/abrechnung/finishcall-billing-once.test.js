@@ -13,6 +13,8 @@ const DEFAULT_TARIFF_CENTS = 300;
 const DOMESTIC_TO = "+4915112345678";
 const CALL_ID = "bill_once";
 const HTTP_OK = 200;
+const KEINE_CENT = 0;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
 const TARIFF_ENV = {
   VOICE_TARIFF_DOMESTIC_CENTS: String(DOMESTIC_TARIFF_CENTS),
@@ -36,6 +38,11 @@ async function ownerCostCents(srv) {
   return usage[BOOTSTRAP_TENANT_ID].costCents;
 }
 
+async function gebuchteMinuten(srv) {
+  const { rows } = await srv.sql(MINUTEN_SQL, [CALL_ID]);
+  return rows.map((zeile) => zeile.minuten);
+}
+
 test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart hinweg", async () => {
   const seed = seedState({
     calls: [
@@ -52,11 +59,11 @@ test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart h
   });
 
   const srv1 = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
-  const expectedCostCents = BILLED_MINUTES * DOMESTIC_TARIFF_CENTS;
   let laufend = srv1;
   try {
     await completeCall(srv1, CALL_ID);
-    assert.equal(await ownerCostCents(srv1), expectedCostCents, "erste Buchung: Minuten x Inlandstarif");
+    assert.deepEqual(await gebuchteMinuten(srv1), [BILLED_MINUTES], "erste Buchung: alle Minuten in einem Ereignis voice_minute");
+    assert.equal(await ownerCostCents(srv1), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
     const persisted = (await srv1.leseSpeicher()).calls.find((call) => call.id === CALL_ID);
     assert.equal(
       Object.prototype.hasOwnProperty.call(persisted, "_finished"),
@@ -67,10 +74,10 @@ test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart h
     const srv2 = await srv1.neustart();
     laufend = srv2;
     await completeCall(srv2, CALL_ID);
-    assert.equal(
-      await ownerCostCents(srv2),
-      expectedCostCents,
-      "zweiter /voice/status-Callback nach Restart bucht NICHT erneut (bleibt X, nicht 2X)",
+    assert.deepEqual(
+      await gebuchteMinuten(srv2),
+      [BILLED_MINUTES],
+      "zweiter /voice/status-Callback nach Restart bucht NICHT erneut (ein Ereignis, nicht zwei)",
     );
   } finally {
     await laufend.stop();

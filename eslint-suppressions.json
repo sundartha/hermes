@@ -444,7 +444,7 @@
       "count": 23
     },
     "max-params": {
-      "count": 13
+      "count": 12
     },
     "no-magic-numbers": {
       "count": 1
@@ -496,7 +496,7 @@
   },
   "src/telephony/outbound-gates.ts": {
     "id-length": {
-      "count": 9
+      "count": 8
     },
     "max-lines-per-function": {
       "count": 1
@@ -804,11 +804,6 @@
     }
   },
   "test/gemeinsam/usage-spend-month-axis.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/voice-budget-reconcile-finishcall.test.js": {
     "no-restricted-syntax": {
       "count": 1
     }

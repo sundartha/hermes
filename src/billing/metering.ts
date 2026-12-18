@@ -1,26 +1,15 @@
-import { config as defaultConfig } from "../config.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { callStartAnchorMs, carrierEndMsOf } from "../begriffe/anrufdauer.ts";
-import { chargeAnchorsOfUsage, numbersDueForMonthMeter } from "../store.js";
-import { tariffCentsPerMin } from "../telephony/outbound-gates.ts";
+import { numbersDueForMonthMeter } from "../store.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { yearMonthKey } from "../utils/month.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { KOSTENPROFIL } from "./kostenarten.ts";
-
-interface Tarifanruf {
-  to: string;
-  from: string;
-  direction?: string | undefined;
-  costProfile?: string | undefined;
-}
 
 interface Minutenanruf {
   answeredAt?: string | null | undefined;
   endedAt?: string | null | undefined;
 }
 
-type Anruf = Tarifanruf & Minutenanruf & { id: string; tenantId: string; estimatedCostCents?: number | null | undefined };
+type Anruf = Minutenanruf & { id: string; tenantId: string };
 
 interface Verbrauchsereignis {
   id?: string;
@@ -58,12 +47,6 @@ interface Monatsbilanz {
 interface Speicher {
   recordUsageEvent: (ereignis: Verbrauchsereignis) => unknown;
   recordUsageEventBestaetigt?: ((ereignis: Verbrauchsereignis) => Promise<void>) | null | undefined;
-  addVoiceUsageCostCents: (tenantId: string, costCents: number) => { spendMonthKey: string; budgetPeriodKey: string };
-  bucheAnrufKosten?: ((eingabe: { callId: string; tenantId: string; costCents: number }) => Promise<boolean>) | null | undefined;
-  recordCallEstimatedCostCents: (
-    callId: string,
-    beleg: { costCents: number; chargeAnchors: { spendMonthKey: string; periodKey: string } },
-  ) => Promise<unknown>;
 }
 
 export function voiceMinutesOf(call: Minutenanruf): number {
@@ -72,32 +55,9 @@ export function voiceMinutesOf(call: Minutenanruf): number {
   return Number.isFinite(minutes) ? minutes : 0;
 }
 
-export function callTariffCentsPerMin(call: Tarifanruf): number {
-  if (billsCalibratedInboundRate(call)) return defaultConfig.billing.voiceTariffInboundCents;
-  return tariffCentsPerMin(call.to, call.from);
-}
-
-function billsCalibratedInboundRate(call: Tarifanruf): boolean {
-  return call.direction === "inbound" && call.costProfile !== KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
-}
-
-function liveVoiceMinutesOf(call: Tarifanruf & Minutenanruf, nowMs: number): number {
-  const elapsedMs = carrierEndMsOf(call, nowMs) - callStartAnchorMs(call);
-  if (!Number.isFinite(elapsedMs)) return NaN;
-  return Math.max(0, Math.ceil(elapsedMs / MS_PER_MINUTE));
-}
-
-export function liveVoiceSpendCents(activeCalls: Tarifanruf[], nowMs: number): number {
-  return activeCalls.reduce(
-    (sum, call) => sum + liveVoiceMinutesOf(call, nowMs) * callTariffCentsPerMin(call),
-    0,
-  );
-}
-
 interface Messung {
   voiceMinutesOf: typeof voiceMinutesOf;
   recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
-  reconcileVoiceBudget: (call: Anruf) => Promise<void>;
   recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string, bestaetigungen: Bestaetigungen) => boolean;
   recordDueNumberMonthMeters: (
     s: Parameters<typeof numbersDueForMonthMeter>[0],
@@ -159,25 +119,10 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
       callId: call.id,
       kind: USAGE_EVENT_KIND.VOICE_MINUTE,
       quantity: minutes,
-      costCents: minutes * callTariffCentsPerMin(call),
+      costCents: 0,
       occurredAt: occurredAt ?? call.answeredAt ?? undefined,
     };
     return store.recordUsageEventBestaetigt?.(ereignis) ?? store.recordUsageEvent(ereignis);
-  }
-
-  async function reconcileVoiceBudget(call: Anruf): Promise<void> {
-    const minutes = voiceMinutesOf(call);
-    if (minutes <= 0 || Number.isInteger(call.estimatedCostCents)) return;
-    const estimatedCostCents = minutes * callTariffCentsPerMin(call);
-    if (store.bucheAnrufKosten) {
-      await store.bucheAnrufKosten({ callId: call.id, tenantId: call.tenantId, costCents: estimatedCostCents });
-      return;
-    }
-    const usage = store.addVoiceUsageCostCents(call.tenantId, estimatedCostCents);
-    await store.recordCallEstimatedCostCents(call.id, {
-      costCents: estimatedCostCents,
-      chargeAnchors: chargeAnchorsOfUsage(usage),
-    });
   }
 
   function monthlyRentCents(number: Nummer): number | null | undefined {
@@ -230,7 +175,6 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
   return {
     voiceMinutesOf,
     recordVoiceMinuteMeter,
-    reconcileVoiceBudget,
     recordNumberMonthMeter,
     recordDueNumberMonthMeters,
   };

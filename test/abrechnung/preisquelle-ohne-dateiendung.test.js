@@ -3,16 +3,14 @@ import { test } from "node:test";
 
 import { COST_LEDGER_MAP } from "../../src/billing/cost-ledger-map.ts";
 
-test("preisquelle-ohne-dateiendung: Outbound nennt callTariffCentsPerMin ohne Dateiendung", () => {
-  assert.match(
-    COST_LEDGER_MAP.voice_minute_outbound.preisquelle,
-    /^callTariffCentsPerMin \(billing\/metering\) ueber/,
-  );
-});
-
-test("preisquelle-ohne-dateiendung: Inbound nennt Funktion ohne Dateiendung", () => {
-  const text = COST_LEDGER_MAP.voice_minute_inbound.preisquelle;
-  assert.match(text, /^callTariffCentsPerMin \(billing\/metering\), Inbound-Zweig/);
+test("preisquelle-ohne-dateiendung: keine Preisquelle nennt die gestrichene Cent-Schätzung der Sprachminuten", () => {
+  for (const [schluessel, z] of Object.entries(COST_LEDGER_MAP)) {
+    assert.doesNotMatch(
+      z.preisquelle,
+      /callTariffCentsPerMin|tariffCentsPerMin|reconcileVoiceBudget|voiceTariff/,
+      `${schluessel}: die Cent-Schätzung beim Auflegen ist gestrichen, die Preisquelle nennt sie nicht mehr`,
+    );
+  }
 });
 
 test("preisquelle-ohne-dateiendung: keine Preisquelle nennt metering.js oder cost-truing.js", () => {

@@ -27,6 +27,8 @@ const EL_FRIST_MS = 2 * UHR_SCHRITT_MS;
 const EINMAL = 1;
 const NIE = 0;
 const TARIF_CENTS = 7;
+const KEINE_CENT = 0;
+const EINE_MINUTE = 1;
 const NUMMER_PRAEFIX = "+4915112396";
 const AUDIO_BYTES = 200_000;
 const FEHLVERSUCHE_IM_TAKT = 3;
@@ -202,6 +204,7 @@ const ANRUF_SQL = `SELECT status, answered_at AS "answeredAt", ended_at AS "ende
   FROM call WHERE id = $1`;
 const KOSTEN_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
 const MINUTE_SQL = `SELECT occurred_at AS "occurredAt" FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'`;
+const MENGEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const ersteZeile = async (text, werte) => {
   const { rows } = await umgebung.srv.sql(text, werte);
   return rows[0];
@@ -213,6 +216,10 @@ const abrechnungLog = (callId) =>
 const ALTER_ABRECHNUNG_LOG = "[billing] settle:";
 const NACHHOLEN_LOG = "[billing] nachholen:";
 const kostenCents = async () => (await ersteZeile(KOSTEN_SQL, [TENANT_ID]))?.cent ?? 0;
+const minutenVon = async (callId) => {
+  const { rows } = await umgebung.srv.sql(MENGEN_SQL, [callId]);
+  return rows.map((zeile) => zeile.minuten);
+};
 const taktLaeufe = () => vorkommen(umgebung.srv.stdout, TAKT_MELDUNG);
 const speicherBis = (t, bedingung) =>
   umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
@@ -351,7 +358,8 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
   await abgerechnetOderTakteVorbei(t, callId);
   const anruf = await anrufIn(callId);
   assert.ok(anruf.billedAt, "nach dem Entsperren ist der Anruf ohne Neustart im Fristen-Takt abgerechnet");
-  assert.equal((await kostenCents()) - vorher, TARIF_CENTS, "genau eine Minute zum Tarif gebucht");
+  assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "genau ein Ereignis voice_minute mit einer Minute");
+  assert.equal((await kostenCents()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht, auch nicht bei einem Tarif von 7 Cent");
   assert.equal(anruf.status, "failed", "Endstatus des Auflegens nach nicht abgespieltem Vorspann");
   assert.ok(
     Date.parse(anruf.endedAt) - Date.parse(anruf.answeredAt) < MS_PRO_MINUTE,
@@ -364,11 +372,10 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
     "die nachgeholte Minute traegt den Zeitpunkt des Abhebens, nicht das Ende des Anrufs",
   );
 
-  const gebucht = await kostenCents();
   await abgehobenerAnruf(t);
   umgebung.srv = await srv.neustart();
   await abgehobenerAnruf(t);
-  assert.equal(await kostenCents(), gebucht, "nach dem Neustart wird der nachgeholte Anruf nicht ein zweites Mal gebucht");
+  assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "nach dem Neustart wird der nachgeholte Anruf nicht ein zweites Mal gebucht");
 });
 
 test("8136-K2: scheitert die Abrechnung eines nie abgehobenen Anrufs beim Auflegen am gesperrten Speicher, wird er nach dem Entsperren im Fristen-Takt als abgerechnet markiert, ohne Sprachminute und ohne Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {

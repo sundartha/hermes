@@ -12,7 +12,7 @@ import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { ELEVENLABS_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { makeMetering, voiceMinutesOf, callTariffCentsPerMin } from "../../src/billing/metering.ts";
+import { makeMetering, voiceMinutesOf } from "../../src/billing/metering.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -62,12 +62,7 @@ async function seedeBeendetenCall(store) {
   return call;
 }
 
-async function erwarteteBuchungCents(store, callId) {
-  const call = await store.leseCall(callId);
-  const cents = voiceMinutesOf(call) * callTariffCentsPerMin(call);
-  assert.ok(cents > 0, "Messvoraussetzung: eine Buchung muss von null unterscheidbar sein");
-  return cents;
-}
+const EINMAL_GEBUCHT = Object.freeze({ budgetCents: 0, meterBelege: 1 });
 
 function buchungsachsen(store, callId) {
   const state = store.load();
@@ -88,10 +83,11 @@ test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einma
 
   await auflegeEreignis(store, finishCall, call.id)();
 
-  assert.deepEqual(buchungsachsen(store, call.id), {
-    budgetCents: await erwarteteBuchungCents(store, call.id),
-    meterBelege: 1,
-  });
+  assert.deepEqual(
+    buchungsachsen(store, call.id),
+    EINMAL_GEBUCHT,
+    "genau ein Beleg voice_minute und beim Auflegen keine Cent-Schätzung auf den Kosten des Mandanten",
+  );
   assert.ok((await store.leseCall(call.id)).billedAt, "der Bucht-Riegel steht nach der Buchung");
 });
 
@@ -99,33 +95,30 @@ test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nich
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
-  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(store, finishCall, call.id)();
   await auflegeEreignis(store, finishCall, call.id)();
 
-  assert.deepEqual(buchungsachsen(store, call.id), einmal);
+  assert.deepEqual(buchungsachsen(store, call.id), EINMAL_GEBUCHT);
 });
 
 test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppelt", async () => {
   const store0 = await oeffneStore(await neuePglite());
   const { store, finishCall } = verdrahteFinishCall(store0);
   const call = await seedeBeendetenCall(store);
-  const einmal = { budgetCents: await erwarteteBuchungCents(store, call.id), meterBelege: 1 };
 
   await Promise.all([
     auflegeEreignis(store, finishCall, call.id)(),
     auflegeEreignis(store, finishCall, call.id)(),
   ]);
 
-  assert.deepEqual(buchungsachsen(store, call.id), einmal);
+  assert.deepEqual(buchungsachsen(store, call.id), EINMAL_GEBUCHT);
 });
 
 test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereignis nicht erneut", async () => {
   const db = await neuePglite();
   const ersterProzess = verdrahteFinishCall(await oeffneStore(db));
   const call = await seedeBeendetenCall(ersterProzess.store);
-  const einmal = { budgetCents: await erwarteteBuchungCents(ersterProzess.store, call.id), meterBelege: 1 };
 
   await auflegeEreignis(ersterProzess.store, ersterProzess.finishCall, call.id)();
   await ersterProzess.store.save();
@@ -139,7 +132,7 @@ test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereig
 
   await auflegeEreignis(zweiterProzess.store, zweiterProzess.finishCall, call.id)();
 
-  assert.deepEqual(buchungsachsen(zweiterProzess.store, call.id), einmal);
+  assert.deepEqual(buchungsachsen(zweiterProzess.store, call.id), EINMAL_GEBUCHT);
 });
 
 const ABGLEICH_ZEITGRENZE_MS = 120_000;

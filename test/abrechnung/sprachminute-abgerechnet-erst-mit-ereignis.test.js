@@ -22,7 +22,7 @@ const ABSENDER = "+4915112345678";
 const ANGENOMMEN = "2026-09-15T07:55:00.000Z";
 const BEENDET = "2026-09-15T08:00:00.000Z";
 const MINUTEN = 5;
-const KOSTEN_CENT = 100;
+const KEINE_CENT = 0;
 const ZEITGRENZE_MS = 120_000;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
 const SCHREIBFEHLER_LOG = "[pg] nutzungsereignisse fehlgeschlagen: Datenbank weg";
@@ -152,10 +152,10 @@ const minutenZeile = ({ callId }) => ({
   kind: "voice_minute",
   call_id: callId,
   quantity: MINUTEN,
-  cost_cents: KOSTEN_CENT,
+  cost_cents: KEINE_CENT,
 });
 
-const abgerechnet = (wert) => ({ beendet: true, abgerechnet: wert, kosten: KOSTEN_CENT });
+const abgerechnet = (wert) => ({ beendet: true, abgerechnet: wert, kosten: null });
 
 async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
   const lauf = await abzugMitAnruf({ angenommen });
@@ -180,23 +180,23 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
   assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)]);
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(true));
-  assert.equal(await gebucht(lauf), KOSTEN_CENT);
+  assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Scheitert das Schreiben des Ereignisses, ist die Kostendecke gebucht und der Anruf nicht abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht und der Anruf nicht abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.ereignis });
 
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
   assert.deepEqual(await zeilen(lauf), []);
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(false));
-  assert.equal(await gebucht(lauf), KOSTEN_CENT);
+  assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   const { text } = lauf.hermes.ausgabe;
   const logzeilen = text.split("\n");
   assert.ok(logzeilen.includes(SCHREIBFEHLER_LOG), text);
   assert.ok(logzeilen.includes(abrechnungLog(lauf.callId)), text);
 });
 
-test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die Kostendecke erneut zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.ereignis });
 
   const danach = await zweiterAbschluss(t, lauf, STOERUNG.ereignis);
@@ -204,7 +204,7 @@ test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne die
   assert.deepEqual(danach.antwort, GUTFALL_ANTWORT);
   assert.deepEqual(await zeilen(danach), [minutenZeile(danach)]);
   assert.deepEqual(await anrufZeile(danach), abgerechnet(true));
-  assert.equal(await gebucht(danach), KOSTEN_CENT);
+  assert.equal(await gebucht(danach), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
 test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis an und bucht nichts nach", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -216,15 +216,15 @@ test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis a
 
   assert.deepEqual(await zeilen(danach), [minutenZeile(danach)]);
   assert.deepEqual(await anrufZeile(danach), abgerechnet(true));
-  assert.equal(await gebucht(danach), KOSTEN_CENT);
+  assert.equal(await gebucht(danach), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Bei abgeschalteter Zahlung entsteht das Sprachminuten-Ereignis, die Kostendecke ist gebucht und der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Bei abgeschalteter Zahlung entsteht das Sprachminuten-Ereignis, keine Cent-Schätzung ist gebucht und der Anruf abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { zahlung: "false" });
 
   assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)], "auch mit PAYMENT_ENABLED=false schreibt das Anrufende das Sprachminuten-Ereignis");
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(true));
-  assert.equal(await gebucht(lauf), KOSTEN_CENT);
+  assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
 test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -232,7 +232,7 @@ test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt 
 
   assert.deepEqual(await zeilen(lauf), []);
   assert.deepEqual(await anrufZeile(lauf), { beendet: true, abgerechnet: true, kosten: null });
-  assert.equal(await gebucht(lauf), 0);
+  assert.equal(await gebucht(lauf), KEINE_CENT);
 });
 
 test("Ein zweites Erfassen derselben Ereignis-Id legt weder im Speicher noch in der Tabelle ein zweites Ereignis an", async () => {
@@ -240,7 +240,7 @@ test("Ein zweites Erfassen derselben Ereignis-Id legt weder im Speicher noch in 
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
   await store.drainFlushes();
-  const minute = { id: "ue_voice_call_doppelt", tenantId: MANDANT, callId: "call_doppelt", kind: "voice_minute", quantity: MINUTEN, costCents: KOSTEN_CENT };
+  const minute = { id: "ue_voice_call_doppelt", tenantId: MANDANT, callId: "call_doppelt", kind: "voice_minute", quantity: MINUTEN, costCents: KEINE_CENT };
 
   const anderes = store.recordUsageEvent({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });
   const erstes = store.recordUsageEvent(minute);

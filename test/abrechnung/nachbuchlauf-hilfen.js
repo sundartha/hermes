@@ -17,7 +17,7 @@ import { neuePglite } from "../pglite-helfer.js";
 export const MANDANT_A = "tenant_nachbuch_a";
 export const MANDANT_B = "tenant_nachbuch_b";
 export const MINUTEN = 5;
-export const KOSTEN_CENT = 100;
+export const KEINE_CENT = 0;
 export const MS_JE_MINUTE = 60_000;
 const MS_JE_STUNDE = 60 * MS_JE_MINUTE;
 export const JETZT = "2027-03-15T12:00:00.000Z";
@@ -43,18 +43,13 @@ export const EREIGNIS_HEILUNG = "DROP TRIGGER ereignis_weg ON usage_event";
 
 const vorStunden = (stunden) => new Date(Date.parse(JETZT) - stunden * MS_JE_STUNDE).toISOString();
 
-export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, kosten = KOSTEN_CENT, beendet = true, dauerMinuten = MINUTEN } = {}) {
+export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, beendet = true, dauerMinuten = MINUTEN } = {}) {
   const call = speicher.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: mandant, provider: "telnyx" });
   const ende = vorStunden(endeVorStunden);
   const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
   if (beendet) await speicher.setCallEndedAt(call.id, "completed", ende);
-  if (kosten !== null) {
-    speicher.addVoiceUsageCostCents(mandant, kosten);
-    await speicher.drainFlushes();
-    await speicher.recordCallEstimatedCostCents(call.id, { costCents: kosten, chargeAnchors: { spendMonthKey: "2026-09", periodKey: "2026-09" } });
-  }
   await speicher.drainFlushes();
   return { callId: call.id, mandant, ende, angenommen };
 }
@@ -186,6 +181,6 @@ export const minutenEreignis = ({ callId, angenommen }) => ({
   kind: "voice_minute",
   call_id: callId,
   quantity: MINUTEN,
-  cost_cents: KOSTEN_CENT,
+  cost_cents: KEINE_CENT,
   occurred_at: angenommen,
 });

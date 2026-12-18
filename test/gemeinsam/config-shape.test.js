@@ -25,9 +25,6 @@ test("OUT-23 (Mechanismus, gruen) - Laendercode-Praefixe sind casing-frei per Ko
   for (const code of config.safety.allowedCountryCodes) {
     assert.match(code, E164_PREFIX_OR_WILDCARD, `ALLOWED_COUNTRY_CODES-Eintrag '${code}' ist kein E.164-Praefix`);
   }
-  for (const prefix of config.billing.voiceTariffDomesticPrefixes) {
-    assert.match(prefix, /^\+\d+$/, `Inlands-Vorwahl '${prefix}' ist kein E.164-Praefix`);
-  }
 });
 
 test("Proxy-Guard: Symbol-Zugriffe werden NICHT bewacht (kein Crash bei util.inspect)", () => {

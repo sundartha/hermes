@@ -13,19 +13,18 @@ const FELDER = [
   "costCorrectionMicroCentsRem",
   "spendMonthKey",
   "spendMonthCostCents",
-  "budgetPeriodKey",
   "budgetPeriodBaselineCents",
 ];
 
 const ANLEGEN_SQL = `INSERT INTO usage (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING`;
 const SPERREN_SQL = `SELECT input_tokens, output_tokens, calls, tts_characters, cost_eur,
   spend_month_key, spend_month_cost_cents, cost_correction_micro_cents_rem,
-  budget_period_key, budget_period_baseline_cents
+  budget_period_baseline_cents
   FROM usage WHERE tenant_id = $1 FOR UPDATE`;
 const SCHREIBEN_SQL = `UPDATE usage SET input_tokens=$2, output_tokens=$3, calls=$4, tts_characters=$5,
   cost_eur=CASE WHEN $6::numeric IS NULL OR cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
     THEN cost_eur ELSE $6::numeric END, spend_month_key=$7, spend_month_cost_cents=$8, cost_correction_micro_cents_rem=$9,
-  budget_period_key=$10, budget_period_baseline_cents=$11 WHERE tenant_id = $1`;
+  budget_period_baseline_cents=$10 WHERE tenant_id = $1`;
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
@@ -75,7 +74,6 @@ function ausZeile(zeile, tenantId) {
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
     costCorrectionMicroCentsRem: Number(zeile.cost_correction_micro_cents_rem),
-    budgetPeriodKey: zeile.budget_period_key ?? null,
     budgetPeriodBaselineCents: Number(zeile.budget_period_baseline_cents),
   };
 }
@@ -117,19 +115,9 @@ function monatZusammen({ db, aktuell, basis }, uebertrag) {
   return { spendMonthKey: schluessel, spendMonthCostCents: Math.max(0, vorhanden + (zaehlt ? eigen + uebertrag : 0)) };
 }
 
-function zeitraumZusammen(stand, kosten) {
-  const { db, aktuell, basis } = stand;
-  const costCents = kosten.costCents;
-  if (kosten.uebernommen)
-    return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: db.budgetPeriodBaselineCents };
-  if (aktuell.budgetPeriodKey === basis.budgetPeriodKey)
-    return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: zuwachs("budgetPeriodBaselineCents", stand) };
-  const schluessel = laterMonotonicKey(db.budgetPeriodKey, aktuell.budgetPeriodKey);
-  const anker =
-    schluessel === db.budgetPeriodKey
-      ? db.budgetPeriodBaselineCents
-      : costCents - (aktuell.costCents - aktuell.budgetPeriodBaselineCents);
-  return { budgetPeriodKey: schluessel, budgetPeriodBaselineCents: anker };
+function ankerZusammen(stand, kosten) {
+  if (kosten.uebernommen) return { budgetPeriodBaselineCents: stand.db.budgetPeriodBaselineCents };
+  return { budgetPeriodBaselineCents: zuwachs("budgetPeriodBaselineCents", stand) };
 }
 
 function ankerPruefen({ db, tenantId }, kosten) {
@@ -147,7 +135,7 @@ function zusammenfuehren(stand) {
     costCents: kosten.costCents,
     costCorrectionMicroCentsRem: kosten.costCorrectionMicroCentsRem,
     ...monatZusammen(stand, kosten.uebertrag),
-    ...zeitraumZusammen(stand, kosten),
+    ...ankerZusammen(stand, kosten),
   };
 }
 
@@ -179,7 +167,6 @@ export function nutzungZeileSchreiben(client, tenantId, neu) {
     neu.spendMonthKey,
     neu.spendMonthCostCents,
     neu.costCorrectionMicroCentsRem,
-    neu.budgetPeriodKey,
     neu.budgetPeriodBaselineCents,
   ]);
 }

@@ -127,13 +127,6 @@ const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
 export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
 
-export const hasCountryPrefix = (number: unknown, prefix: string): boolean =>
-  typeof number === "string" && number.startsWith(prefix);
-
-function domesticPrefixOf(number: unknown) {
-  return defaultConfig.billing.voiceTariffDomesticPrefixes.find((p) => hasCountryPrefix(number, p)) ?? null;
-}
-
 const soldByPlatform = (fromNumber: unknown) => hatKaufbareVorwahl(fromNumber);
 
 function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
@@ -144,17 +137,6 @@ function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
   const targetCountry = countryForE164(to);
   if (!targetCountry || targetCountry !== (tenantCountry ?? "").toUpperCase()) return false;
   return countryForE164(fromNumber) !== targetCountry;
-}
-
-export function isDomesticLeg(to: unknown, from: unknown): boolean {
-  const toPrefix = domesticPrefixOf(to);
-  return toPrefix !== null && toPrefix === domesticPrefixOf(from);
-}
-
-export function tariffCentsPerMin(to: unknown, from: unknown): number {
-  return isDomesticLeg(to, from)
-    ? defaultConfig.billing.voiceTariffDomesticCents
-    : defaultConfig.billing.voiceTariffDefaultCents;
 }
 
 const GATE_CHAIN_LENGTH = 14;

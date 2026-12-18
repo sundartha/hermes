@@ -32,7 +32,6 @@
     "test/abrechnung/bk4-self-service-quota.test.js",
     "test/abrechnung/fw2-llm-billing-latch.test.js",
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
-    "test/abrechnung/iel-b2-tarif.test.js",
     "test/abrechnung/kv2-4-el-kosten-beleg.test.js",
     "test/abrechnung/nur-us-nummern-zahlung.test.js",
     "test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js",

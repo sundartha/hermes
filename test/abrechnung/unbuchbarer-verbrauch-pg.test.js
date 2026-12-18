@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const MANDANT = BOOTSTRAP_TENANT_ID;
@@ -80,7 +80,7 @@ for (const [roh, cent] of [["0", 0], ["0.004", 0], ["0.006", 1]]) {
 
 test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt die laufende Instanz und eine zweite, die die Zeile nie geschrieben hat", async (t) => {
   const { db, runner, store } = await makePgTestStore();
-  store.addVoiceUsageCostCents(MANDANT, 40);
+  store.addResearchFeeCostCents(MANDANT, 40);
   await store.save();
   const zweite = await neueInstanz(runner);
   assert.equal(nutzung(zweite).costCents, 40);
@@ -93,12 +93,12 @@ test("Auffrischen: wird der Verbrauch nach dem Start auf -0,01 gesetzt, sperrt d
   assert.ok(korruptZeile(log.zeilen, MANDANT, "-0.01"), `Logzeile beim Auffrischen fehlt:\n${log.text()}`);
 });
 
-test("Gesperrt geladen: KI-Kosten von 6 Euro und Anrufkosten machen den Verbrauch nicht wieder lesbar", async (t) => {
+test("Gesperrt geladen: KI-Kosten von 6 Euro und eine Suchgebühr machen den Verbrauch nicht wieder lesbar", async (t) => {
   const { speicher } = await gesperrtGeladen(t, "-5");
   speicher.trackUsage(MANDANT, tokensOf(600 * TOKENS_JE_CENT), KI_PREISE);
   assertGesperrt(speicher, "nach KI-Kosten");
-  speicher.addVoiceUsageCostCents(MANDANT, 25);
-  assertGesperrt(speicher, "nach Anrufkosten");
+  speicher.addResearchFeeCostCents(MANDANT, 25);
+  assertGesperrt(speicher, "nach der Suchgebühr");
 });
 
 test("Halber Cent: nach save() mit calls + 1 steht cost_eur weiter auf -0.004, calls ist gespeichert", async (t) => {
@@ -118,7 +118,7 @@ test("Speichern zweier Mandanten: B wird gespeichert und normal geprüft, bei A 
   const speicher = await neueInstanz(runner);
   await speicher.ensureTenant(ANDERER_MANDANT);
   nutzung(speicher).calls += 1;
-  speicher.addVoiceUsageCostCents(ANDERER_MANDANT, 30);
+  speicher.addResearchFeeCostCents(ANDERER_MANDANT, 30);
   nutzung(speicher, ANDERER_MANDANT).calls += 2;
   await speicher.save();
   const a = await zeile(db, MANDANT);
@@ -148,37 +148,6 @@ test("Monatszähler -5 und cost_eur -5 in der Datenbank: save() mit calls + 1 sp
   assert.ok(!log.text().includes("Nutzung speichern fehlgeschlagen"), log.text());
 });
 
-test("Anrufkosten eines gesperrten Mandanten: cost_eur bleibt -5, die Logzeile nennt Mandant, Anruf und Cent, die Buchung wirft nicht", async (t) => {
-  const { db, runner, store } = await makePgTestStore();
-  const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: MANDANT, provider: "telnyx" });
-  await store.persistCall(call.id);
-  await store.drainFlushes();
-  await setzeZeile(db, { cost_eur: "-5" });
-  const log = protokoll(t);
-  const speicher = await neueInstanz(runner);
-  log.leeren();
-  await pflichtSchreibwegeVon(speicher).bucheAnrufKosten({ callId: call.id, tenantId: MANDANT, costCents: 77 });
-  assert.equal(Number((await zeile(db)).kosten), -5, "cost_eur bleibt stehen");
-  const meldung = log.zeilen.find((z) => z.includes(MANDANT) && z.includes(call.id) && z.includes("77"));
-  assert.ok(meldung, `Logzeile mit Mandant, Anruf und Cent fehlt:\n${log.text()}`);
-  assertGesperrt(speicher, "nach den Anrufkosten");
-});
-
-test("Anrufkosten eines gültigen Mandanten: cost_eur wächst um 77 Cent, keine Logzeile mit Anruf und Cent", async (t) => {
-  const { db, runner, store } = await makePgTestStore();
-  const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Test", tenantId: MANDANT, provider: "telnyx" });
-  await store.persistCall(call.id);
-  await store.drainFlushes();
-  await setzeZeile(db, { cost_eur: "0.20" });
-  const log = protokoll(t);
-  const speicher = await neueInstanz(runner);
-  log.leeren();
-  await pflichtSchreibwegeVon(speicher).bucheAnrufKosten({ callId: call.id, tenantId: MANDANT, costCents: 77 });
-  assert.equal(Number((await zeile(db)).kosten), 0.97, "die Anrufkosten werden gebucht");
-  const meldung = log.zeilen.find((z) => z.includes(call.id) && z.includes("77"));
-  assert.equal(meldung, undefined, `bei einem gültigen Mandanten gibt es keine Zeile mit Anruf und Cent:\n${log.text()}`);
-});
-
 for (const roh of ["-5", "NaN"]) {
   test(`Reparatur ab ${roh} ohne Neustart: Gesamtstand genau 40 Cent, Monatsbuchungen der Sperre bleiben, das Speichern behält 0.40`, async (t) => {
     const { db, runner } = await makePgTestStore();
@@ -201,7 +170,7 @@ for (const roh of ["-5", "NaN"]) {
     const repariert = await zeile(db);
     assert.equal(Number(repariert.kosten), 0.4, "das Speichern schreibt den reparierten Wert nicht um");
     assert.deepEqual([repariert.monat, Number(repariert.monat_cent)], [SPAETER_MONAT, 50], "die 30 Cent der Sperre zählen im Monat weiter");
-    speicher.addVoiceUsageCostCents(MANDANT, 5);
+    speicher.addResearchFeeCostCents(MANDANT, 5);
     await speicher.save();
     assert.equal(Number((await zeile(db)).kosten), 0.45, "nur neue Kosten kommen hinzu");
   });

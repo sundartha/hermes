@@ -186,16 +186,6 @@ services:
         sync: false
       - key: INBOUND_OWNER_GREETING_TENANT_IDS
         sync: false
-      - key: VOICE_TARIFF_DOMESTIC_CENTS
-        value: "20"
-      - key: VOICE_TARIFF_DEFAULT_CENTS
-        value: "30"
-      - key: VOICE_TARIFF_INBOUND_CENTS
-        value: "6"
-      - key: VOICE_TARIFF_FULL_COST_FLOOR_CENTS
-        value: "15"
-      - key: VOICE_TARIFF_GRUNDBETRAG_CENTS
-        value: ""
       - key: PLATFORM_ALERT_SMS_TO
         sync: false
       - key: METRIKEN_OTLP_URL

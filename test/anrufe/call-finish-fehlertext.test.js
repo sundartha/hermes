@@ -37,10 +37,10 @@ test("Abrechnung scheitert mit einem Text: finishCall lehnt mit dem Text ab, ohn
   const abgeschlossen = [];
   const speicher = { markInboxEntry: async (id) => abgeschlossen.push(id) };
   const metering = {
-    recordVoiceMinuteMeter: () => {},
-    reconcileVoiceBudget: async () => {
+    recordVoiceMinuteMeter: async () => {
       throw "Abrechnung kaputt";
     },
+    reconcileVoiceBudget: async () => {},
   };
   const { abschluss, call } = await baue({ speicher, metering });
   await assert.rejects(abschluss.finishCall(call), (grund) => grund === "Abrechnung kaputt");
@@ -51,10 +51,10 @@ test("Abrechnung scheitert mit einem Text: finishCall lehnt mit dem Text ab, ohn
 test("Abrechnung scheitert mit einem Error: finishCall lehnt mit genau diesem Error ab, ohne eigene Logzeile", async (t) => {
   const fehler = fange(t, "error");
   const metering = {
-    recordVoiceMinuteMeter: () => {},
-    reconcileVoiceBudget: async () => {
+    recordVoiceMinuteMeter: async () => {
       throw new Error("Abrechnung defekt");
     },
+    reconcileVoiceBudget: async () => {},
   };
   const { abschluss, call } = await baue({ metering });
   await assert.rejects(abschluss.finishCall(call), { message: "Abrechnung defekt" });

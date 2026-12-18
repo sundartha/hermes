@@ -8,6 +8,8 @@ const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
 const ENDED_AT = "2026-01-01T00:05:00.000Z";
 const BILLED_MINUTES = 5;
 const DOMESTIC_TARIFF_CENTS = 20;
+const KEINE_CENT = 0;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const DOMESTIC_TO = "+4915112345678";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -66,7 +68,9 @@ test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status meld
     const store = await srv.leseSpeicher();
     assert.equal(meldungen(store, "abschluss_fertig"), 1);
     assert.equal(meldungen(store, "abschluss_fehl"), 1);
-    assert.equal(store.usage[BOOTSTRAP_TENANT_ID].costCents, BILLED_MINUTES * DOMESTIC_TARIFF_CENTS);
+    const { rows } = await srv.sql(MINUTEN_SQL, ["abschluss_fertig"]);
+    assert.deepEqual(rows.map((zeile) => zeile.minuten), [BILLED_MINUTES], "genau ein Ereignis voice_minute mit allen Minuten");
+    assert.equal(store.usage[BOOTSTRAP_TENANT_ID].costCents, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   } finally {
     await srv.stop();
   }

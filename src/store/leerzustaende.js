@@ -13,7 +13,6 @@ export function emptyUsage() {
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodKey: null,
     budgetPeriodBaselineCents: 0,
   };
 }
