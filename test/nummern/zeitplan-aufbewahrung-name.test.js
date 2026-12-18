@@ -30,7 +30,6 @@ const ANRUFKOSTEN_CRON = "*/1 * * * *";
 const SWEEP_NAMEN = [
   "cost-truing",
   "number-month",
-  "cost-cross-check",
   "outage-recovery",
   "outage-selftest",
   "outage-hold-escalation",

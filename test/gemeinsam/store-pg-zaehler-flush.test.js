@@ -6,7 +6,6 @@ const NOW_ISO = "2026-11-08T10:00:00.000Z";
 const KEIN_ZYKLUS_DATUM = "kein-datum";
 const PLATFORM_CHARS = 238;
 const TENANT_CHARS = 729;
-const MONATSSCHLUESSEL = "2026-10";
 
 async function mitFlushZaehler() {
   const { store, runner } = await makePgTestStore();
@@ -89,22 +88,4 @@ test("recordRelayTtsCharacters mit 0 Zeichen flusht nicht", async () => {
     store.recordRelayTtsCharacters(BOOTSTRAP_TENANT_ID, 0, NOW_ISO),
   );
   assert.equal(flushes, 0);
-});
-
-test("markCostCrossCheckAttempted persistiert den Monatsschluessel ueber einen Neustart", async () => {
-  const { store, runner } = await mitFlushZaehler();
-  store.markCostCrossCheckAttempted(MONATSSCHLUESSEL);
-  await store.drainFlushes();
-
-  const geoeffnet = await neuGeoeffnet(runner);
-  assert.equal((await geoeffnet.costCrossCheckZustand()).costCrossCheck.lastCheckedMonthKey, MONATSSCHLUESSEL);
-});
-
-test("markCostCrossCheckAttempted schreibt beim zweiten Aufruf mit unveraendertem Stand genau eine Zeile statt den Bestand", async () => {
-  const { store, zaehler } = await mitFlushZaehler();
-  store.markCostCrossCheckAttempted(MONATSSCHLUESSEL);
-  const { flushes } = await flushesDurch(store, zaehler, () =>
-    store.markCostCrossCheckAttempted(MONATSSCHLUESSEL),
-  );
-  assert.equal(flushes, 1);
 });

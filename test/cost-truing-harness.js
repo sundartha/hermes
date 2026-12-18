@@ -1,6 +1,6 @@
 import {
   createCall, recordCallCostTruingResult, applyCostCorrectionCents, recordRelayTtsCharacters,
-  markCrossCheckAttempted, recordCallCostEvidence, callCostEvidence,
+  recordCallCostEvidence, callCostEvidence,
   schliesseKostenAbgleich, oeffneKostenAbgleichErneut,
 } from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
@@ -27,12 +27,6 @@ export function makeStubStore(state, { nowMs = Date.now(), billing = fakeConfig(
     },
     recordRelayTtsCharacters(tenantId, chars, nowIso) {
       return recordRelayTtsCharacters(state, { tenantId, chars, cfg: billing, nowIso }).warning;
-    },
-    markCostCrossCheckAttempted(monthKey) {
-      markCrossCheckAttempted(state, monthKey);
-    },
-    costCrossCheckZustand() {
-      return { costCrossCheck: state.costCrossCheck };
     },
     recordCallCostEvidence(eingabe) {
       return recordCallCostEvidence(state, eingabe);

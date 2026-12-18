@@ -17,7 +17,6 @@ const MINUTE_MS = 60_000;
 const DREI_TAGE_MS = 3 * TAG_MS;
 const PRAEFIX_INLAND = "+49";
 const BELEG_MIKRO_CENTS = 8_636_870;
-const MONAT = "2026-11";
 const ZEILEN_LESEN = "FROM call WHERE tenant_id";
 
 const ROUTEN_KONFIG = withConfigNamespaces({
@@ -164,28 +163,10 @@ test("BERICHT-SQL-LESEFEHLER: faellt das Lesen der Anrufe aus, antworten beide B
 test("BERICHT-SQL-ABGLEICH-ZUSTAND: der Abgleich-Zustand des Sweeps enthaelt Anrufe einer anderen Instanz und wirft bei Lesefehler", async () => {
   await mitZweiteInstanz(async ({ db, store, lesefehler }) => {
     await legeAnrufAnderenInstanzAn(db, { id: "call_bericht_unbeantwortet", ende: vorVielen(MINUTE_MS) });
-    const abgleich = speicherBereiche(store).kostenabgleich;
+    const abgleich = speicherBereiche(store).kostenkorrektur;
+    assert.ok(abgleich, "der Abgleich-Zustand des Sweeps liegt im Bereich kostenkorrektur");
     assert.deepEqual((await abgleich.abgleichZustand()).calls.map((anruf) => anruf.id), ["call_bericht_unbeantwortet"]);
     lesefehler.setze(true);
     await assert.rejects(abgleich.abgleichZustand(), /bericht-lesen-ausgefallen/);
-  });
-});
-
-test("BERICHT-SQL-QUERPRUEFUNG: die Monatssumme der Querpruefung enthaelt belegte Anrufe einer anderen Instanz und wirft bei Lesefehler", async () => {
-  await mitZweiteInstanz(async ({ db, store, lesefehler }) => {
-    await legeAnrufAnderenInstanzAn(db, {
-      id: "call_bericht_monat",
-      angenommen: vorVielen(11 * MINUTE_MS),
-      ende: vorVielen(10 * MINUTE_MS),
-      belegtAm: vorVielen(MINUTE_MS),
-      herkunft: COST_TRUING_SOURCE.DETAIL_RECORDS,
-      mikroCents: BELEG_MIKRO_CENTS,
-      monat: MONAT,
-    });
-    const abgleich = speicherBereiche(store).kostenabgleich;
-    const eingabe = { monthKey: MONAT, belegSummeJeTraeger: () => [] };
-    assert.equal((await abgleich.querpruefungSummen(eingabe)).istGesamtMicroCents, BELEG_MIKRO_CENTS);
-    lesefehler.setze(true);
-    await assert.rejects(abgleich.querpruefungSummen(eingabe), /bericht-lesen-ausgefallen/);
   });
 });
