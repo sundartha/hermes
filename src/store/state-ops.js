@@ -15,7 +15,6 @@ import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { istBekanntesKostenprofil } from "../billing/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
 import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
@@ -276,9 +275,6 @@ export function createCall(
     elDetectorCounts: null,
     failureReason: null,
     billedAt: null,
-    estimatedCostCents: null,
-    estimatedCostSpendMonthKey: null,
-    estimatedCostPeriodKey: null,
     actualCostMicroCents: null,
     costTruedAt: null,
     costTruedSource: null,
@@ -503,24 +499,6 @@ export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTe
     return entry;
   });
   return { entries, remaining: candidates.length - delivered.length, marked };
-}
-
-export function chargeAnchorsOfUsage(bucket) {
-  return { spendMonthKey: bucket.spendMonthKey, periodKey: bucket.budgetPeriodKey };
-}
-
-export function chargeAnchorsOfCall(call) {
-  return { spendMonthKey: call.estimatedCostSpendMonthKey, periodKey: call.estimatedCostPeriodKey };
-}
-
-export function recordCallEstimatedCostCents(state, callId, { costCents, chargeAnchors }) {
-  const call = getCall(state, callId);
-  if (!call || call.estimatedCostCents !== null || !isBookableCents(costCents))
-    return { call: call || null, changed: false };
-  call.estimatedCostCents = costCents;
-  call.estimatedCostSpendMonthKey = chargeAnchors.spendMonthKey;
-  call.estimatedCostPeriodKey = chargeAnchors.periodKey;
-  return { call, changed: true };
 }
 
 export function recordFailureReason(state, callId, reason) {
@@ -1088,10 +1066,6 @@ export function bootstrapTenant(s, e164, tenantId, provider = DEFAULT_PROVIDER) 
 
 export function trackUsage(state, tenantId, tokens, cfg, nowIso) {
   return tokenNutzungBuchen(state, { tenantId, tokens, cfg, nowIso });
-}
-
-export function addVoiceUsageCostCents(state, tenantId, costCents, nowIso) {
-  return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addVoiceUsageCostCents" });
 }
 
 export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {

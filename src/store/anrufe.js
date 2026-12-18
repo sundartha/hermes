@@ -108,12 +108,6 @@ const FELDER = {
     werte: (call) => [call.webhookAnchors.length ? JSON.stringify(call.webhookAnchors) : null],
     aendern: ops.recordWebhookAnchors,
   },
-  geschaetzteKosten: {
-    sql: `UPDATE call SET estimated_cost_cents = $3, estimated_cost_spend_month_key = $4, estimated_cost_period_key = $5
-      WHERE tenant_id = $1 AND id = $2 AND estimated_cost_cents IS NULL`,
-    werte: (call) => [call.estimatedCostCents, call.estimatedCostSpendMonthKey, call.estimatedCostPeriodKey],
-    aendern: ops.recordCallEstimatedCostCents,
-  },
   bruecke: EINMAL_MARKE("bridged_at", "bridgedAt", ops.recordBridgedAt),
   detektorZaehlung: {
     sql: `UPDATE call SET el_detector_counts = $3 WHERE tenant_id = $1 AND id = $2 AND el_detector_counts IS NULL`,
@@ -191,7 +185,6 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     markBilled: feld("abgerechnet"),
     markInboxEntry: feld("posteingang"),
     recordWebhookAnchors: feld("webhookAnker"),
-    recordCallEstimatedCostCents: feld("geschaetzteKosten"),
     recordElDetectorCounts: feld("detektorZaehlung"),
     recordBridgedAt: feld("bruecke"),
     ...macheZaehlerSql({ einreihen, lese }),

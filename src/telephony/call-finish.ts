@@ -72,7 +72,6 @@ interface Konfiguration extends AlarmConfig {
 
 interface Metering {
   recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
-  reconcileVoiceBudget: (call: Anruf) => Promise<unknown>;
 }
 
 interface Metriken {
@@ -325,8 +324,7 @@ export function makeCallFinish({
     if (call.billedAt) return;
     if (call.answeredAt && !endeGespeichert(call)) throw new Error("Ende nicht gespeichert");
     const meldet = !nachbuchung?.ereignisVorhanden;
-    const ereignis = meldet ? metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt) : null;
-    await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
+    if (meldet) await metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt);
     await store.markBilled(call.id);
   }
 

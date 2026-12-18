@@ -189,7 +189,6 @@ function setzeBackend(neu) {
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
-  bucheAnrufKosten = neu.bucheAnrufKosten;
 }
 
 async function pgOeffnen() {
@@ -240,7 +239,6 @@ export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
-export let bucheAnrufKosten = null;
 
 export const {
   poolZustand,
@@ -303,7 +301,6 @@ export const {
   recordWebhookAnchors,
   markInboxEntry,
   takeInboxEntries,
-  recordCallEstimatedCostCents,
   recordFailureReason,
   recordElevenlabsConversationId,
   recordSipCallId,
@@ -361,7 +358,6 @@ export const {
   anderesAnrufMitKonversation,
   anrufeDesMandanten,
   numberHasActiveCall,
-  addVoiceUsageCostCents,
   addResearchFeeCostCents,
   recordTtsCharacters,
   platformTtsUsageView,
@@ -460,8 +456,6 @@ export {
   aiCostCents,
   attachNumberRegistration,
   callLookups,
-  chargeAnchorsOfCall,
-  chargeAnchorsOfUsage,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
   consultQuotaUsed,

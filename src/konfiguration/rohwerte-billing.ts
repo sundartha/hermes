@@ -3,7 +3,6 @@ import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
-const VOICE_TARIFF_DOMESTIC_PREFIXES = ["+49", "+33", "+44"];
 const OUTAGE_ALERT_DEBOUNCE_HOURS_DEFAULT = 6;
 const OUTAGE_ALERT_RETRY_MINUTES_DEFAULT = 15;
 const INBOUND_OUTAGE_ALERT_WINDOW_HOURS_DEFAULT = 6;
@@ -43,11 +42,6 @@ interface BillingEnv {
   TTS_CHARACTER_QUOTA?: string | undefined;
   TTS_CHARACTER_QUOTA_WARN_PERCENT?: string | undefined;
   TTS_QUOTA_CYCLE_ANCHOR_DAY?: string | undefined;
-  VOICE_TARIFF_DEFAULT_CENTS?: string | undefined;
-  VOICE_TARIFF_DOMESTIC_CENTS?: string | undefined;
-  VOICE_TARIFF_FULL_COST_FLOOR_CENTS?: string | undefined;
-  VOICE_TARIFF_GRUNDBETRAG_CENTS?: string | undefined;
-  VOICE_TARIFF_INBOUND_CENTS?: string | undefined;
 }
 
 type Helfer<K extends keyof ReturnType<typeof umgebungMit>> = Pick<ReturnType<typeof umgebungMit>, K>;
@@ -81,35 +75,8 @@ function abgleichRohwerte(
   };
 }
 
-function tarifRohwerte(
-  env: BillingEnv,
-  { numEnv, routeCentsEnv }: Helfer<"numEnv" | "routeCentsEnv">,
-  kostenprofile: readonly string[],
-) {
+function meldewegRohwerte(env: BillingEnv) {
   return {
-    voiceTariffDomesticCents: numEnv("VOICE_TARIFF_DOMESTIC_CENTS", env.VOICE_TARIFF_DOMESTIC_CENTS, {
-      fallback: 20,
-      min: 0,
-    }),
-    voiceTariffDefaultCents: numEnv("VOICE_TARIFF_DEFAULT_CENTS", env.VOICE_TARIFF_DEFAULT_CENTS, {
-      fallback: 30,
-      min: 0,
-    }),
-    voiceTariffInboundCents: numEnv("VOICE_TARIFF_INBOUND_CENTS", env.VOICE_TARIFF_INBOUND_CENTS, {
-      fallback: 6,
-      min: 0,
-    }),
-    voiceTariffFullCostFloorCents: numEnv(
-      "VOICE_TARIFF_FULL_COST_FLOOR_CENTS",
-      env.VOICE_TARIFF_FULL_COST_FLOOR_CENTS,
-      { fallback: 15, min: 0 },
-    ),
-    voiceTariffGrundbetragCentsJeRoute: routeCentsEnv(
-      "VOICE_TARIFF_GRUNDBETRAG_CENTS",
-      env.VOICE_TARIFF_GRUNDBETRAG_CENTS,
-      kostenprofile,
-    ),
-    voiceTariffDomesticPrefixes: VOICE_TARIFF_DOMESTIC_PREFIXES,
     platformAlertSmsTo: env.PLATFORM_ALERT_SMS_TO ?? "",
     betterstackAlertUrl: leseBetterStackAlertUrl(env),
   };
@@ -230,16 +197,15 @@ function kontingentRohwerte(
 export function rohwerteBilling(
   env: BillingEnv,
   umgebung: ReturnType<typeof umgebungMit>,
-  kostenprofile: readonly string[],
 ): ReturnType<typeof zahlungsRohwerte> &
   ReturnType<typeof abgleichRohwerte> &
-  ReturnType<typeof tarifRohwerte> &
+  ReturnType<typeof meldewegRohwerte> &
   ReturnType<typeof alarmRohwerte> &
   ReturnType<typeof kontingentRohwerte> {
   return {
     ...zahlungsRohwerte(env, umgebung),
     ...abgleichRohwerte(env, umgebung),
-    ...tarifRohwerte(env, umgebung, kostenprofile),
+    ...meldewegRohwerte(env),
     ...alarmRohwerte(env, umgebung),
     ...kontingentRohwerte(env, umgebung),
   };

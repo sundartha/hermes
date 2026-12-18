@@ -19,7 +19,6 @@ import {
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
-import { macheAnrufKostenBuchen } from "./anruf-kosten-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 import { macheProfilSql } from "./profil-sql.js";
 import { macheAnrufeSql } from "./anrufe.js";
@@ -120,12 +119,9 @@ const ereignisPflichtJeZustand = new WeakMap();
 
 const ereignisEinmalJeZustand = new WeakMap();
 
-const anrufKostenJeZustand = new WeakMap();
-
 export const pflichtSchreibwegeVon = (speicher) => ({
   recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
   recordUsageEventOhneVormerkung: (eingabe) => ereignisEinmalJeZustand.get(speicher.load())(eingabe),
-  bucheAnrufKosten: (eingabe) => anrufKostenJeZustand.get(speicher.load())(eingabe),
 });
 
 async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
@@ -175,11 +171,10 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, ereignisPflicht, ereignisEinmal, anrufKosten }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
   nutzungJeZustand.set(zustand, nutzung);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
-  anrufKostenJeZustand.set(zustand, anrufKosten);
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -233,9 +228,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
-    const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => jetztDatum().toISOString() });
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, ereignisPflicht, ereignisEinmal, anrufKosten });
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, ereignisPflicht, ereignisEinmal });
     return state;
   }
 
@@ -573,7 +567,6 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
       if (result.marked) save();
       return result;
     },
-    recordCallEstimatedCostCents: (callId, input) => anrufe.recordCallEstimatedCostCents(requireState(), callId, input),
   };
 }
 
@@ -791,11 +784,6 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
-    addVoiceUsageCostCents(tenantId, costCents) {
-      const usage = ops.addVoiceUsageCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
-      save();
-      return usage;
-    },
     addResearchFeeCostCents(tenantId, costCents) {
       const usage = ops.addResearchFeeCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
       save();
@@ -1554,9 +1542,6 @@ function anrufAbschlussFelder(zeile) {
 
 function anrufKostenFelder(zeile) {
   return {
-    estimatedCostCents: zeile.estimated_cost_cents ?? null,
-    estimatedCostSpendMonthKey: zeile.estimated_cost_spend_month_key ?? null,
-    estimatedCostPeriodKey: zeile.estimated_cost_period_key ?? null,
     actualCostMicroCents: hydratedMicroCents(zeile.actual_cost_micro_cents),
     costTruedAt: zeile.cost_trued_at ?? null,
     costTruedSource: zeile.cost_trued_source ?? null,
@@ -1628,7 +1613,6 @@ function rowToUsage(r, tenantId) {
     spendMonthCostCents: Number(r.spend_month_cost_cents ?? 0),
     costCorrectionMicroCentsRem: Number(r.cost_correction_micro_cents_rem ?? 0),
     ttsCharacters: Number(r.tts_characters ?? 0),
-    budgetPeriodKey: r.budget_period_key ?? null,
     budgetPeriodBaselineCents: Number(r.budget_period_baseline_cents ?? 0),
   };
 }
@@ -1700,7 +1684,6 @@ function anrufMandatKostenWerte(call) {
   return [
     call.diagnostic === true,
     call.mandate ? JSON.stringify(call.mandate) : null,
-    call.estimatedCostCents ?? null,
     call.actualCostMicroCents ?? null,
     call.costTruedAt ?? null,
     call.costTruedSource ?? null,
@@ -1714,8 +1697,6 @@ function anrufKennungenErgebnisWerte(call) {
     call.callerTurns ?? 0,
     call.result ? JSON.stringify(call.result) : null,
     call.consults ? JSON.stringify(call.consults) : null,
-    call.estimatedCostSpendMonthKey ?? null,
-    call.estimatedCostPeriodKey ?? null,
     call.elevenlabsConversationId ?? null,
     call.answeredUnclearReason ?? null,
   ];
@@ -1798,9 +1779,9 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           status, started_at, answered_at, ended_at, summary, objective_achieved, provider,
           context, failure_reason, billed_at,
           call_control_id, assistant_id, diagnostic, mandate,
-          estimated_cost_cents, actual_cost_micro_cents, cost_trued_at,
+          actual_cost_micro_cents, cost_trued_at,
           cost_trued_source, cost_truing_attempts, telnyx_conversation_id, caller_turns, result,
-          consults, estimated_cost_spend_month_key, estimated_cost_period_key,
+          consults,
           elevenlabs_conversation_id, answered_unclear_reason,
           appointment_date, appointment_time, amount, currency,
           callee_confirmed_timezone, callee_confirmed_timezone_origin,
@@ -1811,7 +1792,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, lookups, consult_polled_at_ms, language_explicit,
           recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$70,$71,$72)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69)
        ON CONFLICT (id) DO NOTHING`,
       callRowValues(call, tenantId),
     );
