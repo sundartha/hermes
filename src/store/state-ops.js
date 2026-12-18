@@ -25,12 +25,6 @@ import { MEMORY_MAX_CALLS } from "../call-memory.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
-import {
-  gateNutzungCents,
-  liveBudgetUeberschritten,
-  budgetUeberschritten,
-  budgetStandLesen,
-} from "./zustand/budget.js";
 export {
   callStartAnchorMs,
   remainingMaxDurationMs,
@@ -40,16 +34,7 @@ export {
 } from "../begriffe/anrufdauer.ts";
 export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
-export {
-  claimPlatformSpendWarning,
-  deriveTenantBudgetFromPlan,
-  setTenantBudget,
-  stampBudgetPeriod,
-  gatePlatformUsageCents,
-  aiCostCents,
-  reservationFor,
-  reservationsTotal,
-} from "./zustand/budget.js";
+export { aiCostCents } from "./zustand/llm-kosten.js";
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
@@ -210,11 +195,9 @@ export function makeDefaultState() {
     platformNumberUse: [],
     outageAlerts: [],
     provisioningJobs: [],
-    tenantBudgets: [],
     usageEvents: [],
     callCostEvidence: [],
     reservations: {},
-    platformSpendWarnedMonth: null,
     platformTtsUsage: emptyPlatformTtsUsage(),
     costCrossCheck: emptyCostCrossCheck(),
     anrufpause: false,
@@ -1132,22 +1115,6 @@ export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
 
 export function applyCostCorrectionCents(s, tenantId, korrektur, nowIso) {
   return kostenKorrekturBuchen(s, { tenantId, korrektur, nowIso });
-}
-
-export function gateUsageCents(state, tenantId, cfg, nowIso) {
-  return gateNutzungCents(state, { tenantId, cfg, nowIso });
-}
-
-export function liveBudgetExceeded(state, tenantId, liveCents, cfg, nowIso) {
-  return liveBudgetUeberschritten(state, { tenantId, liveCents, cfg, nowIso });
-}
-
-export function budgetExceeded(state, tenantId, cfg, nowIso) {
-  return budgetUeberschritten(state, { tenantId, cfg, nowIso });
-}
-
-export function tenantBudgetSnapshot(state, tenantId, cfg, nowIso) {
-  return budgetStandLesen(state, { tenantId, cfg, nowIso });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

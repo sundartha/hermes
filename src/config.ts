@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import os from "os";
 import path from "path";
-import { CENTS_PER_EUR, MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
+import { MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
 import {
   EXCHANGE_RATE_DEFAULTS,
   FX_MICRO_PER_UNIT,
@@ -54,7 +54,6 @@ import { merkeLogGeheimnisse } from "./log-maske.ts";
 const __dirname = QUELLORDNER;
 const env: {
   NODE_ENV?: string | undefined;
-  MAX_BUDGET_EUR?: string | undefined;
   METRIKEN_OTLP_URL?: string | undefined;
   METRIKEN_OTLP_BENUTZER?: string | undefined;
   METRIKEN_OTLP_TOKEN?: string | undefined;
@@ -95,11 +94,6 @@ export function configFatalErrors(): string[] {
   return fatalConfigErrors.slice();
 }
 
-
-export function eurToCents(eur: number): number {
-  return Math.round(eur * CENTS_PER_EUR);
-}
-
 export const VOICE_ENGINE = Object.freeze({ BUDGET: "budget" });
 
 
@@ -108,9 +102,6 @@ export { todayIsoDate, QUELLORDNER };
 
 const rawConfig = {
   ...rohwerteLlm(process.env, umgebung),
-  platformSpendCapCents: eurToCents(
-    numEnv("MAX_BUDGET_EUR", env.MAX_BUDGET_EUR, { fallback: 30, min: 0, integer: false }),
-  ),
 
   ...rohwerteResearch(process.env, umgebung),
 
@@ -173,7 +164,7 @@ const rawConfig = {
 
 export const CONFIG_NAMESPACES = Object.freeze({
   safety: ["outboundFrozen", "allowedCountryCodes", "maxCallsPerHour", "perTargetCallCap", "perTargetWindowMs", "rateLimitPerMin", "serverInstanzen", "csrfEnforce", "mcpAllowedOrigins", "mcpOriginEnforce", "skipTwilioSignatureCheck", "fakeOriginate"],
-  billing: ["minutenJeTarif", "platformSpendCapCents", "stripeSecretKey", "stripeApiBase", "paymentCurrency", "providerCurrency", "providerToBucketRateMicro", "costTruingDelayMinutes", "costTruingSweepIntervalMs", "costTruingMaxAttempts", "costSettleDeadlineHours", "elEvidenceMinAgeMinutes", "costTruingRequiredRecordTypes", "costTruingMinCoveragePercent", "costTruingCoverageStallSweeps", "kostenHeartbeatFensterH", "costDriftWarnPercent", "costAlertDebounceMs", "costCalibrationMinSamples", "voiceTariffDomesticCents", "voiceTariffDefaultCents", "voiceTariffInboundCents", "voiceTariffFullCostFloorCents", "voiceTariffGrundbetragCentsJeRoute", "voiceTariffDomesticPrefixes", "defaultTenantBudgetCents", "platformSpendWarnPercent", "platformAlertSmsTo", "betterstackAlertUrl", "outageAlertWindowMs", "outageAlertMinFailures", "outageAlertMinAttempts", "outageAlertFailSharePercent", "outageAlertDebounceMs", "outageAlertRetryMs", "outageAlertSelfTestIntervalMs", "inboundOutageAlertWindowMs", "inboundOutageAlertMinFailures", "inboundOutageAlertMinAttempts", "inboundOutageAlertFailSharePercent", "platformHoldEscalationMaxAgeMs", "budgetMonthEnabled", "ttsCharacterQuota", "ttsCharacterQuotaWarnPercent", "ttsQuotaCycleAnchorDay", "platformFixedCostUsdCentsPerMonth", "numberMonthlyCostCents", "stripeStarterPriceId", "stripeBusinessPriceId", "stripeNumberSetupPriceId", "stripeWebhookSecret", "stripeCustomerRetryDelayMs", "priceDriftMinIntervalMs", "priceDriftUnknownEscalateAfter"],
+  billing: ["minutenJeTarif", "stripeSecretKey", "stripeApiBase", "paymentCurrency", "providerCurrency", "providerToBucketRateMicro", "costTruingDelayMinutes", "costTruingSweepIntervalMs", "costTruingMaxAttempts", "costSettleDeadlineHours", "elEvidenceMinAgeMinutes", "costTruingRequiredRecordTypes", "costTruingMinCoveragePercent", "costTruingCoverageStallSweeps", "kostenHeartbeatFensterH", "costDriftWarnPercent", "costAlertDebounceMs", "costCalibrationMinSamples", "voiceTariffDomesticCents", "voiceTariffDefaultCents", "voiceTariffInboundCents", "voiceTariffFullCostFloorCents", "voiceTariffGrundbetragCentsJeRoute", "voiceTariffDomesticPrefixes", "platformAlertSmsTo", "betterstackAlertUrl", "outageAlertWindowMs", "outageAlertMinFailures", "outageAlertMinAttempts", "outageAlertFailSharePercent", "outageAlertDebounceMs", "outageAlertRetryMs", "outageAlertSelfTestIntervalMs", "inboundOutageAlertWindowMs", "inboundOutageAlertMinFailures", "inboundOutageAlertMinAttempts", "inboundOutageAlertFailSharePercent", "platformHoldEscalationMaxAgeMs", "ttsCharacterQuota", "ttsCharacterQuotaWarnPercent", "ttsQuotaCycleAnchorDay", "platformFixedCostUsdCentsPerMonth", "numberMonthlyCostCents", "stripeStarterPriceId", "stripeBusinessPriceId", "stripeNumberSetupPriceId", "stripeWebhookSecret", "stripeCustomerRetryDelayMs", "priceDriftMinIntervalMs", "priceDriftUnknownEscalateAfter"],
   provisioning: ["maxNumbers", "maxNumbersPerTenant", "provisioningEnabled", "provisioningRedriveMaxAgeMs", "provisioningCountry", "geoEnabled", "geoDbPath", "bootstrapE164", "bootstrapProvider"],
   auth: ["mcpAuthToken", "mcpAuth", "oauthIssuerUrl", "oauthAudience", "sessionSecret", "oidcClientId", "oidcClientSecret", "workosApiBase", "workosManagementApiKey", "adminEmails", "loginRateLimitPerMin", "sessionTtlSeconds", "loginCookieTtlSeconds", "dashboardPassword", "ownerIdpSubject", "devLoginEnabled", "webhookZustellungSecret", "deployToken", "statusToken", "probeToken"],
   mail: ["brevoApiKey", "smtpHost", "smtpPort", "smtpUser", "smtpPassword", "mailFrom", "platformAlertMailTo"],

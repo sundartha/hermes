@@ -12,7 +12,6 @@ const PLATFORM_HOLD_ESCALATION_HOURS_DEFAULT = 24;
 
 interface BillingEnv {
   BETTERSTACK_ALERT_URL?: string | undefined;
-  BUDGET_MONTH_ENABLED?: string | undefined;
   COST_ALERT_DEBOUNCE_MS?: string | undefined;
   COST_CALIBRATION_MIN_SAMPLES?: string | undefined;
   COST_DRIFT_WARN_PERCENT?: string | undefined;
@@ -23,7 +22,6 @@ interface BillingEnv {
   COST_TRUING_MIN_COVERAGE_PERCENT?: string | undefined;
   COST_TRUING_REQUIRED_RECORD_TYPES?: string | undefined;
   COST_TRUING_SWEEP_INTERVAL_MS?: string | undefined;
-  DEFAULT_TENANT_BUDGET_CENTS?: string | undefined;
   EL_EVIDENCE_MIN_AGE_MINUTES?: string | undefined;
   INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
   INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS?: string | undefined;
@@ -42,7 +40,6 @@ interface BillingEnv {
   PLATFORM_ALERT_SMS_TO?: string | undefined;
   PLATFORM_FIXED_COST_CENTS_PER_MONTH?: string | undefined;
   PLATFORM_HOLD_ESCALATION_MAX_AGE_MS?: string | undefined;
-  PLATFORM_SPEND_WARN_PERCENT?: string | undefined;
   PRICE_DRIFT_MIN_INTERVAL_MS?: string | undefined;
   PRICE_DRIFT_UNKNOWN_ESCALATE_AFTER?: string | undefined;
   PROVIDER_CURRENCY?: string | undefined;
@@ -138,15 +135,6 @@ function tarifRohwerte(
       kostenprofile,
     ),
     voiceTariffDomesticPrefixes: VOICE_TARIFF_DOMESTIC_PREFIXES,
-    defaultTenantBudgetCents: numEnv("DEFAULT_TENANT_BUDGET_CENTS", env.DEFAULT_TENANT_BUDGET_CENTS, {
-      fallback: 1500,
-      min: 0,
-    }),
-    platformSpendWarnPercent: numEnv(
-      "PLATFORM_SPEND_WARN_PERCENT",
-      env.PLATFORM_SPEND_WARN_PERCENT,
-      { fallback: 80, min: 0, max: 100 },
-    ),
     platformAlertSmsTo: env.PLATFORM_ALERT_SMS_TO ?? "",
     betterstackAlertUrl: leseBetterStackAlertUrl(env),
   };
@@ -217,12 +205,9 @@ function alarmRohwerte(
 
 function kontingentRohwerte(
   env: BillingEnv,
-  { boolEnv, numEnv }: Helfer<"boolEnv" | "numEnv">,
+  { numEnv }: Helfer<"numEnv">,
 ) {
   return {
-    budgetMonthEnabled: boolEnv("BUDGET_MONTH_ENABLED", env.BUDGET_MONTH_ENABLED, {
-      fallback: false,
-    }),
     ttsCharacterQuota: numEnv("TTS_CHARACTER_QUOTA", env.TTS_CHARACTER_QUOTA, {
       fallback: 39981,
       min: 1,

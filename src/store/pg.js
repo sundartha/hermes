@@ -38,7 +38,6 @@ import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenvergleichSql } from "./kostenvergleich-sql.js";
-import { macheTenantBudgetSql } from "./tenant-budget-sql.ts";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
@@ -118,8 +117,6 @@ export function nutzungAuffrischenVon(zustand, tenantId) {
   return nutzungJeZustand.get(zustand)(tenantId);
 }
 
-const tarifDeckeJeZustand = new WeakMap();
-
 const ereignisPflichtJeZustand = new WeakMap();
 
 const ereignisEinmalJeZustand = new WeakMap();
@@ -127,7 +124,6 @@ const ereignisEinmalJeZustand = new WeakMap();
 const anrufKostenJeZustand = new WeakMap();
 
 export const pflichtSchreibwegeVon = (speicher) => ({
-  tarifDeckeSchreiben: (tenantId) => tarifDeckeJeZustand.get(speicher.load())(tenantId),
   recordUsageEventBestaetigt: (eingabe) => ereignisPflichtJeZustand.get(speicher.load())(eingabe),
   recordUsageEventOhneVormerkung: (eingabe) => ereignisEinmalJeZustand.get(speicher.load())(eingabe),
   bucheAnrufKosten: (eingabe) => anrufKostenJeZustand.get(speicher.load())(eingabe),
@@ -137,11 +133,6 @@ async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
   const ereignis = ops.baueUsageEvent(state, eingabe);
   if (state.usageEvents.includes(ereignis)) return;
   if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
-}
-
-async function tarifDeckeSchreiben({ state, tenantBudget }, tenantId) {
-  const abgeleitet = ops.deriveTenantBudgetFromPlan(state, tenantId, config.billing);
-  if (abgeleitet) await tenantBudget.schreibenPflicht(tenantId, abgeleitet);
 }
 
 const anrufpauseJeZustand = new WeakMap();
@@ -185,9 +176,8 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten }) {
+function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, ereignisPflicht, ereignisEinmal, anrufKosten }) {
   nutzungJeZustand.set(zustand, nutzung);
-  tarifDeckeJeZustand.set(zustand, tarifDecke);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
   anrufKostenJeZustand.set(zustand, anrufKosten);
@@ -240,14 +230,13 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     inDatenbankMerken(state.notifications);
-    const { tenantBudget, nutzungsereignisse } = kontext;
-    const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId, tenantBudget });
-    const tarifDecke = (tenantId) => tarifDeckeSchreiben({ state, tenantBudget }, tenantId);
+    const { nutzungsereignisse } = kontext;
+    const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     const anrufKosten = macheAnrufKostenBuchen({ einreihen, state, auffrischen: nutzung, jetzt: () => jetztDatum().toISOString() });
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, tarifDecke, ereignisPflicht, ereignisEinmal, anrufKosten });
+    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, ereignisPflicht, ereignisEinmal, anrufKosten });
     return state;
   }
 
@@ -299,7 +288,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, wache, anrufAnlegen });
 
-  const kontext = { requireState, save, runner, wache, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), tenantBudget: macheTenantBudgetSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, kostenvergleich: macheKostenvergleichSql({ einreihen }), ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -799,18 +788,12 @@ function kostenBudgetMethoden({ requireState, save, wache, kostenvergleich, ttsZ
       save();
       return usage;
     },
-    budgetExceeded: (tenantId, cfg) =>
-      ops.budgetExceeded(requireState(), tenantId, cfg, jetztDatum().toISOString()),
-    liveBudgetExceeded: (tenantId, liveCents, cfg) =>
-      ops.liveBudgetExceeded(requireState(), tenantId, liveCents, cfg, jetztDatum().toISOString()),
     activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
-    tenantBudgetSnapshot: (tenantId, cfg) =>
-      ops.tenantBudgetSnapshot(requireState(), tenantId, cfg, jetztDatum().toISOString()),
     addVoiceUsageCostCents(tenantId, costCents) {
       const usage = ops.addVoiceUsageCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
       save();
@@ -827,10 +810,6 @@ function kostenBudgetMethoden({ requireState, save, wache, kostenvergleich, ttsZ
       return result;
     },
     usageOf: (tenantId) => ops.usageOf(requireState(), tenantId),
-
-    reservationOf: (tenantId) => ops.reservationFor(requireState(), tenantId),
-    claimPlatformSpendWarning: (cfg, nowIso) =>
-      ops.claimPlatformSpendWarning(requireState(), cfg, nowIso),
 
     recordTtsCharacters: (chars, nowIso) => ttsZaehler.buchenPlattform(chars, config.billing, nowIso),
     platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
@@ -861,20 +840,8 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
     return mandant.schreibenPflicht(tenantId, ["suspendedAt"]);
 }
 
-function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutzungsereignisse }) {
+function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
   return {
-    setTenantBudget(tenantId, amounts) {
-      const row = ops.setTenantBudget(requireState(), tenantId, amounts);
-      save();
-      void tenantBudget.schreiben(tenantId, row);
-      return row;
-    },
-    async budgetVorbelegen(tenantId) {
-      const state = requireState();
-      const eigene = state.tenantBudgets.find((zeile) => zeile.tenantId === tenantId);
-      const gelesen = eigene && (await tenantBudget.vorbelegen(tenantId, eigene));
-      if (gelesen) ops.setTenantBudget(state, tenantId, gelesen);
-    },
     recordUsageEvent(input) {
       const event = ops.recordUsageEvent(requireState(), input);
       void nutzungsereignisse.schreiben([event]);
@@ -912,11 +879,6 @@ function mandantBudgetMethoden({ requireState, save, mandant, tenantBudget, nutz
       return suspendierungSchreiben(mandant, tenantId, changed);
     },
 
-    stampBudgetPeriod(tenantId, periodStartIso) {
-      const { changed } = ops.stampBudgetPeriod(requireState(), tenantId, periodStartIso);
-      if (changed) save();
-      return changed;
-    },
     tenantSuspendedAt: (tenantId) => ops.tenantSuspendedAt(requireState(), tenantId),
   };
 }
@@ -939,7 +901,7 @@ const KUENDIGUNGSMAIL_SCHLUESSEL = [
   ["sprache", "cancellationMailLanguage"],
 ];
 
-function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
+function aboAbrechnungMethoden({ requireState, save, mandant }) {
   return {
     setTenantStripe(tenantId, patch = {}) {
       const tenant = ops.setTenantStripe(requireState(), tenantId, patch);
@@ -951,9 +913,7 @@ function aboAbrechnungMethoden({ requireState, save, mandant, tenantBudget }) {
 
     setTenantSubscription(tenantId, patch) {
       const tenant = ops.setTenantSubscription(requireState(), tenantId, patch);
-      const abgeleitet = ops.deriveTenantBudgetFromPlan(requireState(), tenantId, config.billing);
       save();
-      if (abgeleitet) void tenantBudget.schreiben(tenantId, abgeleitet);
       const schluessel = ABO_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
       const keys = schluessel.map(([, key]) => key);
       if (patch.dauerhaft === true && keys.length > 0) return mandant.schreibenPflicht(tenantId, keys).then(() => tenant);
@@ -1332,12 +1292,6 @@ async function loadTenantRows(client, tenantId) {
       [tenantId],
     )
   ).rows;
-  const budgetRows = (
-    await client.query(
-      `SELECT tenant_id, budget_cents, hard_cap_cents FROM tenant_budget WHERE tenant_id = $1`,
-      [tenantId],
-    )
-  ).rows;
   const ueRows = (
     await client.query(
       `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent
@@ -1352,7 +1306,6 @@ async function loadTenantRows(client, tenantId) {
     notifRows,
     numberRows,
     jobRows,
-    budgetRows,
     ueRows,
   };
 }
@@ -1381,7 +1334,6 @@ async function hydrateTenantInto(client, state, tenantId) {
   state.notifications.push(...rows.notifRows.map(rowToNotification));
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
-  state.tenantBudgets.push(...rows.budgetRows.map(rowToTenantBudget));
   state.usageEvents.push(...rows.ueRows.map(zeileZuNutzungsereignis));
   state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
 }
@@ -1923,14 +1875,6 @@ function rowToProvisioningJob(zeile) {
     createdAt:
       zeile.created_at instanceof Date ? zeile.created_at.toISOString() : zeile.created_at,
   });
-}
-
-function rowToTenantBudget(zeile) {
-  return {
-    tenantId: zeile.tenant_id,
-    budgetCents: Number(zeile.budget_cents),
-    hardCapCents: Number(zeile.hard_cap_cents),
-  };
 }
 
 function serializeObjective(value) {
