@@ -34,7 +34,6 @@ export {
 } from "../begriffe/anrufdauer.ts";
 export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
-export { aiCostCents } from "./zustand/llm-kosten.js";
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
@@ -82,9 +81,8 @@ import {
 } from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
+  aiCostCents,
   laterMonotonicKey,
-  spendMonthUsageCents,
-  spendMonthWindowKey,
   usageFor,
   usageOf,
   globalUsageTotals,

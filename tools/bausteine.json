@@ -651,7 +651,6 @@
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/kostenabgleich.js",
     "src/store/zustand/listen.js",
-    "src/store/zustand/llm-kosten.js",
     "src/store/zustand/nutzung.js",
     "src/telephony/adapters/telnyx/config-read.js",
     "src/telephony/adapters/telnyx/messaging.js",
