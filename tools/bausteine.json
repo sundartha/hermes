@@ -517,7 +517,6 @@
     { "von": "anmeldung", "nach": "start" },
     { "von": "basis", "nach": "konfiguration" },
     { "von": "basis", "nach": "sperrdaten" },
-    { "von": "konfiguration", "nach": "abrechnung" },
     { "von": "konfiguration", "nach": "anrufe" },
     { "von": "konfiguration", "nach": "start" },
     { "von": "posteingang", "nach": "anmeldung" },
