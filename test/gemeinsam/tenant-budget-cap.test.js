@@ -5,7 +5,7 @@ import {
   trackUsage,
   globalUsageTotals,
   usageFor,
-  addVoiceUsageCostCents,
+  addResearchFeeCostCents,
 } from "../../src/store/state-ops.js";
 import { PRICES, TEST_MODEL_CHEAP, tokensOf } from ".././_prices.js";
 
@@ -14,18 +14,18 @@ const TENANT_B = "tenant_b";
 
 const RATE = PRICES.modelPricesUsd[TEST_MODEL_CHEAP];
 
-test("S1-1: addVoiceUsageCostCents bucht ganze Cents exakt (kein Float-Drift)", () => {
+test("S1-1: addResearchFeeCostCents bucht ganze Cents exakt (kein Float-Drift)", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 250);
+  addResearchFeeCostCents(s, TENANT_A, 250);
   assert.equal(usageFor(s, TENANT_A).costCents, 250);
-  addVoiceUsageCostCents(s, TENANT_A, 250);
+  addResearchFeeCostCents(s, TENANT_A, 250);
   assert.equal(usageFor(s, TENANT_A).costCents, 500, "zweite Buchung addiert exakt, kein Rundungsfehler");
 });
 
 test("S1-1: globalUsageTotals summiert costCents als Ganzzahl ueber alle Tenant-Buckets", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 300);
-  addVoiceUsageCostCents(s, TENANT_B, 450);
+  addResearchFeeCostCents(s, TENANT_A, 300);
+  addResearchFeeCostCents(s, TENANT_B, 450);
   assert.equal(globalUsageTotals(s).costCents, 750, "Owner-Bucket ist 0, Summe = A+B");
 });
 

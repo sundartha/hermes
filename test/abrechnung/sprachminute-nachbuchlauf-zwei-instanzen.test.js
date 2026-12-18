@@ -9,9 +9,10 @@ import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.j
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
-import { JETZT, KOSTEN_CENT, MINUTEN, MS_JE_MINUTE, minutenEreignis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
+import { JETZT, MINUTEN, MS_JE_MINUTE, minutenEreignis, zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
+const ALTE_SCHAETZUNG_CENT = 100;
 const UHR = pathToFileURL("test/abrechnung/nachbuchlauf-uhr.js").href;
 const CALL_ID = "call_zwei_instanzen";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
@@ -37,8 +38,8 @@ function adminAdresse(rollenAdresse) {
 async function offenenAnrufAnlegen(verwaltung) {
   const ende = JETZT;
   const beginn = new Date(Date.parse(ende) - MINUTEN * MS_JE_MINUTE).toISOString();
-  await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID, KOSTEN_CENT]);
-  await verwaltung.query(ANRUF_SQL, [CALL_ID, BOOTSTRAP_TENANT_ID, beginn, ende, KOSTEN_CENT]);
+  await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID, ALTE_SCHAETZUNG_CENT]);
+  await verwaltung.query(ANRUF_SQL, [CALL_ID, BOOTSTRAP_TENANT_ID, beginn, ende, ALTE_SCHAETZUNG_CENT]);
   return { callId: CALL_ID, ende, angenommen: beginn };
 }
 
@@ -94,7 +95,7 @@ test(
       }
 
       assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL, [CALL_ID])).rows, [minutenEreignis(anruf)]);
-      assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, cent: KOSTEN_CENT }]);
+      assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, cent: ALTE_SCHAETZUNG_CENT }]);
       for (const ausgabe of ausgaben) assert.doesNotMatch(ausgabe, /\[billing\] nachbuchen:/);
     });
   },

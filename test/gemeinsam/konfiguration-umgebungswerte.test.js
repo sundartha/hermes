@@ -448,34 +448,6 @@ test("Umgebungsparser Listen und URL: csvEnv trimmt und laesst Leeres weg, strip
   assert.equal(stripTrailingSlash("https://a.example"), "https://a.example");
 });
 
-test("Umgebungsparser Routenkarte: gueltige Profil:Cent-Paare landen in der Karte, jeder andere Eintrag ist ein Befund", async () => {
-  const frisch = await frischMitUmgebung(
-    {
-      VOICE_TARIFF_GRUNDBETRAG_CENTS:
-        " el_convai_sip:12 ,telnyx_budget:0,bogus:5,telnyx_inbound_budget,telnyx_inbound_budget:-1,telnyx_inbound_budget:x,telnyx_inbound_budget:1.5,:7",
-    },
-    () => import("../../src/config.ts?umgebung-routenkarte"),
-  );
-  assert.deepEqual(frisch.config.billing.voiceTariffGrundbetragCentsJeRoute, {
-    el_convai_sip: 12,
-    telnyx_budget: 0,
-  });
-  const erwartetVon = (eintrag) =>
-    `VOICE_TARIFF_GRUNDBETRAG_CENTS="${eintrag}" ist keine gueltige Karte profil:ganze-cent ` +
-    "(gueltige Profile: el_convai_sip|telnyx_budget|telnyx_inbound_budget|telnyx_inbound_el_convai|telnyx_outbound_el_convai).";
-  assert.deepEqual(
-    frisch.configFatalErrors().filter((befund) => befund.includes("VOICE_TARIFF_GRUNDBETRAG_CENTS")),
-    [
-      "bogus:5",
-      "telnyx_inbound_budget",
-      "telnyx_inbound_budget:-1",
-      "telnyx_inbound_budget:x",
-      "telnyx_inbound_budget:1.5",
-      ":7",
-    ].map(erwartetVon),
-  );
-});
-
 test("Umgebungsparser Produktion: RENDER_EXTERNAL_URL gesetzt heisst isProduction true, sonst false", async () => {
   const mit = await frischMitUmgebung(
     { RENDER_EXTERNAL_URL: "https://hermes.example" },
@@ -1696,10 +1668,6 @@ function ladeAbrechnungRohwerte(umgebung) {
 const ABRECHNUNG_ZAHLEN = [
   ["PROVIDER_TO_BUCKET_RATE_MICRO", "providerToBucketRateMicro", 920000, 1, undefined],
   ["COST_TRUING_SWEEP_INTERVAL_MS", "costTruingSweepIntervalMs", 3600000, 60000, 2147483647],
-  ["VOICE_TARIFF_DOMESTIC_CENTS", "voiceTariffDomesticCents", 20, 0, undefined],
-  ["VOICE_TARIFF_DEFAULT_CENTS", "voiceTariffDefaultCents", 30, 0, undefined],
-  ["VOICE_TARIFF_INBOUND_CENTS", "voiceTariffInboundCents", 6, 0, undefined],
-  ["VOICE_TARIFF_FULL_COST_FLOOR_CENTS", "voiceTariffFullCostFloorCents", 15, 0, undefined],
   ["OUTAGE_ALERT_WINDOW_MS", "outageAlertWindowMs", 3600000, 0, undefined],
   ["OUTAGE_ALERT_MIN_FAILURES", "outageAlertMinFailures", 3, 1, undefined],
   ["OUTAGE_ALERT_MIN_ATTEMPTS", "outageAlertMinAttempts", 20, 1, undefined],
@@ -1737,8 +1705,6 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
     providerCurrency: "USD",
-    voiceTariffGrundbetragCentsJeRoute: {},
-    voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
     stripeStarterPriceId: "",
@@ -1757,24 +1723,20 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     STRIPE_API_BASE: "https://stripe.example/",
     PAYMENT_CURRENCY: "USD",
     PROVIDER_CURRENCY: "eur",
-    VOICE_TARIFF_GRUNDBETRAG_CENTS: "telnyx_budget:7,el_convai_sip:9",
     PLATFORM_ALERT_SMS_TO: "+4915",
     STRIPE_STARTER_PRICE_ID: "preis-a",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
-    VOICE_TARIFF_INBOUND_CENTS: "11",
   });
   assert.deepEqual(ist.fehler, []);
   assert.equal(ist.billing.stripeSecretKey, " sk ");
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
   assert.equal(ist.billing.paymentCurrency, "usd");
   assert.equal(ist.billing.providerCurrency, "EUR");
-  assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, { telnyx_budget: 7, el_convai_sip: 9 });
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
-  assert.equal(ist.billing.voiceTariffInboundCents, 11);
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {
@@ -1819,14 +1781,6 @@ test("Rohwerte Abrechnung: NUMBER_SETUP_FEE_CENTS wird nicht mehr gelesen, der P
   );
   assert.equal("numberSetupFeeCents" in ist.billing, false, "die Abrechnung hat kein Feld numberSetupFeeCents mehr");
   assert.equal(ist.billing.stripeNumberSetupPriceId, "price_einrichtung_rufnummer", "der Stripe-Preis Einrichtung Rufnummer steht in der Abrechnung");
-});
-
-test("Rohwerte Abrechnung: ungueltige Tarifkarte meldet den Namen und behaelt den Standardwert", () => {
-  const ist = ladeAbrechnungRohwerte({
-    VOICE_TARIFF_GRUNDBETRAG_CENTS: "unbekannt:5",
-  });
-  assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, {});
-  assert.equal(ist.fehler.filter((befund) => befund.includes("VOICE_TARIFF_GRUNDBETRAG_CENTS")).length, 1);
 });
 
 test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert in der Umgebung steht", () => {

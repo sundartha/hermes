@@ -7,8 +7,6 @@ const JUNI = "2026-06";
 const JULI = "2026-07";
 const MIKRO_JE_CENT = 1_000_000;
 const DIVISOR = MIKRO_JE_CENT * MIKRO_JE_CENT;
-const ZEITRAUM_ALT = "2026-06-01T00:00:00.000Z";
-const ZEITRAUM_NEU = "2026-07-01T00:00:00.000Z";
 const ZEILE_SQL = "SELECT * FROM usage WHERE tenant_id = $1";
 
 async function weitereSpeicher(anzahl) {
@@ -188,30 +186,6 @@ test("K2 Gutschrift: zwei Gutschriften ueber den Stand hinaus lassen den Zaehler
   await a.save();
   await b.save();
   assert.equal((await zeile(runner)).cost_eur, 0);
-});
-
-test("K2 Budgetzeitraum: ein aelterer Zeitraum aus dem anderen Prozess ersetzt den neueren nicht", async () => {
-  const { speicher: [a, c], runner } = await weitereSpeicher(2);
-  Object.assign(nutzung(c), { costCents: 100, budgetPeriodKey: ZEITRAUM_NEU, budgetPeriodBaselineCents: 70 });
-  await c.save();
-  Object.assign(nutzung(a), { costCents: 30, budgetPeriodKey: ZEITRAUM_ALT, budgetPeriodBaselineCents: 10 });
-  await a.save();
-  const db = await zeile(runner);
-  assert.equal(db.budget_period_key, ZEITRAUM_NEU);
-  assert.equal(db.budget_period_baseline_cents, 70);
-  assert.equal(db.cost_eur, 1.3);
-});
-
-test("K2 Budgetzeitraum: ein Zeitraumwechsel setzt den Anker auf Stand der Datenbank minus eigener Verbrauch", async () => {
-  const { speicher: [a, b], runner } = await weitereSpeicher(2);
-  kosten(b, 40);
-  await b.save();
-  kosten(a, 25);
-  Object.assign(nutzung(a), { budgetPeriodKey: ZEITRAUM_NEU, budgetPeriodBaselineCents: 0 });
-  await a.save();
-  const db = await zeile(runner);
-  assert.equal(db.budget_period_key, ZEITRAUM_NEU);
-  assert.equal(db.budget_period_baseline_cents, 40);
 });
 
 test("K2 Budgetanker ohne Zeitraumwechsel: Verschiebungen beider Prozesse summieren sich", async () => {

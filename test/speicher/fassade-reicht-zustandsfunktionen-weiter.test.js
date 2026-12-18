@@ -24,8 +24,6 @@ const NAMEN_UNTER_EIGENEM_NAMEN = [
   "aiCostCents",
   "attachNumberRegistration",
   "callLookups",
-  "chargeAnchorsOfCall",
-  "chargeAnchorsOfUsage",
   "classifyQueuedProvisioningJobs",
   "consultAnswerAwaitingDelivery",
   "consultQuotaUsed",

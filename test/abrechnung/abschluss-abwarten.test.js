@@ -10,6 +10,8 @@ const HTTP_OK = 200;
 const CALL_ID = "abschluss_abwarten";
 const BILLED_MINUTES = 5;
 const DOMESTIC_TARIFF_CENTS = 20;
+const KEINE_CENT = 0;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
 const seed = () =>
   seedState({
@@ -37,7 +39,9 @@ test("abschlussAbwarten kehrt erst zurueck, wenn die Abrechnung nach /voice/stat
     await srv.abschlussAbwarten();
     const { calls, usage } = await srv.leseSpeicher();
     assert.ok(calls.find((call) => call.id === CALL_ID).billedAt, "billedAt steht nach dem Abwarten");
-    assert.equal(usage[BOOTSTRAP_TENANT_ID].costCents, BILLED_MINUTES * DOMESTIC_TARIFF_CENTS);
+    const { rows } = await srv.sql(MINUTEN_SQL, [CALL_ID]);
+    assert.deepEqual(rows.map((zeile) => zeile.minuten), [BILLED_MINUTES], "die Sprachminuten sind nach dem Abwarten gebucht");
+    assert.equal(usage[BOOTSTRAP_TENANT_ID].costCents, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   } finally {
     await srv.stop();
   }

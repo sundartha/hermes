@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { liveVoiceSpendCents, voiceMinutesOf } from "../../src/billing/metering.ts";
+import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";
@@ -35,8 +35,6 @@ import {
 } from "../_iel-inbound-harness.js";
 
 const MINDEST_TAKTE = 3;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;
 const ZWANZIG_MINUTEN_S = 1200;
 const NEXT_STEP_TEXT = "Rueckruf am Montag";
 const ENDE_NACH_S = 90;
@@ -46,10 +44,6 @@ const FRIST_UEBERZUG_S = 1;
 const BEIN_VOR_MARKER_S = 120;
 const BEIN_MINUTEN_BIS_MARKER = 2;
 const FRISCHER_MARKER_S = 1;
-const LIVE_T0_MS = Date.parse("2026-09-14T10:00:00.000Z");
-const LIVE_MARKER_NACH_S = 150;
-const EINE_MINUTE = 1;
-const ZEHN_MINUTEN = 10;
 const ZWEI_SCHLEIFEN = 2;
 const ZEITGRENZE_MS = 120_000;
 
@@ -297,36 +291,6 @@ test("IEL-B4-6: 3x 404 -> Anker bleibt (kein clearAnchor), Traeger-Bein wird bee
   assert.deepEqual(harness.traegerAuflegen, [call.id]);
   assert.equal(anbieter.deletes, 0);
   assert.equal(call.endedAt, marker);
-});
-
-function liveInboundElCall({ mitMarker }) {
-  return {
-    direction: "inbound",
-    status: "active",
-    costProfile: EL_INBOUND,
-    from: INBOUND_FROM,
-    to: INBOUND_TO,
-    answeredAt: new Date(LIVE_T0_MS).toISOString(),
-    elNachlaufStartedAt: mitMarker ? new Date(LIVE_T0_MS + LIVE_MARKER_NACH_S * MS_PER_SECOND).toISOString() : null,
-  };
-}
-
-const markerMs = () => LIVE_T0_MS + LIVE_MARKER_NACH_S * MS_PER_SECOND;
-
-test("IEL-B4-7: Live-Term eines Calls im Nachlauf waechst nicht weiter", () => {
-  const call = liveInboundElCall({ mitMarker: true });
-  assert.equal(
-    liveVoiceSpendCents([call], markerMs() + EINE_MINUTE * MS_PER_MINUTE),
-    liveVoiceSpendCents([call], markerMs() + ZEHN_MINUTEN * MS_PER_MINUTE),
-  );
-});
-
-test("IEL-B4-7P: Positiv-Kontrolle - derselbe Call ohne Marker waechst mit der Zeit", () => {
-  const call = liveInboundElCall({ mitMarker: false });
-  assert.notEqual(
-    liveVoiceSpendCents([call], markerMs() + EINE_MINUTE * MS_PER_MINUTE),
-    liveVoiceSpendCents([call], markerMs() + ZEHN_MINUTEN * MS_PER_MINUTE),
-  );
 });
 
 async function startTorWaehrendAbruf(t, { harness, anbieter, callId }) {

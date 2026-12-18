@@ -26,6 +26,8 @@ const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const STARTS_NACH_ERHOLUNG = 2;
 const DOMESTIC_TARIFF_CENTS = "20";
+const KEINE_CENT = 0;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const AUDIO_BYTES = 200_000;
 const TTS_PFAD = "/v1/text-to-speech/";
 const KONVERSATION_PFAD = "/v1/convai/conversations/";
@@ -219,9 +221,12 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
         assert.equal(abgerechnet.reserveCents, undefined, "der Anrufstart legt keine Budget-Reserve in budget_reservierung an");
       });
 
-      await ctx.test("der Erfolgspfad bucht auf die Kosten-/Verbrauchsachse des Tenants", () => {
+      await ctx.test("der Erfolgspfad bucht die Sprachminuten des Tenants, aber keine Cent-Schätzung", async () => {
+        const { rows } = await srv.sql(MINUTEN_SQL, [callId]);
+        assert.equal(rows.length, 1, `ein gelungener ElevenLabs-Anruf bucht genau ein Ereignis voice_minute: ${JSON.stringify(rows)}`);
+        assert.ok(rows[0].minuten >= 1, `das Ereignis voice_minute trägt mindestens eine Minute: ${JSON.stringify(rows)}`);
         const gebucht = nachBuchung.usage?.[BOOTSTRAP_TENANT_ID]?.costCents;
-        assert.ok(gebucht > 0, `ein gelungener ElevenLabs-Anruf legt NICHTS auf die Achse der pro-Tenant-Kostendecke (usage[${BOOTSTRAP_TENANT_ID}].costCents=${JSON.stringify(gebucht)})`);
+        assert.equal(gebucht, KEINE_CENT, `beim Auflegen wird keine Cent-Schätzung gebucht (usage[${BOOTSTRAP_TENANT_ID}].costCents=${JSON.stringify(gebucht)})`);
       });
     },
   );

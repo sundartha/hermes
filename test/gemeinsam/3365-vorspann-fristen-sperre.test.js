@@ -27,6 +27,9 @@ const EL_FRIST_SCHRITTE = 2;
 const EINMAL = 1;
 const NIE = 0;
 const TARIF_CENTS = 7;
+const KEINE_CENT = 0;
+const EINE_MINUTE = 1;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const NUMMER_PRAEFIX = "+4915112395";
 const AUDIO_BYTES = 200_000;
 
@@ -208,6 +211,10 @@ const kostenCents = async () => {
   return usage[TENANT_ID].costCents;
 };
 const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
+const minutenVon = async (callId) => {
+  const { rows } = await umgebung.srv.sql(MINUTEN_SQL, [callId]);
+  return rows.map((zeile) => zeile.minuten);
+};
 
 function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } = {}) {
   umgebung.nummer += EINMAL;
@@ -296,7 +303,8 @@ test("3365-F7a: scheitert das Speichern des Vermerks bei der EL-Frist, bleibt es
   });
   await sende(callId, "call.hangup");
   await warteAuf(t, () => abgerechnet(callId));
-  assert.equal((await kostenCents()) - vorher, TARIF_CENTS);
+  assert.deepEqual(await minutenVon(callId), [EINE_MINUTE]);
+  assert.equal((await kostenCents()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "vermerk")), EINMAL);
 });
 
@@ -320,9 +328,9 @@ test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, blei
   assert.equal(vorkommen(srv.stdout, abrechnungLog(callId)), EINMAL);
   await abgehobenerAnruf(t);
   await warteAuf(t, () => abgerechnet(callId));
-  const gebucht = await kostenCents();
-  assert.equal(gebucht - vorher, TARIF_CENTS);
+  assert.deepEqual(await minutenVon(callId), [EINE_MINUTE]);
+  assert.equal((await kostenCents()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   umgebung.srv = await umgebung.srv.neustart();
   await abgehobenerAnruf(t);
-  assert.equal(await kostenCents(), gebucht);
+  assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "nach dem Neustart nicht ein zweites Mal gebucht");
 });

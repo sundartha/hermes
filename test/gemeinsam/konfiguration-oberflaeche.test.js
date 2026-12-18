@@ -65,12 +65,6 @@ billing.stripeWebhookSecret
 billing.ttsCharacterQuota
 billing.ttsCharacterQuotaWarnPercent
 billing.ttsQuotaCycleAnchorDay
-billing.voiceTariffDefaultCents
-billing.voiceTariffDomesticCents
-billing.voiceTariffDomesticPrefixes
-billing.voiceTariffFullCostFloorCents
-billing.voiceTariffGrundbetragCentsJeRoute
-billing.voiceTariffInboundCents
 llm.anthropicApiKey
 llm.briefingModel
 llm.briefingTimeoutMs
@@ -193,8 +187,6 @@ werkzeug.renderApiKey
 const PINNED_NON_PRIMITIVE_NAMES = `
 auth.adminEmails
 billing.minutenJeTarif
-billing.voiceTariffDomesticPrefixes
-billing.voiceTariffGrundbetragCentsJeRoute
 llm.modelPricesUsd
 safety.allowedCountryCodes
 safety.mcpAllowedOrigins
@@ -350,15 +342,10 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
 });
 
 const MONEY_CONFIG_KEYS = Object.freeze([
-  "voiceTariffDomesticCents",
-  "voiceTariffDefaultCents",
-  "voiceTariffInboundCents",
-  "voiceTariffFullCostFloorCents",
   "usdToEur",
   "modelPricesUsd",
   "numberMonthlyCostCents",
   "platformFixedCostUsdCentsPerMonth",
-  "voiceTariffGrundbetragCentsJeRoute",
   "researchSearchFeeCents",
   "lookupSearchFeeCents",
 ]);

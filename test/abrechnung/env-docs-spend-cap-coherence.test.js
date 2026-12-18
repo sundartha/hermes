@@ -13,40 +13,11 @@ function readEnvValue(text, name) {
   return m[1].trim();
 }
 
-function readRenderValue(text, name) {
-  const m = text.match(new RegExp(`key:\\s*${name}\\s*\\n\\s*value:\\s*"?([^"\\n]+)"?`));
-  if (!m) throw new Error(`${name} nicht in render.yaml gefunden`);
-  return m[1].trim();
-}
-
 function gebauteStandardwerte(felderJeVariable) {
   const ohneVariablen = Object.fromEntries(Object.keys(felderJeVariable).map((name) => [name, undefined]));
   const gebaut = gebauteKonfiguration(ohneVariablen, Object.values(felderJeVariable));
   return Object.fromEntries(Object.entries(felderJeVariable).map(([name, feld]) => [name, gebaut[feld]]));
 }
-
-const WORST_CASE_TARIFF_CENTS_PER_MIN = 30;
-
-test("KS-P6: der ausgelieferte Worst-Case-Tarif ist 30 ct/min - dieselbe Zahl in allen drei Quellen", () => {
-  const standard = gebauteStandardwerte({ VOICE_TARIFF_DEFAULT_CENTS: "billing.voiceTariffDefaultCents" });
-  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
-  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
-  assert.equal(
-    standard.VOICE_TARIFF_DEFAULT_CENTS,
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    "src/config.ts numEnv-Fallback",
-  );
-  assert.equal(
-    Number(readEnvValue(envExample, "VOICE_TARIFF_DEFAULT_CENTS")),
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    ".env.example",
-  );
-  assert.equal(
-    Number(readRenderValue(renderYaml, "VOICE_TARIFF_DEFAULT_CENTS")),
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    "render.yaml",
-  );
-});
 
 const RETENTION_DAYS_DEFAULT = 30;
 const DIAGNOSTIC_RETENTION_DAYS_DEFAULT = 7;
