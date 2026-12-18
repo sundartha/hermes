@@ -31,7 +31,6 @@ const ABGELEHNTE_STARTS = new Set([TELNYX_ANRUFSTART, EL_ANRUFSTART, `${TELNYX_B
 const VORSPANN_AUDIO_BYTES = 200_000;
 const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
-const UNBELEGTE_KOSTEN_CENT = 20;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const MS_JE_MINUTE = 60_000;
 const ANFRAGE_FRIST_MS = 5000;
@@ -149,7 +148,6 @@ async function unbelegtenAnrufAnlegen(store) {
   call.answeredAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN + 1);
   call.endedAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
   call.callControlId = "cc_1";
-  call.estimatedCostCents = UNBELEGTE_KOSTEN_CENT;
   await store.persistCall(call.id);
   state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: call.tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
   store.save();
