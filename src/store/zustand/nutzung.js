@@ -7,10 +7,7 @@ import {
   MODEL_PRICE_RATE_FIELDS,
   USAGE_CORRUPT_REASON,
   isBookableCents,
-  isCorrectionCents,
   PROVIDER_RATE_SCALE,
-  isProviderMicroCents,
-  COST_TRUING_SOURCE,
 } from "../../begriffe/abrechnung.ts";
 import { yearMonthKey, oneMonthBack } from "../../utils/month.ts";
 import {
@@ -247,8 +244,6 @@ export function kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle }
   return usage;
 }
 
-export const NO_CHARGE_ANCHORS = Object.freeze({ spendMonthKey: null, periodKey: null });
-
 export const CORRECTION_DIVISOR = MICRO_CENTS_PER_CENT * PROVIDER_RATE_SCALE;
 
 export function convertProviderMicroToBucketCents({ remMicro, actualCostMicroCents, providerToBucketRateMicro }) {
@@ -260,59 +255,6 @@ export function convertProviderMicroToBucketCents({ remMicro, actualCostMicroCen
     CORRECTION_DIVISOR,
   );
   return { bucketCents: carryCents, remMicro: carriedRem };
-}
-
-function creditHitsSpendMonth(bucket, spendMonthKey, nowIso) {
-  return (
-    spendMonthKey !== null &&
-    spendMonthKey === bucket.spendMonthKey &&
-    spendMonthCounterCurrent(bucket, nowIso)
-  );
-}
-
-function creditHitsBudgetPeriod(bucket, periodKey) {
-  return periodKey === bucket.budgetPeriodKey;
-}
-
-function applyCreditCents(state, { tenantId, deltaCents, chargeAnchors, nowIso }) {
-  const usage = usageFor(state, tenantId);
-  const vorher = usage.costCents;
-  if (!isBookableCents(vorher))
-    return discardCorruptWrite(usage, `applyCreditCents tenant:${tenantId}`, deltaCents);
-  usage.costCents = Math.max(0, vorher + deltaCents);
-  const wirksam = usage.costCents - vorher;
-  if (creditHitsSpendMonth(usage, chargeAnchors.spendMonthKey, nowIso))
-    usage.spendMonthCostCents += wirksam;
-  if (!creditHitsBudgetPeriod(usage, chargeAnchors.periodKey))
-    usage.budgetPeriodBaselineCents = Math.max(0, usage.budgetPeriodBaselineCents + wirksam);
-}
-
-export function bookCostCorrectionCents(state, { tenantId, deltaCents, chargeAnchors, nowIso }) {
-  const usage = usageFor(state, tenantId);
-  if (!isCorrectionCents(deltaCents))
-    return { usage: discardCorruptWrite(usage, `bookCostCorrectionCents tenant:${tenantId}`, deltaCents), booked: false };
-  if (deltaCents > 0) bookCents(state, { tenantId, cents: deltaCents, nowIso });
-  else if (deltaCents < 0) applyCreditCents(state, { tenantId, deltaCents, chargeAnchors, nowIso });
-  return { usage, booked: true };
-}
-
-export function kostenKorrekturBuchen(
-  state,
-  { tenantId, nowIso, korrektur: { actualCostMicroCents, estimatedCostCents, providerToBucketRateMicro, dataComplete,
-    chargeAnchors = NO_CHARGE_ANCHORS } },
-) {
-  const usage = usageFor(state, tenantId);
-  const { bucketCents, remMicro } = convertProviderMicroToBucketCents({
-    remMicro: usage.costCorrectionMicroCentsRem,
-    actualCostMicroCents,
-    providerToBucketRateMicro,
-  });
-  const deltaCents = bucketCents - estimatedCostCents;
-  if (deltaCents < 0 && !dataComplete) return { usage, booked: false, deltaCents };
-  const booked = bookCostCorrectionCents(state, { tenantId, deltaCents, chargeAnchors, nowIso });
-  if (!booked.booked) return { usage, booked: false, deltaCents };
-  usage.costCorrectionMicroCentsRem = remMicro;
-  return { usage, booked: true, deltaCents };
 }
 
 function findCostEvidence(state, callId, traeger) {
@@ -390,37 +332,4 @@ export function platformTtsUsageView(state, cfg, nowIso) {
   const key = ttsCycleWindowKey(row, cfg, nowIso);
   const characters = key === row.cycleKey ? row.characters : 0;
   return { characters, quota: cfg.ttsCharacterQuota, warnPercent: cfg.ttsCharacterQuotaWarnPercent, cycleKey: key };
-}
-
-export function nextCostTruingAttempt(call) {
-  const attempts = call?.costTruingAttempts;
-  return (Number.isSafeInteger(attempts) && attempts >= 0 ? attempts : 0) + 1;
-}
-
-export function recordCallCostTruingResult(state, callId, { source, actualCostMicroCents, closedAt }) {
-  const call = getCall(state, callId);
-  if (!call || call.costTruedAt !== null || !Object.values(COST_TRUING_SOURCE).includes(source))
-    return { call: call || null, changed: false };
-  call.costTruingAttempts = nextCostTruingAttempt(call);
-  if (isProviderMicroCents(actualCostMicroCents))
-    call.actualCostMicroCents = actualCostMicroCents;
-  call.costTruedSource = source;
-  if (closedAt) call.costTruedAt = closedAt;
-  return { call, changed: true };
-}
-
-export function schliesseKostenAbgleich(state, callId, { closedAt, source = null, actualCostMicroCents = null }) {
-  const call = getCall(state, callId);
-  if (!call || call.costTruedAt !== null || !closedAt) return { call: call || null, changed: false };
-  if (source !== null && Object.values(COST_TRUING_SOURCE).includes(source)) call.costTruedSource = source;
-  if (isProviderMicroCents(actualCostMicroCents)) call.actualCostMicroCents = actualCostMicroCents;
-  call.costTruedAt = closedAt;
-  return { call, changed: true };
-}
-
-export function oeffneKostenAbgleichErneut(state, callId) {
-  const call = getCall(state, callId);
-  if (!call || call.costTruedAt === null) return { call: call || null, changed: false };
-  call.costTruedAt = null;
-  return { call, changed: true };
 }

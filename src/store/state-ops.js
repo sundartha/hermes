@@ -76,7 +76,6 @@ import {
   bumpPlatformTtsQuota,
   tokenNutzungBuchen,
   kostenCentsBuchen,
-  kostenKorrekturBuchen,
 } from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
@@ -94,15 +93,9 @@ export {
   PLATFORM_TTS_COST_CENTER_ID,
   ttsQuotaExhausted,
   recordTenantTtsCharacters,
-  NO_CHARGE_ANCHORS,
   convertProviderMicroToBucketCents,
-  bookCostCorrectionCents,
   recordRelayTtsCharacters,
   platformTtsUsageView,
-  nextCostTruingAttempt,
-  recordCallCostTruingResult,
-  schliesseKostenAbgleich,
-  oeffneKostenAbgleichErneut,
 } from "./zustand/nutzung.js";
 import { settingsFor, calendarFor, benachrichtigungHinzufuegen } from "./zustand/einstellungen.ts";
 import {
@@ -1103,10 +1096,6 @@ export function addVoiceUsageCostCents(state, tenantId, costCents, nowIso) {
 
 export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
   return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addResearchFeeCostCents" });
-}
-
-export function applyCostCorrectionCents(s, tenantId, korrektur, nowIso) {
-  return kostenKorrekturBuchen(s, { tenantId, korrektur, nowIso });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

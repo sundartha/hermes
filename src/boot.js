@@ -16,8 +16,6 @@ import {
   alertChannelInputs,
   kostenAlarmFindings,
   ALARM_KANAL,
-  costTruingBookingFindings,
-  voiceTariffFloorFindings,
   bootstrapHealDecision,
   BOOTSTRAP_HEAL,
   latentCostPathFindings,
@@ -47,8 +45,6 @@ import {
   syncPlatformBindings,
 } from "./store.js";
 import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
-import { costTruingCoveragePercent } from "./billing/cost-truing.ts";
-import { tariffDriftReportFromConfig, driftLine, tarifpaarReport, tarifpaarZeile } from "./billing/cost-calibration.ts";
 import { CATALOG_SLUGS } from "./plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
@@ -58,7 +54,7 @@ import { diagnosticRetentionEnabled } from "./diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import { starteNummerntausch } from "./worker/nummerntausch.ts";
-import { numberProvisioning, inboundSignatureVerifier, ASSIGNABLE_COST_RECORD_TYPES } from "./telephony/registry.ts";
+import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
@@ -123,13 +119,6 @@ function assertSttProfile(config) {
   abortOnFatal(sttProfileFindings(config.voice.sttProfile));
 }
 
-function currentCoverage(config, store, calls) {
-  return {
-    coveragePercent: costTruingCoveragePercent({ ...store.load(), calls }),
-    minCoveragePercent: config.billing.costTruingMinCoveragePercent,
-  };
-}
-
 function abortOnFatal(findings) {
   const fatal = findings.find((finding) => finding.fatal);
   if (!fatal) return;
@@ -140,16 +129,6 @@ function abortOnFatal(findings) {
 function applyBootFindings(findings) {
   abortOnFatal(findings);
   for (const finding of findings) console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
-}
-
-function assertCostTruingBooking(config, coverage) {
-  applyBootFindings(
-    costTruingBookingFindings({
-      requiredRecordTypes: config.billing.costTruingRequiredRecordTypes,
-      assignableRecordTypes: ASSIGNABLE_COST_RECORD_TYPES,
-      ...coverage,
-    }),
-  );
 }
 
 function warnAlertChannelUnset(config) {
@@ -186,41 +165,6 @@ function warnKostenAlarmZielUnset(config, durableAudit) {
 
 function anrufeAllerInstanzen(store) {
   return speicherBereiche(store).berichtAnrufe.anrufeFuerBericht();
-}
-
-async function checkCallsGates(config, store) {
-  const calls = await anrufeAllerInstanzen(store);
-  checkCoverageGates(config, store, calls);
-  warnTariffDrift(config, calls);
-}
-
-function checkCoverageGates(config, store, calls) {
-  const coverage = currentCoverage(config, store, calls);
-  assertCostTruingBooking(config, coverage);
-  warnVoiceTariffBelowFullCost(config, coverage);
-}
-
-function warnTariffDrift(config, calls) {
-  const report = tariffDriftReportFromConfig(calls, config.billing);
-  const line = `[boot] Tarif-Drift: ${report.map(driftLine).join(" | ")}`;
-  if (report.some((entry) => entry.code !== null)) console.warn(line);
-  else console.log(line);
-}
-
-function warnTarifpaar(config, store) {
-  const report = tarifpaarReport({ state: store.load(), eigenCentJeAnruf: null, billing: config.billing });
-  const line = `[boot] Tarifpaar: ${report.map(tarifpaarZeile).join(" | ")}`;
-  if (report.some((entry) => entry.code !== null)) console.warn(line);
-  else console.log(line);
-}
-
-function warnVoiceTariffBelowFullCost(config, coverage) {
-  const findings = voiceTariffFloorFindings({
-    domesticTariffCents: config.billing.voiceTariffDomesticCents,
-    fullCostFloorCents: config.billing.voiceTariffFullCostFloorCents,
-    ...coverage,
-  });
-  for (const finding of findings) console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
 }
 
 function warnTurnBudgetOverrun(config) {
@@ -347,7 +291,6 @@ function assertBootGates(config, store, durableAudit) {
   warnAlertChannelUnset(config);
   warnAlarmEingangUnset(config);
   warnKostenAlarmZielUnset(config, durableAudit);
-  warnTarifpaar(config, store);
   warnTurnBudgetOverrun(config);
   warnLlmFallbackUnusable(config);
   warnMissingProvisioningConnection(config);
@@ -465,16 +408,6 @@ export function capabilityProbeLines({ tenancy, research, privacy }) {
   ];
 }
 
-export const UNSET_LABEL = "nicht gesetzt";
-
-function costTruingRecordTypesLabel(types) {
-  return types.length > 0 ? types.join(",") : UNSET_LABEL;
-}
-
-function costTruingTypesBannerLine(billing) {
-  return `Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=${costTruingRecordTypesLabel(billing.costTruingRequiredRecordTypes)}`;
-}
-
 function modelConfigBannerLine(llm, voice) {
   return (
     `Modelle: CLAUDE_MODEL=${llm.claudeModel} | ` +
@@ -483,11 +416,8 @@ function modelConfigBannerLine(llm, voice) {
   );
 }
 
-export function costConfigBannerLines({ billing, llm, voice }) {
-  return [
-    costTruingTypesBannerLine(billing),
-    modelConfigBannerLine(llm, voice),
-  ];
+export function costConfigBannerLines({ llm, voice }) {
+  return [modelConfigBannerLine(llm, voice)];
 }
 
 const NO_NEXT_SCHEDULE_LABEL = "keine";
@@ -681,7 +611,6 @@ export async function bootServer({
   store,
   lifecycle,
   provisioning,
-  costTruing,
   durableAudit,
   outageWatch,
   priceDriftWatch,
@@ -703,7 +632,6 @@ export async function bootServer({
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
   assertBootGates(config, store, durableAudit);
-  await checkCallsGates(config, store);
 
   assertLoeschtakt(config);
 
@@ -729,7 +657,6 @@ export async function bootServer({
   await starteSweepTakt(
     config,
     {
-      costTruing,
       provisioning,
       outageWatch,
           priceDriftWatch, vorspannZustand: store.vorspannZustand,

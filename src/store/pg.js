@@ -574,7 +574,6 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
       return result;
     },
     recordCallEstimatedCostCents: (callId, input) => anrufe.recordCallEstimatedCostCents(requireState(), callId, input),
-    recordCallCostTruingResult: (callId, outcome) => anrufe.recordCallCostTruingResult(requireState(), callId, outcome),
   };
 }
 
@@ -623,7 +622,6 @@ function anrufBelegMethoden({ requireState, save, wache, nummernSichern, runner,
   const kennung = { wache, anlegenGescheitert, anrufZeileAendern };
   const ergebnis = { wache, anlegenGescheitert, anrufZeileAendern };
   return {
-    ...kostenAbschlussMutatoren(ergebnis),
     recordFailureReason: (callId, reason) => kennungAufZeile({ ...kennung, feld: "failureReason", op: ops.recordFailureReason, werte: [reason], callId }),
     recordElevenlabsConversationId: (callId, conversationId) => kennungAufZeile({ ...kennung, feld: "elevenlabsConversationId", op: ops.recordElevenlabsConversationId, werte: [conversationId], callId }),
     recordSipCallId: (callId, sipCallId) => kennungAufZeile({ ...kennung, feld: "sipCallId", op: ops.recordSipCallId, werte: [sipCallId], callId }),
@@ -802,11 +800,6 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
       const usage = ops.addResearchFeeCostCents(requireState(), tenantId, costCents, jetztDatum().toISOString());
       save();
       return usage;
-    },
-    applyCostCorrectionCents(tenantId, input) {
-      const result = ops.applyCostCorrectionCents(requireState(), tenantId, input, jetztDatum().toISOString());
-      if (result.booked) save();
-      return result;
     },
     usageOf: (tenantId) => ops.usageOf(requireState(), tenantId),
 
@@ -1376,23 +1369,6 @@ function elDetektorFelder(zeile) {
 }
 function elDetektorWerte(call) {
   return [call.elDetectorCounts ? JSON.stringify(call.elDetectorCounts) : null];
-}
-
-const ABGLEICH_SPALTEN = Object.freeze([
-  ["cost_trued_at", "costTruedAt"],
-  ["cost_trued_source", "costTruedSource"],
-  ["actual_cost_micro_cents", "actualCostMicroCents"],
-  ["cost_truing_attempts", "costTruingAttempts"],
-]);
-
-const wennGeaendert = (op) => (bestand, callId, ...werte) => op(bestand, callId, ...werte).changed;
-
-function kostenAbschlussMutatoren(ergebnis) {
-  const abgleich = (op, werte, callId) => ergebnisAufZeile({ ...ergebnis, spalten: ABGLEICH_SPALTEN, op: wennGeaendert(op), werte, callId });
-  return {
-    schliesseKostenAbgleich: (callId, eingabe) => abgleich(ops.schliesseKostenAbgleich, [eingabe], callId),
-    oeffneKostenAbgleichErneut: (callId) => abgleich(ops.oeffneKostenAbgleichErneut, [], callId),
-  };
 }
 
 function isoZeitpunktOderNull(wert) {

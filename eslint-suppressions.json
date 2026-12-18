@@ -247,14 +247,6 @@
       "count": 1
     }
   },
-  "src/billing/cost-truing.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/billing/meter.js": {
     "id-length": {
       "count": 1
@@ -267,7 +259,7 @@
   },
   "src/boot-guard.ts": {
     "id-length": {
-      "count": 2
+      "count": 1
     }
   },
   "src/claude.js": {
@@ -449,10 +441,10 @@
       "count": 1
     },
     "id-length": {
-      "count": 24
+      "count": 23
     },
     "max-params": {
-      "count": 14
+      "count": 13
     },
     "no-magic-numbers": {
       "count": 1
@@ -560,11 +552,6 @@
       "count": 3
     }
   },
-  "test/abrechnung/api-cost-truing-sweep.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/abrechnung/api-platform-costs.test.js": {
     "max-params": {
       "count": 1
@@ -596,31 +583,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/cost-calibration.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "test/abrechnung/cost-truing-booking.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/abrechnung/cost-truing-observe.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "test/abrechnung/cost-truing-since.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "test/abrechnung/kv-p3-inbound-truing.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
     "no-restricted-syntax": {
       "count": 5
@@ -628,11 +590,6 @@
   },
   "test/anmeldung/auth-p4-deleted-routes.test.js": {
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "test/anmeldung/auth-p6-operator-routes.test.js": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -721,11 +678,6 @@
     }
   },
   "test/config-namespaces-helper.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "test/cost-truing-harness.js": {
     "complexity": {
       "count": 1
     }

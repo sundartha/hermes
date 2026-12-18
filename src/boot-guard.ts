@@ -159,37 +159,6 @@ export function stalePriceFindings(
     }));
 }
 
-export const VOICE_TARIFF_FLOOR_FINDING = Object.freeze({
-  BELOW_FULL_COST: "voice_tariff_below_full_cost",
-});
-
-export function voiceTariffFloorFindings({
-  domesticTariffCents,
-  fullCostFloorCents,
-  coveragePercent,
-  minCoveragePercent,
-}: {
-  domesticTariffCents: number;
-  fullCostFloorCents: number;
-  coveragePercent: number;
-  minCoveragePercent: number;
-}): Befund[] {
-  const belowFloor = domesticTariffCents < fullCostFloorCents;
-  if (!belowFloor) return [];
-  return [
-    {
-      code: VOICE_TARIFF_FLOOR_FINDING.BELOW_FULL_COST,
-      fatal: false,
-      message:
-        `VOICE_TARIFF_DOMESTIC_CENTS=${String(domesticTariffCents)} liegt unter der Vollkostenschwelle ` +
-        `VOICE_TARIFF_FULL_COST_FLOOR_CENTS=${String(fullCostFloorCents)} (Abgleich-Deckung ${String(coveragePercent)}%, ` +
-        `COST_TRUING_MIN_COVERAGE_PERCENT=${String(minCoveragePercent)}% - Kontext, seit KV2-10 kein ` +
-        "Ausloeser mehr) - der gesenkte Tarif ist der Buchungswert jedes nicht abgeglichenen Calls " +
-        "und wird von der Messung nicht gedeckt.",
-    },
-  ];
-}
-
 const PROVIDER_RATE_ANCHOR_MICRO = 920000;
 const PROVIDER_RATE_BAND_MIN_FACTOR = 0.5;
 const PROVIDER_RATE_BAND_MAX_FACTOR = 2.0;
@@ -343,56 +312,6 @@ export function platformAlertSenderFindings({
       "(Mail bleibt unberuehrt, PLATFORM_ALERT_MAIL_TO). Ursache: keine aktive " +
       "Bootstrap-Nummer (resolveBootstrapAlertSender liefert null).",
   }];
-}
-
-export const COST_TRUING_BOOKING_FINDING = Object.freeze({
-  REQUIRED_TYPES_EMPTY: "cost_truing_required_types_empty",
-  REQUIRED_TYPES_UNASSIGNABLE: "cost_truing_required_types_unassignable",
-  COVERAGE_BELOW_THRESHOLD: "cost_truing_coverage_below_threshold",
-});
-
-export function costTruingBookingFindings({
-  requiredRecordTypes,
-  assignableRecordTypes,
-  coveragePercent,
-  minCoveragePercent,
-}: {
-  requiredRecordTypes: string[];
-  assignableRecordTypes: readonly string[];
-  coveragePercent: number;
-  minCoveragePercent: number;
-}): Befund[] {
-  const findings: Befund[] = [];
-  if (requiredRecordTypes.length === 0) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.REQUIRED_TYPES_EMPTY,
-      fatal: true,
-      message:
-        "COST_TRUING_REQUIRED_RECORD_TYPES ist leer - ein Dienst, der Geld zurueckerstattet, " +
-        "ohne zu wissen, wogegen er Vollstaendigkeit prueft, darf nicht starten. Erst die " +
-        "Pflicht-Menge aus einem Live-Beleg setzen.",
-    });
-  }
-  const unassignable = requiredRecordTypes.filter((t) => !assignableRecordTypes.includes(t));
-  if (unassignable.length > 0) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.REQUIRED_TYPES_UNASSIGNABLE,
-      fatal: true,
-      message:
-        `COST_TRUING_REQUIRED_RECORD_TYPES fordert ${unassignable.join(",")} - kein zuordenbarer ` +
-        `Belegtyp. Zuordenbar sind exakt: ${assignableRecordTypes.join(",")}.`,
-    });
-  }
-  if (coveragePercent < minCoveragePercent) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.COVERAGE_BELOW_THRESHOLD,
-      fatal: false,
-      message:
-        `Deckungsquote ${String(coveragePercent)}% liegt unter COST_TRUING_MIN_COVERAGE_PERCENT=${String(minCoveragePercent)}% ` +
-        "- Korrekturbuchungen laufen auf einer duennen Datenlage.",
-    });
-  }
-  return findings;
 }
 
 export const LATENT_COST_PATH_FINDING = Object.freeze({
