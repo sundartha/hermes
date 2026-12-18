@@ -108,12 +108,10 @@ test("IE6-S1-7: eine Altzeile mit costProfile='telnyx_assistant' bleibt fail-clo
     pflichttypenFuerProfil,
     PFLICHTTYPEN_UNGEMESSEN,
   } = await import("../../src/billing/kostenarten.ts");
-  const { sweepTraegerFuerProfil } = await import("../../src/billing/sweep-kostenbeleg.ts");
 
   assert.equal(istBekanntesKostenprofil("telnyx_assistant"), false);
   assert.equal(kostenprofilFuerAnruf({ costProfile: "telnyx_assistant" }), "telnyx_assistant");
   assert.equal(pflichttypenFuerProfil("telnyx_assistant", []), PFLICHTTYPEN_UNGEMESSEN);
-  assert.equal(sweepTraegerFuerProfil("telnyx_assistant"), null);
 });
 
 test("IE6-S1-8: der telnyxAssistant-Namespace ist aus config.js entfernt", async () => {

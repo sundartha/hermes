@@ -117,11 +117,3 @@ for (const [wort, sperre] of [
   });
 }
 
-test("kalibrierung-ohne-gate-tarif meldet den Import von tariffCentsPerMin weiterhin", async () => {
-  const gesperrt = await meldungenDerRegel(
-    "src/billing/cost-calibration.js",
-    'import { tariffCentsPerMin } from "../telephony/outbound-gates.js";\nexport const a = tariffCentsPerMin;\n',
-    "no-restricted-imports",
-  );
-  assert.equal(gesperrt.filter((meldung) => meldung.message.includes("P5-12")).length, 1, "die Sperre P5-12 bleibt");
-});

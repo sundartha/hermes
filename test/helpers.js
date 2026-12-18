@@ -249,18 +249,8 @@ export const BASE_ENV = {
   PAYMENT_CURRENCY: "eur",
   PROVIDER_CURRENCY: "USD",
   PROVIDER_TO_BUCKET_RATE_MICRO: "920000",
-  COST_TRUING_DELAY_MINUTES: "30",
   COST_TRUING_SWEEP_INTERVAL_MS: "3600000",
-  COST_TRUING_MAX_ATTEMPTS: "5",
   COST_TRUING_REQUIRED_RECORD_TYPES: "sip-trunking,call-control",
-  COST_TRUING_MIN_COVERAGE_PERCENT: "80",
-  COST_TRUING_COVERAGE_STALL_SWEEPS: "8",
-  KOSTEN_HEARTBEAT_FENSTER_H: "6",
-  COST_SETTLE_DEADLINE_HOURS: "48",
-  EL_EVIDENCE_MIN_AGE_MINUTES: "15",
-  COST_DRIFT_WARN_PERCENT: "50",
-  COST_ALERT_DEBOUNCE_MS: "86400000",
-  COST_CALIBRATION_MIN_SAMPLES: "20",
   VOICE_TARIFF_DOMESTIC_CENTS: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "0",
   VOICE_TARIFF_INBOUND_CENTS: "0",
@@ -429,25 +419,6 @@ export function seedCall(overrides = {}) {
     actionItemIds: [],
     ...overrides,
   };
-}
-
-function outboundEndedCall(id, costTruedSource) {
-  return seedCall({
-    id,
-    direction: "outbound",
-    answeredAt: new Date().toISOString(),
-    endedAt: new Date().toISOString(),
-    estimatedCostCents: 20,
-    costTruedSource,
-  });
-}
-
-export function outboundCallsSeed(count, proven, prefix) {
-  const calls = [];
-  for (let i = 0; i < count; i++) {
-    calls.push(outboundEndedCall(`${prefix}${i}`, i < proven ? "telnyx_detail_records" : "unavailable"));
-  }
-  return seedState({ calls });
 }
 
 export function assertGateAbsent(res) {

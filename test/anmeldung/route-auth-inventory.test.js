@@ -64,7 +64,6 @@ const inventoryDeps = () => ({
     sayInCallVoice: noop,
     followupTurnDirectives: noop,
   },
-  costTruing: {},
   messaging: {},
   consultDelivery: {},
   createPortalRunner: async () => ({
@@ -77,7 +76,7 @@ const speicherMitEinemLaufendenAnruf = () => ({
   load: () => ({ numbers: [], calls: [EIN_LAUFENDER_ANRUF], tenants: {} }),
   aktiveAnrufeAlle: async () => [EIN_LAUFENDER_ANRUF],
   classifyCallTime: () => ({ expired: false }),
-  MAX_CALL_DURATION_CAP_S: MAX_DAUER_S,
+  ELEVENLABS_HOECHSTDAUER_S: MAX_DAUER_S,
 });
 
 async function withSilencedConsole(fn) {
@@ -153,8 +152,6 @@ const ROUTE_FINGERPRINT = [
   "GET /admin",
   "GET /api/admin/deploy-info",
   "GET /api/admin/tenants",
-  "GET /api/billing/cost-drift",
-  "GET /api/billing/kosten-deckung",
   "GET /api/billing/platform-costs",
   "GET /api/calls/:id",
   "GET /api/calls/:id/consult",
@@ -185,7 +182,6 @@ const ROUTE_FINGERPRINT = [
   "GET /voice/tts/:token",
   "POST /api/admin/tenants/:id/approve",
   "POST /api/admin/tenants/:id/suspend",
-  "POST /api/billing/cost-truing/sweep",
   "POST /api/calls",
   "POST /api/calls/:id/cancel",
   "POST /api/calls/:id/consult/answer",
@@ -330,9 +326,6 @@ test("Routen-Inventar: ohne Sitzungsgeheimnis fehlt der Web-Login-Block (der Gra
 });
 
 const OPERATOR_ROUTE_KEYS = [
-  "POST /api/billing/cost-truing/sweep",
-  "GET /api/billing/cost-drift",
-  "GET /api/billing/kosten-deckung",
   "GET /api/billing/platform-costs",
   "POST /api/onboard",
   "POST /api/onboard/retry",

@@ -28,7 +28,6 @@ const LOESCHTAKT_CRON = "*/1 * * * *";
 const ANRUFKOSTEN_CRON = "*/1 * * * *";
 
 const SWEEP_NAMEN = [
-  "cost-truing",
   "number-month",
   "outage-recovery",
   "outage-selftest",

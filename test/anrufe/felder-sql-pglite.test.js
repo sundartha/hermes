@@ -101,26 +101,6 @@ test("FELDER-4: recordCallEstimatedCostCents schreibt Betrag und Buchungsanker e
   );
 });
 
-test("FELDER-5: recordCallCostTruingResult schreibt Versuch, Ist-Kosten, Quelle und Abschluss, und ein abgeschlossener Abgleich bleibt stehen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  const offen = await a.recordCallCostTruingResult(call.id, { source: "incomplete", actualCostMicroCents: 1234, closedAt: null });
-  assert.equal(offen.costTruingAttempts, 1);
-  let spalten = await zeile(db, KUNDE, call.id);
-  assert.deepEqual(
-    [spalten.cost_truing_attempts, Number(spalten.actual_cost_micro_cents), spalten.cost_trued_source, spalten.cost_trued_at],
-    [1, 1234, "incomplete", null],
-  );
-  await a.recordCallCostTruingResult(call.id, { source: "telnyx_detail_records", actualCostMicroCents: 5678, closedAt: "2030-01-02T03:04:05.000Z" });
-  await a.recordCallCostTruingResult(call.id, { source: "unavailable", actualCostMicroCents: 1, closedAt: "2031-01-02T03:04:05.000Z" });
-  spalten = await zeile(db, KUNDE, call.id);
-  assert.deepEqual(
-    [spalten.cost_truing_attempts, Number(spalten.actual_cost_micro_cents), spalten.cost_trued_source, spalten.cost_trued_at],
-    [2, 5678, "telnyx_detail_records", "2030-01-02T03:04:05.000Z"],
-  );
-});
-
 test("FELDER-6: recordElDetectorCounts steht in der Datenbank", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
@@ -149,7 +129,6 @@ test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", a
   await assert.rejects(a.markInboxEntry(call.id, true));
   await assert.rejects(a.recordWebhookAnchors(call.id, ["anker-1"]));
   await assert.rejects(a.recordCallEstimatedCostCents(call.id, { costCents: 5, chargeAnchors: { spendMonthKey: "m", periodKey: "p" } }));
-  await assert.rejects(a.recordCallCostTruingResult(call.id, { source: "incomplete", actualCostMicroCents: 7, closedAt: "2030-01-02T03:04:05.000Z" }));
   await assert.rejects(a.recordElDetectorCounts(call.id, { elTags: 1, elB1: 1 }));
   await db.exec("ALTER TABLE call_versteckt RENAME TO call");
   const danach = await a.leseCall(call.id);
@@ -169,7 +148,6 @@ test("FELDER-9: ein unbekannter Anruf liefert wie bisher nichts und schreibt nic
   assert.equal(await a.markBilled("call_unbekannt"), null);
   assert.equal(await a.recordWebhookAnchors("call_unbekannt", ["x"]), null);
   assert.equal(await a.recordCallEstimatedCostCents("call_unbekannt", { costCents: 1, chargeAnchors: {} }), null);
-  assert.equal(await a.recordCallCostTruingResult("call_unbekannt", { source: "incomplete", actualCostMicroCents: 1, closedAt: null }), null);
   assert.equal(await a.recordElDetectorCounts("call_unbekannt", { elTags: 1, elB1: 1 }), null);
 });
 

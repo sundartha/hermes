@@ -165,12 +165,6 @@ test("B4A-BOOT-5: die ausgelieferte Konfiguration startet und nennt im Banner ih
   }
 });
 
-const { outboundCallsSeed } = await import("../helpers.js");
-
-const UNZUORDENBARER_KOSTEN_TYP = "inference";
-const CALLS_GESAMT = 5;
-const CALLS_BEWIESEN = 1;
-
 test("[NIE1] fataler Befund der Kurs- oder STT-Pruefung: Exit 1 und Abbruchzeile mit der Befund-Meldung", async () => {
   const faelle = [
     {
@@ -204,14 +198,4 @@ test("[NIE2] Start ohne fatalen Befund: keine Konfig-Warnung aus Kurs- oder STT-
   } finally {
     await srv.stop();
   }
-});
-
-test("[NIE3] fataler Befund neben nicht fatalem: vor dem Abbruch keine Konfig-Warnung aus derselben Befundliste", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
-    env: { COST_TRUING_REQUIRED_RECORD_TYPES: `sip-trunking,${UNZUORDENBARER_KOSTEN_TYP}` },
-    seed: outboundCallsSeed(CALLS_GESAMT, CALLS_BEWIESEN, "call_nie3_"),
-  });
-  assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);
-  assert.match(output, /^\[boot\] Start abgebrochen: COST_TRUING_REQUIRED_RECORD_TYPES fordert/m);
-  assert.doesNotMatch(output, /Konfig-Warnung: .*Deckungsquote/);
 });

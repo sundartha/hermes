@@ -27,13 +27,7 @@ import {
   countSeedCallsInsideCostWindow,
   reviewerSeedEndedAtIso,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
-import { config } from "../../src/config.ts";
-import { kostenBuchBericht } from "../../src/billing/kosten-deckung.ts";
-import {
-  PROVIDER_COST_RECORD_WINDOW_MS,
-  costTruingCoveragePercent,
-} from "../../src/billing/cost-truing.ts";
-import { MS_PER_HOUR, MS_PER_MINUTE } from "../../src/utils/timer.ts";
+import { MS_PER_HOUR } from "../../src/utils/timer.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -293,10 +287,6 @@ function assertSeedCalls(calls) {
     assert.equal(call.direction, "inbound");
     assert.equal(call.status, "completed");
     assert.equal(call.answeredAt ?? null, null, "answeredAt nie gesetzt");
-    assert.ok(
-      Date.parse(call.endedAt) < Date.now() - PROVIDER_COST_RECORD_WINDOW_MS,
-      "endedAt liegt vor dem Beleg-Fenster der Kosten-Ueberwachung",
-    );
     assert.ok(SEED_SUMMARIES.has(call.summary), "summary = Seed-Text");
     assert.equal(call.costProfile ?? null, null, "kein costProfile");
   }
@@ -486,10 +476,9 @@ test("Reviewer-Seed: --apply schreibt nur Anrufe/Items, ist idempotent und ersch
   }));
 
 const HOURS_PER_DAY = 24;
-const PRUEFPUNKT_STUNDEN = 7;
-const PRUEFPUNKT_TAGE = 2;
-const SIEBEN_STUNDEN_MS = PRUEFPUNKT_STUNDEN * MS_PER_HOUR;
-const ZWEI_TAGE_MS = PRUEFPUNKT_TAGE * HOURS_PER_DAY * MS_PER_HOUR;
+const BELEG_FENSTER_TAGE = 7;
+const BELEG_FENSTER_MS = BELEG_FENSTER_TAGE * HOURS_PER_DAY * MS_PER_HOUR;
+const HERZSCHLAG_SECHS_STUNDEN_H = 6;
 const HERZSCHLAG_TAGE = 10;
 const HERZSCHLAG_ZEHN_TAGE_H = HERZSCHLAG_TAGE * HOURS_PER_DAY;
 
@@ -506,82 +495,27 @@ function opsFassade(state) {
   };
 }
 
-const karenzMs = (billing) =>
-  billing.costTruingDelayMinutes * MS_PER_MINUTE + billing.costTruingSweepIntervalMs;
-
-function befundeJeZeitpunkt({ state, billing, seedMs }) {
-  const versaetze = [0, karenzMs(billing) + MS_PER_MINUTE, SIEBEN_STUNDEN_MS, ZWEI_TAGE_MS];
-  return versaetze.map((versatzMs) => ({
-    versatzMs,
-    codes: kostenBuchBericht({
-      state,
-      billing,
-      nowMs: seedMs + versatzMs,
-      deckungFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
-    }).befunde.map((befund) => befund.code),
-  }));
-}
-
-function geseedeterZustand({ billing, seedMs, endedAtIso }) {
+function geseedeterZustand({ seedMs, endedAtIso }) {
   const state = reviewerStoreState();
   const ende =
     endedAtIso ??
     reviewerSeedEndedAtIso({
       nowMs: seedMs,
-      belegFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
-      heartbeatFensterH: billing.kostenHeartbeatFensterH,
+      belegFensterMs: BELEG_FENSTER_MS,
+      heartbeatFensterH: HERZSCHLAG_SECHS_STUNDEN_H,
     });
   applyReviewerSeed(opsFassade(state), REVIEWER_TENANT, ende);
   return state;
 }
 
-const mitBefund = (befunde) => befunde.filter((eintrag) => eintrag.codes.length > 0);
-
-test("Reviewer-Seed: Kosten-Ueberwachung meldet nach dem Seed nichts, Quote unveraendert", async (ctx) => {
-  const seedMs = Date.now();
-
-  await ctx.test("Positiv-Kontrolle: endedAt=jetzt loest Buch-Befunde aus", () => {
-    const billing = config.billing;
-    const state = geseedeterZustand({
-      billing,
-      seedMs,
-      endedAtIso: new Date(seedMs).toISOString(),
-    });
-    assert.ok(
-      mitBefund(befundeJeZeitpunkt({ state, billing, seedMs })).length > 0,
-      "die Pruefung erkennt den Alarm-Fall",
-    );
-  });
-
-  await ctx.test("Standard-Konfiguration: sofort, nach Karenz, nach 7 h, nach 2 Tagen", () => {
-    const billing = config.billing;
-    const state = geseedeterZustand({ billing, seedMs });
-    assert.deepEqual(mitBefund(befundeJeZeitpunkt({ state, billing, seedMs })), []);
-  });
-
-  await ctx.test("Herzschlag-Fenster laenger als das Beleg-Fenster", () => {
-    const billing = { ...config.billing, kostenHeartbeatFensterH: HERZSCHLAG_ZEHN_TAGE_H };
-    const state = geseedeterZustand({ billing, seedMs });
-    assert.deepEqual(mitBefund(befundeJeZeitpunkt({ state, billing, seedMs })), []);
-  });
-
-  await ctx.test("Kosten-Nachtrags-Quote: vor und nach dem Seed gleich", () => {
-    const billing = config.billing;
-    const vorher = costTruingCoveragePercent(reviewerStoreState(), seedMs);
-    const nachher = costTruingCoveragePercent(geseedeterZustand({ billing, seedMs }), seedMs);
-    assert.equal(nachher, vorher);
-  });
-});
-
 test("Reviewer-Seed: erneuter Lauf datiert nicht um, Zaehlung meldet vorhandene Anrufe im vergroesserten Fenster", () => {
   const seedMs = Date.now();
-  const billing = config.billing;
-  const state = geseedeterZustand({ billing, seedMs });
+  const state = geseedeterZustand({ seedMs });
   const fassade = opsFassade(state);
   const endeHeute = (heartbeatFensterH) =>
     reviewerSeedEndedAtIso({
       nowMs: seedMs,
-      belegFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
+      belegFensterMs: BELEG_FENSTER_MS,
       heartbeatFensterH,
     });
   const endenVorher = state.calls.map((call) => call.endedAt);
@@ -591,7 +525,7 @@ test("Reviewer-Seed: erneuter Lauf datiert nicht um, Zaehlung meldet vorhandene 
     countSeedCallsInsideCostWindow(
       fassade,
       REVIEWER_TENANT,
-      endeHeute(billing.kostenHeartbeatFensterH),
+      endeHeute(HERZSCHLAG_SECHS_STUNDEN_H),
     ),
     0,
   );

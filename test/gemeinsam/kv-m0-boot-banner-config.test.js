@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { costConfigBannerLines, UNSET_LABEL } from "../../src/boot.js";
+import { costConfigBannerLines } from "../../src/boot.js";
+import { config as gebauteKonfiguration } from "../../src/config.ts";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -19,10 +20,7 @@ after(async () => {
 
 function bannerConfig({ billing = {}, llm = {}, voice = {} } = {}) {
   return {
-    billing: {
-      costTruingRequiredRecordTypes: [],
-      ...billing,
-    },
+    billing: { ...gebauteKonfiguration.billing, ...billing },
     llm: { claudeModel: "claude-haiku-4-5", briefingModel: "claude-sonnet-5", ...llm },
     voice: { elevenLabsPlayTts: { enabled: false, ...voice.elevenLabsPlayTts } },
   };
@@ -34,15 +32,11 @@ test("KV-M0-1: costConfigBannerLines folgt der aufgeloesten Config, NICHT proces
     PRECALL_BRIEFING_MODEL: "opposite-briefing-model",
     ELEVENLABS_PLAY_TTS_ENABLED: "false",
     BILLING_FLUSH_EPOCH: "2099-01-01T00:00:00.000Z",
-    COST_TRUING_REQUIRED_RECORD_TYPES: "opposite-record-type",
   };
   const savedEnv = Object.fromEntries(Object.keys(opposite).map((k) => [k, process.env[k]]));
   Object.assign(process.env, opposite);
   try {
     const config = bannerConfig({
-      billing: {
-        costTruingRequiredRecordTypes: [],
-      },
       voice: { elevenLabsPlayTts: { enabled: true } },
     });
     const lines = costConfigBannerLines(config).join("\n");
@@ -53,7 +47,6 @@ test("KV-M0-1: costConfigBannerLines folgt der aufgeloesten Config, NICHT proces
 
     assert.doesNotMatch(lines, /opposite-claude-model/);
     assert.doesNotMatch(lines, /opposite-briefing-model/);
-    assert.doesNotMatch(lines, /opposite-record-type/);
     assert.doesNotMatch(lines, /2099-01-01/);
     assert.doesNotMatch(lines, /aus \(ELEVENLABS_PLAY_TTS_ENABLED=false\)/);
   } finally {
@@ -64,33 +57,20 @@ test("KV-M0-1: costConfigBannerLines folgt der aufgeloesten Config, NICHT proces
   }
 });
 
-test("KV-M0-2: COST_TRUING_REQUIRED_RECORD_TYPES zeigt bei leer den Literal-String, eine Zahlungszeile gibt es nicht", () => {
-  const config = bannerConfig({ billing: { costTruingRequiredRecordTypes: [] } });
-  const zeilen = costConfigBannerLines(config);
+test("KV-M0-2: das Banner hat weder eine Zahlungszeile noch eine Zeile der gestrichenen Kostenkorrektur", () => {
+  const zeilen = costConfigBannerLines(bannerConfig());
   assert.doesNotMatch(zeilen.join("\n"), /Zahlungsabwicklung|PAYMENT_ENABLED/, "das Banner nennt keinen Zahlungsschalter mehr");
-  const [costTruingLine] = zeilen;
-  assert.equal(costTruingLine, `Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=${UNSET_LABEL}`);
-});
-
-test("KV-M0-3: die nicht-nullbaren Felder zeigen NIE UNSET_LABEL, auch auf ihrem Fallback-Wert (Gegenprobe zu KV-M0-2)", () => {
-  const config = bannerConfig({
-    billing: {
-      costTruingRequiredRecordTypes: ["sip-trunking"],
-    },
-    voice: { elevenLabsPlayTts: { enabled: false } },
-  });
-  const lines = costConfigBannerLines(config);
-  for (const line of lines) {
-    assert.doesNotMatch(line, new RegExp(UNSET_LABEL), `Zeile darf "${UNSET_LABEL}" nicht zeigen: ${line}`);
-  }
+  assert.doesNotMatch(
+    zeilen.join("\n"),
+    /Cost-Truing-Typen|COST_TRUING_REQUIRED_RECORD_TYPES/,
+    "die Kostenkorrektur ist gestrichen, das Banner nennt ihre Belegtypen nicht mehr",
+  );
 });
 
 const ALLE_WERTE_GESETZT_ENV = {
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_test_x",
   NUMBER_SETUP_FEE_CENTS: "500",
-  COST_TRUING_REQUIRED_RECORD_TYPES:
-    "sip-trunking,call-control,speech-to-text,text-to-speech,recording,ai-voice-assistant",
   ELEVENLABS_PLAY_TTS_ENABLED: "true",
   ...PLAN_PRICE_BOOT_ENV,
 };
@@ -108,21 +88,16 @@ async function starteServerMitAllenWerten() {
   return srv;
 }
 
-test("KV-M0-4: der echte Boot druckt beide Zeilen genau einmal und keine Zahlungszeile (BASE_ENV-Defaults, Muster AL-P16-8)", async () => {
+test("KV-M0-4: der echte Boot druckt die Modellzeile genau einmal, keine Zahlungszeile und keine Zeile der Kostenkorrektur (BASE_ENV-Defaults, Muster AL-P16-8)", async () => {
   const srv = await starteHermes({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
-    for (const label of ["Cost-Truing-Typen", "Modelle"]) {
-      const hits = srv.stdout.match(new RegExp(`${label}: `, "g"));
-      assert.equal(hits ? hits.length : 0, 1, `erwartet genau eine ${label}-Zeile:\n${srv.stdout}`);
-    }
+    const modellZeilen = srv.stdout.match(/Modelle: /g);
+    assert.equal(modellZeilen ? modellZeilen.length : 0, 1, `erwartet genau eine Modelle-Zeile:\n${srv.stdout}`);
     assert.doesNotMatch(srv.stdout, /Zahlungsabwicklung|PAYMENT_ENABLED/, "das Banner nennt keinen Zahlungsschalter mehr");
     assert.doesNotMatch(srv.stdout, /BILLING_FLUSH_EPOCH/, "das Banner nennt keinen BILLING_FLUSH_EPOCH mehr");
-    assert.match(
-      srv.stdout,
-      /Cost-Truing-Typen: COST_TRUING_REQUIRED_RECORD_TYPES=sip-trunking,call-control/,
-    );
+    assert.doesNotMatch(srv.stdout, /Cost-Truing-Typen/, "die Kostenkorrektur ist gestrichen, das Banner nennt sie nicht mehr");
     assert.match(
       srv.stdout,
       /Modelle: CLAUDE_MODEL=claude-haiku-4-5 \| PRECALL_BRIEFING_MODEL=claude-sonnet-5 \| aus \(ELEVENLABS_PLAY_TTS_ENABLED=false\)/,
@@ -136,10 +111,6 @@ test("KV-M0-5: alle Werte gesetzt - das Banner zeigt sie und leakt keines der ST
   const srv = await starteServerMitAllenWerten();
   try {
     const stdout = srv.stdout;
-    assert.match(
-      stdout,
-      /COST_TRUING_REQUIRED_RECORD_TYPES=sip-trunking,call-control,speech-to-text,text-to-speech,recording,ai-voice-assistant/,
-    );
     assert.match(stdout, /AKTIV \(ELEVENLABS_PLAY_TTS_ENABLED=true\)/);
     assert.doesNotMatch(stdout, /sk_test_x/);
     assert.doesNotMatch(stdout, /whsec_test_x/);

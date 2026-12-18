@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { captureConsole, makeConfigOverrides } from "../helpers.js";
-import { costTruingBookingFindings, COST_TRUING_BOOKING_FINDING } from "../../src/boot-guard.ts";
 
 const ASSIGNED_RECORD_COUNT = 4;
 const CALL_A_SUM_MICRO_CENTS = 4210000;
@@ -899,25 +898,6 @@ test("(P3-11) die Zeitfeld-Tabelle deckt GENAU die abgerufenen Typen ab (keine z
     Object.keys(COST_RECORD_TIME_FIELDS).sort(),
     [...ASSIGNABLE_COST_RECORD_TYPES].sort(),
   );
-});
-
-test("(P6-1) Abruf-Typenmenge und Boot-Guard-Allowlist stammen aus DERSELBEN Quelle", async () => {
-  const calls = stubRealRecords();
-  await fetchPool();
-  const fetched = [...new Set(calls.map((call) => new URL(call.url).searchParams.get("filter[record_type]")))];
-  assert.ok(fetched.length > 0, "ohne abgerufene Typen pruefte der Test nichts");
-
-  const guard = (recordType) => costTruingBookingFindings({
-    requiredRecordTypes: [recordType], assignableRecordTypes: ASSIGNABLE_COST_RECORD_TYPES,
-    coveragePercent: 100, minCoveragePercent: 80,
-  });
-  for (const recordType of fetched)
-    assert.deepEqual(guard(recordType), [], `abgerufener Typ ${recordType} muss als Pflicht-Typ zulaessig sein`);
-  const notFetched = COST_RECORD_TYPES.filter((recordType) => !fetched.includes(recordType));
-  assert.ok(notFetched.length > 0, "ohne nicht abgerufenen Typ pruefte die Gegenrichtung nichts");
-  for (const recordType of notFetched)
-    assert.equal(guard(recordType)[0]?.code, COST_TRUING_BOOKING_FINDING.REQUIRED_TYPES_UNASSIGNABLE,
-      `nicht abgerufener Typ ${recordType} muss als Pflicht-Typ FATAL abgelehnt werden`);
 });
 
 const elevenLabsTtsRecord = ({ chars, ids = OWN_IDS, provider = "elevenlabs", cost = "1.666E-4" }) =>

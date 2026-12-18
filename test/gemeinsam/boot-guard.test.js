@@ -8,9 +8,7 @@ import {
   bootstrapHealDecision,
   sttProfileFindings,
   stalePriceFindings,
-  voiceTariffFloorFindings,
   providerRateOutOfBand,
-  costTruingBookingFindings,
   elInboundAccessFindings,
   angekuendigterOriginFindings,
   mailerKonstruierbar,
@@ -216,27 +214,10 @@ test("Meldungstext: veraltete Preisstaffel nennt die 90 Tage", () => {
   );
 });
 
-test("Meldungstext: Tarif unter der Vollkostenschwelle nennt Tarif, Schwelle und Deckung", () => {
-  assert.deepEqual(
-    meldungen(voiceTariffFloorFindings({ domesticTariffCents: 20, fullCostFloorCents: 30, coveragePercent: 55, minCoveragePercent: 80 })),
-    ["VOICE_TARIFF_DOMESTIC_CENTS=20 liegt unter der Vollkostenschwelle VOICE_TARIFF_FULL_COST_FLOOR_CENTS=30 (Abgleich-Deckung 55%, COST_TRUING_MIN_COVERAGE_PERCENT=80% - Kontext, seit KV2-10 kein Ausloeser mehr) - der gesenkte Tarif ist der Buchungswert jedes nicht abgeglichenen Calls und wird von der Messung nicht gedeckt."],
-  );
-});
-
 test("Meldungstext: Anbieterkurs ausserhalb des Bandes nennt Band und Anker", () => {
   assert.deepEqual(
     meldungen(providerRateOutOfBand(5)),
     ["PROVIDER_TO_BUCKET_RATE_MICRO=5 liegt ausserhalb des Toleranzbandes 460000..1840000 (Anker 920000 = 0,92 je Einheit). Haeufigste Ursache: Zehnerpotenz-Vertipper (920 statt 920000). Der Kurs bewegt seit der Korrekturbuchung Geld - der Start wird verweigert."],
-  );
-});
-
-test("Meldungstext: Beleg-Buchung nennt Belegtypen und Deckungsquote", () => {
-  assert.deepEqual(
-    meldungen(costTruingBookingFindings({ requiredRecordTypes: ["x"], assignableRecordTypes: ["y"], coveragePercent: 55, minCoveragePercent: 80 })),
-    [
-      "COST_TRUING_REQUIRED_RECORD_TYPES fordert x - kein zuordenbarer Belegtyp. Zuordenbar sind exakt: y.",
-      "Deckungsquote 55% liegt unter COST_TRUING_MIN_COVERAGE_PERCENT=80% - Korrekturbuchungen laufen auf einer duennen Datenlage.",
-    ],
   );
 });
 
