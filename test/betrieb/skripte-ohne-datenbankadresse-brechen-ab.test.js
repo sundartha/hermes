@@ -18,8 +18,6 @@ const SKRIPTE = [
   ["el-nummern-registrierung.mjs", []],
   ["erase-tenant.js", ["fremd-a", "--confirm"]],
   ["grant-admin.js", ["betreiber@team.test"]],
-  ["kv2-7-nachlauf-phasenschnitt.js", []],
-  ["kv2-9-nachlauf-zwangssettlement.js", []],
   ["reconcile-orphan-accounts.js", []],
   ["seed-owner-number.js", [TELNYX_NUMMER, "telnyx"]],
   ["seed-reviewer-demo.mjs", ["--apply", "--tenant", "owner", "--dienst-gestoppt"]],

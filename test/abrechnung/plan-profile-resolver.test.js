@@ -8,7 +8,6 @@ import {
 } from "../../src/store/state-ops.js";
 import { planProfileFor } from "../../src/plans.ts";
 import { PROFILE_SKIP, resolveTierForTenant } from "../../src/billing/plan-profile-resolver.ts";
-import { BACKFILL_SKIP } from "../../src/billing/backfill-profiles.ts";
 
 function storeOn(s) {
   return { tenantSubscription: (t) => tenantSubscription(s, t) };
@@ -32,8 +31,7 @@ test("kein/unbekannter planSlug -> skip no_plan (nie planProfileFor(undefined))"
   assert.equal(r.tier, undefined);
 });
 
-test("BACKFILL_SKIP erbt den geteilten no_plan-Reason (kein Drift)", () => {
-  assert.equal(BACKFILL_SKIP.NO_PLAN, PROFILE_SKIP.NO_PLAN);
+test("PROFILE_SKIP kennt nur noch no_plan", () => {
   assert.equal(PROFILE_SKIP.NO_ACCOUNT, undefined, "NO_ACCOUNT ist Phase S entfernt");
   assert.equal(PROFILE_SKIP.NO_EMAIL, undefined, "NO_EMAIL ist Phase S entfernt");
 });
