@@ -510,7 +510,6 @@
     { "von": "abrechnung", "nach": "anrufe" },
     { "von": "abrechnung", "nach": "nummern" },
     { "von": "abrechnung", "nach": "selbstbedienung" },
-    { "von": "abrechnung", "nach": "start" },
     { "von": "anmeldung", "nach": "abrechnung" },
     { "von": "anmeldung", "nach": "anrufe" },
     { "von": "anmeldung", "nach": "betrieb" },
