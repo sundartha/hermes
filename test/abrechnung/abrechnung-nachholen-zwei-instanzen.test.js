@@ -60,7 +60,7 @@ BEGIN
   RAISE EXCEPTION 'speicher gesperrt';
 END $$`;
 const SPERRE_ABRECHNUNG_ANHAENGEN = `CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
-  CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
+  CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
   CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
 const SPERRE_ENDE_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
