@@ -156,6 +156,15 @@ test("Anrufliste aus Quelldatei: Texte aus dem Ergebnis landen nur als Text, nie
   assert.equal(neu.children.length, 6, "aus dem Namen entsteht kein Element, nur der Kreis kommt dazu");
 });
 
+test("Anrufliste aus Quelldatei: nach einem Ergebnis mit zwei Anrufen tragen beide festen Teile der Überschrift ihren Übersetzungsschlüssel", () => {
+  const s = seite();
+  s.melde({ method: ERGEBNIS, params: { structuredContent: { calls: [{}, {}] } } });
+  const { vor, zahl, nach } = s.kopf;
+  assert.equal(`${vor.textContent} ${zahl.textContent} ${nach.textContent}`, "Hermes handled 2 calls recently.", "die Überschrift nennt die zwei Anrufe");
+  assert.equal(vor.getAttribute("data-i18n"), "Hermes handled", "der Teil vor der Zahl trägt seinen Schlüssel in data-i18n");
+  assert.equal(nach.getAttribute("data-i18n"), "recently.", "der Teil nach der Zahl trägt seinen Schlüssel in data-i18n");
+});
+
 test("Anrufliste aus Quelldatei: fehlt die Liste [data-mcp=\"calls\"], wirft der Start nicht und richtet nichts ein", () => {
   let s;
   assert.doesNotThrow(() => {
