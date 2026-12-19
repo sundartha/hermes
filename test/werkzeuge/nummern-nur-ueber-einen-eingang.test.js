@@ -15,6 +15,8 @@ const EINGANG_FUER_TESTS = "^src/nummern/eingang\\.ts$";
 const INNERE_DATEI = "src/nummern/probe.ts";
 const ABRECHNUNG = "src/billing/contract-end-cleanup.ts";
 const START = "src/server.js";
+const NUMMERN_ABGLEICH = "src/billing/nummern-abgleich.ts";
+const NUMMERN_ORDNER = "src/nummern/";
 const BISHERIGE_INNERE_DATEIEN = [
   "src/worker/provisioning.ts",
   "src/worker/provisioning-orchestrator.ts",
@@ -50,14 +52,21 @@ function ziel(datei, angabe) {
   return vonWurzel.startsWith("src/") ? vonWurzel : null;
 }
 
-function importeAusserhalbDesBereichs() {
-  const dateien = execFileSync("git", ["ls-files", "src", "scripts", "test"], { cwd: WURZEL, encoding: "utf8" })
+function quelldateien() {
+  return execFileSync("git", ["ls-files", "src", "scripts", "test"], { cwd: WURZEL, encoding: "utf8" })
     .split("\n")
     .filter((datei) => QUELLTEXT.test(datei));
-  return dateien.flatMap((datei) => {
+}
+
+function importZiele(datei) {
+  const text = readFileSync(join(WURZEL, datei), "utf8");
+  return [...text.matchAll(IMPORT)].map(([, angabe]) => ziel(datei, angabe));
+}
+
+function importeAusserhalbDesBereichs() {
+  return quelldateien().flatMap((datei) => {
     if (datei.startsWith("src/") && bausteinVon(datei) === NUMMERN) return [];
-    const text = readFileSync(join(WURZEL, datei), "utf8");
-    const ziele = [...text.matchAll(IMPORT)].map(([, angabe]) => ziel(datei, angabe));
+    const ziele = importZiele(datei);
     const vorbei = ziele.filter((nach) => nach !== null && nach !== EINGANG && bausteinVon(nach) === NUMMERN);
     return vorbei.map((nach) => `${datei} → ${nach}`);
   });
@@ -100,4 +109,17 @@ test("Nummern-Eingang: nummern nutzt nichts Neues", () => {
 test("Nummern-Eingang: kein Code in src/, scripts/ oder test/ außerhalb des Bereichs importiert eine Nummern-Datei am Eingang vorbei", () => {
   const vorbei = importeAusserhalbDesBereichs();
   assert.deepEqual(vorbei, [], `erwartet nur Importe über ${EINGANG}, gefunden ${vorbei.length}: ${vorbei.slice(0, 10).join(", ")}`);
+});
+
+test("Nummern-Eingang: den Tageslauf runNummernAbgleich bezieht außerhalb von src/nummern/ niemand an src/nummern/eingang.ts vorbei", () => {
+  const vorbei = quelldateien()
+    .filter((datei) => !datei.startsWith(NUMMERN_ORDNER) && importZiele(datei).includes(NUMMERN_ABGLEICH));
+  assert.deepEqual(vorbei, [], `erwartet keinen direkten Import von ${NUMMERN_ABGLEICH} außerhalb von ${NUMMERN_ORDNER}, gefunden: ${vorbei.join(", ")}`);
+});
+
+test("Nummern-Eingang: der Eingang reicht den Tageslauf runNummernAbgleich und die Freigabe nummernFreigabe weiter", async () => {
+  const eingang = await import("../../src/nummern/eingang.ts");
+  assert.equal(typeof eingang.runNummernAbgleich, "function", "src/nummern/eingang.ts reicht runNummernAbgleich weiter");
+  assert.equal(typeof eingang.nummernFreigabe?.gebeFehlgeschlageneNummernFrei, "function", "nummernFreigabe enthält gebeFehlgeschlageneNummernFrei");
+  assert.equal(typeof eingang.nummernFreigabe?.releaseTenantNumbersOnErase, "function", "nummernFreigabe enthält releaseTenantNumbersOnErase");
 });

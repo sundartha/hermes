@@ -9,7 +9,7 @@ process.env.TELNYX_API_KEY = "KEYtest-tausch-id-offen";
 
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore } = await import("../pg-helpers.js");
-const { runNummerntausch } = await import("../../src/worker/nummerntausch.ts");
+const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 const TENANT = "t_tausch_id_offen";

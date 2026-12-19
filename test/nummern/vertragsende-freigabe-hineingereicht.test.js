@@ -113,3 +113,16 @@ test("Tageslauf: abgleich-nummern ist täglich ohne Lauf beim Start geplant und 
 
   assert.equal(abgleiche.length, 1, "der Lauf abgleich-nummern ruft den hineingereichten Abgleich genau einmal");
 });
+
+test("Tageslauf: fehlt der hineingereichte Abgleich, ist abgleich-nummern trotzdem geplant und sein Lauf liefert ein erfülltes Promise mit Warnung", async (t) => {
+  const hermes = await hermesStarten(t, undefined);
+  const plan = hermes.planVon(NUMMERN_ABGLEICH_LAUF);
+  assert.equal(plan?.intervallMs, TAG_MS, "abgleich-nummern ist auch ohne hineingereichten Abgleich alle 24 h geplant");
+
+  const ergebnis = plan.lauf.lauf();
+
+  assert.ok(ergebnis instanceof Promise, "der Lauf abgleich-nummern liefert ohne hineingereichten Abgleich ein Promise, damit lauf().catch(…) nicht wirft");
+  await assert.doesNotReject(ergebnis, "das Promise des Laufs ohne hineingereichten Abgleich ist erfüllt");
+  const warnung = hermes.log.filter((zeile) => zeile.includes("[abgleich-nummern]"));
+  assert.equal(warnung.length, 1, `erwartet genau eine Warnung „[abgleich-nummern] …“, bekommen: ${JSON.stringify(hermes.log)}`);
+});

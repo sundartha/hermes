@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);

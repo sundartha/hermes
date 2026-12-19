@@ -11,7 +11,7 @@ const LAUF_SOFORT = '() => { throw new Error("sofort"); }';
 const skript = (lauf) => `
 import "./src/process-guards.js";
 import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.ts";
-import { makeMemoryQueue } from "./src/queue/adapters/memory/queue.ts";
+import { makeMemoryQueue } from "./src/nummern/eingang.ts";
 const queue = makeMemoryQueue();
 await queue.plane("aufbewahrung", 5, ${lauf});
 const wache = setInterval(async () => {
@@ -37,7 +37,7 @@ test("Herzschlag-8: ein im memory-Backend sofort werfender Lauf meldet den Proze
 
 const SKRIPT_ASYNC = `
 import "./src/process-guards.js";
-import { makeMemoryQueue } from "./src/queue/adapters/memory/queue.ts";
+import { makeMemoryQueue } from "./src/nummern/eingang.ts";
 const queue = makeMemoryQueue();
 await queue.plane("aufbewahrung", 5, async () => { throw new Error("spaeter"); });
 setTimeout(async () => {

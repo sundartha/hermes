@@ -11,7 +11,7 @@ const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { runNummerntausch } = await import("../../src/worker/nummerntausch.ts");
+const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 Object.assign(config.provisioning, {
   provisioningEnabled: true,

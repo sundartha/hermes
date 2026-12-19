@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { fromPglite } from "pg-boss";
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue } from "../../src/nummern/eingang.ts";
 import { diag, DiagLogLevel } from "@opentelemetry/api";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makeConfigOverrides } from ".././helpers.js";

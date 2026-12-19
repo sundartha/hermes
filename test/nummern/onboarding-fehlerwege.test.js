@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
