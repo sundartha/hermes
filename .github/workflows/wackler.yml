@@ -34,4 +34,4 @@ jobs:
       - name: Stabile Wackel-Issues schließen
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/testschutz.mjs --stabil
+        run: node tools/ci-issues.mjs --stabil

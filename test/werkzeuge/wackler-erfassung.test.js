@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { wacklerAuswerten, wacklerErfassen } from "../../tools/testschutz.mjs";
+import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
 import { fakeGithub as fakeWackelGithub, issue as wackelIssue, neulauf } from "../helpers/wackel-github.js";
+
+const { wacklerAuswerten, wacklerErfassen } = await ladeCiIssues();
 
 const LAUF_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/2";
 const ALTER_LINK = "https://github.com/sundartha/hermes/actions/runs/900/attempts/1";

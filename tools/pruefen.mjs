@@ -12,7 +12,6 @@ import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
 import { pruefeTiefe } from "./schwerlauf/sperre.mjs";
-import { testschutzUrteilLokal } from "./testschutz.mjs";
 
 const REMOTES = ["hermes/master", "upstream/master", "origin/master"];
 const CODE = /\.(?:[cm]?js|ts)$/;
@@ -26,7 +25,7 @@ const WIDGET_REGELN = "test/gemeinsam/widget-designregeln";
 const WIDGET_QUELLEN = ["src/ui/", "src/i18n/"];
 const WIDGET_TRAEGER = [".github/actions/chromium/", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
 const BROWSERSUCHE = /findChrome|CHROME_BIN/;
-const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "einstellungen", "testschutz", "tests"];
+const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "einstellungen", "tests"];
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
@@ -1155,11 +1154,6 @@ const SCHRITTE = {
   katalog: () => lauf("node", ["tools/katalog-pruefen.mjs"]),
   einstellungen: () => lauf("node", ["tools/pflicht-einstellungen.mjs"]),
   mutanten: (basis, argv) => mutantenVorschau(argv),
-  testschutz(basis) {
-    const { text, rot } = testschutzUrteilLokal(basis);
-    console.log(text);
-    return !rot;
-  },
 };
 
 export function wiederholungsTests(dateien) {

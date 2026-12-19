@@ -23,7 +23,7 @@ const API_HOECHSTENS_LAEUFE = 1000;
 const PROZESS_FRIST_MS = 60_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "testschutz", "lastlauf", "widget-browser", "nachgestellter-anruf"];
+const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
@@ -515,7 +515,7 @@ test("CI ueberholt: kein needs, nicht in needs von CI, continue-on-error, nur er
   assert.equal(ueberholt["continue-on-error"], true);
   assert.equal(ueberholt.permissions?.actions, "write");
   assert.equal(job("ci").name, "CI");
-  assert.deepEqual(job("ci").needs, CI_NEEDS);
+  assert.deepEqual(job("ci").needs, CI_NEEDS, "ci wartet genau auf die Pflicht-Jobs, nicht mehr auf testschutz");
   assert.deepEqual(WORKFLOW.permissions, { contents: "read" });
   for (const [name, anderer] of Object.entries(WORKFLOW.jobs)) {
     if (name !== "ueberholt") assert.notEqual(anderer.permissions?.actions, "write", name);

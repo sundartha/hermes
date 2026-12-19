@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { FREMDER_AUTOR, TEST_COMMIT_TITEL, gitStand } from "../helpers/testschutz-test-commit-stand.mjs";
+import { FREMDER_AUTOR, TEST_COMMIT_TITEL, gitStand } from "../helpers/git-stand.mjs";
 
 const WERKZEUG = new URL("../../tools/src-herkunft.mjs", import.meta.url);
 const WORKFLOW = new URL("../../.github/workflows/src-herkunft.yml", import.meta.url);
@@ -273,7 +273,7 @@ test("SG-21 PR aus einem Fork mit Änderung unter apps/web/test/ → rot und nen
   assert.ok(befund.includes(webTest), `erwartet: der Befund nennt eine betroffene Datei: ${befund}`);
 });
 
-test("SG-21 Herkunftspfade: jeder Pfad, den der Testschutz schützt, wird geprüft, andere nicht", async (t) => {
+test("SG-21 Herkunftspfade: jeder Testpfad wird geprüft, andere nicht", async (t) => {
   const faelle = [
     ["test/a/b.test.js", true],
     ["test/helpers/x.mjs", true],

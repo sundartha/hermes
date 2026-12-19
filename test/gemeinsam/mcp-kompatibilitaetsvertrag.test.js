@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "../helpers.js";
+import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
 import { WIDGET_CALL, widgetHtml, widgetVersion } from "../../src/ui/widget-catalog.ts";
 import { widgetPins } from "../../src/ui/registry.ts";
 import {
@@ -451,22 +451,39 @@ test("Kompatibilitaetsvertrag U1: kanonische Form ist unabhaengig von der Schlue
   assert.equal(kanonisch(vorwaerts), kanonisch(rueckwaerts));
 });
 
-function committeteVertraege() {
-  const git = (argumente) => execFileSync("git", argumente, { cwd: ROOT, encoding: "utf8" });
-  const commits = git(["log", "--format=%H", "--diff-filter=AM", "--", `:/${VERTRAG_RELATIV}`]).split("\n").filter(Boolean);
-  return commits.map((commit) => ({ commit, vertrag: JSON.parse(git(["show", `${commit}:${VERTRAG_RELATIV}`])) }));
+const MASTER_REFS = Object.freeze(["hermes/master", "upstream/master", "origin/master"]);
+
+function gitIn(repo, argumente) {
+  const lauf = runIn(repo, "git", argumente);
+  if (lauf.status !== 0) throw new Error(`git ${argumente.join(" ")}: ${lauf.stderr}`);
+  return lauf.stdout;
 }
 
-function echteHistorie() {
-  const committet = committeteVertraege();
-  const staende = new Map([[standSha256(VERTRAG), VERTRAG]]);
-  for (const { vertrag } of committet) {
-    const hash = standSha256(vertrag);
-    if (!staende.has(hash)) staende.set(hash, vertrag);
+function masterBasis(repo) {
+  const ref = MASTER_REFS.find((name) => runIn(repo, "git", ["rev-parse", "--verify", "-q", name]).status === 0);
+  if (!ref) throw new Error(`kein master-Ref gefunden (gesucht: ${MASTER_REFS.join(", ")}) - vorher git fetch`);
+  return gitIn(repo, ["merge-base", "HEAD", ref]).trim();
+}
+
+function committeteVertraege(repo = ROOT) {
+  const basis = masterBasis(repo);
+  const log = gitIn(repo, ["log", "--first-parent", "--format=%H", "--diff-filter=AM", basis, "--", `:/${VERTRAG_RELATIV}`]);
+  const commits = log.split("\n").filter(Boolean);
+  return commits.map((commit) => ({ commit, vertrag: JSON.parse(gitIn(repo, ["show", `${commit}:${VERTRAG_RELATIV}`])) }));
+}
+
+const fruehereVertraegeAus = (repo = ROOT) => committeteVertraege(repo).map(({ commit, vertrag }) => ({ quelle: commit, vertrag }));
+
+function echteHistorie(repo = ROOT, vertrag = VERTRAG) {
+  const committet = committeteVertraege(repo);
+  const staende = new Map([[standSha256(vertrag), vertrag]]);
+  for (const { vertrag: frueher } of committet) {
+    const hash = standSha256(frueher);
+    if (!staende.has(hash)) staende.set(hash, frueher);
   }
   return {
     standZu: (hash) => staende.get(hash),
-    fruehereKetten: committet.map(({ commit, vertrag }) => ({ quelle: commit, aenderungen: vertrag.aenderungen ?? [] })),
+    fruehereKetten: committet.map(({ commit, vertrag: frueher }) => ({ quelle: commit, aenderungen: frueher.aenderungen ?? [] })),
   };
 }
 const standAus =
@@ -636,8 +653,7 @@ test("Kompatibilitaetsvertrag U4: verdraengte URI des veroeffentlichten Stands i
 });
 
 test("Kompatibilitaetsvertrag U5: die committete Vertragsdatei verletzt die Veroeffentlichungs-Sperre nicht", () => {
-  const fruehereVertraege = committeteVertraege().map(({ commit, vertrag }) => ({ quelle: commit, vertrag }));
-  const befunde = veroeffentlichungsBefunde(VERTRAG, { standZu: echteHistorie().standZu, fruehereVertraege });
+  const befunde = veroeffentlichungsBefunde(VERTRAG, { standZu: echteHistorie().standZu, fruehereVertraege: fruehereVertraegeAus() });
   assert.deepEqual(befunde, [], `Sperre nach der Veroeffentlichung: ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.sperre}`);
 });
 
@@ -732,6 +748,126 @@ test("Kompatibilitaetsvertrag U5: die bisherige Marke haengt nicht an der Reihen
   const absteigend = befundeBei([...aufsteigend].reverse());
   assert.deepEqual(absteigend, [], absteigend.join("\n"));
   assert.deepEqual(befundeBei(aufsteigend), absteigend);
+});
+
+const PROBE_IDENTITAET = ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
+const STAND_M1 = abgeleitet(BASIS, [setze([...A_EIN, "properties", "von_master_eins"], { type: "string" })]);
+const STAND_M2 = abgeleitet(STAND_M1, [setze([...A_EIN, "properties", "von_master_zwei"], { type: "string" })]);
+const STAND_ZWEIG_VOR_MERGE = abgeleitet(BASIS, [setze([...A_EIN, "properties", "vom_zweig"], { type: "string" })]);
+const STAND_ZWEIG_NACH_MERGE = abgeleitet(STAND_M2, [setze([...A_EIN, "properties", "vom_zweig"], { type: "string" })]);
+const additiverEintrag = (stand, datum) => ({
+  datum,
+  art: "additiv",
+  begruendung: "Synthetischer additiver Eintrag fuer die Historie aus einem temporaeren git-Repo.",
+  stand_sha256: standSha256(stand),
+});
+const EINTRAG_M1 = additiverEintrag(STAND_M1, "2026-01-04");
+const EINTRAG_M2 = additiverEintrag(STAND_M2, "2026-01-05");
+const EINTRAG_ZWEIG_VOR_MERGE = additiverEintrag(STAND_ZWEIG_VOR_MERGE, "2026-01-06");
+const EINTRAG_ZWEIG_NACH_MERGE = additiverEintrag(STAND_ZWEIG_NACH_MERGE, "2026-01-06");
+const MARKE_M1 = Object.freeze({ datum: "2026-01-04", stand_sha256: standSha256(STAND_M1) });
+const vertragsDatei = (stand, aenderungen, marke = MARKE_BASIS) => {
+  const vertrag = { ...stand, veroeffentlichte_widget_uris: [], aenderungen, ...(marke ? { veroeffentlichung: marke } : {}) };
+  return `${JSON.stringify(vertrag, null, JSON_EINRUECKUNG)}\n`;
+};
+const ENDFASSUNG = Object.freeze({
+  stand: STAND_ZWEIG_NACH_MERGE,
+  aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2, EINTRAG_ZWEIG_NACH_MERGE],
+  marke: MARKE_BASIS,
+});
+
+function gitProbe(repo, ...argumente) {
+  return gitIn(repo, [...PROBE_IDENTITAET, ...argumente]).trim();
+}
+
+function schreibeVertrag(repo, { stand, aenderungen, marke }) {
+  fs.writeFileSync(path.join(repo, VERTRAG_RELATIV), vertragsDatei(stand, aenderungen, marke));
+}
+
+function zweigMitHereingeholtemMaster(kontext, { markeAufM2 = MARKE_BASIS, endfassung = ENDFASSUNG } = {}) {
+  const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+  gitProbe(repo, "branch", "-M", "master");
+  gitProbe(repo, "checkout", "-q", "-b", "zweig");
+  schreibeVertrag(repo, { stand: STAND_ZWEIG_VOR_MERGE, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE], marke: MARKE_BASIS });
+  commitAll(repo, "Zweig haengt seinen Eintrag an");
+  const zweigCommit = gitProbe(repo, "rev-parse", "HEAD");
+  gitProbe(repo, "checkout", "-q", "master");
+  schreibeVertrag(repo, { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1], marke: MARKE_BASIS });
+  commitAll(repo, "master haengt M1 an");
+  schreibeVertrag(repo, { stand: STAND_M2, aenderungen: [ERSTFASSUNG, EINTRAG_M1, EINTRAG_M2], marke: markeAufM2 });
+  commitAll(repo, "master haengt M2 an");
+  gitProbe(repo, "update-ref", "refs/remotes/hermes/master", "master");
+  gitProbe(repo, "checkout", "-q", "zweig");
+  gitProbe(repo, "merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "master");
+  schreibeVertrag(repo, endfassung);
+  commitAll(repo, "master hereingeholt");
+  const masterCommits = gitProbe(repo, "log", "--format=%H", "hermes/master").split("\n");
+  return { repo, zweigCommit, masterCommits, vertrag: JSON.parse(fs.readFileSync(path.join(repo, VERTRAG_RELATIV), "utf8")) };
+}
+
+const veroeffentlichungIm = ({ repo, vertrag }) =>
+  veroeffentlichungsBefunde(vertrag, { standZu: echteHistorie(repo, vertrag).standZu, fruehereVertraege: fruehereVertraegeAus(repo) });
+
+test("Kompatibilitaetsvertrag U2/U5: Zweig mit hereingeholtem master und eigenem Eintrag am Ende ist gueltig", (kontext) => {
+  const probe = zweigMitHereingeholtemMaster(kontext);
+  const kette = pruefeKette(probe.vertrag, echteHistorie(probe.repo, probe.vertrag));
+  assert.deepEqual(kette, [], `U2 muss nach dem Hereinholen von master gruen sein: ${kette.join("\n")}`);
+  const sperrBefunde = veroeffentlichungIm(probe);
+  assert.deepEqual(sperrBefunde, [], `U5 muss die Marke der Erstfassung gegen master gelten lassen: ${sperrBefunde.join("\n")}`);
+});
+
+test("Kompatibilitaetsvertrag U2: ein frueherer Zweig-Commit zaehlt nicht als committeter Stand", (kontext) => {
+  const probe = zweigMitHereingeholtemMaster(kontext);
+  const ganzerVerlauf = gitProbe(probe.repo, "log", "--format=%H", "--", VERTRAG_RELATIV).split("\n");
+  assert.ok(ganzerVerlauf.includes(probe.zweigCommit), "das Repo muss den Zweig-Commit im Verlauf ab HEAD fuehren");
+  const alteQuelle = [{ quelle: probe.zweigCommit, aenderungen: [ERSTFASSUNG, EINTRAG_ZWEIG_VOR_MERGE] }];
+  const alterBefund = pruefeKette(probe.vertrag, { ...echteHistorie(probe.repo, probe.vertrag), fruehereKetten: alteQuelle });
+  assert.ok(alterBefund.some((zeile) => zeile.includes(probe.zweigCommit)), "Gegenprobe: der Zweig-Commit stellt den Fehler nach");
+  const quellen = committeteVertraege(probe.repo).map(({ commit }) => commit);
+  assert.ok(!quellen.includes(probe.zweigCommit), `der Zweig-Commit darf kein frueherer Stand sein: ${quellen.join(", ")}`);
+  assert.ok(quellen.every((commit) => probe.masterCommits.includes(commit)), "fruehere Staende kommen nur von master");
+});
+
+const KETTEN_BRUECHE_NACH_MERGE = [
+  [
+    "Eintrag von master geaendert",
+    { ...ENDFASSUNG, aenderungen: [ERSTFASSUNG, { ...EINTRAG_M1, begruendung: `${EINTRAG_M1.begruendung} Nachtraeglich geaendert.` }, EINTRAG_M2, EINTRAG_ZWEIG_NACH_MERGE] },
+    "nie aendern, nur anhaengen",
+  ],
+  ["Eintrag von master entfernt", { stand: STAND_M1, aenderungen: [ERSTFASSUNG, EINTRAG_M1], marke: MARKE_BASIS }, "nie entfernen"],
+];
+
+for (const [name, endfassung, merkmal] of KETTEN_BRUECHE_NACH_MERGE) {
+  test(`Kompatibilitaetsvertrag U2: Kontrolle ${name} nach hereingeholtem master liefert einen Befund`, (kontext) => {
+    const probe = zweigMitHereingeholtemMaster(kontext, { endfassung });
+    const befunde = pruefeKette(probe.vertrag, echteHistorie(probe.repo, probe.vertrag));
+    const vonMaster = befunde.filter((zeile) => zeile.includes(merkmal) && probe.masterCommits.some((commit) => zeile.includes(commit)));
+    assert.ok(vonMaster.length > 0, `U2 muss "${merkmal}" mit einem master-Commit melden: ${JSON.stringify(befunde)}`);
+  });
+}
+
+const MARKEN_BRUECHE_NACH_MERGE = [
+  ["Marke von master entfernt", { endfassung: { ...ENDFASSUNG, marke: null } }, "veroeffentlichung: entfernt, stand in "],
+  [
+    "Marke von master zurueckgesetzt",
+    { markeAufM2: MARKE_M1, endfassung: ENDFASSUNG },
+    "veroeffentlichung: zeigt auf einen aelteren Stand als in ",
+  ],
+];
+
+for (const [name, aufbau, praefix] of MARKEN_BRUECHE_NACH_MERGE) {
+  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} nach hereingeholtem master liefert einen Befund`, (kontext) => {
+    const probe = zweigMitHereingeholtemMaster(kontext, aufbau);
+    const befunde = veroeffentlichungIm(probe);
+    const vonMaster = befunde.filter((zeile) => probe.masterCommits.some((commit) => zeile.startsWith(`${praefix}${commit}`)));
+    assert.ok(vonMaster.length > 0, `U5 muss "${praefix}<master-commit>" melden: ${JSON.stringify(befunde)}`);
+  });
+}
+
+test("Kompatibilitaetsvertrag U2/U5: ohne master-Ref wirft das Lesen der Historie statt still auf HEAD zu pruefen", (kontext) => {
+  const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
+  assert.throws(() => committeteVertraege(repo), (fehler) => MASTER_REFS.every((ref) => fehler.message.includes(ref)));
+  assert.throws(() => echteHistorie(repo), /hermes\/master/);
 });
 
 const PAKET = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
