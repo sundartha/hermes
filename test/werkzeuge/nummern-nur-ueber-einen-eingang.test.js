@@ -18,11 +18,18 @@ const START = "src/server.js";
 const NUMMERN_ABGLEICH = "src/billing/nummern-abgleich.ts";
 const NUMMERN_ORDNER = "src/nummern/";
 const BISHERIGE_INNERE_DATEIEN = [
-  "src/worker/provisioning.ts",
-  "src/worker/provisioning-orchestrator.ts",
   "src/worker/nummerntausch.ts",
+  "src/worker/provisioning.ts",
+  "src/worker/provisioning-abgleich.ts",
+  "src/worker/provisioning-lauf.ts",
+  "src/worker/provisioning-orchestrator.ts",
+  "src/worker/provisioning-vergabe.ts",
   "src/queue/registry.ts",
+  "src/queue/idempotency-key.ts",
+  "src/queue/takt-pruefung.ts",
+  "src/queue/zeitplan-frist.ts",
   "src/queue/adapters/memory/queue.ts",
+  "src/queue/adapters/pgboss/queue.ts",
   "src/onboarding.ts",
   "src/release-reconcile.ts",
   "src/telephony/provisioning-geo.ts",
@@ -59,9 +66,22 @@ function ziel(datei, angabe) {
   return vonWurzel.startsWith("src/") ? vonWurzel : null;
 }
 
-const gitDateien = (...ordner) => execFileSync("git", ["ls-files", ...ordner], { cwd: WURZEL, encoding: "utf8" }).split("\n");
-const QUELLDATEIEN = gitDateien("src", "scripts", "test").filter((datei) => QUELLTEXT.test(datei));
-const VORHANDENE_SRC_DATEIEN = new Set(gitDateien("src"));
+const git = (...argumente) => execFileSync("git", argumente, { cwd: WURZEL, encoding: "utf8" }).split("\n").filter(Boolean);
+function pfadStueck(quelle) {
+  const letztes = quelle.replace(/\/$/, "").split("/").pop();
+  return letztes.replace(/\.[jt]s$/, "");
+}
+const pfadStuecke = (quellen) => [...new Set(quellen.map(pfadStueck))];
+const DATEIEN_MIT_NUMMERN_PFADSTUECK = (() => {
+  try {
+    return git("grep", "--untracked", "-l", "-F", ...pfadStuecke(nummern.quellen).flatMap((stueck) => ["-e", stueck]), "--", "src", "scripts", "test");
+  } catch (fehler) {
+    if (fehler.status === 1) return [];
+    throw fehler;
+  }
+})();
+const QUELLDATEIEN = DATEIEN_MIT_NUMMERN_PFADSTUECK.filter((datei) => QUELLTEXT.test(datei));
+const VORHANDENE_SRC_DATEIEN = new Set(git("ls-files", "src"));
 const INHALTE = new Map();
 
 function inhalt(datei) {
@@ -122,7 +142,17 @@ test("Nummern-Eingang: die Altlast abrechnung → nummern ist gestrichen", () =>
 });
 
 test("Nummern-Eingang: nummern nutzt nichts Neues", () => {
-  assert.deepEqual([...nummern.nutzt].sort(), NUTZT_VORHER);
+  const neu = nummern.nutzt.filter((baustein) => !NUTZT_VORHER.includes(baustein));
+  assert.deepEqual(neu, [], `erwartet höchstens ${NUTZT_VORHER.join(", ")} in nutzt von nummern, neu dazugekommen: ${neu.join(", ")}`);
+});
+
+test("Nummern-Eingang: die 16 Verstöße tests-nur-ueber-eingaenge auf Nummern-Dateien von master sind weg, kein Test importiert eine Nummern-Datei außer dem Eingang", () => {
+  const muster = roh.testEingaenge.map((eintrag) => new RegExp(eintrag));
+  const verbotenFuerTests = (nach) => bausteinVon(nach) === NUMMERN && !muster.some((eintrag) => eintrag.test(nach));
+  const verbotenDurch = (datei) => importZiele(datei).filter((nach) => nach && verbotenFuerTests(nach)).map((nach) => `${datei} → ${nach}`);
+  const testdateien = QUELLDATEIEN.filter((datei) => datei.startsWith("test/"));
+  const verstoesse = testdateien.flatMap(verbotenDurch);
+  assert.deepEqual(verstoesse, [], `erwartet keinen Verstoß tests-nur-ueber-eingaenge auf Dateien von nummern, gefunden ${verstoesse.length}: ${verstoesse.slice(0, 10).join(", ")}`);
 });
 
 test("Nummern-Eingang: den Tageslauf runNummernAbgleich bezieht außerhalb von src/nummern/ niemand an src/nummern/eingang.ts vorbei", () => {

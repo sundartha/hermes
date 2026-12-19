@@ -28,6 +28,8 @@ const ANBIETER_NUMMER_ID = "pnum_zeitplan_app";
 const NUMMER = "+4930555000881";
 const VERTRAGSENDE_LAUF = "contract-end";
 const NUMMERN_ABGLEICH_LAUF = "abgleich-nummern";
+const STUENDLICHER_ABGLEICH_LAUF = "abgleich";
+const STUNDE_MS = 60 * 60 * 1000;
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const RUECKWEG_PFAD = "/api/self-service/billing/return?session_id=cs_zeitplan_app_nummern&plan=starter";
 const LOKAL = "http://127.0.0.1:";
@@ -64,7 +66,7 @@ const noop = () => {};
 const asyncNoop = async () => {};
 
 function anbieterAttrappe() {
-  const stand = { freigaben: [], listenAbrufe: 0 };
+  const stand = { freigaben: [], listenAbrufe: 0, stripeEreignisse: [] };
   const anlaufGeprueft = Promise.withResolvers();
   stand.anlaufGeprueft = anlaufGeprueft.promise;
   const telnyx = (ziel, methode) => {
@@ -79,7 +81,10 @@ function anbieterAttrappe() {
     if (ziel.pathname === "/v1/subscriptions") {
       return Response.json({ object: "list", data: [stripeAbo({ id: ABO, status: "canceled" })], has_more: false });
     }
-    if (ziel.pathname === "/v1/events") anlaufGeprueft.resolve();
+    if (ziel.pathname === "/v1/events") {
+      anlaufGeprueft.resolve();
+      return Response.json({ object: "list", data: stand.stripeEreignisse, has_more: false });
+    }
     return Response.json({ object: "list", data: [], has_more: false });
   };
   stand.fetch = async (url, optionen = {}) => {
@@ -252,4 +257,26 @@ test("Zeitplan-App-Nummern-4: vom echten Start aus gibt der Abgleich im Selbstbe
     assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "der Abgleich des Rückwegs gibt die Nummer bei Telnyx frei");
     assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
   });
+});
+
+test("Zeitplan-App-Nummern-5: vom echten Start aus gibt der stündliche Abgleich bei beendetem Abo die Nummer bei Telnyx frei", async (t) => {
+  const hermes = await hermesStarten(t);
+  await hermes.anbieter.anlaufGeprueft;
+  await kundeMitLaufendemAbo(hermes);
+  hermes.anbieter.stripeEreignisse = [
+    {
+      id: `evt_stuendlich_${crypto.randomUUID()}`,
+      object: "event",
+      type: "customer.subscription.deleted",
+      created: PERIODE.beginn,
+      data: { object: { object: "subscription", id: ABO, status: "canceled", customer: STRIPE_KUNDE } },
+    },
+  ];
+  const plan = hermes.laeufe.get(STUENDLICHER_ABGLEICH_LAUF);
+  assert.equal(plan.intervallMs, STUNDE_MS, "der Abgleich läuft stündlich");
+
+  await plan.lauf.lauf();
+
+  assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "der stündliche Abgleich gibt die Nummer des beendeten Abos bei Telnyx frei");
+  assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
 });
