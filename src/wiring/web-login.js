@@ -26,7 +26,6 @@ import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { runContractEndCleanupSweep } from "../billing/contract-end-cleanup.ts";
 import { runStuendlicherAbgleich } from "../billing/stuendlicher-abgleich.ts";
-import { runNummernAbgleich } from "../billing/nummern-abgleich.ts";
 import { anrufeAbgleichen } from "../telephony/anruf-abgleich.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
@@ -68,11 +67,11 @@ function scheduleAbgleich(zeitplan, deps) {
 
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
 
-function scheduleNummernAbgleich(zeitplan, deps) {
+function scheduleNummernAbgleich(zeitplan, deps, nummern) {
   return scheduleSweep(
     zeitplan,
     { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS, ersterLauf: false },
-    () => runNummernAbgleich(deps),
+    () => (nummern?.abgleich ? nummern.abgleich(deps) : console.warn("[abgleich-nummern] kein Abgleich injiziert - Lauf uebersprungen")),
   );
 }
 
@@ -101,11 +100,12 @@ function loginBremseMiddleware(portalRunner, config) {
   return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
 }
 
-async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich }) {
+async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern }) {
   await scheduleSessionRetention(portalRunner, zeitplan);
   await scheduleContractEndCleanup(zeitplan, {
     store,
     numberProvisioner: telnyxProvisioner,
+    nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
@@ -116,7 +116,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     numberProvisioner: telnyxProvisioner,
     auditStore,
     eigeneVerbindung: () => globaleConfig.telephony.telnyxConnectionId,
-  });
+  }, nummern);
 }
 
 export async function wireWebLogin({
@@ -131,6 +131,7 @@ export async function wireWebLogin({
   appPath,
   messaging,
   anrufAbschluss,
+  nummern,
 }) {
   const portalRunner = await createPortalRunner();
   const oidc = umhuelleAnbieter("workos", makeOidc(config));
@@ -193,6 +194,7 @@ export async function wireWebLogin({
         mailer,
         sessions,
         numberProvisioner: telnyxProvisioner,
+        nummernFreigabe: nummern?.freigabe,
         sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
       }),
     );
@@ -201,6 +203,7 @@ export async function wireWebLogin({
   const stripeWebhookDeps = {
     store, accounts, sessions, audit, provision, billing: stripeBilling, mailer,
     numberProvisioner: telnyxProvisioner,
+    nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   };
   app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, ...stripeWebhookDeps }));
@@ -215,7 +218,7 @@ export async function wireWebLogin({
     },
   };
   const zeitplaeneAnmelden = () =>
-    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich });
+    anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern });
 
   return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden };
 }

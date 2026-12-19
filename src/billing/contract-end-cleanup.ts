@@ -1,6 +1,4 @@
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "../release-reconcile.ts";
-import type { ReleaseProvisioner, ReleaseSipRegistrar, ReleaseStore } from "../release-reconcile.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 
 type Logger = Console;
@@ -14,18 +12,36 @@ interface AuditStore {
   }) => Promise<unknown>;
 }
 
-interface Store extends ReleaseStore {
+interface Store {
   tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
 }
 
-type NumberProvisioner = ReleaseProvisioner;
-type SipRegistrar = ReleaseSipRegistrar;
+interface NumberProvisioner {
+  releaseNumber: (providerNumberId: string | null | undefined) => Promise<unknown>;
+}
+
+interface SipRegistrar {
+  removeRegistration: (providerAgentPhoneNumberId: string) => Promise<unknown>;
+}
+
+interface NummernFreigabe {
+  gebeFehlgeschlageneNummernFrei: (store: Store, tenantId: string) => Promise<void>;
+  releaseTenantNumbersOnErase: (aufruf: {
+    store: Store;
+    provisioner: NumberProvisioner;
+    audit: AuditStore;
+    logger: Logger;
+    tenantId: string;
+    sipRegistrar?: SipRegistrar | undefined;
+  }) => Promise<{ aborted: number }>;
+}
 
 interface CleanupDeps {
   store: Store;
   numberProvisioner: NumberProvisioner | null | undefined;
+  nummernFreigabe?: NummernFreigabe | undefined;
   auditStore: AuditStore;
   logger: Logger;
   sipRegistrar?: SipRegistrar | undefined;
@@ -34,6 +50,7 @@ interface CleanupDeps {
 export async function attemptContractEndCleanup({
   store,
   numberProvisioner,
+  nummernFreigabe,
   auditStore = { record: () => Promise.resolve() },
   logger = console,
   tenantId,
@@ -51,9 +68,9 @@ export async function attemptContractEndCleanup({
   }
   let numberReleasePending = true;
   try {
-    if (numberProvisioner) {
-      await gebeFehlgeschlageneNummernFrei(store, tenantId);
-      const { aborted } = await releaseTenantNumbersOnErase({
+    if (numberProvisioner && nummernFreigabe) {
+      await nummernFreigabe.gebeFehlgeschlageneNummernFrei(store, tenantId);
+      const { aborted } = await nummernFreigabe.releaseTenantNumbersOnErase({
         store,
         provisioner: numberProvisioner,
         audit: auditStore,
@@ -76,6 +93,7 @@ export async function attemptContractEndCleanup({
 export async function runContractEndCleanupSweep({
   store,
   numberProvisioner,
+  nummernFreigabe,
   auditStore,
   logger = console,
   sipRegistrar,
@@ -85,6 +103,7 @@ export async function runContractEndCleanupSweep({
     await attemptContractEndCleanup({
       store,
       numberProvisioner,
+      nummernFreigabe,
       auditStore,
       logger,
       tenantId: tenant.id,
