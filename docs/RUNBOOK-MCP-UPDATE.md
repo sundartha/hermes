@@ -199,14 +199,16 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
    (welche Anforderung, was sich aendert; mindestens 40 Zeichen), `stand_sha256` aus
    der Gesamt-Datei. Bestehende Eintraege nie aendern, nie entfernen und nie durch eine
    neue Erstfassung ersetzen - auch nicht ihren `stand_sha256`: der Test verlangt, dass
-   die Kette jedes committeten Stands von `docs/mcp-vertrag.json` unveraendert am
-   Anfang der aktuellen Kette steht (Meldung "nur anhaengen" bzw. "nie entfernen"),
+   die Kette jedes Stands von `docs/mcp-vertrag.json` auf master (bis zur Basis des
+   Zweigs, nicht Zweig-Commits) unveraendert am Anfang der aktuellen Kette steht (Meldung "nur anhaengen" bzw. "nie entfernen"),
    ohne Ausnahme. Der Test verlangt ausserdem: letzter Hash = Stand der Datei; zwei
    aufeinanderfolgende Eintraege nie mit demselben Hash; `art` passend zur
    Klassifikation des Eintrags gegen seinen Vorgaenger. Den Vorgaengerstand sucht er
-   ueber den Hash in der Git-Historie von `docs/mcp-vertrag.json`; deshalb je
-   Ketteneintrag ein Commit - zwei neue Eintraege in einem Commit sind ein Befund
-   ("nicht auffindbar"), ebenso ein Checkout ohne Historie.
+   ueber den Hash in der Git-Historie von master (`committeteVertraege` in der
+   Testdatei); deshalb je Ketteneintrag ein gemergter PR, denn Zwischenstaende im Zweig
+   gehen beim Squash verloren - zwei neue Eintraege in einem PR sind ein Befund
+   ("nicht auffindbar"), ebenso ein Checkout ohne Historie oder ohne master-Ref und ein
+   lokal veraltetes `hermes/master` (vorher `git fetch`).
 6. Test erneut: `NODE_ENV=test node --test test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js`.
 7. Danach die volle Suite (`npm test`).
 
@@ -297,7 +299,7 @@ geaenderte Annotation-Hints, eine geaenderte `execution`-Angabe und geaenderte
 Die Marke steht fuer EINEN Stand, den ganzen Stand aller Werkzeuge - eine Freigabe je
 Werkzeug kennt der Vertrag nicht, obwohl OpenAI Werkzeuge einzeln freigibt ("Each tool
 can pass independently."). Sie wandert nur vorwaerts (zurueckgesetzt oder entfernt wird
-sie nie, der Test vergleicht mit jedem committeten Stand) und rueckt erst vor, wenn
+sie nie, der Test vergleicht mit jedem Stand auf master) und rueckt erst vor, wenn
 OpenAI den ganzen neuen Stand live haelt, also jede darin geaenderte Werkzeugdefinition
 die Pruefung bestanden hat. Solange nur ein Teil bestanden hat, bleibt sie stehen.
 
@@ -321,7 +323,8 @@ wird behandelt, als waere es schon live - nicht wieder entfernen und nicht versc
 (Regeln oben), auch wenn der Test es zuliesse.
 
 Ausserdem erzwingt der Test: die Marke darf nur auf einen Stand vorruecken, der vorher
-schon unter der bisherigen Marke committet war und dort die Sperre bestanden hat
+schon unter der bisherigen Marke auf master lag (der Vorlauf braucht also einen
+eigenen PR vor dem Vorruecken der Marke) und dort die Sperre bestanden hat
 (Meldung "war nie unter der bisherigen Marke committet"). Ein Bruch laesst sich also
 auch nicht dadurch legitimieren, dass die Marke auf ihn gesetzt wird. Die erste Marke
 setzt den Ausgangsstand und braucht keinen solchen Vorlauf.
