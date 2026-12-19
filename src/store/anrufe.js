@@ -1,7 +1,7 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
-import { MS_PER_DAY } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
@@ -50,7 +50,7 @@ const ENDE_SQL = `WITH beendet AS (
 minuten AS (SELECT id, tenant_id, answered_at, CASE
     WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
       AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL((FLOOR(EXTRACT(EPOCH FROM ended_at::timestamptz) * 1000) - FLOOR(EXTRACT(EPOCH FROM answered_at::timestamptz) * 1000)) / 60000)
+    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / $8::numeric)
     ELSE 0 END AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
@@ -60,7 +60,7 @@ SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, b
 FROM beendet LEFT JOIN buchung ON true`;
 const EREIGNIS_LESEN_SQL = `SELECT ${EREIGNIS_SPALTEN} FROM usage_event WHERE tenant_id = $1 AND id = $2`;
 const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
-const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE];
+const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
 const ZAEHLER = {
@@ -184,12 +184,22 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
       console.error(GEBUCHT_FEHLER, err.message);
     }
   };
+  const uebernehmeVorhandenes = async (call) => {
+    const { rows } = await einreihen(async (client) => {
+      await client.query(KONTEXT_SQL, [call.tenantId]);
+      return client.query(EREIGNIS_LESEN_SQL, [call.tenantId, `ue_voice_${call.id}`]);
+    });
+    if (rows[0]) uebernehmen(rows[0]);
+  };
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
-    if (!changed) return { call, geschrieben: false };
+    if (!changed) {
+      if (tabelle[art].bucht) await uebernehmeVorhandenes(call);
+      return { call, geschrieben: false };
+    }
     const { geschrieben, vorhanden, ereignis } = await einreihen(async (client) => {
       await client.query(KONTEXT_SQL, [call.tenantId]);
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
