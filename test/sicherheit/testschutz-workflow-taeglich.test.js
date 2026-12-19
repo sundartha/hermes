@@ -27,17 +27,6 @@ function rechte(jobText) {
   return Object.fromEntries([...block.matchAll(/^ {6}([a-z-]+): (\S+)$/gm)].map(([, recht, stufe]) => [recht, stufe]));
 }
 
-function laeuftTestschutz(github) {
-  const bedingung = CI.jobs.testschutz.if;
-  if (bedingung === undefined) return true;
-  const ohneKlammer = String(bedingung).trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
-  const javaScript = ohneKlammer.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
-  const funktionen = { always: () => true, success: () => true, contains: (liste, wert) => String(liste ?? "").includes(wert), startsWith: (text, anfang) => String(text ?? "").startsWith(anfang) };
-  return Boolean(new Function("github", ...Object.keys(funktionen), `return ${javaScript};`)(github, ...Object.values(funktionen)));
-}
-
-const pullRequest = (aktion) => ({ event_name: "pull_request", event: { action: aktion } });
-
 test("Den eigenen Workflow testschutz.yml gibt es nicht mehr", () => {
   assert.equal(existsSync(ALTER_WORKFLOW), false, "testschutz.yml entfällt, damit der Testschutz in der Merge-Schlange nicht doppelt läuft");
 });
@@ -60,22 +49,12 @@ test("Der Job wackler-schliessen ruft --stabil mit GITHUB_TOKEN auf und behält 
   assert.match(schliessen, /persist-credentials: false/, "der Checkout von wackler-schliessen setzt persist-credentials: false");
 });
 
-test("Der Job Testschutz in ci.yml läuft im PR bei opened, synchronize und reopened, sonst nicht", () => {
-  assert.ok(CI.jobs.testschutz, "ci.yml hat einen Job testschutz");
-  for (const aktion of ["opened", "synchronize", "reopened"]) assert.equal(laeuftTestschutz(pullRequest(aktion)), true, `testschutz läuft bei pull_request ${aktion}`);
-  assert.deepEqual(CI.on.pull_request.types, ["opened", "synchronize", "reopened"], "ci.yml startet im PR nur bei opened, synchronize und reopened, nicht bei geändertem Text");
-  for (const ereignis of ["merge_group", "push", "schedule"]) assert.equal(laeuftTestschutz({ event_name: ereignis, event: {} }), false, `testschutz läuft nicht bei ${ereignis}`);
-  const prAktionen = CI.on.pull_request.types;
-  for (const art of ["labeled", "unlabeled"]) assert.ok(!prAktionen.includes(art), `ci.yml startet nicht bei ${art}`);
+test("ci.yml hat keinen Job testschutz mehr", () => {
+  assert.equal(CI.jobs.testschutz, undefined, "ci.yml hat keinen Job testschutz, die Hülle des Bausystems setzt die Regel vor ihrem Commit durch");
 });
 
-test("Der Job Testschutz in ci.yml prüft mit vollem Checkout, Lese-Rechten und GITHUB_TOKEN", () => {
-  const testschutz = CI.jobs.testschutz;
-  assert.equal(testschutz?.name, "Testschutz");
-  assert.deepEqual(testschutz.permissions, { contents: "read", issues: "read", "pull-requests": "read" });
-  const checkout = testschutz.steps.find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
-  assert.equal(checkout?.with?.["fetch-depth"], 0, "Checkout in voller Tiefe");
-  const pruefung = testschutz.steps.find((schritt) => /^node tools\/testschutz\.mjs\s*$/.test(String(schritt.run ?? "")));
-  assert.ok(pruefung, "Ein Schritt führt node tools/testschutz.mjs ohne Argument aus");
-  assert.match(String(pruefung.env?.GITHUB_TOKEN), /^\$\{\{ (?:github\.token|secrets\.GITHUB_TOKEN) \}\}$/, "Der Testschutz bekommt GITHUB_TOKEN");
+test("ci.yml startet im PR nur bei opened, synchronize und reopened, nie bei labeled oder unlabeled", () => {
+  assert.deepEqual(CI.on.pull_request.types, ["opened", "synchronize", "reopened"], "ci.yml startet im PR nur bei opened, synchronize und reopened, nicht bei geändertem Text");
+  const prAktionen = CI.on.pull_request.types;
+  for (const art of ["labeled", "unlabeled"]) assert.ok(!prAktionen.includes(art), `ci.yml startet nicht bei ${art}`);
 });

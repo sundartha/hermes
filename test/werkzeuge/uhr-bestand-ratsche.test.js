@@ -5,8 +5,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { testschutzBefunde } from "../../tools/testschutz.mjs";
-
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DATEI = "tools/basis/selbstpruefung.json";
@@ -63,16 +61,6 @@ function bestaendeGruen(ordner, basis) {
   return { gruen: lauf.status === 0, text: `${lauf.stdout}${lauf.stderr}` };
 }
 
-function testschutzIn(ordner, basis, kopf) {
-  const cwd = process.cwd();
-  process.chdir(ordner);
-  try {
-    return testschutzBefunde(basis, kopf);
-  } finally {
-    process.chdir(cwd);
-  }
-}
-
 function doppelte(liste) {
   return liste.filter((eintrag, stelle) => liste.indexOf(eintrag) !== stelle);
 }
@@ -87,28 +75,12 @@ test("uhr-bestand-ratsche: zwei Ketten streichen auf derselben Basis weit ausein
     git(ordner, "checkout", "-q", "kette-a");
     const merge = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", "kette-b"], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" });
     assert.equal(merge.status, 0, `der Merge zweier Streichungen muss ohne Konflikt gelingen: ${merge.stdout}${merge.stderr}`);
-    const kopf = git(ordner, "rev-parse", "HEAD");
     const ergebnis = JSON.parse(readFileSync(join(ordner, DATEI), "utf8"));
     assert.equal(ergebnis.uhrTestsBestand.includes(ersterEintrag), false, `${ersterEintrag} muss nach dem Merge fehlen`);
     assert.equal(ergebnis.uhrTestsBestand.includes(spaeterEintrag), false, `${spaeterEintrag} muss nach dem Merge fehlen`);
     assert.equal(ergebnis.uhrTestsBestand.length, bestand.uhrTestsBestand.length - ZWEI_STREICHUNGEN);
     const pruefung = bestaendeGruen(ordner, basis);
     assert.equal(pruefung.gruen, true, `die Bestandsprüfung muss nach dem Merge grün sein: ${pruefung.text}`);
-    assert.deepEqual(testschutzIn(ordner, basis, kopf), [], "zwei gestrichene Zeilen in tools/basis dürfen keinen Testschutz-Befund ergeben");
-  } finally {
-    rmSync(ordner, { recursive: true, force: true });
-  }
-});
-
-test("uhr-bestand-ratsche: Gegenprobe, eine geänderte Zeile in einem bestehenden Test unter test/ ergibt einen Testschutz-Befund", () => {
-  const { ordner, basis } = basisRepo();
-  try {
-    git(ordner, "checkout", "-q", "-b", "kette-test", "basis");
-    schreibe(ordner, BESTEHENDER_TEST, "import { test } from \"node:test\";\n\ntest(\"geändert\", () => {});\n");
-    git(ordner, "commit", "-q", "-am", "test geändert");
-    const befunde = testschutzIn(ordner, basis, git(ordner, "rev-parse", "HEAD"));
-    assert.equal(befunde.length, 1, "eine geänderte Zeile in einem bestehenden Test muss der Testschutz melden");
-    assert.match(befunde[0], /test\/werkzeuge\/beispiel\.test\.js: 1 bestehende Zeilen geändert oder entfernt/);
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
@@ -117,7 +89,7 @@ test("uhr-bestand-ratsche: Gegenprobe, eine geänderte Zeile in einem bestehende
 const EINZELNE_STREICHUNGEN = [bestand.uhrTestsBestand[0], "test/helpers/uhr-festlegen.mjs", "test/helpers.js"];
 
 for (const eintrag of EINZELNE_STREICHUNGEN) {
-  test(`uhr-bestand-ratsche: eine Kette streicht nur ${eintrag} aus uhrTestsBestand, Bestandsprüfung und Testschutz bleiben grün`, (t) => {
+  test(`uhr-bestand-ratsche: eine Kette streicht nur ${eintrag} aus uhrTestsBestand, die Bestandsprüfung bleibt grün`, (t) => {
     if (!bestand.uhrTestsBestand.includes(eintrag)) {
       t.skip(`${eintrag} ist schon gestrichen`);
       return;
@@ -131,7 +103,6 @@ for (const eintrag of EINZELNE_STREICHUNGEN) {
       assert.deepEqual(git(ordner, "diff", "--name-only", basis, kopf).split("\n"), [DATEI]);
       const pruefung = bestaendeGruen(ordner, basis);
       assert.equal(pruefung.gruen, true, `das Streichen von ${eintrag} muss die Bestandsprüfung grün lassen: ${pruefung.text}`);
-      assert.deepEqual(testschutzIn(ordner, basis, kopf), []);
     } finally {
       rmSync(ordner, { recursive: true, force: true });
     }
