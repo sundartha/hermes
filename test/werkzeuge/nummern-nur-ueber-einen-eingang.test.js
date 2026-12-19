@@ -30,6 +30,13 @@ const BISHERIGE_INNERE_DATEIEN = [
 const NUTZT_VORHER = ["abrechnung", "elevenlabs"];
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]/g;
+const LADESTELLE = /(?:\bfrom\b|\bimport\b|\brequire\s*\(|\bpathToFileURL\s*\(|\bnew\s+URL\s*\(|\bjoin\s*\(|\bresolve\s*\()([^\n]*)/g;
+const PLATZHALTER = /\$\{[^}]*\}/g;
+const ARGUMENTGRENZE = /["'`]\s*,\s*["'`]/g;
+const VERKETTUNG = /["'`]\s*\+\s*["'`]/g;
+const SRC_PFAD = /(?:^|[^\w.-])src\/([\w./-]+)/g;
+const ENDUNGEN = ["", ".ts", ".js"];
+const DIESE_DATEI = "test/werkzeuge/nummern-nur-ueber-einen-eingang.test.js";
 
 const roh = echteKarte();
 const karte = karteAus(roh);
@@ -58,9 +65,29 @@ function quelldateien() {
     .filter((datei) => QUELLTEXT.test(datei));
 }
 
+function zusammengesetzt(ausdruck) {
+  return ausdruck.replace(PLATZHALTER, "").replace(ARGUMENTGRENZE, "/").replace(VERKETTUNG, "");
+}
+
+function geladenePfade(text, vorhanden) {
+  const stellen = [...text.matchAll(LADESTELLE)].map(([, rest]) => zusammengesetzt(rest));
+  const pfade = stellen.flatMap((stelle) => [...stelle.matchAll(SRC_PFAD)].map(([, rest]) => `src/${rest.replace(/[./]+$/, "")}`));
+  return pfade.flatMap((pfad) => ENDUNGEN.map((endung) => pfad + endung).filter((kandidat) => vorhanden.has(kandidat)).slice(0, 1));
+}
+
+const amEingangVorbei = (pfade) => pfade.filter((nach) => nach !== EINGANG && bausteinVon(nach) === NUMMERN);
+
 function importZiele(datei) {
   const text = readFileSync(join(WURZEL, datei), "utf8");
   return [...text.matchAll(IMPORT)].map(([, angabe]) => ziel(datei, angabe));
+}
+
+function zusammengesetztAusserhalbDesBereichs() {
+  const dateien = quelldateien();
+  const vorhanden = new Set(execFileSync("git", ["ls-files", "src"], { cwd: WURZEL, encoding: "utf8" }).split("\n"));
+  return dateien
+    .filter((datei) => datei !== DIESE_DATEI && !(datei.startsWith("src/") && bausteinVon(datei) === NUMMERN))
+    .flatMap((datei) => amEingangVorbei(geladenePfade(readFileSync(join(WURZEL, datei), "utf8"), vorhanden)).map((nach) => `${datei} → ${nach}`));
 }
 
 function importeAusserhalbDesBereichs() {
@@ -122,4 +149,34 @@ test("Nummern-Eingang: der Eingang reicht den Tageslauf runNummernAbgleich und d
   assert.equal(typeof eingang.runNummernAbgleich, "function", "src/nummern/eingang.ts reicht runNummernAbgleich weiter");
   assert.equal(typeof eingang.nummernFreigabe?.gebeFehlgeschlageneNummernFrei, "function", "nummernFreigabe enthält gebeFehlgeschlageneNummernFrei");
   assert.equal(typeof eingang.nummernFreigabe?.releaseTenantNumbersOnErase, "function", "nummernFreigabe enthält releaseTenantNumbersOnErase");
+});
+
+const VORHANDEN = new Set(["src/nummern/eingang.ts", "src/queue/adapters/memory/queue.ts", "src/worker/provisioning.ts", "src/queue/registry.ts"]);
+
+test("Nummern-Eingang: ein Kindskript, das eine Nummern-Datei über einen Template-Pfad mit Platzhalter lädt, zählt als Import am Eingang vorbei", () => {
+  const kindskript = "const skript = `import { makeMemoryQueue } from \"${WURZEL}/src/queue/adapters/memory/queue.ts\";`;";
+  assert.deepEqual(amEingangVorbei(geladenePfade(kindskript, VORHANDEN)), ["src/queue/adapters/memory/queue.ts"]);
+});
+
+test("Nummern-Eingang: ein mit join aus Teilen zusammengesetzter Pfad auf eine Nummern-Datei zählt als Import am Eingang vorbei", () => {
+  const ladung = 'const modul = await import(pathToFileURL(join(WURZEL, "src", "worker", "provisioning.ts")).href);';
+  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/worker/provisioning.ts"]);
+});
+
+test("Nummern-Eingang: ein mit + verketteter Pfad ohne Endung auf eine Nummern-Datei zählt als Import am Eingang vorbei", () => {
+  const ladung = 'const modul = resolve(WURZEL, "src/queue/" + "registry");';
+  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/queue/registry.ts"]);
+});
+
+test("Nummern-Eingang: ein zusammengesetzter Pfad auf den Eingang und ein Pfad als Kartendatum sind kein Import am Eingang vorbei", () => {
+  const text = [
+    'const eingang = pathToFileURL(join(WURZEL, "src", "nummern", "eingang.ts")).href;',
+    'const kante = { von: "src/worker/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" };',
+  ].join("\n");
+  assert.deepEqual(amEingangVorbei(geladenePfade(text, VORHANDEN)), []);
+});
+
+test("Nummern-Eingang: kein Code in src/, scripts/ oder test/ außerhalb des Bereichs lädt eine Nummern-Datei über einen zusammengesetzten Pfad am Eingang vorbei", () => {
+  const vorbei = zusammengesetztAusserhalbDesBereichs();
+  assert.deepEqual(vorbei, [], `erwartet nur Ladungen über ${EINGANG}, gefunden ${vorbei.length}: ${vorbei.slice(0, 10).join(", ")}`);
 });
