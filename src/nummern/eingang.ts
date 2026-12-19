@@ -1,3 +1,4 @@
+import type { AbgleichAbhaengigkeiten } from "../billing/abo-abgleich.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "../release-reconcile.ts";
 
 export { provisionNumber } from "../onboarding.ts";
@@ -11,6 +12,9 @@ export { handleProvisionJob } from "../worker/provisioning.ts";
 
 export { runNummernAbgleich } from "../billing/nummern-abgleich.ts";
 
-export { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase };
+export { releaseTenantNumbersOnErase };
 
-export const nummernFreigabe = { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase };
+export const nummernFreigabe = {
+  gebeFehlgeschlageneNummernFrei,
+  releaseTenantNumbersOnErase,
+} satisfies NonNullable<AbgleichAbhaengigkeiten["deps"]["nummernFreigabe"]>;
