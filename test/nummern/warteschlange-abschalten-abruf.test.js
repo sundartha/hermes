@@ -4,8 +4,7 @@ import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };

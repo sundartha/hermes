@@ -12,6 +12,7 @@ import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP_MANDANT } from "../../src/begriffe/mandant.ts";
 
@@ -170,6 +171,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
     billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
+    nummernFreigabe,
     workos: null,
     auditStore: { record: () => Promise.resolve() },
   });
@@ -277,6 +279,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const eintraege = [];
   const handler = makeStripeWebhookRoute({
     numberProvisioner: provisioner,
+    nummernFreigabe,
     auditStore: { record: (eintrag) => { eintraege.push(eintrag); return Promise.resolve(); } },
     store,
     workos: null,

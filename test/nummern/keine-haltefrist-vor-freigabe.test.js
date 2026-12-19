@@ -5,6 +5,7 @@ import { mock, test } from "node:test";
 import express from "express";
 
 import { config } from "../../src/config.ts";
+import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -75,6 +76,7 @@ async function alleZeitplaeneLaufen({ store, runner, provisioning }) {
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
     zeitplan: { plane: async (name, _intervallMs, eintrag) => plaene.push({ name, ...eintrag }) },
+    nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
   });
   await zeitplaeneAnmelden();
   for (const plan of plaene) await plan.lauf().catch(plan.beiFehler);

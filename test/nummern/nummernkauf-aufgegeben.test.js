@@ -16,7 +16,7 @@ process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-kauf-aufgegeben";
 
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
+const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
 const { speicher } = await oeffneFassadeAufPglite();

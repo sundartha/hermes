@@ -15,8 +15,8 @@ const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespa
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const speicher = await import("../../src/store.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
-const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
+const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
+const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
 

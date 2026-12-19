@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgTestStore } from "../pg-helpers.js";
-import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
+import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const TENANT = "t_freigabe_fehler";

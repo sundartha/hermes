@@ -68,6 +68,7 @@ export interface AbgleichAbhaengigkeiten {
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
     numberProvisioner: CleanupArgs["numberProvisioner"];
+    nummernFreigabe?: CleanupArgs["nummernFreigabe"];
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
     audit?: Audit | undefined;
@@ -137,9 +138,9 @@ async function sperren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void>
 }
 
 async function nummerFreigeben({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
-  const { store, numberProvisioner, auditStore, sipRegistrar } = deps;
+  const { store, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar } = deps;
   try {
-    await attemptContractEndCleanup({ store, numberProvisioner, auditStore, tenantId: tenant, sipRegistrar });
+    await attemptContractEndCleanup({ store, numberProvisioner, nummernFreigabe, auditStore, tenantId: tenant, sipRegistrar });
   } catch (fehler) {
     const grund = fehler instanceof Error ? fehler.message : String(fehler);
     console.error(`[contract-end] Aufraeumen fehlgeschlagen tenant=${tenant}: ${grund}`);

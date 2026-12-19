@@ -18,7 +18,7 @@ import {
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { releaseTenantNumbersOnErase } from "../../src/release-reconcile.ts";
+import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { attemptContractEndCleanup } from "../../src/billing/contract-end-cleanup.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
 import { fakeProvisioner } from "../helpers.js";
@@ -157,6 +157,7 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   const boundResult = await attemptContractEndCleanup({
     store: fakeContractStore(bound),
     numberProvisioner: fakeProvisioner(),
+    nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: "t1",
@@ -167,6 +168,7 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   const freeResult = await attemptContractEndCleanup({
     store: fakeContractStore(free),
     numberProvisioner: fakeProvisioner(),
+    nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: "t1",
