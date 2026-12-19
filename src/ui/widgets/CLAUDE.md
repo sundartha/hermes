@@ -15,3 +15,4 @@ Gemeinsamer Code liegt in `src/ui/widgets/gemeinsam/`. Alle Dateien außer `star
 - Die HTML-Widgets neben diesem Dokument bekommen gemeinsamen Code bis zu ihrem Umzug nur über das Bündel aus `widget-bauen.ts`.
 
 `bruecke/` hat nur `start.ts`: den Einstieg der Brücke zum Chat-Programm (`gemeinsam/bruecke-felder.ts`, `gemeinsam/bruecke-host.ts`). Der Katalog setzt sie vor `</body>` jedes Widgets ein. Die Brücke nimmt nur Nachrichten vom Elternfenster an.
+- Bis Karten-CSS und Flügel-CSS/-Markup umgezogen sind, trägt das Gerüst zusätzlich `/*__HUD_CARD_CSS__*/`, `/*__WING_CSS__*/` und `<!--__WING_MARKUP__-->`; der Katalog setzt sie ein. `seiteBauen` bündelt ohne Leerraum (`minifyWhitespace`).

@@ -1,0 +1,33 @@
+<!-- @dsCard group="MCP" name="list_calls" subtitle="Recent inbound & outbound calls" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hermes — Calls</title>
+<style>
+  /*__HUD_CARD_CSS__*/
+  /*__WING_CSS__*/
+/*__AUSSEHEN__*/</style>
+</head>
+<body>
+  <div class="w klein">
+    <div class="szene" aria-hidden="true">
+      <span class="glow ga" style="width:240px;height:240px;right:-70px;top:30px"></span>
+      <span class="glow gb" style="width:220px;height:220px;left:-80px;top:-130px"></span>
+      <span class="glow gc" style="width:280px;height:280px;right:-40px;bottom:-140px"></span>
+    </div>
+    <div class="marke" style="height:48px">
+      <span class="wing-wrap" aria-hidden="true">
+        <!--__WING_MARKUP__-->
+        <span class="wing-canvas-mount" data-wing-canvas data-wing-size="48"></span>
+      </span>
+      <b>Hermes</b>
+    </div>
+    <h1 class="rise"><span data-kopf="vor" data-i18n="Recent calls">Recent calls</span> <em data-kopf="zahl"></em> <span data-kopf="nach"></span></h1>
+    <div class="sheet liste" data-mcp="calls" data-mcp-row="direction,counterparty,status,startedAt,summary"></div>
+    <span class="rimcard" aria-hidden="true"></span>
+  </div>
+  <!--__CODE__-->
+</body>
+</html>

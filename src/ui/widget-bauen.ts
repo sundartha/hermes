@@ -57,7 +57,7 @@ function einsetzen(geruest: string, marke: string, text: string): string {
   return geruest.replace(marke, () => text);
 }
 
-function widgetBuendel(arbeitsordner: string, widget: string, zusatz?: Buendel["zusatz"]): string {
+function widgetBuendel(arbeitsordner: string, widget: string, zusatz: Buendel["zusatz"] = {}): string {
   return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts`, zusatz });
 }
 

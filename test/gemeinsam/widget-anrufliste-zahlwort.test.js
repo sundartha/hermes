@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import vm from "node:vm";
 
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
 
-const LISTE = (await ausgelieferteWidgets()).calls;
 const WOERTERBUCH = BESCHRIFTUNGEN;
 const ERGEBNIS = "ui/notifications/tool-result";
+const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
 
 function knoten() {
   return {
@@ -26,21 +24,23 @@ function knoten() {
 }
 
 function ueberschrift(sprache, anzahl) {
-  const [vor, zahl, nach] = [knoten(), knoten(), knoten()];
+  const [liste, vor, zahl, nach] = [knoten(), knoten(), knoten(), knoten()];
   const hoerer = [];
   const dokument = {
     documentElement: knoten(),
-    querySelector: (sel) => ({ '[data-kopf="vor"]': vor, '[data-kopf="zahl"]': zahl, '[data-kopf="nach"]': nach })[sel] ?? null,
+    querySelector: (sel) => ({ '[data-mcp="calls"]': liste, '[data-kopf="vor"]': vor, '[data-kopf="zahl"]': zahl, '[data-kopf="nach"]': nach })[sel] ?? null,
   };
   class MutationObserver {
     observe() {}
   }
   const fenster = {
+    document: dokument,
+    MutationObserver,
     HermesI18n: { uebersetze: (key) => (sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key)) },
     addEventListener: (art, f) => hoerer.push({ art, f }),
   };
-  const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });
-  for (const code of skriptbloecke(LISTE).filter((s) => s.includes("data-kopf"))) vm.runInContext(code, kontext);
+  assert.equal(typeof anrufliste.anruflisteStarten, "function", "src/ui/widgets/calls/anrufliste.ts stellt anruflisteStarten(fenster) bereit");
+  anrufliste.anruflisteStarten(fenster);
   const calls = Array.from({ length: anzahl }, () => ({}));
   hoerer.find((h) => h.art === "message").f({ data: { method: ERGEBNIS, params: { structuredContent: { calls } } } });
   return [vor.text, zahl.text, nach.text].join(" ");

@@ -58,7 +58,7 @@
       "widgets": {
         "place_call": "ui://hermes/call/v68.html",
         "get_agent_number": "ui://hermes/my-number/v47.html",
-        "list_calls": "ui://hermes/calls/v46.html",
+        "list_calls": "ui://hermes/calls/v47.html",
         "get_agent_status": "ui://hermes/agent-status/v45.html"
       },
       "ressourcen": [
@@ -71,7 +71,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v46.html",
+          "uri": "ui://hermes/calls/v47.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -461,7 +461,7 @@
       "widgets": {
         "place_call": "ui://hermes/call/v68.html",
         "get_agent_number": "ui://hermes/my-number/v47.html",
-        "list_calls": "ui://hermes/calls/v46.html",
+        "list_calls": "ui://hermes/calls/v47.html",
         "get_agent_status": "ui://hermes/agent-status/v45.html"
       },
       "ressourcen": [
@@ -474,7 +474,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v46.html",
+          "uri": "ui://hermes/calls/v47.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -590,7 +590,7 @@
       "widgets": {
         "place_call": "ui://hermes/call/v68.html",
         "get_agent_number": "ui://hermes/my-number/v47.html",
-        "list_calls": "ui://hermes/calls/v46.html",
+        "list_calls": "ui://hermes/calls/v47.html",
         "get_agent_status": "ui://hermes/agent-status/v45.html"
       },
       "ressourcen": [
@@ -603,7 +603,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v46.html",
+          "uri": "ui://hermes/calls/v47.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -826,7 +826,7 @@
       "widgets": {
         "place_call": "ui://hermes/call/v68.html",
         "get_agent_number": "ui://hermes/my-number/v47.html",
-        "list_calls": "ui://hermes/calls/v46.html",
+        "list_calls": "ui://hermes/calls/v47.html",
         "get_agent_status": "ui://hermes/agent-status/v45.html"
       },
       "ressourcen": [
@@ -839,7 +839,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v46.html",
+          "uri": "ui://hermes/calls/v47.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -896,7 +896,7 @@
       "widgets": {
         "place_call": "ui://hermes/call/v68.html",
         "get_agent_number": "ui://hermes/my-number/v47.html",
-        "list_calls": "ui://hermes/calls/v46.html",
+        "list_calls": "ui://hermes/calls/v47.html",
         "get_agent_status": "ui://hermes/agent-status/v45.html"
       },
       "ressourcen": [
@@ -909,7 +909,7 @@
           "mimeType": "text/html;profile=mcp-app"
         },
         {
-          "uri": "ui://hermes/calls/v46.html",
+          "uri": "ui://hermes/calls/v47.html",
           "mimeType": "text/html;profile=mcp-app"
         },
         {
@@ -2500,6 +2500,12 @@
       "art": "bruch",
       "begruendung": "#8071: Die Anrufkarte bringt Uebersetzung und Fluegel-Engine aus gemeinsam/ in ihrem Buendel mit statt in eigenen Skripten; nur die Widget-URI der Karte bekommt ihre naechste Version (call 68). Noch nichts veroeffentlicht.",
       "stand_sha256": "2e820c1494bccd5056c275f3666dfe7983cba9d2074eaf6a710b22357c4f4ae8"
+    },
+    {
+      "datum": "2026-12-17",
+      "art": "bruch",
+      "begruendung": "#8070: Die Anrufliste (calls) kommt aus Quelldateien im Ordner src/ui/widgets/calls/ statt aus calls.html; nur calls aendert sich und bekommt Version 47. Noch nichts veroeffentlicht.",
+      "stand_sha256": "3aa50919e078fbc71ec216d7d5f9ca93a9fe61b9ff126ef5eb3805760c982ad3"
     }
   ]
 }

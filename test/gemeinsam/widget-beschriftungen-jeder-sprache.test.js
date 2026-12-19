@@ -234,9 +234,9 @@ function anrufkarte() {
 function anrufliste() {
   const html = WIDGETS.calls;
   const seite = seiteFuer(html);
-  vm.runInContext(skriptMit(html, "HermesI18n = {"), seite.fenster);
+  const [buendelDerKarte] = skriptbloecke(html);
+  vm.runInContext(buendelDerKarte, seite.fenster);
   vm.runInContext(skriptMit(html, "function renderRows"), seite.fenster);
-  vm.runInContext(skriptMit(html, "data-kopf"), seite.fenster);
   return seite;
 }
 

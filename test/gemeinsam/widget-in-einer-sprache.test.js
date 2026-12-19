@@ -5,7 +5,7 @@ import { parsers } from "prettier/plugins/html";
 import { ergebnisbestandAus } from "../helpers/anrufkarte-ergebniszeile.js";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { BESCHRIFTUNGEN, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-import { nachgestelltesFenster, uebersetzungsskripte } from "../helpers/widget-uebersetzung.js";
+import { uebersetzungDerSeite } from "../helpers/widget-uebersetzung.js";
 import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
@@ -16,6 +16,7 @@ const WIDGET_MY_NUMBER = "my-number";
 const WIDGET_CALLS = "calls";
 const WIDGET_CALL = "call";
 const WIDGETS = await ausgelieferteWidgets();
+const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const widgetHtml = (id) => WIDGETS[id];
 const NICHT_SICHTBAR = new Set(["script", "style", "svg", "head"]);
@@ -47,7 +48,7 @@ function sichtbareTexte(html) {
   return texte;
 }
 const skriptMit = (html, teil) => skriptbloecke(html).find((code) => code.includes(teil));
-const I18N_SKRIPT = skriptMit(widgetHtml(WIDGET_CALLS), "HermesI18n = {");
+const BUENDEL_DER_ANRUFLISTE = kartenSkript(widgetHtml(WIDGET_CALLS));
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
 const UI_INITIALIZE_ID = 1;
@@ -73,6 +74,7 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
   sandbox.document = {
     documentElement,
     readyState: "complete",
+    querySelector: () => null,
     querySelectorAll: () => labels,
     addEventListener() {},
   };
@@ -80,7 +82,7 @@ function startI18n(labelKeys = ["Duration", "Call ended"]) {
     listeners[type] = handler;
   };
   vm.createContext(sandbox);
-  vm.runInContext(I18N_SKRIPT, sandbox);
+  vm.runInContext(BUENDEL_DER_ANRUFLISTE, sandbox);
   const send = (data) => listeners.message({ data });
   return {
     labels,
@@ -192,10 +194,103 @@ function schluesselAusSkript(html) {
   return SCHLUESSEL_MUSTER.flatMap((muster) => [...code.matchAll(muster)].map(([, text]) => JSON.parse(`"${text}"`)));
 }
 
+const HOECHSTES_ZAHLWORT = 12;
+const ZAHLWORT_SCHLUESSEL = Array.from({ length: HOECHSTES_ZAHLWORT }, (_, index) => `number ${String(index + 1)}`);
+const SCHLUESSEL_DER_ANRUFLISTE = [
+  "Hermes has handled",
+  "no calls",
+  "yet.",
+  "Hermes handled",
+  "{n} call",
+  "{n} calls",
+  "recently.",
+  "Unknown number",
+  ...ZAHLWORT_SCHLUESSEL,
+];
+
+function listenElement(startattribute = {}, text = "") {
+  const attribute = { ...startattribute };
+  const kinder = [];
+  return {
+    textContent: text,
+    style: {},
+    className: "",
+    classList: { add() {} },
+    get children() {
+      return kinder;
+    },
+    get firstChild() {
+      return kinder[0] ?? null;
+    },
+    getAttribute: (name) => attribute[name] ?? null,
+    setAttribute: (name, wert) => {
+      attribute[name] = wert;
+    },
+    appendChild: (kind) => kinder.push(kind),
+    insertBefore: (kind) => kinder.unshift(kind),
+    querySelector: (auswahl) => kinder.find((kind) => auswahl === `[data-field="${String(kind.getAttribute("data-field"))}"]`) ?? null,
+  };
+}
+
+function zeileOhneNamen() {
+  const zeile = listenElement();
+  zeile.appendChild(listenElement({ "data-field": "direction", "data-i18n": "Inbound" }, "Inbound"));
+  zeile.appendChild(listenElement({ "data-field": "counterparty" }, ""));
+  zeile.appendChild(listenElement({ "data-field": "status", "data-i18n": "Completed" }, "Completed"));
+  zeile.appendChild(listenElement({ "data-field": "startedAt" }, "2026-12-10T13:30:00.000Z"));
+  return zeile;
+}
+
+function schluesselDerAnrufliste() {
+  assert.equal(typeof anrufliste.anruflisteStarten, "function", "src/ui/widgets/calls/anrufliste.ts stellt anruflisteStarten(fenster) bereit");
+  const gefragt = new Set();
+  const hoerer = [];
+  const beobachter = new Map();
+  const liste = listenElement();
+  const knoten = { '[data-mcp="calls"]': liste, '[data-kopf="vor"]': listenElement(), '[data-kopf="zahl"]': listenElement(), '[data-kopf="nach"]': listenElement() };
+  const dokument = { documentElement: { lang: "en" }, querySelector: (auswahl) => knoten[auswahl] ?? null, createElement: () => listenElement() };
+  anrufliste.anruflisteStarten({
+    document: dokument,
+    MutationObserver: class {
+      constructor(rueckruf) {
+        this.rueckruf = rueckruf;
+      }
+      observe(ziel) {
+        beobachter.set(ziel, this.rueckruf);
+      }
+    },
+    addEventListener: (art, fn) => art === "message" && hoerer.push(fn),
+    HermesI18n: {
+      uebersetze: (schluessel) => {
+        gefragt.add(schluessel);
+        return schluessel;
+      },
+    },
+  });
+  liste.appendChild(zeileOhneNamen());
+  beobachter.get(liste)?.();
+  for (let anzahl = 0; anzahl <= HOECHSTES_ZAHLWORT; anzahl += 1) {
+    const calls = Array.from({ length: anzahl }, () => ({}));
+    for (const fn of hoerer) fn({ data: { method: METHOD_TOOL_RESULT, params: { structuredContent: { calls } } } });
+  }
+  return [...gefragt];
+}
+
+function schluesselDesSkripts(id, html) {
+  if (id !== WIDGET_CALLS) return schluesselAusSkript(html);
+  const gefragt = schluesselDerAnrufliste();
+  assert.deepEqual(
+    SCHLUESSEL_DER_ANRUFLISTE.filter((schluessel) => !gefragt.includes(schluessel)),
+    [],
+    "anruflisteStarten fragt HermesI18n.uebersetze nach jedem Schluessel der Ueberschrift, der Zahlwoerter und der unbekannten Nummer",
+  );
+  return gefragt;
+}
+
 test("WSP-4 (Vollstaendigkeit) - jeder im Widget verwendete Beschriftungsschluessel steht im englischen Schluesselbestand, aus dem jede Sprache erzeugt wird", () => {
   for (const id of ALL_WIDGET_IDS) {
     const html = widgetHtml(id);
-    const schluessel = new Set([...schluesselAusMarkup(html), ...schluesselAusSkript(html)]);
+    const schluessel = new Set([...schluesselAusMarkup(html), ...schluesselDesSkripts(id, html)]);
     assert.ok(schluessel.size > 0, `${id}: Schluessel gefunden`);
     const fehlend = [...schluessel].filter((key) => !WIDGET_SCHLUESSEL.includes(key));
     assert.deepEqual(fehlend, [], `${id}: Schluessel ausserhalb des Schluesselbestands`);
@@ -239,7 +334,7 @@ function anrufListeImBrowser() {
     if (type === "message") listeners.push(handler);
   };
   vm.createContext(sandbox);
-  vm.runInContext(I18N_SKRIPT, sandbox);
+  vm.runInContext(BUENDEL_DER_ANRUFLISTE, sandbox);
   vm.runInContext(skriptMit(widgetHtml(WIDGET_CALLS), "function renderRows"), sandbox);
   return {
     emit: (params) => listeners.forEach((handler) => handler({ data: { method: METHOD_TOOL_RESULT, params }, source: sandbox.parent })),
@@ -470,15 +565,8 @@ test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist en
 
 function i18nMitSchluessel(html, schluessel) {
   const beschriftung = fakeLabel(schluessel);
-  const [skript] = uebersetzungsskripte(html);
-  assert.ok(skript, "das Widget bringt das Skript mit, das HermesI18n setzt");
-  const seite = nachgestelltesFenster({ beschriftungen: [beschriftung] });
-  vm.createContext(seite.fenster);
-  vm.runInContext(skript, seite.fenster);
-  return {
-    beschriftung,
-    toolResult: (meta) => seite.werkzeugergebnis(meta),
-  };
+  const seite = uebersetzungDerSeite(html, { beschriftungen: [beschriftung] });
+  return { beschriftung, toolResult: (meta) => seite.werkzeugergebnis(meta) };
 }
 
 test("WSP-21 (Ergebnisbestand) - in jedem Widget gilt jeder Text aus ERGEBNIS_SCHLUESSEL als bekannter Schluessel, seine Beschriftung aus hermes/labels wird angezeigt", () => {

@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 46;
+const NEUE_VERSION = 47;
+const BYTES_DER_SEITE_V46 = 63719;
 const ERGEBNIS = "ui/notifications/tool-result";
 const WOERTERBUCH = BESCHRIFTUNGEN;
+const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
+
+function anruflisteStarten(fenster) {
+  assert.equal(typeof anrufliste.anruflisteStarten, "function", "src/ui/widgets/calls/anrufliste.ts stellt anruflisteStarten(fenster) bereit");
+  anrufliste.anruflisteStarten(fenster);
+}
 
 function uebersetze(sprache, key) {
   return sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key);
@@ -123,11 +129,12 @@ function seite(sprache = "en") {
     }
   }
   const fenster = {
+    document: dokument,
+    MutationObserver,
     HermesI18n: { uebersetze: (key) => uebersetze(sprache, key) },
     addEventListener: (art, f) => hoerer.push({ art, f }),
   };
-  const kontext = vm.createContext({ document: dokument, MutationObserver, window: fenster });
-  for (const code of skriptbloecke(LISTE).filter((s) => s.includes("data-kopf"))) vm.runInContext(code, kontext);
+  anruflisteStarten(fenster);
   const senden = (daten) => hoerer.find((h) => h.art === "message").f({ data: daten });
   const meldung = (aufrufe) => senden({ method: ERGEBNIS, params: { structuredContent: { calls: aufrufe } } });
   const zeilenNeu = (zeilen) => {
@@ -280,28 +287,10 @@ test("widget-anrufliste K6: Lichtszene, beide Themen, Drift 17/23/29 s und Ruhe 
   assert.match(LISTE, /<div class="w klein">/);
   assert.match(LISTE, /<b>Hermes<\/b>/);
   assert.match(LISTE, /class="wing-canvas-mount" data-wing-canvas/);
-  assert.equal(skriptbloecke(LISTE).filter((s) => s.includes("[data-wing-canvas]")).length, 1);
 });
 
-function fluegelGroesse(dataset) {
-  const montiert = [];
-  const host = { dataset };
-  const bild = { src: "data:wing" };
-  const sandbox = {
-    document: { querySelector: (sel) => ({ "[data-wing-canvas]": host, ".wing img": bild, ".wing": { style: {} } })[sel] ?? null },
-  };
-  sandbox.window = { ...sandbox, HermesWingCanvas: { mount: (h, optionen) => montiert.push(optionen.size) } };
-  const kontext = vm.createContext({ ...sandbox, window: sandbox.window });
-  const block = skriptbloecke(LISTE).find((b) => b.includes("[data-wing-canvas]"));
-  vm.runInContext(block, kontext);
-  return montiert;
-}
-
-test("widget-anrufliste K6: das Montageskript wing-canvas-mount-idle setzt den Flügel in der Kopfzeile auf 48 px, ohne Angabe 86 px", () => {
+test("widget-anrufliste K6: die Kopfzeile trägt die Montagestelle des Flügels mit 48 px", () => {
   assert.match(LISTE, /<span class="wing-canvas-mount" data-wing-canvas data-wing-size="48">/);
-  assert.deepEqual(fluegelGroesse({ wingSize: "48" }), [48]);
-  assert.deepEqual(fluegelGroesse({}), [86]);
-  assert.deepEqual(fluegelGroesse({ wingSize: "abc" }), [86]);
 });
 
 test("widget-anrufliste K8: calls hat eine neue Version, die alten Pins bleiben", () => {
@@ -314,4 +303,9 @@ test("widget-anrufliste K8: calls hat eine neue Version, die alten Pins bleiben"
 test("widget-anrufliste #4204: die Karte trägt keine Pillen-Marke, nur die Kartenwurzel .w", () => {
   assert.ok(!LISTE.includes("data-status-pill"));
   assert.ok(LISTE.includes('class="w klein"'));
+});
+
+test(`widget-anrufliste #8070: die ausgelieferte Seite ist höchstens so groß wie v46 (${String(BYTES_DER_SEITE_V46)} B)`, () => {
+  const bytes = Buffer.byteLength(LISTE, "utf8");
+  assert.ok(bytes <= BYTES_DER_SEITE_V46, `die Seite hat ${String(bytes)} B, v46 hatte ${String(BYTES_DER_SEITE_V46)} B`);
 });

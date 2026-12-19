@@ -251,6 +251,6 @@ UI kits:
   (concept showcase, Pixi/CDN — not the production path), `call.html` (unified
   call card across its 5 lifecycle states, mirrors `src/ui/widgets/call/`),
   `agent-status.html`, `my-number.html`, `calls.html` (the 3
-  read-only cards, mirror `src/ui/widgets/*`). **Design only.**
+  read-only cards, mirror `src/ui/widgets/*`; calls: `src/ui/widgets/calls/`). **Design only.**
 
 The Design System tab renders every `@dsCard`-tagged HTML, grouped by `group`.

@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, fluegelEngineSkript } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, fluegelEngineAusKarte } from "./hilfe-7235-widgets.js";
 
 const BILD = 224;
 const START_MS = 1000;
 const SCHRITT_MS = 16.7;
 const SCHRITTE = 40;
 const WIDGETS = await ausgelieferteWidgets();
-const ENGINE = fluegelEngineSkript(WIDGETS.calls);
+const ANRUFLISTE = WIDGETS.calls;
 
 function letztesBild(dpr) {
   let aufrufe = [];
@@ -36,7 +36,7 @@ function letztesBild(dpr) {
   sandbox.window = sandbox;
   sandbox.process = process;
   vm.createContext(sandbox);
-  vm.runInContext(ENGINE, sandbox);
+  sandbox.HermesWingCanvas = fluegelEngineAusKarte(ANRUFLISTE, sandbox);
   const host = { appendChild: (el) => el, removeChild: (el) => el, ownerDocument: sandbox.document };
   const image = { complete: true, naturalWidth: BILD, naturalHeight: BILD };
   sandbox.window.HermesWingCanvas.mount(host, { status: "working", image, size: 112, fpsCap: 60 });
