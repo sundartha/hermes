@@ -16,6 +16,14 @@ interface Store {
   tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
+  load: () => object;
+  save: () => unknown;
+  withStoreLock: <T>(fn: () => T) => Promise<T>;
+  bewachteAnrufe?: (() => unknown) | undefined;
+  nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
+  numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
+  plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
+  plattformBindungenSchreiben?: (() => Promise<unknown>) | undefined;
 }
 
 interface NumberProvisioner {
@@ -68,7 +76,9 @@ export async function attemptContractEndCleanup({
   }
   let numberReleasePending = true;
   try {
-    if (numberProvisioner && nummernFreigabe) {
+    if (numberProvisioner && !nummernFreigabe) {
+      logger.warn(`[contract-end] keine Nummern-Freigabe injiziert - Freigabe offen tenant=${tenantId}`);
+    } else if (numberProvisioner && nummernFreigabe) {
       await nummernFreigabe.gebeFehlgeschlageneNummernFrei(store, tenantId);
       const { aborted } = await nummernFreigabe.releaseTenantNumbersOnErase({
         store,
