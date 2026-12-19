@@ -10,4 +10,6 @@ export { runNummerntausch, starteNummerntausch } from "../worker/nummerntausch.t
 export { makeProvisioningOrchestrator } from "../worker/provisioning-orchestrator.ts";
 export { handleProvisionJob } from "../worker/provisioning.ts";
 
+export { runNummernAbgleich } from "../billing/nummern-abgleich.ts";
+
 export const nummernFreigabe = { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase };

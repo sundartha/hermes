@@ -71,7 +71,13 @@ function scheduleNummernAbgleich(zeitplan, deps, nummern) {
   return scheduleSweep(
     zeitplan,
     { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS, ersterLauf: false },
-    () => (nummern?.abgleich ? nummern.abgleich(deps) : console.warn("[abgleich-nummern] kein Abgleich injiziert - Lauf uebersprungen")),
+    async () => {
+      if (!nummern?.abgleich) {
+        console.warn("[abgleich-nummern] kein Abgleich injiziert - Lauf uebersprungen");
+        return;
+      }
+      return nummern.abgleich(deps);
+    },
   );
 }
 

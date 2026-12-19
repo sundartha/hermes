@@ -59,8 +59,7 @@ import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from
 import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
 import { KONTAKT_ADRESSE } from "./begriffe/kontakt.ts";
 import { jetztMs } from "./utils/zeitquelle.ts";
-import { nummernFreigabe } from "./nummern/eingang.ts";
-import { runNummernAbgleich } from "./billing/nummern-abgleich.ts";
+import { nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
 const BODY_LIMIT = "100kb";
 const LOGIN_PATH = "/auth/login";
