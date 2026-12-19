@@ -56,6 +56,6 @@ test("SG-12 geänderte Werkzeugbeschreibung ohne Freigabe wird gestoppt: die Tex
   assert.deepEqual(
     actual,
     pinned,
-    `Die Werkzeugtexte am Draht weichen von ${PIN_PATH} ab. Ist die Änderung gewollt, übernimmt „cp ${copy} ${PIN_PATH}“ den neuen Stand; weil der Testschutz die Datei schützt, gilt dann der Weg aus \`TESTSCHUTZ_AUSWEG\` in \`tools/testschutz.mjs\`.`,
+    `Die Werkzeugtexte am Draht weichen von ${PIN_PATH} ab. Ist die Änderung gewollt, übernimmt „cp ${copy} ${PIN_PATH}“ den neuen Stand; eine gewollte Änderung dieser Datei kommt nur aus dem Testschritt.`,
   );
 });

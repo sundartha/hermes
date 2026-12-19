@@ -13,7 +13,7 @@ const DIREKTE_TESTS = 22;
 const MEHR_ALS_FRUEHER_ABGESCHNITTEN = 25;
 const DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT = 3;
 const WEB_ADRESSE = "https://gateway.example";
-const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "einstellungen", "testschutz", "tests"];
+const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "einstellungen", "tests"];
 
 const LEERER_STRYKER_BERICHT = `[ "$1" = stryker ] && node -e 'const fs = require("node:fs"); fs.writeFileSync(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).jsonReporter.fileName, JSON.stringify({ files: {} }))' "$3"`;
 

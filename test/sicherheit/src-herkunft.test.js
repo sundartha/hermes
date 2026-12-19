@@ -273,7 +273,7 @@ test("SG-21 PR aus einem Fork mit Änderung unter apps/web/test/ → rot und nen
   assert.ok(befund.includes(webTest), `erwartet: der Befund nennt eine betroffene Datei: ${befund}`);
 });
 
-test("SG-21 Herkunftspfade: jeder Pfad, den der Testschutz schützt, wird geprüft, andere nicht", async (t) => {
+test("SG-21 Herkunftspfade: jeder Testpfad wird geprüft, andere nicht", async (t) => {
   const faelle = [
     ["test/a/b.test.js", true],
     ["test/helpers/x.mjs", true],
