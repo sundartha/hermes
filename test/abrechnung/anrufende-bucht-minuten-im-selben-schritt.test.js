@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { makeMetering, voiceMinutesOf } from "../../src/billing/metering.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
@@ -243,36 +242,38 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
   });
 });
 
-describe("Die Menge beim Ende stimmt mit voiceMinutesOf und mit der Datenbank überein", () => {
+describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit der Datenbank überein", () => {
   const MINUTENGRENZE = [
     {
       name: "Bruchteile unter einer Millisekunde zählen nicht: 60 s und 0,8 ms sind 1 Minute",
       angenommen: "2026-12-01T10:00:00.000100Z",
       ende: "2026-12-01T10:01:00.000900Z",
+      minuten: 1,
     },
     {
       name: "knapp unter einer Minute mit Mikrosekunden sind 1 Minute",
       angenommen: "2026-12-01T10:00:00.000900Z",
       ende: "2026-12-01T10:01:00.000100Z",
+      minuten: 1,
     },
     {
       name: "eine Millisekunde über einer Minute sind 2 Minuten",
       angenommen: "2026-12-01T10:00:00.000999Z",
       ende: "2026-12-01T10:01:00.001000Z",
+      minuten: 2,
     },
   ];
-  for (const { name, angenommen, ende } of MINUTENGRENZE) {
-    test(`An der Minutengrenze rechnet das Ende wie voiceMinutesOf: ${name}`, async () => {
+  for (const { name, angenommen, ende, minuten } of MINUTENGRENZE) {
+    test(`An der Minutengrenze ist die Menge auf volle Minuten aufgerundet: ${name}`, async () => {
       const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher, { angenommen });
 
       await speicher.store.setCallEndedAt(callId, "completed", ende);
 
-      const erwartet = voiceMinutesOf({ answeredAt: angenommen, endedAt: ende });
       assert.deepEqual(
         (await speicher.ereignisse(callId)).map((zeile) => zeile.quantity),
-        [erwartet],
-        `Abheben ${angenommen}, Ende ${ende}: ${erwartet} Minuten wie voiceMinutesOf`,
+        [minuten],
+        `Abheben ${angenommen}, Ende ${ende}: ${minuten} Minuten, auf volle Minuten aufgerundet`,
       );
     });
   }
@@ -285,13 +286,16 @@ describe("Die Menge beim Ende stimmt mit voiceMinutesOf und mit der Datenbank ü
 
     const anderesEnde = nachSekunden(ANGENOMMEN, 300);
     await zweite.setCallEndedAt(callId, "completed", anderesEnde);
-    const beiDerZweiten = {
-      id: callId,
+    const MINUTEN_AUS_DEM_ENDE_DER_ZWEITEN = 5;
+    zweite.recordUsageEvent({
+      id: `ue_voice_${callId}`,
       tenantId: MANDANT,
-      answeredAt: ANGENOMMEN,
-      endedAt: anderesEnde,
-    };
-    await makeMetering({ store: zweite }).recordVoiceMinuteMeter(beiDerZweiten);
+      callId,
+      kind: "voice_minute",
+      quantity: MINUTEN_AUS_DEM_ENDE_DER_ZWEITEN,
+      costCents: 0,
+      occurredAt: ANGENOMMEN,
+    });
     await zweite.drainFlushes();
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
