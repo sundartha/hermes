@@ -49,6 +49,7 @@ const ENDE_SQL = `WITH beendet AS (
   WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at),
 minuten AS (SELECT id, tenant_id, answered_at, CASE
     WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
+      AND answered_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$' AND ended_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
       AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
     THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / $8::numeric)
     ELSE 0 END AS menge FROM beendet),
@@ -58,7 +59,6 @@ buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
-const EREIGNIS_LESEN_SQL = `SELECT ${EREIGNIS_SPALTEN} FROM usage_event WHERE tenant_id = $1 AND id = $2`;
 const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
@@ -176,46 +176,30 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-function macheBuchungSql({ einreihen, gebucht }) {
-  const uebernehmen = (zeile) => {
-    try {
-      gebucht(zeileZuNutzungsereignis(zeile));
-    } catch (err) {
-      console.error(GEBUCHT_FEHLER, err.message);
-    }
-  };
-  const uebernehmeVorhandenes = async (call) => {
-    const { rows } = await einreihen(async (client) => {
-      await client.query(KONTEXT_SQL, [call.tenantId]);
-      return client.query(EREIGNIS_LESEN_SQL, [call.tenantId, `ue_voice_${call.id}`]);
-    });
-    if (rows[0]) uebernehmen(rows[0]);
-  };
-  return { uebernehmen, uebernehmeVorhandenes };
+function uebernehmeGebuchtes(gebucht, zeile) {
+  try {
+    gebucht(zeileZuNutzungsereignis(zeile));
+  } catch (err) {
+    console.error(GEBUCHT_FEHLER, err.message);
+  }
 }
 
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
-  const { uebernehmen, uebernehmeVorhandenes } = macheBuchungSql({ einreihen, gebucht });
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
-    if (!changed) {
-      if (tabelle[art].bucht) await uebernehmeVorhandenes(call);
-      return { call, geschrieben: false };
-    }
+    if (!changed) return { call, geschrieben: false };
     const { geschrieben, vorhanden, ereignis } = await einreihen(async (client) => {
       await client.query(KONTEXT_SQL, [call.tenantId]);
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
       if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: tabelle[art].bucht && rows[0].kind ? rows[0] : null };
       const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
-      if (!tabelle[art].bucht || zeile.rows.length === 0) return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
-      const gebuchtZeile = await client.query(EREIGNIS_LESEN_SQL, [call.tenantId, `ue_voice_${callId}`]);
-      return { geschrieben: false, vorhanden: true, ereignis: gebuchtZeile.rows[0] ?? null };
+      return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
     });
     if (!vorhanden) zeileFehlt(callId);
-    if (ereignis) uebernehmen(ereignis);
+    if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
     return { call, geschrieben };
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
