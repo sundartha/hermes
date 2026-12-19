@@ -48,8 +48,7 @@ ohne die Var bricht der Build ab).
 1. **Arbeiten:** eigener Branch, Pull Request auf `master`. Website-Arbeit
    lokal mit `npm --prefix apps/web run dev`. Gemergt wird nur, wenn alle
    Pflicht-Checks aus dem Regelsatz fuer `master` gruen sind. Ein Approve
-   oder Label ist derzeit nicht noetig ("Testschutz" ist
-   voruebergehend kein Pflicht-Check).
+   oder Label ist derzeit nicht noetig.
 2. **Merge auf `master`:** Der Workflow `staging` baut `hermes-staging`
    und das Website-Labor (Punkt 3). Sichtpruefung der Website im Labor:
    https://hermes-web-staging.onrender.com — Desktop, mobil,
