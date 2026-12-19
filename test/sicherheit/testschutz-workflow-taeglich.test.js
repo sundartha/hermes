@@ -44,7 +44,7 @@ test("Der Job wackler-schliessen darf nur Issues schreiben", () => {
 
 test("Der Job wackler-schliessen ruft --stabil mit GITHUB_TOKEN auf und behält keine Zugangsdaten im Checkout", () => {
   const schliessen = job("wackler-schliessen");
-  assert.match(schliessen, /^\s+run: node tools\/testschutz\.mjs --stabil$/m, "wackler-schliessen muss node tools/testschutz.mjs --stabil aufrufen");
+  assert.match(schliessen, /^\s+run: node tools\/ci-issues\.mjs --stabil$/m, "wackler-schliessen muss node tools/ci-issues.mjs --stabil aufrufen");
   assert.match(schliessen, /^\s+GITHUB_TOKEN: \$\{\{ (?:github\.token|secrets\.GITHUB_TOKEN) \}\}$/m, "wackler-schliessen braucht GITHUB_TOKEN in env");
   assert.match(schliessen, /persist-credentials: false/, "der Checkout von wackler-schliessen setzt persist-credentials: false");
 });

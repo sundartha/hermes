@@ -490,7 +490,7 @@ jobs:
           PUSH_VORHER: ${{ github.event.before }}
           PUSH_NACHHER: ${{ github.event.after }}
           PR_NUMMER: ${{ github.event.pull_request.number }}
-        run: node tools/testschutz.mjs --mutation-nach-merge
+        run: node tools/ci-issues.mjs --mutation-nach-merge
 
   lastlauf:
     name: Lastlauf
@@ -748,7 +748,7 @@ jobs:
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/testschutz.mjs --wackler
+        run: node tools/ci-issues.mjs --wackler
 
   ueberholt:
     name: Überholte Läufe abbrechen

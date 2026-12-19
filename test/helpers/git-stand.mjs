@@ -12,7 +12,7 @@ function gitUmgebung() {
 }
 
 export function gitStand() {
-  const ordner = mkdtempSync(join(tmpdir(), "testschutz-test-commit-"));
+  const ordner = mkdtempSync(join(tmpdir(), "git-stand-"));
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: ordner, env: gitUmgebung(), encoding: "utf8" }).trim();
   git("init", "-q", "-b", "master");
 
