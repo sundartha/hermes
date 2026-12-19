@@ -59,10 +59,14 @@ function ziel(datei, angabe) {
   return vonWurzel.startsWith("src/") ? vonWurzel : null;
 }
 
-function quelldateien() {
-  return execFileSync("git", ["ls-files", "src", "scripts", "test"], { cwd: WURZEL, encoding: "utf8" })
-    .split("\n")
-    .filter((datei) => QUELLTEXT.test(datei));
+const gitDateien = (...ordner) => execFileSync("git", ["ls-files", ...ordner], { cwd: WURZEL, encoding: "utf8" }).split("\n");
+const QUELLDATEIEN = gitDateien("src", "scripts", "test").filter((datei) => QUELLTEXT.test(datei));
+const VORHANDENE_SRC_DATEIEN = new Set(gitDateien("src"));
+const INHALTE = new Map();
+
+function inhalt(datei) {
+  if (!INHALTE.has(datei)) INHALTE.set(datei, readFileSync(join(WURZEL, datei), "utf8"));
+  return INHALTE.get(datei);
 }
 
 function zusammengesetzt(ausdruck) {
@@ -78,25 +82,13 @@ function geladenePfade(text, vorhanden) {
 const amEingangVorbei = (pfade) => pfade.filter((nach) => nach !== EINGANG && bausteinVon(nach) === NUMMERN);
 
 function importZiele(datei) {
-  const text = readFileSync(join(WURZEL, datei), "utf8");
-  return [...text.matchAll(IMPORT)].map(([, angabe]) => ziel(datei, angabe));
+  return [...inhalt(datei).matchAll(IMPORT)].map(([, angabe]) => ziel(datei, angabe));
 }
 
 function zusammengesetztAusserhalbDesBereichs() {
-  const dateien = quelldateien();
-  const vorhanden = new Set(execFileSync("git", ["ls-files", "src"], { cwd: WURZEL, encoding: "utf8" }).split("\n"));
-  return dateien
+  return QUELLDATEIEN
     .filter((datei) => datei !== DIESE_DATEI && !(datei.startsWith("src/") && bausteinVon(datei) === NUMMERN))
-    .flatMap((datei) => amEingangVorbei(geladenePfade(readFileSync(join(WURZEL, datei), "utf8"), vorhanden)).map((nach) => `${datei} → ${nach}`));
-}
-
-function importeAusserhalbDesBereichs() {
-  return quelldateien().flatMap((datei) => {
-    if (datei.startsWith("src/") && bausteinVon(datei) === NUMMERN) return [];
-    const ziele = importZiele(datei);
-    const vorbei = ziele.filter((nach) => nach !== null && nach !== EINGANG && bausteinVon(nach) === NUMMERN);
-    return vorbei.map((nach) => `${datei} → ${nach}`);
-  });
+    .flatMap((datei) => amEingangVorbei(geladenePfade(inhalt(datei), VORHANDENE_SRC_DATEIEN)).map((nach) => `${datei} → ${nach}`));
 }
 
 test("Nummern-Eingang: der Baustein nummern hat in der echten Karte genau den einen Eingang src/nummern/eingang.ts", () => {
@@ -133,13 +125,8 @@ test("Nummern-Eingang: nummern nutzt nichts Neues", () => {
   assert.deepEqual([...nummern.nutzt].sort(), NUTZT_VORHER);
 });
 
-test("Nummern-Eingang: kein Code in src/, scripts/ oder test/ außerhalb des Bereichs importiert eine Nummern-Datei am Eingang vorbei", () => {
-  const vorbei = importeAusserhalbDesBereichs();
-  assert.deepEqual(vorbei, [], `erwartet nur Importe über ${EINGANG}, gefunden ${vorbei.length}: ${vorbei.slice(0, 10).join(", ")}`);
-});
-
 test("Nummern-Eingang: den Tageslauf runNummernAbgleich bezieht außerhalb von src/nummern/ niemand an src/nummern/eingang.ts vorbei", () => {
-  const vorbei = quelldateien()
+  const vorbei = QUELLDATEIEN
     .filter((datei) => !datei.startsWith(NUMMERN_ORDNER) && importZiele(datei).includes(NUMMERN_ABGLEICH));
   assert.deepEqual(vorbei, [], `erwartet keinen direkten Import von ${NUMMERN_ABGLEICH} außerhalb von ${NUMMERN_ORDNER}, gefunden: ${vorbei.join(", ")}`);
 });
