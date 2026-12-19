@@ -17,7 +17,16 @@ const WIDGET_REL = `${WIDGET_DIR_REL}/w.html`;
 const PRIMITIVES_REL = `${TOKEN_DIR_REL}/primitives.css`;
 const COPY_PRIMITIVES_REL = `${COPY_DIR_REL}/primitives.css`;
 
+const WIDGET_ORDNER_REL = `${WIDGET_DIR_REL}/karte`;
+const GERUEST = "<!-- @dsCard name=\"karte\" -->\n<div>karte</div>\n";
+
 let tmpDirs = [];
+
+function legeWidgetOrdnerAn(root) {
+  writeFile(root, `${WIDGET_ORDNER_REL}/geruest.html`, GERUEST);
+  writeFile(root, `${WIDGET_ORDNER_REL}/aussehen.css`, ".w{color:#fff}\n");
+  writeFile(root, `${WIDGET_ORDNER_REL}/start.ts`, "export {};\n");
+}
 
 function writeFile(root, rel, content) {
   const abs = join(root, rel);
@@ -85,6 +94,22 @@ describe("check-token-sync gate", () => {
     assert.equal(ok, false);
     assert.ok(problems.some((p) => p.includes("w.html") && p.includes("@import")));
   });
+
+  for (const { name, datei, inhalt, verstoss } of [
+    { name: "@import im Geruest eines Widget-Ordners", datei: "geruest.html", inhalt: `${GERUEST}<style>@import url('x.css');</style>\n`, verstoss: "@import" },
+    { name: "@import im Aussehen eines Widget-Ordners", datei: "aussehen.css", inhalt: "@import url('x.css');\n", verstoss: "@import" },
+    { name: "Geruest eines Widget-Ordners ohne @dsCard in Zeile 1", datei: "geruest.html", inhalt: `<div>kein marker</div>\n${GERUEST}`, verstoss: "@dsCard" },
+  ]) {
+    it(`(c'') ${name} -> Problem nennt Datei + ${verstoss}`, () => {
+      const root = makeSyncedFixture();
+      legeWidgetOrdnerAn(root);
+      assert.deepEqual(checkTokens({ rootDir: root }).problems, [], "ein sauberer Widget-Ordner ist gruen");
+      writeFile(root, `${WIDGET_ORDNER_REL}/${datei}`, inhalt);
+      const { ok, problems } = checkTokens({ rootDir: root });
+      assert.equal(ok, false, `${WIDGET_ORDNER_REL}/${datei} mit Verstoss gegen ${verstoss} macht die Pruefung rot`);
+      assert.equal(problems.filter((p) => p.includes(`${WIDGET_ORDNER_REL}/${datei}`) && p.includes(verstoss)).length, 1, problems.join(" | "));
+    });
+  }
 
   it("(c') @dsCard nicht in Zeile 1 -> Marker-Problem", () => {
     const root = makeSyncedFixture();

@@ -218,7 +218,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     callQuotaDenial,
     requestTenant,
     requireTenant,
-    costTruing,
     consultDelivery,
     elevenLabsOutbound,
     anrufstartVerdrahtung,
@@ -236,7 +235,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       store,
       mitAnrufSperre: store.mitAnrufSperre,
       leitungsplaetze: store.leitungsplaetze,
-      budgetReservierung: store.budgetReservierung,
       config,
       audit,
       outboundGates,
@@ -253,7 +251,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       finishCall: callFinish.finishCall,
       arm: {
         armMaxDurationTimer: lifecycle.armMaxDurationTimer,
-        armReserveReleaseTimer: lifecycle.armReserveReleaseTimer,
       },
       anrufstart: {
         einreihen: provisioning?.reiheAnrufstartEin,
@@ -291,8 +288,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     makeBillingRoutes({
       config,
       store,
-      audit,
-      costTruing,
       operatorAuth,
     }),
   );
@@ -312,6 +307,7 @@ export async function buildApp(deps) {
     store,
     audit,
     callFinish,
+    leseGespraech,
     lifecycle,
     provisioning,
     ttsStore,
@@ -356,6 +352,7 @@ export async function buildApp(deps) {
         stripeWebhookPath: STRIPE_WEBHOOK_PATH,
         appPath: APP_PATH,
         messaging,
+        anrufAbschluss: { leseGespraech, wege: { finishCall: callFinish.finishCall, terminateAndBillCall, billThunk } },
       });
     });
   }

@@ -7,11 +7,8 @@ function makeHarnessConfig() {
   return {
     billing: {
       voiceTariffInboundCents: 6,
-      defaultTenantBudgetCents: 150000,
-      platformSpendCapCents: 300000,
-      budgetMonthEnabled: false,
     },
-    safety: { capFarewellLeadMs: 0, skipTwilioSignatureCheck: true },
+    safety: { skipTwilioSignatureCheck: true },
     server: { publicUrl: "https://agent.test" },
     voice: {
       elevenLabsInbound: { enabled: false },
@@ -24,9 +21,6 @@ function makeHarnessConfig() {
 function makeHarnessStore(state) {
   return {
     numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
-    budgetExceeded: (tenantId, cfg) => ops.budgetExceeded(state, tenantId, cfg, new Date().toISOString()),
-    tenantBudgetSnapshot: (tenantId, cfg) =>
-      ops.tenantBudgetSnapshot(state, tenantId, cfg, new Date().toISOString()),
     createCall: (input) => ops.createCall(state, input),
     persistCall: async () => {},
     markAnswered: (callId) => ops.markAnswered(state, callId),

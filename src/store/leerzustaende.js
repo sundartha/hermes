@@ -13,17 +13,12 @@ export function emptyUsage() {
     calls: 0,
     spendMonthKey: null,
     spendMonthCostCents: 0,
-    budgetPeriodKey: null,
     budgetPeriodBaselineCents: 0,
   };
 }
 
 export function emptyPlatformTtsUsage() {
   return { cycleKey: null, characters: 0, warnedCycle: null };
-}
-
-export function emptyCostCrossCheck() {
-  return { lastCheckedMonthKey: null };
 }
 
 export { DEFAULT_GREETING, defaultSettings, demoCalendar };

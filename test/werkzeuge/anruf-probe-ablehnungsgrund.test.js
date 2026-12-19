@@ -20,7 +20,7 @@ const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer-lokal.mjs", 
 const STAGING = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = OWNER_TEST_NUMBER.e164;
 const ZEITGRENZE_MS = 120_000;
-const ERSTER_SCHLUESSEL = Object.freeze({ allowlist: "abo", reserve_erschoepft: "budget_tenant" });
+const ERSTER_SCHLUESSEL = Object.freeze({ allowlist: "abo" });
 
 const ABLEHNUNGSGRUENDE = Object.freeze([
   "frozen",
@@ -37,11 +37,7 @@ const ABLEHNUNGSGRUENDE = Object.freeze([
   "allowlist",
   "keine_tenant_nummer",
   "herkunft",
-  "budget_tenant",
-  "reserve_erschoepft",
-  "reserve_ueber_rest",
   "minutes",
-  "reserve_error",
   "ausgelastet",
   "gleichzeitig_limit",
   "gate_error",
@@ -185,8 +181,6 @@ test("Probe-Anrufer: jeder feste englische Fehlertext ergibt seinen Schlüssel",
 test("Probe-Anrufer: bei gleichlautenden Texten gilt der erste Schlüssel", async () => {
   assert.equal(ablehnungstext("allowlist"), ablehnungstext("abo"));
   assert.equal(await detailZuText(ablehnungstext("allowlist")), "abo");
-  assert.equal(ablehnungstext("reserve_erschoepft"), ablehnungstext("budget_tenant"));
-  assert.equal(await detailZuText(ablehnungstext("reserve_erschoepft")), "budget_tenant");
 });
 
 test("Probe-Anrufer: nur der ganze Text zählt, sonst bleiben Stichwortklasse oder unklar", async () => {

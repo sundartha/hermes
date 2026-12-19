@@ -100,21 +100,6 @@ test("Nutzung direkt: ein Speichern ohne neue Nutzung schreibt keine Nutzungszei
   assert.equal(schreiben.length, 1);
 });
 
-test("Nutzung direkt: die Kostendecke sperrt nach der Buchung einer anderen Instanz", async () => {
-  const { runner } = await makePgTestStore();
-  const a = await zweiteInstanz(runner);
-  const b = await zweiteInstanz(runner);
-  a.setTenantBudget(BOOTSTRAP_TENANT_ID, { budgetCents: 50, hardCapCents: 50 });
-  await a.save();
-
-  assert.equal(b.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), false);
-  a.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS, PRICES);
-  await a.save();
-  await nutzungAuffrischenVon(b.load(), BOOTSTRAP_TENANT_ID);
-
-  assert.equal(b.budgetExceeded(BOOTSTRAP_TENANT_ID, PRICES), true);
-});
-
 function mitFehlerBei(runner, muster, anzahl) {
   let verbleibend = anzahl;
   return {

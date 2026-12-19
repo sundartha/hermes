@@ -38,7 +38,6 @@ function seedTenantATelnyx({ kycLevel = "card", ownerName = "Alice A", status = 
   });
 }
 
-const bucket = (costEur) => ({ inputTokens: 0, outputTokens: 0, costEur, calls: costEur ? 1 : 0 });
 const STARTER_MIN = findPlan("starter").includedMinutes;
 const fiveDaysAgoSec = Math.floor(Date.now() / 1000) - 5 * 86400;
 const voiceMinuteEvent = (tenantId, quantity) => ({
@@ -189,19 +188,6 @@ test("Gate 10 Verifikation: suspendierter Tenant blockt (403, Defense-in-depth)"
   assert.equal((await res.json()).error, "abo", "error ist die Kennung des Sperrgrunds");
 });
 
-test("Gate 11 Budget: erschoepftes Tenant-Budget blockt (402)", async () => {
-  const seed = seedTenantATelnyx();
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(99) };
-  const res = await placeCallFlagOn({
-    env: { MULTI_TENANT: "true" },
-    seed,
-    identity: SUB_A,
-    status: 402,
-    grund: "budget",
-  });
-  assert.equal((await res.json()).error, "budget_tenant", "error ist die Kennung des Sperrgrunds");
-});
-
 test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
   const seed = seedTenantATelnyx();
   const tenantA = seed.tenants.find((t) => t.id === A);
@@ -225,16 +211,4 @@ test("Gate 12 Minuten: erschoepftes Plan-Kontingent blockt (402)", async () => {
     starter: starteHermesAufPgliteMitNutzungsereignissen,
   });
   assert.equal((await res.json()).error, "minutes", "error ist die Kennung des Sperrgrunds");
-});
-
-test("Gate 13 Reserve: Worst-Case-Reserve > Cap blockt (402)", async () => {
-  const res = await placeCallFlagOn({
-    env: { MAX_BUDGET_EUR: "5", VOICE_TARIFF_DEFAULT_CENTS: "400" },
-    seed: seedOwnerTelnyx(),
-    ownerNumber: TELNYX_OWNER_NUMBER,
-    to: "+12025550123",
-    status: 402,
-    grund: "reserve_ueber_rest",
-  });
-  assert.equal((await res.json()).error, "reserve_ueber_rest", "error ist die Kennung des Sperrgrunds, kein Betrag");
 });

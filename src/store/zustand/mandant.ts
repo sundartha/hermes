@@ -6,7 +6,6 @@ import { isKnownPlanSlug } from "../../plans.ts";
 import { isDenied } from "../../telephony/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
 import { settingsFor, calendarFor, type EinstellungenZustand } from "./einstellungen.ts";
-import { seedTenantDefaultBudget } from "./budget.js";
 import type { MandantRef } from "./grundzugriffe.ts";
 
 export interface Mandant extends MandantRef {
@@ -348,14 +347,12 @@ export function registerTenant(
     lastName,
     privateNumber,
     idpSubject,
-    defaultBudgetCents,
     country,
   }: {
     firstName?: unknown;
     lastName?: unknown;
     privateNumber?: unknown;
     idpSubject?: string | null;
-    defaultBudgetCents?: number | null;
     country?: string | null;
   } = {},
 ): Mandant {
@@ -365,7 +362,6 @@ export function registerTenant(
     if (idpSubject && !existing.idpSubject) existing.idpSubject = idpSubject;
     if (!existing.ownerName) applyOwnerIdentity(existing, firstName, lastName);
     if (e164 && !existing.privateNumber) existing.privateNumber = e164;
-    seedTenantDefaultBudget(state, id, defaultBudgetCents);
     return existing;
   }
   const tenant: Mandant = { id, status: TENANT_STATUS.ACTIVE };
@@ -373,6 +369,5 @@ export function registerTenant(
   if (idpSubject) tenant.idpSubject = idpSubject;
   if (e164) tenant.privateNumber = e164;
   state.tenants.push(tenant);
-  seedTenantDefaultBudget(state, id, defaultBudgetCents);
   return tenant;
 }

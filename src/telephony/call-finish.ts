@@ -59,7 +59,6 @@ interface Speicher extends Ergebnisspeicher {
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => { settings: Einstellungen };
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
-  releaseOutboundReserve: (call: Anruf) => Promise<unknown>;
   markBilled: (callId: string) => Promise<unknown>;
   markInboxEntry: (callId: string, wuerdig: boolean) => Promise<unknown>;
   getCall?: (callId: string) => Anruf | null | undefined;
@@ -73,7 +72,6 @@ interface Konfiguration extends AlarmConfig {
 
 interface Metering {
   recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
-  reconcileVoiceBudget: (call: Anruf) => Promise<unknown>;
 }
 
 interface Metriken {
@@ -84,13 +82,8 @@ interface Leitungsplaetze {
   freigeben: (callId: string) => unknown;
 }
 
-interface BudgetReservierung {
-  freigeben: (auftrag: { callId: string; tenantId: string }) => unknown;
-}
-
 interface Abschluss {
   finishCall: (call: Anruf | null | undefined) => Promise<void>;
-  releaseReserve: (call: Anruf, optionen?: { wirfBeiFehler?: boolean }) => Promise<unknown>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
 }
 
@@ -311,7 +304,6 @@ export function makeCallFinish({
   qualifiesAsInboxEntry = () => false,
   metrics,
   leitungsplaetze,
-  budgetReservierung,
   nachholliste,
 }: {
   store: Speicher;
@@ -324,27 +316,15 @@ export function makeCallFinish({
   qualifiesAsInboxEntry?: (call: Anruf, settings: Einstellungen) => boolean;
   metrics: Metriken;
   leitungsplaetze?: Leitungsplaetze | null;
-  budgetReservierung?: BudgetReservierung | null;
   nachholliste?: { merke: (vermerk: { callId: string }) => void };
 }): Abschluss {
   const finishedCalls = new Set<string>();
-
-  function releaseReserve(call: Anruf, { wirfBeiFehler = false } = {}): Promise<unknown> {
-    const freigabe = store
-      .withStoreLock(() => store.releaseOutboundReserve(call))
-      .then(() => budgetReservierung?.freigeben({ callId: call.id, tenantId: call.tenantId }));
-    if (wirfBeiFehler) return freigabe;
-    return freigabe.catch((err: unknown) => {
-      console.error("[reserve] release:", fehlerText(err));
-    });
-  }
 
   async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
     if (call.billedAt) return;
     if (call.answeredAt && !endeGespeichert(call)) throw new Error("Ende nicht gespeichert");
     const meldet = !nachbuchung?.ereignisVorhanden;
-    const ereignis = meldet ? metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt) : null;
-    await Promise.all([ereignis, metering.reconcileVoiceBudget(call)]);
+    if (meldet) await metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt);
     await store.markBilled(call.id);
   }
 
@@ -385,8 +365,6 @@ export function makeCallFinish({
 
   async function schliesseAb(call: Anruf, texts: Texte): Promise<void> {
     await store.save();
-    await releaseReserve(call);
-    store.save();
 
     if (uebergabeGescheitert(call)) {
       logGescheiterteUebergabe(call);
@@ -404,5 +382,5 @@ export function makeCallFinish({
     await finishCompletedCall(call, texts);
   }
 
-  return { finishCall, releaseReserve, settleBilling };
+  return { finishCall, settleBilling };
 }

@@ -24,6 +24,8 @@ const ZOMBIE_ENDED_AT = new Date(
   Date.parse(ZOMBIE_ANSWERED_AT) + ZOMBIE_MAX_S * 1000,
 ).toISOString();
 const ZOMBIE_MINUTES = 1;
+const KEINE_CENT = 0;
+const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const ZEITGRENZE_MS = 120_000;
 
 const speicherBis = (t, srv, erfuellt) =>
@@ -67,11 +69,13 @@ test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein
       ZOMBIE_ENDED_AT,
       "endedAt = gekappter Anker (answeredAt + Max-Dauer), NIE Boot-Zeit",
     );
-    assert.equal(
-      s.usage[BOOTSTRAP_TENANT_ID].costCents,
-      ZOMBIE_MINUTES * DOMESTIC_TARIFF_CENTS,
-      "gebuchte Minuten = gekappte Dauer x Inlandstarif (genau einmal) - rearm orphant den C-Telnyx-Cap NICHT mehr",
+    const { rows } = await srv.sql(MINUTEN_SQL, ["zombie_cc"]);
+    assert.deepEqual(
+      rows.map((zeile) => zeile.minuten),
+      [ZOMBIE_MINUTES],
+      "gebuchte Minuten = gekappte Dauer (genau einmal) - rearm orphant den C-Telnyx-Cap NICHT mehr",
     );
+    assert.equal(s.usage[BOOTSTRAP_TENANT_ID].costCents, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   } finally {
     await srv.stop();
   }

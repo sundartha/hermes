@@ -15,7 +15,6 @@ import {
   normalizePrivateNumber,
   requestNumber,
 } from "../store.js";
-import { speicherBereiche } from "../store.js";
 import { operatorRoutes } from "../wiring/operator-routes.ts";
 import { fehler } from "../utils/ergebnis.ts";
 import {
@@ -94,23 +93,6 @@ function persistFehler(ursache) {
   return fehler("persist_error");
 }
 
-async function nummerZuruecknehmen(store, { tenantId, id }) {
-  await speicherBereiche(store).nummernkauf.entferneNummer({ tenantId, numberId: id });
-  const zustand = store.load();
-  zustand.numbers = zustand.numbers.filter((nummer) => nummer.id !== id);
-}
-
-async function nummerUndDeckeSichern(store, tenantId, angefragt) {
-  const nummerGeschrieben = Promise.resolve(
-    store.nummernSichern?.(tenantId, { neuanlageZuruecknehmen: true }),
-  );
-  const deckeGeschrieben = Promise.resolve(store.budgetVorbelegen?.(tenantId)).catch(persistFehler);
-  await nummerGeschrieben;
-  const deckenfehler = await deckeGeschrieben;
-  if (deckenfehler && angefragt) await nummerZuruecknehmen(store, angefragt);
-  return deckenfehler;
-}
-
 async function nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot) {
   const { tenantId, number, country } = angebot;
   const numberId = number.id;
@@ -181,7 +163,6 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
           lastName,
           privateNumber,
           idpSubject: sub,
-          defaultBudgetCents: config.billing.defaultTenantBudgetCents,
           country,
         });
         setTenantGeo(s, tenantId, geo);
@@ -194,7 +175,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
         });
         if (shouldPersistProvisionResult({ ok: r.ok, reason: r.fehler })) {
           store.save();
-          gesichert = nummerUndDeckeSichern(store, tenantId, r.wert?.number);
+          gesichert = Promise.resolve(store.nummernSichern?.(tenantId, { neuanlageZuruecknehmen: true }));
           store.stammdatenSchreiben?.(tenantId, [...(sub ? ["idpSubject"] : []), ...SKIP_VERMERK_SCHLUESSEL]);
         }
         return r;

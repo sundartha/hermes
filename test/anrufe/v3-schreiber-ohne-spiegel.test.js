@@ -7,7 +7,6 @@ const KUNDE = "t_v3_kunde";
 const ABSENDER = "+4930555000377";
 const ZIEL = "+4915112349977";
 const LESEFEHLER = "Lesen kaputt (v3-test)";
-const ABGLEICH = { source: "telnyx_detail_records", actualCostMicroCents: 4321, closedAt: "2030-01-02T03:04:05.000Z" };
 
 const kontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
@@ -60,15 +59,11 @@ async function transkript(db, callId) {
   return rows;
 }
 
-test("V3-1: Kostenabgleich und markBilled schreiben die Zeile eines Anrufs, den nur die Datenbank kennt", async () => {
+test("V3-1: markBilled schreibt die Zeile eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, b, callId } = await aufbau();
-  await b.recordCallCostTruingResult(callId, ABGLEICH);
   await b.markBilled(callId);
   await b.drainFlushes();
   const gelesen = await zeile(db, callId);
-  assert.equal(Number(gelesen.actual_cost_micro_cents), 4321);
-  assert.equal(gelesen.cost_trued_source, "telnyx_detail_records");
-  assert.equal(gelesen.cost_trued_at, "2030-01-02T03:04:05.000Z");
   assert.ok(gelesen.billed_at);
 });
 

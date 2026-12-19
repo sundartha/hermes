@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFE_LAUFEND_PATH, makeInternAnrufeLaufendRoutes } from "../../src/routes/intern-anrufe-laufend.js";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { classifyCallTime } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { H7C2B4B4_DEPLOY_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -13,7 +13,7 @@ const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const ABSENDER = "+4930555000440";
 const ZIEL = "+4915112349944";
-const WEITERE_TEILE = { classifyCallTime, MAX_CALL_DURATION_CAP_S };
+const WEITERE_TEILE = { classifyCallTime, ELEVENLABS_HOECHSTDAUER_S };
 
 function mitAusfall(runner) {
   const schalter = { aus: false };

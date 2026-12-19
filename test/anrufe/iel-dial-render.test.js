@@ -13,7 +13,7 @@ const HTTP_UNPROCESSABLE = 422;
 const DIAL_TIME_LIMIT_MIN_S = 60;
 const DIAL_TIME_LIMIT_MAX_S = 14400;
 const FAR_ABOVE_DIAL_TIME_LIMIT_MAX_S = 86400;
-const DEFAULT_TIME_LIMIT_S = 1800;
+const DEFAULT_TIME_LIMIT_S = 7200;
 const DIAL_TIMEOUT_MIN_S = 5;
 const DIAL_TIMEOUT_MAX_S = 600;
 const FAR_ABOVE_DIAL_TIMEOUT_MAX_S = 3600;
@@ -69,7 +69,7 @@ test("IEL-B7-1: Abnahme-Form exakt", () => {
   const inner = renderEinzeln([baueDialSip()]);
   assert.equal(
     inner,
-    '<Dial callerId="+4930123456789" timeout="20" timeLimit="1800">' +
+    '<Dial callerId="+4930123456789" timeout="20" timeLimit="7200">' +
       '<Sip username="hermes-sip" password="pw-geheim" statusCallback="https://agent.test/voice/el-bein?callId=call_1" statusCallbackEvent="answered">' +
       "sip:+4930123456789@sip.rtc.elevenlabs.io:5060;transport=tcp?X-Hermes-Call-Binding=0123456789abcdef0123456789abcdef" +
       "</Sip></Dial>",
@@ -113,7 +113,7 @@ test("IEL-B7-3: timeLimit-Grenzen, tabellengetrieben", () => {
 });
 
 test("IEL-B7-4: timeLimit keine Zahl -> wirft ohne Wert", () => {
-  for (const kaputt of [undefined, NaN, "1800"]) {
+  for (const kaputt of [undefined, NaN, "7200"]) {
     assert.throws(
       () => renderDirectives([baueDialSip({ timeLimitS: kaputt })]),
       (err) => {
@@ -163,7 +163,7 @@ test("IEX-A4-3: answerOnBridge true -> erstes Attribut am Dial, Sip unveraendert
   const inner = renderEinzeln([baueDialSip({ answerOnBridge: true })]);
   assert.equal(
     inner,
-    '<Dial answerOnBridge="true" callerId="+4930123456789" timeout="20" timeLimit="1800">' +
+    '<Dial answerOnBridge="true" callerId="+4930123456789" timeout="20" timeLimit="7200">' +
       '<Sip username="hermes-sip" password="pw-geheim" statusCallback="https://agent.test/voice/el-bein?callId=call_1" statusCallbackEvent="answered">' +
       "sip:+4930123456789@sip.rtc.elevenlabs.io:5060;transport=tcp?X-Hermes-Call-Binding=0123456789abcdef0123456789abcdef" +
       "</Sip></Dial>",
@@ -183,7 +183,7 @@ test("IEP-P2-6: ringbackAudioUrl gesetzt -> audioUrl am Dial, Sip unveraendert",
   const inner = renderEinzeln([baueDialSip({ ringbackAudioUrl: BEGRUESSUNGSLAUT_URL })]);
   assert.equal(
     inner,
-    `<Dial audioUrl="${BEGRUESSUNGSLAUT_URL}" callerId="+4930123456789" timeout="20" timeLimit="1800">` +
+    `<Dial audioUrl="${BEGRUESSUNGSLAUT_URL}" callerId="+4930123456789" timeout="20" timeLimit="7200">` +
       '<Sip username="hermes-sip" password="pw-geheim" statusCallback="https://agent.test/voice/el-bein?callId=call_1" statusCallbackEvent="answered">' +
       "sip:+4930123456789@sip.rtc.elevenlabs.io:5060;transport=tcp?X-Hermes-Call-Binding=0123456789abcdef0123456789abcdef" +
       "</Sip></Dial>",

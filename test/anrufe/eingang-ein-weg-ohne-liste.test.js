@@ -6,10 +6,12 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
+  TELNYX_TEST_TENANT_NUMBER,
   postTelnyxIncoming,
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -75,8 +77,9 @@ for (const luecke of ZUGANG_LUECKEN) {
   });
 }
 
-test("Eingehender Anruf bei erschoepfter Kostendecke: Kostendecke-Abweisung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, MAX_BUDGET_EUR: "0" }, seed: seed() }, async (srv) => {
+test("Eingehender Anruf an einen Kunden ohne Restminuten: Absage statt Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const kundeOhneMinuten = nummerAnKundenOhneRestminuten(seed(), TELNYX_TEST_TENANT_NUMBER);
+  await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ...MEHRERE_MANDANTEN_ENV }, seed: kundeOhneMinuten }, async (srv) => {
     const res = await postTelnyxIncoming(srv);
     assert.match(await res.text(), /<Hangup\/>/);
     await srv.warteBis(t, () => /\[inbound\] kostendecke to=/.test(srv.stdout));

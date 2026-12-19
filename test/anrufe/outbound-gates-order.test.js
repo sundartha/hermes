@@ -21,10 +21,7 @@ const EXPECTED_ORDER = [
   "valid_mandate",
   "assistant_context",
   "resolve_outbound",
-  "budget",
   "minutes",
-  "compute_reserve",
-  "reserve_budget",
 ];
 
 const VALID_TO = "+491711234567";
@@ -363,39 +360,23 @@ test("resolve_outbound: keine aktive Tenant-Nummer -> 403 grund=keine_tenant_num
   );
 });
 
-test("budget: store.budgetExceeded -> 402 grund=budget_tenant tenant=..., kein requestedBy, Meldung nennt EIGENE Decke", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({ store: { budgetExceeded: () => true }, config: { platformSpendCapCents: 800 } }),
-  );
-  const denial = await gateBy(gates, "budget").run(baseCtx());
-  assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "budget_tenant", "error ist der Sperrgrund, ohne Betrag");
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=budget_tenant tenant=T`);
-});
-
-test("reserve_budget: Store-Throw -> 402 grund=reserve_error, kein requestedBy (fail-closed)", async () => {
+test("Kostendecke erreicht und Reserve nicht moeglich, aber Restminuten frei: die Gate-Kette laesst den Anruf durch", async () => {
   const { gates } = makeOutboundGates(
     makeDeps({
       store: {
-        withStoreLock: () => {
-          throw new Error("boom");
-        },
+        budgetExceeded: () => true,
+        tryReserveOutboundBudget: () => false,
+        tenantBudgetSnapshot: () => ({ capCents: 0, spentCents: 0, remainingCents: 0 }),
       },
     }),
   );
-  const denial = await gateBy(gates, "reserve_budget").run(baseCtx({ reserveCents: 100 }));
-  assert.equal(denial.status, 402);
-  assert.equal(denial.body.error, "reserve_error", "error ist der Sperrgrund, kein Satz");
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=reserve_error tenant=T`);
-});
-
-test("reserve_budget: tryReserveOutboundBudget=false -> 402 grund=reserve_ueber_rest requestedBy=...", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({ store: { tryReserveOutboundBudget: () => false } }),
-  );
-  const denial = await gateBy(gates, "reserve_budget").run(baseCtx({ reserveCents: 100 }));
-  assert.equal(denial.status, 402);
-  assert.equal(denial.audit.detail, `to=${VALID_TO} grund=reserve_ueber_rest tenant=T requestedBy=owner`);
+  const ctx = baseCtx();
+  const ablehnungen = [];
+  for (const gate of gates) {
+    const denial = await gate.run(ctx);
+    if (denial) ablehnungen.push({ gate: gate.name, error: denial.body?.error });
+  }
+  assert.deepEqual(ablehnungen, [], "ein Kunde mit Restminuten wird nie wegen der Kostendecke oder der Reservierung abgelehnt");
 });
 
 const FREMDLAENDISCHE_DID = "+12025550123";
@@ -500,9 +481,9 @@ test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async
   assert.equal(ctx.tenantId, "T");
 });
 
-const EXPECTED_CHAIN_LENGTH = 17;
+const EXPECTED_CHAIN_LENGTH = 14;
 
-test("die Gate-Kette hat 17 Glieder (OUT-14)", () => {
+test("die Gate-Kette hat 14 Glieder (OUT-14)", () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
 });

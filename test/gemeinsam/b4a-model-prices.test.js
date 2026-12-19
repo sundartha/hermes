@@ -198,11 +198,10 @@ test("[NIE3] die Tageswerte aus config.js bleiben 86 400 000 ms", () => {
   const DAY = 86_400_000;
   assert.deepEqual(
     [
-      config.billing.costAlertDebounceMs,
       config.billing.priceDriftMinIntervalMs,
       config.safety.perTargetWindowMs,
     ],
-    [DAY, DAY, DAY],
+    [DAY, DAY],
   );
 });
 

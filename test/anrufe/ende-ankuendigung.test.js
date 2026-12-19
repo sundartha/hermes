@@ -10,7 +10,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const NUMMER = "+491713920012";
-const ANBIETER_GRENZE_S = 600;
+const BETREIBER_GRENZE_S = 7200;
 const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 
@@ -54,11 +54,11 @@ function vorlagenPrompt() {
   return agent.prompt.prompt;
 }
 
-test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden (nach Kappung durch den Anbieter)", async () => {
+test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden, beim Betreiber 7200, ohne Deckel von 600", async () => {
   const { daten, grenzeS } = await ausgehenderAnruf();
 
-  assert.ok(grenzeS > 0);
-  assert.equal(daten.dynamic_variables.call_limit_s, String(Math.min(grenzeS, ANBIETER_GRENZE_S)));
+  assert.equal(grenzeS, BETREIBER_GRENZE_S);
+  assert.equal(daten.dynamic_variables.call_limit_s, String(BETREIBER_GRENZE_S));
 });
 
 test("AK4-2: der Prompt kuendigt das Ende vor der Grenze an und liest dafuer call_limit_s gegen die Gespraechsdauer des Anbieters", () => {

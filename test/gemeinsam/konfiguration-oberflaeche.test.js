@@ -32,24 +32,11 @@ auth.probeToken
 auth.webhookZustellungSecret
 auth.workosApiBase
 auth.workosManagementApiKey
-billing.budgetMonthEnabled
-billing.costAlertDebounceMs
-billing.costCalibrationMinSamples
-billing.costDriftWarnPercent
-billing.costSettleDeadlineHours
-billing.costTruingCoverageStallSweeps
-billing.costTruingDelayMinutes
-billing.costTruingMaxAttempts
-billing.costTruingMinCoveragePercent
-billing.costTruingRequiredRecordTypes
 billing.costTruingSweepIntervalMs
-billing.defaultTenantBudgetCents
-billing.elEvidenceMinAgeMinutes
 billing.inboundOutageAlertFailSharePercent
 billing.inboundOutageAlertMinAttempts
 billing.inboundOutageAlertMinFailures
 billing.inboundOutageAlertWindowMs
-billing.kostenHeartbeatFensterH
 billing.minutenJeTarif
 billing.numberMonthlyCostCents
 billing.outageAlertDebounceMs
@@ -64,8 +51,6 @@ billing.platformAlertSmsTo
 billing.betterstackAlertUrl
 billing.platformFixedCostUsdCentsPerMonth
 billing.platformHoldEscalationMaxAgeMs
-billing.platformSpendCapCents
-billing.platformSpendWarnPercent
 billing.priceDriftMinIntervalMs
 billing.priceDriftUnknownEscalateAfter
 billing.providerCurrency
@@ -80,12 +65,6 @@ billing.stripeWebhookSecret
 billing.ttsCharacterQuota
 billing.ttsCharacterQuotaWarnPercent
 billing.ttsQuotaCycleAnchorDay
-billing.voiceTariffDefaultCents
-billing.voiceTariffDomesticCents
-billing.voiceTariffDomesticPrefixes
-billing.voiceTariffFullCostFloorCents
-billing.voiceTariffGrundbetragCentsJeRoute
-billing.voiceTariffInboundCents
 llm.anthropicApiKey
 llm.briefingModel
 llm.briefingTimeoutMs
@@ -134,7 +113,6 @@ research.researchEnabled
 research.researchMaxUses
 research.researchSearchFeeCents
 safety.allowedCountryCodes
-safety.capFarewellLeadMs
 safety.csrfEnforce
 safety.fakeOriginate
 safety.maxCallsPerHour
@@ -145,7 +123,6 @@ safety.perTargetCallCap
 safety.perTargetWindowMs
 safety.rateLimitPerMin
 safety.serverInstanzen
-safety.reserveReleaseGraceMs
 safety.skipTwilioSignatureCheck
 server.dataDir
 server.deployedCommit
@@ -209,10 +186,7 @@ werkzeug.renderApiKey
 
 const PINNED_NON_PRIMITIVE_NAMES = `
 auth.adminEmails
-billing.costTruingRequiredRecordTypes
 billing.minutenJeTarif
-billing.voiceTariffDomesticPrefixes
-billing.voiceTariffGrundbetragCentsJeRoute
 llm.modelPricesUsd
 safety.allowedCountryCodes
 safety.mcpAllowedOrigins
@@ -368,17 +342,10 @@ test("Flip-Regression: entfernte flache Keys werfen TypeError bei Read UND Write
 });
 
 const MONEY_CONFIG_KEYS = Object.freeze([
-  "platformSpendCapCents",
-  "voiceTariffDomesticCents",
-  "voiceTariffDefaultCents",
-  "voiceTariffInboundCents",
-  "voiceTariffFullCostFloorCents",
-  "defaultTenantBudgetCents",
   "usdToEur",
   "modelPricesUsd",
   "numberMonthlyCostCents",
   "platformFixedCostUsdCentsPerMonth",
-  "voiceTariffGrundbetragCentsJeRoute",
   "researchSearchFeeCents",
   "lookupSearchFeeCents",
 ]);

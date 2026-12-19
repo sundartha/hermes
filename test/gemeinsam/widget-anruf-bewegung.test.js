@@ -3,12 +3,15 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { widgetPins } from "../../src/ui/registry.ts";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { kartenFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const NEUE_VERSION = 66;
+const NEUE_VERSION = 68;
 const ERGEBNIS = "ui/notifications/tool-result";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
+const BILDER_VOR_DEM_ANSTOSS = 5;
+const BILDER_NACH_DEM_ANSTOSS = 8;
 
 function stil() {
   const bloecke = [...ANRUF.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
@@ -30,24 +33,26 @@ function karte(optionen = {}) {
   const anstoss = knoten();
   const takt = [];
   anstoss.addEventListener = (art, f) => takt.push({ art, f });
-  const elemente = { "[data-wing-nudge]": anstoss, ".w": knoten(), "[data-wing-canvas]": knoten(), "[data-wing] img": { src: "data:wing" }, "[data-wing]": knoten() };
+  const fluegel = kartenFluegel();
+  const elemente = { "[data-wing-nudge]": anstoss, ".w": knoten(), "[data-wing-canvas]": knoten(), "[data-wing] img": knoten(), "[data-wing]": knoten() };
   const hoerer = [];
-  const engine = [];
+  const kartenDokument = { documentElement: { lang: "" }, querySelectorAll: () => [], querySelector: (sel) => elemente[sel] ?? null, createElement: knoten };
   const fenster = {
-    document: { querySelector: (sel) => elemente[sel] ?? null },
+    document: optionen.ohneEngine ? kartenDokument : fluegel.dokument(kartenDokument),
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage() {} },
     setInterval: () => 1,
     clearInterval() {},
     setTimeout: (f) => (f(), 1),
     clearTimeout() {},
-    HermesWingCanvas: optionen.ohneEngine ? undefined : { mount: () => ({ setStatus: (s) => engine.push(s) }) },
+    ...(optionen.ohneEngine ? {} : fluegel.globale),
   };
   fenster.window = fenster;
   const kontext = vm.createContext(fenster);
-  vm.runInContext(skriptbloecke(ANRUF).filter((s) => s.includes("TOOL_GET_STATUS")).at(-1), kontext);
+  vm.runInContext(kartenSkript(ANRUF), kontext);
+  if (!optionen.ohneEngine) fluegel.naechstesBild();
   const melde = (status) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", status } } } }));
-  return { melde, engine, takt };
+  return { melde, takt, fluegel };
 }
 
 test("widget-anruf K5: der Punkt wandert beim Wählen in 2,1 s mit der Kurve (.65,0,.35,1) von links nach rechts und blendet an den Enden aus", () => {
@@ -91,16 +96,22 @@ test("widget-anruf K5: der Flügel wird beim Wählen alle 2 s mit connecting neu
   assert.match(css, /\{\.runner,\.anstoss\{animation:none!important\}/);
   const s = karte();
   assert.deepEqual(s.takt.map((t) => t.art), ["animationiteration"]);
-  const vorher = s.engine.length;
+  const vorher = s.fluegel.bilder(BILDER_VOR_DEM_ANSTOSS);
   s.takt[0].f();
-  assert.deepEqual(s.engine.slice(vorher), ["idle", "connecting"]);
+  const danach = s.fluegel.bilder(BILDER_NACH_DEM_ANSTOSS);
+  const [erwartetVorher, erwartetIdle, erwartetDanach] = referenzBilder({
+    bild: s.fluegel.bild,
+    schritte: [["connecting", BILDER_VOR_DEM_ANSTOSS], ["idle", 0], ["connecting", BILDER_NACH_DEM_ANSTOSS]],
+  });
+  assert.ok(danach.length > 0, "die Engine der Karte zeichnet nach dem Anstoß");
+  assert.deepEqual([vorher, danach], [erwartetVorher, [...erwartetIdle, ...erwartetDanach]], "der Anstoß setzt die Engine auf idle und dann wieder auf connecting");
   assert.match(ANRUF, /<span class="anstoss" data-wing-nudge aria-hidden="true"><\/span>/);
 });
 
 test("widget-anruf K5: ohne Flügel-Engine bleibt der Anstoß ohne Wirkung und ohne Fehler", () => {
   const s = karte({ ohneEngine: true });
   assert.doesNotThrow(() => s.takt[0].f());
-  assert.deepEqual(s.engine, []);
+  assert.deepEqual(s.fluegel.neueLeinwaende, []);
 });
 
 test("widget-anruf K8: call hat Version 38, die alten Pins bleiben", () => {

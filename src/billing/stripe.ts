@@ -14,6 +14,7 @@ const anfrage: (
 ) => Promise<Antwort> = anfrageJs;
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown()).catch([]);
+const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
 const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
   billing: z.object({
@@ -57,6 +58,8 @@ type Kopfzeilen = Record<string, string>;
 const CUSTOMERS_PATH = "/v1/customers";
 const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
+const EVENTS_PATH = "/v1/events";
+const EREIGNISSE_JE_SEITE = "100";
 const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
@@ -161,6 +164,19 @@ async function assertOkWithDetail(res: Antwort, op: string): Promise<void> {
 }
 
 const url = (path: string): string => stripeKonfig().stripeApiBase + path;
+
+async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
+  const abfrage = new URLSearchParams({ "created[gte]": String(seitSekunden), limit: EREIGNISSE_JE_SEITE });
+  if (nach) abfrage.set("starting_after", nach);
+  const res = await anfrage(`${url(EVENTS_PATH)}?${abfrage.toString()}`, {
+    method: "GET",
+    headers: authHeaders(),
+    fristMs: STRIPE_LESEN_FRIST_MS,
+  });
+  assertOk(res, "listEvents");
+  const json: StripeAntwort = await res.json().catch(() => ({}));
+  return { ereignisse: EREIGNIS_SEITE.parse(json.data), weitere: json.has_more === true };
+}
 
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
@@ -292,6 +308,18 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     const json: StripeAntwort = await res.json().catch(() => ({}));
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
+  },
+
+  async listEvents({ seitSekunden }: { seitSekunden: number }): Promise<unknown[]> {
+    const alle: { id: string }[] = [];
+    let nach: string | null = null;
+    for (;;) {
+      const seite = await leseEreignisSeite(seitSekunden, nach);
+      alle.push(...seite.ereignisse);
+      const letztes = seite.ereignisse.at(-1);
+      if (!seite.weitere || !letztes) return alle;
+      nach = letztes.id;
+    }
   },
 
   async retrieveSubscription(subscriptionId: string) {

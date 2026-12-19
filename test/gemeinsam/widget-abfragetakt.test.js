@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const CALL_ID = "anruf-takt-1";
-const WIDGET_SKRIPT = skriptbloecke((await ausgelieferteWidgets()).call).find((block) => block.includes("POLL_INTERVAL_MS"));
+const FRIST_OHNE_ANTWORT_MS = 15000;
+const WIDGET_SKRIPT = kartenSkript((await ausgelieferteWidgets()).call);
 
 function fakeElement() {
   return {
@@ -26,6 +27,7 @@ function buildWidget() {
   const elements = new Map();
   const aktiv = new Map();
   const gestartet = [];
+  const fristen = [];
   let laufnummer = 0;
   const sandbox = {
     document: {
@@ -38,7 +40,7 @@ function buildWidget() {
       documentElement: { lang: "" },
     },
     CustomEvent: function CustomEvent(type) { this.type = type; },
-    setTimeout() { return 1; },
+    setTimeout: (fn, ms) => fristen.push({ fn, ms }),
     clearTimeout() {},
     setInterval: (fn, ms) => {
       laufnummer += 1;
@@ -76,7 +78,7 @@ function buildWidget() {
   const fehler = (anfrage) => emit({ jsonrpc: "2.0", id: anfrage.id, error: { code: -32000, message: "denied" } });
   const ready = () => { sandbox.__hermesUiReady = true; sandbox.dispatchEvent(new sandbox.CustomEvent("hermes:ui-ready")); };
   const ergebnisAbrufe = () => posted.filter((m) => m.params?.name === "get_call_result").length;
-  return { push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe };
+  return { push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, fristen };
 }
 
 function startedWidget(status) {
@@ -167,3 +169,19 @@ test("Abfragetakt: ein Erfolg setzt den Fehlerzaehler zurueck, der Takt bleibt",
   }
   assert.deepEqual(widget.takt(), [5000]);
 });
+
+for (const { name, mitAntwort, danach } of [
+  { name: "ohne jede Antwort endet die Abfrage nach 15 s", mitAntwort: false, danach: [] },
+  { name: "nach einer Antwort laeuft die Abfrage ueber 15 s hinaus weiter", mitAntwort: true, danach: [3000] },
+]) {
+  test(`Abfragetakt: ${name}`, () => {
+    const widget = buildWidget();
+    widget.ready();
+    assert.deepEqual(widget.takt(), [3000]);
+    if (mitAntwort) widget.push({ status: "dialing" });
+    const frist = widget.fristen.filter(({ ms }) => ms === FRIST_OHNE_ANTWORT_MS);
+    assert.equal(frist.length, 1, "genau eine Frist von 15 s");
+    frist[0].fn();
+    assert.deepEqual(widget.takt(), danach);
+  });
+}

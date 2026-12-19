@@ -343,8 +343,8 @@ function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
   });
 }
 
-test("Die Hoechstdauer im Anrufstart folgt dem Anruf und bleibt unter der Anbieter-Grenze", () => {
-  const tabelle = [[120, "120"], [900, "600"], [0, "600"], [null, "600"], [undefined, "600"]];
+test("Die Hoechstdauer im Anrufstart folgt dem Anruf, ohne eigene Dauer gilt der ElevenLabs-Hoechstwert 7200", () => {
+  const tabelle = [[120, "120"], [900, "900"], [0, "7200"], [null, "7200"], [undefined, "7200"]];
   for (const [maxDurationS, erwartet] of tabelle) {
     const inhalt = baueStart().initInhaltFor({ ...pinCallMitZeile(), maxDurationS });
 

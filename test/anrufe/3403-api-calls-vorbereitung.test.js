@@ -404,7 +404,7 @@ test("3403-B3: Fehlerzeile des Anrufstarts nennt die Nachricht, bei leerer Nachr
   }
 });
 
-test("3403-B4: Scheitert das Anlegen, nennen die Fehlerzeilen Mandant und Nachricht, auch wenn die Reserve nicht freigebbar ist", async () => {
+test("3403-B4: Scheitert das Anlegen, nennen die Fehlerzeilen Mandant und Nachricht, und es wird keine Reserve freigegeben", async () => {
   const faelle = [
     [new Error("anlage-kaputt"), "anlage-kaputt"],
     [null, undefined],
@@ -426,10 +426,11 @@ test("3403-B4: Scheitert das Anlegen, nennen die Fehlerzeilen Mandant und Nachri
         `[place_call] Anlegen fehlgeschlagen tenant=${TENANT}:`,
         erwartet,
       ]);
-      assert.deepEqual(zeileMit(fehlerzeilen, "[place_call] Reserve nicht freigebbar"), [
-        "[place_call] Reserve nicht freigebbar:",
-        "reserve-kaputt",
-      ]);
+      assert.equal(
+        zeileMit(fehlerzeilen, "[place_call] Reserve nicht freigebbar"),
+        undefined,
+        "ohne Budget-Reserve beim Anrufstart wird beim Scheitern keine Reserve freigegeben",
+      );
     });
   }
 });

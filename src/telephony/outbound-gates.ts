@@ -1,4 +1,3 @@
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { config as defaultConfig } from "../config.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
 import {
@@ -9,21 +8,19 @@ import {
   homeCountryCode,
   normalizeDialTarget,
 } from "../begriffe/rufnummern.ts";
-import { KUNDENZUSTAND, outboundReserveCents } from "../begriffe/abrechnung.ts";
+import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
-import { sendeAusgabenwarnung } from "./ausgabenwarnung.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { liesRestminuten } from "../billing/restminuten-lesen.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
-import { findActiveNumber, KEINE_DB_RESERVIERUNG, LEITUNGSPLATZ_ENTSCHEIDUNG, RESERVIERUNG_GRUND } from "../store.js";
+import { findActiveNumber, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
-import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { MS_PER_HOUR } from "../utils/timer.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs } from "../utils/zeitquelle.ts";
 
 type Konfiguration = typeof defaultConfig;
 type Zustand = Parameters<typeof findActiveNumber>[0];
@@ -42,21 +39,10 @@ interface Profil {
   allowedNumbers?: readonly string[] | null | undefined;
 }
 
-interface BudgetStand {
-  capCents: number;
-  spentCents: number | null;
-  remainingCents: number | null;
-}
-
 interface Abonnement {
   planSlug?: string | undefined;
   currentPeriodStart?: number | null | undefined;
   currentPeriodEnd?: number | null | undefined;
-}
-
-interface Ausgabenwarnung {
-  totalCents: number;
-  monthKey: string;
 }
 
 interface Speicher extends PausenSpeicher {
@@ -70,15 +56,9 @@ interface Speicher extends PausenSpeicher {
   ) => number | Promise<number>;
   tenantSubscription: (tenantId: string) => Abonnement;
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
-  tenantBudgetSnapshot: (tenantId: string, cfg: Konfiguration["billing"]) => BudgetStand;
-  claimPlatformSpendWarning: (cfg: Konfiguration["billing"], nowIso: string) => Ausgabenwarnung | null;
-  tryReserveOutboundBudget: (tenantId: string, cents: number, cfg: Konfiguration["billing"]) => boolean;
-  reserveExceedsBudget: (tenantId: string, cents: number, cfg: Konfiguration["billing"]) => boolean;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
-  releaseOutboundReserveCents: (tenantId: string, cents: number) => unknown;
   tenantContext: (tenantId: string) => { ownerName?: string | null | undefined };
   resolveProfile: (tenantId: string) => Profil;
-  budgetExceeded: (tenantId: string, cfg: Konfiguration["billing"]) => boolean;
   nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string }) => unknown;
 }
 
@@ -102,10 +82,6 @@ interface Koerper {
   context?: unknown;
 }
 
-type Reservierungsausgang =
-  | { reserved: true; warning?: Ausgabenwarnung | null }
-  | ({ reserved: false } & Verweigerung);
-
 interface Kontext extends AblehnungsKontext {
   req: unknown;
   tenantId: string;
@@ -120,19 +96,9 @@ interface Kontext extends AblehnungsKontext {
   numberRecord: unknown;
   mandate: unknown;
   context: unknown;
-  reserveCents: number;
-  maxDur: number;
 }
 
 export const E164_FORMAT_ERROR = "invalid_e164";
-
-const PLATFORM_WARN_EVENT = "platform_spend_warning";
-
-const logWarningFailure = (err: unknown) => {
-  console.error(`[${PLATFORM_WARN_EVENT}]`, fehlerText(err));
-};
-
-const warningDetail = (w: { totalCents: number; monthKey: string }) => `summe_cents=${String(w.totalCents)} monat=${w.monthKey}`;
 
 const PLACE_CALL_DENIED_EVENT = "place_call_denied";
 
@@ -161,13 +127,6 @@ const hourWindowStart = () => new Date(jetztMs() - MS_PER_HOUR).toISOString();
 
 export const isTrunkZeroFormatError = (to: string): boolean => !isDenied(to) && hasTrunkZeroAfterCountryCode(to);
 
-export const hasCountryPrefix = (number: unknown, prefix: string): boolean =>
-  typeof number === "string" && number.startsWith(prefix);
-
-function domesticPrefixOf(number: unknown) {
-  return defaultConfig.billing.voiceTariffDomesticPrefixes.find((p) => hasCountryPrefix(number, p)) ?? null;
-}
-
 const soldByPlatform = (fromNumber: unknown) => hatKaufbareVorwahl(fromNumber);
 
 function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
@@ -180,18 +139,7 @@ function foreignOriginOnHomeCall({ to, fromNumber, tenantCountry }: {
   return countryForE164(fromNumber) !== targetCountry;
 }
 
-export function isDomesticLeg(to: unknown, from: unknown): boolean {
-  const toPrefix = domesticPrefixOf(to);
-  return toPrefix !== null && toPrefix === domesticPrefixOf(from);
-}
-
-export function tariffCentsPerMin(to: unknown, from: unknown): number {
-  return isDomesticLeg(to, from)
-    ? defaultConfig.billing.voiceTariffDomesticCents
-    : defaultConfig.billing.voiceTariffDefaultCents;
-}
-
-const GATE_CHAIN_LENGTH = 17;
+const GATE_CHAIN_LENGTH = 14;
 
 function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehnung {
   return {
@@ -253,17 +201,6 @@ export function klammerImSprechtextAblehnung({ ctx, tenantId }: { ctx: Ablehnung
   };
 }
 
-interface Reservierung {
-  reservieren: (angabe: {
-    callId: string;
-    tenantId: string;
-    cents: number;
-    capCents: number;
-    ablaufS: number;
-    cfg: Konfiguration["billing"];
-  }) => Promise<{ reserviert: boolean; grund?: string; verbleibendCents?: number | null }>;
-}
-
 interface Abhaengigkeiten {
   store: Speicher;
   config?: Konfiguration;
@@ -271,18 +208,12 @@ interface Abhaengigkeiten {
   internalIdentity: (req: unknown) => string | null | undefined;
   OWNER_ID: string;
   TENANT_REJECT: string;
-  audit: (event: string, req: unknown, detail: string) => unknown;
-  budgetReservierung?: Reservierung;
 }
 
 interface Aufrufer {
   profile: Profil;
   tenantId: string;
   ctx: Kontext;
-}
-
-interface Verweigerung {
-  grund: string;
 }
 
 export function makeOutboundGates({
@@ -292,8 +223,6 @@ export function makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-  audit,
-  budgetReservierung = KEINE_DB_RESERVIERUNG,
 }: Abhaengigkeiten): {
   gates: Tor<Kontext, OffeneAblehnung>[];
   callQuotaDenial: (ctx: Kontext) => Promise<OffeneAblehnung | null>;
@@ -417,68 +346,6 @@ export function makeOutboundGates({
       status: 403,
       grund: "herkunft",
     };
-  }
-
-  const reserveUnreadableDenial = (): Verweigerung => ({ grund: "reserve_erschoepft" });
-
-  function tenantReserveDenial(remainingCents: number | null): Verweigerung {
-    if (remainingCents === null) return reserveUnreadableDenial();
-    if (remainingCents > 0) return { grund: "reserve_ueber_rest" };
-    return { grund: "reserve_erschoepft" };
-  }
-
-  function claimSpendWarning() {
-    try {
-      return store.claimPlatformSpendWarning(config.billing, jetztDatum().toISOString());
-    } catch (e) {
-      logWarningFailure(e);
-      return null;
-    }
-  }
-
-  function reserveLocally(ctx: Kontext): Reservierungsausgang {
-    if (store.tryReserveOutboundBudget(ctx.tenantId, ctx.reserveCents, config.billing)) return { reserved: true };
-    if (store.reserveExceedsBudget(ctx.tenantId, ctx.reserveCents, config.billing)) {
-      const { remainingCents } = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-      return { reserved: false, ...tenantReserveDenial(remainingCents) };
-    }
-    return { reserved: false, ...reserveUnreadableDenial() };
-  }
-
-  const reserveGraceS = () => Math.ceil(config.safety.reserveReleaseGraceMs / MS_PER_SECOND);
-
-  async function reserveOutcome(ctx: Kontext): Promise<Reservierungsausgang> {
-    const local = await store.withStoreLock(() => reserveLocally(ctx));
-    if (!local.reserved) return local;
-    const { capCents } = store.tenantBudgetSnapshot(ctx.tenantId, config.billing);
-    const inDatenbank = await budgetReservierung.reservieren({
-      callId: ctx.callId,
-      tenantId: ctx.tenantId,
-      cents: ctx.reserveCents,
-      capCents,
-      ablaufS: ctx.maxDur + reserveGraceS(),
-      cfg: config.billing,
-    });
-    if (inDatenbank.reserviert) return { reserved: true, warning: await store.withStoreLock(claimSpendWarning) };
-    await store.withStoreLock(() => store.releaseOutboundReserveCents(ctx.tenantId, ctx.reserveCents));
-    if (inDatenbank.grund === RESERVIERUNG_GRUND.DECKE)
-      return {
-        reserved: false,
-        ...tenantReserveDenial(inDatenbank.verbleibendCents ?? null),
-      };
-    return { reserved: false, ...reserveUnreadableDenial() };
-  }
-
-  function emitPlatformSpendWarning(warning: Ausgabenwarnung) {
-    let detail;
-    try {
-      detail = warningDetail(warning);
-      audit(PLATFORM_WARN_EVENT, null, detail);
-    } catch (e) {
-      logWarningFailure(e);
-      return;
-    }
-    void sendeAusgabenwarnung({ config, warning, detail }).catch(logWarningFailure);
   }
 
   const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
@@ -637,13 +504,6 @@ export function makeOutboundGates({
       },
     },
     {
-      name: "budget",
-      run(ctx) {
-        if (!store.budgetExceeded(ctx.tenantId, config.billing)) return null;
-        return deny(402, { error: "budget_tenant" }, denialAudit("budget_tenant", ctx, ` tenant=${ctx.tenantId}`));
-      },
-    },
-    {
       name: "minutes",
       async run(ctx) {
         if (ctx.tenantId === BOOTSTRAP_TENANT_ID) return null;
@@ -658,40 +518,6 @@ export function makeOutboundGates({
           402,
           { error: "minutes" },
           denialAudit("minutes", ctx, ` tenant=${ctx.tenantId}`),
-        );
-      },
-    },
-    {
-      name: "compute_reserve",
-      run(ctx) {
-        const tariffCents = tariffCentsPerMin(ctx.to, ctx.fromNumber);
-        ctx.reserveCents = outboundReserveCents(tariffCents);
-        ctx.maxDur = ELEVENLABS_HOECHSTDAUER_S;
-        return null;
-      },
-    },
-    {
-      name: "reserve_budget",
-      async run(ctx) {
-        let outcome: Reservierungsausgang;
-        try {
-          outcome = await reserveOutcome(ctx);
-        } catch (e) {
-          console.error(`[place_call] reserve fehlgeschlagen tenant=${ctx.tenantId}:`, Reflect.get(Object(e), "message"));
-          return deny(
-            402,
-            { error: "reserve_error" },
-            denialAudit("reserve_error", ctx, ` tenant=${ctx.tenantId}`),
-          );
-        }
-        if (outcome.reserved) {
-          if (outcome.warning) emitPlatformSpendWarning(outcome.warning);
-          return null;
-        }
-        return deny(
-          402,
-          { error: outcome.grund },
-          denialAudit(outcome.grund, ctx, ` tenant=${ctx.tenantId} requestedBy=${ctx.requestedBy}`),
         );
       },
     },

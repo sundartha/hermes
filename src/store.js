@@ -89,10 +89,6 @@ async function createPgBackend() {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeGeld(anfrage);
     },
-    setzeReserveFrist: async (anfrage) => {
-      await store.drainFlushes();
-      return makePostgresFristen(runner).setzeReserve(anfrage);
-    },
     setzeAbfrageFrist: async (anfrage) => {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeAbfrage(anfrage);
@@ -102,7 +98,6 @@ async function createPgBackend() {
       await store.drainFlushes();
       return makePostgresFristen(runner).setzeUebergabe(anfrage);
     },
-    budgetReservierung: await makePostgresBudgetReserve(runner),
     starteZustellungsLoeschtakt,
     mitStartSperre,
     mitAnrufSperre,
@@ -186,18 +181,6 @@ export const konsultPlaetze = {
   offenJeAnruf: (callId) => aktiveKonsultPlaetze().offenJeAnruf(callId),
 };
 
-export async function makePostgresBudgetReserve(runner) {
-  const { makePostgresBudgetReserve: bauen } = await import("./store/budget-reserve-pg.js");
-  return bauen(runner);
-}
-
-const aktiveBudgetReservierung = () => geoeffnetesBackend().budgetReservierung;
-
-export const budgetReservierung = {
-  reservieren: (anfrage) => aktiveBudgetReservierung().reservieren(anfrage),
-  freigeben: (anfrage) => aktiveBudgetReservierung().freigeben(anfrage),
-};
-
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, einreihen: (arbeit) => runner.withClient(arbeit), besitzLage: async () => besitzLageVon(runner, (await import("./store/eigene-kennung.ts")).EIGENE_KENNUNG) });
 
 function setzeBackend(neu) {
@@ -206,7 +189,6 @@ function setzeBackend(neu) {
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
-  bucheAnrufKosten = neu.bucheAnrufKosten;
 }
 
 async function pgOeffnen() {
@@ -257,7 +239,6 @@ export let webhookZustellung = null;
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
-export let bucheAnrufKosten = null;
 
 export const {
   poolZustand,
@@ -267,7 +248,6 @@ export const {
   faelligeFristen,
   setzeHoechstdauerFrist,
   setzeGeldFrist,
-  setzeReserveFrist,
   setzeAbfrageFrist,
   fortschreibeFehlerserie,
   setzeUebergabeFrist,
@@ -283,7 +263,6 @@ export const {
   zustandNachladen,
   einstellungenNachladen,
   nutzungAuffrischen,
-  tarifDeckeSchreiben,
   anrufpauseGelesen,
   mandantSperreGelesen,
   stammdatenSchreiben,
@@ -322,10 +301,6 @@ export const {
   recordWebhookAnchors,
   markInboxEntry,
   takeInboxEntries,
-  recordCallEstimatedCostCents,
-  recordCallCostTruingResult,
-  schliesseKostenAbgleich,
-  oeffneKostenAbgleichErneut,
   recordFailureReason,
   recordElevenlabsConversationId,
   recordSipCallId,
@@ -377,30 +352,17 @@ export const {
   addCalendarEvent,
   findConflict,
   trackUsage,
-  budgetExceeded,
-  reserveExceedsBudget,
-  liveBudgetExceeded,
   activeCallsFor,
   activeCallsForSql,
   aktiveAnrufeAlle,
   anderesAnrufMitKonversation,
   anrufeDesMandanten,
   numberHasActiveCall,
-  tenantBudgetSnapshot,
-  addVoiceUsageCostCents,
   addResearchFeeCostCents,
-  applyCostCorrectionCents,
-  tryReserveOutboundBudget,
-  releaseOutboundReserve,
-  releaseOutboundReserveCents,
-  reservationOf,
-  claimPlatformSpendWarning,
   recordTtsCharacters,
   platformTtsUsageView,
   recordTenantTtsCharacters,
   recordRelayTtsCharacters,
-  markCostCrossCheckAttempted,
-  costCrossCheckZustand,
   usageOf,
   addNotification,
   pruneOldData,
@@ -417,8 +379,6 @@ export const {
   resolveTenant,
   bindSubToTenant,
   ensureTenant,
-  setTenantBudget,
-  budgetVorbelegen,
   recordUsageEvent,
   nutzungsereignisseNachladen,
   offeneSprachminuten,
@@ -429,7 +389,6 @@ export const {
   setSuspendedAtIfAbsent,
   clearSuspendedAt,
   tenantSuspendedAt,
-  stampBudgetPeriod,
   setTenantStripe,
   tenantStripe,
   setTenantSubscription,
@@ -497,8 +456,6 @@ export {
   aiCostCents,
   attachNumberRegistration,
   callLookups,
-  chargeAnchorsOfCall,
-  chargeAnchorsOfUsage,
   classifyQueuedProvisioningJobs,
   consultAnswerAwaitingDelivery,
   consultQuotaUsed,
@@ -513,7 +470,6 @@ export {
   isConsultEventId,
   klingelRueckfrageWartbar,
   markProvisioningJob,
-  nextCostTruingAttempt,
   normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
@@ -542,7 +498,6 @@ export {
   tenantStripe as tenantStripeImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
-export { KEINE_DB_RESERVIERUNG, RESERVIERUNG_GRUND } from "./store/budget-reserve.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
 export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
@@ -550,7 +505,7 @@ export { zustandsFunktionen };
 export { ersatzNummerEintragen, ersatzSpurEntfernen } from "./store/ersatz-spur.js";
 export { speicherBereiche } from "./store/bereiche.js";
 export { kaufAnspruchVon } from "./store/nummernkauf-anspruch-sql.ts";
-export { MAX_CALL_DURATION_CAP_S } from "./begriffe/anrufe.ts";
+export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
 export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
 export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
 export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";

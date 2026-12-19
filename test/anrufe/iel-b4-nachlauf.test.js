@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { liveVoiceSpendCents, voiceMinutesOf } from "../../src/billing/metering.ts";
+import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -34,8 +35,6 @@ import {
 } from "../_iel-inbound-harness.js";
 
 const MINDEST_TAKTE = 3;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;
 const ZWANZIG_MINUTEN_S = 1200;
 const NEXT_STEP_TEXT = "Rueckruf am Montag";
 const ENDE_NACH_S = 90;
@@ -45,10 +44,6 @@ const FRIST_UEBERZUG_S = 1;
 const BEIN_VOR_MARKER_S = 120;
 const BEIN_MINUTEN_BIS_MARKER = 2;
 const FRISCHER_MARKER_S = 1;
-const LIVE_T0_MS = Date.parse("2026-09-14T10:00:00.000Z");
-const LIVE_MARKER_NACH_S = 150;
-const EINE_MINUTE = 1;
-const ZEHN_MINUTEN = 10;
 const ZWEI_SCHLEIFEN = 2;
 const ZEITGRENZE_MS = 120_000;
 
@@ -245,10 +240,26 @@ test("IEL-B4-5: Frist zaehlt ab dem Marker, nicht ab dem Anbieter-Deckel - 20 mi
   });
 });
 
-test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call mit demselben answeredAt schliesst im ersten Takt ueber den Anbieter-Deckel ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechstdauer wird weiter abgefragt, kein Deckel von 600 s beendet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S });
+  const harness = baueHarness(state);
+  const transcript = [{ role: "agent", message: "Guten Tag." }, { role: "user", message: "Hallo." }];
+  const anbieter = makeAnbieter(async () => okAntwort({ ...CONVERSATION_IN_PROGRESS, transcript }));
+
+  await mitAnbieter({ state, anbieter }, async () => {
+    await harness.el.abfrageDurchLauf(call.id);
+    await warteBis(t, { quellen: [anbieter.ereignisse, harness.ereignisse] }, () => anbieter.gets >= MINDEST_TAKTE || call.status !== "active");
+    assert.equal(call.status, "active", "das Gespraech laeuft nach 20 min weiter");
+    await beendeSchleifen(state, anbieter, t);
+  });
+});
+
+test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer schliesst 7200 s nach dem Abheben im ersten Takt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  schleifeWachHalten(t);
+  const state = ops.makeDefaultState();
+  const call = seedOutboundElCall(state, { answeredVorS: ELEVENLABS_HOECHSTDAUER_S + FRIST_UEBERZUG_S });
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
 
@@ -280,36 +291,6 @@ test("IEL-B4-6: 3x 404 -> Anker bleibt (kein clearAnchor), Traeger-Bein wird bee
   assert.deepEqual(harness.traegerAuflegen, [call.id]);
   assert.equal(anbieter.deletes, 0);
   assert.equal(call.endedAt, marker);
-});
-
-function liveInboundElCall({ mitMarker }) {
-  return {
-    direction: "inbound",
-    status: "active",
-    costProfile: EL_INBOUND,
-    from: INBOUND_FROM,
-    to: INBOUND_TO,
-    answeredAt: new Date(LIVE_T0_MS).toISOString(),
-    elNachlaufStartedAt: mitMarker ? new Date(LIVE_T0_MS + LIVE_MARKER_NACH_S * MS_PER_SECOND).toISOString() : null,
-  };
-}
-
-const markerMs = () => LIVE_T0_MS + LIVE_MARKER_NACH_S * MS_PER_SECOND;
-
-test("IEL-B4-7: Live-Term eines Calls im Nachlauf waechst nicht weiter", () => {
-  const call = liveInboundElCall({ mitMarker: true });
-  assert.equal(
-    liveVoiceSpendCents([call], markerMs() + EINE_MINUTE * MS_PER_MINUTE),
-    liveVoiceSpendCents([call], markerMs() + ZEHN_MINUTEN * MS_PER_MINUTE),
-  );
-});
-
-test("IEL-B4-7P: Positiv-Kontrolle - derselbe Call ohne Marker waechst mit der Zeit", () => {
-  const call = liveInboundElCall({ mitMarker: false });
-  assert.notEqual(
-    liveVoiceSpendCents([call], markerMs() + EINE_MINUTE * MS_PER_MINUTE),
-    liveVoiceSpendCents([call], markerMs() + ZEHN_MINUTEN * MS_PER_MINUTE),
-  );
 });
 
 async function startTorWaehrendAbruf(t, { harness, anbieter, callId }) {

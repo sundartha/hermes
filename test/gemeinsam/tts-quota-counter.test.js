@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  makeDefaultState, recordTtsCharacters, platformTtsUsageView, budgetExceeded, setTenantBudget,
+  makeDefaultState, recordTtsCharacters, platformTtsUsageView,
   recordTenantTtsCharacters, usageFor,
 } from "../../src/store/state-ops.js";
-import { emptyUsage } from "../../src/store.js";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -50,19 +49,6 @@ test("(e) Zukunfts-Schluessel setzt den Zaehler NICHT zurueck (Clock-Skew-Riegel
   const result = recordTtsCharacters(s, 30, CFG, AUG_ISO);
   assert.equal(result.changed, true);
   assert.equal(platformTtsUsageView(s, CFG, AUG_ISO).characters, 530, "akkumuliert weiter auf dem Zukunfts-Schluessel, kein Rueckwaerts-Reset");
-});
-
-test("(f) kein Gate-Verhalten aendert sich: budgetExceeded ist von der TTS-Achse voellig unbeeinflusst", () => {
-  const s = makeDefaultState();
-  s.usage[TENANT_A] = { ...emptyUsage(), costCents: 500 };
-  setTenantBudget(s, TENANT_A, { budgetCents: 1000, hardCapCents: 1000 });
-  const gateCfg = { platformSpendCapCents: 1000 };
-  const before1 = budgetExceeded(s, TENANT_A, gateCfg, AUG_ISO);
-  recordTtsCharacters(s, 999_999, CFG, AUG_ISO);
-  recordTtsCharacters(s, 999_999, CFG, AUG_ISO);
-  const after = budgetExceeded(s, TENANT_A, gateCfg, AUG_ISO);
-  assert.equal(before1, after, "das Budget-Gate liest byte-identisch, egal wie oft die TTS-Achse gebucht hat");
-  assert.equal(after, false, "500 < 1000 -> Gate bleibt offen");
 });
 
 test("(g) Rollover GENAU am Anker-Tag: neuer Zyklus, Zaehler startet frisch", () => {

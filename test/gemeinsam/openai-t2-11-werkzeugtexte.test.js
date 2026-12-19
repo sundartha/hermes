@@ -357,7 +357,7 @@ test("T11-e2: get_call_result nennt jeden Schluessel seines outputSchema in der 
 });
 
 const UI_ON = { MCP_UI_ENABLED: "true" };
-const BRIDGE_CONSTANT = /var TOOL_[A-Z_]+ = "([^"]+)"/g;
+const BRIDGE_CONSTANT = /var TOOL_[A-Z0-9_]+ ?= ?"([^"]+)"/g;
 
 const WIDGET_CONFIGS = [
   { label: "Widgets, HTTP Legacy", run: (fn) => runLegacy(UI_ON, fn) },

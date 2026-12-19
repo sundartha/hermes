@@ -39,6 +39,7 @@ function neutralesElement() {
     firstChild: null,
     appendChild: (kind) => kind,
     removeChild: (kind) => kind,
+    addEventListener() {},
   };
 }
 

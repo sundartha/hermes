@@ -124,7 +124,6 @@ const REQUIRED_OK_PROD = {
   anthropicApiKey: "x",
   publicUrl: "https://agent.onrender.com", publicUrlExplicit: true, ...AUF_POSTGRES, ...STRIPE_KONFIGURATION_OK,
   stripeSecretKey: STRIPE_START_LIVE_SCHLUESSEL,
-  platformSpendWarnPercent: 0,
   mcpAuth: "", skipTwilioSignatureCheck: false, oauthIssuerUrl: "", dashboardPassword: "",
 };
 

@@ -24,7 +24,6 @@ const GESUCHTE_NUMMER = "+12025550101";
 const ALTE_GEKAUFTE_NUMMER = "+12025550199";
 const ABGESCHLOSSEN = ["active", "failed"];
 const NUMMERN_SQL = "SELECT id, status, e164 FROM number WHERE tenant_id = $1 ORDER BY id";
-const SPUR = /stripe_webhook_activate [^\n]*provision=(\w+)/;
 const UMGEBUNG = {
   PAYMENT_ENABLED: "true",
   PROVISIONING_ENABLED: "true",
@@ -140,13 +139,13 @@ test(
 );
 
 test(
-  "Nummer bleibt provisioning, ihr Auftrag ist nicht mehr queued: die nächste Stripe-Meldung nimmt sie wieder auf und übernimmt die Bestellung über die Kundenreferenz",
+  "Nummer bleibt provisioning, ihr Auftrag ist nicht mehr queued: der Stundenabgleich beim Start nimmt sie wieder auf und übernimmt die Bestellung über die Kundenreferenz",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
     const fall = fallFuer("t_haengt_referenz");
     const haengend = `num_haengt_${fall.mandant}`;
-    const { telnyx, sql, aenderungen, a, diagnose } = await kaufAufbau(t, {
+    const { telnyx, sql, aenderungen, a, b, diagnose } = await kaufAufbau(t, {
       umgebung: UMGEBUNG,
       stripeAntwort: stripeAttrappe(fall),
       mandant: fall.mandant,
@@ -155,8 +154,8 @@ test(
       seede: async (ausfuehren) => {
         await ausfuehren(
           `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, country, stripe_customer_id,
-             stripe_payment_method_id, stripe_payment_method_type)
-           VALUES ($1, 'active', 'Kunde Haengt', 'Kunde', 'card', 'US', $2, $3, 'card')`,
+             stripe_payment_method_id, stripe_payment_method_type, abo_zustand)
+           VALUES ($1, 'active', 'Kunde Haengt', 'Kunde', 'card', 'US', $2, $3, 'card', 'aktiv')`,
           [fall.mandant, fall.kunde, `pm_${fall.mandant}`],
         );
         await ausfuehren("INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)", [fall.sub, `${fall.sub}@test.invalid`, fall.mandant]);
@@ -169,11 +168,8 @@ test(
       },
     });
 
-    assert.equal((await aboMelden(a, fall)).status, HTTP_OK);
-    await diagnose(() => warteBis(t, { quellen: [aenderungen, a.ereignisse] }, () => SPUR.test(a.stdout)));
-    assert.equal(a.stdout.match(SPUR)[1], "redrive", "die Stripe-Meldung nimmt die hängende Nummer wieder auf");
     await diagnose(() =>
-      warteBis(t, { quellen: [aenderungen, a.ereignisse] }, async () =>
+      warteBis(t, { quellen: [aenderungen, a.ereignisse, b.ereignisse] }, async () =>
         (await sql(NUMMERN_SQL, [fall.mandant])).every((nummer) => ABGESCHLOSSEN.includes(nummer.status)),
       ),
     );

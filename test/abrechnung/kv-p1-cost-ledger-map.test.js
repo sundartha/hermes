@@ -7,8 +7,6 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import {
   makeDefaultState,
   recordUsageEvent,
-  addVoiceUsageCostCents,
-  recordCallEstimatedCostCents,
   usageOf,
   recordTenantTtsCharacters,
   aiCostCents,
@@ -21,7 +19,6 @@ const VOICE_CALL_TO = "+491701234567";
 const MONTHLY_RENT_CENTS = 92;
 const RESEARCH_FEE_CENTS_FIXTURE = 3;
 const LOOKUP_FEE_CENTS_FIXTURE = 4;
-const INBOUND_TARIFF_CENTS_FIXTURE = 9;
 const TTS_CHARACTERS_FIXTURE = 42;
 const AI_TOKEN_MODEL = "claude-haiku-4-5";
 const AI_TOKEN_TURN = Object.freeze({
@@ -45,18 +42,15 @@ const [
   { config },
   { oeffneFassadeAufPglite },
   { makeMetering },
-  { tariffCentsPerMin },
   { bookTokenUsage, bookResearchSearchFee, bookLookupSearchFee },
 ] = await importNachUmgebung(
   {
     RESEARCH_SEARCH_FEE_CENTS: String(RESEARCH_FEE_CENTS_FIXTURE),
     LOOKUP_SEARCH_FEE_CENTS: String(LOOKUP_FEE_CENTS_FIXTURE),
-    VOICE_TARIFF_INBOUND_CENTS: String(INBOUND_TARIFF_CENTS_FIXTURE),
   },
   () => import("../../src/config.ts"),
   () => import("../pg-helpers.js"),
   () => import("../../src/billing/metering.ts"),
-  () => import("../../src/telephony/outbound-gates.ts"),
   () => import("../../src/llm-usage.js"),
 );
 const { speicher: store, db } = await oeffneFassadeAufPglite();
@@ -93,8 +87,6 @@ function assertRowMatchesObservation(rowName, { ledgerWrote, gateWrote }) {
 function realMeteringStore(s) {
   return {
     recordUsageEvent: (ev) => recordUsageEvent(s, ev),
-    addVoiceUsageCostCents: (tenantId, costCents) => addVoiceUsageCostCents(s, tenantId, costCents),
-    recordCallEstimatedCostCents: (callId, input) => recordCallEstimatedCostCents(s, callId, input),
   };
 }
 
@@ -111,53 +103,36 @@ function makeVoiceCall(tenantId, overrides = {}) {
   };
 }
 
-test("KV-P1-1 voice_minute_outbound: Ledger UND Gate tragen denselben Betrag", () => {
+function voiceMinuteBeobachtung(tenantId, call) {
   const s = makeDefaultState();
-  const { recordVoiceMinuteMeter, reconcileVoiceBudget } = makeMetering({
-    store: realMeteringStore(s),
-  });
-  const call = makeVoiceCall(TENANT_VOICE_OUT);
+  const { recordVoiceMinuteMeter } = makeMetering({ store: realMeteringStore(s) });
 
   recordVoiceMinuteMeter(call);
-  reconcileVoiceBudget(call);
 
   const events = s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.VOICE_MINUTE);
-  const gateCents = usageOf(s, TENANT_VOICE_OUT).costCents;
+  return { events, gateCents: usageOf(s, tenantId).costCents };
+}
+
+test("KV-P1-1 voice_minute_outbound: der Ledger traegt die Minute, das Gate bekommt keine Cent-Schaetzung", () => {
+  const { events, gateCents } = voiceMinuteBeobachtung(TENANT_VOICE_OUT, makeVoiceCall(TENANT_VOICE_OUT));
+
   assertRowMatchesObservation("voice_minute_outbound", {
     ledgerWrote: events.length > 0,
     gateWrote: gateCents > 0,
   });
-
   assert.equal(events.length, 1, "Buch A: genau ein Voice-Minute-Beleg");
-  const erwarteterTarif = tariffCentsPerMin(call.to, call.from);
-  assert.equal(events[0].costCents, 1 * erwarteterTarif);
-  assert.equal(gateCents, 1 * erwarteterTarif, "Buch B: der Budget-Bucket traegt denselben Betrag");
+  assert.equal(events[0].quantity, 1, "Buch A traegt die eine angefangene Minute");
 });
 
-test("KV-P1-2 voice_minute_inbound: Ledger UND Gate tragen den kalibrierten Inbound-Satz", () => {
-  const s = makeDefaultState();
-  const { recordVoiceMinuteMeter, reconcileVoiceBudget } = makeMetering({
-    store: realMeteringStore(s),
-  });
-  const call = makeVoiceCall(TENANT_VOICE_IN, { direction: "inbound" });
+test("KV-P1-2 voice_minute_inbound: der Ledger traegt die Minute, das Gate bekommt keine Cent-Schaetzung", () => {
+  const { events, gateCents } = voiceMinuteBeobachtung(TENANT_VOICE_IN, makeVoiceCall(TENANT_VOICE_IN, { direction: "inbound" }));
 
-  recordVoiceMinuteMeter(call);
-  reconcileVoiceBudget(call);
-
-  const events = s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.VOICE_MINUTE);
-  const gateCents = usageOf(s, TENANT_VOICE_IN).costCents;
   assertRowMatchesObservation("voice_minute_inbound", {
     ledgerWrote: events.length > 0,
     gateWrote: gateCents > 0,
   });
-
   assert.equal(events.length, 1, "Buch A: genau ein Voice-Minute-Beleg");
-  assert.equal(events[0].costCents, 1 * INBOUND_TARIFF_CENTS_FIXTURE, "Buch A traegt den Inbound-Satz");
-  assert.equal(
-    gateCents,
-    1 * INBOUND_TARIFF_CENTS_FIXTURE,
-    "Buch B: reconcileVoiceBudget bucht seit KV-P2 auch Inbound - die Hauptluecke ist geschlossen",
-  );
+  assert.equal(events[0].quantity, 1, "Buch A traegt die eine angefangene Minute");
 });
 
 test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkumuliert den Mikro-Cent-Rest weiter", async () => {
@@ -293,8 +268,8 @@ test("KV-P1-9: jede ledger:true-Zeile referenziert einen echten USAGE_EVENT_KIND
 test("h4b: Kostenlandkarte Zeilen tragen Art, Ledger- und Gate-Flag unveraendert", () => {
   const flags = Object.entries(COST_LEDGER_MAP).map(([name, zeile]) => [name, zeile.kind, zeile.ledger, zeile.gate]);
   assert.deepEqual(flags, [
-    ["voice_minute_outbound", USAGE_EVENT_KIND.VOICE_MINUTE, true, true],
-    ["voice_minute_inbound", USAGE_EVENT_KIND.VOICE_MINUTE, true, true],
+    ["voice_minute_outbound", USAGE_EVENT_KIND.VOICE_MINUTE, true, false],
+    ["voice_minute_inbound", USAGE_EVENT_KIND.VOICE_MINUTE, true, false],
     ["ai_token", USAGE_EVENT_KIND.AI_TOKEN, true, true],
     ["research_fee", null, false, true],
     ["sms", USAGE_EVENT_KIND.SMS, true, false],

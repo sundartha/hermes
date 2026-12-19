@@ -133,10 +133,6 @@ function asyncBilling(fn, onError) {
 
 const billingUnavailable = (res) => res.status(HTTP_BAD_GATEWAY).json({ error: "billing_unavailable" });
 
-async function schreibeGeaenderteTarifDecke(store, tenant, aboGeaendert) {
-  if (aboGeaendert) await store.tarifDeckeSchreiben?.(tenant);
-}
-
 const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const TOKEN_ABFRAGE = z.object({ token: z.string().catch(""), sprache: z.unknown() });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
@@ -227,7 +223,7 @@ export function makeSelfServiceRoutes({
   const router = Router();
   const bereiche = speicherBereiche(store);
   const abgleichDienste = (req) => ({
-    store, billing, config, accounts, sessions, provision, numberProvisioner, auditStore, sipRegistrar, audit, req, mailer, deckeSchreibtAufrufer: true,
+    store, billing, config, accounts, sessions, provision, numberProvisioner, auditStore, sipRegistrar, audit, req, mailer,
   });
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
@@ -530,7 +526,6 @@ export function makeSelfServiceRoutes({
             (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
         );
         if (!aktiv) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
-        await schreibeGeaenderteTarifDecke(store, tenant, true);
         res.redirect(subscriptionReturnPath({ ok: true }));
       },
       (res) => res.redirect(CHECKOUT_RETURN.CARD_ERROR),

@@ -24,7 +24,7 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { MAX_CALL_DURATION_CAP_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
@@ -50,6 +50,7 @@ import {
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -121,9 +122,9 @@ test("IEL-B8-4: elUebergabeDirektiven - Dial/Sip als erstes Verb, Redirect dial_
   assert.equal(renderDirectives(directives), erwartet);
 });
 
-test("IEL-B8-6: timeLimitS folgt maxDurationS des Calls, ohne Wert der absoluten Obergrenze", () => {
+test("IEL-B8-6: timeLimitS folgt maxDurationS des Calls, ohne Wert dem ElevenLabs-Hoechstwert", () => {
   assert.equal(uebergabe()[0].timeLimitS, TEST_MAX_DAUER_S);
-  assert.equal(uebergabe({ call: uebergabeCall({ maxDurationS: null }) })[0].timeLimitS, MAX_CALL_DURATION_CAP_S);
+  assert.equal(uebergabe({ call: uebergabeCall({ maxDurationS: null }) })[0].timeLimitS, ELEVENLABS_HOECHSTDAUER_S);
 });
 
 test("IEL-B8-7: Klingelfrist und innere Frist enden vor der aeusseren Frist", () => {
@@ -369,25 +370,17 @@ test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial
   });
 });
 
-const BUDGET_CENTS = 100;
-
-function erschoepfterSeed() {
-  const state = ops.makeDefaultState();
-  state.tenants[0].ownerName = OWNER_NAME;
-  state.numbers.push({ id: "num_telnyx", e164: TELNYX_TEST_TENANT_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null });
-  ops.setTenantBudget(state, BOOTSTRAP_TENANT_ID, { budgetCents: BUDGET_CENTS, hardCapCents: BUDGET_CENTS });
-  ops.addVoiceUsageCostCents(state, BOOTSTRAP_TENANT_ID, BUDGET_CENTS, new Date().toISOString());
-  const { costMicroCentsRem, ...verbrauchInCent } = state.usage[BOOTSTRAP_TENANT_ID];
-  if (costMicroCentsRem !== 0) throw new Error("Testaufbau: der Mikrocent-Rest muss 0 sein, er hat in Postgres keine Spalte");
-  state.usage[BOOTSTRAP_TENANT_ID] = verbrauchInCent;
-  return state;
+function kundeOhneRestminutenSeed() {
+  const bestand = seedWithTelnyxNumber();
+  bestand.tenants[0].ownerName = OWNER_NAME;
+  return nummerAnKundenOhneRestminuten(bestand, TELNYX_TEST_TENANT_NUMBER, { ownerName: OWNER_NAME });
 }
 
-test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - Kostendecke und unbekannte Nummer", async (ctx) => {
-  await mitServer({ env: EL_AN_ENV, seed: erschoepfterSeed() }, async (srv) => {
-    await ctx.test("IEL-B8-14a: Tenant-Decke erschoepft -> Ansage + Hangup, kein Dial, kein Call", async () => {
+test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - Restminuten und unbekannte Nummer", async (ctx) => {
+  await mitServer({ env: { ...EL_AN_ENV, ...MEHRERE_MANDANTEN_ENV }, seed: kundeOhneRestminutenSeed() }, async (srv) => {
+    await ctx.test("IEL-B8-14a: Kunde ohne Restminuten -> Ansage + Hangup, kein Dial, kein Call", async () => {
       const texml = await incomingText(srv);
-      assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Ansage bei erreichter Kostendecke: ${texml}`);
+      assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Absage ohne Restminuten: ${texml}`);
       assert.ok(texml.includes("<Hangup/>"));
       assert.ok(!texml.includes("<Dial"));
       assert.equal(zeilenMit(srv, '"path":"elevenlabs"'), 0);
@@ -754,10 +747,10 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
 const EL_REGISTRIERT_ENV = Object.freeze({ ...EL_AN_ENV });
 const ABGEWIESEN_SONDE = '"path":"abgewiesen"';
 
-test("IEX-A9-13: registrierte_dids, Tenant-Decke erschoepft - die Kostendecke greift VOR der Abweisung", async () => {
-  await mitServer({ env: EL_REGISTRIERT_ENV, seed: erschoepfterSeed() }, async (srv) => {
+test("IEX-A9-13: registrierte_dids, Kunde ohne Restminuten - die Minutengrenze greift VOR der Abweisung", async () => {
+  await mitServer({ env: { ...EL_REGISTRIERT_ENV, ...MEHRERE_MANDANTEN_ENV }, seed: kundeOhneRestminutenSeed() }, async (srv) => {
     const texml = await incomingText(srv);
-    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Ansage bei erreichter Kostendecke: ${texml}`);
+    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Absage ohne Restminuten: ${texml}`);
     assert.ok(!texml.includes(LOCALES.en.inboundFehlersatz(OWNER_NAME)));
     assert.equal((await callsOf(srv)).length, 0);
     assert.equal(zeilenMit(srv, ABGEWIESEN_SONDE), 0);

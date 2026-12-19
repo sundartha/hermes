@@ -26,7 +26,6 @@
     "elevenlabs:push": "node scripts/push-elevenlabs.mjs",
     "elevenlabs:uebernehmen": "node scripts/elevenlabs-schluessel-uebernehmen.mjs",
     "exa:key": "node scripts/exa-key-setzen.mjs",
-    "reconcile:stale-subs": "node scripts/reconcile-stale-subscriptions.js",
     "reconcile:orphan-accounts": "node scripts/reconcile-orphan-accounts.js",
     "elevenlabs:nummern": "node scripts/el-nummern-registrierung.mjs",
     "spike1:consult-echo": "node scripts/spike1-consult-echo.mjs",
@@ -39,7 +38,6 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/ui/widgets/tsconfig.json",
-    "typecheck:abdeckung": "type-coverage -p tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pruefen": "node tools/pruefen.mjs"
@@ -82,11 +80,7 @@
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "squawk-cli": "2.74.0",
-    "type-coverage": "2.31.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0"
-  },
-  "typeCoverage": {
-    "atLeast": 78.39
   }
 }

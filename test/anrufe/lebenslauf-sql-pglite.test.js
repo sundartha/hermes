@@ -248,7 +248,7 @@ test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weite
     await warteBis(t, instanzWarten(a), () => a.stdout.includes('"status":"completed"'));
 
     const rows = await warteBis(t, instanzWarten(a, [aenderungen]), async () => {
-      const zeilen = (await sql(`SELECT id FROM call WHERE estimated_cost_cents IS NOT NULL`)).rows;
+      const zeilen = (await sql(`SELECT call_id FROM usage_event WHERE kind = 'voice_minute'`)).rows;
       return zeilen.length > 0 ? zeilen : null;
     });
     assert.equal(rows.length, 1);

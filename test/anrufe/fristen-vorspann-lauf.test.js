@@ -23,7 +23,6 @@ function makeBetrieb(frist = "wiedergabe") {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async (anfrage) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
@@ -129,10 +128,10 @@ test("Fristentakt: ein Takt ruft nach der Uebergabe auch die Vorspann-Runde, auc
   };
   t.mock.method(console, "error", () => {});
   betrieb.lesenScheitert = true;
-  starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, vorspann, uebergabe: { umleiten: async () => {} }, abfrage: { pollen: async () => {} }, reserve: { freigeben: () => {} } });
+  starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, vorspann, uebergabe: { umleiten: async () => {} }, abfrage: { pollen: async () => {} } });
   handles[0].aufgabe();
-  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 5);
-  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "reserve", "abfrage", "uebergabe", "vorspann"]);
+  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 4);
+  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "abfrage", "uebergabe", "vorspann"]);
 });
 
 function takt({ hierKaputt, aenderungen = new EventEmitter() }) {
@@ -148,7 +147,6 @@ function takt({ hierKaputt, aenderungen = new EventEmitter() }) {
     },
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeReserveFrist: async () => {},
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async () => {},
   };

@@ -107,10 +107,7 @@ test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne
   await mitVollerPlattform(t, async ({ srv, wartend, gewaehlt }) => {
     assert.equal(gewaehlt(), PLAETZE);
     const reserveVon = async () => (await srv.sql(RESERVE_SQL, [wartend])).rows;
-    const reserveFreigegeben = async () => (await reserveVon()).length === 0;
-    const reserveCents = Number((await reserveVon())[0]?.cents ?? 0);
-    assert.ok(reserveCents > 0);
-    assert.equal(await reserveFreigegeben(), false);
+    assert.deepEqual(await reserveVon(), [], "der wartende Anruf haelt keine Budget-Reserve");
     const antwort = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}/cancel`, methode: "POST" });
     assert.equal(antwort.status, "cancelled");
     const danach = await lies({ srv, index: KUNDEN - 1, pfad: `/api/calls/${wartend}` });
@@ -118,7 +115,7 @@ test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne
     assert.equal(danach.queued, undefined);
     assert.equal(danach.callControlId ?? null, null);
     assert.equal(gewaehlt(), PLAETZE);
-    assert.equal(await reserveFreigegeben(), true);
+    assert.deepEqual(await reserveVon(), []);
   });
 });
 

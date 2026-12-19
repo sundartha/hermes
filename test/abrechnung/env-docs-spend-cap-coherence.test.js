@@ -3,8 +3,6 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { eurToCents } from "../../src/config.ts";
-import { spendCapCoherence } from "../../src/boot-guard.ts";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -15,86 +13,11 @@ function readEnvValue(text, name) {
   return m[1].trim();
 }
 
-function readRenderValue(text, name) {
-  const m = text.match(new RegExp(`key:\\s*${name}\\s*\\n\\s*value:\\s*"?([^"\\n]+)"?`));
-  if (!m) throw new Error(`${name} nicht in render.yaml gefunden`);
-  return m[1].trim();
-}
-
 function gebauteStandardwerte(felderJeVariable) {
   const ohneVariablen = Object.fromEntries(Object.keys(felderJeVariable).map((name) => [name, undefined]));
   const gebaut = gebauteKonfiguration(ohneVariablen, Object.values(felderJeVariable));
   return Object.fromEntries(Object.entries(felderJeVariable).map(([name, feld]) => [name, gebaut[feld]]));
 }
-
-test(".env.example: ausgelieferte Budget-Achsen sind kohaerent (kein fataler Boot-Refusal)", () => {
-  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
-  const findings = spendCapCoherence({
-    tenantDefaultCents: Number(readEnvValue(envExample, "DEFAULT_TENANT_BUDGET_CENTS")),
-    platformCapCents: eurToCents(Number(readEnvValue(envExample, "MAX_BUDGET_EUR"))),
-    maxTariffCents: Number(readEnvValue(envExample, "VOICE_TARIFF_DEFAULT_CENTS")),
-  });
-  assert.equal(
-    findings.some((f) => f.fatal),
-    false,
-    `.env.example dokumentiert eine vom eigenen Boot-Guard verweigerte Konfiguration: ${JSON.stringify(findings)}`,
-  );
-});
-
-test("render.yaml: ausgelieferte Budget-Achsen sind kohaerent (kein fataler Boot-Refusal)", () => {
-  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
-  const findings = spendCapCoherence({
-    tenantDefaultCents: Number(readRenderValue(renderYaml, "DEFAULT_TENANT_BUDGET_CENTS")),
-    platformCapCents: eurToCents(Number(readRenderValue(renderYaml, "MAX_BUDGET_EUR"))),
-    maxTariffCents: Number(readRenderValue(renderYaml, "VOICE_TARIFF_DEFAULT_CENTS")),
-  });
-  assert.equal(
-    findings.some((f) => f.fatal),
-    false,
-    `render.yaml dokumentiert eine vom eigenen Boot-Guard verweigerte Konfiguration: ${JSON.stringify(findings)}`,
-  );
-});
-
-test("src/config.ts: numEnv-CODE-Fallback (kein Env gesetzt) ist kohaerent (kein fataler Boot-Refusal)", () => {
-  const standard = gebauteStandardwerte({
-    DEFAULT_TENANT_BUDGET_CENTS: "billing.defaultTenantBudgetCents",
-    MAX_BUDGET_EUR: "billing.platformSpendCapCents",
-    VOICE_TARIFF_DEFAULT_CENTS: "billing.voiceTariffDefaultCents",
-  });
-  const findings = spendCapCoherence({
-    tenantDefaultCents: standard.DEFAULT_TENANT_BUDGET_CENTS,
-    platformCapCents: standard.MAX_BUDGET_EUR,
-    maxTariffCents: standard.VOICE_TARIFF_DEFAULT_CENTS,
-  });
-  assert.equal(
-    findings.some((f) => f.fatal),
-    false,
-    `src/config.ts liefert einen vom eigenen Boot-Guard verweigerten CODE-Fallback: ${JSON.stringify(findings)}`,
-  );
-});
-
-const WORST_CASE_TARIFF_CENTS_PER_MIN = 30;
-
-test("KS-P6: der ausgelieferte Worst-Case-Tarif ist 30 ct/min - dieselbe Zahl in allen drei Quellen", () => {
-  const standard = gebauteStandardwerte({ VOICE_TARIFF_DEFAULT_CENTS: "billing.voiceTariffDefaultCents" });
-  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
-  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
-  assert.equal(
-    standard.VOICE_TARIFF_DEFAULT_CENTS,
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    "src/config.ts numEnv-Fallback",
-  );
-  assert.equal(
-    Number(readEnvValue(envExample, "VOICE_TARIFF_DEFAULT_CENTS")),
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    ".env.example",
-  );
-  assert.equal(
-    Number(readRenderValue(renderYaml, "VOICE_TARIFF_DEFAULT_CENTS")),
-    WORST_CASE_TARIFF_CENTS_PER_MIN,
-    "render.yaml",
-  );
-});
 
 const RETENTION_DAYS_DEFAULT = 30;
 const DIAGNOSTIC_RETENTION_DAYS_DEFAULT = 7;
@@ -132,4 +55,13 @@ test("IE2: die Geld-Wache entfaellt, BUDGET_WATCHDOG_INTERVAL_MS steht weder in 
   const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
   assert.ok(!envExample.includes(name), ".env.example nennt die entfallene Einstellung der Geld-Wache nicht mehr");
   assert.ok(!renderYaml.includes(name), "render.yaml setzt die entfallene Einstellung der Geld-Wache nicht mehr");
+});
+
+test("#7975: die Einstellungen der Kostendecke stehen weder in .env.example noch in render.yaml", () => {
+  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
+  const renderYaml = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
+  for (const name of ["MAX_BUDGET_EUR", "DEFAULT_TENANT_BUDGET_CENTS", "PLATFORM_SPEND_WARN_PERCENT", "BUDGET_MONTH_ENABLED"]) {
+    assert.ok(!envExample.includes(name), `.env.example nennt die entfallene Einstellung ${name} der Kostendecke nicht mehr`);
+    assert.ok(!renderYaml.includes(name), `render.yaml setzt die entfallene Einstellung ${name} der Kostendecke nicht mehr`);
+  }
 });

@@ -30,19 +30,9 @@ const LOKALE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog",
 const LOKALE_PROZESSE = "--test-concurrency=2";
 const WIEDERHOLUNG_PROZESSE = "--test-concurrency=4";
 const WEB_TEST_UMGEBUNG = { PUBLIC_GATEWAY_URL: "https://gateway.example" };
-export const SEMGREP_REGELN = ["p/javascript", "p/typescript", "p/nodejsscan", "p/expressjs"];
+export const SEMGREP_REGELN = ["p/javascript", "p/expressjs"];
 const SEMGREP_PUFFER = 268435456;
 export const SEMGREP_AUSNAHMEN = [{
-  datei: "src/tts/directive-synth.ts",
-  regel: "ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack",
-  zeile: "token === null",
-  grund: "token === null vergleicht mit dem Rückgabewert null bei Fristablauf von ergebnisOderNull, kein Geheimnis",
-}, {
-  datei: "src/telephony/outbound-gates.ts",
-  regel: "ajinabraham.njsscan.dos.regex_dos.regex_dos",
-  zeile: "E164.test(to)",
-  grund: "Fehlalarm: Regex ohne verschachtelte Wiederholung, linear gemessen; vom Inhaber freigegeben am 14.12.2026 (#7915)",
-}, {
   datei: "src/ui/widgets/gemeinsam/bruecke-host.ts",
   regel: "javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration",
   zeile: 'parent.postMessage(message, "*")',

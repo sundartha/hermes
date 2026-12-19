@@ -127,33 +127,3 @@ export async function sendeEnde(instanz, callId) {
 export function brecheAb(instanz, callId) {
   return mandantenAbruf(instanz, MANDANT.sub).sende(`/api/calls/${callId}/cancel`);
 }
-
-export async function mitZweiInstanzenMitKostendecke(t, { tarifCent, deckeCent }, lauf) {
-  const db = await echteDatenbankMitRolle(t);
-  const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
-  await verwaltung.connect();
-  const anbieter = await starteAttrappeMitGespraechsende({ t });
-  const env = {
-    ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT.id].join(","),
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
-    DEFAULT_TENANT_BUDGET_CENTS: String(deckeCent),
-    VOICE_TARIFF_DOMESTIC_CENTS: String(tarifCent),
-    VOICE_TARIFF_DEFAULT_CENTS: String(tarifCent),
-  };
-  const gestartet = [];
-  const sql = (text, parameter) => verwaltung.query(text, parameter);
-  try {
-    gestartet.push(await starteAnAnbieter({ ...db, t }, anbieter, env));
-    await gestartet[0].stop();
-    await seedeMandant(sql, MANDANT);
-    const [a, b] = [await starteAnAnbieter({ ...db, t }, anbieter, env), await starteAnAnbieter({ ...db, t }, anbieter, env)];
-    gestartet.push(a, b);
-    const rufeAn = (instanz, to) => mandantenAbruf(instanz, MANDANT.sub).rufeAn(to);
-    await lauf({ a, b, sql, rufeAn, anbieter });
-  } finally {
-    await Promise.all(gestartet.map((instanz) => instanz.stop()));
-    await anbieter.schliessen();
-    await verwaltung.end();
-  }
-}

@@ -1,0 +1,66 @@
+import type { mount } from "../gemeinsam/fluegel-animation.ts";
+import type { UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
+
+export type Uebersetzen = (schluessel: string) => string;
+
+export interface ErgebnisSaetze {
+  grund: Readonly<Record<string, string>>;
+  terminOffen?: string;
+  terminBestaetigt?: string;
+  gegenseite?: string;
+  nichtGenannt?: string;
+}
+
+interface Uebersetzung {
+  locale?: string;
+  uebersetze?: Uebersetzen;
+  observe?: (meta: unknown) => void;
+  ERGEBNIS_SAETZE?: ErgebnisSaetze;
+}
+
+export interface Nachricht {
+  data?: unknown;
+}
+
+export interface Knoten extends FluegelWirt, FluegelBild {
+  textContent: string | null;
+  className: string;
+  firstChild: object | null;
+  style?: { display: string };
+  disabled?: boolean;
+  appendChild(kind: object): unknown;
+  removeChild(kind: object): unknown;
+  addEventListener(art: string, hoerer: () => void): void;
+  setAttribute?(name: string, wert: string): void;
+  removeAttribute?(name: string): void;
+  animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
+}
+
+type FluegelWirt = Parameters<typeof mount>[0];
+type FluegelBild = NonNullable<NonNullable<Parameters<typeof mount>[1]>["image"]>;
+
+interface BeschriftbarerKnoten {
+  textContent: string | null;
+  getAttribute(name: string): string | null;
+}
+
+export interface Dokument {
+  readyState: string;
+  documentElement: { lang: string };
+  querySelector(auswahl: string): Knoten | null;
+  querySelectorAll(auswahl: string): Iterable<BeschriftbarerKnoten>;
+  createElement(name: string): Knoten;
+  addEventListener(art: string, hoerer: () => void): void;
+}
+
+export interface KartenFenster {
+  document: Dokument;
+  parent?: { postMessage?: (nachricht: unknown, ziel: string) => void } | null;
+  addEventListener(art: string, hoerer: (ereignis: Nachricht | null) => void, optionen?: { once: boolean }): void;
+  requestAnimationFrame(rueckruf: () => void): number;
+  cancelAnimationFrame(kennung: number): void;
+  requestIdleCallback?: (rueckruf: () => void) => unknown;
+  matchMedia?: (abfrage: string) => { matches: boolean };
+  HermesI18n?: Uebersetzung;
+  [UI_READY_FLAG]?: boolean;
+}

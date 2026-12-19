@@ -29,11 +29,9 @@ async function schliessZeiten() {
 
 const iso = (ms) => new Date(ms).toISOString();
 
-test("abgleich: die drei Kandidatenlisten liefern je ihre Mandanten als Promise und lesen load erst beim Aufruf", async () => {
+test("abgleich: die Kandidatenliste fuer den Zahlart-Typ liefert ihre Mandanten als Promise und liest load erst beim Aufruf", async () => {
   const zustand = {
     tenants: [
-      { id: "t_stripe", status: "active", stripeSubscriptionId: "sub_1" },
-      { id: "t_alt", status: "suspended", stripeSubscriptionId: "sub_2", suspendedAt: "2026-11-01T00:00:00.000Z" },
       { id: "t_karte", status: "active", stripePaymentMethodId: "pm_1" },
       { id: "t_karte_mit_typ", status: "active", stripePaymentMethodId: "pm_2", stripePaymentMethodType: "card" },
       { id: "t_leer", status: "active" },
@@ -42,15 +40,13 @@ test("abgleich: die drei Kandidatenlisten liefern je ihre Mandanten als Promise 
   const speicher = {};
   const { abgleich } = speicherBereiche(speicher);
   speicher.load = () => zustand;
-  const stripe = abgleich.stripeKandidaten();
-  assert.ok(stripe instanceof Promise);
-  assert.deepEqual((await stripe).map(({ id }) => id), ["t_stripe"]);
-  assert.deepEqual((await abgleich.veralteteAboKandidaten()).map(({ id }) => id), ["t_alt"]);
-  assert.deepEqual((await abgleich.zahlartTypKandidaten()).map(({ id }) => id), ["t_karte"]);
+  const kandidaten = abgleich.zahlartTypKandidaten();
+  assert.ok(kandidaten instanceof Promise);
+  assert.deepEqual((await kandidaten).map(({ id }) => id), ["t_karte"]);
   speicher.load = () => {
     throw new Error("kaputt");
   };
-  await assert.rejects(abgleich.stripeKandidaten(), /kaputt/);
+  await assert.rejects(abgleich.zahlartTypKandidaten(), /kaputt/);
 });
 
 test("ausfall: offeneMarkerSchliessen schliesst nur offene Marker, die das Urteil trifft, und zaehlt sie", async () => {

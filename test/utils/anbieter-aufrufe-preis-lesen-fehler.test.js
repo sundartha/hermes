@@ -10,15 +10,16 @@ const PREIS_STARTER = "price_fehler_starter";
 const PREIS_BUSINESS = "price_fehler_business";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-preis@example.test";
 const JSON_KOPF = { "content-type": "application/json" };
+const PREIS_PFAD = "/v1/prices";
 
-let aufrufe = 0;
+let preisAufrufe = 0;
 let antwortenFreigeben;
 const antwortenFrei = new Promise((frei) => {
   antwortenFreigeben = frei;
 });
 const stripeStub = http.createServer(async (req, res) => {
   req.resume();
-  aufrufe += 1;
+  if (req.url.startsWith(PREIS_PFAD)) preisAufrufe += 1;
   await antwortenFrei;
   res.writeHead(HTTP_FEHLER, JSON_KOPF).end(JSON.stringify({ error: { message: FEHLERTEXT_MIT_429 } }));
 });
@@ -83,7 +84,7 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie }) => {
 });
 
 test("preis-lesen: Stripe 500 mit 429 im Text wird als fehler gemessen", () => {
-  assert.equal(aufrufe, 2);
+  assert.equal(preisAufrufe, 2, "beim Boot liest Stripe genau die zwei Preise starter und business");
   assert.deepEqual(
     boot.erfasst.map((aufruf) => [aufruf.anbieter, aufruf.vorgang, aufruf.ergebnis]),
     [

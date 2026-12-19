@@ -61,10 +61,7 @@ function fingerprintConfig(overrides = {}) {
   return {
     safety: { allowedCountryCodes: ["+49"], maxCallsPerHour: 20, ...overrides.safety },
     billing: {
-      budgetMonthEnabled: false,
       paymentCurrency: "eur",
-      platformSpendCapCents: 3000,
-      defaultTenantBudgetCents: 1500,
       ...overrides.billing,
     },
     tenancy: { multiTenant: true, ...overrides.tenancy },
@@ -79,16 +76,13 @@ test("configFingerprint ist deterministisch und 64 Hex-Zeichen (GAP-36)", () => 
   assert.match(a, /^[a-f0-9]{64}$/);
 });
 
-test("jede der sieben Achsen aendert den configFingerprint (GAP-36, P7)", () => {
+test("jede der vier Achsen aendert den configFingerprint (GAP-36, P7)", () => {
   const base = configFingerprint(fingerprintConfig());
   const variants = [
     fingerprintConfig({ safety: { allowedCountryCodes: ["+49", "+33"] } }),
     fingerprintConfig({ safety: { maxCallsPerHour: 999 } }),
-    fingerprintConfig({ billing: { budgetMonthEnabled: true } }),
     fingerprintConfig({ tenancy: { multiTenant: false } }),
     fingerprintConfig({ billing: { paymentCurrency: "usd" } }),
-    fingerprintConfig({ billing: { platformSpendCapCents: 800 } }),
-    fingerprintConfig({ billing: { defaultTenantBudgetCents: 600 } }),
   ];
   for (const variant of variants) {
     assert.notEqual(configFingerprint(variant), base, "Achse muss den Hash aendern");
@@ -97,7 +91,7 @@ test("jede der sieben Achsen aendert den configFingerprint (GAP-36, P7)", () => 
 
 test("configFingerprint gibt keinen Rohwert preis (GAP-36, Absolute Regel 4)", () => {
   const hash = configFingerprint(
-    fingerprintConfig({ billing: { budgetMonthEnabled: false, paymentCurrency: "eur" } }),
+    fingerprintConfig({ billing: { paymentCurrency: "eur" } }),
   );
   assert.ok(!hash.includes("+49"));
   assert.ok(!hash.includes("eur"));

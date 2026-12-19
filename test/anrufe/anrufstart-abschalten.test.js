@@ -101,7 +101,7 @@ test("K5b-4c: SIGTERM bei wartendem Anruf, der Anruf endet vor dem Ende des Absc
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 1);
+    assert.equal((await sql(RESERVE_SQL, [callId])).rows[0].anzahl, 0, "der wartende Anruf haelt keine Budget-Reserve");
     await hermesBis(t, async () => (await sql(JOB_SQL)).rows[0]?.state === "active");
     const beendet = new Promise((fertig) => srv.child.once("exit", fertig));
     srv.child.kill("SIGTERM");

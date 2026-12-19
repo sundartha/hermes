@@ -31,6 +31,7 @@ function seedTenantA({
   kycLevel = "card",
   ownerName = "Alice A",
   status = "active",
+  kontingent = true,
 } = {}) {
   return seedState({
     tenants: [
@@ -41,7 +42,7 @@ function seedTenantA({
         idpSubject: SUBJECT_A,
         ...(ownerName ? { ownerName } : {}),
         ...(kycLevel ? { kycLevel } : {}),
-        ...kontingentSaat(),
+        ...(kontingent ? kontingentSaat() : {}),
       },
     ],
     numbers: [
@@ -57,22 +58,6 @@ function seedTenantA({
     ],
     profiles: { [TENANT_A]: { maxCallsPerHour: null } },
   });
-}
-
-const usageBucket = (costEur) => ({
-  inputTokens: 0,
-  outputTokens: 0,
-  costEur,
-  calls: costEur ? 1 : 0,
-});
-
-const SPEND_OVER_CAP_EUR = 99;
-const SPEND_NONE_EUR = 0;
-
-function seedTenantAWithSpend(costEur) {
-  const seed = seedTenantA();
-  seed.usage = { [BOOTSTRAP_TENANT_ID]: usageBucket(0), [TENANT_A]: usageBucket(costEur) };
-  return seed;
 }
 
 function placeCall(srv, identity, auftrag = {}) {
@@ -141,12 +126,12 @@ const GATE_FAELLE = [
     entschaerft: { env: MULTI, seed: seedTenantA({ status: "active" }), identity: SUBJECT_A },
   },
   {
-    id: "KOSTENDECKE",
-    was: "pro-Tenant-Kostendecke",
+    id: "MINUTENGRENZE",
+    was: "pro-Tenant-Minutengrenze (ohne Periode 0 Restminuten)",
     status: HTTP_PAYMENT_REQUIRED,
-    fehler: /^budget_tenant$/,
-    scharf: { env: MULTI, seed: seedTenantAWithSpend(SPEND_OVER_CAP_EUR), identity: SUBJECT_A },
-    entschaerft: { env: MULTI, seed: seedTenantAWithSpend(SPEND_NONE_EUR), identity: SUBJECT_A },
+    fehler: /^minutes$/,
+    scharf: { env: MULTI, seed: seedTenantA({ kontingent: false }), identity: SUBJECT_A },
+    entschaerft: { env: MULTI, seed: seedTenantA(), identity: SUBJECT_A },
   },
 ];
 

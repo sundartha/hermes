@@ -1,0 +1,72 @@
+<!-- @dsCard group="MCP" name="place_call" subtitle="Unified live call card: dialing -> status -> result, self-polling + cancel" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hermes — Call</title>
+<style>
+  /*__HUD_CARD_CSS__*/
+  /*__WING_CSS__*/
+  /*__AUSSEHEN__*/
+</style>
+</head>
+<body>
+  <div class="w">
+    <div class="szene" aria-hidden="true">
+      <span class="glow ga" style="width:260px;height:260px;right:-50px;top:130px"></span>
+      <span class="glow gb" style="width:220px;height:220px;right:50px;top:-120px"></span>
+      <span class="glow gc" style="width:280px;height:280px;left:-90px;bottom:-130px"></span>
+    </div>
+    <div class="marke" style="height:24px"><b>Hermes</b></div>
+    <div class="kopf">
+      <h1 class="rise"><span data-hud-phase data-i18n="Hermes is calling.">Hermes is calling.</span> <em data-hud-em></em></h1>
+    </div>
+    <div class="verbindung">
+      <span class="wing-wrap" aria-hidden="true">
+        <!--__WING_MARKUP__-->
+        <span class="wing-canvas-mount" data-wing-canvas></span>
+      </span>
+      <div class="track" aria-hidden="true"><span class="runner"></span></div>
+      <span class="anstoss" data-wing-nudge aria-hidden="true"></span>
+      <div class="pill lens"><i aria-hidden="true"></i><span data-duration-display>0:00</span></div>
+    </div>
+    <div class="sheet">
+      <div class="inhalt">
+      <div class="zeile lines" data-row="lines" data-mcp="last_transcript_lines"></div>
+      <div class="chatblock" data-row="chat" style="display:none">
+        <div class="chat-titel" data-i18n="Conversation">Conversation</div>
+        <div class="chat" data-chat role="log"></div>
+      </div>
+      <div class="zeile rise" data-row="assignment" style="display:none">
+        <span data-i18n="Assignment">Assignment</span><span data-assignment-display></span>
+      </div>
+      <div class="zeile rise" data-row="failure" style="display:none">
+        <span data-i18n="Reason">Reason</span><span data-failure-display>—</span>
+      </div>
+      <div class="zeile rise" data-row="state" style="display:none">
+        <span data-i18n="Status">Status</span><span class="zustand" data-state-display></span>
+      </div>
+      <div class="zeile rise" data-row="summary" style="display:none">
+        <span data-i18n="Result">Result</span><span data-mcp="result_summary">—</span>
+      </div>
+      <div class="zeile rise d1" data-row="next_step" style="display:none">
+        <span data-i18n="Next step">Next step</span><span data-mcp="next_step">—</span>
+      </div>
+      <div class="chatblock" data-row="next_steps" style="display:none">
+        <div class="chat-titel" data-i18n="Next steps">Next steps</div>
+        <div data-next-steps></div>
+      </div>
+      </div>
+      <div class="fuss">
+        <span data-number-display></span>
+        <button type="button" class="quiet lens hud-cancel" data-cancel data-i18n="Cancel call">Cancel call</button>
+      </div>
+    </div>
+    <span class="slot-hidden" data-mcp="call_id">—</span>
+    <span class="slot-hidden" data-mcp="status">—</span>
+    <span class="rimcard" aria-hidden="true"></span>
+  </div>
+  <!--__CODE__-->
+</body>
+</html>

@@ -1,39 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeMetering } from "../../src/billing/metering.ts";
-import { config } from "../../src/config.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeDefaultState, recordUsageEvent } from "../../src/store/state-ops.js";
-import { tariffCentsPerMin } from "../../src/telephony/outbound-gates.ts";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const emptyUsage = () => makeDefaultState().usage[BOOTSTRAP_TENANT_ID];
 
 const TENANT_A = "tenant_a";
 const MONTHLY_RENT_CENTS = 92;
 const MONTHLY_RENT_CENTS_B = 137;
-const BUCKET_SPEND_MONTH_KEY = "2026-01";
-const BUCKET_PERIOD_KEY = "2026-01-01T00:00:00.000Z";
 
 function fakeStore() {
   const usageEvents = [];
-  const voiceCostCents = [];
-  const estimatedCostCents = [];
   return {
     usageEvents,
-    voiceCostCents,
-    estimatedCostCents,
     recordUsageEvent(ev) {
       usageEvents.push(ev);
-    },
-    addVoiceUsageCostCents(tenantId, costCents) {
-      voiceCostCents.push({ tenantId, costCents });
-      return { ...emptyUsage(), spendMonthKey: BUCKET_SPEND_MONTH_KEY, budgetPeriodKey: BUCKET_PERIOD_KEY };
-    },
-    recordCallEstimatedCostCents(callId, input) {
-      estimatedCostCents.push({ callId, ...input });
     },
   };
 }
@@ -79,7 +61,7 @@ test("recordVoiceMinuteMeter: 0 Minuten -> kein Event", () => {
   assert.equal(store.usageEvents.length, 0);
 });
 
-test("recordVoiceMinuteMeter: N Minuten -> Event mit kind/quantity/costCents aus tariffCentsPerMin", () => {
+test("recordVoiceMinuteMeter: N Minuten -> Event mit kind und quantity", () => {
   const store = fakeStore();
   const { recordVoiceMinuteMeter } = makeMetering({ store });
   const call = makeCall();
@@ -90,43 +72,6 @@ test("recordVoiceMinuteMeter: N Minuten -> Event mit kind/quantity/costCents aus
   assert.equal(ev.callId, call.id);
   assert.equal(ev.kind, USAGE_EVENT_KIND.VOICE_MINUTE);
   assert.equal(ev.quantity, 1);
-  assert.equal(ev.costCents, 1 * tariffCentsPerMin(call.to, call.from));
-});
-
-test("reconcileVoiceBudget: inbound -> addVoiceUsageCostCents mit dem Inbound-Satz", () => {
-  const store = fakeStore();
-  const { reconcileVoiceBudget } = makeMetering({ store });
-  const call = makeCall({ direction: "inbound" });
-  reconcileVoiceBudget(call);
-  assert.equal(store.voiceCostCents.length, 1);
-  assert.deepEqual(store.voiceCostCents[0], {
-    tenantId: TENANT_A,
-    costCents: 1 * config.billing.voiceTariffInboundCents,
-  });
-});
-
-test("reconcileVoiceBudget: outbound, 0 Minuten -> keiner", () => {
-  const store = fakeStore();
-  const { reconcileVoiceBudget } = makeMetering({ store });
-  reconcileVoiceBudget(makeCall({ answeredAt: null }));
-  assert.equal(store.voiceCostCents.length, 0);
-});
-
-test("reconcileVoiceBudget: outbound, N Minuten -> addVoiceUsageCostCents(tenantId, N*tarif)", () => {
-  const store = fakeStore();
-  const { reconcileVoiceBudget } = makeMetering({ store });
-  const call = makeCall();
-  reconcileVoiceBudget(call);
-  assert.equal(store.voiceCostCents.length, 1);
-  assert.deepEqual(store.voiceCostCents[0], {
-    tenantId: TENANT_A,
-    costCents: 1 * tariffCentsPerMin(call.to, call.from),
-  });
-  assert.deepEqual(store.estimatedCostCents[0], {
-    callId: call.id,
-    costCents: 1 * tariffCentsPerMin(call.to, call.from),
-    chargeAnchors: { spendMonthKey: BUCKET_SPEND_MONTH_KEY, periodKey: BUCKET_PERIOD_KEY },
-  });
 });
 
 function makeNumber({ id = "num_1", tenantId = TENANT_A, monthlyCostCents } = {}) {
@@ -284,14 +229,10 @@ test("eine freigegebene Nummer erzeugt keine Miete mehr", () => {
 
 test("Modul bucht ungated: ohne jedes config-Gate im Modul (Gate liegt beim Aufrufer)", () => {
   const store = fakeStore();
-  const { recordVoiceMinuteMeter, reconcileVoiceBudget, recordNumberMonthMeter } =
-    makeMetering({ store });
-  const call = makeCall();
-  recordVoiceMinuteMeter(call);
-  reconcileVoiceBudget(call);
+  const { recordVoiceMinuteMeter, recordNumberMonthMeter } = makeMetering({ store });
+  recordVoiceMinuteMeter(makeCall());
   recordNumberMonthMeter(makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS }), ERSTER_MONAT);
   assert.equal(store.usageEvents.length, 2, "Voice-Minute- + Number-Month-Event trotz paymentEnabled=false");
-  assert.equal(store.voiceCostCents.length, 1, "Reconcile bucht trotz paymentEnabled=false");
 });
 
 test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", () => {

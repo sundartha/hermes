@@ -6,7 +6,7 @@ import { neuePglite } from "../pglite-helfer.js";
 
 import {
   EREIGNIS_HEILUNG,
-  KOSTEN_CENT,
+  KEINE_CENT,
   MANDANT_A,
   MANDANT_B,
   MINUTEN,
@@ -52,7 +52,7 @@ async function nachgebucht(t, hermes, anruf) {
 }
 
 test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Abheben nach und lässt die Kostendecke unverändert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null }), { stoerung: ereignisStoerung(MANDANT_A) });
+  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher), { stoerung: ereignisStoerung(MANDANT_A) });
   const anruf = lauf.anrufe;
   const alt = await instanz(t, lauf);
   const antwort = await alt.ruf(`/voice/status?callId=${anruf.callId}`, {
@@ -62,7 +62,6 @@ test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Abh
   });
   assert.equal(antwort.status, HTTP_OK);
   await wartetAufZeile(t, { hermes: alt, zeile: abrechnungLog(anruf.callId) });
-  await alt.warteBis(t, async () => (await alt.anrufZeile(anruf)).kosten === KOSTEN_CENT);
   await unberuehrt(alt, anruf);
   const { ended_at: ende } = await alt.anrufZeile(anruf);
   await alt.fuehreAus(EREIGNIS_HEILUNG);
@@ -72,26 +71,26 @@ test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Abh
   const neu = await instanz(t, lauf);
 
   await nachgebucht(t, neu, { ...anruf, ende });
-  assert.deepEqual(await neu.anrufZeile(anruf), { ended_at: ende, abgerechnet: true, kosten: KOSTEN_CENT });
-  assert.equal(await neu.nutzung(MANDANT_A), KOSTEN_CENT);
+  assert.deepEqual(await neu.anrufZeile(anruf), { ended_at: ende, abgerechnet: true, kosten: null }, "am Anruf steht keine Cent-Schätzung");
+  assert.equal(await neu.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 test("Der Sweep-Takt bucht einen nach dem Start offen gewordenen Anruf ohne Neustart nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(async ({ speicher }) => ({
-    spaeter: await offenerAnruf(speicher, { kosten: null, beendet: false }),
+    spaeter: await offenerAnruf(speicher, { beendet: false }),
     kontrolle: await offenerAnruf(speicher),
   }));
   const { spaeter, kontrolle } = lauf.anrufe;
   const hermes = await instanz(t, lauf);
   await nachgebucht(t, hermes, kontrolle);
   await hermes.fuehreAus(`SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
-    UPDATE call SET status = 'completed', ended_at = '${spaeter.ende}', estimated_cost_cents = ${KOSTEN_CENT} WHERE id = '${spaeter.callId}'`);
+    UPDATE call SET status = 'completed', ended_at = '${spaeter.ende}' WHERE id = '${spaeter.callId}'`);
   await unberuehrt(hermes, spaeter);
 
   hermes.takt();
 
   await nachgebucht(t, hermes, spaeter);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 test("Hat der offene Anruf schon ein Minuten-Ereignis unter anderer Id, wird er nur als abgerechnet markiert", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -99,7 +98,7 @@ test("Hat der offene Anruf schon ein Minuten-Ereignis unter anderer Id, wird er 
     const mitMinute = await offenerAnruf(speicher);
     const mitAnderemEreignis = await offenerAnruf(speicher);
     const ereignis = (anruf, kind) =>
-      speicher.recordUsageEvent({ tenantId: MANDANT_A, callId: anruf.callId, kind, quantity: MINUTEN, costCents: KOSTEN_CENT });
+      speicher.recordUsageEvent({ tenantId: MANDANT_A, callId: anruf.callId, kind, quantity: MINUTEN, costCents: KEINE_CENT });
     const vorhanden = ereignis(mitMinute, "voice_minute");
     ereignis(mitAnderemEreignis, "ai_token");
     return { mitMinute, mitAnderemEreignis, vorhandeneId: vorhanden.id };
@@ -151,7 +150,7 @@ test("Ein laufender Anruf bleibt beim Nachbuchen unberührt", { timeout: ZEITGRE
 
   await nachgebucht(t, hermes, kontrolle);
   await unberuehrt(hermes, laufend);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT + KOSTEN_CENT);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 test("Scheitert das Nachbuchen für einen Mandanten, wird der andere nachgebucht und der erste beim nächsten Takt geholt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -173,8 +172,8 @@ test("Scheitert das Nachbuchen für einen Mandanten, wird der andere nachgebucht
   await hermes.fuehreAus(EREIGNIS_HEILUNG);
   hermes.takt();
   await nachgebucht(t, hermes, gestoert);
-  assert.equal(await hermes.nutzung(MANDANT_A), KOSTEN_CENT);
-  assert.equal(await hermes.nutzung(MANDANT_B), KOSTEN_CENT);
+  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
+  assert.equal(await hermes.nutzung(MANDANT_B), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
 });
 
 test("Scheitert das Lesen der offenen Anrufe beim Start oder im Takt, steht es im Log und der nächste Takt bucht nach", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -194,7 +193,7 @@ test("Scheitert das Lesen der offenen Anrufe beim Start oder im Takt, steht es i
 });
 
 test("Eine schreibende Anfrage im Kind meldet dem Elternprozess eine Änderung, und der Auftrag liefert daneben sein Ergebnis", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { kosten: null, beendet: false }));
+  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { beendet: false }));
   const anruf = lauf.anrufe;
   const hermes = await instanz(t, lauf);
   const gemeldet = [];

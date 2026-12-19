@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  makeDefaultState, trackUsage, aiCostCents, budgetExceeded, setTenantBudget, usageFor, tokenCostMicroCents,
+  makeDefaultState, trackUsage, aiCostCents, usageFor, tokenCostMicroCents,
 } from "../../src/store/state-ops.js";
 import { config } from "../../src/config.ts";
 import { PRICES, TEST_MODEL_CHEAP, TEST_MODEL_EXPENSIVE, tokensOf, tokensWithCache } from "../_prices.js";
@@ -34,14 +34,6 @@ test("P7a FAIL-CLOSED: unbekannte Modell-ID bucht zur TEUERSTEN Rate - nie Haiku
   assert.notEqual(booked, 0, "unbekanntes Modell darf NIE gratis sein");
   assert.notEqual(booked, centsFor(TEST_MODEL_CHEAP), "unbekanntes Modell darf NICHT auf Haiku fallen");
   assert.equal(booked, centsFor(TEST_MODEL_EXPENSIVE), "teuerste hinterlegte Rate");
-});
-
-test("P7a FAIL-CLOSED: ein unbekanntes Modell macht das Budget-Gate NICHT blind", () => {
-  const s = makeDefaultState();
-  const cap = Math.round((centsFor(TEST_MODEL_CHEAP) + centsFor(TEST_MODEL_EXPENSIVE)) / 2);
-  setTenantBudget(s, T, { budgetCents: cap, hardCapCents: cap });
-  trackUsage(s, T, tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"), PRICES);
-  assert.equal(budgetExceeded(s, T, PRICES), true, "Regel 1: Gate greift auch fuer unbekannte Modelle");
 });
 
 test("P7a: aiCostCents (Stripe-Ledger) nutzt DIESELBE Preistabelle wie das Live-Gate", () => {

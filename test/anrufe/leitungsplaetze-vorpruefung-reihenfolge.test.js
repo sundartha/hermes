@@ -113,10 +113,10 @@ const BUDGET_ALT = {
   METRICS_ENABLED: "false",
 };
 
-function reserveZaehler(store) {
-  const zaehler = { reserviert: 0, zurueck: [] };
+function torZaehler(store) {
+  const zaehler = { geprueft: 0 };
   const tor = {
-    name: "reserve",
+    name: "vorbereitung",
     run(ctx) {
       Object.assign(ctx, {
         tenantId: "T",
@@ -126,7 +126,7 @@ function reserveZaehler(store) {
         maxDur: 60,
         requestedBy: "test",
       });
-      zaehler.reserviert += 1;
+      zaehler.geprueft += 1;
       return null;
     },
   };
@@ -134,10 +134,6 @@ function reserveZaehler(store) {
     ...store,
     numberRecordByE164: (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
     load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: "T", nummer: "+491700000000", registrierung: "phnum_vp" })] }),
-    releaseOutboundReserveCents: (tenantId, cents) => {
-      zaehler.zurueck.push(cents);
-      return store.releaseOutboundReserveCents(tenantId, cents);
-    },
   };
   return { zaehler, tor, beobachtet };
 }
@@ -146,7 +142,7 @@ async function starteRoute(leitungsplaetze) {
   Object.assign(process.env, BUDGET_ALT);
   const { store } = await makePgTestStore();
   await legeMandantAn(store, "T");
-  const { zaehler, tor, beobachtet } = reserveZaehler(store);
+  const { zaehler, tor, beobachtet } = torZaehler(store);
   const app = express();
   app.use(express.json());
   app.use(
@@ -214,58 +210,53 @@ async function belegeAllePlaetze(platz) {
     await platz.belegenAusgehend({ callId: `vorbelegt_${index}`, tenantId: "x", weg: "telnyx", maxDauerS: 100000 });
 }
 
-test("T2: die Ablehnung an der Kunden-Hoechstzahl gibt die Budget-Reserve genau einmal zurueck", async () => {
+test("T2: die Ablehnung an der Kunden-Hoechstzahl kommt nach den Gates mit 429 gleichzeitig_limit", async () => {
   await mitRoute(unveraendert, async ({ route }) => {
     assert.equal((await route.post(ziel(1))).status, HTTP_OK);
     assert.equal((await route.post(ziel(2))).status, HTTP_OK);
     const abgelehnt = await route.post(ziel(3));
     assert.equal(abgelehnt.status, HTTP_TOO_MANY);
     assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
-    assert.equal(route.zaehler.reserviert, 3);
-    assert.deepEqual(route.zaehler.zurueck, [RESERVE_CENTS]);
+    assert.equal(route.zaehler.geprueft, 3);
   });
 });
 
-test("T2: die Ablehnung bei voller Plattform gibt die Budget-Reserve genau einmal zurueck", async () => {
+test("T2: die Ablehnung bei voller Plattform kommt mit 503 queue_unavailable", async () => {
   await mitRoute(unveraendert, async ({ route, platz }) => {
     await belegeAllePlaetze(platz);
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
     assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
-    assert.deepEqual(route.zaehler.zurueck, []);
   });
 });
 
-test("T2: meldet die Datenbank beim Pruefen anbieter_voll, kommt 503 ausgelastet und die Reserve geht genau einmal zurueck", async () => {
+test("T2: meldet die Datenbank beim Pruefen anbieter_voll, kommt 503 ausgelastet", async () => {
   await mitRoute(pruefenMeldetVoll, async ({ route }) => {
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
     assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
-    assert.deepEqual(route.zaehler.zurueck, []);
   });
 });
 
-test("T2: wirft das Belegen einen Fehler, kommt 503 ohne Anrufdatensatz und die Reserve geht genau einmal zurueck", async () => {
+test("T2: wirft das Belegen einen Fehler, kommt 503 ohne Anrufdatensatz", async () => {
   await mitRoute(belegenWirftFehler, async ({ route }) => {
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
     assert.equal(abgelehnt.body.error, "call_not_created");
-    assert.deepEqual(route.zaehler.zurueck, [RESERVE_CENTS]);
   });
 });
 
-test("B4: dasselbe laufende Ziel beim Kunden an der Hoechstzahl meldet 200 deduplicated, die Reserve geht genau einmal zurueck", async () => {
+test("B4: dasselbe laufende Ziel beim Kunden an der Hoechstzahl meldet 200 deduplicated", async () => {
   await mitRoute(unveraendert, async ({ route }) => {
     await route.post(ziel(1));
     await route.post(ziel(2));
     const wieder = await route.post(ziel(2));
     assert.equal(wieder.status, HTTP_OK);
     assert.equal(wieder.body.deduplicated, true);
-    assert.deepEqual(route.zaehler.zurueck, [RESERVE_CENTS]);
   });
 });
 
-test("B6: dasselbe laufende Ziel bei voller Plattform meldet 200 deduplicated, die Reserve geht genau einmal zurueck", async () => {
+test("B6: dasselbe laufende Ziel bei voller Plattform meldet 200 deduplicated", async () => {
   await mitRoute(unveraendert, async ({ route, platz }) => {
     const erster = await route.post(ziel(1));
     assert.equal(erster.status, HTTP_OK);
@@ -274,6 +265,5 @@ test("B6: dasselbe laufende Ziel bei voller Plattform meldet 200 deduplicated, d
     assert.equal(wieder.status, HTTP_OK);
     assert.equal(wieder.body.deduplicated, true);
     assert.equal(wieder.body.callId, erster.body.callId);
-    assert.deepEqual(route.zaehler.zurueck, [RESERVE_CENTS]);
   });
 });

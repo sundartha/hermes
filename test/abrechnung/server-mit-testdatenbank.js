@@ -31,9 +31,8 @@ const ABGELEHNTE_STARTS = new Set([TELNYX_ANRUFSTART, EL_ANRUFSTART, `${TELNYX_B
 const VORSPANN_AUDIO_BYTES = 200_000;
 const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
-const UNBELEGTE_KOSTEN_CENT = 20;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
-const KOSTENQUELLE_NICHT_VERFUEGBAR = "unavailable";
+const MS_JE_MINUTE = 60_000;
 const ANFRAGE_FRIST_MS = 5000;
 export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
@@ -136,25 +135,22 @@ async function nummerOhneAnrufAnlegen(store) {
   await store.drainFlushes();
 }
 
+function vorMinutenIso(nowMs, minuten) {
+  return new Date(nowMs - minuten * MS_JE_MINUTE).toISOString();
+}
+
 async function unbelegtenAnrufAnlegen(store) {
   if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store);
-  const { isoMinutesAgo } = await import("../cost-truing-harness.js");
   const state = store.load();
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
-  call.answeredAt = isoMinutesAgo(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN + 1);
-  call.endedAt = isoMinutesAgo(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
+  call.answeredAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN + 1);
+  call.endedAt = vorMinutenIso(nowMs, UNBELEGT_BEENDET_VOR_MINUTEN);
   call.callControlId = "cc_1";
-  call.estimatedCostCents = UNBELEGTE_KOSTEN_CENT;
   await store.persistCall(call.id);
   state.numbers.push({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId: call.tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
   store.save();
-  const abgeschlossen = await store.recordCallCostTruingResult(call.id, {
-    source: KOSTENQUELLE_NICHT_VERFUEGBAR,
-    closedAt: new Date(nowMs).toISOString(),
-  });
-  if (abgeschlossen?.costTruedSource !== KOSTENQUELLE_NICHT_VERFUEGBAR) throw new Error("Testaufbau: Kostenabgleich des Anrufs ließ sich nicht schließen");
   await store.markBilled(call.id);
   await store.drainFlushes();
 }

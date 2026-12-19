@@ -6,17 +6,13 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_PEER_NUMBER,
-  seedCall,
-  seedState,
 } from "../helpers.js";
 import { starteHermesAufPgliteGesaet } from "./hilfe-7235-saat.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
-const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
 const AGENT_ID = "agent_3303_h4";
 const OBJECTIVE = "Termin am Donnerstag vereinbaren";
@@ -87,13 +83,8 @@ const anrufStarten = (srv) =>
     body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
 
-test("3303-K12: Gates laufen vor beiden Waehlwegen -> OUTBOUND_FROZEN und erschoepfte Kostendecke waehlen nie", async () => {
-  const kostendeckeLeer = seedState({ calls: [] });
-  kostendeckeLeer.tenantBudgets = [{ tenantId: TENANT_ID, budgetCents: 0, hardCapCents: 0 }];
-  for (const [name, env, seed, status] of [
-    ["frozen", { OUTBOUND_FROZEN: "true" }, undefined, HTTP_FORBIDDEN],
-    ["kostendecke", {}, kostendeckeLeer, HTTP_PAYMENT_REQUIRED],
-  ]) {
+test("3303-K12: Gates laufen vor beiden Waehlwegen -> OUTBOUND_FROZEN waehlt nie", async () => {
+  for (const [name, env, seed, status] of [["frozen", { OUTBOUND_FROZEN: "true" }, undefined, HTTP_FORBIDDEN]]) {
     await mitServer({ env: { ...SCHALTER_AN, ...env }, seed }, async ({ srv, el, telnyx }) => {
       const antwort = await anrufStarten(srv);
       assert.equal(antwort.status, status, name);

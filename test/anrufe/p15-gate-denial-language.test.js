@@ -133,53 +133,6 @@ const CASES = [
       store: { countOutboundCallsSince: (_since, filter) => (filter?.to ? 2 : 0) },
     },
   },
-  {
-    label: "budget_tenant (lesbarer Bucket)",
-    gate: "budget",
-    status: 402,
-    grund: "budget_tenant",
-    deps: { store: { budgetExceeded: () => true } },
-  },
-  {
-    label: "budget_tenant (D7, unbuchbarer Bucket)",
-    gate: "budget",
-    status: 402,
-    grund: "budget_tenant",
-    deps: {
-      store: {
-        budgetExceeded: () => true,
-        tenantBudgetSnapshot: () => ({ capCents: 800, spentCents: null, remainingCents: null }),
-      },
-    },
-  },
-  {
-    label: "reserve_ueber_rest",
-    gate: "reserve_budget",
-    status: 402,
-    grund: "reserve_ueber_rest",
-    deps: {
-      store: {
-        tryReserveOutboundBudget: () => false,
-        reserveExceedsBudget: () => true,
-        tenantBudgetSnapshot: () => ({ capCents: 800, spentCents: 779, remainingCents: 21 }),
-      },
-    },
-    ctx: { reserveCents: 60 },
-  },
-  {
-    label: "reserve_erschoepft",
-    gate: "reserve_budget",
-    status: 402,
-    grund: "reserve_erschoepft",
-    deps: {
-      store: {
-        tryReserveOutboundBudget: () => false,
-        reserveExceedsBudget: () => true,
-        tenantBudgetSnapshot: () => ({ capCents: 800, spentCents: 800, remainingCents: 0 }),
-      },
-    },
-    ctx: { reserveCents: 60 },
-  },
 ];
 
 async function denialFor(testCase, language) {

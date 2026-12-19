@@ -109,7 +109,7 @@ test("K5b-3a: kein Platz bis zum Ende der Frist, der Anruf endet mit klarem Grun
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal(await reserveAnzahl(sql, callId), 1);
+    assert.equal(await reserveAnzahl(sql, callId), 0, "der wartende Anruf haelt keine Budget-Reserve");
     const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "at-capacity:queue-timeout");
     assert.equal(starts().length, 0);
@@ -126,7 +126,7 @@ test("K5b-3a: wird waehrend des Wartens die Anrufpause aktiv, wird nie gewaehlt 
     const antwort = await neueAnrufe().rufeAn(srv);
     assert.equal(antwort.status, HTTP_OK);
     const { callId } = await antwort.json();
-    assert.equal(await reserveAnzahl(sql, callId), 1);
+    assert.equal(await reserveAnzahl(sql, callId), 0, "der wartende Anruf haelt keine Budget-Reserve");
     assert.equal((await pause(srv, true)).status, HTTP_OK);
     const ende = await anrufeBis(bis, sql, gescheitert);
     assert.equal(ende[0].failure_reason, "not-placed:anrufpause");

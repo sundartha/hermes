@@ -43,10 +43,8 @@ import { resolveProvisionRetry } from "./billing/provision-trigger.ts";
 import { createQueue } from "./queue/registry.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { makeCostTruing } from "./billing/cost-truing.ts";
 import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
-import { makeCostCrossCheck } from "./billing/cost-cross-check.ts";
 import {
   makeRequestTenant,
   internalIdentity,
@@ -78,14 +76,9 @@ const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
   internalIdentity,
   OWNER_ID,
   TENANT_REJECT,
-  audit,
-  messaging,
-  budgetReservierung: store.budgetReservierung,
 });
 
 const metering = makeMetering({ store });
-
-const costCrossCheck = makeCostCrossCheck({ store, config, voiceControl });
 
 const mailer = selectMailer(config);
 
@@ -95,10 +88,8 @@ const durableAudit = makeDurableAudit({ audit, auditStoreRef });
 
 const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, tenantId });
 
-const elKostenRead = {
-  fetchConversation: (conversationId) =>
-    elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId }),
-};
+const leseGespraech = (conversationId) =>
+  elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId });
 
 const ANRUFKOSTEN_ABRUF_FRIST_MS = 10_000;
 
@@ -112,10 +103,6 @@ const anrufkostenLauf = macheAnrufkostenLauf({
       timeoutMs: ANRUFKOSTEN_ABRUF_FRIST_MS,
     }),
   jetzt: jetztMs,
-});
-
-const costTruing = makeCostTruing({
-  store, config, voiceControl, audit: durableAudit, messaging, mailer, elKostenRead,
 });
 
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
@@ -142,7 +129,6 @@ const priceDriftWatch = makePriceDriftWatch({
 
 const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
-  await callFinishOhneUrteil.releaseReserve(call);
 };
 
 const nachholliste = makeNachholliste({ store, abrechnen: (call) => callFinishOhneUrteil.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
@@ -158,7 +144,6 @@ const callFinishOhneUrteil = makeCallFinish({
   qualifiesAsInboxEntry,
   metrics,
   leitungsplaetze: store.leitungsplaetze,
-  budgetReservierung: store.budgetReservierung,
   nachholliste,
 });
 
@@ -192,7 +177,6 @@ const lifecycle = makeCallLifecycle({
   store,
   config,
   finishCall: callFinish.finishCall,
-  releaseReserve: callFinish.releaseReserve,
   voiceControl,
   terminateAndBillCall,
   hangUpAction,
@@ -291,6 +275,7 @@ const deps = {
   store,
   audit,
   callFinish,
+  leseGespraech,
   lifecycle,
   provisioning,
   outboundGates,
@@ -300,8 +285,6 @@ const deps = {
   ttsStore,
   directiveSynth,
   voiceRender,
-  costTruing,
-  costCrossCheck,
   durableAudit,
   durableAuditFor,
   outageWatch,

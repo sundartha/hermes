@@ -1,4 +1,4 @@
-import { MAX_CALL_DURATION_CAP_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 const ERSTER_PLATZ_NACH_LEASE = 4;
@@ -16,8 +16,7 @@ const FRISTEN = Object.freeze({
     bedingung: AKTIV_SQL,
     offen: istAktiv,
     faelligUm: `COALESCE(frist_hoechstdauer_at, ${ABGEHOBEN_PLUS_DAUER})`,
-    parameter: [MAX_CALL_DURATION_CAP_S],
-    dauerS: (call) => call.maxDurationS || MAX_CALL_DURATION_CAP_S,
+    parameter: [ELEVENLABS_HOECHSTDAUER_S],
   },
   geld: {
     feld: "fristGeldAt",
@@ -28,18 +27,6 @@ const FRISTEN = Object.freeze({
     bedingung: AKTIV_SQL,
     offen: istAktiv,
     faelligUm: "COALESCE(frist_geld_at, answered_at::timestamptz)",
-    parameter: [],
-    dauerS: () => 0,
-  },
-  reserve: {
-    feld: "fristReserveAt",
-    leaseFeld: "fristReserveLeaseBis",
-    versucheFeld: "fristReserveVersuche",
-    leaseSpalte: "frist_reserve_lease_bis",
-    versucheSpalte: "frist_reserve_versuche",
-    bedingung: "frist_reserve_at IS NOT NULL",
-    offen: (call) => Boolean(call.fristReserveAt),
-    faelligUm: "frist_reserve_at",
     parameter: [],
   },
   abfrage: {
@@ -70,8 +57,6 @@ const FRISTEN = Object.freeze({
 const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3, max_duration_s = COALESCE($4::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const SETZEN_GELD_SQL =
   "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0, frist_geld_lease_bis = NULL WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
-const SETZEN_RESERVE_SQL =
-  "UPDATE call SET frist_reserve_at = $3, frist_reserve_versuche = 0 WHERE tenant_id = $1 AND id = $2";
 const SETZEN_ABFRAGE_SQL =
   "UPDATE call SET frist_abfrage_at = $3, frist_abfrage_versuche = 0 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
 const FEHLERSERIE_SQL =
@@ -144,8 +129,6 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_SQL, [tenantId, callId, faelligAt, maxDurationS]])),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
-    setzeReserve: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_RESERVE_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_ABFRAGE_SQL, [tenantId, callId, faelligAt]])),
     fortschreibeFehlerserie: async ({ callId, tenantId, permanent }) => {

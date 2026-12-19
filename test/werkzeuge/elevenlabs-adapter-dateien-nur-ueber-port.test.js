@@ -28,11 +28,11 @@ test("Der Nummern-Port liefert Registrar und Trunk-Schreiber nur bei eingeschalt
   assert.equal(typeof port.inboundTrunkSchreiberWennErlaubt, "function");
 });
 
-test("Der Outbound-Port reicht Konstante, Sprachwahl und Ende-Zeitpunkt des Anrufstarts durch", async () => {
+test("Der Outbound-Port reicht Antwortgrund, Sprachwahl und Ende-Zeitpunkt des Anrufstarts durch", async () => {
   const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
   const port = elevenlabsOutbound();
   assert.equal(port.ANSWERED_REASON_NOT_ANSWERED, "call_duration_secs_zero_not_answered");
-  assert.equal(typeof port.ELEVENLABS_PROVIDER_MAX_DURATION_S, "number");
+  assert.equal(Object.hasOwn(port, "ELEVENLABS_PROVIDER_MAX_DURATION_S"), false, "der Port fuehrt keinen eigenen Dauer-Deckel des Anbieters mehr");
   assert.equal(typeof port.callLocaleOf, "function");
   assert.equal(typeof port.endeZeitpunktFuer, "function");
 });

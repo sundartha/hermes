@@ -22,6 +22,7 @@ const EINMAL = 1;
 const NIE = 0;
 const ZWEI_INSTANZEN = 2;
 const TARIF_CENTS = 7;
+const KEINE_CENT = 0;
 const EINE_MINUTE = 1;
 const TAKTE_BIS_NACHGEHOLT = 10;
 const TAKT_MS = 200;
@@ -188,7 +189,7 @@ async function auflegenBeiGesperrterAbrechnung(lage) {
   return { a, vorher };
 }
 
-test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den Anruf genau einmal mit 7 Cent", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den Anruf genau einmal mit einer Minute und ohne Cent-Schätzung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitNachholAufbau(t, async (lage) => {
     const { a, vorher } = await auflegenBeiGesperrterAbrechnung(lage);
     await a.stop();
@@ -196,7 +197,7 @@ test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den
     const neu = await lage.starte();
     await abgerechnetOderTakteVorbei(lage, neu);
     assert.ok((await lage.stand()).abgerechnet, "nach dem Start ist der Anruf abgerechnet");
-    assert.equal((await lage.kosten()) - vorher, TARIF_CENTS);
+    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung beim Nachbuchen");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE]);
   });
 });
@@ -223,13 +224,13 @@ test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird e
       await sperre.end();
     }
     await lage.sql(SPERRE_ENTFERNEN);
-    assert.equal((await lage.kosten()) - vorher, TARIF_CENTS, "genau 7 Cent, nicht 14");
+    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung, auch nicht doppelt");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Nutzungsereignis voice_minute");
     await Promise.all([a.stop(), b.stop()]);
     const neu = await lage.starte();
     const takte = vorkommen(neu.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
     await lage.warte([neu], () => vorkommen(neu.stdout, TAKT_MELDUNG) >= takte);
-    assert.equal((await lage.kosten()) - vorher, TARIF_CENTS, "nach dem Neustart nicht ein zweites Mal gebucht");
+    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "auch nach dem Neustart keine Cent-Schätzung");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE]);
   });
 });
@@ -254,7 +255,7 @@ test("7775-K8: scheitert beim Auflegen nur das Speichern des Endes, wird nichts 
     const stand = await lage.stand();
     assert.ok(stand.abgerechnet, "nach dem gespeicherten Ende ist der Anruf abgerechnet");
     assert.notEqual(stand.status, "active");
-    assert.equal((await lage.kosten()) - vorher, TARIF_CENTS);
+    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung beim Nachbuchen");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "das Ereignis voice_minute trägt eine Minute, nicht 0");
   });
 });

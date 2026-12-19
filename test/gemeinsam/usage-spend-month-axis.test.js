@@ -4,11 +4,7 @@ import {
   makeDefaultState,
   usageFor,
   trackUsage,
-  addVoiceUsageCostCents,
-  spendMonthUsageCents,
-  budgetExceeded,
-  reserveExceedsBudget,
-  tryReserveOutboundBudget,
+  addResearchFeeCostCents,
 } from "../../src/store/state-ops.js";
 import { emptyUsage } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -49,38 +45,22 @@ test("(a) trackUsage: Monatswechsel verwirft den alten Monats-Zaehler, costCents
   assert.equal(usage.spendMonthKey, "2026-07");
 });
 
-test("(b) spendMonthUsageCents: aelterer gespeicherter Monat liest 0, aktueller Monat liest den vollen Wert", () => {
-  const bucket = { ...emptyUsage(), spendMonthKey: "2026-06", spendMonthCostCents: 500 };
-  assert.equal(spendMonthUsageCents(bucket, JULY_ISO), 0, "gespeicherter Monat ist aelter als nowIso -> 0 (Bucket bleibt unangetastet)");
-  assert.equal(spendMonthUsageCents(bucket, JUNE_ISO), 500, "gleicher Monat -> voller Wert");
-});
-
 test("(c) MONOTONIE: ein Schreibvorgang mit AELTEREM Anker stempelt den Schluessel nicht zurueck", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 700, JULY_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 700, JULY_ISO);
   let usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-07");
   assert.equal(usage.spendMonthCostCents, 700);
-  assert.equal(
-    spendMonthUsageCents(usage, JUNE_ISO),
-    700,
-    "Leseprojektion mit einem AELTEREN nowIso liest weiterhin den vollen (autoritativen) Wert",
-  );
-  addVoiceUsageCostCents(s, TENANT_A, 50, JUNE_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 50, JUNE_ISO);
   usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthCostCents, 750, "akkumuliert weiter auf dem autoritativen (spaeteren) Schluessel");
   assert.equal(usage.spendMonthKey, "2026-07", "kein Rueckwaerts-Stempel auf Juni");
 });
 
-test("(d) ZUKUNFT: ein Schluessel in der Zukunft liest NICHT als frischer Monat und wird nicht zurueckgestempelt", () => {
+test("(d) ZUKUNFT: ein Schluessel in der Zukunft wird nicht zurueckgestempelt", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 300, SEPT_ISO);
-  assert.equal(
-    spendMonthUsageCents(usageFor(s, TENANT_A), JULY_ISO),
-    300,
-    "liest den Zukunfts-Wert, NICHT 0 - eine falsch gestellte Uhr darf den Cap nicht umgehen",
-  );
-  addVoiceUsageCostCents(s, TENANT_A, 20, JULY_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 300, SEPT_ISO);
+  addResearchFeeCostCents(s, TENANT_A, 20, JULY_ISO);
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-09", "kein Rueckwaerts-Stempel auf Juli");
   assert.equal(usage.spendMonthCostCents, 320, "akkumuliert weiter auf dem Zukunfts-Schluessel");
@@ -157,42 +137,12 @@ test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefa
   assert.equal(usage.spendMonthCostCents, 0);
 });
 
-test("(k) INERTHEIT: alle fuenf Gate-Praedikate sind gegen die Spend-Monat-Achse blind", () => {
-  const cfg = PRICES;
-  function buildState(costCents, monthAxis) {
-    const s = makeDefaultState();
-    s.usage[TENANT_A] = { ...emptyUsage(), costCents, ...monthAxis };
-    return s;
-  }
-  const NEUTRAL_AXIS = {};
-  const LOUD_AXIS = { spendMonthKey: "2026-01", spendMonthCostCents: 999_999 };
-  for (const costCents of [500, 900]) {
-    const neutral = buildState(costCents, NEUTRAL_AXIS);
-    const loud = buildState(costCents, LOUD_AXIS);
-    assert.equal(
-      budgetExceeded(neutral, TENANT_A, cfg),
-      budgetExceeded(loud, TENANT_A, cfg),
-      `budgetExceeded muss bei costCents=${costCents} unabhaengig von der Monats-Achse sein`,
-    );
-    assert.equal(
-      reserveExceedsBudget(neutral, TENANT_A, 10, cfg),
-      reserveExceedsBudget(loud, TENANT_A, 10, cfg),
-      `reserveExceedsBudget bei costCents=${costCents}`,
-    );
-    assert.equal(
-      tryReserveOutboundBudget(neutral, TENANT_A, 10, cfg),
-      tryReserveOutboundBudget(loud, TENANT_A, 10, cfg),
-      `tryReserveOutboundBudget bei costCents=${costCents}`,
-    );
-  }
-});
-
 test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der Schluessel bleibt ungestempelt", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 100);
+  addResearchFeeCostCents(s, TENANT_A, 100);
   trackUsage(s, TENANT_A, TOKENS_60_CENT, PRICES);
   const usage = usageFor(s, TENANT_A);
-  assert.equal(usage.costCents, 100 + CENT_TRANSFER, "100 (Voice) + 60 (Cent-Uebertrag) - Preisformel bit-identisch zum Bestand");
+  assert.equal(usage.costCents, 100 + CENT_TRANSFER, "100 (Suchgebuehr) + 60 (Cent-Uebertrag) - Preisformel bit-identisch zum Bestand");
   assert.equal(usage.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "Sub-Cent-Rest bit-identisch zum Bestand");
   assert.equal(usage.inputTokens, 650_000);
   assert.equal(usage.spendMonthKey, null, "ohne Anker wird NIE gestempelt (fail-closed: kein frischer Monat ohne Uhr)");
@@ -207,7 +157,7 @@ test("(l) ops-Ebene OHNE nowIso: die BESTANDS-Felder bleiben bit-identisch, der 
 test("(m) unlesbarer Anker: Schluessel bleibt erhalten, Zaehler akkumuliert, kein Reset auf 0", () => {
   const s = makeDefaultState();
   s.usage[TENANT_A] = { ...emptyUsage(), spendMonthKey: "2026-07", spendMonthCostCents: 400 };
-  addVoiceUsageCostCents(s, TENANT_A, 50, "kaputt");
+  addResearchFeeCostCents(s, TENANT_A, 50, "kaputt");
   const usage = usageFor(s, TENANT_A);
   assert.equal(usage.spendMonthKey, "2026-07", "ein unlesbarer Anker darf den Schluessel nicht loeschen");
   assert.equal(usage.spendMonthCostCents, 450, "Zaehler akkumuliert trotz unlesbarem Anker weiter");
@@ -215,7 +165,7 @@ test("(m) unlesbarer Anker: Schluessel bleibt erhalten, Zaehler akkumuliert, kei
 
 test("(n) UTC-Ableitung schlaegt naive lokale Ableitung: ein Offset-ISO faellt in den korrekten UTC-Monat", () => {
   const s = makeDefaultState();
-  addVoiceUsageCostCents(s, TENANT_A, 10, "2026-08-01T01:00:00+02:00");
+  addResearchFeeCostCents(s, TENANT_A, 10, "2026-08-01T01:00:00+02:00");
   assert.equal(usageFor(s, TENANT_A).spendMonthKey, "2026-07");
 });
 

@@ -1,6 +1,5 @@
 import { E164, normNum } from "./begriffe/rufnummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "./begriffe/nummern-vergabe.ts";
-import { RESERVE_LEAD_MINUTES, outboundReserveCents } from "./begriffe/abrechnung.ts";
 import { STT_PROFILE, isSttProfile } from "./telephony/stt-profile.ts";
 import { usableFallbackProvider } from "./llm/provider.ts";
 import { inboundElAccessDefects } from "./elevenlabs/inbound-path-decision.ts";
@@ -136,56 +135,6 @@ export function llmFallbackFindings({
   ];
 }
 
-const SECONDS_PER_MINUTE = 60;
-
-export const SPEND_CAP_FINDING = Object.freeze({
-  TENANT_DEFAULT_UNSET: "tenant_default_unset",
-  WORST_CASE_UNAFFORDABLE: "worst_case_unaffordable",
-});
-
-function affordableCallDurationS(tenantDefaultCents: number, maxTariffCents: number): number {
-  return Math.floor(tenantDefaultCents / maxTariffCents) * SECONDS_PER_MINUTE;
-}
-
-export function spendCapCoherence({
-  tenantDefaultCents,
-  platformCapCents,
-  maxTariffCents,
-}: {
-  tenantDefaultCents: number;
-  platformCapCents: number;
-  maxTariffCents: number;
-}): Befund[] {
-  if (tenantDefaultCents === 0) {
-    return [
-      {
-        code: SPEND_CAP_FINDING.TENANT_DEFAULT_UNSET,
-        fatal: false,
-        message:
-          `DEFAULT_TENANT_BUDGET_CENTS=0 (Sentinel: kein Tenant-Default) - jeder Tenant ` +
-          `ohne eigene tenant_budget-Zeile faellt auf MAX_BUDGET_EUR*100=${String(platformCapCents)} ` +
-          "als Pro-Tenant-Decke zurueck (effectiveCapCents Stufe 3).",
-      },
-    ];
-  }
-  const reserveCents = outboundReserveCents(maxTariffCents);
-  if (reserveCents > tenantDefaultCents) {
-    const maxDurationS = affordableCallDurationS(tenantDefaultCents, maxTariffCents);
-    return [
-      {
-        code: SPEND_CAP_FINDING.WORST_CASE_UNAFFORDABLE,
-        fatal: true,
-        message:
-          `Worst-Case-Reserve ${String(reserveCents)} Cent (VOICE_TARIFF_DEFAULT_CENTS=${String(maxTariffCents)} ` +
-          `* ${String(RESERVE_LEAD_MINUTES)} Vorlauf-Minuten) uebersteigt die Tenant-Decke DEFAULT_TENANT_BUDGET_CENTS=${String(tenantDefaultCents)} ` +
-          `- der teuerste Zielverkehr traegt unter dieser Decke nur noch ${String(maxDurationS)}s Gespraech. ` +
-          `Abhilfe: DEFAULT_TENANT_BUDGET_CENTS auf mindestens ${String(reserveCents)} anheben.`,
-      },
-    ];
-  }
-  return [];
-}
-
 export function unpricedModels(modelIds: string[], modelPricesUsd: object): string[] {
   return modelIds.filter((id) => !Object.hasOwn(modelPricesUsd, id));
 }
@@ -208,37 +157,6 @@ export function stalePriceFindings(
         `Preisstaffel '${modelId}' wurde am ${price.asOf} abgerufen (aelter als ` +
         `${String(MODEL_PRICE_MAX_AGE_DAYS)} Tage) - Raten gegen ${price.source} pruefen.`,
     }));
-}
-
-export const VOICE_TARIFF_FLOOR_FINDING = Object.freeze({
-  BELOW_FULL_COST: "voice_tariff_below_full_cost",
-});
-
-export function voiceTariffFloorFindings({
-  domesticTariffCents,
-  fullCostFloorCents,
-  coveragePercent,
-  minCoveragePercent,
-}: {
-  domesticTariffCents: number;
-  fullCostFloorCents: number;
-  coveragePercent: number;
-  minCoveragePercent: number;
-}): Befund[] {
-  const belowFloor = domesticTariffCents < fullCostFloorCents;
-  if (!belowFloor) return [];
-  return [
-    {
-      code: VOICE_TARIFF_FLOOR_FINDING.BELOW_FULL_COST,
-      fatal: false,
-      message:
-        `VOICE_TARIFF_DOMESTIC_CENTS=${String(domesticTariffCents)} liegt unter der Vollkostenschwelle ` +
-        `VOICE_TARIFF_FULL_COST_FLOOR_CENTS=${String(fullCostFloorCents)} (Abgleich-Deckung ${String(coveragePercent)}%, ` +
-        `COST_TRUING_MIN_COVERAGE_PERCENT=${String(minCoveragePercent)}% - Kontext, seit KV2-10 kein ` +
-        "Ausloeser mehr) - der gesenkte Tarif ist der Buchungswert jedes nicht abgeglichenen Calls " +
-        "und wird von der Messung nicht gedeckt.",
-    },
-  ];
 }
 
 const PROVIDER_RATE_ANCHOR_MICRO = 920000;
@@ -266,78 +184,8 @@ export function providerRateOutOfBand(rateMicro: number): Befund[] {
   ];
 }
 
-export const PLAN_CAP_FINDING = Object.freeze({
-  PLAN_CAP_UNDERIVABLE: "plan_cap_underivable",
-  PLAN_CAP_WORST_CASE_UNAFFORDABLE: "plan_cap_worst_case_unaffordable",
-});
-
-interface PlanCapEingabe {
-  slugs: string[];
-  capForSlug: (slug: string) => number;
-}
-
-function derivePlanCaps({ slugs, capForSlug }: PlanCapEingabe): {
-  derived: { slug: string; capCents: number }[];
-  underivableSlugs: string[];
-} {
-  const derived: { slug: string; capCents: number }[] = [];
-  const underivableSlugs: string[] = [];
-  for (const slug of slugs) {
-    let capCents: number;
-    try {
-      capCents = capForSlug(slug);
-    } catch {
-      underivableSlugs.push(slug);
-      continue;
-    }
-    derived.push({ slug, capCents });
-  }
-  return { derived, underivableSlugs };
-}
-
-export function planCapUnderivableFindings({ slugs, capForSlug }: PlanCapEingabe): Befund[] {
-  const { underivableSlugs } = derivePlanCaps({ slugs, capForSlug });
-  if (!underivableSlugs.length) return [];
-  return [
-    {
-      code: PLAN_CAP_FINDING.PLAN_CAP_UNDERIVABLE,
-      fatal: true,
-      message:
-        `Katalog-Slug(s) ${underivableSlugs.join(",")} haben KEINE ableitbare Kostendecke ` +
-        "(fehlender Kopffreiheit-Eintrag in PLAN_CAP_HEADROOM, src/billing/plan-caps.ts) - " +
-        "CATALOG_SLUGS und PLAN_CAP_HEADROOM sind auseinandergelaufen. Kopffreiheit ergaenzen.",
-    },
-  ];
-}
-
-export function planCapReserveFindings({
-  slugs,
-  capForSlug,
-  maxTariffCents,
-}: PlanCapEingabe & { maxTariffCents: number }): Befund[] {
-  const { derived } = derivePlanCaps({ slugs, capForSlug });
-  if (!derived.length) return [];
-  const reserveCents = outboundReserveCents(maxTariffCents);
-  const smallestCap = derived.reduce((min, entry) => (entry.capCents < min.capCents ? entry : min));
-  if (reserveCents <= smallestCap.capCents) return [];
-  return [
-    {
-      code: PLAN_CAP_FINDING.PLAN_CAP_WORST_CASE_UNAFFORDABLE,
-      fatal: true,
-      message:
-        `Worst-Case-Reserve ${String(reserveCents)} Cent (VOICE_TARIFF_DEFAULT_CENTS=${String(maxTariffCents)} ` +
-        `* ${String(RESERVE_LEAD_MINUTES)} Vorlauf-Minuten) uebersteigt die kleinste Plan-Decke ` +
-        `(${smallestCap.slug}=${String(smallestCap.capCents)} Cent) - ein Tenant mit diesem Plan faellt ` +
-        "schon beim ERSTEN Anruf ins Reserve-Gate (402). Der Tarif ist KEIN Hebel: Decke und " +
-        "Reserve skalieren beide mit ihm. Abhilfe: inkludierte Minuten/Kopffreiheit des Plans " +
-        "anheben (PLAN_CATALOG, PLAN_CAP_HEADROOM).",
-    },
-  ];
-}
-
 export const ALERT_CHANNEL_FINDING = Object.freeze({
   UNSET: "platform_alert_sms_unset",
-  UNSET_WITH_ACTIVE_WARNING: "platform_alert_sms_unset_with_active_warning",
   BOTH_UNSET_WITH_OUTBOUND: "platform_alert_channels_unset_with_outbound",
 });
 
@@ -390,7 +238,6 @@ export function kostenAlarmFindings({ billing, mail }: AlarmEingabe): Befund[] {
 interface AlarmKanalEingabe {
   platformAlertSmsTo?: unknown;
   betterstackAlertUrl?: unknown;
-  platformSpendWarnPercent?: number | null;
   platformAlertMailTo?: unknown;
   mailerVorhanden?: unknown;
   outageAlertWindowMs?: number | null;
@@ -417,7 +264,6 @@ function istPositiv(wert: number | null | undefined): boolean {
 export function alertChannelFindings({
   platformAlertSmsTo,
   betterstackAlertUrl,
-  platformSpendWarnPercent,
   platformAlertMailTo,
   mailerVorhanden,
   outageAlertWindowMs,
@@ -434,17 +280,6 @@ export function alertChannelFindings({
           "BREVO_API_KEY noch SMTP_HOST), obwohl OUTAGE_ALERT_WINDOW_MS>0 - der " +
           "systematische-Ausfall-Melder haette KEINEN Betreiber-Kanal. Mindestens einen " +
           "vollstaendigen Kanal setzen ODER OUTAGE_ALERT_WINDOW_MS=0.",
-      },
-    ];
-  if (istPositiv(platformSpendWarnPercent))
-    return [
-      {
-        code: ALERT_CHANNEL_FINDING.UNSET_WITH_ACTIVE_WARNING,
-        fatal: true,
-        message:
-          "PLATFORM_ALERT_SMS_TO ist leer, obwohl " +
-          "PLATFORM_SPEND_WARN_PERCENT>0 - die Plattform-Spend-Warnung haette keinen " +
-          "Empfaenger. Empfaenger setzen ODER PLATFORM_SPEND_WARN_PERCENT=0 (Warnung bewusst aus).",
       },
     ];
   return [
@@ -477,56 +312,6 @@ export function platformAlertSenderFindings({
       "(Mail bleibt unberuehrt, PLATFORM_ALERT_MAIL_TO). Ursache: keine aktive " +
       "Bootstrap-Nummer (resolveBootstrapAlertSender liefert null).",
   }];
-}
-
-export const COST_TRUING_BOOKING_FINDING = Object.freeze({
-  REQUIRED_TYPES_EMPTY: "cost_truing_required_types_empty",
-  REQUIRED_TYPES_UNASSIGNABLE: "cost_truing_required_types_unassignable",
-  COVERAGE_BELOW_THRESHOLD: "cost_truing_coverage_below_threshold",
-});
-
-export function costTruingBookingFindings({
-  requiredRecordTypes,
-  assignableRecordTypes,
-  coveragePercent,
-  minCoveragePercent,
-}: {
-  requiredRecordTypes: string[];
-  assignableRecordTypes: readonly string[];
-  coveragePercent: number;
-  minCoveragePercent: number;
-}): Befund[] {
-  const findings: Befund[] = [];
-  if (requiredRecordTypes.length === 0) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.REQUIRED_TYPES_EMPTY,
-      fatal: true,
-      message:
-        "COST_TRUING_REQUIRED_RECORD_TYPES ist leer - ein Dienst, der Geld zurueckerstattet, " +
-        "ohne zu wissen, wogegen er Vollstaendigkeit prueft, darf nicht starten. Erst die " +
-        "Pflicht-Menge aus einem Live-Beleg setzen.",
-    });
-  }
-  const unassignable = requiredRecordTypes.filter((t) => !assignableRecordTypes.includes(t));
-  if (unassignable.length > 0) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.REQUIRED_TYPES_UNASSIGNABLE,
-      fatal: true,
-      message:
-        `COST_TRUING_REQUIRED_RECORD_TYPES fordert ${unassignable.join(",")} - kein zuordenbarer ` +
-        `Belegtyp. Zuordenbar sind exakt: ${assignableRecordTypes.join(",")}.`,
-    });
-  }
-  if (coveragePercent < minCoveragePercent) {
-    findings.push({
-      code: COST_TRUING_BOOKING_FINDING.COVERAGE_BELOW_THRESHOLD,
-      fatal: false,
-      message:
-        `Deckungsquote ${String(coveragePercent)}% liegt unter COST_TRUING_MIN_COVERAGE_PERCENT=${String(minCoveragePercent)}% ` +
-        "- Korrekturbuchungen laufen auf einer duennen Datenlage.",
-    });
-  }
-  return findings;
 }
 
 export const LATENT_COST_PATH_FINDING = Object.freeze({

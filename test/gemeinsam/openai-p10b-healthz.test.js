@@ -20,11 +20,8 @@ const DEPLOY_INFO_CONFIG = withConfigNamespaces({
   deployedCommit: "p10b-test-commit",
   allowedCountryCodes: ["+49"],
   maxCallsPerHour: 20,
-  budgetMonthEnabled: false,
   multiTenant: true,
   paymentCurrency: "eur",
-  platformSpendCapCents: 3000,
-  defaultTenantBudgetCents: 1500,
 });
 
 async function startDeployInfoApp() {

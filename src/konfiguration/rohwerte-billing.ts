@@ -3,7 +3,6 @@ import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
-const VOICE_TARIFF_DOMESTIC_PREFIXES = ["+49", "+33", "+44"];
 const OUTAGE_ALERT_DEBOUNCE_HOURS_DEFAULT = 6;
 const OUTAGE_ALERT_RETRY_MINUTES_DEFAULT = 15;
 const INBOUND_OUTAGE_ALERT_WINDOW_HOURS_DEFAULT = 6;
@@ -12,24 +11,11 @@ const PLATFORM_HOLD_ESCALATION_HOURS_DEFAULT = 24;
 
 interface BillingEnv {
   BETTERSTACK_ALERT_URL?: string | undefined;
-  BUDGET_MONTH_ENABLED?: string | undefined;
-  COST_ALERT_DEBOUNCE_MS?: string | undefined;
-  COST_CALIBRATION_MIN_SAMPLES?: string | undefined;
-  COST_DRIFT_WARN_PERCENT?: string | undefined;
-  COST_SETTLE_DEADLINE_HOURS?: string | undefined;
-  COST_TRUING_COVERAGE_STALL_SWEEPS?: string | undefined;
-  COST_TRUING_DELAY_MINUTES?: string | undefined;
-  COST_TRUING_MAX_ATTEMPTS?: string | undefined;
-  COST_TRUING_MIN_COVERAGE_PERCENT?: string | undefined;
-  COST_TRUING_REQUIRED_RECORD_TYPES?: string | undefined;
   COST_TRUING_SWEEP_INTERVAL_MS?: string | undefined;
-  DEFAULT_TENANT_BUDGET_CENTS?: string | undefined;
-  EL_EVIDENCE_MIN_AGE_MINUTES?: string | undefined;
   INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
   INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS?: string | undefined;
   INBOUND_OUTAGE_ALERT_MIN_FAILURES?: string | undefined;
   INBOUND_OUTAGE_ALERT_WINDOW_MS?: string | undefined;
-  KOSTEN_HEARTBEAT_FENSTER_H?: string | undefined;
   NUMBER_MONTHLY_COST_CENTS?: string | undefined;
   OUTAGE_ALERT_DEBOUNCE_MS?: string | undefined;
   OUTAGE_ALERT_FAIL_SHARE_PERCENT?: string | undefined;
@@ -42,7 +28,6 @@ interface BillingEnv {
   PLATFORM_ALERT_SMS_TO?: string | undefined;
   PLATFORM_FIXED_COST_CENTS_PER_MONTH?: string | undefined;
   PLATFORM_HOLD_ESCALATION_MAX_AGE_MS?: string | undefined;
-  PLATFORM_SPEND_WARN_PERCENT?: string | undefined;
   PRICE_DRIFT_MIN_INTERVAL_MS?: string | undefined;
   PRICE_DRIFT_UNKNOWN_ESCALATE_AFTER?: string | undefined;
   PROVIDER_CURRENCY?: string | undefined;
@@ -57,11 +42,6 @@ interface BillingEnv {
   TTS_CHARACTER_QUOTA?: string | undefined;
   TTS_CHARACTER_QUOTA_WARN_PERCENT?: string | undefined;
   TTS_QUOTA_CYCLE_ANCHOR_DAY?: string | undefined;
-  VOICE_TARIFF_DEFAULT_CENTS?: string | undefined;
-  VOICE_TARIFF_DOMESTIC_CENTS?: string | undefined;
-  VOICE_TARIFF_FULL_COST_FLOOR_CENTS?: string | undefined;
-  VOICE_TARIFF_GRUNDBETRAG_CENTS?: string | undefined;
-  VOICE_TARIFF_INBOUND_CENTS?: string | undefined;
 }
 
 type Helfer<K extends keyof ReturnType<typeof umgebungMit>> = Pick<ReturnType<typeof umgebungMit>, K>;
@@ -84,69 +64,19 @@ function zahlungsRohwerte(
 
 function abgleichRohwerte(
   env: BillingEnv,
-  { csvEnv, numEnv }: Helfer<"csvEnv" | "numEnv">,
+  { numEnv }: Helfer<"numEnv">,
 ) {
   return {
-    costTruingDelayMinutes: numEnv("COST_TRUING_DELAY_MINUTES", env.COST_TRUING_DELAY_MINUTES, { fallback: 30, min: 0 }),
     costTruingSweepIntervalMs: numEnv("COST_TRUING_SWEEP_INTERVAL_MS", env.COST_TRUING_SWEEP_INTERVAL_MS, {
       fallback: MS_PER_HOUR,
       min: MS_PER_MINUTE,
       max: MAX_TIMER_DELAY_MS,
     }),
-    costTruingMaxAttempts: numEnv("COST_TRUING_MAX_ATTEMPTS", env.COST_TRUING_MAX_ATTEMPTS, { fallback: 5, min: 1 }),
-    costSettleDeadlineHours: numEnv("COST_SETTLE_DEADLINE_HOURS", env.COST_SETTLE_DEADLINE_HOURS, { fallback: 48, min: 1 }),
-    elEvidenceMinAgeMinutes: numEnv("EL_EVIDENCE_MIN_AGE_MINUTES", env.EL_EVIDENCE_MIN_AGE_MINUTES, { fallback: 15, min: 0 }),
-    costTruingRequiredRecordTypes: csvEnv(env.COST_TRUING_REQUIRED_RECORD_TYPES),
-    costTruingMinCoveragePercent: numEnv("COST_TRUING_MIN_COVERAGE_PERCENT", env.COST_TRUING_MIN_COVERAGE_PERCENT, { fallback: 80, min: 0, max: 100 }),
-    costTruingCoverageStallSweeps: numEnv("COST_TRUING_COVERAGE_STALL_SWEEPS", env.COST_TRUING_COVERAGE_STALL_SWEEPS, { fallback: 8, min: 1 }),
-    kostenHeartbeatFensterH: numEnv("KOSTEN_HEARTBEAT_FENSTER_H", env.KOSTEN_HEARTBEAT_FENSTER_H, { fallback: 6, min: 0 }),
-    costDriftWarnPercent: numEnv("COST_DRIFT_WARN_PERCENT", env.COST_DRIFT_WARN_PERCENT, { fallback: 50, min: 0 }),
-    costAlertDebounceMs: numEnv("COST_ALERT_DEBOUNCE_MS", env.COST_ALERT_DEBOUNCE_MS, { fallback: MS_PER_DAY, min: 0 }),
-    costCalibrationMinSamples: numEnv("COST_CALIBRATION_MIN_SAMPLES", env.COST_CALIBRATION_MIN_SAMPLES, {
-      fallback: 20,
-      min: 1,
-    }),
   };
 }
 
-function tarifRohwerte(
-  env: BillingEnv,
-  { numEnv, routeCentsEnv }: Helfer<"numEnv" | "routeCentsEnv">,
-  kostenprofile: readonly string[],
-) {
+function meldewegRohwerte(env: BillingEnv) {
   return {
-    voiceTariffDomesticCents: numEnv("VOICE_TARIFF_DOMESTIC_CENTS", env.VOICE_TARIFF_DOMESTIC_CENTS, {
-      fallback: 20,
-      min: 0,
-    }),
-    voiceTariffDefaultCents: numEnv("VOICE_TARIFF_DEFAULT_CENTS", env.VOICE_TARIFF_DEFAULT_CENTS, {
-      fallback: 30,
-      min: 0,
-    }),
-    voiceTariffInboundCents: numEnv("VOICE_TARIFF_INBOUND_CENTS", env.VOICE_TARIFF_INBOUND_CENTS, {
-      fallback: 6,
-      min: 0,
-    }),
-    voiceTariffFullCostFloorCents: numEnv(
-      "VOICE_TARIFF_FULL_COST_FLOOR_CENTS",
-      env.VOICE_TARIFF_FULL_COST_FLOOR_CENTS,
-      { fallback: 15, min: 0 },
-    ),
-    voiceTariffGrundbetragCentsJeRoute: routeCentsEnv(
-      "VOICE_TARIFF_GRUNDBETRAG_CENTS",
-      env.VOICE_TARIFF_GRUNDBETRAG_CENTS,
-      kostenprofile,
-    ),
-    voiceTariffDomesticPrefixes: VOICE_TARIFF_DOMESTIC_PREFIXES,
-    defaultTenantBudgetCents: numEnv("DEFAULT_TENANT_BUDGET_CENTS", env.DEFAULT_TENANT_BUDGET_CENTS, {
-      fallback: 1500,
-      min: 0,
-    }),
-    platformSpendWarnPercent: numEnv(
-      "PLATFORM_SPEND_WARN_PERCENT",
-      env.PLATFORM_SPEND_WARN_PERCENT,
-      { fallback: 80, min: 0, max: 100 },
-    ),
     platformAlertSmsTo: env.PLATFORM_ALERT_SMS_TO ?? "",
     betterstackAlertUrl: leseBetterStackAlertUrl(env),
   };
@@ -217,12 +147,9 @@ function alarmRohwerte(
 
 function kontingentRohwerte(
   env: BillingEnv,
-  { boolEnv, numEnv }: Helfer<"boolEnv" | "numEnv">,
+  { numEnv }: Helfer<"numEnv">,
 ) {
   return {
-    budgetMonthEnabled: boolEnv("BUDGET_MONTH_ENABLED", env.BUDGET_MONTH_ENABLED, {
-      fallback: false,
-    }),
     ttsCharacterQuota: numEnv("TTS_CHARACTER_QUOTA", env.TTS_CHARACTER_QUOTA, {
       fallback: 39981,
       min: 1,
@@ -270,16 +197,15 @@ function kontingentRohwerte(
 export function rohwerteBilling(
   env: BillingEnv,
   umgebung: ReturnType<typeof umgebungMit>,
-  kostenprofile: readonly string[],
 ): ReturnType<typeof zahlungsRohwerte> &
   ReturnType<typeof abgleichRohwerte> &
-  ReturnType<typeof tarifRohwerte> &
+  ReturnType<typeof meldewegRohwerte> &
   ReturnType<typeof alarmRohwerte> &
   ReturnType<typeof kontingentRohwerte> {
   return {
     ...zahlungsRohwerte(env, umgebung),
     ...abgleichRohwerte(env, umgebung),
-    ...tarifRohwerte(env, umgebung, kostenprofile),
+    ...meldewegRohwerte(env),
     ...alarmRohwerte(env, umgebung),
     ...kontingentRohwerte(env, umgebung),
   };

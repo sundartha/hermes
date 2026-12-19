@@ -10,7 +10,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  stampBudgetPeriod,
   tenantExists,
 } from "../../src/store/state-ops.js";
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
@@ -29,7 +28,7 @@ function storeOn(s) {
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
     billingHoldActive: () => null,
-    stampBudgetPeriod: (t, iso) => stampBudgetPeriod(s, t, iso).changed,
+    stampBudgetPeriod: () => false,
     clearBillingHold: async () => {},
     ensureTenant: async () => {},
   };

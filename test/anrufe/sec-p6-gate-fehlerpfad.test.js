@@ -59,15 +59,9 @@ function kettenStore(overrides = {}) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
-    budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
-    tryReserveOutboundBudget: () => true,
-    tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 350, remainingCents: 650 }),
-    reserveExceedsBudget: () => true,
-    claimPlatformSpendWarning: () => null,
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
-    releaseOutboundReserveCents: () => true,
     persistCall: async () => {},
     createCall: (felder) => ({ id: "call_secp6", ...felder }),
     recordCostProfile: () => {},
@@ -171,7 +165,6 @@ const VARIANTE = Object.freeze({
   STANDARD: "standard",
   EINGESCHRAENKT: "eingeschraenkt",
   BEZAHLPFLICHTIG: "bezahlpflichtig",
-  RESERVE_SCHEITERT: "reserve_scheitert",
 });
 
 const VARIANTEN = Object.freeze({
@@ -190,10 +183,6 @@ const VARIANTEN = Object.freeze({
     config: {},
   },
   [VARIANTE.BEZAHLPFLICHTIG]: { store: {}, config: { paymentEnabled: true } },
-  [VARIANTE.RESERVE_SCHEITERT]: {
-    store: { tryReserveOutboundBudget: () => false },
-    config: {},
-  },
 });
 
 const KETTEN_QUELLEN = Object.freeze({
@@ -207,21 +196,15 @@ const KETTEN_QUELLEN = Object.freeze({
   tenantInactive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
   nutzungsereignisseNachladen: VARIANTE.STANDARD,
-  budgetExceeded: VARIANTE.STANDARD,
-  tenantBudgetSnapshot: VARIANTE.STANDARD,
   withStoreLock: VARIANTE.STANDARD,
-  tryReserveOutboundBudget: VARIANTE.STANDARD,
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
-  reserveExceedsBudget: VARIANTE.RESERVE_SCHEITERT,
   activeCallsForSql: VARIANTE.STANDARD,
 });
 
 const NICHT_KETTEN_QUELLEN = Object.freeze([
   "billingHoldActive",
   "numberRecordByE164",
-  "claimPlatformSpendWarning",
   "activeCallsFor",
-  "releaseOutboundReserveCents",
   "createCall",
   "persistCall",
   "recordCostProfile",
@@ -280,7 +263,7 @@ test("SEC-P6-3: ein geworfenes Gate BRICHT AB - spaetere Gates laufen nicht", as
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(aufrufe.get("tryReserveOutboundBudget") || 0, 0, "ein spaeteres Gate lief");
+  assert.equal(aufrufe.get("nutzungsereignisseNachladen") || 0, 0, "ein spaeteres Gate lief");
   assert.equal(wahlversuche, 0);
 });
 
@@ -311,7 +294,7 @@ test("SEC-P6-5: wirft audit() selbst, wird die Ablehnung trotzdem zugestellt", a
 
 test("SEC-P6-6: der Fehlerpfad ist als gate_error auditiert und nennt kein Innenleben", async () => {
   const zeilen = [];
-  const { store, aufrufe } = zaehlenderStore(kettenStore(), "budgetExceeded");
+  const { store, aufrufe } = zaehlenderStore(kettenStore(), "resolveProfile");
   const { status, body } = await postCall({
     store,
     aufrufe,
@@ -321,19 +304,10 @@ test("SEC-P6-6: der Fehlerpfad ist als gate_error auditiert und nennt kein Innen
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
   const zeile = zeilen.find((kandidat) => kandidat.includes(`grund=${GATE_ERROR_GRUND}`));
   assert.ok(zeile, `keine Audit-Zeile mit grund=${GATE_ERROR_GRUND}: ${zeilen.join(" | ")}`);
-  assert.ok(zeile.includes("gate=budget"), `die Zeile nennt das gescheiterte Gate nicht: ${zeile}`);
+  assert.ok(zeile.includes("gate=resolve_profile"), `die Zeile nennt das gescheiterte Gate nicht: ${zeile}`);
   const antwort = JSON.stringify(body);
   assert.ok(!antwort.includes(WURF_MARKER), "die Antwort traegt die Meldung des Wurfs");
-  assert.ok(!antwort.includes("budgetExceeded"), "die Antwort traegt einen internen Namen");
-});
-
-test("SEC-P6-6b: eine sterbende Fruehwarnung lehnt NICHT ab (eigener try/catch bleibt)", async () => {
-  const { status, wahlversuche } = await postMitWerfenderQuelle(
-    "claimPlatformSpendWarning",
-    VARIANTE.STANDARD,
-  );
-  assert.equal(status, HTTP_OK, "eine Warnung darf nie ablehnen");
-  assert.equal(wahlversuche, 1);
+  assert.ok(!antwort.includes("resolveProfile"), "die Antwort traegt einen internen Namen");
 });
 
 test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im Sprechtext abgelehnt, die Kette lehnt mit gate_error ab", async () => {

@@ -71,7 +71,7 @@ const WIDGET_DEFS: Record<WidgetId, WidgetDef> = {
   [WIDGET_AGENT_STATUS]: { title: "Hermes Agent Status", wing: WING_DARK_STATIC },
   [WIDGET_MY_NUMBER]: { title: "Hermes Agent Number", wing: WING_DARK_STATIC },
   [WIDGET_CALLS]: { title: "Hermes Call List", wing: WING_DARK_STATIC },
-  [WIDGET_CALL]: { file: "call.html", title: "Hermes Call", wing: WING_DARK_LIVE },
+  [WIDGET_CALL]: { title: "Hermes Call", wing: WING_DARK_LIVE },
 };
 
 const BODY_CLOSE = "</body>";

@@ -154,11 +154,11 @@ test("jeder auditierte Deny traegt den Grund als eigenes Feld (GAP-35)", async (
     assert.ok(denial.audit.detail.includes("grund=land"));
   }
   {
-    const deps = makeDeps({ store: { budgetExceeded: () => true } });
+    const deps = makeDeps({ config: { maxCallsPerHour: 5 }, store: { countOutboundCallsSince: () => 5 } });
     const { gates } = makeOutboundGates(deps);
-    const denial = await gateBy(gates, "budget").run(baseCtx());
-    assert.equal(denial.audit.grund, "budget_tenant");
-    assert.ok(denial.audit.detail.includes("grund=budget_tenant"));
+    const denial = await gateBy(gates, "number_gate").run(baseCtx());
+    assert.equal(denial.audit.grund, "stundenlimit");
+    assert.ok(denial.audit.detail.includes("grund=stundenlimit"));
   }
 });
 

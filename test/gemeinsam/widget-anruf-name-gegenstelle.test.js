@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
-import { ausgelieferteWidgets, skriptbloecke } from "./hilfe-7235-widgets.js";
+import { anrufMeta, BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const ERGEBNIS = "ui/notifications/tool-result";
@@ -23,6 +23,9 @@ function knoten() {
     setAttribute(name, wert) {
       this.attribute[name] = wert;
     },
+    getAttribute(name) {
+      return this.attribute[name] ?? null;
+    },
     removeAttribute(name) {
       delete this.attribute[name];
     },
@@ -38,10 +41,12 @@ function karte(sprache) {
   };
   hole(".w").className = "w";
   const hoerer = [];
-  const woerter = BESCHRIFTUNGEN[sprache];
   const fenster = {
-    document: { querySelector: hole },
-    HermesI18n: { uebersetze: (schluessel) => woerter[schluessel] ?? schluessel, observe() {} },
+    document: {
+      querySelector: hole,
+      querySelectorAll: (sel) => (sel === "[data-i18n]" ? [...knoten_je_wahl.values()].filter((k) => "data-i18n" in k.attribute) : []),
+      documentElement: { lang: "" },
+    },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage() {} },
     __hermesUiReady: true,
@@ -51,8 +56,8 @@ function karte(sprache) {
     clearTimeout() {},
   };
   fenster.window = fenster;
-  vm.runInContext(skriptbloecke(ANRUF).filter((s) => s.includes("TOOL_GET_STATUS")).at(-1), vm.createContext(fenster));
-  const schicke = (inhalt) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", ...inhalt } } } }));
+  vm.runInContext(kartenSkript(ANRUF), vm.createContext(fenster));
+  const schicke = (inhalt) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { _meta: anrufMeta(sprache), structuredContent: { call_id: "c1", ...inhalt } } } }));
   const kopf = () => hole("[data-hud-phase]").text;
   return { schicke, kopf, hole };
 }

@@ -5,7 +5,7 @@ import { hasWidget, widgetTitle, widgetHtml, WIDGET_CALL } from "../../src/ui/wi
 import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
-import { uebersetzungsskripteImKopf } from "../helpers/widget-uebersetzung.js";
+import { kartenFluegel, KARTEN_FLUEGEL_PX, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 
 const SLOT_NAMES = [
   "status",
@@ -106,6 +106,7 @@ function crossRealmPlain(value) {
 }
 
 const KENNUNG_BRUECKE = "function handleHostMessage";
+const BILDER_JE_STATUS = 8;
 
 function skriptInhalte(html) {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((treffer) => treffer[1]);
@@ -130,17 +131,12 @@ function zuLaufendeSkripte(options) {
   return skriptInhalte(widgetHtml(WIDGET_CALL)).filter((inhalt) => inhalt === eigenes || inhalt === bruecke);
 }
 
-function uebersetzungsskript() {
-  const [skript] = uebersetzungsskripteImKopf(widgetHtml(WIDGET_CALL));
-  assert.ok(skript, "call.html bringt im <head> das Uebersetzungsskript mit, das HermesI18n mit uebersetze setzt");
-  return skript;
-}
-
 function runOwnScript(doc, options) {
   const sandbox = {};
-  sandbox.document = doc;
+  const fluegel = options && options.fluegel;
+  sandbox.document = fluegel ? fluegel.dokument(doc) : doc;
   sandbox.window = sandbox;
-  sandbox.HermesWingCanvas = options && options.hermesWingCanvas;
+  if (fluegel) Object.assign(sandbox, fluegel.globale);
   sandbox._posted = [];
   sandbox.parent = { postMessage: (msg) => sandbox._posted.push(msg) };
   const listeners = {};
@@ -174,7 +170,6 @@ function runOwnScript(doc, options) {
   if (options && options.readyBeforeScript) sandbox[UI_READY_FLAG] = true;
 
   vm.createContext(sandbox);
-  if (options && options.withI18n) vm.runInContext(uebersetzungsskript(), sandbox);
   for (const skript of zuLaufendeSkripte(options)) vm.runInContext(skript, sandbox);
 
   return {
@@ -218,11 +213,9 @@ test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots re
   assert.ok(!html.includes('class="foot-mark"') && !html.includes('class="meander"'), "Wortmarke und Maeander-Fries entfallen im Entwurf");
 });
 
-test("T-W1-call-AC4: Inline-Skript enthaelt Poll-Konstante + alle Tool-Namen + den Sendeweg", () => {
+test("T-W1-call-AC4: das Skript der Karte enthaelt den Abfragetakt, alle Tool-Namen und den Sendeweg", () => {
   const html = widgetHtml("call");
   assert.match(html, /setInterval/);
-  assert.match(html, /POLL_INTERVAL_MS\s*=\s*5000/);
-  assert.match(html, /POLL_CONNECTING_MS\s*=\s*3000/);
   assert.match(html, /"get_call_status"/);
   assert.match(html, /"get_call_result"/);
   assert.match(html, /"cancel_call"/);
@@ -617,41 +610,36 @@ test("T-W1-call-AC-wing: Statuswechsel spiegelt sich als CSS-Klassenwechsel (Fal
   assert.notEqual(docA.wing().style.display, "none", "ohne Engine bleibt die CSS-WingMark sichtbar");
 
   const docB = makeFakeDocument();
-  const setStatusCalls = [];
-  const fakeHandle = { setStatus: (s) => setStatusCalls.push(s) };
-  const fakeMountCalls = [];
-  const envB = runOwnScript(docB, {
-    hermesWingCanvas: { mount: (host, opts) => (fakeMountCalls.push({ host, opts }), fakeHandle) },
-  });
+  const fluegel = kartenFluegel();
+  const envB = runOwnScript(docB, { fluegel });
   docB.slot("call_id").textContent = "call_1";
+  fluegel.naechstesBild();
 
-  assert.equal(fakeMountCalls.length, 1, "Engine wird beim Init genau einmal montiert");
-  assert.equal(fakeMountCalls[0].opts.size, 72, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
+  assert.equal(fluegel.neueLeinwaende.length, 1, "die Karte haengt die gebuendelte Engine nach dem ersten Bild genau einmal ein");
+  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
   assert.equal(docB.wing().style.display, "none", "CSS-Wing wird nach erfolgreichem Mount versteckt");
 
+  const karteBilder = [];
   for (const [status, expectedClass] of statusToWingClass) {
     envB.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
       params: { structuredContent: { call_id: "call_1", status, duration_s: 1, last_transcript_lines: [], failure_reason: null } } });
     assert.equal(docB.wing().className, expectedClass, `CSS-Klassenwechsel bleibt aktiv (Fallback-Kompatibilitaet): ${status}`);
+    karteBilder.push(fluegel.bilder(BILDER_JE_STATUS));
   }
-  assert.deepEqual(setStatusCalls, ["connecting", "working", "success", "error", "error"],
-    "Engine-Pfad: setStatus() erhaelt dieselbe WingMark-Zuordnung wie der CSS-Klassenwechsel (cancelled->error)");
+  const engineStatus = ["connecting", "working", "success", "error", "error"];
+  assert.ok(karteBilder[0].length > 0, "die Engine der Karte zeichnet");
+  assert.deepEqual(karteBilder, referenzBilder({ bild: fluegel.bild, schritte: engineStatus.map((status) => [status, BILDER_JE_STATUS]) }),
+    "Engine-Pfad: die Engine zeichnet je Status wie nach setStatus() mit derselben WingMark-Zuordnung wie der CSS-Klassenwechsel (cancelled->error)");
 });
 
 test("T-W1-call-AC-wing-mount-throws: HermesWingCanvas.mount() wirft -> engineHandle bleibt null, CSS-Fallback-Wing bleibt sichtbar (Fail-Safe, Absolute Regel 3)", () => {
   const doc = makeFakeDocument();
-  const fakeMountCalls = [];
-  const env = runOwnScript(doc, {
-    hermesWingCanvas: {
-      mount: (host, opts) => {
-        fakeMountCalls.push({ host, opts });
-        throw new Error("mount kaputt");
-      },
-    },
-  });
+  const fluegel = kartenFluegel({ zeichenflaeche: false });
+  const env = runOwnScript(doc, { fluegel });
   doc.slot("call_id").textContent = "call_1";
+  fluegel.naechstesBild();
 
-  assert.equal(fakeMountCalls.length, 1, "Mount wurde versucht");
+  assert.equal(fluegel.neueLeinwaende.length, 1, "Mount wurde versucht");
   assert.notEqual(doc.wing().style.display, "none",
     "CSS-WingMark bleibt sichtbar nach fehlgeschlagenem Mount - kein leeres Loch statt Marke");
 
@@ -661,38 +649,37 @@ test("T-W1-call-AC-wing-mount-throws: HermesWingCanvas.mount() wirft -> engineHa
   }, "kein Crash beim Statuswechsel - engineHandle blieb null statt eines kaputten Handles");
   assert.equal(doc.wing().className, "wing wing--dark wing--working", "CSS-Klassenwechsel funktioniert weiterhin");
   assert.notEqual(doc.wing().style.display, "none", "CSS-WingMark bleibt auch nach Statuswechsel sichtbar");
+  assert.deepEqual(fluegel.bilder(BILDER_JE_STATUS), [], "die gescheiterte Engine zeichnet nichts");
 });
 
 test("T-W1-call-AC-wing-mount-missing-dom: fehlender Host- oder Wing-Img-Selektor -> frueher Return, kein mount-Aufruf, CSS-Fallback-Wing bleibt sichtbar", () => {
-  const fakeMountCallsHost = [];
+  const fluegelOhneHost = kartenFluegel();
   const docNoHost = withMissingSelector(makeFakeDocument(), "[data-wing-canvas]");
-  runOwnScript(docNoHost, {
-    hermesWingCanvas: { mount: (host, opts) => (fakeMountCallsHost.push({ host, opts }), { setStatus: () => {} }) },
-  });
-  assert.equal(fakeMountCallsHost.length, 0, "kein mount-Aufruf ohne Host-Element ([data-wing-canvas] fehlt)");
+  runOwnScript(docNoHost, { fluegel: fluegelOhneHost });
+  fluegelOhneHost.naechstesBild();
+  assert.equal(fluegelOhneHost.neueLeinwaende.length, 0, "kein mount-Aufruf ohne Host-Element ([data-wing-canvas] fehlt)");
   assert.notEqual(docNoHost.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne Host-Element");
 
-  const fakeMountCallsImg = [];
+  const fluegelOhneBild = kartenFluegel();
   const docNoImg = withMissingSelector(makeFakeDocument(), "[data-wing] img");
-  runOwnScript(docNoImg, {
-    hermesWingCanvas: { mount: (host, opts) => (fakeMountCallsImg.push({ host, opts }), { setStatus: () => {} }) },
-  });
-  assert.equal(fakeMountCallsImg.length, 0, "kein mount-Aufruf ohne wingImg-Element ([data-wing] img fehlt)");
+  runOwnScript(docNoImg, { fluegel: fluegelOhneBild });
+  fluegelOhneBild.naechstesBild();
+  assert.equal(fluegelOhneBild.neueLeinwaende.length, 0, "kein mount-Aufruf ohne wingImg-Element ([data-wing] img fehlt)");
   assert.notEqual(docNoImg.wing().style.display, "none", "CSS-WingMark bleibt sichtbar ohne wingImg-Element");
 });
 
 test("T-W1-call-AC-wing-mount-src: mount() erhaelt die src des ausgelieferten [data-wing] img-Elements (Verdrahtungs-Beweis, nicht nur Groesse)", () => {
   const doc = makeFakeDocument();
-  const fakeMountCalls = [];
-  const fakeHandle = { setStatus: () => {} };
-  runOwnScript(doc, {
-    hermesWingCanvas: { mount: (host, opts) => (fakeMountCalls.push({ host, opts }), fakeHandle) },
-  });
-  const wingImg = doc.querySelector("[data-wing] img");
+  const fluegel = kartenFluegel({ bildGeladen: false });
+  runOwnScript(doc, { fluegel });
+  fluegel.naechstesBild();
 
-  assert.equal(fakeMountCalls.length, 1, "Engine wird beim Init genau einmal montiert");
-  assert.equal(fakeMountCalls[0].opts.size, 72, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
-  assert.equal(fakeMountCalls[0].opts.src, wingImg.src, "mount() erhaelt src des tatsaechlichen [data-wing] img-Elements");
+  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird beim Init genau einmal montiert");
+  assert.equal(fluegel.leinwand.style.width, `${KARTEN_FLUEGEL_PX}px`, "Mount-Groesse = 72px-Fluegel der Verbindungszeile");
+  assert.equal(fluegel.bild.hoerer.length, 1, "die Engine wartet auf das Laden des tatsaechlichen [data-wing] img-Elements");
+  fluegel.bild.laedt();
+  assert.ok(fluegel.bilder(1).join("").length > 0, "nach dem Laden dieses Elements zeichnet die Engine den Fluegel");
+  assert.deepEqual(fluegel.neueBilder, [], "die Engine laedt kein zweites Bild aus einer anderen Quelle");
 });
 
 test("T-W1-call-AC-status-pill: Status-Pill-Labels ueber alle 5 Status (EN-Keys; Uebersetzung via HermesI18n, s. mcp-ui-widget-i18n)", () => {
@@ -716,7 +703,7 @@ test("T-W1-call-AC-status-pill: Status-Pill-Labels ueber alle 5 Status (EN-Keys;
 
 test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de uebersetzt Status-Pill + HUD-Phase live (T2-02/S5)", () => {
   const doc = makeFakeDocument();
-  const env = runOwnScript(doc, { withI18n: true });
+  const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
 
   env.emit({
@@ -732,7 +719,7 @@ test("T-W1-call-AC-status-pill-locale: tool-result mit hermes/locale=de ueberset
   assert.equal(doc.querySelector("[data-hud-phase]").textContent, "Hermes spricht gerade.", "DE: HUD-Phase uebersetzt");
 
   const docEn = makeFakeDocument();
-  const envEn = runOwnScript(docEn, { withI18n: true });
+  const envEn = runOwnScript(docEn);
   docEn.slot("call_id").textContent = "call_1";
   envEn.emit({
     jsonrpc: "2.0",
@@ -773,18 +760,19 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
   }
 });
 
-test("T-W1-call-AC-hud-ring-sync: JS-Konstanten (WING_CANVAS_SIZE_PX, RING_RADIUS_PX) decken sich mit CSS/SVG (kein stiller Drift zwischen den Sprachschichten)", () => {
+test("T-W1-call-AC-hud-ring-sync: die Groesse beim Einhaengen der Engine deckt sich mit dem CSS, kein SVG-Ring mehr", () => {
   const html = widgetHtml("call");
 
   const cssWingSize = Number((html.match(/\.verbindung \.wing-wrap\{--wing-size:(\d+)px/) || [])[1]);
-  const jsWingSize = Number((html.match(/WING_CANVAS_SIZE_PX\s*=\s*(\d+)/) || [])[1]);
-  assert.ok(cssWingSize > 0 && jsWingSize > 0, "beide Werte im ausgelieferten HTML gefunden");
-  assert.equal(jsWingSize, cssWingSize, "Canvas-Mount-Groesse (JS WING_CANVAS_SIZE_PX) = --wing-size (CSS)");
+  const fluegel = kartenFluegel();
+  runOwnScript(makeFakeDocument(), { fluegel });
+  fluegel.naechstesBild();
+  const eingehaengt = fluegel.neueLeinwaende.map((leinwand) => Number.parseInt(leinwand.style.width, 10));
+  assert.ok(cssWingSize > 0, "--wing-size im ausgelieferten HTML gefunden");
+  assert.deepEqual(eingehaengt, [cssWingSize], "Canvas-Mount-Groesse = --wing-size (CSS)");
 
   const svgRadii = [...html.matchAll(/<circle[^>]*\br="(\d+)"/g)].map((m) => Number(m[1]));
-  const jsRingRadius = Number((html.match(/RING_RADIUS_PX\s*=\s*(\d+)/) || [])[1]);
   assert.equal(svgRadii.length, 0, "kein SVG-Ring mehr im Entwurf");
-  assert.ok(svgRadii.every((r) => r === jsRingRadius), "SVG r-Attribut (beide Kreise) = RING_RADIUS_PX (JS)");
 });
 
 test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget", () => {
@@ -793,14 +781,13 @@ test("T-W1-call-AC-size: ausgeliefertes call.html bleibt unter dem 260KB-Budget"
 
 test("T-W1-call-AC-wing-mount-image: mount() erhaelt das vorhandene [data-wing] img-Element selbst, damit die Engine den Fluegel nicht ein zweites Mal dekodiert", () => {
   const doc = makeFakeDocument();
-  const fakeMountCalls = [];
-  runOwnScript(doc, {
-    hermesWingCanvas: { mount: (host, opts) => (fakeMountCalls.push({ host, opts }), { setStatus: () => {} }) },
-  });
-  const wingImg = doc.querySelector("[data-wing] img");
+  const fluegel = kartenFluegel();
+  runOwnScript(doc, { fluegel });
+  fluegel.naechstesBild();
 
-  assert.equal(fakeMountCalls.length, 1, "Engine wird genau einmal montiert");
-  assert.equal(fakeMountCalls[0].opts.image, wingImg, "opts.image ist genau das ausgelieferte [data-wing] img-Element");
+  assert.equal(fluegel.neueLeinwaende.length, 1, "Engine wird genau einmal montiert");
+  assert.ok(fluegel.bilder(1).join("").length > 0, "die Engine zeichnet sofort mit dem geladenen [data-wing] img-Element");
+  assert.deepEqual(fluegel.neueBilder, [], "opts.image ist genau das ausgelieferte [data-wing] img-Element, die Engine legt kein eigenes Bild an");
 });
 
 function texteIn(knoten) {
@@ -809,7 +796,7 @@ function texteIn(knoten) {
 
 test("Kriterium 10: laufende Zeilen kommen als Rolle und Text, die Karte mit fr beschriftet die Gegenseite ueber hermes/labels und den Agenten mit Hermes, der Text bleibt woertlich", () => {
   const doc = makeFakeDocument();
-  const env = runOwnScript(doc, { withI18n: true });
+  const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
   const meta = anrufMeta("fr");
   const gegenseiteGesagt = "Hallo <b>da</b>";

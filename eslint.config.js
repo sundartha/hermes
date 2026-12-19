@@ -29,15 +29,6 @@ const PROCESS_ENV_REGEL = {
   message:
     "process.env nur in src/config.ts verwenden (G35, CLAUDE.md). Neue Konfiguration braucht drei Schritte: den Schlüssel in rawConfig und im passenden Namensraum von CONFIG_NAMESPACES in src/config.ts anlegen, die Variable in .env.example eintragen und render.yaml prüfen.",
 };
-const KALIBRIERUNG_IMPORTE = {
-  paths: ENDUNGEN_LISTE.map((endung) => ({
-    name: `../telephony/outbound-gates.${endung}`,
-    importNames: ["tariffCentsPerMin"],
-    message:
-      "Die Kosten-Kalibrierung rechnet mit dem Tarif aus der Konfiguration, nicht mit tariffCentsPerMin der Gates (P5-12).",
-  })),
-};
-
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
@@ -107,9 +98,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "telnyx-belegabruf",
-    nurIn: ["src/billing/cost-truing.ts", "src/telephony/adapters/telnyx/voice.js"],
+    nurIn: ["src/telephony/adapters/telnyx/voice.js"],
     meldung:
-      "Den Telnyx-Belegabruf gibt es nur im Kosten-Abgleich src/billing/cost-truing.ts und im Telnyx-Adapter (LCT P3); Geld- und Gate-Pfade rufen ihn nie auf. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
+      "Den Telnyx-Belegabruf gibt es nur im Telnyx-Adapter (LCT P3); Geld- und Gate-Pfade rufen ihn nie auf. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
   },
   {
     name: "kein-anrufzeit-gate",
@@ -177,13 +168,12 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "inbound-tarif",
     nurIn: [
-      "src/billing/cost-calibration.ts",
       "src/billing/metering.ts",
       "src/config.ts",
       "src/konfiguration/rohwerte-billing.ts",
     ],
     meldung:
-      "Der Inbound-Tarif wird nur in src/billing/metering.ts (Buchung) und src/billing/cost-calibration.ts (Wächter) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
+      "Der Inbound-Tarif wird nur in src/billing/metering.ts (Buchung) gelesen und nur in src/config.ts gesetzt (KV-P2-5).",
   },
   {
     name: "hermes-tts-aufruf",
@@ -577,13 +567,6 @@ const dateiBloecke = [
       "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN],
     },
   },
-  {
-    name: "kalibrierung-ohne-gate-tarif",
-    files: [`src/billing/cost-calibration.${ENDUNGEN}`],
-    rules: {
-      "no-restricted-imports": ["error", KALIBRIERUNG_IMPORTE],
-    },
-  },
 ];
 const TS_ORDNER = "{src,test,tools,scripts}";
 const TS_DATEIEN = [`${TS_ORDNER}/**/*.${TS_ENDUNGEN}`];
@@ -888,23 +871,6 @@ export default [
         { object: "globalThis", property: "setImmediate", message: UHR_MELDUNG },
         { object: "globalThis", property: "setTimeout", message: UHR_MELDUNG },
         { object: "globalThis", property: "setInterval", message: UHR_MELDUNG },
-      ],
-    },
-  },
-  {
-    name: "uhr-als-wert-quellen-kalibrierung",
-    files: [`src/billing/cost-calibration.${ENDUNGEN}`],
-    ignores: UHR_QUELLEN_BESTAND,
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            ...ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG })),
-            ...KALIBRIERUNG_IMPORTE.paths,
-          ],
-          patterns: [{ regex: "(^|/)utils/(timer|uhr-warten)(\\.(js|ts))?$", importNames: ["sleep", "defaultSetTimer"], message: UHR_MELDUNG }],
-        },
       ],
     },
   },

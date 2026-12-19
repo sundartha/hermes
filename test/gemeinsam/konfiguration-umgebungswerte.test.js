@@ -18,14 +18,14 @@ import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 
-const BUDGET_EUR_GUELTIG = 12.5;
+const BETRAG_EUR_GUELTIG = 12.5;
 const NEUNUNDZWANZIG_CENT_IN_EUR = 0.29;
 const NEUNUNDZWANZIG_CENT = 29;
 const TOTLUFT_OBERGRENZE_S = 300;
 const LEERLAUF_OBERGRENZE = 50;
 const ANRUFE_JE_STUNDE_FALLBACK = 6;
-const BUDGET_EUR_FALLBACK = 8;
-const BUDGET_EUR_MIT_NACHKOMMA = 8.5;
+const BETRAG_EUR_FALLBACK = 8;
+const BETRAG_EUR_MIT_NACHKOMMA = 8.5;
 const MS_JE_TAG = 86_400_000;
 
 function neueBefunde(vorher) {
@@ -105,18 +105,18 @@ test('Kill-Switch: OUTBOUND_FROZEN="1" -> Fatal + Fallback false (Boot-Refusal s
   }
 });
 
-test("T-P2-01: NaN-Budget -> numEnv sammelt Fatal (nennt MAX_BUDGET_EUR)", () => {
-  numEnv("MAX_BUDGET_EUR", "acht", { fallback: 8, min: 0, integer: false });
+test("T-P2-01: NaN-Dezimalwert -> numEnv sammelt Fatal (nennt BEISPIEL_BETRAG_EUR)", () => {
+  numEnv("BEISPIEL_BETRAG_EUR", "acht", { fallback: 8, min: 0, integer: false });
   assert.ok(
-    nennt(configFatalErrors(), "MAX_BUDGET_EUR"),
-    "configFatalErrors muss MAX_BUDGET_EUR nennen",
+    nennt(configFatalErrors(), "BEISPIEL_BETRAG_EUR"),
+    "configFatalErrors muss BEISPIEL_BETRAG_EUR nennen",
   );
 });
 
-test("T-P2-02: gueltiges Budget -> kein neuer Fatal, korrekter Float-Wert", () => {
+test("T-P2-02: gueltiger Dezimalwert -> kein neuer Fatal, korrekter Float-Wert", () => {
   const before = configFatalErrors().length;
-  const wert = numEnv("MAX_BUDGET_EUR", "12.5", { fallback: 8, min: 0, integer: false });
-  assert.equal(wert, BUDGET_EUR_GUELTIG);
+  const wert = numEnv("BEISPIEL_BETRAG_EUR", "12.5", { fallback: 8, min: 0, integer: false });
+  assert.equal(wert, BETRAG_EUR_GUELTIG);
   assert.equal(configFatalErrors().length, before, "valider Wert darf keinen Fatal erzeugen");
 });
 
@@ -218,14 +218,14 @@ test("T-P2-07: Int-Trailing-Muell '120abc' -> Fatal + Fallback (kein stiller Tei
 
 test("T-P2-08: Float-Trailing-Muell '8.5abc' -> Fatal + Fallback (kein stiller Teilwert 8.5)", () => {
   const before = configFatalErrors().length;
-  const wert = numEnv("MAX_BUDGET_EUR", "8.5abc", { fallback: 8, min: 0, integer: false });
+  const wert = numEnv("BEISPIEL_BETRAG_EUR", "8.5abc", { fallback: 8, min: 0, integer: false });
   assert.equal(
     wert,
-    BUDGET_EUR_FALLBACK,
+    BETRAG_EUR_FALLBACK,
     "teil-numerischer Float-Muell darf NICHT still auf 8.5 kippen, sondern Fallback",
   );
   assert.ok(
-    nennt(neueBefunde(before), "MAX_BUDGET_EUR"),
+    nennt(neueBefunde(before), "BEISPIEL_BETRAG_EUR"),
     "'8.5abc' muss einen Fatal erzeugen, der die Var nennt",
   );
 });
@@ -236,8 +236,8 @@ test("T-P2-09: Rand-Whitespace bleibt gueltig (Int '  6  ' und Float '  8.5  ' -
   assert.equal(ganzzahl, ANRUFE_JE_STUNDE_FALLBACK, "Rand-Whitespace um eine Ganzzahl bleibt gueltig");
   assert.equal(configFatalErrors().length, beforeInt, "getrimmte gueltige Ganzzahl erzeugt keinen Fatal");
   const beforeFloat = configFatalErrors().length;
-  const dezimal = numEnv("MAX_BUDGET_EUR", "  8.5  ", { fallback: 8, min: 0, integer: false });
-  assert.equal(dezimal, BUDGET_EUR_MIT_NACHKOMMA, "Rand-Whitespace um eine Dezimalzahl bleibt gueltig");
+  const dezimal = numEnv("BEISPIEL_BETRAG_EUR", "  8.5  ", { fallback: 8, min: 0, integer: false });
+  assert.equal(dezimal, BETRAG_EUR_MIT_NACHKOMMA, "Rand-Whitespace um eine Dezimalzahl bleibt gueltig");
   assert.equal(configFatalErrors().length, beforeFloat, "getrimmte gueltige Dezimalzahl erzeugt keinen Fatal");
 });
 
@@ -446,34 +446,6 @@ test("Umgebungsparser Listen und URL: csvEnv trimmt und laesst Leeres weg, strip
   assert.equal(stripTrailingSlash("https://a.example/"), "https://a.example");
   assert.equal(stripTrailingSlash("https://a.example//"), "https://a.example/");
   assert.equal(stripTrailingSlash("https://a.example"), "https://a.example");
-});
-
-test("Umgebungsparser Routenkarte: gueltige Profil:Cent-Paare landen in der Karte, jeder andere Eintrag ist ein Befund", async () => {
-  const frisch = await frischMitUmgebung(
-    {
-      VOICE_TARIFF_GRUNDBETRAG_CENTS:
-        " el_convai_sip:12 ,telnyx_budget:0,bogus:5,telnyx_inbound_budget,telnyx_inbound_budget:-1,telnyx_inbound_budget:x,telnyx_inbound_budget:1.5,:7",
-    },
-    () => import("../../src/config.ts?umgebung-routenkarte"),
-  );
-  assert.deepEqual(frisch.config.billing.voiceTariffGrundbetragCentsJeRoute, {
-    el_convai_sip: 12,
-    telnyx_budget: 0,
-  });
-  const erwartetVon = (eintrag) =>
-    `VOICE_TARIFF_GRUNDBETRAG_CENTS="${eintrag}" ist keine gueltige Karte profil:ganze-cent ` +
-    "(gueltige Profile: el_convai_sip|telnyx_budget|telnyx_inbound_budget|telnyx_inbound_el_convai|telnyx_outbound_el_convai).";
-  assert.deepEqual(
-    frisch.configFatalErrors().filter((befund) => befund.includes("VOICE_TARIFF_GRUNDBETRAG_CENTS")),
-    [
-      "bogus:5",
-      "telnyx_inbound_budget",
-      "telnyx_inbound_budget:-1",
-      "telnyx_inbound_budget:x",
-      "telnyx_inbound_budget:1.5",
-      ":7",
-    ].map(erwartetVon),
-  );
 });
 
 test("Umgebungsparser Produktion: RENDER_EXTERNAL_URL gesetzt heisst isProduction true, sonst false", async () => {
@@ -1431,8 +1403,6 @@ test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der
     maxCallsPerHour: 6,
     perTargetCallCap: 3,
     perTargetWindowMs: 86400000,
-    capFarewellLeadMs: 20000,
-    reserveReleaseGraceMs: 15000,
     rateLimitPerMin: 120,
     serverInstanzen: 1,
     csrfEnforce: true,
@@ -1483,8 +1453,6 @@ const SICHERHEIT_STIMME_GESETZT = {
   MAX_CALLS_PER_HOUR: "9",
   PER_TARGET_CALL_CAP: "4",
   PER_TARGET_WINDOW_MS: "5000",
-  CAP_FAREWELL_LEAD_MS: "1234",
-  RESERVE_RELEASE_GRACE_MS: "2345",
   RATE_LIMIT_PER_MIN: "77",
   SERVER_INSTANCES: "6",
   CSRF_ENFORCE: "false",
@@ -1532,8 +1500,6 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     maxCallsPerHour: 9,
     perTargetCallCap: 4,
     perTargetWindowMs: 5000,
-    capFarewellLeadMs: 1234,
-    reserveReleaseGraceMs: 2345,
     rateLimitPerMin: 77,
     serverInstanzen: 6,
     csrfEnforce: false,
@@ -1582,8 +1548,6 @@ const SICHERHEIT_STIMME_GRENZEN = [
   ["MAX_CALLS_PER_HOUR", ["safety", "maxCallsPerHour"], 0, 6],
   ["PER_TARGET_CALL_CAP", ["safety", "perTargetCallCap"], 0, 3],
   ["PER_TARGET_WINDOW_MS", ["safety", "perTargetWindowMs"], 1, 86400000],
-  ["CAP_FAREWELL_LEAD_MS", ["safety", "capFarewellLeadMs"], 0, 20000],
-  ["RESERVE_RELEASE_GRACE_MS", ["safety", "reserveReleaseGraceMs"], 0, 15000],
   ["RATE_LIMIT_PER_MIN", ["safety", "rateLimitPerMin"], 0, 120],
   ["SERVER_INSTANCES", ["safety", "serverInstanzen"], 1, 1],
   ["ELEVENLABS_SYNTH_TIMEOUT_MS", ["voice", "elevenLabsPlayTts", "synthTimeoutMs"], 500, 2000],
@@ -1599,7 +1563,6 @@ const SICHERHEIT_STIMME_GRENZEN = [
 ];
 
 const SICHERHEIT_STIMME_OBERGRENZEN = [
-  ["CAP_FAREWELL_LEAD_MS", ["safety", "capFarewellLeadMs"], 60000, 20000],
   ["ELEVENLABS_SYNTH_TIMEOUT_MS", ["voice", "elevenLabsPlayTts", "synthTimeoutMs"], 10000, 2000],
   ["ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS", ["voice", "elevenLabsPlayTts", "synthTotalTimeoutMs"], 30000, 10000],
   ["ELEVENLABS_TTS_TOKEN_TTL_MS", ["voice", "elevenLabsPlayTts", "tokenTtlMs"], 600000, 60000],
@@ -1704,23 +1667,7 @@ function ladeAbrechnungRohwerte(umgebung) {
 
 const ABRECHNUNG_ZAHLEN = [
   ["PROVIDER_TO_BUCKET_RATE_MICRO", "providerToBucketRateMicro", 920000, 1, undefined],
-  ["COST_TRUING_DELAY_MINUTES", "costTruingDelayMinutes", 30, 0, undefined],
   ["COST_TRUING_SWEEP_INTERVAL_MS", "costTruingSweepIntervalMs", 3600000, 60000, 2147483647],
-  ["COST_TRUING_MAX_ATTEMPTS", "costTruingMaxAttempts", 5, 1, undefined],
-  ["COST_SETTLE_DEADLINE_HOURS", "costSettleDeadlineHours", 48, 1, undefined],
-  ["EL_EVIDENCE_MIN_AGE_MINUTES", "elEvidenceMinAgeMinutes", 15, 0, undefined],
-  ["COST_TRUING_MIN_COVERAGE_PERCENT", "costTruingMinCoveragePercent", 80, 0, 100],
-  ["COST_TRUING_COVERAGE_STALL_SWEEPS", "costTruingCoverageStallSweeps", 8, 1, undefined],
-  ["KOSTEN_HEARTBEAT_FENSTER_H", "kostenHeartbeatFensterH", 6, 0, undefined],
-  ["COST_DRIFT_WARN_PERCENT", "costDriftWarnPercent", 50, 0, undefined],
-  ["COST_ALERT_DEBOUNCE_MS", "costAlertDebounceMs", 86400000, 0, undefined],
-  ["COST_CALIBRATION_MIN_SAMPLES", "costCalibrationMinSamples", 20, 1, undefined],
-  ["VOICE_TARIFF_DOMESTIC_CENTS", "voiceTariffDomesticCents", 20, 0, undefined],
-  ["VOICE_TARIFF_DEFAULT_CENTS", "voiceTariffDefaultCents", 30, 0, undefined],
-  ["VOICE_TARIFF_INBOUND_CENTS", "voiceTariffInboundCents", 6, 0, undefined],
-  ["VOICE_TARIFF_FULL_COST_FLOOR_CENTS", "voiceTariffFullCostFloorCents", 15, 0, undefined],
-  ["DEFAULT_TENANT_BUDGET_CENTS", "defaultTenantBudgetCents", 1500, 0, undefined],
-  ["PLATFORM_SPEND_WARN_PERCENT", "platformSpendWarnPercent", 80, 0, 100],
   ["OUTAGE_ALERT_WINDOW_MS", "outageAlertWindowMs", 3600000, 0, undefined],
   ["OUTAGE_ALERT_MIN_FAILURES", "outageAlertMinFailures", 3, 1, undefined],
   ["OUTAGE_ALERT_MIN_ATTEMPTS", "outageAlertMinAttempts", 20, 1, undefined],
@@ -1743,10 +1690,10 @@ const ABRECHNUNG_ZAHLEN = [
   ["STRIPE_CUSTOMER_RETRY_DELAY_MS", "stripeCustomerRetryDelayMs", 2000, 0, undefined],
 ];
 
-const ABRECHNUNG_ZAHLEN_OHNE_BUDGET = new Set(ABRECHNUNG_ZAHLEN.map(([, schluessel]) => schluessel));
+const ABRECHNUNG_ZAHLEN_SCHLUESSEL = new Set(ABRECHNUNG_ZAHLEN.map(([, schluessel]) => schluessel));
 
 function abrechnungOhneZahlen(billing) {
-  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => !ABRECHNUNG_ZAHLEN_OHNE_BUDGET.has(schluessel)));
+  return Object.fromEntries(Object.entries(billing).filter(([schluessel]) => !ABRECHNUNG_ZAHLEN_SCHLUESSEL.has(schluessel)));
 }
 
 test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschranken", () => {
@@ -1754,17 +1701,12 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
   assert.deepEqual(ist.fehler, []);
   assert.deepEqual(abrechnungOhneZahlen(ist.billing), {
     minutenJeTarif: {},
-    platformSpendCapCents: 3000,
     stripeSecretKey: "",
     stripeApiBase: "https://api.stripe.com",
     paymentCurrency: "eur",
     providerCurrency: "USD",
-    costTruingRequiredRecordTypes: [],
-    voiceTariffGrundbetragCentsJeRoute: {},
-    voiceTariffDomesticPrefixes: ["+49", "+33", "+44"],
     platformAlertSmsTo: "",
     betterstackAlertUrl: "",
-    budgetMonthEnabled: false,
     stripeStarterPriceId: "",
     stripeBusinessPriceId: "",
     stripeNumberSetupPriceId: "",
@@ -1781,30 +1723,20 @@ test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisi
     STRIPE_API_BASE: "https://stripe.example/",
     PAYMENT_CURRENCY: "USD",
     PROVIDER_CURRENCY: "eur",
-    COST_TRUING_REQUIRED_RECORD_TYPES: "a, b",
-    VOICE_TARIFF_GRUNDBETRAG_CENTS: "telnyx_budget:7,el_convai_sip:9",
     PLATFORM_ALERT_SMS_TO: "+4915",
-    BUDGET_MONTH_ENABLED: "true",
     STRIPE_STARTER_PRICE_ID: "preis-a",
     STRIPE_BUSINESS_PRICE_ID: "preis-b",
     STRIPE_WEBHOOK_SECRET: "wh",
-    MAX_BUDGET_EUR: "12.5",
-    VOICE_TARIFF_INBOUND_CENTS: "11",
   });
   assert.deepEqual(ist.fehler, []);
-  assert.equal(ist.billing.platformSpendCapCents, 1250);
   assert.equal(ist.billing.stripeSecretKey, " sk ");
   assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
   assert.equal(ist.billing.paymentCurrency, "usd");
   assert.equal(ist.billing.providerCurrency, "EUR");
-  assert.deepEqual(ist.billing.costTruingRequiredRecordTypes, ["a", "b"]);
-  assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, { telnyx_budget: 7, el_convai_sip: 9 });
   assert.equal(ist.billing.platformAlertSmsTo, "+4915");
-  assert.equal(ist.billing.budgetMonthEnabled, true);
   assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
   assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
   assert.equal(ist.billing.stripeWebhookSecret, "wh");
-  assert.equal(ist.billing.voiceTariffInboundCents, 11);
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {
@@ -1849,18 +1781,6 @@ test("Rohwerte Abrechnung: NUMBER_SETUP_FEE_CENTS wird nicht mehr gelesen, der P
   );
   assert.equal("numberSetupFeeCents" in ist.billing, false, "die Abrechnung hat kein Feld numberSetupFeeCents mehr");
   assert.equal(ist.billing.stripeNumberSetupPriceId, "price_einrichtung_rufnummer", "der Stripe-Preis Einrichtung Rufnummer steht in der Abrechnung");
-});
-
-test("Rohwerte Abrechnung: ungueltiger Schalter und ungueltige Tarifkarte melden den Namen und behalten die Standardwerte", () => {
-  const ist = ladeAbrechnungRohwerte({
-    BUDGET_MONTH_ENABLED: "vielleicht",
-    VOICE_TARIFF_GRUNDBETRAG_CENTS: "unbekannt:5",
-  });
-  assert.equal(ist.billing.budgetMonthEnabled, false);
-  assert.deepEqual(ist.billing.voiceTariffGrundbetragCentsJeRoute, {});
-  for (const name of ["BUDGET_MONTH_ENABLED", "VOICE_TARIFF_GRUNDBETRAG_CENTS"]) {
-    assert.equal(ist.fehler.filter((befund) => befund.includes(name)).length, 1, name);
-  }
 });
 
 test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert in der Umgebung steht", () => {

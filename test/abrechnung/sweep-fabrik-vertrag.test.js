@@ -30,9 +30,7 @@ test("Z-A4: runSweepTick mit einer Fabrik-Rueckgabe, der eine Methode fehlt, WIR
   assert.throws(
     () =>
       runSweepTick({
-        costTruing: { runCostTruingSweep: async () => ({}) },
         provisioning: { settleDueNumberMonthMeters: async () => ({}) },
-        costCrossCheck: { runMonthlyCrossCheck: async () => ({}) },
         outageWatch: unvollstaendigesOutageWatch,
       }),
     /runHoldEscalationSweep is not a function/,
@@ -60,9 +58,7 @@ test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben beider Wachen-Fabriken
     lesePreis: async () => ({}),
   });
   const uebrigeLaeufe = {
-    costCrossCheck: { runMonthlyCrossCheck: async () => ({}) },
     provisioning: { settleDueNumberMonthMeters: async () => ({}) },
-    costTruing: { runCostTruingSweep: async () => ({}) },
   };
   assert.doesNotThrow(() =>
     runSweepTick({
@@ -92,9 +88,7 @@ const MINUTE_MS = 60_000;
 const STUNDE_MS = 60 * MINUTE_MS;
 
 const TEILLAEUFE = [
-  { name: "cost-truing", zweig: "costTruing", methode: "runCostTruingSweep", logTag: "[cost-truing]" },
   { name: "number-month", zweig: "provisioning", methode: "settleDueNumberMonthMeters", logTag: "[number-month]" },
-  { name: "cost-cross-check", zweig: "costCrossCheck", methode: "runMonthlyCrossCheck", logTag: "[cost-cross-check]" },
   { name: "outage-recovery", zweig: "outageWatch", methode: "runRecoverySweep", logTag: "[outage-watch]" },
   { name: "outage-selftest", zweig: "outageWatch", methode: "runAlertChannelSelfTest", logTag: "[outage-watch]" },
   { name: "outage-hold-escalation", zweig: "outageWatch", methode: "runHoldEscalationSweep", logTag: "[outage-watch]" },
@@ -130,7 +124,7 @@ function aufzeichnung() {
 
 const anzahl = (aufrufe, methode) => aufrufe.filter((a) => a.methode === methode).length;
 
-test("Sweep-Takt-1: der Sweep-Takt meldet neun benannte Zeitpläne mit dem Takt aus der Konfiguration an und führt beim Anmelden nichts aus", async () => {
+test("Sweep-Takt-1: der Sweep-Takt meldet sieben benannte Zeitpläne mit dem Takt aus der Konfiguration an und führt beim Anmelden nichts aus", async () => {
   const aufrufe = [];
   const zeitplan = aufzeichnung();
   await starteSweepTakt(konfiguration(STUNDE_MS), wachen(aufrufe), zeitplan);
@@ -139,7 +133,7 @@ test("Sweep-Takt-1: der Sweep-Takt meldet neun benannte Zeitpläne mit dem Takt 
   assert.deepEqual(aufrufe, []);
 });
 
-test("Sweep-Takt-2: jeder Zeitplan ruft genau seinen Teillauf, der Kostenabgleich mit dem Auslöser des Takts", async () => {
+test("Sweep-Takt-2: jeder Zeitplan ruft genau seinen Teillauf", async () => {
   const aufrufe = [];
   const zeitplan = aufzeichnung();
   await starteSweepTakt(konfiguration(STUNDE_MS), wachen(aufrufe), zeitplan);
@@ -149,7 +143,6 @@ test("Sweep-Takt-2: jeder Zeitplan ruft genau seinen Teillauf, der Kostenabgleic
     assert.equal(anzahl(aufrufe, methode), 1, name);
   }
   assert.equal(aufrufe.length, TEILLAEUFE.length);
-  assert.deepEqual(aufrufe[0].argumente, [{ trigger: "interval" }]);
 });
 
 test("Sweep-Takt-3: scheitert ein Teillauf, bleibt sein Log-Kennzeichen erhalten und der Fehler geht an den Zeitplan weiter", async () => {
@@ -168,7 +161,7 @@ test("Sweep-Takt-3: scheitert ein Teillauf, bleibt sein Log-Kennzeichen erhalten
   }
 });
 
-test("Sweep-Takt-4: mit memory laufen alle neun Teilläufe je Takt einmal im Prozess und nicht beim Anmelden", async (t) => {
+test("Sweep-Takt-4: mit memory laufen alle sieben Teilläufe je Takt einmal im Prozess und nicht beim Anmelden", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const aufrufe = [];
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
@@ -192,7 +185,7 @@ async function zweiInstanzen(t) {
   return { clock, aufrufe, queue };
 }
 
-test("Sweep-Takt-5: mit pgboss und zwei Instanzen läuft jeder der neun Teilläufe je Takt genau einmal", async (t) => {
+test("Sweep-Takt-5: mit pgboss und zwei Instanzen läuft jeder der sieben Teilläufe je Takt genau einmal", async (t) => {
   const { clock, aufrufe } = await zweiInstanzen(t);
   await clock.setTime(clock.now() + 2 * STUNDE_MS);
   await clock.tick(2 * MINUTE_MS);
@@ -200,7 +193,7 @@ test("Sweep-Takt-5: mit pgboss und zwei Instanzen läuft jeder der neun Teilläu
   for (const { methode } of TEILLAEUFE) assert.equal(anzahl(aufrufe, methode), 1, methode);
 });
 
-test("Sweep-Takt-6: nach erfolgreichen Läufen ist kein Teillauf überfällig, ohne Läufe nach Takt plus Reserve alle neun", async (t) => {
+test("Sweep-Takt-6: nach erfolgreichen Läufen ist kein Teillauf überfällig, ohne Läufe nach Takt plus Reserve alle sieben", async (t) => {
   const { clock, queue } = await zweiInstanzen(t);
   await clock.setTime(clock.now() + 2 * STUNDE_MS);
   await clock.tick(2 * MINUTE_MS);

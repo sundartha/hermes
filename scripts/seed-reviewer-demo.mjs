@@ -73,12 +73,15 @@ async function warnIfInsideCostWindow(store, tenantId, endedAtIso) {
   );
 }
 
-async function seedEndedAtIso(billing) {
-  const { PROVIDER_COST_RECORD_WINDOW_MS } = await import("../src/billing/cost-truing.ts");
+const BELEG_FENSTER_TAGE = 7;
+const HERZSCHLAG_FENSTER_H = 6;
+const MS_JE_TAG = 86_400_000;
+
+function seedEndedAtIso() {
   return reviewerSeedEndedAtIso({
     nowMs: Date.now(),
-    belegFensterMs: PROVIDER_COST_RECORD_WINDOW_MS,
-    heartbeatFensterH: billing.kostenHeartbeatFensterH,
+    belegFensterMs: BELEG_FENSTER_TAGE * MS_JE_TAG,
+    heartbeatFensterH: HERZSCHLAG_FENSTER_H,
   });
 }
 
@@ -91,8 +94,8 @@ async function openStore({ databaseUrl }) {
   return { store: await openPgStoreWithoutMigration(runner, expected), close };
 }
 
-async function applySeed(store, tenantId, billing) {
-  const endedAtIso = await seedEndedAtIso(billing);
+async function applySeed(store, tenantId) {
+  const endedAtIso = seedEndedAtIso();
   const counts = await orAbort(() => applyReviewerSeedAndPersist(store, tenantId, endedAtIso));
   warnIfNotSubscriber(store, tenantId);
   await warnIfInsideCostWindow(store, tenantId, endedAtIso);
@@ -109,7 +112,7 @@ async function main() {
   const { config } = await import("../src/config.ts");
   if (!options["dienst-gestoppt"]) return abort(PG_ABORT);
   const { store, close } = await orAbort(() => openStore(config.store));
-  await applySeed(store, options.tenant, config.billing);
+  await applySeed(store, options.tenant);
   return close();
 }
 

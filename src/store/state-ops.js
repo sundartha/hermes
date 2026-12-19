@@ -5,7 +5,6 @@ import {
   calendarMap,
   emptyUsageMap,
   emptyPlatformTtsUsage,
-  emptyCostCrossCheck,
 } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
@@ -16,7 +15,6 @@ import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { isBookableCents } from "../begriffe/abrechnung.ts";
 import { istBekanntesKostenprofil } from "../billing/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
 import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
@@ -25,15 +23,6 @@ import { MEMORY_MAX_CALLS } from "../call-memory.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
-import {
-  gateNutzungCents,
-  liveBudgetUeberschritten,
-  budgetUeberschritten,
-  reserveUeberschreitetBudget,
-  budgetStandLesen,
-  ausgangsReserveVersuchen,
-  anrufReserveFreigeben,
-} from "./zustand/budget.js";
 export {
   callStartAnchorMs,
   remainingMaxDurationMs,
@@ -43,17 +32,6 @@ export {
 } from "../begriffe/anrufdauer.ts";
 export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
-export {
-  claimPlatformSpendWarning,
-  deriveTenantBudgetFromPlan,
-  setTenantBudget,
-  stampBudgetPeriod,
-  gatePlatformUsageCents,
-  aiCostCents,
-  reservationFor,
-  reservationsTotal,
-  releaseOutboundReserveCents,
-} from "./zustand/budget.js";
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
@@ -97,13 +75,11 @@ import {
   bumpPlatformTtsQuota,
   tokenNutzungBuchen,
   kostenCentsBuchen,
-  kostenKorrekturBuchen,
 } from "./zustand/nutzung.js";
 export {
   tokenCostMicroCents,
+  aiCostCents,
   laterMonotonicKey,
-  spendMonthUsageCents,
-  spendMonthWindowKey,
   usageFor,
   usageOf,
   globalUsageTotals,
@@ -115,20 +91,10 @@ export {
   callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
   ttsQuotaExhausted,
-  actualCostMicroCentsForMonth,
   recordTenantTtsCharacters,
-  NO_CHARGE_ANCHORS,
   convertProviderMicroToBucketCents,
-  bookCostCorrectionCents,
   recordRelayTtsCharacters,
   platformTtsUsageView,
-  crossCheckDueMonthKey,
-  markCrossCheckAttempted,
-  carrierGateCostCentsForMonth,
-  nextCostTruingAttempt,
-  recordCallCostTruingResult,
-  schliesseKostenAbgleich,
-  oeffneKostenAbgleichErneut,
 } from "./zustand/nutzung.js";
 import { settingsFor, calendarFor, benachrichtigungHinzufuegen } from "./zustand/einstellungen.ts";
 import {
@@ -187,8 +153,6 @@ export {
   setCancellationMailPending,
   cancellationMailPending,
   tenantsPendingCancellationMail,
-  tenantsForStripeReconcile,
-  tenantsForStaleSubscriptionReconcile,
   tenantsForPaymentMethodTypeReconcile,
   setNewsletterConsent,
   tenantNewsletterConsent,
@@ -216,13 +180,10 @@ export function makeDefaultState() {
     platformNumberUse: [],
     outageAlerts: [],
     provisioningJobs: [],
-    tenantBudgets: [],
     usageEvents: [],
     callCostEvidence: [],
     reservations: {},
-    platformSpendWarnedMonth: null,
     platformTtsUsage: emptyPlatformTtsUsage(),
-    costCrossCheck: emptyCostCrossCheck(),
     anrufpause: false,
     subIndex: {},
   };
@@ -314,9 +275,6 @@ export function createCall(
     elDetectorCounts: null,
     failureReason: null,
     billedAt: null,
-    estimatedCostCents: null,
-    estimatedCostSpendMonthKey: null,
-    estimatedCostPeriodKey: null,
     actualCostMicroCents: null,
     costTruedAt: null,
     costTruedSource: null,
@@ -541,24 +499,6 @@ export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTe
     return entry;
   });
   return { entries, remaining: candidates.length - delivered.length, marked };
-}
-
-export function chargeAnchorsOfUsage(bucket) {
-  return { spendMonthKey: bucket.spendMonthKey, periodKey: bucket.budgetPeriodKey };
-}
-
-export function chargeAnchorsOfCall(call) {
-  return { spendMonthKey: call.estimatedCostSpendMonthKey, periodKey: call.estimatedCostPeriodKey };
-}
-
-export function recordCallEstimatedCostCents(state, callId, { costCents, chargeAnchors }) {
-  const call = getCall(state, callId);
-  if (!call || call.estimatedCostCents !== null || !isBookableCents(costCents))
-    return { call: call || null, changed: false };
-  call.estimatedCostCents = costCents;
-  call.estimatedCostSpendMonthKey = chargeAnchors.spendMonthKey;
-  call.estimatedCostPeriodKey = chargeAnchors.periodKey;
-  return { call, changed: true };
 }
 
 export function recordFailureReason(state, callId, reason) {
@@ -1128,46 +1068,8 @@ export function trackUsage(state, tenantId, tokens, cfg, nowIso) {
   return tokenNutzungBuchen(state, { tenantId, tokens, cfg, nowIso });
 }
 
-export function addVoiceUsageCostCents(state, tenantId, costCents, nowIso) {
-  return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addVoiceUsageCostCents" });
-}
-
 export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
   return kostenCentsBuchen(state, { tenantId, costCents, nowIso, quelle: "addResearchFeeCostCents" });
-}
-
-export function applyCostCorrectionCents(s, tenantId, korrektur, nowIso) {
-  return kostenKorrekturBuchen(s, { tenantId, korrektur, nowIso });
-}
-
-export function gateUsageCents(state, tenantId, cfg, nowIso) {
-  return gateNutzungCents(state, { tenantId, cfg, nowIso });
-}
-
-export function liveBudgetExceeded(state, tenantId, liveCents, cfg, nowIso) {
-  return liveBudgetUeberschritten(state, { tenantId, liveCents, cfg, nowIso });
-}
-
-export function budgetExceeded(state, tenantId, cfg, nowIso) {
-  return budgetUeberschritten(state, { tenantId, cfg, nowIso });
-}
-
-export function reserveExceedsBudget(state, tenantId, reserveCents, cfg, nowIso) {
-  return reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso });
-}
-
-export function tenantBudgetSnapshot(state, tenantId, cfg, nowIso) {
-  return budgetStandLesen(state, { tenantId, cfg, nowIso });
-}
-
-export function tryReserveOutboundBudget(state, tenantId, reserveCents, cfg, nowIso) {
-  return ausgangsReserveVersuchen(state, { tenantId, reserveCents, cfg, nowIso });
-}
-
-export function releaseOutboundReserve(state, call, freigeben = anrufReserveFreigeben) {
-  if (!freigeben(state, call)) return false;
-  call.reserveReleased = true;
-  return true;
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

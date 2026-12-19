@@ -20,6 +20,8 @@ const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60_000;
 const STUNDE_MS = 60 * MINUTE_MS;
 const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
+const TAG_MS = 24 * STUNDE_MS;
+const TAKT_JE_ZEITPLAN = { abgleich: STUNDE_MS, "abgleich-nummern": TAG_MS };
 
 function aufzeichnung() {
   const plaene = [];
@@ -53,27 +55,29 @@ async function webLogin(zeitplan, billing) {
   }
 }
 
-test("Sechs-Intervalle-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine vier Sweeps samt Stripe-Abgleich und die Session-Aufbewahrung mit Takt 6 Stunden an", async () => {
+test("Sechs-Intervalle-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine Sweeps, den stuendlichen Abgleich, den Tageslauf abgleich-nummern und die Session-Aufbewahrung an, den Abgleich mit Takt 1 Stunde, den Tageslauf mit 24 Stunden, die uebrigen mit 6 Stunden", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: false });
   assert.deepEqual(
     zeitplan.plaene.map((p) => p.name).sort(),
-    ["cancellation-mail", "contract-end", "session-aufbewahrung", "stripe-reconcile"],
-    "der Stripe-Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
+    ["abgleich", "abgleich-nummern", "cancellation-mail", "contract-end", "session-aufbewahrung"],
+    "der stuendliche Abgleich und der Tageslauf abgleich-nummern muessen auch mit PAYMENT_ENABLED=false geplant sein",
   );
-  for (const p of zeitplan.plaene) assert.equal(p.intervallMs, SECHS_STUNDEN_MS, p.name);
+  for (const p of zeitplan.plaene) assert.equal(p.intervallMs, TAKT_JE_ZEITPLAN[p.name] ?? SECHS_STUNDEN_MS, p.name);
 });
 
-test("Sechs-Intervalle-2: mit aktiver Zahlung kommt der Stripe-Abgleich als vierter Zeitplan dazu", async () => {
+test("Sechs-Intervalle-2: mit aktiver Zahlung kommen der stuendliche Abgleich mit Takt 1 Stunde und der Tageslauf abgleich-nummern mit Takt 24 Stunden dazu", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: true });
   assert.deepEqual(zeitplan.plaene.map((p) => p.name).sort(), [
+    "abgleich",
+    "abgleich-nummern",
     "cancellation-mail",
     "contract-end",
     "session-aufbewahrung",
-    "stripe-reconcile",
   ]);
-  assert.equal(zeitplan.plaene.find((p) => p.name === "stripe-reconcile").intervallMs, SECHS_STUNDEN_MS);
+  assert.equal(zeitplan.plaene.find((p) => p.name === "abgleich")?.intervallMs, STUNDE_MS, "der Abgleich laeuft jede Stunde");
+  assert.equal(zeitplan.plaene.find((p) => p.name === "abgleich-nummern")?.intervallMs, TAG_MS, "der Tageslauf abgleich-nummern laeuft alle 24 Stunden");
 });
 
 test("Sechs-Intervalle-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem Log-Kennzeichen", async () => {
@@ -82,9 +86,10 @@ test("Sechs-Intervalle-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem
   const fehler = mock.method(console, "error", () => {});
   try {
     for (const p of zeitplan.plaene.filter((e) => e.name !== "session-aufbewahrung")) p.lauf.beiFehler(new Error("kaputt"));
+    const zeilen = fehler.mock.calls.map((a) => a.arguments.join(" "));
     assert.deepEqual(
-      fehler.mock.calls.map((a) => a.arguments.join(" ")),
-      ["[contract-end] kaputt", "[cancellation-mail] kaputt", "[stripe-reconcile] kaputt"],
+      zeilen.sort(),
+      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[cancellation-mail] kaputt", "[contract-end] kaputt"],
     );
   } finally {
     fehler.mock.restore();

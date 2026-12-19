@@ -34,6 +34,7 @@ const LIVE_VOICEMAIL_BLATT =
 const VOICEMAIL_PLATZHALTER = "{{voicemail_line}}";
 const ZURUECKGESCHRIEBENER_TEXT = `${ABWEICHENDER_WERT} ${VOICEMAIL_PLATZHALTER}`;
 
+const ELEVENLABS_HOECHSTWERT_SEKUNDEN = 7200;
 const ENTGLEISTER_DECKEL_SEKUNDEN = 3600;
 const FREMDER_HOST = "https://fremder-host.example/hermes/consult";
 const PARAMETER = "question";
@@ -161,7 +162,7 @@ describe("Drift-Waechter: absichtliche Abweichungen durch den echten Vergleich",
     assert.ok(befund.geprueftRegeln > 0, "kein einziges Verbot wurde gegen einen Eintrag gehalten");
   });
 
-  it("max_duration_seconds: der Notaus-Deckel des Anbieters springt auf das Sechsfache - gefangen", () => {
+  it("max_duration_seconds: der Hoechstwert 7200 des Anbieters faellt auf die Haelfte - gefangen", () => {
     const befund = befundZu((live) =>
       setzeAnPfad(live, LIVE_MAX_DAUER, ENTGLEISTER_DECKEL_SEKUNDEN),
     );
@@ -176,6 +177,7 @@ describe("Drift-Waechter: absichtliche Abweichungen durch den echten Vergleich",
       wertAnPfad(VORLAGE, VORLAGE_MAX_DAUER).wert,
       "der SOLL-Wert im Befund stammt nicht aus der Vorlage",
     );
+    assert.equal(gemeldet.soll.wert, ELEVENLABS_HOECHSTWERT_SEKUNDEN, "die Vorlage fuehrt den hoechsten erlaubten Wert von ElevenLabs");
   });
 
   it("werkzeug_api_url: die Adresse des Rueckfrage-Werkzeugs zeigt auf einen fremden Host - gefangen", () => {

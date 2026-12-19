@@ -5,15 +5,11 @@ import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresFristen, zustandsFunktionen } from "../../src/store.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const ZIEL = "+4915112341111";
 const ABSENDER = "+15005550006";
 const ZUSAMMENFASSUNG = "Termin vereinbart";
-const RESERVE_FAELLIG_SEIT = "2020-01-01T00:00:00.000Z";
-const TAKT_MS = 15000;
-const LIMIT_JE_MANDANT = 5;
 const SCHLUESSEL_LESEN = "FROM anruf_schluessel WHERE call_id";
 
 function gestoerterRunner(db, stoerung) {
@@ -31,7 +27,7 @@ async function frischGestarteteInstanz(db, stoerung = { an: false }) {
   const runner = gestoerterRunner(db, stoerung);
   const store = makePgStoreMitSperre(runner);
   const fristen = makePostgresFristen(runner);
-  Object.assign(store, zustandsFunktionen(store), { faelligeFristen: fristen.faellige, setzeReserveFrist: fristen.setzeReserve });
+  Object.assign(store, zustandsFunktionen(store), { faelligeFristen: fristen.faellige });
   await store.init();
   return store;
 }
@@ -90,51 +86,6 @@ test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils fris
   assert.equal(zaehler.zusammenfassungen, 1);
   assert.equal(zaehler.bewertungen, 1, "der zweite Ausloeser desselben ausgehenden EL-Anrufs darf keine zweite Bewertung ausloesen");
   assert.equal(meldungenZu(b, callId).length, 1, "der zweite Ausloeser desselben Anrufs darf keine zweite Meldung schicken");
-});
-
-async function reserveFaelligAufFrischerInstanz(stoerung) {
-  const { db, runner, callId } = await beendeterElAnrufVonA();
-  await makePostgresFristen(runner).setzeReserve({ callId, tenantId: BOOTSTRAP_TENANT_ID, faelligAt: RESERVE_FAELLIG_SEIT });
-  const b = await frischGestarteteInstanz(db, stoerung);
-  const freigegeben = [];
-  const lauf = makeFristenLauf({
-    store: b,
-    beende: async () => {},
-    limitJeMandant: LIMIT_JE_MANDANT,
-    leaseMs: TAKT_MS,
-    reserve: { freigeben: async (anruf) => freigegeben.push(anruf) },
-  });
-  return { callId, freigegeben, lauf };
-}
-
-test("Neustart: der Reserve-Lauf einer frisch gestarteten Instanz gibt die Reserve mit dem aus der Zeile gelesenen Anruf frei", async () => {
-  const { callId, freigegeben, lauf } = await reserveFaelligAufFrischerInstanz({ an: false });
-
-  assert.deepEqual(await lauf.reserveTakt(), { beendet: 1, offen: 0, gelesen: true });
-
-  assert.equal(freigegeben.length, 1);
-  const [anruf] = freigegeben;
-  assert.equal(anruf.id, callId);
-  assert.equal(anruf.tenantId, BOOTSTRAP_TENANT_ID);
-  assert.equal(anruf.status, "completed", "die Reserve wird mit dem gelesenen Anruf freigegeben, nicht nur mit Kennung und Mandant");
-  assert.equal(anruf.to, ZIEL);
-});
-
-test("Lesefehler: ist die Anrufzeile nicht lesbar, gibt der Reserve-Lauf nichts frei, protokolliert und laesst die Frist offen", async (t) => {
-  const stoerung = { an: false };
-  const { callId, freigegeben, lauf } = await reserveFaelligAufFrischerInstanz(stoerung);
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  stoerung.an = true;
-
-  const ergebnis = await lauf.reserveTakt();
-
-  assert.deepEqual(freigegeben, [], "ein Lesefehler darf die Reserve nie nur mit Kennung und Mandant freigeben");
-  assert.deepEqual(ergebnis, { beendet: 0, offen: 1, gelesen: true });
-  assert.ok(
-    zeilen.some((zeile) => zeile.startsWith(`[fristen] Reserve freigeben fehlgeschlagen: ${callId}`)),
-    `erwartet eine Protokollzeile zum Lesefehler, bekommen: ${JSON.stringify(zeilen)}`,
-  );
 });
 
 const ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN = 10_000;

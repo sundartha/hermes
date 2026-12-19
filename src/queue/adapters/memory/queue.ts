@@ -43,7 +43,7 @@ export function makeMemoryQueue(): MemoryQueue {
   function enqueue({ kind, payload, idempotencyKey }: Auftrag): string {
     requireIdempotencyKey(idempotencyKey);
     const existing = byKey.get(idempotencyKey);
-    if (existing) return existing;
+    if (existing && jobs.find((j) => j.id === existing)?.status === PROVISIONING_JOB_STATUS.QUEUED) return existing;
     const random = Math.random().toString(JOB_ID_RADIX).slice(JOB_ID_RANDOM_START, JOB_ID_RANDOM_END);
     const id = "job_" + jetztMs().toString(JOB_ID_RADIX) + random;
     jobs.push({ id, kind, payload, idempotencyKey, status: PROVISIONING_JOB_STATUS.QUEUED });

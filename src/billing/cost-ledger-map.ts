@@ -24,28 +24,18 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
   voice_minute_outbound: {
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     ledger: true,
-    gate: true,
+    gate: false,
     preisquelle:
-      "callTariffCentsPerMin (billing/metering) ueber tariffCentsPerMin (outbound-gates.ts); " +
-      "unbekannte Herkunft faellt fail-closed auf den teuersten Satz. Ledger (call-finish.ts) " +
-      "und Gate (reconcileVoiceBudget) IMMER.",
+      "Der Ledger (call-finish.ts) traegt die Menge der angefangenen Minuten ab dem Abheben; " +
+      "eine Cent-Schaetzung gibt es nicht, die Grenze eines Kunden sind seine Restminuten.",
   },
   voice_minute_inbound: {
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     ledger: true,
-    gate: true,
+    gate: false,
     preisquelle:
-      "callTariffCentsPerMin (billing/metering), Inbound-Zweig: config.billing." +
-      "voiceTariffInboundCents - ein eigener, an KV-M1 kalibrierter Satz (6 ct/min gegen " +
-      "1,87 US-ct/min gemessenes Ist), NICHT der Outbound-Worst-Case. Fehlt der Wert, " +
-      "greift der Code-Fallback 6, nie 0; Muell verweigert den Boot. Ledger (call-finish.ts) " +
-      "und Gate (reconcileVoiceBudget) IMMER - seit KV-P2 " +
-      "ohne Richtungsfilter, die Hauptluecke des Plans ist damit geschlossen. Seit KV-P3 " +
-      "korrigiert der Ist-Abgleich (billing/cost-truing, ebenfalls richtungsoffen) diese " +
-      "Schaetzung gegen die Provider-Belege; die Korrektur ist bei Inbound typischerweise " +
-      "NEGATIV (6 ct Schaetzung gegen 1,72 EUR-Cent Ist). Sie erreicht die Spend-Monat- " +
-      "und Perioden-Achse nur, wenn sie DIESELBE Periode trifft wie die Belastung " +
-      "(applyCreditCents, KS-P5) - sonst wirkt sie nur auf der Lebenszeit-Achse.",
+      "Der Ledger (call-finish.ts) traegt die Menge der angefangenen Minuten ab dem Abheben, " +
+      "ohne Richtungsfilter; eine Cent-Schaetzung gibt es nicht.",
   },
   ai_token: {
     kind: USAGE_EVENT_KIND.AI_TOKEN,
@@ -108,8 +98,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
       "tasks/kv-p7-tts-klaerung.md). KORREKTUR (KV-P7, C2): das gilt NUR fuer diese Zeile - " +
       "von TELNYX selbst berechnetes TTS-Geld ist eine ANDERE Kostenart und erreicht die " +
       "Gate-Achse sehr wohl, weil text-to-speech ein ASSIGNABLE_COST_RECORD_TYPES-Beleg ist " +
-      "(sumRecordMicroCents ist typ-blind) und ueber den Ist-Abgleich (billing/cost-truing, " +
-      "richtungsoffen seit KV-P3) in applyCostCorrectionCents gebucht wird.",
+      "(sumRecordMicroCents ist typ-blind).",
   },
 });
 

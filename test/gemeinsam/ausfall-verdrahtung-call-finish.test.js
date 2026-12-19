@@ -148,7 +148,7 @@ test("E3B-01: ein completed-Anruf loest den Betreiber-Melder NICHT aus", async (
   assert.equal(state.outageAlerts.length, 0, "kein Marker ohne Ausfall");
 });
 
-test("Schreibfehler beim Buchen gibt die Ausgangsreserve trotzdem frei", async () => {
+test("Beim Abschluss eines Anrufs wird keine Ausgangsreserve freigegeben, auch nicht bei einem Schreibfehler beim Buchen", async () => {
   const call = seedCall({
     status: "completed",
     direction: "outbound",
@@ -170,7 +170,7 @@ test("Schreibfehler beim Buchen gibt die Ausgangsreserve trotzdem frei", async (
 
   await makeFinish({ store, audit: auditSpy().audit }).finishCall(call).catch(() => {});
 
-  assert.deepEqual(freigaben, [call.id]);
+  assert.deepEqual(freigaben, [], "ohne Budget-Reserve beim Anrufstart gibt der Abschluss keine Reserve frei");
 });
 
 test("Schreibfehler beim Buchen: finishCall lehnt mit dem Schreibfehler ab statt ihn selbst zu loggen, und der Anruf endet trotzdem", async (t) => {

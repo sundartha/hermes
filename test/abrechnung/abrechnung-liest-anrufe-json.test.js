@@ -20,6 +20,7 @@ test("BERICHT-JSON: der Berichts-Leser liefert alle Anrufe, auch die eines Manda
 });
 
 test("BERICHT-JSON: der Abgleich-Zustand enthaelt dieselben Anrufe", async () => {
-  const zustand = await bereiche.kostenabgleich.abgleichZustand();
+  assert.ok(bereiche.kostenkorrektur, "der Abgleich-Zustand liegt im Bereich kostenkorrektur");
+  const zustand = await bereiche.kostenkorrektur.abgleichZustand();
   assert.equal(zustand.calls.length, 2);
 });

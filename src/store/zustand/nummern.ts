@@ -12,7 +12,7 @@ import {
 import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
+import { KUNDENZUSTAND, USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
@@ -542,6 +542,27 @@ export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean
   return state.numbers.some(
     (number) => number.tenantId === tenantId && Boolean(number.kaufAufgegebenAt) && number.status !== NUMBER_STATUS.RELEASED,
   );
+}
+
+export function mandantIstAktiverKunde(state: MandantZustand, tenantId: string): boolean {
+  return findTenant(state, tenantId)?.stripeAboZustand === KUNDENZUSTAND.AKTIV;
+}
+
+export function mandantenMitHaengenderNummer(state: MandantUndNummern): string[] {
+  const haengende = state.numbers.filter((number) => number.status === NUMBER_STATUS.PROVISIONING);
+  const aktive = haengende.filter((number) => mandantIstAktiverKunde(state, number.tenantId));
+  return [...new Set(aktive.map((number) => number.tenantId))];
+}
+
+export function aktiveKundenOhneNummer(state: MandantUndNummern): string[] {
+  return tenantsOf(state)
+    .map((tenant) => tenant.id)
+    .filter(
+      (tenantId) =>
+        mandantIstAktiverKunde(state, tenantId) &&
+        !tenantHasLiveNumber(state, tenantId) &&
+        !kaufAufgegebenFuer(state, tenantId),
+    );
 }
 
 export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: string): Nummernsatz {

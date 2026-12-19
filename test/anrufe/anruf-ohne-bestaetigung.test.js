@@ -30,7 +30,6 @@ const OBJECTIVE = "Termin vereinbaren";
 const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const CARD_NUMBER = "4111 1111 1111 1111";
 const HOURLY_LIMIT = "1";
-const ZERO_CENTS = 0;
 const GLEICHZEITIGE_TESTS = 2;
 const TOOLS_LIST = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
@@ -64,7 +63,7 @@ function seed() {
     tenants: [
       customer(TENANT_PAID, SUB_PAID, KYC_CARD),
       customer(TENANT_FREE, SUB_FREE),
-      customer(TENANT_CAPPED, SUB_CAPPED, KYC_CARD),
+      { ...customer(TENANT_CAPPED, SUB_CAPPED, KYC_CARD), stripeCurrentPeriodStart: null },
     ],
     profiles: {
       [TENANT_PAID]: planProfileFor("business"),
@@ -73,12 +72,7 @@ function seed() {
     },
     numbers: Object.entries(SENDERS).map(([tenantId, e164]) => numberOf(tenantId, e164)),
   });
-  return {
-    ...state,
-    tenantBudgets: [
-      { tenantId: TENANT_CAPPED, budgetCents: ZERO_CENTS, hardCapCents: ZERO_CENTS },
-    ],
-  };
+  return state;
 }
 
 async function mitServer(env, lauf) {
@@ -155,11 +149,11 @@ describe("Anruf ohne Bestätigung: Start und Abo", { concurrency: GLEICHZEITIGE_
     });
   });
 
-  test("K4 erreichte Kostendecke des Mandanten startet keinen Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  test("K4 ein Mandant ohne Restminuten (keine Abrechnungsperiode) startet keinen Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServer({}, async ({ srv, werkzeug, anzahl }) => {
       const result = await werkzeug(SUB_CAPPED, "place_call", { to: OTHER_NUMBER, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "de" });
       assert.equal(result.isError, true);
-      await srv.warteBis(t, () => /place_call_denied .*tenant=t_ob_capped/.test(srv.stdout));
+      await srv.warteBis(t, () => /place_call_denied .*grund=minutes.* tenant=t_ob_capped/.test(srv.stdout));
       assert.equal(await anzahl(), 0);
     });
   });

@@ -12,14 +12,13 @@ const ZEITGRENZE_MS = 180_000;
 const WARTEZEIT_MS = 20_000;
 const HTTP_OK = 200;
 const GLEICHZEITIGE_ABBRUECHE = 10;
-const CENT_JE_EURO = 100;
+const KEINE_CENT = 0;
 const AUFLEGEN_ANTWORT = Object.freeze({ status: HTTP_OK, koerper: { data: { result: "ok" } } });
 const DATENBANK_SQL = "SELECT current_database() AS name";
 const BEIN_SETZEN_SQL = "UPDATE call SET call_control_id = 'cc_' || id WHERE id = ANY($1)";
 const KOSTENSTAND_SQL = "SELECT coalesce((SELECT round(cost_eur * 100)::int FROM usage WHERE tenant_id = $1), 0) AS cent";
 const BUCHUNGEN_SQL = `SELECT call.id, call.estimated_cost_cents,
-    (SELECT count(*)::int FROM usage_event WHERE usage_event.id = 'ue_voice_' || call.id) AS ereignisse,
-    (SELECT max(usage_event.cost_cents)::int FROM usage_event WHERE usage_event.id = 'ue_voice_' || call.id) AS ereignis_cent
+    (SELECT count(*)::int FROM usage_event WHERE usage_event.id = 'ue_voice_' || call.id) AS ereignisse
   FROM call WHERE call.id = ANY($1) ORDER BY call.id`;
 
 const kennungen = (anzahl) => Array.from({ length: anzahl }, (_leer, nr) => `call_doppelabbruch_${nr}`);
@@ -42,7 +41,7 @@ async function alleGebucht(t, sql, anrufe) {
   const aenderungen = await postgresAenderungen(t, `postgres:///${name}`);
   return warteBis(t, { quellen: [aenderungen] }, async () => {
     const { rows } = await sql(BUCHUNGEN_SQL, [anrufe]);
-    return rows.every((zeile) => zeile.ereignisse > 0 && zeile.estimated_cost_cents !== null) && rows;
+    return rows.every((zeile) => zeile.ereignisse > 0) && rows;
   });
 }
 
@@ -82,13 +81,12 @@ test(
       assert.equal(auflegen.size, anrufe.length, "es wird kein fremdes Bein aufgelegt");
       for (const zeile of buchungen) {
         assert.equal(zeile.ereignisse, 1, `${zeile.id}: genau eine Buchung ue_voice_${zeile.id}`);
-        assert.equal(zeile.estimated_cost_cents, zeile.ereignis_cent, `${zeile.id}: gebuchte Kosten gleich Anrufkosten`);
+        assert.equal(zeile.estimated_cost_cents, null, `${zeile.id}: am Anruf steht keine Cent-Schätzung`);
       }
-      const anrufkosten = buchungen.reduce((summe, zeile) => summe + zeile.estimated_cost_cents, 0);
       assert.equal(
         (await kostenstandCent(sql)) - kostenVorher,
-        anrufkosten,
-        `der Kostenstand steigt je Anruf genau einmal um die Anrufkosten (${anrufkosten / CENT_JE_EURO} EUR)`,
+        KEINE_CENT,
+        "der Kostenstand steigt beim Auflegen nicht um eine Cent-Schätzung",
       );
     });
   },

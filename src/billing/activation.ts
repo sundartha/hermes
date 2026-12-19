@@ -1,7 +1,6 @@
 import { KYC_LEVEL, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
 import { provisionCleared, type Provisionsergebnis } from "./provision-outcome.ts";
-import { resolvePeriodStartIso } from "./period.ts";
 
 interface Subscription {
   planSlug?: string | null | undefined;
@@ -12,7 +11,6 @@ interface Subscription {
 
 interface Store {
   tenantSubscription: (tenant: string) => Subscription;
-  stampBudgetPeriod: (tenant: string, periodStartIso: string | null) => unknown;
   setProfile: (tenant: string, tier: unknown) => { changed: string[] };
   setKycLevel: (tenant: string, level: string) => unknown;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
@@ -31,10 +29,6 @@ interface ProfileResult {
   provisioned: boolean;
   reason: string | null;
   keys: number;
-}
-
-function stampPeriod({ store, tenant }: { store: Store; tenant: string }): boolean {
-  return store.stampBudgetPeriod(tenant, resolvePeriodStartIso(store.tenantSubscription(tenant))) === true;
 }
 
 function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): ProfileResult {
@@ -76,15 +70,13 @@ export async function activatePaidTenant({
   profile: ProfileResult;
   activated: boolean;
   provisioned: Provisioned;
-  budgetPeriodStarted: boolean;
 }> {
   store.setKycLevel(tenant, KYC_LEVEL.CARD);
   await store.clearSuspendedAt(tenant);
-  const budgetPeriodStarted = stampPeriod({ store, tenant });
   const provisioned = await provision(tenant);
   const profile = provisionPlanProfile({ store, tenant });
   if (!provisionCleared(provisioned))
-    return { profile, activated: false, provisioned, budgetPeriodStarted };
+    return { profile, activated: false, provisioned };
   await activateAccountAndRefreshMirror({ store, accounts, tenant });
-  return { profile, activated: true, provisioned, budgetPeriodStarted };
+  return { profile, activated: true, provisioned };
 }

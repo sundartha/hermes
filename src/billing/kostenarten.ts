@@ -147,7 +147,7 @@ export const KOSTENARTEN = Object.freeze({
     waehrung: "USD",
     pflicht: true,
     preisquelle:
-      "Anbieter-Ist, verzoegert (COST_TRUING_DELAY_MINUTES). Waehrung BELEGT: " +
+      "Anbieter-Ist, verzoegert. Waehrung BELEGT: " +
       "currency=\"USD\" auf allen 13 gemessenen Records (befund-telnyx.md O2). " +
       "Gemessen: 4,01 US-ct/min DE-Mobilfunk, 2,31 US-ct/min DE-Festnetz, immer auf " +
       "volle Minute aufgerundet.",
@@ -162,10 +162,7 @@ export const KOSTENARTEN = Object.freeze({
     preisquelle:
       "Anbieter-Ist, Bestand: 56 von 56 Anrufen im Telnyx-Zeitraum abgeglichen " +
       "(AUFTRAG B1). belegtypen ist die TRAEGER-ZUORDNUNG (welche Records den Betrag " +
-      "tragen), NICHT die Pflicht-Typmenge aus COST_TRUING_REQUIRED_RECORD_TYPES (die " +
-      "steht separat, config.billing.costTruingRequiredRecordTypes) - beide zu " +
-      "verwechseln setzt die Erstattungsbedingung falsch (in beide Richtungen, s. " +
-      "Kommentar an der Konstante).",
+      "tragen).",
   },
   [KOSTENART.AI_TOKEN]: {
     quelle: "eigen, meterAiTokens (llm-usage.js) -> trackUsage -> bookCents (state-ops.js)",

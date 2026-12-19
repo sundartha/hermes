@@ -130,7 +130,6 @@ export const BASE_ENV = {
   LLM_PROVIDER: "anthropic",
   DEEPSEEK_API_KEY: "",
   CLAUDE_MODEL: "claude-haiku-4-5",
-  MAX_BUDGET_EUR: "30",
   MINUTEN_STARTER: "30",
   MINUTEN_PRO: "120",
   LLM_REQUEST_TIMEOUT_MS: "3500",
@@ -161,8 +160,6 @@ export const BASE_ENV = {
   BOOTSTRAP_PROVIDER: "",
   PLATFORM_ANI_E164: "",
   OWNER_IDP_SUBJECT: "",
-  CAP_FAREWELL_LEAD_MS: "20000",
-  RESERVE_RELEASE_GRACE_MS: "15000",
   FAKE_ORIGINATE: "false",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "8000",
   STT_SPEECH_TIMEOUT_SEC: "2",
@@ -252,24 +249,13 @@ export const BASE_ENV = {
   PAYMENT_CURRENCY: "eur",
   PROVIDER_CURRENCY: "USD",
   PROVIDER_TO_BUCKET_RATE_MICRO: "920000",
-  COST_TRUING_DELAY_MINUTES: "30",
   COST_TRUING_SWEEP_INTERVAL_MS: "3600000",
-  COST_TRUING_MAX_ATTEMPTS: "5",
   COST_TRUING_REQUIRED_RECORD_TYPES: "sip-trunking,call-control",
-  COST_TRUING_MIN_COVERAGE_PERCENT: "80",
-  COST_TRUING_COVERAGE_STALL_SWEEPS: "8",
-  KOSTEN_HEARTBEAT_FENSTER_H: "6",
-  COST_SETTLE_DEADLINE_HOURS: "48",
-  EL_EVIDENCE_MIN_AGE_MINUTES: "15",
-  COST_DRIFT_WARN_PERCENT: "50",
-  COST_ALERT_DEBOUNCE_MS: "86400000",
-  COST_CALIBRATION_MIN_SAMPLES: "20",
   VOICE_TARIFF_DOMESTIC_CENTS: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "0",
   VOICE_TARIFF_INBOUND_CENTS: "0",
   VOICE_TARIFF_FULL_COST_FLOOR_CENTS: "0",
   VOICE_TARIFF_GRUNDBETRAG_CENTS: "",
-  DEFAULT_TENANT_BUDGET_CENTS: "0",
   PLATFORM_SPEND_WARN_PERCENT: "0",
   PLATFORM_ALERT_SMS_TO: "",
   PLATFORM_ALERT_MAIL_TO: "",
@@ -285,7 +271,6 @@ export const BASE_ENV = {
   INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS: "20",
   INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT: "10",
   PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
-  BUDGET_MONTH_ENABLED: "false",
   TTS_CHARACTER_QUOTA: "39981",
   TTS_CHARACTER_QUOTA_WARN_PERCENT: "0",
   TTS_QUOTA_CYCLE_ANCHOR_DAY: "3",
@@ -434,25 +419,6 @@ export function seedCall(overrides = {}) {
     actionItemIds: [],
     ...overrides,
   };
-}
-
-function outboundEndedCall(id, costTruedSource) {
-  return seedCall({
-    id,
-    direction: "outbound",
-    answeredAt: new Date().toISOString(),
-    endedAt: new Date().toISOString(),
-    estimatedCostCents: 20,
-    costTruedSource,
-  });
-}
-
-export function outboundCallsSeed(count, proven, prefix) {
-  const calls = [];
-  for (let i = 0; i < count; i++) {
-    calls.push(outboundEndedCall(`${prefix}${i}`, i < proven ? "telnyx_detail_records" : "unavailable"));
-  }
-  return seedState({ calls });
 }
 
 export function assertGateAbsent(res) {
@@ -690,7 +656,6 @@ export const CONFIG_REQUIRED_OK = Object.freeze({
   mcpAuth: "",
   databaseUrl: "postgres://x",
   ...STRIPE_KONFIGURATION_OK,
-  platformSpendWarnPercent: 0,
 });
 
 export const TELNYX_TEST_OWNER_NUMBER = Object.freeze({

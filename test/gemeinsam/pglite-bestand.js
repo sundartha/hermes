@@ -21,7 +21,7 @@ const MANDANTENBEREICHE = Object.freeze({
 
 const KALENDERTABELLE = { tabelle: "calendar_event", konflikt: "id", spalten: { start: "starts_at", end: "ends_at" } };
 
-const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "reservations", "platformTtsUsage", "costCrossCheck", "platformNumberUse"]);
+const NICHT_AUS_DER_DATENBANK = Object.freeze(["calendar", "reservations", "platformTtsUsage", "platformNumberUse"]);
 
 const spalteVon = (feld) => feld.replace(/[A-Z]/g, (buchstabe) => `_${buchstabe.toLowerCase()}`);
 

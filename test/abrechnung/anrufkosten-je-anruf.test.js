@@ -16,7 +16,6 @@ const MS_JE_MINUTE = 60_000;
 const MS_JE_STUNDE = 3_600_000;
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const ALTES_DATUM = "2020-01-01T00:00:00.000Z";
-const SCHAETZUNG_CENT = 7;
 const ECHTE_KOSTEN_MIKRO_CENT = 4321;
 
 const EINE_MINUTE_NACH_ENDE_S = 95;
@@ -113,7 +112,6 @@ function beendeterAnruf({ id, direction = "outbound", to = MOBILNUMMER, angenomm
     billedAt: ALTES_DATUM,
     elevenlabsConversationId: gespraechId,
     answeredUnclearReason: unklar,
-    estimatedCostCents: SCHAETZUNG_CENT,
     actualCostMicroCents: ECHTE_KOSTEN_MIKRO_CENT,
   });
 }

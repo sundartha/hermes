@@ -1,7 +1,6 @@
 import { CENTS_PER_EUR, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
-import { BUDGET_RESERVIERUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { NUTZUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { emptyUsage } from "./leerzustaende.js";
-import { dbReserveSetzen, reserveUeberschreitetBudget, setTenantBudget } from "./zustand/budget.js";
 import { CORRECTION_DIVISOR, laterMonotonicKey, usageFor } from "./zustand/nutzung.js";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -14,26 +13,22 @@ const FELDER = [
   "costCorrectionMicroCentsRem",
   "spendMonthKey",
   "spendMonthCostCents",
-  "budgetPeriodKey",
   "budgetPeriodBaselineCents",
 ];
 
 const ANLEGEN_SQL = `INSERT INTO usage (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING`;
 const SPERREN_SQL = `SELECT input_tokens, output_tokens, calls, tts_characters, cost_eur,
   spend_month_key, spend_month_cost_cents, cost_correction_micro_cents_rem,
-  budget_period_key, budget_period_baseline_cents
+  budget_period_baseline_cents
   FROM usage WHERE tenant_id = $1 FOR UPDATE`;
 const SCHREIBEN_SQL = `UPDATE usage SET input_tokens=$2, output_tokens=$3, calls=$4, tts_characters=$5,
   cost_eur=CASE WHEN $6::numeric IS NULL OR cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
     THEN cost_eur ELSE $6::numeric END, spend_month_key=$7, spend_month_cost_cents=$8, cost_correction_micro_cents_rem=$9,
-  budget_period_key=$10, budget_period_baseline_cents=$11 WHERE tenant_id = $1`;
+  budget_period_baseline_cents=$10 WHERE tenant_id = $1`;
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
-const BUDGET_LESEN_SQL = `SELECT budget_cents, hard_cap_cents FROM tenant_budget WHERE tenant_id = $1`;
-const OFFENE_RESERVE_SQL = `SELECT coalesce(sum(cents), 0)::float8 AS cents FROM budget_reservierung
-  WHERE tenant_id = $1 AND ablauf_um > now()`;
 
 const standJeZustand = new WeakMap();
 
@@ -79,7 +74,6 @@ function ausZeile(zeile, tenantId) {
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
     costCorrectionMicroCentsRem: Number(zeile.cost_correction_micro_cents_rem),
-    budgetPeriodKey: zeile.budget_period_key ?? null,
     budgetPeriodBaselineCents: Number(zeile.budget_period_baseline_cents),
   };
 }
@@ -121,19 +115,9 @@ function monatZusammen({ db, aktuell, basis }, uebertrag) {
   return { spendMonthKey: schluessel, spendMonthCostCents: Math.max(0, vorhanden + (zaehlt ? eigen + uebertrag : 0)) };
 }
 
-function zeitraumZusammen(stand, kosten) {
-  const { db, aktuell, basis } = stand;
-  const costCents = kosten.costCents;
-  if (kosten.uebernommen)
-    return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: db.budgetPeriodBaselineCents };
-  if (aktuell.budgetPeriodKey === basis.budgetPeriodKey)
-    return { budgetPeriodKey: db.budgetPeriodKey, budgetPeriodBaselineCents: zuwachs("budgetPeriodBaselineCents", stand) };
-  const schluessel = laterMonotonicKey(db.budgetPeriodKey, aktuell.budgetPeriodKey);
-  const anker =
-    schluessel === db.budgetPeriodKey
-      ? db.budgetPeriodBaselineCents
-      : costCents - (aktuell.costCents - aktuell.budgetPeriodBaselineCents);
-  return { budgetPeriodKey: schluessel, budgetPeriodBaselineCents: anker };
+function ankerZusammen(stand, kosten) {
+  if (kosten.uebernommen) return { budgetPeriodBaselineCents: stand.db.budgetPeriodBaselineCents };
+  return { budgetPeriodBaselineCents: zuwachs("budgetPeriodBaselineCents", stand) };
 }
 
 function ankerPruefen({ db, tenantId }, kosten) {
@@ -151,7 +135,7 @@ function zusammenfuehren(stand) {
     costCents: kosten.costCents,
     costCorrectionMicroCentsRem: kosten.costCorrectionMicroCentsRem,
     ...monatZusammen(stand, kosten.uebertrag),
-    ...zeitraumZusammen(stand, kosten),
+    ...ankerZusammen(stand, kosten),
   };
 }
 
@@ -183,7 +167,6 @@ export function nutzungZeileSchreiben(client, tenantId, neu) {
     neu.spendMonthKey,
     neu.spendMonthCostCents,
     neu.costCorrectionMicroCentsRem,
-    neu.budgetPeriodKey,
     neu.budgetPeriodBaselineCents,
   ]);
 }
@@ -221,7 +204,7 @@ export async function offeneNutzungSchreiben(client, state) {
 export async function inMandantTransaktion(client, tenantId, arbeit) {
   await client.query("BEGIN");
   try {
-    await client.query(FRIST_SQL, [String(BUDGET_RESERVIERUNG_DB_FRIST_MS)]);
+    await client.query(FRIST_SQL, [String(NUTZUNG_DB_FRIST_MS)]);
     await client.query(MANDANT_SQL, [tenantId]);
     const ergebnis = await arbeit(client);
     await client.query("COMMIT");
@@ -232,29 +215,19 @@ export async function inMandantTransaktion(client, tenantId, arbeit) {
   }
 }
 
-function dbStandUebernehmen(state, tenantId, { zeile, reserveCents }) {
+function dbStandUebernehmen(state, tenantId, { zeile }) {
   const db = zeile ? ausZeile(zeile, tenantId) : bildVon(emptyUsage());
   const aktuell = usageFor(state, tenantId);
   const stand = standVon(state);
   const basis = stand.geladen.get(tenantId) ?? bildVon(emptyUsage());
   Object.assign(aktuell, zusammenfuehren({ db, aktuell: bildVon(aktuell), basis, tenantId }));
   stand.geladen.set(tenantId, db);
-  dbReserveSetzen(state, tenantId, reserveCents);
 }
 
-export async function budgetLesen(client, tenantId) {
-  const { rows } = await client.query(BUDGET_LESEN_SQL, [tenantId]);
-  if (!rows[0]) return null;
-  return { budgetCents: Number(rows[0].budget_cents), hardCapCents: Number(rows[0].hard_cap_cents) };
-}
-
-async function nutzungLesen(client, state, { tenantId, tenantBudget }) {
+async function nutzungLesen(client, state, { tenantId }) {
   return inMandantTransaktion(client, tenantId, async () => {
     const { rows } = await client.query(LESEN_SQL, [tenantId]);
-    const budget = await budgetLesen(client, tenantId);
-    if (budget && tenantBudget.zeileGilt(tenantId, budget)) setTenantBudget(state, tenantId, budget);
-    const offen = await client.query(OFFENE_RESERVE_SQL, [tenantId]);
-    dbStandUebernehmen(state, tenantId, { zeile: rows[0], reserveCents: offen.rows[0].cents });
+    dbStandUebernehmen(state, tenantId, { zeile: rows[0] });
   });
 }
 
@@ -279,25 +252,3 @@ export function nutzungAuffrischen({ einreihen, state, ...ziel }) {
   );
   return binnenFrist(gelesen);
 }
-
-const offeneReserve = (state, tenantId) => state.dbReserven?.[tenantId] ?? 0;
-
-export function reserveSpiegelVersuchen(state, { tenantId, reserveCents, cfg, nowIso }) {
-  if (!isBookableCents(reserveCents)) return false;
-  if (reserveUeberschreitetBudget(state, { tenantId, reserveCents, cfg, nowIso })) return false;
-  dbReserveSetzen(state, tenantId, offeneReserve(state, tenantId) + reserveCents);
-  return true;
-}
-
-export function reserveSpiegelFreigeben(state, tenantId, cents) {
-  if (!isBookableCents(cents)) return false;
-  dbReserveSetzen(state, tenantId, Math.max(0, offeneReserve(state, tenantId) - cents));
-  return true;
-}
-
-export function anrufReserveSpiegelFreigeben(state, call) {
-  if (!call || !call.reserveCents || call.reserveReleased) return false;
-  return reserveSpiegelFreigeben(state, call.tenantId, call.reserveCents);
-}
-
-export const reserveSpiegelOffen = offeneReserve;

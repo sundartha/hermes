@@ -1,5 +1,4 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
-import { SWEEP_TRIGGER } from "./billing/cost-truing.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./telephony/fristen-lauf.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
@@ -23,9 +22,7 @@ export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
 }
 
 const TEILLAEUFE = [
-  { name: "cost-truing", logTag: "[cost-truing]", lauf: (wachen) => wachen.costTruing.runCostTruingSweep({ trigger: SWEEP_TRIGGER.INTERVAL }) },
   { name: "number-month", logTag: "[number-month]", lauf: (wachen) => wachen.provisioning.settleDueNumberMonthMeters() },
-  { name: "cost-cross-check", logTag: "[cost-cross-check]", lauf: (wachen) => wachen.costCrossCheck.runMonthlyCrossCheck() },
   { name: "outage-recovery", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runRecoverySweep() },
   { name: "outage-selftest", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runAlertChannelSelfTest() },
   { name: "outage-hold-escalation", logTag: "[outage-watch]", lauf: (wachen) => wachen.outageWatch.runHoldEscalationSweep() },
@@ -52,7 +49,6 @@ export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergab
     beende: lifecycle.terminateExpiredCall,
     abgelaufeneHier: lifecycle.abgelaufeneAktive,
     minuten: { erschoepft: lifecycle.minutenErschoepft, beende: lifecycle.terminateOverBudgetExpired },
-    reserve: { freigeben: (call) => lifecycle.releaseReserve(call, { wirfBeiFehler: true }) },
     abfrage,
     uebergabe,
     vorspann,

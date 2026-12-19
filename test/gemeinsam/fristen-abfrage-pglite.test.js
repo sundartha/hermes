@@ -95,9 +95,9 @@ test("Abfrage-Frist: das Limit gilt je Mandant, die aelteste Abfrage kommt zuers
   assert.deepEqual(treffer, ["fl_a_alt", "fl_b_alt"]);
 });
 
-test("Abfrage-Frist: die Geld- und die Reserve-Abfrage finden einen Anruf mit Abfrage-Frist nicht", async () => {
+test("Abfrage-Frist: die Geld-Abfrage findet einen Anruf mit Abfrage-Frist nicht", async () => {
   await anruf(A, "f_nur_abfrage", { abfrage: "-1 minute" });
-  for (const art of ["geld", "reserve"])
+  for (const art of ["geld"])
     assert.ok(!ids(await speicher.faelligeFristen({ ...ANFRAGE, art })).includes("f_nur_abfrage"));
 });
 

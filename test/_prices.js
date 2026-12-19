@@ -7,7 +7,6 @@ export const PRICES = Object.freeze({
     [TEST_MODEL_EXPENSIVE]: { inPerMTok: 3.0, cacheWritePerMTok: 3.75, cacheReadPerMTok: 0.3, outPerMTok: 15.0 },
   }),
   usdToEur: 0.93,
-  platformSpendCapCents: 800,
 });
 
 const TOKENS_PER_MTOK = 1_000_000;

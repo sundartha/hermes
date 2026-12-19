@@ -32,7 +32,6 @@ const EIGENER_ANRUF = "call_probe_eigen";
 const FREMDE_NUMMER = "+4915110000099";
 const ZIEL = "+4915112340197";
 const ZIEL_ZWEI = "+4915112340198";
-const ZIEL_DREI = "+4915112340199";
 const ZIEL_VIER = "+4915112340196";
 const ABGELEHNT = { error: "unauthorized" };
 const SECHS_WERKZEUGE = ["cancel_call", "get_agent_number", "get_call_result", "get_call_status", "list_calls", "place_call"];
@@ -222,21 +221,6 @@ test("Probe-Zugang: place_call läuft für den Betreiber-Mandanten und bleibt be
     await srv.warteBis(t, () => /place_call_denied .*grund=frozen/.test(srv.stdout));
     assert.equal(await anrufZahl(srv), vorher);
   });
-});
-
-test("Probe-Zugang: die Kostendecke des Betreiber-Mandanten sperrt place_call", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zustand = { ...seed(), tenantBudgets: [{ tenantId: "owner", budgetCents: 0, hardCapCents: 0 }] };
-  await mitServer(
-    {},
-    async ({ srv, werkzeug }) => {
-      const vorher = await anrufZahl(srv);
-      const ergebnis = await werkzeug("place_call", { to: ZIEL_DREI, objective: "Probe", opening_sentence: "Es geht um Folgendes: Probe.", language: "de" });
-      assert.equal(ergebnis.isError, true);
-      await srv.warteBis(t, () => /place_call_denied .*tenant=owner/.test(srv.stdout));
-      assert.equal(await anrufZahl(srv), vorher);
-    },
-    zustand,
-  );
 });
 
 test("Probe-Zugang: /mcp nimmt den Probe-Wert nicht als Anmeldung an", async () => {
