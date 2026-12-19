@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { widgetPins } from "../../src/ui/registry.ts";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
-const NEUE_VERSION = 68;
 const ERGEBNIS = "ui/notifications/tool-result";
 
 const UEBERSCHRIFT = {
@@ -123,9 +121,3 @@ test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur Nä
   assert.deepEqual(u.gesendet.map((p) => p.name), []);
 });
 
-test("widget-anruf K8: call hat Version 38, die alten Pins bleiben", () => {
-  const pins = widgetPins();
-  assert.equal(Object.keys(pins.call).length, NEUE_VERSION);
-  assert.match(pins.call[NEUE_VERSION], /^[0-9a-f]{64}$/);
-  assert.equal(pins.call["35"].length, 64);
-});

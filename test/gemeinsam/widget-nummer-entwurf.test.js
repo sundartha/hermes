@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import crypto from "node:crypto";
 
-import { widgetPins } from "../../src/ui/registry.ts";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
@@ -12,7 +11,6 @@ const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["my-number"]);
 const NUMMER = WIDGETS["my-number"];
 const SATZ = "At this number, Hermes takes calls for you and places calls on your behalf.";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
-const LETZTE_VERSION_VORHER = { "agent-status": 44, "my-number": 46, calls: 46, call: 67 };
 const KARTE_MODUL = "src/ui/widgets/my-number/karte.ts";
 const karte = await import("../../src/ui/widgets/my-number/karte.ts").catch(() => ({}));
 
@@ -182,25 +180,6 @@ test("widget-nummer-entwurf K7: der Satz auf Glas steht englisch im Markup und i
   assert.ok(!NUMMER.includes("À ce numéro, Hermes prend vos appels et appelle en votre nom."), "keine französische Tabelle im ausgelieferten Widget");
 });
 
-test("widget-nummer-entwurf K8: jedes der vier Widgets hat eine neue Version, die alten Pins bleiben", () => {
-  const pins = widgetPins();
-  for (const [id, alt] of Object.entries(LETZTE_VERSION_VORHER)) {
-    assert.equal(Object.keys(pins[id]).length, alt + 1, id + ": genau eine neue Version");
-    assert.match(pins[id][alt + 1], /^[0-9a-f]{64}$/);
-  }
-  assert.equal(
-    pins["my-number"]["20"],
-    "a591a0952b1613434da5f0600a2d70a541b1265900c033d5c3639891db2b7830",
-  );
-  assert.equal(
-    pins["my-number"]["21"],
-    "d65c61b63d009b8c7727dbd1cf2512fee37a9c7d9e76ae2dc007e84020cc1d09",
-  );
-});
-
-const NEUE_VERSION_NUMMER = "47";
-const LETZTER_PIN_NUMMER_VORHER = ["46", "1fcd76ae67e8f27c020b64f4c9bf6b2b7c2bc0b7adddb72d4a986a9950270553"];
-const VERSIONEN_DER_ANDEREN_WIDGETS = { "agent-status": 45, calls: 47, call: 68 };
 
 function ziffernVon(gruppen) {
   return gruppen.join("").replace(/\D/g, "");
@@ -235,17 +214,9 @@ test("widget-nummer-entwurf #4144: russische Nummer +79161234567 behält die ein
   assert.equal(russland.label, "+7 916 123 45 67");
 });
 
-test("widget-nummer-entwurf #4144: my-number hat die nächste freie Version mit dem Pin des ausgelieferten HTML, bestehende Pins bleiben", async () => {
-  const pins = widgetPins();
-  const [alteVersion, alterPin] = LETZTER_PIN_NUMMER_VORHER;
-  assert.equal(pins["my-number"][alteVersion], alterPin, "my-number v" + alteVersion + " bleibt unverändert");
-  const sha = crypto.createHash("sha256").update(NUMMER, "utf8").digest("hex");
-  assert.equal(pins["my-number"][NEUE_VERSION_NUMMER], sha, "my-number v" + NEUE_VERSION_NUMMER + " ist der SHA-256 des ausgelieferten HTML");
-  assert.equal(Object.keys(pins["my-number"]).length, Number(NEUE_VERSION_NUMMER), "my-number: genau eine neue Version");
-  for (const [id, anzahl] of Object.entries(VERSIONEN_DER_ANDEREN_WIDGETS)) {
-    assert.equal(Object.keys(pins[id]).length, anzahl, id + " behält seine Versionen");
-  }
+test("widget-nummer-entwurf #4144: die Ressourcen-Adresse von my-number trägt den SHA-256 des ausgelieferten HTML als Kennung", async () => {
+  const kennung = crypto.createHash("sha256").update(NUMMER, "utf8").digest("hex");
   const { inhalte } = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
   const uris = Object.keys(inhalte).filter((uri) => uri.startsWith("ui://hermes/my-number/"));
-  assert.deepEqual(uris, ["ui://hermes/my-number/v" + NEUE_VERSION_NUMMER + ".html"], "die Ressourcen-URI nennt die neue Version");
+  assert.deepEqual(uris, ["ui://hermes/my-number/" + kennung + ".html"], "die Ressourcen-Adresse nennt die Kennung aus den ausgelieferten Bytes");
 });

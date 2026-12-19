@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { widgetPins } from "../../src/ui/registry.ts";
 import { kartenFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const NEUE_VERSION = 68;
 const ERGEBNIS = "ui/notifications/tool-result";
 const KURVE = "cubic-bezier(.22,1,.36,1)";
 const BILDER_VOR_DEM_ANSTOSS = 5;
@@ -114,9 +112,3 @@ test("widget-anruf K5: ohne Flügel-Engine bleibt der Anstoß ohne Wirkung und o
   assert.deepEqual(s.fluegel.neueLeinwaende, []);
 });
 
-test("widget-anruf K8: call hat Version 38, die alten Pins bleiben", () => {
-  const pins = widgetPins();
-  assert.equal(Object.keys(pins.call).length, NEUE_VERSION);
-  assert.match(pins.call[NEUE_VERSION], /^[0-9a-f]{64}$/);
-  assert.equal(pins.call["36"], "d815d8f193472aaed4dacd088732bea4b3f0d781a01f3187e0ea94a5b02ab31c");
-});

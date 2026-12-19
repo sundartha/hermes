@@ -1,6 +1,6 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import { QUELLORDNER } from "../config.ts";
 import { gemeinsamesSkript, widgetSeite, widgetSkript } from "./widget-bauen.ts";
 import {
@@ -104,39 +104,12 @@ const WIDGET_BASE_HTML = Object.fromEntries(
   }),
 );
 
-const PIN_DATEI_UNGUELTIG =
-  "widget-versions.json ist ungueltig: erwartet ein JSON-Objekt, je Widget mindestens eine Version mit Text als Wert, _comment als Text";
-const hatEintraege = (objekt: object): boolean => Object.keys(objekt).length > 0;
-const WIDGET_PINS = z.record(z.string(), z.string()).refine(hatEintraege);
-const PIN_KOMMENTAR = z.string().optional();
-const PIN_DATEI = z
-  .object({ _comment: PIN_KOMMENTAR })
-  .catchall(WIDGET_PINS)
-  .refine((datei) => Object.keys(datei).some((schluessel) => schluessel !== "_comment"));
+const WIDGET_KENNUNG = new Map<string, string>(
+  Object.entries(WIDGET_BASE_HTML).map(([id, html]) => [id, createHash("sha256").update(html, "utf8").digest("hex")]),
+);
 
-function pinDateiLesen(text: unknown): z.infer<typeof PIN_DATEI> {
-  try {
-    return PIN_DATEI.parse(JSON.parse(z.string().parse(text)));
-  } catch (fehler) {
-    throw new Error(PIN_DATEI_UNGUELTIG, { cause: fehler });
-  }
-}
+export const widgetKennung = (widgetId: string): string | null => WIDGET_KENNUNG.get(widgetId) ?? null;
 
-const WIDGET_VERSIONS_PATH = path.join(QUELLORDNER, "ui", "widget-versions.json");
-const WIDGET_VERSIONS = pinDateiLesen(readFileSync(WIDGET_VERSIONS_PATH, "utf8"));
-
-export function widgetVersion(widgetId: string): number | null {
-  const versions = WIDGET_VERSIONS[widgetId];
-  if (!versions || typeof versions !== "object") return null;
-  const numbers = Object.keys(versions)
-    .map(Number)
-    .filter((version) => Number.isInteger(version) && version > 0);
-  return numbers.length ? Math.max(...numbers) : null;
-}
-
-export const widgetPins = (): Record<string, unknown> => structuredClone(WIDGET_VERSIONS);
-
-export const hasWidget = (widgetId: string): boolean =>
-  Object.prototype.hasOwnProperty.call(WIDGET_BASE_HTML, widgetId) && widgetVersion(widgetId) !== null;
+export const hasWidget = (widgetId: string): boolean => Object.prototype.hasOwnProperty.call(WIDGET_BASE_HTML, widgetId);
 export const widgetHtml = (widgetId: string): string | undefined => WIDGET_BASE_HTML[widgetId];
 export const widgetTitle = (widgetId: WidgetId): string => WIDGET_DEFS[widgetId].title;
