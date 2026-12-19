@@ -270,6 +270,74 @@ for (const [nummer, [ziel, feld, aendern]] of ABWEICHUNGEN.entries()) {
   });
 }
 
+test("1a ein abweichendes Repo in der Datei ist ein Unterschied bei repo", async () => {
+  const datei = dateiMit((blau) => setze(agentDatei(blau), { repo: "https://github.com/sundartha/hermes-alt" }));
+  const ergebnis = await abgleich({ datei });
+  assertUnterschied(ergebnis, AGENT, "repo");
+  assertExit(ergebnis, UNTERSCHIEDE, "ein anderes Repo ist ein Unterschied");
+});
+
+test("1b fehlt der Plan einer Datenbank in der Datei und steht Render auf basic_1gb, ist das ein Unterschied", async () => {
+  const datei = dateiMit(({ databases }) => entferne(databases[0], "plan"));
+  const ergebnis = await abgleich({ datei, stand: standMit(datenbank({ plan: "basic_1gb" })) });
+  assertUnterschied(ergebnis, DATENBANK, "plan");
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Datenbank ohne Plan in der Datei weicht ab");
+});
+
+const ZWEITE_ROUTE = { type: "redirect", source: "/alt", destination: "/neu" };
+const ZWEITE_KOPFZEILE = { path: "/*", name: "X-Content-Type-Options", value: "nosniff" };
+
+test("1a Routen in Reihenfolge ihrer priority und Header in anderer Reihenfolge sind kein Unterschied", async () => {
+  const datei = dateiMit(({ services }) => {
+    services[1].routes.push({ ...ZWEITE_ROUTE });
+    services[1].headers.push({ ...ZWEITE_KOPFZEILE });
+  });
+  const stand = standMit(({ routen, kopfzeilen }) => {
+    const [ersteRouteAmRender] = routen[WEB];
+    setze(routen, { [WEB]: [{ ...ZWEITE_ROUTE, priority: 1 }, { ...ersteRouteAmRender, priority: 0 }] });
+    kopfzeilen[WEB].unshift({ ...ZWEITE_KOPFZEILE });
+  });
+  const ergebnis = await abgleich({ datei, stand });
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+  assertKeinUnterschied(ergebnis, WEB, "headers");
+  assertExit(ergebnis, GLEICH, "nur die Reihenfolge der Antwort weicht ab");
+});
+
+const PFLICHTFELDER_AM_RENDER = [
+  ["plan", (ist) => entferne(agentDetails(ist), "plan")],
+  ["region", (ist) => entferne(agentDetails(ist), "region")],
+  ["numInstances", (ist) => entferne(agentDetails(ist), "numInstances")],
+  ["maxShutdownDelaySeconds", (ist) => entferne(agentDetails(ist), "maxShutdownDelaySeconds")],
+  ["renderSubdomainPolicy", (ist) => entferne(agentDetails(ist), "renderSubdomainPolicy")],
+  ["autoDeploy", (ist) => [entferne(ersterDienst(ist), "autoDeploy"), entferne(ersterDienst(ist), "autoDeployTrigger")]],
+];
+for (const [feld, aendern] of PFLICHTFELDER_AM_RENDER) {
+  test(`S8 fehlt bei Render das Feld ${feld} von vodafone-agent, ist der Exit 2 statt Standard`, async () => {
+    assertUnvollstaendig(await abgleich({ stand: standMit(aendern) }));
+  });
+}
+
+const ZEHN_ZIFFERN = "3600000000";
+
+test("1c ein gleicher Wert, der wegen seiner 10 Ziffern verborgen wird, ist kein Unterschied, auch im gespeicherten Stand", async () => {
+  const datei = dateiMitVariablen({ key: "OUTAGE_ALERT_SELF_TEST_INTERVAL_MS", value: ZEHN_ZIFFERN });
+  const stand = standMitVariablen({ OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: ZEHN_ZIFFERN });
+  const ergebnis = await abgleich({ datei, stand, inActions: true });
+  assertKeinUnterschied(ergebnis, AGENT, "OUTAGE_ALERT_SELF_TEST_INTERVAL_MS");
+  assertExit(ergebnis, GLEICH, "ein gleicher, verborgener Wert ist kein Unterschied");
+  assertVerborgen(ergebnis, ZEHN_ZIFFERN);
+  assertExit(await gespeicherterVergleich(anmerkungenWieGithub(ergebnis.text), datei), GLEICH, "der gespeicherte Stand ist ebenso gleich");
+});
+
+test("1c ein anderer Wert mit 10 Ziffern bleibt ein Unterschied und erscheint nicht", async () => {
+  const datei = dateiMitVariablen({ key: "OUTAGE_ALERT_SELF_TEST_INTERVAL_MS", value: ZEHN_ZIFFERN });
+  const stand = standMitVariablen({ OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "3600000001" });
+  const ergebnis = await abgleich({ datei, stand, inActions: true });
+  assertUnterschied(ergebnis, AGENT, "OUTAGE_ALERT_SELF_TEST_INTERVAL_MS");
+  assertVerborgen(ergebnis, "3600000001");
+  assertExit(ergebnis, UNTERSCHIEDE, "ein abweichender verborgener Wert ist ein Unterschied");
+});
+
 test("1b fehlt die Region in der Datei und steht Render nicht auf dem Standard oregon, ist das ein Unterschied", async () => {
   const datei = dateiMit((blau) => entferne(agentDatei(blau), "region"));
   const ergebnis = await abgleich({ datei });
@@ -410,35 +478,104 @@ test("1d eine Datenbank mit vodafone im Namen wird genannt, drei übrige werden 
   assertExit(ergebnis, UNTERSCHIEDE, "eine fehlende Datenbank ist ein Unterschied");
 });
 
+const GRUPPE = "hermes-gemeinsam";
+const SPEICHER = "hermes-zwischenspeicher";
+const ZEITPUNKTE = { createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" };
+
+function gruppeAmRender(name, verknuepfteDienste) {
+  return {
+    id: `evg-${name}`,
+    name,
+    ownerId: "tea-erfunden",
+    ...ZEITPUNKTE,
+    serviceLinks: verknuepfteDienste.map(({ id, name: dienstName }) => ({ id, name: dienstName, type: "web" })),
+    envVars: [{ key: "GRUPPEN_WERT", value: RENDER_ABGLEICH_GEHEIMER_WERT }],
+  };
+}
+
+function speicherAmRender(name) {
+  return {
+    id: `red-${name}`,
+    name,
+    ...ZEITPUNKTE,
+    status: "available",
+    region: "frankfurt",
+    plan: "starter",
+    version: "8",
+    owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
+    options: { maxmemoryPolicy: "noeviction", persistenceMode: "off" },
+    ipAllowList: [],
+    dashboardUrl: `https://dashboard.render.com/r/red-${name}`,
+  };
+}
+
+const mitHermesGruppe = (ist) => ist.gruppen.push(gruppeAmRender(GRUPPE, [ersterDienst(ist)]));
+const mitHermesSpeicher = (ist) => ist.speicher.push(speicherAmRender(SPEICHER));
+
+function dateiMitGruppe(blau) {
+  setze(blau, { envVarGroups: [{ name: GRUPPE, envVars: [] }] });
+  agentDatei(blau).envVars.push({ fromGroup: GRUPPE });
+}
+
+function dateiMitSpeicher(blau) {
+  blau.services.push({ type: "keyvalue", name: SPEICHER, plan: "starter", ipAllowList: [] });
+}
+
 test("1a verknüpfte Umgebungsgruppen und Key-Value-Speicher erscheinen mit Namen, ohne Werte der Gruppe", async () => {
-  const zeitpunkte = { createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" };
   const stand = standMit((ist) => {
-    ist.gruppen.push({
-      id: "evg-erfunden",
-      name: "hermes-gemeinsam",
-      ownerId: "tea-erfunden",
-      ...zeitpunkte,
-      serviceLinks: [{ id: ist.dienste[0].id, name: AGENT, type: "web" }],
-      envVars: [{ key: "GRUPPEN_WERT", value: RENDER_ABGLEICH_GEHEIMER_WERT }],
-    });
-    ist.speicher.push({
-      id: "red-erfunden",
-      name: "hermes-zwischenspeicher",
-      ...zeitpunkte,
-      status: "available",
-      region: "frankfurt",
-      plan: "starter",
-      version: "8",
-      owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
-      options: { maxmemoryPolicy: "noeviction", persistenceMode: "off" },
-      ipAllowList: [],
-      dashboardUrl: "https://dashboard.render.com/r/red-erfunden",
-    });
+    mitHermesGruppe(ist);
+    mitHermesSpeicher(ist);
   });
   const { text } = await abgleich({ stand, inActions: true });
   assert.ok(text.includes("hermes-gemeinsam"), `die Umgebungsgruppe wird genannt:\n${text}`);
   assert.ok(text.includes("hermes-zwischenspeicher"), `der Key-Value-Speicher wird genannt:\n${text}`);
   assertVerborgen({ text }, RENDER_ABGLEICH_GEHEIMER_WERT);
+});
+
+test("1d fremde Umgebungsgruppen und Key-Value-Speicher erscheinen nur als Anzahl", async () => {
+  const stand = standMit((ist) => {
+    ist.gruppen.push(gruppeAmRender("fremdgruppe-a", []), gruppeAmRender("fremdgruppe-b", []));
+    ist.speicher.push(...["fremdlager-a", "fremdlager-b", "fremdlager-c"].map(speicherAmRender));
+  });
+  const ergebnis = await abgleich({ stand, inActions: true });
+  assertExit(ergebnis, GLEICH, "fremde Gruppen und Speicher sind kein Unterschied");
+  assertVerborgen(ergebnis, "fremdgruppe-");
+  assertVerborgen(ergebnis, "fremdlager-");
+  const zeilen = ergebnis.text.split("\n");
+  assert.ok(
+    zeilen.some((zeile) => /umgebungsgruppe/i.test(zeile) && /(?<!\d)2(?!\d)/.test(zeile)),
+    `eine Zeile nennt 2 fremde Umgebungsgruppen:\n${ergebnis.text}`,
+  );
+  assert.ok(
+    zeilen.some((zeile) => /key-value/i.test(zeile) && /(?<!\d)3(?!\d)/.test(zeile)),
+    `eine Zeile nennt 3 fremde Key-Value-Speicher:\n${ergebnis.text}`,
+  );
+});
+
+const GRUPPEN_UND_SPEICHER = [
+  ["eine Hermes-Umgebungsgruppe nur bei Render", GRUPPE, (blau) => blau, mitHermesGruppe],
+  ["eine Hermes-Umgebungsgruppe nur in der Datei", GRUPPE, dateiMitGruppe, () => undefined],
+  ["ein Hermes-Key-Value-Speicher nur bei Render", SPEICHER, (blau) => blau, mitHermesSpeicher],
+  ["ein Hermes-Key-Value-Speicher nur in der Datei", SPEICHER, dateiMitSpeicher, () => undefined],
+];
+for (const [lage, name, dateiAendern, standAendern] of GRUPPEN_UND_SPEICHER) {
+  test(`1a ${lage} ist ein Unterschied mit ihrem Namen`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit(dateiAendern), stand: standMit(standAendern) });
+    assert.ok(ergebnis.unterschiede.some((zeile) => zeile.includes(name)), `${name} wird als Unterschied genannt:\n${ergebnis.text}`);
+    assertExit(ergebnis, UNTERSCHIEDE, `${lage} ist ein Unterschied`);
+  });
+}
+
+test("1a stehen Umgebungsgruppe und Key-Value-Speicher auf beiden Seiten gleich, ist das kein Unterschied", async () => {
+  const datei = dateiMit((blau) => {
+    dateiMitGruppe(blau);
+    dateiMitSpeicher(blau);
+  });
+  const stand = standMit((ist) => {
+    mitHermesGruppe(ist);
+    mitHermesSpeicher(ist);
+  });
+  assertExit(await abgleich({ datei, stand }), GLEICH, "gleiche Gruppen und Speicher sind kein Unterschied");
 });
 
 const UEBER_EINE_SEITE = 105;
@@ -609,13 +746,16 @@ function workflow() {
   return parse(readFileSync(WORKFLOW, "utf8"));
 }
 
-test("1e der Workflow startet nur bei Push auf master mit den drei Pfaden und von Hand, nur mit Leserecht", () => {
+test("1e der Workflow startet nur bei Push auf master mit den Pfaden des Abgleichs und seiner Eingaben und von Hand, nur mit Leserecht", () => {
   const { on: ausloeser, permissions, jobs } = workflow();
   assert.deepEqual(Object.keys(ausloeser).sort(), ["push", "workflow_dispatch"]);
   assert.deepEqual(ausloeser.push.branches, ["master"]);
   assert.deepEqual([...ausloeser.push.paths].sort(), [
+    ".env.example",
     ".github/workflows/render-abgleich.yml",
     "render.yaml",
+    "tools/deploy-weg/einstellungen.mjs",
+    "tools/deploy-weg/netz.mjs",
     "tools/render-abgleich.mjs",
   ]);
   assert.deepEqual(permissions, { contents: "read" });
