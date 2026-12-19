@@ -18,6 +18,7 @@ const EIGENER_PUSH_LAUF = "7000";
 const FREMDTEXT_IM_LOG = "Fremdtext-aus-dem-Log-gehoert-nicht-ins-Issue";
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const JOB = parse(CI).jobs["mutation-nach-merge"];
+const HERMES_EINGABEN = {};
 
 const UEBERLEBT = { schluessel: "src/anrufe/frist.ts:12/3", mutation: "ConditionalExpression: false", ergebnis: "überlebt" };
 const FRIST = { schluessel: "src/anrufe/frist.ts:20/4", mutation: "EqualityOperator: a >= b", ergebnis: "nicht geprüft (Frist)" };
@@ -501,7 +502,7 @@ function startet(github, needs = {}) {
   const bedingung = String(JOB.if ?? "true").trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
   const js = bedingung.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
   const funktionen = { always: () => true, success: () => false, failure: () => true, cancelled: () => false };
-  return Boolean(new Function("github", "needs", ...Object.keys(funktionen), `return ${js};`)(github, needs, ...Object.values(funktionen)));
+  return Boolean(new Function("github", "needs", "inputs", ...Object.keys(funktionen), `return ${js};`)(github, needs, HERMES_EINGABEN, ...Object.values(funktionen)));
 }
 
 const EREIGNISSE = [

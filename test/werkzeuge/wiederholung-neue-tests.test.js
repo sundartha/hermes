@@ -102,6 +102,7 @@ test("Ein roter Web-Lauf beendet die Wiederholung mit Exit 1, ohne ihn neu zu st
 });
 
 const CI = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
+const HERMES_EINGABEN = {};
 const WIEDERHOLUNG_JOB = "wiederholung";
 const ZAHL_DER_WIEDERHOLUNGEN = 10;
 
@@ -142,7 +143,7 @@ function auswerten(ausdruck, steps) {
   const ohneKlammer = String(ausdruck).trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
   const javaScript = ohneKlammer.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
   const github = { event_name: "pull_request", event: { action: "synchronize" } };
-  return Boolean(new Function("github", "steps", ...Object.keys(AUSDRUCK_FUNKTIONEN), `return ${javaScript};`)(github, steps, ...Object.values(AUSDRUCK_FUNKTIONEN)));
+  return Boolean(new Function("github", "steps", "inputs", ...Object.keys(AUSDRUCK_FUNKTIONEN), `return ${javaScript};`)(github, steps, HERMES_EINGABEN, ...Object.values(AUSDRUCK_FUNKTIONEN)));
 }
 
 function torSchritt(schritt) {
