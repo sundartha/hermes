@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as testschutz from "../../tools/testschutz.mjs";
+import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
 import { BOT, LAUF_LINK, UMGEBUNG, fakeGithub, issue, masterLaeufe, neulauf, vorLaeufen } from "../helpers/wackel-github.js";
+
+const ciIssues = await ladeCiIssues();
 
 const SCHWELLWERT = 229;
 
@@ -11,8 +13,8 @@ function wiederGeoeffnet(wer, vor) {
 }
 
 async function stabilSchliessen(github) {
-  const schliessen = testschutz.stabileWacklerSchliessen;
-  assert.equal(typeof schliessen, "function", "tools/testschutz.mjs exportiert stabileWacklerSchliessen(github), den Eingang von --stabil");
+  const schliessen = ciIssues.stabileWacklerSchliessen;
+  assert.equal(typeof schliessen, "function", "tools/ci-issues.mjs exportiert stabileWacklerSchliessen(github), den Eingang von --stabil");
   await schliessen(github);
   return github.gesendet;
 }
@@ -116,7 +118,7 @@ test("Ein reopened durch github-actions[bot] setzt die Zaehlung nicht zurueck: 3
 
 async function wacklerMelden(daten) {
   const github = fakeGithub(daten);
-  await testschutz.wacklerErfassen(github, UMGEBUNG);
+  await ciIssues.wacklerErfassen(github, UMGEBUNG);
   return github.gesendet;
 }
 

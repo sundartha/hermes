@@ -4,8 +4,10 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 import { mutationUrteil } from "../../tools/pruefen.mjs";
-import * as testschutz from "../../tools/testschutz.mjs";
+import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
 import { LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+
+const ciIssues = await ladeCiIssues();
 
 const BOT = "github-actions[bot]";
 const ZEIT = "2026-12-10T10:00:00.1234567Z ";
@@ -169,8 +171,8 @@ function fakeGithub(w) {
 }
 
 async function auswerten(github, umgebung) {
-  assert.equal(typeof testschutz.mutationNachMerge, "function", "tools/testschutz.mjs exportiert mutationNachMerge(github, umgebung) für den Modus --mutation-nach-merge");
-  await testschutz.mutationNachMerge(github, umgebung);
+  assert.equal(typeof ciIssues.mutationNachMerge, "function", "tools/ci-issues.mjs exportiert mutationNachMerge(github, umgebung) für den Modus --mutation-nach-merge");
+  await ciIssues.mutationNachMerge(github, umgebung);
 }
 
 function pushUmgebung(vorher, nachher) {
@@ -538,8 +540,8 @@ test("CI: Job Mutation nach dem Merge steht nicht in needs von ci", () => {
 test("CI: Job Mutation nach dem Merge ruft den Modus mit GITHUB_TOKEN und before/after des Pushs auf, ohne andere Geheimnisse und ohne gespeicherte Zugangsdaten", () => {
   assert.ok(JOB, "Job mutation-nach-merge fehlt in ci.yml");
   const schritte = JOB.steps ?? [];
-  const aufruf = schritte.find(({ run }) => /node tools\/testschutz\.mjs --mutation-nach-merge\b/.test(run ?? ""));
-  assert.ok(aufruf, "Schritt mit node tools/testschutz.mjs --mutation-nach-merge fehlt");
+  const aufruf = schritte.find(({ run }) => /node tools\/ci-issues\.mjs --mutation-nach-merge\b/.test(run ?? ""));
+  assert.ok(aufruf, "Schritt mit node tools/ci-issues.mjs --mutation-nach-merge fehlt");
   const eintraege = Object.entries(aufruf.env ?? {});
   const umgebung = Object.fromEntries(eintraege.map(([name, wert]) => [name, ohneLeerraum(wert)]));
   assert.match(umgebung.GITHUB_TOKEN ?? "", /^\$\{\{(secrets\.GITHUB_TOKEN|github\.token)\}\}$/);
