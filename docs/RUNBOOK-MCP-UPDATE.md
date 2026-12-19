@@ -295,7 +295,10 @@ Gesperrt sind damit u.a. ein entferntes oder umbenanntes Werkzeug, ein neues
 Pflichtfeld, eine entfernte Eingabe-Eigenschaft, ein Typwechsel, jeder Bruch am
 Ausgabe-Gerippe (auch eine neue Ausgabe-Eigenschaft bei `additionalProperties: false`),
 geaenderte Annotation-Hints, eine geaenderte `execution`-Angabe und geaenderte
-`securitySchemes`.
+`securitySchemes`. Ebenso gesperrt sind ein anderes oder entferntes Widget an einem
+Werkzeug und eine entfallene Widget-Ressource; eine gelistete alte Adresse laesst keinen
+dieser Brueche durch. Wie beim Entfernen eines Werkzeugs muss ein Weg dafuer erst
+entschieden und gebaut werden.
 
 Die Marke steht fuer EINEN Stand, den ganzen Stand aller Werkzeuge - eine Freigabe je
 Werkzeug kennt der Vertrag nicht, obwohl OpenAI Werkzeuge einzeln freigibt ("Each tool
@@ -359,8 +362,13 @@ Adressen aller Widgets des veroeffentlichten Stands, abgeschrieben aus `resource
 Der Vertragstest erzwingt:
 
 - Ohne Veroeffentlichung ist die Liste leer. Mit ihr nennt sie je Widget des
-  veroeffentlichten Stands eine Adresse in Kennungsform; jede gelistete Adresse hat als
-  normalisierte Form eine Adresse des veroeffentlichten Stands.
+  veroeffentlichten Stands eine Adresse in Kennungsform. Eine gelistete Adresse in
+  Kennungsform ist erlaubt, wenn ihre normalisierte Form im veroeffentlichten oder im
+  aktuellen Stand steht (so kann die Adresse eines additiv neuen Widgets gelistet werden);
+  eine Adresse ohne Kennungsform nur, wenn sie woertlich eine Adresse des veroeffentlichten
+  Stands ist.
+- Jede Widget-Adresse, die ein UI-Profil in `tools/list` oder `resources/list` nennt, steht
+  in der Liste. Eine Widget-Aenderung ohne neue gelistete Adresse macht den Test rot.
 - Jede gelistete Adresse ist auf jedem UI-Profil (HTTP Legacy, OAuth mit und ohne Consult
   bzw. Mandant, stdio) per `resources/read` lesbar und liefert Bytes, deren SHA-256 ihre
   Kennung ist.
