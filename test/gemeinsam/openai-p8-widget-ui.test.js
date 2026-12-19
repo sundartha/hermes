@@ -283,6 +283,7 @@ test("P8-F (HTTP): Tool-Deskriptor-_meta und resources/list-Eintraege tragen unv
         ["mimeType", "name", "title", "uri"],
         "resources/list-Eintrag traegt unveraendert genau vier Felder",
       );
+      assert.notEqual(resource.title.trim(), "", `${resource.name}: resources/list-Eintrag hat einen nicht leeren Titel`);
     }
   } finally {
     await srv.stop();
