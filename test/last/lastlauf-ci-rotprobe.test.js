@@ -12,6 +12,7 @@ const ZEITGRENZE_MS = 300_000;
 const PROZESS_FRIST_MS = 30_000;
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const HERMES_EINGABEN = {};
 const K6_ACTION = "grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece";
 const LAUF = fileURLToPath(new URL("../../scripts/last/lauf.mjs", import.meta.url));
 
@@ -31,7 +32,7 @@ function lastlaufStartet(github) {
   const bedingung = String(LASTLAUF_JOB.if ?? "true").trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
   const js = bedingung.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
   const funktionen = { always: () => true, success: () => true, failure: () => false, cancelled: () => false };
-  return Boolean(new Function("github", ...Object.keys(funktionen), `return ${js};`)(github, ...Object.values(funktionen)));
+  return Boolean(new Function("github", "inputs", ...Object.keys(funktionen), `return ${js};`)(github, HERMES_EINGABEN, ...Object.values(funktionen)));
 }
 
 const LASTLAUF_EREIGNISSE = [

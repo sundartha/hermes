@@ -5,9 +5,12 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
+import { umgebungVon } from "../helpers/workflow-ausdruck.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
+const HERMES_EINGABEN = {};
 const JOB = "nachgestellter-anruf";
 const JOB_NAME = "Nachgestellter Anruf";
 const NODE_NPM_CI = "./.github/actions/node-npm-ci";
@@ -52,7 +55,7 @@ function alsJavaScript(ausdruck) {
 
 function auswerten(ausdruck, github) {
   const funktionen = { always: () => true, success: () => true, failure: () => false, cancelled: () => false, contains: (liste, wert) => String(liste ?? "").includes(wert), startsWith: (text, anfang) => String(text ?? "").startsWith(anfang) };
-  return new Function("github", ...Object.keys(funktionen), `return ${alsJavaScript(ausdruck)};`)(github, ...Object.values(funktionen));
+  return new Function("github", "inputs", ...Object.keys(funktionen), `return ${alsJavaScript(ausdruck)};`)(github, HERMES_EINGABEN, ...Object.values(funktionen));
 }
 
 function laeuft(github) {
@@ -82,7 +85,7 @@ const rotprobenIndex = () => schrittIndex((schritt) => /NACHGESTELLTER_ANRUF_ROT
 function pflichtJobs(needs) {
   const schritt = job("ci").steps.find((eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(schritt, "ci hat den Schritt Alle Pflicht-Jobs erfolgreich");
-  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, NEEDS: JSON.stringify(needs) } });
+  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, ...umgebungVon(schritt, { inputs: HERMES_EINGABEN, needs }), NEEDS: JSON.stringify(needs) } });
   return { status: lauf.status, ausgabe: lauf.stdout + lauf.stderr };
 }
 
