@@ -7,7 +7,11 @@ export const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
 export const UI_META_KEY = "ui";
 
 const UI_URI_PREFIX = "ui://hermes/";
-export const uiResourceUri = (widgetId: string): string => `${UI_URI_PREFIX}${widgetId}/${String(widgetKennung(widgetId))}.html`;
+export const uiResourceUri = (widgetId: string): string => {
+  const kennung = widgetKennung(widgetId);
+  if (kennung === null) throw new Error(`Unbekanntes Widget: ${widgetId}`);
+  return `${UI_URI_PREFIX}${widgetId}/${kennung}.html`;
+};
 
 interface ClientFaehigkeiten {
   extensions?: Record<string, { mimeTypes?: unknown } | undefined>;

@@ -104,12 +104,11 @@ const WIDGET_BASE_HTML = Object.fromEntries(
   }),
 );
 
-const WIDGET_KENNUNG: Record<string, string> = Object.fromEntries(
+const WIDGET_KENNUNG = new Map<string, string>(
   Object.entries(WIDGET_BASE_HTML).map(([id, html]) => [id, createHash("sha256").update(html, "utf8").digest("hex")]),
 );
 
-export const widgetKennung = (widgetId: string): string | null =>
-  Object.prototype.hasOwnProperty.call(WIDGET_KENNUNG, widgetId) ? (WIDGET_KENNUNG[widgetId] ?? null) : null;
+export const widgetKennung = (widgetId: string): string | null => WIDGET_KENNUNG.get(widgetId) ?? null;
 
 export const hasWidget = (widgetId: string): boolean => Object.prototype.hasOwnProperty.call(WIDGET_BASE_HTML, widgetId);
 export const widgetHtml = (widgetId: string): string | undefined => WIDGET_BASE_HTML[widgetId];
