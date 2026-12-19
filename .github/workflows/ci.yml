@@ -706,6 +706,7 @@ jobs:
         if: steps.auswahl.outputs.betroffen == 'true'
         run: |
           set -euo pipefail
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
