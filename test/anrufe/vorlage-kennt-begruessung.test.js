@@ -22,14 +22,7 @@ const ABSCHNITT_BEGRUESSUNG =
   'YOUR GREETING: Before you joined the line, the other party heard this greeting spoken for you: "{{eroeffnung_gesagt}}". Do not repeat or rephrase it. When they react or stay silent, decide from this greeting and your task what comes next: if your task is to tell them something, go straight into it; if the greeting asked them a question, respond to their answer and do not ask it again.';
 const ALTE_SAETZE = ["Your opening message has already said", "Never say your task or reason for calling a second time", "8 seconds"];
 
-const SATZ_HOECHSTENS_ZEICHEN = 200;
-const NAME_HOECHSTENS_ZEICHEN = 80;
-const LANGSAMSTE_INTAKTE_ZEICHEN_JE_SEKUNDE = 17.6;
-const KARENZ_NACH_BEGRUESSUNG_SEKUNDEN = 3;
-
-const LAENGSTER_SATZ = "s".repeat(SATZ_HOECHSTENS_ZEICHEN);
-const LAENGSTER_NAME = "n".repeat(NAME_HOECHSTENS_ZEICHEN);
-const LAENGSTER_VORNAME = "v".repeat(NAME_HOECHSTENS_ZEICHEN);
+const WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN = 15;
 
 const RAHMEN = Object.freeze({
   eigen: Object.freeze({
@@ -49,16 +42,6 @@ const RAHMEN = Object.freeze({
   }),
 });
 
-const laengsteBegruessungZeichen = () =>
-  Math.max(
-    ...Object.values(RAHMEN).flatMap((jeSprache) =>
-      Object.values(jeSprache).map((rahmen) => rahmen(LAENGSTER_SATZ, LAENGSTER_NAME, LAENGSTER_VORNAME).length),
-    ),
-  );
-
-const erwarteteWartezeitSekunden = () =>
-  Math.ceil(laengsteBegruessungZeichen() / LANGSAMSTE_INTAKTE_ZEICHEN_JE_SEKUNDE + KARENZ_NACH_BEGRUESSUNG_SEKUNDEN);
-
 test("Vorlage: der Prompt nennt die gesprochene Begrüßung wörtlich im Abschnitt YOUR GREETING", () => {
   assert.ok(prompt.includes(ABSCHNITT_BEGRUESSUNG), "der Prompt enthält den Abschnitt YOUR GREETING mit {{eroeffnung_gesagt}}");
 });
@@ -69,13 +52,13 @@ test("Vorlage: der Prompt enthält weder die alte Sperre gegen das Wiederholen n
   }
 });
 
-test("Vorlage: turn.initial_wait_time ist die längste Begrüßung bei 17,6 Zeichen je Sekunde plus 3 Sekunden, aufgerundet", () => {
+test("Vorlage: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026", () => {
   const treffer = wertAnPfad(vorlage, WARTEZEIT_PFAD);
   assert.equal(treffer.gefunden, true);
   assert.equal(
     treffer.wert,
-    erwarteteWartezeitSekunden(),
-    `initial_wait_time deckt die längste Begrüßung (${laengsteBegruessungZeichen()} Zeichen) plus ${KARENZ_NACH_BEGRUESSUNG_SEKUNDEN} s`,
+    WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN,
+    "initial_wait_time ist 15 s, wie auf Live und Staging seit dem 12.12.2026 eingestellt",
   );
 });
 
