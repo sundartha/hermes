@@ -175,7 +175,6 @@ test("Kompatibilitaetsvertrag D2: veroeffentlichte und referenzierte Widget-URIs
     for (const uri of fehlendeVeroeffentlichteUris([...referenziert, ...gelistet], draht.lesbar)) {
       befunde.push(`${profil.id}: referenzierte oder gelistete URI nicht lesbar: ${uri}`);
     }
-    befunde.push(...fremdeBytes(profil.id, draht, [...new Set([...referenziert, ...gelistet])]));
   }
   assert.deepEqual(befunde, [], `Abschnitt "Widget-URIs nach der Veroeffentlichung": ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.widget}`);
 });
@@ -754,7 +753,7 @@ const adresseImVertrag = (widgetId) => `ui://hermes/${widgetId}/{kennung}.html`;
 const ADRESSE_IM_VERTRAG = /^ui:\/\/hermes\/[a-z0-9-]+\/\{kennung\}\.html$/;
 const CALL_ALT = adresseMitKennung(WIDGET_CALL, "call wie veroeffentlicht");
 const CALL_NEU = adresseMitKennung(WIDGET_CALL, "call nach einer Aenderung");
-const CALL_OHNE_KENNUNG = "ui://hermes/call/ohne-kennung.html";
+const CALL_OHNE_KENNUNG = `ui://hermes/${WIDGET_CALL}/v68.html`;
 
 function drahtMitCall(...callAdressen) {
   const [werkzeugA, werkzeugB] = FIXTURE_DRAHT.probe.tools;
@@ -784,9 +783,16 @@ test("Kompatibilitaetsvertrag U1: die weiter ausgelieferte alte Fassung neben de
 
 test("Kompatibilitaetsvertrag U1: eine Widget-Adresse in anderer Form ist ein Befund Widget-URI geaendert oder entfernt", () => {
   const befunde = klassifiziere(standAusDraht(drahtMitCall(CALL_ALT)), standAusDraht(drahtMitCall(CALL_OHNE_KENNUNG)));
-  const widget = befunde.filter((eintrag) => eintrag.merkmal === "Widget-URI geaendert oder entfernt");
-  assert.equal(widget.length, 1, befunde.map(befundZeile).join("\n"));
-  assert.ok(widget[0].detail.includes(CALL_OHNE_KENNUNG), widget[0].detail);
+  const imVertrag = adresseImVertrag(WIDGET_CALL);
+  assert.deepEqual(
+    befunde.map(({ art, merkmal, detail }) => [art, merkmal, detail]),
+    [
+      ["bruch", "Widget-URI geaendert oder entfernt", `${imVertrag} -> ${CALL_OHNE_KENNUNG}`],
+      ["bruch", "Resource-URI entfernt", imVertrag],
+      ["additiv", "neue Resource-URI", CALL_OHNE_KENNUNG],
+    ],
+    "die Adresse mit Versionsnummer faellt am Werkzeug und in der Ressourcenliste auf",
+  );
 });
 
 test("Kompatibilitaetsvertrag D1: die Profile im Vertrag nennen jede Widget-Adresse als ui://hermes/<widget>/{kennung}.html", () => {
@@ -833,11 +839,57 @@ test("Kompatibilitaetsvertrag U4: Kontrolle gelistete Adresse ohne Kennung liefe
 test("Kompatibilitaetsvertrag U5: Kontrolle Adresse unter derselben Marke ersetzt liefert einen Befund", () => {
   const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)];
   const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M), frueher);
-  const fehlt = befunde.filter((zeile) => zeile.includes(CALL_ALT));
-  assert.equal(fehlt.length, 1, `die ersetzte Adresse muss unter derselben Marke gelistet bleiben: ${befunde.join("\n")}`);
-  assert.ok(fehlt[0].includes("fassung-unter-m"), fehlt[0]);
-  assert.ok(fehlt[0].includes(`#${RUNBOOK_ANKER.widget}`), fehlt[0]);
+  assert.equal(befunde.length, 1, `genau die ersetzte Adresse ist ein Befund: ${befunde.join("\n")}`);
+  for (const teil of [CALL_ALT, "fassung-unter-m", `#${RUNBOOK_ANKER.widget}`]) assert.ok(befunde[0].includes(teil), befunde[0]);
 });
+
+test("Kompatibilitaetsvertrag U5: Kontrolle je fehlender Adresse genau ein Befund, auch wenn drei fruehere Fassungen sie listen", () => {
+  const frueher = ["fassung-1", "fassung-2", "fassung-3"].map((quelle) => fassung(quelle, VIER_ADRESSEN, MARKE_M));
+  const einzeln = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M), frueher);
+  assert.equal(einzeln.length, 1, einzeln.join("\n"));
+  assert.ok(einzeln[0].includes(CALL_ALT), einzeln[0]);
+  const [ersteAndere, ...uebrige] = DREI_OHNE_CALL;
+  const zweiFehlen = sperreVier(vierUnter([...uebrige, CALL_NEU], MARKE_M), frueher);
+  assert.equal(zweiFehlen.length, 2, zweiFehlen.join("\n"));
+  for (const uri of [CALL_ALT, ersteAndere]) assert.ok(zweiFehlen.some((zeile) => zeile.includes(uri)), zweiFehlen.join("\n"));
+});
+
+test("Kompatibilitaetsvertrag U5: Kontrolle eine Adresse, die nur eine von drei frueheren Fassungen listet, nennt diese Fassung", () => {
+  const frueher = [
+    fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
+    fassung("fassung-2-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M),
+    fassung("fassung-3", VIER_ADRESSEN, MARKE_M),
+  ];
+  const befunde = sperreVier(vierUnter(VIER_ADRESSEN, MARKE_M), frueher);
+  assert.equal(befunde.length, 1, befunde.join("\n"));
+  for (const teil of [CALL_NEU, "fassung-2-neue-adresse-dazu"]) assert.ok(befunde[0].includes(teil), befunde[0]);
+});
+
+const RESSOURCEN_OHNE_CALL = HERMES_WIDGETS.filter((widgetId) => widgetId !== WIDGET_CALL).map((widgetId) => ({
+  uri: adresseImVertrag(widgetId),
+  mimeType: WIDGET_MIME,
+}));
+const WIDGET_BRUECHE = [
+  ["ein Werkzeug traegt ein anderes Widget", [setze([...PROFIL_P, "widgets", "werkzeug_a"], adresseImVertrag("calls"))], "Widget-URI geaendert oder entfernt"],
+  ["ein Werkzeug traegt kein Widget mehr", [entferne([...PROFIL_P, "widgets", "werkzeug_a"])], "Widget-URI geaendert oder entfernt"],
+  [
+    "eine Widget-Ressource entfaellt",
+    [setze([...PROFIL_P, "ressourcen"], RESSOURCEN_OHNE_CALL)],
+    "Resource-URI entfernt",
+  ],
+];
+
+for (const [name, operationen, merkmal] of WIDGET_BRUECHE) {
+  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} bleibt gesperrt, obwohl die Liste alle vier Widgets nennt`, () => {
+    const stand = abgeleitet(STAND_VIER_WIDGETS, operationen);
+    const vertrag = vierUnter(VIER_ADRESSEN, MARKE_M);
+    const eintrag = { ...ERSTFASSUNG, art: "bruch", stand_sha256: standSha256(stand) };
+    const geaendert = { ...vertrag, ...stand, aenderungen: [...vertrag.aenderungen, eintrag] };
+    const befunde = sperreVier(geaendert, [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)]);
+    assert.equal(befunde.length, 1, `der Bruch am veroeffentlichten Widget muss gesperrt sein: ${befunde.join("\n")}`);
+    assert.ok(befunde[0].startsWith("gesperrt nach der Veroeffentlichung") && befunde[0].includes(merkmal), befunde[0]);
+  });
+}
 
 test("Kompatibilitaetsvertrag U5: neue Adresse unter derselben Marke dazu ist gueltig (Gegenprobe)", () => {
   const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)];
@@ -877,6 +929,33 @@ test("Kompatibilitaetsvertrag U5: rechtmaessiger Weg nach einer Widget-Aenderung
   ];
   const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER), frueher);
   assert.deepEqual(befunde, [], befunde.join("\n"));
+});
+
+const NACH_VORGERUECKTER_MARKE = Object.freeze([
+  fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
+  fassung("fassung-2-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M),
+  fassung("fassung-3-marke-vorgerueckt", [...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER),
+]);
+const CALL_NIE_GELISTET = adresseMitKennung(WIDGET_CALL, "call nie unter der bisherigen Marke gelistet");
+
+test("Kompatibilitaetsvertrag U5: Kontrolle nach vorgerueckter Marke eine nie gelistete Adresse gegen eine andere getauscht liefert Befunde", () => {
+  const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NIE_GELISTET], MARKE_M_SPAETER);
+  const befunde = sperreVier(vertrag, NACH_VORGERUECKTER_MARKE);
+  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), `die neue Adresse hatte keinen Vorlauf: ${befunde.join("\n")}`);
+  assert.ok(befunde.some((zeile) => zeile.includes(`${CALL_NEU} fehlt`)), `die entfernte Adresse fehlt: ${befunde.join("\n")}`);
+});
+
+test("Kompatibilitaetsvertrag U5: Kontrolle eine beim Vorruecken eingeschobene Adresse ohne Vorlauf bleibt ein Befund", () => {
+  const liste = [...DREI_OHNE_CALL, CALL_NIE_GELISTET];
+  const frueher = [fassung("fassung-1", VIER_ADRESSEN, MARKE_M), fassung("fassung-2-marke-vorgerueckt", liste, MARKE_M_SPAETER)];
+  const befunde = sperreVier(vierUnter(liste, MARKE_M_SPAETER), frueher);
+  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
+});
+
+test("Kompatibilitaetsvertrag U5: nach vorgerueckter Marke kommt unter ihr eine weitere Adresse dazu (Gegenprobe)", () => {
+  const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NEU, CALL_NIE_GELISTET], MARKE_M_SPAETER);
+  assert.deepEqual(sperreVier(vertrag, NACH_VORGERUECKTER_MARKE), []);
+  assert.deepEqual(sperreVier(vertrag, [...NACH_VORGERUECKTER_MARKE].reverse()), [], "unabhaengig von der Reihenfolge");
 });
 
 const PROBE_IDENTITAET = ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];

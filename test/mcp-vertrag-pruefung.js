@@ -475,8 +475,7 @@ export function geschuetzteUriBefunde(vertrag, { standZu }) {
   ];
 }
 
-const vertraeglicherBruch = (eintrag, geschuetzt) =>
-  eintrag.alteUri !== undefined && geschuetzt.map(normalisierteWidgetUri).includes(eintrag.alteUri);
+const vertraeglicherBruch = (eintrag, geschuetzt) => eintrag.alteUri !== undefined && geschuetzt.includes(eintrag.alteUri);
 
 const kettenIndex = (vertrag, hash) => (vertrag.aenderungen ?? []).findIndex((eintrag) => eintrag.stand_sha256 === hash);
 const markeVon = (frueher) => frueher.vertrag.veroeffentlichung ?? null;
@@ -509,17 +508,19 @@ function markenHistorieBefunde(vertrag, marke, fruehereVertraege) {
   return befunde;
 }
 
+const unterMarke = (fruehereVertraege, marke) => fruehereVertraege.filter((frueher) => gleicheMarke(markeVon(frueher), marke));
+
 function nurWachsendBefunde(vertrag, marke, fruehereVertraege) {
-  const aktuell = listeVon(vertrag);
   const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.widget}`;
-  const unterDerselbenMarke = fruehereVertraege.filter((frueher) => gleicheMarke(markeVon(frueher), marke));
-  return unterDerselbenMarke.flatMap((frueher) =>
-    nurIn(listeVon(frueher.vertrag), aktuell).map(
-      (uri) =>
-        `veroeffentlichte_widget_uris: ${uri} fehlt, stand in ${frueher.quelle} unter derselben Marke - ` +
-        `unter derselben Marke nur wachsend, herausnehmen erst mit vorgerueckter Marke (${wo})`,
-    ),
-  );
+  const unterDerselbenMarke = unterMarke(fruehereVertraege, marke);
+  const bisherGelistet = [...new Set(unterDerselbenMarke.flatMap((frueher) => listeVon(frueher.vertrag)))];
+  return nurIn(bisherGelistet, listeVon(vertrag)).map((uri) => {
+    const { quelle } = unterDerselbenMarke.find((frueher) => listeVon(frueher.vertrag).includes(uri));
+    return (
+      `veroeffentlichte_widget_uris: ${uri} fehlt, stand in ${quelle} unter derselben Marke - ` +
+      `unter derselben Marke nur wachsend, herausnehmen erst mit vorgerueckter Marke (${wo})`
+    );
+  });
 }
 
 function markenBruchBefunde(vertrag, marke, standZu) {
@@ -556,11 +557,17 @@ function bisherigeMarke(vertrag, marke, fruehereVertraege) {
   return andere.reduce((neueste, frueher) => spaetereMarke(vertrag, neueste, frueher), andere[0]);
 }
 
+function listeBeimVorruecken(vertrag, marke, fruehereVertraege) {
+  const aktuell = listeVon(vertrag);
+  const committet = unterMarke(fruehereVertraege, marke).map((frueher) => listeVon(frueher.vertrag));
+  const nurGewachsen = committet.every((liste) => nurIn(liste, aktuell).length === 0);
+  return nurGewachsen ? aktuell.filter((uri) => committet.every((liste) => liste.includes(uri))) : aktuell;
+}
+
 function vorlaufBefunde(vertrag, marke, { standZu, fruehereVertraege }) {
   const bisher = bisherigeMarke(vertrag, marke, fruehereVertraege);
   if (!bisher) return [];
-  const schonCommittet = fruehereVertraege.some((frueher) => gleicheMarke(markeVon(frueher), marke));
-  const liste = schonCommittet ? [] : listeVon(vertrag);
+  const liste = listeBeimVorruecken(vertrag, marke, fruehereVertraege);
   if (fruehereVertraege.some((frueher) => istVorlauf(frueher, marke, { bisher, standZu, liste }))) return [];
   return [
     `veroeffentlichung: ${marke.stand_sha256} war nie unter der bisherigen Marke committet und dort sperrfrei ` +
