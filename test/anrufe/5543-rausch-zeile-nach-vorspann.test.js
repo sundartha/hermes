@@ -12,10 +12,10 @@ const FESTE_FRAGE =
 const REGEL =
   /A user line without any words, only dots or punctuation marks, before the first real utterance is noise: stay silent, no greeting and no question\./;
 
-test("5543-K1 Vorlage: turn.initial_wait_time ist 30 Sekunden, die längste Begrüßung plus 3 s (Issue 7685)", () => {
+test("5543-K1 Vorlage: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026", () => {
   const treffer = wertAnPfad(vorlage, "agent.conversation_config.turn.initial_wait_time");
   assert.equal(treffer.gefunden, true);
-  assert.equal(treffer.wert, 30);
+  assert.equal(treffer.wert, 15, "initial_wait_time ist 15 s, wie auf Live und Staging eingestellt");
 });
 
 test("5543-K2 Besitz: initial_wait_time ist ein Wert-Eintrag mit Vorlagen- und Live-Pfad", () => {
