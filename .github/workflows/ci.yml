@@ -269,6 +269,7 @@ jobs:
           ref: ${{ inputs.hermes_ref }}
           path: .hermes
           persist-credentials: false
+          sparse-checkout: tools
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
         if: inputs.hermes_ref
@@ -316,7 +317,12 @@ jobs:
             exit 1
           fi
           mapfile -t dateien <<< "$liste"
-          $TEST_BEFEHL --test-reporter=spec --test-reporter-destination=stdout --test-reporter="$RUNNER_TEMP/hermes/tools/testverteilung.mjs" --test-reporter-destination="$TESTDAUER_DATEI" "${dateien[@]}"
+          reporter=(
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter="$RUNNER_TEMP/hermes/tools/fehlerzeilen-reporter.mjs" --test-reporter-destination=stdout
+            --test-reporter="$RUNNER_TEMP/hermes/tools/testverteilung.mjs" --test-reporter-destination="$TESTDAUER_DATEI"
+          )
+          bash -c "$TEST_BEFEHL \"\$@\"" testlauf "${reporter[@]}" "${dateien[@]}"
 
       - name: Server-Log von Postgres bei Rot sichern
         if: failure()
@@ -706,7 +712,6 @@ jobs:
         if: steps.auswahl.outputs.betroffen == 'true'
         run: |
           set -euo pipefail
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
@@ -874,7 +879,7 @@ jobs:
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CI_DATEI: ${{ inputs.ci_datei }}
+          CI_DATEI: ${{ inputs.ci_datei || 'ci.yml' }}
         run: node "$RUNNER_TEMP/hermes/tools/ci-issues.mjs" --wackler
 
   ueberholt:

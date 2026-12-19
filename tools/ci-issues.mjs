@@ -91,7 +91,7 @@ function istPrTextJob(name) {
 }
 
 function wacklerEintraege(job, log) {
-  return istPrTextJob(job.name) ? basisRotEintraege(log) : rotTests(log, job.name);
+  return istPrTextJob(job.name) ? basisRotEintraege(log) : rotTests(log, kurzerJobName(job.name));
 }
 
 function wacklerTitel(versuche, logs) {
@@ -162,14 +162,14 @@ export function stabilAuswerten({ kandidaten, laeufe, schwelle = STABIL_SCHWELLE
   });
 }
 
-function ciDatei() {
-  return env.CI_DATEI || "ci.yml";
+function ciDatei(umgebung) {
+  return encodeURIComponent(umgebung.CI_DATEI || "ci.yml");
 }
 
-async function masterLaeufe(github, bis) {
+async function masterLaeufe(github, bis, umgebung) {
   const laeufe = [];
   for (let nummer = 1; ; nummer += 1) {
-    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei()}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
+    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei(umgebung)}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
     laeufe.push(...seite);
     if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
   }
@@ -180,12 +180,12 @@ async function stabilKandidat(github, issue) {
   return { nummer: issue.number, vorfall: letzterVorfall({ issue, kommentare, ereignisse }) };
 }
 
-export async function stabileWacklerSchliessen(github) {
+export async function stabileWacklerSchliessen(github, umgebung = env) {
   const offene = await github.alleSeiten(`/issues?state=open&labels=${WACKELIG}`);
   const anwaerter = offene.filter((issue) => istBotWackelIssue(issue) && !PR_JOBTITEL.test(issue.title));
   if (anwaerter.length === 0) return;
   const kandidaten = await Promise.all(anwaerter.map((issue) => stabilKandidat(github, issue)));
-  const laeufe = await masterLaeufe(github, Math.min(...kandidaten.map(({ vorfall }) => vorfall)));
+  const laeufe = await masterLaeufe(github, Math.min(...kandidaten.map(({ vorfall }) => vorfall)), umgebung);
   for (const { nummer, body } of stabilAuswerten({ kandidaten, laeufe })) {
     await github.senden(`/issues/${nummer}/comments`, "POST", { body });
     await github.senden(`/issues/${nummer}`, "PATCH", { state: "closed", state_reason: "completed" });
@@ -253,8 +253,8 @@ async function gemergtePrs(github, umgebung) {
   return [...jeNummer.values()].filter(istAufMasterGemergt);
 }
 
-async function letzterPrLauf(github, kopf) {
-  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/${ciDatei()}/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
+async function letzterPrLauf(github, kopf, umgebung) {
+  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/${ciDatei(umgebung)}/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
   return laeufe.toSorted((erster, zweiter) => Date.parse(zweiter.created_at) - Date.parse(erster.created_at))[0];
 }
 
@@ -317,7 +317,7 @@ async function issueEinmalAnlegen(github, title, body) {
 
 async function prNachMergeAuswerten(github, umgebung, pr) {
   const imPrLauf = umgebung.GITHUB_EVENT_NAME === "pull_request";
-  const lauf = await letzterPrLauf(github, pr.head.sha);
+  const lauf = await letzterPrLauf(github, pr.head.sha, umgebung);
   if (lauf === undefined || (imPrLauf && String(lauf.id) !== umgebung.GITHUB_RUN_ID)) return;
   const { jobs } = await github.lesen(`/actions/runs/${lauf.id}/jobs?per_page=100&filter=latest`);
   const mutationsJobs = jobs.filter(({ name }) => name === ZAEHL_JOB || TEIL_JOB.test(name));
