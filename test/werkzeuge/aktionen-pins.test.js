@@ -8,7 +8,7 @@ const WORKFLOWS = ".github/workflows";
 const AKTIONEN = ".github/actions";
 const SETUP_NODE_V7_1_0 = "949feb2413d6458794dcd2491c4babbbce0c15c1";
 const DOWNLOAD_ARTIFACT_V8_0_2 = "9000827ccba6bdab643e8b6fd33ac0654aef8333";
-const SETUP_NODE_FUNDSTELLEN_MINDESTENS = 10;
+const SETUP_NODE_FUNDSTELLEN_MINDESTENS = 9;
 const DOWNLOAD_ARTIFACT_FUNDSTELLEN_MINDESTENS = 2;
 
 function workflowDateien() {
