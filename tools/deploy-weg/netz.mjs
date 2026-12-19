@@ -153,10 +153,8 @@ export async function renderListe(adresse, kopf, huelle) {
   const eintraege = [];
   let cursor = null;
   for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
-    const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
-    if (cursor !== null) filter.set("cursor", cursor);
-    const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
-    if (status !== HTTP_OK || !Array.isArray(daten)) return null;
+    const { status, daten } = await einstellungsSeite(adresse, kopf, cursor);
+    if (status !== HTTP_OK || daten === undefined) return null;
     const inhalte = daten.map((eintrag) => eintrag?.[huelle]);
     if (!inhalte.every((inhalt) => inhalt !== null && typeof inhalt === "object")) return null;
     eintraege.push(...inhalte);

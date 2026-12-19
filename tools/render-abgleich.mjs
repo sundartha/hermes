@@ -27,6 +27,9 @@ const UEBERHOLT = new Set([
   "COST_TRUING_REQUIRED_RECORD_TYPES",
 ]);
 const HERMES_REPO = /^https:\/\/github\.com\/sundartha\/hermes(?:\.git)?\/?$/i;
+const HERMES_STANDARD_REPO = "https://github.com/sundartha/hermes";
+const VERBORGEN_GLEICH = "(verborgen, gleich wie in der Datei)";
+const FEHLT_IN_DATEI = "(fehlt in der Datei)";
 const HERMES_DATENBANK = /hermes|vodafone/i;
 const BEISPIEL_ZEILE = /^\s*([A-Za-z][A-Za-z0-9_]*)=(.*)$/;
 const NACH_KOMMENTAR = /\s+#.*$/;
@@ -56,7 +59,11 @@ class Unvollstaendig extends Error {
 }
 
 function spalte(feld, [datei, render], standard) {
-  return { feld, datei, render, standard, maskiert: false };
+  return { feld, datei, render, standard, maskiert: false, pflicht: false };
+}
+
+function pflicht(eintrag) {
+  return { ...eintrag, pflicht: true };
 }
 
 function befehl(feld, pfade) {
@@ -64,32 +71,34 @@ function befehl(feld, pfade) {
 }
 
 const SERVER_FELDER = [
-  spalte("branch", ["branch", "branch"], "master"),
+  spalte("repo", ["repo", "repo"], HERMES_STANDARD_REPO),
+  pflicht(spalte("branch", ["branch", "branch"], "master")),
   spalte("rootDir", ["rootDir", "rootDir"], ""),
-  spalte("region", ["region", "serviceDetails.region"], "oregon"),
-  spalte("plan", ["plan", "serviceDetails.plan"], "starter"),
-  spalte("numInstances", ["numInstances", "serviceDetails.numInstances"], 1),
+  pflicht(spalte("region", ["region", "serviceDetails.region"], "oregon")),
+  pflicht(spalte("plan", ["plan", "serviceDetails.plan"], "starter")),
+  pflicht(spalte("numInstances", ["numInstances", "serviceDetails.numInstances"], 1)),
   spalte("runtime", ["runtime|env", "serviceDetails.runtime|serviceDetails.env"], undefined),
   befehl("buildCommand", ["buildCommand", "serviceDetails.envSpecificDetails.buildCommand"]),
   befehl("startCommand", ["startCommand", "serviceDetails.envSpecificDetails.startCommand"]),
   befehl("preDeployCommand", ["preDeployCommand", "serviceDetails.envSpecificDetails.preDeployCommand"]),
   spalte("healthCheckPath", ["healthCheckPath", "serviceDetails.healthCheckPath"], ""),
-  spalte("maxShutdownDelaySeconds", ["maxShutdownDelaySeconds", "serviceDetails.maxShutdownDelaySeconds"], ABSCHALT_FRIST),
-  spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled"),
+  pflicht(spalte("maxShutdownDelaySeconds", ["maxShutdownDelaySeconds", "serviceDetails.maxShutdownDelaySeconds"], ABSCHALT_FRIST)),
+  pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled")),
 ];
 const STATISCHE_FELDER = [
-  spalte("branch", ["branch", "branch"], "master"),
+  spalte("repo", ["repo", "repo"], HERMES_STANDARD_REPO),
+  pflicht(spalte("branch", ["branch", "branch"], "master")),
   spalte("rootDir", ["rootDir", "rootDir"], ""),
   befehl("buildCommand", ["buildCommand", "serviceDetails.buildCommand"]),
   spalte("staticPublishPath", ["staticPublishPath", "serviceDetails.publishPath"], ""),
-  spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled"),
+  pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled")),
 ];
 const DATENBANK_FELDER = [
-  spalte("plan", ["plan", "plan"], undefined),
-  spalte("region", ["region", "region"], "oregon"),
-  spalte("databaseName", ["databaseName", "databaseName"], undefined),
-  spalte("user", ["user", "databaseUser"], undefined),
-  spalte("diskSizeGB", ["diskSizeGB", "diskSizeGB"], undefined),
+  pflicht(spalte("plan", ["plan", "plan"], undefined)),
+  pflicht(spalte("region", ["region", "region"], "oregon")),
+  pflicht(spalte("databaseName", ["databaseName", "databaseName"], undefined)),
+  pflicht(spalte("user", ["user", "databaseUser"], undefined)),
+  pflicht(spalte("diskSizeGB", ["diskSizeGB", "diskSizeGB"], undefined)),
   spalte("highAvailability", ["highAvailability.enabled|highAvailability", "highAvailabilityEnabled"], false),
 ];
 
@@ -121,13 +130,28 @@ function maskiere(wert) {
   return oeffentlich(wert) ? wert : null;
 }
 
+function feldWert(quelle, eintrag, seite) {
+  const gelesen = lies(quelle, eintrag[seite]);
+  if (seite === "datei") return gelesen ?? eintrag.standard;
+  if (gelesen === undefined && eintrag.pflicht) throw new Unvollstaendig("Feld " + eintrag.feld);
+  return gelesen ?? eintrag.standard;
+}
+
 function tabelle(quelle, felder, seite) {
   const maske = seite === "render" ? maskiere : (wert) => wert;
   const zeilen = felder.map((eintrag) => {
-    const wert = lies(quelle, eintrag[seite]) ?? eintrag.standard;
+    const wert = feldWert(quelle, eintrag, seite);
     return [eintrag.feld, eintrag.maskiert ? maske(wert) : wert];
   });
   return Object.fromEntries(zeilen);
+}
+
+function repoName(adresse) {
+  return typeof adresse === "string" ? adresse.toLowerCase().replace(/\/$/, "").replace(/\.git$/, "") : adresse;
+}
+
+function mitRepo(felder) {
+  return { ...felder, repo: repoName(felder.repo) };
 }
 
 function filterFelder(filter) {
@@ -136,6 +160,14 @@ function filterFelder(filter) {
 
 function scheibe(platte) {
   return platte ? { name: platte.name, mountPath: platte.mountPath, sizeGB: platte.sizeGB } : null;
+}
+
+function nachRang(liste) {
+  return [...(liste ?? [])].sort((links, rechts) => (links.priority ?? 0) - (rechts.priority ?? 0));
+}
+
+function sortiertJson(liste) {
+  return [...liste].sort((links, rechts) => JSON.stringify(links).localeCompare(JSON.stringify(rechts)));
 }
 
 function routenListe(liste, maske) {
@@ -168,19 +200,20 @@ function dateiDienstFelder(dienst) {
   const felder = istStatisch(typ) ? STATISCHE_FELDER : SERVER_FELDER;
   const gleich = (wert) => wert;
   return {
-    ...tabelle(dienst, felder, "datei"),
+    ...mitRepo(tabelle(dienst, felder, "datei")),
     type: typ,
     autoDeployTrigger: dateiAuslieferung(dienst),
     buildFilter: filterFelder(dienst.buildFilter),
     domains: sortiert(dienst.domains),
     previews: dienst.previews?.generation ?? "off",
     ...(istStatisch(typ)
-      ? { routes: routenListe(dienst.routes, gleich), headers: kopfzeilenListe(dienst.headers, gleich) }
+      ? { routes: routenListe(dienst.routes, gleich), headers: sortiertJson(kopfzeilenListe(dienst.headers, gleich)) }
       : { disk: scheibe(dienst.disk) }),
   };
 }
 
 function renderAuslieferung(dienst) {
+  if (dienst.autoDeployTrigger === undefined && dienst.autoDeploy === undefined) throw new Unvollstaendig("Auto-Deploy");
   return dienst.autoDeployTrigger ?? (dienst.autoDeploy === "yes" ? "commit" : "off");
 }
 
@@ -192,27 +225,30 @@ function renderVorschau({ serviceDetails: details }) {
 function renderDienstFelder(dienst, anhang) {
   const felder = istStatisch(dienst.type) ? STATISCHE_FELDER : SERVER_FELDER;
   return {
-    ...tabelle(dienst, felder, "render"),
+    ...mitRepo(tabelle(dienst, felder, "render")),
     type: dienst.type,
     autoDeployTrigger: renderAuslieferung(dienst),
     buildFilter: filterFelder(dienst.buildFilter),
     domains: sortiert(anhang.domains),
     previews: renderVorschau(dienst),
     ...(istStatisch(dienst.type)
-      ? { routes: routenListe(anhang.routen, maskiere), headers: kopfzeilenListe(anhang.kopfzeilen, maskiere) }
+      ? { routes: routenListe(nachRang(anhang.routen), maskiere), headers: sortiertJson(kopfzeilenListe(anhang.kopfzeilen, maskiere)) }
       : { disk: scheibe(dienst.serviceDetails.disk) }),
   };
 }
 
 function dateiDatenbankFelder(datenbank) {
+  const felder = tabelle(datenbank, DATENBANK_FELDER, "datei");
+  const gesetzt = Object.entries(felder).map(([feld, wert]) => [feld, wert ?? FEHLT_IN_DATEI]);
   return {
-    ...tabelle(datenbank, DATENBANK_FELDER, "datei"),
-    postgresMajorVersion: text(datenbank.postgresMajorVersion),
+    ...Object.fromEntries(gesetzt),
+    postgresMajorVersion: text(datenbank.postgresMajorVersion) ?? FEHLT_IN_DATEI,
     readReplicas: (datenbank.readReplicas ?? []).map(({ name }) => name).sort(),
   };
 }
 
 function renderDatenbankFelder(datenbank) {
+  if (datenbank.version === undefined || datenbank.version === null) throw new Unvollstaendig("Version von " + datenbank.name);
   return {
     ...tabelle(datenbank, DATENBANK_FELDER, "render"),
     postgresMajorVersion: text(datenbank.version),
@@ -239,6 +275,14 @@ function dateiVariablen(dienst) {
   return (dienst.envVars ?? []).filter((eintrag) => typeof eintrag?.key === "string");
 }
 
+function dateiGruppen(yaml) {
+  const links = (yaml?.services ?? []).flatMap((dienst) =>
+    (dienst.envVars ?? []).filter((eintrag) => typeof eintrag?.fromGroup === "string").map((eintrag) => [eintrag.fromGroup, dienst.name]),
+  );
+  const namen = new Set([...(yaml?.envVarGroups ?? []).map(({ name }) => name), ...links.map(([gruppe]) => gruppe)]);
+  return [...namen].map((name) => ({ name, dienste: links.filter(([gruppe]) => gruppe === name).map(([, dienst]) => dienst).sort() }));
+}
+
 function dateiInfo(yaml, beispiel) {
   const dienste = (yaml?.services ?? []).filter((dienst) => dienst.type !== "keyvalue");
   const eintraege = dienste.flatMap(dateiVariablen);
@@ -246,6 +290,8 @@ function dateiInfo(yaml, beispiel) {
   return {
     dienste,
     datenbanken: yaml?.databases ?? [],
+    speicher: (yaml?.services ?? []).filter((dienst) => dienst.type === "keyvalue").map(({ name }) => name),
+    gruppen: dateiGruppen(yaml),
     geheim: new Set(eintraege.filter(({ sync }) => sync === false).map(({ key }) => key)),
     oeffentlich: new Set([...mitWert, ...beispielNamen(beispiel)]),
   };
@@ -269,11 +315,13 @@ function zeigbar(name, wert, info) {
   return frei && !NAME_GEHEIM.test(name) && !geheimartig(wert);
 }
 
-function bereinigeVariablen(roh, info) {
+function bereinigeVariablen(roh, info, name) {
+  const dateiWerte = new Map(dateiVariablen(info.dienste.find((dienst) => dienst.name === name) ?? {}).map(({ key, value }) => [key, value]));
+  const verborgen = (key, wert) => (dateiWerte.has(key) && dateiWerte.get(key) !== undefined && String(dateiWerte.get(key)) === wert ? VERBORGEN_GLEICH : null);
   const zeilen = roh.map(({ key, value }) => {
     if (typeof key !== "string") throw new Unvollstaendig("Umgebungsvariablen");
     const wert = hatWert(value) ? String(value) : "";
-    return [key, zeigbar(key, wert, info) ? wert : null];
+    return [key, zeigbar(key, wert, info) ? wert : verborgen(key, wert)];
   });
   return Object.fromEntries(zeilen);
 }
@@ -284,7 +332,7 @@ function bereinigeDienst(roh, info) {
   return {
     name: dienst.name,
     felder: renderDienstFelder(dienst, { domains: eigene, routen, kopfzeilen }),
-    variablen: bereinigeVariablen(variablen, info),
+    variablen: bereinigeVariablen(variablen, info, dienst.name),
   };
 }
 
@@ -297,6 +345,20 @@ function bereinigeDatenbank(datenbank) {
   };
 }
 
+function gruppenUndSpeicher(roh) {
+  const namen = new Set(roh.dienste.map(({ dienst }) => dienst.name));
+  const verknuepft = (serviceLinks) => (serviceLinks ?? []).map((link) => link?.name).filter((name) => namen.has(name));
+  const gruppen = roh.gruppen.map(({ name, serviceLinks }) => ({ name, dienste: verknuepft(serviceLinks).sort() }));
+  const hermesGruppen = gruppen.filter(({ dienste }) => dienste.length > 0);
+  const speicher = roh.speicher.filter(({ name }) => HERMES_DATENBANK.test(name)).map(({ name }) => ({ name }));
+  return {
+    gruppen: hermesGruppen,
+    fremdeGruppen: gruppen.length - hermesGruppen.length,
+    speicher,
+    fremderSpeicher: roh.speicher.length - speicher.length,
+  };
+}
+
 function bereinigen(roh, info) {
   const hermesDatenbanken = roh.datenbanken.filter(({ name }) => HERMES_DATENBANK.test(name));
   return {
@@ -305,8 +367,7 @@ function bereinigen(roh, info) {
     fremdeDienste: roh.fremdeDienste,
     datenbanken: hermesDatenbanken.map(bereinigeDatenbank),
     uebrigeDatenbanken: roh.datenbanken.length - hermesDatenbanken.length,
-    gruppen: roh.gruppen.map(({ name, serviceLinks }) => ({ name, dienste: (serviceLinks ?? []).map((link) => link.name) })),
-    speicher: roh.speicher.map(({ name }) => ({ name })),
+    ...gruppenUndSpeicher(roh),
   };
 }
 
@@ -323,34 +384,34 @@ async function renderLesen({ renderUrl, renderSchluessel }) {
   };
   const alle = await holen("/services", "service", "Dienste");
   const hermes = alle.filter(istHermes);
-  const dienste = [];
-  for (const dienst of hermes) {
+  const einzeln = async (dienst) => {
     if (typeof dienst.id !== "string" || typeof dienst.name !== "string" || !dienst.serviceDetails) {
       throw new Unvollstaendig("Einzelheiten eines Dienstes");
     }
     const pfad = "/services/" + encodeURIComponent(dienst.id);
     const statisch = istStatisch(dienst.type);
-    dienste.push({
-      dienst,
-      variablen: await holen(pfad + "/env-vars", "envVar", "Variablen von " + dienst.name),
-      domains: await holen(pfad + "/custom-domains", "customDomain", "Domains von " + dienst.name),
-      routen: statisch ? await holen(pfad + "/routes", "route", "Routen von " + dienst.name) : [],
-      kopfzeilen: statisch ? await holen(pfad + "/headers", "header", "Header von " + dienst.name) : [],
-    });
-  }
-  return {
-    dienste,
-    fremdeDienste: alle.length - hermes.length,
-    datenbanken: await holen("/postgres", "postgres", "Datenbanken"),
-    gruppen: await holen("/env-groups", "envGroup", "Umgebungsgruppen"),
-    speicher: await holen("/key-value", "keyValue", "Key-Value-Speicher"),
+    const [variablen, domains, routen, kopfzeilen] = await Promise.all([
+      holen(pfad + "/env-vars", "envVar", "Variablen von " + dienst.name),
+      holen(pfad + "/custom-domains", "customDomain", "Domains von " + dienst.name),
+      statisch ? holen(pfad + "/routes", "route", "Routen von " + dienst.name) : [],
+      statisch ? holen(pfad + "/headers", "header", "Header von " + dienst.name) : [],
+    ]);
+    return { dienst, variablen, domains, routen, kopfzeilen };
   };
+  const [dienste, datenbanken, gruppen, speicher] = await Promise.all([
+    Promise.all(hermes.map(einzeln)),
+    holen("/postgres", "postgres", "Datenbanken"),
+    holen("/env-groups", "envGroup", "Umgebungsgruppen"),
+    holen("/key-value", "keyValue", "Key-Value-Speicher"),
+  ]);
+  return { dienste, fremdeDienste: alle.length - hermes.length, datenbanken, gruppen, speicher };
 }
 
 function variablenUnterschiede(eintraege, ist) {
   const dateiNamen = new Set(eintraege.map(({ key }) => key));
+  const anders = (key, wert) => ist[key] === null || (ist[key] !== VERBORGEN_GLEICH && String(wert) !== ist[key]);
   const weicht = ({ key, value }) =>
-    UEBERHOLT.has(key) || !Object.hasOwn(ist, key) || (value !== undefined && String(value) !== ist[key]);
+    UEBERHOLT.has(key) || !Object.hasOwn(ist, key) || (value !== undefined && anders(key, value));
   const nurRender = Object.keys(ist).filter((name) => !dateiNamen.has(name));
   return {
     unterschiede: [
@@ -421,8 +482,26 @@ function datenbankZeilen(info, stand) {
   ];
 }
 
+function gruppenZeilen(info, stand) {
+  const gemeinsam = info.gruppen.filter(({ name }) => stand.gruppen.some((ist) => ist.name === name));
+  const verknuepfung = gemeinsam
+    .filter((gruppe) => {
+      const ist = stand.gruppen.find(({ name }) => name === gruppe.name);
+      return JSON.stringify(gruppe.dienste) !== JSON.stringify(ist.dienste);
+    })
+    .map(({ name }) => `Umgebungsgruppe ${name}: Verknüpfung`);
+  const namen = (liste) => liste.map(({ name }) => name);
+  return [
+    ...fehlend(namen(info.gruppen), namen(stand.gruppen)).map((zeile) => "Umgebungsgruppe " + zeile),
+    ...verknuepfung,
+    ...fehlend(info.speicher, namen(stand.speicher)).map((zeile) => "Key-Value-Speicher " + zeile),
+  ];
+}
+
 function hinweisZeilen(stand) {
   return [
+    ...(stand.fremdeGruppen > 0 ? [`${stand.fremdeGruppen} fremde Umgebungsgruppen (nur gezählt)`] : []),
+    ...(stand.fremderSpeicher > 0 ? [`${stand.fremderSpeicher} fremde Key-Value-Speicher (nur gezählt)`] : []),
     ...(stand.fremdeDienste > 0 ? [`${stand.fremdeDienste} fremde Dienste gehören nicht zu Hermes (nur gezählt)`] : []),
     ...(stand.uebrigeDatenbanken > 0 ? [`${stand.uebrigeDatenbanken} übrige Datenbanken gehören nicht zu Hermes (nur gezählt)`] : []),
     ...stand.gruppen.map(({ name }) => `Hinweis: Umgebungsgruppe ${name} ist verknüpft`),
@@ -433,7 +512,7 @@ function hinweisZeilen(stand) {
 function vergleichen(info, stand) {
   const dienste = dienstZeilen(info, stand);
   return {
-    unterschiede: [...dienste.zeilen, ...datenbankZeilen(info, stand)],
+    unterschiede: [...dienste.zeilen, ...datenbankZeilen(info, stand), ...gruppenZeilen(info, stand)],
     hinweise: hinweisZeilen(stand),
     ueberholt: dienste.ueberholt,
   };

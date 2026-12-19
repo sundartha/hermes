@@ -6,6 +6,9 @@ on:
     paths:
       - render.yaml
       - tools/render-abgleich.mjs
+      - tools/deploy-weg/netz.mjs
+      - tools/deploy-weg/einstellungen.mjs
+      - .env.example
       - .github/workflows/render-abgleich.yml
   workflow_dispatch:
 
