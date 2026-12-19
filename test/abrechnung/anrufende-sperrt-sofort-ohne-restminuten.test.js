@@ -6,7 +6,6 @@ import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -247,10 +246,11 @@ test(
           await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", AUSGEHENDER_AUFTRAG)),
         );
 
+        assert.equal(ergebnis.isError, true, "das MCP-Werkzeug lehnt ohne Restminuten ab");
         assert.deepEqual(
-          { fehler: ergebnis.isError, text: ergebnis.content[0].text },
-          { fehler: true, text: MCP_TEXTS.en.denials.minutes },
-          "das MCP-Werkzeug lehnt ohne Restminuten mit dem Minuten-Sperrtext ab",
+          (await srv.sql(ANRUFE_DES_KUNDEN_SQL, [KUNDE])).rows,
+          [{ id: ERSTER_ANRUF }],
+          "über das MCP-Werkzeug entsteht kein ausgehender Anruf",
         );
 
         const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
