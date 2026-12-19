@@ -49,6 +49,8 @@ const ZEILEN_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_ce
 const ANRUF_SQL = `SELECT ended_at IS NOT NULL AS beendet, billed_at IS NOT NULL AS abgerechnet,
   estimated_cost_cents::int AS kosten FROM call WHERE tenant_id = $1 AND id = $2`;
 const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
+const ZEITEN_SQL = "SELECT answered_at, ended_at FROM call WHERE tenant_id = $1 AND id = $2";
+const MS_JE_MINUTE = 60_000;
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
 const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
@@ -218,6 +220,17 @@ test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht
   const logzeilen = text.split("\n");
   assert.ok(logzeilen.includes(ENDE_FEHLER_LOG), text);
   assert.ok(!logzeilen.includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
+
+  await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.aus });
+  await lauf.hermes.warteBis(t, async () => {
+    const stand = await anrufZeile(lauf);
+    return stand.beendet && stand.abgerechnet;
+  });
+
+  const [{ answered_at: angenommen, ended_at: ende }] = await lese(lauf.hermes, ZEITEN_SQL, [MANDANT, lauf.callId]);
+  const minuten = Math.ceil((Date.parse(ende) - Date.parse(angenommen)) / MS_JE_MINUTE);
+  assert.deepEqual(await zeilen(lauf), [{ ...minutenZeile(lauf), quantity: minuten }], "nach der Heilung beendet der Nachholweg den Anruf und bucht genau ein Ereignis");
+  assert.equal(await gebucht(lauf), KEINE_CENT, "auch beim Nachholen keine Cent-Schätzung");
 });
 
 test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { makeMetering, voiceMinutesOf } from "../../src/billing/metering.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
-import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import {
+  legeMandantAn,
+  makePgStoreMitSperre,
+  makePgTestStore,
+  starteHermesAufPglite,
+} from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -50,8 +56,24 @@ const spiegelEreignis = ({ callId, angenommen, minuten }) => ({
   stripeMeterSent: false,
 });
 
+function spiegelVon(store, callId) {
+  const { usageEvents } = store.load();
+  return usageEvents
+    .filter((ereignis) => ereignis.callId === callId)
+    .map(({ id, tenantId, kind, quantity, costCents, occurredAt, stripeMeterSent }) => ({
+      id,
+      tenantId,
+      callId,
+      kind,
+      quantity,
+      costCents,
+      occurredAt,
+      stripeMeterSent,
+    }));
+}
+
 async function speicherMitMandant() {
-  const { store, db } = await makePgTestStore();
+  const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
   await store.drainFlushes();
@@ -60,24 +82,18 @@ async function speicherMitMandant() {
   return {
     store,
     db,
+    runner,
     ereignisse: (callId) => lies(EREIGNISSE_SQL, [callId]),
     anruf: async (callId) => (await lies(ANRUF_SQL, [callId]))[0],
-    spiegel: (callId) => {
-      const { usageEvents } = store.load();
-      return usageEvents
-        .filter((ereignis) => ereignis.callId === callId)
-        .map(({ id, tenantId, kind, quantity, costCents, occurredAt, stripeMeterSent }) => ({
-          id,
-          tenantId,
-          callId,
-          kind,
-          quantity,
-          costCents,
-          occurredAt,
-          stripeMeterSent,
-        }));
-    },
+    spiegel: (callId) => spiegelVon(store, callId),
   };
+}
+
+async function zweiteInstanz(speicher) {
+  const zweite = makePgStoreMitSperre(speicher.runner);
+  await zweite.init();
+  await speicher.db.query(MANDANT_SETZEN_SQL, [MANDANT]);
+  return zweite;
 }
 
 async function laufenderAnruf(speicher, { angenommen = ANGENOMMEN } = {}) {
@@ -227,6 +243,67 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
   });
 });
 
+describe("Die Menge beim Ende stimmt mit voiceMinutesOf und mit der Datenbank überein", () => {
+  const MINUTENGRENZE = [
+    {
+      name: "Bruchteile unter einer Millisekunde zählen nicht: 60 s und 0,8 ms sind 1 Minute",
+      angenommen: "2026-12-01T10:00:00.000100Z",
+      ende: "2026-12-01T10:01:00.000900Z",
+    },
+    {
+      name: "knapp unter einer Minute mit Mikrosekunden sind 1 Minute",
+      angenommen: "2026-12-01T10:00:00.000900Z",
+      ende: "2026-12-01T10:01:00.000100Z",
+    },
+    {
+      name: "eine Millisekunde über einer Minute sind 2 Minuten",
+      angenommen: "2026-12-01T10:00:00.000999Z",
+      ende: "2026-12-01T10:01:00.001000Z",
+    },
+  ];
+  for (const { name, angenommen, ende } of MINUTENGRENZE) {
+    test(`An der Minutengrenze rechnet das Ende wie voiceMinutesOf: ${name}`, async () => {
+      const speicher = await speicherMitMandant();
+      const callId = await laufenderAnruf(speicher, { angenommen });
+
+      await speicher.store.setCallEndedAt(callId, "completed", ende);
+
+      const erwartet = voiceMinutesOf({ answeredAt: angenommen, endedAt: ende });
+      assert.deepEqual(
+        (await speicher.ereignisse(callId)).map((zeile) => zeile.quantity),
+        [erwartet],
+        `Abheben ${angenommen}, Ende ${ende}: ${erwartet} Minuten wie voiceMinutesOf`,
+      );
+    });
+  }
+
+  test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, übernimmt ihr Spiegel nach dem Abschluss die Menge der Datenbank", async () => {
+    const speicher = await speicherMitMandant();
+    const callId = await laufenderAnruf(speicher);
+    const zweite = await zweiteInstanz(speicher);
+    await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
+
+    const anderesEnde = nachSekunden(ANGENOMMEN, 300);
+    await zweite.setCallEndedAt(callId, "completed", anderesEnde);
+    const beiDerZweiten = {
+      id: callId,
+      tenantId: MANDANT,
+      answeredAt: ANGENOMMEN,
+      endedAt: anderesEnde,
+    };
+    await makeMetering({ store: zweite }).recordVoiceMinuteMeter(beiDerZweiten);
+    await zweite.drainFlushes();
+
+    const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
+    assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
+    assert.deepEqual(
+      spiegelVon(zweite, callId),
+      [spiegelEreignis(erwartet)],
+      "der Spiegel der zweiten Instanz trägt die Menge aus der Datenbank, nicht 5 Minuten aus ihrem eigenen Ende",
+    );
+  });
+});
+
 describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu schreiben", () => {
   const FAELLE = [
     { name: "ohne gespeicherte Abhebezeit", angenommen: null, ende: nachSekunden(ANGENOMMEN, 61) },
@@ -309,89 +386,157 @@ const WAECHTER = [
 const OHNE_MINUTE_SQL = "SELECT call_id FROM ende_ohne_minute WHERE call_id = $1";
 
 const STATUS_MELDUNG = "call_ende_status_meldung";
+const STATUS_ABSCHLUSS_GESTOERT = "call_ende_status_abschluss_gestoert";
 const AUFLEGEN_API = "call_ende_auflegen_api";
 const FRISTEN_TAKT = "call_ende_fristen_takt";
 const HOECHSTDAUER_S = 60;
 const LANGE_FRIST_S = 3600;
 const ABGELAUFEN_SEIT = "2026-12-18T09:00:00.000Z";
+const HTTP_FEHLER = 500;
+const ZWEI_MINUTEN = 2;
+
+const ABSCHLUSS_GESTOERT = [
+  `CREATE FUNCTION abschluss_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Abschluss abgelehnt'; END $$`,
+  `CREATE TRIGGER abschluss_abgelehnt BEFORE UPDATE ON call FOR EACH ROW
+    WHEN (NEW.id = '${STATUS_ABSCHLUSS_GESTOERT}' AND NEW.billed_at IS NOT NULL AND OLD.billed_at IS NULL)
+    EXECUTE FUNCTION abschluss_abgelehnt()`,
+].map((text) => ({ text, werte: [] }));
+
+const VON_ANDERER_INSTANZ_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
+    started_at, answered_at, max_duration_s, provider, call_control_id)
+  SELECT $1, tenant_id, 'tok_' || $1, direction, 'active', from_e164, to_e164, goal, $2, $2, $3, provider, 'bein_' || $1
+  FROM call WHERE id = $4`;
+const GRUND_SQL = "SELECT failure_reason FROM call WHERE id = $1";
+
+async function starteServerMitWaechter() {
+  const anbieter = await starteAttrappe((req, res) => {
+    req.resume();
+    res.writeHead(HTTP_OK, { "content-type": "application/json" });
+    res.end(JSON.stringify({ data: { result: "ok" } }));
+  });
+  const modell = await starteAttrappe((req, res) => {
+    req.resume();
+    res.writeHead(HTTP_FEHLER, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        type: "error",
+        error: { type: "api_error", message: "Zusammenfassung gestört" },
+      }),
+    );
+  });
+  const laufend = (id, abgehobenVorS, weiteres = {}) =>
+    seedCall({
+      id,
+      provider: "telnyx",
+      startedAt: isoVor(abgehobenVorS),
+      answeredAt: isoVor(abgehobenVorS),
+      maxDurationS: LANGE_FRIST_S,
+      ...weiteres,
+    });
+  const srv = await starteHermesAufPglite({
+    env: {
+      FAKE_ORIGINATE: "true",
+      FRISTEN_TAKT_MS: "40",
+      TELNYX_API_BASE: anbieter.url,
+      TELNYX_API_KEY: "test",
+      ANTHROPIC_BASE_URL: modell.url,
+    },
+    seed: seedState({
+      calls: [
+        laufend(STATUS_MELDUNG, 61),
+        laufend(STATUS_ABSCHLUSS_GESTOERT, 61, {
+          transcript: [
+            { role: "agent", text: "Guten Tag, hier spricht ein KI-Assistent." },
+            { role: "caller", text: "Freitag um sieben passt." },
+          ],
+        }),
+        laufend(AUFLEGEN_API, 61),
+      ],
+    }),
+    vorStart: [...WAECHTER, ...ABSCHLUSS_GESTOERT],
+  });
+  return { anbieter, modell, srv };
+}
+
+async function genauEinEreignisBeimEnde(srv, callId) {
+  const [{ answered_at: angenommen, ended_at: ende }] = (await srv.sql(ANRUF_SQL, [callId])).rows;
+  const minuten = Math.ceil((Date.parse(ende) - Date.parse(angenommen)) / MS_JE_MINUTE);
+  assert.deepEqual(
+    (await srv.sql(OHNE_MINUTE_SQL, [callId])).rows,
+    [],
+    "beim Festschreiben des Endes fehlte das Ereignis voice_minute",
+  );
+  assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [callId])).rows, [
+    minutenEreignis({ callId, angenommen, minuten }),
+  ]);
+}
 
 describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des Endes schon sein Minuten-Ereignis", () => {
   let anbieter;
+  let modell;
   let srv;
 
   before(async () => {
-    anbieter = await starteAttrappe((req, res) => {
-      req.resume();
-      res.writeHead(HTTP_OK, { "content-type": "application/json" });
-      res.end(JSON.stringify({ data: { result: "ok" } }));
-    });
-    const laufend = (id, abgehobenVorS) =>
-      seedCall({
-        id,
-        provider: "telnyx",
-        startedAt: isoVor(abgehobenVorS),
-        answeredAt: isoVor(abgehobenVorS),
-        maxDurationS: LANGE_FRIST_S,
-      });
-    srv = await starteHermesAufPglite({
-      env: {
-        FAKE_ORIGINATE: "true",
-        FRISTEN_TAKT_MS: "40",
-        TELNYX_API_BASE: anbieter.url,
-        TELNYX_API_KEY: "test",
-      },
-      seed: seedState({
-        calls: [
-          laufend(STATUS_MELDUNG, 61),
-          laufend(AUFLEGEN_API, 61),
-          seedCall({
-            id: FRISTEN_TAKT,
-            provider: "telnyx",
-            startedAt: ABGELAUFEN_SEIT,
-            answeredAt: ABGELAUFEN_SEIT,
-            maxDurationS: HOECHSTDAUER_S,
-          }),
-        ],
-      }),
-      vorStart: WAECHTER,
-    });
+    ({ anbieter, modell, srv } = await starteServerMitWaechter());
   });
 
   after(async () => {
     await srv?.stop();
     await anbieter?.close();
+    await modell?.close();
   });
 
   const zeile = async (callId) => (await srv.sql(ANRUF_SQL, [callId])).rows[0];
   const beendet = (t, callId) =>
-    srv.warteBis(t, async () => (await zeile(callId)).status !== "active");
+    srv.warteBis(t, async () => (await zeile(callId))?.status !== "active");
 
-  async function genauEinEreignisZumEnde(callId) {
-    const { answered_at: angenommen, ended_at: ende } = await zeile(callId);
-    const minuten = Math.ceil((Date.parse(ende) - Date.parse(angenommen)) / MS_JE_MINUTE);
-    assert.deepEqual(
-      (await srv.sql(OHNE_MINUTE_SQL, [callId])).rows,
-      [],
-      "beim Festschreiben des Endes fehlte das Ereignis voice_minute",
-    );
-    assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [callId])).rows, [
-      minutenEreignis({ callId, angenommen, minuten }),
-    ]);
-  }
+  const statusCompleted = (callId) =>
+    abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ CallStatus: "completed" }).toString(),
+    });
 
   test(
     "Status-Meldung completed des Anbieters (ausgehend)",
     { timeout: ZEITGRENZE_MS },
     async (t) => {
-      const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${STATUS_MELDUNG}`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ CallStatus: "completed" }).toString(),
-      });
+      const antwort = await statusCompleted(STATUS_MELDUNG);
       assert.equal(antwort.status, HTTP_OK);
       await beendet(t, STATUS_MELDUNG);
 
-      await genauEinEreignisZumEnde(STATUS_MELDUNG);
+      await genauEinEreignisBeimEnde(srv, STATUS_MELDUNG);
+    },
+  );
+
+  test(
+    "Status-Meldung completed nach 61 s Gespräch: scheitern danach Zusammenfassung und Abschluss, stehen die 2 Minuten trotzdem",
+    { timeout: ZEITGRENZE_MS },
+    async (t) => {
+      let zusammenfassungVersucht = false;
+      const versucht = () => {
+        zusammenfassungVersucht = true;
+      };
+      modell.ereignisse.on("aenderung", versucht);
+      t.after(() => modell.ereignisse.off("aenderung", versucht));
+
+      const antwort = await statusCompleted(STATUS_ABSCHLUSS_GESTOERT);
+      assert.equal(antwort.status, HTTP_OK);
+      await srv.warteBis(t, () => zusammenfassungVersucht, [modell.ereignisse]);
+
+      await genauEinEreignisBeimEnde(srv, STATUS_ABSCHLUSS_GESTOERT);
+      assert.deepEqual(
+        (await srv.sql(EREIGNISSE_SQL, [STATUS_ABSCHLUSS_GESTOERT])).rows.map(
+          (ereignis) => ereignis.quantity,
+        ),
+        [ZWEI_MINUTEN],
+      );
+      assert.equal(
+        (await zeile(STATUS_ABSCHLUSS_GESTOERT)).billed_at,
+        null,
+        "der Abschluss ist gescheitert, die Minuten stehen allein durch das Ende",
+      );
     },
   );
 
@@ -404,22 +549,92 @@ describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des E
     assert.deepEqual(await antwort.json(), { status: "cancelled" });
     await beendet(t, AUFLEGEN_API);
 
-    await genauEinEreignisZumEnde(AUFLEGEN_API);
+    await genauEinEreignisBeimEnde(srv, AUFLEGEN_API);
   });
 
   test(
-    "Fristen-Takt beendet einen abgelaufenen Anruf, den eine andere Instanz gestartet hat",
+    "Fristen-Takt beendet einen abgelaufenen Anruf, den eine andere Instanz gestartet hat und der nicht im Speicher dieser Instanz steht",
     { timeout: ZEITGRENZE_MS },
     async (t) => {
+      await srv.sql(VON_ANDERER_INSTANZ_SQL, [
+        FRISTEN_TAKT,
+        ABGELAUFEN_SEIT,
+        HOECHSTDAUER_S,
+        AUFLEGEN_API,
+      ]);
+
       await beendet(t, FRISTEN_TAKT);
 
-      await genauEinEreignisZumEnde(FRISTEN_TAKT);
-      const { answered_at: angenommen } = await zeile(FRISTEN_TAKT);
+      const [{ failure_reason: grund }] = (await srv.sql(GRUND_SQL, [FRISTEN_TAKT])).rows;
+      assert.equal(
+        grund,
+        "max-duration-cap",
+        "beendet hat die Höchstdauer-Frist des Fristen-Takts",
+      );
+      await genauEinEreignisBeimEnde(srv, FRISTEN_TAKT);
       assert.deepEqual(
         (await srv.sql(EREIGNISSE_SQL, [FRISTEN_TAKT])).rows.map((ereignis) => ereignis.quantity),
         [1],
-        `${angenommen}: 60 s Höchstdauer sind genau 1 Minute`,
+        "60 s Höchstdauer sind genau 1 Minute",
       );
     },
   );
 });
+
+const WACHE_GESTOERT = "call_ende_wache_gestoert";
+const WACHE_BEIN = `bein_${WACHE_GESTOERT}`;
+const WACHE_STOERUNG = [
+  `CREATE FUNCTION ereignis_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Nutzungsereignis abgelehnt'; END $$`,
+  "CREATE TRIGGER ereignis_abgelehnt BEFORE INSERT ON usage_event FOR EACH ROW EXECUTE FUNCTION ereignis_abgelehnt()",
+  `UPDATE call SET call_control_id = '${WACHE_BEIN}' WHERE id = '${WACHE_GESTOERT}'`,
+].map((text) => ({ text, werte: [] }));
+
+test(
+  "Lehnt die Datenbank das Ereignis ab, legt die Wache trotzdem auf, der Anruf bleibt aktiv, und nach der Heilung beendet und bucht ihn der Nachholweg genau einmal",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const aufgelegt = [];
+    const anbieter = await starteAttrappe((req, res) => {
+      if (req.url.includes(WACHE_BEIN) && req.url.includes("hangup")) aufgelegt.push(req.url);
+      req.resume();
+      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: { result: "ok" } }));
+    });
+    t.after(() => anbieter.close());
+    const srv = await starteHermesAufPglite({
+      env: { FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
+      seed: seedState({
+        calls: [
+          seedCall({
+            id: WACHE_GESTOERT,
+            provider: "telnyx",
+            startedAt: ABGELAUFEN_SEIT,
+            answeredAt: ABGELAUFEN_SEIT,
+            maxDurationS: HOECHSTDAUER_S,
+          }),
+        ],
+      }),
+      vorStart: WACHE_STOERUNG,
+    });
+    t.after(() => srv.stop());
+    const zeile = async () => (await srv.sql(ANRUF_SQL, [WACHE_GESTOERT])).rows[0];
+
+    await srv.warteBis(t, () => aufgelegt.length > 0, [anbieter.ereignisse]);
+
+    const gestoert = await zeile();
+    assert.deepEqual(
+      { status: gestoert.status, ende: gestoert.ended_at },
+      { status: "active", ende: null },
+      "ohne gespeichertes Ereignis ist auch das Ende nicht gespeichert, der Anruf zählt als laufend",
+    );
+    assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [WACHE_GESTOERT])).rows, []);
+
+    await srv.sql("DROP TRIGGER ereignis_abgelehnt ON usage_event");
+    await srv.warteBis(t, async () => (await zeile()).status !== "active");
+
+    assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [WACHE_GESTOERT])).rows, [
+      minutenEreignis({ callId: WACHE_GESTOERT, angenommen: ABGELAUFEN_SEIT, minuten: 1 }),
+    ]);
+  },
+);
