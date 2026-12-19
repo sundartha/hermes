@@ -4,13 +4,16 @@ import { after, before, describe, test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
+import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   legeMandantAn,
   makePgStoreMitSperre,
   makePgTestStore,
   starteHermesAufPglite,
+  warteBis,
 } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
+import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -18,6 +21,8 @@ const MS_JE_MINUTE = 60_000;
 const MANDANT = "tenant_ende_bucht";
 const ANGENOMMEN = "2026-12-01T10:00:00.000Z";
 const UNLESBAR = "kein-zeitpunkt";
+const OHNE_ZONE_ANGENOMMEN = "2026-12-01T10:00:00.000";
+const OHNE_ZONE_ENDE = "2026-12-01T10:01:01.000";
 const EIN_ENDE_SPAETER = "2026-12-01T10:30:00.000Z";
 
 const EREIGNISSE_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_cents::int AS cost_cents,
@@ -278,32 +283,25 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
     });
   }
 
-  test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, übernimmt ihr Spiegel nach dem Abschluss die Menge der Datenbank", async () => {
+  test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, bleibt die Menge der Datenbank und ihr Spiegel bekommt kein Ereignis", async () => {
     const speicher = await speicherMitMandant();
     const callId = await laufenderAnruf(speicher);
     const zweite = await zweiteInstanz(speicher);
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
 
-    const anderesEnde = nachSekunden(ANGENOMMEN, 300);
-    await zweite.setCallEndedAt(callId, "completed", anderesEnde);
-    const MINUTEN_AUS_DEM_ENDE_DER_ZWEITEN = 5;
-    zweite.recordUsageEvent({
-      id: `ue_voice_${callId}`,
-      tenantId: MANDANT,
-      callId,
-      kind: "voice_minute",
-      quantity: MINUTEN_AUS_DEM_ENDE_DER_ZWEITEN,
-      costCents: 0,
-      occurredAt: ANGENOMMEN,
-    });
+    await zweite.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 300));
     await zweite.drainFlushes();
 
     const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
-    assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
+    assert.deepEqual(
+      await speicher.ereignisse(callId),
+      [minutenEreignis(erwartet)],
+      "das zweite Ende ändert die Menge aus dem ersten Ende nicht",
+    );
     assert.deepEqual(
       spiegelVon(zweite, callId),
-      [spiegelEreignis(erwartet)],
-      "der Spiegel der zweiten Instanz trägt die Menge aus der Datenbank, nicht 5 Minuten aus ihrem eigenen Ende",
+      [],
+      "das zweite Ende hat nichts gebucht, also übernimmt der Spiegel der zweiten Instanz auch nichts",
     );
   });
 });
@@ -313,6 +311,7 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
     { name: "ohne gespeicherte Abhebezeit", angenommen: null, ende: nachSekunden(ANGENOMMEN, 61) },
     { name: "ohne Dauer (Abheben = Ende)", angenommen: ANGENOMMEN, ende: ANGENOMMEN },
     { name: "mit nicht lesbarem Ende", angenommen: ANGENOMMEN, ende: UNLESBAR },
+    { name: "mit Ende ohne Zonenangabe", angenommen: ANGENOMMEN, ende: OHNE_ZONE_ENDE },
   ];
   for (const { name, angenommen, ende } of FAELLE) {
     test(`Anruf ${name}: das Ende ist gespeichert und es gibt kein Ereignis`, async () => {
@@ -331,18 +330,24 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
     });
   }
 
-  test("Anruf mit nicht lesbarer Abhebezeit in der Zeile: das Ende ist gespeichert und es gibt kein Ereignis", async () => {
-    const speicher = await speicherMitMandant();
-    const callId = await laufenderAnruf(speicher);
-    await speicher.db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, UNLESBAR]);
-    const ende = nachSekunden(ANGENOMMEN, 61);
+  const ABHEBEZEITEN_IN_DER_ZEILE = [
+    { name: "nicht lesbarer Abhebezeit", angenommen: UNLESBAR },
+    { name: "Abhebezeit ohne Zonenangabe", angenommen: OHNE_ZONE_ANGENOMMEN },
+  ];
+  for (const { name, angenommen } of ABHEBEZEITEN_IN_DER_ZEILE) {
+    test(`Anruf mit ${name} in der Zeile: das Ende ist gespeichert und es gibt kein Ereignis`, async () => {
+      const speicher = await speicherMitMandant();
+      const callId = await laufenderAnruf(speicher);
+      await speicher.db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, angenommen]);
+      const ende = nachSekunden(ANGENOMMEN, 61);
 
-    await speicher.store.setCallEndedAt(callId, "completed", ende);
+      await speicher.store.setCallEndedAt(callId, "completed", ende);
 
-    assert.deepEqual(await speicher.ereignisse(callId), []);
-    const zeile = await speicher.anruf(callId);
-    assert.deepEqual({ status: zeile.status, ende: zeile.ended_at }, { status: "completed", ende });
-  });
+      assert.deepEqual(await speicher.ereignisse(callId), []);
+      const zeile = await speicher.anruf(callId);
+      assert.deepEqual({ status: zeile.status, ende: zeile.ended_at }, { status: "completed", ende });
+    });
+  }
 });
 
 test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert; nach der Heilung bucht das nächste Ende genau ein Ereignis", async () => {
@@ -392,7 +397,6 @@ const OHNE_MINUTE_SQL = "SELECT call_id FROM ende_ohne_minute WHERE call_id = $1
 const STATUS_MELDUNG = "call_ende_status_meldung";
 const STATUS_ABSCHLUSS_GESTOERT = "call_ende_status_abschluss_gestoert";
 const AUFLEGEN_API = "call_ende_auflegen_api";
-const FRISTEN_TAKT = "call_ende_fristen_takt";
 const HOECHSTDAUER_S = 60;
 const LANGE_FRIST_S = 3600;
 const ABGELAUFEN_SEIT = "2026-12-18T09:00:00.000Z";
@@ -407,11 +411,6 @@ const ABSCHLUSS_GESTOERT = [
     EXECUTE FUNCTION abschluss_abgelehnt()`,
 ].map((text) => ({ text, werte: [] }));
 
-const VON_ANDERER_INSTANZ_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
-    started_at, answered_at, max_duration_s, provider, call_control_id)
-  SELECT $1, tenant_id, 'tok_' || $1, direction, 'active', from_e164, to_e164, goal, $2, $2, $3, provider, 'bein_' || $1
-  FROM call WHERE id = $4`;
-const GRUND_SQL = "SELECT failure_reason FROM call WHERE id = $1";
 
 async function starteServerMitWaechter() {
   const anbieter = await starteAttrappe((req, res) => {
@@ -555,34 +554,6 @@ describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des E
 
     await genauEinEreignisBeimEnde(srv, AUFLEGEN_API);
   });
-
-  test(
-    "Fristen-Takt beendet einen abgelaufenen Anruf, den eine andere Instanz gestartet hat und der nicht im Speicher dieser Instanz steht",
-    { timeout: ZEITGRENZE_MS },
-    async (t) => {
-      await srv.sql(VON_ANDERER_INSTANZ_SQL, [
-        FRISTEN_TAKT,
-        ABGELAUFEN_SEIT,
-        HOECHSTDAUER_S,
-        AUFLEGEN_API,
-      ]);
-
-      await beendet(t, FRISTEN_TAKT);
-
-      const [{ failure_reason: grund }] = (await srv.sql(GRUND_SQL, [FRISTEN_TAKT])).rows;
-      assert.equal(
-        grund,
-        "max-duration-cap",
-        "beendet hat die Höchstdauer-Frist des Fristen-Takts",
-      );
-      await genauEinEreignisBeimEnde(srv, FRISTEN_TAKT);
-      assert.deepEqual(
-        (await srv.sql(EREIGNISSE_SQL, [FRISTEN_TAKT])).rows.map((ereignis) => ereignis.quantity),
-        [1],
-        "60 s Höchstdauer sind genau 1 Minute",
-      );
-    },
-  );
 });
 
 const WACHE_GESTOERT = "call_ende_wache_gestoert";
@@ -640,5 +611,54 @@ test(
     assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [WACHE_GESTOERT])).rows, [
       minutenEreignis({ callId: WACHE_GESTOERT, angenommen: ABGELAUFEN_SEIT, minuten: 1 }),
     ]);
+  },
+);
+
+const FRISTEN_TAKT = "call_ende_fristen_takt";
+const FRISTEN_TAKT_MS = 200;
+const ABGELAUFEN_SQL = `UPDATE call SET started_at = $2, answered_at = $2, max_duration_s = $3, call_control_id = 'bein_' || id
+  WHERE id = $1`;
+const GRUND_SQL = "SELECT failure_reason FROM call WHERE id = $1";
+
+test(
+  "Fristen-Takt auf einer zweiten Instanz: der abgelaufene Anruf, den die erste Instanz geführt hat, steht mit seinem Ende genau einmal gebucht",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const anbieter = await starteAttrappe((req, res) => {
+      req.resume();
+      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: { result: "ok" } }));
+    });
+    t.after(() => anbieter.close());
+    const env = {
+      FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
+      TELNYX_API_BASE: anbieter.url,
+      TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL,
+    };
+    await mitDatenbankVorDemStart(t, { anrufe: [FRISTEN_TAKT], env, aenderungen: true }, async ({ sql, starte, aenderungen }) => {
+      const erste = await starte();
+      await erste.stop();
+      const zweite = await starte();
+      for (const anweisung of WAECHTER) await sql(anweisung.text);
+      await sql(ABGELAUFEN_SQL, [FRISTEN_TAKT, ABGELAUFEN_SEIT, HOECHSTDAUER_S]);
+
+      await warteBis(t, { quellen: [aenderungen, zweite.ereignisse] }, async () => {
+        const [zeile] = (await sql(ANRUF_SQL, [FRISTEN_TAKT])).rows;
+        return zeile.status !== "active";
+      });
+
+      const [{ failure_reason: grund }] = (await sql(GRUND_SQL, [FRISTEN_TAKT])).rows;
+      assert.equal(grund, "max-duration-cap", "beendet hat die Höchstdauer-Frist des Fristen-Takts");
+      assert.deepEqual(
+        (await sql(OHNE_MINUTE_SQL, [FRISTEN_TAKT])).rows,
+        [],
+        "beim Festschreiben des Endes fehlte das Ereignis voice_minute",
+      );
+      assert.deepEqual(
+        (await sql(EREIGNISSE_SQL, [FRISTEN_TAKT])).rows,
+        [minutenEreignis({ callId: FRISTEN_TAKT, angenommen: ABGELAUFEN_SEIT, minuten: 1 })],
+        "60 s Höchstdauer sind genau 1 Minute, gebucht mit dem Ende",
+      );
+    });
   },
 );

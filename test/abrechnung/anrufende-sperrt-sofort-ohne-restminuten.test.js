@@ -6,11 +6,12 @@ import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
-import { postTelnyxIncoming, seedCall, seedState } from "../helpers.js";
+import { mcpPost, postTelnyxIncoming, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { isoVor } from "../_iel-inbound-harness.js";
@@ -116,7 +117,7 @@ async function starteElAttrappe() {
   };
 }
 
-async function mitBeendetemErstenAnruf(t, lauf) {
+async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
   const el = await starteElAttrappe();
   const srv = await starteHermesAufPglite({
     env: {
@@ -129,6 +130,7 @@ async function mitBeendetemErstenAnruf(t, lauf) {
       ELEVENLABS_API_BASE: el.url,
       ELEVENLABS_API_KEY: "test-key",
       FRISTEN_TAKT_MS: "40",
+      ...zusatzUmgebung,
     },
     seed: bestand(),
   });
@@ -222,34 +224,53 @@ test(
   },
 );
 
+const AUSGEHENDER_AUFTRAG = {
+  to: ZIEL,
+  objective: "Termin vereinbaren",
+  opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
+  language: "en",
+};
+
 test(
-  "Ausgehend: ein Anruf über die API direkt nach dem Ende des Anrufs mit der letzten Restminute wird mit 402 minutes abgelehnt",
+  "Ausgehend: ein Anruf über das MCP-Werkzeug direkt nach dem Ende des Anrufs mit der letzten Restminute wird mit dem Minuten-Sperrtext abgelehnt, über die API mit 402 minutes",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    await mitBeendetemErstenAnruf(t, async ({ srv }) => {
-      await srv.sql(KOPIE_SETZEN_SQL, [KUNDE, "aktiv"]);
+    const idp = await startIdp();
+    t.after(() => idp.close());
+    await mitBeendetemErstenAnruf(
+      t,
+      async ({ srv }) => {
+        await srv.sql(KOPIE_SETZEN_SQL, [KUNDE, "aktiv"]);
+        const token = await idp.sign({ sub: KUNDE_SUB });
 
-      const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Internal-Identity": KUNDE_SUB },
-        body: JSON.stringify({
-          to: ZIEL,
-          objective: "Termin vereinbaren",
-          opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
-          language: "en",
-        }),
-      });
+        const ergebnis = await readToolResult(
+          await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", AUSGEHENDER_AUFTRAG)),
+        );
 
-      assert.deepEqual(
-        { status: antwort.status, error: (await antwort.json()).error },
-        { status: HTTP_ZAHLUNG_NOETIG, error: "minutes" },
-      );
-      assert.deepEqual(
-        (await srv.sql(ANRUFE_DES_KUNDEN_SQL, [KUNDE])).rows,
-        [{ id: ERSTER_ANRUF }],
-        "es entsteht kein ausgehender Anruf",
-      );
-    });
+        assert.deepEqual(
+          { fehler: ergebnis.isError, text: ergebnis.content[0].text },
+          { fehler: true, text: MCP_TEXTS.en.denials.minutes },
+          "das MCP-Werkzeug lehnt ohne Restminuten mit dem Minuten-Sperrtext ab",
+        );
+
+        const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Internal-Identity": KUNDE_SUB },
+          body: JSON.stringify(AUSGEHENDER_AUFTRAG),
+        });
+
+        assert.deepEqual(
+          { status: antwort.status, error: (await antwort.json()).error },
+          { status: HTTP_ZAHLUNG_NOETIG, error: "minutes" },
+        );
+        assert.deepEqual(
+          (await srv.sql(ANRUFE_DES_KUNDEN_SQL, [KUNDE])).rows,
+          [{ id: ERSTER_ANRUF }],
+          "es entsteht kein ausgehender Anruf",
+        );
+      },
+      { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer },
+    );
   },
 );
 
