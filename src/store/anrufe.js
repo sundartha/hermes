@@ -176,7 +176,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
+function macheBuchungSql({ einreihen, gebucht }) {
   const uebernehmen = (zeile) => {
     try {
       gebucht(zeileZuNutzungsereignis(zeile));
@@ -191,6 +191,11 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     });
     if (rows[0]) uebernehmen(rows[0]);
   };
+  return { uebernehmen, uebernehmeVorhandenes };
+}
+
+export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
+  const { uebernehmen, uebernehmeVorhandenes } = macheBuchungSql({ einreihen, gebucht });
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
