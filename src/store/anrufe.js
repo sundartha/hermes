@@ -50,7 +50,7 @@ const ENDE_SQL = `WITH beendet AS (
 minuten AS (SELECT id, tenant_id, answered_at, CASE
     WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
       AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL(EXTRACT(EPOCH FROM ended_at::timestamptz - answered_at::timestamptz) / 60)
+    THEN CEIL((FLOOR(EXTRACT(EPOCH FROM ended_at::timestamptz) * 1000) - FLOOR(EXTRACT(EPOCH FROM answered_at::timestamptz) * 1000)) / 60000)
     ELSE 0 END AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
@@ -58,6 +58,8 @@ buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
+const EREIGNIS_LESEN_SQL = `SELECT ${EREIGNIS_SPALTEN} FROM usage_event WHERE tenant_id = $1 AND id = $2`;
+const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
@@ -86,22 +88,26 @@ const LEBENSLAUF = {
   },
   endeStandard: {
     sql: ENDE_SQL,
+    bucht: true,
     werte: ENDE_WERTE,
     aendern: ops.endCallRecord,
     mitGrund: true,
   },
   endeEinmal: {
     sql: ENDE_SQL,
+    bucht: true,
     werte: ENDE_WERTE,
     aendern: ops.endCallRecordMitGrund,
   },
   ende: {
     sql: ENDE_SQL,
+    bucht: true,
     werte: ENDE_WERTE,
     aendern: ops.setCallEndedAt,
   },
   endeMitGrund: {
     sql: ENDE_SQL,
+    bucht: true,
     werte: ENDE_WERTE,
     aendern: ops.setCallEndedAt,
     argumente: ([status, { endedAt }]) => [status, endedAt],
@@ -171,6 +177,13 @@ async function rechne({ callId, lese, art, args }) {
 }
 
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
+  const uebernehmen = (zeile) => {
+    try {
+      gebucht(zeileZuNutzungsereignis(zeile));
+    } catch (err) {
+      console.error(GEBUCHT_FEHLER, err.message);
+    }
+  };
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -180,12 +193,14 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     const { geschrieben, vorhanden, ereignis } = await einreihen(async (client) => {
       await client.query(KONTEXT_SQL, [call.tenantId]);
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
-      if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: rows[0].id ? rows[0] : null };
+      if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: tabelle[art].bucht && rows[0].kind ? rows[0] : null };
       const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
-      return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
+      if (!tabelle[art].bucht || zeile.rows.length === 0) return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
+      const gebuchtZeile = await client.query(EREIGNIS_LESEN_SQL, [call.tenantId, `ue_voice_${callId}`]);
+      return { geschrieben: false, vorhanden: true, ereignis: gebuchtZeile.rows[0] ?? null };
     });
     if (!vorhanden) zeileFehlt(callId);
-    if (ereignis) gebucht(zeileZuNutzungsereignis(ereignis));
+    if (ereignis) uebernehmen(ereignis);
     return { call, geschrieben };
   };
   const schreibe = (tabelle, art) => (kontext, callId, ...args) => {
