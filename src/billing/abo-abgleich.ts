@@ -68,7 +68,7 @@ export interface AbgleichAbhaengigkeiten {
     sessions: { invalidateByTenant: (tenant: string) => Promise<unknown> };
     provision: ActivationArgs["provision"];
     numberProvisioner: CleanupArgs["numberProvisioner"];
-    nummernFreigabe?: CleanupArgs["nummernFreigabe"];
+    nummernFreigabe: CleanupArgs["nummernFreigabe"];
     auditStore: NonNullable<CleanupArgs["auditStore"]>;
     sipRegistrar?: CleanupArgs["sipRegistrar"];
     audit?: Audit | undefined;

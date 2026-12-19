@@ -1,5 +1,8 @@
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
+import type { releaseNumber, tenantNumbersForErase } from "../store.js";
+
+type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof tenantNumbersForErase>[0];
 
 type Logger = Console;
 
@@ -16,10 +19,10 @@ interface Store {
   tenantSubscription: (tenantId: string) => { zustand?: string | null | undefined };
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => unknown;
   tenantsPendingContractEndCleanup: () => { id: string }[];
-  load: () => object;
+  load: () => ReleaseState;
   save: () => unknown;
   withStoreLock: <T>(fn: () => T) => Promise<T>;
-  bewachteAnrufe?: (() => unknown) | undefined;
+  bewachteAnrufe?: (() => ReleaseState["calls"]) | undefined;
   nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
   numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
   plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
@@ -28,6 +31,15 @@ interface Store {
 
 interface NumberProvisioner {
   releaseNumber: (providerNumberId: string | null | undefined) => Promise<unknown>;
+}
+
+interface ReleaseAudit {
+  record: (entry: { actorSub: string; tenantId: string | null; action: string; detail: string }) => unknown;
+}
+
+interface ReleaseLogger {
+  log: (message: string) => void;
+  warn: (message: string) => void;
 }
 
 interface SipRegistrar {
@@ -39,17 +51,16 @@ interface NummernFreigabe {
   releaseTenantNumbersOnErase: (aufruf: {
     store: Store;
     provisioner: NumberProvisioner;
-    audit: AuditStore;
-    logger: Logger;
-    tenantId: string;
-    sipRegistrar?: SipRegistrar | undefined;
-  }) => Promise<{ aborted: number }>;
+    audit: ReleaseAudit;
+    logger: ReleaseLogger;
+    sipRegistrar?: SipRegistrar | null | undefined;
+  } & { tenantId: string }) => Promise<{ aborted: number }>;
 }
 
 interface CleanupDeps {
   store: Store;
   numberProvisioner: NumberProvisioner | null | undefined;
-  nummernFreigabe?: NummernFreigabe | undefined;
+  nummernFreigabe: NummernFreigabe | null | undefined;
   auditStore: AuditStore;
   logger: Logger;
   sipRegistrar?: SipRegistrar | undefined;
@@ -76,9 +87,7 @@ export async function attemptContractEndCleanup({
   }
   let numberReleasePending = true;
   try {
-    if (numberProvisioner && !nummernFreigabe) {
-      logger.warn(`[contract-end] keine Nummern-Freigabe injiziert - Freigabe offen tenant=${tenantId}`);
-    } else if (numberProvisioner && nummernFreigabe) {
+    if (numberProvisioner && nummernFreigabe) {
       await nummernFreigabe.gebeFehlgeschlageneNummernFrei(store, tenantId);
       const { aborted } = await nummernFreigabe.releaseTenantNumbersOnErase({
         store,
@@ -90,7 +99,8 @@ export async function attemptContractEndCleanup({
       });
       numberReleasePending = aborted > 0;
     } else {
-      logger.warn(`[contract-end] kein Nummern-Provisioner injiziert - Freigabe offen tenant=${tenantId}`);
+      const fehlt = numberProvisioner ? "keine Nummern-Freigabe" : "kein Nummern-Provisioner";
+      logger.warn(`[contract-end] ${fehlt} injiziert - Freigabe offen tenant=${tenantId}`);
     }
   } catch (err) {
     logger.warn(`[contract-end] Nummern-Freigabe fehlgeschlagen tenant=${tenantId}: ${fehlerText(err)}`);

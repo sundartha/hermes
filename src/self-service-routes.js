@@ -218,7 +218,7 @@ export function makeSelfServiceRoutes({
   mailer = null,
   sessions = { invalidateByTenant: async () => {} },
   numberProvisioner = null,
-  nummernFreigabe = undefined,
+  nummernFreigabe,
   sipRegistrar,
 }) {
   const router = Router();
