@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
-import process from "node:process";
+import { basename, join, relative } from "node:path";
+import process, { env } from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -13,6 +13,8 @@ const HAELFTE = 2;
 const DAUER_DATEI = /^dauer(?:-\d+)?\.json$/;
 const PRUEFEN = fileURLToPath(new URL("./pruefen.mjs", import.meta.url));
 const AUSGABE_PUFFER = 67108864;
+const AUFRUF_TESTDATEI = /\.test\.[cm]?[jt]s$/;
+const OBERSTE_EBENE = 0;
 
 function median(werte) {
   const sortiert = [...werte].sort((links, rechts) => links - rechts);
@@ -62,7 +64,14 @@ function ausgabeVon(befehl, argumente) {
   return execFileSync(befehl, argumente, { encoding: "utf8", maxBuffer: AUSGABE_PUFFER });
 }
 
+function testListeAusMuster(muster) {
+  const pfade = muster.map((eintrag) => `:(glob)${eintrag}`);
+  return ausgabeVon("git", ["ls-files", "--", ...pfade]).split("\n").filter((pfad) => AUFRUF_TESTDATEI.test(pfad));
+}
+
 export function testListe() {
+  const muster = (env.TESTDATEIEN_MUSTER ?? "").split(/\s+/).filter(Boolean);
+  if (muster.length > 0) return testListeAusMuster(muster);
   const browser = new Set(JSON.parse(ausgabeVon(process.execPath, [PRUEFEN, "widget-browser", "--alle"])).dateien);
   return ausgabeVon("git", ["ls-files", "test"]).split("\n").filter((pfad) => TESTDATEI.test(pfad) && !browser.has(pfad) && !pfad.startsWith(SZENARIO_ORDNER));
 }
@@ -75,6 +84,11 @@ function alsAusgaben(verteilung) {
 function verteilen(argumente) {
   const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, dauern: { type: "string" }, teile: { type: "string" } } });
   const dateien = positionals.length > 0 ? positionals : testListe();
+  if (dateien.length === 0) {
+    console.error("Keine Testdatei gefunden.");
+    process.exitCode = 1;
+    return;
+  }
   const verteilung = verteile(dateien, values.dauern === undefined ? {} : dauernAus(values.dauern), Number(values.teile ?? TEILE));
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
   else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
@@ -90,4 +104,15 @@ function main() {
   }
 }
 
-if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+export default async function* dauerReporter(quelle) {
+  const dauern = {};
+  for await (const { type, data } of quelle) {
+    if ((type === "test:pass" || type === "test:fail") && data.nesting === OBERSTE_EBENE && data.file !== undefined) {
+      const datei = relative(process.cwd(), data.file);
+      dauern[datei] = (dauern[datei] ?? 0) + Math.max(0, data.details?.duration_ms ?? 0);
+    }
+  }
+  yield JSON.stringify(dauern);
+}
+
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

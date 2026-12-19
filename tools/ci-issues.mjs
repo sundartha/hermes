@@ -26,6 +26,7 @@ const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
 const SPEC_ZEILE = /^\s*✗ (.+) \((\S+\.test\.[cm]?[jt]s):\d+:\d+\)$/;
 const BASIS_ROT_ZEILE = /^Basis rot: (\S+) war bei /;
 const TESTORDNER = /^.*?\/((?:apps\/web\/)?test\/)/;
+const PRAEFIX_DES_AUFRUFERS = /^.+? \/ /;
 
 function bereinigteZeile(roh) {
   return roh.replace(ZEITSTEMPEL, "").replace(/\r$/, "");
@@ -36,9 +37,19 @@ function basisRotName(zeile) {
   return datei === undefined ? [] : [`${datei} (Mutation)`];
 }
 
+function ohneArbeitsordner(pfad) {
+  const arbeitsordner = env.GITHUB_WORKSPACE;
+  if (arbeitsordner && pfad.startsWith(`${arbeitsordner}/`)) return pfad.slice(arbeitsordner.length + 1);
+  return pfad.replace(TESTORDNER, "$1");
+}
+
+function kurzerJobName(name) {
+  return name.replace(PRAEFIX_DES_AUFRUFERS, "");
+}
+
 function speczeilenNamen(zeile) {
   const spec = SPEC_ZEILE.exec(zeile);
-  return [...(spec === null ? [] : [`${spec[2].replace(TESTORDNER, "$1")} › ${spec[1]}`]), ...basisRotName(zeile)];
+  return [...(spec === null ? [] : [`${ohneArbeitsordner(spec[2])} › ${spec[1]}`]), ...basisRotName(zeile)];
 }
 
 function rotTests(log, jobName) {
@@ -49,7 +60,7 @@ function rotTests(log, jobName) {
     const zeile = bereinigteZeile(roh);
     const neueDatei = DATEI_ZEILE.exec(zeile)?.[1];
     if (neueDatei !== undefined) {
-      datei = neueDatei.replace(TESTORDNER, "$1");
+      datei = ohneArbeitsordner(neueDatei);
       letzteTiefe = 0;
     }
     namen.push(...speczeilenNamen(zeile));
@@ -72,9 +83,10 @@ function istZahl(teil) {
 }
 
 function istPrTextJob(name) {
-  if (name === ROTPROBE_JOB) return true;
-  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => name.startsWith(kandidat));
-  const teile = praefix ? name.slice(praefix.length).split("/") : [];
+  const kurz = kurzerJobName(name);
+  if (kurz === ROTPROBE_JOB) return true;
+  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => kurz.startsWith(kandidat));
+  const teile = praefix ? kurz.slice(praefix.length).split("/") : [];
   return teile.length === MUTATION_TEILE && teile.every(istZahl);
 }
 
@@ -85,7 +97,7 @@ function wacklerEintraege(job, log) {
 function wacklerTitel(versuche, logs) {
   const titel = new Set();
   for (const { jobs } of versuche) {
-    for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && name !== SAMMEL_JOB)) {
+    for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB)) {
       for (const eintrag of wacklerEintraege(job, logs[job.id] ?? "")) titel.add(`Wackelig: ${eintrag}`);
     }
   }
@@ -150,10 +162,14 @@ export function stabilAuswerten({ kandidaten, laeufe, schwelle = STABIL_SCHWELLE
   });
 }
 
+function ciDatei() {
+  return env.CI_DATEI || "ci.yml";
+}
+
 async function masterLaeufe(github, bis) {
   const laeufe = [];
   for (let nummer = 1; ; nummer += 1) {
-    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
+    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei()}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
     laeufe.push(...seite);
     if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
   }
@@ -190,7 +206,7 @@ export async function wacklerErfassen(github, umgebung) {
   const versuche = await fruehereVersuche(github, umgebung);
   const logs = {};
   for (const { jobs } of versuche) {
-    for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && name !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
+    for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
   }
   const laufLink = `${umgebung.GITHUB_SERVER_URL}/${umgebung.GITHUB_REPOSITORY}/actions/runs/${umgebung.GITHUB_RUN_ID}/attempts/${umgebung.GITHUB_RUN_ATTEMPT}`;
   const offeneIssues = await offeneWackler(github);
@@ -238,7 +254,7 @@ async function gemergtePrs(github, umgebung) {
 }
 
 async function letzterPrLauf(github, kopf) {
-  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/ci.yml/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
+  const { workflow_runs: laeufe } = await github.lesen(`/actions/workflows/${ciDatei()}/runs?head_sha=${kopf}&event=pull_request&per_page=${LAEUFE_PRO_SEITE}`);
   return laeufe.toSorted((erster, zweiter) => Date.parse(zweiter.created_at) - Date.parse(erster.created_at))[0];
 }
 

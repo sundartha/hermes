@@ -10,6 +10,30 @@ on:
     types: [checks_requested]
   schedule:
     - cron: "41 3 * * *"
+  workflow_call:
+    inputs:
+      hermes_ref:
+        description: >-
+          Ref von sundartha/hermes, aus dem die Werkzeuge kommen; muss dem Ref in uses: des Aufrufs entsprechen.
+          Der Aufrufer muss mindestens diese Rechte gewähren: contents: read, actions: write, issues: write, pull-requests: read.
+        type: string
+        default: master
+      testdateien:
+        description: Muster der Testdateien des aufrufenden Repos, durch Leerzeichen getrennt (git-Glob, etwa maschine/**/*.test.mjs).
+        type: string
+        required: true
+      test_befehl:
+        description: Befehl, der die Testdateien eines Teils startet; die Dateien und der Dauer-Reporter werden angehängt.
+        type: string
+        default: node --test --test-concurrency=4
+      teile:
+        description: Höchstzahl der Teile, auf die die Tests verteilt werden; 0 nimmt die Zahl aus hermes.
+        type: number
+        default: 0
+      ci_datei:
+        description: Dateiname des aufrufenden Workflows, aus dessen Läufen die Dauern der Tests gelesen werden.
+        type: string
+        default: ci.yml
 
 permissions:
   contents: read
@@ -17,7 +41,7 @@ permissions:
 run-name: ${{ github.event_name == 'schedule' && 'CI-Tageslauf' || github.event.pull_request.title || github.event.merge_group.head_commit.message || github.event.head_commit.message }}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}${{ github.event_name == 'schedule' && '-taeglich' || '' }}
+  group: ${{ inputs.hermes_ref && 'aufruf-' || '' }}ci-${{ github.event.pull_request.number || github.sha }}${{ github.event_name == 'schedule' && '-taeglich' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -29,6 +53,7 @@ jobs:
     name: Prüfungen
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
+      && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -107,6 +132,7 @@ jobs:
     name: Semgrep
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
+      && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -141,16 +167,36 @@ jobs:
       contents: read
       actions: read
     outputs:
-      teile: ${{ steps.verteilen.outputs.teile }}
-      anzahl: ${{ steps.verteilen.outputs.anzahl }}
-      verteilung: ${{ steps.verteilen.outputs.verteilung }}
+      teile: ${{ steps.verteilen.outputs.teile || steps.verteilen_aufruf.outputs.teile }}
+      anzahl: ${{ steps.verteilen.outputs.anzahl || steps.verteilen_aufruf.outputs.anzahl }}
+      verteilung: ${{ steps.verteilen.outputs.verteilung || steps.verteilen_aufruf.outputs.verteilung }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
+      - name: Werkzeuge aus hermes auschecken
+        if: inputs.hermes_ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Node 22 für den Aufruf
+        if: inputs.hermes_ref
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
       - name: Node 22 und npm ci
+        if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
@@ -159,17 +205,33 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_DATEI: ${{ inputs.ci_datei || 'ci.yml' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dauern"
-          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
+          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_DATEI/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
           if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
             echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
           fi
 
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
+        if: ${{ !inputs.hermes_ref }}
         run: node tools/testverteilung.mjs verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+
+      - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
+        id: verteilen_aufruf
+        if: inputs.hermes_ref
+        env:
+          TESTDATEIEN_MUSTER: ${{ inputs.testdateien }}
+          TEILE: ${{ inputs.teile }}
+        run: |
+          set -euo pipefail
+          argumente=(verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT")
+          if [ "${TEILE:-0}" -gt 0 ]; then
+            argumente+=(--teile "$TEILE")
+          fi
+          node "$RUNNER_TEMP/hermes/tools/testverteilung.mjs" "${argumente[@]}"
 
   tests:
     name: Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}
@@ -190,19 +252,41 @@ jobs:
           persist-credentials: false
 
       - name: Postgres starten
+        if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/postgres
 
       - name: Node 22 und npm ci
+        if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
 
+      - name: Werkzeuge aus hermes auschecken
+        if: inputs.hermes_ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Node 22 für den Aufruf
+        if: inputs.hermes_ref
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
       - name: Code unter src/ geändert?
         id: src
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !inputs.hermes_ref
         run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
 
       - name: Tests
+        if: ${{ !inputs.hermes_ref }}
         env:
           DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
           TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
@@ -217,6 +301,22 @@ jobs:
           fi
           mapfile -t dateien <<< "$liste"
           npm test -- "${dateien[@]}" -- --test-concurrency=4
+
+      - name: Tests des aufrufenden Repos
+        if: inputs.hermes_ref
+        env:
+          DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
+          TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+          TEST_BEFEHL: ${{ inputs.test_befehl }}
+        run: |
+          set -euo pipefail
+          liste=$(jq -r '.[]' <<< "$DATEIEN")
+          if [ -z "$liste" ]; then
+            echo "Die Liste der Testdateien dieses Teils ist leer."
+            exit 1
+          fi
+          mapfile -t dateien <<< "$liste"
+          $TEST_BEFEHL --test-reporter=spec --test-reporter-destination=stdout --test-reporter="$RUNNER_TEMP/hermes/tools/testverteilung.mjs" --test-reporter-destination="$TESTDAUER_DATEI" "${dateien[@]}"
 
       - name: Server-Log von Postgres bei Rot sichern
         if: failure()
@@ -262,6 +362,7 @@ jobs:
     name: Web-Tests
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
+      && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -290,7 +391,7 @@ jobs:
 
   wiederholung:
     name: Wiederholung ${{ matrix.lauf }}/${{ strategy.job-total }}
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -344,7 +445,7 @@ jobs:
 
   mutanten:
     name: Mutanten zählen
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -392,6 +493,7 @@ jobs:
     needs: [tests, mutanten]
     if: github.event_name == 'pull_request'
       && needs.mutanten.result == 'success' && needs.tests.result != 'cancelled' && !cancelled()
+      && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -465,7 +567,7 @@ jobs:
   mutation-nach-merge:
     name: Mutation nach dem Merge
     needs: [mutanten, mutation]
-    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+    if: always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && !inputs.hermes_ref)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -494,7 +596,7 @@ jobs:
 
   lastlauf:
     name: Lastlauf
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -557,7 +659,7 @@ jobs:
 
   widget-browser:
     name: Widget-Browsertests
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -630,7 +732,7 @@ jobs:
 
   nachgestellter-anruf:
     name: Nachgestellter Anruf
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -721,9 +823,10 @@ jobs:
       - name: Alle Pflicht-Jobs erfolgreich
         env:
           NEEDS: ${{ toJSON(needs) }}
+          AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r 'to_entries[] | select(.value.result != "success" and ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped")) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" '["tests"] as $pflicht | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1
@@ -744,15 +847,38 @@ jobs:
           node-version: 22
 
       - name: Wackler erfassen
-        if: ${{ success() && fromJSON(github.run_attempt) > 1 }}
+        if: ${{ success() && fromJSON(github.run_attempt) > 1 && !inputs.hermes_ref }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/ci-issues.mjs --wackler
 
+      - name: Werkzeuge aus hermes auschecken
+        if: ${{ success() && fromJSON(github.run_attempt) > 1 && inputs.hermes_ref }}
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: ${{ success() && fromJSON(github.run_attempt) > 1 && inputs.hermes_ref }}
+        continue-on-error: true
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Wackler des aufrufenden Repos erfassen
+        if: ${{ success() && fromJSON(github.run_attempt) > 1 && inputs.hermes_ref }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DATEI: ${{ inputs.ci_datei }}
+        run: node "$RUNNER_TEMP/hermes/tools/ci-issues.mjs" --wackler
+
   ueberholt:
     name: Überholte Läufe abbrechen
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' && !inputs.hermes_ref
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
