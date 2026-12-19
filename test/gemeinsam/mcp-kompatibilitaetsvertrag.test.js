@@ -949,8 +949,20 @@ const CALL_NIE_GELISTET = adresseMitKennung(WIDGET_CALL, "call nie unter der bis
 test("Kompatibilitaetsvertrag U5: Kontrolle nach vorgerueckter Marke eine nie gelistete Adresse gegen eine andere getauscht liefert Befunde", () => {
   const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NIE_GELISTET], MARKE_M_SPAETER);
   const befunde = sperreVier(vertrag, NACH_VORGERUECKTER_MARKE);
-  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), `die neue Adresse hatte keinen Vorlauf: ${befunde.join("\n")}`);
-  assert.ok(befunde.some((zeile) => zeile.includes(`${CALL_NEU} fehlt`)), `die entfernte Adresse fehlt: ${befunde.join("\n")}`);
+  assert.equal(befunde.length, 1, `unter der schon vorgerueckten Marke ist das Tauschen nur ein fehlender Eintrag: ${befunde.join("\n")}`);
+  assert.ok(befunde[0].includes(`${CALL_NEU} fehlt`), `die entfernte Adresse fehlt: ${befunde.join("\n")}`);
+});
+
+test("Kompatibilitaetsvertrag U5: Kontrolle unter der vorgerueckten Marke erst gewachsen, dann die alte Adresse gestrichen liefert genau den fehlenden Eintrag", () => {
+  const frueher = [
+    fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
+    fassung("fassung-2-marke-vorgerueckt", VIER_ADRESSEN, MARKE_M_SPAETER),
+    fassung("fassung-3-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M_SPAETER),
+  ];
+  const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER), frueher);
+  assert.equal(befunde.length, 1, `genau ein Befund fuer die gestrichene Adresse: ${befunde.join("\n")}`);
+  assert.ok(befunde[0].includes(`${CALL_ALT} fehlt`), `die gestrichene alte Adresse fehlt: ${befunde.join("\n")}`);
+  assert.ok(!OHNE_VORLAUF.test(befunde[0]), `kein Vorrücken, also kein Befund zum Vorlauf: ${befunde.join("\n")}`);
 });
 
 test("Kompatibilitaetsvertrag U5: Kontrolle eine beim Vorruecken eingeschobene Adresse ohne Vorlauf bleibt ein Befund", () => {

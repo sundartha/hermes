@@ -568,8 +568,8 @@ function bisherigeMarke(vertrag, marke, fruehereVertraege) {
 function listeBeimVorruecken(vertrag, marke, fruehereVertraege) {
   const aktuell = listeVon(vertrag);
   const committet = unterMarke(fruehereVertraege, marke).map((frueher) => listeVon(frueher.vertrag));
-  const nurGewachsen = committet.every((liste) => nurIn(liste, aktuell).length === 0);
-  return nurGewachsen ? aktuell.filter((uri) => committet.every((liste) => liste.includes(uri))) : aktuell;
+  if (committet.length === 0) return aktuell;
+  return committet[0].filter((uri) => committet.every((liste) => liste.includes(uri)));
 }
 
 function vorlaufBefunde(vertrag, marke, { standZu, fruehereVertraege }) {
