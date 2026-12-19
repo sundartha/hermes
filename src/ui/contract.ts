@@ -1,4 +1,4 @@
-import { hasWidget, widgetHtml, widgetTitle, widgetVersion, type WidgetId } from "./widget-catalog.ts";
+import { hasWidget, widgetHtml, widgetTitle, widgetKennung, type WidgetId } from "./widget-catalog.ts";
 import { config } from "../config.ts";
 import { normalisierterOrigin } from "../middleware.ts";
 
@@ -7,7 +7,7 @@ export const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
 export const UI_META_KEY = "ui";
 
 const UI_URI_PREFIX = "ui://hermes/";
-export const uiResourceUri = (widgetId: string): string => `${UI_URI_PREFIX}${widgetId}/v${String(widgetVersion(widgetId))}.html`;
+export const uiResourceUri = (widgetId: string): string => `${UI_URI_PREFIX}${widgetId}/${String(widgetKennung(widgetId))}.html`;
 
 interface ClientFaehigkeiten {
   extensions?: Record<string, { mimeTypes?: unknown } | undefined>;
