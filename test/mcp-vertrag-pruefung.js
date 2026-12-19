@@ -467,15 +467,26 @@ export function geschuetzteUriBefunde(vertrag, { standZu }) {
   const marke = vertrag.veroeffentlichung ?? null;
   const live = marke ? standZu(marke.stand_sha256) : undefined;
   const veroeffentlicht = live ? standUris(live) : [];
+  const aktuell = live ? standUris(vertrag) : [];
   const gelistet = vertrag.veroeffentlichte_widget_uris ?? [];
-  const fremd = gelistet.filter((uri) => !veroeffentlicht.includes(normalisierteWidgetUri(uri)));
+  const erlaubt = (uri) =>
+    veroeffentlicht.includes(normalisierteWidgetUri(uri)) || (widgetUriTeile(uri) !== null && aktuell.includes(normalisierteWidgetUri(uri)));
+  const fremd = gelistet.filter((uri) => !erlaubt(uri));
   return [
     ...fremd.map((uri) => `veroeffentlichte_widget_uris: ${uri} ist keine URI des veroeffentlichten Stands - aus der Liste nehmen`),
     ...(live ? fehlendeWidgetBefunde(veroeffentlicht, gelistet) : []),
   ];
 }
 
-const vertraeglicherBruch = (eintrag, geschuetzt) => eintrag.alteUri !== undefined && geschuetzt.includes(eintrag.alteUri);
+export function drahtAdressenBefunde(vertrag, profilId, draht) {
+  if (!vertrag.veroeffentlichung) return [];
+  const gelistet = vertrag.veroeffentlichte_widget_uris ?? [];
+  const amDraht = [...draht.tools.map(widgetUri), ...(draht.resources ?? []).map((eintrag) => eintrag.uri)].filter(Boolean);
+  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.widget}`;
+  return nurIn([...new Set(amDraht)].sort(), gelistet).map(
+    (uri) => `${profilId}: ${uri} steht am Draht, aber nicht in veroeffentlichte_widget_uris - jede Widget-Adresse am Draht listen (${wo})`,
+  );
+}
 
 const kettenIndex = (vertrag, hash) => (vertrag.aenderungen ?? []).findIndex((eintrag) => eintrag.stand_sha256 === hash);
 const markeVon = (frueher) => frueher.vertrag.veroeffentlichung ?? null;
@@ -530,10 +541,7 @@ function markenBruchBefunde(vertrag, marke, standZu) {
   }
   const live = standZu(marke.stand_sha256);
   if (!live) return ["veroeffentlichung: veroeffentlichter Stand nicht auffindbar - je Ketteneintrag ein Commit"];
-  const geschuetzt = vertrag.veroeffentlichte_widget_uris ?? [];
-  const gesperrt = klassifiziere(live, vertrag).filter(
-    (eintrag) => eintrag.art === "bruch" && !vertraeglicherBruch(eintrag, geschuetzt),
-  );
+  const gesperrt = klassifiziere(live, vertrag).filter((eintrag) => eintrag.art === "bruch");
   const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.sperre}`;
   return gesperrt.map((eintrag) => `gesperrt nach der Veroeffentlichung (${wo}): ${befundZeile(eintrag)}`);
 }

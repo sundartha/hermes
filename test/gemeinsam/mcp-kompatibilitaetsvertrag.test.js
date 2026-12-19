@@ -18,6 +18,7 @@ import {
 import {
   RUNBOOK_ANKER,
   befundZeile,
+  drahtAdressenBefunde,
   fehlendeVeroeffentlichteUris,
   geschuetzteUriBefunde,
   kanonisch,
@@ -172,6 +173,7 @@ test("Kompatibilitaetsvertrag D2: veroeffentlichte und referenzierte Widget-URIs
       befunde.push(`${profil.id}: veroeffentlichte URI nicht lesbar: ${uri}`);
     }
     befunde.push(...fremdeBytes(profil.id, draht, VERTRAG.veroeffentlichte_widget_uris));
+    befunde.push(...drahtAdressenBefunde(VERTRAG, profil.id, draht));
     for (const uri of fehlendeVeroeffentlichteUris([...referenziert, ...gelistet], draht.lesbar)) {
       befunde.push(`${profil.id}: referenzierte oder gelistete URI nicht lesbar: ${uri}`);
     }
@@ -669,6 +671,12 @@ const SPERR_KONTROLLEN = [
   ],
   ["Widget-URI ohne geschuetzte alte URI", nachVeroeffentlichung(STAND_WIDGET_NEU), STAND_WIDGET_NEU, /Widget-URI/],
   [
+    "Widget-Versionssprung mit geschuetzter alter URI",
+    nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A]),
+    STAND_WIDGET_NEU,
+    /gesperrt nach der Veroeffentlichung.*Widget-URI/,
+  ],
+  [
     "Marke auf einem Stand ausserhalb der Kette",
     nachVeroeffentlichung(STAND_ADDITIV, [], { datum: "2026-01-02", stand_sha256: FREMDER_HASH }),
     STAND_ADDITIV,
@@ -683,10 +691,7 @@ for (const [name, vertrag, stand, muster] of SPERR_KONTROLLEN) {
   });
 }
 
-const ERLAUBT_NACH_VEROEFFENTLICHUNG = [
-  ["neue optionale Eigenschaft", STAND_ADDITIV, []],
-  ["Widget-Versionssprung mit geschuetzter alter URI", STAND_WIDGET_NEU, [WIDGET_A]],
-];
+const ERLAUBT_NACH_VEROEFFENTLICHUNG = [["neue optionale Eigenschaft", STAND_ADDITIV, []]];
 
 for (const [name, stand, geschuetzt] of ERLAUBT_NACH_VEROEFFENTLICHUNG) {
   test(`Kompatibilitaetsvertrag U5: ${name} ist nach der Veroeffentlichung erlaubt (Gegenprobe)`, () => {
@@ -712,6 +717,11 @@ const VORLAUF_KONTROLLEN = [
   ["Marke ohne Vorlauf-Commit vorgerueckt", STAND_ADDITIV, [BASIS_VEROEFFENTLICHT]],
   ["Marke auf einen Bruch vorgerueckt (Vorlauf unter der alten Marke gesperrt)", STAND_BRUCH, [commitUnterBasis(STAND_BRUCH), BASIS_VEROEFFENTLICHT]],
   ["Marke auf einen Widget-Sprung ohne geschuetzte alte URI vorgerueckt", STAND_WIDGET_NEU, [commitUnterBasis(STAND_WIDGET_NEU), BASIS_VEROEFFENTLICHT]],
+  [
+    "Marke auf einen Widget-Sprung mit geschuetzter alter URI vorgerueckt (Vorlauf gesperrt)",
+    STAND_WIDGET_NEU,
+    [commitUnterBasis(STAND_WIDGET_NEU, [WIDGET_A]), BASIS_VEROEFFENTLICHT],
+  ],
 ];
 
 for (const [name, stand, historie] of VORLAUF_KONTROLLEN) {
@@ -724,8 +734,6 @@ for (const [name, stand, historie] of VORLAUF_KONTROLLEN) {
 test("Kompatibilitaetsvertrag U5: Marke nach sperrfreiem Vorlauf vorgerueckt ist gueltig (Gegenprobe)", () => {
   const additiv = [commitUnterBasis(STAND_ADDITIV), BASIS_VEROEFFENTLICHT];
   assert.deepEqual(sperre(vorgerueckt(STAND_ADDITIV), STAND_ADDITIV, additiv), []);
-  const widget = [commitUnterBasis(STAND_WIDGET_NEU, [WIDGET_A]), BASIS_VEROEFFENTLICHT];
-  assert.deepEqual(sperre(vorgerueckt(STAND_WIDGET_NEU), STAND_WIDGET_NEU, widget), []);
 });
 
 test("Kompatibilitaetsvertrag U5: die bisherige Marke haengt nicht an der Reihenfolge der fruehereVertraege", () => {
@@ -956,6 +964,62 @@ test("Kompatibilitaetsvertrag U5: nach vorgerueckter Marke kommt unter ihr eine 
   const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NEU, CALL_NIE_GELISTET], MARKE_M_SPAETER);
   assert.deepEqual(sperreVier(vertrag, NACH_VORGERUECKTER_MARKE), []);
   assert.deepEqual(sperreVier(vertrag, [...NACH_VORGERUECKTER_MARKE].reverse()), [], "unabhaengig von der Reihenfolge");
+});
+
+test("Kompatibilitaetsvertrag U4: Kontrolle neue call-Adresse am Draht, gelistet ist nur die alte, liefert einen Befund", () => {
+  const vertrag = vierUnter(VIER_ADRESSEN, MARKE_M);
+  const befunde = drahtAdressenBefunde(vertrag, "probe", drahtMitCall(CALL_NEU).probe);
+  assert.equal(befunde.length, 1, `genau die nicht gelistete Adresse ist ein Befund: ${befunde.join("\n")}`);
+  for (const teil of ["probe", CALL_NEU, `#${RUNBOOK_ANKER.widget}`]) assert.ok(befunde[0].includes(teil), befunde[0]);
+});
+
+test("Kompatibilitaetsvertrag U4: alle Draht-Adressen gelistet oder nichts veroeffentlicht ergibt keinen Befund (Gegenprobe)", () => {
+  const draht = drahtMitCall(CALL_NEU, CALL_ALT).probe;
+  assert.deepEqual(drahtAdressenBefunde(vierUnter([...VIER_ADRESSEN, CALL_NEU], MARKE_M), "probe", draht), []);
+  assert.deepEqual(drahtAdressenBefunde(vierUnter([], null), "probe", draht), [], "ohne Veroeffentlichung gilt die Regel nicht");
+});
+
+const FUENFTES_WIDGET = "fuenftes";
+const FUENFTE_ADRESSE = adresseMitKennung(FUENFTES_WIDGET, "fuenftes Widget");
+const STAND_FUENF_WIDGETS = abgeleitet(STAND_VIER_WIDGETS, [
+  setze([...PROFIL_P, "ressourcen"], [...HERMES_WIDGETS, FUENFTES_WIDGET].sort().map((widgetId) => ({ uri: adresseImVertrag(widgetId), mimeType: WIDGET_MIME }))),
+]);
+const MARKE_FUENF = Object.freeze({ datum: "2026-01-04", stand_sha256: standSha256(STAND_FUENF_WIDGETS) });
+const FUENF_STAENDE = standAus(BASIS, STAND_VIER_WIDGETS, STAND_FUENF_WIDGETS);
+function fuenfUnter(liste, marke) {
+  const eintraege = [
+    { ...ERSTFASSUNG, art: "bruch", stand_sha256: standSha256(STAND_VIER_WIDGETS) },
+    { ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(STAND_FUENF_WIDGETS) },
+  ];
+  return { ...STAND_FUENF_WIDGETS, veroeffentlichte_widget_uris: liste, veroeffentlichung: marke, aenderungen: [ERSTFASSUNG, ...eintraege] };
+}
+const FUENF_UNTER_M = Object.freeze({ quelle: "fuenftes-unter-m", vertrag: fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_M) });
+const sperreFuenf = (vertrag, fruehereVertraege) => veroeffentlichungsBefunde(vertrag, { standZu: FUENF_STAENDE, fruehereVertraege });
+
+test("Kompatibilitaetsvertrag U4: Adresse eines additiv neuen fuenften Widgets darf gelistet sein (Gegenprobe)", () => {
+  const befunde = geschuetzteUriBefunde(FUENF_UNTER_M.vertrag, { standZu: FUENF_STAENDE });
+  assert.deepEqual(befunde, [], `die Adresse eines Widgets des aktuellen Stands ist erlaubt: ${befunde.join("\n")}`);
+});
+
+test("Kompatibilitaetsvertrag U4: Kontrolle Adresse eines fuenften Widgets ohne Veroeffentlichung liefert einen Befund", () => {
+  const befunde = geschuetzteUriBefunde(fuenfUnter([FUENFTE_ADRESSE], null), { standZu: FUENF_STAENDE });
+  assert.ok(befunde.some((zeile) => zeile.includes(FUENFTE_ADRESSE) && zeile.includes("keine URI des veroeffentlichten Stands")), befunde.join("\n"));
+});
+
+test("Kompatibilitaetsvertrag U5: fuenftes Widget unter Marke M gelistet, dann Marke darauf vorgerueckt ist gueltig (Gegenprobe)", () => {
+  const unterM = sperreFuenf(FUENF_UNTER_M.vertrag, [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)]);
+  assert.deepEqual(unterM, [], unterM.join("\n"));
+  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M), FUENF_UNTER_M];
+  const vertrag = fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_FUENF);
+  const vorgerueckt = sperreFuenf(vertrag, frueher);
+  assert.deepEqual(vorgerueckt, [], vorgerueckt.join("\n"));
+  assert.deepEqual(geschuetzteUriBefunde(vertrag, { standZu: FUENF_STAENDE }), []);
+});
+
+test("Kompatibilitaetsvertrag U5: Kontrolle Marke auf ein fuenftes Widget vorgerueckt, das unter M nie gelistet war, liefert einen Befund", () => {
+  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M), { quelle: "fuenftes-ungelistet", vertrag: fuenfUnter(VIER_ADRESSEN, MARKE_M) }];
+  const befunde = sperreFuenf(fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_FUENF), frueher);
+  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
 });
 
 const PROBE_IDENTITAET = ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
