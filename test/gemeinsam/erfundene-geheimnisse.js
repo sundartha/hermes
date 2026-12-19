@@ -152,3 +152,7 @@ export const STRIPE_SPERRE_ABO_SCHLUESSEL = "sk_test_sperre_abo";
 export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
 export const STRIPE_TAUSCH_WEGE_SCHLUESSEL = "sk_test_tausch_wege";
 export const ELEVENLABS_ABGLEICH_SCHLUESSEL = "el-abgleich-erfunden-nicht-echt";
+
+export const RENDER_ABGLEICH_SCHLUESSEL = "rnd_erfunden_abgleich_nicht_echt";
+export const RENDER_ABGLEICH_GEHEIMER_WERT = "abgleich-geheimer-wert-erfunden-0001";
+export const RENDER_ABGLEICH_ADRESSE_MIT_ZUGANG = `postgres://hermes:${KENNZAHLEN_PASSWORT}@db.example/hermes`;
