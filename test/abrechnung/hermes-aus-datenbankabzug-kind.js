@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import pg from "pg";
 
-import { angehalteneZeit, jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { starteElternwaechter } from "../gemeinsam/elternwaechter.mjs";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { aenderungAnEltern } from "../helpers/speicher-aenderung-melden.js";
@@ -24,15 +23,6 @@ const AUFTRAEGE = Object.freeze({
   async zieheAb({ ziel }) {
     const abzug = await db.dumpDataDir("none");
     fs.writeFileSync(ziel, Buffer.from(await abzug.arrayBuffer()));
-  },
-  uhrStellen({ zeitpunkt }) {
-    steuereTestUhr({ art: "anhalten" });
-    steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
-    return angehalteneZeit();
-  },
-  uhrVorstellen({ ms }) {
-    steuereTestUhr({ art: "vorstellen", ms });
-    return angehalteneZeit();
   },
 });
 

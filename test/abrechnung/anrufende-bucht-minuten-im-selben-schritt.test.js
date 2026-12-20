@@ -724,6 +724,96 @@ test(
   },
 );
 
+const STATUS_GESTOERT = "call_ende_status_gestoert";
+const STATUS_BEIN = `bein_${STATUS_GESTOERT}`;
+const STATUS_FEHLER_LOG = "[error] error: Nutzungsereignis abgelehnt";
+const STATUS_STOERUNG = [
+  ...EREIGNIS_STOERUNG,
+  `UPDATE call SET call_control_id = '${STATUS_BEIN}' WHERE id = '${STATUS_GESTOERT}'`,
+].map((text) => ({ text, werte: [] }));
+const HOECHSTDAUER_FAELLIG_SQL = "UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second' WHERE id = $1";
+const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
+
+test(
+  "Lehnt die Datenbank das Ereignis bei der Status-Meldung completed ab, bleibt der Anruf aktiv; nach der Heilung beendet ihn der Fristen-Takt mit seinem eigenen Zeitpunkt, legt auf, bucht genau ein Ereignis und schließt ihn ab",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const aufgelegt = [];
+    const anbieter = await starteAttrappe((req, res) => {
+      if (req.url.includes(STATUS_BEIN) && req.url.includes("hangup")) aufgelegt.push(req.url);
+      req.resume();
+      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: { result: "ok" } }));
+    });
+    t.after(() => anbieter.close());
+    const abgehoben = isoVor(61);
+    const srv = await starteHermesAufPglite({
+      env: { FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
+      seed: seedState({
+        calls: [
+          seedCall({
+            id: STATUS_GESTOERT,
+            provider: "telnyx",
+            startedAt: abgehoben,
+            answeredAt: abgehoben,
+            maxDurationS: LANGE_FRIST_S,
+          }),
+        ],
+      }),
+      vorStart: STATUS_STOERUNG,
+    });
+    t.after(() => srv.stop());
+    const zeile = async () => (await srv.sql(ANRUF_SQL, [STATUS_GESTOERT])).rows[0];
+    const meldungen = async () => {
+      const [{ anzahl }] = (await srv.sql(MELDUNGEN_SQL, [STATUS_GESTOERT])).rows;
+      return anzahl;
+    };
+
+    const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${STATUS_GESTOERT}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ CallStatus: "completed" }).toString(),
+    });
+    assert.equal(antwort.status, HTTP_OK);
+    await srv.warteBis(
+      t,
+      async () => srv.stdout.includes(STATUS_FEHLER_LOG) || (await zeile()).status !== "active",
+    );
+
+    const gestoert = await zeile();
+    assert.deepEqual(
+      { status: gestoert.status, ende: gestoert.ended_at, abgerechnet: gestoert.billed_at },
+      { status: "active", ende: null, abgerechnet: null },
+      "ohne gespeichertes Ereignis ist auch das Ende der Status-Meldung nicht gespeichert",
+    );
+    assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [STATUS_GESTOERT])).rows, []);
+    assert.equal(await meldungen(), 0, "ohne gespeichertes Ende läuft kein Abschluss");
+    assert.deepEqual(aufgelegt, [], "die Status-Meldung selbst legt nicht auf");
+
+    const geheiltAb = isoVor(0);
+    await srv.sql(EREIGNIS_HEILUNG);
+    await srv.sql(HOECHSTDAUER_FAELLIG_SQL, [STATUS_GESTOERT]);
+    await srv.warteBis(t, async () => Boolean((await zeile()).billed_at) && (await meldungen()) > 0);
+
+    const { status, answered_at: angenommen, ended_at: ende } = await zeile();
+    assert.notEqual(status, "active");
+    assert.equal(angenommen, abgehoben);
+    assert.ok(
+      ende >= geheiltAb,
+      `es gilt der Zeitpunkt des gelungenen Endes, nicht der der gescheiterten Status-Meldung (Ende ${ende}, geheilt ab ${geheiltAb})`,
+    );
+    assert.ok(
+      ende <= nachSekunden(abgehoben, LANGE_FRIST_S),
+      `das Ende liegt nicht nach Abheben plus Höchstdauer (Ende ${ende})`,
+    );
+    const minuten = Math.ceil((Date.parse(ende) - Date.parse(angenommen)) / MS_JE_MINUTE);
+    assert.deepEqual((await srv.sql(EREIGNISSE_SQL, [STATUS_GESTOERT])).rows, [
+      minutenEreignis({ callId: STATUS_GESTOERT, angenommen, minuten }),
+    ]);
+    assert.ok(aufgelegt.length > 0, "die Wache legt beim Anbieter auf");
+  },
+);
+
 const FRISTEN_TAKT = "call_ende_fristen_takt";
 const FRISTEN_TAKT_MS = 200;
 const ABGELAUFEN_SQL = `UPDATE call SET started_at = $2, answered_at = $2, max_duration_s = $3, call_control_id = 'bein_' || id

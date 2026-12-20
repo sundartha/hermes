@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -25,7 +26,7 @@ const MINUTEN = 5;
 const KEINE_CENT = 0;
 const ZEITGRENZE_MS = 120_000;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
-const ENDE_FEHLER_LOG = "[max-duration] Terminalisierung fehlgeschlagen: Datenbank weg";
+const ENDE_FEHLER_LOG = "[error] error: Datenbank weg";
 const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const DATENBANK_ADRESSE = "postgres://sprachminute.invalid/hermes";
@@ -49,13 +50,10 @@ const ZEILEN_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_ce
 const ANRUF_SQL = `SELECT ended_at IS NOT NULL AS beendet, billed_at IS NOT NULL AS abgerechnet,
   estimated_cost_cents::int AS kosten FROM call WHERE tenant_id = $1 AND id = $2`;
 const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
-const ZEITEN_SQL = "SELECT answered_at, ended_at FROM call WHERE tenant_id = $1 AND id = $2";
-const MS_JE_MINUTE = 60_000;
-const STOERUNG_DAUER_MS = 5 * MS_JE_MINUTE;
-const STATUS_MELDUNG = "2026-09-15T07:56:01.000Z";
-const MINUTEN_BIS_STATUS_MELDUNG = 2;
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
+const MINUTENWACHE_NICHT_FAELLIG_SQL = "UPDATE call SET frist_geld_at = now() + interval '1 day' WHERE id = $1";
+const GESPRAECH_S = 61;
 const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
@@ -67,10 +65,9 @@ async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
   await speicher.drainFlushes();
-  if (beendet) {
-    await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
-    await db.query(ALTBESTAND_ENDE_SQL, [call.id, BEENDET]);
-  }
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
+  if (beendet) await db.query(ALTBESTAND_ENDE_SQL, [call.id, BEENDET]);
+  else await db.query(MINUTENWACHE_NICHT_FAELLIG_SQL, [call.id]);
   return call.id;
 }
 
@@ -182,8 +179,8 @@ const minutenZeile = ({ callId }) => ({
 
 const abgerechnet = (wert) => ({ beendet: true, abgerechnet: wert, kosten: null });
 
-async function ersterAbschluss(t, { stoerung, zahlung, angenommen, beendet } = {}) {
-  const lauf = await abzugMitAnruf({ angenommen, beendet });
+async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
+  const lauf = await abzugMitAnruf({ angenommen });
   const hermes = await instanz(t, lauf, { zahlung });
   if (stoerung) await hermes.auftrag({ art: "fuehreAus", text: stoerung.an });
   const antwort = await abschliessen(t, hermes, lauf.callId);
@@ -209,10 +206,9 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
 });
 
 test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht und der Anruf weder beendet noch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMitAnruf({ beendet: false });
+  const lauf = await abzugMitAnruf({ angenommen: isoVor(GESPRAECH_S), beendet: false });
   lauf.hermes = await instanz(t, lauf);
   await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
-  await lauf.hermes.auftrag({ art: "uhrStellen", zeitpunkt: STATUS_MELDUNG });
   lauf.antwort = await abschliessenBisFehler(t, lauf.hermes, lauf.callId);
 
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
@@ -224,19 +220,6 @@ test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht
   const logzeilen = text.split("\n");
   assert.ok(logzeilen.includes(ENDE_FEHLER_LOG), text);
   assert.ok(!logzeilen.includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
-
-  await lauf.hermes.auftrag({ art: "uhrVorstellen", ms: STOERUNG_DAUER_MS });
-  await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.aus });
-  await lauf.hermes.warteBis(t, async () => {
-    const stand = await anrufZeile(lauf);
-    return stand.beendet && stand.abgerechnet;
-  });
-
-  const [{ answered_at: angenommen, ended_at: ende }] = await lese(lauf.hermes, ZEITEN_SQL, [MANDANT, lauf.callId]);
-  assert.equal(angenommen, ANGENOMMEN);
-  assert.equal(ende, STATUS_MELDUNG, "das gespeicherte Ende ist der Zeitpunkt der gescheiterten Status-Meldung, nicht der Zeitpunkt der Heilung");
-  assert.deepEqual(await zeilen(lauf), [{ ...minutenZeile(lauf), quantity: MINUTEN_BIS_STATUS_MELDUNG }], "nach der Heilung beendet der Nachholweg den Anruf und bucht genau ein Ereignis");
-  assert.equal(await gebucht(lauf), KEINE_CENT, "auch beim Nachholen keine Cent-Schätzung");
 });
 
 test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
