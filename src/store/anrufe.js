@@ -1,6 +1,5 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { inMandantTransaktion } from "./nutzung-pg.js";
 import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
@@ -67,6 +66,17 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
+async function ohneFrist(client, arbeit) {
+  await client.query("BEGIN");
+  try {
+    const ergebnis = await arbeit(client);
+    await client.query("COMMIT");
+    return ergebnis;
+  } catch (fehler) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw fehler;
+  }
+}
 const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
@@ -85,7 +95,7 @@ const ABFRAGE_FEHLER = "[pg] Rueckfrage-Abfrage notieren fehlgeschlagen:";
 
 const LEBENSLAUF = {
   answered: {
-    sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL`,
+    sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL AND status = 'active'`,
     werte: (call) => [call.answeredAt],
     aendern: ops.markAnswered,
   },
@@ -211,7 +221,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         return arbeit(client);
       });
     const { geschrieben, vorhanden, ereignis } = tabelle[art].bucht
-      ? await mitKontext((client) => inMandantTransaktion(client, call.tenantId, schreibeZeile))
+      ? await mitKontext((client) => ohneFrist(client, schreibeZeile))
       : await mitKontext(schreibeZeile);
     if (!vorhanden) zeileFehlt(callId);
     if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
