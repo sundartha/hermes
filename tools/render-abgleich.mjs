@@ -139,6 +139,15 @@ const STANDARDS = {
 };
 const TEXTE = ["buildCommand", "startCommand", "preDeployCommand", "healthCheckPath"];
 
+function renderPflicht(dienst, quelle) {
+  if (!istServer(dienst.type)) return;
+  const fehlend = ["maxShutdownDelaySeconds"].filter((feld) => fehlt(quelle[feld]));
+  if (dienst.type === "web_service" && fehlt(quelle.renderSubdomainPolicy)) fehlend.push("renderSubdomainPolicy");
+  if (fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
+  if (quelle.disk && fehlt(quelle.disk.sizeGB)) fehlend.push("disk.sizeGB");
+  if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
+}
+
 function gemeinsam(quelle) {
   const standards = Object.entries(STANDARDS).map(([feld, standard]) => [feld, quelle[feld] ?? standard]);
   const texte = TEXTE.map((feld) => [feld, text(quelle[feld])]);
@@ -196,6 +205,7 @@ function renderFelder(dienst, domains) {
   const { branch, rootDir, repo, buildFilter } = dienst;
   const quelle = { ...einzelheiten, ...einzelheiten.envSpecificDetails, branch, rootDir, repo, buildFilter };
   pflichtPruefen(dienst, einzelheiten, quelle);
+  renderPflicht(dienst, quelle);
   return {
     ...gemeinsam(quelle),
     type: dienst.type,
@@ -359,7 +369,7 @@ function gruppenNamen(gruppen, id) {
 
 async function dienstLesen(werte, dienst, gruppen) {
   const pfad = "/services/" + encodeURIComponent(dienst.id);
-  const domains = await liste(werte, pfad + "/custom-domains", "customDomain");
+  const domains = dienst.type === "web_service" ? await liste(werte, pfad + "/custom-domains", "customDomain") : [];
   const eigene = domains.filter((domain) => !domain.redirectForName).map((domain) => nichtLeer(domain.name, "Domain"));
   return {
     felder: renderFelder(dienst, sortiert(eigene)),
