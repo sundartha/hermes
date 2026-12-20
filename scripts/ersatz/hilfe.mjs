@@ -28,5 +28,6 @@ export async function sendeAnHermes(hermes, { pfad, kopf = {}, roh }) {
 
 export function pfadMitAbfrage(adresse) {
   const ziel = new URL(adresse);
+  if (!ziel.pathname.startsWith("/")) throw new Error("Rueckrufadresse ohne Pfad");
   return `${ziel.pathname}${ziel.search}`;
 }

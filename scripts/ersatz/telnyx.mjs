@@ -56,6 +56,22 @@ function neuerAnruf(callId, koerper) {
   };
 }
 
+async function binde({ umgebung, hermes }, anruf) {
+  const roh = JSON.stringify({
+    agent_id: umgebung.ELEVENLABS_AGENT_ID,
+    conversation_id: anruf.konversation,
+    called_number: anruf.von,
+    sip_headers: { [BINDUNGS_KOPF]: anruf.token },
+  });
+  const status = await sendeAnHermes(hermes, {
+    pfad: BINDUNG_PFAD,
+    kopf: { "content-type": "application/json", [INIT_TOKEN_KOPF]: umgebung.ELEVENLABS_INIT_WEBHOOK_TOKEN ?? "" },
+    roh,
+  });
+  if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
+  return status === HTTP_OK;
+}
+
 export function erzeugeTelnyx(umgebung, elevenlabs) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
@@ -72,21 +88,6 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     const kopf = { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signatur };
     const status_ = await sendeAnHermes(hermes, { pfad: anruf.webhookPfad, kopf, roh });
     if (status_ !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${status_} ab`);
-  }
-
-  async function binde(anruf) {
-    const roh = JSON.stringify({
-      agent_id: umgebung.ELEVENLABS_AGENT_ID,
-      conversation_id: anruf.konversation,
-      called_number: anruf.von,
-      sip_headers: { [BINDUNGS_KOPF]: anruf.token },
-    });
-    const status = await sendeAnHermes(hermes, {
-      pfad: BINDUNG_PFAD,
-      kopf: { "content-type": "application/json", [INIT_TOKEN_KOPF]: umgebung.ELEVENLABS_INIT_WEBHOOK_TOKEN ?? "" },
-      roh,
-    });
-    if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
   }
 
   function vergiss(anruf) {
@@ -109,11 +110,14 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     const abgebrochen = () => anruf.aufgelegt.size > 0;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.answered" });
     if (abgebrochen()) return;
-    if (!(await warteBefristet(anruf.el.versprechen))) return vergiss(anruf);
-    if (abgebrochen()) return;
-    await binde(anruf);
+    if (!(await warteBefristet(anruf.el.versprechen))) return legeAuf(anruf, "callee");
     if (abgebrochen()) return;
     elevenlabs.starteGespraech(anruf.konversation);
+    if (!(await binde({ umgebung, hermes }, anruf))) {
+      elevenlabs.verwirf(anruf.konversation);
+      return legeAuf(anruf, "callee");
+    }
+    if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
@@ -122,6 +126,11 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   }
 
   const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
+
+  function brichAb(anruf, fehler) {
+    meldeFehler(fehler);
+    legeAuf(anruf, "callee").catch(meldeFehler);
+  }
 
   function waehle(koerper, antwort) {
     const befehl = String(koerper.command_id ?? "");
@@ -136,7 +145,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (!el && !bekannt) {
       const anruf = neuerAnruf(callId, koerper);
       anrufe.set(callId, anruf);
-      nimmAn(anruf).catch(meldeFehler);
+      nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }
     antworteJson(antwort, HTTP_OK, { data: { call_control_id: callControlId(el ? "el" : "callee", callId), result: "ok" } });
   }

@@ -4,7 +4,7 @@ const NACHRICHTEN_PFAD = "/v1/messages";
 const NUTZUNG = Object.freeze({ input_tokens: 10, output_tokens: 5 });
 const FESTER_SATZ = "Das ist eine Antwort des Ersatzes.";
 const PLATZHALTER = "Ersatz";
-const BEVORZUGTES_WERKZEUG = "briefing_abgeben";
+const BEVORZUGTES_WERKZEUG = "hintergrund";
 const ZUSAMMENFASSUNG = "Der Anrufer hat den Termin am Donnerstag bestaetigt.";
 let zaehler = 0;
 

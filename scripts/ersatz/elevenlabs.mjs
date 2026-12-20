@@ -42,6 +42,7 @@ export function erzeugeElevenlabs(umgebung) {
     Object.assign(gespraech, { status: "done", ende: Date.now() });
     setTimeout(() => gespraeche.delete(kennung), BEHALTEN_MS).unref();
   };
+  const verwirf = (kennung) => gespraeche.delete(kennung);
   const tts = (antwort) => {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
@@ -57,6 +58,7 @@ export function erzeugeElevenlabs(umgebung) {
     dauerMs,
     starteGespraech,
     beende,
+    verwirf,
     passt: (methode, pfad) =>
       (methode === "POST" && TTS_MUSTER.test(pfad)) || (methode === "GET" && KONVERSATION_MUSTER.test(pfad)),
     behandle: ({ pfad, antwort }) => (pfad.startsWith(TTS_VORSATZ) ? tts(antwort) : liesGespraech(pfad, antwort)),
