@@ -332,6 +332,8 @@ eigenen PR vor dem Vorruecken der Marke) und dort die Sperre bestanden hat
 (Meldung "war nie unter der bisherigen Marke committet"). Ein Bruch laesst sich also
 auch nicht dadurch legitimieren, dass die Marke auf ihn gesetzt wird. Die erste Marke
 setzt den Ausgangsstand und braucht keinen solchen Vorlauf.
+Der Vorlauf gilt fuer die Liste, mit der die Marke vorrueckt; Adressen, die danach unter der
+neuen Marke dazukommen, prueft nur die Regel, dass die Liste unter derselben Marke waechst.
 
 <a id="widget-uris"></a>
 
