@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { attemptContractEndCleanup } from "../../src/billing/contract-end-cleanup.ts";
+import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { sipRegistrarWennAktiv } from "../../src/elevenlabs/nummern-registrierung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
@@ -62,6 +63,7 @@ test("E5-01: attemptContractEndCleanup reicht sipRegistrar an die Freigabe durch
   const result = await attemptContractEndCleanup({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
+    nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: TENANT,
@@ -83,6 +85,7 @@ test("E5-01 Positiv-Kontrolle: attemptContractEndCleanup OHNE sipRegistrar -> Fr
   const result = await attemptContractEndCleanup({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
+    nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
     tenantId: TENANT,

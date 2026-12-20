@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { provisionNumber } from "../../src/onboarding.ts";
+import { provisionNumber } from "../../src/nummern/eingang.ts";
 import {
   makeDefaultState,
   registerTenant,

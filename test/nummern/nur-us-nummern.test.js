@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { config } from "../../src/config.ts";
 import { withFetch } from "../helpers.js";

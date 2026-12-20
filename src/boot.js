@@ -53,14 +53,13 @@ import { evidenceRetentionEnabled } from "./call-result.ts";
 import { diagnosticRetentionEnabled } from "./diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
-import { starteNummerntausch } from "./worker/nummerntausch.ts";
+import { starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
 import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
-import { loeschtaktBefund } from "./queue/takt-pruefung.ts";
 import { starteLebenszeichen } from "./lebenszeichen.js";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 

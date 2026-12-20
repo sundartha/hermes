@@ -1,8 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMemoryQueue } from "../../src/queue/adapters/memory/queue.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
-import { searchParamsForCountry } from "../../src/telephony/provisioning-geo.ts";
+import { makeMemoryQueue, handleProvisionJob, searchParamsForCountry } from "../../src/nummern/eingang.ts";
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makeMetering } from "../../src/billing/metering.ts";

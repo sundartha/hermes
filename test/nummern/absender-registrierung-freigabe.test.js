@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { releaseTenantNumbersOnErase } from "../../src/release-reconcile.ts";
+import { releaseTenantNumbersOnErase } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner, fakeSipRegistrar } from "../helpers.js";

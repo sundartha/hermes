@@ -35,10 +35,10 @@ const HTTP_FEHLER = 500;
 const VERTRAGSENDE_LAUF = "contract-end";
 const MELDUNG_ERSTELLT_S = PERIODE.beginn;
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub, nummernFreigabe, runNummernAbgleich;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { nummernFreigabe, runNummernAbgleich }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -46,6 +46,7 @@ before(async () => {
       () => import("../../src/app.js"),
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
+      () => import("../../src/nummern/eingang.ts"),
     );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -136,6 +137,7 @@ async function hermesStarten({ store, runner }) {
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => laeufe.set(name, lauf) },
+    nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
   });
   await zeitplaeneAnmelden();
   const server = await new Promise((fertig) => {
