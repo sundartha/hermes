@@ -8,7 +8,7 @@ const WACKLER = fileURLToPath(new URL("../../.github/workflows/wackler.yml", imp
 const ALTER_WORKFLOW = fileURLToPath(new URL("../../.github/workflows/testschutz.yml", import.meta.url));
 const CI = parse(readFileSync(fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url)), "utf8"));
 const lies = () => `${readFileSync(WACKLER, "utf8")}\n`;
-const ZEIT_EREIGNISSE = ["schedule", "workflow_dispatch"];
+const AUSLOESER = ["schedule", "workflow_dispatch", "workflow_call"];
 const TAEGLICH_UM_4_41 = "41 4 * * *";
 
 function abschnitt(text, kopf, einrueckung) {
@@ -31,9 +31,9 @@ test("Den eigenen Workflow testschutz.yml gibt es nicht mehr", () => {
   assert.equal(existsSync(ALTER_WORKFLOW), false, "testschutz.yml entfällt, damit der Testschutz in der Merge-Schlange nicht doppelt läuft");
 });
 
-test("Der Workflow wackler.yml startet nur täglich um 4:41 UTC und von Hand", () => {
+test("Der Workflow wackler.yml startet nur täglich um 4:41 UTC, von Hand und als Aufruf aus einem anderen Workflow", () => {
   const ausloeser = parse(lies()).on;
-  assert.deepEqual(Object.keys(ausloeser).toSorted(), [...ZEIT_EREIGNISSE].toSorted(), "wackler.yml startet nur bei schedule und workflow_dispatch");
+  assert.deepEqual(Object.keys(ausloeser).toSorted(), [...AUSLOESER].toSorted(), "wackler.yml startet nur bei schedule, workflow_dispatch und workflow_call");
   assert.deepEqual(ausloeser.schedule, [{ cron: TAEGLICH_UM_4_41 }], `wackler.yml startet täglich mit cron "${TAEGLICH_UM_4_41}"`);
 });
 
