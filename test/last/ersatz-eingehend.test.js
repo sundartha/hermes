@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import { mandantenAbruf, mitHermesAufPostgresMitMandanten, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
+import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { antworteMit, starteDurchleitung, starteEmpfaenger, starteErsatz, telnyxSignaturGueltig, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
@@ -57,18 +58,22 @@ const INIT_ANTWORT = Object.freeze({ type: "conversation_initiation_client_data"
 async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK } = {}) {
   const ziel = { ersatz: null };
   const gespraechBeimEnde = [];
+  const gespraechQuelle = new EventEmitter();
   const empfaenger = await starteEmpfaenger(t, async (meldung, antwort) => {
     if (meldung.pfad === EINGANG_PFAD) return antworteTexml(antwort, typeof texml === "function" ? texml(meldung.formular?.CallSid) : texml);
     if (meldung.pfad === INIT_PFAD) return antworteMit(antwort, initStatus, initStatus === HTTP_OK ? INIT_ANTWORT : {});
     if (meldung.pfad === RUECKFALL_PFAD || meldung.pfad === UMLEITUNG_PFAD) return antworteTexml(antwort, auflegenTexml);
-    if (meldung.pfad === STATUS_PFAD && ziel.kennung) gespraechBeimEnde.push(await liesGespraech(ziel.ersatz, ziel.kennung()));
+    if (meldung.pfad === STATUS_PFAD && ziel.kennung) {
+      gespraechBeimEnde.push(await liesGespraech(ziel.ersatz, ziel.kennung()));
+      gespraechQuelle.emit("aenderung", "gespraech");
+    }
     return antworteMit(antwort, HTTP_OK, {});
   });
   ziel.kennung = () => {
     const bindung = meldungAn(empfaenger, INIT_PFAD);
     return bindung?.daten?.conversation_id;
   };
-  return { empfaenger, ziel, gespraechBeimEnde };
+  return { empfaenger, ziel, gespraechBeimEnde, gespraechQuelle };
 }
 
 async function liesGespraech(ersatz, kennung) {
@@ -143,8 +148,8 @@ function erwarteEnde(schluessel, ende, callSid) {
   assert.match(formular.CallDuration ?? "", /^\d+$/, `${STATUS_PFAD} nennt die Dauer in CallDuration`);
 }
 
-function erwarteGespraechDone(gespraechBeimEnde) {
-  const [gespraech] = gespraechBeimEnde;
+async function erwarteGespraechDone(t, { gespraechBeimEnde, gespraechQuelle }) {
+  const [gespraech] = await warteBis(t, { quellen: [gespraechQuelle] }, () => (gespraechBeimEnde.length > 0 ? [...gespraechBeimEnde] : null));
   assert.equal(gespraech?.status, "done", `als ${STATUS_PFAD} ankommt, ist das Gespraech schon done, gelesen ${JSON.stringify(gespraechBeimEnde)}`);
   assert.ok(gespraech.transcript?.length >= 1, "das beendete Gespraech hat ein Transkript mit mindestens einer Zeile");
 }
@@ -152,7 +157,8 @@ function erwarteGespraechDone(gespraechBeimEnde) {
 const pfadeVon = (empfaenger) => JSON.stringify(empfaenger.meldungen().map((meldung) => meldung.pfad));
 
 test("ERSATZ-EINGEHEND-1: POST /ersatz/eingehend meldet signiert an /voice/incoming, nimmt das EL-Bein an, bindet mit dem Token aus der SIP-Adresse und meldet nach dem Gespraech completed an /voice/status", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { empfaenger, ersatz, schluessel, gespraechBeimEnde } = await starteMitAttrappe(t);
+  const lauf = await starteMitAttrappe(t);
+  const { empfaenger, ersatz, schluessel } = lauf;
   assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
   const ende = await warteAufMeldung(t, empfaenger, STATUS_PFAD);
   const callSid = erwarteEingang(schluessel, meldungAn(empfaenger, EINGANG_PFAD));
@@ -162,7 +168,7 @@ test("ERSATZ-EINGEHEND-1: POST /ersatz/eingehend meldet signiert an /voice/incom
   const reihenfolge = [EINGANG_PFAD, EL_BEIN_PFAD, INIT_PFAD, STATUS_PFAD].map((pfad) => stelle(empfaenger, pfad));
   assert.deepEqual([...reihenfolge].sort((a, b) => a - b), reihenfolge, `die Meldungen kommen in der Folge Eingang, EL-Bein, Bindung, Ende, gesehen ${pfadeVon(empfaenger)}`);
   assert.equal(meldungAn(empfaenger, RUECKFALL_PFAD), undefined, `im Gutfall ruft der Ersatz ${RUECKFALL_PFAD} nicht auf`);
-  erwarteGespraechDone(gespraechBeimEnde);
+  await erwarteGespraechDone(t, lauf);
 });
 
 test("ERSATZ-EINGEHEND-2: lehnt Hermes die Bindung ab, folgt der Ersatz dem Redirect an /voice/el-rueckfall und meldet danach das Ende", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -214,7 +220,8 @@ async function laufenderEingehenderAnruf(t) {
 }
 
 test("ERSATZ-EINGEHEND-5: das TeXML-Update mit Status completed beendet den laufenden eingehenden Anruf: das Gespraech wird done, danach kommt completed an /voice/status", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { empfaenger, ersatz, callSid, kennung, gespraechBeimEnde, schluessel } = await laufenderEingehenderAnruf(t);
+  const lauf = await laufenderEingehenderAnruf(t);
+  const { empfaenger, ersatz, callSid, kennung, schluessel } = lauf;
   const ohneZugang = await texmlUpdate(ersatz, callSid, { formular: { Status: "completed" }, kopf: {} });
   await ohneZugang.arrayBuffer();
   assert.equal(ohneZugang.status, HTTP_NICHT_BERECHTIGT, "das TeXML-Update ohne Bearer antwortet 401");
@@ -223,7 +230,7 @@ test("ERSATZ-EINGEHEND-5: das TeXML-Update mit Status completed beendet den lauf
   await antwort.arrayBuffer();
   assert.ok(istErfolg(antwort.status), `das TeXML-Update mit Status completed antwortet mit Zugang 2xx, bekam ${antwort.status}`);
   erwarteEnde(schluessel, await warteAufMeldung(t, empfaenger, STATUS_PFAD), callSid);
-  erwarteGespraechDone(gespraechBeimEnde);
+  await erwarteGespraechDone(t, lauf);
 });
 
 test("ERSATZ-EINGEHEND-6: das TeXML-Update mit Url ruft nur Pfad und Abfrage dieser Adresse an HERMES_ADRESSE auf und meldet danach das Ende", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -242,6 +249,7 @@ test("ERSATZ-EINGEHEND-6: das TeXML-Update mit Url ruft nur Pfad und Abfrage die
 });
 
 const MANDANT = Object.freeze({ id: "tenant_ersatz_eingehend", sub: "sub-ersatz-eingehend", e164: MANDANTEN_NUMMER, ...kontingentSaat() });
+const ABO_AKTIV_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
 const ANRUF_SQL = "SELECT id, status, summary FROM call WHERE to_e164 = $1";
 const ergebnisFertig = (zeile) => zeile && zeile.status !== "active" && (zeile.status !== "completed" || zeile.summary);
 
@@ -255,6 +263,8 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+  MINUTEN_STARTER: BASE_ENV.MINUTEN_STARTER,
+  MINUTEN_PRO: BASE_ENV.MINUTEN_PRO,
 });
 
 function erwarteAngenommen(meldungen, pfad) {
@@ -275,6 +285,7 @@ test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes
   const schluessel = (await (await ersatz.hole(SCHLUESSEL_PFAD)).text()).trim();
   const optionen = { env: hermesUmgebung(ersatz.url, schluessel), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis: warteAufHermes }) => {
+    await sql(ABO_AKTIV_SQL, [MANDANT.id, "aktiv"]);
     durchleitung.zeigeAuf(srv.localUrl);
     assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
     const zeile = await warteAufHermes(t, async () => {
