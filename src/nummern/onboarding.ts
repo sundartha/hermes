@@ -5,14 +5,14 @@ import {
   failNumber,
   kaufAufgeben,
   findNumber,
-} from "./store.js";
-import { monthlyCostCentsForProviderPrice } from "./telephony/provisioning-geo.ts";
-import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "./begriffe/nummern-vergabe.ts";
-import { TRUNK_BELEG } from "./elevenlabs/inbound-trunk-beleg.ts";
-import { assertKaufbareRufnummer, assertKaufbaresLand } from "./store.js";
-import { fehlerText } from "./utils/fehler-text.ts";
-import { jetztDatum } from "./utils/zeitquelle.ts";
-import { zaehleNummernkaufAufgegeben } from "./utils/betriebsmessung.ts";
+} from "../store.js";
+import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
+import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "../begriffe/nummern-vergabe.ts";
+import { TRUNK_BELEG } from "../elevenlabs/inbound-trunk-beleg.ts";
+import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store.js";
+import { fehlerText } from "../utils/fehler-text.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
+import { zaehleNummernkaufAufgegeben } from "../utils/betriebsmessung.ts";
 
 type OnboardingState = Parameters<typeof failNumber>[0] & Parameters<typeof activateNumber>[0];
 type OnboardingNumber = ReturnType<typeof activateNumber>;
