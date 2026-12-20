@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import process, { argv, env } from "node:process";
 
@@ -15,6 +16,8 @@ const TEILE_HOECHSTENS = 10;
 const STAND_VERSION = 1;
 const ABSCHALT_FRIST = 30;
 const HEX = 16;
+const MARKE_STELLEN = 16;
+const DATUM_STELLEN = 8;
 const HEX_STELLEN = 4;
 const ERSTES_ARGUMENT = 2;
 const UEBERHOLT = new Set([
@@ -35,11 +38,11 @@ const BEISPIEL_ZEILE = /^\s*([A-Za-z][A-Za-z0-9_]*)=(.*)$/;
 const NACH_KOMMENTAR = /\s+#.*$/;
 const TEIL_TITEL = /Ist-Stand (\d+) von (\d+)$/;
 const NAME_GEHEIM = /secret|passw|private|credential|api_?key|salt|signing|dsn|_key$|_token$|^token(?:_|$)/i;
+const BEZEICHNER = new RegExp(`[a-z]+(?:-(?:[a-z]+|\\d{1,${DATUM_STELLEN}}))+`, "g");
+const WERT_GEHEIM_OHNE_BEZEICHNER = [/[A-Za-z0-9_-]{24,}/, /\+?\d(?:[\s().-]?\d){8,}/];
 const WERT_GEHEIM = [
   /(?:^|[^A-Za-z0-9])(?:sk|pk|rk|ghp|gho|ghs|whsec)[-_][A-Za-z0-9_-]{8,}/,
-  /[A-Za-z0-9_-]{24,}/,
   /(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])[A-Za-z0-9]{16,}/,
-  /\+?\d(?:[\s().-]?\d){8,}/,
   /[^\s@/]+@[^\s@]+\.[A-Za-z]{2,}/,
   /:\/\/[^\s/@]*@/,
   /[?&;](?:key|token|secret|pass(?:word)?|pwd|auth|sig(?:nature)?|schluessel)=/i,
@@ -68,6 +71,11 @@ function pflicht(eintrag, typen = true) {
 
 const MIT_INSTANZEN = ["web_service", "private_service", "background_worker"];
 const MIT_ADRESSE = ["web_service"];
+const OHNE_BEFEHLE = ["docker", "image"];
+
+function mitBefehlen(dienst) {
+  return MIT_INSTANZEN.includes(dienst.type) && !OHNE_BEFEHLE.includes(dienst.serviceDetails?.runtime);
+}
 
 function befehl(feld, pfade) {
   return { ...spalte(feld, pfade, ""), maskiert: true };
@@ -76,24 +84,24 @@ function befehl(feld, pfade) {
 const SERVER_FELDER = [
   spalte("repo", ["repo", "repo"], HERMES_STANDARD_REPO),
   pflicht(spalte("branch", ["branch", "branch"], "master")),
-  spalte("rootDir", ["rootDir", "rootDir"], ""),
+  pflicht(spalte("rootDir", ["rootDir", "rootDir"], "")),
   pflicht(spalte("region", ["region", "serviceDetails.region"], "oregon")),
   pflicht(spalte("plan", ["plan", "serviceDetails.plan"], "starter")),
   pflicht(spalte("numInstances", ["numInstances", "serviceDetails.numInstances"], 1), MIT_INSTANZEN),
-  spalte("runtime", ["runtime|env", "serviceDetails.runtime|serviceDetails.env"], undefined),
-  befehl("buildCommand", ["buildCommand", "serviceDetails.envSpecificDetails.buildCommand"]),
-  befehl("startCommand", ["startCommand", "serviceDetails.envSpecificDetails.startCommand"]),
+  pflicht(spalte("runtime", ["runtime|env", "serviceDetails.runtime|serviceDetails.env"], undefined), MIT_INSTANZEN),
+  pflicht(befehl("buildCommand", ["buildCommand", "serviceDetails.envSpecificDetails.buildCommand"]), mitBefehlen),
+  pflicht(befehl("startCommand", ["startCommand", "serviceDetails.envSpecificDetails.startCommand"]), mitBefehlen),
   befehl("preDeployCommand", ["preDeployCommand", "serviceDetails.envSpecificDetails.preDeployCommand"]),
-  spalte("healthCheckPath", ["healthCheckPath", "serviceDetails.healthCheckPath"], ""),
+  pflicht(spalte("healthCheckPath", ["healthCheckPath", "serviceDetails.healthCheckPath"], ""), MIT_ADRESSE),
   pflicht(spalte("maxShutdownDelaySeconds", ["maxShutdownDelaySeconds", "serviceDetails.maxShutdownDelaySeconds"], ABSCHALT_FRIST), MIT_INSTANZEN),
   pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled"), MIT_ADRESSE),
 ];
 const STATISCHE_FELDER = [
   spalte("repo", ["repo", "repo"], HERMES_STANDARD_REPO),
   pflicht(spalte("branch", ["branch", "branch"], "master")),
-  spalte("rootDir", ["rootDir", "rootDir"], ""),
-  befehl("buildCommand", ["buildCommand", "serviceDetails.buildCommand"]),
-  spalte("staticPublishPath", ["staticPublishPath", "serviceDetails.publishPath"], ""),
+  pflicht(spalte("rootDir", ["rootDir", "rootDir"], "")),
+  pflicht(befehl("buildCommand", ["buildCommand", "serviceDetails.buildCommand"])),
+  pflicht(spalte("staticPublishPath", ["staticPublishPath", "serviceDetails.publishPath"], "")),
   pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled")),
 ];
 const DATENBANK_FELDER = [
@@ -122,7 +130,12 @@ function text(wert) {
 }
 
 function geheimartig(wert) {
-  return WERT_GEHEIM.some((muster) => muster.test(wert));
+  const ohneBezeichner = wert.replace(BEZEICHNER, " ");
+  return WERT_GEHEIM.some((muster) => muster.test(wert)) || WERT_GEHEIM_OHNE_BEZEICHNER.some((muster) => muster.test(ohneBezeichner));
+}
+
+function verborgenMarke(wert) {
+  return `${VERBORGEN_GLEICH}#${createHash("sha256").update(String(wert)).digest("hex").slice(0, MARKE_STELLEN)}`;
 }
 
 function oeffentlich(wert) {
@@ -132,18 +145,19 @@ function oeffentlich(wert) {
 function feldWert(quelle, eintrag, seite) {
   const gelesen = lies(quelle, eintrag[seite]);
   if (seite === "datei") return gelesen ?? eintrag.standard;
-  const verlangt = Array.isArray(eintrag.pflicht) ? eintrag.pflicht.includes(quelle.type) : eintrag.pflicht;
+  const regel = eintrag.pflicht;
+  const verlangt = typeof regel === "function" ? regel(quelle) : Array.isArray(regel) ? regel.includes(quelle.type) : regel;
   if (gelesen === undefined && verlangt) throw new Unvollstaendig("Feld " + eintrag.feld);
   return gelesen ?? eintrag.standard;
 }
 
 function verborgenOder(wert, dateiWert) {
   if (oeffentlich(wert)) return wert;
-  return dateiWert !== undefined && String(dateiWert) === wert ? VERBORGEN_GLEICH : null;
+  return dateiWert !== undefined && String(dateiWert) === wert ? verborgenMarke(wert) : null;
 }
 
 function dateiMaske(wert) {
-  return typeof wert === "string" && geheimartig(wert) ? VERBORGEN_GLEICH : wert;
+  return typeof wert === "string" && geheimartig(wert) ? verborgenMarke(wert) : wert;
 }
 
 function tabelle(quelle, felder, gegenueber) {
@@ -188,7 +202,7 @@ function zeichenketten(liste) {
 
 function renderMaske(dateiListe) {
   const bekannt = zeichenketten(dateiListe);
-  return (wert) => (oeffentlich(wert) ? wert : bekannt.has(wert) ? VERBORGEN_GLEICH : null);
+  return (wert) => (oeffentlich(wert) ? wert : bekannt.has(wert) ? verborgenMarke(wert) : null);
 }
 
 function routenListe(liste, maske) {
@@ -340,7 +354,7 @@ function zeigbar(name, wert, info) {
 
 function bereinigeVariablen(roh, info, name) {
   const dateiWerte = new Map(dateiVariablen(info.dienste.find((dienst) => dienst.name === name) ?? {}).map(({ key, value }) => [key, value]));
-  const verborgen = (key, wert) => (dateiWerte.has(key) && dateiWerte.get(key) !== undefined && String(dateiWerte.get(key)) === wert ? VERBORGEN_GLEICH : null);
+  const verborgen = (key, wert) => (dateiWerte.has(key) && dateiWerte.get(key) !== undefined && String(dateiWerte.get(key)) === wert ? verborgenMarke(wert) : null);
   const zeilen = roh.map(({ key, value }) => {
     if (typeof key !== "string") throw new Unvollstaendig("Umgebungsvariablen");
     const wert = hatWert(value) ? String(value) : "";
@@ -432,7 +446,7 @@ async function renderLesen({ renderUrl, renderSchluessel }) {
 
 function variablenUnterschiede(eintraege, ist) {
   const dateiNamen = new Set(eintraege.map(({ key }) => key));
-  const anders = (key, wert) => ist[key] === null || (ist[key] !== VERBORGEN_GLEICH && String(wert) !== ist[key]);
+  const anders = (key, wert) => ist[key] === null || (ist[key] !== verborgenMarke(wert) && String(wert) !== ist[key]);
   const weicht = ({ key, value }) =>
     UEBERHOLT.has(key) || !Object.hasOwn(ist, key) || (value !== undefined && anders(key, value));
   const nurRender = Object.keys(ist).filter((name) => !dateiNamen.has(name));
