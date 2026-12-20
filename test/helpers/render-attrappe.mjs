@@ -17,8 +17,6 @@ function dateiAgent() {
   return {
     type: "web",
     name: AGENT,
-    repo: HERMES_REPO,
-    branch: "master",
     region: REGION,
     runtime: "node",
     plan: "starter",
@@ -43,8 +41,6 @@ function dateiArbeiter() {
   return {
     type: "worker",
     name: ARBEITER,
-    repo: HERMES_REPO,
-    branch: "master",
     region: REGION,
     runtime: "node",
     plan: "starter",
@@ -53,6 +49,35 @@ function dateiArbeiter() {
     autoDeployTrigger: "off",
     envVars: [{ key: "LOG_REQUEST_ID", value: "true" }],
   };
+}
+
+export const WEB = "hermes-web";
+const HEADER_PFAD = "/*";
+
+export function webInDatei(header) {
+  return {
+    type: "web",
+    runtime: "static",
+    name: WEB,
+    autoDeploy: false,
+    buildCommand: BAU_AGENT,
+    staticPublishPath: "dist",
+    routes: [{ type: "rewrite", source: "/*", destination: "/index.html" }],
+    headers: [{ path: HEADER_PFAD, name: "X-Frame-Options", value: header }],
+  };
+}
+
+export function webAmRender(header) {
+  const web = grunddienst(WEB, "static_site", {
+    buildCommand: BAU_AGENT,
+    publishPath: "dist",
+    url: `https://${WEB}.onrender.com`,
+    buildPlan: "starter",
+  });
+  for (const feld of ["plan", "region", "numInstances", "env", "runtime", "maxShutdownDelaySeconds"]) {
+    Reflect.deleteProperty(web.serviceDetails, feld);
+  }
+  return { dienst: web, header: [{ id: "hdr-web", path: HEADER_PFAD, name: "X-Frame-Options", value: header }] };
 }
 
 export function blaupause() {
@@ -145,6 +170,7 @@ function dienstTeil(stand, dienst, teil) {
   const listen = {
     "env-vars": () => ["envVar", Object.entries(stand.variablen[dienst.id] ?? {}).map(([key, value]) => ({ key, value }))],
     "custom-domains": () => ["customDomain", (stand.domains[dienst.id] ?? []).map(domainAntwort)],
+    headers: () => ["header", stand.header?.[dienst.id] ?? []],
   };
   return listen[teil]?.() ?? null;
 }

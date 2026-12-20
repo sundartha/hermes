@@ -13,7 +13,19 @@ import {
   RENDER_ABGLEICH_GEHEIMER_WERT,
   RENDER_ABGLEICH_SCHLUESSEL,
 } from "../gemeinsam/erfundene-geheimnisse.js";
-import { AGENT, ARBEITER, GRUPPE, blaupause, dienstAmRender, renderAttrappe, renderStand } from "../helpers/render-attrappe.mjs";
+import {
+  AGENT,
+  ARBEITER,
+  GRUPPE,
+  HERMES_REPO,
+  WEB,
+  blaupause,
+  dienstAmRender,
+  renderAttrappe,
+  renderStand,
+  webAmRender,
+  webInDatei,
+} from "../helpers/render-attrappe.mjs";
 
 const WERKZEUG = fileURLToPath(new URL("../../tools/render-abgleich.mjs", import.meta.url));
 const GLEICH = 0;
@@ -342,4 +354,69 @@ test("1d: Dienst aus der Datei fehlt bei Render: Unterschied mit Namen", async (
   const ergebnis = await abgleich({ stand });
   assertExit(ergebnis, UNTERSCHIEDE, "ein Dienst, der bei Render fehlt, ist ein Unterschied");
   assert.ok(ergebnis.unterschiede.some((zeile) => zeile.includes(ARBEITER)), `${ARBEITER} wird genannt:\n${ergebnis.text}`);
+});
+
+const PLATTE_STANDARD_GB = 10;
+const PLATTE_ABWEICHEND_GB = 20;
+const PLATTE_IN_DATEI = { name: "platte-abgleich", mountPath: "/daten-abgleich" };
+const platteAmRender = (sizeGB) => details("disk", { id: "dsk-abgleich", ...PLATTE_IN_DATEI, sizeGB });
+const ohneFeld = (feld) => (datei) => Reflect.deleteProperty(agentInDatei(datei), feld);
+const nichts = () => {};
+
+const STANDARD_FELDER = [
+  ["repo", nichts, oben({ repo: HERMES_REPO }), null, ["repo"]],
+  ["branch", nichts, oben({ branch: "master" }), oben({ branch: "nebenzweig-abgleich" }), ["branch"]],
+  ["rootDir", nichts, oben({ rootDir: "" }), oben({ rootDir: "unterordner-abgleich" }), ["rootDir"]],
+  ["plan", ohneFeld("plan"), details("plan", "starter"), details("plan", "standard"), ["plan"]],
+  ["region", ohneFeld("region"), details("region", "oregon"), details("region", "frankfurt"), ["region"]],
+  ["numInstances", nichts, details("numInstances", 1), details("numInstances", 3), ["numInstances"]],
+  ["maxShutdownDelaySeconds", nichts, details("maxShutdownDelaySeconds", 30), details("maxShutdownDelaySeconds", 90), ["maxShutdownDelaySeconds"]],
+  ["renderSubdomainPolicy", nichts, details("renderSubdomainPolicy", "enabled"), details("renderSubdomainPolicy", "disabled"), ["renderSubdomainPolicy"]],
+  ["previews", nichts, details("previews", { generation: "off" }), details("previews", { generation: "automatic" }), ["previews"]],
+  ["preDeployCommand", nichts, nichts, befehle("preDeployCommand", "npm run vorab-abgleich"), ["preDeployCommand"]],
+  ["healthCheckPath", ohneFeld("healthCheckPath"), details("healthCheckPath", ""), details("healthCheckPath", "/gesund-abgleich"), ["healthCheckPath"]],
+  ["autoDeploy", ohneFeld("autoDeploy"), oben({ autoDeploy: "yes", autoDeployTrigger: "commit" }), oben({ autoDeploy: "no", autoDeployTrigger: "off" }), ["autoDeploy", "autoDeployTrigger"]],
+  ["buildFilter", ohneFeld("buildFilter"), oben({ buildFilter: { paths: [], ignoredPaths: [] } }), oben({ buildFilter: { paths: [], ignoredPaths: ["nur-abgleich/**"] } }), ["buildFilter"]],
+  ["domains", ohneFeld("domains"), (stand) => Object.assign(stand.domains, { [agentAmRender(stand).id]: [] }), (stand) => Object.assign(stand.domains, { [agentAmRender(stand).id]: ["andere-abgleich.example"] }), ["domains"]],
+  ["disk ohne sizeGB", (datei) => Object.assign(agentInDatei(datei), { disk: { ...PLATTE_IN_DATEI } }), platteAmRender(PLATTE_STANDARD_GB), platteAmRender(PLATTE_ABWEICHEND_GB), ["disk"]],
+];
+
+for (const [feld, dateiAendern, standard, abweichend, namen] of STANDARD_FELDER) {
+  test(`S13: ${feld} fehlt in der Datei, Render zeigt den Standard: kein Unterschied`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit(dateiAendern), stand: standMit(standard) });
+    assertExit(ergebnis, GLEICH, `der Standard von ${feld} gilt als gleich, wenn die Datei das Feld weglässt`);
+    for (const name of namen) assertKeinUnterschied(ergebnis, AGENT, name);
+  });
+  if (abweichend === null) continue;
+  test(`S13: ${feld} fehlt in der Datei, Render zeigt etwas anderes als den Standard: Unterschied mit Feldnamen`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit(dateiAendern), stand: standMit((stand) => {
+      standard(stand);
+      abweichend(stand);
+    }) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein anderer Wert als der Standard von ${feld} ist ein Unterschied`);
+    assertUnterschied(ergebnis, AGENT, ...namen);
+  });
+}
+
+test("S13: Datei ohne repo und branch, Render zeigt das Hermes-Repo auf master: Exit 0", async () => {
+  const datei = blaupause();
+  for (const dienst of datei.services) assert.ok(!("repo" in dienst) && !("branch" in dienst), `${dienst.name} lässt repo und branch weg wie render.yaml`);
+  const ergebnis = await abgleich({ datei });
+  assertExit(ergebnis, GLEICH, "fehlendes repo gilt als Hermes-Repo, fehlender branch als master");
+});
+
+test("Statische Seite mit abweichendem Header: kein Unterschied, Ausgabe nennt sie als noch nicht verglichen", async () => {
+  const HEADER_IN_DATEI = "DENY";
+  const HEADER_BEI_RENDER = "SAMEORIGIN";
+  const datei = dateiMit((inhalt) => inhalt.services.push(webInDatei(HEADER_IN_DATEI)));
+  const { dienst, header } = webAmRender(HEADER_BEI_RENDER);
+  const stand = standMit((inhalt) => {
+    inhalt.dienste.push(dienst);
+    Object.assign(inhalt, { header: { [dienst.id]: header } });
+  });
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "statische Seiten werden in diesem Häppchen nicht verglichen");
+  assert.ok(!nennt(ergebnis.unterschiede.filter((zeile) => !zeile.includes("noch nicht verglichen")), WEB, ["headers", "header", WEB]), `${WEB} erscheint nicht als Unterschied:\n${ergebnis.text}`);
+  assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes("noch nicht verglichen")), `die Ausgabe nennt die Zeile „noch nicht verglichen“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, HEADER_IN_DATEI, HEADER_BEI_RENDER);
 });
