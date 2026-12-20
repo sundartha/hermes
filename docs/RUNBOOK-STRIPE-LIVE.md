@@ -200,3 +200,40 @@ Hermes legt das Portal nicht per API an.
 Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
 Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
 „Cancel subscriptions“ an. Die Live-Einstellungen setzt Antonio selbst.
+
+## 12. Stripe Tax
+
+Der Abo-Checkout laesst Stripe die Umsatzsteuer berechnen
+(`src/billing/stripe.ts#createSubscriptionCheckoutSession`, `automatic_tax`).
+Die Tarifpreise (Quelle: `src/plans.ts`) sind Nettopreise, die Steuer kommt
+obendrauf. Ein Merge erreicht nur Staging. **Vor dem ersten Produktions-Deploy,
+der diesen Stand enthaelt**, auch wenn der Deploy einen anderen Anlass hat, ist
+alles abgehakt:
+
+- [ ] **Stripe Tax im Live-Konto vollstaendig eingerichtet:** Hauptsitzadresse,
+  Steuereinstellungen aktiv, Registrierung Deutschland. Vollstaendige
+  Einstellungen sind Voraussetzung (https://docs.stripe.com/tax/checkout); sonst
+  ist damit zu rechnen, dass Stripe die Sitzung ablehnt und keine neue Buchung
+  durchkommt. Ohne Registrierung am Ort des Kunden berechnet Stripe null Steuer
+  (https://docs.stripe.com/tax/set-up).
+- [ ] **Steuerverhalten "exklusiv"** fuer Starter, Pro und die
+  Einrichtungsposition, am Preis oder als Standard. "Automatisch" behandelt
+  Euro-Preise als inklusive, dann kommt die Steuer nicht obendrauf.
+- [ ] **AGB und Preisangaben umgestellt und die Website damit ausgeliefert**
+  (`apps/web/src/data/legal/terms.de.json`, `terms.en.json`,
+  `apps/web/src/lib/i18n.js`, `apps/web/src/pages/index.astro`). Sie duerfen die
+  Betraege nicht mehr als Endpreise inklusive Umsatzsteuer nennen; gegenueber
+  Verbrauchern ist der Gesamtpreis mit Steuer zu nennen. Eigenes Issue.
+- [ ] **Probe im Testmodus:** Eine Buchung Pro fuer eine deutsche Adresse zeigt
+  fuer den Tarif 9,99 EUR + 1,90 EUR USt = 11,89 EUR. Die einmalige
+  Einrichtungsposition wird getrennt besteuert und erhoeht die erste
+  Gesamtsumme.
+
+Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
+dahin koennen Probebuchungen dort scheitern.
+
+**Uebergang beim Deploy:** Der Idempotency-Key der Checkout-Sitzung haengt nur an
+Mandant, Tarif, Preis und Kunde. Wer kurz vor dem Deploy eine Bezahlseite
+geoeffnet hat und danach denselben Tarif erneut oeffnet, wird von Stripe
+abgewiesen, bis der Schluessel verfaellt (fruehestens nach 24 Stunden). Das ist
+einmalig und wird hingenommen.
