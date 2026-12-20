@@ -14,6 +14,7 @@ const LEITUNG_OBEN = 10_000;
 const LEITUNG_STELLEN = 4;
 const SUCHE_HOECHSTENS = 50;
 const ERFOLG = "success";
+const FEHLER = "failure";
 const NUMMERN_MUSTER = /^\/v2\/phone_numbers\/([^/]+)$/;
 
 const PFADE = Object.freeze({
@@ -56,12 +57,13 @@ export function erzeugeNummern() {
     if (typeof e164 !== "string" || !e164) return antworteJson(antwort, HTTP_UNGUELTIG, { errors: [{ title: "phone_numbers fehlt" }] });
     if (nummern.size >= HOECHSTENS_EINTRAEGE) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: Bestand voll" }] });
     const jetzt = new Date().toISOString();
-    const vorhanden = [...nummern.values()].find((eintrag) => eintrag.phone_number === e164);
-    if (!vorhanden) {
+    const vergeben = [...nummern.values()].some((eintrag) => eintrag.phone_number === e164);
+    const status = vergeben ? FEHLER : ERFOLG;
+    if (!vergeben) {
       const id = `pn_${randomUUID()}`;
       nummern.set(id, { id, record_type: "phone_number", phone_number: e164, status: "active", connection_id: koerper.connection_id ?? null, purchased_at: jetzt, created_at: jetzt });
     }
-    const bestellung = { id: `ord_${randomUUID()}`, status: ERFOLG, customer_reference: koerper.customer_reference ?? null, phone_numbers: [{ phone_number: e164, status: ERFOLG }], created_at: jetzt };
+    const bestellung = { id: `ord_${randomUUID()}`, status, customer_reference: koerper.customer_reference ?? null, phone_numbers: [{ phone_number: e164, status }], created_at: jetzt };
     if (bestellungen.size >= HOECHSTENS_EINTRAEGE) bestellungen.delete(bestellungen.keys().next().value);
     bestellungen.set(bestellung.id, bestellung);
     antworteJson(antwort, HTTP_OK, { data: bestellung });

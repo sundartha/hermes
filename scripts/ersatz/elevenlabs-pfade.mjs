@@ -13,6 +13,25 @@ const unbekannt = (antwort) => antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { deta
 const voll = (antwort) => antworteJson(antwort, HTTP_ZU_VIELE, { detail: "Ersatz: Bestand voll" });
 const ok = (antwort, koerper) => antworteJson(antwort, HTTP_OK, koerper);
 
+const TRUNK_KONFIG = /^(.+_trunk)_config$/;
+
+function trunkSicht(bisher, konfig) {
+  const { credentials, ...rest } = konfig;
+  const benutzer = credentials?.username ?? bisher?.username;
+  const mitZugang = Boolean(credentials?.password) || bisher?.has_auth_credentials === true;
+  return { ...bisher, ...rest, ...(benutzer === undefined ? {} : { username: benutzer }), has_auth_credentials: mitZugang };
+}
+
+function uebernehme(eintrag, koerper) {
+  for (const [schluessel, wert] of Object.entries(koerper)) {
+    const trunk = TRUNK_KONFIG.exec(schluessel);
+    if (trunk && wert && typeof wert === "object") Object.assign(eintrag, { [trunk[1]]: trunkSicht(eintrag[trunk[1]], wert) });
+    else if (schluessel === "agent_id") Object.assign(eintrag, { assigned_agent: { agent_id: wert } });
+    else if (!trunk) Object.assign(eintrag, { [schluessel]: wert });
+  }
+  return eintrag;
+}
+
 export function erzeugeConvaiPfade() {
   const nummern = new Map();
   const geheimnisse = new Map();
@@ -22,13 +41,13 @@ export function erzeugeConvaiPfade() {
   const nummerAendern = ({ antwort, treffer, koerper }) => {
     const eintrag = nummern.get(treffer[1]);
     if (!eintrag) return unbekannt(antwort);
-    return ok(antwort, Object.assign(eintrag, koerper, { phone_number_id: treffer[1] }));
+    return ok(antwort, uebernehme(eintrag, { ...koerper, phone_number_id: treffer[1] }));
   };
   const nummerLoeschen = ({ antwort, treffer }) => (nummern.delete(treffer[1]) ? ok(antwort, {}) : unbekannt(antwort));
   const nummerAnlegen = ({ antwort, koerper }) => {
     if (nummern.size >= HOECHSTENS_EINTRAEGE) return voll(antwort);
     const kennung = `phnum_${randomUUID()}`;
-    nummern.set(kennung, { ...koerper, phone_number_id: kennung });
+    nummern.set(kennung, uebernehme({}, { ...koerper, phone_number_id: kennung }));
     return ok(antwort, { phone_number_id: kennung });
   };
   const geheimnisAnlegen = ({ antwort, koerper }) => {

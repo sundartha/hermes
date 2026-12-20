@@ -21,6 +21,8 @@ const ZEILEN = Object.freeze([
 ]);
 const ZUSAMMENFASSUNG = "Der Termin am Donnerstag wurde bestaetigt.";
 
+const variablenSicht = (gespraech) => (gespraech.variablen ? { conversation_initiation_client_data: { dynamic_variables: gespraech.variablen } } : {});
+
 function lesbar(gespraech, kennung) {
   if (gespraech.status === "done") {
     const sekunden = Math.max(1, Math.ceil((gespraech.ende - gespraech.beginn) / MS_JE_SEKUNDE));
@@ -30,9 +32,10 @@ function lesbar(gespraech, kennung) {
       transcript: ZEILEN,
       analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
       metadata: { call_duration_secs: sekunden, error: null },
+      ...variablenSicht(gespraech),
     };
   }
-  return { conversation_id: kennung, status: "in-progress", transcript: [], analysis: null, metadata: { call_duration_secs: 0 } };
+  return { conversation_id: kennung, status: "in-progress", transcript: [], analysis: null, metadata: { call_duration_secs: 0 }, ...variablenSicht(gespraech) };
 }
 
 export function erzeugeElevenlabs(umgebung) {
@@ -47,6 +50,10 @@ export function erzeugeElevenlabs(umgebung) {
     if (!gespraech || gespraech.status === "done") return;
     Object.assign(gespraech, { status: "done", ende: Date.now() });
     setTimeout(() => gespraeche.delete(kennung), BEHALTEN_MS).unref();
+  };
+  const setzeVariablen = (kennung, variablen) => {
+    const gespraech = gespraeche.get(kennung);
+    if (gespraech && variablen && typeof variablen === "object") Object.assign(gespraech, { variablen });
   };
   const verwirf = (kennung) => gespraeche.delete(kennung);
   const tts = (antwort) => {
@@ -82,6 +89,7 @@ export function erzeugeElevenlabs(umgebung) {
     dauerFuerGespraech: () => Math.round(dauerMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE)),
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,
+    setzeVariablen,
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),

@@ -118,7 +118,7 @@ async function binde({ umgebung, hermes }, anruf) {
     roh,
   });
   if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
-  return { ok: status === HTTP_OK, mandantenToken: jsonVon(text).dynamic_variables?.tenant_token };
+  return { ok: status === HTTP_OK, variablen: jsonVon(text).dynamic_variables };
 }
 
 async function stelleRueckfrage({ umgebung, hermes }, anruf, mandantenToken) {
@@ -190,13 +190,14 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       elevenlabs.verwirf(anruf.konversation);
       return legeAuf(anruf, "callee");
     }
+    elevenlabs.setzeVariablen(anruf.konversation, bindung.variablen);
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
     if (abgebrochen()) return;
     const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
-    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.mandantenToken) : undefined);
+    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
 
   const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);

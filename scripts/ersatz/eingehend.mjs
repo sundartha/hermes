@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { HOECHSTENS_EINTRAEGE, HTTP_OK, pfadMitAbfrage, sendeAnHermesMitText } from "./hilfe.mjs";
+import { HOECHSTENS_EINTRAEGE, HTTP_OK, jsonVon, pfadMitAbfrage, sendeAnHermesMitText } from "./hilfe.mjs";
 
 const EINGANG_PFAD = "/voice/incoming";
 const STATUS_PFAD = "/voice/status";
@@ -52,8 +52,11 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
       sip_headers: { [BINDUNGS_KOPF]: token },
     });
     const kopf = { "content-type": "application/json", [INIT_TOKEN_KOPF]: umgebung.ELEVENLABS_INIT_WEBHOOK_TOKEN ?? "" };
-    const { status } = await sendeAnHermesMitText(hermes, { pfad: BINDUNG_PFAD, kopf, roh });
-    if (status === HTTP_OK) return true;
+    const { status, text } = await sendeAnHermesMitText(hermes, { pfad: BINDUNG_PFAD, kopf, roh });
+    if (status === HTTP_OK) {
+      elevenlabs.setzeVariablen(anruf.konversation, jsonVon(text).dynamic_variables);
+      return true;
+    }
     console.error(`[ersatz] Bindung fuer ${anruf.sid} mit ${status} abgelehnt`);
     elevenlabs.verwirf(anruf.konversation);
     Object.assign(anruf, { konversation: null });
@@ -64,9 +67,14 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
     const plan = liesTexml(eingang.text);
     if (anruf.beendet || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
-    await sendeFormular(pfadMitAbfrage(plan.rueckruf), { CallSid: anruf.sid, CallStatus: "in-progress" });
+    const angenommen = await sendeFormular(pfadMitAbfrage(plan.rueckruf), { CallSid: anruf.sid, CallStatus: "in-progress" });
     if (anruf.beendet) return undefined;
+    if (angenommen.status !== HTTP_OK) {
+      console.error(`[ersatz] Annahme des EL-Beins fuer ${anruf.sid} mit ${angenommen.status} abgelehnt`);
+      return beende(anruf);
+    }
     if (!(await binde(anruf, plan.token))) {
+      if (anruf.beendet) return undefined;
       if (plan.umleitung) await sendeFormular(pfadMitAbfrage(plan.umleitung), { CallSid: anruf.sid, CallStatus: "in-progress" });
       return beende(anruf);
     }
