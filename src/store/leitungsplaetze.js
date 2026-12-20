@@ -1,4 +1,5 @@
 import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/anrufe.ts";
+import { config } from "../config.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs as zeitquelleMs } from "../utils/zeitquelle.ts";
 
@@ -19,8 +20,12 @@ export const WARTE_ANBIETER = "warteschlange";
 const WARTE_PUFFER_S = 30;
 export const WARTE_ABLAUF_S = ANRUFSTART_WARTEFRIST_MAX_MS / MS_PER_SECOND + WARTE_PUFFER_S;
 
-const KAPAZITAET = Object.freeze({ [ANBIETER.TELNYX]: 100, [ANBIETER.ELEVENLABS]: 6 });
-const RESERVE = Object.freeze({ [ANBIETER.TELNYX]: 10, [ANBIETER.ELEVENLABS]: 2 });
+const TELNYX_KAPAZITAET = 100;
+const TELNYX_RESERVE = 10;
+const kapazitaet = (anbieter) =>
+  anbieter === ANBIETER.ELEVENLABS ? config.store.elevenLabsPlaetze : TELNYX_KAPAZITAET;
+const reserve = (anbieter) =>
+  anbieter === ANBIETER.ELEVENLABS ? config.store.elevenLabsPlaetzeReserve : TELNYX_RESERVE;
 export const BEDARF = Object.freeze({
   [ANBIETER.TELNYX]: [ANBIETER.TELNYX],
   [ANBIETER.ELEVENLABS]: [ANBIETER.ELEVENLABS, ANBIETER.TELNYX],
@@ -41,7 +46,7 @@ export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infin
   const hatPlatz = (anbieter) => {
     const belegt = aktuell.filter((zeile) => zeile.anbieter === anbieter);
     const ausgehend = belegt.filter((zeile) => zeile.richtung === RICHTUNG.AUSGEHEND);
-    return ausgehend.length + 1 <= KAPAZITAET[anbieter] - RESERVE[anbieter] && belegt.length + 1 <= KAPAZITAET[anbieter];
+    return ausgehend.length + 1 <= kapazitaet(anbieter) - reserve(anbieter) && belegt.length + 1 <= kapazitaet(anbieter);
   };
   return BEDARF[weg].every(hatPlatz)
     ? LEITUNGSPLATZ_ENTSCHEIDUNG.FREI
@@ -61,7 +66,7 @@ export const belegungAus = (zeilen) =>
   Object.values(ANBIETER).map((anbieter) => ({
     anbieter,
     belegt: zeilen.filter((zeile) => zeile.anbieter === anbieter).length,
-    kapazitaet: KAPAZITAET[anbieter],
+    kapazitaet: kapazitaet(anbieter),
   }));
 
 export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
