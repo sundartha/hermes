@@ -40,7 +40,9 @@ const PROBEN = [
   "src/store/cost-evidence.ts",
   "src/routes/_call-request.ts",
   "src/billing/activation.ts",
-  "src/queue/zeitplan-frist.ts",
+  "src/nummern/probe-uhr.js",
+  "src/nummern/queue/zeitplan-frist.ts",
+  "src/nummern/provisioning-geo.ts",
   "src/consult/question.ts",
   "src/conversation/elevenlabs-agent-config.ts",
 ];

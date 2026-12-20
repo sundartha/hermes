@@ -22,7 +22,7 @@ const FREIE_PAARE = [
   ["src/claude.js", "parsed"],
   ["src/llm/adapters/deepseek.ts", "Error"],
   [ANRUF_LESEN, "entry"],
-  ["src/queue/adapters/memory/queue.ts", "job"],
+  ["src/nummern/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
   ["src/store/pg.js", "raced"],
   ["src/store/state-ops.js", "consult"],

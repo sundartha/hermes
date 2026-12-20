@@ -8,8 +8,7 @@ import { config } from "../../src/config.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { resolveProvisionRetry } from "../../src/billing/provision-trigger.ts";
+import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makeMetering } from "../../src/billing/metering.ts";
 import {
