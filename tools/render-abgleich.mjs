@@ -62,9 +62,12 @@ function spalte(feld, [datei, render], standard) {
   return { feld, datei, render, standard, maskiert: false, pflicht: false };
 }
 
-function pflicht(eintrag) {
-  return { ...eintrag, pflicht: true };
+function pflicht(eintrag, typen = true) {
+  return { ...eintrag, pflicht: typen };
 }
+
+const MIT_INSTANZEN = ["web_service", "private_service", "background_worker"];
+const MIT_ADRESSE = ["web_service"];
 
 function befehl(feld, pfade) {
   return { ...spalte(feld, pfade, ""), maskiert: true };
@@ -76,14 +79,14 @@ const SERVER_FELDER = [
   spalte("rootDir", ["rootDir", "rootDir"], ""),
   pflicht(spalte("region", ["region", "serviceDetails.region"], "oregon")),
   pflicht(spalte("plan", ["plan", "serviceDetails.plan"], "starter")),
-  pflicht(spalte("numInstances", ["numInstances", "serviceDetails.numInstances"], 1)),
+  pflicht(spalte("numInstances", ["numInstances", "serviceDetails.numInstances"], 1), MIT_INSTANZEN),
   spalte("runtime", ["runtime|env", "serviceDetails.runtime|serviceDetails.env"], undefined),
   befehl("buildCommand", ["buildCommand", "serviceDetails.envSpecificDetails.buildCommand"]),
   befehl("startCommand", ["startCommand", "serviceDetails.envSpecificDetails.startCommand"]),
   befehl("preDeployCommand", ["preDeployCommand", "serviceDetails.envSpecificDetails.preDeployCommand"]),
   spalte("healthCheckPath", ["healthCheckPath", "serviceDetails.healthCheckPath"], ""),
-  pflicht(spalte("maxShutdownDelaySeconds", ["maxShutdownDelaySeconds", "serviceDetails.maxShutdownDelaySeconds"], ABSCHALT_FRIST)),
-  pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled")),
+  pflicht(spalte("maxShutdownDelaySeconds", ["maxShutdownDelaySeconds", "serviceDetails.maxShutdownDelaySeconds"], ABSCHALT_FRIST), MIT_INSTANZEN),
+  pflicht(spalte("renderSubdomainPolicy", ["renderSubdomainPolicy", "serviceDetails.renderSubdomainPolicy"], "enabled"), MIT_ADRESSE),
 ];
 const STATISCHE_FELDER = [
   spalte("repo", ["repo", "repo"], HERMES_STANDARD_REPO),
@@ -98,7 +101,7 @@ const DATENBANK_FELDER = [
   pflicht(spalte("region", ["region", "region"], "oregon")),
   pflicht(spalte("databaseName", ["databaseName", "databaseName"], undefined)),
   pflicht(spalte("user", ["user", "databaseUser"], undefined)),
-  pflicht(spalte("diskSizeGB", ["diskSizeGB", "diskSizeGB"], undefined)),
+  spalte("diskSizeGB", ["diskSizeGB", "diskSizeGB"], undefined),
   spalte("highAvailability", ["highAvailability.enabled|highAvailability", "highAvailabilityEnabled"], false),
 ];
 
@@ -126,22 +129,31 @@ function oeffentlich(wert) {
   return typeof wert !== "string" || wert === "" || !geheimartig(wert);
 }
 
-function maskiere(wert) {
-  return oeffentlich(wert) ? wert : null;
-}
-
 function feldWert(quelle, eintrag, seite) {
   const gelesen = lies(quelle, eintrag[seite]);
   if (seite === "datei") return gelesen ?? eintrag.standard;
-  if (gelesen === undefined && eintrag.pflicht) throw new Unvollstaendig("Feld " + eintrag.feld);
+  const verlangt = Array.isArray(eintrag.pflicht) ? eintrag.pflicht.includes(quelle.type) : eintrag.pflicht;
+  if (gelesen === undefined && verlangt) throw new Unvollstaendig("Feld " + eintrag.feld);
   return gelesen ?? eintrag.standard;
 }
 
-function tabelle(quelle, felder, seite) {
-  const maske = seite === "render" ? maskiere : (wert) => wert;
+function verborgenOder(wert, dateiWert) {
+  if (oeffentlich(wert)) return wert;
+  return dateiWert !== undefined && String(dateiWert) === wert ? VERBORGEN_GLEICH : null;
+}
+
+function dateiMaske(wert) {
+  return typeof wert === "string" && geheimartig(wert) ? VERBORGEN_GLEICH : wert;
+}
+
+function tabelle(quelle, felder, gegenueber) {
+  const seite = gegenueber ? "render" : "datei";
   const zeilen = felder.map((eintrag) => {
     const wert = feldWert(quelle, eintrag, seite);
-    return [eintrag.feld, eintrag.maskiert ? maske(wert) : wert];
+    if (!eintrag.maskiert) return [eintrag.feld, wert];
+    if (seite === "datei") return [eintrag.feld, dateiMaske(wert)];
+    const dateiWert = gegenueber.datei ? lies(gegenueber.datei, eintrag.datei) : undefined;
+    return [eintrag.feld, verborgenOder(wert, dateiWert)];
   });
   return Object.fromEntries(zeilen);
 }
@@ -168,6 +180,15 @@ function nachRang(liste) {
 
 function sortiertJson(liste) {
   return [...liste].sort((links, rechts) => JSON.stringify(links).localeCompare(JSON.stringify(rechts)));
+}
+
+function zeichenketten(liste) {
+  return new Set((liste ?? []).flatMap((eintrag) => Object.values(eintrag ?? {})).map(String));
+}
+
+function renderMaske(dateiListe) {
+  const bekannt = zeichenketten(dateiListe);
+  return (wert) => (oeffentlich(wert) ? wert : bekannt.has(wert) ? VERBORGEN_GLEICH : null);
 }
 
 function routenListe(liste, maske) {
@@ -198,9 +219,9 @@ function dateiAuslieferung(dienst) {
 function dateiDienstFelder(dienst) {
   const typ = dateiTyp(dienst);
   const felder = istStatisch(typ) ? STATISCHE_FELDER : SERVER_FELDER;
-  const gleich = (wert) => wert;
+  const gleich = dateiMaske;
   return {
-    ...mitRepo(tabelle(dienst, felder, "datei")),
+    ...mitRepo(tabelle(dienst, felder)),
     type: typ,
     autoDeployTrigger: dateiAuslieferung(dienst),
     buildFilter: filterFelder(dienst.buildFilter),
@@ -224,21 +245,22 @@ function renderVorschau({ serviceDetails: details }) {
 
 function renderDienstFelder(dienst, anhang) {
   const felder = istStatisch(dienst.type) ? STATISCHE_FELDER : SERVER_FELDER;
+  const datei = anhang.datei;
   return {
-    ...mitRepo(tabelle(dienst, felder, "render")),
+    ...mitRepo(tabelle(dienst, felder, { datei })),
     type: dienst.type,
     autoDeployTrigger: renderAuslieferung(dienst),
     buildFilter: filterFelder(dienst.buildFilter),
     domains: sortiert(anhang.domains),
     previews: renderVorschau(dienst),
     ...(istStatisch(dienst.type)
-      ? { routes: routenListe(nachRang(anhang.routen), maskiere), headers: sortiertJson(kopfzeilenListe(anhang.kopfzeilen, maskiere)) }
+      ? { routes: routenListe(nachRang(anhang.routen), renderMaske(datei?.routes)), headers: sortiertJson(kopfzeilenListe(anhang.kopfzeilen, renderMaske(datei?.headers))) }
       : { disk: scheibe(dienst.serviceDetails.disk) }),
   };
 }
 
 function dateiDatenbankFelder(datenbank) {
-  const felder = tabelle(datenbank, DATENBANK_FELDER, "datei");
+  const felder = tabelle(datenbank, DATENBANK_FELDER);
   const gesetzt = Object.entries(felder).map(([feld, wert]) => [feld, wert ?? FEHLT_IN_DATEI]);
   return {
     ...Object.fromEntries(gesetzt),
@@ -250,7 +272,8 @@ function dateiDatenbankFelder(datenbank) {
 function renderDatenbankFelder(datenbank) {
   if (datenbank.version === undefined || datenbank.version === null) throw new Unvollstaendig("Version von " + datenbank.name);
   return {
-    ...tabelle(datenbank, DATENBANK_FELDER, "render"),
+    ...tabelle(datenbank, DATENBANK_FELDER, {}),
+    diskSizeGB: datenbank.diskSizeGB ?? FEHLT_IN_DATEI,
     postgresMajorVersion: text(datenbank.version),
     readReplicas: (datenbank.readReplicas ?? []).map(({ name }) => name).sort(),
   };
@@ -331,7 +354,7 @@ function bereinigeDienst(roh, info) {
   const eigene = domains.filter((domain) => !domain.redirectForName).map((domain) => domain.name);
   return {
     name: dienst.name,
-    felder: renderDienstFelder(dienst, { domains: eigene, routen, kopfzeilen }),
+    felder: renderDienstFelder(dienst, { domains: eigene, routen, kopfzeilen, datei: info.dienste.find(({ name }) => name === dienst.name) }),
     variablen: bereinigeVariablen(variablen, info, dienst.name),
   };
 }
@@ -435,7 +458,8 @@ function dienstVergleich(dienst, ist) {
 }
 
 function datenbankVergleich(datenbank, ist) {
-  const felder = felderUnterschiede(dateiDatenbankFelder(datenbank), ist.felder);
+  const planGleich = (felder) => ({ ...felder, plan: typeof felder.plan === "string" ? felder.plan.replaceAll("_", "-") : felder.plan });
+  const felder = felderUnterschiede(planGleich(dateiDatenbankFelder(datenbank)), planGleich(ist.felder));
   return datenbank.ipAllowList === undefined ? felder : [...felder, "ipAllowList"];
 }
 
