@@ -713,6 +713,8 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
   assert.deepEqual(ist.werkzeug, { renderApiKey: "" });
   assert.deepEqual(ist.store, {
     databaseUrl: "",
+    elevenLabsPlaetze: 6,
+    elevenLabsPlaetzeReserve: 2,
     kennzahlenDatabaseUrl: "",
     queueBackend: "memory",
     webhookZustellungLoeschtaktMs: 60000,
@@ -799,6 +801,8 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   assert.deepEqual(ist.werkzeug, { renderApiKey: "render-key" });
   assert.deepEqual(ist.store, {
     databaseUrl: "postgres://db.test/x",
+    elevenLabsPlaetze: 6,
+    elevenLabsPlaetzeReserve: 2,
     kennzahlenDatabaseUrl: "postgres://kennzahlen.test/x",
     queueBackend: "redis",
     webhookZustellungLoeschtaktMs: 500,

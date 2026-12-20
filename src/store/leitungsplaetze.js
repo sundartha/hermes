@@ -19,8 +19,15 @@ export const WARTE_ANBIETER = "warteschlange";
 const WARTE_PUFFER_S = 30;
 export const WARTE_ABLAUF_S = ANRUFSTART_WARTEFRIST_MAX_MS / MS_PER_SECOND + WARTE_PUFFER_S;
 
-const KAPAZITAET = Object.freeze({ [ANBIETER.TELNYX]: 100, [ANBIETER.ELEVENLABS]: 6 });
-const RESERVE = Object.freeze({ [ANBIETER.TELNYX]: 10, [ANBIETER.ELEVENLABS]: 2 });
+const TELNYX_KAPAZITAET = 100;
+const TELNYX_RESERVE = 10;
+export async function ladeGrenzen() {
+  const { config } = await import("../config.ts");
+  return {
+    kapazitaet: { [ANBIETER.TELNYX]: TELNYX_KAPAZITAET, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetze },
+    reserve: { [ANBIETER.TELNYX]: TELNYX_RESERVE, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetzeReserve },
+  };
+}
 export const BEDARF = Object.freeze({
   [ANBIETER.TELNYX]: [ANBIETER.TELNYX],
   [ANBIETER.ELEVENLABS]: [ANBIETER.ELEVENLABS, ANBIETER.TELNYX],
@@ -31,7 +38,7 @@ const ELEVENLABS_ABLAUF_S = 600;
 export const ablaufSekunden = (weg, maxDauerS) =>
   (weg === ANBIETER.ELEVENLABS ? ELEVENLABS_ABLAUF_S : maxDauerS) + ABLAUF_PUFFER_S;
 
-export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infinity }) {
+export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infinity }, { kapazitaet, reserve }) {
   const laufendeAnrufe = new Set(
     aktuell
       .filter((zeile) => zeile.tenantId === tenantId && zeile.richtung === RICHTUNG.AUSGEHEND)
@@ -41,7 +48,7 @@ export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infin
   const hatPlatz = (anbieter) => {
     const belegt = aktuell.filter((zeile) => zeile.anbieter === anbieter);
     const ausgehend = belegt.filter((zeile) => zeile.richtung === RICHTUNG.AUSGEHEND);
-    return ausgehend.length + 1 <= KAPAZITAET[anbieter] - RESERVE[anbieter] && belegt.length + 1 <= KAPAZITAET[anbieter];
+    return ausgehend.length + 1 <= kapazitaet[anbieter] - reserve[anbieter] && belegt.length + 1 <= kapazitaet[anbieter];
   };
   return BEDARF[weg].every(hatPlatz)
     ? LEITUNGSPLATZ_ENTSCHEIDUNG.FREI
@@ -57,11 +64,11 @@ export function entscheideWartendeAus(aktuell, { tenantId }) {
   return wartende.size >= WARTENDE_GESAMT ? LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL : LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
 }
 
-export const belegungAus = (zeilen) =>
+export const belegungAus = (zeilen, { kapazitaet }) =>
   Object.values(ANBIETER).map((anbieter) => ({
     anbieter,
     belegt: zeilen.filter((zeile) => zeile.anbieter === anbieter).length,
-    kapazitaet: KAPAZITAET[anbieter],
+    kapazitaet: kapazitaet[anbieter],
   }));
 
 export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
@@ -73,10 +80,11 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
     return [...zeilen.values()];
   };
 
-  const entscheide = (anfrage) => entscheideAus(aktuelleZeilen(), anfrage);
+  const entscheide = (anfrage, grenzen) => entscheideAus(aktuelleZeilen(), anfrage, grenzen);
 
   async function pruefenAusgehend(anfrage) {
-    return entscheide(anfrage);
+    const grenzen = await ladeGrenzen();
+    return entscheide(anfrage, grenzen);
   }
 
   async function belegenWartend({ callId, tenantId }) {
@@ -88,7 +96,8 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
   }
 
   async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
-    const entscheidung = entscheide({ tenantId, weg, hoechstzahlKunde });
+    const grenzen = await ladeGrenzen();
+    const entscheidung = entscheide({ tenantId, weg, hoechstzahlKunde }, grenzen);
     if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return { entscheidung };
     zeilen.delete(`${callId}|${WARTE_ANBIETER}`);
     const ablaufMs = jetztMs() + ablaufSekunden(weg, maxDauerS) * MS_PER_SECOND;
@@ -108,7 +117,8 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
   }
 
   async function belegung() {
-    return belegungAus(aktuelleZeilen());
+    const grenzen = await ladeGrenzen();
+    return belegungAus(aktuelleZeilen(), grenzen);
   }
 
   async function belegteAnrufe(callIds) {

@@ -5,10 +5,14 @@ const WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MAX_MS = MS_PER_MINUTE;
 const WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MIN_MS = 100;
 const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MIN_MS = 1000;
 const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS = 10_000;
+const ELEVENLABS_PLAETZE_STANDARD = 6;
+const ELEVENLABS_PLAETZE_RESERVE_STANDARD = 2;
 
 export function rohwerteStore(
   env: {
     DATABASE_URL?: string | undefined;
+    ELEVENLABS_PLAETZE?: string | undefined;
+    ELEVENLABS_PLAETZE_RESERVE?: string | undefined;
     KENNZAHLEN_DATABASE_URL?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS?: string | undefined;
@@ -21,6 +25,8 @@ export function rohwerteStore(
   queueBackend: string;
   webhookZustellungLoeschtaktMs: number | undefined;
   webhookZustellungZugriffFristMs: number;
+  elevenLabsPlaetze: number;
+  elevenLabsPlaetzeReserve: number;
 } {
   return {
     databaseUrl: env.DATABASE_URL ?? "",
@@ -44,5 +50,13 @@ export function rohwerteStore(
         max: WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS,
       },
     ),
+    elevenLabsPlaetze: numEnv("ELEVENLABS_PLAETZE", env.ELEVENLABS_PLAETZE, {
+      fallback: ELEVENLABS_PLAETZE_STANDARD,
+      min: 1,
+    }),
+    elevenLabsPlaetzeReserve: numEnv("ELEVENLABS_PLAETZE_RESERVE", env.ELEVENLABS_PLAETZE_RESERVE, {
+      fallback: ELEVENLABS_PLAETZE_RESERVE_STANDARD,
+      min: 0,
+    }),
   };
 }
