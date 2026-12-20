@@ -2,10 +2,12 @@ import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
+const CONVAI_VORSATZ = "/v1/convai/";
 const KONVERSATION_VORSATZ = "/v1/convai/conversations/";
 const TTS_MUSTER = /^\/v1\/text-to-speech\/[^/]+\/stream$/;
 const KONVERSATION_MUSTER = /^\/v1\/convai\/conversations\/[^/]+$/;
 const KONVERSATIONEN_PFAD = "/v1/convai/conversations";
+const STANDARD_SEITE = 30;
 const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
 const STANDARD_GESPRAECH_MS = 50_000;
@@ -59,11 +61,13 @@ export function erzeugeElevenlabs(umgebung) {
   };
   const convai = erzeugeConvaiPfade();
   const beender = [];
-  const liste = (antwort) =>
-    antworteJson(antwort, HTTP_OK, {
-      conversations: [...gespraeche].map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status })),
-      has_more: false,
-    });
+  const liste = (abfrage, antwort) => {
+    const seit = Number(abfrage.get("call_start_after_unix")) || 0;
+    const groesse = Math.max(Number(abfrage.get("page_size")) || STANDARD_SEITE, 1);
+    const passend = [...gespraeche].filter(([, gespraech]) => gespraech.beginn / MS_JE_SEKUNDE >= seit);
+    const conversations = passend.slice(0, groesse).map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status }));
+    return antworteJson(antwort, HTTP_OK, { conversations, has_more: passend.length > groesse });
+  };
   const loesche = (pfad, antwort) => {
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
     if (!gespraeche.has(kennung)) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
@@ -81,16 +85,16 @@ export function erzeugeElevenlabs(umgebung) {
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
-    zugang: (methode, pfad) => (methode === "DELETE" && KONVERSATION_MUSTER.test(pfad) ? "xi-api-key" : null),
+    zugang: (methode, pfad) => (methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null),
     passt: (methode, pfad) =>
       (methode === "POST" && TTS_MUSTER.test(pfad)) ||
       gespraechsPfad(methode, pfad) ||
       (methode === "GET" && pfad === KONVERSATIONEN_PFAD) ||
       convai.passt(methode, pfad),
     behandle(aufruf) {
-      const { methode, pfad, antwort } = aufruf;
+      const { methode, pfad, abfrage, antwort } = aufruf;
       if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
-      if (pfad === KONVERSATIONEN_PFAD) return liste(antwort);
+      if (pfad === KONVERSATIONEN_PFAD) return liste(abfrage, antwort);
       if (!gespraechsPfad(methode, pfad)) return convai.behandle(aufruf);
       return methode === "DELETE" ? loesche(pfad, antwort) : liesGespraech(pfad, antwort);
     },

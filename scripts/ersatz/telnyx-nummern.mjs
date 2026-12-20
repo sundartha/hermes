@@ -7,6 +7,11 @@ const STANDARD_LAND = "DE";
 const STANDARD_SEITENGROESSE = 250;
 const NUMMER_UNTEN = 100_000_000;
 const NUMMER_OBEN = 1_000_000_000;
+const NANP_ANFANG_UNTEN = 2;
+const NANP_ANFANG_OBEN = 10;
+const NANP_STELLEN = 100;
+const LEITUNG_OBEN = 10_000;
+const LEITUNG_STELLEN = 4;
 const SUCHE_HOECHSTENS = 50;
 const ERFOLG = "success";
 const NUMMERN_MUSTER = /^\/v2\/phone_numbers\/([^/]+)$/;
@@ -29,6 +34,10 @@ function seite(liste, abfrage) {
   return { data: liste.slice((nummer - 1) * groesse, nummer * groesse), meta };
 }
 
+const nanpBlock = () => String(randomInt(NANP_ANFANG_UNTEN, NANP_ANFANG_OBEN) * NANP_STELLEN + randomInt(0, NANP_STELLEN));
+const nanpLeitung = () => String(randomInt(0, LEITUNG_OBEN)).padStart(LEITUNG_STELLEN, "0");
+const teilnehmer = (land) => (land === "US" ? `${nanpBlock()}${nanpBlock()}${nanpLeitung()}` : String(randomInt(NUMMER_UNTEN, NUMMER_OBEN)));
+
 export function erzeugeNummern() {
   const nummern = new Map();
   const bestellungen = new Map();
@@ -38,14 +47,14 @@ export function erzeugeNummern() {
     const land = abfrage.get("filter[country_code]") ?? STANDARD_LAND;
     const anzahl = Math.min(Math.max(Number(abfrage.get("filter[limit]")) || 1, 1), SUCHE_HOECHSTENS);
     const vorwahl = VORWAHLEN[land] ?? VORWAHLEN[STANDARD_LAND];
-    const data = Array.from({ length: anzahl }, () => ({ phone_number: `${vorwahl}${randomInt(NUMMER_UNTEN, NUMMER_OBEN)}`, record_type: "available_phone_number" }));
+    const data = Array.from({ length: anzahl }, () => ({ phone_number: `${vorwahl}${teilnehmer(land)}`, record_type: "available_phone_number" }));
     antworteJson(antwort, HTTP_OK, { data, meta: { total_results: anzahl } });
   };
 
   const bestelle = (koerper, antwort) => {
     const e164 = koerper.phone_numbers?.[0]?.phone_number;
     if (typeof e164 !== "string" || !e164) return antworteJson(antwort, HTTP_UNGUELTIG, { errors: [{ title: "phone_numbers fehlt" }] });
-    if (bestellungen.size >= HOECHSTENS_EINTRAEGE || nummern.size >= HOECHSTENS_EINTRAEGE) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: Bestand voll" }] });
+    if (nummern.size >= HOECHSTENS_EINTRAEGE) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: Bestand voll" }] });
     const jetzt = new Date().toISOString();
     const vorhanden = [...nummern.values()].find((eintrag) => eintrag.phone_number === e164);
     if (!vorhanden) {
@@ -53,6 +62,7 @@ export function erzeugeNummern() {
       nummern.set(id, { id, record_type: "phone_number", phone_number: e164, status: "active", connection_id: koerper.connection_id ?? null, purchased_at: jetzt, created_at: jetzt });
     }
     const bestellung = { id: `ord_${randomUUID()}`, status: ERFOLG, customer_reference: koerper.customer_reference ?? null, phone_numbers: [{ phone_number: e164, status: ERFOLG }], created_at: jetzt };
+    if (bestellungen.size >= HOECHSTENS_EINTRAEGE) bestellungen.delete(bestellungen.keys().next().value);
     bestellungen.set(bestellung.id, bestellung);
     antworteJson(antwort, HTTP_OK, { data: bestellung });
   };

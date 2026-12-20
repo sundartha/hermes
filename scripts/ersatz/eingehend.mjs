@@ -76,7 +76,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
 
   return {
     starte({ from, to }) {
-      if (anrufe.size >= HOECHSTENS_EINTRAEGE) return null;
+      if ([...anrufe.values()].filter((kandidat) => !kandidat.beendet).length >= HOECHSTENS_EINTRAEGE) return null;
       const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false };
       anrufe.set(anruf.sid, anruf);
       ablauf(anruf).catch((fehler) => {
