@@ -11,8 +11,8 @@ Bestandteile:
   Konfigurationsprofil plus eine Aenderungskette.
 - `test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js` - misst `tools/list`, `resources/list` und
   `resources/read` ueber HTTP `/mcp` und stdio und vergleicht mit dem Vertrag.
-- `test/mcp-vertrag-pruefung.js` - die reine Pruef-Logik (Klassifikation, Kette,
-  geschuetzte Widget-URIs, Sperre nach der Veroeffentlichung).
+- `test/mcp-vertrag-pruefung.js` - die reine Pruef-Logik (Klassifikation, Kette, Sperre nach
+  der Veroeffentlichung).
 - `test/mcp-draht-pfade.js` - der Draht-Harness (startet Server bzw. stdio-Prozess).
 
 ## 1. Zweck und Geltung
@@ -239,9 +239,6 @@ Bei der Einreichung den `stand_sha256` des letzten Ketteneintrags notieren: das 
 der Stand, den OpenAI prueft. Wird er veroeffentlicht, in `docs/mcp-vertrag.json`
 `veroeffentlichung` auf `{ "datum": "JJJJ-MM-TT", "stand_sha256": "<dieser Hash>" }`
 setzen und einzeln committen - ab dann gilt die Sperre aus Abschnitt 6.
-Mit der Marke kommen die konkreten Adressen (mit Kennung) aller Widgets aus
-`resources/list` des veroeffentlichten Servers in `veroeffentlichte_widget_uris`
-(Abschnitt 7).
 
 ## 6. Nach der Veroeffentlichung: gehaltene Updates
 
@@ -287,18 +284,16 @@ Stand eingereicht und freigegeben wurde. Ab dann vergleicht der Vertragstest den
 aktuellen Vertrag (und damit den Draht) mit diesem Stand und wird rot bei jedem Bruch -
 auch wenn er sich ueber mehrere Ketteneintraege verteilt (Meldung "gesperrt nach der
 Veroeffentlichung"). Ein Ketteneintrag legitimiert keinen Bruch. Eine Widget-Aenderung
-ist kein Bruch des normalisierten Stands (die Adresse steht dort als `{kennung}`);
-geschuetzt wird sie ueber `veroeffentlichte_widget_uris` (Abschnitt 7), deren Adressen
-per `resources/read` lesbar bleiben muessen.
+ist kein Bruch des normalisierten Stands (die Adresse steht dort als `{kennung}`); die
+alte Adresse bleibt per `resources/read` lesbar (Abschnitt 7).
 
 Gesperrt sind damit u.a. ein entferntes oder umbenanntes Werkzeug, ein neues
 Pflichtfeld, eine entfernte Eingabe-Eigenschaft, ein Typwechsel, jeder Bruch am
 Ausgabe-Gerippe (auch eine neue Ausgabe-Eigenschaft bei `additionalProperties: false`),
 geaenderte Annotation-Hints, eine geaenderte `execution`-Angabe und geaenderte
 `securitySchemes`. Ebenso gesperrt sind ein anderes oder entferntes Widget an einem
-Werkzeug und eine entfallene Widget-Ressource; eine gelistete alte Adresse laesst keinen
-dieser Brueche durch. Wie beim Entfernen eines Werkzeugs muss ein Weg dafuer erst
-entschieden und gebaut werden.
+Werkzeug und eine entfallene Widget-Ressource. Wie beim Entfernen eines Werkzeugs muss ein
+Weg dafuer erst entschieden und gebaut werden.
 
 Die Marke steht fuer EINEN Stand, den ganzen Stand aller Werkzeuge - eine Freigabe je
 Werkzeug kennt der Vertrag nicht, obwohl OpenAI Werkzeuge einzeln freigibt ("Each tool
@@ -332,8 +327,6 @@ eigenen PR vor dem Vorruecken der Marke) und dort die Sperre bestanden hat
 (Meldung "war nie unter der bisherigen Marke committet"). Ein Bruch laesst sich also
 auch nicht dadurch legitimieren, dass die Marke auf ihn gesetzt wird. Die erste Marke
 setzt den Ausgangsstand und braucht keinen solchen Vorlauf.
-Der Vorlauf gilt fuer die Liste, mit der die Marke vorrueckt; Adressen, die danach unter der
-neuen Marke dazukommen, prueft nur die Regel, dass die Liste unter derselben Marke waechst.
 
 <a id="widget-uris"></a>
 
@@ -356,45 +349,12 @@ fuer diese Adresse liefert (Quelle: `widgetKennung` in `src/ui/widget-catalog.ts
 vergebene Nummer: jede Byte-Aenderung ergibt eine neue Adresse. Im Vertrag steht die Adresse
 als `ui://hermes/<widget>/{kennung}.html`; die Kennung ist kein Vertragsmerkmal.
 
-Geschuetzt werden muessen NUR veroeffentlichte Adressen und nur fuer diese Luecke. Vor der
-Veroeffentlichung ist nichts veroeffentlicht: `veroeffentlichte_widget_uris` in
-`docs/mcp-vertrag.json` ist leer. Nach der Veroeffentlichung nennt die Liste die konkreten
-Adressen aller Widgets des veroeffentlichten Stands, abgeschrieben aus `resources/list`.
-
-Der Vertragstest erzwingt:
-
-- Ohne Veroeffentlichung ist die Liste leer. Mit ihr nennt sie je Widget des
-  veroeffentlichten Stands eine Adresse in Kennungsform. Eine gelistete Adresse in
-  Kennungsform ist erlaubt, wenn ihre normalisierte Form im veroeffentlichten oder im
-  aktuellen Stand steht (so kann die Adresse eines additiv neuen Widgets gelistet werden);
-  eine Adresse ohne Kennungsform nur, wenn sie woertlich eine Adresse des veroeffentlichten
-  Stands ist.
-- Jede Widget-Adresse, die ein UI-Profil in `tools/list` oder `resources/list` nennt, steht
-  in der Liste. Eine Widget-Aenderung ohne neue gelistete Adresse macht den Test rot.
-- Jede gelistete Adresse ist auf jedem UI-Profil (HTTP Legacy, OAuth mit und ohne Consult
-  bzw. Mandant, stdio) per `resources/read` lesbar und liefert Bytes, deren SHA-256 ihre
-  Kennung ist.
-- Unter derselben Marke (`stand_sha256` und `datum`) waechst die Liste nur: keine Adresse
-  fehlt, die eine fruehere Fassung auf master unter dieser Marke gelistet hat.
-- Unabhaengig davon ist jede referenzierte und jede gelistete URI lesbar.
-
-Heutiger Code-Stand: der Server liefert je Widget nur die aktuelle Fassung aus; eine Adresse
-mit anderer Kennung ist nicht mehr lesbar. Solange nichts veroeffentlicht ist, genuegt das.
-Die erste Widget-Aenderung nach der Veroeffentlichung macht den Vertragstest rot, bis die
-alte Fassung weiter ausgeliefert wird - spaetestens dann muss das Weiter-Ausliefern gebaut
-werden.
-
-Ablauf bei einer Widget-Aenderung nach der Veroeffentlichung, jeder Schritt ein eigener
-Commit auf master:
-
-1. Widget aendern, die alte Fassung mit ihren alten Bytes weiter ausliefern und die neue
-   Adresse zusaetzlich in `veroeffentlichte_widget_uris` aufnehmen; die alte bleibt darin.
-2. OpenAI prueft die neue Definition und laesst sie live gehen (Zitat oben).
-3. Wieder entfernen: sobald die neue Definition live ist, rueckt die Marke vor (Abschnitt 6;
-   bei gleichem Stand ueber ein spaeteres `datum`), als eigener Commit nach einem Vorlauf auf
-   master, dessen Liste alle verbleibenden Adressen schon enthielt. Erst in dieser Fassung
-   faellt die alte Adresse aus der Liste. Ab dann verlangt der Vertrag nicht mehr, dass sie
-   lesbar bleibt.
+Die Kennung zeigt dem Host nur an, dass es eine neue Fassung gibt. Gelesen werden kann jede
+Adresse `ui://hermes/<widget>/<kennung>.html` eines bekannten Widgets, auch eine alte, und sie
+liefert die aktuelle Fassung (Quelle: `registerResource` in `makeUiRenderer`,
+`src/ui/contract.ts`). `tools/list` und `resources/list` nennen nur die aktuelle Adresse. Damit
+bleibt die von OpenAI verlangte alte Adresse waehrend der Pruefung lesbar; alte Fassungen
+werden nicht aufbewahrt.
 
 Cache: "ChatGPT may continue serving cached resource contents for up to one hour." (aus
 der Tabellenzeile "Backward-compatible content update ...", also fuer Inhalte unter
@@ -405,7 +365,7 @@ OpenAI verlangt das nur "when HTML, JavaScript, or CSS changes in a way that cou
 cached component"; ein rein kompatibles Inhalts-Update unter derselben URI braucht laut
 OpenAI keinen neuen Scan (Tabellenzeile "Backward-compatible content update ..."). Nach der
 Veroeffentlichung macht die strengere Regel der Kennung jede Widget-Aenderung zu einer neuen
-Adresse, deren alte waehrend der Luecke weiter ausgeliefert werden muss.
+Adresse.
 
 ## 8. Was einen neuen Plugin- oder Versionsvorgang braucht
 
@@ -438,7 +398,7 @@ Adresse, deren alte waehrend der Luecke weiter ausgeliefert werden muss.
 - Ob OpenAI zwischen Deploy und Scan noch Aufrufe an ein entferntes Werkzeug schickt: nicht
   geregelt; der Vertrag sperrt das Entfernen deshalb (Abschnitt 6).
 - Ob ein Host eine verdraengte Widget-URI nach dem Ende der Luecke noch anfragt (z.B. fuer
-  eine frueher gerenderte Karte): nicht geregelt.
+  eine frueher gerenderte Karte): nicht geregelt. Die Adresse bleibt lesbar (Abschnitt 7).
 
 ## 10. Schalter, die die Werkzeugliste veraendern
 

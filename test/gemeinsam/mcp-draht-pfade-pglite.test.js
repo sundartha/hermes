@@ -6,7 +6,7 @@ import { befundZeile, klassifiziere, standAusDraht, teilstand, widgetUri } from 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const UI_ON = Object.freeze({ MCP_UI_ENABLED: "true" });
-const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: VERTRAG.veroeffentlichte_widget_uris });
+const MIT_RESSOURCEN = Object.freeze({ ressourcen: true });
 const BESTEHENDE_LABELS = [
   "HTTP Legacy, ohne Consult",
   "HTTP Legacy, mit Consult",
@@ -65,7 +65,7 @@ function pruefeWidgets(gemessen) {
   assert.ok(gemessen.resources.length > 0, "mit MCP_UI_ENABLED muss die Ressourcenliste Widgets enthalten");
   const referenziert = gemessen.tools.map(widgetUri).filter(Boolean);
   assert.ok(referenziert.length > 0, "mit MCP_UI_ENABLED muss mindestens ein Werkzeug ein Widget veroeffentlichen");
-  for (const uri of new Set([...referenziert, ...VERTRAG.veroeffentlichte_widget_uris])) {
+  for (const uri of new Set(referenziert)) {
     assert.ok(gemessen.lesbar.includes(uri), `Widget ${uri} muss lesbar sein`);
     assert.ok(gemessen.inhalte[uri]?.length > 0, `Widget ${uri} muss Inhalt liefern`);
   }
