@@ -17,10 +17,7 @@ const pruefsumme = (wert) => createHash("sha256").update(wert).digest();
 const zugangGueltig = (kopf, zugang) => Boolean(zugang) && timingSafeEqual(pruefsumme(kopf ?? ""), pruefsumme(`Bearer ${zugang}`));
 
 function liesKoerper(anfrage, { zuGross, fertig }) {
-  if (Number(anfrage.headers["content-length"]) > KOERPER_HOECHSTENS_BYTES) {
-    anfrage.resume();
-    return zuGross();
-  }
+  if (Number(anfrage.headers["content-length"]) > KOERPER_HOECHSTENS_BYTES) return zuGross();
   let teile = [];
   let laenge = 0;
   anfrage.on("data", (teil) => {
@@ -29,6 +26,7 @@ function liesKoerper(anfrage, { zuGross, fertig }) {
     if (laenge <= KOERPER_HOECHSTENS_BYTES) teile.push(teil);
     else {
       teile = null;
+      anfrage.pause();
       zuGross();
     }
   });
@@ -73,7 +71,11 @@ export function erzeugeServer(umgebung) {
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
     const behandle = (roh) => dienst.behandle({ anfrage, antwort, pfad, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     return liesKoerper(anfrage, {
-      zuGross: () => antworteJson(antwort, HTTP_ZU_GROSS, { fehler: "Koerper zu gross" }),
+      zuGross: () => {
+        antwort.once("finish", () => anfrage.destroy());
+        antwort.setHeader("connection", "close");
+        antworteJson(antwort, HTTP_ZU_GROSS, { fehler: "Koerper zu gross" });
+      },
       fertig: (roh) => sicher(antwort, () => behandle(roh)),
     });
   };
@@ -81,12 +83,24 @@ export function erzeugeServer(umgebung) {
   return http.createServer((anfrage, antwort) => sicher(antwort, () => verarbeite(anfrage, antwort)));
 }
 
-const port = Number(env.PORT);
+function liesEinstellungen() {
+  return {
+    PORT: env.PORT,
+    HERMES_ADRESSE: env.HERMES_ADRESSE,
+    ERSATZ_ZUGANG: env.ERSATZ_ZUGANG,
+    ERSATZ_TELNYX_SCHLUESSEL: env.ERSATZ_TELNYX_SCHLUESSEL,
+    ERSATZ_GESPRAECH_MS: env.ERSATZ_GESPRAECH_MS,
+    ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
+    ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
+  };
+}
+
+const einstellungen = liesEinstellungen();
+const port = Number(einstellungen.PORT);
 if (Number.isInteger(port)) {
-  const { ERSATZ_ZUGANG: zugang } = env;
-  if (!zugang) {
+  if (!einstellungen.ERSATZ_ZUGANG) {
     console.error("[ersatz] Pflicht-Einstellung fehlt: ERSATZ_ZUGANG");
     exit(1);
   }
-  erzeugeServer(env).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));
+  erzeugeServer(einstellungen).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));
 }

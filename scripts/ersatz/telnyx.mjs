@@ -12,7 +12,9 @@ const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
 const BEFEHL_VORSATZ = "vorspann-";
 const EL_ENDUNG = "-el";
 const KONVERSATION_VORSATZ = "conv_";
-const EL_FRIST_MS = 120_000;
+const EL_FRIST_FAKTOR = 2;
+const EL_FRIST_ZUSCHLAG_MS = 5000;
+const AKTIONEN = new Set(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
@@ -35,9 +37,9 @@ function warteAufEl() {
   return zustand;
 }
 
-async function warteBefristet(versprechen) {
+async function warteBefristet(versprechen, fristMs) {
   let frist;
-  const abgelaufen = new Promise((fertig) => (frist = setTimeout(() => fertig(false), EL_FRIST_MS)));
+  const abgelaufen = new Promise((fertig) => (frist = setTimeout(() => fertig(false), fristMs)));
   const kam = await Promise.race([versprechen.then(() => true), abgelaufen]);
   clearTimeout(frist);
   return kam;
@@ -76,6 +78,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+  const elFristMs = elevenlabs.dauerMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
   const anrufe = new Map();
   const timer = new Map();
 
@@ -110,7 +113,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     const abgebrochen = () => anruf.aufgelegt.size > 0;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.answered" });
     if (abgebrochen()) return;
-    if (!(await warteBefristet(anruf.el.versprechen))) return legeAuf(anruf, "callee");
+    if (!(await warteBefristet(anruf.el.versprechen, elFristMs))) return legeAuf(anruf, "callee");
     if (abgebrochen()) return;
     elevenlabs.starteGespraech(anruf.konversation);
     if (!(await binde({ umgebung, hermes }, anruf))) {
@@ -159,13 +162,15 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   return {
     name: "telnyx",
     passt: (methode, pfad) => (methode === "GET" && pfad === SCHLUESSEL_PFAD) || (methode === "POST" && (pfad === WAHL_PFAD || AKTION.test(pfad))),
-    behandle({ pfad, roh, antwort }) {
+    behandle({ pfad, roh, antwort, nichtUmgesetzt }) {
       if (pfad === SCHLUESSEL_PFAD) {
         antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
         return antwort.end(oeffentlich);
       }
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
-      return steuere(AKTION.exec(pfad), antwort);
+      const treffer = AKTION.exec(pfad);
+      if (!AKTIONEN.has(treffer[3])) return nichtUmgesetzt();
+      return steuere(treffer, antwort);
     },
   };
 }

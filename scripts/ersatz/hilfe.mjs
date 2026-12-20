@@ -6,6 +6,8 @@ export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_UMGESETZT = 501;
 
+const HERMES_FRIST_MS = 30_000;
+
 export function antworteJson(antwort, status, koerper) {
   antwort.writeHead(status, { "content-type": "application/json" });
   antwort.end(JSON.stringify(koerper));
@@ -21,7 +23,7 @@ export function jsonVon(roh) {
 }
 
 export async function sendeAnHermes(hermes, { pfad, kopf = {}, roh }) {
-  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh });
+  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, signal: AbortSignal.timeout(HERMES_FRIST_MS) });
   await antwort.arrayBuffer();
   return antwort.status;
 }
