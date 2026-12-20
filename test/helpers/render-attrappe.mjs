@@ -2,18 +2,21 @@ import { createServer } from "node:http";
 
 const SEITE_STANDARD = 20;
 const SEITE_HOECHSTENS = 100;
-const HERMES_REPO = "https://github.com/sundartha/hermes";
-const BAU_AGENT = "npm install";
+export const HERMES_REPO = "https://github.com/sundartha/hermes";
+export const AGENT = "vodafone-agent";
+export const ARBEITER = "hermes-arbeiter";
+export const GRUPPE = "hermes-gemeinsam";
+const BAU_AGENT = "npm ci";
 const START_AGENT = "npm start";
-const BAU_WEB = "npm ci && npm run build";
+const START_ARBEITER = "node arbeiter.js";
 const REGION = "frankfurt";
-const ROUTE = { type: "rewrite", source: "/app/*", destination: "/app/index.html" };
-const KOPFZEILE = { path: "/*", name: "X-Frame-Options", value: "DENY" };
+const DOMAIN = "app.sundartha.com";
+const FILTER = ["docs/**", "test/**"];
 
 function dateiAgent() {
   return {
     type: "web",
-    name: "vodafone-agent",
+    name: AGENT,
     repo: HERMES_REPO,
     branch: "master",
     region: REGION,
@@ -23,60 +26,46 @@ function dateiAgent() {
     startCommand: START_AGENT,
     healthCheckPath: "/healthz",
     autoDeploy: false,
-    domains: ["app.sundartha.com"],
-    buildFilter: { ignoredPaths: ["docs/**", "test/**"] },
+    domains: [DOMAIN],
+    buildFilter: { ignoredPaths: [...FILTER] },
     envVars: [
       { key: "ANTHROPIC_API_KEY", sync: false },
+      { key: "DATABASE_URL", sync: false },
       { key: "CLAUDE_MODEL", value: "claude-haiku-4-5" },
-      { key: "CALL_SUMMARY_TIMEOUT_MS", value: "20000" },
-      { key: "ALLOWED_COUNTRY_CODES", value: "+49,+33,+44" },
-      { key: "ELEVENLABS_TTS_TOKEN_TTL_MS", value: "60000" },
+      { key: "CALL_SUMMARY_TIMEOUT_MS", value: "20017" },
+      { key: "ALLOWED_COUNTRY_CODES", value: "+49,+43" },
+      { fromGroup: GRUPPE },
     ],
   };
 }
 
-function dateiWeb() {
+function dateiArbeiter() {
   return {
-    type: "web",
-    runtime: "static",
-    name: "hermes-web",
+    type: "worker",
+    name: ARBEITER,
     repo: HERMES_REPO,
     branch: "master",
+    region: REGION,
+    runtime: "node",
+    plan: "starter",
+    buildCommand: BAU_AGENT,
+    startCommand: START_ARBEITER,
     autoDeployTrigger: "off",
-    rootDir: "apps/web",
-    buildCommand: BAU_WEB,
-    staticPublishPath: "dist",
-    envVars: [{ key: "PUBLIC_GATEWAY_URL", value: "https://app.sundartha.com" }],
-    buildFilter: { paths: ["apps/web/**"], ignoredPaths: ["apps/web/test/**"] },
-    routes: [{ ...ROUTE }],
-    headers: [{ ...KOPFZEILE }],
+    envVars: [{ key: "LOG_REQUEST_ID", value: "true" }],
   };
 }
 
 export function blaupause() {
-  return {
-    services: [dateiAgent(), dateiWeb()],
-    databases: [
-      {
-        name: "hermes-db",
-        plan: "basic_256mb",
-        region: REGION,
-        postgresMajorVersion: "16",
-        databaseName: "hermes_daten",
-        user: "hermes_nutzer",
-        diskSizeGB: 15,
-      },
-    ],
-  };
+  return { services: [dateiAgent(), dateiArbeiter()] };
 }
 
-export function dienstAmRender(name, abweichend = {}) {
+function grunddienst(name, typ, details) {
   return {
     id: `srv-${name.replaceAll("-", "")}`,
     name,
     slug: name,
     ownerId: "tea-erfunden",
-    type: "web_service",
+    type: typ,
     repo: HERMES_REPO,
     branch: "master",
     rootDir: "",
@@ -87,99 +76,62 @@ export function dienstAmRender(name, abweichend = {}) {
     suspenders: [],
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
-    dashboardUrl: `https://dashboard.render.com/web/${name}`,
+    dashboardUrl: `https://dashboard.render.com/${typ}/${name}`,
     serviceDetails: {
       env: "node",
       runtime: "node",
-      envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: START_AGENT },
       plan: "starter",
       region: REGION,
       numInstances: 1,
       buildPlan: "starter",
-      healthCheckPath: "/healthz",
       maxShutdownDelaySeconds: 30,
-      openPorts: [{ port: 10000, protocol: "TCP" }],
       previews: { generation: "off" },
       pullRequestPreviewsEnabled: "no",
-      renderSubdomainPolicy: "enabled",
-      url: `https://${name}.onrender.com`,
+      ...details,
     },
-    ...abweichend,
   };
 }
 
-function webAmRender() {
-  return dienstAmRender("hermes-web", {
-    type: "static_site",
-    rootDir: "apps/web",
-    buildFilter: { paths: ["apps/web/**"], ignoredPaths: ["apps/web/test/**"] },
-    serviceDetails: {
-      buildCommand: BAU_WEB,
-      publishPath: "dist",
-      buildPlan: "starter",
-      previews: { generation: "off" },
-      pullRequestPreviewsEnabled: "no",
-      renderSubdomainPolicy: "enabled",
-      url: "https://hermes-web.onrender.com",
-    },
+export function dienstAmRender(name, abweichend = {}) {
+  const dienst = grunddienst(name, "web_service", {
+    envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: START_AGENT },
+    healthCheckPath: "/healthz",
+    openPorts: [{ port: 10000, protocol: "TCP" }],
+    renderSubdomainPolicy: "enabled",
+    url: `https://${name}.onrender.com`,
+  });
+  return { ...dienst, buildFilter: { paths: [], ignoredPaths: [...FILTER] }, ...abweichend };
+}
+
+export function arbeiterAmRender(name = ARBEITER) {
+  return grunddienst(name, "background_worker", {
+    envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: START_ARBEITER },
   });
 }
 
-export function datenbankAmRender(name, abweichend = {}) {
+export function renderStand(geheim) {
+  const agent = dienstAmRender(AGENT);
+  const arbeiter = arbeiterAmRender();
   return {
-    id: `dpg-${name.replaceAll("-", "")}`,
-    name,
-    plan: "basic_256mb",
-    region: REGION,
-    version: "16",
-    databaseName: "hermes_daten",
-    databaseUser: "hermes_nutzer",
-    diskSizeGB: 15,
-    diskAutoscalingEnabled: false,
-    highAvailabilityEnabled: false,
-    connectionPool: "none",
-    readReplicas: [],
-    role: "primary",
-    status: "available",
-    suspended: "not_suspended",
-    suspenders: [],
-    ipAllowList: [{ cidrBlock: "203.0.113.7/32", description: "buero" }],
-    owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
-    createdAt: "2026-01-01T00:00:00Z",
-    updatedAt: "2026-01-01T00:00:00Z",
-    dashboardUrl: `https://dashboard.render.com/d/${name}`,
-    ...abweichend,
-  };
-}
-
-export function renderStand(geheimerWert) {
-  return {
-    dienste: [
-      dienstAmRender("vodafone-agent", { buildFilter: { paths: [], ignoredPaths: ["docs/**", "test/**"] } }),
-      webAmRender(),
-    ],
+    dienste: [agent, arbeiter],
     variablen: {
-      "vodafone-agent": {
-        ANTHROPIC_API_KEY: geheimerWert,
+      [agent.id]: {
+        ANTHROPIC_API_KEY: geheim.schluessel,
+        DATABASE_URL: geheim.adresse,
         CLAUDE_MODEL: "claude-haiku-4-5",
-        CALL_SUMMARY_TIMEOUT_MS: "20000",
-        ALLOWED_COUNTRY_CODES: "+49,+33,+44",
-        ELEVENLABS_TTS_TOKEN_TTL_MS: "60000",
+        CALL_SUMMARY_TIMEOUT_MS: "20017",
+        ALLOWED_COUNTRY_CODES: "+49,+43",
       },
-      "hermes-web": { PUBLIC_GATEWAY_URL: "https://app.sundartha.com" },
+      [arbeiter.id]: { LOG_REQUEST_ID: "true" },
     },
-    domains: { "vodafone-agent": ["app.sundartha.com"] },
-    routen: { "hermes-web": [{ ...ROUTE }] },
-    kopfzeilen: { "hermes-web": [{ ...KOPFZEILE }] },
-    datenbanken: [datenbankAmRender("hermes-db")],
-    gruppen: [],
-    speicher: [],
+    domains: { [agent.id]: [DOMAIN] },
+    gruppen: [{ id: "evg-gemeinsam", name: GRUPPE, ownerId: "tea-erfunden", serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }] }],
   };
 }
 
 function domainAntwort(name) {
   return {
-    id: "cdm-erfunden",
+    id: `cdm-${name.replaceAll(".", "")}`,
     name,
     domainType: "subdomain",
     publicSuffix: "com",
@@ -190,69 +142,57 @@ function domainAntwort(name) {
 }
 
 function dienstTeil(stand, dienst, teil) {
-  switch (teil) {
-    case "env-vars":
-      return ["envVar", Object.entries(stand.variablen[dienst.name] ?? {}).map(([key, value]) => ({ key, value }))];
-    case "custom-domains":
-      return ["customDomain", (stand.domains[dienst.name] ?? []).map(domainAntwort)];
-    case "routes":
-      return ["route", (stand.routen[dienst.name] ?? []).map((route, priority) => ({ id: `rdr-${priority}`, priority, ...route }))];
-    case "headers":
-      return ["header", (stand.kopfzeilen[dienst.name] ?? []).map((zeile, stelle) => ({ id: `hdr-${stelle}`, ...zeile }))];
-    default:
-      return null;
-  }
+  const listen = {
+    "env-vars": () => ["envVar", Object.entries(stand.variablen[dienst.id] ?? {}).map(([key, value]) => ({ key, value }))],
+    "custom-domains": () => ["customDomain", (stand.domains[dienst.id] ?? []).map(domainAntwort)],
+  };
+  return listen[teil]?.() ?? null;
 }
 
 function kontoListe(stand, art) {
   const listen = {
-    services: ["service", stand.dienste],
-    postgres: ["postgres", stand.datenbanken],
-    "env-groups": ["envGroup", stand.gruppen.map((gruppe) => ({ ...gruppe, envVars: undefined }))],
-    "key-value": ["keyValue", stand.speicher],
-    disks: ["disk", []],
+    services: () => ["service", stand.dienste],
+    "env-groups": () => ["envGroup", stand.gruppen],
+    postgres: () => ["postgres", []],
+    "key-value": () => ["keyValue", []],
   };
-  return listen[art] ?? null;
+  return listen[art]?.() ?? null;
 }
 
-function einzeln(stand, art, id) {
-  const bestand = { services: stand.dienste, postgres: stand.datenbanken, "env-groups": stand.gruppen, "key-value": stand.speicher };
-  return bestand[art]?.find((eintrag) => eintrag.id === id) ?? null;
-}
-
-function seite([huelle, eintraege], url, ohneCursor) {
+function seite([huelle, eintraege], url) {
   const groesse = Math.min(Number(url.searchParams.get("limit")) || SEITE_STANDARD, SEITE_HOECHSTENS);
   const cursor = url.searchParams.get("cursor");
   const ab = cursor === null ? 0 : Number(cursor.replace("cur", "")) + 1;
   return eintraege
     .slice(ab, ab + groesse)
-    .map((eintrag, stelle) => (ohneCursor ? { [huelle]: eintrag } : { [huelle]: eintrag, cursor: `cur${ab + stelle}` }));
+    .map((eintrag, stelle) => ({ [huelle]: eintrag, cursor: `cur${ab + stelle}` }));
 }
 
-function antwortDaten(stand, url, ohneCursor) {
+function antwortDaten(stand, url) {
   const [art, id, teil] = url.pathname.split("/").slice(1);
   if (id === undefined) {
     const liste = kontoListe(stand, art);
-    return liste && seite(liste, url, ohneCursor);
+    return liste && seite(liste, url);
   }
-  const eintrag = einzeln(stand, art, id);
-  if (eintrag === null || teil === undefined) return eintrag;
-  const liste = dienstTeil(stand, eintrag, teil);
-  return liste && seite(liste, url, ohneCursor);
+  const dienst = art === "services" ? stand.dienste.find((eintrag) => eintrag.id === id) : undefined;
+  if (dienst === undefined) return null;
+  if (teil === undefined) return dienst;
+  const liste = dienstTeil(stand, dienst, teil);
+  return liste && seite(liste, url);
 }
 
-export async function renderAttrappe(stand, { schluessel, stoerung = null, ohneCursor = false }) {
+export async function renderAttrappe(stand, { schluessel, stoerung = null }) {
   const aufrufe = [];
   const server = createServer((anfrage, rueckgabe) => {
     const url = new URL(anfrage.url, "http://render.example");
-    aufrufe.push({ methode: anfrage.method, pfad: url.pathname });
+    aufrufe.push({ methode: anfrage.method, pfad: url.pathname, abfrage: url.searchParams });
     const senden = (status, text) => {
       rueckgabe.writeHead(status, { "content-type": "application/json" });
       rueckgabe.end(text);
     };
     if (anfrage.headers.authorization !== `Bearer ${schluessel}`) return senden(401, "{}");
     if (stoerung?.trifft(url)) return senden(stoerung.status, stoerung.text);
-    const daten = antwortDaten(stand, url, ohneCursor);
+    const daten = antwortDaten(stand, url);
     return daten === null ? senden(404, "{}") : senden(200, JSON.stringify(daten));
   });
   await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
