@@ -29,6 +29,11 @@ const EREIGNISSE_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cos
   occurred_at, stripe_meter_sent FROM usage_event WHERE call_id = $1 ORDER BY id`;
 const ANRUF_SQL = "SELECT status, answered_at, ended_at, billed_at FROM call WHERE id = $1";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
+const VORHANDENER_ANRUF = "call_ende_bucht_schon_vorhanden";
+const VORHANDENE_BEENDETE_ZEILE_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
+    started_at, answered_at, ended_at, max_duration_s, provider)
+  VALUES ($1, $2, 'tok_schon_vorhanden', 'outbound', 'completed', '+4915112345678', '+4915199999999', 'Test',
+    $3, $3, $4, 600, 'telnyx')`;
 
 const EREIGNIS_STOERUNG = [
   `CREATE FUNCTION ereignis_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -100,8 +105,9 @@ async function zweiteInstanz(speicher) {
   return zweite;
 }
 
-async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende }) {
+async function schonBeendetAngelegterAnruf(speicher, { angenommen, ende, id }) {
   const call = speicher.store.createCall({
+    id,
     direction: "outbound",
     from: "+4915112345678",
     to: "+4915199999999",
@@ -437,6 +443,26 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
     );
     assert.deepEqual(await speicher.ereignisse(call.id), []);
     assert.deepEqual(speicher.spiegel(call.id), []);
+  });
+
+  test("Steht die beendete Zeile ohne Ereignis schon in der Datenbank, schreibt das Anlegen desselben Anrufs kein Ereignis, weder in die Tabelle noch in den Spiegel", async () => {
+    const speicher = await speicherMitMandant();
+    const ende = nachSekunden(ANGENOMMEN, 61);
+    await speicher.db.query(VORHANDENE_BEENDETE_ZEILE_SQL, [VORHANDENER_ANRUF, MANDANT, ANGENOMMEN, ende]);
+
+    await schonBeendetAngelegterAnruf(speicher, { angenommen: ANGENOMMEN, ende, id: VORHANDENER_ANRUF });
+
+    assert.deepEqual(
+      await speicher.anruf(VORHANDENER_ANRUF),
+      { status: "completed", answered_at: ANGENOMMEN, ended_at: ende, billed_at: null },
+      "die vorhandene Zeile bleibt, wie sie war",
+    );
+    assert.deepEqual(
+      await speicher.ereignisse(VORHANDENER_ANRUF),
+      [],
+      "wurde die Zeile wegen des Konflikts nicht eingefügt, schreibt das Anlegen kein Ereignis",
+    );
+    assert.deepEqual(speicher.spiegel(VORHANDENER_ANRUF), [], "und übernimmt keins in den Spiegel");
   });
 
   test("Scheitert nach dem Einfügen nur die Übernahme in den Spiegel, gilt das Anlegen als gelungen, und Zeile und Ereignis bleiben in der Datenbank", async () => {
