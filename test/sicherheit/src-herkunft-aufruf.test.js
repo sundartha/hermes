@@ -16,6 +16,26 @@ const PR = 7;
 const BOT = "sundartha-agent[bot]";
 const KURZE_SHA_LAENGE = 7;
 const ORDNER_DES_AUFRUFERS = "maschine/ helfer/ bin/ erweiterung/";
+const UNGUELTIGE_ORDNER = [
+  "**/",
+  "*/",
+  "maschine/**/",
+  "a?/",
+  "[ab]/",
+  "./maschine/",
+  "maschine/./",
+  "../maschine/",
+  "maschine/../",
+  "/maschine/",
+  "/",
+  "maschine",
+  "maschine//",
+  "maschine/ helfer/**/",
+  "",
+  " ",
+  "\t",
+  "\n",
+];
 const HERMES = {};
 const AUFRUF = { hermes_ref: "master", ordner: ORDNER_DES_AUFRUFERS };
 const HERMES_SCHRITTE = ["Checkout", "Node 22", "Code unter src/ und Tests nur vom Bausystem"];
@@ -79,12 +99,19 @@ function werkzeugUmgebung(ereignisDatei, zusatz = {}) {
   return runnerUmgebung({ GITHUB_EVENT_PATH: ereignisDatei, GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "", NODE_OPTIONS: `--import=${pathToFileURL(NETZ_ATTRAPPE).href}`, ...zusatz });
 }
 
-function werkzeugLauf(aufbau, zusatz) {
+function standAnlegen(aufbau) {
   const wurzel = join(mkdtempSync(join(ordner, "stand-")), "repo");
   execFileSync("mkdir", ["-p", wurzel]);
-  const { fremderCommit, ereignisDatei } = prStandBauen(wurzel, aufbau);
+  return { wurzel, ...prStandBauen(wurzel, aufbau) };
+}
+
+function werkzeugStarten({ wurzel, fremderCommit, ereignisDatei }, zusatz) {
   const lauf = spawnSync(process.execPath, [WERKZEUG], { cwd: wurzel, encoding: "utf8", env: werkzeugUmgebung(ereignisDatei, zusatz) });
   return { status: lauf.status, ausgabe: `${lauf.stdout}${lauf.stderr}`, fremderCommit };
+}
+
+function werkzeugLauf(aufbau, zusatz) {
+  return werkzeugStarten(standAnlegen(aufbau), zusatz);
 }
 
 test("SG-21 src-herkunft.mjs mit HERKUNFT_ORDNER meldet einen fremden Commit auf helfer/x.sh", () => {
@@ -116,6 +143,27 @@ test("SG-21 src-herkunft.mjs ohne HERKUNFT_ORDNER: Prüfbereich und Befund zum O
   assert.notEqual(src.status, 0, `erwartet: ohne HERKUNFT_ORDNER ist src/ geprüft: ${src.ausgabe}`);
   const helfer = werkzeugLauf({ fremd: { "helfer/x.sh": "echo\n" } });
   assert.equal(helfer.status, 0, `erwartet: ohne HERKUNFT_ORDNER ist helfer/ nicht geprüft: ${helfer.ausgabe}`);
+});
+
+test("SG-21 src-herkunft.mjs: ein ungültiger Eintrag in HERKUNFT_ORDNER ist rot, damit nie still nichts geprüft wird", async (t) => {
+  const stand = standAnlegen({ fremd: { "README.md": "fremd\n" } });
+  for (const eintrag of UNGUELTIGE_ORDNER) {
+    await t.test(`HERKUNFT_ORDNER=${JSON.stringify(eintrag)}`, () => {
+      const { status, ausgabe } = werkzeugStarten(stand, { HERKUNFT_ORDNER: eintrag });
+      assert.notEqual(status, 0, `erwartet: ${JSON.stringify(eintrag)} ist rot: ${ausgabe}`);
+      assert.ok(ausgabe.includes("HERKUNFT_ORDNER ungültig"), `erwartet: die Meldung nennt HERKUNFT_ORDNER ungültig: ${ausgabe}`);
+    });
+  }
+});
+
+test("SG-21 src-herkunft.mjs: gültige Ordner in HERKUNFT_ORDNER werden geprüft, auch .github/", () => {
+  for (const [gueltig, pfad] of [[ORDNER_DES_AUFRUFERS, "erweiterung/a.js"], [".github/", ".github/workflows/ci.yml"]]) {
+    const innen = werkzeugLauf({ fremd: { [pfad]: "fremd\n" } }, { HERKUNFT_ORDNER: gueltig });
+    assert.notEqual(innen.status, 0, `erwartet: ein fremder Commit auf ${pfad} ist mit ${gueltig} rot: ${innen.ausgabe}`);
+    assert.ok(innen.ausgabe.includes(`Commit ${kurz(innen.fremderCommit)} ändert ${pfad}`), `erwartet: der Befund nennt Commit und Pfad: ${innen.ausgabe}`);
+    const aussen = werkzeugLauf({ fremd: { "README.md": "fremd\n" } }, { HERKUNFT_ORDNER: gueltig });
+    assert.equal(aussen.status, 0, `erwartet: ${gueltig} ist gültig und README.md liegt nicht darin: ${aussen.ausgabe}`);
+  }
 });
 
 test("src-herkunft.yml hat zusätzlich workflow_call mit hermes_ref und ordner, die heutigen Auslöser bleiben", () => {
