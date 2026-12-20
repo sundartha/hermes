@@ -78,7 +78,7 @@ test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben beider Wachen-Fabriken
 import { mock } from "node:test";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { starteSweepTakt } from "../../src/boot.js";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue } from "../../src/nummern/eingang.ts";
 import { config } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
 

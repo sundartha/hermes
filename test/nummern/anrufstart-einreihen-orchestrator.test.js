@@ -4,8 +4,7 @@ import { test } from "node:test";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
+import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 

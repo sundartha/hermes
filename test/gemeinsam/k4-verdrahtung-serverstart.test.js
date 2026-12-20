@@ -5,7 +5,7 @@ import { makeConfigOverrides } from "../helpers.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue } from "../../src/nummern/eingang.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";

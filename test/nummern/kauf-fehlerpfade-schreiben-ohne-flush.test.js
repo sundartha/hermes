@@ -12,8 +12,8 @@ const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@k
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const speicher = await import("../../src/store.js");
-const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
-const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
+const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
+const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
 const ohneGesamtFlush = { ...speicher, save: () => {} };

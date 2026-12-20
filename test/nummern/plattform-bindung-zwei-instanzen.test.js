@@ -13,7 +13,7 @@ import { TAUSCH_ERGEBNIS } from "../../src/store.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
+import { runNummerntausch, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 
 const KUNDE = "t_pnu_kunde";
 const ABO = "sub_pnu_kunde";
@@ -114,6 +114,7 @@ async function kuendigen(t, store) {
     billing: stripeMitBeendetemAbo,
     provision: async () => {},
     numberProvisioner: provisioner,
+    nummernFreigabe,
     workos: null,
     auditStore: { record: () => Promise.resolve() },
   });
@@ -330,6 +331,7 @@ async function vertragsendeWarnungen(store, runner, vorDemLauf) {
       createPortalRunner: () => runner,
       stripeWebhookPath: "/webhooks/stripe",
       appPath: "/app",
+      nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
     });
     await zeitplaeneAnmelden();
     await vorDemLauf();
