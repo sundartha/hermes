@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -324,4 +325,133 @@ test("ERSATZ-KOERPER-2: ein unbekannter Pfad antwortet 501, ohne den Koerper zu 
   const ergebnis = await rohAnfrage(ersatz.url, { pfad: UNBEKANNTER_PFAD, koerper: anfang, laenge: UEBER_EIN_MB, beenden: false }).catch((fehler) => ({ fehler }));
   assert.equal(ergebnis.status, HTTP_NICHT_UMGESETZT, `POST ${UNBEKANNTER_PFAD} antwortet 501, bevor der angekuendigte Koerper ganz da ist (${ergebnis.fehler?.message ?? "keine Antwort"})`);
   assert.deepEqual(eintragFuer(await ersatz.status(), "POST", UNBEKANNTER_PFAD), { methode: "POST", pfad: UNBEKANNTER_PFAD, anzahl: 1 }, "der unbekannte Pfad ist in /status gezaehlt");
+});
+
+const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
+const BINDUNGS_TOKEN = "bindung-ersatz-test";
+const HTTP_VERBOTEN = 403;
+const HTTP_NICHT_GEFUNDEN = 404;
+const KONVERSATION_PFAD = "/v1/convai/conversations/";
+
+function lesbaresJson(roh) {
+  try {
+    return JSON.parse(roh);
+  } catch {
+    return null;
+  }
+}
+
+async function starteSteuerbarenEmpfaenger(t, behandle) {
+  const meldungen = [];
+  const quelle = new EventEmitter();
+  const server = await starteAttrappe((anfrage, antwort) => {
+    const teile = [];
+    anfrage.on("data", (teil) => teile.push(teil));
+    anfrage.on("end", () => {
+      const roh = Buffer.concat(teile).toString();
+      const daten = lesbaresJson(roh);
+      const meldung = { pfad: ohneAbfrage(anfrage.url), roh, ereignis: daten?.data?.event_type ?? null, bein: daten?.data?.payload?.call_control_id ?? null, daten };
+      meldungen.push(meldung);
+      behandle(meldung, { anfrage, antwort });
+      quelle.emit("aenderung", "empfaenger");
+    });
+  });
+  t.after(() => server.close());
+  return { url: server.url, quelle, meldungen: () => [...meldungen] };
+}
+
+function antworteMit(antwort, status) {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end("{}");
+}
+
+const wahlNach = (callId, webhookUrl) => JSON.stringify({ command_id: `vorspann-${callId}`, from: MANDANT.e164, to: ZIEL, webhook_url: webhookUrl });
+
+async function waehleMitZugang(ersatz, koerper) {
+  const antwort = await ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...zugangsKopf(ERSATZ_ZUGANG_TESTWERT) }, body: koerper });
+  await antwort.arrayBuffer();
+  return antwort.status;
+}
+
+async function waehleElBein(ersatz, callId) {
+  const koerper = JSON.stringify({
+    command_id: `vorspann-${callId}-el`,
+    from: MANDANT.e164,
+    to: `sip:${AGENT_ID}@sip.rtc.elevenlabs.io`,
+    custom_headers: [{ name: BINDUNGS_KOPF, value: BINDUNGS_TOKEN }],
+  });
+  assert.equal(await waehleMitZugang(ersatz, koerper), HTTP_OK, "die Wahl des EL-Beins antwortet 200");
+}
+
+const meldungVon = (empfaenger, { ereignis, bein }) => empfaenger.meldungen().find((meldung) => meldung.ereignis === ereignis && meldung.bein === bein);
+
+async function erwarteGespraechNichtLaufend(ersatz, kennung) {
+  const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`);
+  const koerper = await antwort.text();
+  const laeuft = antwort.status === HTTP_OK && lesbaresJson(koerper)?.status === "in-progress";
+  assert.equal(laeuft, false, `nach call.hangup bleibt das Gespraech ${kennung} nicht in-progress, bekam ${antwort.status} ${koerper}`);
+}
+
+const BEENDEN_UMGEBUNG = Object.freeze({ ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS) });
+
+test("ERSATZ-ABBRUCH-1: scheitert die Meldung an Hermes mit einem Verbindungsfehler, kommt call.hangup und das Gespraech bleibt nicht in-progress", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { anfrage, antwort }) => {
+    if (meldung.ereignis === "call.answered") return anfrage.socket.destroy();
+    return antworteMit(antwort, HTTP_OK);
+  });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const callId = "meldefehler";
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+  const bein = `cc_callee_${callId}`;
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.hangup", bein }));
+  await erwarteGespraechNichtLaufend(ersatz, `conv_${callId}`);
+});
+
+test("ERSATZ-ABBRUCH-2: lehnt Hermes die Init-Bindung ab, kommt kein call.answered des EL-Beins und der Anruf wird mit call.hangup beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, meldung.pfad === INIT_PFAD ? HTTP_VERBOTEN : HTTP_OK));
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const callId = "bindungabgelehnt";
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
+  await waehleElBein(ersatz, callId);
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((meldung) => meldung.ereignis === "call.hangup"));
+  const bindungen = empfaenger.meldungen().filter((meldung) => meldung.pfad === INIT_PFAD);
+  assert.equal(bindungen.length, 1, "der Ersatz hat die Bindung genau einmal versucht");
+  assert.equal(meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_el_${callId}` }), undefined, "nach abgelehnter Bindung meldet der Ersatz kein call.answered des EL-Beins");
+  await erwarteGespraechNichtLaufend(ersatz, bindungen[0].daten.conversation_id);
+});
+
+test("ERSATZ-GESPRAECH-1: waehrend Hermes die Init-Bindung noch beantwortet, antwortet GET des Gespraechs nicht 404", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const offen = {};
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => {
+    if (meldung.pfad === INIT_PFAD) offen.antwort = antwort;
+    else antworteMit(antwort, HTTP_OK);
+  });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const callId = "bindungoffen";
+  try {
+    assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+    await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
+    await waehleElBein(ersatz, callId);
+    const bindung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => offen.antwort && empfaenger.meldungen().find((meldung) => meldung.pfad === INIT_PFAD));
+    const kennung = bindung.daten.conversation_id;
+    const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`);
+    const koerper = await antwort.text();
+    assert.notEqual(antwort.status, HTTP_NICHT_GEFUNDEN, `waehrend der Init-Bindung kennt der Ersatz das Gespraech ${kennung}, bekam ${antwort.status} ${koerper}`);
+    assert.equal(antwort.status, HTTP_OK, `GET ${KONVERSATION_PFAD}${kennung} antwortet waehrend der Bindung 200`);
+  } finally {
+    if (offen.antwort) antworteMit(offen.antwort, HTTP_VERBOTEN);
+  }
+});
+
+test("ERSATZ-ZIEL-1: eine webhook_url ohne fuehrenden Schraegstrich im Pfad fuehrt zu keiner Meldung an einen anderen Host als HERMES_ADRESSE", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const hermes = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const fremd = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: hermes.url });
+  const fremderHost = new URL(fremd.url).host;
+  await waehleMitZugang(ersatz, wahlNach("umgeleitet", `x:@${fremderHost}${VORSPANN_PFAD}?callId=umgeleitet`));
+  const callId = "danach";
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+  await warteBis(t, { quellen: [hermes.quelle] }, () => meldungVon(hermes, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
+  assert.deepEqual(fremd.meldungen(), [], `aus der webhook_url x:@${fremderHost}… schickt der Ersatz nichts an einen anderen Host als HERMES_ADRESSE`);
 });

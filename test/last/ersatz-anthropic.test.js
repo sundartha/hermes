@@ -10,7 +10,9 @@ const ZEITGRENZE_MS = 60_000;
 const MODELL = "claude-haiku-4-5";
 const HOECHSTENS_TOKENS = 256;
 const UEBERSETZUNG_WERKZEUG = "texte_uebersetzt";
-const BRIEFING_WERKZEUG = "briefing_abgeben";
+const BRIEFING_WERKZEUG = "hintergrund";
+const WEBSUCHEN_HOECHSTENS = 3;
+const WEBSUCHE_WERKZEUG = Object.freeze({ type: "web_search_20250305", name: "web_search", max_uses: WEBSUCHEN_HOECHSTENS });
 const LETZTES_WERKZEUG = "ergebnis_melden";
 const NACHRICHTEN_PFAD = "/v1/messages";
 const HTTP_NICHT_UMGESETZT = 501;
@@ -143,8 +145,8 @@ async function beliebigesWerkzeug(t, werkzeuge) {
 }
 
 for (const [fall, werkzeuge, erwartet] of [
-  ["mit briefing_abgeben in tools waehlt es dieses", [werkzeug(BRIEFING_WERKZEUG), werkzeug(UEBERSETZUNG_WERKZEUG, UEBERSETZUNG_SCHEMA)], BRIEFING_WERKZEUG],
-  ["ohne briefing_abgeben waehlt es das letzte Werkzeug in tools", [werkzeug(UEBERSETZUNG_WERKZEUG, UEBERSETZUNG_SCHEMA), werkzeug(LETZTES_WERKZEUG)], LETZTES_WERKZEUG],
+  ["mit hintergrund und dem Websuche-Server-Werkzeug ohne input_schema waehlt es hintergrund", [werkzeug(BRIEFING_WERKZEUG), WEBSUCHE_WERKZEUG], BRIEFING_WERKZEUG],
+  ["ohne hintergrund waehlt es das letzte Werkzeug in tools", [werkzeug(UEBERSETZUNG_WERKZEUG, UEBERSETZUNG_SCHEMA), werkzeug(LETZTES_WERKZEUG)], LETZTES_WERKZEUG],
 ]) {
   test(`ERSATZ-ANTHROPIC-7: tool_choice any ${fall}, als Block tool_use mit stop_reason tool_use`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const antwort = await beliebigesWerkzeug(t, werkzeuge);
