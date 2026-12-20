@@ -1214,4 +1214,4 @@ async function main() {
   if (rot.length > 0) process.exitCode = EXIT_ROT;
 }
 
-if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
