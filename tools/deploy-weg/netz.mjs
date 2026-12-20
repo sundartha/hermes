@@ -127,9 +127,10 @@ function gesetzterName(eintrag) {
 }
 
 async function einstellungsSeite(adresse, kopf, cursor) {
-  const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
-  if (cursor !== null) filter.set("cursor", cursor);
-  const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
+  const ziel = new URL(adresse);
+  ziel.searchParams.set("limit", String(EINSTELLUNGEN_SEITE));
+  if (cursor !== null) ziel.searchParams.set("cursor", cursor);
+  const { status, daten } = await anfrage(ziel.toString(), { kopf });
   if (status !== HTTP_OK) return { status };
   return Array.isArray(daten) ? { status, daten } : { status: KEINE_ANTWORT };
 }

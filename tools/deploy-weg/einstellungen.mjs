@@ -117,7 +117,7 @@ const BEFEHLE = new Map([
       freiwillig: ["GITHUB_API_URL", "GITHUB_OUTPUT"],
     },
   ],
-  ["render-abgleich", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL", "GITHUB_ACTIONS"] }],
+  ["render-abgleich", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   ["staging-bauen", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   ["staging-autodeploy", { pflicht: ["RENDER_API_KEY"], freiwillig: ["RENDER_API_URL"] }],
   [
