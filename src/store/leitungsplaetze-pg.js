@@ -9,6 +9,7 @@ import {
   belegungAus,
   entscheideAus,
   entscheideWartendeAus,
+  ladeGrenzen,
 } from "./leitungsplaetze.js";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -73,7 +74,7 @@ export function makePostgresLeitungsplaetze(runner) {
   async function pruefenAusgehend(anfrage) {
     try {
       const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
-      return entscheideAus(rows, anfrage);
+      return entscheideAus(rows, anfrage, await ladeGrenzen());
     } catch (fehler) {
       return imZweifelVoll(fehler).entscheidung;
     }
@@ -102,8 +103,9 @@ export function makePostgresLeitungsplaetze(runner) {
 
   async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
     try {
+      const grenzen = await ladeGrenzen();
       return await unterSperre(callId, async (client, rows) => {
-        const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde });
+        const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
         if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
           await client.query(WARTEPLATZ_LOESCHEN_SQL, [callId, RICHTUNG.WARTEND]);
           await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], ablaufSekunden(weg, maxDauerS), RICHTUNG.AUSGEHEND]);
@@ -135,7 +137,7 @@ export function makePostgresLeitungsplaetze(runner) {
 
   async function belegung() {
     const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
-    return belegungAus(rows);
+    return belegungAus(rows, await ladeGrenzen());
   }
 
   async function belegteAnrufe(callIds) {

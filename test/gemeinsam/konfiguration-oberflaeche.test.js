@@ -139,6 +139,8 @@ server.publicUrlExplicit
 server.shutdownDrainTimeoutMs
 server.webDistDir
 store.databaseUrl
+store.elevenLabsPlaetze
+store.elevenLabsPlaetzeReserve
 store.kennzahlenDatabaseUrl
 store.queueBackend
 store.webhookZustellungLoeschtaktMs
