@@ -1770,7 +1770,7 @@ function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
 function anrufZeileAnlegen(client, call, gebucht) {
   return inMandantTransaktion(client, call.tenantId, async () => {
     await schreibeAnrufZeile(client, call.tenantId, call);
-    if (call.status === "active") return;
+    if (call.status === ANRUF_AKTIV) return;
     const { rows } = await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
     for (const zeile of rows) gebucht(zeileZuNutzungsereignis(zeile));
   });

@@ -41,11 +41,11 @@ const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
-const MENGE_SQL = `CASE
+const MENGE_SQL = (teiler) => `CASE
     WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
       AND answered_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$' AND ended_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
       AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / $8::numeric)
+    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / ${teiler}::numeric)
     ELSE 0 END`;
 const ENDE_SQL = `WITH beendet AS (
   UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5), answered_at = COALESCE(answered_at, $6),
@@ -54,14 +54,14 @@ const ENDE_SQL = `WITH beendet AS (
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
   WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at),
-minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL} AS menge FROM beendet),
+minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$8")} AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
   ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
-export const ENDE_NACHTRAG_SQL = `WITH minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL} AS menge
+export const ENDE_NACHTRAG_SQL = `WITH minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$4")} AS menge
   FROM call WHERE tenant_id = $1 AND id = $2 AND status <> 'active')
 INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
