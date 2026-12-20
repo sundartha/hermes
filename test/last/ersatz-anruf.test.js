@@ -9,20 +9,29 @@ import {
   postgresVorhanden,
 } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
-import { freierPort, starteErsatz } from "./ersatz-starten.js";
+import { warteBis } from "../pg-helpers.js";
+import { ersatzStartEndet, freierPort, rohAnfrage, starteErsatz } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_NICHT_UMGESETZT = 501;
+const HTTP_NICHT_BERECHTIGT = 401;
+const HTTP_ZU_GROSS = 413;
+const EIN_MB = 1024 * 1024;
+const UEBER_EIN_MB = EIN_MB + 1024;
+const ZUGANG_NAME = "ERSATZ_ZUGANG";
+const WAHL_PFAD = "/v2/calls";
+const TTS_PFAD = /^\/v1\/text-to-speech\/[^/]+\/stream$/;
 const ABGELEHNT = new Set([401, 403]);
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const UNBEKANNTER_PFAD = "/gibt/es/nicht";
 const UNBEKANNTER_TELNYX_PFAD = "/v2/gibt-es-nicht";
-const GESPRAECH_MS = "1000";
+const GESPRAECH_MS = 1000;
 const ERGEBNIS_ABFRAGE_MS = "200";
 const AGENT_ID = "agent_ersatz";
 const ZIEL = "+4915112340777";
@@ -62,6 +71,14 @@ function erfundenesTelnyxPaar() {
 const eintragFuer = (status, methode, pfad) =>
   status.unbekanntePfade?.find((eintrag) => eintrag.methode === methode && eintrag.pfad === pfad);
 
+function ereignisTyp(roh) {
+  try {
+    return JSON.parse(roh.toString())?.data?.event_type ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function weiterleiten(ziel, anfrage, roh) {
   const ohneKoerper = anfrage.method === "GET" || anfrage.method === "HEAD";
   return abrufMitFrist(`${ziel}${anfrage.url}`, {
@@ -78,12 +95,14 @@ async function starteDurchleitung(t) {
     const teile = [];
     anfrage.on("data", (teil) => teile.push(teil));
     anfrage.on("end", async () => {
-      const eintrag = { methode: anfrage.method, pfad: ohneAbfrage(anfrage.url), status: null };
+      const roh = Buffer.concat(teile);
+      const eintrag = { methode: anfrage.method, pfad: ohneAbfrage(anfrage.url), status: null, ereignis: ereignisTyp(roh), art: null };
       meldungen.push(eintrag);
       try {
-        const weiter = await weiterleiten(ziel.url, anfrage, Buffer.concat(teile));
+        const weiter = await weiterleiten(ziel.url, anfrage, roh);
         const koerper = Buffer.from(await weiter.arrayBuffer());
         eintrag.status = weiter.status;
+        eintrag.art = weiter.headers.get("content-type");
         antwort.writeHead(weiter.status, { "content-type": weiter.headers.get("content-type") ?? "text/plain" });
         antwort.end(koerper);
       } catch (fehler) {
@@ -101,9 +120,10 @@ async function starteDurchleitung(t) {
   };
 }
 
-const hermesUmgebung = (ersatzUrl, schluessel) => ({
+const hermesUmgebung = (ersatzUrl, schluessel, elevenlabsUrl) => ({
   TELNYX_API_BASE: ersatzUrl,
-  ELEVENLABS_API_BASE: ersatzUrl,
+  TELNYX_API_KEY: ERSATZ_ZUGANG_TESTWERT,
+  ELEVENLABS_API_BASE: elevenlabsUrl,
   ANTHROPIC_BASE_URL: ersatzUrl,
   TELNYX_PUBLIC_KEY: schluessel,
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
@@ -112,6 +132,7 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
 });
 
 const ERGEBNIS_SQL = "SELECT status, summary FROM call WHERE id = $1";
+const ZEITEN_SQL = "SELECT el_bound_at, ended_at FROM call WHERE id = $1";
 const ergebnisFertig = (zeile) => zeile && zeile.status !== "active" && (zeile.status !== "completed" || zeile.summary);
 
 function ergebnisSteht(t, { sql, warteBis }, callId) {
@@ -195,14 +216,16 @@ test("ERSATZ-TTS-1: POST /v1/text-to-speech/{voice}/stream antwortet 200 mit aud
 test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ereignisse und die Bindung an, und der Anruf endet completed mit Transkript und Zusammenfassung", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
+  const elevenlabsDurchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, {
     HERMES_ADRESSE: durchleitung.url,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
-    ERSATZ_GESPRAECH_MS: GESPRAECH_MS,
+    ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS),
   });
   const schluessel = await telnyxSchluessel(ersatz);
-  const optionen = { env: hermesUmgebung(ersatz.url, schluessel), mandanten: [MANDANT] };
+  elevenlabsDurchleitung.zeigeAuf(ersatz.url);
+  const optionen = { env: hermesUmgebung(ersatz.url, schluessel, elevenlabsDurchleitung.url), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis }) => {
     durchleitung.zeigeAuf(srv.localUrl);
     const mandant = mandantenAbruf(srv, MANDANT.sub);
@@ -220,5 +243,85 @@ test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ere
     assert.deepEqual(meldungen.filter((eintrag) => ABGELEHNT.has(eintrag.status)), [], "Hermes lehnt kein Ereignis des Ersatzes mit 401 oder 403 ab");
     erwarteAngenommen(meldungen, VORSPANN_PFAD);
     erwarteAngenommen(meldungen, INIT_PFAD);
+    erwarteGespraechsdauer(meldungen, (await sql(ZEITEN_SQL, [callId])).rows[0]);
+    erwarteTtsAbruf(elevenlabsDurchleitung.meldungen());
   });
+});
+
+function erwarteGespraechsdauer(meldungen, zeiten) {
+  const aufgelegt = meldungen.find((eintrag) => eintrag.pfad === VORSPANN_PFAD && eintrag.ereignis === "call.hangup");
+  assert.ok(aufgelegt, `der Ersatz meldet call.hangup an ${VORSPANN_PFAD}, gesehen: ${JSON.stringify(meldungen)}`);
+  const dauer = Date.parse(zeiten.ended_at) - Date.parse(zeiten.el_bound_at);
+  assert.ok(dauer >= GESPRAECH_MS, `zwischen Init-Bindung (el_bound_at) und Auflegen (ended_at) liegen mindestens ERSATZ_GESPRAECH_MS = ${GESPRAECH_MS} ms, gemessen ${dauer} ms aus ${JSON.stringify(zeiten)}`);
+}
+
+function erwarteTtsAbruf(meldungen) {
+  const abrufe = meldungen.filter((eintrag) => eintrag.methode === "POST" && TTS_PFAD.test(eintrag.pfad));
+  assert.ok(abrufe.length > 0, `Hermes holt die Eroeffnung ueber den TTS-Pfad des Ersatzes, gesehen: ${JSON.stringify(meldungen)}`);
+  for (const abruf of abrufe) {
+    assert.equal(abruf.status, HTTP_OK, `der TTS-Abruf ${abruf.pfad} antwortet 200`);
+    assert.match(abruf.art ?? "", /^audio\/mpeg/, `der TTS-Abruf ${abruf.pfad} antwortet als audio/mpeg`);
+  }
+}
+
+async function starteEmpfaenger(t) {
+  const meldungen = [];
+  const server = await starteAttrappe((anfrage, antwort) => {
+    const teile = [];
+    anfrage.on("data", (teil) => teile.push(teil));
+    anfrage.on("end", () => {
+      meldungen.push({ pfad: ohneAbfrage(anfrage.url), roh: Buffer.concat(teile).toString() });
+      antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+      antwort.end("{}");
+    });
+  });
+  t.after(() => server.close());
+  return { url: server.url, quelle: server.ereignisse, meldungen: () => [...meldungen] };
+}
+
+const wahlKoerper = (callId) =>
+  JSON.stringify({ command_id: `vorspann-${callId}`, from: MANDANT.e164, to: ZIEL, webhook_url: `http://hermes.invalid${VORSPANN_PFAD}?callId=${callId}` });
+
+function waehleUeber(ersatz, callId, kopf = {}) {
+  return ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: wahlKoerper(callId) });
+}
+
+const zugangsKopf = (wert) => ({ authorization: `Bearer ${wert}` });
+
+test("ERSATZ-ZUGANG-1: POST /v2/calls ohne Bearer und mit falschem Bearer antwortet 401, und an HERMES_ADRESSE kommt keine Meldung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteEmpfaenger(t);
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+  for (const [fall, kopf, callId] of [["ohne Bearer", {}, "ohnezugang"], ["mit falschem Bearer", zugangsKopf(ERSATZ_ZUGANG_FALSCH), "falscherzugang"]]) {
+    const antwort = await waehleUeber(ersatz, callId, kopf);
+    await antwort.arrayBuffer();
+    assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `POST ${WAHL_PFAD} ${fall} antwortet 401`);
+  }
+  const erlaubt = await waehleUeber(ersatz, "mitzugang", zugangsKopf(ERSATZ_ZUGANG_TESTWERT));
+  await erlaubt.arrayBuffer();
+  assert.equal(erlaubt.status, HTTP_OK, `POST ${WAHL_PFAD} mit Bearer gleich ERSATZ_ZUGANG antwortet 200`);
+  const meldetErlaubten = () => empfaenger.meldungen().some((meldung) => meldung.roh.includes("cc_callee_mitzugang"));
+  await warteBis(t, { quellen: [empfaenger.quelle] }, meldetErlaubten);
+  const fremde = empfaenger.meldungen().filter((meldung) => !meldung.roh.includes("mitzugang"));
+  assert.deepEqual(fremde, [], "nach einer abgelehnten Wahl schickt der Ersatz nichts an HERMES_ADRESSE");
+});
+
+test("ERSATZ-ZUGANG-2: ohne ERSATZ_ZUGANG endet npm run ersatz mit Exit-Code 1 und nennt den Namen der Einstellung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { code, ausgabe } = await ersatzStartEndet(t, { [ZUGANG_NAME]: undefined });
+  assert.equal(code, 1, `ohne ${ZUGANG_NAME} endet der Start mit Exit-Code 1. Ausgabe:\n${ausgabe}`);
+  assert.match(ausgabe, new RegExp(ZUGANG_NAME), `die Ausgabe nennt ${ZUGANG_NAME}`);
+});
+
+test("ERSATZ-KOERPER-1: ein Koerper ueber 1 MB an einen bekannten Pfad bekommt 413", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const koerper = Buffer.alloc(UEBER_EIN_MB, "a");
+  const { status } = await rohAnfrage(ersatz.url, { pfad: "/v1/messages", kopf: { "content-type": "application/json" }, koerper });
+  assert.equal(status, HTTP_ZU_GROSS, `ein Koerper von ${UEBER_EIN_MB} Bytes an POST /v1/messages bekommt 413`);
+});
+
+test("ERSATZ-KOERPER-2: ein unbekannter Pfad antwortet 501, ohne den Koerper zu sammeln", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const anfang = Buffer.alloc(1024, "a");
+  const ergebnis = await rohAnfrage(ersatz.url, { pfad: UNBEKANNTER_PFAD, koerper: anfang, laenge: UEBER_EIN_MB, beenden: false }).catch((fehler) => ({ fehler }));
+  assert.equal(ergebnis.status, HTTP_NICHT_UMGESETZT, `POST ${UNBEKANNTER_PFAD} antwortet 501, bevor der angekuendigte Koerper ganz da ist (${ergebnis.fehler?.message ?? "keine Antwort"})`);
+  assert.deepEqual(eintragFuer(await ersatz.status(), "POST", UNBEKANNTER_PFAD), { methode: "POST", pfad: UNBEKANNTER_PFAD, anzahl: 1 }, "der unbekannte Pfad ist in /status gezaehlt");
 });

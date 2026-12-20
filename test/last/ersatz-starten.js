@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import http from "node:http";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ERSATZ_STRIPE_TESTGEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
+import { ERSATZ_STRIPE_TESTGEHEIMNIS, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -15,6 +16,7 @@ const UNERREICHBARE_HERMES_ADRESSE = "http://127.0.0.1:9";
 export const ERSATZ_VORGABEN = Object.freeze({
   ERSATZ_FEHLERQUOTE: "0",
   ERSATZ_STRIPE_GEHEIMNIS: ERSATZ_STRIPE_TESTGEHEIMNIS,
+  ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   HERMES_ADRESSE: UNERREICHBARE_HERMES_ADRESSE,
 });
 
@@ -57,14 +59,48 @@ function beende(kind) {
   return ende;
 }
 
-export async function starteErsatz(t, umgebung = {}) {
-  const port = umgebung.PORT ?? String(await freierPort());
-  const kind = spawn("npm", ["run", "--silent", "ersatz"], {
+function starteKind(umgebung, port) {
+  return spawn("npm", ["run", "--silent", "ersatz"], {
     cwd: WURZEL,
     env: kindUmgebung({ ...ERSATZ_VORGABEN, ...umgebung, PORT: port }),
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
+}
+
+export async function ersatzStartEndet(t, umgebung) {
+  const port = String(await freierPort());
+  const kind = starteKind(umgebung, port);
+  const text = { wert: "" };
+  for (const strom of [kind.stdout, kind.stderr]) strom.on("data", (teil) => (text.wert += teil));
+  const ende = new Promise((fertig) => kind.once("close", (code) => fertig(code)));
+  t.after(() => beende(kind));
+  const url = `http://127.0.0.1:${port}`;
+  while (!beendet(kind) && !t.signal.aborted) {
+    if (await antwortetAufStatus(url, t.signal)) assert.fail(`npm run ersatz soll ohne Pflicht-Einstellung mit Exit-Code 1 enden, lauscht aber auf ${port}. Ausgabe:\n${text.wert}`);
+    await new Promise((weiter) => setImmediate(weiter));
+  }
+  const code = await ende;
+  return { code, ausgabe: text.wert };
+}
+
+export function rohAnfrage(url, { methode = "POST", pfad, kopf = {}, koerper = Buffer.alloc(0), laenge = koerper.length, beenden = true }) {
+  return new Promise((fertig, fehlschlag) => {
+    const anfrage = mitAntwortfrist(http.request(`${url}${pfad}`, { method: methode, headers: { ...kopf, "content-length": String(laenge) } }));
+    anfrage.once("response", (antwort) => {
+      antwort.resume();
+      fertig({ status: antwort.statusCode });
+      anfrage.destroy();
+    });
+    anfrage.on("error", (fehler) => fehlschlag(fehler));
+    anfrage.write(koerper, () => undefined);
+    if (beenden) anfrage.end();
+  });
+}
+
+export async function starteErsatz(t, umgebung = {}) {
+  const port = umgebung.PORT ?? String(await freierPort());
+  const kind = starteKind(umgebung, port);
   const text = { wert: "" };
   const ereignisse = new EventEmitter();
   for (const strom of [kind.stdout, kind.stderr]) {

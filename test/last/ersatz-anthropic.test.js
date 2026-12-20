@@ -11,6 +11,9 @@ const MODELL = "claude-haiku-4-5";
 const HOECHSTENS_TOKENS = 256;
 const UEBERSETZUNG_WERKZEUG = "texte_uebersetzt";
 const BRIEFING_WERKZEUG = "briefing_abgeben";
+const LETZTES_WERKZEUG = "ergebnis_melden";
+const NACHRICHTEN_PFAD = "/v1/messages";
+const HTTP_NICHT_UMGESETZT = 501;
 const ZU_UEBERSETZEN = Object.freeze(["Call ended", "Calls this month: {n}"]);
 const ZUSAMMENFASSUNG_ANWEISUNG =
   'Du fasst ein Telefonat zusammen. Antworte NUR mit validem JSON: {"summary": "2-3 Saetze auf Deutsch", "actionItems": ["..."]}.';
@@ -124,4 +127,43 @@ test("ERSATZ-ANTHROPIC-6: verlangt die Systemanweisung JSON mit summary, ist der
   assert.ok(gelesen && typeof gelesen === "object", `der Text ist gueltiges JSON, bekam ${JSON.stringify(text)}`);
   assert.equal(typeof gelesen.summary, "string", "das JSON hat ein Feld summary mit Text");
   assert.ok(nichtLeer(gelesen.summary), "summary ist nicht leer");
+});
+
+const werkzeug = (name, schema = BRIEFING_SCHEMA) => ({ name, description: "Gibt das Ergebnis zurueck.", input_schema: schema });
+
+async function beliebigesWerkzeug(t, werkzeuge) {
+  const client = anthropicGegen(await starteErsatz(t));
+  return client.messages.create({
+    model: MODELL,
+    max_tokens: HOECHSTENS_TOKENS,
+    messages: [{ role: "user", content: "Bereite den Anruf vor." }],
+    tools: werkzeuge,
+    tool_choice: { type: "any" },
+  });
+}
+
+for (const [fall, werkzeuge, erwartet] of [
+  ["mit briefing_abgeben in tools waehlt es dieses", [werkzeug(BRIEFING_WERKZEUG), werkzeug(UEBERSETZUNG_WERKZEUG, UEBERSETZUNG_SCHEMA)], BRIEFING_WERKZEUG],
+  ["ohne briefing_abgeben waehlt es das letzte Werkzeug in tools", [werkzeug(UEBERSETZUNG_WERKZEUG, UEBERSETZUNG_SCHEMA), werkzeug(LETZTES_WERKZEUG)], LETZTES_WERKZEUG],
+]) {
+  test(`ERSATZ-ANTHROPIC-7: tool_choice any ${fall}, als Block tool_use mit stop_reason tool_use`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const antwort = await beliebigesWerkzeug(t, werkzeuge);
+    const aufruf = antwort.content.find((block) => block.type === "tool_use");
+    assert.ok(aufruf, `mit tool_choice any enthaelt die Antwort einen Block tool_use, bekam ${JSON.stringify(antwort.content)}`);
+    assert.equal(aufruf.name, erwartet, `tool_choice any waehlt ${erwartet}`);
+    assert.equal(antwort.stop_reason, "tool_use", "die Antwort endet mit stop_reason tool_use");
+  });
+}
+
+test("ERSATZ-ANTHROPIC-8: tool_choice any ohne tools antwortet 501 und wird unter unbekanntePfade gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const antwort = await ersatz.hole(NACHRICHTEN_PFAD, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_SCHLUESSEL_BEISPIEL, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: MODELL, max_tokens: HOECHSTENS_TOKENS, messages: NUTZERFRAGE, tool_choice: { type: "any" } }),
+  });
+  await antwort.arrayBuffer();
+  assert.equal(antwort.status, HTTP_NICHT_UMGESETZT, "tool_choice any ohne tools antwortet 501");
+  const eintrag = (await ersatz.status()).unbekanntePfade?.find((zeile) => zeile.methode === "POST" && zeile.pfad === NACHRICHTEN_PFAD);
+  assert.deepEqual(eintrag, { methode: "POST", pfad: NACHRICHTEN_PFAD, anzahl: 1 }, "die Anfrage steht unter unbekanntePfade");
 });
