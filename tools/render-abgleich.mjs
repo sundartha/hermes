@@ -65,8 +65,8 @@ const ABSCHALT_STANDARD = 30;
 const PLATTE_STANDARD_GB = 10;
 
 class Unvollstaendig extends Error {
-  constructor(stelle) {
-    super("Der Stand bei Render ist nicht vollständig lesbar: " + stelle);
+  constructor(stelle, kopf = "Der Stand bei Render ist nicht vollständig lesbar: ") {
+    super(kopf + stelle);
     this.name = "Unvollstaendig";
   }
 }
@@ -90,6 +90,44 @@ function filter(eintrag) {
   return { paths: sortiert(eintrag?.paths), ignoredPaths: sortiert(eintrag?.ignoredPaths) };
 }
 
+const PLAN_KENNUNGEN = new Map([
+  ["starter", "0.5c-512mb"],
+  ["standard", "1c-2g"],
+  ["pro", "2c-4g"],
+  ["pro_plus", "4c-8g"],
+  ["pro_max", "4c-16g"],
+  ["pro_ultra", "8c-32g"],
+]);
+
+function planKennung(plan) {
+  const name = text(plan);
+  return PLAN_KENNUNGEN.get(name.toLowerCase().trim().replace(/[\s-]+/g, "_")) ?? name;
+}
+
+function vorschau(quelle) {
+  if (quelle.previews?.generation !== undefined) return quelle.previews.generation;
+  const an = quelle.pullRequestPreviewsEnabled;
+  return an === true || an === "yes" ? "automatic" : "off";
+}
+
+const ziel = (kriterium) => (kriterium?.enabled ? kriterium.percentage : null);
+
+function skalierung(quelle) {
+  const auto = quelle.autoscaling;
+  if (auto?.enabled === true) {
+    const { cpu, memory } = auto.criteria ?? {};
+    return { min: auto.min, max: auto.max, cpu: ziel(cpu), memory: ziel(memory) };
+  }
+  const { scaling } = quelle;
+  if (!scaling) return null;
+  return {
+    min: scaling.minInstances,
+    max: scaling.maxInstances,
+    cpu: scaling.targetCPUPercent ?? null,
+    memory: scaling.targetMemoryPercent ?? null,
+  };
+}
+
 const STANDARDS = {
   branch: "master",
   rootDir: "",
@@ -107,7 +145,9 @@ function gemeinsam(quelle) {
   return {
     ...Object.fromEntries([...standards, ...texte]),
     runtime: quelle.runtime ?? quelle.env,
-    previews: quelle.previews?.generation ?? "off",
+    plan: planKennung(quelle.plan ?? STANDARDS.plan),
+    previews: vorschau(quelle),
+    scaling: skalierung(quelle),
     disk: platte(quelle.disk),
     buildFilter: filter(quelle.buildFilter),
     repo: repoName(quelle.repo ?? HERMES_REPO),
@@ -124,14 +164,38 @@ function dateiFelder(dienst) {
   };
 }
 
+const OHNE_BAUBEFEHL = ["docker", "image"];
+
+function fehlt(wert) {
+  return wert === undefined || wert === null;
+}
+
+function umgebungFehlend(einzelheiten, quelle) {
+  const besonder = einzelheiten.envSpecificDetails;
+  if (fehlt(besonder) || typeof besonder !== "object") return ["envSpecificDetails"];
+  if (OHNE_BAUBEFEHL.includes(quelle.runtime)) return [];
+  return ["buildCommand", "startCommand"].filter((feld) => fehlt(quelle[feld]));
+}
+
+function pflichtPruefen(dienst, einzelheiten, quelle) {
+  if (!istServer(dienst.type)) {
+    if (fehlt(quelle.branch)) throw new Unvollstaendig("Feld branch");
+    return;
+  }
+  const felder = ["branch", "rootDir", "plan", "region", "numInstances", "runtime"];
+  const fehlend = felder.filter((feld) => fehlt(quelle[feld]));
+  if (fehlt(dienst.autoDeploy)) fehlend.push("autoDeploy");
+  fehlend.push(...umgebungFehlend(einzelheiten, quelle));
+  if (dienst.type === "web_service" && fehlt(quelle.healthCheckPath)) fehlend.push("healthCheckPath");
+  if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
+}
+
 function renderFelder(dienst, domains) {
   const einzelheiten = dienst.serviceDetails;
   if (einzelheiten === null || typeof einzelheiten !== "object") throw new Unvollstaendig("serviceDetails fehlt");
   const { branch, rootDir, repo, buildFilter } = dienst;
   const quelle = { ...einzelheiten, ...einzelheiten.envSpecificDetails, branch, rootDir, repo, buildFilter };
-  const pflicht = istServer(dienst.type) ? ["branch", "plan", "region", "numInstances"] : ["branch"];
-  for (const feld of pflicht) if (quelle[feld] === undefined) throw new Unvollstaendig("Feld " + feld);
-  if (istServer(dienst.type) && gemeinsam(quelle).runtime === undefined) throw new Unvollstaendig("Feld runtime");
+  pflichtPruefen(dienst, einzelheiten, quelle);
   return {
     ...gemeinsam(quelle),
     type: dienst.type,
@@ -152,36 +216,52 @@ const NUR_SERVER = [
   "renderSubdomainPolicy",
   "previews",
   "disk",
+  "scaling",
 ];
 const ALLE_FELDER = ["type", "repo", "branch", "rootDir", "buildCommand", "autoDeploy", "buildFilter", "domains"];
 
 function feldUnterschiede(name, datei, render) {
   const felder = istServer(datei.type) ? [...ALLE_FELDER, ...NUR_SERVER] : ALLE_FELDER;
+  const beideAuto = datei.scaling !== null && render.scaling !== null;
   return felder
+    .filter((feld) => !(beideAuto && feld === "numInstances"))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
     .map((feld) => `${name}: ${feld}: ungleich`);
 }
 
 function dateiVariablen(dienst) {
+  const doppelt = (key) => {
+    throw new Unvollstaendig(`${dienst.name}: ${key}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
+  };
   const variablen = new Map();
   const gruppen = [];
   for (const eintrag of dienst.envVars ?? []) {
     if (typeof eintrag.fromGroup === "string") gruppen.push(eintrag.fromGroup);
+    else if (variablen.has(eintrag.key)) doppelt(eintrag.key);
     else variablen.set(eintrag.key, eintrag);
   }
   return { variablen, gruppen: sortiert(gruppen) };
 }
 
-function eintragUnterschiede(name, [schluessel, eintrag], render) {
+function wertArt(schluessel, eintrag) {
   const hatWert = eintrag.value !== undefined || eintrag.generateValue !== undefined;
+  const oeffentlich = OEFFENTLICH.has(schluessel);
+  if (hatWert && (eintrag.generateValue !== undefined || !oeffentlich)) return "Wert nicht öffentlich";
+  return !hatWert && oeffentlich && eintrag.sync !== false ? "Wert nicht angegeben" : null;
+}
+
+function eintragArt(schluessel, eintrag, render) {
+  const art = wertArt(schluessel, eintrag);
+  if (art !== null) return art;
+  if (!render.has(schluessel)) return "fehlt bei Render";
+  return eintrag.value === undefined || text(eintrag.value) === render.get(schluessel) ? null : "ungleich";
+}
+
+function eintragUnterschiede(name, [schluessel, eintrag], render) {
   const zeile = (art) => `${name}: ${schluessel}: ${art}`;
   const gefunden = UEBERHOLT.has(schluessel) ? [zeile("überholte Variable in der Datei")] : [];
-  if (hatWert && (eintrag.generateValue !== undefined || !OEFFENTLICH.has(schluessel))) {
-    return [...gefunden, zeile("Wert nicht öffentlich")];
-  }
-  if (!render.has(schluessel)) return [...gefunden, zeile("fehlt bei Render")];
-  const gleich = !hatWert || text(eintrag.value) === render.get(schluessel);
-  return gleich ? gefunden : [...gefunden, zeile("ungleich")];
+  const art = eintragArt(schluessel, eintrag, render);
+  return art === null ? gefunden : [...gefunden, zeile(art)];
 }
 
 function variablenUnterschiede(name, datei, render) {
@@ -234,8 +314,14 @@ function vergleichen(dienstDatei, dienstRender) {
 
 function dateiLesen() {
   const dienste = new Map();
+  const gesehen = new Set();
   for (const roh of parse(readFileSync("render.yaml", "utf8")).services ?? []) {
+    if (dienste.has(roh.name) || gesehen.has(roh.name)) {
+      throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
+    }
+    gesehen.add(roh.name);
     if (!istServer(dateiFelder(roh).type)) continue;
+    dateiVariablen(roh);
     dienste.set(roh.name, { roh, felder: dateiFelder(roh) });
   }
   return dienste;
@@ -256,7 +342,9 @@ async function liste(werte, pfad, huelle) {
 function variablenKarte(eintraege) {
   const karte = new Map();
   for (const { key, value } of eintraege) {
-    karte.set(nichtLeer(key, "Name einer Variable"), OEFFENTLICH.has(key) ? text(value) : null);
+    nichtLeer(key, "Name einer Variable");
+    if (OEFFENTLICH.has(key) && (value === undefined || value === null)) throw new Unvollstaendig("Wert von " + key);
+    karte.set(key, OEFFENTLICH.has(key) ? text(value) : null);
   }
   return karte;
 }
@@ -286,19 +374,19 @@ function hermesDienste(alle) {
   }
   const eigene = alle.filter((dienst) => repoName(dienst.repo) === HERMES_REPO);
   const hermes = eigene.filter((dienst) => istServer(dienst.type));
-  return { hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
+  return { eigene, hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
 }
 
 async function renderLesen(werte) {
   const alle = await liste(werte, "/services?includePreviews=false", "service");
-  const { hermes, fremd, nichtVerglichen } = hermesDienste(alle);
+  const { eigene, hermes, fremd, nichtVerglichen } = hermesDienste(alle);
   const gruppen = await liste(werte, "/env-groups", "envGroup");
   const zaehler = new Map();
-  for (const dienst of hermes) zaehler.set(dienst.name, (zaehler.get(dienst.name) ?? 0) + 1);
+  for (const dienst of eigene) zaehler.set(dienst.name, (zaehler.get(dienst.name) ?? 0) + 1);
   const dienste = new Map();
+  for (const [name, anzahl] of zaehler) if (anzahl > 1) dienste.set(name, { doppelt: true });
   for (const dienst of hermes) {
-    const doppelt = zaehler.get(dienst.name) > 1;
-    dienste.set(dienst.name, doppelt ? { doppelt } : await dienstLesen(werte, dienst, gruppen));
+    if (zaehler.get(dienst.name) === 1) dienste.set(dienst.name, await dienstLesen(werte, dienst, gruppen));
   }
   return { dienste, fremd, nichtVerglichen };
 }
