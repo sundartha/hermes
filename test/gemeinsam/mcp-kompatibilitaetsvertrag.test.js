@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "../helpers.js";
 import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
-import { WIDGET_CALL, widgetHtml } from "../../src/ui/widget-catalog.ts";
+import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
   legacySnapshotPglite,
   oauthSnapshotPglite,
@@ -18,9 +18,6 @@ import {
 import {
   RUNBOOK_ANKER,
   befundZeile,
-  drahtAdressenBefunde,
-  fehlendeVeroeffentlichteUris,
-  geschuetzteUriBefunde,
   kanonisch,
   klassifiziere,
   pruefeKette,
@@ -30,7 +27,6 @@ import {
   teilstand,
   veroeffentlichungsBefunde,
   widgetUri,
-  widgetUriTeile,
 } from "../mcp-vertrag-pruefung.js";
 
 const VERTRAG_RELATIV = "docs/mcp-vertrag.json";
@@ -41,9 +37,11 @@ const HTTP_FORBIDDEN = 403;
 const UI_ON = Object.freeze({ MCP_UI_ENABLED: "true" });
 const JSON_EINRUECKUNG = 2;
 
-const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, veroeffentlichte_widget_uris: [], aenderungen: [] };
+const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
-const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: VERTRAG.veroeffentlichte_widget_uris });
+const HERMES_WIDGETS = Object.freeze(["agent-status", "call", "calls", "my-number"]);
+const alteAdresse = (widgetId) => `ui://hermes/${widgetId}/v68.html`;
+const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: HERMES_WIDGETS.map(alteAdresse) });
 
 const PROFILE = Object.freeze([
   { id: "http-legacy", messen: () => legacySnapshotPglite({}, MIT_RESSOURCEN) },
@@ -156,29 +154,28 @@ test("Kompatibilitaetsvertrag: get_agent_number und get_agent_status liefern den
 
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
-function fremdeBytes(profilId, draht, geschuetzt) {
-  const gelesen = geschuetzt.filter((uri) => draht.inhalte[uri] !== undefined);
-  const abweichend = gelesen.filter((uri) => sha256Hex(draht.inhalte[uri]) !== widgetUriTeile(uri)?.kennung);
-  return abweichend.map((uri) => `${profilId}: ${uri} liefert andere Bytes als ihre Kennung`);
+function widgetBefunde(profilId, draht) {
+  const gelistet = draht.resources.map((eintrag) => eintrag.uri);
+  const genannt = [...new Set([...draht.tools.map(widgetUri).filter(Boolean), ...gelistet])];
+  const unlesbar = genannt.filter((uri) => !draht.lesbar.includes(uri));
+  const abweichend = HERMES_WIDGETS.filter((widgetId) => {
+    const aktuell = gelistet.find((uri) => uri.startsWith(`ui://hermes/${widgetId}/`));
+    return !draht.inhalte[aktuell] || draht.inhalte[alteAdresse(widgetId)] !== draht.inhalte[aktuell];
+  });
+  return [
+    ...unlesbar.map((uri) => `${profilId}: referenzierte oder gelistete URI nicht lesbar: ${uri}`),
+    ...abweichend.map((widgetId) => `${profilId}: ${alteAdresse(widgetId)} liefert nicht das aktuelle Widget`),
+  ];
 }
 
-test("Kompatibilitaetsvertrag D2: veroeffentlichte und referenzierte Widget-URIs sind auf jedem UI-Profil lesbar", () => {
+test("Kompatibilitaetsvertrag D2: auf jedem UI-Profil sind die genannten Widget-URIs lesbar und eine alte Adresse liefert das aktuelle Widget", () => {
   const befunde = [];
   for (const profil of PROFILE.filter((profil) => profil.ui)) {
     const draht = gemessen[profil.id];
     assert.ok(draht, `${profil.id} nicht gemessen (D1-Fall gescheitert)`);
-    const referenziert = draht.tools.map(widgetUri).filter(Boolean);
-    const gelistet = draht.resources.map((eintrag) => eintrag.uri);
-    for (const uri of fehlendeVeroeffentlichteUris(VERTRAG.veroeffentlichte_widget_uris, draht.lesbar)) {
-      befunde.push(`${profil.id}: veroeffentlichte URI nicht lesbar: ${uri}`);
-    }
-    befunde.push(...fremdeBytes(profil.id, draht, VERTRAG.veroeffentlichte_widget_uris));
-    befunde.push(...drahtAdressenBefunde(VERTRAG, profil.id, draht));
-    for (const uri of fehlendeVeroeffentlichteUris([...referenziert, ...gelistet], draht.lesbar)) {
-      befunde.push(`${profil.id}: referenzierte oder gelistete URI nicht lesbar: ${uri}`);
-    }
+    befunde.push(...widgetBefunde(profil.id, draht));
   }
-  assert.deepEqual(befunde, [], `Abschnitt "Widget-URIs nach der Veroeffentlichung": ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.widget}`);
+  assert.deepEqual(befunde, [], `jede Adresse eines bekannten Widgets liefert dessen aktuelle Fassung: ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.widget}`);
 });
 
 function abgeleitet(basis, operationen) {
@@ -493,7 +490,7 @@ const ERSTFASSUNG = {
   begruendung: "Synthetische Erstfassung fuer die Positiv-Kontrollen der Kettenpruefung.",
   stand_sha256: standSha256(BASIS),
 };
-const SYNTHETISCHER_VERTRAG = { ...BASIS, veroeffentlichte_widget_uris: [], aenderungen: [ERSTFASSUNG] };
+const SYNTHETISCHER_VERTRAG = { ...BASIS, aenderungen: [ERSTFASSUNG] };
 
 test("Kompatibilitaetsvertrag U2: die committete Vertragsdatei hat eine gueltige Kette", () => {
   assert.deepEqual(pruefeKette(VERTRAG, echteHistorie()), []);
@@ -524,7 +521,7 @@ const STAND_BRUCH = abgeleitet(BASIS, [entferne([...A_EIN, "properties", "notiz"
 const STAND_ADDITIV = abgeleitet(BASIS, [setze([...A_EIN, "properties", "extra"], { type: "string" })]);
 function vertragMitZweitemEintrag(stand, art) {
   const eintrag = { ...ERSTFASSUNG, art, stand_sha256: standSha256(stand) };
-  return { ...stand, veroeffentlichte_widget_uris: [], aenderungen: [ERSTFASSUNG, eintrag] };
+  return { ...stand, aenderungen: [ERSTFASSUNG, eintrag] };
 }
 
 const ART_KONTROLLEN = [
@@ -550,7 +547,7 @@ test("Kompatibilitaetsvertrag U2: Kontrolle Vorgaengerstand nicht auffindbar lie
 });
 
 const COMMITTETE_ERSTFASSUNG = Object.freeze([{ quelle: "synthetischer-commit", aenderungen: [ERSTFASSUNG] }]);
-const alsVertrag = (stand, aenderungen) => ({ ...stand, veroeffentlichte_widget_uris: [], aenderungen });
+const alsVertrag = (stand, aenderungen) => ({ ...stand, aenderungen });
 const NEUE_ERSTFASSUNG = {
   datum: "2026-02-02",
   art: "erstfassung",
@@ -582,26 +579,6 @@ test("Kompatibilitaetsvertrag U2: angehaengter Eintrag nach committeter Erstfass
   assert.deepEqual(pruefeKette(vertrag, synthetisch([BASIS, STAND_BRUCH], COMMITTETE_ERSTFASSUNG)), []);
 });
 
-test("Kompatibilitaetsvertrag U3: eine veroeffentlichte, nicht lesbare URI ist ein Befund", () => {
-  const alt = "ui://probe/alt/v1.html";
-  assert.deepEqual(fehlendeVeroeffentlichteUris([WIDGET_A, alt], [WIDGET_A]), [alt]);
-  assert.deepEqual(fehlendeVeroeffentlichteUris([WIDGET_A], [WIDGET_A]), []);
-});
-
-const einZeichenAnders = (kennung) => `${kennung.slice(0, -1)}${kennung.endsWith("0") ? "1" : "0"}`;
-
-test("Kompatibilitaetsvertrag U3: fremde Bytes unter einer gelisteten Adresse oder eine Adresse ohne Kennung sind ein Befund", () => {
-  const kennung = sha256Hex(widgetHtml(WIDGET_CALL));
-  const aktuell = `ui://hermes/${WIDGET_CALL}/${kennung}.html`;
-  const andereKennung = `ui://hermes/${WIDGET_CALL}/${einZeichenAnders(kennung)}.html`;
-  const ohneKennung = `ui://hermes/${WIDGET_CALL}/ohne-kennung.html`;
-  const falsch = { inhalte: { [aktuell]: "manipuliert", [andereKennung]: widgetHtml(WIDGET_CALL), [ohneKennung]: widgetHtml(WIDGET_CALL) } };
-  const gelistet = [aktuell, andereKennung, ohneKennung];
-  const erwartet = gelistet.map((uri) => `probe: ${uri} liefert andere Bytes als ihre Kennung`);
-  assert.deepEqual(fremdeBytes("probe", falsch, gelistet), erwartet);
-  assert.deepEqual(fremdeBytes("probe", { inhalte: { [aktuell]: widgetHtml(WIDGET_CALL) } }, [aktuell]), []);
-});
-
 const FREMDER_HASH = sha256Hex("kein Stand der Kette");
 const MARKE_BASIS = Object.freeze({ datum: "2026-01-02", stand_sha256: standSha256(BASIS) });
 const WIDGET_A2 = "ui://probe/a/v2.html";
@@ -620,36 +597,10 @@ const STAND_UMBENANNT = abgeleitet(BASIS, [
   setze([...PROFIL_P, "ressourcen"], [{ uri: WIDGET_A2, mimeType: WIDGET_MIME }]),
 ]);
 
-function nachVeroeffentlichung(stand, geschuetzt = [], marke = MARKE_BASIS) {
+function nachVeroeffentlichung(stand, marke = MARKE_BASIS) {
   const art = klassifiziere(BASIS, stand).some((eintrag) => eintrag.art === "bruch") ? "bruch" : "additiv";
-  return { ...vertragMitZweitemEintrag(stand, art), veroeffentlichte_widget_uris: geschuetzt, veroeffentlichung: marke };
+  return { ...vertragMitZweitemEintrag(stand, art), veroeffentlichung: marke };
 }
-
-test("Kompatibilitaetsvertrag U4: die committete Vertragsdatei schuetzt nur URIs des veroeffentlichten Stands", () => {
-  const befunde = geschuetzteUriBefunde(VERTRAG, { standZu: echteHistorie().standZu });
-  assert.deepEqual(befunde, [], `Abschnitt "Widget-URIs nach der Veroeffentlichung": ${RUNBOOK_DATEI}#${RUNBOOK_ANKER.widget}`);
-});
-
-const geschuetztUnter = (vertrag, stand) => geschuetzteUriBefunde(vertrag, { standZu: standAus(BASIS, stand) });
-const MARKE_WIDGET_NEU = Object.freeze({ datum: "2026-01-03", stand_sha256: standSha256(STAND_WIDGET_NEU) });
-
-const URI_KONTROLLEN = [
-  ["URI geschuetzt, obwohl nichts veroeffentlicht ist", nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A], null)],
-  ["verdraengte URI nach vorgerueckter Marke weiter geschuetzt", nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A], MARKE_WIDGET_NEU)],
-  ["neue, noch nicht veroeffentlichte URI geschuetzt", nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A, WIDGET_A2])],
-];
-
-for (const [name, vertrag] of URI_KONTROLLEN) {
-  test(`Kompatibilitaetsvertrag U4: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = geschuetztUnter(vertrag, STAND_WIDGET_NEU);
-    assert.ok(befunde.some((zeile) => /keine URI des veroeffentlichten Stands/.test(zeile)), befunde.join("\n"));
-  });
-}
-
-test("Kompatibilitaetsvertrag U4: verdraengte URI des veroeffentlichten Stands ist geschuetzt (Gegenprobe)", () => {
-  assert.deepEqual(geschuetztUnter(nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A]), STAND_WIDGET_NEU), []);
-  assert.deepEqual(geschuetztUnter(nachVeroeffentlichung(STAND_WIDGET_NEU, [], MARKE_WIDGET_NEU), STAND_WIDGET_NEU), []);
-});
 
 test("Kompatibilitaetsvertrag U5: die committete Vertragsdatei verletzt die Veroeffentlichungs-Sperre nicht", () => {
   const befunde = veroeffentlichungsBefunde(VERTRAG, { standZu: echteHistorie().standZu, fruehereVertraege: fruehereVertraegeAus() });
@@ -663,22 +614,16 @@ const GESPERRT_WERKZEUG = /gesperrt nach der Veroeffentlichung.*Werkzeug entfern
 const SPERR_KONTROLLEN = [
   ["entfernte Eingabe-Eigenschaft", nachVeroeffentlichung(STAND_BRUCH), STAND_BRUCH, /gesperrt nach der Veroeffentlichung/],
   ["entferntes Werkzeug", nachVeroeffentlichung(STAND_OHNE_B), STAND_OHNE_B, GESPERRT_WERKZEUG],
+  ["umbenanntes Werkzeug ohne Pflichtfeld", nachVeroeffentlichung(STAND_UMBENANNT), STAND_UMBENANNT, GESPERRT_WERKZEUG],
   [
-    "umbenanntes Werkzeug ohne Pflichtfeld, alte Widget-URI geschuetzt",
-    nachVeroeffentlichung(STAND_UMBENANNT, [WIDGET_A]),
-    STAND_UMBENANNT,
-    GESPERRT_WERKZEUG,
-  ],
-  ["Widget-URI ohne geschuetzte alte URI", nachVeroeffentlichung(STAND_WIDGET_NEU), STAND_WIDGET_NEU, /Widget-URI/],
-  [
-    "Widget-Versionssprung mit geschuetzter alter URI",
-    nachVeroeffentlichung(STAND_WIDGET_NEU, [WIDGET_A]),
+    "Widget-Versionssprung",
+    nachVeroeffentlichung(STAND_WIDGET_NEU),
     STAND_WIDGET_NEU,
     /gesperrt nach der Veroeffentlichung.*Widget-URI/,
   ],
   [
     "Marke auf einem Stand ausserhalb der Kette",
-    nachVeroeffentlichung(STAND_ADDITIV, [], { datum: "2026-01-02", stand_sha256: FREMDER_HASH }),
+    nachVeroeffentlichung(STAND_ADDITIV, { datum: "2026-01-02", stand_sha256: FREMDER_HASH }),
     STAND_ADDITIV,
     /kein Stand der Aenderungskette/,
   ],
@@ -691,11 +636,11 @@ for (const [name, vertrag, stand, muster] of SPERR_KONTROLLEN) {
   });
 }
 
-const ERLAUBT_NACH_VEROEFFENTLICHUNG = [["neue optionale Eigenschaft", STAND_ADDITIV, []]];
+const ERLAUBT_NACH_VEROEFFENTLICHUNG = [["neue optionale Eigenschaft", STAND_ADDITIV]];
 
-for (const [name, stand, geschuetzt] of ERLAUBT_NACH_VEROEFFENTLICHUNG) {
+for (const [name, stand] of ERLAUBT_NACH_VEROEFFENTLICHUNG) {
   test(`Kompatibilitaetsvertrag U5: ${name} ist nach der Veroeffentlichung erlaubt (Gegenprobe)`, () => {
-    assert.deepEqual(sperre(nachVeroeffentlichung(stand, geschuetzt), stand), []);
+    assert.deepEqual(sperre(nachVeroeffentlichung(stand), stand), []);
   });
 }
 
@@ -703,25 +648,20 @@ test("Kompatibilitaetsvertrag U5: Kontrolle Marke zurueckgesetzt oder entfernt l
   const spaeter = [{ quelle: "synthetischer-commit", vertrag: { veroeffentlichung: { datum: "2026-01-03", stand_sha256: standSha256(STAND_ADDITIV) } } }];
   const zurueck = sperre(nachVeroeffentlichung(STAND_ADDITIV), STAND_ADDITIV, spaeter);
   assert.ok(zurueck.some((zeile) => zeile.includes("aelteren Stand")), zurueck.join("\n"));
-  const entfernt = sperre(nachVeroeffentlichung(STAND_ADDITIV, [], null), STAND_ADDITIV, spaeter);
+  const entfernt = sperre(nachVeroeffentlichung(STAND_ADDITIV, null), STAND_ADDITIV, spaeter);
   assert.ok(entfernt.some((zeile) => zeile.includes("entfernt")), entfernt.join("\n"));
 });
 
 const markeAuf = (stand) => ({ datum: "2026-01-03", stand_sha256: standSha256(stand) });
-const commitUnterBasis = (stand, geschuetzt = []) => ({ quelle: "vorlauf-commit", vertrag: nachVeroeffentlichung(stand, geschuetzt) });
+const commitUnterBasis = (stand) => ({ quelle: "vorlauf-commit", vertrag: nachVeroeffentlichung(stand) });
 const BASIS_VEROEFFENTLICHT = Object.freeze({ quelle: "basis-commit", vertrag: { ...SYNTHETISCHER_VERTRAG, veroeffentlichung: MARKE_BASIS } });
-const vorgerueckt = (stand) => nachVeroeffentlichung(stand, [], markeAuf(stand));
+const vorgerueckt = (stand) => nachVeroeffentlichung(stand, markeAuf(stand));
 const OHNE_VORLAUF = /war nie unter der bisherigen Marke committet/;
 
 const VORLAUF_KONTROLLEN = [
   ["Marke ohne Vorlauf-Commit vorgerueckt", STAND_ADDITIV, [BASIS_VEROEFFENTLICHT]],
   ["Marke auf einen Bruch vorgerueckt (Vorlauf unter der alten Marke gesperrt)", STAND_BRUCH, [commitUnterBasis(STAND_BRUCH), BASIS_VEROEFFENTLICHT]],
-  ["Marke auf einen Widget-Sprung ohne geschuetzte alte URI vorgerueckt", STAND_WIDGET_NEU, [commitUnterBasis(STAND_WIDGET_NEU), BASIS_VEROEFFENTLICHT]],
-  [
-    "Marke auf einen Widget-Sprung mit geschuetzter alter URI vorgerueckt (Vorlauf gesperrt)",
-    STAND_WIDGET_NEU,
-    [commitUnterBasis(STAND_WIDGET_NEU, [WIDGET_A]), BASIS_VEROEFFENTLICHT],
-  ],
+  ["Marke auf einen Widget-Sprung vorgerueckt (Vorlauf gesperrt)", STAND_WIDGET_NEU, [commitUnterBasis(STAND_WIDGET_NEU), BASIS_VEROEFFENTLICHT]],
 ];
 
 for (const [name, stand, historie] of VORLAUF_KONTROLLEN) {
@@ -739,7 +679,7 @@ test("Kompatibilitaetsvertrag U5: Marke nach sperrfreiem Vorlauf vorgerueckt ist
 test("Kompatibilitaetsvertrag U5: die bisherige Marke haengt nicht an der Reihenfolge der fruehereVertraege", () => {
   const zweiterStand = abgeleitet(STAND_ADDITIV, [setze([...A_EIN, "properties", "zweites_extra"], { type: "string" })]);
   const eintraege = [STAND_ADDITIV, zweiterStand].map((stand) => ({ ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(stand) }));
-  const vertragAuf = (stand, marke) => ({ ...stand, veroeffentlichte_widget_uris: [], aenderungen: [ERSTFASSUNG, ...eintraege], veroeffentlichung: marke });
+  const vertragAuf = (stand, marke) => ({ ...stand, aenderungen: [ERSTFASSUNG, ...eintraege], veroeffentlichung: marke });
   const aufsteigend = [
     BASIS_VEROEFFENTLICHT,
     { quelle: "erste-vorrueckung", vertrag: vertragAuf(STAND_ADDITIV, markeAuf(STAND_ADDITIV)) },
@@ -755,13 +695,12 @@ test("Kompatibilitaetsvertrag U5: die bisherige Marke haengt nicht an der Reihen
   assert.deepEqual(befundeBei(aufsteigend), absteigend);
 });
 
-const HERMES_WIDGETS = Object.freeze(["agent-status", "call", "calls", "my-number"]);
 const adresseMitKennung = (widgetId, inhalt) => `ui://hermes/${widgetId}/${sha256Hex(inhalt)}.html`;
 const adresseImVertrag = (widgetId) => `ui://hermes/${widgetId}/{kennung}.html`;
 const ADRESSE_IM_VERTRAG = /^ui:\/\/hermes\/[a-z0-9-]+\/\{kennung\}\.html$/;
 const CALL_ALT = adresseMitKennung(WIDGET_CALL, "call wie veroeffentlicht");
 const CALL_NEU = adresseMitKennung(WIDGET_CALL, "call nach einer Aenderung");
-const CALL_OHNE_KENNUNG = `ui://hermes/${WIDGET_CALL}/v68.html`;
+const CALL_OHNE_KENNUNG = alteAdresse(WIDGET_CALL);
 
 function drahtMitCall(...callAdressen) {
   const [werkzeugA, werkzeugB] = FIXTURE_DRAHT.probe.tools;
@@ -816,62 +755,12 @@ const STAND_VIER_WIDGETS = abgeleitet(BASIS, [
   setze([...PROFIL_P, "widgets", "werkzeug_a"], adresseImVertrag(WIDGET_CALL)),
   setze([...PROFIL_P, "ressourcen"], HERMES_WIDGETS.map((widgetId) => ({ uri: adresseImVertrag(widgetId), mimeType: WIDGET_MIME }))),
 ]);
-const VIER_ADRESSEN = Object.freeze(HERMES_WIDGETS.map((widgetId) => (widgetId === WIDGET_CALL ? CALL_ALT : adresseMitKennung(widgetId, `${widgetId} wie veroeffentlicht`))));
-const DREI_OHNE_CALL = VIER_ADRESSEN.filter((uri) => uri !== CALL_ALT);
 const MARKE_M = Object.freeze({ datum: "2026-01-03", stand_sha256: standSha256(STAND_VIER_WIDGETS) });
 const MARKE_M_SPAETER = Object.freeze({ ...MARKE_M, datum: "2026-01-04" });
-const vierUnter = (liste, marke) => nachVeroeffentlichung(STAND_VIER_WIDGETS, liste, marke);
-const fassung = (quelle, liste, marke) => ({ quelle, vertrag: vierUnter(liste, marke) });
-const geschuetztVier = (vertrag) => geschuetzteUriBefunde(vertrag, { standZu: standAus(BASIS, STAND_VIER_WIDGETS) });
+const vierUnter = (marke) => nachVeroeffentlichung(STAND_VIER_WIDGETS, marke);
+const fassung = (quelle, marke) => ({ quelle, vertrag: vierUnter(marke) });
 const sperreVier = (vertrag, fruehereVertraege) =>
   veroeffentlichungsBefunde(vertrag, { standZu: standAus(BASIS, STAND_VIER_WIDGETS), fruehereVertraege });
-
-test("Kompatibilitaetsvertrag U4: veroeffentlichter Stand mit vier Widgets und vier passenden Adressen ist gueltig (Gegenprobe)", () => {
-  assert.deepEqual(geschuetztVier(vierUnter(VIER_ADRESSEN, MARKE_M)), []);
-});
-
-test("Kompatibilitaetsvertrag U4: Kontrolle Widget des veroeffentlichten Stands ohne gelistete Adresse liefert einen Befund", () => {
-  const ohneCalls = VIER_ADRESSEN.filter((uri) => !uri.startsWith("ui://hermes/calls/"));
-  const befunde = geschuetztVier(vierUnter(ohneCalls, MARKE_M));
-  assert.equal(befunde.length, 1, befunde.join("\n"));
-  assert.ok(befunde[0].includes("calls"), befunde[0]);
-  assert.ok(befunde[0].includes(`#${RUNBOOK_ANKER.widget}`), befunde[0]);
-});
-
-test("Kompatibilitaetsvertrag U4: Kontrolle gelistete Adresse ohne Kennung liefert keine URI des Stands und ein Widget ohne Adresse", () => {
-  const befunde = geschuetztVier(vierUnter([...DREI_OHNE_CALL, CALL_OHNE_KENNUNG], MARKE_M));
-  assert.ok(befunde.some((zeile) => zeile.includes(CALL_OHNE_KENNUNG) && zeile.includes("keine URI des veroeffentlichten Stands")), befunde.join("\n"));
-  assert.ok(befunde.some((zeile) => zeile.includes(`Widget ${WIDGET_CALL} `) && zeile.includes(`#${RUNBOOK_ANKER.widget}`)), befunde.join("\n"));
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle Adresse unter derselben Marke ersetzt liefert einen Befund", () => {
-  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)];
-  const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M), frueher);
-  assert.equal(befunde.length, 1, `genau die ersetzte Adresse ist ein Befund: ${befunde.join("\n")}`);
-  for (const teil of [CALL_ALT, "fassung-unter-m", `#${RUNBOOK_ANKER.widget}`]) assert.ok(befunde[0].includes(teil), befunde[0]);
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle je fehlender Adresse genau ein Befund, auch wenn drei fruehere Fassungen sie listen", () => {
-  const frueher = ["fassung-1", "fassung-2", "fassung-3"].map((quelle) => fassung(quelle, VIER_ADRESSEN, MARKE_M));
-  const einzeln = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M), frueher);
-  assert.equal(einzeln.length, 1, einzeln.join("\n"));
-  assert.ok(einzeln[0].includes(CALL_ALT), einzeln[0]);
-  const [ersteAndere, ...uebrige] = DREI_OHNE_CALL;
-  const zweiFehlen = sperreVier(vierUnter([...uebrige, CALL_NEU], MARKE_M), frueher);
-  assert.equal(zweiFehlen.length, 2, zweiFehlen.join("\n"));
-  for (const uri of [CALL_ALT, ersteAndere]) assert.ok(zweiFehlen.some((zeile) => zeile.includes(uri)), zweiFehlen.join("\n"));
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle eine Adresse, die nur eine von drei frueheren Fassungen listet, nennt diese Fassung", () => {
-  const frueher = [
-    fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
-    fassung("fassung-2-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M),
-    fassung("fassung-3", VIER_ADRESSEN, MARKE_M),
-  ];
-  const befunde = sperreVier(vierUnter(VIER_ADRESSEN, MARKE_M), frueher);
-  assert.equal(befunde.length, 1, befunde.join("\n"));
-  for (const teil of [CALL_NEU, "fassung-2-neue-adresse-dazu"]) assert.ok(befunde[0].includes(teil), befunde[0]);
-});
 
 const RESSOURCEN_OHNE_CALL = HERMES_WIDGETS.filter((widgetId) => widgetId !== WIDGET_CALL).map((widgetId) => ({
   uri: adresseImVertrag(widgetId),
@@ -888,150 +777,31 @@ const WIDGET_BRUECHE = [
 ];
 
 for (const [name, operationen, merkmal] of WIDGET_BRUECHE) {
-  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} bleibt gesperrt, obwohl die Liste alle vier Widgets nennt`, () => {
+  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} bleibt gesperrt`, () => {
     const stand = abgeleitet(STAND_VIER_WIDGETS, operationen);
-    const vertrag = vierUnter(VIER_ADRESSEN, MARKE_M);
+    const vertrag = vierUnter(MARKE_M);
     const eintrag = { ...ERSTFASSUNG, art: "bruch", stand_sha256: standSha256(stand) };
     const geaendert = { ...vertrag, ...stand, aenderungen: [...vertrag.aenderungen, eintrag] };
-    const befunde = sperreVier(geaendert, [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)]);
+    const befunde = sperreVier(geaendert, [fassung("fassung-unter-m", MARKE_M)]);
     assert.equal(befunde.length, 1, `der Bruch am veroeffentlichten Widget muss gesperrt sein: ${befunde.join("\n")}`);
     assert.ok(befunde[0].startsWith("gesperrt nach der Veroeffentlichung") && befunde[0].includes(merkmal), befunde[0]);
   });
 }
 
-test("Kompatibilitaetsvertrag U5: neue Adresse unter derselben Marke dazu ist gueltig (Gegenprobe)", () => {
-  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)];
-  assert.deepEqual(sperreVier(vierUnter([...VIER_ADRESSEN, CALL_NEU], MARKE_M), frueher), []);
+test("Kompatibilitaetsvertrag U5: Kontrolle Marke per datum vorgerueckt ohne Fassung desselben Stands unter der bisherigen Marke liefert einen Befund", () => {
+  const befunde = sperreVier(vierUnter(MARKE_M_SPAETER), [{ quelle: "nur-die-marke", vertrag: { veroeffentlichung: MARKE_M } }]);
+  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
 });
 
-const VORRUECKEN_GLEICHER_STAND = [
-  [
-    "Marke per datum vorgerueckt und Adresse getauscht in einer Fassung",
-    [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)],
-    vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER),
-  ],
-  [
-    "Marke per datum vorgerueckt ohne Fassung desselben Stands unter der bisherigen Marke",
-    [{ quelle: "nur-die-marke", vertrag: { veroeffentlichung: MARKE_M } }],
-    vierUnter(VIER_ADRESSEN, MARKE_M_SPAETER),
-  ],
-];
-
-for (const [name, fruehereVertraege, vertrag] of VORRUECKEN_GLEICHER_STAND) {
-  test(`Kompatibilitaetsvertrag U5: Kontrolle ${name} liefert einen Befund`, () => {
-    const befunde = sperreVier(vertrag, fruehereVertraege);
-    assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
-  });
-}
-
 test("Kompatibilitaetsvertrag U5: Kontrolle gleicher Stand mit frueherem datum als die bisherige Marke liefert einen Befund", () => {
-  const frueher = [fassung("spaetere-marke", VIER_ADRESSEN, MARKE_M_SPAETER)];
-  const befunde = sperreVier(vierUnter(VIER_ADRESSEN, MARKE_M), frueher);
+  const frueher = [fassung("spaetere-marke", MARKE_M_SPAETER)];
+  const befunde = sperreVier(vierUnter(MARKE_M), frueher);
   assert.ok(befunde.some((zeile) => zeile.includes("spaetere-marke") && zeile.includes("nur vorwaerts")), befunde.join("\n"));
 });
 
-test("Kompatibilitaetsvertrag U5: rechtmaessiger Weg nach einer Widget-Aenderung ist gueltig (Gegenprobe)", () => {
-  const frueher = [
-    fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
-    fassung("fassung-2-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M),
-  ];
-  const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER), frueher);
+test("Kompatibilitaetsvertrag U5: Marke bei gleichem Stand per datum nach Vorlauf vorgerueckt ist gueltig (Gegenprobe)", () => {
+  const befunde = sperreVier(vierUnter(MARKE_M_SPAETER), [fassung("fassung-unter-m", MARKE_M)]);
   assert.deepEqual(befunde, [], befunde.join("\n"));
-});
-
-const NACH_VORGERUECKTER_MARKE = Object.freeze([
-  fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
-  fassung("fassung-2-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M),
-  fassung("fassung-3-marke-vorgerueckt", [...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER),
-]);
-const CALL_NIE_GELISTET = adresseMitKennung(WIDGET_CALL, "call nie unter der bisherigen Marke gelistet");
-
-test("Kompatibilitaetsvertrag U5: Kontrolle nach vorgerueckter Marke eine nie gelistete Adresse gegen eine andere getauscht liefert Befunde", () => {
-  const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NIE_GELISTET], MARKE_M_SPAETER);
-  const befunde = sperreVier(vertrag, NACH_VORGERUECKTER_MARKE);
-  assert.equal(befunde.length, 1, `unter der schon vorgerueckten Marke ist das Tauschen nur ein fehlender Eintrag: ${befunde.join("\n")}`);
-  assert.ok(befunde[0].includes(`${CALL_NEU} fehlt`), `die entfernte Adresse fehlt: ${befunde.join("\n")}`);
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle unter der vorgerueckten Marke erst gewachsen, dann die alte Adresse gestrichen liefert genau den fehlenden Eintrag", () => {
-  const frueher = [
-    fassung("fassung-1", VIER_ADRESSEN, MARKE_M),
-    fassung("fassung-2-marke-vorgerueckt", VIER_ADRESSEN, MARKE_M_SPAETER),
-    fassung("fassung-3-neue-adresse-dazu", [...VIER_ADRESSEN, CALL_NEU], MARKE_M_SPAETER),
-  ];
-  const befunde = sperreVier(vierUnter([...DREI_OHNE_CALL, CALL_NEU], MARKE_M_SPAETER), frueher);
-  assert.equal(befunde.length, 1, `genau ein Befund fuer die gestrichene Adresse: ${befunde.join("\n")}`);
-  assert.ok(befunde[0].includes(`${CALL_ALT} fehlt`), `die gestrichene alte Adresse fehlt: ${befunde.join("\n")}`);
-  assert.ok(!OHNE_VORLAUF.test(befunde[0]), `kein Vorrücken, also kein Befund zum Vorlauf: ${befunde.join("\n")}`);
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle eine beim Vorruecken eingeschobene Adresse ohne Vorlauf bleibt ein Befund", () => {
-  const liste = [...DREI_OHNE_CALL, CALL_NIE_GELISTET];
-  const frueher = [fassung("fassung-1", VIER_ADRESSEN, MARKE_M), fassung("fassung-2-marke-vorgerueckt", liste, MARKE_M_SPAETER)];
-  const befunde = sperreVier(vierUnter(liste, MARKE_M_SPAETER), frueher);
-  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
-});
-
-test("Kompatibilitaetsvertrag U5: nach vorgerueckter Marke kommt unter ihr eine weitere Adresse dazu (Gegenprobe)", () => {
-  const vertrag = vierUnter([...DREI_OHNE_CALL, CALL_NEU, CALL_NIE_GELISTET], MARKE_M_SPAETER);
-  assert.deepEqual(sperreVier(vertrag, NACH_VORGERUECKTER_MARKE), []);
-  assert.deepEqual(sperreVier(vertrag, [...NACH_VORGERUECKTER_MARKE].reverse()), [], "unabhaengig von der Reihenfolge");
-});
-
-test("Kompatibilitaetsvertrag U4: Kontrolle neue call-Adresse am Draht, gelistet ist nur die alte, liefert einen Befund", () => {
-  const vertrag = vierUnter(VIER_ADRESSEN, MARKE_M);
-  const befunde = drahtAdressenBefunde(vertrag, "probe", drahtMitCall(CALL_NEU).probe);
-  assert.equal(befunde.length, 1, `genau die nicht gelistete Adresse ist ein Befund: ${befunde.join("\n")}`);
-  for (const teil of ["probe", CALL_NEU, `#${RUNBOOK_ANKER.widget}`]) assert.ok(befunde[0].includes(teil), befunde[0]);
-});
-
-test("Kompatibilitaetsvertrag U4: alle Draht-Adressen gelistet oder nichts veroeffentlicht ergibt keinen Befund (Gegenprobe)", () => {
-  const draht = drahtMitCall(CALL_NEU, CALL_ALT).probe;
-  assert.deepEqual(drahtAdressenBefunde(vierUnter([...VIER_ADRESSEN, CALL_NEU], MARKE_M), "probe", draht), []);
-  assert.deepEqual(drahtAdressenBefunde(vierUnter([], null), "probe", draht), [], "ohne Veroeffentlichung gilt die Regel nicht");
-});
-
-const FUENFTES_WIDGET = "fuenftes";
-const FUENFTE_ADRESSE = adresseMitKennung(FUENFTES_WIDGET, "fuenftes Widget");
-const STAND_FUENF_WIDGETS = abgeleitet(STAND_VIER_WIDGETS, [
-  setze([...PROFIL_P, "ressourcen"], [...HERMES_WIDGETS, FUENFTES_WIDGET].sort().map((widgetId) => ({ uri: adresseImVertrag(widgetId), mimeType: WIDGET_MIME }))),
-]);
-const MARKE_FUENF = Object.freeze({ datum: "2026-01-04", stand_sha256: standSha256(STAND_FUENF_WIDGETS) });
-const FUENF_STAENDE = standAus(BASIS, STAND_VIER_WIDGETS, STAND_FUENF_WIDGETS);
-function fuenfUnter(liste, marke) {
-  const eintraege = [
-    { ...ERSTFASSUNG, art: "bruch", stand_sha256: standSha256(STAND_VIER_WIDGETS) },
-    { ...ERSTFASSUNG, art: "additiv", stand_sha256: standSha256(STAND_FUENF_WIDGETS) },
-  ];
-  return { ...STAND_FUENF_WIDGETS, veroeffentlichte_widget_uris: liste, veroeffentlichung: marke, aenderungen: [ERSTFASSUNG, ...eintraege] };
-}
-const FUENF_UNTER_M = Object.freeze({ quelle: "fuenftes-unter-m", vertrag: fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_M) });
-const sperreFuenf = (vertrag, fruehereVertraege) => veroeffentlichungsBefunde(vertrag, { standZu: FUENF_STAENDE, fruehereVertraege });
-
-test("Kompatibilitaetsvertrag U4: Adresse eines additiv neuen fuenften Widgets darf gelistet sein (Gegenprobe)", () => {
-  const befunde = geschuetzteUriBefunde(FUENF_UNTER_M.vertrag, { standZu: FUENF_STAENDE });
-  assert.deepEqual(befunde, [], `die Adresse eines Widgets des aktuellen Stands ist erlaubt: ${befunde.join("\n")}`);
-});
-
-test("Kompatibilitaetsvertrag U4: Kontrolle Adresse eines fuenften Widgets ohne Veroeffentlichung liefert einen Befund", () => {
-  const befunde = geschuetzteUriBefunde(fuenfUnter([FUENFTE_ADRESSE], null), { standZu: FUENF_STAENDE });
-  assert.ok(befunde.some((zeile) => zeile.includes(FUENFTE_ADRESSE) && zeile.includes("keine URI des veroeffentlichten Stands")), befunde.join("\n"));
-});
-
-test("Kompatibilitaetsvertrag U5: fuenftes Widget unter Marke M gelistet, dann Marke darauf vorgerueckt ist gueltig (Gegenprobe)", () => {
-  const unterM = sperreFuenf(FUENF_UNTER_M.vertrag, [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M)]);
-  assert.deepEqual(unterM, [], unterM.join("\n"));
-  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M), FUENF_UNTER_M];
-  const vertrag = fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_FUENF);
-  const vorgerueckt = sperreFuenf(vertrag, frueher);
-  assert.deepEqual(vorgerueckt, [], vorgerueckt.join("\n"));
-  assert.deepEqual(geschuetzteUriBefunde(vertrag, { standZu: FUENF_STAENDE }), []);
-});
-
-test("Kompatibilitaetsvertrag U5: Kontrolle Marke auf ein fuenftes Widget vorgerueckt, das unter M nie gelistet war, liefert einen Befund", () => {
-  const frueher = [fassung("fassung-unter-m", VIER_ADRESSEN, MARKE_M), { quelle: "fuenftes-ungelistet", vertrag: fuenfUnter(VIER_ADRESSEN, MARKE_M) }];
-  const befunde = sperreFuenf(fuenfUnter([...VIER_ADRESSEN, FUENFTE_ADRESSE], MARKE_FUENF), frueher);
-  assert.ok(befunde.some((zeile) => OHNE_VORLAUF.test(zeile)), befunde.join("\n"));
 });
 
 const PROBE_IDENTITAET = ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
@@ -1051,7 +821,7 @@ const EINTRAG_ZWEIG_VOR_MERGE = additiverEintrag(STAND_ZWEIG_VOR_MERGE, "2026-01
 const EINTRAG_ZWEIG_NACH_MERGE = additiverEintrag(STAND_ZWEIG_NACH_MERGE, "2026-01-06");
 const MARKE_M1 = Object.freeze({ datum: "2026-01-04", stand_sha256: standSha256(STAND_M1) });
 const vertragsDatei = (stand, aenderungen, marke = MARKE_BASIS) => {
-  const vertrag = { ...stand, veroeffentlichte_widget_uris: [], aenderungen, ...(marke ? { veroeffentlichung: marke } : {}) };
+  const vertrag = { ...stand, aenderungen, ...(marke ? { veroeffentlichung: marke } : {}) };
   return `${JSON.stringify(vertrag, null, JSON_EINRUECKUNG)}\n`;
 };
 const ENDFASSUNG = Object.freeze({

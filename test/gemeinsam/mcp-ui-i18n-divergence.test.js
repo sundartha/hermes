@@ -194,7 +194,8 @@ async function ausgelieferteWidgets() {
   const fakeServer = {
     registerTool() {},
     registerResource(...resourceArgs) {
-      const [, , , readCallback] = resourceArgs;
+      const [, uri, , readCallback] = resourceArgs;
+      if (typeof uri !== "string") return;
       leser.push(readCallback);
     },
   };
