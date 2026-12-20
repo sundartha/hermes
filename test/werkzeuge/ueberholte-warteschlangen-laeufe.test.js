@@ -13,6 +13,7 @@ const SKRIPT_URL = new URL("../../scripts/ci/ueberholt.mjs", import.meta.url);
 const SKRIPT = fileURLToPath(SKRIPT_URL);
 const CI_TEXT = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const WORKFLOW = parse(CI_TEXT);
+const HERMES_EINGABEN = {};
 const CODEOWNERS = readFileSync(new URL("../../.github/CODEOWNERS", import.meta.url), "utf8");
 const GITHUB_API = "https://api.github.com";
 const FREMDE_BASIS = "https://boese.example";
@@ -499,7 +500,7 @@ function laeuftBei(name, ereignis, aktion) {
   const bedingung = job(name).if;
   if (bedingung === undefined) return true;
   const github = { event_name: ereignis, event: { action: aktion } };
-  return Boolean(new Function("github", "always", `return ${bedingung};`)(github, () => true));
+  return Boolean(new Function("github", "always", "inputs", `return ${bedingung};`)(github, () => true, HERMES_EINGABEN));
 }
 
 test("CI ueberholt: der Job läuft nur bei merge_group", () => {
@@ -556,7 +557,7 @@ function mitOptionalemZugriff(ausdruck) {
 function concurrencyGruppe(github) {
   const teile = WORKFLOW.concurrency.group.split(/\$\{\{|\}\}/);
   return teile
-    .map((teil, index) => (index % 2 ? String(new Function("github", `return ${mitOptionalemZugriff(teil)};`)(github) ?? "") : teil))
+    .map((teil, index) => (index % 2 ? String(new Function("github", "inputs", `return ${mitOptionalemZugriff(teil)};`)(github, HERMES_EINGABEN) ?? "") : teil))
     .join("");
 }
 

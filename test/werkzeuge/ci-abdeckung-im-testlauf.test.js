@@ -5,9 +5,12 @@ import { posix, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
+import { umgebungVon } from "../helpers/workflow-ausdruck.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
+const HERMES_EINGABEN = {};
 const MUTANTEN_FRIST_MINUTEN = 15;
 const ARTEFAKT_TESTLAUF = "testlauf-${{ matrix.teil }}";
 const ABDECKUNG_DATEI = "abdeckung-${{ matrix.teil }}.json";
@@ -60,7 +63,7 @@ function laeuft(name, github, needs = {}) {
   };
   const ausdruck = bedingung === undefined ? "true" : alsJavaScript(bedingung);
   const mitStatus = STATUSFUNKTION.test(String(bedingung ?? "")) ? ausdruck : `success() && (${ausdruck})`;
-  return Boolean(new Function("github", "needs", ...Object.keys(funktionen), `return ${mitStatus};`)(github, needs, ...Object.values(funktionen)));
+  return Boolean(new Function("github", "needs", "inputs", ...Object.keys(funktionen), `return ${mitStatus};`)(github, needs, HERMES_EINGABEN, ...Object.values(funktionen)));
 }
 
 const pr = (action, zusatz = {}) => ({ event_name: "pull_request", sha: SHA, event: { action, pull_request: { number: PR_NUMMER, head: { sha: SHA } }, ...zusatz } });
@@ -186,7 +189,7 @@ test("Kein Job außer tests startet den Testbestand unter test/; mutanten misst 
 function pflichtJobsSchritt(needs) {
   const schritt = schritte("ci").find((eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich");
   assert.ok(schritt, "ci hat den Schritt Alle Pflicht-Jobs erfolgreich");
-  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, NEEDS: JSON.stringify(needs) } });
+  const lauf = spawnSync("bash", ["-c", schritt.run], { encoding: "utf8", timeout: PROZESS_FRIST_MS, env: { ...process.env, ...umgebungVon(schritt, { inputs: HERMES_EINGABEN, needs }), NEEDS: JSON.stringify(needs) } });
   return { status: lauf.status, ausgabe: lauf.stdout + lauf.stderr };
 }
 

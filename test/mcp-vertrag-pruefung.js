@@ -76,14 +76,34 @@ export function werkzeugMerkmale(tool) {
 const nachUri = (links, rechts) => (links.uri < rechts.uri ? -1 : Number(links.uri > rechts.uri));
 export const widgetUri = (tool) => tool._meta?.ui?.resourceUri;
 
+const WIDGET_URI = /^ui:\/\/hermes\/([a-z0-9-]+)\/([0-9a-f]{64})\.html$/;
+const HERMES_WIDGET = /^ui:\/\/hermes\/([a-z0-9-]+)\//;
+export const KENNUNG_PLATZHALTER = "{kennung}";
+
+export function widgetUriTeile(uri) {
+  const treffer = WIDGET_URI.exec(uri ?? "");
+  return treffer ? { widgetId: treffer[1], kennung: treffer[2] } : null;
+}
+
+export function normalisierteWidgetUri(uri) {
+  const teile = widgetUriTeile(uri);
+  return teile ? `ui://hermes/${teile.widgetId}/${KENNUNG_PLATZHALTER}.html` : uri;
+}
+
+function ohneDoppelte(ressourcen) {
+  const gesehen = new Map(ressourcen.map((eintrag) => [kanonisch(eintrag), eintrag]));
+  return [...gesehen.values()];
+}
+
 function profilStand({ tools, resources = [] }) {
   const mitSchema = tools.filter((tool) => tool.securitySchemes !== undefined);
   const mitWidget = tools.filter((tool) => widgetUri(tool) !== undefined);
+  const ressourcen = resources.map(({ uri, mimeType }) => ({ uri: normalisierteWidgetUri(uri), mimeType }));
   return {
     werkzeuge: tools.map((tool) => tool.name).sort(),
     sicherheitsschemata: Object.fromEntries(mitSchema.map((tool) => [tool.name, tool.securitySchemes])),
-    widgets: Object.fromEntries(mitWidget.map((tool) => [tool.name, widgetUri(tool)])),
-    ressourcen: resources.map(({ uri, mimeType }) => ({ uri, mimeType })).sort(nachUri),
+    widgets: Object.fromEntries(mitWidget.map((tool) => [tool.name, normalisierteWidgetUri(widgetUri(tool))])),
+    ressourcen: ohneDoppelte(ressourcen).sort(nachUri),
   };
 }
 
@@ -421,13 +441,6 @@ export function pruefeKette(vertrag, { standZu, fruehereKetten }) {
 export const fehlendeVeroeffentlichteUris = (veroeffentlicht, lesbar) =>
   veroeffentlicht.filter((uri) => !lesbar.includes(uri));
 
-const WIDGET_URI = /^ui:\/\/hermes\/([a-z0-9-]+)\/v([1-9]\d*)\.html$/;
-
-export function widgetUriTeile(uri) {
-  const treffer = WIDGET_URI.exec(uri);
-  return treffer ? { widgetId: treffer[1], version: Number(treffer[2]) } : null;
-}
-
 function standUris(stand) {
   const profile = Object.values(stand.profile ?? {});
   const uris = profile.flatMap((profil) => [
@@ -437,34 +450,88 @@ function standUris(stand) {
   return [...new Set(uris)].sort();
 }
 
+function widgetsDerUris(uris) {
+  const widgetIds = uris.map((uri) => HERMES_WIDGET.exec(uri)?.[1]).filter(Boolean);
+  return [...new Set(widgetIds)].sort();
+}
+
+function fehlendeWidgetBefunde(veroeffentlicht, gelistet) {
+  const mitKennung = new Set(gelistet.map((uri) => widgetUriTeile(uri)?.widgetId).filter(Boolean));
+  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.widget}`;
+  return widgetsDerUris(veroeffentlicht)
+    .filter((widgetId) => !mitKennung.has(widgetId))
+    .map((widgetId) => `veroeffentlichte_widget_uris: keine Adresse mit Kennung fuer das Widget ${widgetId} des veroeffentlichten Stands (${wo})`);
+}
+
 export function geschuetzteUriBefunde(vertrag, { standZu }) {
   const marke = vertrag.veroeffentlichung ?? null;
   const live = marke ? standZu(marke.stand_sha256) : undefined;
   const veroeffentlicht = live ? standUris(live) : [];
-  return nurIn(vertrag.veroeffentlichte_widget_uris ?? [], veroeffentlicht).map(
-    (uri) => `veroeffentlichte_widget_uris: ${uri} ist keine URI des veroeffentlichten Stands - aus der Liste nehmen`,
+  const aktuell = live ? standUris(vertrag) : [];
+  const gelistet = vertrag.veroeffentlichte_widget_uris ?? [];
+  const erlaubt = (uri) =>
+    veroeffentlicht.includes(normalisierteWidgetUri(uri)) || (widgetUriTeile(uri) !== null && aktuell.includes(normalisierteWidgetUri(uri)));
+  const fremd = gelistet.filter((uri) => !erlaubt(uri));
+  return [
+    ...fremd.map((uri) => `veroeffentlichte_widget_uris: ${uri} ist keine URI des veroeffentlichten Stands - aus der Liste nehmen`),
+    ...(live ? fehlendeWidgetBefunde(veroeffentlicht, gelistet) : []),
+  ];
+}
+
+export function drahtAdressenBefunde(vertrag, profilId, draht) {
+  if (!vertrag.veroeffentlichung) return [];
+  const gelistet = vertrag.veroeffentlichte_widget_uris ?? [];
+  const amDraht = [...draht.tools.map(widgetUri), ...(draht.resources ?? []).map((eintrag) => eintrag.uri)].filter(Boolean);
+  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.widget}`;
+  return nurIn([...new Set(amDraht)].sort(), gelistet).map(
+    (uri) => `${profilId}: ${uri} steht am Draht, aber nicht in veroeffentlichte_widget_uris - jede Widget-Adresse am Draht listen (${wo})`,
   );
 }
 
-const vertraeglicherBruch = (eintrag, geschuetzt) => eintrag.alteUri !== undefined && geschuetzt.includes(eintrag.alteUri);
-
 const kettenIndex = (vertrag, hash) => (vertrag.aenderungen ?? []).findIndex((eintrag) => eintrag.stand_sha256 === hash);
 const markeVon = (frueher) => frueher.vertrag.veroeffentlichung ?? null;
+const listeVon = (vertrag) => vertrag.veroeffentlichte_widget_uris ?? [];
+const gleicheMarke = (links, rechts) =>
+  Boolean(links && rechts) && links.stand_sha256 === rechts.stand_sha256 && links.datum === rechts.datum;
+
+function markenRueckschritt(vertrag, marke, frueher) {
+  const veroeffentlichung = markeVon(frueher);
+  if (kettenIndex(vertrag, marke.stand_sha256) < kettenIndex(vertrag, veroeffentlichung.stand_sha256)) {
+    return `veroeffentlichung: zeigt auf einen aelteren Stand als in ${frueher.quelle} - nur vorwaerts`;
+  }
+  if (marke.stand_sha256 === veroeffentlichung.stand_sha256 && (marke.datum ?? "") < (veroeffentlichung.datum ?? "")) {
+    return `veroeffentlichung: zeigt bei gleichem Stand auf ein frueheres datum als in ${frueher.quelle} - nur vorwaerts`;
+  }
+  return null;
+}
 
 function markenHistorieBefunde(vertrag, marke, fruehereVertraege) {
   const befunde = [];
   for (const frueher of fruehereVertraege) {
-    const veroeffentlichung = markeVon(frueher);
-    if (!veroeffentlichung) continue;
+    if (!markeVon(frueher)) continue;
     if (!marke) {
       befunde.push(`veroeffentlichung: entfernt, stand in ${frueher.quelle} - die Marke wandert nur vorwaerts`);
       continue;
     }
-    if (kettenIndex(vertrag, marke.stand_sha256) < kettenIndex(vertrag, veroeffentlichung.stand_sha256)) {
-      befunde.push(`veroeffentlichung: zeigt auf einen aelteren Stand als in ${frueher.quelle} - nur vorwaerts`);
-    }
+    const rueckschritt = markenRueckschritt(vertrag, marke, frueher);
+    if (rueckschritt) befunde.push(rueckschritt);
   }
   return befunde;
+}
+
+const unterMarke = (fruehereVertraege, marke) => fruehereVertraege.filter((frueher) => gleicheMarke(markeVon(frueher), marke));
+
+function nurWachsendBefunde(vertrag, marke, fruehereVertraege) {
+  const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.widget}`;
+  const unterDerselbenMarke = unterMarke(fruehereVertraege, marke);
+  const bisherGelistet = [...new Set(unterDerselbenMarke.flatMap((frueher) => listeVon(frueher.vertrag)))];
+  return nurIn(bisherGelistet, listeVon(vertrag)).map((uri) => {
+    const { quelle } = unterDerselbenMarke.find((frueher) => listeVon(frueher.vertrag).includes(uri));
+    return (
+      `veroeffentlichte_widget_uris: ${uri} fehlt, stand in ${quelle} unter derselben Marke - ` +
+      `unter derselben Marke nur wachsend, herausnehmen erst mit vorgerueckter Marke (${wo})`
+    );
+  });
 }
 
 function markenBruchBefunde(vertrag, marke, standZu) {
@@ -474,42 +541,59 @@ function markenBruchBefunde(vertrag, marke, standZu) {
   }
   const live = standZu(marke.stand_sha256);
   if (!live) return ["veroeffentlichung: veroeffentlichter Stand nicht auffindbar - je Ketteneintrag ein Commit"];
-  const geschuetzt = vertrag.veroeffentlichte_widget_uris ?? [];
-  const gesperrt = klassifiziere(live, vertrag).filter(
-    (eintrag) => eintrag.art === "bruch" && !vertraeglicherBruch(eintrag, geschuetzt),
-  );
+  const gesperrt = klassifiziere(live, vertrag).filter((eintrag) => eintrag.art === "bruch");
   const wo = `docs/RUNBOOK-MCP-UPDATE.md#${RUNBOOK_ANKER.sperre}`;
   return gesperrt.map((eintrag) => `gesperrt nach der Veroeffentlichung (${wo}): ${befundZeile(eintrag)}`);
 }
 
-function istVorlauf(frueher, marke, { bisher, standZu }) {
+function istVorlauf(frueher, marke, { bisher, standZu, liste }) {
   const vertrag = frueher.vertrag;
   if (standSha256(vertrag) !== marke.stand_sha256) return false;
-  if (markeVon(frueher)?.stand_sha256 !== bisher.stand_sha256) return false;
+  if (!gleicheMarke(markeVon(frueher), bisher)) return false;
+  if (nurIn(liste, listeVon(vertrag)).length > 0) return false;
   return markenBruchBefunde(vertrag, bisher, standZu).length === 0;
 }
 
+function spaetereMarke(vertrag, links, rechts) {
+  const abstand = kettenIndex(vertrag, rechts.stand_sha256) - kettenIndex(vertrag, links.stand_sha256);
+  if (abstand !== 0) return abstand > 0 ? rechts : links;
+  return (rechts.datum ?? "") > (links.datum ?? "") ? rechts : links;
+}
+
 function bisherigeMarke(vertrag, marke, fruehereVertraege) {
-  const andere = fruehereVertraege.map(markeVon).filter((frueher) => frueher && frueher.stand_sha256 !== marke.stand_sha256);
-  const index = (frueher) => kettenIndex(vertrag, frueher.stand_sha256);
-  return andere.reduce((neueste, frueher) => (index(frueher) > index(neueste) ? frueher : neueste), andere[0]);
+  const andere = fruehereVertraege.map(markeVon).filter((frueher) => frueher && !gleicheMarke(frueher, marke));
+  return andere.reduce((neueste, frueher) => spaetereMarke(vertrag, neueste, frueher), andere[0]);
+}
+
+function listeBeimVorruecken(vertrag, marke, fruehereVertraege) {
+  const aktuell = listeVon(vertrag);
+  const committet = unterMarke(fruehereVertraege, marke).map((frueher) => listeVon(frueher.vertrag));
+  if (committet.length === 0) return aktuell;
+  return committet[0].filter((uri) => committet.every((liste) => liste.includes(uri)));
 }
 
 function vorlaufBefunde(vertrag, marke, { standZu, fruehereVertraege }) {
   const bisher = bisherigeMarke(vertrag, marke, fruehereVertraege);
   if (!bisher) return [];
-  if (fruehereVertraege.some((frueher) => istVorlauf(frueher, marke, { bisher, standZu }))) return [];
+  const liste = listeBeimVorruecken(vertrag, marke, fruehereVertraege);
+  if (fruehereVertraege.some((frueher) => istVorlauf(frueher, marke, { bisher, standZu, liste }))) return [];
   return [
-    `veroeffentlichung: ${marke.stand_sha256} war nie unter der bisherigen Marke committet und dort sperrfrei - ` +
-      "erst den Stand unter der alten Marke committen, die Marke erst nach der Freigabe vorruecken",
+    `veroeffentlichung: ${marke.stand_sha256} war nie unter der bisherigen Marke committet und dort sperrfrei ` +
+      "mit jeder Adresse der aktuellen veroeffentlichte_widget_uris - erst Stand und Liste unter der alten Marke committen, " +
+      "die Marke erst nach der Freigabe vorruecken",
   ];
 }
 
 export function veroeffentlichungsBefunde(vertrag, umgebung) {
   const marke = vertrag.veroeffentlichung ?? null;
   const befunde = markenHistorieBefunde(vertrag, marke, umgebung.fruehereVertraege);
-  if (marke) befunde.push(...markenBruchBefunde(vertrag, marke, umgebung.standZu), ...vorlaufBefunde(vertrag, marke, umgebung));
-  return befunde;
+  if (!marke) return befunde;
+  return [
+    ...befunde,
+    ...markenBruchBefunde(vertrag, marke, umgebung.standZu),
+    ...vorlaufBefunde(vertrag, marke, umgebung),
+    ...nurWachsendBefunde(vertrag, marke, umgebung.fruehereVertraege),
+  ];
 }
 
 export const interneKennungen = (text) => [...text.matchAll(INTERNE_KENNUNG)].map(([kennung]) => kennung);
