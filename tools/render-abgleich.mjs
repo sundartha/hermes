@@ -39,8 +39,12 @@ const NACH_KOMMENTAR = /\s+#.*$/;
 const TEIL_TITEL = /Ist-Stand (\d+) von (\d+)$/;
 const NAME_GEHEIM = /secret|passw|private|credential|api_?key|salt|signing|dsn|_key$|_token$|^token(?:_|$)/i;
 const BEZEICHNER = new RegExp(`[a-z]+(?:-(?:[a-z]+|\\d{1,${DATUM_STELLEN}}))+`, "g");
-const WERT_GEHEIM_OHNE_BEZEICHNER = [/[A-Za-z0-9_-]{24,}/, /\+?\d(?:[\s().-]?\d){8,}/];
+const BEZEICHNER_TEILE_HOECHSTENS = 4;
+const WERT_GEHEIM_OHNE_BEZEICHNER = [/[A-Za-z0-9_-]{24,}/, /\+?\d(?:[\s().\/-]{0,4}\d){8,}/];
 const WERT_GEHEIM = [
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+  /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/,
+  /[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\/\d|(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}/i,
   /(?:^|[^A-Za-z0-9])(?:sk|pk|rk|ghp|gho|ghs|whsec)[-_][A-Za-z0-9_-]{8,}/,
   /(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[A-Z])[A-Za-z0-9]{16,}/,
   /[^\s@/]+@[^\s@]+\.[A-Za-z]{2,}/,
@@ -130,7 +134,7 @@ function text(wert) {
 }
 
 function geheimartig(wert) {
-  const ohneBezeichner = wert.replace(BEZEICHNER, " ");
+  const ohneBezeichner = wert.replace(BEZEICHNER, (treffer) => (treffer.split("-").length > BEZEICHNER_TEILE_HOECHSTENS ? treffer : " "));
   return WERT_GEHEIM.some((muster) => muster.test(wert)) || WERT_GEHEIM_OHNE_BEZEICHNER.some((muster) => muster.test(ohneBezeichner));
 }
 
@@ -329,7 +333,7 @@ function dateiInfo(yaml, beispiel) {
     datenbanken: yaml?.databases ?? [],
     speicher: (yaml?.services ?? []).filter((dienst) => dienst.type === "keyvalue").map(({ name }) => name),
     gruppen: dateiGruppen(yaml),
-    geheim: new Set(eintraege.filter(({ sync }) => sync === false).map(({ key }) => key)),
+    geheim: new Set(eintraege.filter(({ sync, value }) => sync === false || value === undefined || value === null).map(({ key }) => key)),
     oeffentlich: new Set([...mitWert, ...beispielNamen(beispiel)]),
   };
 }
@@ -570,12 +574,16 @@ function nurAscii(json) {
   return json.replace(/\P{ASCII}/gu, alsEinheiten);
 }
 
+function randLeerzeichen(teil) {
+  return teil.replace(/^ +| +$/g, (leer) => "\\u0020".repeat(leer.length));
+}
+
 function anmerkungenSchreiben(stand) {
   const json = nurAscii(JSON.stringify(stand));
   const anzahl = Math.ceil(json.length / TEIL_ZEICHEN);
   if (anzahl > TEILE_HOECHSTENS) throw new Unvollstaendig("der Ist-Stand braucht mehr als zehn Anmerkungen");
   for (let nummer = 1; nummer <= anzahl; nummer += 1) {
-    const teil = json.slice((nummer - 1) * TEIL_ZEICHEN, nummer * TEIL_ZEICHEN);
+    const teil = randLeerzeichen(json.slice((nummer - 1) * TEIL_ZEICHEN, nummer * TEIL_ZEICHEN));
     const titel = maskieren(`render-abgleich Ist-Stand ${nummer} von ${anzahl}`, true);
     console.log(`::notice title=${titel}::${maskieren(teil, false)}`);
   }

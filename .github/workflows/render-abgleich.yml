@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   abgleich:
+    if: github.ref == 'refs/heads/master'
     name: Render gegen render.yaml
     runs-on: ubuntu-24.04
     timeout-minutes: 10
