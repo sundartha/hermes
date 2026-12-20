@@ -406,6 +406,58 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
     assert.deepEqual(await speicher.ereignisse(callId), []);
     assert.deepEqual(speicher.spiegel(callId), []);
   });
+
+  test("Lehnt die Datenbank das Ereignis beim Einfügen ab, scheitert das Anlegen mit Fehler, und es gibt weder Zeile noch Ereignis für den Anruf", async () => {
+    const speicher = await speicherMitMandant();
+    for (const anweisung of EREIGNIS_STOERUNG) await speicher.db.exec(anweisung);
+    const call = speicher.store.createCall({
+      direction: "outbound",
+      from: "+4915112345678",
+      to: "+4915199999999",
+      goal: "Test",
+      tenantId: MANDANT,
+      provider: "telnyx",
+    });
+    Object.assign(call, {
+      status: "completed",
+      answeredAt: ANGENOMMEN,
+      endedAt: nachSekunden(ANGENOMMEN, 61),
+    });
+
+    await assert.rejects(
+      speicher.store.persistCall(call.id),
+      "scheitert das Ereignis beim Anlegen eines beendeten Anrufs, scheitert das Anlegen mit Fehler",
+    );
+    await speicher.store.drainFlushes();
+
+    assert.equal(
+      await speicher.anruf(call.id),
+      undefined,
+      "es gibt keine Zeile für den Anruf, weder beendet ohne Ereignis noch aktiv ohne echtes Ende",
+    );
+    assert.deepEqual(await speicher.ereignisse(call.id), []);
+    assert.deepEqual(speicher.spiegel(call.id), []);
+  });
+
+  test("Scheitert nach dem Einfügen nur die Übernahme in den Spiegel, gilt das Anlegen als gelungen, und Zeile und Ereignis bleiben in der Datenbank", async () => {
+    const speicher = await speicherMitMandant();
+    Object.freeze(speicher.store.load().usageEvents);
+    const ende = nachSekunden(ANGENOMMEN, 61);
+
+    const callId = await schonBeendetAngelegterAnruf(speicher, { angenommen: ANGENOMMEN, ende });
+
+    assert.deepEqual(await speicher.anruf(callId), {
+      status: "completed",
+      answered_at: ANGENOMMEN,
+      ended_at: ende,
+      billed_at: null,
+    });
+    assert.deepEqual(
+      await speicher.ereignisse(callId),
+      [minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 2 })],
+      "das Ereignis bleibt in der Datenbank, auch wenn der Spiegel es nicht übernehmen konnte",
+    );
+  });
 });
 
 test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert; nach der Heilung bucht das nächste Ende genau ein Ereignis", async () => {
