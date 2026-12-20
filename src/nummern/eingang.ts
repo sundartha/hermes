@@ -1,16 +1,17 @@
 import type { AbgleichAbhaengigkeiten } from "../billing/abo-abgleich.ts";
-import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "../release-reconcile.ts";
+import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
-export { provisionNumber } from "../onboarding.ts";
-export { searchParamsForCountry } from "../telephony/provisioning-geo.ts";
-export { createQueue } from "../queue/registry.ts";
-export { makeMemoryQueue } from "../queue/adapters/memory/queue.ts";
-export { loeschtaktBefund } from "../queue/takt-pruefung.ts";
-export { runNummerntausch, starteNummerntausch } from "../worker/nummerntausch.ts";
-export { makeProvisioningOrchestrator } from "../worker/provisioning-orchestrator.ts";
-export { handleProvisionJob } from "../worker/provisioning.ts";
+export { provisionNumber } from "./onboarding.ts";
+export { requestNumberForPaidTenant, resolveProvisionRetry } from "./provision-trigger.ts";
+export { searchParamsForCountry } from "./provisioning-geo.ts";
+export { createQueue } from "./queue/registry.ts";
+export { makeMemoryQueue } from "./queue/adapters/memory/queue.ts";
+export { loeschtaktBefund } from "./queue/takt-pruefung.ts";
+export { runNummerntausch, starteNummerntausch } from "./nummerntausch.ts";
+export { makeProvisioningOrchestrator } from "./provisioning-orchestrator.ts";
+export { handleProvisionJob } from "./provisioning.ts";
 
-export { runNummernAbgleich } from "../billing/nummern-abgleich.ts";
+export { runNummernAbgleich } from "./nummern-abgleich.ts";
 
 export { releaseTenantNumbersOnErase };
 

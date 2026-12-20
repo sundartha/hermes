@@ -4,9 +4,9 @@ import {
   numberBusyReason,
   unbindOwnPlatformBindings,
   tenantNumbersForErase,
-} from "./store.js";
-import { NUMBER_STATUS } from "./begriffe/nummern.ts";
-import { fehlerText } from "./utils/fehler-text.ts";
+} from "../store.js";
+import { NUMBER_STATUS } from "../begriffe/nummern.ts";
+import { fehlerText } from "../utils/fehler-text.ts";
 
 type ReleaseNumber = Parameters<typeof numberBusyReason>[1];
 type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof tenantNumbersForErase>[0];

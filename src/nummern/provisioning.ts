@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { findNumber, kaufAnspruchVon } from "../store.js";
-import { provisionNumber } from "../onboarding.ts";
+import { provisionNumber } from "./onboarding.ts";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { KAUF_LAEUFT_STATUS } from "../begriffe/nummern-vergabe.ts";
 

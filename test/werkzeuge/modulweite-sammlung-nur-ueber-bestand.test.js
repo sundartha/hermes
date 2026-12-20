@@ -66,6 +66,13 @@ test("modulweite-sammlung: eine neue Map oder ein neues Set auf Modulebene unter
   }
 });
 
+test("modulweite-sammlung: in src/nummern/provisioning-geo.ts bleibt eine neue Map oder ein neues Set auf Modulebene rot", async () => {
+  for (const quelltext of NEUE_SAMMLUNGEN) {
+    const gefunden = await regelMeldungen("src/nummern/provisioning-geo.ts", quelltext);
+    assert.equal(gefunden.length, 1, `src/nummern/provisioning-geo.ts soll die modulweite Sammlung melden:\n${quelltext}`);
+  }
+});
+
 test("modulweite-sammlung: eine Sammlung innerhalb einer Funktion ist erlaubt", async () => {
   await regelEingeschaltet(IN_DEN_ORDNERN[0]);
   for (const datei of IN_DEN_ORDNERN) {

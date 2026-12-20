@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,25 +15,33 @@ const EINGANG_FUER_TESTS = "^src/nummern/eingang\\.ts$";
 const INNERE_DATEI = "src/nummern/probe.ts";
 const ABRECHNUNG = "src/billing/contract-end-cleanup.ts";
 const START = "src/server.js";
-const NUMMERN_ABGLEICH = "src/billing/nummern-abgleich.ts";
+const NUMMERN_ABGLEICH = "src/nummern/nummern-abgleich.ts";
 const NUMMERN_ORDNER = "src/nummern/";
-const BISHERIGE_INNERE_DATEIEN = [
-  "src/worker/nummerntausch.ts",
-  "src/worker/provisioning.ts",
-  "src/worker/provisioning-abgleich.ts",
-  "src/worker/provisioning-lauf.ts",
-  "src/worker/provisioning-orchestrator.ts",
-  "src/worker/provisioning-vergabe.ts",
-  "src/queue/registry.ts",
-  "src/queue/idempotency-key.ts",
-  "src/queue/takt-pruefung.ts",
-  "src/queue/zeitplan-frist.ts",
-  "src/queue/adapters/memory/queue.ts",
-  "src/queue/adapters/pgboss/queue.ts",
-  "src/onboarding.ts",
-  "src/release-reconcile.ts",
-  "src/telephony/provisioning-geo.ts",
+const UMZUG = [
+  { frueher: "src", jetzt: "src/nummern", namen: ["onboarding.ts", "release-reconcile.ts"] },
+  { frueher: "src/telephony", jetzt: "src/nummern", namen: ["provisioning-geo.ts"] },
+  { frueher: "src/billing", jetzt: "src/nummern", namen: ["nummern-abgleich.ts", "provision-trigger.ts"] },
+  {
+    frueher: "src/worker",
+    jetzt: "src/nummern",
+    namen: [
+      "nummerntausch.ts",
+      "provisioning.ts",
+      "provisioning-abgleich.ts",
+      "provisioning-lauf.ts",
+      "provisioning-orchestrator.ts",
+      "provisioning-vergabe.ts",
+    ],
+  },
+  {
+    frueher: "src/queue",
+    jetzt: "src/nummern/queue",
+    namen: ["registry.ts", "idempotency-key.ts", "takt-pruefung.ts", "zeitplan-frist.ts", "adapters/memory/queue.ts", "adapters/pgboss/queue.ts"],
+  },
 ];
+const pfadeIn = (ort) => UMZUG.flatMap((gruppe) => gruppe.namen.map((name) => `${gruppe[ort]}/${name}`));
+const INNERE_DATEIEN = pfadeIn("jetzt");
+const FRUEHERE_PFADE = pfadeIn("frueher");
 const NUTZT_VORHER = ["abrechnung", "elevenlabs"];
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]/g;
@@ -120,6 +128,16 @@ test("Nummern-Eingang: der Eingang liegt im Ordner src/nummern/ und gehört zu n
   assert.equal(bausteinVon(INNERE_DATEI), NUMMERN, `${INNERE_DATEI} muss über den Ordner src/nummern/ zu nummern gehören`);
 });
 
+test("Nummern-Eingang: der Baustein nummern besteht genau aus dem Ordner src/nummern/", () => {
+  assert.deepEqual(nummern.quellen, [NUMMERN_ORDNER], `quellen von nummern nennt nur ${NUMMERN_ORDNER}`);
+});
+
+test("Nummern-Eingang: alle Nummern-Dateien liegen mit unverändertem Namen unter src/nummern/ und nicht mehr am früheren Ort", () => {
+  const vorhanden = (pfad) => existsSync(join(WURZEL, pfad));
+  assert.deepEqual(INNERE_DATEIEN.filter((pfad) => !vorhanden(pfad)), [], `diese Dateien fehlen noch unter ${NUMMERN_ORDNER}`);
+  assert.deepEqual(FRUEHERE_PFADE.filter(vorhanden), [], "diese Dateien liegen noch am früheren Ort");
+});
+
 test("Nummern-Eingang: importiert die Abrechnung eine andere Datei des Bereichs, meldet die Prüfung „ist kein Eingang von nummern“", () => {
   const zeilen = keinEingangZeilen(befunde([{ von: ABRECHNUNG, nach: INNERE_DATEI }]));
   assert.equal(zeilen.length, 1, `erwartet genau einen Befund „ist kein Eingang von nummern“ für ${ABRECHNUNG} → ${INNERE_DATEI}, bekommen: ${JSON.stringify(zeilen)}`);
@@ -132,7 +150,7 @@ test("Nummern-Eingang: ein Import des Eingangs ist kein Befund „ist kein Einga
 test("Nummern-Eingang: Tests erreichen den Bereich nur über den Eingang", () => {
   const muster = (roh.testEingaenge ?? []).map((eintrag) => new RegExp(eintrag));
   assert.ok(roh.testEingaenge.includes(EINGANG_FUER_TESTS), `testEingaenge nennt ${EINGANG_FUER_TESTS}`);
-  const offen = BISHERIGE_INNERE_DATEIEN.filter((datei) => muster.some((eintrag) => eintrag.test(datei)));
+  const offen = [...INNERE_DATEIEN, ...FRUEHERE_PFADE].filter((datei) => muster.some((eintrag) => eintrag.test(datei)));
   assert.deepEqual(offen, [], "kein Muster in testEingaenge öffnet eine innere Datei des Bereichs nummern für Tests");
 });
 
@@ -161,34 +179,36 @@ test("Nummern-Eingang: den Tageslauf runNummernAbgleich bezieht außerhalb von s
   assert.deepEqual(vorbei, [], `erwartet keinen direkten Import von ${NUMMERN_ABGLEICH} außerhalb von ${NUMMERN_ORDNER}, gefunden: ${vorbei.join(", ")}`);
 });
 
-test("Nummern-Eingang: der Eingang reicht den Tageslauf runNummernAbgleich und die Freigabe nummernFreigabe weiter", async () => {
+test("Nummern-Eingang: der Eingang reicht den Tageslauf runNummernAbgleich, die Bestellung bezahlter Nummern und die Freigabe nummernFreigabe weiter", async () => {
   const eingang = await import("../../src/nummern/eingang.ts");
   assert.equal(typeof eingang.runNummernAbgleich, "function", "src/nummern/eingang.ts reicht runNummernAbgleich weiter");
+  assert.equal(typeof eingang.requestNumberForPaidTenant, "function", "src/nummern/eingang.ts reicht requestNumberForPaidTenant weiter");
+  assert.equal(typeof eingang.resolveProvisionRetry, "function", "src/nummern/eingang.ts reicht resolveProvisionRetry weiter");
   assert.equal(typeof eingang.nummernFreigabe?.gebeFehlgeschlageneNummernFrei, "function", "nummernFreigabe enthält gebeFehlgeschlageneNummernFrei");
   assert.equal(typeof eingang.nummernFreigabe?.releaseTenantNumbersOnErase, "function", "nummernFreigabe enthält releaseTenantNumbersOnErase");
 });
 
-const VORHANDEN = new Set(["src/nummern/eingang.ts", "src/queue/adapters/memory/queue.ts", "src/worker/provisioning.ts", "src/queue/registry.ts"]);
+const VORHANDEN = new Set(["src/nummern/eingang.ts", "src/nummern/queue/adapters/memory/queue.ts", "src/nummern/provisioning.ts", "src/nummern/queue/registry.ts"]);
 
 test("Nummern-Eingang: ein Kindskript, das eine Nummern-Datei über einen Template-Pfad mit Platzhalter lädt, zählt als Import am Eingang vorbei", () => {
-  const kindskript = "const skript = `import { makeMemoryQueue } from \"${WURZEL}/src/queue/adapters/memory/queue.ts\";`;";
-  assert.deepEqual(amEingangVorbei(geladenePfade(kindskript, VORHANDEN)), ["src/queue/adapters/memory/queue.ts"]);
+  const kindskript = "const skript = `import { makeMemoryQueue } from \"${WURZEL}/src/nummern/queue/adapters/memory/queue.ts\";`;";
+  assert.deepEqual(amEingangVorbei(geladenePfade(kindskript, VORHANDEN)), ["src/nummern/queue/adapters/memory/queue.ts"]);
 });
 
 test("Nummern-Eingang: ein mit join aus Teilen zusammengesetzter Pfad auf eine Nummern-Datei zählt als Import am Eingang vorbei", () => {
-  const ladung = 'const modul = await import(pathToFileURL(join(WURZEL, "src", "worker", "provisioning.ts")).href);';
-  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/worker/provisioning.ts"]);
+  const ladung = 'const modul = await import(pathToFileURL(join(WURZEL, "src", "nummern", "provisioning.ts")).href);';
+  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/nummern/provisioning.ts"]);
 });
 
 test("Nummern-Eingang: ein mit + verketteter Pfad ohne Endung auf eine Nummern-Datei zählt als Import am Eingang vorbei", () => {
-  const ladung = 'const modul = resolve(WURZEL, "src/queue/" + "registry");';
-  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/queue/registry.ts"]);
+  const ladung = 'const modul = resolve(WURZEL, "src/nummern/queue/" + "registry");';
+  assert.deepEqual(amEingangVorbei(geladenePfade(ladung, VORHANDEN)), ["src/nummern/queue/registry.ts"]);
 });
 
 test("Nummern-Eingang: ein zusammengesetzter Pfad auf den Eingang und ein Pfad als Kartendatum sind kein Import am Eingang vorbei", () => {
   const text = [
     'const eingang = pathToFileURL(join(WURZEL, "src", "nummern", "eingang.ts")).href;',
-    'const kante = { von: "src/worker/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" };',
+    'const kante = { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" };',
   ].join("\n");
   assert.deepEqual(amEingangVorbei(geladenePfade(text, VORHANDEN)), []);
 });
