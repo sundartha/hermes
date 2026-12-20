@@ -40,7 +40,7 @@ const TEIL_TITEL = /Ist-Stand (\d+) von (\d+)$/;
 const NAME_GEHEIM = /secret|passw|private|credential|api_?key|salt|signing|dsn|_key$|_token$|^token(?:_|$)/i;
 const BEZEICHNER = new RegExp(`[a-z]+(?:-(?:[a-z]+|\\d{1,${DATUM_STELLEN}}))+`, "g");
 const BEZEICHNER_TEILE_HOECHSTENS = 4;
-const WERT_GEHEIM_OHNE_BEZEICHNER = [/[A-Za-z0-9_-]{24,}/, /\+?\d(?:[\s().\/-]{0,4}\d){8,}/];
+const WERT_GEHEIM_OHNE_BEZEICHNER = [/[A-Za-z0-9_-]{24,}/, /\+?\d(?:[\s()./-]{0,4}\d){8,}/];
 const WERT_GEHEIM = [
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
   /(?:^|[^0-9])\d{1,3}(?:\.\d{1,3}){3}(?![0-9])/,
