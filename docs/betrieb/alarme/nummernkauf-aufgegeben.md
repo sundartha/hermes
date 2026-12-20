@@ -1,6 +1,6 @@
 # Alarm nummernkauf-aufgegeben
 
-Regel: `docs/betrieb/grafana/betriebsregeln.json`, Eintrag `nummernkauf-aufgegeben` (Schwelle und Dauer stehen nur dort). Messgröße: `hermes.number_order.given_up`, gezählt genau einmal, wenn Hermes den Kauf einer Nummer aufgibt (`kaufAufgeben` in `src/store/zustand/nummern.ts`, aufgerufen aus `src/onboarding.ts`).
+Regel: `docs/betrieb/grafana/betriebsregeln.json`, Eintrag `nummernkauf-aufgegeben` (Schwelle und Dauer stehen nur dort). Messgröße: `hermes.number_order.given_up`, gezählt genau einmal, wenn Hermes den Kauf einer Nummer aufgibt (`kaufAufgeben` in `src/store/zustand/nummern.ts`, aufgerufen aus `src/nummern/onboarding.ts`).
 
 ## Symptom
 

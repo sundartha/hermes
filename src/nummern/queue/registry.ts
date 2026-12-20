@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { config } from "../config.ts";
+import { config } from "../../config.ts";
 import { makeMemoryQueue } from "./adapters/memory/queue.ts";
 import { makePgBossQueue } from "./adapters/pgboss/queue.ts";
 

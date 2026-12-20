@@ -12,7 +12,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
-import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
+import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
