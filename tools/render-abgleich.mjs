@@ -19,7 +19,7 @@ const DATEI_ARTEN = new Map([
   ["cron", "cron_job"],
   ["static", "static_site"],
 ]);
-const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (statische Seiten, Cron-Jobs; noch nicht verglichen): ";
+const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (statische Seiten, Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
 const FREMD_ZEIT = "Fremde Dienste bei Render (nicht verglichen): ";
 const UEBERHOLT_KOPF = "Variablen, die bei Render überholt sind (kein Unterschied):";
 const UEBERHOLT = new Set([
@@ -321,12 +321,16 @@ function vergleichen(dienstDatei, dienstRender) {
 function dateiLesen() {
   const dienste = new Map();
   const gesehen = new Set();
+  dienste.andere = new Set();
   for (const roh of parse(readFileSync("render.yaml", "utf8")).services ?? []) {
     if (dienste.has(roh.name) || gesehen.has(roh.name)) {
       throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
     }
     gesehen.add(roh.name);
-    if (!istServer(dateiFelder(roh).type)) continue;
+    if (!istServer(dateiFelder(roh).type)) {
+      dienste.andere.add(roh.name);
+      continue;
+    }
     dateiVariablen(roh);
     dienste.set(roh.name, { roh, felder: dateiFelder(roh) });
   }
@@ -383,7 +387,7 @@ function hermesDienste(alle) {
   return { eigene, hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
 }
 
-async function renderLesen(werte) {
+async function renderLesen(werte, andereInDatei) {
   const alle = await liste(werte, "/services?includePreviews=false", "service");
   const { eigene, hermes, fremd, nichtVerglichen } = hermesDienste(alle);
   const gruppen = await liste(werte, "/env-groups", "envGroup");
@@ -393,6 +397,10 @@ async function renderLesen(werte) {
   for (const [name, anzahl] of zaehler) if (anzahl > 1) dienste.set(name, { doppelt: true });
   for (const dienst of hermes) {
     if (zaehler.get(dienst.name) === 1) dienste.set(dienst.name, await dienstLesen(werte, dienst, gruppen));
+  }
+  for (const dienst of eigene) {
+    const fehlt = !istServer(dienst.type) && !andereInDatei.has(dienst.name) && zaehler.get(dienst.name) === 1;
+    if (fehlt) dienste.set(dienst.name, {});
   }
   return { dienste, fremd, nichtVerglichen };
 }
@@ -428,7 +436,7 @@ function ausgang(ergebnis) {
 
 async function ausfuehren() {
   const datei = dateiLesen();
-  const { dienste, fremd, nichtVerglichen } = await renderLesen(einstellungen());
+  const { dienste, fremd, nichtVerglichen } = await renderLesen(einstellungen(), datei.andere);
   const ergebnis = vergleichen(datei, dienste);
   berichten(ergebnis, fremd, nichtVerglichen);
   return ausgang(ergebnis);
