@@ -12,6 +12,8 @@ import {
   hasWidget,
   widgetHtml,
 } from "../../src/ui/widget-catalog.ts";
+import { mcpPost, readRpcMessage, readToolResult, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
@@ -25,6 +27,8 @@ const WIDGET_DES_WERKZEUGS = {
 };
 const KIND = fileURLToPath(new URL("./widget-kennung-kind.mjs", import.meta.url));
 const LADEFRIST_MS = 120_000;
+const NICHT_GEFUNDEN = -32602;
+const FREMDE_KENNUNG = "a".repeat(64);
 
 function sha256Of(html) {
   return crypto.createHash("sha256").update(html, "utf8").digest("hex");
@@ -47,6 +51,7 @@ async function angemeldeteWidgets() {
     },
     registerResource(...argumente) {
       const [name, uri, , lesen] = argumente;
+      if (typeof uri !== "string") return;
       ressourcen[name] = { uri, lesen };
     },
   };
@@ -96,11 +101,59 @@ function adressenImKind(zusatz = {}) {
 }
 
 test("Widget-Kennung: ein geaendertes Zeichen im Aussehen der Anrufliste aendert nur die Adresse von calls", () => {
-  const vorher = adressenImKind();
-  const nachher = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
+  const { ressourcen: vorher } = adressenImKind();
+  const { ressourcen: nachher } = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
   assert.notEqual(nachher[WIDGET_CALLS], vorher[WIDGET_CALLS], "calls bekommt mit anderen Bytes eine andere Adresse");
   for (const widgetId of [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALL]) {
     assert.equal(nachher[widgetId], vorher[widgetId], `${widgetId} behaelt seine Adresse`);
+  }
+});
+
+async function widgetServer(t) {
+  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  t.after(() => srv.stop());
+  const sende = (method, params) => mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method, params });
+  return {
+    werkzeuge: async () => (await readToolResult(await sende("tools/list"))).tools,
+    lies: async (uri) => readRpcMessage(await sende("resources/read", { uri })),
+  };
+}
+
+const genannteAdresse = (werkzeuge, name) => resourceUriVon(werkzeuge.find((tool) => tool.name === name));
+
+test("Widget-Adresse: die vor einem Deploy in tools/list genannte Adresse liefert danach das aktuelle Widget", async (t) => {
+  const vorDemDeploy = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" }).werkzeuge.list_calls;
+  const server = await widgetServer(t);
+  const aktuell = genannteAdresse(await server.werkzeuge(), "list_calls");
+  assert.notEqual(vorDemDeploy, aktuell, "der Deploy hat die Adresse der Anrufliste geaendert");
+  const antwort = await server.lies(vorDemDeploy);
+  assert.equal(antwort.error, undefined, "die Adresse von vor dem Deploy bleibt lesbar");
+  const [inhalt] = antwort.result.contents;
+  assert.equal(inhalt.text, widgetHtml(WIDGET_CALLS), "sie liefert das aktuelle HTML der Anrufliste");
+});
+
+test("Widget-Adresse: alte Versionsnummer und fremde Kennung liefern je Widget dasselbe wie die aktuelle Adresse", async (t) => {
+  const server = await widgetServer(t);
+  const werkzeuge = await server.werkzeuge();
+  for (const [werkzeug, widgetId] of Object.entries(WIDGET_DES_WERKZEUGS)) {
+    const { result: gelesen } = await server.lies(genannteAdresse(werkzeuge, werkzeug));
+    const [aktuell] = gelesen.contents;
+    assert.equal(aktuell.text, widgetHtml(widgetId), `${widgetId}: die aktuelle Adresse liefert das Widget`);
+    for (const kennung of ["v68", FREMDE_KENNUNG]) {
+      const uri = `ui://hermes/${widgetId}/${kennung}.html`;
+      const antwort = await server.lies(uri);
+      assert.deepEqual(antwort.result?.contents, [{ ...aktuell, uri }], `${uri} liefert text, mimeType und _meta der aktuellen Adresse`);
+    }
+  }
+});
+
+test("Widget-Adresse: ein unbekannter Widget-Name bleibt not found", async (t) => {
+  const server = await widgetServer(t);
+  for (const widgetId of ["unbekannt", "constructor"]) {
+    const antwort = await server.lies(`ui://hermes/${widgetId}/v68.html`);
+    assert.equal(antwort.error?.code, NICHT_GEFUNDEN, `${widgetId}: Fehlercode`);
+    assert.match(antwort.error.message, /not found/, `${widgetId}: Meldung`);
+    assert.equal(antwort.result, undefined, `${widgetId}: kein Inhalt`);
   }
 });
 

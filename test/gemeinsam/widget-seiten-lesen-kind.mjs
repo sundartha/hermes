@@ -5,7 +5,8 @@ const leser = [];
 const server = {
   registerTool() {},
   registerResource(...argumente) {
-    const [, , , lesen] = argumente;
+    const [, uri, , lesen] = argumente;
+    if (typeof uri !== "string") return;
     leser.push(lesen);
   },
 };
