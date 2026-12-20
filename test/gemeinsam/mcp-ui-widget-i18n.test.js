@@ -169,7 +169,8 @@ function registeredResources(language) {
   const fakeServer = {
     registerTool() {},
     registerResource(...resourceArgs) {
-      const [name, , , readCallback] = resourceArgs;
+      const [name, uri, , readCallback] = resourceArgs;
+      if (typeof uri !== "string") return;
       captured.push({ name, readCallback });
     },
   };
