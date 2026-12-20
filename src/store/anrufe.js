@@ -1,10 +1,10 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import { inMandantTransaktion } from "./nutzung-pg.js";
 import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
-const MANDANT_LOKAL_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
@@ -192,19 +192,6 @@ export function uebernehmeGebuchtes(gebucht, zeile) {
   }
 }
 
-async function inTransaktionOhneFrist(client, tenantId, arbeit) {
-  await client.query("BEGIN");
-  try {
-    await client.query(MANDANT_LOKAL_SQL, [tenantId]);
-    const ergebnis = await arbeit(client);
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
-
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
@@ -224,7 +211,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         return arbeit(client);
       });
     const { geschrieben, vorhanden, ereignis } = tabelle[art].bucht
-      ? await mitKontext((client) => inTransaktionOhneFrist(client, call.tenantId, schreibeZeile))
+      ? await mitKontext((client) => inMandantTransaktion(client, call.tenantId, schreibeZeile))
       : await mitKontext(schreibeZeile);
     if (!vorhanden) zeileFehlt(callId);
     if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
