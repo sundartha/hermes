@@ -53,7 +53,7 @@ test("wildcard-postmessage bleibt Befund auf anderer Zeile, in anderer Datei; an
   assert.deepEqual(pruefen.semgrepOhneAusnahme(echt, liesBruecke), echt);
 });
 
-function semgrepSchrittMitBruecke(ergebnisse) {
+function semgrepSchrittMitBruecke(ergebnisse, umgebung = {}) {
   const ordner = mkdtempSync(join(tmpdir(), "semgrep-attrappe-"));
   const programm = join(ordner, "semgrep");
   const antwort = JSON.stringify({ results: ergebnisse, errors: [] });
@@ -62,7 +62,7 @@ function semgrepSchrittMitBruecke(ergebnisse) {
   mkdirSync(join(ordner, "src/ui/widgets/gemeinsam"), { recursive: true });
   writeFileSync(join(ordner, BRUECKE_DATEI), BRUECKE_QUELLE);
   writeFileSync(join(ordner, ANDERE_WIDGET_DATEI), BRUECKE_QUELLE);
-  return spawnSync("node", [PRUEFEN, "semgrep", "--basis", "HEAD"], { encoding: "utf8", cwd: ordner, env: { ...process.env, PATH: `${ordner}:${process.env.PATH}` } });
+  return spawnSync("node", [PRUEFEN, "semgrep", "--basis", "HEAD"], { encoding: "utf8", cwd: ordner, env: { ...process.env, SEMGREP_OHNE_AUSNAHMEN: undefined, ...umgebung, PATH: `${ordner}:${process.env.PATH}` } });
 }
 
 test("Schritt semgrep ist gruen bei wildcard-postmessage auf der Sendezeile der Bruecke", () => {
@@ -79,4 +79,14 @@ test("Schritt semgrep ist rot bei wildcard-postmessage auf anderer Zeile der Bru
   const lauf = semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, ANDERE_BRUECKE_ZEILE)]);
   assert.notEqual(lauf.status, 0);
   assert.match(lauf.stdout, new RegExp(`${BRUECKE_DATEI}:${ANDERE_BRUECKE_ZEILE}: ${POSTMESSAGE_REGEL}: Treffer`));
+});
+
+test("Schritt semgrep meldet mit SEMGREP_OHNE_AUSNAHMEN=1 auch den Befund auf der freigegebenen Sendezeile der Bruecke", () => {
+  const lauf = semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE)], { SEMGREP_OHNE_AUSNAHMEN: "1" });
+  assert.notEqual(lauf.status, 0, "ohne Ausnahmeliste haelt der Befund auf der Sendezeile den Schritt auf");
+  assert.match(lauf.stdout, new RegExp(`${BRUECKE_DATEI}:${BRUECKE_ZEILE}: ${POSTMESSAGE_REGEL}: Treffer`));
+});
+
+test("Schritt semgrep filtert den Befund auf der Sendezeile der Bruecke, wenn SEMGREP_OHNE_AUSNAHMEN nicht 1 ist", () => {
+  assert.equal(semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE)], { SEMGREP_OHNE_AUSNAHMEN: "" }).status, 0, "nur der Wert 1 schaltet die Ausnahmeliste ab");
 });
