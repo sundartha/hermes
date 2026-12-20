@@ -21,7 +21,7 @@ import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 import { macheProfilSql } from "./profil-sql.js";
-import { macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
@@ -266,7 +266,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
-  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
+  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]) });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
   async function drainFlushes() {
@@ -1757,18 +1757,23 @@ function gemerkteAenderung(anrufAnlegen, aendern) {
   };
 }
 
-function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
+function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
   return macheAnrufAnlegen({
     einreihen,
-    schreiben: (client, call) => anrufZeileAnlegen(client, call).catch((fehler) => {
+    schreiben: (client, call) => anrufZeileAnlegen(client, call, gebucht).catch((fehler) => {
       anlegenGescheitert.add(call.id);
       throw fehler;
     }),
   });
 }
 
-function anrufZeileAnlegen(client, call) {
-  return inMandantTransaktion(client, call.tenantId, () => schreibeAnrufZeile(client, call.tenantId, call));
+function anrufZeileAnlegen(client, call, gebucht) {
+  return inMandantTransaktion(client, call.tenantId, async () => {
+    await schreibeAnrufZeile(client, call.tenantId, call);
+    if (call.status === "active") return;
+    const { rows } = await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
+    for (const zeile of rows) gebucht(zeileZuNutzungsereignis(zeile));
+  });
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {

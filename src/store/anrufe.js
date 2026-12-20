@@ -1,5 +1,6 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import { inMandantTransaktion } from "./nutzung-pg.js";
 import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
@@ -40,6 +41,12 @@ const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
+const MENGE_SQL = `CASE
+    WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
+      AND answered_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$' AND ended_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
+      AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
+    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / $8::numeric)
+    ELSE 0 END`;
 const ENDE_SQL = `WITH beendet AS (
   UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5), answered_at = COALESCE(answered_at, $6),
   consults = CASE WHEN jsonb_typeof(consults) = 'array' THEN COALESCE((SELECT jsonb_agg(
@@ -47,18 +54,19 @@ const ENDE_SQL = `WITH beendet AS (
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
   WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at),
-minuten AS (SELECT id, tenant_id, answered_at, CASE
-    WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
-      AND answered_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$' AND ended_at ~ '(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
-      AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / $8::numeric)
-    ELSE 0 END AS menge FROM beendet),
+minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL} AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
   ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN})
 SELECT beendet.id AS anruf_id, buchung.id, buchung.tenant_id, buchung.call_id, buchung.number_id, buchung.kind, buchung.quantity,
   buchung.cost_cents, buchung.cost_micro_cents, buchung.occurred_at, buchung.stripe_meter_sent
 FROM beendet LEFT JOIN buchung ON true`;
+export const ENDE_NACHTRAG_SQL = `WITH minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL} AS menge
+  FROM call WHERE tenant_id = $1 AND id = $2 AND status <> 'active')
+INSERT INTO usage_event (${EREIGNIS_SPALTEN})
+SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
+ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
+export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const GEBUCHT_FEHLER = "[pg] gebuchte Minute in den Spiegel uebernehmen fehlgeschlagen:";
 const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
@@ -191,12 +199,15 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
     if (!changed) return { call, geschrieben: false };
-    const { geschrieben, vorhanden, ereignis } = await einreihen(async (client) => {
-      await client.query(KONTEXT_SQL, [call.tenantId]);
+    const schreibeZeile = async (client) => {
       const { rows } = await client.query(sql, [call.tenantId, callId, ...werte(call, kontext)]);
       if (rows.length > 0) return { geschrieben: true, vorhanden: true, ereignis: tabelle[art].bucht && rows[0].kind ? rows[0] : null };
       const zeile = await client.query(ZEILE_VORHANDEN_SQL, [call.tenantId, callId]);
       return { geschrieben: false, vorhanden: zeile.rows.length > 0 };
+    };
+    const { geschrieben, vorhanden, ereignis } = await einreihen(async (client) => {
+      await client.query(KONTEXT_SQL, [call.tenantId]);
+      return tabelle[art].bucht ? inMandantTransaktion(client, call.tenantId, () => schreibeZeile(client)) : schreibeZeile(client);
     });
     if (!vorhanden) zeileFehlt(callId);
     if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
