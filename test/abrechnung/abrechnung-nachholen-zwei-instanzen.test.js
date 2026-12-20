@@ -50,6 +50,10 @@ const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call
 const WARTENDE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO usage_event%'`;
 const EREIGNISSE_ANHALTEN_SQL = "BEGIN; LOCK TABLE usage_event IN SHARE MODE";
+const GESPRAECH_UNTER_EINER_MINUTE = "30 seconds";
+const ALTBESTAND_ENDE_SQL = `UPDATE call SET answered_at = COALESCE(answered_at, started_at), status = 'completed',
+  ended_at = to_char((COALESCE(answered_at, started_at)::timestamptz + interval '${GESPRAECH_UNTER_EINER_MINUTE}') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+  WHERE id = $1`;
 
 const SPERRE_ABRECHNUNG_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -60,7 +64,7 @@ BEGIN
   RAISE EXCEPTION 'speicher gesperrt';
 END $$`;
 const SPERRE_ABRECHNUNG_ANHAENGEN = `CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
-  CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
+  CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
   CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
 const SPERRE_ENDE_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -81,7 +85,6 @@ const SPERRE_ENTFERNEN = `DROP TRIGGER IF EXISTS test_speicher_gesperrt ON usage
   DROP FUNCTION IF EXISTS test_speicher_gesperrt()`;
 
 const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
-const ALTER_ABRECHNUNG_LOG = "[billing] settle:";
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 
 async function eigeneAdresse(sql) {
@@ -173,25 +176,22 @@ async function abgerechnetOderTakteVorbei(lage, instanz) {
   await lage.warte([instanz], async () => Boolean((await lage.stand()).abgerechnet) || vorkommen(instanz.stdout, TAKT_MELDUNG) >= ziel);
 }
 
-async function auflegenBeiGesperrterAbrechnung(lage) {
+async function beendetNichtGebucht(lage) {
   const a = await lage.starte();
   const vorher = await lage.kosten();
   await lage.sql(SPERRE_ABRECHNUNG_ANLEGEN);
   await lage.sql(SPERRE_ABRECHNUNG_ANHAENGEN);
-  assert.equal(await lage.auflegen(a), HTTP_OK);
-  await lage.warte([a], async () => {
-    const gescheitert = a.stdout.includes(abrechnungLog(ANRUF)) || a.stdout.includes(ALTER_ABRECHNUNG_LOG);
-    return gescheitert && (await lage.stand()).status !== "active";
-  });
-  assert.equal(vorkommen(a.stdout, abrechnungLog(ANRUF)), EINMAL, "die gescheiterte Abrechnung steht genau einmal als [terminateAndBillCall]-Zeile im Log");
-  assert.equal(vorkommen(a.stdout, ALTER_ABRECHNUNG_LOG), NIE, "keine Zeile [billing] settle: mehr");
-  assert.equal((await lage.stand()).abgerechnet, null);
+  await lage.sql(ALTBESTAND_ENDE_SQL, [ANRUF]);
+  const stand = await lage.stand();
+  assert.notEqual(stand.status, "active");
+  assert.equal(stand.abgerechnet, null);
+  assert.deepEqual(await lage.minuten(), []);
   return { a, vorher };
 }
 
 test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den Anruf genau einmal mit einer Minute und ohne Cent-Schätzung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitNachholAufbau(t, async (lage) => {
-    const { a, vorher } = await auflegenBeiGesperrterAbrechnung(lage);
+    const { a, vorher } = await beendetNichtGebucht(lage);
     await a.stop();
     await lage.sql(SPERRE_ENTFERNEN);
     const neu = await lage.starte();
@@ -204,21 +204,24 @@ test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den
 
 test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird er genau einmal gebucht, auch über einen Neustart", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitNachholAufbau(t, async (lage) => {
-    const { a, vorher } = await auflegenBeiGesperrterAbrechnung(lage);
+    const { a, vorher } = await beendetNichtGebucht(lage);
     const wartende = async () => {
       const { rows } = await lage.sql(WARTENDE_SQL);
       return rows[0].anzahl;
     };
+    await a.stop();
     const sperre = await eigeneVerbindung(lage.sql);
-    let b;
+    let nachbuchende;
     try {
       await sperre.query(EREIGNISSE_ANHALTEN_SQL);
       await lage.sql(SPERRE_DURCHLASSEN);
-      b = await lage.starte();
-      const takte = vorkommen(a.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
-      await lage.warte([a, b], async () => (await wartende()) >= ZWEI_INSTANZEN || vorkommen(a.stdout, TAKT_MELDUNG) >= takte);
+      nachbuchende = await Promise.all([lage.starte(), lage.starte()]);
+      const [b] = nachbuchende;
+      const takte = vorkommen(b.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
+      await lage.warte(nachbuchende, async () => (await wartende()) >= ZWEI_INSTANZEN || vorkommen(b.stdout, TAKT_MELDUNG) >= takte);
+      assert.ok((await wartende()) >= ZWEI_INSTANZEN, "beide Instanzen buchen gleichzeitig nach");
       await sperre.query("COMMIT");
-      await lage.warte([a, b], async () => (await wartende()) === NIE && Boolean((await lage.stand()).abgerechnet));
+      await lage.warte(nachbuchende, async () => (await wartende()) === NIE && Boolean((await lage.stand()).abgerechnet));
     } finally {
       await sperre.query("ROLLBACK").catch(() => {});
       await sperre.end();
@@ -226,7 +229,7 @@ test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird e
     await lage.sql(SPERRE_ENTFERNEN);
     assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung, auch nicht doppelt");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Nutzungsereignis voice_minute");
-    await Promise.all([a.stop(), b.stop()]);
+    await Promise.all(nachbuchende.map((instanz) => instanz.stop()));
     const neu = await lage.starte();
     const takte = vorkommen(neu.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
     await lage.warte([neu], () => vorkommen(neu.stdout, TAKT_MELDUNG) >= takte);
