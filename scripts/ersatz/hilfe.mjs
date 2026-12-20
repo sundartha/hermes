@@ -1,4 +1,6 @@
 export const HTTP_OK = 200;
+export const HTTP_UNGUELTIG = 400;
+export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_NICHT_UMGESETZT = 501;
 
@@ -9,7 +11,8 @@ export function antworteJson(antwort, status, koerper) {
 
 export function jsonVon(roh) {
   try {
-    return JSON.parse(roh || "{}");
+    const wert = JSON.parse(roh || "{}");
+    return wert !== null && typeof wert === "object" && !Array.isArray(wert) ? wert : {};
   } catch {
     return {};
   }

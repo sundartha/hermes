@@ -2,6 +2,9 @@ import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const KONVERSATION_VORSATZ = "/v1/convai/conversations/";
+const TTS_MUSTER = /^\/v1\/text-to-speech\/[^/]+\/stream$/;
+const KONVERSATION_MUSTER = /^\/v1\/convai\/conversations\/[^/]+$/;
+const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
 const STANDARD_GESPRAECH_MS = 50_000;
 const MS_JE_SEKUNDE = 1000;
@@ -29,10 +32,15 @@ function lesbar(gespraech, kennung) {
 export function erzeugeElevenlabs(umgebung) {
   const gespraeche = new Map();
   const dauerMs = Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS);
-  const starteGespraech = (kennung) => gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
+  const starteGespraech = (kennung) => {
+    if (gespraeche.get(kennung)?.status === "done") return;
+    gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
+  };
   const beende = (kennung) => {
     const gespraech = gespraeche.get(kennung);
-    if (gespraech && gespraech.status !== "done") Object.assign(gespraech, { status: "done", ende: Date.now() });
+    if (!gespraech || gespraech.status === "done") return;
+    Object.assign(gespraech, { status: "done", ende: Date.now() });
+    setTimeout(() => gespraeche.delete(kennung), BEHALTEN_MS).unref();
   };
   const tts = (antwort) => {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
@@ -50,8 +58,7 @@ export function erzeugeElevenlabs(umgebung) {
     starteGespraech,
     beende,
     passt: (methode, pfad) =>
-      (methode === "POST" && pfad.startsWith(TTS_VORSATZ) && pfad.endsWith("/stream")) ||
-      (methode === "GET" && pfad.startsWith(KONVERSATION_VORSATZ) && pfad.length > KONVERSATION_VORSATZ.length),
+      (methode === "POST" && TTS_MUSTER.test(pfad)) || (methode === "GET" && KONVERSATION_MUSTER.test(pfad)),
     behandle: ({ pfad, antwort }) => (pfad.startsWith(TTS_VORSATZ) ? tts(antwort) : liesGespraech(pfad, antwort)),
   };
 }

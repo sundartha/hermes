@@ -3,7 +3,7 @@ import { env } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
-import { antworteJson, HTTP_NICHT_UMGESETZT, HTTP_OK } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_UMGESETZT, HTTP_OK } from "./hilfe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
 
 const STATUS_PFAD = "/status";
@@ -32,7 +32,15 @@ export function erzeugeServer(umgebung) {
   return http.createServer((anfrage, antwort) => {
     const teile = [];
     anfrage.on("data", (teil) => teile.push(teil));
-    anfrage.on("end", () => verarbeite(anfrage, antwort, Buffer.concat(teile).toString()));
+    anfrage.on("end", () => {
+      try {
+        verarbeite(anfrage, antwort, Buffer.concat(teile).toString());
+      } catch (fehler) {
+        console.error("[ersatz] Anfrage fehlgeschlagen:", fehler.message);
+        if (antwort.headersSent) antwort.end();
+        else antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz konnte die Anfrage nicht verarbeiten" });
+      }
+    });
   });
 }
 

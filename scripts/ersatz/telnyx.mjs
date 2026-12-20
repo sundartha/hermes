@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 
-import { antworteJson, HTTP_OK, jsonVon, pfadMitAbfrage, sendeAnHermes } from "./hilfe.mjs";
+import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, jsonVon, pfadMitAbfrage, sendeAnHermes } from "./hilfe.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const WAHL_PFAD = "/v2/calls";
@@ -12,6 +12,8 @@ const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
 const BEFEHL_VORSATZ = "vorspann-";
 const EL_ENDUNG = "-el";
 const KONVERSATION_VORSATZ = "conv_";
+const EL_FRIST_MS = 120_000;
+const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
 let ereignisZaehler = 0;
@@ -31,6 +33,27 @@ function warteAufEl() {
   const zustand = {};
   zustand.versprechen = new Promise((fertig) => (zustand.fertig = fertig));
   return zustand;
+}
+
+async function warteBefristet(versprechen) {
+  let frist;
+  const abgelaufen = new Promise((fertig) => (frist = setTimeout(() => fertig(false), EL_FRIST_MS)));
+  const kam = await Promise.race([versprechen.then(() => true), abgelaufen]);
+  clearTimeout(frist);
+  return kam;
+}
+
+const bindungsToken = (koerper) => (koerper.custom_headers ?? []).find((kopf) => kopf.name === BINDUNGS_KOPF)?.value;
+
+function neuerAnruf(callId, koerper) {
+  return {
+    callId,
+    von: koerper.from,
+    konversation: `${KONVERSATION_VORSATZ}${callId}`,
+    webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
+    el: warteAufEl(),
+    aufgelegt: new Set(),
+  };
 }
 
 export function erzeugeTelnyx(umgebung, elevenlabs) {
@@ -66,44 +89,52 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
   }
 
+  function vergiss(anruf) {
+    clearTimeout(timer.get(anruf.callId));
+    timer.delete(anruf.callId);
+    setTimeout(() => anrufe.delete(anruf.callId), BEHALTEN_MS).unref();
+  }
+
   async function legeAuf(anruf, bein) {
     clearTimeout(timer.get(anruf.callId));
     elevenlabs.beende(anruf.konversation);
+    anruf.el.fertig();
     if (anruf.aufgelegt.has(bein)) return;
     anruf.aufgelegt.add(bein);
+    vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" });
   }
 
   async function nimmAn(anruf) {
+    const abgebrochen = () => anruf.aufgelegt.size > 0;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.answered" });
-    await anruf.el.versprechen;
+    if (abgebrochen()) return;
+    if (!(await warteBefristet(anruf.el.versprechen))) return vergiss(anruf);
+    if (abgebrochen()) return;
     await binde(anruf);
+    if (abgebrochen()) return;
     elevenlabs.starteGespraech(anruf.konversation);
     await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
+    if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
+    if (abgebrochen()) return;
     timer.set(anruf.callId, setTimeout(() => legeAuf(anruf, "callee").catch(meldeFehler), elevenlabs.dauerMs));
   }
 
   const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
   function waehle(koerper, antwort) {
-    const befehl = koerper.command_id ?? "";
+    const befehl = String(koerper.command_id ?? "");
+    if (!befehl) return antworteJson(antwort, HTTP_UNGUELTIG, { errors: [{ title: "command_id fehlt" }] });
     const el = befehl.endsWith(EL_ENDUNG);
     const callId = befehl.slice(BEFEHL_VORSATZ.length, el ? -EL_ENDUNG.length : undefined);
     const bekannt = anrufe.get(callId);
     if (el && bekannt) {
-      bekannt.token = (koerper.custom_headers ?? []).find((kopf) => kopf.name === BINDUNGS_KOPF)?.value;
+      bekannt.token = bindungsToken(koerper);
       bekannt.el.fertig();
     }
-    if (!el) {
-      const anruf = {
-        callId,
-        von: koerper.from,
-        konversation: `${KONVERSATION_VORSATZ}${callId}`,
-        webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
-        el: warteAufEl(),
-        aufgelegt: new Set(),
-      };
+    if (!el && !bekannt) {
+      const anruf = neuerAnruf(callId, koerper);
       anrufe.set(callId, anruf);
       nimmAn(anruf).catch(meldeFehler);
     }
