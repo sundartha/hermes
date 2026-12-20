@@ -188,6 +188,7 @@ test("Im Aufruf läuft semgrep mit mit_semgrep pruefen.mjs semgrep aus dem zweit
     assert.match(semgrep[0].run, /\$\{?RUNNER_TEMP\}?\/hermes\/tools\/pruefen\.mjs"?\s+semgrep\b/, "Semgrep startet pruefen.mjs aus $RUNNER_TEMP/hermes");
     assert.match(semgrep[0].run, /--basis\s+"?\$BASIS"?/, "Semgrep prüft die geänderten Dateien gegen die Basis");
     assert.doesNotMatch(semgrep[0].run, /\bcd\b/, "Semgrep läuft im Arbeitsordner des aufrufenden Repos");
+    assert.equal(umgebungVon(semgrep[0], kontext).SEMGREP_OHNE_AUSNAHMEN, "1", "Im Aufruf filtert die Ausnahmeliste von hermes keine Befunde des aufrufenden Repos");
     assert.ok(schritte.some((schritt) => /pip install --quiet semgrep==/.test(String(schritt.run ?? ""))), "Semgrep wird im Aufruf installiert");
     pruefeWerkzeugeAusZweitemCheckout("semgrep", kontext);
   }
