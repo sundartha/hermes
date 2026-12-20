@@ -52,18 +52,18 @@ function ausgabenAus(datei) {
   return Object.fromEntries(zeilen.map((zeile) => [zeile.slice(0, zeile.indexOf("=")), zeile.slice(zeile.indexOf("=") + 1)]));
 }
 
-function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung }) {
+function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zusatzUmgebung }) {
   if (schritt.run === undefined) {
     if (istHermesCheckout(schritt)) hermesAuschecken(join(platz.arbeit, String(schritt.with?.path ?? "")));
     return { status: 0, ausgabe: "", outputs: {} };
   }
   const ausgabeDatei = mkdtempSync(join(platz.ordner, "ausgabe-")) + "/ausgabe";
-  const umgebung = { ...grundUmgebung(platz), ...workflowUmgebung, ...umgebungVon(schritt, kontext), GITHUB_OUTPUT: ausgabeDatei, GITHUB_ENV: join(platz.ordner, "github-env") };
+  const umgebung = { ...grundUmgebung(platz), ...zusatzUmgebung, ...workflowUmgebung, ...umgebungVon(schritt, kontext), GITHUB_OUTPUT: ausgabeDatei, GITHUB_ENV: join(platz.ordner, "github-env") };
   const lauf = bashSchritt(schritt, { cwd: platz.arbeit, umgebung });
   return { ...lauf, outputs: ausgabenAus(ausgabeDatei) };
 }
 
-export function jobAusfuehren(workflow, jobName, { kontext, platz }) {
+export function jobAusfuehren(workflow, jobName, { kontext, platz, zusatzUmgebung = {} }) {
   const job = workflow.jobs[jobName];
   const workflowUmgebung = umgebungVon({ env: workflow.env ?? {} }, kontext);
   const steps = {};
@@ -72,7 +72,7 @@ export function jobAusfuehren(workflow, jobName, { kontext, platz }) {
   for (const schritt of job.steps ?? []) {
     const stand = { ...kontext, steps };
     if (!laeuft(schritt.if, stand, istRot() ? ROT : GRUEN)) continue;
-    const ergebnis = schrittAusfuehren(schritt, { kontext: stand, platz, workflowUmgebung });
+    const ergebnis = schrittAusfuehren(schritt, { kontext: stand, platz, workflowUmgebung, zusatzUmgebung });
     gelaufen.push({ schritt, ...ergebnis });
     if (schritt.id !== undefined) steps[schritt.id] = { outputs: ergebnis.outputs, outcome: ergebnis.status === 0 ? "success" : "failure" };
   }
