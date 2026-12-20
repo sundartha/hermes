@@ -6,7 +6,8 @@ import { AUFRUF_EINGABEN, EREIGNISSE, GRUEN, PR, ROT, SHA, laeuft, textMitAusdru
 const WORKFLOW = workflow("ci.yml");
 const HERMES = {};
 const AUFRUF_EREIGNISSE = ["pull_request", "merge_group"];
-const IM_AUFRUF = ["verteilung", "tests", "ci"];
+const IM_AUFRUF = ["pruefungen", "verteilung", "tests", "ci"];
+const IM_AUFRUF_MIT_SEMGREP = ["pruefungen", "semgrep", "verteilung", "tests", "ci"];
 const STANDARD_TESTBEFEHL = "node --test --test-concurrency=4";
 
 const HEUTE = {
@@ -27,6 +28,24 @@ const HEUTE = {
 };
 
 const HERMES_SCHRITTE = {
+  pruefungen: [
+    "Checkout",
+    "Basis ist der Elternteil des Merge-Commits",
+    "Node 22 und npm ci",
+    "Secret-Scan (gitleaks)",
+    "Lint (ESLint mit den Hermes-Regeln)",
+    "Eingefrorene Bestände wachsen nicht",
+    "Typprüfung",
+    "Architektur (dependency-cruiser)",
+    "Bedrohungskatalog (docs/sicherheitsgrenzen.md)",
+    "Pflicht-Einstellungen (Liste, Code, .env.example)",
+    "Alarmregeln und Anleitungen",
+    "npm audit",
+    "Lieferkette (Mindestalter neuer Paketversionen)",
+    "Migrationen (Squawk)",
+    "Umbenennung .js→.ts (nur Typen ergänzt)",
+  ],
+  semgrep: ["Checkout", "Basis ist der Elternteil des Merge-Commits", "Node 22", "Semgrep installieren", "Semgrep auf den geänderten Dateien"],
   verteilung: ["Checkout", "Node 22 und npm ci", "Dauern aus dem letzten erfolgreichen Lauf der Merge-Schlange holen", "Testdateien nach Dauer auf Teile verteilen"],
   tests: ["Checkout", "Postgres starten", "Node 22 und npm ci", "Code unter src/ geändert?", "Tests", "Server-Log von Postgres bei Rot sichern", "Protokoll bei Rot hochladen", "Dauern hochladen", "Dauern hochladen, zweiter Versuch"],
   ci: ["Alle Pflicht-Jobs erfolgreich", "Checkout", "Node 22", "Wackler erfassen"],
@@ -62,6 +81,11 @@ const EINGABEN = [
   ["test_befehl", "string", STANDARD_TESTBEFEHL],
   ["teile", "number", 0],
   ["ci_datei", "string", "ci.yml"],
+  ["lint_befehl", "string", ""],
+  ["typ_befehl", "string", ""],
+  ["mit_gitleaks", "boolean", false],
+  ["mit_semgrep", "boolean", false],
+  ["mit_npm", "boolean", false],
 ];
 
 function eingabe(name) {
@@ -74,7 +98,7 @@ test("Die Eingaben von workflow_call in ci.yml haben Typ und Standard des Aufruf
   for (const [name, typ, standard] of EINGABEN) {
     const { type, default: vorgabe } = eingabe(name);
     assert.equal(type, typ, `Eingabe ${name} hat den Typ ${typ}`);
-    if (standard !== undefined) assert.equal(vorgabe ?? (typ === "number" ? 0 : undefined), standard, `Eingabe ${name} hat den Standard ${standard}`);
+    if (standard !== undefined) assert.equal(vorgabe ?? { number: 0, string: "", boolean: false }[typ], standard, `Eingabe ${name} hat den Standard ${JSON.stringify(standard)}`);
   }
 });
 
@@ -94,7 +118,7 @@ test("Im Kontext hermes laufen alle Jobs von ci.yml bei jedem Ereignis wie heute
   }
 });
 
-test("Im Kontext hermes haben verteilung, tests und ci dieselben Schritte wie heute, kein Aufruf-Schritt läuft dort", () => {
+test("Im Kontext hermes haben pruefungen, semgrep, verteilung, tests und ci dieselben Schritte wie heute, kein Aufruf-Schritt läuft dort", () => {
   for (const [name, heute] of Object.entries(HERMES_SCHRITTE)) {
     const { steps } = WORKFLOW.jobs[name];
     const hermesSchritte = steps.filter((schritt) => !nurImAufruf(schritt)).map((schritt) => schritt.name);
@@ -102,16 +126,26 @@ test("Im Kontext hermes haben verteilung, tests und ci dieselben Schritte wie he
   }
 });
 
-test("Im Aufruf laufen bei pull_request und merge_group genau verteilung, tests und ci, nicht pruefungen, semgrep und die übrigen hermes-Jobs", () => {
+test("Im Aufruf laufen bei pull_request und merge_group genau pruefungen, verteilung, tests und ci, semgrep nur mit mit_semgrep, die übrigen hermes-Jobs nie", () => {
+  const faelle = [
+    [AUFRUF_EINGABEN, IM_AUFRUF],
+    [{ ...AUFRUF_EINGABEN, mit_semgrep: false }, IM_AUFRUF],
+    [{ ...AUFRUF_EINGABEN, mit_semgrep: true }, IM_AUFRUF_MIT_SEMGREP],
+    [{ ...AUFRUF_EINGABEN, mit_semgrep: true, mit_gitleaks: true, mit_npm: true, lint_befehl: "npm run lint", typ_befehl: "npx tsc" }, IM_AUFRUF_MIT_SEMGREP],
+  ];
   for (const ereignis of AUFRUF_EREIGNISSE) {
-    for (const status of [GRUEN, ROT]) {
-      const laufende = Object.keys(WORKFLOW.jobs).filter((name) => jobLaeuft(name, { github: EREIGNISSE[ereignis], inputs: AUFRUF_EINGABEN, status }));
-      const erwartet = status === GRUEN ? IM_AUFRUF : ["ci"];
-      assert.deepEqual(laufende, erwartet, `Im Aufruf bei ${ereignis} (${status === GRUEN ? "alle needs grün" : "needs rot, nur Jobs mit always()"}) laufen genau ${erwartet.join(", ")}`);
+    for (const [inputs, erwartetGruen] of faelle) {
+      for (const status of [GRUEN, ROT]) {
+        const laufende = Object.keys(WORKFLOW.jobs).filter((name) => jobLaeuft(name, { github: EREIGNISSE[ereignis], inputs, status }));
+        const erwartet = status === GRUEN ? erwartetGruen : ["ci"];
+        assert.deepEqual(laufende, erwartet, `Im Aufruf bei ${ereignis} mit ${JSON.stringify(inputs)} (${status === GRUEN ? "alle needs grün" : "needs rot, nur Jobs mit always()"}) laufen genau ${erwartet.join(", ")}`);
+      }
     }
   }
-  for (const name of ["pruefungen", "semgrep"]) {
-    for (const ereignis of AUFRUF_EREIGNISSE) assert.equal(jobLaeuft(name, { github: EREIGNISSE[ereignis], inputs: AUFRUF_EINGABEN }), false, `${name} läuft im Aufruf bei ${ereignis} nicht`);
+  for (const ereignis of AUFRUF_EREIGNISSE) {
+    assert.equal(jobLaeuft("pruefungen", { github: EREIGNISSE[ereignis], inputs: AUFRUF_EINGABEN }), true, `pruefungen läuft im Aufruf bei ${ereignis} immer`);
+    assert.equal(jobLaeuft("semgrep", { github: EREIGNISSE[ereignis], inputs: AUFRUF_EINGABEN }), false, `semgrep läuft im Aufruf bei ${ereignis} ohne mit_semgrep nicht`);
+    assert.equal(jobLaeuft("semgrep", { github: EREIGNISSE[ereignis], inputs: { ...AUFRUF_EINGABEN, mit_semgrep: true } }), true, `semgrep läuft im Aufruf bei ${ereignis} mit mit_semgrep`);
   }
 });
 

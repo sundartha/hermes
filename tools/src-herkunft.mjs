@@ -10,6 +10,8 @@ const GIT_EXIT_NEIN = 1;
 const KURZE_SHA_LAENGE = 7;
 const GIT_PUFFER_BYTES = 268_435_456;
 const SRC = "src/";
+const OCTOPUS_MARKE = `${SRC}(Octopus-Merge `;
+const ORDNER_MUSTER = /^(?:(?!\.\.?\/)[A-Za-z0-9._-]+\/)+$/;
 export const TEST_APP = "sundartha-agent[bot]";
 export const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
 export const TESTBEREICH = /^(?:apps\/web\/)?test\//;
@@ -21,19 +23,23 @@ function git(argumente) {
   return execFileSync("git", argumente, { encoding: "utf8", maxBuffer: GIT_PUFFER_BYTES, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function pfade(text) {
+function zeilen(text) {
   return text.split("\n").filter((zeile) => zeile !== "");
+}
+
+function pfade(argumente) {
+  return git([...argumente, "--name-only", "-z"]).split("\0").filter((pfad) => pfad !== "");
 }
 
 export function eigeneDateien(sha) {
   const eltern = git(["rev-list", "--parents", "-n", "1", sha]).split(" ").length - 1;
-  if (eltern > MERGE_ELTERN) return [`${SRC}(Octopus-Merge ${kurz(sha)} nicht prüfbar)`];
-  if (eltern > 1) return pfade(git(["show", "--remerge-diff", "--no-renames", "--format=", "--name-only", sha]));
-  return pfade(git(["diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", "--name-only", sha]));
+  if (eltern > MERGE_ELTERN) return [`${OCTOPUS_MARKE}${kurz(sha)} nicht prüfbar)`];
+  if (eltern > 1) return pfade(["show", "--remerge-diff", "--no-renames", "--format=", sha]);
+  return pfade(["diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", sha]);
 }
 
 function commitsLesen(basis, kopf) {
-  return pfade(git(["rev-list", "--reverse", `${basis}..${kopf}`])).map((sha) => {
+  return zeilen(git(["rev-list", "--reverse", `${basis}..${kopf}`])).map((sha) => {
     const [autorName, autorMail, committerMail] = git(["log", "-1", "--format=%an%n%ae%n%ce", sha]).split("\n");
     return { sha, autorName, autorMail, committerMail };
   });
@@ -64,7 +70,20 @@ function fehlerText(fehler) {
   return String(fehler?.message ?? fehler).split("\n")[0];
 }
 
+function herkunftOrdner() {
+  if (env.HERKUNFT_ORDNER === undefined) return [];
+  const ordner = env.HERKUNFT_ORDNER.split(/\s+/).filter(Boolean);
+  const schlecht = ordner.filter((eintrag) => !ORDNER_MUSTER.test(eintrag));
+  if (ordner.length === 0 || schlecht.length > 0) {
+    throw new Error(`HERKUNFT_ORDNER ungültig (nötig: Ordner aus Buchstaben, Ziffern, . _ - mit / am Ende, ohne Glob-Zeichen und ohne . oder ..): ${schlecht.join(" ") || "leer"}`);
+  }
+  return ordner;
+}
+
 function imPruefbereich(pfad) {
+  if (pfad.startsWith(OCTOPUS_MARKE)) return true;
+  const ordner = herkunftOrdner();
+  if (ordner.length > 0) return ordner.some((anfang) => pfad.startsWith(anfang));
   return pfad.startsWith(SRC) || TESTBEREICH.test(pfad);
 }
 
@@ -110,6 +129,7 @@ async function commitBefunde(commits, pushes, enthaelt) {
 }
 
 async function pruefeHerkunft({ repo, pr, basis, kopf, quellen }) {
+  herkunftOrdner();
   if (kopf === undefined) return ["Kopf des PRs nicht bestimmbar (kein Merge-Stand mit PR als zweitem Elternteil)."];
   const commits = await srcCommits(quellen, basis, kopf);
   if (commits.length === 0) return [];
