@@ -8,6 +8,7 @@ import { parse } from "yaml";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
+const HERMES_EINGABEN = {};
 const WIDGET_JOB = "widget-browser";
 const CHROMIUM_ACTION = "./.github/actions/chromium";
 const ACTION_ORDNER = resolve(WURZEL, ".github/actions/chromium");
@@ -39,7 +40,7 @@ function alsJavaScript(ausdruck) {
 
 function auswerten(ausdruck, github) {
   const funktionen = { always: () => true, success: () => true, failure: () => false, cancelled: () => false, contains: (liste, wert) => String(liste ?? "").includes(wert), startsWith: (text, anfang) => String(text ?? "").startsWith(anfang) };
-  return new Function("github", ...Object.keys(funktionen), `return ${alsJavaScript(ausdruck)};`)(github, ...Object.values(funktionen));
+  return new Function("github", "inputs", ...Object.keys(funktionen), `return ${alsJavaScript(ausdruck)};`)(github, HERMES_EINGABEN, ...Object.values(funktionen));
 }
 
 function laeuft(name, github) {
