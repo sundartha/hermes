@@ -4,7 +4,7 @@ Regel: `docs/betrieb/grafana/betriebsregeln.json`, Eintrag `kapazitaet-leitungen
 
 ## Symptom
 
-Die Leitungsplätze eines Anbieters werden knapp; weitere Anrufe warten oder werden abgewiesen. Ausgehende Anrufe stoßen früher an die Grenze, weil ein Teil der Plätze für eingehende frei bleibt (`KAPAZITAET` und `RESERVE` in `src/store/leitungsplaetze.js`).
+Die Leitungsplätze eines Anbieters werden knapp; weitere Anrufe warten oder werden abgewiesen. Ausgehende Anrufe stoßen früher an die Grenze, weil ein Teil der Plätze für eingehende frei bleibt (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`; Telnyx: `TELNYX_KAPAZITAET` und `TELNYX_RESERVE` in `src/store/leitungsplaetze.js`).
 
 ## Prüfen
 
