@@ -189,6 +189,9 @@ function pflichtPruefen(dienst, einzelheiten, quelle) {
   }
   const felder = ["branch", "rootDir", "plan", "region", "numInstances", "runtime"];
   const fehlend = felder.filter((feld) => fehlt(quelle[feld]));
+  const pflicht = dienst.type === "web_service" ? ["maxShutdownDelaySeconds", "renderSubdomainPolicy"] : ["maxShutdownDelaySeconds"];
+  fehlend.push(...pflicht.filter((feld) => fehlt(quelle[feld])));
+  if (fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
   if (fehlt(dienst.autoDeploy)) fehlend.push("autoDeploy");
   fehlend.push(...umgebungFehlend(einzelheiten, quelle));
   if (dienst.type === "web_service" && fehlt(quelle.healthCheckPath)) fehlend.push("healthCheckPath");
@@ -304,11 +307,13 @@ function vergleichen(dienstDatei, dienstRender) {
   const ergebnis = { unterschiede: [], ueberholt: [], doppelt: [] };
   for (const [name, render] of dienstRender) {
     if (render.doppelt) ergebnis.doppelt.push(`${name}: doppelt bei Render`);
+    else if (dienstDatei.andere.has(name)) ergebnis.unterschiede.push(`${name}: type: ungleich`);
     else if (!dienstDatei.has(name)) ergebnis.unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
   }
   for (const [name, datei] of dienstDatei) {
     const render = dienstRender.get(name);
     if (render === undefined) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
+    else if (render.felder === undefined) ergebnis.unterschiede.push(`${name}: type: ungleich`);
     else if (!render.doppelt) {
       const eines = dienstVergleich(name, datei, render);
       ergebnis.unterschiede.push(...eines.unterschiede);
