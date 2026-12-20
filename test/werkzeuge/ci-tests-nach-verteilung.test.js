@@ -7,6 +7,7 @@ import { parse } from "yaml";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
+const HERMES_EINGABEN = {};
 const VERTEILUNG_FRIST_MINUTEN = 5;
 const TESTS_FRIST_MINUTEN = 20;
 const AUFBEWAHRUNG_TAGE = 14;
@@ -37,7 +38,7 @@ function laeuft(name, github) {
   const bedingung = job(name).if;
   if (bedingung === undefined) return true;
   const funktionen = { always: () => true, success: () => true, failure: () => false, cancelled: () => false, contains: (liste, wert) => String(liste ?? "").includes(wert), startsWith: (text, anfang) => String(text ?? "").startsWith(anfang) };
-  return Boolean(new Function("github", ...Object.keys(funktionen), `return ${alsJavaScript(bedingung)};`)(github, ...Object.values(funktionen)));
+  return Boolean(new Function("github", "inputs", ...Object.keys(funktionen), `return ${alsJavaScript(bedingung)};`)(github, HERMES_EINGABEN, ...Object.values(funktionen)));
 }
 
 const EREIGNISSE = [
