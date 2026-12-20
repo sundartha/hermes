@@ -36,10 +36,10 @@ const { fakeBilling } = await import("../helpers.js");
 const { makePgTestStore } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/routes/api-onboard.js");
-const { makeProvisioningOrchestrator } = await import("../../src/worker/provisioning-orchestrator.ts");
-const { handleProvisionJob } = await import("../../src/worker/provisioning.ts");
+const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
+const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { createQueue } = await import("../../src/queue/registry.ts");
+const { createQueue } = await import("../../src/nummern/eingang.ts");
 const { NUMBER_STATUS } = await import("../../src/store.js");
 
 const ZAHLUNGSART_KARTE = "card";

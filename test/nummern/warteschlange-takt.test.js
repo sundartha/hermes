@@ -5,9 +5,7 @@ import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pg
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 

@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

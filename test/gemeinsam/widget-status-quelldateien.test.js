@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
@@ -11,7 +12,6 @@ import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const KARTE = "agent-status";
 const KARTE_MODUL = "src/ui/widgets/agent-status/karte.ts";
-const NEUE_URI = "ui://hermes/agent-status/v45.html";
 const ALTE_DATEI = new URL("../../src/ui/widgets/agent-status.html", import.meta.url);
 const FLUEGEL_PX = 48;
 const WERKZEUGERGEBNIS = "ui/notifications/tool-result";
@@ -187,7 +187,8 @@ const AUSGELIEFERT = await ausgelieferteRessource();
 
 test("Kriterium 1: die ausgelieferte Karte hat genau das Kartenskript aus start.ts und danach die Brücke, im <head> kein Skript", () => {
   const { html } = AUSGELIEFERT;
-  assert.equal(AUSGELIEFERT.uri, NEUE_URI, "die MCP-Ressource nennt die neue Version");
+  const kennung = createHash("sha256").update(html, "utf8").digest("hex");
+  assert.equal(AUSGELIEFERT.uri, `ui://hermes/${KARTE}/${kennung}.html`, "die MCP-Ressource nennt die Kennung aus den ausgelieferten Bytes");
   const seite = versuche(() => widgetSeite(KARTE));
   assert.equal(typeof seite, "string", "widgetSeite(agent-status) baut die Karte aus src/ui/widgets/agent-status/");
   const bloecke = skriptbloecke(html);

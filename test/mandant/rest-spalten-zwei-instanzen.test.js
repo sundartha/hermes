@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
+import { makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";

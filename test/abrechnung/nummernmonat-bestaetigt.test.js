@@ -6,8 +6,7 @@ import { test } from "node:test";
 
 import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
+import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";

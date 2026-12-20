@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { provisionNumber } from "../../src/onboarding.ts";
+import { provisionNumber, makeProvisioningOrchestrator, makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { fetchPhoneNumber } from "../../src/elevenlabs/convai.ts";
 import {
   inboundTrunkKoerper,
@@ -15,8 +15,6 @@ import {
   SIP_PASSWORD_MIN_LENGTH,
   zugangsFingerabdruck,
 } from "../../src/elevenlabs/inbound-path-decision.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { makeMemoryQueue } from "../../src/queue/adapters/memory/queue.ts";
 import {
   clearNumberElInboundTrunkBeleg,
   findNumber,

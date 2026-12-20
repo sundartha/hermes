@@ -6,6 +6,7 @@ import express from "express";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { config } from "../../src/config.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
+import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -97,6 +98,7 @@ async function zeitplaeneAnmelden({ store, runner }) {
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => laeufe.set(name, lauf) },
+    nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
   });
   await anmelden();
   return laeufe;

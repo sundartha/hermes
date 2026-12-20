@@ -5,6 +5,7 @@ import {
   attemptContractEndCleanup,
   runContractEndCleanupSweep,
 } from "../../src/billing/contract-end-cleanup.ts";
+import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { makeWorkosManagement } from "../../src/workos-management.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
@@ -85,7 +86,7 @@ test("attemptContractEndCleanup: Kopie beendet - Nummer freigegeben, Vermerk fal
   const workos = successfulWorkos();
 
   const result = await attemptContractEndCleanup({
-    store, numberProvisioner: prov, workos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+    store, numberProvisioner: prov, nummernFreigabe, workos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
   });
 
   assert.deepEqual(result, { numberReleasePending: false }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
@@ -103,7 +104,7 @@ test("Vertragsende-Lauf: offener Vermerk, die Kopie zeigt ein laufendes Abo -> k
     const prov = fakeProvisioner();
     const logger = fakeLogger();
 
-    const sweep = await runContractEndCleanupSweep({ store, numberProvisioner: prov, auditStore: fakeAudit(), logger });
+    const sweep = await runContractEndCleanupSweep({ store, numberProvisioner: prov, nummernFreigabe, auditStore: fakeAudit(), logger });
 
     assert.equal(sweep.attempted, 1);
     assert.deepEqual(prov.log, [], `bei ${zustand} geht keine Freigabe an den Anbieter`);
@@ -118,7 +119,7 @@ test("Vertragsende-Lauf: offener Vermerk, die Kopie ist beendet -> der Lauf gibt
   const store = fakeStore(s);
   const prov = fakeProvisioner();
 
-  await runContractEndCleanupSweep({ store, numberProvisioner: prov, auditStore: fakeAudit(), logger: fakeLogger() });
+  await runContractEndCleanupSweep({ store, numberProvisioner: prov, nummernFreigabe, auditStore: fakeAudit(), logger: fakeLogger() });
 
   assert.deepEqual(prov.log, ["release:ext_1"]);
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED);
@@ -160,6 +161,7 @@ function abgleich(s, abos, { prov, audit, workos, setStatusCalls = [], invalidat
       req: {},
       provision: async () => ({}),
       numberProvisioner: prov,
+      nummernFreigabe,
       workos,
       auditStore: audit,
     },
@@ -287,6 +289,7 @@ test("h4a: Fehler bei der Nummern-Freigabe im Vertragsende nennt Meldung bzw. Te
   const ergebnis = await attemptContractEndCleanup({
     store,
     numberProvisioner: { releaseNumber: async () => null },
+    nummernFreigabe,
     auditStore: { record: async () => {} },
     logger,
     tenantId: H4A_TENANT,

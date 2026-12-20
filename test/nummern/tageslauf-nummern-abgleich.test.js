@@ -6,9 +6,7 @@ import express from "express";
 import { config } from "../../src/config.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { createQueue } from "../../src/queue/registry.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import {
   recordProvisioningJob,
@@ -228,6 +226,7 @@ async function hermesStarten(t, { aufbau = async () => {}, kundenzustaende = {} 
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
     zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) },
+    nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
   });
   await zeitplaeneAnmelden();
   const planVon = (name) => plaene.find((eintrag) => eintrag.name === name);
