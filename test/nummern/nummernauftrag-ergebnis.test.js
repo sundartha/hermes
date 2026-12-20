@@ -4,9 +4,8 @@ import { test } from "node:test";
 import express from "express";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeConfigOverrides } from "../helpers.js";

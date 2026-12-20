@@ -270,6 +270,7 @@
       "baustein": "nummern",
       "zweck": "Nummern bestellen, binden und freigeben.",
       "quellen": [
+        "src/nummern/",
         "src/onboarding.ts",
         "src/release-reconcile.ts",
         "src/worker/",
@@ -277,8 +278,7 @@
         "src/telephony/provisioning-geo.ts"
       ],
       "eingaenge": [
-        "src/release-reconcile.ts",
-        "src/telephony/provisioning-geo.ts"
+        "src/nummern/eingang.ts"
       ],
       "nutzt": ["abrechnung", "elevenlabs"]
     },
@@ -508,7 +508,6 @@
   "altlast": [
     { "von": "abrechnung", "nach": "anmeldung" },
     { "von": "abrechnung", "nach": "anrufe" },
-    { "von": "abrechnung", "nach": "nummern" },
     { "von": "abrechnung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "abrechnung" },
     { "von": "anmeldung", "nach": "anrufe" },
@@ -531,7 +530,7 @@
     "^src/routes/api-inbox\\.[jt]s$",
     "^src/billing/webhook\\.[jt]s$",
     "^src/billing/abo-abgleich\\.[jt]s$",
-    "^src/worker/(provisioning-orchestrator|provisioning|nummerntausch)\\.[jt]s$",
+    "^src/nummern/eingang\\.ts$",
     "^src/elevenlabs/nummern-port\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",
     "^src/(auth|web-auth)\\.[jt]s$",
@@ -548,7 +547,7 @@
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
     "^src/lebenszeichen\\.[jt]s$",
-    "^src/(telephony|elevenlabs|geo|llm|queue|research|ui)/registry\\.[jt]s$"
+    "^src/(telephony|elevenlabs|geo|llm|research|ui)/registry\\.[jt]s$"
   ],
   "javascriptBestand": [
     "src/abschalten.js",

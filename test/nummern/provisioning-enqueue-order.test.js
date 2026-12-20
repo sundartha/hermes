@@ -1,8 +1,7 @@
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMemoryQueue } from "../../src/queue/adapters/memory/queue.ts";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
+import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import {
   makeDefaultState,
   recordProvisioningJob,

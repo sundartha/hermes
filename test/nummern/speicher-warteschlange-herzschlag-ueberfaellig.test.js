@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue } from "../../src/nummern/eingang.ts";
 
 const INTERVALL_MS = 60_000;
 const RESERVE_MS = 15 * 60_000;

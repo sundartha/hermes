@@ -18,10 +18,10 @@ const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
 const ALARM_NUMMER = "+491700000099";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub, nummernFreigabe, runNummernAbgleich;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { nummernFreigabe, runNummernAbgleich }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -29,6 +29,7 @@ before(async () => {
       () => import("../../src/app.js"),
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
+      () => import("../../src/nummern/eingang.ts"),
     );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -76,6 +77,7 @@ async function hermesStarten({ store, runner, protokoll, messaging }) {
     stripeWebhookPath: WEBHOOK_PFAD,
     appPath: "/app",
     messaging,
+    nummern: { freigabe: nummernFreigabe, abgleich: runNummernAbgleich },
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));

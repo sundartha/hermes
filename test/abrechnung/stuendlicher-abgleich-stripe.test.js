@@ -6,16 +6,17 @@ import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
-import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
-const [{ config }, { wireWebLogin }, webAuth, { makePgTestStore, warteBis }, { jetztMs }] = await importNachUmgebung(
+const [{ config }, { wireWebLogin }, webAuth, { makePgTestStore, warteBis }, { jetztMs }, { nummernFreigabe, runNummernAbgleich }] = await importNachUmgebung(
   {},
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.js"),
   () => import("../../src/web-auth.js"),
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),
+  () => import("../../src/nummern/eingang.ts"),
 );
 const { makeStripeStub } = await import("../helpers.js");
 
@@ -25,6 +26,8 @@ Object.assign(config.billing, {
   stripeBusinessPriceId: PREIS_JE_TARIF.business,
 });
 Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosManagementApiKey: "" });
+const TELNYX_BASIS = "https://api.telnyx.test";
+Object.assign(config.telephony, { telnyxApiKey: TELNYX_RESERVIERUNG_SCHLUESSEL, telnyxApiBase: TELNYX_BASIS });
 const withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
 
 const ZEITGRENZE_MS = 120_000;
@@ -41,9 +44,13 @@ const HTTP_STRIPE_KAPUTT = 500;
 const LOKAL = "127.0.0.1";
 
 function stripeAttrappe() {
-  const stand = { seiten: [[]], abos: {}, ereignisAbrufe: [], aboAbrufe: [], ereignisseKaputt: false, aenderungen: new EventEmitter() };
-  stand.fetch = async (url) => {
+  const stand = { seiten: [[]], abos: {}, ereignisAbrufe: [], aboAbrufe: [], telnyxFreigaben: [], ereignisseKaputt: false, aenderungen: new EventEmitter() };
+  stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
+    if (ziel.origin === TELNYX_BASIS && (optionen.method ?? "GET").toUpperCase() === "DELETE") {
+      stand.telnyxFreigaben.push(ziel.pathname.split("/").pop());
+      return Response.json({});
+    }
     if (ziel.origin !== STRIPE_BASIS) return Response.json({}, { status: HTTP_NICHT_DA });
     if (ziel.pathname === EREIGNIS_LISTE) return ereignisSeite(stand, ziel);
     if (ziel.pathname === ABO_LISTE) {
@@ -86,7 +93,7 @@ async function mandantAnlegen({ store, db, runner }, { tenant, kunde, abo }) {
   if (abo) await accounts.setStatus(tenant, "active");
 }
 
-async function hermesStarten(t, pg) {
+async function hermesStarten(t, pg, nummern) {
   const app = express();
   app.use(express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }));
   const plaene = [];
@@ -105,6 +112,7 @@ async function hermesStarten(t, pg) {
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
     zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) },
+    nummern,
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
@@ -130,7 +138,7 @@ async function signiertSenden(basis, meldung) {
   });
 }
 
-async function mitHermes(t, mandanten, lauf) {
+async function mitHermes(t, { mandanten, nummern, vorbereiten = async () => {} }, lauf) {
   const stripe = stripeAttrappe();
   const meldungen = [];
   const mitschreiben = (...teile) => meldungen.push(teile.map(String).join(" "));
@@ -139,7 +147,8 @@ async function mitHermes(t, mandanten, lauf) {
     await withStripeStub(stripe.fetch, async () => {
       const pg = await makePgTestStore();
       for (const mandant of mandanten) await mandantAnlegen(pg, mandant);
-      const hermes = await hermesStarten(t, pg);
+      await vorbereiten(pg);
+      const hermes = await hermesStarten(t, pg, nummern);
       await lauf({ ...pg, stripe, hermes, meldungen });
       await pg.store.drainFlushes();
     });
@@ -173,7 +182,7 @@ const BEZAHLT = Object.freeze({ tenant: "t_abgleich_bezahlt", kunde: "cus_abglei
 const PER_MELDUNG = Object.freeze({ tenant: "t_abgleich_meldung", kunde: "cus_abgleich_meldung" });
 
 test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich ist der Mandant aktiv wie nach der Meldung an den Webhook", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, [BEZAHLT, PER_MELDUNG], async (umgebung) => {
+  await mitHermes(t, { mandanten: [BEZAHLT, PER_MELDUNG] }, async (umgebung) => {
     const { store, db, stripe, hermes } = umgebung;
     const lauf = await abgleichLaufen(t, umgebung);
     stripe.abos[BEZAHLT.kunde] = [stripeAbo({ id: `sub_${BEZAHLT.kunde}` })];
@@ -201,7 +210,7 @@ test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich
 const BEENDET = Object.freeze({ tenant: "t_abgleich_beendet", kunde: "cus_abgleich_beendet", abo: "sub_abgleich_beendet" });
 
 test("Stundenabgleich-2: Ereignis zu einem bei Stripe beendeten Abo, nach einem Lauf ist der Mandant beendet und gesperrt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, [BEENDET], async (umgebung) => {
+  await mitHermes(t, { mandanten: [BEENDET] }, async (umgebung) => {
     const { store, db, stripe } = umgebung;
     const lauf = await abgleichLaufen(t, umgebung);
     stripe.abos[BEENDET.kunde] = [stripeAbo({ id: BEENDET.abo, status: "canceled" })];
@@ -217,7 +226,7 @@ const ZWEI_SEITEN = Object.freeze({ tenant: "t_abgleich_seiten", kunde: "cus_abg
 const FREMDER_KUNDE = "cus_ohne_mandant";
 
 test("Stundenabgleich-3: der Lauf liest zwei Stunden zurueck ueber alle Seiten, gleicht je Kunde einmal ab und laesst fremde Kunden aus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, [ZWEI_SEITEN], async (umgebung) => {
+  await mitHermes(t, { mandanten: [ZWEI_SEITEN] }, async (umgebung) => {
     const { store, stripe } = umgebung;
     const lauf = await abgleichLaufen(t, umgebung);
     stripe.abos[ZWEI_SEITEN.kunde] = [stripeAbo({ id: `sub_${ZWEI_SEITEN.kunde}` })];
@@ -240,7 +249,7 @@ test("Stundenabgleich-3: der Lauf liest zwei Stunden zurueck ueber alle Seiten, 
 const UNGESEHEN = Object.freeze({ tenant: "t_abgleich_kaputt", kunde: "cus_abgleich_kaputt" });
 
 test("Stundenabgleich-4: scheitert die Ereignisliste bei Stripe, aendert der Lauf nichts und meldet [abgleich] stripe", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, [UNGESEHEN], async (umgebung) => {
+  await mitHermes(t, { mandanten: [UNGESEHEN] }, async (umgebung) => {
     const { store, db, stripe, hermes, meldungen } = umgebung;
     const lauf = await abgleichLaufen(t, umgebung);
     stripe.abos[UNGESEHEN.kunde] = [stripeAbo({ id: `sub_${UNGESEHEN.kunde}` })];
@@ -253,5 +262,49 @@ test("Stundenabgleich-4: scheitert die Ereignisliste bei Stripe, aendert der Lau
     assert.equal(store.tenantSubscription(UNGESEHEN.tenant).subscriptionId ?? null, null, "der Mandant bleibt ohne Abo");
     assert.equal(await mandantStatus(db, UNGESEHEN.tenant), "pending");
     assert.deepEqual(hermes.kaeufe, []);
+  });
+});
+
+const MIT_NUMMER = Object.freeze({ tenant: "t_abgleich_nummer", kunde: "cus_abgleich_nummer", abo: "sub_abgleich_nummer" });
+const NUMMER = Object.freeze({ id: "num_abgleich_ende", e164: "+4930555000781", anbieterId: "pnum_abgleich_ende" });
+
+async function nummerDesMandanten({ store, db }) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MIT_NUMMER.tenant]);
+  await db.query(
+    `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id) VALUES ($1, $2, $3, 'telnyx', 'active', $4)`,
+    [NUMMER.id, MIT_NUMMER.tenant, NUMMER.e164, NUMMER.anbieterId],
+  );
+  await store.init();
+}
+
+const freigabeOffen = (store, tenant) => store.tenantsPendingContractEndCleanup().some((eintrag) => eintrag.id === tenant);
+
+test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleich bei einem bei Stripe beendeten Abo die Nummer bei Telnyx frei, danach ist keine Freigabe offen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const nummern = { freigabe: nummernFreigabe, abgleich: runNummernAbgleich };
+  await mitHermes(t, { mandanten: [MIT_NUMMER], nummern, vorbereiten: nummerDesMandanten }, async (umgebung) => {
+    const { store, stripe } = umgebung;
+    const lauf = await abgleichLaufen(t, umgebung);
+    stripe.abos[MIT_NUMMER.kunde] = [stripeAbo({ id: MIT_NUMMER.abo, status: "canceled" })];
+    stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
+    await lauf();
+    await store.drainFlushes();
+    assert.equal(store.tenantSubscription(MIT_NUMMER.tenant).zustand, "beendet", "ein beendetes Abo bei Stripe setzt den Kundenzustand beendet");
+    assert.deepEqual(stripe.telnyxFreigaben, [NUMMER.anbieterId], "der stuendliche Abgleich gibt die Nummer des beendeten Vertrags bei Telnyx frei");
+    assert.equal(freigabeOffen(store, MIT_NUMMER.tenant), false, "nach gelungener Freigabe ist numberReleasePending: false");
+  });
+});
+
+test("Stundenabgleich-6: ohne hineingereichte Freigabe gibt der Lauf von abgleich keine Nummer frei, die Freigabe bleibt offen und eine Warnung nennt [contract-end] … Freigabe offen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitHermes(t, { mandanten: [MIT_NUMMER], vorbereiten: nummerDesMandanten }, async (umgebung) => {
+    const { store, stripe, meldungen } = umgebung;
+    const lauf = await abgleichLaufen(t, umgebung);
+    stripe.abos[MIT_NUMMER.kunde] = [stripeAbo({ id: MIT_NUMMER.abo, status: "canceled" })];
+    stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
+    meldungen.length = 0;
+    await lauf();
+    await store.drainFlushes();
+    assert.deepEqual(stripe.telnyxFreigaben, [], "ohne hineingereichte Freigabe geht keine Freigabe an Telnyx");
+    assert.equal(freigabeOffen(store, MIT_NUMMER.tenant), true, "ohne hineingereichte Freigabe bleibt numberReleasePending: true");
+    assert.ok(meldungen.some((zeile) => zeile.includes("[contract-end]") && zeile.includes("Freigabe offen")), `eine Warnung nennt [contract-end] … Freigabe offen, Log: ${meldungen.join(" | ")}`);
   });
 });

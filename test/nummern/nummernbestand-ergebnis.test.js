@@ -5,7 +5,7 @@ import express from "express";
 
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { speicherBereiche } from "../../src/store.js";
-import { runNummerntausch } from "../../src/worker/nummerntausch.ts";
+import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";

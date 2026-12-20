@@ -4,7 +4,7 @@ import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/stripe.ts";
 import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/card-setup.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
-import { provisionNumber } from "../../src/onboarding.ts";
+import { provisionNumber } from "../../src/nummern/eingang.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";

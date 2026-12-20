@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue } from "../../src/queue/registry.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { speicherBereiche } from "../../src/store.js";
-import { makeProvisioningOrchestrator } from "../../src/worker/provisioning-orchestrator.ts";
-import { handleProvisionJob } from "../../src/worker/provisioning.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
