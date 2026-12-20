@@ -661,21 +661,54 @@ const ohneVorschau = (stand) => {
 };
 const NICHT_STANDARD_IN_DATEI = { maxShutdownDelaySeconds: 90 };
 
-const OPTIONALE_FELDER = [
+const PFLICHT_IN_DETAILS = [
   ["maxShutdownDelaySeconds", ohneDetail("maxShutdownDelaySeconds"), (agent) => Object.assign(agent, NICHT_STANDARD_IN_DATEI)],
-  ["renderSubdomainPolicy", ohneDetail("renderSubdomainPolicy"), (agent) => Object.assign(agent, { renderSubdomainPolicy: "disabled" })],
+  ["renderSubdomainPolicy beim Web-Dienst", ohneDetail("renderSubdomainPolicy"), (agent) => Object.assign(agent, { renderSubdomainPolicy: "disabled" })],
   ["previews", ohneVorschau, (agent) => Object.assign(agent, { previews: { generation: "automatic" } })],
 ];
 
-for (const [feld, renderOhne, dateiAnders] of OPTIONALE_FELDER) {
-  test(`1b: ${feld} fehlt bei Render und in der Datei: Standard, Exit 0, kein Unterschied`, async () => {
+for (const [feld, renderOhne, dateiAnders] of PFLICHT_IN_DETAILS) {
+  test(`1b: ${feld} fehlt bei Render und in der Datei: nicht lesbar, Exit 2, kein Standard eingesetzt`, async () => {
     const ergebnis = await abgleich({ stand: standMit(renderOhne) });
-    assertExit(ergebnis, GLEICH, `ein fehlendes ${feld} bei Render gilt als Standard aus 1b`);
-    assertKeinUnterschied(ergebnis, AGENT, feld);
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in serviceDetails ist der Stand bei Render nicht vollständig lesbar`);
+    assertVerborgen(ergebnis);
   });
-  test(`1b: ${feld} fehlt bei Render, die Datei hat einen anderen Wert als den Standard: Unterschied mit Feldnamen`, async () => {
+  test(`1b: ${feld} fehlt bei Render, die Datei hat einen anderen Wert als den Standard: nicht lesbar, Exit 2`, async () => {
     const ergebnis = await abgleich({ datei: dateiMit((inhalt) => dateiAnders(agentInDatei(inhalt))), stand: standMit(renderOhne) });
-    assertExit(ergebnis, UNTERSCHIEDE, `ein fehlendes ${feld} bei Render ist der Standard, und der weicht von der Datei ab`);
-    assertUnterschied(ergebnis, AGENT, feld);
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in serviceDetails ist der Stand bei Render nicht vollständig lesbar, gleich was die Datei sagt`);
+    assertVerborgen(ergebnis);
   });
 }
+
+const TYP_UNGLEICH = "type: ungleich";
+const NUR_BEI_RENDER = "nur bei Render";
+const zeileMit = (ergebnis, ...teile) => ergebnis.unterschiede.some((zeile) => teile.every((teil) => zeile.includes(teil)));
+
+function agentBeiRenderAls(typ) {
+  return standMit((inhalt) => {
+    const agent = agentAmRender(inhalt);
+    const { dienst } = webAmRender("DENY");
+    Reflect.deleteProperty(inhalt.variablen, agent.id);
+    inhalt.dienste.splice(inhalt.dienste.indexOf(agent), 1, { ...dienst, id: agent.id, name: AGENT, slug: AGENT, type: typ });
+    Object.assign(inhalt.gruppen[0], { serviceLinks: [] });
+  });
+}
+
+for (const typ of ["static_site", "cron_job"]) {
+  test(`Art: Server-Dienst ${AGENT} in der Datei, Render hat unter dem Namen nur einen ${typ} aus dem Hermes-Repo: Exit 1, ${TYP_UNGLEICH}`, async () => {
+    const ergebnis = await abgleich({ stand: agentBeiRenderAls(typ) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein ${typ} unter dem Namen eines Server-Dienstes der Datei ist ein Unterschied der Art, kein unlesbarer Stand`);
+    assert.ok(zeileMit(ergebnis, `${AGENT}: ${TYP_UNGLEICH}`), `die Ausgabe nennt „${AGENT}: ${TYP_UNGLEICH}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis);
+  });
+}
+
+test(`Art: statische Seite ${WEB} in der Datei, Render hat unter dem Namen einen Web-Dienst: Exit 1, ${TYP_UNGLEICH}, nicht ${NUR_BEI_RENDER}`, async () => {
+  const datei = dateiMit((inhalt) => inhalt.services.push(webInDatei("DENY")));
+  const stand = standMit((inhalt) => inhalt.dienste.push(dienstAmRender(WEB)));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Web-Dienst unter dem Namen einer statischen Seite der Datei ist ein Unterschied der Art");
+  assert.ok(zeileMit(ergebnis, `${WEB}: ${TYP_UNGLEICH}`), `die Ausgabe nennt „${WEB}: ${TYP_UNGLEICH}“:\n${ergebnis.text}`);
+  assert.ok(!zeileMit(ergebnis, WEB, NUR_BEI_RENDER), `${WEB} steht nicht als „${NUR_BEI_RENDER}“ da:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis);
+});
