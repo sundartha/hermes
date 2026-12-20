@@ -51,7 +51,7 @@ on:
         type: boolean
         default: false
       mit_npm:
-        description: npm ci des aufrufenden Repos vor Prüfungen und Tests.
+        description: Pakete des aufrufenden Repos installieren vor Prüfungen und Tests.
         type: boolean
         default: false
 
