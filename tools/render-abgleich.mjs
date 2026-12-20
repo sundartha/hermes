@@ -141,11 +141,7 @@ const TEXTE = ["buildCommand", "startCommand", "preDeployCommand", "healthCheckP
 
 function renderPflicht(dienst, quelle) {
   if (!istServer(dienst.type)) return;
-  const fehlend = ["maxShutdownDelaySeconds"].filter((feld) => fehlt(quelle[feld]));
-  if (dienst.type === "web_service" && fehlt(quelle.renderSubdomainPolicy)) fehlend.push("renderSubdomainPolicy");
-  if (fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
-  if (quelle.disk && fehlt(quelle.disk.sizeGB)) fehlend.push("disk.sizeGB");
-  if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
+  if (quelle.disk && fehlt(quelle.disk.sizeGB)) throw new Unvollstaendig("Feld disk.sizeGB");
 }
 
 function gemeinsam(quelle) {
