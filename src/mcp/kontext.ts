@@ -6,9 +6,10 @@ import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.ts";
 import { type ToolErgebnis, type ToolKonfiguration, withOpenAiToolMetadata, widgetResourceOptions } from "./metadaten.ts";
 
-interface Server {
+type RessourcenServer = Parameters<NonNullable<ReturnType<typeof uiRendererFor>>["registerResource"]>[0];
+
+interface Server extends RessourcenServer {
   registerTool: (name: string, config: unknown, handler: (...args: never[]) => Promise<unknown>) => unknown;
-  registerResource: (...args: [string, string, { title: string; mimeType: string }, () => Promise<unknown>]) => unknown;
 }
 
 interface Optionen {

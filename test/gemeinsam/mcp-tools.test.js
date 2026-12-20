@@ -412,7 +412,8 @@ function captureRegistrationOrder(ctx) {
     registerTool(name) {
       order.push(`tool ${name}`);
     },
-    registerResource(name) {
+    registerResource(name, uri) {
+      if (typeof uri !== "string") return;
       order.push(`resource ${name}`);
     },
   };

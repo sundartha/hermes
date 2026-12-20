@@ -44,20 +44,22 @@ async function httpRpc(url, token, body) {
   return readRpcMessage(await mcpPost(url, token, { jsonrpc: "2.0", id: 1, ...body }));
 }
 
-const ohneRessourcen = () => ({ resources: [], lesbar: [], inhalte: {} });
+const ohneRessourcen = () => ({ resources: [], lesbar: [], inhalte: {}, antworten: {} });
 
 async function sammleRessourcen(resources, lese, zusatzUris) {
   const lesbar = [];
   const inhalte = {};
+  const antworten = {};
   const uris = [...new Set([...resources.map((eintrag) => eintrag.uri), ...zusatzUris])];
   for (const uri of uris) {
     const contents = await lese(uri);
     if (contents?.length > 0) {
       lesbar.push(uri);
       inhalte[uri] = contents[0].text;
+      antworten[uri] = contents;
     }
   }
-  return { resources, lesbar, inhalte };
+  return { resources, lesbar, inhalte, antworten };
 }
 
 async function httpRessourcen(url, token, zusatzUris) {

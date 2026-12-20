@@ -14,12 +14,15 @@ fs.readFileSync = (pfad, ...optionen) => {
 syncBuiltinESMExports();
 
 const { registerTools } = await import("../../src/mcp-tools.js");
-const adressen = {};
+const ressourcen = {};
+const werkzeuge = {};
 const server = {
-  registerTool() {},
+  registerTool(name, definition) {
+    werkzeuge[name] = definition._meta?.ui?.resourceUri;
+  },
   registerResource(name, uri) {
-    adressen[name] = uri;
+    if (typeof uri === "string") ressourcen[name] = uri;
   },
 };
 registerTools(server, { uiHost: { enabled: true }, language: "en" });
-stdout.write(`\n${JSON.stringify(adressen)}`);
+stdout.write(`\n${JSON.stringify({ ressourcen, werkzeuge })}`);
