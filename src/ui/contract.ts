@@ -1,3 +1,4 @@
+import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { hasWidget, widgetHtml, widgetTitle, widgetKennung, type WidgetId } from "./widget-catalog.ts";
 import { config } from "../config.ts";
 import { normalisierterOrigin } from "../middleware.ts";
@@ -18,7 +19,9 @@ interface ClientFaehigkeiten {
 }
 
 interface RessourcenServer {
-  registerResource: (...args: [string, string, { title: string; mimeType: string }, () => Promise<unknown>]) => unknown;
+  registerResource: (
+    ...args: [string, string | ResourceTemplate, { title: string; mimeType: string }, (adresse: URL) => Promise<unknown>]
+  ) => unknown;
 }
 
 interface RendererOptionen {
@@ -69,15 +72,14 @@ export function makeUiRenderer({ mimeType, metaKey, buildMeta }: RendererOptione
     resourceUri: (widgetId: string) => uiResourceUri(widgetId),
     registerResource(server: RessourcenServer, widgetId: WidgetId, { chatgptEgress = false } = {}) {
       const uri = uiResourceUri(widgetId);
-      server.registerResource(
-        widgetId,
-        uri,
-        { title: widgetTitle(widgetId), mimeType },
-        () =>
-          Promise.resolve({
-            contents: [{ uri, mimeType, text: widgetHtml(widgetId), _meta: uiResourceMeta(chatgptEgress) }],
-          }),
-      );
+      const beschreibung = { title: widgetTitle(widgetId), mimeType };
+      const lesen = (adresse: string) =>
+        Promise.resolve({
+          contents: [{ uri: adresse, mimeType, text: widgetHtml(widgetId), _meta: uiResourceMeta(chatgptEgress) }],
+        });
+      server.registerResource(widgetId, uri, beschreibung, () => lesen(uri));
+      const jedeKennung = new ResourceTemplate(`${UI_URI_PREFIX}${widgetId}/{kennung}.html`, { list: undefined });
+      server.registerResource(widgetId, jedeKennung, beschreibung, (angefragt) => lesen(angefragt.href));
     },
     toolMeta: (widgetId: string) => ({ [metaKey]: buildMeta(uiResourceUri(widgetId)) }),
   };
