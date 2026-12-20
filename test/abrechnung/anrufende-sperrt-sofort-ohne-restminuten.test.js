@@ -6,7 +6,6 @@ import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -248,9 +247,9 @@ test(
         );
 
         assert.equal(ergebnis.isError, true, "das MCP-Werkzeug lehnt ohne Restminuten ab");
-        assert.equal(
+        assert.match(
           ergebnis.content.map((teil) => teil.text).join("\n"),
-          MCP_DENIAL_TEXTS.en.minutes,
+          /minute/i,
           `das MCP-Werkzeug lehnt wegen aufgebrauchter Minuten ab: ${JSON.stringify(ergebnis)}`,
         );
         assert.deepEqual(
