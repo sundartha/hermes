@@ -51,6 +51,9 @@ const ANRUF_SQL = `SELECT ended_at IS NOT NULL AS beendet, billed_at IS NOT NULL
 const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
 const ZEITEN_SQL = "SELECT answered_at, ended_at FROM call WHERE tenant_id = $1 AND id = $2";
 const MS_JE_MINUTE = 60_000;
+const STOERUNG_DAUER_MS = 5 * MS_JE_MINUTE;
+const STATUS_MELDUNG = "2026-09-15T07:56:01.000Z";
+const MINUTEN_BIS_STATUS_MELDUNG = 2;
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
 const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
@@ -209,6 +212,7 @@ test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht
   const lauf = await abzugMitAnruf({ beendet: false });
   lauf.hermes = await instanz(t, lauf);
   await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
+  await lauf.hermes.auftrag({ art: "uhrStellen", zeitpunkt: STATUS_MELDUNG });
   lauf.antwort = await abschliessenBisFehler(t, lauf.hermes, lauf.callId);
 
   assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
@@ -221,6 +225,7 @@ test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht
   assert.ok(logzeilen.includes(ENDE_FEHLER_LOG), text);
   assert.ok(!logzeilen.includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
 
+  await lauf.hermes.auftrag({ art: "uhrVorstellen", ms: STOERUNG_DAUER_MS });
   await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.aus });
   await lauf.hermes.warteBis(t, async () => {
     const stand = await anrufZeile(lauf);
@@ -228,8 +233,9 @@ test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht
   });
 
   const [{ answered_at: angenommen, ended_at: ende }] = await lese(lauf.hermes, ZEITEN_SQL, [MANDANT, lauf.callId]);
-  const minuten = Math.ceil((Date.parse(ende) - Date.parse(angenommen)) / MS_JE_MINUTE);
-  assert.deepEqual(await zeilen(lauf), [{ ...minutenZeile(lauf), quantity: minuten }], "nach der Heilung beendet der Nachholweg den Anruf und bucht genau ein Ereignis");
+  assert.equal(angenommen, ANGENOMMEN);
+  assert.equal(ende, STATUS_MELDUNG, "das gespeicherte Ende ist der Zeitpunkt der gescheiterten Status-Meldung, nicht der Zeitpunkt der Heilung");
+  assert.deepEqual(await zeilen(lauf), [{ ...minutenZeile(lauf), quantity: MINUTEN_BIS_STATUS_MELDUNG }], "nach der Heilung beendet der Nachholweg den Anruf und bucht genau ein Ereignis");
   assert.equal(await gebucht(lauf), KEINE_CENT, "auch beim Nachholen keine Cent-Schätzung");
 });
 
