@@ -1767,23 +1767,20 @@ function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
   });
 }
 
-const ENDE_BEIM_ANLEGEN_FEHLER = "[pg] beendeten Anruf samt Minute anlegen fehlgeschlagen, Zeile bleibt aktiv:";
+const SPIEGEL_NACH_ANLEGEN_FEHLER = "[pg] Minute nach dem Anlegen nicht in den Spiegel übernommen:";
 
 async function anrufZeileAnlegen(client, call, gebucht) {
   const inTransaktion = (arbeit) => inMandantTransaktion(client, call.tenantId, arbeit);
-  const einfuegen = (zeile) => schreibeAnrufZeile(client, call.tenantId, zeile);
-  if (call.status === ANRUF_AKTIV) return inTransaktion(() => einfuegen(call));
-  let gebuchte;
+  if (call.status === ANRUF_AKTIV) return inTransaktion(() => schreibeAnrufZeile(client, call.tenantId, call));
+  const gebuchte = await inTransaktion(async () => {
+    await schreibeAnrufZeile(client, call.tenantId, call);
+    return (await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call))).rows;
+  });
   try {
-    gebuchte = await inTransaktion(async () => {
-      await einfuegen(call);
-      return (await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call))).rows;
-    });
+    for (const zeile of gebuchte) uebernehmeGebuchtes(gebucht, zeile);
   } catch (fehler) {
-    console.error(ENDE_BEIM_ANLEGEN_FEHLER, fehler.message);
-    return inTransaktion(() => einfuegen({ ...call, status: ANRUF_AKTIV, endedAt: null }));
+    console.error(SPIEGEL_NACH_ANLEGEN_FEHLER, fehler.message);
   }
-  for (const zeile of gebuchte) uebernehmeGebuchtes(gebucht, zeile);
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
