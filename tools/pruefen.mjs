@@ -1139,7 +1139,7 @@ const SCHRITTE = {
       return false;
     }
     const { results } = JSON.parse(lauf.stdout);
-    const befunde = semgrepOhneAusnahme(results);
+    const befunde = env.SEMGREP_OHNE_AUSNAHMEN === "1" ? results : semgrepOhneAusnahme(results);
     for (const befund of befunde) console.log(`${befund.path}:${befund.start.line}: ${befund.check_id}: ${befund.extra.message}`);
     return befunde.length === 0;
   },

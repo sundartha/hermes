@@ -65,9 +65,19 @@ function fehlerText(fehler) {
   return String(fehler?.message ?? fehler).split("\n")[0];
 }
 
+function herkunftOrdner() {
+  if (env.HERKUNFT_ORDNER === undefined) return [];
+  const ordner = env.HERKUNFT_ORDNER.split(/\s+/).filter(Boolean);
+  const schlecht = ordner.filter((eintrag) => !eintrag.endsWith("/") || eintrag.startsWith("/") || eintrag.startsWith("./") || eintrag.includes("//"));
+  if (ordner.length === 0 || schlecht.length > 0) {
+    throw new Error(`HERKUNFT_ORDNER ungültig (nötig: Ordner mit / am Ende, ohne ./ und ohne führendes /): ${schlecht.join(" ") || "leer"}`);
+  }
+  return ordner;
+}
+
 function imPruefbereich(pfad) {
   if (pfad.startsWith(OCTOPUS_MARKE)) return true;
-  const ordner = (env.HERKUNFT_ORDNER ?? "").split(/\s+/).filter(Boolean);
+  const ordner = herkunftOrdner();
   if (ordner.length > 0) return ordner.some((anfang) => pfad.startsWith(anfang));
   return pfad.startsWith(SRC) || TESTBEREICH.test(pfad);
 }
@@ -114,6 +124,7 @@ async function commitBefunde(commits, pushes, enthaelt) {
 }
 
 async function pruefeHerkunft({ repo, pr, basis, kopf, quellen }) {
+  herkunftOrdner();
   if (kopf === undefined) return ["Kopf des PRs nicht bestimmbar (kein Merge-Stand mit PR als zweitem Elternteil)."];
   const commits = await srcCommits(quellen, basis, kopf);
   if (commits.length === 0) return [];

@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if [ -z "${HERKUNFT_ORDNER// /}" ]; then
+          if [ -z "${HERKUNFT_ORDNER//[[:space:]]/}" ]; then
             echo "Die Eingabe ordner ist leer: ohne geschützte Ordner würde nichts geprüft."
             exit 1
           fi

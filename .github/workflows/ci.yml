@@ -250,6 +250,8 @@ jobs:
 
       - name: Semgrep auf den geänderten Dateien des aufrufenden Repos
         if: inputs.hermes_ref
+        env:
+          SEMGREP_OHNE_AUSNAHMEN: "1"
         run: node "$RUNNER_TEMP/hermes/tools/pruefen.mjs" semgrep --basis "$BASIS"
 
   verteilung:
