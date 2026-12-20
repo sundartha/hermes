@@ -25,11 +25,15 @@ export function jsonVon(roh) {
 const UMLEITUNG_AB = 300;
 const UMLEITUNG_BIS = 400;
 
-export async function sendeAnHermes(hermes, { pfad, kopf = {}, roh }) {
-  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(HERMES_FRIST_MS) });
-  await antwort.arrayBuffer();
+export async function sendeAnHermesMitText(hermes, { pfad, kopf = {}, roh, fristMs = HERMES_FRIST_MS }) {
+  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(fristMs) });
+  const text = await antwort.text();
   if (antwort.status >= UMLEITUNG_AB && antwort.status < UMLEITUNG_BIS) throw new Error(`Umleitung von Hermes (${antwort.status}) wird nicht verfolgt`);
-  return antwort.status;
+  return { status: antwort.status, text };
+}
+
+export async function sendeAnHermes(hermes, optionen) {
+  return (await sendeAnHermesMitText(hermes, optionen)).status;
 }
 
 export function pfadMitAbfrage(adresse) {

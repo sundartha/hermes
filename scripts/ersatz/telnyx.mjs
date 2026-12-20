@@ -1,12 +1,18 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, jsonVon, pfadMitAbfrage, sendeAnHermes } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, jsonVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText } from "./hilfe.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const WAHL_PFAD = "/v2/calls";
 const AKTION = /^\/v2\/calls\/cc_(callee|el)_(.+)\/actions\/([a-z_]+)$/;
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
+const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
+const WERKZEUG_TOKEN_KOPF = "x-hermes-tool-token";
+const RUECKFRAGE_FRAGE = "Passt Donnerstag um 10 Uhr?";
+const PROZENT = 100;
+const RUECKFRAGE_FRIST_MS = 600_000;
+const HALB = 2;
 const INIT_TOKEN_KOPF = "x-hermes-init-token";
 const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
 const BEFEHL_VORSATZ = "vorspann-";
@@ -65,13 +71,40 @@ async function binde({ umgebung, hermes }, anruf) {
     called_number: anruf.von,
     sip_headers: { [BINDUNGS_KOPF]: anruf.token },
   });
-  const status = await sendeAnHermes(hermes, {
+  const { status, text } = await sendeAnHermesMitText(hermes, {
     pfad: BINDUNG_PFAD,
     kopf: { "content-type": "application/json", [INIT_TOKEN_KOPF]: umgebung.ELEVENLABS_INIT_WEBHOOK_TOKEN ?? "" },
     roh,
   });
   if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
-  return status === HTTP_OK;
+  return { ok: status === HTTP_OK, mandantenToken: jsonVon(text).dynamic_variables?.tenant_token };
+}
+
+async function stelleRueckfrage({ umgebung, hermes }, anruf, mandantenToken) {
+  const roh = JSON.stringify({ conversation_id: anruf.konversation, question: RUECKFRAGE_FRAGE, tenant_token: mandantenToken });
+  const kopf = { "content-type": "application/json", [WERKZEUG_TOKEN_KOPF]: umgebung.ELEVENLABS_TOOL_TOKEN ?? "" };
+  const status = await sendeAnHermes(hermes, { pfad: RUECKFRAGE_PFAD, kopf, roh, fristMs: RUECKFRAGE_FRIST_MS });
+  if (status !== HTTP_OK) console.error(`[ersatz] Hermes lehnte die Rueckfrage fuer ${anruf.callId} mit ${status} ab`);
+}
+
+function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
+  const haelfte = Math.floor(dauerMs / HALB);
+  const melde = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
+  const beende = async (offen) => {
+    try {
+      await offen;
+    } catch (fehler) {
+      melde(fehler);
+    }
+    if (anruf.aufgelegt.size === 0) await legeAuf().catch(melde);
+  };
+  timer.set(
+    anruf.callId,
+    setTimeout(() => {
+      const offen = rueckfrage?.();
+      timer.set(anruf.callId, setTimeout(() => beende(offen), dauerMs - haelfte));
+    }, haelfte),
+  );
 }
 
 export function erzeugeTelnyx(umgebung, elevenlabs) {
@@ -79,6 +112,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const elFristMs = elevenlabs.dauerMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
+  const rueckfrageAnteil = Number(umgebung.ERSATZ_RUECKFRAGE_ANTEIL ?? 0);
   const anrufe = new Map();
   const timer = new Map();
 
@@ -116,7 +150,8 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (!(await warteBefristet(anruf.el.versprechen, elFristMs))) return legeAuf(anruf, "callee");
     if (abgebrochen()) return;
     elevenlabs.starteGespraech(anruf.konversation);
-    if (!(await binde({ umgebung, hermes }, anruf))) {
+    const bindung = await binde({ umgebung, hermes }, anruf);
+    if (!bindung.ok) {
       elevenlabs.verwirf(anruf.konversation);
       return legeAuf(anruf, "callee");
     }
@@ -125,7 +160,8 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
     if (abgebrochen()) return;
-    timer.set(anruf.callId, setTimeout(() => legeAuf(anruf, "callee").catch(meldeFehler), elevenlabs.dauerMs));
+    const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
+    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.mandantenToken) : undefined);
   }
 
   const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
@@ -161,6 +197,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
 
   return {
     name: "telnyx",
+    fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] }),
     passt: (methode, pfad) => (methode === "GET" && pfad === SCHLUESSEL_PFAD) || (methode === "POST" && (pfad === WAHL_PFAD || AKTION.test(pfad))),
     behandle({ pfad, roh, antwort, nichtUmgesetzt }) {
       if (pfad === SCHLUESSEL_PFAD) {

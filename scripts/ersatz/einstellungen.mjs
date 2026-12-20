@@ -1,0 +1,54 @@
+import { env } from "node:process";
+
+const STANDARD_FEHLERQUOTE = 2;
+const STANDARD_RUECKFRAGE_ANTEIL = 0;
+const STANDARD_WARTEZEIT_MS = 0;
+const PROZENT_HOECHSTENS = 100;
+
+const leerAlsFehlend = (wert) => (wert === "" ? undefined : wert);
+
+export function liesEinstellungen() {
+  return {
+    PORT: env.PORT,
+    HERMES_ADRESSE: env.HERMES_ADRESSE,
+    ERSATZ_ZUGANG: env.ERSATZ_ZUGANG,
+    ERSATZ_TELNYX_SCHLUESSEL: env.ERSATZ_TELNYX_SCHLUESSEL,
+    ERSATZ_GESPRAECH_MS: leerAlsFehlend(env.ERSATZ_GESPRAECH_MS),
+    ERSATZ_WARTEZEIT_MS_TELNYX: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_TELNYX),
+    ERSATZ_WARTEZEIT_MS_ELEVENLABS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ELEVENLABS),
+    ERSATZ_WARTEZEIT_MS_ANTHROPIC: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ANTHROPIC),
+    ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
+    ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
+    ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
+    ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
+    ELEVENLABS_TOOL_TOKEN: env.ELEVENLABS_TOOL_TOKEN,
+  };
+}
+
+const zahl = (wert, standard) => (wert === undefined ? standard : Number(wert));
+const istProzent = (wert) => Number.isFinite(wert) && wert >= 0 && wert <= PROZENT_HOECHSTENS;
+const istNichtNegativ = (wert) => Number.isFinite(wert) && wert >= 0;
+
+export function wirksameWerte(einstellungen) {
+  return {
+    fehlerquote: zahl(einstellungen.ERSATZ_FEHLERQUOTE, STANDARD_FEHLERQUOTE),
+    rueckfrageAnteil: zahl(einstellungen.ERSATZ_RUECKFRAGE_ANTEIL, STANDARD_RUECKFRAGE_ANTEIL),
+    wartezeitMs: {
+      telnyx: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_TELNYX, STANDARD_WARTEZEIT_MS),
+      elevenlabs: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ELEVENLABS, STANDARD_WARTEZEIT_MS),
+      anthropic: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ANTHROPIC, STANDARD_WARTEZEIT_MS),
+    },
+  };
+}
+
+export function ungueltigeNamen(einstellungen) {
+  const werte = wirksameWerte(einstellungen);
+  const pruefungen = [
+    ["ERSATZ_FEHLERQUOTE", istProzent(werte.fehlerquote)],
+    ["ERSATZ_RUECKFRAGE_ANTEIL", istProzent(werte.rueckfrageAnteil)],
+    ["ERSATZ_WARTEZEIT_MS_TELNYX", istNichtNegativ(werte.wartezeitMs.telnyx)],
+    ["ERSATZ_WARTEZEIT_MS_ELEVENLABS", istNichtNegativ(werte.wartezeitMs.elevenlabs)],
+    ["ERSATZ_WARTEZEIT_MS_ANTHROPIC", istNichtNegativ(werte.wartezeitMs.anthropic)],
+  ];
+  return pruefungen.filter(([, gueltig]) => !gueltig).map(([name]) => name);
+}
