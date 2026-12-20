@@ -321,3 +321,129 @@ test(
     }
   },
 );
+
+const NACHHOLEN_LOG = "[billing] nachholen:";
+const STATUS_LOG = `[voice/status] {"callId":"${ERSTER_ANRUF}","status":"completed"`;
+const ABSCHLUSS_STOERUNG = [
+  `CREATE FUNCTION abschluss_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Abschluss abgelehnt'; END $$`,
+  `CREATE TRIGGER abschluss_abgelehnt BEFORE UPDATE ON call FOR EACH ROW
+    WHEN (NEW.id = '${ERSTER_ANRUF}' AND NEW.billed_at IS NOT NULL AND OLD.billed_at IS NULL)
+    EXECUTE FUNCTION abschluss_abgelehnt()`,
+].map((text) => ({ text, werte: [] }));
+const ABSCHLUSS_HEILUNG = "DROP TRIGGER abschluss_abgelehnt ON call";
+const EIN_EREIGNIS_DES_ENDES = [
+  { id: `ue_voice_${ERSTER_ANRUF}`, kind: "voice_minute", quantity: KONTINGENT, cost_cents: 0 },
+];
+
+async function ersterAnrufBei(srv) {
+  const { rows } = await srv.sql(ANRUF_SQL, [ERSTER_ANRUF]);
+  return rows[0];
+}
+
+const selbstbedienungsUmgebung = (el) => ({
+  MULTI_TENANT: "true",
+  SELF_SERVICE_ENABLED: "true",
+  SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
+  WORKOS_API_BASE: "https://workos.ende-sperrt.invalid",
+  MINUTEN_STARTER: String(KONTINGENT),
+  ELEVENLABS_API_BASE: el.url,
+  ELEVENLABS_API_KEY: "test-key",
+  FRISTEN_TAKT_MS: "40",
+});
+
+async function kontingentImSpiegel(srv, cookie) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/self-service/state`, { headers: { cookie } });
+  assert.equal(antwort.status, HTTP_OK);
+  const { quota } = await antwort.json();
+  return quota.usedMinutes;
+}
+
+async function beendetMitGehaltenemErgebnis(t, srv, el) {
+  await srv.warteBis(
+    t,
+    async () => (await ersterAnrufBei(srv)).status !== "active" && el.gehalten() > 0,
+    [el.ereignisse],
+  );
+  const beimEnde = (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows;
+  assert.deepEqual(beimEnde, EIN_EREIGNIS_DES_ENDES, "Vorbedingung: das Ende der Wache hat die Minute gebucht");
+  assert.equal(
+    (await ersterAnrufBei(srv)).billed_at,
+    null,
+    "Vorbedingung: das Ergebnis bei ElevenLabs steht aus, der Abschluss lief noch nicht",
+  );
+}
+
+test(
+  "Genau einmal gebucht: nach dem gebuchten Ende der Wache laufen Status-Meldung, Abschluss, Nachholliste und settleBilling, und es bleibt ein Ereignis mit der Menge des Endes in Datenbank und Spiegel, billed_at ist gesetzt",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const el = await starteElAttrappe();
+    t.after(() => el.schliessen());
+    const srv = await starteHermesAufPglite({
+      env: selbstbedienungsUmgebung(el),
+      seed: bestand(),
+      vorStart: ABSCHLUSS_STOERUNG,
+    });
+    t.after(() => srv.stop());
+    const abgerechnet = async () => (await ersterAnrufBei(srv)).billed_at;
+    await beendetMitGehaltenemErgebnis(t, srv, el);
+    const cookie = await meldeKundenAn(srv);
+
+    const meldung = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ERSTER_ANRUF}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ CallStatus: "completed" }).toString(),
+    });
+    assert.equal(meldung.status, HTTP_OK);
+    await srv.warteBis(t, () => srv.stdout.includes(STATUS_LOG));
+    el.freigeben();
+    await srv.warteBis(t, () => srv.stdout.includes(`${NACHHOLEN_LOG} ${ERSTER_ANRUF}`));
+
+    assert.deepEqual(
+      (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows,
+      EIN_EREIGNIS_DES_ENDES,
+      "Status-Meldung, Abschluss und Nachholliste legen kein zweites Ereignis an und ändern die Menge nicht",
+    );
+    assert.equal(await kontingentImSpiegel(srv, cookie), KONTINGENT, "der Spiegel zählt die Minute des Anrufs genau einmal");
+    assert.equal(await abgerechnet(), null, "Vorbedingung: der Abschluss ist bisher gescheitert");
+
+    await srv.sql(ABSCHLUSS_HEILUNG);
+    await srv.warteBis(t, async () => Boolean(await abgerechnet()));
+
+    assert.deepEqual(
+      (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows,
+      EIN_EREIGNIS_DES_ENDES,
+      "settleBilling aus der Nachholliste legt kein zweites Ereignis an und ändert die Menge nicht",
+    );
+    assert.equal(
+      await kontingentImSpiegel(srv, cookie),
+      KONTINGENT,
+      "nach settleBilling zählt der Spiegel der Instanz, die das Ende geschrieben hat, die Minute genau einmal",
+    );
+  },
+);
+
+test(
+  "Genau einmal gebucht: der Nachbuchlauf beim Start schließt einen Anruf mit gebuchtem Ende und ausstehendem Ergebnis ab, ohne ein zweites Ereignis anzulegen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const el = await starteElAttrappe();
+    t.after(() => el.schliessen());
+    const erste = await starteHermesAufPglite({ env: selbstbedienungsUmgebung(el), seed: bestand() });
+    let srv = erste;
+    t.after(() => srv.stop());
+    await beendetMitGehaltenemErgebnis(t, erste, el);
+    const cookie = await meldeKundenAn(erste);
+
+    srv = await erste.neustart();
+    await srv.warteBis(t, async () => Boolean((await ersterAnrufBei(srv)).billed_at));
+
+    assert.deepEqual(
+      (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows,
+      EIN_EREIGNIS_DES_ENDES,
+      "der Nachbuchlauf legt kein zweites Ereignis an und ändert die Menge nicht",
+    );
+    assert.equal(await kontingentImSpiegel(srv, cookie), KONTINGENT, "der Spiegel zählt die Minute des Anrufs genau einmal");
+  },
+);
