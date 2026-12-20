@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createPublicKey, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import { connect, createServer } from "node:net";
@@ -168,6 +169,8 @@ function lesbaresJson(roh) {
   }
 }
 
+const istFormular = (kopf) => (kopf["content-type"] ?? "").includes("application/x-www-form-urlencoded");
+
 export async function starteEmpfaenger(t, behandle) {
   const meldungen = [];
   const quelle = new EventEmitter();
@@ -178,8 +181,12 @@ export async function starteEmpfaenger(t, behandle) {
       const roh = Buffer.concat(teile).toString();
       const daten = lesbaresJson(roh);
       const meldung = {
+        methode: anfrage.method,
         pfad: anfrage.url.split("?")[0],
+        abfrage: Object.fromEntries(new URL(anfrage.url, "http://empfaenger").searchParams),
         kopf: anfrage.headers,
+        roh,
+        formular: istFormular(anfrage.headers) ? Object.fromEntries(new URLSearchParams(roh)) : null,
         daten,
         ereignis: daten?.data?.event_type ?? null,
         bein: daten?.data?.payload?.call_control_id ?? null,
@@ -215,4 +222,48 @@ export function waehleElBein(ersatz, { callId, von, agentId, token }) {
     to: `sip:${agentId}@sip.rtc.elevenlabs.io`,
     custom_headers: [{ name: BINDUNGS_KOPF, value: token }],
   });
+}
+
+const ED25519_SPKI_VORSATZ = Buffer.from("302a300506032b6570032100", "hex");
+
+export function telnyxSignaturGueltig(schluesselBase64, meldung) {
+  const signatur = meldung.kopf["telnyx-signature-ed25519"];
+  const zeit = meldung.kopf["telnyx-timestamp"];
+  if (!signatur || !zeit) return false;
+  const schluessel = createPublicKey({ key: Buffer.concat([ED25519_SPKI_VORSATZ, Buffer.from(schluesselBase64, "base64")]), format: "der", type: "spki" });
+  return verify(null, Buffer.from(`${zeit}|${meldung.roh}`), schluessel, Buffer.from(signatur, "base64"));
+}
+
+const NICHT_DURCHGELEITET = new Set(["host", "content-length", "connection", "transfer-encoding"]);
+const durchzuleitenderKopf = (kopf) => Object.fromEntries(Object.entries(kopf).filter(([name]) => !NICHT_DURCHGELEITET.has(name)));
+const HTTP_NICHT_ERREICHBAR = 502;
+
+export async function starteDurchleitung(t) {
+  const ziel = { url: null };
+  const meldungen = [];
+  const quelle = new EventEmitter();
+  const server = await starteAttrappe((anfrage, antwort) => {
+    const teile = [];
+    anfrage.on("data", (teil) => teile.push(teil));
+    anfrage.on("end", async () => {
+      const roh = Buffer.concat(teile);
+      const eintrag = { methode: anfrage.method, pfad: anfrage.url.split("?")[0], status: null };
+      meldungen.push(eintrag);
+      try {
+        const ohneKoerper = anfrage.method === "GET" || anfrage.method === "HEAD";
+        const weiter = await abrufMitFrist(`${ziel.url}${anfrage.url}`, { method: anfrage.method, headers: durchzuleitenderKopf(anfrage.headers), body: ohneKoerper ? undefined : roh });
+        const koerper = Buffer.from(await weiter.arrayBuffer());
+        eintrag.status = weiter.status;
+        antwort.writeHead(weiter.status, { "content-type": weiter.headers.get("content-type") ?? "text/plain" });
+        antwort.end(koerper);
+      } catch (fehler) {
+        eintrag.status = `nicht erreichbar: ${fehler.message}`;
+        antwort.writeHead(HTTP_NICHT_ERREICHBAR);
+        antwort.end();
+      }
+      quelle.emit("aenderung", "durchleitung");
+    });
+  });
+  t.after(() => server.close());
+  return { url: server.url, quelle, zeigeAuf: (url) => (ziel.url = url), meldungen: () => meldungen.map((eintrag) => ({ ...eintrag })) };
 }
