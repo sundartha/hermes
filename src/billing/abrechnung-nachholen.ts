@@ -57,7 +57,8 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, been
   async function holeNach({ callId, ende }: Vermerk): Promise<boolean> {
     const gelesen = await store.leseCallUngebunden(callId);
     if (!gelesen || gelesen.billedAt) return true;
-    const call = gelesen.answeredAt && gelesen.status === ANRUF_AKTIV ? await beendeNach(callId, ende) : gelesen;
+    const laeuftNoch = gelesen.status === ANRUF_AKTIV && (Boolean(gelesen.answeredAt) || Boolean(ende));
+    const call = laeuftNoch ? await beendeNach(callId, ende) : gelesen;
     if (!call || (call.answeredAt && !beendet(call))) return false;
     await abrechnen(call);
     await nachAbschluss(call);
