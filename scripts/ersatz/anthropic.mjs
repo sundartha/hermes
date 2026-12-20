@@ -52,7 +52,11 @@ function erzwungenesWerkzeug({ tool_choice: wahl, tools: werkzeuge = [] }) {
   return undefined;
 }
 
-const verlangtFehlendesWerkzeug = (koerper) => koerper.tool_choice?.type === "any" && !koerper.tools?.length;
+const verlangtFehlendesWerkzeug = (koerper) => {
+  const wahl = koerper.tool_choice;
+  if (wahl?.type === "any") return !koerper.tools?.length;
+  return wahl?.type === "tool" && !koerper.tools?.some((werkzeug) => werkzeug.name === wahl.name);
+};
 
 function bloeckeFuer(koerper) {
   const nutzerText = letzteNutzerNachricht(koerper.messages);

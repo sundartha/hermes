@@ -96,11 +96,14 @@ function liesEinstellungen() {
 }
 
 const einstellungen = liesEinstellungen();
-const port = Number(einstellungen.PORT);
-if (Number.isInteger(port)) {
-  if (!einstellungen.ERSATZ_ZUGANG) {
-    console.error("[ersatz] Pflicht-Einstellung fehlt: ERSATZ_ZUGANG");
-    exit(1);
-  }
-  erzeugeServer(einstellungen).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));
-}
+const bricheAb = (name) => {
+  console.error(`[ersatz] Einstellung fehlt oder ist ungueltig: ${name}`);
+  exit(1);
+};
+const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
+if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
+const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
+if (!Number.isInteger(port) || port <= 0) bricheAb("PORT");
+if (einstellungen.ERSATZ_GESPRAECH_MS === "") einstellungen.ERSATZ_GESPRAECH_MS = undefined;
+if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
+erzeugeServer(einstellungen).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));
