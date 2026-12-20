@@ -35,6 +35,18 @@ const UNGUELTIGE_ORDNER = [
   " ",
   "\t",
   "\n",
+  "maschine/*.mjs",
+  "maschine/{a,b}/",
+  "~/",
+  "$HOME/",
+  "maschine\\",
+  "maschine\\/",
+  "C:/",
+  "\"maschine/\"",
+  "'maschine/'",
+  "maschine/\u0007/",
+  "maschine/ ./",
+  "maschine/ helfer",
 ];
 const HERMES = {};
 const AUFRUF = { hermes_ref: "master", ordner: ORDNER_DES_AUFRUFERS };
@@ -66,7 +78,7 @@ function kurz(sha) {
   return sha.slice(0, KURZE_SHA_LAENGE);
 }
 
-function prStandBauen(wurzel, { fremd = {}, octopus = false }) {
+function prStandBauen(wurzel, { fremd = {}, octopus = false, mergeDateien }) {
   const git = (...argumente) => execFileSync("git", ["-c", "user.name=jonas", "-c", "user.email=jonas@example.org", ...argumente], { cwd: wurzel, env: runnerUmgebung(), encoding: "utf8" }).trim();
   const commit = (dateien, titel) => {
     schreibeDateien(wurzel, dateien);
@@ -82,11 +94,19 @@ function prStandBauen(wurzel, { fremd = {}, octopus = false }) {
       commit({ [`docs/${zweig}.md`]: `${zweig}\n` }, zweig);
     }
   }
+  if (mergeDateien !== undefined) {
+    git("checkout", "-q", "-b", "seite", basis);
+    commit({ "docs/seite.md": "seite\n" }, "seite");
+  }
   git("checkout", "-q", "-b", "pr", basis);
   let fremderCommit = commit(fremd, "fremd");
   if (octopus) {
     git("merge", "-q", "--no-edit", "links", "rechts");
     fremderCommit = git("rev-parse", "HEAD");
+  }
+  if (mergeDateien !== undefined) {
+    git("merge", "-q", "--no-ff", "--no-commit", "seite");
+    fremderCommit = commit(mergeDateien, "merge mit eigener Änderung");
   }
   git("checkout", "-q", "master");
   git("merge", "-q", "--no-ff", "--no-edit", "pr");
@@ -178,6 +198,50 @@ test("SG-21 src-herkunft.mjs: gültige Ordner in HERKUNFT_ORDNER werden geprüft
     const aussen = werkzeugLauf({ fremd: { "README.md": "fremd\n" } }, { HERKUNFT_ORDNER: gueltig });
     assert.equal(aussen.status, 0, `erwartet: ${gueltig} ist gültig und README.md liegt nicht darin: ${aussen.ausgabe}`);
   }
+});
+
+const BESONDERE_ZEICHEN = [
+  ["Anführungszeichen", '"'],
+  ["Backslash", "\\"],
+  ["Tab", "\t"],
+];
+
+test("SG-21 src-herkunft.mjs mit HERKUNFT_ORDNER meldet einen fremden Commit auf helfer/ mit Anführungszeichen, Backslash oder Tab im Dateinamen", async (t) => {
+  for (const [art, zeichen] of BESONDERE_ZEICHEN) {
+    await t.test(art, () => {
+      const pfad = `helfer/a${zeichen}b.sh`;
+      const { status, ausgabe, fremderCommit } = werkzeugLauf({ fremd: { [pfad]: "echo\n" } }, { ...OHNE_GIT_KONFIGURATION, HERKUNFT_ORDNER: ORDNER_DES_AUFRUFERS });
+      assert.notEqual(status, 0, `erwartet: ein fremder Commit auf ${JSON.stringify(pfad)} ist mit HERKUNFT_ORDNER rot, git setzt den Namen nicht in Anführungszeichen: ${ausgabe}`);
+      assert.ok(ausgabe.includes(`Commit ${kurz(fremderCommit)} ändert ${pfad}`), `erwartet: der Befund nennt Commit und ${JSON.stringify(pfad)} im Klartext: ${ausgabe}`);
+    });
+  }
+});
+
+test("SG-21 src-herkunft.mjs ohne HERKUNFT_ORDNER meldet einen fremden Commit auf src/ mit Anführungszeichen, Backslash oder Tab im Dateinamen", async (t) => {
+  for (const [art, zeichen] of BESONDERE_ZEICHEN) {
+    await t.test(art, () => {
+      const pfad = `src/a${zeichen}b.js`;
+      const { status, ausgabe, fremderCommit } = werkzeugLauf({ fremd: { [pfad]: "fremd\n" } }, OHNE_GIT_KONFIGURATION);
+      assert.notEqual(status, 0, `erwartet: ein fremder Commit auf ${JSON.stringify(pfad)} ist rot, git setzt den Namen nicht in Anführungszeichen: ${ausgabe}`);
+      assert.ok(ausgabe.includes(`Commit ${kurz(fremderCommit)} ändert ${pfad}`), `erwartet: der Befund nennt Commit und ${JSON.stringify(pfad)} im Klartext: ${ausgabe}`);
+    });
+  }
+});
+
+test("SG-21 src-herkunft.mjs: ein fremder Commit mit Zeilenumbruch im Dateinamen unter src/ oder helfer/ ist rot", () => {
+  const ohneOrdner = werkzeugLauf({ fremd: { "src/a\nb.js": "fremd\n" } }, OHNE_GIT_KONFIGURATION);
+  assert.notEqual(ohneOrdner.status, 0, `erwartet: ein fremder Commit auf src/ mit Zeilenumbruch im Namen ist rot: ${ohneOrdner.ausgabe}`);
+  const mitOrdner = werkzeugLauf({ fremd: { "helfer/a\nb.sh": "echo\n" } }, { ...OHNE_GIT_KONFIGURATION, HERKUNFT_ORDNER: ORDNER_DES_AUFRUFERS });
+  assert.notEqual(mitOrdner.status, 0, `erwartet: ein fremder Commit auf helfer/ mit Zeilenumbruch im Namen ist mit HERKUNFT_ORDNER rot: ${mitOrdner.ausgabe}`);
+});
+
+test("SG-21 src-herkunft.mjs: ein fremder Merge-Commit, der selbst eine Datei mit Anführungszeichen im Namen anlegt, ist rot", () => {
+  const mitOrdner = werkzeugLauf({ mergeDateien: { 'helfer/a"b.sh': "echo\n" } }, { ...OHNE_GIT_KONFIGURATION, HERKUNFT_ORDNER: ORDNER_DES_AUFRUFERS });
+  assert.notEqual(mitOrdner.status, 0, `erwartet: ein fremder Merge mit eigener Änderung auf helfer/a"b.sh ist mit HERKUNFT_ORDNER rot: ${mitOrdner.ausgabe}`);
+  assert.ok(mitOrdner.ausgabe.includes(`Commit ${kurz(mitOrdner.fremderCommit)} ändert helfer/a"b.sh`), `erwartet: der Befund nennt den Merge und helfer/a"b.sh im Klartext: ${mitOrdner.ausgabe}`);
+  const ohneOrdner = werkzeugLauf({ mergeDateien: { 'src/a"b.js': "fremd\n" } }, OHNE_GIT_KONFIGURATION);
+  assert.notEqual(ohneOrdner.status, 0, `erwartet: ein fremder Merge mit eigener Änderung auf src/a"b.js ist rot: ${ohneOrdner.ausgabe}`);
+  assert.ok(ohneOrdner.ausgabe.includes(`Commit ${kurz(ohneOrdner.fremderCommit)} ändert src/a"b.js`), `erwartet: der Befund nennt den Merge und src/a"b.js im Klartext: ${ohneOrdner.ausgabe}`);
 });
 
 test("src-herkunft.yml hat zusätzlich workflow_call mit hermes_ref und ordner, die heutigen Auslöser bleiben", () => {
