@@ -184,7 +184,7 @@ async function rechne({ callId, lese, art, args }) {
   return ergebnis;
 }
 
-function uebernehmeGebuchtes(gebucht, zeile) {
+export function uebernehmeGebuchtes(gebucht, zeile) {
   try {
     gebucht(zeileZuNutzungsereignis(zeile));
   } catch (err) {

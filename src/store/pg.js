@@ -21,7 +21,7 @@ import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 import { macheProfilSql } from "./profil-sql.js";
-import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
+import { macheAnrufeSql, uebernehmeGebuchtes, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
@@ -1767,13 +1767,23 @@ function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
   });
 }
 
-function anrufZeileAnlegen(client, call, gebucht) {
-  return inMandantTransaktion(client, call.tenantId, async () => {
-    await schreibeAnrufZeile(client, call.tenantId, call);
-    if (call.status === ANRUF_AKTIV) return;
-    const { rows } = await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call));
-    for (const zeile of rows) gebucht(zeileZuNutzungsereignis(zeile));
-  });
+const ENDE_BEIM_ANLEGEN_FEHLER = "[pg] beendeten Anruf samt Minute anlegen fehlgeschlagen, Zeile bleibt aktiv:";
+
+async function anrufZeileAnlegen(client, call, gebucht) {
+  const inTransaktion = (arbeit) => inMandantTransaktion(client, call.tenantId, arbeit);
+  const einfuegen = (zeile) => schreibeAnrufZeile(client, call.tenantId, zeile);
+  if (call.status === ANRUF_AKTIV) return inTransaktion(() => einfuegen(call));
+  let gebuchte;
+  try {
+    gebuchte = await inTransaktion(async () => {
+      await einfuegen(call);
+      return (await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call))).rows;
+    });
+  } catch (fehler) {
+    console.error(ENDE_BEIM_ANLEGEN_FEHLER, fehler.message);
+    return inTransaktion(() => einfuegen({ ...call, status: ANRUF_AKTIV, endedAt: null }));
+  }
+  for (const zeile of gebuchte) uebernehmeGebuchtes(gebucht, zeile);
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
