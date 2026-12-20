@@ -66,6 +66,10 @@ const PRICES_PATH = "/v1/prices";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
+const AUTOMATIC_TAX_ENABLED = "true";
+const BILLING_ADDRESS_REQUIRED = "required";
+const CUSTOMER_UPDATE_AUTO = "auto";
+const TAX_ID_COLLECTION_ENABLED = "true";
 
 const RESOURCE_MISSING_CODE = "resource_missing";
 const CUSTOMER_PARAM = "customer";
@@ -226,6 +230,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "consent_collection[terms_of_service]": CONSENT_REQUIRED,
       "custom_text[terms_of_service_acceptance][message]": widerrufZustimmungText(locale ?? "en"),
+      "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
+      billing_address_collection: BILLING_ADDRESS_REQUIRED,
+      "customer_update[address]": CUSTOMER_UPDATE_AUTO,
+      "customer_update[name]": CUSTOMER_UPDATE_AUTO,
+      "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
