@@ -387,6 +387,11 @@ function hermesDienste(alle) {
   return { eigene, hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
 }
 
+function fehlendeAndere(eigene, andereInDatei, zaehler) {
+  const fehlt = (dienst) => !istServer(dienst.type) && !andereInDatei.has(dienst.name) && zaehler.get(dienst.name) === 1;
+  return eigene.filter(fehlt).map((dienst) => dienst.name);
+}
+
 async function renderLesen(werte, andereInDatei) {
   const alle = await liste(werte, "/services?includePreviews=false", "service");
   const { eigene, hermes, fremd, nichtVerglichen } = hermesDienste(alle);
@@ -398,10 +403,7 @@ async function renderLesen(werte, andereInDatei) {
   for (const dienst of hermes) {
     if (zaehler.get(dienst.name) === 1) dienste.set(dienst.name, await dienstLesen(werte, dienst, gruppen));
   }
-  for (const dienst of eigene) {
-    const fehlt = !istServer(dienst.type) && !andereInDatei.has(dienst.name) && zaehler.get(dienst.name) === 1;
-    if (fehlt) dienste.set(dienst.name, {});
-  }
+  fehlendeAndere(eigene, andereInDatei, zaehler).forEach((name) => dienste.set(name, {}));
   return { dienste, fremd, nichtVerglichen };
 }
 
