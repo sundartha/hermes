@@ -1,4 +1,4 @@
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const KONVERSATION_VORSATZ = "/v1/convai/conversations/";
@@ -8,6 +8,8 @@ const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
 const STANDARD_GESPRAECH_MS = 50_000;
 const MS_JE_SEKUNDE = 1000;
+const STREUUNG_UNTEN = 0.5;
+const STREUUNG_SPANNE = 1;
 const ZEILEN = Object.freeze([
   { role: "agent", message: "Guten Tag, hier spricht eine KI im Auftrag. Passt Donnerstag?" },
   { role: "user", message: "Ja, Donnerstag passt." },
@@ -56,6 +58,8 @@ export function erzeugeElevenlabs(umgebung) {
   return {
     name: "elevenlabs",
     dauerMs,
+    dauerFuerGespraech: () => Math.round(dauerMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE)),
+    fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,
     beende,
     verwirf,
