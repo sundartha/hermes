@@ -34,6 +34,26 @@ on:
         description: Dateiname des aufrufenden Workflows, aus dessen Läufen die Dauern der Tests gelesen werden.
         type: string
         default: ci.yml
+      lint_befehl:
+        description: Lint-Befehl des aufrufenden Repos; leer startet keinen.
+        type: string
+        default: ""
+      typ_befehl:
+        description: Befehl der Typprüfung des aufrufenden Repos; leer startet keinen.
+        type: string
+        default: ""
+      mit_gitleaks:
+        description: Secret-Scan mit der gitleaks.toml des aufrufenden Repos.
+        type: boolean
+        default: false
+      mit_semgrep:
+        description: Semgrep auf den geänderten Dateien des aufrufenden Repos.
+        type: boolean
+        default: false
+      mit_npm:
+        description: npm ci des aufrufenden Repos vor Prüfungen und Tests.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +73,6 @@ jobs:
     name: Prüfungen
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
-      && !inputs.hermes_ref
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -68,11 +87,13 @@ jobs:
         run: echo "BASIS=$(git rev-parse HEAD^1)" >> "$GITHUB_ENV"
 
       - name: Node 22 und npm ci
+        if: ${{ !inputs.hermes_ref }}
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
 
       - name: Secret-Scan (gitleaks)
+        if: ${{ !inputs.hermes_ref }}
         env:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -85,54 +106,110 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" node tools/pruefen.mjs gitleaks --basis "$BASIS"
 
       - name: Lint (ESLint mit den Hermes-Regeln)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: npm run lint
 
       - name: Eingefrorene Bestände wachsen nicht
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pruefen.mjs bestaende --basis "$BASIS"
 
       - name: Typprüfung
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: npm run typecheck
 
       - name: Architektur (dependency-cruiser)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pruefen.mjs architektur --basis "$BASIS"
 
       - name: Bedrohungskatalog (docs/sicherheitsgrenzen.md)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/katalog-pruefen.mjs
 
       - name: Pflicht-Einstellungen (Liste, Code, .env.example)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pflicht-einstellungen.mjs
 
       - name: Alarmregeln und Anleitungen
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: npm run betrieb-pruefen
 
       - name: npm audit
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/audit-vergleich.mjs --basis "$BASIS"
 
       - name: Lieferkette (Mindestalter neuer Paketversionen)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/lockfile-alter.mjs --basis "$BASIS"
 
       - name: Migrationen (Squawk)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pruefen.mjs migrationen --basis "$BASIS"
 
       - name: Umbenennung .js→.ts (nur Typen ergänzt)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pruefen.mjs umbenennung --basis "$BASIS"
+
+      - name: Werkzeuge aus hermes auschecken
+        if: inputs.hermes_ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Node 22 und npm ci des aufrufenden Repos
+        if: inputs.hermes_ref && inputs.mit_npm
+        uses: ./.hermes/.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Node 22 für den Aufruf
+        if: inputs.hermes_ref && !inputs.mit_npm
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Secret-Scan (gitleaks) im aufrufenden Repo
+        if: inputs.hermes_ref && inputs.mit_gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          archiv="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/$archiv" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archiv"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archiv" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archiv" -C "$RUNNER_TEMP" gitleaks
+          PATH="$RUNNER_TEMP:$PATH" node "$RUNNER_TEMP/hermes/tools/pruefen.mjs" gitleaks --basis "$BASIS"
+
+      - name: Lint des aufrufenden Repos
+        if: ${{ !cancelled() && inputs.hermes_ref && inputs.lint_befehl }}
+        env:
+          LINT_BEFEHL: ${{ inputs.lint_befehl }}
+        run: bash -c "$LINT_BEFEHL"
+
+      - name: Typprüfung des aufrufenden Repos
+        if: ${{ !cancelled() && inputs.hermes_ref && inputs.typ_befehl }}
+        env:
+          TYP_BEFEHL: ${{ inputs.typ_befehl }}
+        run: bash -c "$TYP_BEFEHL"
+
+      - name: Lokale Aktion für die Nacharbeit des Runners zurücklegen
+        if: always() && inputs.hermes_ref && inputs.mit_npm
+        run: |
+          mkdir -p .hermes/.github
+          cp -R "$RUNNER_TEMP/hermes/.github/actions" .hermes/.github/
 
   semgrep:
     name: Semgrep
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
-      && !inputs.hermes_ref
+      && (!inputs.hermes_ref || inputs.mit_semgrep)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -155,7 +232,25 @@ jobs:
         run: python3 -m pip install --quiet semgrep==1.177.0
 
       - name: Semgrep auf den geänderten Dateien
+        if: ${{ !inputs.hermes_ref }}
         run: node tools/pruefen.mjs semgrep --basis "$BASIS"
+
+      - name: Werkzeuge aus hermes auschecken
+        if: inputs.hermes_ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Semgrep auf den geänderten Dateien des aufrufenden Repos
+        if: inputs.hermes_ref
+        run: node "$RUNNER_TEMP/hermes/tools/pruefen.mjs" semgrep --basis "$BASIS"
 
   verteilung:
     name: Verteilung
@@ -185,15 +280,21 @@ jobs:
           path: .hermes
           persist-credentials: false
 
-      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
-        if: inputs.hermes_ref
-        run: mv .hermes "$RUNNER_TEMP/hermes"
+      - name: Node 22 und npm ci des aufrufenden Repos
+        if: inputs.hermes_ref && inputs.mit_npm
+        uses: ./.hermes/.github/actions/node-npm-ci
+        with:
+          web: "false"
 
       - name: Node 22 für den Aufruf
-        if: inputs.hermes_ref
+        if: inputs.hermes_ref && !inputs.mit_npm
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
 
       - name: Node 22 und npm ci
         if: ${{ !inputs.hermes_ref }}
@@ -233,6 +334,12 @@ jobs:
           fi
           node "$RUNNER_TEMP/hermes/tools/testverteilung.mjs" "${argumente[@]}"
 
+      - name: Lokale Aktion für die Nacharbeit des Runners zurücklegen
+        if: always() && inputs.hermes_ref && inputs.mit_npm
+        run: |
+          mkdir -p .hermes/.github
+          cp -R "$RUNNER_TEMP/hermes/.github/actions" .hermes/.github/
+
   tests:
     name: Tests ${{ matrix.teil }}/${{ needs.verteilung.outputs.anzahl }}
     needs: verteilung
@@ -269,17 +376,25 @@ jobs:
           ref: ${{ inputs.hermes_ref }}
           path: .hermes
           persist-credentials: false
-          sparse-checkout: tools
+          sparse-checkout: |
+            tools
+            .github/actions/node-npm-ci
+
+      - name: Node 22 und npm ci des aufrufenden Repos
+        if: inputs.hermes_ref && inputs.mit_npm
+        uses: ./.hermes/.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Node 22 für den Aufruf
+        if: inputs.hermes_ref && !inputs.mit_npm
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
         if: inputs.hermes_ref
         run: mv .hermes "$RUNNER_TEMP/hermes"
-
-      - name: Node 22 für den Aufruf
-        if: inputs.hermes_ref
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22
 
       - name: Code unter src/ geändert?
         id: src
@@ -363,6 +478,12 @@ jobs:
             abdeckung-${{ matrix.teil }}.json
           retention-days: 14
           overwrite: true
+
+      - name: Lokale Aktion für die Nacharbeit des Runners zurücklegen
+        if: always() && inputs.hermes_ref && inputs.mit_npm
+        run: |
+          mkdir -p .hermes/.github
+          cp -R "$RUNNER_TEMP/hermes/.github/actions" .hermes/.github/
 
   webtests:
     name: Web-Tests
@@ -832,7 +953,7 @@ jobs:
           AUFRUF: ${{ inputs.hermes_ref && 'ja' || '' }}
         run: |
           set -euo pipefail
-          rot=$(jq -r --arg aufruf "$AUFRUF" '["tests"] as $pflicht | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          rot=$(jq -r --arg aufruf "$AUFRUF" '["pruefungen", "tests"] as $pflicht | to_entries[] | select(.value.result != "success" and (if $aufruf == "ja" then ((.key | IN($pflicht[])) or .value.result != "skipped") else ((.key != "wiederholung" and .key != "lastlauf" and .key != "nachgestellter-anruf") or .value.result != "skipped") end)) | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$rot" ]; then
             echo "Nicht erfolgreich: $rot"
             exit 1

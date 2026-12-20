@@ -4,6 +4,18 @@ on:
   schedule:
     - cron: "41 4 * * *"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      hermes_ref:
+        description: >-
+          Ref von sundartha/hermes, aus dem das Werkzeug kommt; muss dem Ref in uses: des Aufrufs entsprechen.
+          Der Aufrufer muss mindestens diese Rechte gewähren: contents: read, issues: write, actions: read.
+        type: string
+        default: master
+      ci_datei:
+        description: Dateiname des aufrufenden Workflows, dessen Läufe gelesen werden.
+        type: string
+        default: ci.yml
 
 permissions: {}
 
@@ -14,7 +26,7 @@ concurrency:
 jobs:
   wackler-schliessen:
     name: Wackler schließen
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.hermes_ref
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -32,6 +44,27 @@ jobs:
           node-version: 22
 
       - name: Stabile Wackel-Issues schließen
+        if: ${{ !inputs.hermes_ref }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/ci-issues.mjs --stabil
+
+      - name: Werkzeuge aus hermes auschecken
+        if: inputs.hermes_ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: sundartha/hermes
+          ref: ${{ inputs.hermes_ref }}
+          path: .hermes
+          persist-credentials: false
+
+      - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
+        if: inputs.hermes_ref
+        run: mv .hermes "$RUNNER_TEMP/hermes"
+
+      - name: Stabile Wackel-Issues des aufrufenden Repos schließen
+        if: inputs.hermes_ref
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DATEI: ${{ inputs.ci_datei || 'ci.yml' }}
+        run: node "$RUNNER_TEMP/hermes/tools/ci-issues.mjs" --stabil
