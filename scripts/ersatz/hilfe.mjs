@@ -1,7 +1,9 @@
 export const HTTP_OK = 200;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
+export const HTTP_NICHT_BERECHTIGT = 401;
 export const HTTP_NICHT_GEFUNDEN = 404;
+export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_UMGESETZT = 501;
 
 export function antworteJson(antwort, status, koerper) {

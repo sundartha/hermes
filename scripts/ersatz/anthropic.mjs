@@ -4,6 +4,7 @@ const NACHRICHTEN_PFAD = "/v1/messages";
 const NUTZUNG = Object.freeze({ input_tokens: 10, output_tokens: 5 });
 const FESTER_SATZ = "Das ist eine Antwort des Ersatzes.";
 const PLATZHALTER = "Ersatz";
+const BEVORZUGTES_WERKZEUG = "briefing_abgeben";
 const ZUSAMMENFASSUNG = "Der Anrufer hat den Termin am Donnerstag bestaetigt.";
 let zaehler = 0;
 
@@ -44,12 +45,19 @@ function werkzeugEingabe(werkzeug, nutzerText) {
   return eingabe;
 }
 
+function erzwungenesWerkzeug({ tool_choice: wahl, tools: werkzeuge = [] }) {
+  const benannt = (name) => werkzeuge.find((kandidat) => kandidat.name === name);
+  if (wahl?.type === "tool") return benannt(wahl.name);
+  if (wahl?.type === "any") return benannt(BEVORZUGTES_WERKZEUG) ?? werkzeuge.at(-1);
+  return undefined;
+}
+
+const verlangtFehlendesWerkzeug = (koerper) => koerper.tool_choice?.type === "any" && !koerper.tools?.length;
+
 function bloeckeFuer(koerper) {
   const nutzerText = letzteNutzerNachricht(koerper.messages);
-  if (koerper.tool_choice?.type === "tool") {
-    const werkzeug = (koerper.tools ?? []).find((kandidat) => kandidat.name === koerper.tool_choice.name);
-    if (werkzeug) return [{ type: "tool_use", id: `toolu_ersatz_${(zaehler += 1)}`, name: werkzeug.name, input: werkzeugEingabe(werkzeug, nutzerText) }];
-  }
+  const werkzeug = erzwungenesWerkzeug(koerper);
+  if (werkzeug) return [{ type: "tool_use", id: `toolu_ersatz_${(zaehler += 1)}`, name: werkzeug.name, input: werkzeugEingabe(werkzeug, nutzerText) }];
   const text = systemVon(koerper.system).includes('"summary"') ? JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [] }) : FESTER_SATZ;
   return [{ type: "text", text }];
 }
@@ -96,8 +104,9 @@ export function erzeugeAnthropic() {
   return {
     name: "anthropic",
     passt: (methode, pfad) => methode === "POST" && pfad === NACHRICHTEN_PFAD,
-    behandle({ roh, antwort }) {
+    behandle({ roh, antwort, nichtUmgesetzt }) {
       const koerper = jsonVon(roh);
+      if (verlangtFehlendesWerkzeug(koerper)) return nichtUmgesetzt();
       const bloecke = bloeckeFuer(koerper);
       if (koerper.stream === true) return streame(antwort, koerper, bloecke);
       return antworteJson(antwort, HTTP_OK, nachricht(koerper, bloecke));
