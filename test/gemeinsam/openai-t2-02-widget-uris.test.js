@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { registerTools } from "../../src/mcp-tools.js";
 import {
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,
@@ -8,126 +11,102 @@ import {
   WIDGET_CALL,
   hasWidget,
   widgetHtml,
-  widgetVersion,
 } from "../../src/ui/widget-catalog.ts";
-import { widgetPins } from "../../src/ui/registry.ts";
+import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
+import { kindUmgebung } from "./kind-umgebung.mjs";
 
 const ALL_WIDGET_IDS = [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALLS, WIDGET_CALL];
-
-function loadPins() {
-  return widgetPins();
-}
+const WIDGET_DES_WERKZEUGS = {
+  place_call: WIDGET_CALL,
+  get_agent_number: WIDGET_MY_NUMBER,
+  list_calls: WIDGET_CALLS,
+  get_agent_status: WIDGET_AGENT_STATUS,
+};
+const KIND = fileURLToPath(new URL("./widget-kennung-kind.mjs", import.meta.url));
+const LADEFRIST_MS = 120_000;
 
 function sha256Of(html) {
   return crypto.createHash("sha256").update(html, "utf8").digest("hex");
 }
 
-export function stalePins(htmlById, pins) {
-  const stale = [];
-  for (const [widgetId, html] of Object.entries(htmlById)) {
-    const versions = pins[widgetId];
-    if (!versions || typeof versions !== "object") {
-      stale.push(widgetId);
-      continue;
-    }
-    const highest = Math.max(...Object.keys(versions).map(Number));
-    if (sha256Of(html) !== versions[String(highest)]) stale.push(widgetId);
-  }
-  return stale;
+const adresseMitKennung = (widgetId, html) => `ui://hermes/${widgetId}/${sha256Of(html)}.html`;
+const resourceUriVon = (definition) => definition?._meta?.ui?.resourceUri;
+
+async function gelesenerText(lesen) {
+  const { contents } = await lesen();
+  return contents[0].text;
 }
 
-test("S7(a) Pin-Test: SHA-256(widgetHtml(id)) == Pin der hoechsten Version - HTML-Aenderung verlangt eine neue Version", () => {
-  const pins = loadPins();
-  const htmlById = Object.fromEntries(ALL_WIDGET_IDS.map((id) => [id, widgetHtml(id)]));
+async function angemeldeteWidgets() {
+  const ressourcen = {};
+  const werkzeuge = {};
+  const server = {
+    registerTool(name, definition) {
+      werkzeuge[name] = definition;
+    },
+    registerResource(...argumente) {
+      const [name, uri, , lesen] = argumente;
+      ressourcen[name] = { uri, lesen };
+    },
+  };
+  registerTools(server, { uiHost: { enabled: true }, language: "en" });
+  for (const eintrag of Object.values(ressourcen)) eintrag.html = await gelesenerText(eintrag.lesen);
+  return { ressourcen, werkzeuge };
+}
 
-  assert.deepEqual(
-    stalePins(htmlById, pins),
-    [],
-    "veralteter Pin gefunden - Regel: neue Version anhaengen (naechste ganze Zahl), " +
-      "alten Eintrag NIE ueberschreiben (s. widget-versions.json _comment)",
-  );
-});
-
-test("S7(a) Positiv-Kontrolle: ein veraendertes Byte im HTML ergibt GENAU einen Fund", () => {
-  const pins = loadPins();
-  const htmlById = Object.fromEntries(ALL_WIDGET_IDS.map((id) => [id, widgetHtml(id)]));
-
-  assert.deepEqual(stalePins(htmlById, pins), [], "Ausgangslage muss sauber sein");
-
-  const mutated = { ...htmlById, [WIDGET_MY_NUMBER]: `${htmlById[WIDGET_MY_NUMBER]} ` };
-
-  assert.deepEqual(stalePins(mutated, pins), [WIDGET_MY_NUMBER]);
-});
-
-const KNOWN_PINS = {
-  [WIDGET_AGENT_STATUS]: {
-    "1": "8304aed2dd3dd12c73ae8319eb0f8ba742d70c265e9b45a1eed956a048736f5c",
-    "2": "32fed2e0273a1afeae313926acc13dc4d1eab53e919d57d7e4bc9c7fbbb687ee",
-    "3": "e7ea14f82f9efee46548f3f6db89042045c5558995f129c8ddcd7b4c7d7fdf48",
-  },
-  [WIDGET_MY_NUMBER]: {
-    "1": "caaebb738f0b60c5f5fabe5bdb8b4b04e1e563c04a8c08324c78e127fbde31c7",
-    "2": "877d0e0a5b585ea4825be97a8fb52711c948bb86fecf65c52354dbc63ee9af3e",
-    "3": "16ed6203a37e8239145bab68cb13d44732c79a6bb8033839fca72f4c76790528",
-    "4": "8632be41d7a08f6cc37bba79d368f0a964119a81bcd66136880c01e6d5c9f36a",
-  },
-  [WIDGET_CALLS]: {
-    "1": "f65f989627c621bef2c9813d7198383fb6faa744af7cd396d31f97889bdf6555",
-    "2": "33b00db2fbcb0bd4eea89cc6a564291154487ed4ee38395aa39683602914fcd9",
-    "3": "8ebd105b6122a6f4b0ab6e7de0ea1e8ff230a4300c83f9e63d43b861604c97d9",
-  },
-  [WIDGET_CALL]: {
-    "1": "d4cc20704fe287449dd3d445f937ec1fb7f6f4480624f3740866764b478c4f81",
-    "2": "c2ef262dbabc0e64100045331ad7a4beff93d004b2368381f9f834a471586936",
-    "3": "64bf5d21c4b039f07e236052f437ff2d7be6b719a0c5ad059684312700f58e86",
-  },
-};
-
-test("S7(a)-Ledger: bekannte (Widget, Version, Hash)-Paare bleiben unveraendert - kein Ueberschreiben statt Anhaengen", () => {
-  const pins = loadPins();
-  for (const [widgetId, versions] of Object.entries(KNOWN_PINS)) {
-    for (const [version, hash] of Object.entries(versions)) {
-      assert.equal(
-        pins[widgetId]?.[version],
-        hash,
-        `${widgetId} v${version}: eingefrorener Hash hat sich geaendert - eine neue Version anhaengen, ` +
-          "NIE einen bestehenden Eintrag ueberschreiben (sonst zeigt eine gecachte URI stillschweigend anderen Inhalt)",
-      );
-    }
-  }
-});
-
-test("S7(b) keine zwei Versionen desselben Widgets teilen einen Hash", () => {
-  const pins = loadPins();
+test("Widget-Kennung: jede angemeldete Widget-Ressource heisst ui://hermes/<widget>/<SHA-256 der ausgelieferten Bytes>.html", async () => {
+  const { ressourcen } = await angemeldeteWidgets();
+  assert.deepEqual(Object.keys(ressourcen).sort(), [...ALL_WIDGET_IDS].sort());
   for (const widgetId of ALL_WIDGET_IDS) {
-    const versions = pins[widgetId];
-    const hashes = Object.values(versions);
-    assert.equal(
-      new Set(hashes).size,
-      hashes.length,
-      `${widgetId}: zwei Versionen mit demselben Hash - eine neue Version muss inhaltlich neu sein`,
-    );
+    const { uri, html } = ressourcen[widgetId];
+    assert.equal(uri, adresseMitKennung(widgetId, html), `${widgetId}: die Adresse traegt den SHA-256 der Bytes, die resources/read liefert`);
   }
 });
 
-test("S7(c) jedes Widget hat einen Pin, kein Pin ohne Widget", () => {
-  const pins = loadPins();
-  const pinnedIds = Object.keys(pins).filter((key) => !key.startsWith("_"));
-
-  for (const widgetId of ALL_WIDGET_IDS) {
-    assert.ok(hasWidget(widgetId), `${widgetId}: kein Pin - hasWidget() muesste fail-closed auf Stufe-0-only fallen`);
-    assert.ok(Object.prototype.hasOwnProperty.call(pins, widgetId), `${widgetId}: kein Eintrag in widget-versions.json`);
+test("Widget-Kennung: _meta.ui.resourceUri der vier Werkzeuge nennt die Adresse mit Kennung ihres Widgets", async () => {
+  const { ressourcen, werkzeuge } = await angemeldeteWidgets();
+  for (const [werkzeug, widgetId] of Object.entries(WIDGET_DES_WERKZEUGS)) {
+    const genannt = resourceUriVon(werkzeuge[werkzeug]);
+    assert.equal(genannt, adresseMitKennung(widgetId, ressourcen[widgetId].html), `${werkzeug} nennt die Adresse mit Kennung von ${widgetId}`);
   }
-  assert.deepEqual(
-    [...pinnedIds].sort(),
-    [...ALL_WIDGET_IDS].sort(),
-    "widget-versions.json traegt einen Pin fuer ein Widget, das der Katalog nicht kennt (oder umgekehrt)",
-  );
 });
 
-test("S1 hasWidget() faellt fail-closed auf Stufe-0-only, wenn ein Pin fehlt", () => {
+test("Widget-Kennung: am Draht von http-legacy-ui nennen resources/list und tools/list die Adresse mit Kennung der gelesenen Bytes", async () => {
+  const draht = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+  const gelistet = draht.resources.map((eintrag) => eintrag.uri).sort();
+  const erwartet = Object.entries(draht.inhalte).map(([uri, html]) => adresseMitKennung(widgetUriTeile(uri)?.widgetId, html));
+  assert.deepEqual(gelistet, erwartet.sort(), "resources/list nennt je Widget die Adresse mit dem SHA-256 der gelesenen Bytes");
+  assert.equal(gelistet.length, ALL_WIDGET_IDS.length);
+  for (const [werkzeug, widgetId] of Object.entries(WIDGET_DES_WERKZEUGS)) {
+    const genannt = resourceUriVon(draht.tools.find((tool) => tool.name === werkzeug));
+    assert.ok(gelistet.includes(genannt), `${werkzeug}: tools/list nennt eine gelistete Adresse mit Kennung`);
+    assert.ok(genannt.startsWith(`ui://hermes/${widgetId}/`), `${werkzeug} traegt ${widgetId}`);
+  }
+});
+
+function adressenImKind(zusatz = {}) {
+  const lauf = spawnSync(process.execPath, [KIND], {
+    encoding: "utf8",
+    env: kindUmgebung({ NODE_ENV: "test", ...zusatz }),
+    timeout: LADEFRIST_MS,
+  });
+  assert.equal(lauf.status, 0, lauf.stderr);
+  return JSON.parse(lauf.stdout.split("\n").at(-1));
+}
+
+test("Widget-Kennung: ein geaendertes Zeichen im Aussehen der Anrufliste aendert nur die Adresse von calls", () => {
+  const vorher = adressenImKind();
+  const nachher = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
+  assert.notEqual(nachher[WIDGET_CALLS], vorher[WIDGET_CALLS], "calls bekommt mit anderen Bytes eine andere Adresse");
+  for (const widgetId of [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALL]) {
+    assert.equal(nachher[widgetId], vorher[widgetId], `${widgetId} behaelt seine Adresse`);
+  }
+});
+
+test("S1 hasWidget() kennt die vier Widgets und sonst keins", () => {
   assert.equal(hasWidget("kein-solches-widget"), false);
-  assert.equal(widgetVersion("kein-solches-widget"), null);
+  for (const widgetId of ALL_WIDGET_IDS) assert.equal(hasWidget(widgetId), true, widgetId);
 });
 
 const BASELINE_BYTES_A941D23 = {
