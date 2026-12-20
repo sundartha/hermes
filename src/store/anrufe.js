@@ -1,5 +1,4 @@
 import * as ops from "./state-ops.js";
-import { setzeEnde } from "./anruf-ende.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
@@ -193,25 +192,7 @@ export function uebernehmeGebuchtes(gebucht, zeile) {
   }
 }
 
-function macheErsteEnden() {
-  const gescheitert = new Map();
-  return async (call, schreibe) => {
-    const { id, status } = call;
-    const endedAt = gescheitert.get(id) ?? call.endedAt;
-    setzeEnde({ calls: [call] }, id, { status, endedAt });
-    try {
-      const ergebnis = await schreibe();
-      gescheitert.delete(id);
-      return ergebnis;
-    } catch (fehler) {
-      gescheitert.set(id, endedAt);
-      throw fehler;
-    }
-  };
-}
-
 export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt, merke, gebucht }) {
-  const mitErstemEnde = macheErsteEnden();
   const schreibeOhneMerken = (tabelle, art) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args });
@@ -230,7 +211,7 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         return arbeit(client);
       });
     const { geschrieben, vorhanden, ereignis } = tabelle[art].bucht
-      ? await mitErstemEnde(call, () => mitKontext((client) => inMandantTransaktion(client, call.tenantId, () => schreibeZeile(client))))
+      ? await mitKontext((client) => inMandantTransaktion(client, call.tenantId, () => schreibeZeile(client)))
       : await mitKontext(schreibeZeile);
     if (!vorhanden) zeileFehlt(callId);
     if (ereignis) uebernehmeGebuchtes(gebucht, ereignis);
