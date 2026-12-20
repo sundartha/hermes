@@ -76,7 +76,9 @@ ohne die Var bricht der Build ab).
    `staging`-Lauf fuer genau diesen Commit startet der Deploy von Hand im
    Render-Dashboard -> `vodafone-agent` -> "Manual Deploy" -> den Commit
    waehlen. Danach mit `/healthz` pruefen, dass die Produktion den Commit
-   meldet. Ein laufender Anruf bricht den Deploy auch beim Umschalten
+   meldet. Vor dem ersten Produktions-Deploy, der Stripe Tax im Checkout
+   enthaelt, die Checkliste in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt
+   "Stripe Tax", abhaken. Ein laufender Anruf bricht den Deploy auch beim Umschalten
    (`update_in_progress`) nicht ab, wird aber gekappt: #3375 (Anrufe
    ueberleben den Deploy ueber mehrere Instanzen) ist offen, die Produktion
    laeuft mit einer Instanz.
