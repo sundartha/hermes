@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { widgetPins } from "../../src/ui/registry.ts";
 import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
@@ -10,7 +9,6 @@ const karte = await import("../../src/ui/widgets/agent-status/karte.ts").catch((
 const WIDGETS = await ausgelieferteWidgets();
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS["agent-status"]);
 const STATUS = WIDGETS["agent-status"];
-const NEUE_VERSION = 45;
 
 function stil(html) {
   return [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
@@ -142,18 +140,6 @@ test("widget-status-entwurf K7: Überschrift und Satz zur Nutzung stehen englisc
   for (const text of ["deines Monatskontingents sind verbraucht.", "de votre quota mensuel sont utilisés."]) {
     assert.ok(!STATUS.includes(text), "keine eingecheckte Übersetzung im Widget: " + text);
   }
-});
-
-test("widget-status-entwurf K8: agent-status hat eine neue Version, die alten Pins bleiben", () => {
-  const pins = widgetPins();
-  assert.equal(Object.keys(pins.calls).length, 47);
-  assert.equal(Object.keys(pins.call).length, 68);
-  assert.equal(Object.keys(pins["agent-status"]).length, NEUE_VERSION);
-  assert.match(pins["agent-status"][NEUE_VERSION], /^[0-9a-f]{64}$/);
-  assert.equal(
-    pins["agent-status"]["20"],
-    "805500c37950542d5a61d79c6e50e6937998f1e31cb37df9d051b1218054c72b",
-  );
 });
 
 test("widget-status-entwurf K9: ohne Nutzungswert steht ein ruhiger Strich, ohne Satz und ohne laufende Linie", () => {

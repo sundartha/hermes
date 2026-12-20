@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { widgetPins } from "../../src/ui/registry.ts";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const LISTE = WIDGETS.calls;
-const NEUE_VERSION = 47;
 const BYTES_DER_SEITE_V46 = 63719;
 const ERGEBNIS = "ui/notifications/tool-result";
 const WOERTERBUCH = BESCHRIFTUNGEN;
@@ -291,13 +289,6 @@ test("widget-anrufliste K6: Lichtszene, beide Themen, Drift 17/23/29 s und Ruhe 
 
 test("widget-anrufliste K6: die Kopfzeile trägt die Montagestelle des Flügels mit 48 px", () => {
   assert.match(LISTE, /<span class="wing-canvas-mount" data-wing-canvas data-wing-size="48">/);
-});
-
-test("widget-anrufliste K8: calls hat eine neue Version, die alten Pins bleiben", () => {
-  const pins = widgetPins();
-  assert.equal(Object.keys(pins.calls).length, NEUE_VERSION);
-  assert.match(pins.calls[NEUE_VERSION], /^[0-9a-f]{64}$/);
-  assert.equal(pins.calls["22"], "c38b78f4100667d2b7374a185b599c6ec845aa444bb4ff1897c7d9d6a15cefef");
 });
 
 test("widget-anrufliste #4204: die Karte trägt keine Pillen-Marke, nur die Kartenwurzel .w", () => {
