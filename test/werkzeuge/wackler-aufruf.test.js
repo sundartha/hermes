@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { istHermesCheckout } from "../helpers/workflow-aufruf.js";
-import { EREIGNISSE, laeuft, laufendeSchritte, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, SHA, laeuft, laufendeSchritte, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const WORKFLOW = workflow("wackler.yml");
 const JOB = "wackler-schliessen";
@@ -63,4 +63,13 @@ test("wackler-schliessen im Aufruf: ci-issues.mjs --stabil aus dem zweiten Check
     }
   }
   for (const schritt of WORKFLOW.jobs[JOB].steps) assert.doesNotMatch(String(schritt.run ?? ""), EINGABE_IN_RUN, `„${schritt.name}“ nimmt Eingaben nur über env`);
+});
+
+test("wackler.yml: concurrency im Aufruf mit Präfix aufruf-, in hermes zeichengleich wackler-<sha>", () => {
+  const gruppe = (github, inputs) => textMitAusdruecken(WORKFLOW.concurrency.group, { github, inputs });
+  for (const ereignis of HEUTE_LAEUFT_BEI) {
+    assert.equal(gruppe(ALLE_EREIGNISSE[ereignis], HERMES), `wackler-${SHA}`, `in hermes bei ${ereignis}: wackler-<sha> wie heute`);
+    assert.equal(gruppe(ALLE_EREIGNISSE[ereignis], AUFRUF), `aufruf-wackler-${SHA}`, `im Aufruf bei ${ereignis}: aufruf-wackler-<sha>, damit der Aufrufer mit gleicher Gruppe nicht sperrt`);
+  }
+  assert.equal(WORKFLOW.concurrency["cancel-in-progress"], false, "cancel-in-progress bleibt false");
 });

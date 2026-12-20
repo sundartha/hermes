@@ -145,6 +145,20 @@ test("SG-21 src-herkunft.mjs ohne HERKUNFT_ORDNER: Prüfbereich und Befund zum O
   assert.equal(helfer.status, 0, `erwartet: ohne HERKUNFT_ORDNER ist helfer/ nicht geprüft: ${helfer.ausgabe}`);
 });
 
+const OHNE_GIT_KONFIGURATION = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+
+test("SG-21 src-herkunft.mjs ohne HERKUNFT_ORDNER meldet einen fremden Commit auf src/ä.ts mit dem Pfad im Klartext", () => {
+  const { status, ausgabe, fremderCommit } = werkzeugLauf({ fremd: { "src/ä.ts": "fremd\n" } }, OHNE_GIT_KONFIGURATION);
+  assert.notEqual(status, 0, `erwartet: ein fremder Commit auf src/ä.ts ist rot, auch mit Umlaut im Dateinamen: ${ausgabe}`);
+  assert.ok(ausgabe.includes(`Commit ${kurz(fremderCommit)} ändert src/ä.ts`), `erwartet: der Befund nennt Commit und src/ä.ts: ${ausgabe}`);
+});
+
+test("SG-21 src-herkunft.mjs mit HERKUNFT_ORDNER meldet einen fremden Commit auf maschine/ä.mjs mit dem Pfad im Klartext", () => {
+  const { status, ausgabe, fremderCommit } = werkzeugLauf({ fremd: { "maschine/ä.mjs": "fremd\n" } }, { ...OHNE_GIT_KONFIGURATION, HERKUNFT_ORDNER: ORDNER_DES_AUFRUFERS });
+  assert.notEqual(status, 0, `erwartet: ein fremder Commit auf maschine/ä.mjs ist mit HERKUNFT_ORDNER rot, auch mit Umlaut im Dateinamen: ${ausgabe}`);
+  assert.ok(ausgabe.includes(`Commit ${kurz(fremderCommit)} ändert maschine/ä.mjs`), `erwartet: der Befund nennt Commit und maschine/ä.mjs: ${ausgabe}`);
+});
+
 test("SG-21 src-herkunft.mjs: ein ungültiger Eintrag in HERKUNFT_ORDNER ist rot, damit nie still nichts geprüft wird", async (t) => {
   const stand = standAnlegen({ fremd: { "README.md": "fremd\n" } });
   for (const eintrag of UNGUELTIGE_ORDNER) {
