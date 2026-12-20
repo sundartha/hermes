@@ -171,7 +171,7 @@ jobs:
           node-version: 22
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
-        if: inputs.hermes_ref
+        if: ${{ !cancelled() && inputs.hermes_ref }}
         run: mv .hermes "$RUNNER_TEMP/hermes"
 
       - name: Secret-Scan (gitleaks) im aufrufenden Repo
@@ -245,7 +245,7 @@ jobs:
           persist-credentials: false
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
-        if: inputs.hermes_ref
+        if: ${{ !cancelled() && inputs.hermes_ref }}
         run: mv .hermes "$RUNNER_TEMP/hermes"
 
       - name: Semgrep auf den geänderten Dateien des aufrufenden Repos
@@ -295,7 +295,7 @@ jobs:
           node-version: 22
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
-        if: inputs.hermes_ref
+        if: ${{ !cancelled() && inputs.hermes_ref }}
         run: mv .hermes "$RUNNER_TEMP/hermes"
 
       - name: Node 22 und npm ci
@@ -395,7 +395,7 @@ jobs:
           node-version: 22
 
       - name: Werkzeuge aus hermes aus dem Arbeitsordner nehmen
-        if: inputs.hermes_ref
+        if: ${{ !cancelled() && inputs.hermes_ref }}
         run: mv .hermes "$RUNNER_TEMP/hermes"
 
       - name: Code unter src/ geändert?
