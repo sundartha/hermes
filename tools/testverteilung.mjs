@@ -66,7 +66,7 @@ function ausgabeVon(befehl, argumente) {
 
 function testListeAusMuster(muster) {
   const pfade = muster.map((eintrag) => `:(glob)${eintrag}`);
-  return ausgabeVon("git", ["ls-files", "--", ...pfade]).split("\n").filter((pfad) => AUFRUF_TESTDATEI.test(pfad));
+  return ausgabeVon("git", ["ls-files", "-z", "--", ...pfade]).split("\0").filter((pfad) => AUFRUF_TESTDATEI.test(pfad));
 }
 
 export function testListe() {
