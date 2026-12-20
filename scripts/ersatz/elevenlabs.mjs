@@ -1,9 +1,11 @@
+import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const KONVERSATION_VORSATZ = "/v1/convai/conversations/";
 const TTS_MUSTER = /^\/v1\/text-to-speech\/[^/]+\/stream$/;
 const KONVERSATION_MUSTER = /^\/v1\/convai\/conversations\/[^/]+$/;
+const KONVERSATIONEN_PFAD = "/v1/convai/conversations";
 const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
 const STANDARD_GESPRAECH_MS = 50_000;
@@ -55,6 +57,21 @@ export function erzeugeElevenlabs(umgebung) {
     if (!gespraech) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
     return antworteJson(antwort, HTTP_OK, lesbar(gespraech, kennung));
   };
+  const convai = erzeugeConvaiPfade();
+  const beender = [];
+  const liste = (antwort) =>
+    antworteJson(antwort, HTTP_OK, {
+      conversations: [...gespraeche].map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status })),
+      has_more: false,
+    });
+  const loesche = (pfad, antwort) => {
+    const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
+    if (!gespraeche.has(kennung)) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
+    beende(kennung);
+    for (const folge of beender) folge(kennung);
+    return antworteJson(antwort, HTTP_OK, {});
+  };
+  const gespraechsPfad = (methode, pfad) => KONVERSATION_MUSTER.test(pfad) && (methode === "GET" || methode === "DELETE");
   return {
     name: "elevenlabs",
     dauerMs,
@@ -63,8 +80,19 @@ export function erzeugeElevenlabs(umgebung) {
     starteGespraech,
     beende,
     verwirf,
+    beiBeendigung: (folge) => beender.push(folge),
+    zugang: (methode, pfad) => (methode === "DELETE" && KONVERSATION_MUSTER.test(pfad) ? "xi-api-key" : null),
     passt: (methode, pfad) =>
-      (methode === "POST" && TTS_MUSTER.test(pfad)) || (methode === "GET" && KONVERSATION_MUSTER.test(pfad)),
-    behandle: ({ pfad, antwort }) => (pfad.startsWith(TTS_VORSATZ) ? tts(antwort) : liesGespraech(pfad, antwort)),
+      (methode === "POST" && TTS_MUSTER.test(pfad)) ||
+      gespraechsPfad(methode, pfad) ||
+      (methode === "GET" && pfad === KONVERSATIONEN_PFAD) ||
+      convai.passt(methode, pfad),
+    behandle(aufruf) {
+      const { methode, pfad, antwort } = aufruf;
+      if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
+      if (pfad === KONVERSATIONEN_PFAD) return liste(antwort);
+      if (!gespraechsPfad(methode, pfad)) return convai.behandle(aufruf);
+      return methode === "DELETE" ? loesche(pfad, antwort) : liesGespraech(pfad, antwort);
+    },
   };
 }

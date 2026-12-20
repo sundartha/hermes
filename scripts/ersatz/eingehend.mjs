@@ -1,0 +1,102 @@
+import { randomUUID } from "node:crypto";
+
+import { HOECHSTENS_EINTRAEGE, HTTP_OK, pfadMitAbfrage, sendeAnHermesMitText } from "./hilfe.mjs";
+
+const EINGANG_PFAD = "/voice/incoming";
+const STATUS_PFAD = "/voice/status";
+const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
+const INIT_TOKEN_KOPF = "x-hermes-init-token";
+const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
+const FORMULAR = "application/x-www-form-urlencoded";
+const KONVERSATION_VORSATZ = "conv_in_";
+const BEHALTEN_MS = 600_000;
+const MS_JE_SEKUNDE = 1000;
+const ENTITAETEN = Object.freeze({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" });
+
+const entschluessle = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (treffer) => ENTITAETEN[treffer]);
+const innen = (treffer) => (treffer ? entschluessle(treffer[1].trim()) : null);
+
+export function liesTexml(xml) {
+  const sip = /<Sip\b([^>]*)>([\s\S]*?)<\/Sip>/.exec(xml);
+  const adresse = sip ? entschluessle(sip[2].trim()) : null;
+  return {
+    dial: /<Dial\b/.test(xml) && sip !== null,
+    token: adresse ? new URLSearchParams(adresse.split("?")[1] ?? "").get(BINDUNGS_KOPF) : null,
+    rueckruf: sip ? innen(/\bstatusCallback="([^"]*)"/.exec(sip[1])) : null,
+    umleitung: innen(/<Redirect\b[^>]*>([\s\S]*?)<\/Redirect>/.exec(xml)),
+  };
+}
+
+export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }) {
+  const anrufe = new Map();
+  const melde = (fehler) => console.error("[ersatz] eingehend:", fehler.message);
+  const sendeFormular = (pfad, felder) => sendeSigniert(pfad, new URLSearchParams(felder).toString(), FORMULAR);
+
+  async function beende(anruf) {
+    if (anruf.beendet) return;
+    Object.assign(anruf, { beendet: true });
+    clearTimeout(anruf.timer);
+    if (anruf.konversation) elevenlabs.beende(anruf.konversation);
+    const sekunden = Math.max(0, Math.round((Date.now() - anruf.beginn) / MS_JE_SEKUNDE));
+    setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
+    await sendeFormular(STATUS_PFAD, { CallSid: anruf.sid, CallStatus: "completed", CallDuration: String(sekunden) });
+  }
+
+  async function binde(anruf, token) {
+    Object.assign(anruf, { konversation: `${KONVERSATION_VORSATZ}${anruf.sid}` });
+    elevenlabs.starteGespraech(anruf.konversation);
+    const roh = JSON.stringify({
+      agent_id: umgebung.ELEVENLABS_AGENT_ID,
+      conversation_id: anruf.konversation,
+      called_number: anruf.an,
+      sip_headers: { [BINDUNGS_KOPF]: token },
+    });
+    const kopf = { "content-type": "application/json", [INIT_TOKEN_KOPF]: umgebung.ELEVENLABS_INIT_WEBHOOK_TOKEN ?? "" };
+    const { status } = await sendeAnHermesMitText(hermes, { pfad: BINDUNG_PFAD, kopf, roh });
+    if (status === HTTP_OK) return true;
+    console.error(`[ersatz] Bindung fuer ${anruf.sid} mit ${status} abgelehnt`);
+    elevenlabs.verwirf(anruf.konversation);
+    Object.assign(anruf, { konversation: null });
+    return false;
+  }
+
+  async function ablauf(anruf) {
+    const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
+    const plan = liesTexml(eingang.text);
+    if (anruf.beendet || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
+    await sendeFormular(pfadMitAbfrage(plan.rueckruf), { CallSid: anruf.sid, CallStatus: "in-progress" });
+    if (anruf.beendet) return undefined;
+    if (!(await binde(anruf, plan.token))) {
+      if (plan.umleitung) await sendeFormular(pfadMitAbfrage(plan.umleitung), { CallSid: anruf.sid, CallStatus: "in-progress" });
+      return beende(anruf);
+    }
+    if (!anruf.beendet) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), elevenlabs.dauerFuerGespraech()) });
+    return undefined;
+  }
+
+  return {
+    starte({ from, to }) {
+      if (anrufe.size >= HOECHSTENS_EINTRAEGE) return null;
+      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false };
+      anrufe.set(anruf.sid, anruf);
+      ablauf(anruf).catch((fehler) => {
+        melde(fehler);
+        beende(anruf).catch(melde);
+      });
+      return anruf.sid;
+    },
+    aktualisiere(sid, formular) {
+      const anruf = anrufe.get(sid);
+      if (!anruf || anruf.beendet) return;
+      const ende = async () => {
+        if (formular.Url) await sendeFormular(pfadMitAbfrage(formular.Url), { CallSid: sid, CallStatus: "in-progress" });
+        await beende(anruf);
+      };
+      if (formular.Url || formular.Status === "completed") ende().catch((fehler) => (melde(fehler), beende(anruf).catch(melde)));
+    },
+    beendeKonversation(konversation) {
+      const anruf = [...anrufe.values()].find((kandidat) => kandidat.konversation === konversation);
+      if (anruf) beende(anruf).catch(melde);
+    },
+  };
+}

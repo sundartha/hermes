@@ -12,13 +12,14 @@ import { erzeugeTelnyx } from "./telnyx.mjs";
 const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
 const STANDARD_GESPRAECH_MS = 50_000;
-const GESCHUETZTER_VORSATZ = "/v2/";
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
 
 const pruefsumme = (wert) => createHash("sha256").update(wert).digest();
 
-const zugangGueltig = (kopf, zugang) => Boolean(zugang) && timingSafeEqual(pruefsumme(kopf ?? ""), pruefsumme(`Bearer ${zugang}`));
+const gleich = (kopf, erwartet) => timingSafeEqual(pruefsumme(kopf ?? ""), pruefsumme(erwartet));
+
+const zugangGueltig = (art, kopf, zugang) => Boolean(zugang) && (art === "xi-api-key" ? gleich(kopf["xi-api-key"], zugang) : gleich(kopf.authorization, `Bearer ${zugang}`));
 
 function liesKoerper(anfrage, { zuGross, fertig }) {
   if (Number(anfrage.headers["content-length"]) > KOERPER_HOECHSTENS_BYTES) return zuGross();
@@ -120,9 +121,10 @@ export function erzeugeServer(umgebung) {
     if (pfad === STATUS_PFAD) return zeigeStatus(antwort);
     const dienst = DIENSTE.find((kandidat) => kandidat.passt(anfrage.method, pfad));
     if (!dienst) return nichtUmgesetzt({ anfrage, antwort, pfad });
-    if (pfad.startsWith(GESCHUETZTER_VORSATZ) && !zugangGueltig(anfrage.headers.authorization, umgebung.ERSATZ_ZUGANG))
+    const zugangsArt = dienst.zugang?.(anfrage.method, pfad);
+    if (zugangsArt && !zugangGueltig(zugangsArt, anfrage.headers, umgebung.ERSATZ_ZUGANG))
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
-    const behandle = (roh) => dienst.behandle({ anfrage, antwort, pfad, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    const behandle = (roh) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     const nachWartezeit = async (roh) => {
       if (!pfad.startsWith(HILFSVORSATZ)) {
         await wartePause(werte.wartezeitMs[dienst.name]);
