@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { ROOT } from "../helpers.js";
 import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
@@ -40,8 +41,9 @@ const JSON_EINRUECKUNG = 2;
 const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
 const HERMES_WIDGETS = Object.freeze(["agent-status", "call", "calls", "my-number"]);
-const alteAdresse = (widgetId) => `ui://hermes/${widgetId}/v68.html`;
-const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: HERMES_WIDGETS.map(alteAdresse) });
+const FREMDE_KENNUNG = "a".repeat(64);
+const alteAdressen = (widgetId) => ["v68", FREMDE_KENNUNG].map((kennung) => `ui://hermes/${widgetId}/${kennung}.html`);
+const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: HERMES_WIDGETS.flatMap(alteAdressen) });
 
 const PROFILE = Object.freeze([
   { id: "http-legacy", messen: () => legacySnapshotPglite({}, MIT_RESSOURCEN) },
@@ -154,21 +156,32 @@ test("Kompatibilitaetsvertrag: get_agent_number und get_agent_status liefern den
 
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
+function abweichungen(antworten, aktuelleUri, alteUri) {
+  const [aktuell] = antworten[aktuelleUri] ?? [];
+  const [alt] = antworten[alteUri] ?? [];
+  if (!aktuell?.text) return [`aktuelle Adresse zu ${alteUri} liefert kein Widget`];
+  if (!alt) return [`${alteUri} ist nicht lesbar`];
+  const erwartet = { text: aktuell.text, mimeType: aktuell.mimeType, _meta: aktuell._meta, uri: alteUri };
+  return Object.keys(erwartet)
+    .filter((feld) => !isDeepStrictEqual(alt[feld], erwartet[feld]))
+    .map((feld) => `${alteUri} weicht im Feld ${feld} ab`);
+}
+
 function widgetBefunde(profilId, draht) {
   const gelistet = draht.resources.map((eintrag) => eintrag.uri);
   const genannt = [...new Set([...draht.tools.map(widgetUri).filter(Boolean), ...gelistet])];
   const unlesbar = genannt.filter((uri) => !draht.lesbar.includes(uri));
-  const abweichend = HERMES_WIDGETS.filter((widgetId) => {
+  const abweichend = HERMES_WIDGETS.flatMap((widgetId) => {
     const aktuell = gelistet.find((uri) => uri.startsWith(`ui://hermes/${widgetId}/`));
-    return !draht.inhalte[aktuell] || draht.inhalte[alteAdresse(widgetId)] !== draht.inhalte[aktuell];
+    return alteAdressen(widgetId).flatMap((uri) => abweichungen(draht.antworten, aktuell, uri));
   });
   return [
     ...unlesbar.map((uri) => `${profilId}: referenzierte oder gelistete URI nicht lesbar: ${uri}`),
-    ...abweichend.map((widgetId) => `${profilId}: ${alteAdresse(widgetId)} liefert nicht das aktuelle Widget`),
+    ...abweichend.map((befund) => `${profilId}: ${befund}`),
   ];
 }
 
-test("Kompatibilitaetsvertrag D2: auf jedem UI-Profil sind die genannten Widget-URIs lesbar und eine alte Adresse liefert das aktuelle Widget", () => {
+test("Kompatibilitaetsvertrag D2: auf jedem UI-Profil sind die genannten Widget-URIs lesbar und jede alte Adresse liefert text, mimeType und _meta des aktuellen Widgets unter der angefragten uri", () => {
   const befunde = [];
   for (const profil of PROFILE.filter((profil) => profil.ui)) {
     const draht = gemessen[profil.id];
@@ -700,7 +713,7 @@ const adresseImVertrag = (widgetId) => `ui://hermes/${widgetId}/{kennung}.html`;
 const ADRESSE_IM_VERTRAG = /^ui:\/\/hermes\/[a-z0-9-]+\/\{kennung\}\.html$/;
 const CALL_ALT = adresseMitKennung(WIDGET_CALL, "call wie veroeffentlicht");
 const CALL_NEU = adresseMitKennung(WIDGET_CALL, "call nach einer Aenderung");
-const CALL_OHNE_KENNUNG = alteAdresse(WIDGET_CALL);
+const [CALL_OHNE_KENNUNG] = alteAdressen(WIDGET_CALL);
 
 function drahtMitCall(...callAdressen) {
   const [werkzeugA, werkzeugB] = FIXTURE_DRAHT.probe.tools;
