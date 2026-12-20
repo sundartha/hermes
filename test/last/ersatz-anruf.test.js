@@ -33,6 +33,7 @@ const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const UNBEKANNTER_PFAD = "/gibt/es/nicht";
 const UNBEKANNTER_TELNYX_PFAD = "/v2/gibt-es-nicht";
 const GESPRAECH_MS = 1000;
+const KUERZESTES_GESPRAECH_MS = GESPRAECH_MS / 2;
 const ERGEBNIS_ABFRAGE_MS = "200";
 const AGENT_ID = "agent_ersatz";
 const ZIEL = "+4915112340777";
@@ -253,7 +254,7 @@ function erwarteGespraechsdauer(meldungen, zeiten) {
   const aufgelegt = meldungen.find((eintrag) => eintrag.pfad === VORSPANN_PFAD && eintrag.ereignis === "call.hangup");
   assert.ok(aufgelegt, `der Ersatz meldet call.hangup an ${VORSPANN_PFAD}, gesehen: ${JSON.stringify(meldungen)}`);
   const dauer = Date.parse(zeiten.ended_at) - Date.parse(zeiten.el_bound_at);
-  assert.ok(dauer >= GESPRAECH_MS, `zwischen Init-Bindung (el_bound_at) und Auflegen (ended_at) liegen mindestens ERSATZ_GESPRAECH_MS = ${GESPRAECH_MS} ms, gemessen ${dauer} ms aus ${JSON.stringify(zeiten)}`);
+  assert.ok(dauer >= KUERZESTES_GESPRAECH_MS, `zwischen Init-Bindung (el_bound_at) und Auflegen (ended_at) liegt mindestens die halbe ERSATZ_GESPRAECH_MS = ${GESPRAECH_MS} ms (Streuung in [0,5·m; 1,5·m]), gemessen ${dauer} ms aus ${JSON.stringify(zeiten)}`);
 }
 
 function erwarteTtsAbruf(meldungen) {

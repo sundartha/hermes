@@ -1,13 +1,17 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
-import { env, exit } from "node:process";
+import { availableParallelism } from "node:os";
+import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
+import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS } from "./hilfe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
 
 const STATUS_PFAD = "/status";
+const HILFSVORSATZ = "/ersatz/";
+const STANDARD_GESPRAECH_MS = 50_000;
 const GESCHUETZTER_VORSATZ = "/v2/";
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
@@ -35,64 +39,119 @@ function liesKoerper(anfrage, { zuGross, fertig }) {
   });
 }
 
+function sicherFehler(antwort, fehler) {
+  console.error("[ersatz] Anfrage fehlgeschlagen:", fehler.message);
+  if (antwort.headersSent) antwort.end();
+  else antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz konnte die Anfrage nicht verarbeiten" });
+}
+
 function sicher(antwort, schritt) {
   try {
     schritt();
   } catch (fehler) {
-    console.error("[ersatz] Anfrage fehlgeschlagen:", fehler.message);
-    if (antwort.headersSent) antwort.end();
-    else antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz konnte die Anfrage nicht verarbeiten" });
+    sicherFehler(antwort, fehler);
   }
 }
 
+const UNBEKANNT_HOECHSTENS = 100;
+const PFAD_HOECHSTENS = 200;
+const SAMMEL_EINTRAG = "(weitere)";
+const CPU_FENSTER_MS = 1000;
+const MIKROSEKUNDEN_JE_MS = 1000;
+const NANOSEKUNDEN_JE_MS = 1_000_000n;
+const PROZENT = 100;
+
+function erzeugeZaehlung() {
+  const eintraege = new Map();
+  const sammel = { methode: "*", pfad: SAMMEL_EINTRAG, anzahl: 0 };
+  return {
+    zaehle(methode, pfad) {
+      const kurz = pfad.slice(0, PFAD_HOECHSTENS);
+      const schluessel = `${methode} ${kurz}`;
+      const eintrag = eintraege.get(schluessel);
+      if (eintrag) eintrag.anzahl += 1;
+      else if (eintraege.size < UNBEKANNT_HOECHSTENS) eintraege.set(schluessel, { methode, pfad: kurz, anzahl: 1 });
+      else sammel.anzahl += 1;
+    },
+    liste: () => [...eintraege.values(), ...(sammel.anzahl > 0 ? [sammel] : [])],
+  };
+}
+
+function messeCpu() {
+  const messung = { wert: 0, zeit: process.hrtime.bigint(), cpu: process.cpuUsage() };
+  const takt = setInterval(() => {
+    const jetzt = process.hrtime.bigint();
+    const cpu = process.cpuUsage();
+    const wandMs = Number((jetzt - messung.zeit) / NANOSEKUNDEN_JE_MS);
+    const cpuMs = (cpu.user + cpu.system - messung.cpu.user - messung.cpu.system) / MIKROSEKUNDEN_JE_MS;
+    messung.wert = Number(((cpuMs / (wandMs * availableParallelism())) * PROZENT).toFixed(1));
+    Object.assign(messung, { zeit: jetzt, cpu });
+  }, CPU_FENSTER_MS);
+  takt.unref();
+  return () => messung.wert;
+}
+
+const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
+
 export function erzeugeServer(umgebung) {
+  const werte = wirksameWerte(umgebung);
   const elevenlabs = erzeugeElevenlabs(umgebung);
   const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung)];
-  const unbekannt = new Map();
-
-  const zaehleUnbekannt = (methode, pfad) => {
-    const schluessel = `${methode} ${pfad}`;
-    const eintrag = unbekannt.get(schluessel) ?? { methode, pfad, anzahl: 0 };
-    eintrag.anzahl += 1;
-    unbekannt.set(schluessel, eintrag);
-  };
+  const unbekannt = erzeugeZaehlung();
+  const offen = { anzahl: 0 };
+  const cpu = messeCpu();
 
   const nichtUmgesetzt = ({ anfrage, antwort, pfad }) => {
-    zaehleUnbekannt(anfrage.method, pfad);
+    unbekannt.zaehle(anfrage.method, pfad);
     antworteJson(antwort, HTTP_NICHT_UMGESETZT, { fehler: "vom Ersatz nicht umgesetzt" });
   };
 
+  const zeigeStatus = (antwort) =>
+    antworteJson(antwort, HTTP_OK, {
+      cpu: cpu(),
+      offeneAnfragen: offen.anzahl,
+      fehlerquote: werte.fehlerquote,
+      gespraechMs: Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS),
+      unbekanntePfade: unbekannt.liste(),
+    });
+
   const verarbeite = (anfrage, antwort) => {
     const pfad = new URL(anfrage.url, "http://ersatz").pathname;
-    if (pfad === STATUS_PFAD) return antworteJson(antwort, HTTP_OK, { unbekanntePfade: [...unbekannt.values()] });
+    if (pfad === STATUS_PFAD) return zeigeStatus(antwort);
     const dienst = DIENSTE.find((kandidat) => kandidat.passt(anfrage.method, pfad));
     if (!dienst) return nichtUmgesetzt({ anfrage, antwort, pfad });
     if (pfad.startsWith(GESCHUETZTER_VORSATZ) && !zugangGueltig(anfrage.headers.authorization, umgebung.ERSATZ_ZUGANG))
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
     const behandle = (roh) => dienst.behandle({ anfrage, antwort, pfad, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    const nachWartezeit = async (roh) => {
+      if (!pfad.startsWith(HILFSVORSATZ)) {
+        await wartePause(werte.wartezeitMs[dienst.name]);
+        if (antwort.destroyed) return;
+        if (Math.random() * PROZENT < werte.fehlerquote) return dienst.fehler(antwort);
+      }
+      behandle(roh);
+    };
     return liesKoerper(anfrage, {
       zuGross: () => {
         antwort.once("finish", () => anfrage.destroy());
         antwort.setHeader("connection", "close");
         antworteJson(antwort, HTTP_ZU_GROSS, { fehler: "Koerper zu gross" });
       },
-      fertig: (roh) => sicher(antwort, () => behandle(roh)),
+      fertig: (roh) => sicher(antwort, () => nachWartezeit(roh).catch((fehler) => sicherFehler(antwort, fehler))),
     });
   };
 
-  return http.createServer((anfrage, antwort) => sicher(antwort, () => verarbeite(anfrage, antwort)));
-}
-
-function liesEinstellungen() {
-  return {
-    PORT: env.PORT,
-    HERMES_ADRESSE: env.HERMES_ADRESSE,
-    ERSATZ_ZUGANG: env.ERSATZ_ZUGANG,
-    ERSATZ_TELNYX_SCHLUESSEL: env.ERSATZ_TELNYX_SCHLUESSEL,
-    ERSATZ_GESPRAECH_MS: env.ERSATZ_GESPRAECH_MS,
-    ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
-    ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
-  };
+  return http.createServer((anfrage, antwort) => {
+    offen.anzahl += 1;
+    let gezaehlt = true;
+    const zaehleAb = () => {
+      if (gezaehlt) offen.anzahl -= 1;
+      gezaehlt = false;
+    };
+    antwort.once("finish", zaehleAb);
+    antwort.once("close", zaehleAb);
+    sicher(antwort, () => verarbeite(anfrage, antwort));
+  });
 }
 
 const einstellungen = liesEinstellungen();
@@ -104,6 +163,6 @@ const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
 if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port <= 0) bricheAb("PORT");
-if (einstellungen.ERSATZ_GESPRAECH_MS === "") einstellungen.ERSATZ_GESPRAECH_MS = undefined;
 if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
+for (const name of ungueltigeNamen(einstellungen)) bricheAb(name);
 erzeugeServer(einstellungen).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));

@@ -5,6 +5,7 @@ import http from "node:http";
 import { connect, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
+import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { ERSATZ_STRIPE_TESTGEHEIMNIS, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -151,4 +152,67 @@ export async function starteErsatz(t, umgebung = {}) {
     hole: (pfad, optionen = {}) => abrufMitFrist(`${url}${pfad}`, optionen),
     status: async () => (await abrufMitFrist(`${url}${STATUS_PFAD}`)).json(),
   };
+}
+
+const HTTP_OK = 200;
+const WAHL_PFAD = "/v2/calls";
+const BINDUNGS_KOPF = "X-Hermes-Call-Binding";
+
+export const ZUGANGS_KOPF = Object.freeze({ authorization: `Bearer ${ERSATZ_ZUGANG_TESTWERT}` });
+
+function lesbaresJson(roh) {
+  try {
+    return JSON.parse(roh);
+  } catch {
+    return null;
+  }
+}
+
+export async function starteEmpfaenger(t, behandle) {
+  const meldungen = [];
+  const quelle = new EventEmitter();
+  const server = await starteAttrappe((anfrage, antwort) => {
+    const teile = [];
+    anfrage.on("data", (teil) => teile.push(teil));
+    anfrage.on("end", () => {
+      const roh = Buffer.concat(teile).toString();
+      const daten = lesbaresJson(roh);
+      const meldung = {
+        pfad: anfrage.url.split("?")[0],
+        kopf: anfrage.headers,
+        daten,
+        ereignis: daten?.data?.event_type ?? null,
+        bein: daten?.data?.payload?.call_control_id ?? null,
+      };
+      meldungen.push(meldung);
+      behandle(meldung, antwort);
+      quelle.emit("aenderung", "empfaenger");
+    });
+  });
+  t.after(() => server.close());
+  return { url: server.url, quelle, meldungen: () => [...meldungen] };
+}
+
+export function antworteMit(antwort, status, koerper = {}) {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(koerper));
+}
+
+async function waehleMitZugang(ersatz, koerper) {
+  const antwort = await ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(koerper) });
+  await antwort.arrayBuffer();
+  assert.equal(antwort.status, HTTP_OK, `POST ${WAHL_PFAD} mit Zugang antwortet 200 fuer ${koerper.command_id}`);
+}
+
+export function waehleAngerufenen(ersatz, { callId, von, ziel }) {
+  return waehleMitZugang(ersatz, { command_id: `vorspann-${callId}`, from: von, to: ziel, webhook_url: `http://hermes.invalid/voice/vorspann?callId=${callId}` });
+}
+
+export function waehleElBein(ersatz, { callId, von, agentId, token }) {
+  return waehleMitZugang(ersatz, {
+    command_id: `vorspann-${callId}-el`,
+    from: von,
+    to: `sip:${agentId}@sip.rtc.elevenlabs.io`,
+    custom_headers: [{ name: BINDUNGS_KOPF, value: token }],
+  });
 }
