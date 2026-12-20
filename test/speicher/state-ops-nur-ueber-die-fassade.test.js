@@ -37,9 +37,9 @@ const DOPPELTE_NAMEN = [
 ];
 
 const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
-  "src/billing/provision-trigger.ts": ["tenantGeo"],
   "src/boot.js": ["pendingConsult"],
-  "src/onboarding.ts": ["markNumberElInboundTrunkBelegt"],
+  "src/nummern/onboarding.ts": ["markNumberElInboundTrunkBelegt"],
+  "src/nummern/provision-trigger.ts": ["tenantGeo"],
   "src/routes/api-calls.ts": ["newId"],
   "src/routes/api-onboard.js": ["setTenantGeo"],
 };

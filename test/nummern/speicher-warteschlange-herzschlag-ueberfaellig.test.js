@@ -19,7 +19,7 @@ test("speicher-warteschlange-herzschlag-ueberfaellig: ein Zeitplan ohne fertigen
   assert.deepEqual(
     await queue.ueberfaellige(),
     [],
-    "auf der Grenze Intervall plus Reserve (ZEITPLAN_RESERVE_MS in src/queue/zeitplan-frist.ts) gilt der Zeitplan noch als puenktlich",
+    "auf der Grenze Intervall plus Reserve (ZEITPLAN_RESERVE_MS in src/nummern/queue/zeitplan-frist.ts) gilt der Zeitplan noch als puenktlich",
   );
   t.mock.timers.tick(1);
   assert.deepEqual(

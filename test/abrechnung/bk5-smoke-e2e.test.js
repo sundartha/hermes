@@ -14,7 +14,7 @@ import {
 } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import * as ops from "../../src/store/state-ops.js";
-import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
+import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { PROVISION_REASON } from "../../src/billing/provision-outcome.ts";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { PLAN_CATALOG } from "../../src/plans.ts";

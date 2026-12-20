@@ -4,7 +4,7 @@ import { postTelnyxIncoming, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makeDefaultState, registerTenant, tenantGeo } from "../../src/store/state-ops.js";
-import { requestNumberForPaidTenant } from "../../src/billing/provision-trigger.ts";
+import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HIGH = 100;
