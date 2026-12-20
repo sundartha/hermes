@@ -19,6 +19,7 @@ const DATEI_ARTEN = new Map([
   ["cron", "cron_job"],
   ["static", "static_site"],
 ]);
+const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (statische Seiten, Cron-Jobs; noch nicht verglichen): ";
 const FREMD_ZEIT = "Fremde Dienste bei Render (nicht verglichen): ";
 const UEBERHOLT_KOPF = "Variablen, die bei Render überholt sind (kein Unterschied):";
 const UEBERHOLT = new Set([
@@ -61,6 +62,7 @@ const OEFFENTLICH = new Set([
   "SELF_SERVICE_ENABLED", "WEB_DIST_DIR", "PUBLIC_URL", "PUBLIC_GATEWAY_URL",
 ]);
 const ABSCHALT_STANDARD = 30;
+const PLATTE_STANDARD_GB = 10;
 
 class Unvollstaendig extends Error {
   constructor(stelle) {
@@ -80,7 +82,7 @@ function ausloeser(trigger, an) {
 }
 
 function platte(eintrag) {
-  const { name, mountPath, sizeGB } = eintrag ?? {};
+  const { name, mountPath, sizeGB = PLATTE_STANDARD_GB } = eintrag ?? {};
   return eintrag ? { name, mountPath, sizeGB } : null;
 }
 
@@ -108,7 +110,7 @@ function gemeinsam(quelle) {
     previews: quelle.previews?.generation ?? "off",
     disk: platte(quelle.disk),
     buildFilter: filter(quelle.buildFilter),
-    repo: repoName(quelle.repo),
+    repo: repoName(quelle.repo ?? HERMES_REPO),
   };
 }
 
@@ -233,6 +235,7 @@ function vergleichen(dienstDatei, dienstRender) {
 function dateiLesen() {
   const dienste = new Map();
   for (const roh of parse(readFileSync("render.yaml", "utf8")).services ?? []) {
+    if (!istServer(dateiFelder(roh).type)) continue;
     dienste.set(roh.name, { roh, felder: dateiFelder(roh) });
   }
   return dienste;
@@ -281,13 +284,14 @@ function hermesDienste(alle) {
   for (const dienst of alle) {
     for (const feld of ["id", "name", "type"]) nichtLeer(dienst[feld], "Dienst ohne " + feld);
   }
-  const hermes = alle.filter((dienst) => repoName(dienst.repo) === HERMES_REPO);
-  return { hermes, fremd: alle.length - hermes.length };
+  const eigene = alle.filter((dienst) => repoName(dienst.repo) === HERMES_REPO);
+  const hermes = eigene.filter((dienst) => istServer(dienst.type));
+  return { hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
 }
 
 async function renderLesen(werte) {
   const alle = await liste(werte, "/services?includePreviews=false", "service");
-  const { hermes, fremd } = hermesDienste(alle);
+  const { hermes, fremd, nichtVerglichen } = hermesDienste(alle);
   const gruppen = await liste(werte, "/env-groups", "envGroup");
   const zaehler = new Map();
   for (const dienst of hermes) zaehler.set(dienst.name, (zaehler.get(dienst.name) ?? 0) + 1);
@@ -296,7 +300,7 @@ async function renderLesen(werte) {
     const doppelt = zaehler.get(dienst.name) > 1;
     dienste.set(dienst.name, doppelt ? { doppelt } : await dienstLesen(werte, dienst, gruppen));
   }
-  return { dienste, fremd };
+  return { dienste, fremd, nichtVerglichen };
 }
 
 function einstellungen() {
@@ -312,10 +316,11 @@ function einstellungen() {
   }
 }
 
-function berichten(ergebnis, fremd) {
+function berichten(ergebnis, fremd, nichtVerglichen) {
   const zeilen = [...ergebnis.unterschiede, ...ergebnis.doppelt];
   for (const zeile of zeilen) console.log(zeile);
-  if (zeilen.length === 0) console.log("Keine Unterschiede zwischen Render und render.yaml.");
+  if (zeilen.length === 0) console.log("Keine Unterschiede zwischen Render und render.yaml (nur Server-Dienste).");
+  console.log(NICHT_VERGLICHEN + nichtVerglichen);
   console.log(FREMD_ZEIT + fremd);
   if (ergebnis.ueberholt.length === 0) return;
   console.log(UEBERHOLT_KOPF);
@@ -329,9 +334,9 @@ function ausgang(ergebnis) {
 
 async function ausfuehren() {
   const datei = dateiLesen();
-  const { dienste, fremd } = await renderLesen(einstellungen());
+  const { dienste, fremd, nichtVerglichen } = await renderLesen(einstellungen());
   const ergebnis = vergleichen(datei, dienste);
-  berichten(ergebnis, fremd);
+  berichten(ergebnis, fremd, nichtVerglichen);
   return ausgang(ergebnis);
 }
 
