@@ -1,0 +1,39 @@
+export const HTTP_OK = 200;
+export const HTTP_UNGUELTIG = 400;
+export const HTTP_FEHLER = 500;
+export const HTTP_NICHT_BERECHTIGT = 401;
+export const HTTP_NICHT_GEFUNDEN = 404;
+export const HTTP_ZU_GROSS = 413;
+export const HTTP_NICHT_UMGESETZT = 501;
+
+const HERMES_FRIST_MS = 30_000;
+
+export function antworteJson(antwort, status, koerper) {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(koerper));
+}
+
+export function jsonVon(roh) {
+  try {
+    const wert = JSON.parse(roh || "{}");
+    return wert !== null && typeof wert === "object" && !Array.isArray(wert) ? wert : {};
+  } catch {
+    return {};
+  }
+}
+
+const UMLEITUNG_AB = 300;
+const UMLEITUNG_BIS = 400;
+
+export async function sendeAnHermes(hermes, { pfad, kopf = {}, roh }) {
+  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(HERMES_FRIST_MS) });
+  await antwort.arrayBuffer();
+  if (antwort.status >= UMLEITUNG_AB && antwort.status < UMLEITUNG_BIS) throw new Error(`Umleitung von Hermes (${antwort.status}) wird nicht verfolgt`);
+  return antwort.status;
+}
+
+export function pfadMitAbfrage(adresse) {
+  const ziel = new URL(adresse);
+  if (!ziel.pathname.startsWith("/")) throw new Error("Rueckrufadresse ohne Pfad");
+  return `${ziel.pathname}${ziel.search}`;
+}

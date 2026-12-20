@@ -152,3 +152,6 @@ export const STRIPE_SPERRE_ABO_SCHLUESSEL = "sk_test_sperre_abo";
 export const STRIPE_KENNZAHLEN_SCHLUESSEL = "sk_test_kennzahlen";
 export const STRIPE_TAUSCH_WEGE_SCHLUESSEL = "sk_test_tausch_wege";
 export const ELEVENLABS_ABGLEICH_SCHLUESSEL = "el-abgleich-erfunden-nicht-echt";
+export const ERSATZ_STRIPE_TESTGEHEIMNIS = "whsec_ersatz_7b3d91e04c2a58f6d1e9b0a4c7f2e365";
+export const ERSATZ_ZUGANG_TESTWERT = "ersatz_zugang_4e8a1c7f02b9d365a1f0c8e7b2d49a63";
+export const ERSATZ_ZUGANG_FALSCH = "ersatz_zugang_falsch_9c2e5a0b7d14f863";
