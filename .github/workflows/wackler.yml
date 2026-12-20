@@ -20,7 +20,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: wackler-${{ github.sha }}
+  group: ${{ inputs.hermes_ref && 'aufruf-' || '' }}wackler-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

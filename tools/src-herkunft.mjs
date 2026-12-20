@@ -30,8 +30,8 @@ function pfade(text) {
 export function eigeneDateien(sha) {
   const eltern = git(["rev-list", "--parents", "-n", "1", sha]).split(" ").length - 1;
   if (eltern > MERGE_ELTERN) return [`${OCTOPUS_MARKE}${kurz(sha)} nicht prüfbar)`];
-  if (eltern > 1) return pfade(git(["show", "--remerge-diff", "--no-renames", "--format=", "--name-only", sha]));
-  return pfade(git(["diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", "--name-only", sha]));
+  if (eltern > 1) return pfade(git(["-c", "core.quotePath=false", "show", "--remerge-diff", "--no-renames", "--format=", "--name-only", sha]));
+  return pfade(git(["-c", "core.quotePath=false", "diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", "--name-only", sha]));
 }
 
 function commitsLesen(basis, kopf) {
