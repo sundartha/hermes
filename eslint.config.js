@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "consult", "conversation"];
+const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "nummern", "consult", "conversation"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
@@ -320,7 +320,7 @@ const hermesBloecke = [
   },
   {
     name: "hermes-modulweite-sammlung",
-    files: ["src/elevenlabs", "src/telephony", "src/routes"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
+    files: ["src/elevenlabs", "src/telephony", "src/routes", "src/nummern"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
   {
@@ -808,7 +808,7 @@ export default [
   },
   {
     name: "uhr-als-wert",
-    files: [`src/telephony/**/*.${ENDUNGEN}`, `src/elevenlabs/**/*.${ENDUNGEN}`],
+    files: [`src/telephony/**/*.${ENDUNGEN}`, `src/elevenlabs/**/*.${ENDUNGEN}`, `src/nummern/provisioning-geo.${ENDUNGEN}`],
     ignores: UHR_BESTAND,
     rules: {
       "no-restricted-globals": [

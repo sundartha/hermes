@@ -27,5 +27,5 @@ test("Bereichskarte: telnyx numbers nicht in nummern-fachlogik", () => {
 });
 
 test("Bereichskarte: provisioning-geo bleibt in nummern", () => {
-  assert.equal(treffer("nummern", "quellen", "src/telephony/provisioning-geo.ts"), true);
+  assert.equal(treffer("nummern", "quellen", "src/nummern/provisioning-geo.ts"), true);
 });

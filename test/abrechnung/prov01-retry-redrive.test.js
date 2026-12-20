@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolveProvisionRetry } from "../../src/billing/provision-trigger.ts";
+import { resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";

@@ -2,7 +2,7 @@ import { makeSingleFlight } from "../single-flight.ts";
 import type { handleProvisionJob as HandleProvisionJob } from "./provisioning.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
-import { searchParamsForCountry } from "../telephony/provisioning-geo.ts";
+import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import type { Nummer, Zustand } from "./provisioning-abgleich.ts";

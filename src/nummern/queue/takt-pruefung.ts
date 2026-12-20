@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../../utils/timer.ts";
 
 interface TaktEinstellungen {
   store: { queueBackend: string; webhookZustellungLoeschtaktMs: number };
