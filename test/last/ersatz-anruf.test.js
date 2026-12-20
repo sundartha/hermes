@@ -14,7 +14,7 @@ import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfun
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { ersatzStartEndet, freierPort, rohAnfrage, starteErsatz } from "./ersatz-starten.js";
+import { ersatzStartEndet, freierPort, rohAnfrage, starteErsatz, unfertigeAnfrage } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
@@ -312,12 +312,20 @@ test("ERSATZ-ZUGANG-2: ohne ERSATZ_ZUGANG endet npm run ersatz mit Exit-Code 1 u
   assert.match(ausgabe, new RegExp(ZUGANG_NAME), `die Ausgabe nennt ${ZUGANG_NAME}`);
 });
 
-test("ERSATZ-KOERPER-1: ein Koerper ueber 1 MB an einen bekannten Pfad bekommt 413", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const koerper = Buffer.alloc(UEBER_EIN_MB, "a");
-  const { status } = await rohAnfrage(ersatz.url, { pfad: "/v1/messages", kopf: { "content-type": "application/json" }, koerper });
-  assert.equal(status, HTTP_ZU_GROSS, `ein Koerper von ${UEBER_EIN_MB} Bytes an POST /v1/messages bekommt 413`);
-});
+const CHUNK_ENDE = "\r\n";
+const alsChunk = (daten) => Buffer.concat([Buffer.from(`${daten.length.toString(16)}${CHUNK_ENDE}`), daten, Buffer.from(CHUNK_ENDE)]);
+
+for (const [fall, kopf, teile] of [
+  ["mit angekuendigter Laenge", { "Content-Length": String(UEBER_EIN_MB) }, [Buffer.alloc(1024, "a")]],
+  ["gestreamt ohne Laenge und ohne Ende", { "Transfer-Encoding": "chunked" }, [alsChunk(Buffer.alloc(EIN_MB, "a")), alsChunk(Buffer.from("a"))]],
+]) {
+  test(`ERSATZ-KOERPER-1 (${fall}): ein Koerper ueber 1 MB an einen bekannten Pfad bekommt 413, und der Ersatz schliesst die Verbindung, statt den Rest einzulesen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t);
+    const ergebnis = await unfertigeAnfrage(ersatz.url, { pfad: "/v1/messages", kopf: { "Content-Type": "application/json", ...kopf }, teile });
+    assert.equal(ergebnis.status, HTTP_ZU_GROSS, `ein Koerper ueber ${EIN_MB} Bytes ${fall} an POST /v1/messages bekommt 413`);
+    assert.equal(ergebnis.vomServerGeschlossen, true, "der Ersatz schliesst die Verbindung nach 413, obwohl der Koerper noch nicht zu Ende ist");
+  });
+}
 
 test("ERSATZ-KOERPER-2: ein unbekannter Pfad antwortet 501, ohne den Koerper zu sammeln", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
@@ -419,6 +427,74 @@ test("ERSATZ-ABBRUCH-2: lehnt Hermes die Init-Bindung ab, kommt kein call.answer
   assert.equal(bindungen.length, 1, "der Ersatz hat die Bindung genau einmal versucht");
   assert.equal(meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_el_${callId}` }), undefined, "nach abgelehnter Bindung meldet der Ersatz kein call.answered des EL-Beins");
   await erwarteGespraechNichtLaufend(ersatz, bindungen[0].daten.conversation_id);
+});
+
+const KURZES_GESPRAECH_MS = 100;
+
+test("ERSATZ-ABBRUCH-3: bleibt nach call.answered die Wahl des EL-Beins aus, kommt call.hangup ohne Init-Bindung und das Gespraech bleibt nicht in-progress", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, ERSATZ_GESPRAECH_MS: String(KURZES_GESPRAECH_MS), HERMES_ADRESSE: empfaenger.url });
+  const callId = "ohneelwahl";
+  const bein = `cc_callee_${callId}`;
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.hangup", bein }));
+  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.ereignis), ["call.answered", "call.hangup"], "ohne EL-Wahl meldet der Ersatz nur call.answered und danach call.hangup, keine Bindung");
+  await erwarteGespraechNichtLaufend(ersatz, `conv_${callId}`);
+});
+
+test("ERSATZ-ABBRUCH-4: beantwortet Hermes die Init-Bindung nie, beendet der Ersatz den Anruf mit call.hangup und das Gespraech bleibt nicht in-progress", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const offen = {};
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => {
+    if (meldung.pfad === INIT_PFAD) offen.antwort = antwort;
+    else antworteMit(antwort, HTTP_OK);
+  });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const callId = "bindunghaengt";
+  const bein = `cc_callee_${callId}`;
+  try {
+    assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+    await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.answered", bein }));
+    await waehleElBein(ersatz, callId);
+    await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.hangup", bein }));
+    await erwarteGespraechNichtLaufend(ersatz, `conv_${callId}`);
+  } finally {
+    offen.antwort?.destroy();
+  }
+});
+
+const aktionsPfad = (callId, aktion) => `${WAHL_PFAD}/cc_callee_${callId}/actions/${aktion}`;
+
+async function steuere(ersatz, pfad, kopf = zugangsKopf(ERSATZ_ZUGANG_TESTWERT)) {
+  const antwort = await ersatz.hole(pfad, { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: "{}" });
+  return { status: antwort.status, koerper: lesbaresJson(await antwort.text()) };
+}
+
+test("ERSATZ-AKTION-1: hangup, playback_start und bridge antworten 200 mit data, eine unbekannte Aktion antwortet 501 und wird gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  for (const aktion of ["playback_start", "bridge", "hangup"]) {
+    const { status, koerper } = await steuere(ersatz, aktionsPfad("aktion", aktion));
+    assert.equal(status, HTTP_OK, `die Aktion ${aktion} antwortet 200`);
+    assert.ok(koerper?.data, `die Aktion ${aktion} antwortet mit dem Feld data`);
+  }
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "bekannte Aktionen zaehlen nicht als unbekannter Pfad");
+  const unbekannt = aktionsPfad("aktion", "gibt_es_nicht");
+  assert.equal((await steuere(ersatz, unbekannt)).status, HTTP_NICHT_UMGESETZT, "eine unbekannte Aktion antwortet 501 statt still 200");
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, [{ methode: "POST", pfad: unbekannt, anzahl: 1 }], "die unbekannte Aktion steht in /status");
+});
+
+test("ERSATZ-ZUGANG-3: hangup eines laufenden Anrufs ohne Bearer und mit falschem Bearer antwortet 401 und loest kein call.hangup aus, mit Zugang schon", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const ersatz = await starteErsatz(t, { ELEVENLABS_AGENT_ID: AGENT_ID, HERMES_ADRESSE: empfaenger.url });
+  const aufgelegt = (callId) => meldungVon(empfaenger, { ereignis: "call.hangup", bein: `cc_callee_${callId}` });
+  for (const callId of ["geschuetzt", "erlaubt"]) {
+    assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+    await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
+  }
+  for (const [fall, kopf] of [["ohne Bearer", {}], ["mit falschem Bearer", zugangsKopf(ERSATZ_ZUGANG_FALSCH)]])
+    assert.equal((await steuere(ersatz, aktionsPfad("geschuetzt", "hangup"), kopf)).status, HTTP_NICHT_BERECHTIGT, `hangup ${fall} antwortet 401`);
+  assert.equal((await steuere(ersatz, aktionsPfad("erlaubt", "hangup"))).status, HTTP_OK, "hangup mit Zugang antwortet 200");
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => aufgelegt("erlaubt"));
+  assert.equal(aufgelegt("geschuetzt"), undefined, "ein abgelehntes hangup schickt kein call.hangup an HERMES_ADRESSE");
 });
 
 test("ERSATZ-GESPRAECH-1: waehrend Hermes die Init-Bindung noch beantwortet, antwortet GET des Gespraechs nicht 404", { timeout: ZEITGRENZE_MS }, async (t) => {

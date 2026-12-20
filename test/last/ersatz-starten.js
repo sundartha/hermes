@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
@@ -95,6 +95,33 @@ export function rohAnfrage(url, { methode = "POST", pfad, kopf = {}, koerper = B
     anfrage.on("error", (fehler) => fehlschlag(fehler));
     anfrage.write(koerper, () => undefined);
     if (beenden) anfrage.end();
+  });
+}
+
+const VOM_SERVER_GETRENNT = new Set(["ECONNRESET", "EPIPE"]);
+
+function sendeKopfUndTeile(verbindung, { pfad, kopf, teile }) {
+  const zeilen = [`POST ${pfad} HTTP/1.1`, "Host: ersatz", ...Object.entries(kopf).map(([name, wert]) => `${name}: ${wert}`)];
+  verbindung.write(`${zeilen.join("\r\n")}\r\n\r\n`);
+  for (const teil of teile) verbindung.write(teil);
+}
+
+export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
+  const { hostname, port } = new URL(url);
+  return new Promise((fertig, fehlschlag) => {
+    let gelesen = "";
+    const verbindung = mitAntwortfrist(connect({ host: hostname, port: Number(port), allowHalfOpen: true }));
+    const ende = (vomServerGeschlossen) => {
+      fertig({ status: Number(/^HTTP\/1\.1 (\d{3})/.exec(gelesen)?.[1]), vomServerGeschlossen });
+      verbindung.destroy();
+    };
+    verbindung.on("data", (teil) => (gelesen += teil));
+    verbindung.once("connect", () => sendeKopfUndTeile(verbindung, { pfad, kopf, teile }));
+    verbindung.once("end", () => ende(true));
+    verbindung.on("error", (fehler) => {
+      if (!gelesen) return fehlschlag(fehler);
+      return ende(VOM_SERVER_GETRENNT.has(fehler.code));
+    });
   });
 }
 
