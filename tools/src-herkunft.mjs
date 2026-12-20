@@ -11,6 +11,7 @@ const KURZE_SHA_LAENGE = 7;
 const GIT_PUFFER_BYTES = 268_435_456;
 const SRC = "src/";
 const OCTOPUS_MARKE = `${SRC}(Octopus-Merge `;
+const ORDNER_MUSTER = /^(?:(?!\.\.?\/)[A-Za-z0-9._-]+\/)+$/;
 export const TEST_APP = "sundartha-agent[bot]";
 export const TEST_APP_MAIL = "340129717+sundartha-agent[bot]@users.noreply.github.com";
 export const TESTBEREICH = /^(?:apps\/web\/)?test\//;
@@ -68,9 +69,9 @@ function fehlerText(fehler) {
 function herkunftOrdner() {
   if (env.HERKUNFT_ORDNER === undefined) return [];
   const ordner = env.HERKUNFT_ORDNER.split(/\s+/).filter(Boolean);
-  const schlecht = ordner.filter((eintrag) => !eintrag.endsWith("/") || eintrag.startsWith("/") || eintrag.startsWith("./") || eintrag.includes("//"));
+  const schlecht = ordner.filter((eintrag) => !ORDNER_MUSTER.test(eintrag));
   if (ordner.length === 0 || schlecht.length > 0) {
-    throw new Error(`HERKUNFT_ORDNER ungültig (nötig: Ordner mit / am Ende, ohne ./ und ohne führendes /): ${schlecht.join(" ") || "leer"}`);
+    throw new Error(`HERKUNFT_ORDNER ungültig (nötig: Ordner aus Buchstaben, Ziffern, . _ - mit / am Ende, ohne Glob-Zeichen und ohne . oder ..): ${schlecht.join(" ") || "leer"}`);
   }
   return ordner;
 }
