@@ -101,7 +101,7 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
   timer.set(
     anruf.callId,
     setTimeout(() => {
-      const offen = rueckfrage?.();
+      const offen = rueckfrage?.().catch(melde);
       timer.set(anruf.callId, setTimeout(() => beende(offen), dauerMs - haelfte));
     }, haelfte),
   );
