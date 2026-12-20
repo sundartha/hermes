@@ -23,19 +23,23 @@ function git(argumente) {
   return execFileSync("git", argumente, { encoding: "utf8", maxBuffer: GIT_PUFFER_BYTES, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function pfade(text) {
+function zeilen(text) {
   return text.split("\n").filter((zeile) => zeile !== "");
+}
+
+function pfade(argumente) {
+  return git([...argumente, "--name-only", "-z"]).split("\0").filter((pfad) => pfad !== "");
 }
 
 export function eigeneDateien(sha) {
   const eltern = git(["rev-list", "--parents", "-n", "1", sha]).split(" ").length - 1;
   if (eltern > MERGE_ELTERN) return [`${OCTOPUS_MARKE}${kurz(sha)} nicht prüfbar)`];
-  if (eltern > 1) return pfade(git(["-c", "core.quotePath=false", "show", "--remerge-diff", "--no-renames", "--format=", "--name-only", sha]));
-  return pfade(git(["-c", "core.quotePath=false", "diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", "--name-only", sha]));
+  if (eltern > 1) return pfade(["show", "--remerge-diff", "--no-renames", "--format=", sha]);
+  return pfade(["diff-tree", "-r", "--no-renames", "--root", "--no-commit-id", sha]);
 }
 
 function commitsLesen(basis, kopf) {
-  return pfade(git(["rev-list", "--reverse", `${basis}..${kopf}`])).map((sha) => {
+  return zeilen(git(["rev-list", "--reverse", `${basis}..${kopf}`])).map((sha) => {
     const [autorName, autorMail, committerMail] = git(["log", "-1", "--format=%an%n%ae%n%ce", sha]).split("\n");
     return { sha, autorName, autorMail, committerMail };
   });
