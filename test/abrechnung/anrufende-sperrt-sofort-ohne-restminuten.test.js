@@ -6,6 +6,7 @@ import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -247,6 +248,11 @@ test(
         );
 
         assert.equal(ergebnis.isError, true, "das MCP-Werkzeug lehnt ohne Restminuten ab");
+        assert.equal(
+          ergebnis.content[0].text,
+          MCP_TEXTS.en.denials.minutes,
+          "abgelehnt wird wegen der verbrauchten Minuten, nicht aus einem anderen Grund",
+        );
         assert.deepEqual(
           (await srv.sql(ANRUFE_DES_KUNDEN_SQL, [KUNDE])).rows,
           [{ id: ERSTER_ANRUF }],
