@@ -23,8 +23,9 @@ export function jsonVon(roh) {
 }
 
 export async function sendeAnHermes(hermes, { pfad, kopf = {}, roh }) {
-  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, signal: AbortSignal.timeout(HERMES_FRIST_MS) });
+  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(HERMES_FRIST_MS) });
   await antwort.arrayBuffer();
+  if (antwort.status >= 300 && antwort.status < 400) throw new Error(`Umleitung von Hermes (${antwort.status}) wird nicht verfolgt`);
   return antwort.status;
 }
 
