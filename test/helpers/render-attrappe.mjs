@@ -166,7 +166,10 @@ function domainAntwort(name) {
   };
 }
 
+const ARTEN_MIT_EIGENEN_DOMAINS = new Set(["web_service", "static_site"]);
+
 function dienstTeil(stand, dienst, teil) {
+  if (teil === "custom-domains" && !ARTEN_MIT_EIGENEN_DOMAINS.has(dienst.type)) return null;
   const listen = {
     "env-vars": () => ["envVar", Object.entries(stand.variablen[dienst.id] ?? {}).map(([key, value]) => ({ key, value }))],
     "custom-domains": () => ["customDomain", (stand.domains[dienst.id] ?? []).map(domainAntwort)],

@@ -632,3 +632,50 @@ for (const [fall, datei, aendern, erwartet] of VORSCHAUEN) {
     else assertKeinUnterschied(ergebnis, AGENT, "previews");
   });
 }
+
+const arbeiterAls = (typ) => ({
+  datei: dateiMit((inhalt) => Object.assign(inhalt.services.find((dienst) => dienst.name === ARBEITER), { type: typ })),
+  stand: standMit((inhalt) => Object.assign(inhalt.dienste.find((dienst) => dienst.name === ARBEITER), { type: renderArt[typ] })),
+});
+const renderArt = { worker: "background_worker", pserv: "private_service" };
+
+for (const typ of ["worker", "pserv"]) {
+  test(`Eigene Domains: ${renderArt[typ]} ohne Domains in der Datei, Render antwortet dort mit 404: Exit 0, kein Unterschied`, async () => {
+    const ergebnis = await abgleich(arbeiterAls(typ));
+    assertExit(ergebnis, GLEICH, `ein ${renderArt[typ]} hat bei Render keine eigenen Domains und ist vollständig lesbar`);
+    assertKeinUnterschied(ergebnis, ARBEITER, "domains");
+    assertNurGet(ergebnis);
+  });
+}
+
+test("S10: Platte bei Render ohne sizeGB: Exit 2", async () => {
+  const datei = dateiMit((inhalt) => Object.assign(agentInDatei(inhalt), { disk: { ...PLATTE_IN_DATEI } }));
+  const stand = standMit(details("disk", { id: "dsk-abgleich", ...PLATTE_IN_DATEI }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Platte ohne sizeGB bei Render ist nicht vollständig lesbar");
+  assertVerborgen(ergebnis);
+});
+
+const ohneVorschau = (stand) => {
+  for (const feld of ["previews", "pullRequestPreviewsEnabled"]) Reflect.deleteProperty(agentAmRender(stand).serviceDetails, feld);
+};
+const NICHT_STANDARD_IN_DATEI = { maxShutdownDelaySeconds: 90 };
+
+const OPTIONALE_FELDER = [
+  ["maxShutdownDelaySeconds", ohneDetail("maxShutdownDelaySeconds"), (agent) => Object.assign(agent, NICHT_STANDARD_IN_DATEI)],
+  ["renderSubdomainPolicy", ohneDetail("renderSubdomainPolicy"), (agent) => Object.assign(agent, { renderSubdomainPolicy: "disabled" })],
+  ["previews", ohneVorschau, (agent) => Object.assign(agent, { previews: { generation: "automatic" } })],
+];
+
+for (const [feld, renderOhne, dateiAnders] of OPTIONALE_FELDER) {
+  test(`1b: ${feld} fehlt bei Render und in der Datei: Standard, Exit 0, kein Unterschied`, async () => {
+    const ergebnis = await abgleich({ stand: standMit(renderOhne) });
+    assertExit(ergebnis, GLEICH, `ein fehlendes ${feld} bei Render gilt als Standard aus 1b`);
+    assertKeinUnterschied(ergebnis, AGENT, feld);
+  });
+  test(`1b: ${feld} fehlt bei Render, die Datei hat einen anderen Wert als den Standard: Unterschied mit Feldnamen`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit((inhalt) => dateiAnders(agentInDatei(inhalt))), stand: standMit(renderOhne) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein fehlendes ${feld} bei Render ist der Standard, und der weicht von der Datei ab`);
+    assertUnterschied(ergebnis, AGENT, feld);
+  });
+}
