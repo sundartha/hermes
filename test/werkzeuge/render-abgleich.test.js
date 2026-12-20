@@ -420,3 +420,215 @@ test("Statische Seite mit abweichendem Header: kein Unterschied, Ausgabe nennt s
   assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes("noch nicht verglichen")), `die Ausgabe nennt die Zeile „noch nicht verglichen“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis, HEADER_IN_DATEI, HEADER_BEI_RENDER);
 });
+
+const ohneOben = (feld) => (stand) => Reflect.deleteProperty(agentAmRender(stand), feld);
+const ohneDetail = (feld) => (stand) => Reflect.deleteProperty(agentAmRender(stand).serviceDetails, feld);
+const ohneBefehl = (feld) => (stand) => Reflect.deleteProperty(agentAmRender(stand).serviceDetails.envSpecificDetails, feld);
+
+const PFLICHTFELDER = [
+  ["autoDeploy", ohneOben("autoDeploy")],
+  ["rootDir", ohneOben("rootDir")],
+  ["branch", ohneOben("branch")],
+  ["plan", ohneDetail("plan")],
+  ["region", ohneDetail("region")],
+  ["numInstances", ohneDetail("numInstances")],
+  ["runtime", ohneDetail("runtime")],
+  ["envSpecificDetails", ohneDetail("envSpecificDetails")],
+  ["buildCommand", ohneBefehl("buildCommand")],
+  ["startCommand", ohneBefehl("startCommand")],
+  ["healthCheckPath beim Web-Dienst", ohneDetail("healthCheckPath")],
+];
+
+for (const [feld, entfernen] of PFLICHTFELDER) {
+  test(`S10: Pflichtfeld ${feld} fehlt in der Antwort von Render: Exit 2`, async () => {
+    const ergebnis = await abgleich({ stand: standMit(entfernen) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} ist der Stand bei Render nicht vollständig lesbar`);
+    assertVerborgen(ergebnis);
+  });
+}
+
+test("S10: Worker ohne healthCheckPath bei Render: Exit 0, der Pfad ist nur beim Web-Dienst Pflicht", async () => {
+  const stand = renderStand(GEHEIM);
+  const arbeiter = stand.dienste.find((dienst) => dienst.name === ARBEITER);
+  assert.ok(!("healthCheckPath" in arbeiter.serviceDetails), "der Worker der Attrappe hat keinen healthCheckPath");
+  const ergebnis = await abgleich({ stand });
+  assertExit(ergebnis, GLEICH, "ein Worker ohne healthCheckPath ist vollständig");
+});
+
+test("S10: rootDir ist bei Render ein leerer Text: gültig, Exit 0", async () => {
+  const ergebnis = await abgleich({ stand: standMit(oben({ rootDir: "" })) });
+  assertExit(ergebnis, GLEICH, "ein leerer rootDir ist ein gültiger Wert");
+});
+
+test("S10: Docker-Dienst ohne Bau- und Startbefehl bei Render: Exit 0", async () => {
+  const datei = dateiMit((inhalt) => {
+    const agent = agentInDatei(inhalt);
+    for (const feld of ["buildCommand", "startCommand"]) Reflect.deleteProperty(agent, feld);
+    Object.assign(agent, { runtime: "docker" });
+  });
+  const stand = standMit((inhalt) => {
+    Object.assign(agentAmRender(inhalt).serviceDetails, { runtime: "docker", env: "docker", envSpecificDetails: {} });
+  });
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "bei runtime docker sind Bau- und Startbefehl keine Pflicht");
+});
+
+const SKALIERUNG_MIN = 2;
+const SKALIERUNG_MAX = 5;
+const SKALIERUNG_MAX_ANDERS = 8;
+const ZIEL_CPU_PROZENT = 60;
+const ZIEL_SPEICHER_PROZENT = 70;
+const INSTANZEN_OHNE_BEDEUTUNG = 4;
+
+const autoscalingAmRender = (max, enabled = true) => details("autoscaling", {
+  enabled,
+  min: SKALIERUNG_MIN,
+  max,
+  criteria: { cpu: { enabled: true, percentage: ZIEL_CPU_PROZENT }, memory: { enabled: false, percentage: ZIEL_SPEICHER_PROZENT } },
+});
+const scalingInDatei = (datei) => Object.assign(agentInDatei(datei), {
+  scaling: { minInstances: SKALIERUNG_MIN, maxInstances: SKALIERUNG_MAX, targetCPUPercent: ZIEL_CPU_PROZENT },
+});
+
+test("Skalierung nur bei Render aktiv: Exit 1, Unterschied scaling", async () => {
+  const ergebnis = await abgleich({ stand: standMit(autoscalingAmRender(SKALIERUNG_MAX)) });
+  assertExit(ergebnis, UNTERSCHIEDE, "Autoscaling nur bei Render ist ein Unterschied");
+  assertUnterschied(ergebnis, AGENT, "scaling");
+});
+
+test("Skalierung nur in der Datei: Exit 1, Unterschied scaling", async () => {
+  const ergebnis = await abgleich({ datei: dateiMit(scalingInDatei) });
+  assertExit(ergebnis, UNTERSCHIEDE, "scaling nur in der Datei ist ein Unterschied");
+  assertUnterschied(ergebnis, AGENT, "scaling");
+});
+
+test("Skalierung auf beiden Seiten gleich: Exit 0, numInstances zählt dann nicht", async () => {
+  const stand = standMit((inhalt) => {
+    autoscalingAmRender(SKALIERUNG_MAX)(inhalt);
+    details("numInstances", INSTANZEN_OHNE_BEDEUTUNG)(inhalt);
+  });
+  const ergebnis = await abgleich({ datei: dateiMit(scalingInDatei), stand });
+  assertExit(ergebnis, GLEICH, "gleiche Skalierung ist kein Unterschied, auch wenn numInstances abweicht");
+});
+
+test("Skalierung auf beiden Seiten verschieden: Exit 1, Unterschied scaling", async () => {
+  const ergebnis = await abgleich({ datei: dateiMit(scalingInDatei), stand: standMit(autoscalingAmRender(SKALIERUNG_MAX_ANDERS)) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein anderes Maximum ist ein Unterschied");
+  assertUnterschied(ergebnis, AGENT, "scaling");
+});
+
+test("Skalierung bei Render mit enabled false gilt wie keine: Exit 0", async () => {
+  const ergebnis = await abgleich({ stand: standMit(autoscalingAmRender(SKALIERUNG_MAX, false)) });
+  assertExit(ergebnis, GLEICH, "Autoscaling mit enabled false gilt wie keines");
+  assertKeinUnterschied(ergebnis, AGENT, "scaling");
+});
+
+test("S8: Web-Dienst und statische Seite gleichen Namens bei Render: Exit 2, doppelt bei Render", async () => {
+  const { dienst } = webAmRender("DENY");
+  const stand = standMit((inhalt) => inhalt.dienste.push({ ...dienst, id: "srv-agentstatisch", name: AGENT, slug: AGENT }));
+  const ergebnis = await abgleich({ stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "doppelte Namen zählen über alle Dienste aus dem Hermes-Repo");
+  assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes(AGENT) && zeile.includes(DOPPELT)), `${AGENT} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+const WERT_NICHT_ANGEGEBEN = "Wert nicht angegeben";
+const claudeModellErsetzen = (eintrag) => dateiMit((inhalt) => {
+  const variablen = agentInDatei(inhalt).envVars;
+  variablen[variablen.findIndex(({ key }) => key === "CLAUDE_MODEL")] = eintrag;
+});
+
+for (const [fall, eintrag] of [
+  ["nur key", { key: "CLAUDE_MODEL" }],
+  ["fromService", { key: "CLAUDE_MODEL", fromService: { name: ARBEITER, type: "worker", envVarKey: "CLAUDE_MODEL" } }],
+]) {
+  test(`1c: Name der Liste ohne value und ohne sync: false (${fall}): Unterschied ${WERT_NICHT_ANGEGEBEN}`, async () => {
+    const ergebnis = await abgleich({ datei: claudeModellErsetzen(eintrag) });
+    assertExit(ergebnis, UNTERSCHIEDE, "ein öffentlicher Name ohne Wert in der Datei ist ein Unterschied");
+    assert.ok(ergebnis.unterschiede.some((zeile) => zeile.includes(AGENT) && zeile.includes("CLAUDE_MODEL") && zeile.includes(WERT_NICHT_ANGEGEBEN)), `CLAUDE_MODEL steht als „${WERT_NICHT_ANGEGEBEN}“ da:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, "claude-haiku-4-5");
+  });
+}
+
+test("1c: Render liefert für einen Namen der Liste keinen value: Exit 2", async () => {
+  const ergebnis = await abgleich({ stand: renderVariablen({ CLAUDE_MODEL: undefined }) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein öffentlicher Name ohne Wert bei Render ist nicht vollständig lesbar");
+});
+
+test("1c: leerer Text als Wert eines Namens der Liste auf beiden Seiten: Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: claudeModellErsetzen({ key: "CLAUDE_MODEL", value: "" }), stand: renderVariablen({ CLAUDE_MODEL: "" }) });
+  assertExit(ergebnis, GLEICH, "ein leerer Text ist ein gültiger Wert");
+});
+
+const DOPPELT_IN_DATEI = "doppelt in der Datei";
+
+for (const [fall, aendern] of [
+  ["zwei Web-Dienste", (inhalt) => inhalt.services.push(structuredClone(agentInDatei(inhalt)))],
+  ["Web-Dienst und statische Seite", (inhalt) => inhalt.services.push({ ...webInDatei("DENY"), name: AGENT })],
+]) {
+  test(`Doppelter Dienstname in render.yaml (${fall}): Exit 2, ${DOPPELT_IN_DATEI}`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit(aendern) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "eine nicht eindeutige Datei endet mit Exit 2");
+    assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes(AGENT) && zeile.includes(DOPPELT_IN_DATEI)), `${AGENT} steht als „${DOPPELT_IN_DATEI}“ da:\n${ergebnis.text}`);
+  });
+}
+
+test(`Doppelter key eines Dienstes in render.yaml: Exit 2, ${DOPPELT_IN_DATEI}`, async () => {
+  const ergebnis = await abgleich({ datei: dateiVariablen({ key: "DATABASE_URL", sync: false }) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter key endet mit Exit 2");
+  assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes("DATABASE_URL") && zeile.includes(DOPPELT_IN_DATEI)), `DATABASE_URL steht als „${DOPPELT_IN_DATEI}“ da:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis);
+});
+
+const planInDatei = (plan) => dateiMit((inhalt) => {
+  if (plan === null) Reflect.deleteProperty(agentInDatei(inhalt), "plan");
+  else Object.assign(agentInDatei(inhalt), { plan });
+});
+
+const PLAENE = [
+  ["fehlt in der Datei, Render 0.5c-512mb", null, "0.5c-512mb", GLEICH],
+  ["starter gegen 0.5c-512mb", "starter", "0.5c-512mb", GLEICH],
+  ["starter gegen 1c-2g", "starter", "1c-2g", UNTERSCHIEDE],
+  ["pro plus gegen pro_plus", "pro plus", "pro_plus", GLEICH],
+  ["pro plus gegen 4c-8g", "pro plus", "4c-8g", GLEICH],
+];
+
+for (const [fall, datei, render, erwartet] of PLAENE) {
+  test(`Plan ${fall}: Exit ${erwartet}`, async () => {
+    const ergebnis = await abgleich({ datei: planInDatei(datei), stand: standMit(details("plan", render)) });
+    assertExit(ergebnis, erwartet, `alte und neue Kennungen eines Plans werden gleich abgebildet (${fall})`);
+    if (erwartet === UNTERSCHIEDE) assertUnterschied(ergebnis, AGENT, "plan");
+    else assertKeinUnterschied(ergebnis, AGENT, "plan");
+  });
+}
+
+const vorschauAmRender = (generation, schalter) => (stand) => {
+  const einzelheiten = agentAmRender(stand).serviceDetails;
+  if (generation === null) Reflect.deleteProperty(einzelheiten, "previews");
+  else einzelheiten.previews = { generation };
+  einzelheiten.pullRequestPreviewsEnabled = schalter;
+};
+const vorschauInDatei = (generation, schalter) => dateiMit((inhalt) => {
+  const agent = agentInDatei(inhalt);
+  if (generation !== null) agent.previews = { generation };
+  if (schalter !== null) agent.pullRequestPreviewsEnabled = schalter;
+});
+
+const VORSCHAUEN = [
+  ["Render ohne generation, Schalter yes", vorschauInDatei(null, null), vorschauAmRender(null, "yes"), UNTERSCHIEDE],
+  ["Render ohne generation, Schalter no", vorschauInDatei(null, null), vorschauAmRender(null, "no"), GLEICH],
+  ["Render generation off vor Schalter yes", vorschauInDatei(null, null), vorschauAmRender("off", "yes"), GLEICH],
+  ["Render generation automatic vor Schalter no", vorschauInDatei(null, null), vorschauAmRender("automatic", "no"), UNTERSCHIEDE],
+  ["Datei nur Schalter true", vorschauInDatei(null, true), vorschauAmRender("off", "no"), UNTERSCHIEDE],
+  ["Datei nur Schalter true, Render automatic", vorschauInDatei(null, true), vorschauAmRender("automatic", "yes"), GLEICH],
+  ["Datei generation off vor Schalter true", vorschauInDatei("off", true), vorschauAmRender("off", "no"), GLEICH],
+  ["Datei generation automatic vor Schalter false", vorschauInDatei("automatic", false), vorschauAmRender("off", "no"), UNTERSCHIEDE],
+];
+
+for (const [fall, datei, aendern, erwartet] of VORSCHAUEN) {
+  test(`Vorschauen: ${fall}: Exit ${erwartet}`, async () => {
+    const ergebnis = await abgleich({ datei, stand: standMit(aendern) });
+    assertExit(ergebnis, erwartet, `previews.generation hat Vorrang vor pullRequestPreviewsEnabled (${fall})`);
+    if (erwartet === UNTERSCHIEDE) assertUnterschied(ergebnis, AGENT, "previews");
+    else assertKeinUnterschied(ergebnis, AGENT, "previews");
+  });
+}
