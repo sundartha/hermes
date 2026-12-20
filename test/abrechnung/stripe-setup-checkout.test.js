@@ -388,3 +388,41 @@ test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch pre
   assert.equal(abo.get("locale"), null);
   assert.deepEqual([...abo.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
 });
+
+const STEUERFELDER = {
+  "automatic_tax[enabled]": "true",
+  billing_address_collection: "required",
+  "customer_update[address]": "auto",
+  "customer_update[name]": "auto",
+  "tax_id_collection[enabled]": "true",
+};
+
+function werteVon(body, felder) {
+  return Object.fromEntries(Object.keys(felder).map((feld) => [feld, body.get(feld)]));
+}
+
+test("Stripe-Anfrage: Buchung ohne Einrichtungsposition und ohne locale lässt Stripe die Umsatzsteuer berechnen", async () => {
+  const body = await widerrufBody({});
+  assert.deepEqual(
+    werteVon(body, STEUERFELDER),
+    STEUERFELDER,
+    "Stripe berechnet die Steuer, fragt Rechnungsadresse und USt-IdNr. ab und speichert Adresse und Name am Kunden",
+  );
+});
+
+test("Stripe-Anfrage: Buchung mit Einrichtungsposition und locale=de lässt Stripe die Umsatzsteuer berechnen und behält Position und Sprache", async () => {
+  const body = await widerrufBody({ einrichtungPriceId: "price_einrichtung", locale: "de" });
+  const erwartet = {
+    ...STEUERFELDER,
+    "line_items[0][price]": "price_starter",
+    "line_items[0][quantity]": "1",
+    "line_items[1][price]": "price_einrichtung",
+    "line_items[1][quantity]": "1",
+    locale: "de",
+  };
+  assert.deepEqual(
+    werteVon(body, erwartet),
+    erwartet,
+    "Stripe berechnet die Steuer auch mit Einrichtungsposition; Positionen und Sprache bleiben erhalten",
+  );
+});
