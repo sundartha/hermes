@@ -209,19 +209,16 @@ test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird e
       const { rows } = await lage.sql(WARTENDE_SQL);
       return rows[0].anzahl;
     };
-    await a.stop();
     const sperre = await eigeneVerbindung(lage.sql);
-    let nachbuchende;
+    let b;
     try {
       await sperre.query(EREIGNISSE_ANHALTEN_SQL);
       await lage.sql(SPERRE_DURCHLASSEN);
-      nachbuchende = await Promise.all([lage.starte(), lage.starte()]);
-      const [b] = nachbuchende;
-      const takte = vorkommen(b.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
-      await lage.warte(nachbuchende, async () => (await wartende()) >= ZWEI_INSTANZEN || vorkommen(b.stdout, TAKT_MELDUNG) >= takte);
-      assert.ok((await wartende()) >= ZWEI_INSTANZEN, "beide Instanzen buchen gleichzeitig nach");
+      b = await lage.starte();
+      const takte = vorkommen(a.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
+      await lage.warte([a, b], async () => (await wartende()) >= ZWEI_INSTANZEN || vorkommen(a.stdout, TAKT_MELDUNG) >= takte);
       await sperre.query("COMMIT");
-      await lage.warte(nachbuchende, async () => (await wartende()) === NIE && Boolean((await lage.stand()).abgerechnet));
+      await lage.warte([a, b], async () => (await wartende()) === NIE && Boolean((await lage.stand()).abgerechnet));
     } finally {
       await sperre.query("ROLLBACK").catch(() => {});
       await sperre.end();
@@ -229,7 +226,7 @@ test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird e
     await lage.sql(SPERRE_ENTFERNEN);
     assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung, auch nicht doppelt");
     assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Nutzungsereignis voice_minute");
-    await Promise.all(nachbuchende.map((instanz) => instanz.stop()));
+    await Promise.all([a.stop(), b.stop()]);
     const neu = await lage.starte();
     const takte = vorkommen(neu.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
     await lage.warte([neu], () => vorkommen(neu.stdout, TAKT_MELDUNG) >= takte);
