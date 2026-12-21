@@ -21,6 +21,7 @@ const FEHLER_HALB_HOECHSTENS = 70;
 const TELNYX_WARTEZEIT_MS = 300;
 const GEHALTENE_WARTEZEIT_MS = 600_000;
 const STANDARD_GESPRAECH_MS = 50_000;
+const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const GESPRAECH_MS = 2000;
 const GLEICHZEITIGE_ANRUFE = 20;
 const MITTEL_MINDESTENS_MS = 1500;
@@ -72,6 +73,16 @@ test("ERSATZ-STATUS-1: GET /status nennt cpu, offeneAnfragen und fehlerquote als
   assert.deepEqual(status.unbekanntePfade, []);
   const mitDauer = await starteErsatz(t, { ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS) });
   assert.equal((await mitDauer.status()).gespraechMs, GESPRAECH_MS, `mit ERSATZ_GESPRAECH_MS=${GESPRAECH_MS} zeigt /status gespraechMs ${GESPRAECH_MS}`);
+});
+
+test("ERSATZ-STATUS-3: GET /status nennt den wirksamen Rueckfrage-Anteil rueckfrageAnteil in Prozent, ohne Einstellung 0, mit ERSATZ_RUECKFRAGE_ANTEIL=10 genau 10", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ohne = await starteErsatz(t, { ERSATZ_RUECKFRAGE_ANTEIL: undefined });
+  const ohneStatus = await ohne.status();
+  assert.equal(ohneStatus.rueckfrageAnteil, 0, `ohne ERSATZ_RUECKFRAGE_ANTEIL zeigt /status rueckfrageAnteil 0, bekam ${JSON.stringify(ohneStatus)}`);
+  const mit = await starteErsatz(t, { ERSATZ_RUECKFRAGE_ANTEIL: String(RUECKFRAGE_ANTEIL_PROZENT) });
+  const mitStatus = await mit.status();
+  assert.equal(mitStatus.rueckfrageAnteil, RUECKFRAGE_ANTEIL_PROZENT, `mit ERSATZ_RUECKFRAGE_ANTEIL=${RUECKFRAGE_ANTEIL_PROZENT} zeigt /status rueckfrageAnteil ${RUECKFRAGE_ANTEIL_PROZENT}, bekam ${JSON.stringify(mitStatus)}`);
+  assert.ok(Number.isFinite(mitStatus.cpu), "die bisherigen Felder bleiben");
 });
 
 async function offeneAnfragenBis(ersatz, erwartet) {

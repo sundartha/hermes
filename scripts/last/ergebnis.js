@@ -34,6 +34,11 @@ export const STAGING_ROUTEN = Object.freeze({
   route_anruf_ereignis: null,
   route_rueckfrage: null,
   route_anruf_ergebnis: 500,
+  route_eingehend: null,
+  route_anrufliste: null,
+  route_app: 1000,
+  route_abrechnung: null,
+  route_einstellungen: null,
 });
 
 function messwert(daten, name, schluessel) {

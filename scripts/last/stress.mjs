@@ -54,6 +54,7 @@ async function messeStufe({ rate, fuehreAus, k6Befehl, konfiguration, jetztMs, z
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsteRoute(ergebnis.routen),
     ...(await leseServerwerte(zugang, fensterS)),
+    ersatzCpuHoechstProzent: ergebnis.ersatzCpu?.hoechstProzent ?? null,
     schwellen: urteil.gruende,
   };
   return { ergebnis, urteil, punkt };

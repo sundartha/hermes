@@ -50,7 +50,10 @@ function job(name) {
   return treffer[1];
 }
 
-const ersatzStatus = () => new Response(JSON.stringify({ cpu: 12, offeneAnfragen: 1, fehlerquote: 0, gespraechMs: 1000, unbekanntePfade: [] }), { status: HTTP_OK });
+const RUECKFRAGE_ANTEIL_PROZENT = 10;
+const VORAB_CPU_PROZENT = 99;
+const ersatzKoerper = (abweichung = {}) => ({ cpu: VORAB_CPU_PROZENT, offeneAnfragen: 1, fehlerquote: 0, gespraechMs: 1000, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, unbekanntePfade: [], ...abweichung });
+const ersatzStatus = () => new Response(JSON.stringify(ersatzKoerper()), { status: HTTP_OK });
 const loginZumErsatz = () =>
   new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?client_id=c&state=s&redirect_uri=${encodeURIComponent(`${STAGING_ADRESSE}/auth/callback`)}` } });
 
@@ -112,8 +115,12 @@ test("H3 Workflow: der Lastlauf teilt die Concurrency-Gruppe des Deploy-Prueffjo
 test("H3 Lauf: Staging gleicher Stand, ohne echte Telefonie und am Ersatz angebunden, der Lauf geht gegen die feste Staging-Adresse und wird mit den Schwellen bewertet", async () => {
   const { stand, optionen } = aufbau();
   const ergebnis = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(ergebnis, { ergebnis: GRUEN, urteil: { gruen: true, gruende: [] } });
-  assert.deepEqual(stand.urls, [`${STAGING_ADRESSE}/healthz`, `${STAGING_ADRESSE}/intern/status`, `${ERSATZ}/status`, `${STAGING_ADRESSE}/auth/login`]);
+  const { ersatzCpu, ...ohneCpu } = ergebnis.ergebnis;
+  assert.deepEqual({ ergebnis: ohneCpu, urteil: ergebnis.urteil }, { ergebnis: GRUEN, urteil: { gruen: true, gruende: [] } });
+  assert.ok(Object.hasOwn(ergebnis.ergebnis, "ersatzCpu"), "das Ergebnis nennt die CPU des Ersatzes, auch wenn sie null ist");
+  assert.ok(ersatzCpu === null || typeof ersatzCpu === "object");
+  assert.deepEqual(stand.urls.slice(0, 4), [`${STAGING_ADRESSE}/healthz`, `${STAGING_ADRESSE}/intern/status`, `${ERSATZ}/status`, `${STAGING_ADRESSE}/auth/login`]);
+  assert.deepEqual(stand.urls.slice(4).filter((url) => url !== `${ERSATZ}/status`), [], "nach den Vorabpruefungen fragt der Lauf hoechstens noch /status des Ersatzes ab");
   const [healthz, status, ersatz, login] = stand.kopfe;
   assert.equal(status.headers.authorization, `Bearer ${STATUS_TOKEN}`);
   assert.deepEqual([healthz.redirect, status.redirect, ersatz.redirect], ["error", "error", "error"]);
@@ -185,7 +192,7 @@ test("H3 Vorabpruefung: leitet Staging den Login an denselben Ursprung des Ersat
   const { stand, optionen } = aufbau({ loginAntwort });
   const ergebnis = await laufeOhneAbbruch(optionen);
   assert.deepEqual(ergebnis.urteil, { gruen: true, gruende: [] });
-  assert.deepEqual(stand.urls.map((url) => new URL(url).pathname), [...PRUEFPFADE, "/auth/login"]);
+  assert.deepEqual(stand.urls.slice(0, PRUEFPFADE.length + 1).map((url) => new URL(url).pathname), [...PRUEFPFADE, "/auth/login"]);
   assert.equal(stand.k6.length, 1, "Grossbuchstaben im Host und der Standardport 443 machen den Ersatz nicht zu einem fremden Ursprung");
 });
 
@@ -261,4 +268,131 @@ test("H3 Ergebnis: Szenarien werden nach Namen gewaehlt, ohne Angabe laufen alle
   assert.equal(waehleSzenarien(alle, undefined), alle);
   assert.deepEqual(waehleSzenarien(alle, ["a", "c"]), { a: 1, c: 3 });
   assert.deepEqual(waehleSzenarien(alle, []), {});
+});
+
+const ABWEICHENDE_ANTEILE = [
+  ["0 statt 10", { rueckfrageAnteil: 0 }],
+  ["20 statt 10", { rueckfrageAnteil: 20 }],
+  ["fehlt", { rueckfrageAnteil: undefined }],
+  ["als Text", { rueckfrageAnteil: "10" }],
+];
+
+for (const [name, abweichung] of ABWEICHENDE_ANTEILE) {
+  test(`H2 Anteile: meldet der Ersatz den Rueckfrage-Anteil ${name}, bricht der Lauf vor k6 mit rueckfrage_anteil_abweichend ab`, async () => {
+    const ersatzAntwort = () => new Response(JSON.stringify(ersatzKoerper(abweichung)), { status: HTTP_OK });
+    const { stand, optionen } = aufbau({ ersatzAntwort });
+    await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: rueckfrage_anteil_abweichend/);
+    assert.deepEqual(stand.k6, [], "ohne passenden Rueckfrage-Anteil startet k6 nicht");
+  });
+}
+
+const CPU_TAKT_MS = 10_000;
+const HALBER_TAKT_MS = 5000;
+const NACHLAUF_MS = 60_000;
+const RUHE_RUNDEN = 20;
+const MESSUNG_UNERREICHBAR = "unerreichbar";
+const MESSUNG_SERVERFEHLER = "serverfehler";
+const MESSUNG_OHNE_JSON = "ohne-json";
+
+const ruhe = async () => {
+  for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
+};
+
+function messAntwort(wert) {
+  if (wert === MESSUNG_UNERREICHBAR) return Promise.reject(new TypeError("fetch failed"));
+  if (wert === MESSUNG_SERVERFEHLER) return new Response(JSON.stringify(ersatzKoerper({ cpu: 77 })), { status: HTTP_SERVERFEHLER });
+  if (wert === MESSUNG_OHNE_JSON) return new Response("kein json", { status: HTTP_OK });
+  return new Response(JSON.stringify(ersatzKoerper({ cpu: wert })), { status: HTTP_OK });
+}
+
+function cpuAufbau(t, { messwert, takteMs, k6Fehler }) {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const stand = { vorab: true, messungen: [], fristen: [], nachTakt: [] };
+  const grund = aufbau();
+  const abfrage = async (url, anfrage) => {
+    const adresse = new URL(url);
+    if (adresse.origin === ERSATZ && adresse.pathname === "/status" && !stand.vorab) {
+      const wert = messwert(stand.messungen.length);
+      stand.messungen.push(wert);
+      stand.fristen.push(anfrage?.signal instanceof AbortSignal);
+      return messAntwort(wert);
+    }
+    const antwort = await grund.optionen.abfrage(url, anfrage);
+    if (adresse.pathname === "/auth/login") stand.vorab = false;
+    return antwort;
+  };
+  const fuehreAus = async (befehl, konfiguration) => {
+    grund.stand.k6.push({ befehl, konfiguration });
+    for (const ms of takteMs) {
+      t.mock.timers.tick(ms);
+      await ruhe();
+      stand.nachTakt.push(stand.messungen.length);
+    }
+    if (k6Fehler) throw k6Fehler;
+    return GRUEN;
+  };
+  return { stand, k6: grund.stand.k6, optionen: { ...grund.optionen, abfrage, fuehreAus } };
+}
+
+async function nachlauf(t, stand) {
+  const vorher = stand.messungen.length;
+  t.mock.timers.tick(NACHLAUF_MS);
+  await ruhe();
+  assert.equal(stand.messungen.length, vorher, "nach dem k6-Aufruf fragt der Zeitgeber /status nicht mehr ab");
+}
+
+const lesbar = (werte) => werte.filter((wert) => typeof wert === "number");
+
+test("H2 CPU: waehrend k6 liest der Lauf /status des Ersatzes alle 10 s und meldet ersatzCpu mit Mittel, Hoechstwert und Zahl der Messungen", async (t) => {
+  const takteMs = [CPU_TAKT_MS, CPU_TAKT_MS, CPU_TAKT_MS];
+  const { stand, optionen } = cpuAufbau(t, { messwert: (stelle) => (stelle + 1) * 10, takteMs });
+  const lauf = await laufeOhneAbbruch(optionen);
+  stand.nachTakt.forEach((anzahl, stelle) => {
+    assert.ok(anzahl >= stelle + 1 && anzahl <= stelle + 2, `nach ${(stelle + 1) * 10} s k6 liegen ${stelle + 1} oder ${stelle + 2} Messungen vor (alle 10 s, hoechstens eine sofort), waren ${anzahl}`);
+  });
+  const werte = lesbar(stand.messungen);
+  const summe = werte.reduce((gesamt, wert) => gesamt + wert, 0);
+  assert.deepEqual(lauf.ergebnis.ersatzCpu, { mittelProzent: summe / werte.length, hoechstProzent: Math.max(...werte), messungen: werte.length });
+  assert.ok(!werte.includes(VORAB_CPU_PROZENT), "die Vorabpruefung zaehlt nicht als Messung");
+  assert.ok(stand.fristen.every(Boolean), "jeder Abruf von /status hat eine Frist");
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  await nachlauf(t, stand);
+});
+
+test("H2 CPU: zwischen zwei Messungen liegen 10 s, nach 5 s k6 gibt es hoechstens die sofortige Messung", async (t) => {
+  const { stand, optionen } = cpuAufbau(t, { messwert: () => 30, takteMs: [HALBER_TAKT_MS, HALBER_TAKT_MS] });
+  await laufeOhneAbbruch(optionen);
+  const [nachFuenf, nachZehn] = stand.nachTakt;
+  assert.ok(nachFuenf <= 1, `nach 5 s hoechstens eine Messung, waren ${nachFuenf}`);
+  assert.equal(nachZehn, nachFuenf + 1, "nach 10 s kommt genau eine Messung dazu");
+  await nachlauf(t, stand);
+});
+
+test("H2 CPU: eine unerreichbare, fehlerhafte oder unlesbare Antwort zaehlt nicht als Messung und macht den Lauf nicht rot", async (t) => {
+  const folge = [MESSUNG_UNERREICHBAR, 20, MESSUNG_SERVERFEHLER, 40, MESSUNG_OHNE_JSON, 60];
+  const takteMs = Array.from({ length: folge.length }, () => CPU_TAKT_MS);
+  const { stand, optionen } = cpuAufbau(t, { messwert: (stelle) => folge[stelle % folge.length], takteMs });
+  const lauf = await laufeOhneAbbruch(optionen);
+  const werte = lesbar(stand.messungen);
+  assert.ok(werte.length >= 2 && werte.length < stand.messungen.length, `einige Abrufe scheitern, einige gelingen, waren ${JSON.stringify(stand.messungen)}`);
+  const summe = werte.reduce((gesamt, wert) => gesamt + wert, 0);
+  assert.deepEqual(lauf.ergebnis.ersatzCpu, { mittelProzent: summe / werte.length, hoechstProzent: Math.max(...werte), messungen: werte.length });
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  await nachlauf(t, stand);
+});
+
+test("H2 CPU: ist keine Messung lesbar, ist ersatzCpu null und der Lauf bleibt gruen", async (t) => {
+  const { stand, optionen } = cpuAufbau(t, { messwert: () => MESSUNG_UNERREICHBAR, takteMs: [CPU_TAKT_MS, CPU_TAKT_MS] });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.ok(stand.messungen.length >= 2, `der Lauf hat gemessen, Abrufe ${stand.messungen.length}`);
+  assert.equal(lauf.ergebnis.ersatzCpu, null);
+  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  await nachlauf(t, stand);
+});
+
+test("H2 CPU: scheitert der k6-Aufruf, endet der Zeitgeber trotzdem", async (t) => {
+  const { stand, optionen } = cpuAufbau(t, { messwert: () => 30, takteMs: [CPU_TAKT_MS], k6Fehler: new Error("k6 abgebrochen") });
+  await assert.rejects(fuehreStagingLastlaufAus(optionen), /k6 abgebrochen/);
+  assert.ok(stand.messungen.length >= 1, "waehrend k6 lief, wurde gemessen");
+  await nachlauf(t, stand);
 });
