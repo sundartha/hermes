@@ -1,0 +1,181 @@
+{
+ "quelle": "RFC 8414 (https://www.rfc-editor.org/rfc/rfc8414), OpenID Connect Discovery 1.0 (https://openid.net/specs/openid-connect-discovery-1_0.html), RFC 7517 (https://www.rfc-editor.org/rfc/rfc7517), RFC 7518 (https://www.rfc-editor.org/rfc/rfc7518), RFC 6749 (https://www.rfc-editor.org/rfc/rfc6749)",
+ "abgerufen": "2026-12-21",
+ "basisPfad": "",
+ "zuordnung": "Die beiden Discovery-Pfade stehen fest. {jwks_uri}, {authorization_endpoint} und {token_endpoint} sind die Pfade der Adressen, die die Discovery-Antwort des Ersatzes unter diesen Namen nennt.",
+ "paths": {
+  "/.well-known/openid-configuration": {
+   "get": {
+    "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3 und 4.2; RFC 8414 Abschnitt 2",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [{ "$ref": "#/components/schemas/Metadaten" }],
+         "required": ["issuer", "authorization_endpoint", "token_endpoint", "jwks_uri", "response_types_supported", "subject_types_supported", "id_token_signing_alg_values_supported"],
+         "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3: REQUIRED sind issuer, authorization_endpoint, token_endpoint (außer nur Implicit Flow), jwks_uri, response_types_supported, subject_types_supported, id_token_signing_alg_values_supported"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/.well-known/oauth-authorization-server": {
+   "get": {
+    "abschnitt": "RFC 8414 Abschnitt 2 und 3.2",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [{ "$ref": "#/components/schemas/Metadaten" }],
+         "required": ["issuer", "authorization_endpoint", "token_endpoint", "response_types_supported"],
+         "abschnitt": "RFC 8414 Abschnitt 2: REQUIRED sind issuer und response_types_supported; authorization_endpoint und token_endpoint sind REQUIRED, solange ein Grant sie nutzt (der Ersatz nennt authorization_code)"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "{jwks_uri}": {
+   "get": {
+    "abschnitt": "RFC 7517 Abschnitt 5",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": ["keys"],
+         "additionalProperties": false,
+         "properties": {
+          "keys": { "type": "array", "items": { "$ref": "#/components/schemas/Jwk" }, "abschnitt": "RFC 7517 Abschnitt 5.1" }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "{authorization_endpoint}": {
+   "get": {
+    "abschnitt": "RFC 6749 Abschnitt 4.1.2",
+    "responses": {
+     "302": {
+      "headers": {
+       "location": {
+        "required": true,
+        "schema": { "type": "string", "format": "uri" },
+        "abfrage": {
+         "type": "object",
+         "required": ["code", "state"],
+         "properties": {
+          "code": { "type": "string", "minLength": 1, "abschnitt": "RFC 6749 Abschnitt 4.1.2" },
+          "state": { "type": "string", "abschnitt": "RFC 6749 Abschnitt 4.1.2: REQUIRED, wenn die Anfrage state enthielt" }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "{token_endpoint}": {
+   "post": {
+    "abschnitt": "RFC 6749 Abschnitt 5.1",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": ["access_token", "token_type"],
+         "additionalProperties": false,
+         "properties": {
+          "access_token": { "type": "string", "minLength": 1, "abschnitt": "RFC 6749 Abschnitt 5.1" },
+          "token_type": { "type": "string", "minLength": 1, "abschnitt": "RFC 6749 Abschnitt 5.1" },
+          "expires_in": { "type": "integer", "minimum": 0, "abschnitt": "RFC 6749 Abschnitt 5.1 (RECOMMENDED)" },
+          "refresh_token": { "type": "string", "abschnitt": "RFC 6749 Abschnitt 5.1 (OPTIONAL)" },
+          "scope": { "type": "string", "abschnitt": "RFC 6749 Abschnitt 5.1 (OPTIONAL, REQUIRED bei abweichendem Umfang)" }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Metadaten": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "issuer": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "authorization_endpoint": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "token_endpoint": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "userinfo_endpoint": { "type": "string", "format": "uri", "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "jwks_uri": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "registration_endpoint": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "scopes_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "response_types_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "response_modes_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "grant_types_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "acr_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "subject_types_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "id_token_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "id_token_encryption_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "id_token_encryption_enc_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "userinfo_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "request_object_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "token_endpoint_auth_methods_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "token_endpoint_auth_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "display_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "claim_types_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "claims_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "service_documentation": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "claims_locales_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "ui_locales_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "claims_parameter_supported": { "type": "boolean", "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "request_parameter_supported": { "type": "boolean", "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "request_uri_parameter_supported": { "type": "boolean", "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "require_request_uri_registration": { "type": "boolean", "abschnitt": "OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "op_policy_uri": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "op_tos_uri": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2; OpenID Connect Discovery 1.0 Abschnitt 3" },
+     "revocation_endpoint": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2" },
+     "revocation_endpoint_auth_methods_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2" },
+     "revocation_endpoint_auth_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2" },
+     "introspection_endpoint": { "type": "string", "format": "uri", "abschnitt": "RFC 8414 Abschnitt 2" },
+     "introspection_endpoint_auth_methods_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2" },
+     "introspection_endpoint_auth_signing_alg_values_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2" },
+     "code_challenge_methods_supported": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 8414 Abschnitt 2" }
+    }
+   },
+   "Jwk": {
+    "type": "object",
+    "required": ["kty"],
+    "additionalProperties": false,
+    "properties": {
+     "kty": { "type": "string", "minLength": 1, "abschnitt": "RFC 7517 Abschnitt 4.1" },
+     "use": { "type": "string", "abschnitt": "RFC 7517 Abschnitt 4.2" },
+     "key_ops": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 7517 Abschnitt 4.3" },
+     "alg": { "type": "string", "abschnitt": "RFC 7517 Abschnitt 4.4" },
+     "kid": { "type": "string", "abschnitt": "RFC 7517 Abschnitt 4.5" },
+     "x5u": { "type": "string", "format": "uri", "abschnitt": "RFC 7517 Abschnitt 4.6" },
+     "x5c": { "type": "array", "items": { "type": "string" }, "abschnitt": "RFC 7517 Abschnitt 4.7" },
+     "x5t": { "type": "string", "abschnitt": "RFC 7517 Abschnitt 4.8" },
+     "x5t#S256": { "type": "string", "abschnitt": "RFC 7517 Abschnitt 4.9" },
+     "n": { "type": "string", "minLength": 1, "abschnitt": "RFC 7518 Abschnitt 6.3.1.1 (RSA-Schlüssel)" },
+     "e": { "type": "string", "minLength": 1, "abschnitt": "RFC 7518 Abschnitt 6.3.1.2 (RSA-Schlüssel)" }
+    },
+    "if": { "properties": { "kty": { "const": "RSA" } } },
+    "then": { "required": ["n", "e"], "abschnitt": "RFC 7518 Abschnitt 6.3.1: n und e sind für einen öffentlichen RSA-Schlüssel REQUIRED" }
+   }
+  }
+ }
+}

@@ -1,0 +1,3451 @@
+{
+ "quelle": "https://telnyx.com/openapi.json",
+ "abgerufen": "2026-12-21",
+ "sha256": "6101f45d58e1a6c0a21c9d8aab8a91c577031bef972ce063b7cac47622110a7a",
+ "openapi": "3.1.0",
+ "info": {
+  "version": "2.0.0"
+ },
+ "basisPfad": "/v2",
+ "components": {
+  "headers": {
+   "IdempotentReplayed": {
+    "schema": {
+     "enum": [
+      true
+     ],
+     "type": "boolean"
+    }
+   }
+  },
+  "responses": {
+   "BadRequestResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "GenericErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "IdempotencyPayloadTooLargeResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/messaging_Errors_0b38e7044b"
+      }
+     }
+    }
+   },
+   "IdempotencyProtectionUnavailableResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/messaging_Errors_0b38e7044b"
+      }
+     }
+    }
+   },
+   "InternalServerErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "ServiceUnavailableResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "TooManyRequestsResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "UnprocessableEntityResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "call-control_GenericErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-control_Errors"
+      }
+     }
+    }
+   },
+   "call-scripting_NotFoundResponse_c75353cb83": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-scripting_ResourceNotFoundError_c75353cb83"
+      }
+     }
+    }
+   },
+   "call-scripting_UnprocessableEntityResponse_c75353cb83": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/call-scripting_ErrorResponse"
+      }
+     }
+    }
+   },
+   "invoice_ForbiddenErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "invoice_GenericErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "messaging_GenericErrorResponse_0b38e7044b": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/messaging_Errors_0b38e7044b"
+      }
+     }
+    }
+   },
+   "messaging_IdempotencyConflictResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/messaging_Errors_0b38e7044b"
+      }
+     }
+    }
+   },
+   "numbers_BadRequestResponse_73c9788e53": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "numbers_NotFoundResponse_73c9788e53": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "numbers_UnauthorizedResponse_73c9788e53": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   },
+   "numbers_UnprocessableEntity_73c9788e53": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Errors"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "AmdDetailRecord": {
+    "properties": {
+     "billing_group_id": {
+      "type": "string"
+     },
+     "billing_group_name": {
+      "type": "string"
+     },
+     "call_leg_id": {
+      "type": "string"
+     },
+     "call_session_id": {
+      "type": "string"
+     },
+     "connection_id": {
+      "type": "string"
+     },
+     "connection_name": {
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "feature": {
+      "enum": [
+       "PREMIUM"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "invoked_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "is_telnyx_billable": {
+      "type": "boolean"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "rate_measured_in": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "AvailablePhoneNumber": {
+    "properties": {
+     "best_effort": {
+      "type": "boolean"
+     },
+     "cost_information": {
+      "$ref": "#/components/schemas/CostInformation"
+     },
+     "features": {
+      "items": {
+       "$ref": "#/components/schemas/Feature"
+      },
+      "type": "array"
+     },
+     "phone_number": {
+      "type": "string"
+     },
+     "quickship": {
+      "type": "boolean"
+     },
+     "record_type": {
+      "enum": [
+       "available_phone_number"
+      ],
+      "type": "string"
+     },
+     "region_information": {
+      "items": {
+       "$ref": "#/components/schemas/RegionInformation"
+      },
+      "type": "array"
+     },
+     "reservable": {
+      "type": "boolean"
+     },
+     "vanity_format": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AvailablePhoneNumbersMetadata": {
+    "properties": {
+     "best_effort_results": {
+      "type": "integer"
+     },
+     "total_results": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "CallAnswered": {
+    "properties": {
+     "event_type": {
+      "enum": [
+       "call.answered"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "payload": {
+      "properties": {
+       "call_control_id": {
+        "type": "string"
+       },
+       "call_leg_id": {
+        "type": "string"
+       },
+       "call_session_id": {
+        "type": "string"
+       },
+       "client_state": {
+        "type": "string"
+       },
+       "connection_id": {
+        "type": "string"
+       },
+       "custom_headers": {
+        "items": {
+         "$ref": "#/components/schemas/CustomSipHeader"
+        },
+        "type": "array"
+       },
+       "from": {
+        "type": "string"
+       },
+       "sip_headers": {
+        "items": {
+         "$ref": "#/components/schemas/InboundSipHeader"
+        },
+        "type": "array"
+       },
+       "start_time": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "state": {
+        "enum": [
+         "answered"
+        ],
+        "type": "string"
+       },
+       "tags": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "record_type": {
+      "enum": [
+       "event"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallAnsweredEvent": {
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/CallAnswered"
+     }
+    },
+    "type": "object"
+   },
+   "CallControlCommandResult": {
+    "properties": {
+     "result": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallHangup": {
+    "properties": {
+     "event_type": {
+      "enum": [
+       "call.hangup"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "payload": {
+      "properties": {
+       "call_control_id": {
+        "type": "string"
+       },
+       "call_leg_id": {
+        "type": "string"
+       },
+       "call_quality_stats": {
+        "properties": {
+         "inbound": {
+          "properties": {
+           "jitter_max_variance": {
+            "type": "string"
+           },
+           "jitter_packet_count": {
+            "type": "string"
+           },
+           "mos": {
+            "type": "string"
+           },
+           "packet_count": {
+            "type": "string"
+           },
+           "skip_packet_count": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "outbound": {
+          "properties": {
+           "packet_count": {
+            "type": "string"
+           },
+           "skip_packet_count": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "call_session_id": {
+        "type": "string"
+       },
+       "client_state": {
+        "type": "string"
+       },
+       "connection_id": {
+        "type": "string"
+       },
+       "custom_headers": {
+        "items": {
+         "$ref": "#/components/schemas/CustomSipHeader"
+        },
+        "type": "array"
+       },
+       "from": {
+        "type": "string"
+       },
+       "hangup_cause": {
+        "enum": [
+         "call_rejected",
+         "normal_clearing",
+         "originator_cancel",
+         "timeout",
+         "time_limit",
+         "user_busy",
+         "not_found",
+         "no_answer",
+         "unspecified"
+        ],
+        "type": "string"
+       },
+       "hangup_source": {
+        "enum": [
+         "caller",
+         "callee",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       "sip_hangup_cause": {
+        "type": "string"
+       },
+       "sip_headers": {
+        "items": {
+         "$ref": "#/components/schemas/InboundSipHeader"
+        },
+        "type": "array"
+       },
+       "start_time": {
+        "format": "date-time",
+        "type": "string"
+       },
+       "state": {
+        "enum": [
+         "hangup"
+        ],
+        "type": "string"
+       },
+       "tags": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "record_type": {
+      "enum": [
+       "event"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallHangupEvent": {
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/CallHangup"
+     }
+    },
+    "type": "object"
+   },
+   "CallPlaybackEnded": {
+    "properties": {
+     "event_type": {
+      "enum": [
+       "call.playback.ended"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "payload": {
+      "properties": {
+       "call_control_id": {
+        "type": "string"
+       },
+       "call_leg_id": {
+        "type": "string"
+       },
+       "call_session_id": {
+        "type": "string"
+       },
+       "client_state": {
+        "type": "string"
+       },
+       "connection_id": {
+        "type": "string"
+       },
+       "media_name": {
+        "type": "string"
+       },
+       "media_url": {
+        "type": "string"
+       },
+       "overlay": {
+        "type": "boolean"
+       },
+       "status": {
+        "enum": [
+         "file_not_found",
+         "call_hangup",
+         "unknown",
+         "cancelled",
+         "cancelled_amd",
+         "completed",
+         "failed"
+        ],
+        "type": "string"
+       },
+       "status_detail": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "record_type": {
+      "enum": [
+       "event"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallPlaybackEndedEvent": {
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/CallPlaybackEnded"
+     }
+    },
+    "type": "object"
+   },
+   "CallResource": {
+    "properties": {
+     "account_sid": {
+      "type": "string"
+     },
+     "answered_by": {
+      "enum": [
+       "human",
+       "machine",
+       "not_sure"
+      ],
+      "type": "string"
+     },
+     "caller_name": {
+      "type": "string"
+     },
+     "date_created": {
+      "type": "string"
+     },
+     "date_updated": {
+      "type": "string"
+     },
+     "direction": {
+      "enum": [
+       "inbound",
+       "outbound"
+      ],
+      "type": "string"
+     },
+     "duration": {
+      "type": "string"
+     },
+     "end_time": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "from_formatted": {
+      "type": "string"
+     },
+     "price": {
+      "type": "string"
+     },
+     "price_unit": {
+      "type": "string"
+     },
+     "sid": {
+      "type": "string"
+     },
+     "start_time": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "ringing",
+       "in-progress",
+       "canceled",
+       "completed",
+       "failed",
+       "busy",
+       "no-answer"
+      ],
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "to_formatted": {
+      "type": "string"
+     },
+     "uri": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CallWithRecordingId": {
+    "properties": {
+     "call_control_id": {
+      "type": "string"
+     },
+     "call_duration": {
+      "type": "integer"
+     },
+     "call_leg_id": {
+      "type": "string"
+     },
+     "call_session_id": {
+      "type": "string"
+     },
+     "client_state": {
+      "type": "string"
+     },
+     "end_time": {
+      "type": "string"
+     },
+     "is_alive": {
+      "type": "boolean"
+     },
+     "record_type": {
+      "enum": [
+       "call"
+      ],
+      "type": "string"
+     },
+     "recording_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "start_time": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "call_control_id",
+     "call_leg_id",
+     "call_session_id",
+     "is_alive",
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "ConferenceDetailRecord": {
+    "properties": {
+     "call_leg_id": {
+      "type": "string"
+     },
+     "call_sec": {
+      "type": "integer"
+     },
+     "call_session_id": {
+      "type": "string"
+     },
+     "connection_id": {
+      "type": "string"
+     },
+     "ended_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "expires_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "is_telnyx_billable": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     },
+     "participant_call_sec": {
+      "type": "integer"
+     },
+     "participant_count": {
+      "type": "integer"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     },
+     "started_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "ConferenceParticipantDetailRecord": {
+    "properties": {
+     "billed_sec": {
+      "type": "integer"
+     },
+     "call_leg_id": {
+      "type": "string"
+     },
+     "call_sec": {
+      "type": "integer"
+     },
+     "call_session_id": {
+      "type": "string"
+     },
+     "conference_id": {
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "destination_number": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "is_telnyx_billable": {
+      "type": "boolean"
+     },
+     "joined_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "left_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "originating_number": {
+      "type": "string"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "rate_measured_in": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "user_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "CostInformation": {
+    "properties": {
+     "currency": {
+      "type": "string"
+     },
+     "monthly_cost": {
+      "type": "string"
+     },
+     "upfront_cost": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "CustomSipHeader": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "DetailRecord": {
+    "discriminator": {
+     "propertyName": "record_type"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/MessageDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/ConferenceDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/ConferenceParticipantDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/AmdDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/VerifyDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/SimCardUsageDetailRecord"
+     },
+     {
+      "$ref": "#/components/schemas/MediaStorageDetailRecord"
+     }
+    ],
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "DetailRecordsSearchResponse": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/DetailRecord"
+      },
+      "type": "array"
+     },
+     "meta": {
+      "$ref": "#/components/schemas/detail-records_PaginationMeta"
+     }
+    },
+    "type": "object"
+   },
+   "Error": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "meta": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "source": {
+      "properties": {
+       "parameter": {
+        "type": "string"
+       },
+       "pointer": {
+        "format": "json-pointer",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "title"
+    ],
+    "type": "object"
+   },
+   "Errors": {
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "Feature": {
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "InboundSipHeader": {
+    "properties": {
+     "name": {
+      "enum": [
+       "User-to-User",
+       "Diversion"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "Invoice": {
+    "properties": {
+     "file_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "invoice_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "paid": {
+      "type": "boolean"
+     },
+     "period_end": {
+      "format": "date",
+      "type": "string"
+     },
+     "period_start": {
+      "format": "date",
+      "type": "string"
+     },
+     "url": {
+      "format": "uri",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "MediaStorageDetailRecord": {
+    "properties": {
+     "action_type": {
+      "type": "string"
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "link_channel_id": {
+      "type": "string"
+     },
+     "link_channel_type": {
+      "type": "string"
+     },
+     "org_id": {
+      "type": "string"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "rate_measured_in": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "user_id": {
+      "type": "string"
+     },
+     "webhook_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "MessageDetailRecord": {
+    "properties": {
+     "carrier": {
+      "type": "string"
+     },
+     "carrier_fee": {
+      "type": "string"
+     },
+     "cld": {
+      "type": "string"
+     },
+     "cli": {
+      "type": "string"
+     },
+     "completed_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "cost": {
+      "type": "string"
+     },
+     "country_code": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "delivery_status": {
+      "type": "string"
+     },
+     "delivery_status_failover_url": {
+      "type": "string"
+     },
+     "delivery_status_webhook_url": {
+      "type": "string"
+     },
+     "direction": {
+      "enum": [
+       "inbound",
+       "outbound"
+      ],
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "fteu": {
+      "type": "boolean"
+     },
+     "mcc": {
+      "type": "string"
+     },
+     "message_type": {
+      "enum": [
+       "SMS",
+       "MMS",
+       "RCS"
+      ],
+      "type": "string"
+     },
+     "mnc": {
+      "type": "string"
+     },
+     "on_net": {
+      "type": "boolean"
+     },
+     "parts": {
+      "type": "integer"
+     },
+     "profile_id": {
+      "type": "string"
+     },
+     "profile_name": {
+      "type": "string"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "source_country_code": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "gw_timeout",
+       "delivered",
+       "dlr_unconfirmed",
+       "dlr_timeout",
+       "received",
+       "gw_reject",
+       "failed"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "string"
+     },
+     "uuid": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "MessagingOutboundMessagePayload": {
+    "properties": {
+     "body": {
+      "additionalProperties": true,
+      "properties": {
+       "text": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "cc": {
+      "items": {
+       "properties": {
+        "carrier": {
+         "type": "string"
+        },
+        "line_type": {
+         "enum": [
+          "Wireline",
+          "Wireless",
+          "VoWiFi",
+          "VoIP",
+          "Pre-Paid Wireless",
+          ""
+         ],
+         "type": "string"
+        },
+        "phone_number": {
+         "type": "string"
+        },
+        "status": {
+         "enum": [
+          "queued",
+          "sending",
+          "sent",
+          "delivered",
+          "sending_failed",
+          "delivery_failed",
+          "delivery_unconfirmed"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "child_message_id": {
+      "format": "uuid",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "completed_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cost": {
+      "properties": {
+       "amount": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string"
+       }
+      },
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "cost_breakdown": {
+      "properties": {
+       "carrier_fee": {
+        "properties": {
+         "amount": {
+          "type": "string"
+         },
+         "currency": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "rate": {
+        "properties": {
+         "amount": {
+          "type": "string"
+         },
+         "currency": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "direction": {
+      "enum": [
+       "outbound"
+      ],
+      "type": "string"
+     },
+     "encoding": {
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/messaging_Error_0b38e7044b"
+      },
+      "type": "array"
+     },
+     "from": {
+      "properties": {
+       "agent_id": {
+        "type": "string"
+       },
+       "agent_name": {
+        "type": "string"
+       },
+       "carrier": {
+        "type": "string"
+       },
+       "line_type": {
+        "enum": [
+         "Wireline",
+         "Wireless",
+         "VoWiFi",
+         "VoIP",
+         "Pre-Paid Wireless",
+         ""
+        ],
+        "type": "string"
+       },
+       "phone_number": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "media": {
+      "items": {
+       "properties": {
+        "content_type": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "sha256": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "size": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "url": {
+         "format": "url",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "messaging_profile_id": {
+      "type": "string"
+     },
+     "num_chars": {
+      "type": "integer"
+     },
+     "organization_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "parent_message_id": {
+      "format": "uuid",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "parts": {
+      "maximum": 25,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "received_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "record_type": {
+      "enum": [
+       "message"
+      ],
+      "type": "string"
+     },
+     "sent_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "smart_encoding_applied": {
+      "type": "boolean"
+     },
+     "subject": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "tcr_campaign_billable": {
+      "type": "boolean"
+     },
+     "tcr_campaign_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "tcr_campaign_registered": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "template_id": {
+      "type": "string"
+     },
+     "template_name": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "to": {
+      "items": {
+       "properties": {
+        "carrier": {
+         "type": "string"
+        },
+        "line_type": {
+         "enum": [
+          "Wireline",
+          "Wireless",
+          "VoWiFi",
+          "VoIP",
+          "Pre-Paid Wireless",
+          ""
+         ],
+         "type": "string"
+        },
+        "phone_number": {
+         "type": "string"
+        },
+        "status": {
+         "enum": [
+          "queued",
+          "sending",
+          "sent",
+          "expired",
+          "sending_failed",
+          "delivery_unconfirmed",
+          "delivered",
+          "delivery_failed",
+          "read"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "type": {
+      "enum": [
+       "SMS",
+       "MMS",
+       "RCS",
+       "WHATSAPP"
+      ],
+      "type": "string"
+     },
+     "valid_until": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "wait_seconds": {
+      "format": "float",
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "webhook_failover_url": {
+      "format": "url",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "webhook_url": {
+      "format": "url",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "NumberOrder": {
+    "properties": {
+     "billing_group_id": {
+      "type": "string"
+     },
+     "connection_id": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     },
+     "customer_reference": {
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string"
+     },
+     "messaging_profile_id": {
+      "type": "string"
+     },
+     "phone_numbers": {
+      "items": {
+       "$ref": "#/components/schemas/PhoneNumbersJobPhoneNumber"
+      },
+      "type": "array"
+     },
+     "phone_numbers_count": {
+      "readOnly": true,
+      "type": "integer"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "requirements_met": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "success",
+       "failure"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "sub_number_orders_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NumberOrderWithPhoneNumbers": {
+    "properties": {
+     "billing_group_id": {
+      "type": "string"
+     },
+     "connection_id": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     },
+     "customer_reference": {
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string"
+     },
+     "messaging_profile_id": {
+      "type": "string"
+     },
+     "phone_numbers": {
+      "items": {
+       "$ref": "#/components/schemas/PhoneNumber"
+      },
+      "type": "array"
+     },
+     "phone_numbers_count": {
+      "readOnly": true,
+      "type": "integer"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "requirements_met": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "success",
+       "failure"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "sub_number_orders_ids": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PaginationMeta": {
+    "properties": {
+     "page_number": {
+      "type": "integer"
+     },
+     "page_size": {
+      "type": "integer"
+     },
+     "total_pages": {
+      "type": "integer"
+     },
+     "total_results": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "PhoneNumber": {
+    "properties": {
+     "bundle_id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string"
+     },
+     "country_code": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "country_iso_alpha2": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "readOnly": true,
+      "type": "string"
+     },
+     "phone_number": {
+      "type": "string"
+     },
+     "phone_number_type": {
+      "enum": [
+       "local",
+       "mobile",
+       "national",
+       "shared_cost",
+       "toll_free"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "regulatory_requirements": {
+      "items": {
+       "$ref": "#/components/schemas/SubNumberOrderRegulatoryRequirementWithValue"
+      },
+      "type": "array"
+     },
+     "requirements_met": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "requirements_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "cancelled",
+       "deleted",
+       "requirement-info-exception",
+       "requirement-info-pending",
+       "requirement-info-under-review"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "success",
+       "failure"
+      ],
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PhoneNumbersJobPhoneNumber": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "phone_number": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RegionInformation": {
+    "properties": {
+     "region_name": {
+      "type": "string"
+     },
+     "region_type": {
+      "enum": [
+       "country_code",
+       "rate_center",
+       "state",
+       "location"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SimCardUsageDetailRecord": {
+    "properties": {
+     "closed_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "data_cost": {
+      "type": "number"
+     },
+     "data_rate": {
+      "type": "string"
+     },
+     "data_unit": {
+      "type": "string"
+     },
+     "downlink_data": {
+      "type": "number"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "imsi": {
+      "type": "string"
+     },
+     "ip_address": {
+      "type": "string"
+     },
+     "mcc": {
+      "type": "string"
+     },
+     "mnc": {
+      "type": "string"
+     },
+     "phone_number": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "sim_card_id": {
+      "type": "string"
+     },
+     "sim_card_tags": {
+      "type": "string"
+     },
+     "sim_group_id": {
+      "type": "string"
+     },
+     "sim_group_name": {
+      "type": "string"
+     },
+     "uplink_data": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "SubNumberOrderRegulatoryRequirementWithValue": {
+    "properties": {
+     "field_type": {
+      "enum": [
+       "textual",
+       "datetime",
+       "address",
+       "document"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "field_value": {
+      "type": "string"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "requirement_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "approved",
+       "declined",
+       "awaiting-value",
+       "pending-approval"
+      ],
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TexmlCallAnsweredWebhookSchema": {
+    "properties": {
+     "AccountSid": {
+      "type": "string"
+     },
+     "CallDuration": {
+      "type": "string"
+     },
+     "CallInitiatedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "CallSid": {
+      "type": "string"
+     },
+     "CallSidLegacy": {
+      "type": "string"
+     },
+     "CallStatus": {
+      "enum": [
+       "in-progress"
+      ],
+      "type": "string"
+     },
+     "CallbackSource": {
+      "enum": [
+       "call-progress-events"
+      ],
+      "type": "string"
+     },
+     "CallerId": {
+      "type": "string"
+     },
+     "Codec": {
+      "type": "string"
+     },
+     "ConnectionId": {
+      "type": "string"
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "From": {
+      "type": "string"
+     },
+     "ParentCallSid": {
+      "type": "string"
+     },
+     "ParentCallSidLegacy": {
+      "type": "string"
+     },
+     "SamplingRate": {
+      "type": "string"
+     },
+     "SequenceNumber": {
+      "type": "integer"
+     },
+     "ShakenStirAttestation": {
+      "type": "string"
+     },
+     "ShakenStirValidated": {
+      "type": "boolean"
+     },
+     "Timestamp": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "To": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountSid",
+     "CallInitiatedAt",
+     "CallSid",
+     "CallSidLegacy",
+     "CallStatus",
+     "From",
+     "To",
+     "ConnectionId",
+     "Timestamp",
+     "CallbackSource",
+     "SequenceNumber"
+    ],
+    "type": "object"
+   },
+   "TexmlCallCompletedWebhookSchema": {
+    "properties": {
+     "AccountSid": {
+      "type": "string"
+     },
+     "AnsweredTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "CallControlId": {
+      "type": "string"
+     },
+     "CallDuration": {
+      "type": "string"
+     },
+     "CallInitiatedAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "CallLegId": {
+      "type": "string"
+     },
+     "CallQualityStats": {
+      "type": "string"
+     },
+     "CallSessionId": {
+      "type": "string"
+     },
+     "CallSid": {
+      "type": "string"
+     },
+     "CallSidLegacy": {
+      "type": "string"
+     },
+     "CallStatus": {
+      "enum": [
+       "completed",
+       "busy",
+       "no-answer",
+       "canceled",
+       "failed"
+      ],
+      "type": "string"
+     },
+     "CallbackSource": {
+      "enum": [
+       "call-progress-events"
+      ],
+      "type": "string"
+     },
+     "CallerId": {
+      "type": "string"
+     },
+     "ConnectionId": {
+      "type": "string"
+     },
+     "DialCallDuration": {
+      "type": "string"
+     },
+     "DialCallSid": {
+      "type": "string"
+     },
+     "DialCallSidLegacy": {
+      "type": "string"
+     },
+     "DialCallStatus": {
+      "enum": [
+       "completed",
+       "busy",
+       "no-answer",
+       "canceled",
+       "failed"
+      ],
+      "type": "string"
+     },
+     "EndTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "ErrorCode": {
+      "type": "string"
+     },
+     "ErrorMessage": {
+      "type": "string"
+     },
+     "From": {
+      "type": "string"
+     },
+     "HangupCause": {
+      "type": "string"
+     },
+     "HangupSource": {
+      "type": "string"
+     },
+     "OccurredAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "OrganizationId": {
+      "type": "string"
+     },
+     "ParentCallSid": {
+      "type": "string"
+     },
+     "ParentCallSidLegacy": {
+      "type": "string"
+     },
+     "RecordingDuration": {
+      "type": "string"
+     },
+     "RecordingUrl": {
+      "type": "string"
+     },
+     "SequenceNumber": {
+      "type": "integer"
+     },
+     "ShakenStirAttestation": {
+      "type": "string"
+     },
+     "ShakenStirValidated": {
+      "type": "boolean"
+     },
+     "SipHangupCause": {
+      "type": "string"
+     },
+     "StartTime": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "Timestamp": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "To": {
+      "type": "string"
+     },
+     "UserId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "AccountSid",
+     "CallInitiatedAt",
+     "CallSid",
+     "CallSidLegacy",
+     "CallStatus",
+     "From",
+     "To",
+     "ConnectionId",
+     "Timestamp",
+     "CallbackSource",
+     "SequenceNumber"
+    ],
+    "type": "object"
+   },
+   "VerifyDetailRecord": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "delivery_status": {
+      "type": "string"
+     },
+     "destination_phone_number": {
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "rate": {
+      "type": "string"
+     },
+     "rate_measured_in": {
+      "type": "string"
+     },
+     "record_type": {
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "verification_status": {
+      "type": "string"
+     },
+     "verify_channel_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "verify_channel_type": {
+      "enum": [
+       "sms",
+       "psd2",
+       "call",
+       "flashcall"
+      ],
+      "type": "string"
+     },
+     "verify_profile_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "verify_usage_fee": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "record_type"
+    ],
+    "type": "object"
+   },
+   "call-control_Error": {
+    "properties": {
+     "code": {
+      "format": "integer",
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "meta": {
+      "type": "object"
+     },
+     "source": {
+      "properties": {
+       "parameter": {
+        "type": "string"
+       },
+       "pointer": {
+        "format": "json-pointer",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "title"
+    ]
+   },
+   "call-control_Errors": {
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/call-control_Error"
+      },
+      "type": "array"
+     }
+    }
+   },
+   "call-scripting_ErrorResponse": {
+    "properties": {
+     "errors": {
+      "items": {
+       "properties": {
+        "code": {
+         "type": "string"
+        },
+        "detail": {
+         "type": "string"
+        },
+        "meta": {
+         "properties": {
+          "url": {
+           "format": "uri",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "source": {
+         "properties": {
+          "pointer": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "call-scripting_ResourceNotFoundError_c75353cb83": {
+    "properties": {
+     "errors": {
+      "items": {
+       "properties": {
+        "detail": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "detail-records_Error": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "detail-records_ErrorResponse": {
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/detail-records_Error"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "detail-records_PaginationMeta": {
+    "properties": {
+     "page_number": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "page_size": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "total_pages": {
+      "format": "int32",
+      "type": "integer"
+     },
+     "total_results": {
+      "format": "int32",
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "messaging_Error_0b38e7044b": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "meta": {
+      "type": "object"
+     },
+     "source": {
+      "properties": {
+       "parameter": {
+        "type": "string"
+       },
+       "pointer": {
+        "format": "json-pointer",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "title"
+    ]
+   },
+   "messaging_Errors_0b38e7044b": {
+    "properties": {
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/messaging_Error_0b38e7044b"
+      },
+      "type": "array"
+     }
+    }
+   },
+   "numbers_Error_73c9788e53": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "meta": {
+      "properties": {
+       "url": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "source": {
+      "properties": {
+       "parameter": {
+        "type": "string"
+       },
+       "pointer": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "numbers_IntId_73c9788e53": {
+    "readOnly": true,
+    "type": "string"
+   },
+   "numbers_PhoneNumberDeletedDetailed": {
+    "properties": {
+     "activated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "readOnly": true
+     },
+     "billing_group_id": {
+      "type": "string"
+     },
+     "call_forwarding_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "call_recording_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "caller_id_name_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "cnam_listing_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "connection_id": {
+      "type": "string"
+     },
+     "connection_name": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "created_at": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "customer_reference": {
+      "type": "string"
+     },
+     "deletion_lock_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "emergency_address_id": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "emergency_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "external_pin": {
+      "type": "string"
+     },
+     "hd_voice_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "id": {
+      "$ref": "#/components/schemas/numbers_IntId_73c9788e53"
+     },
+     "messaging_profile_id": {
+      "type": "string"
+     },
+     "messaging_profile_name": {
+      "type": "string"
+     },
+     "phone_number": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "phone_number_type": {
+      "enum": [
+       "local",
+       "toll_free",
+       "mobile",
+       "national",
+       "shared_cost",
+       "landline"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "purchased_at": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "purchase-pending",
+       "purchase-failed",
+       "port-pending",
+       "port-failed",
+       "active",
+       "deleted",
+       "emergency-only",
+       "ported-out",
+       "port-out-pending"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "t38_fax_gateway_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "numbers_PhoneNumberDetailed": {
+    "properties": {
+     "activated_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "readOnly": true
+     },
+     "billing_group_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "call_forwarding_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "call_recording_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "caller_id_name_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "cnam_listing_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "connection_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "connection_name": {
+      "readOnly": true,
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "country_iso_alpha2": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     },
+     "customer_reference": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "deletion_lock_enabled": {
+      "type": "boolean"
+     },
+     "emergency_address_id": {
+      "readOnly": true,
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "emergency_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "emergency_status": {
+      "enum": [
+       "active",
+       "deprovisioning",
+       "disabled",
+       "provisioning",
+       "provisioning-failed"
+      ],
+      "type": "string"
+     },
+     "external_pin": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "hd_voice_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "id": {
+      "$ref": "#/components/schemas/numbers_IntId_73c9788e53"
+     },
+     "inbound_call_screening": {
+      "enum": [
+       "disabled",
+       "reject_calls",
+       "flag_calls"
+      ],
+      "type": "string"
+     },
+     "messaging_campaign_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "messaging_profile_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "messaging_profile_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "phone_number": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "phone_number_type": {
+      "enum": [
+       "local",
+       "toll_free",
+       "mobile",
+       "national",
+       "shared_cost",
+       "landline",
+       "tollfree",
+       "shortcode",
+       "longcode"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "purchased_at": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "record_type": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "source_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "number_order",
+         "port_request"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "readOnly": true
+     },
+     "status": {
+      "enum": [
+       "purchase-pending",
+       "purchase-failed",
+       "port-pending",
+       "port-failed",
+       "active",
+       "deleted",
+       "emergency-only",
+       "ported-out",
+       "port-out-pending",
+       "requirement-info-pending",
+       "requirement-info-under-review",
+       "requirement-info-exception",
+       "provision-pending"
+      ],
+      "readOnly": true,
+      "type": "string"
+     },
+     "t38_fax_gateway_enabled": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "readOnly": true,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "record_type",
+     "phone_number",
+     "country_iso_alpha2",
+     "status",
+     "tags",
+     "external_pin",
+     "created_at",
+     "phone_number_type",
+     "purchased_at",
+     "deletion_lock_enabled"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "paths": {
+  "/available_phone_numbers": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/AvailablePhoneNumber"
+           },
+           "type": "array"
+          },
+          "meta": {
+           "$ref": "#/components/schemas/AvailablePhoneNumbersMetadata"
+          },
+          "metadata": {
+           "$ref": "#/components/schemas/AvailablePhoneNumbersMetadata"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/numbers_BadRequestResponse_73c9788e53"
+     },
+     "401": {
+      "$ref": "#/components/responses/numbers_UnauthorizedResponse_73c9788e53"
+     },
+     "404": {
+      "$ref": "#/components/responses/numbers_NotFoundResponse_73c9788e53"
+     },
+     "422": {
+      "$ref": "#/components/responses/numbers_UnprocessableEntity_73c9788e53"
+     },
+     "500": {
+      "$ref": "#/components/responses/GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/calls": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/CallWithRecordingId"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequestResponse"
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntityResponse"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequestsResponse"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalServerErrorResponse"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailableResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/call-control_GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/calls/{call_control_id}/actions/bridge": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/CallControlCommandResult"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntityResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/call-control_GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/calls/{call_control_id}/actions/hangup": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/CallControlCommandResult"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntityResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/call-control_GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/calls/{call_control_id}/actions/playback_start": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/CallControlCommandResult"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/UnprocessableEntityResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/call-control_GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/detail_records": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DetailRecordsSearchResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/detail-records_ErrorResponse"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/invoices": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/Invoice"
+           },
+           "type": "array"
+          },
+          "meta": {
+           "properties": {
+            "page_number": {
+             "type": "integer"
+            },
+            "page_size": {
+             "type": "integer"
+            },
+            "total_pages": {
+             "type": "integer"
+            },
+            "total_results": {
+             "type": "integer"
+            }
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/invoice_ForbiddenErrorResponse"
+     },
+     "default": {
+      "$ref": "#/components/responses/invoice_GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/messages": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/MessagingOutboundMessagePayload"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "headers": {
+       "Idempotent-Replayed": {
+        "$ref": "#/components/headers/IdempotentReplayed"
+       }
+      }
+     },
+     "409": {
+      "$ref": "#/components/responses/messaging_IdempotencyConflictResponse"
+     },
+     "413": {
+      "$ref": "#/components/responses/IdempotencyPayloadTooLargeResponse"
+     },
+     "503": {
+      "$ref": "#/components/responses/IdempotencyProtectionUnavailableResponse"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/messaging_GenericErrorResponse_0b38e7044b"
+     }
+    }
+   }
+  },
+  "/number_orders": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/NumberOrder"
+           },
+           "type": "array"
+          },
+          "meta": {
+           "$ref": "#/components/schemas/PaginationMeta"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/numbers_BadRequestResponse_73c9788e53"
+     },
+     "401": {
+      "$ref": "#/components/responses/numbers_UnauthorizedResponse_73c9788e53"
+     },
+     "404": {
+      "$ref": "#/components/responses/numbers_NotFoundResponse_73c9788e53"
+     },
+     "422": {
+      "$ref": "#/components/responses/numbers_UnprocessableEntity_73c9788e53"
+     },
+     "500": {
+      "$ref": "#/components/responses/GenericErrorResponse"
+     }
+    }
+   },
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/NumberOrderWithPhoneNumbers"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/numbers_BadRequestResponse_73c9788e53"
+     },
+     "401": {
+      "$ref": "#/components/responses/numbers_UnauthorizedResponse_73c9788e53"
+     },
+     "404": {
+      "$ref": "#/components/responses/numbers_NotFoundResponse_73c9788e53"
+     },
+     "422": {
+      "$ref": "#/components/responses/numbers_UnprocessableEntity_73c9788e53"
+     },
+     "500": {
+      "$ref": "#/components/responses/GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/phone_numbers": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/numbers_PhoneNumberDetailed"
+           },
+           "type": "array"
+          },
+          "errors": {
+           "items": {
+            "$ref": "#/components/schemas/numbers_Error_73c9788e53"
+           },
+           "type": "array"
+          },
+          "meta": {
+           "$ref": "#/components/schemas/PaginationMeta"
+          }
+         },
+         "required": [
+          "data",
+          "meta"
+         ],
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/numbers_BadRequestResponse_73c9788e53"
+     },
+     "401": {
+      "$ref": "#/components/responses/numbers_UnauthorizedResponse_73c9788e53"
+     },
+     "404": {
+      "$ref": "#/components/responses/numbers_NotFoundResponse_73c9788e53"
+     },
+     "422": {
+      "$ref": "#/components/responses/numbers_UnprocessableEntity_73c9788e53"
+     },
+     "500": {
+      "$ref": "#/components/responses/GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/phone_numbers/{id}": {
+   "delete": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/numbers_PhoneNumberDeletedDetailed"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/numbers_BadRequestResponse_73c9788e53"
+     },
+     "401": {
+      "$ref": "#/components/responses/numbers_UnauthorizedResponse_73c9788e53"
+     },
+     "404": {
+      "$ref": "#/components/responses/numbers_NotFoundResponse_73c9788e53"
+     },
+     "422": {
+      "$ref": "#/components/responses/numbers_UnprocessableEntity_73c9788e53"
+     },
+     "500": {
+      "$ref": "#/components/responses/GenericErrorResponse"
+     }
+    }
+   }
+  },
+  "/texml/Accounts/{account_sid}/Calls/{call_sid}": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CallResource"
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/call-scripting_NotFoundResponse_c75353cb83"
+     },
+     "422": {
+      "$ref": "#/components/responses/call-scripting_UnprocessableEntityResponse_c75353cb83"
+     }
+    }
+   }
+  }
+ },
+ "webhooks": {
+  "TexmlCallAnsweredWebhook": {
+   "post": {
+    "operationId": "TexmlCallAnswered",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/TexmlCallAnsweredWebhookSchema"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "TexmlCallCompletedWebhook": {
+   "post": {
+    "operationId": "TexmlCallCompleted",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/TexmlCallCompletedWebhookSchema"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "callAnswered": {
+   "post": {
+    "operationId": "CallAnswered",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CallAnsweredEvent"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "callHangup": {
+   "post": {
+    "operationId": "CallHangup",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CallHangupEvent"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  },
+  "callPlaybackEnded": {
+   "post": {
+    "operationId": "CallPlaybackEnded",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "telnyx-timestamp",
+      "required": true,
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "telnyx-signature-ed25519",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CallPlaybackEndedEvent"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {}
+    },
+    "tags": [
+     "Callbacks"
+    ]
+   }
+  }
+ }
+}
