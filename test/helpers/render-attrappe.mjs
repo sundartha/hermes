@@ -230,6 +230,7 @@ export function renderStand(geheim) {
     datenbanken: [],
     speicher: [],
     speicherEinzeln: {},
+    datenbankEinzeln: {},
     gruppen: [{ id: "evg-gemeinsam", name: GRUPPE, ownerId: "tea-erfunden", serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }] }],
   };
 }
@@ -285,13 +286,19 @@ function speicherEinzeln(stand, id) {
   return speicher === undefined ? null : { ...speicher, ...stand.speicherEinzeln?.[id] };
 }
 
+function datenbankEinzeln(stand, id) {
+  const datenbank = stand.datenbanken.find((eintrag) => eintrag.id === id);
+  return datenbank === undefined ? null : { ...datenbank, ...stand.datenbankEinzeln?.[id] };
+}
+
 function antwortDaten(stand, url) {
   const [art, id, teil] = url.pathname.split("/").slice(1);
   if (id === undefined) {
     const liste = kontoListe(stand, art);
     return liste && seite(liste, url);
   }
-  if (art === "key-value" && teil === undefined) return speicherEinzeln(stand, id);
+  const einzeln = { "key-value": speicherEinzeln, postgres: datenbankEinzeln }[art];
+  if (einzeln !== undefined && teil === undefined) return einzeln(stand, id);
   const dienst = art === "services" ? stand.dienste.find((eintrag) => eintrag.id === id) : undefined;
   if (dienst === undefined) return null;
   if (teil === undefined) return dienst;

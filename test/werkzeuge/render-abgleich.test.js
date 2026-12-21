@@ -1517,3 +1517,96 @@ test(`1d: Lesekopie ${LESEKOPIE}, deren Hauptdatenbank Render nicht führt, nich
   assertExit(ergebnis, UNTERSCHIEDE, "eine Lesekopie ohne gelesene Hauptdatenbank wird wie eine eigene Hermes-Datenbank gemeldet");
   assert.ok(zeileMit(ergebnis, LESEKOPIE, "nur bei Render, nicht in der Datei"), `${LESEKOPIE} steht als „nur bei Render, nicht in der Datei“ da:\n${ergebnis.text}`);
 });
+
+const SPEICHER_STANDARD_PLAN = "starter";
+const STANDARD_REGION = "oregon";
+const ANDERE_REGION = "virginia";
+const speicherOhne = (feld) => dateiMit((inhalt) => {
+  const eintrag = speicherEintrag("keyvalue");
+  Reflect.deleteProperty(eintrag, feld);
+  inhalt.services.push(eintrag);
+});
+
+for (const [feld, standard, anders] of [
+  ["plan", SPEICHER_STANDARD_PLAN, "standard"],
+  ["region", STANDARD_REGION, ANDERE_REGION],
+]) {
+  test(`1b/2c: Key-Value-Speicher ohne ${feld} in der Datei, Render zeigt den Standard ${standard}: Exit 0`, async () => {
+    const ergebnis = await abgleich({ datei: speicherOhne(feld), stand: speicherStand({ [feld]: standard }) });
+    assertExit(ergebnis, GLEICH, `fehlt ${feld} in der Datei, gilt der Blueprint-Standard ${standard} als gleich`);
+    assertKeinUnterschied(ergebnis, HERMES_SPEICHER, feld);
+  });
+
+  test(`1b/2c: Key-Value-Speicher ohne ${feld} in der Datei, Render zeigt ${anders}: Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: speicherOhne(feld), stand: speicherStand({ [feld]: anders }) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein anderer Wert als der Standard ist ein Unterschied, auch wenn die Datei ${feld} weglässt`);
+    assertUnterschied(ergebnis, HERMES_SPEICHER, feld);
+    assertVerborgen(ergebnis, anders);
+  });
+}
+
+test(`1b/2b: Datenbank ohne region in der Datei, Render zeigt den Standard ${STANDARD_REGION}: Exit 0`, async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { region: STANDARD_REGION }));
+  const ergebnis = await abgleich({ datei: datenbankOhne("region"), stand });
+  assertExit(ergebnis, GLEICH, `fehlt region in der Datei, gilt der Blueprint-Standard ${STANDARD_REGION} als gleich`);
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "region");
+});
+
+test(`1b/2b: Datenbank ohne region in der Datei, Render zeigt ${ANDERE_REGION}: Exit 1, region genannt`, async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { region: ANDERE_REGION }));
+  const ergebnis = await abgleich({ datei: datenbankOhne("region"), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine andere Region als der Standard ist ein Unterschied, auch wenn die Datei region weglässt");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "region");
+  assertVerborgen(ergebnis, ANDERE_REGION);
+});
+
+test("S10: GET /postgres mit einem Eintrag ohne id, nicht in der Datei: Exit 2", async () => {
+  const ohneKennung = datenbankAmRender(FREMDE_DATENBANK);
+  Reflect.deleteProperty(ohneKennung, "id");
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(ohneKennung) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein Eintrag ohne Kennung ist nicht vollständig lesbar, nie „kein Unterschied“");
+});
+
+test(`S10: Lesekopie ${LESEKOPIE} mit role replica ohne primaryPostgresID, nicht in der Datei: Exit 2`, async () => {
+  const fremdeHaupt = datenbankAmRender(FREMDE_DATENBANK);
+  Reflect.deleteProperty(fremdeHaupt, "id");
+  const kopie = { ...datenbankAmRender(LESEKOPIE), role: "replica" };
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(fremdeHaupt, kopie) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Lesekopie ohne Hauptdatenbank in der Antwort darf nicht unbemerkt verschwinden");
+  assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
+});
+
+test(`S10: Lesekopie ${LESEKOPIE} mit role replica ohne primaryPostgresID, Hauptdatenbank mit id: Exit 2`, async () => {
+  const kopie = { ...datenbankAmRender(LESEKOPIE), role: "replica" };
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(datenbankAmRender(FREMDE_DATENBANK), kopie) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Lesekopie ohne primaryPostgresID ist nicht vollständig lesbar");
+});
+
+const datenbankOhneListe = (einzeln) => standMit((inhalt) => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, "ipAllowList");
+  inhalt.datenbanken.push(datenbank);
+  if (einzeln !== undefined) Object.assign(inhalt.datenbankEinzeln, { [datenbank.id]: einzeln });
+});
+const datenbankEinzelnGelesen = (ergebnis) => angefragt(ergebnis, (pfad) => pfad === `/postgres/${datenbankAmRender(DATENBANK_OHNE_HERMES).id}`);
+
+test("2b: GET /postgres ohne ipAllowList, GET /postgres/{postgresId} liefert sie: Exit 0, Einzelabfrage per GET", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankOhneListe({ ipAllowList: [{ ...IP_FREIGABE }] }) });
+  assertExit(ergebnis, GLEICH, "führt die Liste ipAllowList nicht, liest der Abgleich sie aus GET /postgres/{postgresId}");
+  assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+  assertNurGet(ergebnis);
+});
+
+test("S10/2b: ipAllowList fehlt in GET /postgres und in GET /postgres/{postgresId}: Exit 2", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankOhneListe() });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ohne ipAllowList in Liste und Einzelantwort ist die Datenbank nicht vollständig lesbar");
+  assertNurGet(ergebnis);
+});
+
+test("2b: Datenbank nicht in der Datei, GET /postgres ohne ipAllowList: keine Einzelabfrage", async () => {
+  const ergebnis = await abgleich({ stand: datenbankOhneListe({ ipAllowList: [] }) });
+  assert.ok(!datenbankEinzelnGelesen(ergebnis), "eine Datenbank, die nicht in der Datei steht, wird nicht einzeln gelesen");
+  assert.ok(!angefragt(ergebnis, (pfad) => pfad.startsWith("/postgres/")), "keine Einzelabfrage unter /postgres/");
+  assertNurGet(ergebnis);
+});
