@@ -90,20 +90,6 @@ function filter(eintrag) {
   return { paths: sortiert(eintrag?.paths), ignoredPaths: sortiert(eintrag?.ignoredPaths) };
 }
 
-const PLAN_KENNUNGEN = new Map([
-  ["starter", "0.5c-512mb"],
-  ["standard", "1c-2g"],
-  ["pro", "2c-4g"],
-  ["pro_plus", "4c-8g"],
-  ["pro_max", "4c-16g"],
-  ["pro_ultra", "8c-32g"],
-]);
-
-function planKennung(plan) {
-  const name = text(plan);
-  return PLAN_KENNUNGEN.get(name.toLowerCase().trim().replace(/[\s-]+/g, "_")) ?? name;
-}
-
 function vorschau(quelle) {
   if (quelle.previews?.generation !== undefined) return quelle.previews.generation;
   const an = quelle.pullRequestPreviewsEnabled;
@@ -150,7 +136,7 @@ function gemeinsam(quelle) {
   return {
     ...Object.fromEntries([...standards, ...texte]),
     runtime: quelle.runtime ?? quelle.env,
-    plan: planKennung(quelle.plan ?? STANDARDS.plan),
+    plan: text(quelle.plan ?? STANDARDS.plan),
     previews: vorschau(quelle),
     scaling: skalierung(quelle),
     disk: platte(quelle.disk),
@@ -314,6 +300,9 @@ function vergleichen(dienstDatei, dienstRender) {
     else if (dienstDatei.andere.has(name)) ergebnis.unterschiede.push(`${name}: type: ungleich`);
     else if (!dienstDatei.has(name)) ergebnis.unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
   }
+  for (const name of dienstDatei.andere) {
+    if (!dienstRender.vorhandeneAndere.has(name) && !dienstRender.has(name)) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
+  }
   for (const [name, datei] of dienstDatei) {
     const render = dienstRender.get(name);
     if (render === undefined) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
@@ -413,6 +402,7 @@ async function renderLesen(werte, andereInDatei) {
     if (zaehler.get(dienst.name) === 1) dienste.set(dienst.name, await dienstLesen(werte, dienst, gruppen));
   }
   fehlendeAndere(eigene, andereInDatei, zaehler).forEach((name) => dienste.set(name, {}));
+  dienste.vorhandeneAndere = new Set(eigene.filter((dienst) => !istServer(dienst.type)).map((dienst) => dienst.name));
   return { dienste, fremd, nichtVerglichen };
 }
 
