@@ -1,9 +1,13 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 
-import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, jsonVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText } from "./hilfe.mjs";
+import { erzeugeEingehend } from "./eingehend.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText } from "./hilfe.mjs";
+import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const WAHL_PFAD = "/v2/calls";
+const EINGEHEND_PFAD = "/ersatz/eingehend";
+const TEXML_MUSTER = /^\/v2\/texml\/Accounts\/[^/]+\/Calls\/([^/]+)$/;
 const AKTION = /^\/v2\/calls\/cc_(callee|el)_(.+)\/actions\/([a-z_]+)$/;
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
@@ -34,6 +38,43 @@ function privaterSchluessel(wert) {
 
 const oeffentlichBase64 = (privat) =>
   createPublicKey(privat).export({ format: "der", type: "spki" }).subarray(-ED25519_ROHSCHLUESSEL_BYTES).toString("base64");
+
+function erzeugeSender(privat, hermes) {
+  return async (pfad, roh, contentType = "application/json") => {
+    const zeit = String(Math.floor(Date.now() / MS_JE_SEKUNDE));
+    const signatur = sign(null, Buffer.from(`${zeit}|${roh}`), privat).toString("base64");
+    const kopf = { "content-type": contentType, "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signatur };
+    return sendeAnHermesMitText(hermes, { pfad, kopf, roh });
+  };
+}
+
+async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
+  const roh = JSON.stringify({
+    data: { id: `evt-ersatz-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
+  });
+  const { status: antwortStatus } = await sendeSigniert(anruf.webhookPfad, roh);
+  if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
+}
+
+function zeigeSchluessel(antwort, oeffentlich) {
+  antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
+  antwort.end(oeffentlich);
+}
+
+function aktualisiereTexml(eingehend, { sid, roh }, antwort) {
+  eingehend.aktualisiere(sid, Object.fromEntries(new URLSearchParams(roh)));
+  return antworteJson(antwort, HTTP_OK, { data: { sid, status: "ok" } });
+}
+
+function meldeEingehend(eingehend, roh, antwort) {
+  const { from, to } = jsonVon(roh);
+  if (typeof from !== "string" || typeof to !== "string" || !from || !to) return antworteJson(antwort, HTTP_UNGUELTIG, { errors: [{ title: "from und to fehlen" }] });
+  const sid = eingehend.starte({ from, to });
+  if (!sid) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: zu viele Anrufe" }] });
+  return antworteJson(antwort, HTTP_OK, { data: { call_sid: sid } });
+}
+
+const nummern = erzeugeNummern();
 
 const callControlId = (bein, callId) => `cc_${bein}_${callId}`;
 
@@ -77,7 +118,7 @@ async function binde({ umgebung, hermes }, anruf) {
     roh,
   });
   if (status !== HTTP_OK) console.error(`[ersatz] Bindung fuer ${anruf.callId} mit ${status} abgelehnt`);
-  return { ok: status === HTTP_OK, mandantenToken: jsonVon(text).dynamic_variables?.tenant_token };
+  return { ok: status === HTTP_OK, variablen: jsonVon(text).dynamic_variables };
 }
 
 async function stelleRueckfrage({ umgebung, hermes }, anruf, mandantenToken) {
@@ -107,6 +148,8 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
   );
 }
 
+const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
+
 export function erzeugeTelnyx(umgebung, elevenlabs) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
@@ -116,16 +159,10 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   const anrufe = new Map();
   const timer = new Map();
 
-  async function sendeEreignis(anruf, { bein, typ, status }) {
-    const roh = JSON.stringify({
-      data: { id: `evt-ersatz-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
-    });
-    const zeit = String(Math.floor(Date.now() / MS_JE_SEKUNDE));
-    const signatur = sign(null, Buffer.from(`${zeit}|${roh}`), privat).toString("base64");
-    const kopf = { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signatur };
-    const status_ = await sendeAnHermes(hermes, { pfad: anruf.webhookPfad, kopf, roh });
-    if (status_ !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${status_} ab`);
-  }
+  const sendeSigniert = erzeugeSender(privat, hermes);
+  const eingehend = erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert });
+
+  const sendeEreignis = (anruf, ereignis) => sendeAnrufEreignis(sendeSigniert, anruf, ereignis);
 
   function vergiss(anruf) {
     clearTimeout(timer.get(anruf.callId));
@@ -155,16 +192,15 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       elevenlabs.verwirf(anruf.konversation);
       return legeAuf(anruf, "callee");
     }
+    elevenlabs.setzeVariablen(anruf.konversation, bindung.variablen);
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
     if (abgebrochen()) return;
     const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
-    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.mandantenToken) : undefined);
+    planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
-
-  const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
   function brichAb(anruf, fehler) {
     meldeFehler(fehler);
@@ -195,17 +231,30 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
   }
 
+  const beendeVonAussen = (konversation) => {
+    const anruf = [...anrufe.values()].find((kandidat) => kandidat.konversation === konversation);
+    if (anruf) legeAuf(anruf, "el").then(() => legeAuf(anruf, "callee")).catch(meldeFehler);
+    else eingehend.beendeKonversation(konversation);
+  };
+  elevenlabs.beiBeendigung(beendeVonAussen);
+
   return {
     name: "telnyx",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] }),
-    passt: (methode, pfad) => (methode === "GET" && pfad === SCHLUESSEL_PFAD) || (methode === "POST" && (pfad === WAHL_PFAD || AKTION.test(pfad))),
-    behandle({ pfad, roh, antwort, nichtUmgesetzt }) {
-      if (pfad === SCHLUESSEL_PFAD) {
-        antwort.writeHead(HTTP_OK, { "content-type": "text/plain" });
-        return antwort.end(oeffentlich);
-      }
+    zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
+    passt: (methode, pfad) =>
+      (methode === "GET" && pfad === SCHLUESSEL_PFAD) ||
+      (methode === "POST" && (pfad === EINGEHEND_PFAD || TEXML_MUSTER.test(pfad))) ||
+      (methode === "POST" && (pfad === WAHL_PFAD || AKTION.test(pfad))) ||
+      nummern.passt(methode, pfad),
+    behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
+      if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
+      if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
+      const texml = TEXML_MUSTER.exec(pfad);
+      if (texml) return aktualisiereTexml(eingehend, { sid: texml[1], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       const treffer = AKTION.exec(pfad);
+      if (!treffer) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       if (!AKTIONEN.has(treffer[3])) return nichtUmgesetzt();
       return steuere(treffer, antwort);
     },
