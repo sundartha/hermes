@@ -8,9 +8,17 @@ const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
 const SEKUNDEN_JE_TAG = 86_400;
 const MS_JE_SEKUNDE = 1000;
-const PREIS_CENT = 4900;
+const PREIS_STARTER_CENT = 499;
+const PREIS_BUSINESS_CENT = 999;
 const KENNUNG_BYTES = 9;
-const MELDUNG_VERZOEGERUNG_MS = 50;
+const PAUSE_ERSTE_MS = 50;
+const PAUSE_KURZ_MS = 500;
+const PAUSE_MITTEL_MS = 2000;
+const PAUSE_LANG_MS = 5000;
+const PAUSE_LETZTE_MS = 15_000;
+const MELDUNG_PAUSEN_MS = [PAUSE_ERSTE_MS, PAUSE_KURZ_MS, PAUSE_MITTEL_MS, PAUSE_LANG_MS, PAUSE_LETZTE_MS];
+const ERFOLG_AB = 200;
+const ERFOLG_BIS = 300;
 const KONTEXT = "[ersatz] stripe:";
 const PORTAL_ADRESSE = "https://stripe.ersatz.invalid/portal";
 
@@ -39,6 +47,23 @@ export function signiere(geheimnis, roh) {
   return `t=${zeit},v1=${signatur}`;
 }
 
+function meldungsZusteller(hermes, geheimnis) {
+  const stelleZu = async (roh) => {
+    const kopf = { "content-type": "application/json", "stripe-signature": signiere(geheimnis, roh) };
+    const status = await sendeAnHermes(hermes, { pfad: MELDUNG_PFAD, kopf, roh });
+    if (status < ERFOLG_AB || status >= ERFOLG_BIS) throw new Error(`Hermes antwortet ${status}`);
+  };
+
+  const meldeAnHermes = (ereignis, versuch = 0) => {
+    const erneut = (fehler) => {
+      console.error(KONTEXT, `Meldung ${ereignis.id} Versuch ${versuch + 1} von ${MELDUNG_PAUSEN_MS.length}:`, fehler.message);
+      if (versuch + 1 < MELDUNG_PAUSEN_MS.length) meldeAnHermes(ereignis, versuch + 1);
+    };
+    setTimeout(() => stelleZu(JSON.stringify(ereignis)).catch(erneut), MELDUNG_PAUSEN_MS[versuch]).unref();
+  };
+  return meldeAnHermes;
+}
+
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
   const kunden = new Map();
@@ -46,18 +71,13 @@ export function erzeugeStripe(umgebung) {
   const zahlungsmittel = new Map();
   const ereignisse = [];
   const sitzungen = new Map();
+  const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS);
 
   const legeEreignisAn = (kundeId, sitzungId) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, created: jetztS(), data: { object: { id: sitzungId, object: "checkout.session", customer: kundeId } } };
     if (ereignisse.length >= HOECHSTENS) ereignisse.shift();
     ereignisse.push(ereignis);
     return ereignis;
-  };
-
-  const meldeAnHermes = (ereignis) => {
-    const roh = JSON.stringify(ereignis);
-    const kopf = { "content-type": "application/json", "stripe-signature": signiere(umgebung.ERSATZ_STRIPE_GEHEIMNIS, roh) };
-    setTimeout(() => sendeAnHermes(hermes, { pfad: MELDUNG_PFAD, kopf, roh }).catch((fehler) => console.error(KONTEXT, fehler.message)), MELDUNG_VERZOEGERUNG_MS).unref();
   };
 
   const legeKundeAn = (antwort, roh) => {
@@ -90,15 +110,22 @@ export function erzeugeStripe(umgebung) {
     return abo;
   };
 
+  const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
+
+  const neueSitzung = (kundeId) => {
+    const id = kennung("cs");
+    return { id, object: "checkout.session", url: `https://stripe.ersatz.invalid/pay/${id}`, customer: kundeId };
+  };
+
   const checkout = (antwort, roh, schluessel) => {
     const bekannt = sitzungen.get(schluessel);
     if (bekannt) return antworteJson(antwort, HTTP_OK, bekannt);
     const kundeId = new URLSearchParams(roh).get("customer");
+    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, neueSitzung(kundeId));
     if (!kundeId || !aufGebaut(abos) || !aufGebaut(zahlungsmittel)) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
     legeAboAn(kundeId, roh);
-    const sitzungId = kennung("cs");
-    const ereignis = legeEreignisAn(kundeId, sitzungId);
-    const sitzung = { id: sitzungId, object: "checkout.session", url: `https://stripe.ersatz.invalid/pay/${sitzungId}`, customer: kundeId };
+    const sitzung = neueSitzung(kundeId);
+    const ereignis = legeEreignisAn(kundeId, sitzung.id);
     if (schluessel) sitzungen.set(schluessel, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
@@ -119,7 +146,9 @@ export function erzeugeStripe(umgebung) {
     return antworteJson(antwort, HTTP_OK, { object: "list", has_more: false, data: ereignisse.filter((eintrag) => eintrag.created >= seit) });
   };
 
-  const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, { id, object: "price", unit_amount: PREIS_CENT, currency: "eur" });
+  const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
+
+  const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, { id, object: "price", unit_amount: betragVon(id), currency: "eur" });
 
   const zeigePortal = (antwort) => antworteJson(antwort, HTTP_OK, { id: kennung("bps"), object: "billing_portal.session", url: PORTAL_ADRESSE });
 
