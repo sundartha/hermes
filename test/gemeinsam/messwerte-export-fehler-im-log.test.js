@@ -17,6 +17,8 @@ const RESTLICHE_MILLISEKUNDE = 1;
 const EXPORTE_INNERHALB_EINER_MINUTE = 3;
 const ANTWORTTEXT_DES_EMPFAENGERS = "antwort-des-empfaengers-darf-nicht-ins-log";
 const UNLESBARE_BYTES = "kein-http-sondern-rauschen\r\n\r\n";
+const GROESSTE_ANTWORT_DES_EXPORTERS_BYTES = 4 * 1024 * 1024;
+const UEBERGROSSE_ANTWORT_BYTES = GROESSTE_ANTWORT_DES_EXPORTERS_BYTES + 1;
 const PRAEFIX = "[telemetrie]";
 const KONSOLEN_KANAELE = ["log", "info", "warn", "error"];
 
@@ -50,6 +52,18 @@ function startAnnehmenderEmpfaenger() {
       res.writeHead(HTTP_OK, { "content-type": "application/json" }).end("{}");
     });
   });
+  return lauscheAufLoopback(server);
+}
+
+function startUebergrosserEmpfaenger() {
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.on("error", () => {});
+      res.writeHead(HTTP_OK, { "content-type": "application/json" }).end(Buffer.alloc(UEBERGROSSE_ANTWORT_BYTES, "x"));
+    });
+  });
+  server.on("clientError", () => {});
   return lauscheAufLoopback(server);
 }
 
@@ -140,6 +154,18 @@ test("Antwortet der Empfaenger mit unlesbaren Bytes statt HTTP, nennt die [telem
     assert.equal(zeilen.length, 1, "ein Export ohne gueltige HTTP-Antwort erzeugt genau eine [telemetrie]-Zeile im Log");
     assert.match(zeilen[0], /\bHPE_[A-Z_]+\b/, "die Logzeile nennt den Fehlercode des HTTP-Parsers (HPE_…)");
     assert.doesNotMatch(zeilen[0], /parse error/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
+    assertOhneGeheimnisse(zeilen[0], empfaenger);
+  });
+});
+
+test("Scheitert der Export an einem Fehler ohne Statuscode und ohne Fehlercode (Antwort ueber 4 MiB), nennt die [telemetrie]-Zeile den Fehlernamen Error ohne Fehlertext", async (t) => {
+  const empfaenger = await startUebergrosserEmpfaenger();
+  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
+    await exportiere();
+    const zeilen = telemetrieZeilen();
+    assert.equal(zeilen.length, 1, "ein Export mit zu grosser Antwort erzeugt genau eine [telemetrie]-Zeile im Log");
+    assert.match(zeilen[0], /\(Error\)/, "ohne Statuscode und ohne Fehlercode nennt die Logzeile den Fehlernamen (Feld name)");
+    assert.doesNotMatch(zeilen[0], /exceeded|size limit/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
     assertOhneGeheimnisse(zeilen[0], empfaenger);
   });
 });
