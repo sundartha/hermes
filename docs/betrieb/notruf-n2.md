@@ -21,4 +21,4 @@ Der Alarm `anbieter-fehlerquote` (`docs/betrieb/alarme/anbieter-fehlerquote.md`)
 
 ## Eskalieren
 
-Hält die Störung an oder betrifft sie mehrere Anbieter, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen und Kunden nach Absprache informieren.
+Hält die Störung an oder betrifft sie mehrere Anbieter, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen und Kunden nach Absprache informieren.

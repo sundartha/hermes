@@ -34,4 +34,4 @@ Antonio tauscht einmal ein Geheimnis auf der echten Umgebung nach dieser Seite u
 
 ## Eskalieren
 
-Besteht der Verdacht auf Missbrauch oder schlägt der Tausch fehl, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen (`docs/betrieb/bereitschaft.md`).
+Besteht der Verdacht auf Missbrauch oder schlägt der Tausch fehl, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.

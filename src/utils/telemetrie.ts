@@ -164,10 +164,14 @@ async function baueTelemetrie({
     }),
   });
   const messer = anbieter.getMeter(DIENST_NAME);
-  const histogramm = (name: string, grenzen: number[]) =>
-    messer.createHistogram(name, { unit: "ms", advice: { explicitBucketBoundaries: grenzen } });
-  const dauer = histogramm(ANFRAGE_DAUER_NAME, anfrageGrenzen());
-  const anbieterDauer = histogramm(ANBIETER_DAUER_NAME, Object.values(DAUER_GRENZEN_MS));
+  const dauer = messer.createHistogram(ANFRAGE_DAUER_NAME, {
+    unit: "ms",
+    advice: { explicitBucketBoundaries: anfrageGrenzen() },
+  });
+  const anbieterDauer = messer.createHistogram(ANBIETER_DAUER_NAME, {
+    unit: "ms",
+    advice: { explicitBucketBoundaries: Object.values(DAUER_GRENZEN_MS) },
+  });
   const anfragenOhneRoute = messer.createCounter(ANFRAGE_OHNE_ROUTE_NAME);
   const anbieterAufrufe = messer.createCounter(ANBIETER_AUFRUFE_NAME);
   const beendeBetriebsmessung = schalteScharf({ meter: messer, poolZustand, warteschlangeZustand, leitungsplaetzeBelegung });

@@ -86,7 +86,6 @@ interface Quellen {
 
 export const NANOSEKUNDEN_JE_MS = 1_000_000;
 const P99 = 99;
-const EINHEIT_MS = "ms";
 const SPEICHERN_GRENZEN_S = Object.freeze({
   g1: 0.005,
   g2: 0.01,
@@ -152,8 +151,8 @@ async function fangeFehlerAsync(messpunkt: string, arbeit: () => Promise<void>):
 function eventloopMessung(meter: Meter): Beenden {
   const histogramm = monitorEventLoopDelay();
   histogramm.enable();
-  const p99 = meter.createObservableGauge(NAMEN.eventloopP99, { unit: EINHEIT_MS });
-  const hoechst = meter.createObservableGauge(NAMEN.eventloopMax, { unit: EINHEIT_MS });
+  const p99 = meter.createObservableGauge(NAMEN.eventloopP99, { unit: "ms" });
+  const hoechst = meter.createObservableGauge(NAMEN.eventloopMax, { unit: "ms" });
   meter.addBatchObservableCallback(
     (ergebnis) =>
       fangeFehler("eventloop", () => {
