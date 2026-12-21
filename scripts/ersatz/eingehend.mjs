@@ -11,6 +11,7 @@ const FORMULAR = "application/x-www-form-urlencoded";
 const KONVERSATION_VORSATZ = "conv_in_";
 const BEHALTEN_MS = 600_000;
 const MS_JE_SEKUNDE = 1000;
+const LESE_FRIST_MS = 1500;
 const ENTITAETEN = Object.freeze({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" });
 
 const entschluessle = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (treffer) => ENTITAETEN[treffer]);
@@ -36,7 +37,10 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     if (anruf.beendet) return;
     Object.assign(anruf, { beendet: true });
     clearTimeout(anruf.timer);
-    if (anruf.konversation) elevenlabs.beende(anruf.konversation);
+    if (anruf.konversation) {
+      elevenlabs.beende(anruf.konversation);
+      await elevenlabs.warteAufLesung(anruf.konversation, LESE_FRIST_MS);
+    }
     const sekunden = Math.max(0, Math.round((Date.now() - anruf.beginn) / MS_JE_SEKUNDE));
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
     await sendeFormular(STATUS_PFAD, { CallSid: anruf.sid, CallStatus: "completed", CallDuration: String(sekunden) });

@@ -64,7 +64,20 @@ export function erzeugeElevenlabs(umgebung) {
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
     const gespraech = gespraeche.get(kennung);
     if (!gespraech) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
+    if (gespraech.status === "done") gespraech.gelesen?.();
     return antworteJson(antwort, HTTP_OK, lesbar(gespraech, kennung));
+  };
+  const warteAufLesung = (kennung, hoechstensMs) => {
+    const gespraech = gespraeche.get(kennung);
+    if (!gespraech || gespraech.status !== "done" || gespraech.wurdeGelesen) return Promise.resolve();
+    return new Promise((fertig) => {
+      const timer = setTimeout(fertig, hoechstensMs);
+      gespraech.gelesen = () => {
+        clearTimeout(timer);
+        Object.assign(gespraech, { wurdeGelesen: true });
+        fertig();
+      };
+    });
   };
   const convai = erzeugeConvaiPfade();
   const beender = [];
@@ -89,6 +102,7 @@ export function erzeugeElevenlabs(umgebung) {
     dauerFuerGespraech: () => Math.round(dauerMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE)),
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,
+    warteAufLesung,
     setzeVariablen,
     beende,
     verwirf,
