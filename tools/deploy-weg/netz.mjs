@@ -127,9 +127,10 @@ function gesetzterName(eintrag) {
 }
 
 async function einstellungsSeite(adresse, kopf, cursor) {
-  const filter = new URLSearchParams({ limit: String(EINSTELLUNGEN_SEITE) });
-  if (cursor !== null) filter.set("cursor", cursor);
-  const { status, daten } = await anfrage(adresse + "?" + filter.toString(), { kopf });
+  const ziel = new URL(adresse);
+  ziel.searchParams.set("limit", String(EINSTELLUNGEN_SEITE));
+  if (cursor !== null) ziel.searchParams.set("cursor", cursor);
+  const { status, daten } = await anfrage(ziel.toString(), { kopf });
   if (status !== HTTP_OK) return { status };
   return Array.isArray(daten) ? { status, daten } : { status: KEINE_ANTWORT };
 }
@@ -147,6 +148,22 @@ async function gesetzteNamen(adresse, kopf) {
     if (typeof cursor !== "string" || cursor === "") break;
   }
   return { status: KEINE_ANTWORT, namen };
+}
+
+export async function renderListe(adresse, kopf, huelle) {
+  const eintraege = [];
+  let cursor = null;
+  for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
+    const { status, daten } = await einstellungsSeite(adresse, kopf, cursor);
+    if (status !== HTTP_OK || daten === undefined) return null;
+    const inhalte = daten.map((eintrag) => eintrag?.[huelle]);
+    if (!inhalte.every((inhalt) => inhalt !== null && typeof inhalt === "object")) return null;
+    eintraege.push(...inhalte);
+    if (daten.length < EINSTELLUNGEN_SEITE) return eintraege;
+    cursor = daten.at(-1)?.cursor;
+    if (typeof cursor !== "string" || cursor === "") return null;
+  }
+  return null;
 }
 
 export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
