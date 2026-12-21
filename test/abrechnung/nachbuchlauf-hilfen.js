@@ -41,6 +41,9 @@ export const ereignisStoerung = (mandant) => `CREATE TRIGGER ereignis_weg BEFORE
   FOR EACH ROW WHEN (NEW.tenant_id = '${mandant}') EXECUTE FUNCTION schreiben_weg()`;
 export const EREIGNIS_HEILUNG = "DROP TRIGGER ereignis_weg ON usage_event";
 
+const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
+const datenbankJeSpeicher = new WeakMap();
+
 const vorStunden = (stunden) => new Date(Date.parse(JETZT) - stunden * MS_JE_STUNDE).toISOString();
 
 export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStunden = 1, beendet = true, dauerMinuten = MINUTEN } = {}) {
@@ -49,8 +52,12 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
   const angenommen = new Date(Date.parse(ende) - dauerMinuten * MS_JE_MINUTE).toISOString();
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
-  if (beendet) await speicher.setCallEndedAt(call.id, "completed", ende);
   await speicher.drainFlushes();
+  if (beendet) {
+    const db = datenbankJeSpeicher.get(speicher);
+    await db.query(MANDANT_SETZEN_SQL, [mandant]);
+    await db.query(ALTBESTAND_ENDE_SQL, [call.id, ende]);
+  }
   return { callId: call.id, mandant, ende, angenommen };
 }
 
@@ -66,6 +73,7 @@ async function speicherMitMandanten(db) {
   }
   const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
+  datenbankJeSpeicher.set(speicher, db);
   speicher.load().numbers.push({ id: "num_nachbuchlauf", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null });
   speicher.save();
   return speicher;
