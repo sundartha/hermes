@@ -271,9 +271,11 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
     mandantLoeschen: (tenantId) =>
       einreihen(async (client) => {
         await client.query(KONTEXT_SQL, [tenantId]);
-        const zaehlung = (await client.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
-        for (const sql of MANDANT_REST_SQL) await client.query(sql, [tenantId]);
-        return zaehlung;
+        return ohneFrist(client, async (verbindung) => {
+          const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
+          for (const sql of MANDANT_REST_SQL) await verbindung.query(sql, [tenantId]);
+          return zaehlung;
+        });
       }),
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
     gedaechtnis: async (state, tenantId, e164) => {
