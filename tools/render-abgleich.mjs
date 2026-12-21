@@ -228,8 +228,9 @@ function serverFehlend(dienst, einzelheiten, quelle) {
 }
 
 function seitePflichtFehlend(dienst, quelle) {
-  const seite = dienst.type === "static_site";
-  return ["branch", ...(seite ? ["publishPath"] : [])].filter((feld) => fehlt(quelle[feld]));
+  if (dienst.type !== "static_site") return fehlt(quelle.branch) ? ["branch"] : [];
+  const fehlend = ["branch", "rootDir", "publishPath", "buildCommand"].filter((feld) => fehlt(quelle[feld]));
+  return fehlt(dienst.autoDeploy) ? [...fehlend, "autoDeploy"] : fehlend;
 }
 
 function pflichtPruefen(dienst, einzelheiten, quelle) {
@@ -616,14 +617,14 @@ function speicherVergleichen(speicherInDatei, eintraege) {
   const namen = eintraege.map((eintrag) => nichtLeer(eintrag.name, "Name eines Key-Value-Speichers"));
   const eigene = namen.filter((name) => HERMES_NAME.test(name));
   const zeile = `${SPEICHER_ZEILE}${eigene.length > 0 ? eigene.join(", ") : "keine"}; fremde: ${namen.length - eigene.length}`;
-  const unterschiede = [...new Set(eigene)]
-    .filter((name) => !speicherInDatei.has(name))
-    .map((name) => `${name}: nur bei Render, nicht in der Datei`);
+  const unterschiede = [];
   const doppelt = [];
-  for (const [name, roh] of speicherInDatei) {
+  for (const name of new Set([...eigene, ...speicherInDatei.keys()])) {
     const treffer = eintraege.filter((eintrag) => eintrag.name === name);
-    if (treffer.length === 0) unterschiede.push(`${name}: fehlt bei Render`);
-    else if (treffer.length > 1) doppelt.push(`${name}: doppelt bei Render`);
+    const roh = speicherInDatei.get(name);
+    if (treffer.length > 1) doppelt.push(`${name}: doppelt bei Render`);
+    else if (treffer.length === 0) unterschiede.push(`${name}: fehlt bei Render`);
+    else if (roh === undefined) unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
     else unterschiede.push(...speicherDifferenzen(name, roh, treffer[0]));
   }
   return { unterschiede, doppelt, zeile };
