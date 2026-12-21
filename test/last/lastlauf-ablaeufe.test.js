@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { baueErgebnis, ROUTEN_BUDGET_MS } from "../../scripts/last/ergebnis.js";
+import { baueErgebnis } from "../../scripts/last/ergebnis.js";
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
@@ -17,10 +17,20 @@ const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe.mjs", import.meta.url));
 const MS_JE_SEKUNDE = 1000;
+const MITTEL_JE_P95 = 0.5;
+const ROUTEN_BUDGET_MS = Object.freeze({
+  route_mcp_anmeldung: 500,
+  route_place_call: 1000,
+  route_anruf_status: 500,
+  route_anruf_ergebnis: 500,
+  route_webhook_telnyx: 300,
+  route_webhook_elevenlabs: 300,
+  route_app_login: 1000,
+});
 
 const metrik = (werte) => ({ values: werte });
 const routenMetriken = (istMs) =>
-  Object.fromEntries(Object.keys(ROUTEN_BUDGET_MS).map((name) => [name, metrik({ "p(95)": istMs(name) })]));
+  Object.fromEntries(Object.keys(ROUTEN_BUDGET_MS).map((name) => [name, metrik({ avg: istMs(name) * MITTEL_JE_P95, "p(95)": istMs(name) })]));
 const daten = ({ anfragen = 1000, fehlgeschlagen = 0, ablaufFehler = 0, gestartet = 9, beendet = 9, wartezeitMs = 150, routen = (name) => ROUTEN_BUDGET_MS[name] } = {}) => ({
   metrics: {
     http_reqs: metrik({ count: anfragen }),
@@ -60,13 +70,17 @@ for (const [name, eingabe, gruen, gruende] of ERGEBNIS_FAELLE) {
   });
 }
 
-test("H2a Auswertung: Wartezeit in Sekunden, Anrufverlust als Differenz, Routen mit Budget", () => {
+test("H2a Auswertung: Wartezeit in Sekunden, Anrufverlust als Differenz, Routen mit Budget, Durchschnitt und p95", () => {
   const ergebnis = baueErgebnis(daten({ gestartet: 9, beendet: 7, wartezeitMs: 2500, fehlgeschlagen: 5, ablaufFehler: 5 }));
   assert.equal(ergebnis.wartezeitSekunden, 2.5);
   assert.equal(ergebnis.verloreneAnrufe, 2);
   assert.equal(ergebnis.fehlerquoteProzent, 1);
-  assert.deepEqual(ergebnis.routen[0], { name: "route_mcp_anmeldung", budgetMs: 500, istMs: 500 });
-  assert.equal(ergebnis.routen.length, Object.keys(ROUTEN_BUDGET_MS).length);
+  assert.deepEqual(ergebnis.routen[0], { name: "route_mcp_anmeldung", budgetMs: 500, mittelMs: 250, istMs: 500 });
+  assert.deepEqual(
+    ergebnis.routen.map((route) => [route.name, route.budgetMs]),
+    Object.entries(ROUTEN_BUDGET_MS),
+    "der CI-Lauf behaelt seine Routen und Budgets",
+  );
 });
 
 test("H2a Webhooks: gueltig signierter Telnyx-Webhook wird angenommen, falsch signierter mit 403 abgewiesen", { timeout: ZEITGRENZE_MS }, async () => {
