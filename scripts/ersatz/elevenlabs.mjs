@@ -107,7 +107,7 @@ export function erzeugeElevenlabs(umgebung) {
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
-    zugang: (methode, pfad) => (methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null),
+    zugang: (methode, pfad) => ((methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ)) || (methode === "GET" && KONVERSATION_MUSTER.test(pfad)) ? "xi-api-key" : null),
     passt: (methode, pfad) =>
       (methode === "POST" && TTS_MUSTER.test(pfad)) ||
       gespraechsPfad(methode, pfad) ||
