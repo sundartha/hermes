@@ -95,8 +95,9 @@ export function erzeugeElevenlabs(umgebung) {
   const loesche = (pfad, antwort) => {
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
     if (!gespraeche.has(kennung)) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
+    const lief = gespraeche.get(kennung).status !== "done";
     beende(kennung);
-    for (const folge of beender) folge(kennung);
+    if (lief) for (const folge of beender) folge(kennung);
     return antworteJson(antwort, HTTP_OK, {});
   };
   const gespraechsPfad = (methode, pfad) => KONVERSATION_MUSTER.test(pfad) && (methode === "GET" || methode === "DELETE");

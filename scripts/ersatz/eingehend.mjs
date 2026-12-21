@@ -103,6 +103,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
       const anruf = anrufe.get(sid);
       if (!anruf || anruf.beendet) return;
       const ende = async () => {
+        clearTimeout(anruf.timer);
         if (formular.Url) await sendeFormular(pfadMitAbfrage(formular.Url), { CallSid: sid, CallStatus: "in-progress" });
         await beende(anruf);
       };
