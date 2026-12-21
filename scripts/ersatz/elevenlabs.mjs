@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
 
@@ -21,9 +22,10 @@ const ZEILEN = Object.freeze([
 ]);
 const ZUSAMMENFASSUNG = "Der Termin am Donnerstag wurde bestaetigt.";
 
-const variablenSicht = (gespraech) => (gespraech.variablen ? { conversation_initiation_client_data: { dynamic_variables: gespraech.variablen } } : {});
+const pruefsumme = (wert) => createHash("sha256").update(String(wert)).digest();
+const variablenSicht = (gespraech, mitVariablen) => (mitVariablen && gespraech.variablen ? { conversation_initiation_client_data: { dynamic_variables: gespraech.variablen } } : {});
 
-function lesbar(gespraech, kennung) {
+function lesbar(gespraech, kennung, mitVariablen) {
   if (gespraech.status === "done") {
     const sekunden = Math.max(1, Math.ceil((gespraech.ende - gespraech.beginn) / MS_JE_SEKUNDE));
     return {
@@ -32,10 +34,10 @@ function lesbar(gespraech, kennung) {
       transcript: ZEILEN,
       analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
       metadata: { call_duration_secs: sekunden, error: null },
-      ...variablenSicht(gespraech),
+      ...variablenSicht(gespraech, mitVariablen),
     };
   }
-  return { conversation_id: kennung, status: "in-progress", transcript: [], analysis: null, metadata: { call_duration_secs: 0 }, ...variablenSicht(gespraech) };
+  return { conversation_id: kennung, status: "in-progress", transcript: [], analysis: null, metadata: { call_duration_secs: 0 }, ...variablenSicht(gespraech, mitVariablen) };
 }
 
 export function erzeugeElevenlabs(umgebung) {
@@ -60,12 +62,14 @@ export function erzeugeElevenlabs(umgebung) {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
   };
-  const liesGespraech = (pfad, antwort) => {
+  const liesGespraech = (pfad, antwort, anfrage) => {
+    const schluessel = anfrage.headers["xi-api-key"];
+    const mitVariablen = Boolean(umgebung.ERSATZ_ZUGANG) && Boolean(schluessel) && timingSafeEqual(pruefsumme(schluessel), pruefsumme(umgebung.ERSATZ_ZUGANG));
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
     const gespraech = gespraeche.get(kennung);
     if (!gespraech) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
     if (gespraech.status === "done") gespraech.gelesen?.();
-    return antworteJson(antwort, HTTP_OK, lesbar(gespraech, kennung));
+    return antworteJson(antwort, HTTP_OK, lesbar(gespraech, kennung, mitVariablen));
   };
   const warteAufLesung = (kennung, hoechstensMs) => {
     const gespraech = gespraeche.get(kennung);
@@ -84,9 +88,9 @@ export function erzeugeElevenlabs(umgebung) {
   const liste = (abfrage, antwort) => {
     const seit = Number(abfrage.get("call_start_after_unix")) || 0;
     const groesse = Math.max(Number(abfrage.get("page_size")) || STANDARD_SEITE, 1);
-    const passend = [...gespraeche].filter(([, gespraech]) => gespraech.beginn / MS_JE_SEKUNDE >= seit);
+    const passend = [...gespraeche].filter(([, gespraech]) => gespraech.beginn / MS_JE_SEKUNDE >= seit).reverse();
     const conversations = passend.slice(0, groesse).map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status }));
-    return antworteJson(antwort, HTTP_OK, { conversations, has_more: passend.length > groesse });
+    return antworteJson(antwort, HTTP_OK, { conversations, has_more: false });
   };
   const loesche = (pfad, antwort) => {
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
@@ -107,7 +111,7 @@ export function erzeugeElevenlabs(umgebung) {
     beende,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
-    zugang: (methode, pfad) => ((methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ)) || (methode === "GET" && KONVERSATION_MUSTER.test(pfad)) ? "xi-api-key" : null),
+    zugang: (methode, pfad) => (methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null),
     passt: (methode, pfad) =>
       (methode === "POST" && TTS_MUSTER.test(pfad)) ||
       gespraechsPfad(methode, pfad) ||
@@ -118,7 +122,7 @@ export function erzeugeElevenlabs(umgebung) {
       if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
       if (pfad === KONVERSATIONEN_PFAD) return liste(abfrage, antwort);
       if (!gespraechsPfad(methode, pfad)) return convai.behandle(aufruf);
-      return methode === "DELETE" ? loesche(pfad, antwort) : liesGespraech(pfad, antwort);
+      return methode === "DELETE" ? loesche(pfad, antwort) : liesGespraech(pfad, antwort, aufruf.anfrage);
     },
   };
 }

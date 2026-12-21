@@ -22,8 +22,11 @@ function trunkSicht(bisher, konfig) {
   return { ...bisher, ...rest, ...(benutzer === undefined ? {} : { username: benutzer }), has_auth_credentials: mitZugang };
 }
 
+const GESPERRTE_SCHLUESSEL = new Set(["__proto__", "constructor", "prototype"]);
+
 function uebernehme(eintrag, koerper) {
   for (const [schluessel, wert] of Object.entries(koerper)) {
+    if (GESPERRTE_SCHLUESSEL.has(schluessel)) continue;
     const trunk = TRUNK_KONFIG.exec(schluessel);
     if (trunk && wert && typeof wert === "object") Object.assign(eintrag, { [trunk[1]]: trunkSicht(eintrag[trunk[1]], wert) });
     else if (schluessel === "agent_id") Object.assign(eintrag, { assigned_agent: { agent_id: wert } });
