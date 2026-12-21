@@ -21,7 +21,7 @@ import { mitZeitgrenze } from "./webhook-zustellung.js";
 import { macheAnrufpauseSql } from "./anrufpause-sql.js";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 import { macheProfilSql } from "./profil-sql.js";
-import { macheAnrufeSql } from "./anrufe.js";
+import { macheAnrufeSql, uebernehmeGebuchtes, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
@@ -266,7 +266,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
-  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
+  const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]) });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
 
   async function drainFlushes() {
@@ -281,7 +281,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, requireState, wache, anrufAnlegen });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -1757,22 +1757,34 @@ function gemerkteAenderung(anrufAnlegen, aendern) {
   };
 }
 
-function anlegenMitMerkmal({ einreihen, anlegenGescheitert }) {
+function anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht }) {
   return macheAnrufAnlegen({
     einreihen,
-    schreiben: (client, call) => anrufZeileAnlegen(client, call).catch((fehler) => {
+    schreiben: (client, call) => anrufZeileAnlegen(client, call, gebucht).catch((fehler) => {
       anlegenGescheitert.add(call.id);
       throw fehler;
     }),
   });
 }
 
-function anrufZeileAnlegen(client, call) {
-  return inMandantTransaktion(client, call.tenantId, () => schreibeAnrufZeile(client, call.tenantId, call));
+const SPIEGEL_NACH_ANLEGEN_FEHLER = "[pg] Minute nach dem Anlegen nicht in den Spiegel übernommen:";
+
+async function anrufZeileAnlegen(client, call, gebucht) {
+  const inTransaktion = (arbeit) => inMandantTransaktion(client, call.tenantId, arbeit);
+  const gebuchte = await inTransaktion(async () => {
+    const status = await schreibeAnrufZeile(client, call.tenantId, call);
+    if (status === null || status === ANRUF_AKTIV) return [];
+    return (await client.query(ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE(call))).rows;
+  });
+  try {
+    for (const zeile of gebuchte) uebernehmeGebuchtes(gebucht, zeile);
+  } catch (fehler) {
+    console.error(SPIEGEL_NACH_ANLEGEN_FEHLER, fehler.message);
+  }
 }
 
 async function schreibeAnrufZeile(client, tenantId, call) {
-  await client.query(
+  const eingefuegt = await client.query(
       `INSERT INTO call
          (id, tenant_id, stream_token, twilio_sid, direction, from_e164, to_e164, goal,
           briefing, constraints, caller_name, language, max_duration_s, requested_by,
@@ -1793,9 +1805,10 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           no_speech_streak, lookups, consult_polled_at_ms, language_explicit,
           recipient_name)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69)
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );
+  return eingefuegt.rows[0]?.status ?? null;
 }
 
 function rowToNumber(r) {
