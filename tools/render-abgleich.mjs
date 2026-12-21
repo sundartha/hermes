@@ -268,18 +268,29 @@ function wertArt(schluessel, eintrag) {
   return !hatWert && eintrag.sync !== false ? "Wert nicht angegeben" : null;
 }
 
-function eintragArt(schluessel, eintrag, render) {
+function dateiEintragBefunde(name, [schluessel, eintrag]) {
+  const zeile = (art) => `${name}: ${schluessel}: ${art}`;
+  const ueberholt = UEBERHOLT.has(schluessel) ? [zeile("überholte Variable in der Datei")] : [];
   const art = wertArt(schluessel, eintrag);
-  if (art !== null) return art;
+  return art === null ? ueberholt : [...ueberholt, zeile(art)];
+}
+
+function renderEintragArt(schluessel, eintrag, render) {
+  if (wertArt(schluessel, eintrag) !== null) return null;
   if (!render.has(schluessel)) return "fehlt bei Render";
   return eintrag.value === undefined || text(eintrag.value) === render.get(schluessel) ? null : "ungleich";
 }
 
 function eintragUnterschiede(name, [schluessel, eintrag], render) {
-  const zeile = (art) => `${name}: ${schluessel}: ${art}`;
-  const gefunden = UEBERHOLT.has(schluessel) ? [zeile("überholte Variable in der Datei")] : [];
-  const art = eintragArt(schluessel, eintrag, render);
-  return art === null ? gefunden : [...gefunden, zeile(art)];
+  const art = renderEintragArt(schluessel, eintrag, render);
+  return art === null ? [] : [`${name}: ${schluessel}: ${art}`];
+}
+
+const ipInDatei = (roh) => (roh.ipAllowList === undefined ? [] : [`${roh.name}: ipAllowList: in der Datei`]);
+
+function dienstDateiBefunde(roh) {
+  const { variablen } = dateiVariablen(roh);
+  return [...ipInDatei(roh), ...[...variablen].flatMap((eintrag) => dateiEintragBefunde(roh.name, eintrag))];
 }
 
 function variablenUnterschiede(name, datei, render) {
@@ -302,10 +313,8 @@ function gruppenUnterschiede(name, datei, render) {
 function dienstVergleich(name, datei, render) {
   const dateiVar = dateiVariablen(datei.roh);
   const variablen = variablenUnterschiede(name, dateiVar.variablen, render.variablen);
-  const ipInDatei = datei.roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: in der Datei`];
   return {
     unterschiede: [
-      ...ipInDatei,
       ...feldUnterschiede(name, datei.felder, render.felder),
       ...variablen.unterschiede,
       ...gruppenUnterschiede(name, dateiVar.gruppen, render.gruppen),
@@ -366,7 +375,10 @@ function dateiLesen() {
   dienste.speicher = new Map();
   const inhalt = parse(readFileSync("render.yaml", "utf8"));
   dienste.datenbanken = datenbankenDerDatei(inhalt.databases ?? []);
-  dienste.eigeneGruppen = (inhalt.envVarGroups ?? []).map((gruppe) => `envVarGroups: ${gruppe.name}: in der Datei`);
+  dienste.befunde = [
+    ...(inhalt.envVarGroups ?? []).map((gruppe) => `envVarGroups: ${gruppe.name}: in der Datei`),
+    ...(inhalt.databases ?? []).flatMap((roh) => [roh, ...(roh.readReplicas ?? [])].flatMap(ipInDatei)),
+  ];
   for (const roh of inhalt.services ?? []) {
     if (dienste.has(roh.name) || gesehen.has(roh.name)) {
       throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
@@ -374,13 +386,14 @@ function dateiLesen() {
     gesehen.add(roh.name);
     if (SPEICHER_ARTEN.includes(roh.type)) {
       dienste.speicher.set(roh.name, roh);
+      dienste.befunde.push(...speicherDateiBefunde(roh));
       continue;
     }
+    dienste.befunde.push(...dienstDateiBefunde(roh));
     if (!istVerglichen(dateiFelder(roh).type)) {
       dienste.andere.add(roh.name);
       continue;
     }
-    dateiVariablen(roh);
     dienste.set(roh.name, { roh, felder: dateiFelder(roh) });
   }
   return dienste;
@@ -600,11 +613,10 @@ function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
   const felder = Object.keys(datei);
-  const ipInDatei = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: in der Datei`];
-  return ipInDatei.concat(felder
+  return felder
     .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
-    .map((feld) => `${name}: ${feld}: ungleich`));
+    .map((feld) => `${name}: ${feld}: ungleich`);
 }
 
 async function datenbankenLesen(werte) {
@@ -678,23 +690,24 @@ function ipKlasse(eintraege, adressFeld) {
   return eintraege.length === 1 && eintraege[0]?.[adressFeld] === ALLE_ADRESSEN ? "alle" : IP_EINGESCHRAENKT;
 }
 
-function ipBefunde(inDatei, beiRender) {
-  const render = ipKlasse(beiRender, "cidrBlock");
-  const datei = inDatei === undefined ? null : ipKlasse(inDatei, "source");
-  const befunde = [];
-  if (datei === null) befunde.push("fehlt in der Datei");
-  if (datei === IP_EINGESCHRAENKT) befunde.push("eingeschränkt in der Datei");
-  if (render === IP_EINGESCHRAENKT) befunde.push("bei Render eingeschränkt");
-  if (befunde.length === 0 && datei !== render) befunde.push("ungleich");
-  return befunde;
+function speicherDateiBefunde(roh) {
+  const zeile = (art) => [`${roh.name}: ipAllowList: ${art}`];
+  if (roh.ipAllowList === undefined) return zeile("fehlt in der Datei");
+  return ipKlasse(roh.ipAllowList, "source") === IP_EINGESCHRAENKT ? zeile("eingeschränkt in der Datei") : [];
+}
+
+function ipRenderBefunde(name, roh, eintrag) {
+  const render = ipKlasse(eintrag.ipAllowList, "cidrBlock");
+  if (render === IP_EINGESCHRAENKT) return [`${name}: ipAllowList: bei Render eingeschränkt`];
+  if (speicherDateiBefunde(roh).length > 0 || ipKlasse(roh.ipAllowList, "source") === render) return [];
+  return [`${name}: ipAllowList: ungleich`];
 }
 
 function speicherDifferenzen(name, roh, eintrag) {
-  const ip = ipBefunde(roh.ipAllowList, eintrag.ipAllowList).map((befund) => `${name}: ipAllowList: ${befund}`);
   const datei = speicherFelder(roh);
   const render = speicherRender(eintrag);
   const felder = Object.keys(datei).filter((feld) => datei[feld] !== undefined && datei[feld] !== render[feld]);
-  return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
+  return ipRenderBefunde(name, roh, eintrag).concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
 }
 
 function speicherVergleichen(speicherInDatei, eintraege) {
@@ -736,7 +749,7 @@ async function ausfuehren() {
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await datenbankenLesen(werte));
   const speicher = speicherVergleichen(datei.speicher, await liste(werte, { pfad: "/key-value", vorlage: "/key-value", huelle: "keyValue" }));
   const ergebnis = vergleichen(datei, dienste);
-  ergebnis.unterschiede.push(...datei.eigeneGruppen, ...datenbanken.unterschiede, ...speicher.unterschiede);
+  ergebnis.unterschiede.push(...datei.befunde, ...datenbanken.unterschiede, ...speicher.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt, ...speicher.doppelt);
   const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicher.zeile];
   berichten(ergebnis, hinweise);
