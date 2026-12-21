@@ -203,7 +203,8 @@ function serverFehlend(dienst, einzelheiten, quelle) {
 
 function pflichtPruefen(dienst, einzelheiten, quelle) {
   if (!istServer(dienst.type)) {
-    const fehlend = ["branch", ...(dienst.type === "static_site" ? ["publishPath"] : [])].filter((feld) => fehlt(quelle[feld]));
+    const fehlend = ["branch", ...(dienst.type === "static_site" ? ["publishPath", "renderSubdomainPolicy"] : [])].filter((feld) => fehlt(quelle[feld]));
+    if (dienst.type === "static_site" && fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
     if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
     return;
   }
@@ -244,7 +245,7 @@ const NUR_SERVER = [
   "scaling",
 ];
 const ALLE_FELDER = ["type", "repo", "branch", "rootDir", "buildCommand", "autoDeploy", "buildFilter", "domains"];
-const NUR_SEITE = ["staticPublishPath", "routes", "headers"];
+const NUR_SEITE = ["staticPublishPath", "routes", "headers", "previews", "renderSubdomainPolicy"];
 
 function feldUnterschiede(name, datei, render) {
   const felder = [...ALLE_FELDER, ...(istServer(datei.type) ? NUR_SERVER : []), ...(datei.type === "static_site" ? NUR_SEITE : [])];
@@ -479,14 +480,20 @@ function einstellungen() {
   }
 }
 
+const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
+const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
+
+const ipListe = (liste) => (Array.isArray(liste) && liste.length > 0 ? "gesetzt" : "nicht gesetzt");
+
 function datenbankDatei(roh) {
   return {
-    plan: text(roh.plan),
-    region: text(roh.region ?? STANDARDS.region),
-    postgresMajorVersion: text(roh.postgresMajorVersion),
-    databaseName: text(roh.databaseName),
-    user: text(roh.user),
-    diskSizeGB: text(roh.diskSizeGB),
+    plan: text(roh.plan ?? DATENBANK_STANDARDS.plan),
+    region: text(roh.region ?? DATENBANK_STANDARDS.region),
+    postgresMajorVersion: fehlt(roh.postgresMajorVersion) ? undefined : text(roh.postgresMajorVersion),
+    databaseName: fehlt(roh.databaseName) ? undefined : text(roh.databaseName),
+    user: fehlt(roh.user) ? undefined : text(roh.user),
+    diskSizeGB: fehlt(roh.diskSizeGB) ? undefined : text(roh.diskSizeGB),
+    ipAllowList: ipListe(roh.ipAllowList),
     highAvailability: roh.highAvailability?.enabled === true,
     readReplicas: sortiert((roh.readReplicas ?? []).map((kopie) => kopie?.name)),
   };
@@ -497,9 +504,11 @@ function datenbankRender(eintrag) {
   if (!Array.isArray(eintrag.readReplicas) || typeof eintrag.highAvailabilityEnabled !== "boolean") {
     throw new Unvollstaendig("Hochverfügbarkeit oder Kopien einer Datenbank");
   }
+  if (!Array.isArray(eintrag.ipAllowList)) throw new Unvollstaendig("Feld ipAllowList einer Datenbank");
   return {
     plan: text(eintrag.plan),
     region: text(eintrag.region),
+    ipAllowList: ipListe(eintrag.ipAllowList),
     postgresMajorVersion: text(eintrag.version),
     databaseName: text(eintrag.databaseName),
     user: text(eintrag.databaseUser),
@@ -513,6 +522,7 @@ function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
   return Object.keys(datei)
+    .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
     .map((feld) => `${name}: ${feld}: ungleich`);
 }
