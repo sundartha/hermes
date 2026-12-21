@@ -921,7 +921,7 @@ const anrufFelderNurIn = {
 };
 
 const MELDUNGS_DATEI = new URL("../../eslint-meldungen.json", import.meta.url);
-const MELDUNGS_TABELLE = existsSync(MELDUNGS_DATEI) ? JSON.parse(readFileSync(MELDUNGS_DATEI, "utf8")) : {};
+const MELDUNGS_TABELLE = JSON.parse(readFileSync(MELDUNGS_DATEI, "utf8"));
 
 const meldungen = {
   supportsAutofix: true,

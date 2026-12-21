@@ -78,7 +78,7 @@
   "prefer-const": {"absicht":"Nie neu zugewiesene Werte sollen als fest erkennbar sein.","weg":"const verwenden."},
   "prefer-rest-params": {"absicht":"arguments ist unlesbar und langsam.","weg":"Rest-Parameter (...werte) verwenden."},
   "prefer-spread": {"absicht":"apply ist veraltet.","weg":"Den Spread-Operator (...liste) verwenden."},
-  "@typescript-eslint/await-thenable": {"absicht":"await auf Nicht-Promises ist ein Denkfehler.","weg":"await entfernen oder die Funktion async machen."},
+  "@typescript-eslint/await-thenable": {"absicht":"await auf Nicht-Promises ist ein Denkfehler.","weg":"await entfernen oder einen Promise erwarten."},
   "@typescript-eslint/ban-ts-comment": {"absicht":"Typfehler sollen behoben, nicht versteckt werden.","weg":"Den Typ korrigieren statt den Fehler zu unterdrücken."},
   "@typescript-eslint/no-array-constructor": {"absicht":"Array() ist mehrdeutig.","weg":"Ein Listenliteral [] schreiben."},
   "@typescript-eslint/no-array-delete": {"absicht":"delete hinterlässt Lücken in Listen.","weg":"splice oder filter verwenden."},
