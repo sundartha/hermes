@@ -138,6 +138,7 @@ async function offeneWackler(github) {
 }
 
 async function geschlosseneWackler(github, titel) {
+  if (titel.length === 0) return [];
   const geschlossene = (await github.alleSeiten(`/issues?state=closed&labels=${WACKELIG}`)).filter(istBotWackelIssue);
   const treffer = titel.map((title) => neuesterBotIssue(geschlossene, title)).filter((issue) => issue !== undefined);
   return Promise.all(treffer.map((issue) => mitLaeufen(github, issue)));
@@ -167,11 +168,11 @@ function ciDatei(umgebung) {
 }
 
 async function masterLaeufe(github, bis, umgebung) {
-  const laeufe = [];
+  const laeufe = new Map();
   for (let nummer = 1; ; nummer += 1) {
     const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei(umgebung)}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
-    laeufe.push(...seite);
-    if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
+    for (const lauf of seite) laeufe.set(lauf.id, lauf);
+    if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return [...laeufe.values()];
   }
 }
 
@@ -209,8 +210,10 @@ export async function wacklerErfassen(github, umgebung) {
     for (const job of jobs.filter(({ conclusion, name }) => conclusion === ROT && kurzerJobName(name) !== SAMMEL_JOB)) logs[job.id] = await github.log(job.id);
   }
   const laufLink = `${umgebung.GITHUB_SERVER_URL}/${umgebung.GITHUB_REPOSITORY}/actions/runs/${umgebung.GITHUB_RUN_ID}/attempts/${umgebung.GITHUB_RUN_ATTEMPT}`;
+  const titel = wacklerTitel(versuche, logs);
+  if (titel.length === 0) return;
   const offeneIssues = await offeneWackler(github);
-  const geschlosseneIssues = await geschlosseneWackler(github, wacklerTitel(versuche, logs));
+  const geschlosseneIssues = await geschlosseneWackler(github, titel);
   const aktionen = wacklerAuswerten({ versuche, logs, offeneIssues, geschlosseneIssues, laufLink });
   for (const { anlegen, kommentieren, wiedereroeffnen } of aktionen) {
     if (anlegen !== undefined) await github.senden("/issues", "POST", anlegen);
