@@ -11,6 +11,7 @@ const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const ANRUFREGELN = path.join("docs", "betrieb", "grafana", "anrufregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
 const UIDS = ["anruf-erfolgsquote", "anruf-annahmezeit", "anruf-abbruchrate"];
+const QUELLEN = path.join("src", "utils");
 
 function kopiere() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "anruf-burnrate-"));
@@ -19,6 +20,7 @@ function kopiere() {
     fs.copyFileSync(path.join(ROOT, datei), path.join(wurzel, datei));
   }
   fs.cpSync(path.join(ROOT, SEITEN), path.join(wurzel, SEITEN), { recursive: true });
+  fs.cpSync(path.join(ROOT, QUELLEN), path.join(wurzel, QUELLEN), { recursive: true });
   return wurzel;
 }
 
@@ -90,7 +92,7 @@ describe("Anruf-Alarme mit Burn-Rate", () => {
     assert.doesNotMatch(lauf.stderr, /anruf-erfolgsquote/);
   });
 
-  it("echte anrufregeln.json enthält anruf-erfolgsquote, anruf-annahmezeit, anruf-abbruchrate und meldet an bereitschaft", () => {
+  it("echte anrufregeln.json enthält anruf-erfolgsquote, anruf-annahmezeit, anruf-abbruchrate und meldet über die Standard-Notification-Policy", () => {
     const wurzel = kopiere();
     const lauf = spawnSync(process.execPath, [SKRIPT, "--wurzel", wurzel], { encoding: "utf8" });
     assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
@@ -100,11 +102,13 @@ describe("Anruf-Alarme mit Burn-Rate", () => {
       UIDS,
     );
     assert.deepEqual(
-      regeln.map((regel) => regel.notification_settings.receiver),
-      ["bereitschaft", "bereitschaft", "bereitschaft"],
+      regeln.filter((regel) => "notification_settings" in regel).map((regel) => regel.uid),
+      [],
+      "keine Anrufregel nennt einen Empfänger, jede meldet über die Standard-Notification-Policy",
     );
     for (const uid of UIDS) {
       assert.ok(fs.existsSync(path.join(wurzel, SEITEN, `${uid}.md`)), uid);
     }
   });
+
 });
