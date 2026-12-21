@@ -105,6 +105,7 @@ function hermesTokenBefunde(vorsatz, ausdruck, namen) {
   const woerter = ausdruck.match(HERMES_TOKEN) ?? [];
   return [...new Set(woerter)]
     .filter((wort) => !namen.some((name) => deckt(wort, name)))
+    .filter((wort) => namen.some((name) => deckt(wort, { name: name.name, endung: "" })))
     .map((wort) => `${vorsatz}: Kennzahl ${wort} gibt es nicht`);
 }
 
