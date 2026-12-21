@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { STRIPE_API_VERSION } from "../../src/billing/stripe.ts";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -46,6 +47,8 @@ const PKCE_BYTES = 32;
 const PFADE_PFAD = "/ersatz/pfade";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
 const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa"]);
+const HILFSDIENST = "ersatz";
+const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade"]);
 const METHODEN = Object.freeze(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const UEBER_BIBLIOTHEK = new Set(["anthropic"]);
 const ANTHROPIC_TEST = new URL("./ersatz-anthropic.test.js", import.meta.url);
@@ -91,6 +94,9 @@ const FEHLGRIFFE = Object.freeze([
   ["PUT", "/v1/customers"],
   ["POST", "/v1/convai/agents/probe"],
   ["POST", "/v2/calls/probe/zwei/actions/hangup"],
+  ["POST", "/status"],
+  ["DELETE", "/status"],
+  ["POST", "/ersatz/pfade"],
 ]);
 
 const laufeAus = promisify(execFile);
@@ -381,8 +387,12 @@ test(
     const liste = await holePfade(ersatz);
     for (const eintrag of liste) {
       assert.ok(
-        DIENSTE.includes(eintrag.dienst),
-        `dienst ist einer von ${DIENSTE.join(", ")}: ${JSON.stringify(eintrag)}`,
+        DIENSTE.includes(eintrag.dienst) || eintrag.dienst === HILFSDIENST,
+        `dienst ist einer von ${[...DIENSTE, HILFSDIENST].join(", ")}: ${JSON.stringify(eintrag)}`,
+      );
+      assert.ok(
+        eintrag.dienst !== HILFSDIENST || !ohneHilfswege(eintrag),
+        `unter dienst ${HILFSDIENST} stehen nur /status und /ersatz/*: ${JSON.stringify(eintrag)}`,
       );
       assert.ok(
         METHODEN.includes(eintrag.methode),
@@ -391,9 +401,17 @@ test(
       assert.match(eintrag.vorlage, /^\/\S*$/, `vorlage ist ein Pfad: ${JSON.stringify(eintrag)}`);
     }
     assert.deepEqual(
-      [...new Set(liste.map((eintrag) => eintrag.dienst))].sort(),
+      [...new Set(liste.map((eintrag) => eintrag.dienst))]
+        .filter((dienst) => dienst !== HILFSDIENST)
+        .sort(),
       [...DIENSTE].sort(),
       "jeder Dienst des Ersatzes steht mit mindestens einem Weg in der Liste",
+    );
+    const schluessel = liste.map(schluesselVon);
+    assert.deepEqual(
+      EIGENE_WEGE.filter((weg) => !schluessel.includes(weg)),
+      [],
+      "auch GET /status und GET /ersatz/pfade stehen in der Liste, die Weiche hat keinen Weg ausserhalb",
     );
     for (const eintrag of liste) {
       const antwort = await ersatz.hole(konkret(eintrag.vorlage), {
@@ -471,7 +489,7 @@ test(
   async (t) => {
     const ersatz = await starteErsatz(t);
     const dienste = [...new Set((await holePfade(ersatz)).map((eintrag) => eintrag.dienst))].filter(
-      (dienst) => !UEBER_BIBLIOTHEK.has(dienst),
+      (dienst) => !UEBER_BIBLIOTHEK.has(dienst) && dienst !== HILFSDIENST,
     );
     assert.deepEqual(
       dienste.filter((dienst) => !ANBIETER.includes(dienst)),
@@ -501,6 +519,11 @@ test(
         `${name}.json enthält keine description, example(s), default, title, summary oder x-*`,
       );
     }
+    assert.equal(
+      ladeFassung("stripe").info?.version,
+      STRIPE_API_VERSION,
+      "info.version der Stripe-Fassung ist STRIPE_API_VERSION aus src/billing/stripe.ts; sonst ist die Fassung neu zu erzeugen",
+    );
     const standards = ladeFassung(OAUTH_STANDARDS);
     assert.deepEqual(
       felderOhneTypOderAbschnitt(standards),
