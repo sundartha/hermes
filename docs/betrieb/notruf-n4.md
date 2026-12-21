@@ -20,4 +20,4 @@ Prüfliste: Kennung N4 in `docs/betrieb/launch-pruefliste.md`. Die Schritte der 
 
 ## Eskalieren
 
-Dauert der Ausfall länger als der Zielwert in `docs/RUNBOOK-RESTORE.md` (Abschnitt RTO/RPO) oder ist Datenverlust möglich, sofort Antonio über den Kontaktpunkt `bereitschaft` ansprechen und beim Hosting-Anbieter ein Ticket öffnen.
+Dauert der Ausfall länger als der Zielwert in `docs/RUNBOOK-RESTORE.md` (Abschnitt RTO/RPO) oder ist Datenverlust möglich, sofort Antonio über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen und beim Hosting-Anbieter ein Ticket öffnen.

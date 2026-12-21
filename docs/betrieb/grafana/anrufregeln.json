@@ -73,9 +73,6 @@
     "annotations": {
       "summary": "Anruf-Erfolgsquote verfehlt das Ziel",
       "runbook_url": "docs/betrieb/alarme/anruf-erfolgsquote.md"
-    },
-    "notification_settings": {
-      "receiver": "bereitschaft"
     }
   },
   {
@@ -92,7 +89,7 @@
         "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
-          "expr": "((sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[1h])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[1h]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[1h])) > 0.144 and (sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[5m])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[5m]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[1h])) >= 20) or ((sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[6h])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[6h]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[6h])) > 0.06 and (sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[30m])) - sum(increase(hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}[30m]))) / sum(increase(hermes_call_answer_time_count{direction=\"inbound\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[6h])) >= 20)"
+          "expr": "((sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[1h])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[1h]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[1h])) > 0.144 and (sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[5m])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[5m]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[1h])) >= 20) or ((sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[6h])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[6h]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[6h])) > 0.06 and (sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[30m])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[30m]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[6h])) >= 20)"
         }
       },
       {
@@ -142,8 +139,8 @@
       ],
       "mindestAnrufe": 20,
       "menge": "hermes_call_started_total{direction=\"inbound\"}",
-      "gesamt": "hermes_call_answer_time_count{direction=\"inbound\"}",
-      "gut": "hermes_call_answer_time_bucket{le=\"5\",direction=\"inbound\"}"
+      "gesamt": "hermes_call_answer_time_seconds_count{direction=\"inbound\"}",
+      "gut": "hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}"
     },
     "noDataState": "OK",
     "for": "2m",
@@ -153,9 +150,6 @@
     "annotations": {
       "summary": "Annahmezeit der Anrufe verfehlt das Ziel",
       "runbook_url": "docs/betrieb/alarme/anruf-annahmezeit.md"
-    },
-    "notification_settings": {
-      "receiver": "bereitschaft"
     }
   },
   {
@@ -232,9 +226,6 @@
     "annotations": {
       "summary": "Abbruchrate der Anrufe verfehlt das Ziel",
       "runbook_url": "docs/betrieb/alarme/anruf-abbruchrate.md"
-    },
-    "notification_settings": {
-      "receiver": "bereitschaft"
     }
   }
 ]

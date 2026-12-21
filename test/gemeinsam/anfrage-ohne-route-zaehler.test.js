@@ -108,7 +108,7 @@ test("Das Panel Anfragen ohne Route deckt den Zaehler: ohne den Ausdruck meldet 
   const datei = path.join(ziel, "dashboard.json");
   const dashboard = JSON.parse(fs.readFileSync(datei, "utf8"));
   const panel = dashboard.panels.find((p) => p.title === "Anfragen ohne Route");
-  panel.targets[0].expr = "sum(rate(hermes_http_server_duration_count[5m]))";
+  panel.targets[0].expr = "sum(rate(hermes_http_server_duration_milliseconds_count[5m]))";
   fs.writeFileSync(datei, JSON.stringify(dashboard));
   const befund = lauf();
   assert.match(befund.stdout + befund.stderr, /hermes\.http\.server\.ohne_route: kein Panel/);

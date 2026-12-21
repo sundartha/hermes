@@ -10,12 +10,14 @@ import { ROOT } from "../helpers.js";
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const REGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
+const QUELLEN = path.join("src", "utils");
 
 function kopiere() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "alarmanleitungen-"));
   fs.mkdirSync(path.join(wurzel, "docs", "betrieb", "grafana"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, REGELN), path.join(wurzel, REGELN));
   fs.cpSync(path.join(ROOT, SEITEN), path.join(wurzel, SEITEN), { recursive: true });
+  fs.cpSync(path.join(ROOT, QUELLEN), path.join(wurzel, QUELLEN), { recursive: true });
   return wurzel;
 }
 

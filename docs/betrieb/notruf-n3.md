@@ -20,4 +20,4 @@ Ein Mandant meldet, dass Anrufe abgewiesen werden, oder die Ausgaben eines Manda
 
 ## Eskalieren
 
-Über den Kontaktpunkt `bereitschaft` Antonio ansprechen, sobald Ausgaben nicht erklärbar sind oder mehrere Mandanten betroffen sind.
+Über den Alarmweg aus `docs/betrieb/bereitschaft.md` Antonio ansprechen, sobald Ausgaben nicht erklärbar sind oder mehrere Mandanten betroffen sind.

@@ -20,7 +20,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket[5m])))"
         }
       ]
     },
@@ -41,7 +41,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_anbieter_dauer_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_anbieter_dauer_milliseconds_bucket[5m])))"
         }
       ]
     },
@@ -83,7 +83,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_eventloop_delay_p99)"
+          "expr": "max(hermes_eventloop_delay_p99_milliseconds)"
         }
       ]
     },
@@ -104,7 +104,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_eventloop_delay_max)"
+          "expr": "max(hermes_eventloop_delay_max_milliseconds)"
         }
       ]
     },
@@ -188,7 +188,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(hermes_queue_oldest_age)"
+          "expr": "max(hermes_queue_oldest_age_seconds)"
         }
       ]
     },
@@ -319,7 +319,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_duration_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_duration_seconds_bucket[5m])))",
           "legendFormat": "{{direction}}"
         }
       ]
@@ -341,7 +341,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_answer_time_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, direction) (rate(hermes_call_answer_time_seconds_bucket[5m])))",
           "legendFormat": "{{direction}}"
         }
       ]
@@ -363,7 +363,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_store_save_duration_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hermes_store_save_duration_seconds_bucket[5m])))"
         }
       ]
     },
@@ -427,7 +427,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(hermes_http_server_duration_bucket[5m]))))",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(hermes_http_server_duration_milliseconds_bucket[5m]))))",
           "legendFormat": "{{route}}"
         }
       ]
@@ -449,7 +449,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (route) (rate(hermes_http_server_duration_count[5m])))",
+          "expr": "topk(10, sum by (route) (rate(hermes_http_server_duration_milliseconds_count[5m])))",
           "legendFormat": "{{route}}"
         }
       ]
