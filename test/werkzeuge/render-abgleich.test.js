@@ -599,14 +599,14 @@ const PLAENE = [
   ["starter gegen starter", "starter", "starter", GLEICH],
   ["starter gegen 0.5c-512mb", "starter", "0.5c-512mb", UNTERSCHIEDE],
   ["starter gegen 1c-2g", "starter", "1c-2g", UNTERSCHIEDE],
-  ["pro plus gegen pro_plus", "pro plus", "pro_plus", UNTERSCHIEDE],
+  ["pro plus gegen pro_plus", "pro plus", "pro_plus", GLEICH],
   ["pro plus gegen 4c-8g", "pro plus", "4c-8g", UNTERSCHIEDE],
 ];
 
 for (const [fall, datei, render, erwartet] of PLAENE) {
   test(`Plan ${fall}: Exit ${erwartet}`, async () => {
     const ergebnis = await abgleich({ datei: planInDatei(datei), stand: standMit(details("plan", render)) });
-    assertExit(ergebnis, erwartet, `der Plan wird wörtlich verglichen, ein fehlender Plan gilt als starter (${fall})`);
+    assertExit(ergebnis, erwartet, `der Plan wird verglichen, Leerzeichen, Bindestrich und Unterstrich in der Kennung gelten gleich, ein fehlender Plan gilt als starter (${fall})`);
     if (erwartet === UNTERSCHIEDE) assertUnterschied(ergebnis, AGENT, "plan");
     else assertKeinUnterschied(ergebnis, AGENT, "plan");
   });
@@ -1261,6 +1261,38 @@ test("2b: Datenbank mit plan basic-256mb in der Datei, Render zeigt basic_256mb:
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, GLEICH, "die Blueprint-Kennung mit Bindestrich und die API-Kennung mit Unterstrich nennen denselben Plan");
   assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+});
+
+const PLAN_BLUEPRINT_LEERZEICHEN = "pro plus";
+const PLAN_API_UNTERSTRICH = "pro_plus";
+const PLAN_ECHT_ANDERS = "pro_max";
+
+test(`1b: Key-Value-Speicher mit plan ${PLAN_BLUEPRINT_LEERZEICHEN} in der Datei, Render zeigt ${PLAN_API_UNTERSTRICH}: Exit 0, gleiche Kennung`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { plan: PLAN_BLUEPRINT_LEERZEICHEN }), stand: speicherStand({ plan: PLAN_API_UNTERSTRICH }) });
+  assertExit(ergebnis, GLEICH, "die Blueprint-Kennung mit Leerzeichen und die API-Kennung mit Unterstrich nennen denselben Plan");
+  assertKeinUnterschied(ergebnis, HERMES_SPEICHER, "plan");
+});
+
+test(`1b: Key-Value-Speicher mit plan ${PLAN_BLUEPRINT_LEERZEICHEN} in der Datei, Render zeigt ${PLAN_ECHT_ANDERS}: Exit 1, plan genannt`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { plan: PLAN_BLUEPRINT_LEERZEICHEN }), stand: speicherStand({ plan: PLAN_ECHT_ANDERS }) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein echt anderer Plan bleibt ein Unterschied");
+  assertUnterschied(ergebnis, HERMES_SPEICHER, "plan");
+});
+
+test(`1b: Datenbank mit plan ${PLAN_BLUEPRINT_LEERZEICHEN} in der Datei, Render zeigt ${PLAN_API_UNTERSTRICH}: Exit 0, gleiche Kennung`, async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), plan: PLAN_BLUEPRINT_LEERZEICHEN }] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: PLAN_API_UNTERSTRICH }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "die Blueprint-Kennung mit Leerzeichen und die API-Kennung mit Unterstrich nennen denselben Plan");
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+});
+
+test(`1b: Datenbank mit plan ${PLAN_BLUEPRINT_LEERZEICHEN} in der Datei, Render zeigt ${PLAN_ECHT_ANDERS}: Exit 1, plan genannt`, async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), plan: PLAN_BLUEPRINT_LEERZEICHEN }] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: PLAN_ECHT_ANDERS }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein echt anderer Plan bleibt ein Unterschied");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
 });
 
 const ROUTE_ALLES = { type: "rewrite", source: "/*", destination: "/index.html" };
