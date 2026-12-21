@@ -113,3 +113,33 @@ test("im Erfolgsfall unter einer Rolle ohne RLS-Umgehung und fremdem Kontext ist
   assert.deepEqual(await bestand(db, KUNDE), LEERER_BESTAND);
   assert.deepEqual(await bestand(db, ANDERER), VOLLER_BESTAND);
 });
+
+const runnerMitAbrissBeimZuruecknehmen = (db, verworfen) => ({
+  withClient: (arbeit) =>
+    arbeit(
+      {
+        query: async (text, werte) => {
+          if (text !== "ROLLBACK") return db.query(text, werte);
+          await db.query(text, werte);
+          throw new Error("Verbindung beim Zuruecknehmen abgerissen");
+        },
+        exec: (sql) => db.exec(sql),
+      },
+      (fehler) => verworfen.push(fehler),
+    ),
+});
+
+test("scheitert nach gescheitertem Loeschen auch das Zuruecknehmen, wird die Verbindung verworfen und eraseTenantData lehnt mit dem urspruenglichen Fehler ab", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const verworfen = [];
+  const store = makePgStore(runnerMitAbrissBeimZuruecknehmen(db, verworfen));
+  await store.init();
+  await mandantMitGespraech(db, { tenantId: KUNDE, anrufId: ANRUF_DES_KUNDEN, zeilen: ["Guten Tag", "Bis Donnerstag"] });
+  await kontext(db, BOOTSTRAP_TENANT_ID);
+  await verbieten(db, "notification");
+
+  await assert.rejects(store.eraseTenantData(KUNDE), /verboten/);
+
+  assert.equal(verworfen.length, 1, "scheitert das Zuruecknehmen, muss die Verbindung verworfen werden, statt mit offener Transaktion in den Pool zu gehen");
+  assert.match(verworfen[0].message, /abgerissen/);
+});
