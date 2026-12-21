@@ -2,7 +2,16 @@ export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
 
+export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+
 const KUNDE = "kunde";
+const WEB = "web";
+const NEUKUNDEN = "neukunden";
+const WEB_START_MIN = 1;
+const RAMPEN_ENDEN = 2;
+const WEB_ZEITEINHEIT_MIN = 10;
+const NEUKUNDEN_ANZAHL = 200;
+const NEUKUNDEN_START = "5m";
 const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
 const MIN_VUS = 10;
@@ -41,22 +50,84 @@ function profilFuer(art, rate) {
   return { executor: "constant-arrival-rate", ...KONSTANT[art] };
 }
 
-function hoechsteRate(profil) {
-  return profil.stages === undefined ? profil.rate : Math.max(profil.startRate, ...profil.stages.map((stufe) => stufe.target));
+function verlaufVon(profil) {
+  const stufen = profil.stages ?? [{ duration: profil.duration, target: profil.rate }];
+  return { startRate: profil.startRate ?? profil.rate, stufen };
+}
+
+export function niedrigsteKundenRate(art, rate) {
+  const { startRate, stufen } = verlaufVon(profilFuer(waehleArt(art), rate));
+  return Math.min(startRate, ...stufen.map((stufe) => stufe.target));
+}
+
+function besucheJe10Min(kunden) {
+  return Math.round(kunden * ANTEILE.webBesucheJeKundeJe10Min);
+}
+
+function webProfil({ startRate, stufen }) {
+  let rate = startRate;
+  let ende = 0;
+  let kunden = 0;
+  let webEnde = WEB_START_MIN;
+  const stages = [];
+  for (const stufe of stufen) {
+    const dauer = Number.parseInt(stufe.duration, 10);
+    ende += dauer;
+    kunden += ((rate + stufe.target) / RAMPEN_ENDEN) * dauer;
+    rate = stufe.target;
+    if (ende > webEnde) {
+      stages.push({ duration: `${ende - webEnde}m`, target: besucheJe10Min(kunden) });
+      webEnde = ende;
+    }
+  }
+  return { startRate: besucheJe10Min(startRate * WEB_START_MIN), stages };
+}
+
+function hoechsteRate(startRate, stufen) {
+  return Math.max(startRate, ...stufen.map((stufe) => stufe.target));
+}
+
+function vusFuer(jeMinute) {
+  return {
+    preAllocatedVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * VORAB_FAKTOR)),
+    maxVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * HOECHST_FAKTOR)),
+  };
 }
 
 export function kundenSzenarien(art, rate) {
   const name = waehleArt(art);
   const profil = profilFuer(name, rate);
-  const spitze = hoechsteRate(profil);
-  return {
+  const verlauf = verlaufVon(profil);
+  const web = webProfil(verlauf);
+  const webStart = `${WEB_START_MIN}m`;
+  const szenarien = {
     [KUNDE]: {
       ...profil,
       timeUnit: JE_MINUTE,
-      preAllocatedVUs: Math.max(MIN_VUS, spitze * VORAB_FAKTOR),
-      maxVUs: Math.max(MIN_VUS, spitze * HOECHST_FAKTOR),
+      ...vusFuer(hoechsteRate(verlauf.startRate, verlauf.stufen)),
       gracefulStop: AUSLAUF,
       exec: KUNDE,
     },
+    [WEB]: {
+      executor: "ramping-arrival-rate",
+      startTime: webStart,
+      timeUnit: `${WEB_ZEITEINHEIT_MIN}m`,
+      ...web,
+      ...vusFuer(hoechsteRate(web.startRate, web.stages) / WEB_ZEITEINHEIT_MIN),
+      gracefulStop: AUSLAUF,
+      exec: WEB,
+    },
+    web_erster: { executor: "shared-iterations", vus: 1, iterations: 1, startTime: webStart, gracefulStop: AUSLAUF, exec: WEB },
   };
+  if (name === "spitze") {
+    szenarien[NEUKUNDEN] = {
+      executor: "per-vu-iterations",
+      vus: NEUKUNDEN_ANZAHL,
+      iterations: 1,
+      startTime: NEUKUNDEN_START,
+      gracefulStop: AUSLAUF,
+      exec: NEUKUNDEN,
+    };
+  }
+  return szenarien;
 }
