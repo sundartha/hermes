@@ -398,6 +398,21 @@ for (const [feld, dateiAendern, standard, abweichend, namen] of STANDARD_FELDER)
   });
 }
 
+const CRON = "hermes-cron";
+const cronInDatei = () => ({ type: "cron", name: CRON, runtime: "node", schedule: "0 3 * * *", buildCommand: "npm ci", startCommand: "node tools/nichts.mjs" });
+
+for (const [fall, name, eintrag] of [
+  ["statische Seite", WEB, () => webInDatei("DENY")],
+  ["Cron-Job", CRON, cronInDatei],
+]) {
+  test(`${fall} ${name} steht in render.yaml und fehlt bei Render: Exit 1, „${name}: fehlt bei Render“`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMit((inhalt) => inhalt.services.push(eintrag())) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein Eintrag der Datei, den Render nicht hat, ist ein Unterschied (${fall})`);
+    assert.ok(zeileMit(ergebnis, `${name}: fehlt bei Render`), `die Ausgabe nennt „${name}: fehlt bei Render“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis);
+  });
+}
+
 test("S13: Datei ohne repo und branch, Render zeigt das Hermes-Repo auf master: Exit 0", async () => {
   const datei = blaupause();
   for (const dienst of datei.services) assert.ok(!("repo" in dienst) && !("branch" in dienst), `${dienst.name} lässt repo und branch weg wie render.yaml`);
@@ -585,17 +600,19 @@ const planInDatei = (plan) => dateiMit((inhalt) => {
 });
 
 const PLAENE = [
-  ["fehlt in der Datei, Render 0.5c-512mb", null, "0.5c-512mb", GLEICH],
-  ["starter gegen 0.5c-512mb", "starter", "0.5c-512mb", GLEICH],
+  ["fehlt in der Datei, Render starter (Standard der Blueprint-Referenz)", null, "starter", GLEICH],
+  ["fehlt in der Datei, Render 0.5c-512mb", null, "0.5c-512mb", UNTERSCHIEDE],
+  ["starter gegen starter", "starter", "starter", GLEICH],
+  ["starter gegen 0.5c-512mb", "starter", "0.5c-512mb", UNTERSCHIEDE],
   ["starter gegen 1c-2g", "starter", "1c-2g", UNTERSCHIEDE],
-  ["pro plus gegen pro_plus", "pro plus", "pro_plus", GLEICH],
-  ["pro plus gegen 4c-8g", "pro plus", "4c-8g", GLEICH],
+  ["pro plus gegen pro_plus", "pro plus", "pro_plus", UNTERSCHIEDE],
+  ["pro plus gegen 4c-8g", "pro plus", "4c-8g", UNTERSCHIEDE],
 ];
 
 for (const [fall, datei, render, erwartet] of PLAENE) {
   test(`Plan ${fall}: Exit ${erwartet}`, async () => {
     const ergebnis = await abgleich({ datei: planInDatei(datei), stand: standMit(details("plan", render)) });
-    assertExit(ergebnis, erwartet, `alte und neue Kennungen eines Plans werden gleich abgebildet (${fall})`);
+    assertExit(ergebnis, erwartet, `der Plan wird wörtlich verglichen, ein fehlender Plan gilt als starter (${fall})`);
     if (erwartet === UNTERSCHIEDE) assertUnterschied(ergebnis, AGENT, "plan");
     else assertKeinUnterschied(ergebnis, AGENT, "plan");
   });
