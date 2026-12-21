@@ -1066,3 +1066,84 @@ test("2b: Lesekopie bei Render, die Datei nennt sie nicht unter readReplicas: Ex
   assertUnterschied(ergebnis, HAUPTDATENBANK, "readReplicas");
   assert.ok(!zeileMit(ergebnis, LESEKOPIE, "nur bei Render"), `${LESEKOPIE} steht nicht als eigene Datenbank „nur bei Render“ da:\n${ergebnis.text}`);
 });
+
+test(`2b/4c: leere IP-Freigabeliste in der Datei: Exit 1, „${IP_LISTE_UNGLEICH}“`, async () => {
+  const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [] };
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "auch eine leere IP-Freigabeliste in der Datei ist ein Unterschied, denn sie sperrt beim Verknüpfen alle Verbindungen von außen");
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
+
+test(`2b/4c: IP-Freigabeliste in der Datei und bei Render gesetzt: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+  const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] };
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste in der Datei ist immer ein Unterschied, auch wenn Render ebenfalls eine hat");
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
+
+const HERMES_SPEICHER = "hermes-cache";
+const FREMDER_SPEICHER = "kunde-fremd-cache";
+const speicherBeiRender = (...namen) => standMit((inhalt) => inhalt.speicher.push(...namen.map(speicherAmRender)));
+const speicherInDatei = (typ) => dateiMit((inhalt) => inhalt.services.push({ type: typ, name: HERMES_SPEICHER, plan: "starter", region: "frankfurt", ipAllowList: [] }));
+
+test(`1d: Hermes-Key-Value-Speicher nur bei Render: Exit 1, „${HERMES_SPEICHER}: ${NUR_BEI_RENDER}, nicht in der Datei“`, async () => {
+  const ergebnis = await abgleich({ stand: speicherBeiRender(HERMES_SPEICHER) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Hermes-Key-Value-Speicher, der in der Datei fehlt, ist ein Unterschied wie bei Datenbanken");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, "nur bei Render, nicht in der Datei"), `die Ausgabe nennt ${HERMES_SPEICHER} als „nur bei Render, nicht in der Datei“:\n${ergebnis.text}`);
+  assertNurGet(ergebnis);
+});
+
+test("1d: fremder Key-Value-Speicher nur bei Render: Exit 0, kein Unterschied", async () => {
+  const ergebnis = await abgleich({ stand: speicherBeiRender(FREMDER_SPEICHER) });
+  assertExit(ergebnis, GLEICH, "ein fremder Key-Value-Speicher ist kein Unterschied");
+  assert.ok(!zeileMit(ergebnis, FREMDER_SPEICHER, NUR_BEI_RENDER), `der fremde Speicher steht nicht als „${NUR_BEI_RENDER}“ da:\n${ergebnis.text}`);
+});
+
+for (const typ of ["keyvalue", "redis"]) {
+  test(`Key-Value-Speicher mit type ${typ} in der Datei, Render hat ihn unter /key-value: Exit 0, nicht „fehlt bei Render“`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei(typ), stand: speicherBeiRender(HERMES_SPEICHER) });
+    assertExit(ergebnis, GLEICH, "ein Key-Value-Speicher der Datei wird gegen GET /key-value abgeglichen");
+    assert.ok(!zeileMit(ergebnis, HERMES_SPEICHER, "fehlt bei Render"), `${HERMES_SPEICHER} gilt nicht als fehlend:\n${ergebnis.text}`);
+    assert.ok(angefragt(ergebnis, (pfad) => pfad === "/key-value"), "die Key-Value-Speicher werden mit GET /key-value gelesen");
+  });
+
+  test(`Key-Value-Speicher mit type ${typ} in der Datei, Render hat ihn nicht: Exit 1, „${HERMES_SPEICHER}: fehlt bei Render“`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei(typ) });
+    assertExit(ergebnis, UNTERSCHIEDE, "ein Key-Value-Speicher der Datei, den Render nicht hat, ist ein Unterschied");
+    assert.ok(zeileMit(ergebnis, `${HERMES_SPEICHER}: fehlt bei Render`), `die Ausgabe nennt „${HERMES_SPEICHER}: fehlt bei Render“:\n${ergebnis.text}`);
+  });
+}
+
+test("2b: Datenbank mit plan basic-256mb in der Datei, Render zeigt basic_256mb: Exit 0, gleiche Kennung", async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), plan: "basic-256mb" }] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: "basic_256mb" }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "die Blueprint-Kennung mit Bindestrich und die API-Kennung mit Unterstrich nennen denselben Plan");
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+});
+
+const ROUTE_ALLES = { type: "rewrite", source: "/*", destination: "/index.html" };
+const ueberschneidendeRouten = () => [{ ...SEITEN_WEITERLEITUNG }, { ...ROUTE_ALLES }];
+
+test("S14: Routen mit überschneidenden Quellen (redirect /alt/* vor rewrite /*) in der Datei vertauscht: Exit 1, routes genannt", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: ueberschneidendeRouten().reverse() }));
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: ueberschneidendeRouten() }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "bei Render gilt die erste passende Route; vertauschte Routen mit überschneidenden Quellen ändern das Verhalten der Website");
+  assertUnterschied(ergebnis, WEB, "routes");
+  assertVerborgen(ergebnis, SEITEN_WEITERLEITUNG.destination, ROUTE_ALLES.destination);
+});
+
+test("S14: Routen mit überschneidenden Quellen in derselben Reihenfolge: Exit 0", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: ueberschneidendeRouten() }));
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: ueberschneidendeRouten() }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "überschneidende Routen in derselben Reihenfolge sind kein Unterschied");
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+});
