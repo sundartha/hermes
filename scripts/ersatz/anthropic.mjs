@@ -1,4 +1,4 @@
-import { antworteJson, HTTP_FEHLER, HTTP_OK, jsonVon } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_OK, jsonVon, weg } from "./hilfe.mjs";
 
 const NACHRICHTEN_PFAD = "/v1/messages";
 const NUTZUNG = Object.freeze({ input_tokens: 10, output_tokens: 5 });
@@ -108,7 +108,7 @@ export function erzeugeAnthropic() {
   return {
     name: "anthropic",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { type: "error", error: { type: "api_error", message: "Ersatz: erfundener Fehler" } }),
-    passt: (methode, pfad) => methode === "POST" && pfad === NACHRICHTEN_PFAD,
+    wege: [weg("POST", NACHRICHTEN_PFAD)],
     behandle({ roh, antwort, nichtUmgesetzt }) {
       const koerper = jsonVon(roh);
       if (verlangtFehlendesWerkzeug(koerper)) return nichtUmgesetzt();

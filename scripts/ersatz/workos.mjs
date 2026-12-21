@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, musterVon, weg } from "./hilfe.mjs";
 
 const HTTP_UMLEITUNG = 302;
 const CODE_BYTES = 24;
@@ -22,8 +22,9 @@ const ERSATZ_NAME = Object.freeze({ first_name: "Erika", last_name: "Lastkunde" 
 const AUTHORIZE_PFAD = "/user_management/authorize";
 const AUTHENTICATE_PFAD = "/user_management/authenticate";
 const LOGOUT_PFAD = "/user_management/sessions/logout";
-const NUTZER_MUSTER = /^\/user_management\/users\/([^/]+)$/;
-const DISCOVERY_PFADE = new Set(["/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"]);
+const NUTZER_VORLAGE = "/user_management/users/{id}";
+const NUTZER_MUSTER = musterVon(NUTZER_VORLAGE);
+const DISCOVERY_PFADE = Object.freeze(["/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"]);
 const JWKS_PFAD = "/jwks";
 const OAUTH_AUTHORIZE_PFAD = "/oauth/authorize";
 const OAUTH_TOKEN_PFAD = "/oauth/token";
@@ -195,12 +196,12 @@ export function erzeugeWorkos(umgebung) {
   ];
   const finde = (methode, pfad) => wege.find(([weg, ziel]) => weg === methode && ziel === pfad)?.[2];
   const nutzerPfad = (methode, pfad) => methode === "GET" && NUTZER_MUSTER.test(pfad);
-  const entdeckung = (methode, pfad) => methode === "GET" && DISCOVERY_PFADE.has(pfad);
+  const entdeckung = (methode, pfad) => methode === "GET" && DISCOVERY_PFADE.includes(pfad);
 
   return {
     name: "workos",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz: erfundener Fehler" }),
-    passt: (methode, pfad) => Boolean(finde(methode, pfad)) || nutzerPfad(methode, pfad) || entdeckung(methode, pfad),
+    wege: [...wege.map(([methode, pfad]) => weg(methode, pfad)), weg("GET", NUTZER_VORLAGE), ...DISCOVERY_PFADE.map((pfad) => weg("GET", pfad))],
     behandle(kontext) {
       const { methode, pfad, antwort } = kontext;
       const weg = () => {

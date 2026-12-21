@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
 
 const VORWAHLEN = Object.freeze({ DE: "+49", AT: "+43", CH: "+41", GB: "+44", US: "+1", FR: "+33", NL: "+31" });
 const STANDARD_LAND = "DE";
@@ -15,7 +15,8 @@ const LEITUNG_STELLEN = 4;
 const SUCHE_HOECHSTENS = 50;
 const ERFOLG = "success";
 const FEHLER = "failure";
-const NUMMERN_MUSTER = /^\/v2\/phone_numbers\/([^/]+)$/;
+const NUMMER_VORLAGE = "/v2/phone_numbers/{id}";
+const NUMMERN_MUSTER = musterVon(NUMMER_VORLAGE);
 
 const PFADE = Object.freeze({
   suche: "/v2/available_phone_numbers",
@@ -99,10 +100,7 @@ export function erzeugeNummern() {
   ]);
 
   return {
-    passt: (methode, pfad) =>
-      (methode === "GET" && GET_PFADE.has(pfad)) ||
-      (methode === "POST" && (pfad === PFADE.bestellungen || pfad === PFADE.sms)) ||
-      (methode === "DELETE" && NUMMERN_MUSTER.test(pfad)),
+    wege: [...[...GET_PFADE].map((pfad) => weg("GET", pfad)), weg("POST", PFADE.bestellungen), weg("POST", PFADE.sms), weg("DELETE", NUMMER_VORLAGE)],
     behandle({ methode, pfad, abfrage, roh, antwort }) {
       if (methode === "GET") return lesePfade.get(pfad)(abfrage, antwort);
       if (methode === "DELETE") return gibFrei(NUMMERN_MUSTER.exec(pfad)[1], antwort);

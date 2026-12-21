@@ -1,4 +1,4 @@
-import { antworteJson, HTTP_FEHLER, HTTP_OK } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_OK, weg } from "./hilfe.mjs";
 
 const SUCHE_PFAD = "/search";
 
@@ -11,7 +11,7 @@ export function erzeugeExa() {
   return {
     name: "exa",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { error: "Ersatz: erfundener Fehler" }),
-    passt: (methode, pfad) => methode === "POST" && pfad === SUCHE_PFAD,
+    wege: [weg("POST", SUCHE_PFAD)],
     behandle: ({ antwort }) => antworteJson(antwort, HTTP_OK, { results: TREFFER }),
   };
 }
