@@ -10,7 +10,6 @@ import { test } from "node:test";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { nowSeconds } from "../helpers.js";
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { starteLokaleUmgebung } from "../../scripts/last/umgebung.mjs";
 import { baueWebhooks, fremderSigner, signerAusPem } from "../../scripts/last/webhooks.mjs";
 
@@ -24,20 +23,9 @@ const UEBER_REPLAY_FENSTER_MS = UEBER_REPLAY_FENSTER_S * MS_JE_SEKUNDE;
 const WEBHOOKS_IM_TEST = 3;
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
-const STRESS_STUFEN = 9;
 const POSTGRES_TESTFRIST = { timeout: 180_000 };
 const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
 const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
-const STAGING_UMGEBUNG = Object.freeze({
-  ART: "stress",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_TEST_TOKEN: "test-token-nur-im-test",
-  STAGING_TELNYX_PRIVATE_KEY: PEM,
-  GITHUB_SHA: COMMIT,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
 
 const gut = (werte = {}) => ({ fehlerquoteProzent: 0.2, verloreneAnrufe: 0, wartezeitSekunden: 1, routen: [{ name: "r", istMs: 1, budgetMs: 2 }], ...werte });
 const nurFehlerquoteRot = () => gut({ fehlerquoteProzent: 0.6 });
@@ -138,41 +126,6 @@ test("Lastlauf frisch signiert: ohne Wiederholung traegt der eine k6-Aufruf den 
     );
     pruefeSignaturen(konfiguration, SCHLUESSEL.publicKey);
     assert.ok(!text.includes("PRIVATE KEY"), "die k6-Konfiguration enthaelt keinen privaten Schluessel");
-  });
-});
-
-function stagingStressAufbau() {
-  const k6 = [];
-  const abfrage = async (url) => {
-    const adresse = new URL(url);
-    if (adresse.origin === STAGING_UMGEBUNG.STAGING_METRIK_URL) {
-      return new Response(JSON.stringify({ status: "success", data: { result: [{ value: [0, "0"] }] } }), { status: HTTP_OK });
-    }
-    if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
-    return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
-  };
-  const fuehreAus = async (befehl, konfiguration) => {
-    k6.push(JSON.stringify(konfiguration));
-    return gut({ fehlerquoteProzent: 0.1 });
-  };
-  const jetztMs = () => START_MS + k6.length * UEBER_REPLAY_FENSTER_MS;
-  return { k6, optionen: { umgebung: STAGING_UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs } };
-}
-
-test("Staging-Stresslauf frisch signiert: jede Stufe traegt Webhooks mit dem Zeitstempel ihres eigenen k6-Aufrufs", async () => {
-  const { k6, optionen } = stagingStressAufbau();
-  await fuehreStagingLastlaufAus(optionen);
-  assert.equal(k6.length, STRESS_STUFEN);
-  k6.forEach((text, stufe) => {
-    const konfiguration = JSON.parse(text);
-    const erwartetS = START_S + stufe * UEBER_REPLAY_FENSTER_S;
-    assert.ok(
-      zeitstempel(konfiguration).every((wert) => wert === String(erwartetS)),
-      `Stufe ${stufe + 1}: alle Webhooks mit telnyx-timestamp ${erwartetS}, war ${[...new Set(zeitstempel(konfiguration))]}`,
-    );
-    pruefeSignaturen(konfiguration, SCHLUESSEL.publicKey);
-    assert.ok(!text.includes("PRIVATE KEY"), `Stufe ${stufe + 1}: die k6-Konfiguration enthaelt keinen privaten Schluessel`);
-    assert.ok(!text.includes(PEM.trim()), `Stufe ${stufe + 1}: die k6-Konfiguration enthaelt nicht den Staging-Schluessel`);
   });
 });
 

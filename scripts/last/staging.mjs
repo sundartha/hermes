@@ -6,7 +6,6 @@ import { ART_STRESS, waehleArt } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
-import { baueWebhooks, fremderSigner, signerAusPem, WEBHOOKS_JE_LAUF } from "./webhooks.mjs";
 import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -14,15 +13,17 @@ const ANRUFE_KOPF = "x-hermes-anrufe";
 const OHNE_ECHTE_TELEFONIE = "attrappe";
 const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
+const HTTP_WEITERLEITUNG_AB = 300;
+const HTTP_WEITERLEITUNG_BIS = 400;
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
-const MS_JE_SEKUNDE = 1000;
-const SZENARIEN = Object.freeze(["mcp_anmeldung", "anruf", "webhooks"]);
-const AUSGELASSEN = Object.freeze(["route_webhook_elevenlabs", "route_app_login"]);
+const LOGIN_PFAD = "/auth/login";
+const ERSATZ_STATUS_PFAD = "/status";
+const KURZLAUF_STUFE = 0;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
-  testToken: "STAGING_TEST_TOKEN",
-  telnyxSchluessel: "STAGING_TELNYX_PRIVATE_KEY",
+  ersatzZugang: "STAGING_ERSATZ_ZUGANG",
+  ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
   commit: "GITHUB_SHA",
 });
 const GEHEIMNISSE_STRESS = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
@@ -39,43 +40,49 @@ function leseGeheimnisse(umgebung, art) {
   );
 }
 
-async function hole(abfrage, url, kopf) {
+function leseErsatzUrsprung(adresse) {
+  const ziel = URL.canParse(adresse) ? new URL(adresse) : undefined;
+  if (ziel === undefined || ziel.protocol !== "https:" || ziel.username !== "" || ziel.password !== "") abbruch("ersatz_adresse_unerlaubt");
+  return ziel.origin;
+}
+
+async function hole(abfrage, url, { kopf = {}, umleitung = "error", grund = "staging_nicht_erreichbar" } = {}) {
   try {
-    return await abfrage(url, { headers: kopf, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
+    return await abfrage(url, { headers: kopf, redirect: umleitung, signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
   } catch {
-    return abbruch("staging_nicht_erreichbar");
+    return abbruch(grund);
   }
 }
 
 async function pruefeStand({ abfrage, basis, commit }) {
-  const antwort = await hole(abfrage, `${basis}/healthz`, {});
+  const antwort = await hole(abfrage, `${basis}/healthz`);
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
   if (koerper.commit !== commit) abbruch("stand_unerwartet");
 }
 
 async function pruefeTelefonie({ abfrage, basis, statusToken }) {
-  const antwort = await hole(abfrage, `${basis}/intern/status`, { authorization: `Bearer ${statusToken}` });
+  const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
   if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
 }
 
-function baueSignierer(werte) {
-  const echt = signerAusPem(werte.telnyxSchluessel);
-  const fremd = fremderSigner();
-  return (zeitpunktS) => ({
-    gueltig: baueWebhooks(echt, WEBHOOKS_JE_LAUF, zeitpunktS),
-    ungueltig: baueWebhooks(fremd, WEBHOOKS_JE_LAUF, zeitpunktS),
-  });
+async function pruefeErsatzStatus({ abfrage, ersatz }) {
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
+  const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
+  if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
 }
 
-function baueKonfiguration({ basis, werte, art }) {
-  return {
-    art,
-    ziele: [basis],
-    tokens: [werte.testToken],
-    werkzeugToken: "",
-    szenarien: SZENARIEN,
-    ausgelassen: AUSGELASSEN,
-  };
+function zeigtAufUrsprung(antwort, basis, ursprung) {
+  const ziel = antwort.status >= HTTP_WEITERLEITUNG_AB && antwort.status < HTTP_WEITERLEITUNG_BIS ? antwort.headers.get("location") : null;
+  return ziel !== null && URL.canParse(ziel, basis) && new URL(ziel, basis).origin === ursprung;
+}
+
+async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
+  const antwort = await hole(abfrage, `${basis}${LOGIN_PFAD}`, { umleitung: "manual" });
+  if (!zeigtAufUrsprung(antwort, basis, ersatz)) abbruch("ersatz_nicht_angebunden");
+}
+
+function baueKonfiguration({ basis, werte, art, ersatz }) {
+  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang };
 }
 
 export async function fuehreStagingLastlaufAus({
@@ -88,17 +95,18 @@ export async function fuehreStagingLastlaufAus({
 } = {}) {
   const art = waehleArt(umgebung.ART);
   const werte = leseGeheimnisse(umgebung, art);
+  const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
-    const konfiguration = baueKonfiguration({ basis, werte, art });
-    const signiereWebhooks = baueSignierer(werte);
+    await pruefeErsatzStatus({ abfrage, ersatz });
+    await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
+    const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
     if (art === ART_STRESS) {
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
-      return laufeStufen({ fuehreAus, k6Befehl, konfiguration, signiereWebhooks, jetztMs, zugang });
+      return laufeStufen({ fuehreAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
-    const webhooks = signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE));
-    const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, webhooks });
+    const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }

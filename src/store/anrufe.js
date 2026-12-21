@@ -66,14 +66,14 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-async function ohneFrist(client, arbeit) {
+async function ohneFrist(client, arbeit, verwerfen) {
   await client.query("BEGIN");
   try {
     const ergebnis = await arbeit(client);
     await client.query("COMMIT");
     return ergebnis;
   } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
+    await client.query("ROLLBACK").catch((rueckFehler) => verwerfen?.(rueckFehler));
     throw fehler;
   }
 }
@@ -269,11 +269,13 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         await client.query(TRANSKRIPT_LOESCHEN_SQL, [call.tenantId, callId]);
       }),
     mandantLoeschen: (tenantId) =>
-      einreihen(async (client) => {
+      einreihen(async (client, verwerfen) => {
         await client.query(KONTEXT_SQL, [tenantId]);
-        const zaehlung = (await client.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
-        for (const sql of MANDANT_REST_SQL) await client.query(sql, [tenantId]);
-        return zaehlung;
+        return ohneFrist(client, async (verbindung) => {
+          const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
+          for (const sql of MANDANT_REST_SQL) await verbindung.query(sql, [tenantId]);
+          return zaehlung;
+        }, verwerfen);
       }),
     aufbewahren: (fristen) => einreihen((client) => aufbewahrenJeMandant(client, fristen)),
     gedaechtnis: async (state, tenantId, e164) => {

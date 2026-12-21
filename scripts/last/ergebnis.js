@@ -6,9 +6,16 @@ const FELDER_VOR_TEXT = 3;
 const NUMMER = /\+\d{6,}|\d{8,}/g;
 const BEARER = /\bBearer\s+\S+/gi;
 const TOKEN = /(token["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi;
+const GEHEIME_WERTE = /(__Host-session=|\bcode=|code_verifier=|login_hint=)[^\s&;"',}]+/g;
+const SCHWAERZUNGEN = Object.freeze([
+  [BEARER, "<geheim>"],
+  [GEHEIME_WERTE, "$1<geheim>"],
+  [TOKEN, "$1<geheim>"],
+  [NUMMER, "<nummer>"],
+]);
 const K6_RAHMEN_ENDE = /" source=console\s*$/;
 
-export const ROUTEN_BUDGET_MS = Object.freeze({
+export const CI_ROUTEN = Object.freeze({
   route_mcp_anmeldung: 500,
   route_place_call: 1000,
   route_anruf_status: 500,
@@ -16,6 +23,17 @@ export const ROUTEN_BUDGET_MS = Object.freeze({
   route_webhook_telnyx: 300,
   route_webhook_elevenlabs: 300,
   route_app_login: 1000,
+});
+
+export const STAGING_ROUTEN = Object.freeze({
+  route_app_login: 1000,
+  route_abo: null,
+  route_kontostand: 1000,
+  route_place_call: 1000,
+  route_anruf_status: 500,
+  route_anruf_ereignis: null,
+  route_rueckfrage: null,
+  route_anruf_ergebnis: 500,
 });
 
 function messwert(daten, name, schluessel) {
@@ -45,10 +63,13 @@ function wartezeitSekunden(daten) {
   return laengste === undefined ? undefined : laengste / MS_JE_SEKUNDE;
 }
 
-function routen(daten, ausgelassen) {
-  return Object.entries(ROUTEN_BUDGET_MS)
-    .filter(([name]) => !ausgelassen.includes(name))
-    .map(([name, budgetMs]) => ({ name, budgetMs, istMs: messwert(daten, name, "p(95)") }));
+function routen(daten, liste) {
+  return Object.entries(liste).map(([name, budgetMs]) => ({
+    name,
+    budgetMs,
+    mittelMs: messwert(daten, name, "avg"),
+    istMs: messwert(daten, name, "p(95)"),
+  }));
 }
 
 export function waehleSzenarien(alle, namen) {
@@ -56,7 +77,7 @@ export function waehleSzenarien(alle, namen) {
   return Object.fromEntries(Object.entries(alle).filter(([name]) => namen.includes(name)));
 }
 
-export function baueErgebnis(daten, ausgelassen = []) {
+export function baueErgebnis(daten, liste = CI_ROUTEN) {
   return {
     anfragen: messwert(daten, "http_reqs", "count"),
     httpFehlgeschlagen: messwert(daten, "http_req_failed", "passes"),
@@ -65,12 +86,13 @@ export function baueErgebnis(daten, ausgelassen = []) {
     fehlerquoteProzent: fehlerquote(daten),
     verloreneAnrufe: verloreneAnrufe(daten),
     wartezeitSekunden: wartezeitSekunden(daten),
-    routen: routen(daten, ausgelassen),
+    verpassteStarts: messwert(daten, "dropped_iterations", "count") ?? 0,
+    routen: routen(daten, liste),
   };
 }
 
 export function fehlerZeile({ szenario, route, text }) {
-  const geschwaerzt = String(text).replace(BEARER, "<geheim>").replace(TOKEN, "$1<geheim>").replace(NUMMER, "<nummer>");
+  const geschwaerzt = SCHWAERZUNGEN.reduce((roh, [muster, ersatz]) => roh.replace(muster, ersatz), String(text));
   const einzeilig = geschwaerzt.replace(/\s+/g, " ").replace(/"/g, "'");
   return `${FEHLER_MARKE}${szenario} | ${route} | ${einzeilig.slice(0, FEHLERTEXT_MAX)}`;
 }

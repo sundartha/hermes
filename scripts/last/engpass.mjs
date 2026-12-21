@@ -38,7 +38,7 @@ export function ersterEngpass(kurve, grenzen) {
     const gerissen = GROESSEN.find((eintrag) => reisst(punkt[eintrag.schluessel], grenzen[eintrag.schluessel], eintrag.reisstAbGrenze));
     if (gerissen !== undefined) {
       const wert = punkt[gerissen.schluessel];
-      return { stufe: punkt.anrufe, groesse: gerissen.groesse, wert: Number.isFinite(wert) ? wert : null, grenze: grenzen[gerissen.schluessel] };
+      return { stufe: punkt.anrufeJeMinute, groesse: gerissen.groesse, wert: Number.isFinite(wert) ? wert : null, grenze: grenzen[gerissen.schluessel] };
     }
   }
   return undefined;

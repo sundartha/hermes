@@ -8,6 +8,7 @@ function istZahl(wert) {
 
 function pruefeRoute(route) {
   if (route === null || typeof route !== "object") return "route_ungueltig";
+  if (route.budgetMs === null) return undefined;
   if (!istZahl(route.istMs) || !istZahl(route.budgetMs)) return `messwert_fehlt:${route.name}`;
   return route.istMs > route.budgetMs ? `route_ueber_budget:${route.name}` : undefined;
 }
