@@ -41,3 +41,6 @@ export function pfadMitAbfrage(adresse) {
   if (!ziel.pathname.startsWith("/")) throw new Error("Rueckrufadresse ohne Pfad");
   return `${ziel.pathname}${ziel.search}`;
 }
+
+export const HTTP_ZU_VIELE = 429;
+export const HOECHSTENS_EINTRAEGE = 1000;
