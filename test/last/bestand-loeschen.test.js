@@ -1,0 +1,608 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { after, test } from "node:test";
+import pg from "pg";
+import { parse } from "yaml";
+
+import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
+import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { makePgStoreMitSperre } from "../pg-helpers.js";
+
+const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+const ANDERER_COMMIT = "f".repeat(40);
+const RENDER_SCHLUESSEL = RENDER_ABGLEICH_SCHLUESSEL;
+const DATENBANK_KENNWORT = "bestand-loeschen-kennwort-nur-im-test";
+const DATENBANK_ADRESSE = `postgres://hermes:${DATENBANK_KENNWORT}@datenbank-loeschen.example.invalid:5432/hermes`;
+const UNERREICHBARE_DATENBANK = `postgres://hermes:${DATENBANK_KENNWORT}@127.0.0.1:1/hermes`;
+const ZUSAMMENFASSUNG_DATEI = "/tmp/github-summary-bestand-loeschen";
+const FREMDES_ZIEL = "https://hermes-produktion.example.invalid";
+const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
+const HTTP_AUSGESETZT = 503;
+const START_MS = 1_800_000_000_000;
+const GROESSE_VORHER = 700_000_000;
+const GROESSE_NACHHER = 690_000_000;
+const ZWEI_TESTKUNDEN = 2;
+const EIN_REST = 1;
+const ERST_BEIM_DRITTEN_MAL_AUSGESETZT = 3;
+const NIE = Number.POSITIVE_INFINITY;
+const DIENST_ID = "srv-bestandloeschen";
+
+const UMGEBUNG = Object.freeze({
+  BESTAND: "loeschen",
+  RENDER_API_KEY: RENDER_SCHLUESSEL,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
+  GITHUB_SHA: COMMIT,
+  GITHUB_STEP_SUMMARY: ZUSAMMENFASSUNG_DATEI,
+});
+
+const bestandModul = await import("../../scripts/last/bestand.mjs").catch(() => ({}));
+const datenbankModul = await import("../../scripts/last/bestand-datenbank.mjs").catch(() => ({}));
+const WORKFLOW_TEXT = (() => {
+  try {
+    return readFileSync(new URL("../../.github/workflows/bestand.yml", import.meta.url), "utf8");
+  } catch {
+    return "";
+  }
+})();
+
+function funktion(modul, datei, name) {
+  assert.equal(typeof modul[name], "function", `${datei} exportiert ${name}`);
+  return modul[name];
+}
+
+const fuehreBestandAus = (modus, optionen) => funktion(bestandModul, "scripts/last/bestand.mjs", "fuehreBestandAus")(modus, optionen);
+const loescheBestand = (verbindung, optionen) => funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "loescheBestand")(verbindung, optionen);
+
+function nichtAusgesetztFehler() {
+  const Fehler = datenbankModul.BestandDatenbankFehler ?? Error;
+  return new Fehler("staging_nicht_ausgesetzt");
+}
+
+const STANDARD_LOESCHEN = Object.freeze({
+  kunden: ZWEI_TESTKUNDEN,
+  rest: 0,
+  ausgesetztAbAbfrage: 1,
+  healthzTrotzAussetzen: false,
+  ausgesetztBeimCommit: true,
+  loeschFehler: null,
+  kommtZurueck: true,
+  commitDanach: COMMIT,
+  umgebung: {},
+  adresse: undefined,
+});
+
+function renderAttrappe(einstellungen, stand) {
+  const zustand = { ausgesetzt: false, abfragenSeitAussetzen: 0, fortgesetzt: false };
+  const render = {
+    aussetzen: async () => {
+      stand.ablauf.push("render:aussetzen");
+      zustand.ausgesetzt = true;
+    },
+    fortsetzen: async () => {
+      stand.ablauf.push("render:fortsetzen");
+      zustand.ausgesetzt = false;
+      zustand.fortgesetzt = true;
+    },
+    istAusgesetzt: async () => {
+      zustand.abfragenSeitAussetzen += zustand.ausgesetzt ? 1 : 0;
+      const loeschtGerade = stand.ablauf.includes("db:loeschen");
+      const gemeldet = zustand.ausgesetzt && zustand.abfragenSeitAussetzen >= einstellungen.ausgesetztAbAbfrage && (!loeschtGerade || einstellungen.ausgesetztBeimCommit);
+      stand.ablauf.push(`render:istAusgesetzt:${gemeldet}`);
+      return gemeldet;
+    },
+  };
+  return { render, zustand };
+}
+
+function healthzAntwort(einstellungen, zustand) {
+  const laeuftVorher = !zustand.ausgesetzt && !zustand.fortgesetzt;
+  const laeuftWieder = zustand.fortgesetzt && einstellungen.kommtZurueck;
+  if (laeuftVorher || laeuftWieder || (zustand.ausgesetzt && einstellungen.healthzTrotzAussetzen)) {
+    const commit = zustand.fortgesetzt ? einstellungen.commitDanach : COMMIT;
+    return new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK, headers: { "content-type": "application/json" } });
+  }
+  return new Response("", { status: HTTP_AUSGESETZT });
+}
+
+function datenbankAttrappe(einstellungen, stand) {
+  const zustand = { kunden: einstellungen.kunden, groessen: [GROESSE_VORHER, GROESSE_NACHHER] };
+  return async (adresse) => {
+    stand.datenbanken.push(adresse);
+    return {
+      groesse: async () => (zustand.groessen.length > 1 ? zustand.groessen.shift() : zustand.groessen[0]),
+      zaehleBestand: async () => {
+        stand.ablauf.push("db:zaehlen");
+        return { kunden: zustand.kunden, anrufe: zustand.kunden };
+      },
+      loescheBestand: async ({ vorCommit }) => {
+        stand.ablauf.push("db:loeschen");
+        if (einstellungen.loeschFehler) throw einstellungen.loeschFehler;
+        if (!(await vorCommit())) throw nichtAusgesetztFehler();
+        const geloescht = zustand.kunden - einstellungen.rest;
+        zustand.kunden = einstellungen.rest;
+        stand.ablauf.push("db:commit");
+        return geloescht;
+      },
+      schliessen: async () => undefined,
+    };
+  };
+}
+
+function loeschAufbau(abweichung = {}) {
+  const einstellungen = { ...STANDARD_LOESCHEN, ...abweichung };
+  const stand = { ablauf: [], datenbanken: [], renderSchluessel: [], urls: [], angehaengt: [], ausgabe: [] };
+  const uhr = { jetzt: START_MS };
+  const { render, zustand } = renderAttrappe(einstellungen, stand);
+  const abfrage = async (url) => {
+    stand.urls.push(url);
+    const antwort = healthzAntwort(einstellungen, zustand);
+    stand.ablauf.push(`healthz:${antwort.status}`);
+    return antwort;
+  };
+  const optionen = {
+    umgebung: { ...UMGEBUNG, ...einstellungen.umgebung },
+    abfrage,
+    oeffneDatenbank: datenbankAttrappe(einstellungen, stand),
+    oeffneRender: async (schluessel) => {
+      stand.renderSchluessel.push(schluessel);
+      return render;
+    },
+    jetztMs: () => uhr.jetzt,
+    warten: async (ms) => {
+      uhr.jetzt += ms;
+    },
+    haengeAn: (datei, text) => stand.angehaengt.push({ datei, text }),
+    ausgabe: (zeile) => stand.ausgabe.push(zeile),
+    ...(einstellungen.adresse === undefined ? {} : { adresse: einstellungen.adresse }),
+  };
+  return { stand, optionen };
+}
+
+async function ausgang(lauf) {
+  try {
+    return { code: await lauf, fehler: null };
+  } catch (fehler) {
+    return { code: null, fehler };
+  }
+}
+
+function ergebnisZeile(stand) {
+  const zeilen = stand.ausgabe.filter((zeile) => typeof zeile === "string" && zeile.trim().startsWith("{"));
+  assert.equal(zeilen.length, 1, `das Ergebnis steht als genau eine JSON-Zeile in der Ausgabe, waren ${JSON.stringify(stand.ausgabe)}`);
+  return JSON.parse(zeilen[0]);
+}
+
+function zusammenfassungVon(stand) {
+  const eintraege = stand.angehaengt.filter(({ datei }) => datei === ZUSAMMENFASSUNG_DATEI);
+  return eintraege.map(({ text }) => text).join("");
+}
+
+const stelle = (stand, eintrag) => stand.ablauf.indexOf(eintrag);
+
+test("Bestand H3 Loeschen: Hermes wird ausgesetzt, erst dann geloescht und danach fortgesetzt, das Ergebnis nennt Zahl und Groessen", async () => {
+  const { stand, optionen } = loeschAufbau();
+  const { code, fehler } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.equal(fehler, null, `loeschen laeuft ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(code, 0, "nach vollstaendigem Loeschen und gleichem Stand ist der Lauf gruen");
+  assert.deepEqual(stand.renderSchluessel, [RENDER_SCHLUESSEL], "Render wird nur mit RENDER_API_KEY angesprochen");
+  assert.deepEqual(stand.datenbanken, [DATENBANK_ADRESSE], "die Datenbank kommt nur aus STAGING_DATENBANK_URL");
+  const aussetzen = stelle(stand, "render:aussetzen");
+  const loeschen = stelle(stand, "db:loeschen");
+  const fortsetzen = stelle(stand, "render:fortsetzen");
+  assert.ok(aussetzen >= 0 && aussetzen < loeschen && loeschen < fortsetzen, `Reihenfolge aussetzen, loeschen, fortsetzen, war ${stand.ablauf.join(" ")}`);
+  assert.ok(stand.ablauf.slice(aussetzen, loeschen).includes(`healthz:${HTTP_AUSGESETZT}`), "vor dem Loeschen antwortet healthz nicht mehr");
+  assert.ok(stand.ablauf.slice(fortsetzen).includes(`healthz:${HTTP_OK}`), "nach dem Fortsetzen wartet der Lauf, bis Hermes wieder antwortet");
+  assert.ok(stand.urls.every((url) => new URL(url).origin === new URL(STAGING_ADRESSE).origin), "angefragt wird nur Staging");
+  const ergebnis = ergebnisZeile(stand);
+  assert.deepEqual(
+    { geloescht: ergebnis.geloescht, groesseVorherBytes: ergebnis.groesseVorherBytes, groesseNachherBytes: ergebnis.groesseNachherBytes },
+    { geloescht: ZWEI_TESTKUNDEN, groesseVorherBytes: GROESSE_VORHER, groesseNachherBytes: GROESSE_NACHHER },
+  );
+  const zusammenfassung = zusammenfassungVon(stand);
+  for (const wert of [String(ZWEI_TESTKUNDEN), String(GROESSE_VORHER), String(GROESSE_NACHHER)]) {
+    assert.ok(zusammenfassung.includes(wert), `die Zusammenfassung des Workflow-Laufs nennt ${wert}`);
+  }
+});
+
+test("Bestand H3 Loeschen: geloescht wird erst, wenn Render den Dienst als ausgesetzt meldet", async () => {
+  const { stand, optionen } = loeschAufbau({ ausgesetztAbAbfrage: ERST_BEIM_DRITTEN_MAL_AUSGESETZT });
+  const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.equal(code, 0);
+  const ersteMeldung = stelle(stand, "render:istAusgesetzt:true");
+  assert.ok(ersteMeldung >= 0 && ersteMeldung < stelle(stand, "db:loeschen"), `vor dem Loeschen meldet Render ausgesetzt, war ${stand.ablauf.join(" ")}`);
+  const nein = stand.ablauf.filter((eintrag) => eintrag === "render:istAusgesetzt:false").length;
+  assert.ok(nein >= ERST_BEIM_DRITTEN_MAL_AUSGESETZT - 1, "der Lauf fragt Render erneut, bis der Dienst ausgesetzt ist");
+});
+
+const ABBRUECHE_VOR_DEM_LOESCHEN = [
+  ["Render meldet den Dienst innerhalb der Frist nie als ausgesetzt", { ausgesetztAbAbfrage: NIE }],
+  ["healthz antwortet trotz Aussetzen weiter", { healthzTrotzAussetzen: true }],
+];
+
+for (const [name, abweichung] of ABBRUECHE_VOR_DEM_LOESCHEN) {
+  test(`Bestand H3 Loeschen: ${name}, dann wird nichts geloescht, Hermes wird fortgesetzt und der Lauf ist rot`, async () => {
+    const { stand, optionen } = loeschAufbau(abweichung);
+    const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+    assert.notEqual(code, 0, "der Lauf ist rot");
+    assert.equal(stelle(stand, "db:loeschen"), -1, "ohne bestaetigtes Aussetzen wird nicht geloescht");
+    assert.ok(stelle(stand, "render:fortsetzen") > stelle(stand, "render:aussetzen"), "Hermes bleibt nicht ausgesetzt");
+  });
+}
+
+test("Bestand H3 Loeschen: meldet Render vor dem COMMIT den Dienst nicht mehr als ausgesetzt, wird nicht committet, Hermes fortgesetzt und der Lauf ist rot", async () => {
+  const { stand, optionen } = loeschAufbau({ ausgesetztBeimCommit: false });
+  const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.notEqual(code, 0, "der Lauf ist rot");
+  const loeschen = stelle(stand, "db:loeschen");
+  assert.ok(stand.ablauf.slice(loeschen).includes("render:istAusgesetzt:false"), "vor dem COMMIT fragt der Lauf Render erneut");
+  assert.equal(stelle(stand, "db:commit"), -1);
+  assert.ok(stelle(stand, "render:fortsetzen") > loeschen, "Hermes wird trotzdem fortgesetzt");
+});
+
+test("Bestand H3 Loeschen: scheitert das Loeschen, wird Hermes trotzdem fortgesetzt und der Lauf ist rot", async () => {
+  const fehler = new (datenbankModul.BestandDatenbankFehler ?? Error)("datenbank_fehler");
+  const { stand, optionen } = loeschAufbau({ loeschFehler: fehler });
+  const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.notEqual(code, 0, "der Lauf ist rot");
+  assert.ok(stelle(stand, "render:fortsetzen") > stelle(stand, "db:loeschen"), "Hermes bleibt nicht ausgesetzt");
+});
+
+const ROTE_NACHLAEUFE = [
+  ["nach dem Loeschen ist noch ein Testkunde da", { rest: EIN_REST }],
+  ["Hermes antwortet nach dem Fortsetzen nicht mehr", { kommtZurueck: false }],
+  ["Hermes antwortet nach dem Fortsetzen mit einem anderen Stand", { commitDanach: ANDERER_COMMIT }],
+];
+
+for (const [name, abweichung] of ROTE_NACHLAEUFE) {
+  test(`Bestand H3 Loeschen ist rot: ${name}`, async () => {
+    const { stand, optionen } = loeschAufbau(abweichung);
+    const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+    assert.notEqual(code, 0, "der Lauf ist rot");
+    assert.ok(stelle(stand, "render:fortsetzen") >= 0, "Hermes wird fortgesetzt");
+  });
+}
+
+test("Bestand H3 Loeschen: ohne Testkunden wird Hermes nicht ausgesetzt, das Ergebnis ist 0 und der Lauf gruen", async () => {
+  const { stand, optionen } = loeschAufbau({ kunden: 0 });
+  const { code, fehler } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.equal(fehler, null, `ohne Testkunden laeuft loeschen ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(code, 0);
+  assert.equal(stelle(stand, "render:aussetzen"), -1, "ohne Testkunden wird Hermes nicht ausgesetzt");
+  assert.equal(stelle(stand, "db:loeschen"), -1);
+  assert.equal(ergebnisZeile(stand).geloescht, 0);
+});
+
+for (const name of ["RENDER_API_KEY", "STAGING_DATENBANK_URL"]) {
+  test(`Bestand H3 Loeschen: fehlt ${name}, gibt es keine Wirkung und die Meldung nennt nur den Namen`, async () => {
+    const { stand, optionen } = loeschAufbau({ umgebung: { [name]: "  " } });
+    const { code, fehler } = await ausgang(fuehreBestandAus("loeschen", optionen));
+    assert.ok(code === null, "der Lauf bricht ab");
+    assert.match(String(fehler?.message), new RegExp(`${name}_fehlt`));
+    assert.deepEqual([stand.datenbanken, stand.renderSchluessel, stand.ablauf], [[], [], []], "weder Datenbank noch Render noch Staging werden angesprochen");
+  });
+}
+
+test("Bestand H3 Loeschen: bei einem fremden Ziel sperrt der Lauf, bevor Datenbank oder Render angesprochen werden", async () => {
+  const { stand, optionen } = loeschAufbau({ adresse: FREMDES_ZIEL });
+  const { fehler } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.match(String(fehler?.message), /ziel_nicht_erlaubt/);
+  assert.deepEqual([stand.datenbanken, stand.renderSchluessel, stand.ablauf], [[], [], []]);
+});
+
+test("Bestand H3 Loeschen: scheitert die Verbindung zur Datenbank, wird Hermes nicht ausgesetzt und keine Ausgabe nennt die Adresse", async () => {
+  const { stand, optionen } = loeschAufbau({ umgebung: { STAGING_DATENBANK_URL: UNERREICHBARE_DATENBANK } });
+  const { oeffneDatenbank, ...ohneDatenbank } = optionen;
+  assert.equal(typeof oeffneDatenbank, "function");
+  const { code, fehler } = await ausgang(fuehreBestandAus("loeschen", ohneDatenbank));
+  assert.ok(code === null || code !== 0, "der Lauf ist rot");
+  const meldung = String(fehler?.message ?? "");
+  assert.match(meldung, /datenbank_nicht_erreichbar/);
+  assert.equal(stelle(stand, "render:aussetzen"), -1, "ohne Datenbank wird Hermes nicht ausgesetzt");
+  const alles = [meldung, ...stand.ausgabe, ...stand.angehaengt.map(({ text }) => text)].join("\n");
+  for (const teil of [UNERREICHBARE_DATENBANK, DATENBANK_KENNWORT, "127.0.0.1"]) assert.ok(!alles.includes(teil), `${teil} erscheint in keiner Ausgabe`);
+});
+
+const renderServer = [];
+
+after(() => {
+  for (const server of renderServer) server.close();
+});
+
+async function renderApiAttrappe(dienstAntwort) {
+  const anfragen = [];
+  const server = createServer((anfrage, antwort) => {
+    anfragen.push({ zeile: `${anfrage.method} ${anfrage.url}`, autorisierung: anfrage.headers.authorization });
+    anfrage.resume();
+    anfrage.on("end", () => {
+      const istDienst = anfrage.method === "GET" && anfrage.url === `/services/${DIENST_ID}`;
+      const { status, koerper } = istDienst ? dienstAntwort : { status: HTTP_OK, koerper: {} };
+      antwort.writeHead(status, { "content-type": "application/json" });
+      antwort.end(JSON.stringify(koerper));
+    });
+  });
+  renderServer.push(server);
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  const zugang = renderZugang({ renderUrl: `http://127.0.0.1:${server.address().port}`, renderSchluessel: RENDER_SCHLUESSEL, serviceId: DIENST_ID });
+  return { zugang, anfragen };
+}
+
+const NICHT_AUSGESETZT = Object.freeze({ status: HTTP_OK, koerper: { id: DIENST_ID, suspended: "not_suspended" } });
+
+test("Bestand H3 Render: aussetzen und fortsetzen rufen suspend und resume des Dienstes mit dem Render-Schluessel", async () => {
+  const { zugang, anfragen } = await renderApiAttrappe(NICHT_AUSGESETZT);
+  assert.equal(typeof zugang.aussetzen, "function", "renderZugang hat aussetzen");
+  assert.equal(typeof zugang.fortsetzen, "function", "renderZugang hat fortsetzen");
+  await zugang.aussetzen();
+  await zugang.fortsetzen();
+  assert.deepEqual(
+    anfragen.map(({ zeile }) => zeile),
+    [`POST /services/${DIENST_ID}/suspend`, `POST /services/${DIENST_ID}/resume`],
+  );
+  assert.ok(anfragen.every(({ autorisierung }) => autorisierung === `Bearer ${RENDER_SCHLUESSEL}`));
+});
+
+const AUSGESETZT_FAELLE = [
+  ["Render meldet suspended", { status: HTTP_OK, koerper: { id: DIENST_ID, suspended: "suspended" } }, true],
+  ["Render meldet not_suspended", NICHT_AUSGESETZT, false],
+  ["Render antwortet mit einem Fehler", { status: HTTP_FEHLER, koerper: { suspended: "suspended" } }, false],
+];
+
+for (const [name, dienstAntwort, erwartet] of AUSGESETZT_FAELLE) {
+  test(`Bestand H3 Render: istAusgesetzt liest den Dienst, ${name}`, async () => {
+    const { zugang, anfragen } = await renderApiAttrappe(dienstAntwort);
+    assert.equal(typeof zugang.istAusgesetzt, "function", "renderZugang hat istAusgesetzt");
+    assert.equal(await zugang.istAusgesetzt(), erwartet);
+    assert.deepEqual(anfragen.map(({ zeile }) => zeile), [`GET /services/${DIENST_ID}`]);
+  });
+}
+
+const WORKFLOW = WORKFLOW_TEXT === "" ? {} : parse(WORKFLOW_TEXT);
+const JOBS = WORKFLOW.jobs ?? {};
+const LOESCHEN_JOB_FRIST_MIN = 300;
+
+function namenIn(wert, muster) {
+  const treffer = [...JSON.stringify(wert ?? {}).matchAll(muster)];
+  return [...new Set(treffer.map((fund) => fund[1]))].sort();
+}
+
+test("Bestand H3 Workflow: bei bestand loeschen laeuft nur der Job loeschen mit Render-Schluessel und Datenbank", () => {
+  const loeschen = JOBS.loeschen;
+  assert.ok(loeschen, ".github/workflows/bestand.yml hat den Job loeschen");
+  assert.match(String(loeschen.if), /inputs\.bestand == 'loeschen'/, "loeschen laeuft nur bei bestand == 'loeschen'");
+  assert.match(String(JOBS.vorbereiten?.if), /inputs\.bestand != 'loeschen'/, "das Anlegen laeuft bei loeschen nicht");
+  assert.equal(loeschen["timeout-minutes"], LOESCHEN_JOB_FRIST_MIN);
+  assert.match(JSON.stringify(loeschen.steps), /node scripts\/last\/bestand\.mjs loeschen/);
+  assert.deepEqual(
+    { secrets: namenIn(loeschen, /secrets\.(\w+)/g), vars: namenIn(loeschen, /vars\.(\w+)/g) },
+    { secrets: ["RENDER_API_KEY", "STAGING_DATENBANK_URL"], vars: [] },
+    "loeschen liest nur den Render-Schluessel und die Datenbank",
+  );
+});
+
+const MANDANT_SQL = `INSERT INTO tenant (id, status, idp_subject, country, stripe_subscription_id, stripe_plan_slug)
+  VALUES ($1, 'active', $1, 'DE', $1 || '-abo', 'starter')`;
+const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)";
+const SITZUNG_SQL = "INSERT INTO session (id, sub, tenant_id, expires_at) VALUES ($1 || '-sitzung', $1, $2, '2099-01-01T00:00:00Z')";
+const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ($1 || '-nummer', $1, $2, 'telnyx', 'active', 'DE')";
+const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
+  VALUES ($1, $2, $1 || '-token', 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Bestand', '2026-01-01T00:00:00Z', 600, 'telnyx')`;
+const TRANSKRIPT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'agent', 'Hallo', '2026-01-01T00:00:01Z')";
+const RESERVIERUNG_SQL = "INSERT INTO budget_reservierung (call_id, tenant_id, cents, ablauf_um) VALUES ($1, $2, 50, '2099-01-01T00:00:00Z')";
+const VERBRAUCH_SQL = "INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at) VALUES ($1 || '-verbrauch', $2, $1, 'call_minutes', 1, 5, '2026-01-01T00:01:00Z')";
+const PROTOKOLL_SQL = "INSERT INTO audit_log (actor_sub, tenant_id, action, detail) VALUES ($1, $2, 'bestand.test', 'angelegt')";
+
+const DATENBESTAND = [
+  { mandant: "testmandant-a", konten: ["k6-bestand-0@last.invalid"], nummer: "+4930555000901", anrufe: 3 },
+  { mandant: "testmandant-b", konten: ["k6-bestand-1@last.invalid"], nummer: "+4930555000902", anrufe: 2 },
+  { mandant: "c-kunde", konten: ["k6-1800000000000-0-kunde-1@last.invalid"], nummer: "+4930555000903", anrufe: 2 },
+  { mandant: "probe-auftraggeber", konten: ["probe-auftraggeber@beispiel.invalid"], nummer: "+4930555000904", anrufe: 1 },
+  { mandant: "gemischt", konten: ["k6-bestand-2@last.invalid", "fremd@beispiel.invalid"], nummer: "+4930555000905", anrufe: 1 },
+];
+const TESTMANDANTEN = ["testmandant-a", "testmandant-b"];
+const GLOBALE_ZAEHLER = Object.freeze(["nummer_lebend_zahl", "nummer_schluessel"]);
+
+async function verbunden(adresse) {
+  const verbindung = new pg.Client({ connectionString: adresse });
+  await verbindung.connect();
+  return verbindung;
+}
+
+async function mitVerbindung(adresse, arbeit) {
+  const verbindung = await verbunden(adresse);
+  try {
+    return await arbeit(verbindung);
+  } finally {
+    await verbindung.end();
+  }
+}
+
+function verwaltungsAdresse(db) {
+  const adresse = new URL(process.env[POSTGRES_VARIABLE]);
+  adresse.pathname = new URL(db.adresse).pathname;
+  return adresse.href;
+}
+
+async function anrufeAnlegen(verbindung, mandant, anrufe) {
+  for (let anruf = 0; anruf < anrufe; anruf += 1) {
+    const kennung = `${mandant}-anruf-${anruf}`;
+    for (const sql of [ANRUF_SQL, TRANSKRIPT_SQL, RESERVIERUNG_SQL, VERBRAUCH_SQL]) await verbindung.query(sql, [kennung, mandant]);
+  }
+}
+
+async function mandantAnlegen(verbindung, { mandant, konten, nummer, anrufe }) {
+  await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
+  await verbindung.query(MANDANT_SQL, [mandant]);
+  for (const [platz, email] of konten.entries()) {
+    const sub = `${mandant}-sub-${platz}`;
+    await verbindung.query(KONTO_SQL, [sub, email, mandant]);
+    await verbindung.query(SITZUNG_SQL, [sub, mandant]);
+    await verbindung.query(PROTOKOLL_SQL, [sub, mandant]);
+  }
+  await verbindung.query(NUMMER_SQL, [mandant, nummer]);
+  await anrufeAnlegen(verbindung, mandant, anrufe);
+}
+
+async function befuellteDatenbank(t) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  await mitVerbindung(db.adresse, async (verbindung) => {
+    const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }) };
+    await makePgStoreMitSperre(runner).init();
+    for (const eintrag of DATENBESTAND) await mandantAnlegen(verbindung, eintrag);
+  });
+  return db;
+}
+
+async function alleZeilen(verwaltung) {
+  const { rows: tabellen } = await verwaltung.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
+  );
+  const zeilen = {};
+  for (const { table_name: tabelle } of tabellen) {
+    const { rows } = await verwaltung.query(`SELECT to_jsonb(zeile)::text AS inhalt FROM ${verwaltung.escapeIdentifier(tabelle)} zeile`);
+    zeilen[tabelle] = rows.map(({ inhalt }) => inhalt).sort();
+  }
+  return zeilen;
+}
+
+async function sicherheitsLage(verwaltung) {
+  const { rows: tabellen } = await verwaltung.query(
+    "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname",
+  );
+  const { rows: regeln } = await verwaltung.query("SELECT tablename, policyname, qual, with_check FROM pg_policies WHERE schemaname = 'public' ORDER BY tablename, policyname");
+  return { tabellen, regeln };
+}
+
+function kennungenVon(mandanten) {
+  const eintraege = DATENBESTAND.filter(({ mandant }) => mandanten.includes(mandant));
+  return eintraege.flatMap(({ mandant, konten }) => [mandant, ...konten, ...konten.map((_, platz) => `${mandant}-sub-${platz}`)]);
+}
+
+function gehoertZu(inhalt, kennungen) {
+  return kennungen.some((kennung) => inhalt.includes(JSON.stringify(kennung)));
+}
+
+function ohneZeilenVon(zeilen, kennungen) {
+  return Object.fromEntries(
+    Object.entries(zeilen)
+      .filter(([tabelle]) => !GLOBALE_ZAEHLER.includes(tabelle))
+      .map(([tabelle, inhalte]) => [tabelle, inhalte.filter((inhalt) => !gehoertZu(inhalt, kennungen))]),
+  );
+}
+
+async function zeilenUnterRls(verbindung, mandant) {
+  const { rows: tabellen } = await verbindung.query(
+    "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name",
+  );
+  await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
+  const funde = [];
+  for (const { table_name: tabelle } of tabellen) {
+    const { rows } = await verbindung.query(`SELECT count(*)::int AS zahl FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = $1`, [mandant]);
+    if (rows[0].zahl > 0) funde.push(`${tabelle}: ${rows[0].zahl}`);
+  }
+  return funde;
+}
+
+const immerAusgesetzt = async () => true;
+
+test("Bestand H3 Datenbank: loeschen entfernt die Testmandanten vollstaendig, auch aus RLS-Tabellen ohne Fremdschluessel und audit_log, und laesst jede andere Zeile unveraendert", async (t) => {
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  const kennungen = kennungenVon(TESTMANDANTEN);
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  const vorher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const lageVorher = await mitVerbindung(verwaltungsadresse, sicherheitsLage);
+  assert.ok(vorher.budget_reservierung.some((inhalt) => gehoertZu(inhalt, kennungen)), "die Testmandanten haben Zeilen in budget_reservierung");
+  assert.ok(vorher.audit_log.some((inhalt) => gehoertZu(inhalt, kennungen)), "die Testmandanten haben Zeilen in audit_log");
+  const geloescht = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: immerAusgesetzt }));
+  assert.equal(geloescht, TESTMANDANTEN.length, "die Rueckgabe ist die Zahl geloeschter Testmandanten");
+  const nachher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const reste = Object.entries(nachher).flatMap(([tabelle, inhalte]) => inhalte.filter((inhalt) => gehoertZu(inhalt, kennungen)).map((inhalt) => `${tabelle}: ${inhalt}`));
+  assert.deepEqual(reste, [], "keine Zeile irgendeiner Tabelle traegt noch Kennung, sub oder E-Mail eines Testmandanten");
+  for (const mandant of TESTMANDANTEN) {
+    assert.deepEqual(await mitVerbindung(db.adresse, (verbindung) => zeilenUnterRls(verbindung, mandant)), [], `unter RLS sieht ${mandant} keine Zeile mehr`);
+  }
+  assert.deepEqual(ohneZeilenVon(nachher, kennungen), ohneZeilenVon(vorher, kennungen), "jede Zeile anderer Mandanten und Konten ist unveraendert, auch C-Kunde, Probe-Auftraggeber und der gemischte Mandant");
+  assert.deepEqual(await mitVerbindung(verwaltungsadresse, sicherheitsLage), lageVorher, "RLS, FORCE ROW LEVEL SECURITY und Policies bleiben unveraendert");
+});
+
+test("Bestand H3 Datenbank: liefert vorCommit nicht ausgesetzt, wird nichts committet und alles ist noch da", async (t) => {
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  const vorher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const meldung = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: async () => false })).then(
+    () => assert.fail("ohne ausgesetztes Staging bricht das Loeschen ab"),
+    (fehler) => String(fehler?.message ?? fehler),
+  );
+  assert.match(meldung, /staging_nicht_ausgesetzt/);
+  assert.deepEqual(await mitVerbindung(verwaltungsadresse, alleZeilen), vorher, "nach dem ROLLBACK ist jede Zeile noch da");
+});
+
+test("Bestand H3 Datenbank: scheitert das Loeschen an einem Fremdschluessel, wird zurueckgerollt und nur ein fester Grund genannt", async (t) => {
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  await mitVerbindung(db.adresse, async (verbindung) => {
+    await verbindung.query("CREATE TABLE fremder_bezug (call_id text NOT NULL REFERENCES call(id))");
+    await verbindung.query("INSERT INTO fremder_bezug (call_id) VALUES ('testmandant-a-anruf-0')");
+  });
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  const vorher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const meldung = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: immerAusgesetzt })).then(
+    () => assert.fail("ein verletzter Fremdschluessel bricht das Loeschen ab"),
+    (fehler) => String(fehler?.message ?? fehler),
+  );
+  assert.match(meldung, /^datenbank_fehler$/, `nur der feste Grund, nicht die Meldung des Treibers, war ${meldung}`);
+  assert.deepEqual(await mitVerbindung(verwaltungsadresse, alleZeilen), vorher, "kein Mandant bleibt halb geloescht");
+});
+
+const MASSEN_MANDANT_SQL = `INSERT INTO tenant (id, status, idp_subject, country)
+  SELECT 'massen-' || nr, 'active', 'massen-' || nr, 'DE' FROM generate_series(0, $1::int - 1) AS nr`;
+const MASSEN_KONTO_SQL = `INSERT INTO account (sub, email, tenant_id)
+  SELECT 'massen-' || nr || '-sub', 'k6-bestand-' || (100 + nr) || '@last.invalid', 'massen-' || nr FROM generate_series(0, $1::int - 1) AS nr`;
+const MASSEN_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, provider)
+  SELECT 'massen-' || nr || '-anruf', 'massen-' || nr, 'massen-' || nr || '-token', 'outbound', 'completed', '2026-01-01T00:00:00Z', 'telnyx' FROM generate_series(0, $1::int - 1) AS nr`;
+const MASSEN_STAND_SQL = `SELECT t.id, (SELECT count(*)::int FROM account a WHERE a.tenant_id = t.id) AS konten, (SELECT count(*)::int FROM call c WHERE c.tenant_id = t.id) AS anrufe
+  FROM (SELECT 'massen-' || nr AS id FROM generate_series(0, $1::int - 1) AS nr) t`;
+
+function gruppenGroesse() {
+  const groesse = datenbankModul.LOESCHEN_GRUPPE;
+  assert.ok(Number.isSafeInteger(groesse) && groesse > 0, "scripts/last/bestand-datenbank.mjs exportiert die Gruppengroesse LOESCHEN_GRUPPE");
+  return groesse;
+}
+
+async function massenStand(verwaltungsadresse, anzahl) {
+  const { rows } = await mitVerbindung(verwaltungsadresse, (verwaltung) => verwaltung.query(MASSEN_STAND_SQL, [anzahl]));
+  const vollstaendig = rows.filter(({ konten, anrufe }) => konten === 1 && anrufe === 1).length;
+  const weg = rows.filter(({ konten, anrufe }) => konten === 0 && anrufe === 0).length;
+  return { vollstaendig, weg, halb: rows.length - vollstaendig - weg };
+}
+
+test("Bestand H3 Datenbank: mehr Testmandanten als eine Gruppe, meldet vorCommit beim zweiten COMMIT nicht ausgesetzt, ist die erste Gruppe ganz weg und der Rest ganz da, ein zweiter Lauf raeumt ab", async (t) => {
+  const gruppe = gruppenGroesse();
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  const anzahl = gruppe + 1;
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  await mitVerbindung(verwaltungsadresse, async (verwaltung) => {
+    for (const sql of [MASSEN_MANDANT_SQL, MASSEN_KONTO_SQL, MASSEN_ANRUF_SQL]) await verwaltung.query(sql, [anzahl]);
+  });
+  const antworten = [true, false];
+  const meldung = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: async () => antworten.shift() ?? false })).then(
+    () => assert.fail("beim zweiten COMMIT ist Staging nicht mehr ausgesetzt"),
+    (fehler) => String(fehler?.message ?? fehler),
+  );
+  assert.match(meldung, /staging_nicht_ausgesetzt/);
+  const zwischenstand = await massenStand(verwaltungsadresse, anzahl);
+  const testmandantenGesamt = anzahl + TESTMANDANTEN.length;
+  assert.equal(zwischenstand.halb, 0, "kein Mandant bleibt halb geloescht");
+  assert.ok(zwischenstand.weg > 0 && zwischenstand.weg <= gruppe, `die erste Gruppe ist weg, waren ${zwischenstand.weg}`);
+  const geloescht = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: immerAusgesetzt }));
+  assert.equal(geloescht, testmandantenGesamt - gruppe, "der zweite Lauf loescht genau den Rest");
+  assert.deepEqual(await massenStand(verwaltungsadresse, anzahl), { vollstaendig: 0, weg: anzahl, halb: 0 }, "nach dem zweiten Lauf ist kein Testmandant mehr da");
+});
