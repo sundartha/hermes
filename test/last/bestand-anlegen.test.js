@@ -260,6 +260,12 @@ for (const [name, abweichung, grund] of TEIL_ABBRUECHE) {
   });
 }
 
+test("Bestand H2 Teil: bei einem fremden Ziel sperrt der Teil erneut, bevor Staging, der Ersatz oder die Datenbank angefragt wird", async () => {
+  const { stand, optionen } = aufbau({ adresse: FREMDES_ZIEL, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+  await assert.rejects(fuehreBestandAus("teil", optionen), /ziel_nicht_erlaubt/);
+  assert.deepEqual([stand.urls, stand.datenbanken, stand.k6], [[], [], []], "die Ziel-Sperre greift im Teil vor der ersten Anfrage");
+});
+
 test("Bestand H2 Teil: erreicht die Datenbank die Groessengrenze, startet der Teil nicht und nennt groessengrenze", async () => {
   const { stand, optionen } = aufbau({ groesse: grenzeBytes(), umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
   await assert.rejects(fuehreBestandAus("teil", optionen), /groessengrenze/);
