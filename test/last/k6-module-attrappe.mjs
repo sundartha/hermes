@@ -32,9 +32,22 @@ export const b64decode = (eingabe, art = "std", format) => {
 export default { b64encode, b64decode };
 `;
 
+const HTTP = `
+const istBereich = (wert) => wert !== null && typeof wert === "object" && !Array.isArray(wert) && Number.isInteger(wert.min) && Number.isInteger(wert.max);
+const expectedStatuses = (...status) => {
+  status.forEach((wert, stelle) => {
+    if (!Number.isInteger(wert) && !istBereich(wert)) {
+      throw new TypeError("argument number " + (stelle + 1) + " to expectedStatuses was neither an integer nor an object like {min:100, max:329}");
+    }
+  });
+  return { erwarteteStatus: status };
+};
+const request = (m, u, k, o) => globalThis.__k6.antwort(m, u, k, o);
+export default { request, get: (u, o) => request("GET", u, null, o), post: (u, k, o) => request("POST", u, k, o), expectedStatuses };
+`;
+
 const MODULE = {
-  "k6/http":
-    "const request = (m, u, k, o) => globalThis.__k6.antwort(m, u, k, o); export default { request, get: (u, o) => request('GET', u, null, o), post: (u, k, o) => request('POST', u, k, o), expectedStatuses: (...status) => ({ erwarteteStatus: status.flat() }) };",
+  "k6/http": HTTP,
   "k6/execution": "export default globalThis.__k6.exec;",
   k6: "export const sleep = (sekunden) => globalThis.__k6.schlafe?.(sekunden); export const check = () => true; export default { sleep, check };",
   "k6/metrics":

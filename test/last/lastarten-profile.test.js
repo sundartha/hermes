@@ -16,6 +16,10 @@ const ANRUF_FRIST_S = 90;
 const NUMMER_ABFRAGEN_HOECHSTENS = 90;
 const NUMMER_ABFRAGE_TAKT_S = 4;
 const KONTOSTAND_BUDGET_S = 1;
+const UEBRIGE_ANFRAGEN_JE_KUNDE = 10;
+const UEBRIGE_ANFRAGE_BUDGET_S = 1;
+const LAUFENDES_EREIGNIS_WARTEN_S = 20;
+const STRESS_RESERVE_MIN = 15;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -206,7 +210,7 @@ const FRISTEN = [
   ["last", 45],
   ["spitze", 30],
   ["dauer", 140],
-  ["stress", 135],
+  ["stress", 180],
 ];
 
 for (const [art, minuten] of FRISTEN) {
@@ -224,13 +228,19 @@ for (const [art] of PROFILE.slice(1)) {
   });
 }
 
-test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf der letzten Kunden je Stufe", async () => {
+test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf der letzten Kunden je Stufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
   const profil = await kundenProfil("stress");
   const stufeS = sekunden(profil.duration) + sekunden(profil.gracefulStop);
-  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m > STRESS_STUFEN * stufeS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s`);
+  const noetigS = STRESS_STUFEN * stufeS + STRESS_RESERVE_MIN * SEKUNDEN_JE.m;
+  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s und ${STRESS_RESERVE_MIN} min Reserve`);
 });
 
-test("A2 Profil: der Auslauf eines Kunden reicht fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit und das Warten auf den Anruf", async () => {
-  const profil = await kundenProfil("kurz");
-  assert.ok(sekunden(profil.gracefulStop) >= NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S) + ANRUF_FRIST_S, `gracefulStop ${profil.gracefulStop} deckt Nummernwarten und Anruf`);
-});
+for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
+  test(`A2 Profil: in Art ${art} reicht der Auslauf eines Kunden fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit, das Warten auf den Anruf, ein laufendes await_call_event und die uebrigen Anfragen`, async () => {
+    const profil = await kundenProfil(art);
+    const nummerS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S);
+    const uebrigeS = UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
+    const noetigS = nummerS + ANRUF_FRIST_S + LAUFENDES_EREIGNIS_WARTEN_S + uebrigeS;
+    assert.ok(sekunden(profil.gracefulStop) >= noetigS, `gracefulStop ${profil.gracefulStop} deckt ${noetigS} s fuer Nummernwarten, Anruf, letztes Warten auf ein Ereignis, Login, Abo und Token`);
+  });
+}

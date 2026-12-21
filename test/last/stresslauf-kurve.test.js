@@ -16,6 +16,9 @@ const JETZT_MS = 1_800_000_000_000;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 const METRIKEN_JE_STUFE = 3;
+const MS_JE_SEKUNDE = 1000;
+const STUFE_LAST_S = 180;
+const STUFE_MIT_AUSLAUF_S = 720;
 const UMGEBUNG = Object.freeze({
   ART: "stress",
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -105,8 +108,9 @@ async function laufeOhneAbbruch(optionen) {
   }
 }
 
-function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0, alter: 1, stufe }) }) {
+function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0, alter: 1, stufe }), k6DauerS = 0 }) {
   const stand = { urls: [], k6: [], metrikUrls: [] };
+  const uhr = { ms: JETZT_MS };
   const abfrage = async (url, optionen) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
@@ -125,9 +129,10 @@ function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
+    uhr.ms += k6DauerS * MS_JE_SEKUNDE;
     return ergebnisJeStufe(konfiguration.rate);
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
 }
 
 const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3 } = {}) => ({
@@ -203,7 +208,14 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99,
   });
 });
 
-test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ueber die 3 Minuten der Stufe", async () => {
+const fensterS = (eintrag) => {
+  const frage = eintrag.adresse.searchParams.get("query");
+  const treffer = frage.match(/^max_over_time\(max\(\w+\)\[(\d+)s:\]\)$/);
+  assert.ok(treffer, `Fenster in Sekunden, Abfrage war ${frage}`);
+  return Number(treffer[1]);
+};
+
+test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ueber mindestens die 3 Minuten Last der Stufe", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
   await laufeOhneAbbruch({ ...optionen });
   assert.equal(stand.metrikUrls.length, STUFEN_JE_MINUTE.length * METRIKEN_JE_STUFE);
@@ -212,9 +224,21 @@ test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ue
   assert.equal(erste.frist, true);
   assert.equal(erste.adresse.pathname, "/api/v1/query");
   assert.deepEqual(erste.kopf, { authorization: "Bearer metrik-token-nur-im-test" });
-  assert.equal(erste.adresse.searchParams.get("query"), "max_over_time(max(hermes_eventloop_delay_p99_milliseconds)[3m:])", "Lastlauf fragt den Namen mit Einheiten-Endung ab");
-  assert.equal(zweite.adresse.searchParams.get("query"), "max_over_time(max(hermes_db_pool_waiting)[3m:])");
-  assert.equal(dritte.adresse.searchParams.get("query"), "max_over_time(max(hermes_queue_oldest_age_seconds)[3m:])", "Lastlauf fragt den Namen mit Einheiten-Endung ab");
+  assert.match(erste.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_eventloop_delay_p99_milliseconds\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
+  assert.match(zweite.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_db_pool_waiting\)\[\d+s:\]\)$/);
+  assert.match(dritte.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_queue_oldest_age_seconds\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
+  for (const eintrag of stand.metrikUrls) {
+    assert.ok(fensterS(eintrag) >= STUFE_LAST_S, `das Fenster deckt mindestens die 3 Minuten Last, war ${fensterS(eintrag)} s`);
+  }
+});
+
+test("A6 Metriken: dauert eine Stufe samt Auslauf 12 Minuten, deckt das Fenster der Abfrage die ganze Stufe ab dem Start von k6", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), k6DauerS: STUFE_MIT_AUSLAUF_S });
+  await laufeOhneAbbruch({ ...optionen });
+  assert.equal(stand.metrikUrls.length, STUFEN_JE_MINUTE.length * METRIKEN_JE_STUFE);
+  for (const eintrag of stand.metrikUrls) {
+    assert.ok(fensterS(eintrag) >= STUFE_MIT_AUSLAUF_S, `die Lastphase am Anfang der Stufe liegt im Fenster, war ${fensterS(eintrag)} s fuer ${STUFE_MIT_AUSLAUF_S} s Stufe`);
+  }
 });
 
 test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfassung", () => {
@@ -308,9 +332,9 @@ for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.o
   });
 }
 
-test("A5 Workflow: art kennt stress, der Lauf reicht den Metrik-Zugang weiter, laedt die Kurve hoch und hat 135 Minuten", () => {
+test("A5 Workflow: art kennt stress, der Lauf reicht den Metrik-Zugang weiter, laedt die Kurve hoch und hat 180 Minuten", () => {
   assert.match(STAGING, /^ {10}- dauer\n {10}- stress\n/m);
-  assert.match(STAGING, /^ {4}timeout-minutes: \$\{\{ .*inputs\.art == 'stress' && 135 .*\}\}$/m);
+  assert.match(STAGING, /^ {4}timeout-minutes: \$\{\{ .*inputs\.art == 'stress' && 180 .*\}\}$/m);
   assert.match(STAGING, /^ {10}STAGING_METRIK_URL: \$\{\{ secrets\.STAGING_METRIK_URL \}\}$/m);
   assert.match(STAGING, /^ {10}STAGING_METRIK_TOKEN: \$\{\{ secrets\.STAGING_METRIK_TOKEN \}\}$/m);
   assert.match(STAGING, /if: \$\{\{ always\(\) && inputs\.art == 'stress' \}\}\n {8}uses: actions\/upload-artifact@[0-9a-f]{40}\n {8}with:\n {10}name: kapazitaetskurve\n {10}path: kapazitaetskurve\.json\n {10}if-no-files-found: ignore/);

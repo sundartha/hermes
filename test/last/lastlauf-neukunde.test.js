@@ -18,6 +18,8 @@ const NUMMER_ABFRAGE_TAKT_S = 4;
 const NUMMER_ABFRAGEN_HOECHSTENS = 90;
 const STATUS_TAKT_S = 0.5;
 const KLINGELN_MS = 3000;
+const WARTESCHLANGE_MS = 3000;
+const KLINGELN_NACH_WARTESCHLANGE_MS = 2000;
 const LANGES_WARTEN_MS = 20_000;
 const ANRUF_FRIST_MS = 90_000;
 const HTTP_OK = 200;
@@ -102,20 +104,25 @@ function standardAnrufStatus({ msSeitStart }) {
 
 const mitSitzung = (kopf, arbeit) => (cookieWerte(kopf)[SITZUNGS_COOKIE] === SITZUNG ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
 
-function baueWelt(t, abweichung = {}) {
-  const welt = {
+function standardWelt() {
+  return {
     loginStatus: HTTP_WEITERLEITUNG,
     loginUrsprung: ERSATZ,
     nummerAktivAb: 2,
     nummerVerbotenBis: 0,
+    nummerBegrenzt: false,
+    aboStatus: HTTP_OK,
     rueckleitungStatus: HTTP_WEITERLEITUNG,
     oidc: { authorization_endpoint: OAUTH_AUTHORIZE, token_endpoint: OAUTH_TOKEN },
     anrufStatus: standardAnrufStatus,
     ereignisse: [{ event: "done", event_id: null, questions: [], status: "completed" }],
     ereignisDauerMs: 0,
     ergebnis: anrufErgebnis(),
-    ...abweichung,
   };
+}
+
+function baueWelt(t, abweichung = {}) {
+  const welt = { ...standardWelt(), ...abweichung };
   const stand = { anfragen: [], schlaf: [], zustandAbfragen: 0, ereignisAbfragen: 0, pkce: undefined, anrufStartMs: undefined };
   const uhr = { vergangenMs: 0 };
   const jetzt = () => START_MS + uhr.vergangenMs;
@@ -146,6 +153,7 @@ function baueWelt(t, abweichung = {}) {
   };
   const zustand = () => {
     stand.zustandAbfragen += 1;
+    if (welt.nummerBegrenzt) return antwortK6(HTTP_BEGRENZT);
     if (stand.zustandAbfragen <= welt.nummerVerbotenBis) return antwortK6(HTTP_ABGELEHNT);
     const aktiv = stand.zustandAbfragen > welt.nummerAktivAb;
     return json({ agent: { numberStatus: aktiv ? "active" : "pending", number: aktiv ? EIGENE_NUMMER : null } });
@@ -178,7 +186,7 @@ function baueWelt(t, abweichung = {}) {
     [`GET ${STAGING}/auth/login`]: loginStart,
     [`GET ${ERSATZ}/user_management/authorize`]: () => weiter(`${STAGING}/auth/callback?code=${WORKOS_CODE}&state=zustand-login`),
     [`GET ${STAGING}/auth/callback`]: rueckleitung,
-    [`POST ${STAGING}/api/self-service/billing/setup-checkout`]: ({ kopf }) => mitSitzung(kopf, () => json({ url: `${ERSATZ}/checkout/sitzung` })),
+    [`POST ${STAGING}/api/self-service/billing/setup-checkout`]: ({ kopf }) => mitSitzung(kopf, () => (welt.aboStatus === HTTP_OK ? json({ url: `${ERSATZ}/checkout/sitzung` }) : antwortK6(welt.aboStatus))),
     [`GET ${STAGING}/api/self-service/state`]: ({ kopf }) => mitSitzung(kopf, zustand),
     [`GET ${STAGING}/.well-known/oauth-protected-resource`]: () => json({ resource: `${STAGING}/mcp`, authorization_servers: [ERSATZ] }),
     [`GET ${STAGING}/.well-known/oauth-protected-resource/mcp`]: () => json({ resource: `${STAGING}/mcp`, authorization_servers: [ERSATZ] }),
@@ -419,6 +427,38 @@ test("Neukunde H1: klingelt ein Anruf 3 s, misst anruf_wartezeit diese 3 s ueber
   const namen = werkzeugNamen(stand);
   assert.ok(namen.indexOf("get_call_status") < namen.indexOf("await_call_event"), "erst get_call_status bis zum Gespraechsbeginn, dann await_call_event");
   assert.ok(stand.schlaf.includes(STATUS_TAKT_S), "get_call_status alle 0,5 s");
+});
+
+test("Neukunde H1: steht ein Anruf 3 s in der Warteschlange (queued) und klingelt dann 2 s, misst anruf_wartezeit die 5 s bis zum Gespraechsbeginn", (t) => {
+  const anrufStatus = ({ msSeitStart }) => (msSeitStart < WARTESCHLANGE_MS ? "queued" : msSeitStart < WARTESCHLANGE_MS + KLINGELN_NACH_WARTESCHLANGE_MS ? "dialing" : "in_progress");
+  const { trend } = laufeKunde(t, { welt: { anrufStatus } });
+  const [wartezeit, ...weitere] = trend("anruf_wartezeit");
+  assert.deepEqual(weitere, [], "eine Wartezeit je Anruf");
+  const bisGespraech = WARTESCHLANGE_MS + KLINGELN_NACH_WARTESCHLANGE_MS;
+  assert.ok(wartezeit >= bisGespraech && wartezeit <= bisGespraech + STATUS_TAKT_S * MS_JE_SEKUNDE, `queued zaehlt als Warten, anruf_wartezeit etwa 5000 ms, war ${wartezeit}`);
+});
+
+test("Neukunde H1: steht ein Anruf nur in der Warteschlange (queued), zaehlt schon die erste Antwort nicht als Gespraechsbeginn", (t) => {
+  const anrufStatus = ({ msSeitStart }) => (msSeitStart < WARTESCHLANGE_MS ? "queued" : "in_progress");
+  const { trend } = laufeKunde(t, { welt: { anrufStatus } });
+  const [wartezeit] = trend("anruf_wartezeit");
+  assert.ok(wartezeit >= WARTESCHLANGE_MS, `anruf_wartezeit mindestens 3000 ms, war ${wartezeit}`);
+});
+
+test("Neukunde H1: antwortet Hermes beim Abo mit 429, endet die Iteration ohne Kontostand-Abfrage mit abo_begrenzt", (t) => {
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { aboStatus: HTTP_BEGRENZT } });
+  assert.equal(pfade(stand).at(-1), `POST ${STAGING}/api/self-service/billing/setup-checkout`, "die Iteration endet nach dem Abo");
+  assert.equal(stand.zustandAbfragen, 0);
+  assert.equal(zaehler("ablauf_fehler"), 1);
+  assert.ok(zeilen.some((zeile) => zeile.includes("abo_begrenzt")), `die Fehlerzeile nennt abo_begrenzt, war ${zeilen.join(" / ")}`);
+});
+
+test("Neukunde H1: antwortet Hermes beim Kontostand nur mit 429, endet der Kunde ohne Anruf mit kontostand_begrenzt statt nummer_fehlt", (t) => {
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { nummerBegrenzt: true } });
+  assert.deepEqual(mcpAufrufe(stand), [], "ohne Nummer gibt es keinen Anruf");
+  assert.equal(zaehler("ablauf_fehler"), 1);
+  assert.ok(zeilen.some((zeile) => zeile.includes("kontostand_begrenzt")), `die Fehlerzeile nennt kontostand_begrenzt, war ${zeilen.join(" / ")}`);
+  assert.ok(!zeilen.some((zeile) => zeile.includes("nummer_fehlt")), `keine Fehlerzeile nummer_fehlt, war ${zeilen.join(" / ")}`);
 });
 
 test("Neukunde H1: meldet get_call_status schon einen Endstatus, entfaellt das Warten auf Ereignisse", (t) => {
