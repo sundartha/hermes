@@ -90,7 +90,11 @@ async function stufenProfil(rate) {
   globalThis.open = () =>
     JSON.stringify({ art: "stress", rate, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: `${JETZT_MS}-${rate}` });
   const { options } = await STRESS_TREIBER[rate]();
-  assert.deepEqual(Object.keys(options.scenarios ?? {}), ["kunde"], "der Staging-Treiber hat in jeder Stufe nur das Szenario kunde");
+  assert.deepEqual(
+    Object.keys(options.scenarios ?? {}).sort(),
+    ["kunde", "web", "web_erster"],
+    "der Staging-Treiber hat in jeder Stufe die Szenarien kunde, web und web_erster",
+  );
   const { executor, rate: kundenJeEinheit, timeUnit, duration, preAllocatedVUs, maxVUs } = options.scenarios.kunde;
   return { executor, kundenJeEinheit, timeUnit, duration, preAllocatedVUs, maxVUs };
 }
