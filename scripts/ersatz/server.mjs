@@ -5,8 +5,10 @@ import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
+import { erzeugeExa } from "./exa.mjs";
 import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS } from "./hilfe.mjs";
+import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
 import { erzeugeWorkos } from "./workos.mjs";
 
@@ -98,7 +100,7 @@ const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref(
 export function erzeugeServer(umgebung) {
   const werte = wirksameWerte(umgebung);
   const elevenlabs = erzeugeElevenlabs(umgebung);
-  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung)];
+  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()];
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu();
@@ -164,6 +166,7 @@ const bricheAb = (name) => {
 };
 const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
 if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
+if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port <= 0) bricheAb("PORT");
 if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
