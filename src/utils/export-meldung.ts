@@ -1,5 +1,5 @@
 import { ExportResultCode, type ExportResult } from "@opentelemetry/core";
-import { AggregationTemporality, AggregationType, type PushMetricExporter, type ResourceMetrics } from "@opentelemetry/sdk-metrics";
+import type { PushMetricExporter, ResourceMetrics } from "@opentelemetry/sdk-metrics";
 import { MS_PER_MINUTE } from "./timer.ts";
 import { jetztMs } from "./zeitquelle.ts";
 
@@ -40,10 +40,10 @@ export function meldeGescheiterteExporte(innerer: PushMetricExporter): PushMetri
     shutdown: () => innerer.shutdown(),
   };
   if (innerer.selectAggregationTemporality) {
-    umhuellt.selectAggregationTemporality = (art) => innerer.selectAggregationTemporality?.(art) ?? AggregationTemporality.CUMULATIVE;
+    umhuellt.selectAggregationTemporality = innerer.selectAggregationTemporality.bind(innerer);
   }
   if (innerer.selectAggregation) {
-    umhuellt.selectAggregation = (art) => innerer.selectAggregation?.(art) ?? { type: AggregationType.DEFAULT };
+    umhuellt.selectAggregation = innerer.selectAggregation.bind(innerer);
   }
   return umhuellt;
 }
