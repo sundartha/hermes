@@ -456,7 +456,9 @@ function gruppenNamen(gruppen, id) {
 
 function vollstaendig(eintraege, felder, art) {
   for (const eintrag of eintraege) {
-    for (const feld of felder) nichtLeer(eintrag?.[feld], `Feld ${feld} ${art}`);
+    for (const feld of felder) {
+      if (typeof eintrag?.[feld] !== "string") throw new Unvollstaendig(`Feld ${feld} ${art}`);
+    }
   }
   return eintraege;
 }
