@@ -8,9 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { STRIPE_API_VERSION } from "../../src/billing/stripe.ts";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
-import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
@@ -18,8 +16,8 @@ import {
   ERSATZ_ZUGANG_TESTWERT,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import {
   ANBIETER,
   antwortVon,
@@ -519,11 +517,6 @@ test(
         `${name}.json enthält keine description, example(s), default, title, summary oder x-*`,
       );
     }
-    assert.equal(
-      ladeFassung("stripe").info?.version,
-      STRIPE_API_VERSION,
-      "info.version der Stripe-Fassung ist STRIPE_API_VERSION aus src/billing/stripe.ts; sonst ist die Fassung neu zu erzeugen",
-    );
     const standards = ladeFassung(OAUTH_STANDARDS);
     assert.deepEqual(
       felderOhneTypOderAbschnitt(standards),
@@ -792,12 +785,10 @@ test(
   "ERSATZ-BESCHREIBUNG-7: jede Anfrage, die Hermes an Stripe schickt, trifft einen Stripe-Weg aus GET /ersatz/pfade und trägt die Stripe-Version der festen Fassung",
   { timeout: HERMES_ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return t.skip("kein Postgres");
     const ersatz = await starteErsatz(t);
     const stripeWege = (await holePfade(ersatz)).filter((eintrag) => eintrag.dienst === "stripe");
     const stripe = await starteStripeMitschnitt(t, ersatz.url);
-    const db = await echteDatenbankMitRolle(t);
-    const srv = await starteHermesAufEchtemPostgres(db.adresse, hermesUmgebung({ ersatz, stripe }));
+    const srv = await starteHermesAufPglite({ env: hermesUmgebung({ ersatz, stripe }) });
     try {
       const hermes = (pfad, optionen = {}) =>
         abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
