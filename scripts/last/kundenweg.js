@@ -322,15 +322,16 @@ export function webBesuch(kunde) {
   const sitzung = meldeAn(kunde, emailFuer(konfig.aufrufkennung, KUNDEN_SZENARIO, angelegterKunde(konfig)));
   if (!sitzung) return;
   const ziel = konfig.ziele[0];
-  const lies = (route, pfad) => hilfen.senden({ route, methode: "GET", url: `${ziel}${pfad}`, kopf: { Cookie: sitzung }, erwartet: HTTP_OK });
-  lies("route_app", "/app/");
-  lies("route_kontostand", "/api/self-service/state");
-  lies("route_abrechnung", "/api/self-service/billing/status");
+  const lies = (route, pfad, erwartet) => hilfen.senden({ route, methode: "GET", url: `${ziel}${pfad}`, kopf: { Cookie: sitzung }, erwartet });
+  const vorFreischaltungGesperrt = [HTTP_OK, HTTP_VERBOTEN];
+  lies("route_app", "/app/", HTTP_OK);
+  lies("route_kontostand", "/api/self-service/state", vorFreischaltungGesperrt);
+  lies("route_abrechnung", "/api/self-service/billing/status", vorFreischaltungGesperrt);
   hilfen.senden({
     route: "route_einstellungen",
     url: `${ziel}/api/self-service/settings`,
     koerper: JSON.stringify(WEB_EINSTELLUNG),
     kopf: { ...JSON_KOPF, Cookie: sitzung },
-    erwartet: HTTP_OK,
+    erwartet: vorFreischaltungGesperrt,
   });
 }
