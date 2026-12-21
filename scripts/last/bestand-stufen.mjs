@@ -27,7 +27,7 @@ export function bedarfJeKunde(stufe) {
 }
 
 export function kundenJeTeil(stufe) {
-  return Math.floor((GLEICHZEITIG * LAUFZEIT_TEIL_S) / dauerJeKunde(stufe));
+  return GLEICHZEITIG * Math.floor(LAUFZEIT_TEIL_S / dauerJeKunde(stufe));
 }
 
 export function teileVon(stufe) {

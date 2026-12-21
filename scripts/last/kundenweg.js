@@ -255,15 +255,15 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function zaehleEingehendeBeendete(kunde, zugang) {
+function eingehendBeendet(kunde, zugang, von) {
   const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
-  return (liste?.calls ?? []).filter((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed").length;
+  return (liste?.calls ?? []).some((eintrag) => eintrag.direction === "inbound" && eintrag.counterparty === von && eintrag.status === "completed");
 }
 
-function warteAufEingehenden(kunde, anruf, vorher) {
+function warteAufEingehenden(kunde, anruf, von) {
   const { hilfen } = kunde;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    if (zaehleEingehendeBeendete(kunde, anruf.zugang) > vorher) {
+    if (eingehendBeendet(kunde, anruf.zugang, von)) {
       hilfen.beendet.add(1);
       return;
     }
@@ -271,10 +271,9 @@ function warteAufEingehenden(kunde, anruf, vorher) {
   }
 }
 
-function lasseAnrufen(kunde, token, { nummer, von, hatVerlauf = false }) {
+function lasseAnrufen(kunde, token, { nummer, von }) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
-  const vorher = hatVerlauf ? zaehleEingehendeBeendete(kunde, zugang) : 0;
   const beginn = Date.now();
   const antwort = hilfen.senden({
     route: "route_eingehend",
@@ -288,7 +287,7 @@ function lasseAnrufen(kunde, token, { nummer, von, hatVerlauf = false }) {
     return false;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang }, vorher);
+  warteAufEingehenden(kunde, { beginn, zugang }, von);
   return true;
 }
 
@@ -334,15 +333,16 @@ export function bestandskunde(kunde) {
   const { kundenAb } = teileVon(stufe)[teil];
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
-  const neu = neuerKunde(kunde, bestandEmail(index));
-  const token = neu ? holeToken(kunde, neu.email) : null;
+  const email = bestandEmail(index);
+  const neu = neuerKunde(kunde, email) ?? neuerKunde(kunde, email);
+  const token = neu ? holeToken(kunde, email) ?? holeToken(kunde, email) : null;
   if (!token) {
-    fehler(kunde, "bestand_kunde", `Kunde ${index} nicht angelegt`);
+    fehler(kunde, "bestand_kunde", `Kunde ${index} (${email}) nicht angelegt`);
     return;
   }
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
     const ziel = zielnummer(index * anrufe + nummer);
-    const gestartet = wirdAngerufen(nummer) ? lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel, hatVerlauf: nummer > 0 }) : rufeAn(kunde, token, ziel);
+    const gestartet = wirdAngerufen(nummer) ? lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel }) : rufeAn(kunde, token, ziel);
     if (!gestartet) fehler(kunde, "bestand_anruf", `Kunde ${index} Anruf ${nummer} nicht gestartet`);
   }
 }
