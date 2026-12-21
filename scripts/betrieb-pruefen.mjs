@@ -162,7 +162,37 @@ const EINHEIT_ENDUNG = new Map([
   ["ms", "_milliseconds"],
   ["s", "_seconds"],
 ]);
-const ANLAGE = /create\w+\(\s*([A-Za-z_][\w.]*)\s*,\s*\{[^}]*?\bunit:\s*"([^"]*)"/g;
+const AUFRUF_ANZEIGE = 40;
+const ANLAGE_BEGINN = /\bcreate[A-Z]\w*\(/g;
+const ANLAGE_KOPF = /^\(\s*("hermes\.[a-z0-9_.]+"|[A-Za-z_][\w.]*)\s*(,\s*\{)?/;
+const EINHEIT_LITERAL = /\bunit:\s*"([^"]*)"/;
+
+function aufrufText(text, beginn) {
+  let tiefe = 0;
+  for (let i = beginn; i < text.length; i += 1) {
+    if (text[i] === "(") tiefe += 1;
+    else if (text[i] === ")" && --tiefe === 0) return text.slice(beginn, i + 1);
+  }
+  return text.slice(beginn);
+}
+
+function anlagen(text) {
+  return [...text.matchAll(ANLAGE_BEGINN)].map((treffer) => {
+    const aufruf = aufrufText(text, treffer.index + treffer[0].length - 1);
+    const kopf = ANLAGE_KOPF.exec(aufruf);
+    const einheit = EINHEIT_LITERAL.exec(aufruf);
+    const mitOptionen = Boolean(kopf?.[2]);
+    const hatEinheit = /\bunit\b/.test(aufruf);
+    const zweitesArgument = /^\(\s*[^,()]+,/.test(aufruf);
+    return {
+      aufruf,
+      bezeichner: kopf?.[1].replaceAll('"', ""),
+      literalName: kopf?.[1].startsWith('"') ?? false,
+      einheit: einheit?.[1],
+      eindeutig: mitOptionen ? Boolean(einheit) || !hatEinheit : !zweitesArgument,
+    };
+  });
+}
 
 function bezeichnerNamen(text) {
   const tabelle = new Map();
@@ -177,9 +207,13 @@ function quellenKennzahlen(quelle, text) {
   const tabelle = bezeichnerNamen(text);
   const einheiten = new Map();
   const befunde = [];
-  for (const [, bezeichner, einheit] of text.matchAll(ANLAGE)) {
-    const name = tabelle.get(bezeichner);
-    if (!name) befunde.push(`${quelle}: Name ${bezeichner} nicht aufzulösen`);
+  for (const anlage of anlagen(text)) {
+    const { bezeichner, einheit } = anlage;
+    const name = anlage.literalName ? bezeichner : tabelle.get(bezeichner);
+    if (!anlage.eindeutig || !bezeichner)
+      befunde.push(`${quelle}: Einheit in ${anlage.aufruf.slice(0, AUFRUF_ANZEIGE)} nicht ablesbar`);
+    else if (!einheit) continue;
+    else if (!name) befunde.push(`${quelle}: Name ${bezeichner} nicht aufzulösen`);
     else if (EINHEIT_ENDUNG.has(einheit)) einheiten.set(name, einheit);
     else befunde.push(`${name}: Einheit ${einheit} unbekannt`);
   }
