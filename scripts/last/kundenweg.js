@@ -26,7 +26,8 @@ const MCP_RUECKRUF = "http://127.0.0.1:9/mcp-rueckruf";
 const MCP_SCOPES = "openid email offline_access";
 const AUFTRAG = "Ich möchte einen Tisch für zwei Personen am Freitagabend reservieren.";
 const RUECKFRAGE_ANTWORT = "Ja, das passt so, bitte genau so umsetzen.";
-const URSPRUNG = /^(https?:\/\/[^/?#]+)/;
+const URSPRUNG = /^(https?):\/\/([^/?#]+)/i;
+const STANDARD_PORT = Object.freeze({ http: /:80$/, https: /:443$/ });
 const ROUTE_LOGIN = "route_app_login";
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
@@ -35,7 +36,9 @@ export function emailFuer(aufrufkennung, szenario, nummer) {
 
 export function ursprungVon(adresse) {
   const treffer = URSPRUNG.exec(String(adresse ?? ""));
-  return treffer ? treffer[1] : undefined;
+  if (!treffer) return undefined;
+  const schema = treffer[1].toLowerCase();
+  return `${schema}://${treffer[2].toLowerCase().replace(STANDARD_PORT[schema], "")}`;
 }
 
 function formular(werte) {
@@ -205,10 +208,11 @@ function warteAufEreignisse(kunde, anruf) {
   let letztes;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
     const ereignis = frageEreignis(kunde, anruf, letztes);
-    if (ereignis?.event === "done") return;
+    if (ereignis?.event === "done") return ereignis.status;
     if (ereignis?.event === "consult" && ereignis.event_id) beantworteRueckfrage(kunde, anruf, ereignis);
     letztes = ereignis?.event_id ?? letztes;
   }
+  return undefined;
 }
 
 function rufeAn(kunde, token) {
@@ -222,10 +226,10 @@ function rufeAn(kunde, token) {
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
   const status = warteBisGespraech(kunde, anruf);
-  if (!ENDSTATUS.includes(status)) warteAufEreignisse(kunde, anruf);
+  const ende = ENDSTATUS.includes(status) ? status : warteAufEreignisse(kunde, anruf);
   const abfrage = { ...zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
   const ergebnis = hilfen.werkzeugErgebnis(abfrage);
-  if (ergebnis?.status === "completed") hilfen.beendet.add(1);
+  if (ergebnis && ende === "completed") hilfen.beendet.add(1);
 }
 
 function leereCookies(ziel) {
