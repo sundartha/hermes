@@ -17,32 +17,52 @@ const MS_JE_SEKUNDE = 1000;
 const STREUUNG_UNTEN = 0.5;
 const STREUUNG_SPANNE = 1;
 const ZEILEN = Object.freeze([
-  { role: "agent", message: "Guten Tag, hier spricht eine KI im Auftrag. Passt Donnerstag?" },
-  { role: "user", message: "Ja, Donnerstag passt." },
-  { role: "agent", message: "Danke, auf Wiederhoeren." },
+  { role: "agent", message: "Guten Tag, hier spricht eine KI im Auftrag. Passt Donnerstag?", time_in_call_secs: 0 },
+  { role: "user", message: "Ja, Donnerstag passt.", time_in_call_secs: 1 },
+  { role: "agent", message: "Danke, auf Wiederhoeren.", time_in_call_secs: 2 },
 ]);
+const STANDARD_AGENT = "agent_ersatz";
+const KEIN_AUDIO = Object.freeze({ has_audio: false, has_user_audio: false, has_response_audio: false, has_auxiliary_audio: false });
 const ZUSAMMENFASSUNG = "Der Termin am Donnerstag wurde bestaetigt.";
 
 const pruefsumme = (wert) => createHash("sha256").update(String(wert)).digest();
 const variablenSicht = (gespraech, mitVariablen) => (mitVariablen && gespraech.variablen ? { conversation_initiation_client_data: { dynamic_variables: gespraech.variablen } } : {});
 
-function lesbar(gespraech, kennung, mitVariablen) {
+const beginnSekunden = (gespraech) => Math.floor(gespraech.beginn / MS_JE_SEKUNDE);
+const dauerSekunden = (gespraech) => (gespraech.status === "done" ? Math.max(1, Math.ceil((gespraech.ende - gespraech.beginn) / MS_JE_SEKUNDE)) : 0);
+const zeitFelder = (gespraech) => ({ start_time_unix_secs: beginnSekunden(gespraech), call_duration_secs: dauerSekunden(gespraech) });
+
+function listenEintrag([kennung, gespraech], agentId) {
+  const fertig = gespraech.status === "done";
+  return {
+    agent_id: agentId,
+    conversation_id: kennung,
+    status: gespraech.status,
+    ...zeitFelder(gespraech),
+    call_successful: fertig ? "success" : "unknown",
+    message_count: fertig ? ZEILEN.length : 0,
+  };
+}
+
+function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
+  const kopf = { agent_id: agentId, conversation_id: kennung, ...KEIN_AUDIO };
+  const metadata = { ...zeitFelder(gespraech), cost_fiat: null };
   if (gespraech.status === "done") {
-    const sekunden = Math.max(1, Math.ceil((gespraech.ende - gespraech.beginn) / MS_JE_SEKUNDE));
     return {
-      conversation_id: kennung,
+      ...kopf,
       status: "done",
       transcript: ZEILEN,
       analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
-      metadata: { call_duration_secs: sekunden, error: null },
+      metadata: { ...metadata, error: null },
       ...variablenSicht(gespraech, mitVariablen),
     };
   }
-  return { conversation_id: kennung, status: "in-progress", transcript: [], analysis: null, metadata: { call_duration_secs: 0 }, ...variablenSicht(gespraech, mitVariablen) };
+  return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata, ...variablenSicht(gespraech, mitVariablen) };
 }
 
 export function erzeugeElevenlabs(umgebung) {
   const gespraeche = new Map();
+  const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
   const dauerMs = Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS);
   const starteGespraech = (kennung) => {
     if (gespraeche.get(kennung)?.status === "done") return;
@@ -70,7 +90,7 @@ export function erzeugeElevenlabs(umgebung) {
     const gespraech = gespraeche.get(kennung);
     if (!gespraech) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekanntes Gespraech" });
     if (gespraech.status === "done") gespraech.gelesen?.();
-    return antworteJson(antwort, HTTP_OK, lesbar(gespraech, kennung, mitVariablen));
+    return antworteJson(antwort, HTTP_OK, lesbar(gespraech, { kennung, agentId, mitVariablen }));
   };
   const warteAufLesung = (kennung, hoechstensMs) => {
     const gespraech = gespraeche.get(kennung);
@@ -90,7 +110,7 @@ export function erzeugeElevenlabs(umgebung) {
     const seit = Number(abfrage.get("call_start_after_unix")) || 0;
     const groesse = Math.max(Number(abfrage.get("page_size")) || STANDARD_SEITE, 1);
     const passend = [...gespraeche].filter(([, gespraech]) => gespraech.beginn / MS_JE_SEKUNDE >= seit).reverse();
-    const conversations = passend.slice(0, groesse).map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status }));
+    const conversations = passend.slice(0, groesse).map((eintrag) => listenEintrag(eintrag, agentId));
     return antworteJson(antwort, HTTP_OK, { conversations, has_more: passend.length > groesse });
   };
   const loesche = (pfad, antwort) => {

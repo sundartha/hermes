@@ -124,16 +124,20 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
 const konfiguration = konfig();
 
 async function aufbau(t, { status = "active" } = {}) {
+  const pools = [];
+  const speicher = [];
+  t.after(async () => {
+    await Promise.allSettled(speicher.map((store) => store.drainFlushes()));
+    await Promise.all(pools.map((pool) => pool.end()));
+  });
   const db = await echteDatenbankMitRolle(t);
   if (!db) return null;
-  const pools = [];
   const neuerPool = () => {
     const pool = new pg.Pool({ connectionString: db.adresse, max: POOL_GROESSE });
     pool.on("error", () => {});
     pools.push(pool);
     return pool;
   };
-  t.after(() => Promise.all(pools.map((pool) => pool.end())));
   const start = neuerPool();
   await makePgStoreMitSperre(runnerFuer(start)).init();
   const client = await start.connect();
@@ -144,7 +148,6 @@ async function aufbau(t, { status = "active" } = {}) {
     client.release();
   }
   const attrappe = anbieter();
-  const speicher = [];
   const instanz = async (query, konfig = konfiguration) => {
     const store = makePgStoreMitSperre(runnerFuer(neuerPool(), query));
     await store.init();
