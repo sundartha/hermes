@@ -220,7 +220,7 @@ test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über
     assert.ok(nichtLeer(ergebnis.daten.result_summary), `das Ergebnis kommt über MCP mit nicht leerer Zusammenfassung: ${ergebnis.text}`);
 
     const anrufe = await werkzeug(mcp, "list_calls", { language: SPRACHE });
-    const eigener = (anrufe.daten?.calls ?? []).find((anruf) => anruf.call_id === callId);
+    const eigener = (anrufe.daten?.calls ?? []).find((anruf) => anruf.id === callId);
     assert.ok(eigener, `der Anruf steht in der Anrufliste desselben Kunden über MCP: ${anrufe.text}`);
 
     const nachher = await zustand(hermes, sitzung);
