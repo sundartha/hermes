@@ -115,6 +115,7 @@ export function erzeugeServer(umgebung) {
       cpu: cpu(),
       offeneAnfragen: offen.anzahl,
       fehlerquote: werte.fehlerquote,
+      rueckfrageAnteil: werte.rueckfrageAnteil,
       gespraechMs: Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS),
       unbekanntePfade: unbekannt.liste(),
     });

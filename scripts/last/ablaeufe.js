@@ -5,7 +5,7 @@ import { Counter, Trend } from "k6/metrics";
 
 import { kundenSzenarien } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
-import { kundenweg } from "./kundenweg.js";
+import { kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -199,9 +199,20 @@ export function appLogin() {
   }
 }
 
+function alsKunde() {
+  return { konfig, hilfen: { senden, werkzeugErgebnis, meldeFehler, gestartet, beendet, wartezeit, rueckfragen } };
+}
+
 export function kunde() {
-  const hilfen = { senden, werkzeugErgebnis, meldeFehler, gestartet, beendet, wartezeit, rueckfragen };
-  kundenweg({ konfig, hilfen });
+  kundenweg(alsKunde());
+}
+
+export function web() {
+  webBesuch(alsKunde());
+}
+
+export function neukunden() {
+  neukunde(alsKunde());
 }
 
 export function handleSummary(daten) {

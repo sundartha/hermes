@@ -4,6 +4,8 @@ import { sleep } from "k6";
 import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
+import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
+
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_BEGRENZT = 429;
@@ -15,6 +17,12 @@ const NUMMER_TAKT_S = 4;
 const NUMMER_VERSUCHE = 90;
 const STATUS_TAKT_S = 0.5;
 const ANRUF_FRIST_MS = 90000;
+const ANRUFLISTE_TAKT_S = 4;
+const PROZENT = 100;
+const MS_JE_MINUTE = 60000;
+const WEB_ERSTER_BESUCH_MIN = 1;
+const KUNDEN_SZENARIO = "kunde";
+const WEB_EINSTELLUNG = Object.freeze({ allowBankData: false });
 const ENDSTATUS = ["completed", "failed", "cancelled", "no_answer", "busy"];
 const ZIEL_VORWAHL = "+49151";
 const ZIEL_STELLEN = 8;
@@ -115,9 +123,9 @@ function schliesseAboAb(kunde, sitzung) {
   return antwort.status === HTTP_OK ? true : fehler(kunde, "route_abo", `HTTP ${antwort.status}`);
 }
 
-function hatNummer(antwort) {
+function aktiveNummer(antwort) {
   const agent = antwort.status === HTTP_OK ? lesJson(antwort)?.agent : null;
-  return agent?.numberStatus === "active" && String(agent.number ?? "").trim() !== "";
+  return agent?.numberStatus === "active" ? String(agent.number ?? "").trim() : "";
 }
 
 function warteAufNummer(kunde, sitzung) {
@@ -126,7 +134,8 @@ function warteAufNummer(kunde, sitzung) {
   let begrenzt = false;
   for (let versuch = 1; versuch <= NUMMER_VERSUCHE; versuch += 1) {
     const stand = hilfen.senden({ route: "route_kontostand", methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
-    if (hatNummer(stand)) return true;
+    const nummer = aktiveNummer(stand);
+    if (nummer) return nummer;
     begrenzt ||= stand.status === HTTP_BEGRENZT;
     if (versuch < NUMMER_VERSUCHE) sleep(NUMMER_TAKT_S);
   }
@@ -218,12 +227,15 @@ function warteAufEreignisse(kunde, anruf) {
   return undefined;
 }
 
+function mobilnummer() {
+  return `${ZIEL_VORWAHL}${String(exec.scenario.iterationInTest).padStart(ZIEL_STELLEN, "0")}`;
+}
+
 function rufeAn(kunde, token) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
   const beginn = Date.now();
-  const to = `${ZIEL_VORWAHL}${String(exec.scenario.iterationInTest).padStart(ZIEL_STELLEN, "0")}`;
-  const argumente = { to, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
+  const argumente = { to: mobilnummer(), objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
   const angelegt = hilfen.werkzeugErgebnis({ ...zugang, route: "route_place_call", name: "place_call", argumente });
   if (!angelegt) return;
   hilfen.gestartet.add(1);
@@ -239,12 +251,86 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-export function kundenweg(kunde) {
-  const ziel = kunde.konfig.ziele[0];
-  leereCookies(ziel);
+function warteAufEingehenden(kunde, anruf) {
+  const { hilfen } = kunde;
+  while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
+    const liste = hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
+    if (liste?.calls?.some((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed")) {
+      hilfen.beendet.add(1);
+      return;
+    }
+    sleep(ANRUFLISTE_TAKT_S);
+  }
+}
+
+function lasseAnrufen(kunde, token, nummer) {
+  const { konfig, hilfen } = kunde;
+  const beginn = Date.now();
+  const antwort = hilfen.senden({
+    route: "route_eingehend",
+    url: `${konfig.ersatz}/ersatz/eingehend`,
+    koerper: JSON.stringify({ from: mobilnummer(), to: nummer }),
+    kopf: { ...JSON_KOPF, Authorization: `Bearer ${konfig.ersatzZugang}` },
+    erwartet: HTTP_OK,
+  });
+  if (antwort.status !== HTTP_OK) {
+    fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
+    return;
+  }
+  hilfen.gestartet.add(1);
+  warteAufEingehenden(kunde, { beginn, zugang: { ziel: konfig.ziele[0], token } });
+}
+
+function meldeAn(kunde, email) {
+  leereCookies(kunde.konfig.ziele[0]);
+  return loginBeiHermes(kunde, email);
+}
+
+function neuerKunde(kunde) {
   const email = emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, exec.scenario.iterationInTest);
-  const sitzung = loginBeiHermes(kunde, email);
-  if (!sitzung || !schliesseAboAb(kunde, sitzung) || !warteAufNummer(kunde, sitzung)) return;
-  const token = holeToken(kunde, email);
-  if (token) rufeAn(kunde, token);
+  const sitzung = meldeAn(kunde, email);
+  if (!sitzung || !schliesseAboAb(kunde, sitzung)) return null;
+  const nummer = warteAufNummer(kunde, sitzung);
+  return nummer ? { email, nummer } : null;
+}
+
+export function neukunde(kunde) {
+  neuerKunde(kunde);
+}
+
+function wirdAngerufen(iteration) {
+  return (iteration * ANTEILE.eingehendProzent) % PROZENT < ANTEILE.eingehendProzent;
+}
+
+export function kundenweg(kunde) {
+  const neu = neuerKunde(kunde);
+  if (!neu) return;
+  const token = holeToken(kunde, neu.email);
+  if (!token) return;
+  if (wirdAngerufen(exec.scenario.iterationInTest)) lasseAnrufen(kunde, token, neu.nummer);
+  else rufeAn(kunde, token);
+}
+
+function angelegterKunde(konfig) {
+  const minuten = exec.instance.currentTestRunDuration / MS_JE_MINUTE;
+  const hoechste = Math.max(0, Math.floor(niedrigsteKundenRate(konfig.art, konfig.rate) * (minuten - WEB_ERSTER_BESUCH_MIN)));
+  return Math.floor(Math.random() * (hoechste + 1));
+}
+
+export function webBesuch(kunde) {
+  const { konfig, hilfen } = kunde;
+  const sitzung = meldeAn(kunde, emailFuer(konfig.aufrufkennung, KUNDEN_SZENARIO, angelegterKunde(konfig)));
+  if (!sitzung) return;
+  const ziel = konfig.ziele[0];
+  const lies = (route, pfad) => hilfen.senden({ route, methode: "GET", url: `${ziel}${pfad}`, kopf: { Cookie: sitzung }, erwartet: HTTP_OK });
+  lies("route_app", "/app/");
+  lies("route_kontostand", "/api/self-service/state");
+  lies("route_abrechnung", "/api/self-service/billing/status");
+  hilfen.senden({
+    route: "route_einstellungen",
+    url: `${ziel}/api/self-service/settings`,
+    koerper: JSON.stringify(WEB_EINSTELLUNG),
+    kopf: { ...JSON_KOPF, Cookie: sitzung },
+    erwartet: HTTP_OK,
+  });
 }
