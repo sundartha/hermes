@@ -229,6 +229,7 @@ export function renderStand(geheim) {
     kopfzeilen: {},
     datenbanken: [],
     speicher: [],
+    speicherEinzeln: {},
     gruppen: [{ id: "evg-gemeinsam", name: GRUPPE, ownerId: "tea-erfunden", serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }] }],
   };
 }
@@ -279,12 +280,18 @@ function seite([huelle, eintraege], url) {
     .map((eintrag, stelle) => ({ [huelle]: eintrag, cursor: `cur${ab + stelle}` }));
 }
 
+function speicherEinzeln(stand, id) {
+  const speicher = stand.speicher.find((eintrag) => eintrag.id === id);
+  return speicher === undefined ? null : { ...speicher, ...stand.speicherEinzeln?.[id] };
+}
+
 function antwortDaten(stand, url) {
   const [art, id, teil] = url.pathname.split("/").slice(1);
   if (id === undefined) {
     const liste = kontoListe(stand, art);
     return liste && seite(liste, url);
   }
+  if (art === "key-value" && teil === undefined) return speicherEinzeln(stand, id);
   const dienst = art === "services" ? stand.dienste.find((eintrag) => eintrag.id === id) : undefined;
   if (dienst === undefined) return null;
   if (teil === undefined) return dienst;

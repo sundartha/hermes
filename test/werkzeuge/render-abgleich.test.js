@@ -969,6 +969,8 @@ for (const [feld, entfernen] of SEITEN_FELDER_FEHLEND) {
 
 const IP_FREIGABE_IN_DATEI = { source: IP_FREIGABE.cidrBlock, description: IP_FREIGABE.description };
 const IP_LISTE_UNGLEICH = "ipAllowList: ungleich";
+const IP_LISTE_IN_DATEI = "ipAllowList: in der Datei";
+const ALLE_ADRESSEN = "0.0.0.0/0";
 
 test("2b/4c: IP-Freigabeliste nur bei Render gesetzt, die Datei lässt ipAllowList weg: Exit 0, keine Adresse im Text", async () => {
   const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
@@ -978,12 +980,12 @@ test("2b/4c: IP-Freigabeliste nur bei Render gesetzt, die Datei lässt ipAllowLi
   assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
 });
 
-test(`2b: IP-Freigabeliste nur in der Datei gesetzt: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+test(`2b: IP-Freigabeliste nur in der Datei gesetzt: Exit 1, „${IP_LISTE_IN_DATEI}“, keine Adresse im Text`, async () => {
   const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] };
   const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
   const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES)) });
   assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste, die nur in der Datei gesetzt ist, ist ein Unterschied");
-  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_IN_DATEI), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_IN_DATEI}“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
 });
 
@@ -1067,30 +1069,39 @@ test("2b: Lesekopie bei Render, die Datei nennt sie nicht unter readReplicas: Ex
   assert.ok(!zeileMit(ergebnis, LESEKOPIE, "nur bei Render"), `${LESEKOPIE} steht nicht als eigene Datenbank „nur bei Render“ da:\n${ergebnis.text}`);
 });
 
-test(`2b/4c: leere IP-Freigabeliste in der Datei: Exit 1, „${IP_LISTE_UNGLEICH}“`, async () => {
+test(`2b/4c: leere IP-Freigabeliste in der Datei: Exit 1, „${IP_LISTE_IN_DATEI}“`, async () => {
   const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [] };
   const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
   const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, UNTERSCHIEDE, "auch eine leere IP-Freigabeliste in der Datei ist ein Unterschied, denn sie sperrt beim Verknüpfen alle Verbindungen von außen");
-  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_IN_DATEI), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_IN_DATEI}“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
 });
 
-test(`2b/4c: IP-Freigabeliste in der Datei und bei Render gesetzt: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+test(`2b/4c: IP-Freigabeliste in der Datei und bei Render gesetzt: Exit 1, „${IP_LISTE_IN_DATEI}“, keine Adresse im Text`, async () => {
   const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] };
   const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
   const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste in der Datei ist immer ein Unterschied, auch wenn Render ebenfalls eine hat");
-  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_IN_DATEI), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_IN_DATEI}“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
+
+test(`1g: IP-Freigabeliste ${ALLE_ADRESSEN} in der Datei einer Datenbank, Render mit derselben Liste: Exit 1, „${IP_LISTE_IN_DATEI}“`, async () => {
+  const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ source: ALLE_ADRESSEN }] };
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ cidrBlock: ALLE_ADRESSEN, description: "alle" }] }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "bei einer Datenbank ist jede ipAllowList in der Datei ein Unterschied, auch „alle“ und auch bei gleicher Liste bei Render");
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_IN_DATEI), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_IN_DATEI}“:\n${ergebnis.text}`);
 });
 
 const HERMES_SPEICHER = "hermes-cache";
 const FREMDER_SPEICHER = "kunde-fremd-cache";
 const speicherBeiRender = (...namen) => standMit((inhalt) => inhalt.speicher.push(...namen.map(speicherAmRender)));
-const speicherEintrag = (typ, abweichend = {}) => ({ type: typ, name: HERMES_SPEICHER, plan: "starter", region: "frankfurt", ...abweichend });
+const speicherEintrag = (typ, abweichend = {}) => ({ type: typ, name: HERMES_SPEICHER, plan: "starter", region: "frankfurt", ipAllowList: [], ...abweichend });
 const speicherInDatei = (typ, abweichend = {}) => dateiMit((inhalt) => inhalt.services.push(speicherEintrag(typ, abweichend)));
 const speicherStand = (abweichend) => standMit((inhalt) => inhalt.speicher.push(speicherAmRender(HERMES_SPEICHER, abweichend)));
 
@@ -1122,12 +1133,14 @@ for (const typ of ["keyvalue", "redis"]) {
   });
 }
 
-test(`Key-Value-Speicher mit IP-Freigabeliste in der Datei, Render hat ihn: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+const IP_LISTE_EINGESCHRAENKT_IN_DATEI = "ipAllowList: eingeschränkt in der Datei";
+
+test(`1g: Key-Value-Speicher mit einer Adresse in der Datei, Render hat dieselbe Adresse: Exit 1, „${IP_LISTE_EINGESCHRAENKT_IN_DATEI}“, keine Adresse im Text`, async () => {
   const datei = speicherInDatei("keyvalue", { ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] });
   const stand = speicherStand({ ipAllowList: [{ ...IP_FREIGABE }] });
   const ergebnis = await abgleich({ datei, stand });
-  assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste eines Key-Value-Speichers in der Datei ist immer ein Unterschied");
-  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Adresse außer „alle“ steht nie in der Datei, auch wenn Render dieselbe hat");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_EINGESCHRAENKT_IN_DATEI), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_EINGESCHRAENKT_IN_DATEI}“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
 });
 
@@ -1196,6 +1209,8 @@ for (const [fall, entfernen] of SEITEN_EINTRAEGE_UNVOLLSTAENDIG) {
 }
 
 const SEITEN_PFLICHT_FEHLEND = [
+  ["branch", (seite) => Reflect.deleteProperty(seite, "branch")],
+  ["publishPath", (seite) => Reflect.deleteProperty(seite.serviceDetails, "publishPath")],
   ["buildCommand", (seite) => Reflect.deleteProperty(seite.serviceDetails, "buildCommand")],
   ["rootDir", (seite) => Reflect.deleteProperty(seite, "rootDir")],
   ["autoDeploy", (seite) => {
@@ -1266,4 +1281,145 @@ test("S14: Routen mit überschneidenden Quellen in derselben Reihenfolge: Exit 0
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, GLEICH, "überschneidende Routen in derselben Reihenfolge sind kein Unterschied");
   assertKeinUnterschied(ergebnis, WEB, "routes");
+});
+
+const IP_LISTE_FEHLT_IN_DATEI = "ipAllowList: fehlt in der Datei";
+const IP_LISTE_BEI_RENDER_EINGESCHRAENKT = "ipAllowList: bei Render eingeschränkt";
+const ALLE_IN_DATEI = () => [{ source: ALLE_ADRESSEN, description: "alle-abgleich" }];
+const ALLE_BEI_RENDER = () => [{ cidrBlock: ALLE_ADRESSEN, description: "alle-abgleich" }];
+const ADRESSEN_IM_TEXT = [IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description];
+
+for (const [fall, inDatei, beiRender] of [
+  ["Datei [] und Render leer", [], []],
+  [`Datei ${ALLE_ADRESSEN} und Render genau ${ALLE_ADRESSEN}`, ALLE_IN_DATEI(), ALLE_BEI_RENDER()],
+]) {
+  test(`S18b: Key-Value-Speicher, ${fall}: Exit 0, ipAllowList kein Unterschied`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { ipAllowList: inDatei }), stand: speicherStand({ ipAllowList: beiRender }) });
+    assertExit(ergebnis, GLEICH, "gleiche Klasse der IP-Freigabeliste in Datei und bei Render ist kein Unterschied");
+    assertKeinUnterschied(ergebnis, HERMES_SPEICHER, "ipAllowList");
+  });
+}
+
+for (const [fall, inDatei, beiRender] of [
+  [`Datei [], Render ${ALLE_ADRESSEN}`, [], ALLE_BEI_RENDER()],
+  [`Datei ${ALLE_ADRESSEN}, Render leer`, ALLE_IN_DATEI(), []],
+]) {
+  test(`S18b: Key-Value-Speicher, ${fall}: Exit 1, „${IP_LISTE_UNGLEICH}“`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { ipAllowList: inDatei }), stand: speicherStand({ ipAllowList: beiRender }) });
+    assertExit(ergebnis, UNTERSCHIEDE, "verschiedene Klassen der IP-Freigabeliste („leer“ gegen „alle“) sind ein Unterschied");
+    assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  });
+}
+
+test(`S18b: Key-Value-Speicher ohne ipAllowList in der Datei: Exit 1, „${IP_LISTE_FEHLT_IN_DATEI}“`, async () => {
+  const datei = dateiMit((inhalt) => {
+    const eintrag = speicherEintrag("keyvalue");
+    Reflect.deleteProperty(eintrag, "ipAllowList");
+    inhalt.services.push(eintrag);
+  });
+  const ergebnis = await abgleich({ datei, stand: speicherStand({}) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ipAllowList ist bei Key Value im Blueprint Pflicht; fehlt sie in der Datei, ist das ein Unterschied");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_FEHLT_IN_DATEI), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_FEHLT_IN_DATEI}“:\n${ergebnis.text}`);
+});
+
+for (const [fall, inDatei] of [
+  ["eine andere Adresse", [{ ...IP_FREIGABE_IN_DATEI }]],
+  [`${ALLE_ADRESSEN} und eine weitere Adresse`, [...ALLE_IN_DATEI(), { ...IP_FREIGABE_IN_DATEI }]],
+]) {
+  test(`S18b: Key-Value-Speicher mit ${fall} in der Datei, Render leer: Exit 1, „${IP_LISTE_EINGESCHRAENKT_IN_DATEI}“, keine Adresse im Text`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { ipAllowList: inDatei }), stand: speicherStand({ ipAllowList: [] }) });
+    assertExit(ergebnis, UNTERSCHIEDE, "eine eingeschränkte IP-Freigabeliste steht nie in der Datei");
+    assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_EINGESCHRAENKT_IN_DATEI), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_EINGESCHRAENKT_IN_DATEI}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+  });
+}
+
+for (const [fall, beiRender] of [
+  ["eine Adresse", [{ ...IP_FREIGABE }]],
+  [`${ALLE_ADRESSEN} und eine weitere Adresse`, [...ALLE_BEI_RENDER(), { ...IP_FREIGABE }]],
+]) {
+  test(`S18b: Key-Value-Speicher, Render mit ${fall}, Datei []: Exit 1, „${IP_LISTE_BEI_RENDER_EINGESCHRAENKT}“, keine Adresse im Text`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherStand({ ipAllowList: beiRender }) });
+    assertExit(ergebnis, UNTERSCHIEDE, "eine eingeschränkte Liste bei Render lässt sich in der Datei nicht darstellen und bleibt ein Unterschied");
+    assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_BEI_RENDER_EINGESCHRAENKT), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_BEI_RENDER_EINGESCHRAENKT}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+  });
+}
+
+const speicherOhneListe = (einzeln) => standMit((inhalt) => {
+  const speicher = speicherAmRender(HERMES_SPEICHER);
+  Reflect.deleteProperty(speicher, "ipAllowList");
+  inhalt.speicher.push(speicher);
+  if (einzeln !== undefined) Object.assign(inhalt.speicherEinzeln, { [speicher.id]: einzeln });
+});
+const einzelnGelesen = (ergebnis) => angefragt(ergebnis, (pfad) => pfad === `/key-value/${speicherAmRender(HERMES_SPEICHER).id}`);
+
+test("2h: GET /key-value ohne ipAllowList, GET /key-value/{keyValueId} mit leerer Liste, Datei []: Exit 0, Einzelabfrage per GET", async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe({ ipAllowList: [] }) });
+  assertExit(ergebnis, GLEICH, "führt die Liste das Feld nicht, liest der Abgleich die IP-Freigabeliste aus GET /key-value/{keyValueId}");
+  assert.ok(einzelnGelesen(ergebnis), "der Speicher wird einzeln mit GET /key-value/{keyValueId} gelesen");
+  assertNurGet(ergebnis);
+});
+
+test(`2h: GET /key-value ohne ipAllowList, Einzelabfrage zeigt ${ALLE_ADRESSEN}, Datei []: Exit 1, „${IP_LISTE_UNGLEICH}“`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe({ ipAllowList: ALLE_BEI_RENDER() }) });
+  assertExit(ergebnis, UNTERSCHIEDE, "die Klasse aus der Einzelabfrage wird mit der Datei verglichen");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertNurGet(ergebnis);
+});
+
+test("S18b/S10: Render führt ipAllowList weder in GET /key-value noch in GET /key-value/{keyValueId}: Exit 2", async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe() });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ohne IP-Freigabeliste in der Antwort ist der Speicher nicht vollständig lesbar, nie „kein Unterschied“");
+  assertNurGet(ergebnis);
+});
+
+const leererText = (liste, feld) => (seite, inhalt) => Object.assign(inhalt[liste][seite.id][0], { [feld]: "" });
+
+for (const [fall, aendern, feld] of [
+  ["ein Header mit value \"\"", leererText("kopfzeilen", "value"), "headers"],
+  ["eine Route mit leerem destination", leererText("routen", "destination"), "routes"],
+]) {
+  test(`S14b: statische Seite, Render liefert ${fall}, die Datei nicht: kein Abbruch, Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(aendern) });
+    assertExit(ergebnis, UNTERSCHIEDE, "ein leerer Text ist ein Wert und wird verglichen, kein unlesbarer Stand");
+    assertUnterschied(ergebnis, WEB, feld);
+  });
+}
+
+test("S14b: statische Seite, Header mit value \"\" in Datei und bei Render: Exit 0", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite.headers[0], { value: "" }));
+  const ergebnis = await abgleich({ datei, stand: seitenStand(leererText("kopfzeilen", "value")) });
+  assertExit(ergebnis, GLEICH, "ein leerer Header-Wert auf beiden Seiten ist kein Unterschied");
+  assertKeinUnterschied(ergebnis, WEB, "headers");
+});
+
+test("S14b: statische Seite, Route mit leerem destination in Datei und bei Render: Exit 0", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite.routes[0], { destination: "" }));
+  const ergebnis = await abgleich({ datei, stand: seitenStand(leererText("routen", "destination")) });
+  assertExit(ergebnis, GLEICH, "ein leeres Routenziel auf beiden Seiten ist kein Unterschied");
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+});
+
+for (const [fall, liste, feld] of [
+  ["Header-value ist kein Text", "kopfzeilen", "value"],
+  ["Routen-destination ist kein Text", "routen", "destination"],
+]) {
+  test(`S14b: statische Seite, ${fall} in der Antwort von Render: Exit 2`, async () => {
+    const stand = seitenStand((seite, inhalt) => Object.assign(inhalt[liste][seite.id][0], { [feld]: null }));
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "ein Feld eines Headers oder einer Route, das kein Text ist, macht die Antwort unvollständig");
+  });
+}
+
+test("S14a: statische Seite, buildCommand ist bei Render ein leerer Text: ein Wert, kein Abbruch, Exit 1 mit buildCommand", async () => {
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand((seite) => Object.assign(seite.serviceDetails, { buildCommand: "" })) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein leerer Baubefehl bei Render ist ein Wert und weicht vom Baubefehl der Datei ab");
+  assertUnterschied(ergebnis, WEB, "buildCommand");
+});
+
+test("S14a: statische Seite, rootDir ist bei Render ein leerer Text: ein Wert, Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand((seite) => Object.assign(seite, { rootDir: "" })) });
+  assertExit(ergebnis, GLEICH, "ein leerer Wurzelordner bei Render ist ein gültiger Wert und entspricht der Datei ohne rootDir");
+  assertKeinUnterschied(ergebnis, WEB, "rootDir");
 });
