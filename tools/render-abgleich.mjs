@@ -182,18 +182,22 @@ function umgebungFehlend(einzelheiten, quelle) {
   return ["buildCommand", "startCommand"].filter((feld) => fehlt(quelle[feld]));
 }
 
+function serverFehlend(dienst, einzelheiten, quelle) {
+  const felder = ["branch", "rootDir", "plan", "region", "numInstances", "runtime", "maxShutdownDelaySeconds"];
+  if (dienst.type === "web_service") felder.push("renderSubdomainPolicy");
+  const fehlend = felder.filter((feld) => fehlt(quelle[feld]));
+  if (fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
+  if (fehlt(dienst.autoDeploy)) fehlend.push("autoDeploy");
+  fehlend.push(...umgebungFehlend(einzelheiten, quelle));
+  return fehlend;
+}
+
 function pflichtPruefen(dienst, einzelheiten, quelle) {
   if (!istServer(dienst.type)) {
     if (fehlt(quelle.branch)) throw new Unvollstaendig("Feld branch");
     return;
   }
-  const felder = ["branch", "rootDir", "plan", "region", "numInstances", "runtime"];
-  const fehlend = felder.filter((feld) => fehlt(quelle[feld]));
-  const pflicht = dienst.type === "web_service" ? ["maxShutdownDelaySeconds", "renderSubdomainPolicy"] : ["maxShutdownDelaySeconds"];
-  fehlend.push(...pflicht.filter((feld) => fehlt(quelle[feld])));
-  if (fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
-  if (fehlt(dienst.autoDeploy)) fehlend.push("autoDeploy");
-  fehlend.push(...umgebungFehlend(einzelheiten, quelle));
+  const fehlend = serverFehlend(dienst, einzelheiten, quelle);
   if (dienst.type === "web_service" && fehlt(quelle.healthCheckPath)) fehlend.push("healthCheckPath");
   if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
 }
