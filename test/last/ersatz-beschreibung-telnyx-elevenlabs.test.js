@@ -363,7 +363,16 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
       method: "DELETE",
       headers: EL_KOPF,
     }),
-  "GET /v1/convai/phone-numbers": (ersatz) => ersatz.hole(NUMMERN_PFAD, { headers: EL_KOPF }),
+  "GET /v1/convai/phone-numbers": async (ersatz) => {
+    const kennung = await legeNummerAn(ersatz);
+    const antwort = await ersatz.hole(NUMMERN_PFAD, { headers: EL_KOPF });
+    const liste = await antwort.clone().json();
+    assert.ok(
+      liste.some((nummer) => nummer.phone_number_id === kennung),
+      `GET ${NUMMERN_PFAD} nennt die angelegte Nummer, damit das Schema der Einträge geprüft wird`,
+    );
+    return antwort;
+  },
   "POST /v1/convai/phone-numbers": (ersatz) =>
     ersatz.hole(
       NUMMERN_PFAD,
