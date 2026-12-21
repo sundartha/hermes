@@ -157,3 +157,7 @@ export const ERSATZ_ZUGANG_TESTWERT = "ersatz_zugang_4e8a1c7f02b9d365a1f0c8e7b2d
 export const ERSATZ_ZUGANG_FALSCH = "ersatz_zugang_falsch_9c2e5a0b7d14f863";
 export const ERSATZ_WERKZEUG_TOKEN = "ersatz_werkzeug_token_5d1f8b3e0a7c4296";
 export const ERSATZ_MANDANTEN_TOKEN = "ersatz_mandanten_token_a63e9f20c7b14d58";
+
+export const RENDER_ABGLEICH_SCHLUESSEL = "rnd_erfunden_abgleich_nicht_echt";
+export const RENDER_ABGLEICH_GEHEIMER_WERT = "abgleich-geheimer-wert-erfunden-0001";
+export const RENDER_ABGLEICH_ADRESSE_MIT_ZUGANG = `postgres://hermes:${KENNZAHLEN_PASSWORT}@db.example/hermes`;
