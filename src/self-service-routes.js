@@ -8,18 +8,18 @@ import { promptLineRejection } from "./routes/_validation.ts";
 import { selfServicePatch, hasCardOnFile, lockedSelfServiceKeys } from "./self-service.js";
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
-import { startCheckoutWithStaleCustomerHeal } from "./billing/card-setup.ts";
-import { requirePublicUrl } from "./billing/payment-gate.ts";
+import { startCheckoutWithStaleCustomerHeal } from "./billing/eingang.ts";
+import { requirePublicUrl } from "./billing/eingang.ts";
 import {
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
   seitenSprache,
-} from "./billing/subscribe.ts";
-import { aboAbgleichen } from "./billing/abo-abgleich.ts";
-import { profileAuditDetail } from "./billing/activation.ts";
+} from "./billing/eingang.ts";
+import { aboAbgleichen } from "./billing/eingang.ts";
+import { profileAuditDetail } from "./billing/eingang.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
-import { provisionAuditDetail } from "./billing/provision-outcome.ts";
+import { provisionAuditDetail } from "./billing/eingang.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";
 import {
   activeNumberFor,
@@ -28,9 +28,9 @@ import {
   speicherBereiche,
   upcomingCalendar,
 } from "./store.js";
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./plans.ts";
-import { tenantQuotaView } from "./billing/meter.js";
-import { statuszeileAusKopie } from "./billing/statuszeile.ts";
+import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./billing/eingang.ts";
+import { tenantQuotaView } from "./billing/eingang.ts";
+import { statuszeileAusKopie } from "./billing/eingang.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
 import {
   planAddNewsletterRecipient,

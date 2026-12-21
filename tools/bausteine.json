@@ -235,29 +235,7 @@
         "src/routes/stripe-webhook.ts"
       ],
       "eingaenge": [
-        "src/billing/abo-abgleich.ts",
-        "src/billing/activation.ts",
-        "src/billing/anrufkosten-lauf.ts",
-        "src/billing/cancellation-mail.ts",
-        "src/billing/card-setup.ts",
-        "src/billing/contract-end-cleanup.ts",
-        "src/billing/ki-kosten.ts",
-        "src/billing/kostenarten.ts",
-        "src/billing/meter.js",
-        "src/billing/metering.ts",
-        "src/billing/payment-gate.ts",
-        "src/billing/period.ts",
-        "src/billing/provision-outcome.ts",
-        "src/billing/restminuten.ts",
-        "src/billing/restminuten-lesen.ts",
-        "src/billing/statuszeile.ts",
-        "src/billing/stripe.ts",
-        "src/billing/stuendlicher-abgleich.ts",
-        "src/billing/subscribe.ts",
-        "src/elevenlabs/kosten-beleg.ts",
-        "src/llm-usage.js",
-        "src/plans.ts",
-        "src/routes/stripe-webhook.ts"
+        "src/billing/eingang.ts"
       ],
       "nutzt": [],
       "fachlogik": [
@@ -524,8 +502,7 @@
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
     "^src/routes/api-inbox\\.[jt]s$",
-    "^src/billing/webhook\\.[jt]s$",
-    "^src/billing/abo-abgleich\\.[jt]s$",
+    "^src/billing/eingang\\.ts$",
     "^src/nummern/eingang\\.ts$",
     "^src/elevenlabs/nummern-port\\.ts$",
     "^src/wiring/web-login\\.[jt]s$",

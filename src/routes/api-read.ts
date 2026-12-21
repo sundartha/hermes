@@ -1,8 +1,8 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { statuszeileAusKopie } from "../billing/statuszeile.ts";
-import { tenantQuotaView, planUsagePercent } from "../billing/meter.js";
+import { statuszeileAusKopie } from "../billing/eingang.ts";
+import { tenantQuotaView, planUsagePercent } from "../billing/eingang.ts";
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
 import { monthStart } from "../utils/month.ts";

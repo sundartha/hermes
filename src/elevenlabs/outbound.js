@@ -23,7 +23,7 @@ import { callTimeContext } from "./time-context.ts";
 import { beendeAnruf, ergebnisSchreiben } from "../telephony/anruf-abschluss.ts";
 import { EL_TAGS_SCHWELLE, entferneKlammern } from "../i18n/audio-tags.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
-import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
+import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../billing/eingang.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import { agentTtsModell } from "../conversation/agent-stimme.ts";
