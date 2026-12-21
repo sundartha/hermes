@@ -27,6 +27,7 @@ import {
   datenbankAmRender,
   datenbankInDatei,
   dienstAmRender,
+  lesekopieAmRender,
   renderAttrappe,
   renderStand,
   statischeSeiteAmRender,
@@ -958,9 +959,10 @@ const SEITEN_FELDER_FEHLEND = [
 ];
 
 for (const [feld, entfernen] of SEITEN_FELDER_FEHLEND) {
-  test(`S10: statische Seite ohne ${feld} in der Antwort von Render: Exit 2, kein Standard eingesetzt`, async () => {
+  test(`S13/S14: statische Seite ohne ${feld} in der Antwort von Render, die Datei lässt das Feld weg: Exit 0, Standard eingesetzt`, async () => {
     const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(entfernen) });
-    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} ist der Stand einer statischen Seite bei Render nicht vollständig lesbar`);
+    assertExit(ergebnis, GLEICH, `${feld} ist bei einer statischen Seite in der Antwort von Render optional und gilt ohne Angabe als Standard`);
+    assertKeinUnterschied(ergebnis, WEB, feld);
     assertVerborgen(ergebnis);
   });
 }
@@ -968,21 +970,22 @@ for (const [feld, entfernen] of SEITEN_FELDER_FEHLEND) {
 const IP_FREIGABE_IN_DATEI = { source: IP_FREIGABE.cidrBlock, description: IP_FREIGABE.description };
 const IP_LISTE_UNGLEICH = "ipAllowList: ungleich";
 
-const IP_LISTEN_FAELLE = [
-  ["nur bei Render gesetzt", datenbankInDatei(DATENBANK_OHNE_HERMES), { ipAllowList: [{ ...IP_FREIGABE }] }],
-  ["nur in der Datei gesetzt", { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] }, {}],
-];
+test("2b/4c: IP-Freigabeliste nur bei Render gesetzt, die Datei lässt ipAllowList weg: Exit 0, keine Adresse im Text", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ ...IP_FREIGABE }] }));
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+  assertExit(ergebnis, GLEICH, "eine IP-Freigabeliste steht nie in der Datei, Render behält sie beim Verknüpfen; ohne Eintrag in der Datei ist sie kein Unterschied");
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "ipAllowList");
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
 
-for (const [fall, eintragInDatei, abweichend] of IP_LISTEN_FAELLE) {
-  test(`2b: IP-Freigabeliste ${fall}: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
-    const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
-    const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, abweichend));
-    const ergebnis = await abgleich({ datei, stand });
-    assertExit(ergebnis, UNTERSCHIEDE, `eine IP-Freigabeliste auf nur einer Seite ist ein Unterschied (${fall})`);
-    assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
-    assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
-  });
-}
+test(`2b: IP-Freigabeliste nur in der Datei gesetzt: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+  const eintragInDatei = { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] };
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
+  const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES)) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste, die nur in der Datei gesetzt ist, ist ein Unterschied");
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
 
 test("S10: Datenbank bei Render ohne ipAllowList in der Antwort: Exit 2", async () => {
   const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
@@ -1023,4 +1026,43 @@ test("S13: Datenbank ohne Version, Datenbankname, Nutzername und Plattengröße 
   const ergebnis = await abgleich({ datei: datenbankOhne("postgresMajorVersion", "databaseName", "user", "diskSizeGB"), stand });
   assertExit(ergebnis, GLEICH, "Felder ohne Standard, die die Datei weglässt, behält Render beim Verknüpfen und gelten nicht als Unterschied");
   assertVerborgen(ergebnis, "andere_daten", "anderer_nutzer");
+});
+
+const ohnePlattengroesse = () => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, "diskSizeGB");
+  return datenbankenBeiRender(datenbank);
+};
+
+test("2b: Postgres-Antwort ohne diskSizeGB, die Datei lässt diskSizeGB weg: kein Abbruch, Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: datenbankOhne("diskSizeGB"), stand: ohnePlattengroesse() });
+  assertExit(ergebnis, GLEICH, "diskSizeGB ist in der Antwort von Render optional; ohne Angabe auf beiden Seiten ist es kein Unterschied");
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+});
+
+test("2b: Postgres-Antwort ohne diskSizeGB, die Datei nennt diskSizeGB: Exit 1, diskSizeGB genannt", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: ohnePlattengroesse() });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Plattengröße in der Datei, die Render nicht zeigt, ist ein Unterschied, kein Abbruch");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+});
+
+const LESEKOPIE = "hermes-db-replica";
+const HAUPTDATENBANK = "hermes-db";
+
+test("2b: Lesekopie mit role replica in GET /postgres, in der Datei unter readReplicas der Hauptdatenbank: Exit 0, nicht als „nur bei Render“", async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(HAUPTDATENBANK), readReplicas: [{ name: LESEKOPIE }] }] }));
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(haupt, kopie) });
+  assertExit(ergebnis, GLEICH, "eine Lesekopie wird über readReplicas der Hauptdatenbank verglichen, nicht als eigene Datenbank");
+  assert.ok(!zeileMit(ergebnis, LESEKOPIE, "nur bei Render"), `${LESEKOPIE} steht nicht als „nur bei Render“ da:\n${ergebnis.text}`);
+});
+
+test("2b: Lesekopie bei Render, die Datei nennt sie nicht unter readReplicas: Exit 1, readReplicas der Hauptdatenbank genannt", async () => {
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const ergebnis = await abgleich({ datei: mitDatenbank(HAUPTDATENBANK), stand: datenbankenBeiRender(haupt, kopie) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Lesekopie, die in der Datei fehlt, ist ein Unterschied an der Hauptdatenbank");
+  assertUnterschied(ergebnis, HAUPTDATENBANK, "readReplicas");
+  assert.ok(!zeileMit(ergebnis, LESEKOPIE, "nur bei Render"), `${LESEKOPIE} steht nicht als eigene Datenbank „nur bei Render“ da:\n${ergebnis.text}`);
 });

@@ -132,6 +132,11 @@ export function datenbankAmRender(name, abweichend = {}) {
   };
 }
 
+export function lesekopieAmRender(name, haupt) {
+  haupt.readReplicas.push({ id: `dpg-${name.replaceAll("-", "")}`, name });
+  return { ...datenbankAmRender(name), role: "replica", primaryPostgresID: haupt.id };
+}
+
 export function speicherAmRender(name) {
   return {
     id: `red-${name.replaceAll("-", "")}`,
