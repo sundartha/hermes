@@ -62,7 +62,7 @@ function bloeckeFuer(koerper) {
   const nutzerText = letzteNutzerNachricht(koerper.messages);
   const werkzeug = erzwungenesWerkzeug(koerper);
   if (werkzeug) return [{ type: "tool_use", id: `toolu_ersatz_${(zaehler += 1)}`, name: werkzeug.name, input: werkzeugEingabe(werkzeug, nutzerText) }];
-  const text = systemVon(koerper.system).includes('"summary"') ? JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [] }) : FESTER_SATZ;
+  const text = systemVon(koerper.system).includes('"summary"') ? JSON.stringify({ summary: ZUSAMMENFASSUNG, objective_achieved: true, actionItems: [] }) : FESTER_SATZ;
   return [{ type: "text", text }];
 }
 

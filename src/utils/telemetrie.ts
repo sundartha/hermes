@@ -1,6 +1,6 @@
 import { schalteScharf } from "./betriebsmessung.ts";
 import { MS_PER_MINUTE } from "./timer.ts";
-import type { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import type { PushMetricExporter } from "@opentelemetry/sdk-metrics";
 
 interface AnfrageMesswert {
   route: string;
@@ -108,13 +108,14 @@ function basicAnmeldung(benutzer: string, token: string) {
   return `Basic ${Buffer.from(`${benutzer}:${token}`).toString("base64")}`;
 }
 
-async function otlpAusfuehrer({ url, benutzer, token }: { url: string; benutzer: string; token: string }): Promise<OTLPMetricExporter> {
+async function otlpAusfuehrer({ url, benutzer, token }: { url: string; benutzer: string; token: string }): Promise<PushMetricExporter> {
   const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
-  return new OTLPMetricExporter({
+  const { meldeGescheiterteExporte } = await import("./export-meldung.ts");
+  return meldeGescheiterteExporte(new OTLPMetricExporter({
     url: `${url.replace(/\/+$/, "")}${METRIKEN_PFAD}`,
     headers: { Authorization: basicAnmeldung(benutzer, token) },
     timeoutMillis: EXPORT_FRIST_MS,
-  });
+  }));
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
