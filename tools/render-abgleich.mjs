@@ -244,9 +244,9 @@ function dateiVariablen(dienst) {
 
 function wertArt(schluessel, eintrag) {
   const hatWert = eintrag.value !== undefined || eintrag.generateValue !== undefined;
-  const oeffentlich = OEFFENTLICH.has(schluessel);
-  if (hatWert && (eintrag.generateValue !== undefined || !oeffentlich)) return "Wert nicht öffentlich";
-  return !hatWert && oeffentlich && eintrag.sync !== false ? "Wert nicht angegeben" : null;
+  if (!OEFFENTLICH.has(schluessel)) return hatWert || eintrag.sync !== false ? "Wert nicht öffentlich" : null;
+  if (eintrag.generateValue !== undefined) return "Wert nicht öffentlich";
+  return !hatWert && eintrag.sync !== false ? "Wert nicht angegeben" : null;
 }
 
 function eintragArt(schluessel, eintrag, render) {
