@@ -1,0 +1,74 @@
+# Ersatz-Server für den Lasttest
+
+Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller für MCP), Stripe und Exa nach, damit Hermes im Lasttest ohne echte Anrufe, SMS oder Zahlungen läuft.
+
+**Warnung:** Der Ersatz gehört nur in eine Umgebung ohne echte Kunden und ohne echte Anbieter-Schlüssel. Sein OAuth-Aussteller gibt jedem, der eine E-Mail nennt, ein Token.
+
+## Start
+
+```
+npm run ersatz
+```
+
+Als Render-Dienst: Größe Starter, Startbefehl `npm run ersatz`.
+
+## Werte der Gruppe `staging-last`
+
+Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnisse.json`. Standardwerte stehen in `scripts/ersatz/einstellungen.mjs`.
+
+### Beide Seiten, derselbe Wert
+
+| Name | Herkunft |
+|---|---|
+| `ERSATZ_ZUGANG` | zufällig erzeugt, etwa `openssl rand -hex 32`; nie ein echter Anbieter-Schlüssel |
+| `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
+| `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
+| `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
+| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen |
+
+### Ersatz
+
+| Name | Herkunft |
+|---|---|
+| `PORT` | vom Dienst vorgegeben |
+| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes |
+| `ERSATZ_ZUGANG` | Pflicht, sonst endet der Start mit Exit-Code 1 |
+| `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
+| `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
+| `ERSATZ_ADRESSE` | öffentliche https-Adresse des Ersatz-Dienstes; in `staging-last` Pflicht, weil Hermes sonst jedes MCP-Token ablehnt |
+| `ERSATZ_GESPRAECH_MS`, `ERSATZ_FEHLERQUOTE`, `ERSATZ_RUECKFRAGE_ANTEIL`, `ERSATZ_WARTEZEIT_MS_*` | freiwillig; Namen und Standard in `scripts/ersatz/einstellungen.mjs` |
+
+### Hermes
+
+| Name | Herkunft |
+|---|---|
+| `TELNYX_API_BASE`, `ELEVENLABS_API_BASE`, `ANTHROPIC_BASE_URL`, `WORKOS_API_BASE`, `STRIPE_API_BASE`, `EXA_API_BASE` | Adresse des Ersatzes |
+| `TELNYX_API_KEY`, `STRIPE_SECRET_KEY`, `ELEVENLABS_API_KEY` | Wert von `ERSATZ_ZUGANG` |
+| `TELNYX_PUBLIC_KEY` | Antwort von `GET /ersatz/telnyx-schluessel` |
+| `STRIPE_WEBHOOK_SECRET` | Wert von `ERSATZ_STRIPE_GEHEIMNIS` |
+| `OAUTH_ISSUER_URL` | Wert von `ERSATZ_ADRESSE` |
+| `MCP_AUTH` | `oauth` |
+| `ANTHROPIC_API_KEY`, `EXA_API_KEY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | erfundene Werte, der Ersatz prüft sie nicht |
+| `SESSION_SECRET` | zufällig erzeugt |
+| `DATABASE_URL` | Datenbank von `staging-last`, nie die einer Umgebung mit echten Kunden |
+| `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
+| `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
+| `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/elevenlabs/inbound-path-decision.ts`) |
+| `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/boot-guard.ts`) |
+| `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
+| `MULTI_TENANT`, `SELF_SERVICE_ENABLED`, `PROVISIONING_ENABLED`, `ELEVENLABS_OUTBOUND_ENABLED`, `ELEVENLABS_OUTBOUND_UEBER_TELNYX`, `ELEVENLABS_OUTBOUND_VORSPANN`, `ELEVENLABS_NUMBER_REGISTRATION_ENABLED` | `true` |
+| `DEV_LOGIN_ENABLED`, `SKIP_TWILIO_SIGNATURE_CHECK` | `false` |
+
+## Lasttreiber: ein Kunde, eine E-Mail
+
+Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>` an die Adresse an, auf die Hermes beim Login weiterleitet, und nennt dieselbe E-Mail am `authorization_endpoint` der MCP-Anmeldung. Nur dann gehören Web-Sitzung und MCP-Token zum selben Kunden. Ohne `login_hint` entsteht ein neuer Kunde.
+
+## `GET /status`
+
+| Feld | Bedeutung |
+|---|---|
+| `cpu` | CPU-Last des Ersatzes in Prozent aller Kerne, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
+| `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
+| `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
+| `gespraechMs` | wirksame mittlere Gesprächsdauer |
+| `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
