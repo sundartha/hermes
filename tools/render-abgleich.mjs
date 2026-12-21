@@ -201,10 +201,16 @@ function serverFehlend(dienst, einzelheiten, quelle) {
   return fehlend;
 }
 
+function seitePflichtFehlend(dienst, quelle) {
+  const seite = dienst.type === "static_site";
+  const fehlend = ["branch", ...(seite ? ["publishPath", "renderSubdomainPolicy"] : [])].filter((feld) => fehlt(quelle[feld]));
+  if (seite && fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
+  return fehlend;
+}
+
 function pflichtPruefen(dienst, einzelheiten, quelle) {
   if (!istServer(dienst.type)) {
-    const fehlend = ["branch", ...(dienst.type === "static_site" ? ["publishPath", "renderSubdomainPolicy"] : [])].filter((feld) => fehlt(quelle[feld]));
-    if (dienst.type === "static_site" && fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
+    const fehlend = seitePflichtFehlend(dienst, quelle);
     if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
     return;
   }
@@ -521,7 +527,8 @@ function datenbankRender(eintrag) {
 function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
-  return Object.keys(datei)
+  const felder = Object.keys(datei);
+  return felder
     .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
     .map((feld) => `${name}: ${feld}: ungleich`);
