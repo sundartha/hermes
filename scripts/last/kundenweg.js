@@ -5,6 +5,7 @@ import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
+import { STUFEN, teileVon } from "./bestand-stufen.mjs";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -255,15 +256,15 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function zaehleEingehendeBeendete(kunde, zugang) {
+function hatEingehendenBeendeten(kunde, zugang, von) {
   const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
-  return liste?.calls?.filter((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed").length;
+  return Boolean(liste?.calls?.some((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed" && eintrag.counterparty === von));
 }
 
-function warteAufEingehenden(kunde, anruf, vorher = 0) {
+function warteAufEingehenden(kunde, anruf, von) {
   const { hilfen } = kunde;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    if (zaehleEingehendeBeendete(kunde, anruf.zugang) > vorher) {
+    if (hatEingehendenBeendeten(kunde, anruf.zugang, von)) {
       hilfen.beendet.add(1);
       return;
     }
@@ -274,7 +275,6 @@ function warteAufEingehenden(kunde, anruf, vorher = 0) {
 function lasseAnrufen(kunde, token, { nummer, von }) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
-  const vorher = zaehleEingehendeBeendete(kunde, zugang) ?? 0;
   const beginn = Date.now();
   const antwort = hilfen.senden({
     route: "route_eingehend",
@@ -288,7 +288,7 @@ function lasseAnrufen(kunde, token, { nummer, von }) {
     return;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang }, vorher);
+  warteAufEingehenden(kunde, { beginn, zugang }, von);
 }
 
 function meldeAn(kunde, email) {
@@ -329,7 +329,9 @@ export function kundenweg(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { kundenAb, anrufe } = kunde.konfig.bestand;
+  const { stufe, teil } = kunde.konfig.bestand;
+  const { kundenAb } = teileVon(stufe)[teil];
+  const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const neu = neuerKunde(kunde, bestandEmail(index));
   const token = neu ? holeToken(kunde, neu.email) : null;
