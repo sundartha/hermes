@@ -1455,3 +1455,65 @@ test("S14a: statische Seite, rootDir ist bei Render ein leerer Text: ein Wert, E
   assertExit(ergebnis, GLEICH, "ein leerer Wurzelordner bei Render ist ein gültiger Wert und entspricht der Datei ohne rootDir");
   assertKeinUnterschied(ergebnis, WEB, "rootDir");
 });
+
+const speicherLuecke = (liste, einzeln) => standMit((inhalt) => {
+  const speicher = speicherAmRender(HERMES_SPEICHER, liste);
+  inhalt.speicher.push(speicher);
+  if (einzeln !== undefined) Object.assign(inhalt.speicherEinzeln, { [speicher.id]: einzeln });
+});
+
+for (const [feld, liste, einzeln] of [
+  ["plan", { plan: undefined }, { plan: "starter" }],
+  ["region", { region: undefined }, { region: "frankfurt" }],
+  ["maxmemoryPolicy", { options: {} }, { options: { maxmemoryPolicy: MAXMEMORY_RENDER } }],
+]) {
+  test(`2h: GET /key-value ohne ${feld}, GET /key-value/{keyValueId} liefert es wie die Datei: Exit 0, Einzelabfrage per GET`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherLuecke(liste, einzeln) });
+    assertExit(ergebnis, GLEICH, `fehlt ${feld} in der Liste, übernimmt der Abgleich die Einzelantwort von GET /key-value/{keyValueId}`);
+    assert.ok(einzelnGelesen(ergebnis), "der Speicher wird einzeln mit GET /key-value/{keyValueId} gelesen");
+    assertNurGet(ergebnis);
+  });
+
+  test(`S10/2h: ${feld} fehlt in GET /key-value und in GET /key-value/{keyValueId}: Exit 2`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherLuecke(liste) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in Liste und Einzelantwort ist der Speicher nicht vollständig lesbar`);
+    assertNurGet(ergebnis);
+  });
+}
+
+const WEITERLEITUNG_WURZEL = { type: "redirect", source: "/app", destination: "/neu" };
+const wurzelUndPlatzhalter = () => [{ ...WEITERLEITUNG_WURZEL }, { ...SEITEN_ROUTE }];
+
+test("S14: Redirect /app und Rewrite /app/* in der Datei vertauscht: Exit 1, routes genannt", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: wurzelUndPlatzhalter().reverse() }));
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: wurzelUndPlatzhalter() }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "/app/* trifft auch /app; vertauscht ändert sich, welche Route zuerst greift");
+  assertUnterschied(ergebnis, WEB, "routes");
+  assertVerborgen(ergebnis, WEITERLEITUNG_WURZEL.destination, SEITEN_ROUTE.destination);
+});
+
+test("S14: Redirect /app und Rewrite /app/* in derselben Reihenfolge: Exit 0", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: wurzelUndPlatzhalter() }));
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: wurzelUndPlatzhalter() }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "überschneidende Routen in derselben Reihenfolge sind kein Unterschied");
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+});
+
+test(`1e: zwei Lesekopien ${LESEKOPIE} unter derselben Hauptdatenbank bei Render: Exit 2, doppelt bei Render`, async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(HAUPTDATENBANK), readReplicas: [{ name: LESEKOPIE }] }] }));
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const ersteKopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const zweiteKopie = { ...lesekopieAmRender(LESEKOPIE, haupt), id: "dpg-zweite-kopie" };
+  const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(haupt, ersteKopie, zweiteKopie) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "zwei Lesekopien gleichen Namens sind nicht eindeutig");
+  assert.ok(zeileMit(ergebnis, LESEKOPIE, DOPPELT), `${LESEKOPIE} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+test(`1d: Lesekopie ${LESEKOPIE}, deren Hauptdatenbank Render nicht führt, nicht in der Datei: Exit 1, nur bei Render, nicht in der Datei`, async () => {
+  const verwaist = { ...datenbankAmRender(LESEKOPIE), role: "replica", primaryPostgresID: "dpg-unbekannt" };
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(verwaist) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Lesekopie ohne gelesene Hauptdatenbank wird wie eine eigene Hermes-Datenbank gemeldet");
+  assert.ok(zeileMit(ergebnis, LESEKOPIE, "nur bei Render, nicht in der Datei"), `${LESEKOPIE} steht als „nur bei Render, nicht in der Datei“ da:\n${ergebnis.text}`);
+});
