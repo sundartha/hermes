@@ -15,6 +15,7 @@ const RECHNUNGEN_PFAD = "/v2/invoices";
 const SMS_PFAD = "/v2/messages";
 const DEUTSCHE_NUMMER = /^\+49\d{6,}$/;
 const BESTELLT = "success";
+const NICHT_BESTELLT = "failure";
 const NUMMERN_SEITENGROESSE = "250";
 const KOSTEN_SEITENGROESSE = "50";
 const RECHNUNGEN_SEITENGROESSE = "12";
@@ -161,4 +162,17 @@ test("ERSATZ-TELNYX-7: eine Bestellung ohne Bearer oder mit falschem Bearer antw
     assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `POST ${BESTELLUNG_PFAD} ${fall} antwortet 401`);
   }
   assert.deepEqual(await nummerZu(ersatz, e164), [], "nach abgelehnten Bestellungen steht die Nummer nicht im Bestand");
+});
+
+test("ERSATZ-TELNYX-8: eine zweite Bestellung derselben Nummer scheitert mit Status failure, und nach der Freigabe der ersten Kennung bleibt keine Nummer uebrig", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const e164 = await freieNummer(ersatz);
+  erwarteErfolgMitData(await bestelle(ersatz, { e164, referenz: "kauf-ersatz-8a" }), `erste POST ${BESTELLUNG_PFAD}`);
+  const zweite = erwarteErfolgMitData(await bestelle(ersatz, { e164, referenz: "kauf-ersatz-8b" }), `zweite POST ${BESTELLUNG_PFAD}`);
+  assert.equal(zweite.status, NICHT_BESTELLT, `die zweite Bestellung derselben Nummer hat den Status ${NICHT_BESTELLT}, bekam ${JSON.stringify(zweite)}`);
+  const bestand = await nummerZu(ersatz, e164);
+  assert.equal(bestand.length, 1, `nach zwei Bestellungen derselben Nummer steht sie genau einmal im Bestand, bekam ${JSON.stringify(bestand)}`);
+  const freigabe = await rufe(ersatz, `${NUMMERN_PFAD}/${bestand[0].id}`, { methode: "DELETE" });
+  assert.ok(istErfolg(freigabe.status), `DELETE ${NUMMERN_PFAD}/{id} der ersten Kennung antwortet 2xx, bekam ${freigabe.status} ${freigabe.text}`);
+  assert.deepEqual(await nummerZu(ersatz, e164), [], "nach der Freigabe der ersten Kennung bleibt keine zweite Kennung fuer die Nummer uebrig");
 });

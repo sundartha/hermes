@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_MANDANTEN_TOKEN, ERSATZ_SIP_PASSWORT, ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
 import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
 
@@ -114,9 +114,9 @@ test("ERSATZ-EL-4: agents/{id} liefert den Agenten mit seiner Kennung, die Gespr
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "die gelesenen ElevenLabs-Pfade zaehlen nicht als unbekannte Pfade");
 });
 
-async function starteLaufendesGespraech(t, callId) {
+async function starteLaufendesGespraech(t, callId, initVariablen = {}) {
   const empfaenger = await starteEmpfaenger(t, (meldung, antwort) =>
-    antworteMit(antwort, HTTP_OK, meldung.pfad === INIT_PFAD ? { type: "conversation_initiation_client_data", dynamic_variables: {} } : {}),
+    antworteMit(antwort, HTTP_OK, meldung.pfad === INIT_PFAD ? { type: "conversation_initiation_client_data", dynamic_variables: initVariablen } : {}),
   );
   const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS) });
   const quellen = [empfaenger.quelle];
@@ -151,4 +151,51 @@ test("ERSATZ-EL-6: DELETE eines laufenden Gespraechs ohne xi-api-key oder mit fa
   }
   assert.equal(await gespraechsStatus(ersatz, kennung), "in-progress", "nach abgelehntem DELETE laeuft das Gespraech weiter");
   assert.deepEqual(empfaenger.meldungen().filter((meldung) => meldung.ereignis === "call.hangup"), [], "ein abgelehntes DELETE loest keine Meldung call.hangup an HERMES_ADRESSE aus");
+});
+
+test("ERSATZ-EL-7: nach der Init-Bindung liefert GET des Gespraechs die dynamic_variables aus der Antwort von Hermes, auffindbar ueber die Gespraechsliste", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const variablen = { callee: ZIEL, tenant_token: ERSATZ_MANDANTEN_TOKEN };
+  const { ersatz, kennung } = await starteLaufendesGespraech(t, "elvariablen", variablen);
+  const liste = erwarteErfolg(await rufe(ersatz, `${GESPRAECHE_PFAD}?${new URLSearchParams({ call_start_after_unix: "0", page_size: "30" })}`, { kopf: {} }), `GET ${GESPRAECHE_PFAD}`);
+  const gefunden = [];
+  for (const { conversation_id: kandidat } of liste.conversations ?? []) {
+    const gespraech = erwarteErfolg(await rufe(ersatz, `${GESPRAECHE_PFAD}/${kandidat}`, { kopf: {} }), `GET ${GESPRAECHE_PFAD}/${kandidat}`);
+    const gelesen = gespraech.conversation_initiation_client_data?.dynamic_variables;
+    if (gelesen?.callee === ZIEL && gelesen?.tenant_token === ERSATZ_MANDANTEN_TOKEN) gefunden.push(kandidat);
+  }
+  assert.deepEqual(gefunden, [kennung], `ueber die Gespraechsliste findet der Abgleich genau das gebundene Gespraech an conversation_initiation_client_data.dynamic_variables mit callee und tenant_token, Liste ${JSON.stringify(liste)}`);
+});
+
+const SIP_BENUTZER = "iel-ersatz-sip";
+
+const trunkKonfig = (e164) => ({ inbound_trunk_config: { credentials: { username: SIP_BENUTZER, password: ERSATZ_SIP_PASSWORT }, allowed_numbers: [e164], allowed_addresses: [] } });
+
+async function erwarteTrunkSicht(ersatz, kennung, e164) {
+  const einzeln = await rufe(ersatz, `${NUMMERN_PFAD}/${kennung}`);
+  const gelesen = erwarteErfolg(einzeln, `GET ${NUMMERN_PFAD}/{id}`);
+  assert.equal(einzeln.text.includes(ERSATZ_SIP_PASSWORT), false, `GET ${NUMMERN_PFAD}/{id} gibt das SIP-Passwort nie aus, bekam ${einzeln.text}`);
+  assert.equal(gelesen.inbound_trunk?.has_auth_credentials, true, `GET ${NUMMERN_PFAD}/{id} meldet inbound_trunk.has_auth_credentials true, bekam ${einzeln.text}`);
+  assert.equal(gelesen.inbound_trunk?.username, SIP_BENUTZER, `GET ${NUMMERN_PFAD}/{id} nennt inbound_trunk.username, bekam ${einzeln.text}`);
+  assert.deepEqual(gelesen.inbound_trunk?.allowed_numbers, [e164], `GET ${NUMMERN_PFAD}/{id} nennt inbound_trunk.allowed_numbers, bekam ${einzeln.text}`);
+  assert.equal(gelesen.assigned_agent?.agent_id, AGENT_ID, `GET ${NUMMERN_PFAD}/{id} nennt assigned_agent.agent_id, bekam ${einzeln.text}`);
+  const liste = await rufe(ersatz, NUMMERN_PFAD);
+  assert.equal(liste.text.includes(ERSATZ_SIP_PASSWORT), false, `GET ${NUMMERN_PFAD} gibt das SIP-Passwort nie aus, bekam ${liste.text}`);
+}
+
+test("ERSATZ-EL-8: PATCH einer Registrierung mit inbound_trunk_config.credentials zeigt danach inbound_trunk mit has_auth_credentials, username, allowed_numbers und assigned_agent, nie das Passwort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const angelegt = erwarteErfolg(await rufe(ersatz, NUMMERN_PFAD, { methode: "POST", koerper: { phone_number: VON, label: "Ersatz", provider: "sip_trunk" } }), `POST ${NUMMERN_PFAD}`);
+  const geaendert = await rufe(ersatz, `${NUMMERN_PFAD}/${angelegt.phone_number_id}`, { methode: "PATCH", koerper: { agent_id: AGENT_ID, ...trunkKonfig(VON) } });
+  erwarteErfolg(geaendert, `PATCH ${NUMMERN_PFAD}/{id}`);
+  assert.equal(geaendert.text.includes(ERSATZ_SIP_PASSWORT), false, `die Antwort auf PATCH ${NUMMERN_PFAD}/{id} enthaelt das SIP-Passwort nicht`);
+  await erwarteTrunkSicht(ersatz, angelegt.phone_number_id, VON);
+  assert.equal(ersatz.ausgabe().includes(ERSATZ_SIP_PASSWORT), false, "der Ersatz schreibt das SIP-Passwort nicht in seine Ausgabe");
+});
+
+test("ERSATZ-EL-9: POST einer Registrierung mit inbound_trunk_config.credentials zeigt danach inbound_trunk mit has_auth_credentials, username, allowed_numbers und assigned_agent, nie das Passwort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const angelegt = await rufe(ersatz, NUMMERN_PFAD, { methode: "POST", koerper: { phone_number: ZIEL, label: "Ersatz", provider: "sip_trunk", agent_id: AGENT_ID, ...trunkKonfig(ZIEL) } });
+  const kennung = erwarteErfolg(angelegt, `POST ${NUMMERN_PFAD}`).phone_number_id;
+  assert.equal(angelegt.text.includes(ERSATZ_SIP_PASSWORT), false, `die Antwort auf POST ${NUMMERN_PFAD} enthaelt das SIP-Passwort nicht`);
+  await erwarteTrunkSicht(ersatz, kennung, ZIEL);
 });

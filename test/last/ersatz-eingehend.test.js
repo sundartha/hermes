@@ -55,13 +55,18 @@ function antworteTexml(antwort, texml) {
 
 const INIT_ANTWORT = Object.freeze({ type: "conversation_initiation_client_data", dynamic_variables: {} });
 
-async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK } = {}) {
+async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK, elBeinStatus = HTTP_OK, vorInitAntwort = async () => {} } = {}) {
   const ziel = { ersatz: null };
   const gespraechBeimEnde = [];
   const gespraechQuelle = new EventEmitter();
+  const beantworteBindung = async (antwort) => {
+    await vorInitAntwort();
+    antworteMit(antwort, initStatus, initStatus === HTTP_OK ? INIT_ANTWORT : {});
+  };
   const empfaenger = await starteEmpfaenger(t, async (meldung, antwort) => {
     if (meldung.pfad === EINGANG_PFAD) return antworteTexml(antwort, typeof texml === "function" ? texml(meldung.formular?.CallSid) : texml);
-    if (meldung.pfad === INIT_PFAD) return antworteMit(antwort, initStatus, initStatus === HTTP_OK ? INIT_ANTWORT : {});
+    if (meldung.pfad === EL_BEIN_PFAD) return antworteMit(antwort, elBeinStatus, {});
+    if (meldung.pfad === INIT_PFAD) return beantworteBindung(antwort);
     if (meldung.pfad === RUECKFALL_PFAD || meldung.pfad === UMLEITUNG_PFAD) return antworteTexml(antwort, auflegenTexml);
     if (meldung.pfad === STATUS_PFAD && ziel.kennung) {
       gespraechBeimEnde.push(await liesGespraech(ziel.ersatz, ziel.kennung()));
@@ -302,4 +307,33 @@ test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes
     assert.deepEqual(meldungen.filter((eintrag) => ABGELEHNT.has(eintrag.status)), [], "Hermes lehnt keine Meldung des Ersatzes mit 401 oder 403 ab");
     for (const pfad of [EINGANG_PFAD, EL_BEIN_PFAD, INIT_PFAD, STATUS_PFAD]) erwarteAngenommen(meldungen, pfad);
   });
+});
+
+test("ERSATZ-EINGEHEND-7: lehnt Hermes die Annahme des EL-Beins an /voice/el-bein ab, bindet der Ersatz nicht und meldet gleich das Ende an /voice/status", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { empfaenger, ersatz, schluessel } = await starteMitAttrappe(t, { elBeinStatus: HTTP_VERBOTEN });
+  assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
+  const ende = await warteAufMeldung(t, empfaenger, STATUS_PFAD);
+  erwarteEnde(schluessel, ende, meldungAn(empfaenger, EINGANG_PFAD).formular?.CallSid);
+  assert.deepEqual(empfaenger.meldungen().map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, STATUS_PFAD], `nach abgelehnter Annahme des EL-Beins kommt keine Bindung an ${INIT_PFAD} und kein Rueckfall, nur das Ende, gesehen ${pfadeVon(empfaenger)}`);
+});
+
+test("ERSATZ-EINGEHEND-8: wird das Gespraech per DELETE beendet, waehrend Hermes die Bindung noch beantwortet und dann ablehnt, ruft der Ersatz nach completed /voice/el-rueckfall nicht mehr auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const freigabe = Promise.withResolvers();
+  const texml = (sid) => (sid === meldungAn(lauf.empfaenger, EINGANG_PFAD).formular?.CallSid ? dialTexml(sid) : ohneDialTexml);
+  const lauf = await starteMitAttrappe(t, { texml, initStatus: HTTP_VERBOTEN, vorInitAntwort: () => freigabe.promise }, { ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS) });
+  const { empfaenger, ersatz, schluessel } = lauf;
+  assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
+  const bindung = await warteAufMeldung(t, empfaenger, INIT_PFAD);
+  const callSid = meldungAn(empfaenger, EINGANG_PFAD).formular?.CallSid;
+  const beendet = await ersatz.hole(`${GESPRAECHE_PFAD}/${bindung.daten?.conversation_id}`, { method: "DELETE", headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
+  await beendet.arrayBuffer();
+  assert.ok(istErfolg(beendet.status), `DELETE des Gespraechs waehrend der offenen Bindung antwortet mit Zugang 2xx, bekam ${beendet.status}`);
+  erwarteEnde(schluessel, await warteAufMeldung(t, empfaenger, STATUS_PFAD), callSid);
+  freigabe.resolve();
+  await warteBis(t, { quellen: [ersatz.ereignisse] }, () => ersatz.ausgabe().includes(callSid));
+  assert.ok(istErfolg(await meldeEingehend(ersatz)), `ein zweiter POST ${EINGEHEND_PFAD} als Marker nach der abgelehnten Bindung antwortet 2xx`);
+  await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().filter((meldung) => meldung.pfad === STATUS_PFAD).length === 2);
+  const ersterAnruf = empfaenger.meldungen().filter((meldung) => meldung.formular?.CallSid === callSid || meldung.pfad === INIT_PFAD || meldung.abfrage?.callId === callSid);
+  assert.deepEqual(ersterAnruf.map((meldung) => meldung.pfad), [EINGANG_PFAD, EL_BEIN_PFAD, INIT_PFAD, STATUS_PFAD], `nach completed folgt der Ersatz dem <Redirect> an ${RUECKFALL_PFAD} nicht mehr, gesehen ${pfadeVon(empfaenger)}`);
+  assert.equal(meldungAn(empfaenger, RUECKFALL_PFAD), undefined, `nach completed ruft der Ersatz ${RUECKFALL_PFAD} nicht auf, gesehen ${pfadeVon(empfaenger)}`);
 });
