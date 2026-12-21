@@ -21,7 +21,7 @@ const DATEI_ARTEN = new Map([
 ]);
 const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
 const FREMD_DATENBANKEN = "Fremde Datenbanken bei Render (nicht verglichen): ";
-const SPEICHER_ZEILE = "Key-Value-Speicher bei Render (nicht verglichen): ";
+const SPEICHER_ZEILE = "Key-Value-Speicher bei Render (nur auf Vorhandensein verglichen): ";
 const HERMES_NAME = /hermes|vodafone/i;
 const MIT_DOMAINS = new Set(["web_service", "static_site"]);
 const ROUTEN = ["type", "source", "destination"];
@@ -89,10 +89,34 @@ function eintraegeNormiert(eintraege, felder) {
   return zeilen.map((zeile) => JSON.stringify(zeile)).sort().map((zeile) => JSON.parse(zeile));
 }
 
+function vorsilbe(quelle) {
+  const stelle = quelle.search(/[*:]/);
+  return { anfang: stelle === -1 ? quelle : quelle.slice(0, stelle), offen: stelle !== -1 };
+}
+
+function ueberschneiden(links, rechts) {
+  const eine = vorsilbe(links);
+  const andere = vorsilbe(rechts);
+  return links === rechts || (eine.offen && andere.anfang.startsWith(eine.anfang)) || (andere.offen && eine.anfang.startsWith(andere.anfang));
+}
+
+function routenNormiert(routen) {
+  const rest = [...(routen ?? [])]
+    .sort((links, rechts) => (links?.priority ?? 0) - (rechts?.priority ?? 0))
+    .map((eintrag) => Object.fromEntries(ROUTEN.map((feld) => [feld, text(eintrag?.[feld])])));
+  const folge = [];
+  while (rest.length > 0) {
+    const frei = rest.filter((route, stelle) => !rest.slice(0, stelle).some((vorher) => ueberschneiden(vorher.source, route.source)));
+    const [naechste] = frei.sort((links, rechts) => JSON.stringify(links).localeCompare(JSON.stringify(rechts)));
+    folge.push(...rest.splice(rest.indexOf(naechste), 1));
+  }
+  return folge;
+}
+
 function seitenFelder(pfad, routen, kopfzeilen) {
   return {
     staticPublishPath: text(pfad),
-    routes: eintraegeNormiert(routen, ROUTEN),
+    routes: routenNormiert(routen),
     headers: eintraegeNormiert(kopfzeilen, KOPFZEILEN),
   };
 }
@@ -488,8 +512,6 @@ const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
 const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
 const planKennung = (plan) => text(plan).replaceAll("-", "_");
 
-const ipListe = (liste) => (Array.isArray(liste) && liste.length > 0 ? "gesetzt" : "nicht gesetzt");
-
 function datenbankDatei(roh) {
   return {
     plan: planKennung(roh.plan ?? DATENBANK_STANDARDS.plan),
@@ -525,7 +547,7 @@ function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
   const felder = Object.keys(datei);
-  const ipInDatei = ipListe(roh.ipAllowList) === "gesetzt" ? [`${name}: ipAllowList: ungleich`] : [];
+  const ipInDatei = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: ungleich`];
   return ipInDatei.concat(felder
     .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
@@ -550,10 +572,14 @@ function datenbankenVergleichen(datei, eintraege) {
   return ergebnis;
 }
 
-function speicherZeile(eintraege) {
+function speicherVergleichen(andereInDatei, eintraege) {
   const namen = eintraege.map((eintrag) => nichtLeer(eintrag.name, "Name eines Key-Value-Speichers"));
   const eigene = namen.filter((name) => HERMES_NAME.test(name));
-  return `${SPEICHER_ZEILE}${eigene.length > 0 ? eigene.join(", ") : "keine"}; fremde: ${namen.length - eigene.length}`;
+  const zeile = `${SPEICHER_ZEILE}${eigene.length > 0 ? eigene.join(", ") : "keine"}; fremde: ${namen.length - eigene.length}`;
+  const unterschiede = [...new Set(eigene)]
+    .filter((name) => !andereInDatei.has(name))
+    .map((name) => `${name}: nur bei Render, nicht in der Datei`);
+  return { namen, unterschiede, zeile };
 }
 
 function berichten(ergebnis, hinweise) {
@@ -576,12 +602,12 @@ async function ausfuehren() {
   const werte = einstellungen();
   const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
-  const speicher = await liste(werte, "/key-value", "keyValue");
-  for (const eintrag of speicher) dienste.vorhandeneAndere.add(eintrag.name);
+  const speicher = speicherVergleichen(datei.andere, await liste(werte, "/key-value", "keyValue"));
+  for (const name of speicher.namen) dienste.vorhandeneAndere.add(name);
   const ergebnis = vergleichen(datei, dienste);
-  ergebnis.unterschiede.push(...datenbanken.unterschiede);
+  ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt);
-  const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicherZeile(speicher)];
+  const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicher.zeile];
   berichten(ergebnis, hinweise);
   return ausgang(ergebnis);
 }
