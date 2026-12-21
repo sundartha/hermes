@@ -19,7 +19,14 @@ const DATEI_ARTEN = new Map([
   ["cron", "cron_job"],
   ["static", "static_site"],
 ]);
-const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (statische Seiten, Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
+const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
+const FREMD_DATENBANKEN = "Fremde Datenbanken bei Render (nicht verglichen): ";
+const SPEICHER_ZEILE = "Key-Value-Speicher bei Render (nicht verglichen): ";
+const HERMES_NAME = /hermes|vodafone/i;
+const MIT_DOMAINS = new Set(["web_service", "static_site"]);
+const ROUTEN = ["type", "source", "destination"];
+const KOPFZEILEN = ["path", "name", "value"];
+const DATENBANK_PFLICHT = ["id", "name", "plan", "region", "version", "databaseName", "databaseUser", "diskSizeGB"];
 const FREMD_ZEIT = "Fremde Dienste bei Render (nicht verglichen): ";
 const UEBERHOLT_KOPF = "Variablen, die bei Render überholt sind (kein Unterschied):";
 const UEBERHOLT = new Set([
@@ -75,6 +82,20 @@ const sortiert = (liste) => [...(liste ?? [])].sort();
 const text = (wert) => (wert === undefined || wert === null ? "" : String(wert));
 const repoName = (adresse) => text(adresse).toLowerCase().replace(/\/$/, "").replace(/\.git$/, "");
 const istServer = (art) => SERVER_ARTEN.includes(art);
+const istVerglichen = (art) => istServer(art) || art === "static_site";
+
+function eintraegeNormiert(eintraege, felder) {
+  const zeilen = (eintraege ?? []).map((eintrag) => Object.fromEntries(felder.map((feld) => [feld, text(eintrag?.[feld])])));
+  return zeilen.map((zeile) => JSON.stringify(zeile)).sort().map((zeile) => JSON.parse(zeile));
+}
+
+function seitenFelder(pfad, routen, kopfzeilen) {
+  return {
+    staticPublishPath: text(pfad),
+    routes: eintraegeNormiert(routen, ROUTEN),
+    headers: eintraegeNormiert(kopfzeilen, KOPFZEILEN),
+  };
+}
 
 function ausloeser(trigger, an) {
   if (trigger !== undefined) return trigger;
@@ -147,8 +168,10 @@ function gemeinsam(quelle) {
 
 function dateiFelder(dienst) {
   const art = dienst.runtime === "static" ? "static_site" : (DATEI_ARTEN.get(dienst.type) ?? dienst.type);
+  const seite = art === "static_site" ? seitenFelder(dienst.staticPublishPath, dienst.routes, dienst.headers) : {};
   return {
     ...gemeinsam(dienst),
+    ...seite,
     type: art,
     autoDeploy: ausloeser(dienst.autoDeployTrigger, dienst.autoDeploy),
     domains: sortiert(dienst.domains),
@@ -180,7 +203,8 @@ function serverFehlend(dienst, einzelheiten, quelle) {
 
 function pflichtPruefen(dienst, einzelheiten, quelle) {
   if (!istServer(dienst.type)) {
-    if (fehlt(quelle.branch)) throw new Unvollstaendig("Feld branch");
+    const fehlend = ["branch", ...(dienst.type === "static_site" ? ["publishPath"] : [])].filter((feld) => fehlt(quelle[feld]));
+    if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
     return;
   }
   const fehlend = serverFehlend(dienst, einzelheiten, quelle);
@@ -188,15 +212,17 @@ function pflichtPruefen(dienst, einzelheiten, quelle) {
   if (fehlend.length > 0) throw new Unvollstaendig("Feld " + fehlend.join(", "));
 }
 
-function renderFelder(dienst, domains) {
+function renderFelder(dienst, domains, seite) {
   const einzelheiten = dienst.serviceDetails;
   if (einzelheiten === null || typeof einzelheiten !== "object") throw new Unvollstaendig("serviceDetails fehlt");
   const { branch, rootDir, repo, buildFilter } = dienst;
   const quelle = { ...einzelheiten, ...einzelheiten.envSpecificDetails, branch, rootDir, repo, buildFilter };
   pflichtPruefen(dienst, einzelheiten, quelle);
   renderPflicht(dienst, quelle);
+  const seitenTeil = dienst.type === "static_site" ? seitenFelder(quelle.publishPath, seite.routen, seite.kopfzeilen) : {};
   return {
     ...gemeinsam(quelle),
+    ...seitenTeil,
     type: dienst.type,
     autoDeploy: ausloeser(dienst.autoDeployTrigger, dienst.autoDeploy),
     domains,
@@ -218,9 +244,10 @@ const NUR_SERVER = [
   "scaling",
 ];
 const ALLE_FELDER = ["type", "repo", "branch", "rootDir", "buildCommand", "autoDeploy", "buildFilter", "domains"];
+const NUR_SEITE = ["staticPublishPath", "routes", "headers"];
 
 function feldUnterschiede(name, datei, render) {
-  const felder = istServer(datei.type) ? [...ALLE_FELDER, ...NUR_SERVER] : ALLE_FELDER;
+  const felder = [...ALLE_FELDER, ...(istServer(datei.type) ? NUR_SERVER : []), ...(datei.type === "static_site" ? NUR_SEITE : [])];
   const beideAuto = datei.scaling !== null && render.scaling !== null;
   return felder
     .filter((feld) => !(beideAuto && feld === "numInstances"))
@@ -303,6 +330,7 @@ function dateiDienstVergleich(name, datei, render) {
   if (render === undefined) return { unterschiede: [`${name}: fehlt bei Render`], ueberholt: [] };
   if (render.felder === undefined) return { unterschiede: [`${name}: type: ungleich`], ueberholt: [] };
   if (render.doppelt) return { unterschiede: [], ueberholt: [] };
+  if (istServer(datei.felder.type) !== istServer(render.felder.type)) return { unterschiede: [`${name}: type: ungleich`], ueberholt: [] };
   return dienstVergleich(name, datei, render);
 }
 
@@ -324,16 +352,27 @@ function vergleichen(dienstDatei, dienstRender) {
   return ergebnis;
 }
 
+function datenbankenDerDatei(eintraege) {
+  const karte = new Map();
+  for (const roh of eintraege) {
+    if (karte.has(roh.name)) throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
+    karte.set(roh.name, roh);
+  }
+  return karte;
+}
+
 function dateiLesen() {
   const dienste = new Map();
   const gesehen = new Set();
   dienste.andere = new Set();
-  for (const roh of parse(readFileSync("render.yaml", "utf8")).services ?? []) {
+  const inhalt = parse(readFileSync("render.yaml", "utf8"));
+  dienste.datenbanken = datenbankenDerDatei(inhalt.databases ?? []);
+  for (const roh of inhalt.services ?? []) {
     if (dienste.has(roh.name) || gesehen.has(roh.name)) {
       throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
     }
     gesehen.add(roh.name);
-    if (!istServer(dateiFelder(roh).type)) {
+    if (!istVerglichen(dateiFelder(roh).type)) {
       dienste.andere.add(roh.name);
       continue;
     }
@@ -378,12 +417,20 @@ function gruppenNamen(gruppen, id) {
   return sortiert(namen.filter((name) => name !== null));
 }
 
+async function seiteLesen(werte, pfad) {
+  return {
+    routen: await liste(werte, pfad + "/routes", "route"),
+    kopfzeilen: await liste(werte, pfad + "/headers", "header"),
+  };
+}
+
 async function dienstLesen(werte, dienst, gruppen) {
   const pfad = "/services/" + encodeURIComponent(dienst.id);
-  const domains = dienst.type === "web_service" ? await liste(werte, pfad + "/custom-domains", "customDomain") : [];
+  const domains = MIT_DOMAINS.has(dienst.type) ? await liste(werte, pfad + "/custom-domains", "customDomain") : [];
+  const seite = dienst.type === "static_site" ? await seiteLesen(werte, pfad) : {};
   const eigene = domains.filter((domain) => !domain.redirectForName).map((domain) => nichtLeer(domain.name, "Domain"));
   return {
-    felder: renderFelder(dienst, sortiert(eigene)),
+    felder: renderFelder(dienst, sortiert(eigene), seite),
     variablen: variablenKarte(await liste(werte, pfad + "/env-vars", "envVar")),
     gruppen: gruppenNamen(gruppen, dienst.id),
   };
@@ -394,12 +441,12 @@ function hermesDienste(alle) {
     for (const feld of ["id", "name", "type"]) nichtLeer(dienst[feld], "Dienst ohne " + feld);
   }
   const eigene = alle.filter((dienst) => repoName(dienst.repo) === HERMES_REPO);
-  const hermes = eigene.filter((dienst) => istServer(dienst.type));
+  const hermes = eigene.filter((dienst) => istVerglichen(dienst.type));
   return { eigene, hermes, fremd: alle.length - eigene.length, nichtVerglichen: eigene.length - hermes.length };
 }
 
 function fehlendeAndere(eigene, andereInDatei, zaehler) {
-  const fehlt = (dienst) => !istServer(dienst.type) && !andereInDatei.has(dienst.name) && zaehler.get(dienst.name) === 1;
+  const fehlt = (dienst) => !istVerglichen(dienst.type) && !andereInDatei.has(dienst.name) && zaehler.get(dienst.name) === 1;
   return eigene.filter(fehlt).map((dienst) => dienst.name);
 }
 
@@ -415,7 +462,7 @@ async function renderLesen(werte, andereInDatei) {
     if (zaehler.get(dienst.name) === 1) dienste.set(dienst.name, await dienstLesen(werte, dienst, gruppen));
   }
   fehlendeAndere(eigene, andereInDatei, zaehler).forEach((name) => dienste.set(name, {}));
-  dienste.vorhandeneAndere = new Set(eigene.filter((dienst) => !istServer(dienst.type)).map((dienst) => dienst.name));
+  dienste.vorhandeneAndere = new Set(eigene.filter((dienst) => !istVerglichen(dienst.type)).map((dienst) => dienst.name));
   return { dienste, fremd, nichtVerglichen };
 }
 
@@ -432,12 +479,73 @@ function einstellungen() {
   }
 }
 
-function berichten(ergebnis, fremd, nichtVerglichen) {
+function datenbankDatei(roh) {
+  return {
+    plan: text(roh.plan),
+    region: text(roh.region ?? STANDARDS.region),
+    postgresMajorVersion: text(roh.postgresMajorVersion),
+    databaseName: text(roh.databaseName),
+    user: text(roh.user),
+    diskSizeGB: text(roh.diskSizeGB),
+    highAvailability: roh.highAvailability?.enabled === true,
+    readReplicas: sortiert((roh.readReplicas ?? []).map((kopie) => kopie?.name)),
+  };
+}
+
+function datenbankRender(eintrag) {
+  for (const feld of DATENBANK_PFLICHT) nichtLeer(text(eintrag[feld]), `Feld ${feld} einer Datenbank`);
+  if (!Array.isArray(eintrag.readReplicas) || typeof eintrag.highAvailabilityEnabled !== "boolean") {
+    throw new Unvollstaendig("Hochverfügbarkeit oder Kopien einer Datenbank");
+  }
+  return {
+    plan: text(eintrag.plan),
+    region: text(eintrag.region),
+    postgresMajorVersion: text(eintrag.version),
+    databaseName: text(eintrag.databaseName),
+    user: text(eintrag.databaseUser),
+    diskSizeGB: text(eintrag.diskSizeGB),
+    highAvailability: eintrag.highAvailabilityEnabled,
+    readReplicas: sortiert(eintrag.readReplicas.map((kopie) => kopie?.name)),
+  };
+}
+
+function datenbankVergleich(name, roh, eintrag) {
+  const datei = datenbankDatei(roh);
+  const render = datenbankRender(eintrag);
+  return Object.keys(datei)
+    .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
+    .map((feld) => `${name}: ${feld}: ungleich`);
+}
+
+function datenbankenVergleichen(datei, eintraege) {
+  const gefunden = new Map();
+  for (const eintrag of eintraege) {
+    const name = nichtLeer(eintrag.name, "Name einer Datenbank");
+    gefunden.set(name, [...(gefunden.get(name) ?? []), eintrag]);
+  }
+  const ergebnis = { unterschiede: [], doppelt: [], fremd: 0 };
+  for (const [name, treffer] of gefunden) {
+    const bekannt = datei.has(name) || HERMES_NAME.test(name);
+    if (!bekannt) ergebnis.fremd += treffer.length;
+    else if (treffer.length > 1) ergebnis.doppelt.push(`${name}: doppelt bei Render`);
+    else if (datei.has(name)) ergebnis.unterschiede.push(...datenbankVergleich(name, datei.get(name), treffer[0]));
+    else ergebnis.unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
+  }
+  for (const name of datei.keys()) if (!gefunden.has(name)) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
+  return ergebnis;
+}
+
+function speicherZeile(eintraege) {
+  const namen = eintraege.map((eintrag) => nichtLeer(eintrag.name, "Name eines Key-Value-Speichers"));
+  const eigene = namen.filter((name) => HERMES_NAME.test(name));
+  return `${SPEICHER_ZEILE}${eigene.length > 0 ? eigene.join(", ") : "keine"}; fremde: ${namen.length - eigene.length}`;
+}
+
+function berichten(ergebnis, hinweise) {
   const zeilen = [...ergebnis.unterschiede, ...ergebnis.doppelt];
   for (const zeile of zeilen) console.log(zeile);
   if (zeilen.length === 0) console.log("Keine Unterschiede zwischen Render und render.yaml (nur Server-Dienste).");
-  console.log(NICHT_VERGLICHEN + nichtVerglichen);
-  console.log(FREMD_ZEIT + fremd);
+  for (const zeile of hinweise) console.log(zeile);
   if (ergebnis.ueberholt.length === 0) return;
   console.log(UEBERHOLT_KOPF);
   for (const zeile of ergebnis.ueberholt) console.log(zeile);
@@ -450,9 +558,15 @@ function ausgang(ergebnis) {
 
 async function ausfuehren() {
   const datei = dateiLesen();
-  const { dienste, fremd, nichtVerglichen } = await renderLesen(einstellungen(), datei.andere);
+  const werte = einstellungen();
+  const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
+  const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
+  const speicher = await liste(werte, "/key-value", "keyValue");
   const ergebnis = vergleichen(datei, dienste);
-  berichten(ergebnis, fremd, nichtVerglichen);
+  ergebnis.unterschiede.push(...datenbanken.unterschiede);
+  ergebnis.doppelt.push(...datenbanken.doppelt);
+  const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicherZeile(speicher)];
+  berichten(ergebnis, hinweise);
   return ausgang(ergebnis);
 }
 
