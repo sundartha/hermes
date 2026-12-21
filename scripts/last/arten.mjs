@@ -2,40 +2,61 @@ export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
 
-const ABLAUF = "anruf";
-const GLEICHZEITIGE_ANRUFE = 20;
-const SPITZE_ANRUFE = 40;
-const AUSLAUF = "120s";
+const KUNDE = "kunde";
+const JE_MINUTE = "1m";
+const AUSLAUF = "5m";
+const MIN_VUS = 10;
+const VORAB_FAKTOR = 2;
+const HOECHST_FAKTOR = 8;
 
-const ARTEN = Object.freeze({
-  last: { executor: "constant-vus", vus: GLEICHZEITIGE_ANRUFE, duration: "10m", gracefulStop: AUSLAUF },
-  spitze: {
-    executor: "ramping-vus",
-    startVUs: 0,
-    stages: [
-      { duration: "30s", target: SPITZE_ANRUFE },
-      { duration: "2m", target: SPITZE_ANRUFE },
-      { duration: "30s", target: 0 },
-    ],
-    gracefulRampDown: AUSLAUF,
-    gracefulStop: AUSLAUF,
-  },
-  dauer: { executor: "constant-vus", vus: GLEICHZEITIGE_ANRUFE, duration: "60m", gracefulStop: AUSLAUF },
+const KONSTANT = Object.freeze({
+  kurz: { rate: 1, duration: "2m" },
+  last: { rate: 4, duration: "30m" },
+  dauer: { rate: 4, duration: "120m" },
 });
 
-function stufenProfil(anrufe) {
-  return { executor: "constant-vus", vus: anrufe, duration: STUFE_DAUER, gracefulStop: AUSLAUF };
-}
+const SPITZE_NORMAL = 4;
+const SPITZE_HOCH = 15;
+const SPITZE = Object.freeze({
+  startRate: SPITZE_NORMAL,
+  stages: [
+    { duration: "5m", target: SPITZE_NORMAL },
+    { duration: "1m", target: SPITZE_HOCH },
+    { duration: "3m", target: SPITZE_HOCH },
+    { duration: "1m", target: SPITZE_NORMAL },
+    { duration: "5m", target: SPITZE_NORMAL },
+  ],
+});
 
 export function waehleArt(art) {
   const name = art === undefined || art === "" ? ART_KURZ : art;
-  if (name !== ART_KURZ && name !== ART_STRESS && !Object.hasOwn(ARTEN, name)) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
+  const bekannt = name === ART_STRESS || name === "spitze" || Object.hasOwn(KONSTANT, name);
+  if (!bekannt) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
 }
 
-export function szenarienFuerArt(basis, art, anrufe) {
+function profilFuer(art, rate) {
+  if (art === ART_STRESS) return { executor: "constant-arrival-rate", rate, duration: STUFE_DAUER };
+  if (art === "spitze") return { executor: "ramping-arrival-rate", ...SPITZE };
+  return { executor: "constant-arrival-rate", ...KONSTANT[art] };
+}
+
+function hoechsteRate(profil) {
+  return profil.stages === undefined ? profil.rate : Math.max(profil.startRate, ...profil.stages.map((stufe) => stufe.target));
+}
+
+export function kundenSzenarien(art, rate) {
   const name = waehleArt(art);
-  if (name === ART_KURZ) return basis;
-  const profil = name === ART_STRESS ? stufenProfil(anrufe) : ARTEN[name];
-  return { ...basis, [ABLAUF]: { ...profil, exec: ABLAUF } };
+  const profil = profilFuer(name, rate);
+  const spitze = hoechsteRate(profil);
+  return {
+    [KUNDE]: {
+      ...profil,
+      timeUnit: JE_MINUTE,
+      preAllocatedVUs: Math.max(MIN_VUS, spitze * VORAB_FAKTOR),
+      maxVUs: Math.max(MIN_VUS, spitze * HOECHST_FAKTOR),
+      gracefulStop: AUSLAUF,
+      exec: KUNDE,
+    },
+  };
 }

@@ -2,13 +2,15 @@ import { STUFE_DAUER } from "./arten.mjs";
 import { ersterEngpass, GRENZEN } from "./engpass.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
+const ABFRAGE_FRIST_MS = 10_000;
+const HTTP_OK = 200;
+const STUFE_KLEIN = 5;
+const STUFE_ZWEITE = 10;
 const STUFE_START = 20;
 const STUFE_SCHRITT = 10;
 const STUFE_ENDE = 100;
-const ABFRAGE_FRIST_MS = 10_000;
-const HTTP_OK = 200;
-const MS_JE_SEKUNDE = 1000;
-const STUFEN = Object.freeze(Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT));
+const GROSSE_STUFEN = Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT);
+const STUFEN = Object.freeze([STUFE_KLEIN, STUFE_ZWEITE, ...GROSSE_STUFEN]);
 const METRIKEN = Object.freeze([
   ["eventloopP99Ms", "hermes_eventloop_delay_p99"],
   ["dbPoolWartend", "hermes_db_pool_waiting"],
@@ -36,15 +38,15 @@ async function leseServerwerte(zugang) {
 }
 
 function hoechsteRoute(routen) {
-  return Math.max(...(routen ?? []).map((route) => route.istMs));
+  const bewertet = (routen ?? []).filter((route) => route.budgetMs !== null);
+  return Math.max(...bewertet.map((route) => route.istMs));
 }
 
-async function messeStufe({ anrufe, fuehreAus, k6Befehl, konfiguration, signiereWebhooks, jetztMs, zugang }) {
-  const webhooks = signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE));
-  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, webhooks, anrufe });
+async function messeStufe({ rate, fuehreAus, k6Befehl, konfiguration, jetztMs, zugang }) {
+  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${jetztMs()}-${rate}` });
   const urteil = bewerteLauf(ergebnis);
   const punkt = {
-    anrufe,
+    anrufeJeMinute: rate,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsteRoute(ergebnis.routen),
     ...(await leseServerwerte(zugang)),
@@ -56,8 +58,8 @@ async function messeStufe({ anrufe, fuehreAus, k6Befehl, konfiguration, signiere
 export async function laufeStufen(umgebung) {
   const kurve = [];
   let erste;
-  for (const anrufe of STUFEN) {
-    const stufe = await messeStufe({ ...umgebung, anrufe });
+  for (const rate of STUFEN) {
+    const stufe = await messeStufe({ ...umgebung, rate });
     erste ??= stufe;
     kurve.push(stufe.punkt);
     const engpass = ersterEngpass(kurve, GRENZEN);
@@ -69,8 +71,8 @@ export async function laufeStufen(umgebung) {
 export function fasseZusammen(kurve, engpass) {
   const letzte = kurve.at(-1);
   if (engpass !== undefined) {
-    return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} gleichzeitigen Anrufen (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
+    return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
   }
-  if (letzte.schwellen.length > 0) return `Schwelle gerissen bei ${letzte.anrufe} gleichzeitigen Anrufen: ${letzte.schwellen.join(", ")}`;
-  return `Kein Engpass bis ${letzte.anrufe} gleichzeitige Anrufe`;
+  if (letzte.schwellen.length > 0) return `Schwelle gerissen bei ${letzte.anrufeJeMinute} Anrufen je Minute: ${letzte.schwellen.join(", ")}`;
+  return `Kein Engpass bis ${letzte.anrufeJeMinute} Anrufe je Minute`;
 }

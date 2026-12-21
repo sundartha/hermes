@@ -63,6 +63,8 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 
 Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>` an die Adresse an, auf die Hermes beim Login weiterleitet, und nennt dieselbe E-Mail am `authorization_endpoint` der MCP-Anmeldung. Nur dann gehören Web-Sitzung und MCP-Token zum selben Kunden. Ohne `login_hint` entsteht ein neuer Kunde.
 
+Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `STAGING_ERSATZ_ZUGANG` (derselbe Wert wie `ERSATZ_ZUGANG`) und die Variable `STAGING_ERSATZ_ADRESSE` (derselbe Wert wie `ERSATZ_ADRESSE`). Fehlt einer, startet kein Lauf. Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) mindestens so hoch stehen wie die Kundenrate je Minute der gewählten Art, sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
+
 ## `GET /status`
 
 | Feld | Bedeutung |
