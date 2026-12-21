@@ -9,12 +9,12 @@ import { fasseFehlerZusammen } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
 import { starteLokaleUmgebung } from "./umgebung.mjs";
+import { zeitpunktS } from "./webhooks.mjs";
 
 const ABLAEUFE = new URL("./ablaeufe.js", import.meta.url).pathname;
 const UMGEBUNG_CI = "ci";
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
-const MS_JE_SEKUNDE = 1000;
 const ROTPROBE_ARGUMENT = "--rotprobe=";
 const BEGRENZER_SCHLUESSEL = Object.freeze(["ausgelastet", "gleichzeitig_limit"]);
 const ROTPROBEN = Object.freeze(["fehler", "verwerfen"]);
@@ -58,7 +58,7 @@ export async function laufeMitDateien(k6Befehl, konfiguration) {
 
 function mitFrischenWebhooks(umgebung, jetztMs) {
   if (umgebung.signiereWebhooks === undefined) return umgebung.konfiguration;
-  return { ...umgebung.konfiguration, webhooks: umgebung.signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE)) };
+  return { ...umgebung.konfiguration, webhooks: umgebung.signiereWebhooks(zeitpunktS(jetztMs())) };
 }
 
 function messeEinmal(umgebung, k6Befehl, jetztMs) {

@@ -6,7 +6,7 @@ import { ART_STRESS, waehleArt } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
-import { baueWebhooks, fremderSigner, signerAusPem, WEBHOOKS_JE_LAUF } from "./webhooks.mjs";
+import { baueWebhooks, fremderSigner, signerAusPem, WEBHOOKS_JE_LAUF, zeitpunktS } from "./webhooks.mjs";
 import { fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -16,7 +16,6 @@ const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
-const MS_JE_SEKUNDE = 1000;
 const SZENARIEN = Object.freeze(["mcp_anmeldung", "anruf", "webhooks"]);
 const AUSGELASSEN = Object.freeze(["route_webhook_elevenlabs", "route_app_login"]);
 const GEHEIMNISSE = Object.freeze({
@@ -97,7 +96,7 @@ export async function fuehreStagingLastlaufAus({
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus, k6Befehl, konfiguration, signiereWebhooks, jetztMs, zugang });
     }
-    const webhooks = signiereWebhooks(Math.floor(jetztMs() / MS_JE_SEKUNDE));
+    const webhooks = signiereWebhooks(zeitpunktS(jetztMs()));
     const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, webhooks });
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
