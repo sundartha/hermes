@@ -626,11 +626,13 @@ async function datenbankenLesen(werte, datei) {
 }
 
 function ohneLesekopien(eintraege, datei) {
-  const haupt = new Map(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => [eintrag.id, eintrag.name]));
+  const haupt = new Map(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => [eintrag.id, eintrag]));
   const ausgeblendet = (eintrag) => {
-    const hauptName = haupt.get(eintrag.primaryPostgresID);
-    if (hauptName === undefined) return false;
-    return datei.has(hauptName) || HERMES_NAME.test(hauptName);
+    const hauptEintrag = haupt.get(eintrag.primaryPostgresID);
+    if (hauptEintrag === undefined) return false;
+    if (!datei.has(hauptEintrag.name) && !HERMES_NAME.test(hauptEintrag.name)) return false;
+    const kopien = Array.isArray(hauptEintrag.readReplicas) ? hauptEintrag.readReplicas : [];
+    return kopien.some((kopie) => (kopie?.id !== undefined && kopie.id === eintrag.id) || kopie?.name === eintrag.name);
   };
   return (treffer) => treffer.filter((eintrag) => eintrag.role !== "replica" || !ausgeblendet(eintrag));
 }
