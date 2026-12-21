@@ -18,6 +18,19 @@ const KENNUNG_VORSATZ = "user_";
 const ERSATZ_DOMAIN = "ersatz.invalid";
 const STANDARD_SCOPES = "openid email offline_access";
 const ERSATZ_NAME = Object.freeze({ first_name: "Erika", last_name: "Lastkunde" });
+const ERSATZ_ZEITPUNKT = "2026-01-01T00:00:00.000Z";
+const nutzerVon = (id, email) => ({
+  object: "user",
+  id,
+  email,
+  email_verified: true,
+  ...ERSATZ_NAME,
+  profile_picture_url: null,
+  external_id: null,
+  last_sign_in_at: null,
+  created_at: ERSATZ_ZEITPUNKT,
+  updated_at: ERSATZ_ZEITPUNKT,
+});
 
 const AUTHORIZE_PFAD = "/user_management/authorize";
 const AUTHENTICATE_PFAD = "/user_management/authenticate";
@@ -101,11 +114,16 @@ function dekodiere(kennung) {
   }
 }
 
+function keinKoerper(antwort) {
+  antwort.writeHead(HTTP_OK);
+  antwort.end();
+}
+
 function meldeAb(antwort, abfrage, hermes) {
   const ziel = abfrage.get("return_to");
-  if (!ziel || !URL.canParse(ziel) || !URL.canParse(hermes ?? "")) return antworteJson(antwort, HTTP_OK, {});
+  if (!ziel || !URL.canParse(ziel) || !URL.canParse(hermes ?? "")) return keinKoerper(antwort);
   const url = new URL(ziel);
-  if (url.origin !== new URL(hermes).origin) return antworteJson(antwort, HTTP_OK, {});
+  if (url.origin !== new URL(hermes).origin) return keinKoerper(antwort);
   return leiteUm(antwort, url);
 }
 
@@ -160,13 +178,13 @@ export function erzeugeWorkos(umgebung) {
     const id = nutzerKennung(eintrag.email);
     const sid = `session_${randomUUID()}`;
     const accessToken = await signiere({ sid, sub: id }, { aussteller: adresse, gueltig: WORKOS_TOKEN_GUELTIG });
-    return antworteJson(antwort, HTTP_OK, { user: { id, email: eintrag.email, email_verified: true, ...ERSATZ_NAME }, access_token: accessToken, refresh_token: randomUUID() });
+    return antworteJson(antwort, HTTP_OK, { user: nutzerVon(id, eintrag.email), access_token: accessToken, refresh_token: randomUUID() });
   };
 
   const zeigeNutzer = (antwort, kennung) => {
     const email = emailAusKennung(dekodiere(kennung));
     if (!email) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { fehler: "Nutzer unbekannt" });
-    return antworteJson(antwort, HTTP_OK, { id: nutzerKennung(email), email, email_verified: true, ...ERSATZ_NAME });
+    return antworteJson(antwort, HTTP_OK, nutzerVon(nutzerKennung(email), email));
   };
 
   const ausstellerAuthorize = (antwort, abfrage) => {

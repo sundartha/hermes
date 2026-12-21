@@ -1,0 +1,1438 @@
+{
+ "quelle": "npm @workos/openapi-spec@0.232.0, dist/open-api-spec.yaml",
+ "abgerufen": "2026-12-21",
+ "sha256": "084be26a6541661d6393cda4a1ed80957c062a0fae2b44b8528b5a9e8f1c3da2",
+ "openapi": "3.1.1",
+ "info": {
+  "version": "1.0"
+ },
+ "basisPfad": "",
+ "components": {
+  "schemas": {
+   "AccessDeniedOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "access_denied",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "ActionDeniedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "action_denied",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "ApplicationConsentRequiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "application_consent_required",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "AuthenticationMethodNotAllowedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "authentication_method_not_allowed",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "AuthenticationMethodNotAllowedOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "authentication_method_not_allowed",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "AuthorizationPendingOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "authorization_pending",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "CodeChallengeNotFoundErrorBody": {
+    "properties": {
+     "code": {
+      "const": "code_challenge_not_found",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "DailyQuotaExceededErrorBody": {
+    "properties": {
+     "code": {
+      "const": "daily_quota_exceeded",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "EmailCompletionRequiredErrorBodyWithEmailCompletionToken": {
+    "properties": {
+     "code": {
+      "const": "email_completion_required",
+      "type": "string"
+     },
+     "email_completion_token": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message",
+     "email_completion_token"
+    ],
+    "type": "object"
+   },
+   "EmailPasswordAuthDisabledErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_password_auth_disabled",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "EmailVerificationRequiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_verification_required",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "ErrorBody": {
+    "properties": {
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "ErrorBodyWithCode": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "ExpiredTokenOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "expired_token",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "ExtraAttributesRequiredOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "extra_attributes_required",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidClientOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_client",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidConnectionOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_connection",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidCredentialsErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_credentials",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidGrantOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_grant",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidLinkAuthorizationCodeOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_link_authorization_code",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidOneTimeCodeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_one_time_code",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidOrganizationIdErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_organization_id",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidPendingAuthenticationTokenErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_pending_authentication_token",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidProfileOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_profile",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvalidRequestOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invalid_request",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvitationCannotBeUsedForEmailOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invitation_cannot_be_used_for_email",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "InvitationInvalidOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "invitation_invalid",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "MfaChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "mfa_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "MfaEnrollmentErrorBody": {
+    "properties": {
+     "code": {
+      "const": "mfa_enrollment",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "MfaEnrollmentOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "mfa_enrollment",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "MustUseSsoForSelectedOrganizationMessageErrorBody": {
+    "properties": {
+     "message": {
+      "const": "Must use SSO for selected organization",
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "OneTimeCodeExpiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "one_time_code_expired",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "OneTimeCodePreviouslyUsedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "one_time_code_previously_used",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "OneTimeCodeTooManyAttemptsErrorBody": {
+    "properties": {
+     "code": {
+      "const": "one_time_code_too_many_attempts",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "OrganizationAuthenticationMethodsRequiredOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "organization_authentication_methods_required",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "OrganizationMembershipNotFoundOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "organization_membership_not_found",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "OrganizationNotFoundOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "organization_not_found",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "OrganizationSelectionRequiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "organization_selection_required",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PasskeyProgressiveEnrollmentErrorBody": {
+    "properties": {
+     "code": {
+      "const": "passkey_progressive_enrollment",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PhoneNumberRequiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "phone_number_required",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PkceNotSupportedOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "pkce_not_supported",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "PolicyDeniedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "policy_denied",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "radar_detection_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "RadarChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "radar_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "RadarEmailChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "radar_email_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "RadarSignUpChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "radar_sign_up_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "RadarSmsChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "radar_sms_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "RadarSmsSignInChallengeErrorBody": {
+    "properties": {
+     "code": {
+      "const": "radar_sms_sign_in_challenge",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "SignUpNotAllowedOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "sign_up_not_allowed",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "SlowDownOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "slow_down",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "TokenTooBigOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "token_too_big",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "TooManyFailedVerificationAttemptsErrorBodyWithRetryAfter": {
+    "properties": {
+     "code": {
+      "const": "too_many_failed_verification_attempts",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "retry_after": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "code",
+     "message",
+     "retry_after"
+    ],
+    "type": "object"
+   },
+   "TooManyRequestsOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "too_many_requests",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "UnauthorizedClientOAuthErrorBody": {
+    "properties": {
+     "error": {
+      "const": "unauthorized_client",
+      "type": "string"
+     },
+     "error_description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error",
+     "error_description"
+    ],
+    "type": "object"
+   },
+   "UserMismatchErrorBody": {
+    "properties": {
+     "code": {
+      "const": "user_mismatch",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "UserlandAuthenticateResponse": {
+    "properties": {
+     "access_token": {
+      "type": "string"
+     },
+     "authentication_method": {
+      "enum": [
+       "SSO",
+       "Password",
+       "Passkey",
+       "AppleOAuth",
+       "BitbucketOAuth",
+       "CrossAppAuth",
+       "ExternalAuth",
+       "GitHubOAuth",
+       "GitLabOAuth",
+       "GoogleOAuth",
+       "IntuitOAuth",
+       "LinkedInOAuth",
+       "MicrosoftOAuth",
+       "SalesforceOAuth",
+       "SlackOAuth",
+       "VercelMarketplaceOAuth",
+       "VercelOAuth",
+       "XeroOAuth",
+       "MagicAuth",
+       "Impersonation",
+       "MigratedSession"
+      ],
+      "type": "string"
+     },
+     "authkit_authorization_code": {
+      "format": "password",
+      "type": "string"
+     },
+     "impersonator": {
+      "properties": {
+       "email": {
+        "type": "string"
+       },
+       "reason": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "email",
+       "reason"
+      ],
+      "type": "object"
+     },
+     "oauth_tokens": {
+      "properties": {
+       "access_token": {
+        "type": "string"
+       },
+       "expires_at": {
+        "type": "integer"
+       },
+       "provider": {
+        "type": "string"
+       },
+       "refresh_token": {
+        "type": "string"
+       },
+       "scopes": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "provider",
+       "refresh_token",
+       "access_token",
+       "expires_at",
+       "scopes"
+      ],
+      "type": "object"
+     },
+     "organization_id": {
+      "type": "string"
+     },
+     "refresh_token": {
+      "type": "string"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserlandUser"
+     }
+    },
+    "required": [
+     "user",
+     "access_token",
+     "refresh_token"
+    ],
+    "type": "object"
+   },
+   "UserlandUser": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "email_verified": {
+      "type": "boolean"
+     },
+     "external_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "first_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "last_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "last_sign_in_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "locale": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "metadata": {
+      "additionalProperties": {
+       "maxLength": 600,
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "propertyNames": {
+       "maxLength": 40
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "object": {
+      "const": "user",
+      "type": "string"
+     },
+     "profile_picture_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "object",
+     "id",
+     "first_name",
+     "last_name",
+     "profile_picture_url",
+     "email",
+     "email_verified",
+     "external_id",
+     "last_sign_in_at",
+     "created_at",
+     "updated_at"
+    ],
+    "type": "object"
+   },
+   "VerificationIdRequiredErrorBody": {
+    "properties": {
+     "code": {
+      "const": "verification_id_required",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "paths": {
+  "/user_management/authenticate": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserlandAuthenticateResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/InvalidOrganizationIdErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/CodeChallengeNotFoundErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidCredentialsErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidOneTimeCodeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OneTimeCodePreviouslyUsedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OneTimeCodeExpiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OneTimeCodeTooManyAttemptsErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidPendingAuthenticationTokenErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/UserMismatchErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PhoneNumberRequiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/VerificationIdRequiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidClientOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/UnauthorizedClientOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidProfileOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvitationInvalidOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvitationCannotBeUsedForEmailOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/AuthenticationMethodNotAllowedOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidConnectionOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/SignUpNotAllowedOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OrganizationAuthenticationMethodsRequiredOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidLinkAuthorizationCodeOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/ExtraAttributesRequiredOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PkceNotSupportedOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/ExpiredTokenOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/AuthorizationPendingOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/AccessDeniedOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/SlowDownOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/MustUseSsoForSelectedOrganizationMessageErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidGrantOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidRequestOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OrganizationNotFoundOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OrganizationMembershipNotFoundOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/MfaEnrollmentOAuthErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/TokenTooBigOAuthErrorBody"
+          },
+          {
+           "allOf": [
+            {
+             "properties": {
+              "error": {
+               "const": "sso_required",
+               "type": "string"
+              },
+              "error_description": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "error",
+              "error_description"
+             ],
+             "type": "object"
+            },
+            {
+             "properties": {
+              "connection_ids": {
+               "items": {
+                "type": "string"
+               },
+               "type": "array"
+              },
+              "email": {
+               "type": "string"
+              },
+              "pending_authentication_token": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "connection_ids",
+              "email"
+             ],
+             "type": "object"
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MfaEnrollmentErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/MfaChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/AuthenticationMethodNotAllowedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailCompletionRequiredErrorBodyWithEmailCompletionToken"
+          },
+          {
+           "$ref": "#/components/schemas/EmailVerificationRequiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailPasswordAuthDisabledErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/OrganizationSelectionRequiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasskeyProgressiveEnrollmentErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/RadarChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/RadarEmailChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/RadarSignUpChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/RadarSmsChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/RadarSmsSignInChallengeErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/ApplicationConsentRequiredErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PolicyDeniedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/ActionDeniedErrorBody"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBodyWithCode"
+        }
+       }
+      }
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/DailyQuotaExceededErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/TooManyFailedVerificationAttemptsErrorBodyWithRetryAfter"
+          },
+          {
+           "$ref": "#/components/schemas/TooManyRequestsOAuthErrorBody"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/user_management/authorize": {
+   "get": {
+    "responses": {
+     "200": {
+      "headers": {
+       "location": {
+        "schema": {
+         "format": "uri",
+         "type": "string"
+        }
+       }
+      }
+     },
+     "302": {
+      "headers": {
+       "location": {
+        "schema": {
+         "format": "uri",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/user_management/sessions/logout": {
+   "get": {
+    "responses": {
+     "200": {
+      "headers": {
+       "location": {
+        "schema": {
+         "format": "uri",
+         "type": "string"
+        }
+       }
+      }
+     },
+     "302": {
+      "headers": {
+       "location": {
+        "schema": {
+         "format": "uri",
+         "type": "string"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/user_management/users/{id}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserlandUser"
+        }
+       }
+      }
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

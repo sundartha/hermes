@@ -21,6 +21,7 @@ const NICHT_UMGESETZT = "vom Ersatz nicht umgesetzt";
 
 const feld = (zeiger, wert) => ({ zeiger, wert });
 const inhaltstyp = (art) => ({ art });
+const OHNE_KOERPER = Object.freeze({ ohneKoerper: true });
 const TELNYX_LEERE_SEITE = feld("/meta/total_results", 0);
 const TELNYX_AKTION_OK = feld("/data/result", "ok");
 const ELEVENLABS_UNBEKANNT = feld("/detail", "unbekannt");
@@ -60,7 +61,7 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["anthropic", "POST", "/v1/messages", HTTP_OK, feld("/type", "message"), HTTP_OK],
   ["workos", "GET", "/user_management/authorize", HTTP_UNGUELTIG, feld("/fehler", "redirect_uri fehlt"), HTTP_UNGUELTIG],
   ["workos", "POST", "/user_management/authenticate", HTTP_UNGUELTIG, feld("/fehler", "invalid_grant"), HTTP_UNGUELTIG],
-  ["workos", "GET", "/user_management/sessions/logout", HTTP_OK, inhaltstyp("application/json"), HTTP_OK],
+  ["workos", "GET", "/user_management/sessions/logout", HTTP_OK, OHNE_KOERPER, HTTP_OK],
   ["workos", "GET", "/user_management/users/nutzer_wege", HTTP_NICHT_GEFUNDEN, feld("/fehler", "Nutzer unbekannt"), HTTP_NICHT_GEFUNDEN],
   ["workos", "GET", "/.well-known/openid-configuration", HTTP_OK, feld("/response_types_supported/0", "code"), HTTP_OK],
   ["workos", "GET", "/.well-known/oauth-authorization-server", HTTP_OK, feld("/response_types_supported/0", "code"), HTTP_OK],
@@ -104,6 +105,11 @@ async function rufe(ersatz, { methode, pfad, kopf }) {
 }
 
 function pruefeMerkmal(weg, antwort, merkmal) {
+  if (merkmal.ohneKoerper) {
+    assert.equal(antwort.art, "", `${weg} antwortet ohne content-type, weil die Beschreibung des Anbieters keinen Koerper nennt`);
+    assert.equal(antwort.koerper, "", `${weg} antwortet ohne Koerper, weil die Beschreibung des Anbieters keinen nennt`);
+    return;
+  }
   if (merkmal.art) {
     assert.equal(antwort.art, merkmal.art, `${weg} antwortet mit content-type ${merkmal.art} wie auf master`);
     return;
