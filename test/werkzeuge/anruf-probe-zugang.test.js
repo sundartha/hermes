@@ -84,8 +84,11 @@ test("Workflow: beide Probe-Schritte reichen STAGING_PROBE_TOKEN durch und nicht
   }
 });
 
-test("Workflow: der Lastlauf behält STAGING_TEST_TOKEN", () => {
-  assert.ok(schritt("Lastlauf").includes("STAGING_TEST_TOKEN: ${{ secrets.STAGING_TEST_TOKEN }}"));
+test("Workflow: der Lastlauf reicht die Werte des Ersatzes durch und nicht STAGING_TEST_TOKEN", () => {
+  const text = schritt("Lastlauf");
+  assert.ok(text.includes("STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}"));
+  assert.ok(text.includes("STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}"));
+  assert.ok(!text.includes("STAGING_TEST_TOKEN"));
 });
 
 test("Anrufer schickt in keinem Minutenfenster mehr als 29 Aufrufe an die enge Probe-Schnittstelle", async () => {

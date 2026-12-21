@@ -142,3 +142,81 @@ test("Mehrere geschlossene Bot-Wackel-Issues zum selben Titel: nur das mit der h
   const gesendet = await wacklerMelden({ issues, kommentare: { 30: [neulauf(1, 900)], 42: [neulauf(1, 400)], 35: [neulauf(1, 600), neulauf(2, 500)] } });
   assertWiedereroeffnet(gesendet, 42, 3);
 });
+
+const JOBS_VERSUCH_1 = "/actions/runs/900/attempts/1/jobs";
+
+function mitGelesenenPfaden(github, jobs) {
+  const gelesen = [];
+  const { lesen, alleSeiten } = github;
+  return Object.assign(github, {
+    gelesen,
+    lesen: async (pfad) => {
+      gelesen.push(pfad);
+      return jobs !== undefined && pfad.startsWith(JOBS_VERSUCH_1) ? { jobs } : lesen(pfad);
+    },
+    alleSeiten: async (pfad) => {
+      gelesen.push(pfad);
+      return alleSeiten(pfad);
+    },
+  });
+}
+
+function issuePfade(github) {
+  return github.gelesen.filter((pfad) => pfad.startsWith("/issues"));
+}
+
+const OHNE_WACKLER_TITEL = [
+  ["nur der Sammeljob CI", [{ id: 13, name: "CI", conclusion: "failure" }]],
+  ["nur Rotprobe ohne Basis-rot-Zeile", [{ id: 12, name: "Rotprobe", conclusion: "failure" }, { id: 13, name: "CI", conclusion: "failure" }]],
+];
+
+for (const [name, jobs] of OHNE_WACKLER_TITEL) {
+  test(`Versuch 2, im Versuch 1 war ${name} rot: keine Issue-Liste und kein Issue-Kommentar wird gelesen, nichts gesendet`, async () => {
+    const issues = [issue({ number: 42 }), issue({ number: 41, state: "closed", state_reason: "completed" })];
+    const github = mitGelesenenPfaden(fakeGithub({ issues, kommentare: { 42: [neulauf(1, 10)], 41: [neulauf(1, 400)] } }), jobs);
+    await ciIssues.wacklerErfassen(github, UMGEBUNG);
+    assert.deepEqual(issuePfade(github), [], "ohne Wackler-Titel liest die Wackel-Erfassung weder offene noch geschlossene Issues noch deren Kommentare");
+    assert.deepEqual(github.gesendet, [], "ohne Wackler-Titel wird nichts gesendet");
+  });
+}
+
+test("Versuch 2, im Versuch 1 war Tests 3/12 mit lesbarem Test rot: das geschlossene Bot-Wackel-Issue wird wie bisher wiedereroeffnet", async () => {
+  const github = mitGelesenenPfaden(fakeGithub({ issues: [issue({ number: 42, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } }));
+  await ciIssues.wacklerErfassen(github, UMGEBUNG);
+  assertWiedereroeffnet(github.gesendet, 42, 3);
+});
+
+const WIEDERHOLTE_LAEUFE = 20;
+
+function mitVerschobenenSeiten(github) {
+  const { lesen } = github;
+  const seiteLesen = async (adresse, nummer) => {
+    adresse.searchParams.set("page", String(nummer));
+    return lesen(`${adresse.pathname}${adresse.search}`);
+  };
+  return Object.assign(github, {
+    lesen: async (pfad) => {
+      const adresse = new URL(pfad, "https://api.invalid");
+      const nummer = Number(adresse.searchParams.get("page") ?? 1);
+      if (!adresse.pathname.endsWith("/runs") || nummer === 1) return lesen(pfad);
+      const vorige = await seiteLesen(adresse, nummer - 1);
+      const seite = await seiteLesen(adresse, nummer);
+      return { ...seite, workflow_runs: [...vorige.workflow_runs.slice(-WIEDERHOLTE_LAEUFE), ...seite.workflow_runs] };
+    },
+  });
+}
+
+test("Bei 228 verschiedenen gruenen Master-Laeufen wird nichts gesendet, auch wenn jede Folgeseite die letzten 20 Laeufe der vorigen wiederholt", async () => {
+  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(228) })], laeufe: masterLaeufe(400) }));
+  assert.deepEqual(await stabilSchliessen(github), [], "ein beim Blaettern doppelt gelieferter Lauf zaehlt nur einmal, 228 verschiedene Laeufe liegen unter dem Schwellwert");
+});
+
+test("Bei 229 verschiedenen gruenen Master-Laeufen mit doppelt gelieferten Laeufen nennt der Kommentar 229", async () => {
+  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(SCHWELLWERT) })], laeufe: masterLaeufe(400) }));
+  assertGeschlossen(await stabilSchliessen(github), 42, "229");
+});
+
+test("Gibt es nur 300 verschiedene Laeufe, alle nach dem letzten Vorfall, und liefert das Blaettern einige doppelt, lautet der Kommentar mindestens 300", async () => {
+  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(400) })], laeufe: masterLaeufe(300) }));
+  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 300");
+});

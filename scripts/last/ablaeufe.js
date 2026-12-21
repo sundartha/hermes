@@ -3,8 +3,9 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { szenarienFuerArt } from "./arten.mjs";
-import { baueErgebnis, fehlerZeile, ROUTEN_BUDGET_MS, waehleSzenarien } from "./ergebnis.js";
+import { kundenSzenarien } from "./arten.mjs";
+import { baueErgebnis, CI_ROUTEN, fehlerZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
+import { kundenweg } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -26,8 +27,9 @@ const ablaufFehler = new Counter("ablauf_fehler");
 const abgelehnt = new Counter("abgelehnt");
 const gestartet = new Counter("anrufe_gestartet");
 const beendet = new Counter("anrufe_beendet");
+const rueckfragen = new Counter("rueckfragen_beantwortet");
 const wartezeit = new Trend("anruf_wartezeit", true);
-const routen = Object.fromEntries(Object.keys(ROUTEN_BUDGET_MS).map((name) => [name, new Trend(name, true)]));
+const routen = Object.fromEntries(Object.keys({ ...CI_ROUTEN, ...STAGING_ROUTEN }).map((name) => [name, new Trend(name, true)]));
 
 const SZENARIEN = {
   mcp_anmeldung: { executor: "constant-vus", vus: 2, duration: "10s", exec: "mcpAnmeldung" },
@@ -43,22 +45,25 @@ const SZENARIEN = {
   app_login: { executor: "per-vu-iterations", vus: 2, iterations: 5, maxDuration: "60s", exec: "appLogin" },
 };
 
-export const options = { scenarios: waehleSzenarien(szenarienFuerArt(SZENARIEN, konfig.art, konfig.anrufe), konfig.szenarien) };
+const szenarien = konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+
+export const options = { scenarios: szenarien };
 
 export function setup() {
   ablaufFehler.add(0);
   abgelehnt.add(0);
   gestartet.add(0);
   beendet.add(0);
+  rueckfragen.add(0);
 }
 
 function senden({ route, methode = "POST", url, koerper = null, kopf, erwartet }) {
   const antwort = http.request(methode, url, koerper, {
     headers: kopf,
     redirects: 0,
-    responseCallback: http.expectedStatuses(erwartet),
+    responseCallback: http.expectedStatuses(...[erwartet].flat()),
   });
-  routen[route].add(antwort.timings.duration);
+  if (route !== undefined) routen[route].add(antwort.timings.duration);
   return antwort;
 }
 
@@ -194,6 +199,11 @@ export function appLogin() {
   }
 }
 
+export function kunde() {
+  const hilfen = { senden, werkzeugErgebnis, meldeFehler, gestartet, beendet, wartezeit, rueckfragen };
+  kundenweg({ konfig, hilfen });
+}
+
 export function handleSummary(daten) {
-  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(baueErgebnis(daten, konfig.ausgelassen)) };
+  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN)) };
 }
