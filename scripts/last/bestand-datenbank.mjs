@@ -69,16 +69,18 @@ export function zaehleBestand(verbindung) {
 }
 
 const SCHWACHE_MODI = Object.freeze(["disable", "allow", "prefer", "no-verify"]);
+const FREMDE_TLS_PARAMETER = Object.freeze(["ssl", "uselibpqcompat", "sslrootcert", "sslcert", "sslkey"]);
 const GRUND_OHNE_TLS = "datenbank_ohne_tls";
 
 function pruefeTls(adresse) {
-  let modus;
+  let parameter;
   try {
-    modus = new URL(adresse).searchParams.get("sslmode");
+    parameter = new URL(adresse).searchParams;
   } catch {
     throw new BestandDatenbankFehler(GRUND_FEHLER);
   }
-  if (SCHWACHE_MODI.includes(modus)) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+  if (FREMDE_TLS_PARAMETER.some((name) => parameter.has(name))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+  if (SCHWACHE_MODI.includes(parameter.get("sslmode"))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
 }
 
 export async function oeffneBestandDatenbank(adresse) {

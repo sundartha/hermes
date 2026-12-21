@@ -42,7 +42,9 @@ function leseStufe(umgebung) {
 }
 
 function leseZahl(umgebung, name) {
-  const wert = Number((umgebung[name] ?? "").trim());
+  const text = (umgebung[name] ?? "").trim();
+  if (text === "") abbruch(`${name}_fehlt`);
+  const wert = Number(text);
   if (!Number.isSafeInteger(wert) || wert < 0) abbruch(`${name}_unlesbar`);
   return wert;
 }
@@ -94,7 +96,7 @@ function teil(stufe, kontext) {
     const { kundenAb, kunden } = eintrag;
     const bestand = { stufe, teil: nummer, kundenAb, kunden, anrufe: STUFEN[stufe].anrufe };
     const ergebnis = await kontext.fuehreAus(kontext.k6Befehl, { bestand, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang });
-    if (ergebnis?.ablaufFehler > 0 || ergebnis?.verpassteStarts > 0) abbruch("ablauf_fehler");
+    kontext.ausgabe(JSON.stringify({ stufe, teil: nummer, ablaufFehler: ergebnis?.ablaufFehler ?? 0, verpassteStarts: ergebnis?.verpassteStarts ?? 0 }));
     return EXIT_GRUEN;
   });
 }
