@@ -18,7 +18,6 @@ Jede Änderung läuft so, ohne Ausnahme und ohne Sonderweg:
 6. **Urteil** durch den Agenten `pruefer` in einer frischen Sitzung, erst nach grüner CI. Er blockiert nur bei MUSS-Befunden; alles andere wird ein Folge-Issue. PASS heißt Approve auf dem aktuellen Stand.
 7. **Merge** über die Merge-Queue.
 
-Ein Rücklauf ist jede rote CI und jedes FAIL-Urteil am PR; gezählt wird nur von der Kette, auf GitHub am PR, also auch über Neustarts hinweg. Nach zwei Rückläufen wird nicht weiter nachgebessert, sondern bewertet: Liegt es an der Größe des Häppchens, wird neu geschnitten; liegt es woanders (Prüfwerkzeug, Test, Plan, Umgebung), hält das Paket an und nennt die Ursache in einem Satz im Issue. Beide Wege sind gleichwertig.
 Lokal laufen nur Lint, Typen und einzelne Testdateien (`npm test -- <datei>`), keine Suiten; `npm run pruefen` läuft im Push über `paket-push`; die Sperre gegen lokale schwere Läufe wird nicht umgangen.
 
 ## Absolute Regeln
