@@ -10,6 +10,7 @@ import { ROOT } from "../helpers.js";
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const ANRUFREGELN = path.join("docs", "betrieb", "grafana", "anrufregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
+const QUELLEN = path.join("src", "utils");
 
 function kopiere(aendere) {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "anruf-vor-import-"));
@@ -18,6 +19,7 @@ function kopiere(aendere) {
   fs.copyFileSync(path.join(ROOT, alarme), path.join(wurzel, alarme));
   fs.copyFileSync(path.join(ROOT, ANRUFREGELN), path.join(wurzel, ANRUFREGELN));
   fs.cpSync(path.join(ROOT, SEITEN), path.join(wurzel, SEITEN), { recursive: true });
+  fs.cpSync(path.join(ROOT, QUELLEN), path.join(wurzel, QUELLEN), { recursive: true });
   if (aendere) {
     const ziel = path.join(wurzel, ANRUFREGELN);
     fs.writeFileSync(ziel, JSON.stringify(aendere(JSON.parse(fs.readFileSync(ziel, "utf8")))));
@@ -58,10 +60,13 @@ describe("Anrufregeln vor dem Grafana-Import", () => {
     const ergebnis = lauf([]);
     assert.equal(ergebnis.status, 0, ergebnis.stderr);
     const expr = ausdruck("anruf-annahmezeit");
-    assert.ok(expr.includes('hermes_call_answer_time_count{direction="inbound"}'));
-    assert.ok(expr.includes('hermes_call_answer_time_bucket{le="5",direction="inbound"}'));
+    assert.ok(
+      expr.includes('hermes_call_answer_time_seconds_count{direction="inbound"}'),
+      "die Annahmezeit zählt mit dem Namen samt Einheiten-Endung _seconds",
+    );
+    assert.ok(expr.includes('hermes_call_answer_time_seconds_bucket{le="5",direction="inbound"}'));
     assert.ok(!expr.includes('direction="outbound"'));
-    assert.ok(!/hermes_call_answer_time_(count|bucket)(\{le="5"\})?\[/.test(expr));
+    assert.ok(!/hermes_call_answer_time_seconds_(count|bucket)(\{le="5"\})?\[/.test(expr));
   });
 
   it("Erfolgsquote zählt Nichtannahme und Besetzt nicht als Fehler", () => {

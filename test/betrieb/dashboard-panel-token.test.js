@@ -44,8 +44,6 @@ describe("Panel deckt eine Kennzahl nur als ganzes Metrik-Token", () => {
     "rate(hermes_x[5m])",
     "sum(hermes_x)",
     "a / hermes_x",
-    "hermes_xy + hermes_x",
-    "hermes_x_sumx + hermes_x_sum",
     "hermes_x_bucket",
     "hermes_x_sum",
     "hermes_x_count",
@@ -54,6 +52,25 @@ describe("Panel deckt eine Kennzahl nur als ganzes Metrik-Token", () => {
     it(`deckt: ${expr}`, () => {
       const ergebnis = lauf([expr], ["hermes.x"]);
       assert.equal(ergebnis.status, 0, ergebnis.text);
+    });
+  }
+
+  for (const [expr, unbekannt] of [
+    ["hermes_xy + hermes_x", "hermes_xy"],
+    ["hermes_x_sumx + hermes_x_sum", "hermes_x_sumx"],
+  ]) {
+    it(`deckt: ${expr}`, () => {
+      const ergebnis = lauf([expr], ["hermes.x"]);
+      assert.doesNotMatch(ergebnis.text, /hermes\.x: kein Panel/);
+      assert.equal(
+        ergebnis.status,
+        1,
+        `das unbekannte Token ${unbekannt} muss die Prüfung rot machen: ${ergebnis.text}`,
+      );
+      assert.match(
+        ergebnis.text,
+        new RegExp(`dashboard\\.json: Kennzahl ${unbekannt} gibt es nicht`),
+      );
     });
   }
 

@@ -18,4 +18,4 @@ Der Anleitung `docs/betrieb/kontingente.md` folgen. Sicherheits- und Kosten-Gate
 
 ## Eskalieren
 
-Werden Anrufe abgewiesen und lässt sich die Last nicht senken, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen. Bei unerklärlich vielen Anrufen zuerst den Kill-Switch `OUTBOUND_FROZEN` setzen (`docs/betrieb/notruf-n1.md`).
+Werden Anrufe abgewiesen und lässt sich die Last nicht senken, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen. Bei unerklärlich vielen Anrufen zuerst den Kill-Switch `OUTBOUND_FROZEN` setzen (`docs/betrieb/notruf-n1.md`).

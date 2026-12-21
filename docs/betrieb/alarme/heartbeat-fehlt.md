@@ -20,4 +20,4 @@ Von Hermes kommen keine Messwerte mehr an: Der Dienst steht, hängt oder sein Me
 
 ## Eskalieren
 
-Hilft das Beheben nicht, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen. Ist unklar, ob Anrufe unbeobachtet laufen, zuerst den Kill-Switch `OUTBOUND_FROZEN` setzen (`docs/betrieb/notruf-n1.md`).
+Hilft das Beheben nicht, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen. Ist unklar, ob Anrufe unbeobachtet laufen, zuerst den Kill-Switch `OUTBOUND_FROZEN` setzen (`docs/betrieb/notruf-n1.md`).
