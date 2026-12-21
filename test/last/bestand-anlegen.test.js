@@ -397,6 +397,11 @@ const UNSICHERE_TLS_ANGABEN = [
   ["zuerst require, dann disable", "?sslmode=require&sslmode=disable"],
   ["zuerst disable, dann require", "?sslmode=disable&sslmode=require"],
   ["zweimal require", "?sslmode=require&sslmode=require"],
+  ["ssl=false neben sslmode=verify-full", "?ssl=false&sslmode=verify-full"],
+  ["uselibpqcompat neben sslmode=require", "?uselibpqcompat=true&sslmode=require"],
+  ["einem eigenen sslrootcert", "?sslmode=verify-full&sslrootcert=/tmp/fremde-ca.pem"],
+  ["einem eigenen sslcert", "?sslmode=verify-full&sslcert=/tmp/fremdes-zertifikat.pem"],
+  ["einem eigenen sslkey", "?sslmode=verify-full&sslkey=/tmp/fremder-schluessel.pem"],
 ];
 
 for (const [name, abfrageteil] of UNSICHERE_TLS_ANGABEN) {
