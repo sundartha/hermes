@@ -188,6 +188,9 @@ services:
         sync: false
       - key: PLATFORM_ALERT_SMS_TO
         sync: false
+      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/konfiguration/betterstack-alarm.ts
+      - key: BETTERSTACK_ALERT_URL
+        sync: false
       - key: METRIKEN_OTLP_URL
         sync: false
       - key: METRIKEN_OTLP_BENUTZER

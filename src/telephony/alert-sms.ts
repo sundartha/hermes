@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { anfrage } from "../utils/anfrage.ts";
+import { vorfallKoerper } from "./vorfall-koerper.ts";
 import { findActiveNumber } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
@@ -75,7 +76,6 @@ const BINDUNG = ABSENDER_FELDER.nullish();
 const FEHLERNAME = z.object({ name: z.unknown() });
 const ALARM_KONFIG = z.object({ billing: z.object({ betterstackAlertUrl: z.string().catch("") }) });
 const BETTERSTACK_FRIST_MS = 5000;
-const MELDEZEILE_MAX_ZEICHEN = 1000;
 const KURZ_HASH_ZEICHEN = 8;
 
 function fehlerName(err: unknown): string {
@@ -99,10 +99,7 @@ export async function sendeVorfall({ adresse, anlass, schluessel, status, meldez
       fristMs: BETTERSTACK_FRIST_MS,
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        incident: { id: schluessel, status },
-        text: meldezeile.slice(0, MELDEZEILE_MAX_ZEICHEN),
-      }),
+      body: JSON.stringify(vorfallKoerper({ adresse, schluessel, status, meldezeile })),
     });
     if (!res.ok) logNichtZugestellt(anlass, schluessel, `HTTP ${String(res.status)}`);
     return res.ok;

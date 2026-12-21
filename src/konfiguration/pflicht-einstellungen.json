@@ -52,7 +52,7 @@
   {
     "name": "BETTERSTACK_ALERT_URL",
     "pflicht": [],
-    "zweck": "Adresse des Betterstack-Alarmkanals; ohne sie geht dieser Alarmweg nicht raus (Alarmkanal-Startwache in src/boot-guard.ts)."
+    "zweck": "Adresse des Alarm-Eingangs (Better Stack oder Slack); ohne sie geht dieser Alarmweg nicht raus (Alarmkanal-Startwache in src/boot-guard.ts)."
   },
   {
     "name": "BOOTSTRAP_E164",
