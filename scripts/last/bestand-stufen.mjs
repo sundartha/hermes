@@ -1,7 +1,7 @@
 export const STUFEN = Object.freeze({
   S1: Object.freeze({ kunden: 1000, anrufe: 50 }),
-  S2: Object.freeze({ kunden: 10_000, anrufe: 50 }),
-  S3: Object.freeze({ kunden: 100_000, anrufe: 5 }),
+  S2: Object.freeze({ kunden: 10000, anrufe: 50 }),
+  S3: Object.freeze({ kunden: 100000, anrufe: 5 }),
 });
 
 const MS_JE_SEKUNDE = 1000;
