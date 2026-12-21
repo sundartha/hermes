@@ -12,6 +12,9 @@ const KONVERSATION_VORSATZ = "conv_in_";
 const BEHALTEN_MS = 600_000;
 const MS_JE_SEKUNDE = 1000;
 const LESE_FRIST_MS = 1500;
+const KONTO_SID = "ersatz_konto";
+const VERBINDUNGS_ID = "ersatz_verbindung";
+const MELDUNGS_QUELLE = "call-progress-events";
 const ENTITAETEN = Object.freeze({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" });
 
 const entschluessle = (text) => text.replace(/&(?:amp|lt|gt|quot|apos);/g, (treffer) => ENTITAETEN[treffer]);
@@ -25,6 +28,24 @@ export function liesTexml(xml) {
     token: adresse ? new URLSearchParams(adresse.split("?")[1] ?? "").get(BINDUNGS_KOPF) : null,
     rueckruf: sip ? innen(/\bstatusCallback="([^"]*)"/.exec(sip[1])) : null,
     umleitung: innen(/<Redirect\b[^>]*>([\s\S]*?)<\/Redirect>/.exec(xml)),
+  };
+}
+
+function statusFelder(anruf, status) {
+  const folgeNummer = anruf.folgeNummer;
+  Object.assign(anruf, { folgeNummer: folgeNummer + 1 });
+  return {
+    AccountSid: KONTO_SID,
+    CallSid: anruf.sid,
+    CallSidLegacy: `${anruf.sid}_legacy`,
+    CallStatus: status,
+    CallbackSource: MELDUNGS_QUELLE,
+    CallInitiatedAt: new Date(anruf.beginn).toISOString(),
+    ConnectionId: VERBINDUNGS_ID,
+    From: anruf.von,
+    To: anruf.an,
+    SequenceNumber: String(folgeNummer),
+    Timestamp: new Date().toISOString(),
   };
 }
 
@@ -43,7 +64,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     }
     const sekunden = Math.max(0, Math.round((Date.now() - anruf.beginn) / MS_JE_SEKUNDE));
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
-    await sendeFormular(STATUS_PFAD, { CallSid: anruf.sid, CallStatus: "completed", CallDuration: String(sekunden) });
+    await sendeFormular(STATUS_PFAD, { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) });
   }
 
   async function binde(anruf, token) {
@@ -77,7 +98,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
     const plan = liesTexml(eingang.text);
     if (anruf.beendet || eingang.status !== HTTP_OK || !plan.dial || !plan.token || !plan.rueckruf) return beende(anruf);
-    const angenommen = await sendeFormular(pfadMitAbfrage(plan.rueckruf), { CallSid: anruf.sid, CallStatus: "in-progress" });
+    const angenommen = await sendeFormular(pfadMitAbfrage(plan.rueckruf), statusFelder(anruf, "in-progress"));
     if (anruf.beendet) return undefined;
     if (angenommen.status !== HTTP_OK) {
       console.error(`[ersatz] Annahme des EL-Beins fuer ${anruf.sid} mit ${angenommen.status} abgelehnt`);
@@ -91,7 +112,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
   return {
     starte({ from, to }) {
       if ([...anrufe.values()].filter((kandidat) => !kandidat.beendet).length >= HOECHSTENS_EINTRAEGE) return null;
-      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false };
+      const anruf = { sid: `CA${randomUUID().replaceAll("-", "")}`, von: from, an: to, beginn: Date.now(), beendet: false, folgeNummer: 0 };
       anrufe.set(anruf.sid, anruf);
       ablauf(anruf).catch((fehler) => {
         melde(fehler);

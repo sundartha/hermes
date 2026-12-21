@@ -4,6 +4,7 @@ import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_
 
 const VORWAHLEN = Object.freeze({ DE: "+49", AT: "+43", CH: "+41", GB: "+44", US: "+1", FR: "+33", NL: "+31" });
 const STANDARD_LAND = "DE";
+const NUMMERNART = "local";
 const STANDARD_SEITENGROESSE = 250;
 const NUMMER_UNTEN = 100_000_000;
 const NUMMER_OBEN = 1_000_000_000;
@@ -40,10 +41,26 @@ const nanpBlock = () => String(randomInt(NANP_ANFANG_UNTEN, NANP_ANFANG_OBEN) * 
 const nanpLeitung = () => String(randomInt(0, LEITUNG_OBEN)).padStart(LEITUNG_STELLEN, "0");
 const teilnehmer = (land) => (land === "US" ? `${nanpBlock()}${nanpBlock()}${nanpLeitung()}` : String(randomInt(NUMMER_UNTEN, NUMMER_OBEN)));
 
+const landVon = (e164) => Object.keys(VORWAHLEN).find((land) => e164.startsWith(VORWAHLEN[land])) ?? STANDARD_LAND;
+
+const nummernSatz = ({ id, e164, verbindung, jetzt }) => ({
+  id,
+  record_type: "phone_number",
+  phone_number: e164,
+  status: "active",
+  connection_id: verbindung ?? null,
+  country_iso_alpha2: landVon(e164),
+  phone_number_type: NUMMERNART,
+  tags: [],
+  external_pin: null,
+  deletion_lock_enabled: false,
+  purchased_at: jetzt,
+  created_at: jetzt,
+});
+
 export function erzeugeNummern() {
   const nummern = new Map();
   const bestellungen = new Map();
-  let smsZaehler = 0;
 
   const suche = (abfrage, antwort) => {
     const land = abfrage.get("filter[country_code]") ?? STANDARD_LAND;
@@ -56,7 +73,7 @@ export function erzeugeNummern() {
   const kaufe = (e164, verbindung, jetzt) => {
     if ([...nummern.values()].some((eintrag) => eintrag.phone_number === e164)) return FEHLER;
     const id = `pn_${randomUUID()}`;
-    nummern.set(id, { id, record_type: "phone_number", phone_number: e164, status: "active", connection_id: verbindung ?? null, purchased_at: jetzt, created_at: jetzt });
+    nummern.set(id, nummernSatz({ id, e164, verbindung, jetzt }));
     return ERFOLG;
   };
 
@@ -66,7 +83,7 @@ export function erzeugeNummern() {
     if (nummern.size >= HOECHSTENS_EINTRAEGE) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: Bestand voll" }] });
     const jetzt = new Date().toISOString();
     const status = kaufe(e164, koerper.connection_id, jetzt);
-    const bestellung = { id: `ord_${randomUUID()}`, status, customer_reference: koerper.customer_reference ?? null, phone_numbers: [{ phone_number: e164, status }], created_at: jetzt };
+    const bestellung = { id: randomUUID(), status, customer_reference: koerper.customer_reference ?? undefined, phone_numbers: [{ phone_number: e164 }], created_at: jetzt };
     if (bestellungen.size >= HOECHSTENS_EINTRAEGE) bestellungen.delete(bestellungen.keys().next().value);
     bestellungen.set(bestellung.id, bestellung);
     antworteJson(antwort, HTTP_OK, { data: bestellung });
@@ -105,8 +122,7 @@ export function erzeugeNummern() {
       if (methode === "GET") return lesePfade.get(pfad)(abfrage, antwort);
       if (methode === "DELETE") return gibFrei(NUMMERN_MUSTER.exec(pfad)[1], antwort);
       if (pfad === PFADE.bestellungen) return bestelle(jsonVon(roh), antwort);
-      smsZaehler += 1;
-      return antworteJson(antwort, HTTP_OK, { data: { id: `msg_ersatz_${smsZaehler}`, record_type: "message" } });
+      return antworteJson(antwort, HTTP_OK, { data: { id: randomUUID(), record_type: "message" } });
     },
   };
 }
