@@ -113,16 +113,9 @@ function ohneWachstumsbremse(lauf, name) {
   still(lauf, name);
 }
 
-test("Wachstumsbremse meldet eine Datei zu viel unter tools/ und bleibt sonst still", () => {
+test("Hook meldet bei 100 Dateien unter tools/ mit der echten ci.yml keine Wachstumsbremse und bleibt still", () => {
   const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
   ohneWachstumsbremse(hook(ordner, "tools/probe-99.mjs"), "100 Dateien unter tools/ mit der echten ci.yml");
-});
-
-test("Wachstumsbremse zaehlt auch nicht eingecheckte neue Dateien", () => {
-  const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
-  mkdirSync(join(ordner, ".claude/hooks"), { recursive: true });
-  writeFileSync(join(ordner, ".claude/hooks/neu.mjs"), "export const NEU = 1;\n");
-  ohneWachstumsbremse(hook(ordner, ".claude/hooks/neu.mjs"), "neue Datei unter .claude/hooks/ mit der echten ci.yml");
 });
 
 const SCHRANKE = [

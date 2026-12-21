@@ -44,3 +44,26 @@ export function pfadMitAbfrage(adresse) {
 
 export const HTTP_ZU_VIELE = 429;
 export const HOECHSTENS_EINTRAEGE = 1000;
+
+const PLATZHALTER = /\{[^/{}]+\}/;
+const maskiere = (text) => text.replaceAll(/[.*+?^$()|[\]\\]/g, String.raw`\$&`);
+
+export function musterVon(vorlage) {
+  const teile = vorlage.split(new RegExp(`(${PLATZHALTER.source})`));
+  return new RegExp(`^${teile.map((teil) => (PLATZHALTER.test(teil) ? "([^/]+)" : maskiere(teil))).join("")}$`);
+}
+
+export const weg = (methode, vorlage) => Object.freeze({ methode, vorlage });
+
+export function findeInRouten(routen) {
+  const uebersetzt = routen.map(([eintrag, ziel]) => ({ methode: eintrag.methode, muster: musterVon(eintrag.vorlage), ziel }));
+  return (methode, pfad) => {
+    const route = uebersetzt.find((kandidat) => kandidat.methode === methode && kandidat.muster.test(pfad));
+    return route && { ziel: route.ziel, treffer: route.muster.exec(pfad) };
+  };
+}
+
+export function passtAufWege(wege) {
+  const finde = findeInRouten(wege.map((eintrag) => [eintrag]));
+  return (methode, pfad) => Boolean(finde(methode, pfad));
+}
