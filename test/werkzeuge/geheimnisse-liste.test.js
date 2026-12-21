@@ -171,7 +171,7 @@ test("Rotprobe: Die echte Zeile mit dem alten Namen in Anführungszeichen wird g
 test("Ein in Anführungszeichen genannter STAGING_-Name im Skript wird geprüft", () => {
   const wurzel = probeRepo({
     "scripts/last/x.mjs":
-      'const a = { t: "STAGING_VERALTET_TOKEN" };\nconst b = "STAGING_TEST_TOKEN";\n',
+      'const a = { t: "STAGING_VERALTET_TOKEN" };\nconst b = "STAGING_ERSATZ_ZUGANG";\n',
   });
   assert.deepEqual(pruefe(wurzel), [
     `scripts/last/x.mjs: STAGING_VERALTET_TOKEN steht nicht in ${LISTE}`,
