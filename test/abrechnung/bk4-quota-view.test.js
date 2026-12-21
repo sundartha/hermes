@@ -5,7 +5,7 @@ import {
   recordUsageEvent,
   voiceMinutesUsedSince,
 } from "../../src/store/state-ops.js";
-import { quotaView } from "../../src/billing/meter.js";
+import { quotaView } from "../../src/billing/eingang.ts";
 import { restminuten } from "../../src/billing/restminuten.ts";
 import { resolvePeriodStartIso } from "../../src/billing/period.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";

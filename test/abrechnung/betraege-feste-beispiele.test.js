@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+async function abrechnung() {
+  const modul = await import("../../src/billing/eingang.ts").catch(() => ({}));
+  return modul;
+}
+
+async function rechenfunktion(name) {
+  const modul = await abrechnung();
+  assert.equal(typeof modul[name], "function", `src/billing/eingang.ts reicht die Rechenfunktion ${name} weiter`);
+  return modul[name];
+}
+
+async function wert(name) {
+  const modul = await abrechnung();
+  assert.ok(name in modul, `src/billing/eingang.ts reicht ${name} weiter`);
+  return modul[name];
+}
+
+const STARTER_CENT = 499;
+const PRO_CENT = 999;
+const STARTER_MINUTEN = 30;
+const PRO_MINUTEN = 120;
+const EINRICHTUNG_CENT = 200;
+const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
+const MANDANT = "t_beispiel";
+const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
+const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
+const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
+const MS_JE_SEKUNDE = 1000;
+const ZEITRAUM_ENDE_SEKUNDEN = Date.parse("2026-07-15T00:00:00.000Z") / MS_JE_SEKUNDE;
+const ZEITRAUM_BEGINN_SEKUNDEN = Date.parse("2026-06-15T00:00:00.000Z") / MS_JE_SEKUNDE;
+const ENDE_31_MAERZ_SEKUNDEN = Date.parse("2026-03-31T00:00:00.000Z") / MS_JE_SEKUNDE;
+
+test("feste Beispiele: der Tarifkatalog nennt Starter mit 499 Cent und 30 Minuten und Pro mit 999 Cent und 120 Minuten", async () => {
+  const katalog = await wert("PLAN_CATALOG");
+  const tarife = katalog.map(({ slug, amountCents, currency, cadence, includedMinutes, numberCount }) => ({
+    slug,
+    amountCents,
+    currency,
+    cadence,
+    includedMinutes,
+    numberCount,
+  }));
+  assert.deepEqual(tarife, [
+    { slug: "starter", amountCents: STARTER_CENT, currency: "eur", cadence: "month", includedMinutes: STARTER_MINUTEN, numberCount: 1 },
+    { slug: "business", amountCents: PRO_CENT, currency: "eur", cadence: "month", includedMinutes: PRO_MINUTEN, numberCount: 1 },
+  ]);
+});
+
+test("feste Beispiele: die Einrichtung einer Rufnummer kostet 200 Cent", async () => {
+  const einrichtung = await wert("EINRICHTUNG_RUFNUMMER");
+  assert.equal(einrichtung.amountCents, EINRICHTUNG_CENT);
+});
+
+test("feste Beispiele: nur starter und business sind bekannte Tarife", async () => {
+  const bekannt = await rechenfunktion("isKnownPlanSlug");
+  assert.deepEqual(["starter", "business", "enterprise", ""].map(bekannt), [true, true, false, false]);
+});
+
+const KONTINGENT_FAELLE = [
+  { planSlug: "starter", erwartet: STARTER_MINUTEN },
+  { planSlug: "business", erwartet: PRO_MINUTEN },
+  { planSlug: "enterprise", erwartet: undefined },
+  { planSlug: null, erwartet: undefined },
+];
+
+for (const { planSlug, erwartet } of KONTINGENT_FAELLE) {
+  test(`feste Beispiele: das Kontingent für Tarif ${planSlug} ist ${erwartet}`, async () => {
+    const kontingentFuerTarif = await rechenfunktion("kontingentFuerTarif");
+    assert.equal(kontingentFuerTarif(TARIFE, planSlug), erwartet);
+  });
+}
+
+const REST_FAELLE = [
+  { name: "30 Minuten Kontingent, 10 gebucht, kein laufender Anruf", eingabe: { kontingent: 30, gebuchteMinuten: 10, laufende: [] }, minuten: 20, sekunden: 1200 },
+  {
+    name: "30 Minuten Kontingent, 10 gebucht, ein Anruf seit 90 Sekunden",
+    eingabe: { kontingent: 30, gebuchteMinuten: 10, laufende: [{ answeredAt: ABGEHOBEN_VOR_90_SEKUNDEN }] },
+    minuten: 18,
+    sekunden: 1110,
+  },
+  {
+    name: "30 Minuten Kontingent, 10 gebucht, ein Anruf seit 59 Sekunden und einer noch nicht abgehoben",
+    eingabe: { kontingent: 30, gebuchteMinuten: 10, laufende: [{ answeredAt: ABGEHOBEN_VOR_59_SEKUNDEN }, { answeredAt: null }] },
+    minuten: 19,
+    sekunden: 1141,
+  },
+  { name: "Kontingent aufgebraucht und überzogen", eingabe: { kontingent: 30, gebuchteMinuten: 31, laufende: [] }, minuten: 0, sekunden: 0 },
+  { name: "kein Kontingent", eingabe: { kontingent: undefined, gebuchteMinuten: 0, laufende: [] }, minuten: 0, sekunden: 0 },
+  { name: "Kontingent keine ganze Zahl", eingabe: { kontingent: 2.5, gebuchteMinuten: 0, laufende: [] }, minuten: 0, sekunden: 0 },
+];
+
+for (const { name, eingabe, minuten, sekunden } of REST_FAELLE) {
+  test(`feste Beispiele: Restminuten und Restsekunden bei ${name}: ${minuten} Minuten, ${sekunden} Sekunden`, async () => {
+    const restminuten = await rechenfunktion("restminuten");
+    const restsekunden = await rechenfunktion("restsekunden");
+    assert.equal(restminuten({ ...eingabe, jetztMs: JETZT_MS }), minuten);
+    assert.equal(restsekunden({ ...eingabe, jetztMs: JETZT_MS }), sekunden);
+  });
+}
+
+const ANRUF_MINUTEN_FAELLE = [
+  { name: "60 Sekunden", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:01:00.000Z", erwartet: 1 },
+  { name: "61 Sekunden", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:01:01.000Z", erwartet: 2 },
+  { name: "1 Sekunde", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:00:01.000Z", erwartet: 1 },
+  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:00:01.000Z", erwartet: 0 },
+  { name: "ohne Ende", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: null, erwartet: 0 },
+  { name: "unlesbare Zeit", answeredAt: "kaputt", endedAt: "2026-07-01T12:00:01.000Z", erwartet: 0 },
+];
+
+for (const { name, answeredAt, endedAt, erwartet } of ANRUF_MINUTEN_FAELLE) {
+  test(`feste Beispiele: ein Anruf von ${name} zählt ${erwartet} Sprachminuten`, async () => {
+    const voiceMinutesOf = await rechenfunktion("voiceMinutesOf");
+    assert.equal(voiceMinutesOf({ answeredAt, endedAt }), erwartet);
+  });
+}
+
+const TELNYX_MINUTEN_FAELLE = [
+  { name: "nie abgehoben", answeredAt: null, endedAt: "2026-07-01T12:00:00.000Z", erwartet: 0 },
+  { name: "0 Sekunden", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:00:00.000Z", erwartet: 1 },
+  { name: "121 Sekunden", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T12:02:01.000Z", erwartet: 3 },
+  { name: "Ende vor Abheben", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: "2026-07-01T11:59:00.000Z", erwartet: null },
+  { name: "ohne Ende", answeredAt: "2026-07-01T12:00:00.000Z", endedAt: null, erwartet: null },
+];
+
+for (const { name, answeredAt, endedAt, erwartet } of TELNYX_MINUTEN_FAELLE) {
+  test(`feste Beispiele: Telnyx-Minuten eines Anrufs von ${name}: ${erwartet}`, async () => {
+    const telnyxMinuten = await rechenfunktion("telnyxMinuten");
+    assert.equal(telnyxMinuten(answeredAt, endedAt), erwartet);
+  });
+}
+
+const MINUTENPREIS_FAELLE = [
+  { richtung: "outbound", nummer: "+4915112345678", mikroUsd: 40_100 },
+  { richtung: "outbound", nummer: "+4917012345678", mikroUsd: 40_100 },
+  { richtung: "outbound", nummer: "+493012345678", mikroUsd: 23_100 },
+  { richtung: "inbound", nummer: "+493012345678", mikroUsd: 18_700 },
+  { richtung: "outbound", nummer: "+12025550100", mikroUsd: null },
+  { richtung: "outbound", nummer: null, mikroUsd: null },
+];
+
+for (const { richtung, nummer, mikroUsd } of MINUTENPREIS_FAELLE) {
+  test(`feste Beispiele: der Telnyx-Minutenpreis ${richtung} an ${nummer} ist ${mikroUsd} Mikro-USD`, async () => {
+    const minutenpreis = await rechenfunktion("minutenpreis");
+    assert.equal(minutenpreis(richtung, nummer), mikroUsd);
+  });
+}
+
+test("feste Beispiele: der Abrechnungszeitraum mit Ende 15.07. beginnt am 15.06., mit Ende 31.03. am 28.02.", async () => {
+  const periodStartFromEnd = await rechenfunktion("periodStartFromEnd");
+  assert.equal(periodStartFromEnd(ZEITRAUM_ENDE_SEKUNDEN).toISOString(), "2026-06-15T00:00:00.000Z");
+  assert.equal(periodStartFromEnd(ENDE_31_MAERZ_SEKUNDEN).toISOString(), "2026-02-28T00:00:00.000Z");
+});
+
+const ZEITRAUM_FAELLE = [
+  { name: "mit Beginn und Ende", eingabe: { currentPeriodStart: ZEITRAUM_BEGINN_SEKUNDEN, currentPeriodEnd: ENDE_31_MAERZ_SEKUNDEN }, erwartet: "2026-06-15T00:00:00.000Z" },
+  { name: "nur mit Ende", eingabe: { currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN }, erwartet: "2026-06-15T00:00:00.000Z" },
+  { name: "ohne Angaben", eingabe: {}, erwartet: null },
+];
+
+for (const { name, eingabe, erwartet } of ZEITRAUM_FAELLE) {
+  test(`feste Beispiele: der Beginn des Abrechnungszeitraums ${name} ist ${erwartet}`, async () => {
+    const resolvePeriodStartIso = await rechenfunktion("resolvePeriodStartIso");
+    assert.equal(resolvePeriodStartIso(eingabe), erwartet);
+  });
+}
+
+const sprachminute = (occurredAt, quantity, tenantId = MANDANT) => ({ kind: "voice_minute", tenantId, occurredAt, quantity });
+const NUTZUNG = {
+  usageEvents: [
+    sprachminute("2026-06-14T23:59:59.000Z", 50),
+    sprachminute("2026-06-15T00:00:00.000Z", 7),
+    sprachminute("2026-06-20T10:00:00.000Z", 5),
+    sprachminute("2026-06-20T10:00:00.000Z", 40, "t_fremd"),
+  ],
+};
+
+const KONTINGENT_ANZEIGE_FAELLE = [
+  {
+    name: "Starter mit 12 Minuten im Zeitraum",
+    planSlug: "starter",
+    erwartet: { includedMinutes: STARTER_MINUTEN, usedMinutes: 12, remainingMinutes: 18, exhausted: false },
+    prozent: 40,
+  },
+  {
+    name: "Starter ohne Zeitraum",
+    planSlug: "starter",
+    ohneZeitraum: true,
+    erwartet: { includedMinutes: STARTER_MINUTEN, usedMinutes: 0, remainingMinutes: 0, exhausted: true },
+    prozent: 100,
+  },
+  {
+    name: "Pro mit 12 Minuten im Zeitraum",
+    planSlug: "business",
+    erwartet: { includedMinutes: PRO_MINUTEN, usedMinutes: 12, remainingMinutes: 108, exhausted: false },
+    prozent: 10,
+  },
+  { name: "unbekannter Tarif", planSlug: "enterprise", erwartet: null, prozent: null },
+];
+
+for (const { name, planSlug, ohneZeitraum, erwartet, prozent } of KONTINGENT_ANZEIGE_FAELLE) {
+  test(`feste Beispiele: die Kontingentanzeige für ${name} zeigt ${JSON.stringify(erwartet)} und ${prozent} Prozent`, async () => {
+    const quotaView = await rechenfunktion("quotaView");
+    const planUsagePercent = await rechenfunktion("planUsagePercent");
+    const zeitraum = ohneZeitraum ? {} : { currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN };
+    const anzeige = quotaView(NUTZUNG, { tenantId: MANDANT, planSlug, ...zeitraum, minutenJeTarif: TARIFE });
+    assert.deepEqual(anzeige, erwartet);
+    assert.equal(planUsagePercent(anzeige), prozent);
+  });
+}
+
+const KI_MODELL_MIT_FESTEM_PREIS = "claude-haiku-4-5";
+
+test("feste Beispiele: die KI-Kosten von 1000 Eingabe-, 200 Cache-Schreib-, 400 Cache-Lese- und 300 Ausgabe-Tokens bei claude-haiku-4-5 sind 2790 Mikro-USD", async () => {
+  const kiKostenMikroUsd = await rechenfunktion("kiKostenMikroUsd");
+  const antwort = { modell: KI_MODELL_MIT_FESTEM_PREIS, eingabeTokens: 1000, cacheSchreibTokens: 200, cacheLeseTokens: 400, ausgabeTokens: 300 };
+  assert.equal(kiKostenMikroUsd(antwort), 2790);
+});
+
+test("feste Beispiele: für ein Modell ohne Preis gibt es keine KI-Kosten", async () => {
+  const kiKostenMikroUsd = await rechenfunktion("kiKostenMikroUsd");
+  const antwort = { modell: "modell-ohne-preis", eingabeTokens: 1000, cacheSchreibTokens: 0, cacheLeseTokens: 0, ausgabeTokens: 0 };
+  assert.equal(kiKostenMikroUsd(antwort), null);
+});
+
+test("feste Beispiele: ein abgebrochener KI-Aufruf mit 10 Zeichen Prompt und 256 Höchst-Tokens wird mit 4 Eingabe- und 256 Ausgabe-Tokens geschätzt", async () => {
+  const estimatedAbortUsage = await rechenfunktion("estimatedAbortUsage");
+  assert.deepEqual(estimatedAbortUsage({ promptChars: 10, maxTokens: 256, billingModelId: KI_MODELL_MIT_FESTEM_PREIS }), {
+    inputUncachedTokens: 4,
+    inputCacheWriteTokens: 0,
+    inputCacheReadTokens: 0,
+    outputTokens: 256,
+    estimated: true,
+    billingModelId: KI_MODELL_MIT_FESTEM_PREIS,
+  });
+});
+
+const EL_BELEG_FAELLE = [
+  { name: "cost_fiat 0.1234 (Währungseinheit)", metadata: { cost_fiat: 0.1234 }, erwartet: { mikroCents: 12_340_000 } },
+  { name: "cost_fiat 12 (Währungseinheit)", metadata: { cost_fiat: 12 }, erwartet: { mikroCents: 1_200_000_000 } },
+  { name: "cost_fiat 0 bei 0 Sekunden", metadata: { cost_fiat: 0, call_duration_secs: 0 }, erwartet: { mikroCents: 0 } },
+  { name: "cost_fiat 0 bei 30 Sekunden", metadata: { cost_fiat: 0, call_duration_secs: 30 }, erwartet: { ablehnung: "cost_fiat_null_bei_dauer_groesser_null" } },
+  { name: "cost_fiat 0 ohne Dauer", metadata: { cost_fiat: 0 }, erwartet: { ablehnung: "cost_fiat_null_bei_unbrauchbarer_dauer" } },
+  { name: "ohne Betrag", metadata: {}, erwartet: { ablehnung: "cost_fiat_fehlt" } },
+  { name: "Betrag als Text", metadata: { cost_fiat: "12" }, erwartet: { ablehnung: "cost_fiat_kein_float" } },
+  { name: "negativer Betrag", metadata: { cost_fiat: -1 }, erwartet: { ablehnung: "cost_fiat_negativ" } },
+];
+
+for (const { name, metadata, erwartet } of EL_BELEG_FAELLE) {
+  test(`feste Beispiele: der ElevenLabs-Beleg über ${name} ergibt ${JSON.stringify(erwartet)}`, async () => {
+    const elBelegBetrag = await rechenfunktion("elBelegBetrag");
+    assert.deepEqual(elBelegBetrag(metadata), erwartet);
+  });
+}
+
+const STARTER_IM_KATALOG = { slug: "starter", amountCents: STARTER_CENT, currency: "eur" };
+
+const PREISURTEIL_FAELLE = [
+  { name: "gleicher Preis, Währung groß geschrieben", messung: { unitAmountCents: STARTER_CENT, currency: "EUR" }, urteil: "ok", detail: "slug=starter katalog=499eur anbieter=499EUR" },
+  { name: "anderer Preis", messung: { unitAmountCents: 599, currency: "eur" }, urteil: "abweichung", detail: "slug=starter katalog=499eur anbieter=599eur" },
+  { name: "andere Währung", messung: { unitAmountCents: STARTER_CENT, currency: "usd" }, urteil: "abweichung", detail: "slug=starter katalog=499eur anbieter=499usd" },
+  { name: "Preis keine ganze Zahl", messung: { unitAmountCents: 4.99, currency: "eur" }, urteil: "unbekannt", detail: "slug=starter anbieter=unlesbar" },
+  { name: "keine Messung", messung: null, urteil: "unbekannt", detail: "slug=starter anbieter=unlesbar" },
+];
+
+for (const { name, messung, urteil, detail } of PREISURTEIL_FAELLE) {
+  test(`feste Beispiele: der Preis-Wächter urteilt bei ${name} „${urteil}“`, async () => {
+    const beurteilePreis = await rechenfunktion("beurteilePreis");
+    assert.deepEqual(beurteilePreis(STARTER_IM_KATALOG, messung), { urteil, detail });
+  });
+}

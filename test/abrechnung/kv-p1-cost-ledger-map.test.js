@@ -50,8 +50,8 @@ const [
   },
   () => import("../../src/config.ts"),
   () => import("../pg-helpers.js"),
-  () => import("../../src/billing/metering.ts"),
-  () => import("../../src/llm-usage.js"),
+  () => import("../../src/billing/eingang.ts"),
+  () => import("../../src/billing/eingang.ts"),
 );
 const { speicher: store, db } = await oeffneFassadeAufPglite();
 for (const id of [TENANT_AI, TENANT_RESEARCH]) {
