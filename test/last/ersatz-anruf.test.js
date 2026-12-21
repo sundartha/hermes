@@ -395,7 +395,7 @@ async function waehleElBein(ersatz, callId) {
 const meldungVon = (empfaenger, { ereignis, bein }) => empfaenger.meldungen().find((meldung) => meldung.ereignis === ereignis && meldung.bein === bein);
 
 async function erwarteGespraechNichtLaufend(ersatz, kennung) {
-  const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`);
+  const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`, { headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
   const koerper = await antwort.text();
   const laeuft = antwort.status === HTTP_OK && lesbaresJson(koerper)?.status === "in-progress";
   assert.equal(laeuft, false, `nach call.hangup bleibt das Gespraech ${kennung} nicht in-progress, bekam ${antwort.status} ${koerper}`);
@@ -512,7 +512,7 @@ test("ERSATZ-GESPRAECH-1: waehrend Hermes die Init-Bindung noch beantwortet, ant
     await waehleElBein(ersatz, callId);
     const bindung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => offen.antwort && empfaenger.meldungen().find((meldung) => meldung.pfad === INIT_PFAD));
     const kennung = bindung.daten.conversation_id;
-    const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`);
+    const antwort = await ersatz.hole(`${KONVERSATION_PFAD}${kennung}`, { headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
     const koerper = await antwort.text();
     assert.notEqual(antwort.status, HTTP_NICHT_GEFUNDEN, `waehrend der Init-Bindung kennt der Ersatz das Gespraech ${kennung}, bekam ${antwort.status} ${koerper}`);
     assert.equal(antwort.status, HTTP_OK, `GET ${KONVERSATION_PFAD}${kennung} antwortet waehrend der Bindung 200`);

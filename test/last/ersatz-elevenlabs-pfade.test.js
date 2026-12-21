@@ -130,8 +130,8 @@ async function starteLaufendesGespraech(t, callId, initVariablen = {}) {
 }
 
 async function gespraechsStatus(ersatz, kennung) {
-  const gelesen = await rufe(ersatz, `${GESPRAECHE_PFAD}/${kennung}`, { kopf: {} });
-  assert.equal(gelesen.status, HTTP_OK, `GET ${GESPRAECHE_PFAD}/${kennung} antwortet ohne Zugang 200, bekam ${gelesen.status} ${gelesen.text}`);
+  const gelesen = await rufe(ersatz, `${GESPRAECHE_PFAD}/${kennung}`);
+  assert.equal(gelesen.status, HTTP_OK, `GET ${GESPRAECHE_PFAD}/${kennung} antwortet mit Zugang 200, bekam ${gelesen.status} ${gelesen.text}`);
   return gelesen.json.status;
 }
 
@@ -159,11 +159,23 @@ test("ERSATZ-EL-7: nach der Init-Bindung liefert GET des Gespraechs die dynamic_
   const liste = erwarteErfolg(await rufe(ersatz, `${GESPRAECHE_PFAD}?${new URLSearchParams({ call_start_after_unix: "0", page_size: "30" })}`, { kopf: {} }), `GET ${GESPRAECHE_PFAD}`);
   const gefunden = [];
   for (const { conversation_id: kandidat } of liste.conversations ?? []) {
-    const gespraech = erwarteErfolg(await rufe(ersatz, `${GESPRAECHE_PFAD}/${kandidat}`, { kopf: {} }), `GET ${GESPRAECHE_PFAD}/${kandidat}`);
+    const gespraech = erwarteErfolg(await rufe(ersatz, `${GESPRAECHE_PFAD}/${kandidat}`), `GET ${GESPRAECHE_PFAD}/${kandidat}`);
     const gelesen = gespraech.conversation_initiation_client_data?.dynamic_variables;
     if (gelesen?.callee === ZIEL && gelesen?.tenant_token === ERSATZ_MANDANTEN_TOKEN) gefunden.push(kandidat);
   }
   assert.deepEqual(gefunden, [kennung], `ueber die Gespraechsliste findet der Abgleich genau das gebundene Gespraech an conversation_initiation_client_data.dynamic_variables mit callee und tenant_token, Liste ${JSON.stringify(liste)}`);
+});
+
+test("ERSATZ-EL-7b: GET eines gebundenen Gespraechs ohne xi-api-key oder mit falschem Wert antwortet 401 und gibt kein tenant_token aus", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const variablen = { callee: ZIEL, tenant_token: ERSATZ_MANDANTEN_TOKEN };
+  const { ersatz, kennung } = await starteLaufendesGespraech(t, "elgelesen", variablen);
+  for (const [fall, kopf] of [["ohne xi-api-key", {}], ["mit falschem xi-api-key", { "xi-api-key": ERSATZ_ZUGANG_FALSCH }]]) {
+    const antwort = await rufe(ersatz, `${GESPRAECHE_PFAD}/${kennung}`, { kopf });
+    assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `GET ${GESPRAECHE_PFAD}/{id} eines gebundenen Gespraechs ${fall} antwortet 401, bekam ${antwort.status} ${antwort.text}`);
+    assert.equal(antwort.text.includes(ERSATZ_MANDANTEN_TOKEN), false, `GET ${GESPRAECHE_PFAD}/{id} ${fall} gibt das tenant_token nicht aus, bekam ${antwort.text}`);
+  }
+  const liste = await rufe(ersatz, `${GESPRAECHE_PFAD}?${new URLSearchParams({ call_start_after_unix: "0", page_size: "30" })}`, { kopf: {} });
+  assert.equal(liste.text.includes(ERSATZ_MANDANTEN_TOKEN), false, `GET ${GESPRAECHE_PFAD} ohne Zugang gibt das tenant_token nicht aus, bekam ${liste.text}`);
 });
 
 const SIP_BENUTZER = "iel-ersatz-sip";

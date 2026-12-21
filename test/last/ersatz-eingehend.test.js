@@ -83,7 +83,7 @@ async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK
 
 async function liesGespraech(ersatz, kennung) {
   if (!ersatz || !kennung) return { status: null, transcript: [] };
-  const antwort = await ersatz.hole(`${GESPRAECHE_PFAD}/${kennung}`);
+  const antwort = await ersatz.hole(`${GESPRAECHE_PFAD}/${kennung}`, { headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
   return antwort.ok ? antwort.json() : { status: `HTTP ${antwort.status}`, transcript: [] };
 }
 
