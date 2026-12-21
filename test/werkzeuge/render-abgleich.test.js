@@ -18,13 +18,22 @@ import {
   ARBEITER,
   GRUPPE,
   HERMES_REPO,
+  SEITEN_KOPF_RAHMEN,
+  SEITEN_KOPF_RICHTLINIE,
+  SEITEN_ROUTE,
+  SEITEN_WEITERLEITUNG,
   WEB,
   blaupause,
+  datenbankAmRender,
+  datenbankInDatei,
   dienstAmRender,
   renderAttrappe,
   renderStand,
   statischeSeiteAmRender,
+  speicherAmRender,
   statischeSeiteInDatei,
+  webSeiteInDatei,
+  webSeiteInStand,
 } from "../helpers/render-attrappe.mjs";
 
 const WERKZEUG = fileURLToPath(new URL("../../tools/render-abgleich.mjs", import.meta.url));
@@ -712,4 +721,217 @@ test(`Art: statische Seite ${WEB} in der Datei, Render hat unter dem Namen einen
   assert.ok(zeileMit(ergebnis, `${WEB}: ${TYP_UNGLEICH}`), `die Ausgabe nennt „${WEB}: ${TYP_UNGLEICH}“:\n${ergebnis.text}`);
   assert.ok(!zeileMit(ergebnis, WEB, NUR_BEI_RENDER), `${WEB} steht nicht als „${NUR_BEI_RENDER}“ da:\n${ergebnis.text}`);
   assertVerborgen(ergebnis);
+});
+
+const seitenDatei = (aendern = () => {}) => dateiMit((inhalt) => {
+  const seite = webSeiteInDatei();
+  aendern(seite);
+  inhalt.services.push(seite);
+});
+const seitenStand = (aendern = () => {}) => standMit((inhalt) => aendern(webSeiteInStand(inhalt), inhalt));
+const angefragt = (ergebnis, pruefen) => ergebnis.aufrufe.some(({ methode, pfad }) => methode === "GET" && pruefen(pfad));
+
+function assertSeiteGelesen(ergebnis) {
+  for (const teil of ["routes", "headers"]) {
+    assert.ok(angefragt(ergebnis, (pfad) => pfad.endsWith(`/${teil}`)), `die ${teil} der statischen Seite werden per GET bei Render gelesen`);
+  }
+}
+
+test("S14: statische Seite gleich, Routen und Header bei Render in anderer Reihenfolge: Exit 0, Routen und Header gelesen", async () => {
+  const stand = seitenStand((seite, inhalt) => {
+    inhalt.routen[seite.id].reverse();
+    inhalt.kopfzeilen[seite.id].reverse();
+  });
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, GLEICH, "gleiche Routen und Header in anderer Reihenfolge sind kein Unterschied");
+  assertSeiteGelesen(ergebnis);
+  for (const feld of ["routes", "headers", "staticPublishPath", "publishPath"]) assertKeinUnterschied(ergebnis, WEB, feld);
+  assertNurGet(ergebnis);
+});
+
+const ROUTE_ANDERS = { ...SEITEN_WEITERLEITUNG, destination: "/abgleich-anders/:splat" };
+const KOPF_ANDERS = { ...SEITEN_KOPF_RICHTLINIE, value: "default-src 'self' abgleich-anders.example" };
+
+const SEITEN_ABWEICHUNGEN = [
+  ["eine Route hat bei Render ein anderes Ziel", ["routes"], (seite, inhalt) => inhalt.routen[seite.id].splice(1, 1, { ...ROUTE_ANDERS })],
+  ["eine Route fehlt bei Render", ["routes"], (seite, inhalt) => inhalt.routen[seite.id].splice(0, 1)],
+  ["Render hat eine zusätzliche Route", ["routes"], (seite, inhalt) => inhalt.routen[seite.id].push({ ...ROUTE_ANDERS, source: "/extra/*" })],
+  ["ein Header hat bei Render einen anderen Wert", ["headers"], (seite, inhalt) => inhalt.kopfzeilen[seite.id].splice(1, 1, { ...KOPF_ANDERS })],
+  ["ein Header fehlt bei Render", ["headers"], (seite, inhalt) => inhalt.kopfzeilen[seite.id].splice(0, 1)],
+  ["der Veröffentlichungsordner weicht ab", ["staticPublishPath", "publishPath"], (seite) => Object.assign(seite.serviceDetails, { publishPath: "build-abgleich" })],
+];
+
+for (const [fall, felder, aendern] of SEITEN_ABWEICHUNGEN) {
+  test(`S14: ${fall}: Exit 1, Dienst und Feld genannt, kein Wert`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(aendern) });
+    assertExit(ergebnis, UNTERSCHIEDE, `eine Abweichung der statischen Seite ist ein Unterschied (${fall})`);
+    assertUnterschied(ergebnis, WEB, ...felder);
+    assertVerborgen(ergebnis, ROUTE_ANDERS.destination, KOPF_ANDERS.value, SEITEN_KOPF_RICHTLINIE.value, "build-abgleich");
+  });
+}
+
+test("S14: Route nur in der Datei, Render hat keine: Exit 1, routes genannt", async () => {
+  const datei = seitenDatei((seite) => seite.routes.push({ type: "rewrite", source: "/nur-datei/*", destination: SEITEN_ROUTE.destination }));
+  const ergebnis = await abgleich({ datei, stand: seitenStand() });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Route, die Render nicht hat, ist ein Unterschied");
+  assertUnterschied(ergebnis, WEB, "routes");
+});
+
+test("S14: Header nur in der Datei: Exit 1, headers genannt", async () => {
+  const datei = seitenDatei((seite) => seite.headers.push({ ...SEITEN_KOPF_RAHMEN, name: "X-Content-Type-Options", value: "nosniff" }));
+  const ergebnis = await abgleich({ datei, stand: seitenStand() });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Header, den Render nicht hat, ist ein Unterschied");
+  assertUnterschied(ergebnis, WEB, "headers");
+});
+
+test("1c: statische Seite, Name der Liste mit anderem Wert bei Render: Exit 1, nur der Name", async () => {
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.variablen[seite.id], { PUBLIC_GATEWAY_URL: "https://abgleich-anders.example" }));
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "auch bei einer statischen Seite werden die Variablen verglichen");
+  assertUnterschied(ergebnis, WEB, "PUBLIC_GATEWAY_URL");
+  assertVerborgen(ergebnis, "https://abgleich-anders.example");
+});
+
+test("1c: statische Seite, Render hat eine Variable, die nicht in der Datei steht: Exit 1, nur ihr Name", async () => {
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.variablen[seite.id], { SEITE_NUR_RENDER: RENDER_ABGLEICH_GEHEIMER_WERT }));
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Variable nur bei Render ist auch bei einer statischen Seite ein Unterschied");
+  assertUnterschied(ergebnis, WEB, "SEITE_NUR_RENDER");
+  assertVerborgen(ergebnis);
+});
+
+test("1a: statische Seite mit anderem Baubefehl bei Render: Exit 1, buildCommand genannt", async () => {
+  const stand = seitenStand((seite) => Object.assign(seite.serviceDetails, { buildCommand: "npm run abgleich-anders" }));
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "die gemeinsamen Felder werden auch bei einer statischen Seite verglichen");
+  assertUnterschied(ergebnis, WEB, "buildCommand");
+  assertVerborgen(ergebnis, "npm run abgleich-anders");
+});
+
+const DATENBANK_OHNE_HERMES = "daten-primaer";
+const KOPIE = "daten-kopie";
+const FREMDE_DATENBANK = "kunde-fremd-db";
+const IP_FREIGABE = { cidrBlock: "203.0.113.7/32", description: "buero-abgleich" };
+const FREMDE_DATENBANKEN_VOR_DER_EIGENEN = 120;
+
+const mitDatenbank = (...namen) => dateiMit((inhalt) => Object.assign(inhalt, { databases: namen.map(datenbankInDatei) }));
+const datenbankenBeiRender = (...eintraege) => standMit((inhalt) => inhalt.datenbanken.push(...eintraege));
+const postgresGelesen = (ergebnis) => angefragt(ergebnis, (pfad) => pfad === "/postgres");
+
+test("S15: Datenbank der Datei ohne hermes im Namen, bei Render gleich: Exit 0, Datenbanken per GET gelesen", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES)) });
+  assertExit(ergebnis, GLEICH, "eine gleiche Datenbank ist kein Unterschied");
+  assert.ok(postgresGelesen(ergebnis), "die Datenbanken werden mit GET /postgres bei Render gelesen");
+  assertNurGet(ergebnis);
+});
+
+test("S15: Datenbank der Datei ohne hermes im Namen weicht im Plan ab: Exit 1, Name und plan genannt, kein Plan als Wert", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: "pro_abgleich_4gb" }));
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "jede Datenbank der Datei wird verglichen, gleich wie sie heißt");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+  assertVerborgen(ergebnis, "pro_abgleich_4gb", "basic_256mb");
+});
+
+test("S15: Datenbank der Datei fehlt bei Render: Exit 1, sie wird genannt", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Datenbank der Datei, die Render nicht hat, ist ein Unterschied");
+  assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, "fehlt bei Render"), `die Ausgabe nennt „${DATENBANK_OHNE_HERMES}“ mit „fehlt bei Render“:\n${ergebnis.text}`);
+});
+
+const DATENBANK_ABWEICHUNGEN = [
+  ["Region", ["region"], { region: "oregon" }],
+  ["Version", ["postgresMajorVersion", "version"], { version: "17" }],
+  ["Datenbankname", ["databaseName"], { databaseName: "andere_daten" }],
+  ["Nutzername", ["user", "databaseUser"], { databaseUser: "anderer_nutzer" }],
+  ["Plattengröße", ["diskSizeGB"], { diskSizeGB: 40 }],
+  ["Hochverfügbarkeit", ["highAvailability", "highAvailabilityEnabled"], { highAvailabilityEnabled: true }],
+  ["Kopien", ["readReplicas"], { readReplicas: [{ id: "dpg-kopie", name: KOPIE }] }],
+];
+
+for (const [fall, felder, abweichend] of DATENBANK_ABWEICHUNGEN) {
+  test(`2b: Datenbank weicht bei Render in ${fall} ab: Exit 1, Datenbank und Feld genannt`, async () => {
+    const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, abweichend));
+    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+    assertExit(ergebnis, UNTERSCHIEDE, `eine Abweichung in ${fall} ist ein Unterschied`);
+    assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, ...felder);
+    assertVerborgen(ergebnis, "andere_daten", "anderer_nutzer");
+  });
+}
+
+test("2b: Hochverfügbarkeit und Kopie in der Datei wie bei Render: Exit 0", async () => {
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, {
+    databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), highAvailability: { enabled: true }, readReplicas: [{ name: KOPIE }] }],
+  }));
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { highAvailabilityEnabled: true, readReplicas: [{ id: "dpg-kopie", name: KOPIE }] }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, GLEICH, "gleiche Hochverfügbarkeit und gleiche Kopien sind kein Unterschied");
+  assert.ok(postgresGelesen(ergebnis), "die Datenbanken werden mit GET /postgres bei Render gelesen");
+});
+
+test("S15: Datenbank der Datei steht bei Render erst auf der zweiten Seite und weicht ab: Exit 1, gefunden", async () => {
+  const fremde = Array.from({ length: FREMDE_DATENBANKEN_VOR_DER_EIGENEN }, (_, stelle) => datenbankAmRender(`kunde-${String(stelle).padStart(3, "0")}`));
+  const stand = datenbankenBeiRender(...fremde, datenbankAmRender(DATENBANK_OHNE_HERMES, { diskSizeGB: 40 }));
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "alle Seiten der Datenbanken werden gelesen");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+  assert.ok(!zeileMit(ergebnis, DATENBANK_OHNE_HERMES, "fehlt bei Render"), `${DATENBANK_OHNE_HERMES} gilt nicht als fehlend:\n${ergebnis.text}`);
+});
+
+for (const name of ["hermes-zusatz-db", "vodafone-alt-db"]) {
+  test(`S16: Render hat die Datenbank ${name}, die nicht in der Datei steht: Exit 1, mit Namen gemeldet`, async () => {
+    const ergebnis = await abgleich({ stand: datenbankenBeiRender(datenbankAmRender(name)) });
+    assertExit(ergebnis, UNTERSCHIEDE, "eine Hermes-Datenbank, die in der Datei fehlt, ist ein Unterschied");
+    assert.ok(ergebnis.unterschiede.some((zeile) => zeile.includes(name)), `${name} wird genannt:\n${ergebnis.text}`);
+    assertNurGet(ergebnis);
+  });
+}
+
+test("S16: fremde Datenbank bei Render erscheint nur als Anzahl: Exit 0, Name fehlt im Text", async () => {
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(datenbankAmRender(FREMDE_DATENBANK)) });
+  assertExit(ergebnis, GLEICH, "eine fremde Datenbank ist kein Unterschied");
+  assert.ok(postgresGelesen(ergebnis), "die Datenbanken werden mit GET /postgres bei Render gelesen");
+  assert.ok(!ergebnis.text.includes(FREMDE_DATENBANK), `die fremde Datenbank erscheint nur als Anzahl:\n${ergebnis.text}`);
+});
+
+test("S16: zwei Datenbanken mit gleichem Namen bei Render: Exit 2, doppelt bei Render", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES), datenbankAmRender(DATENBANK_OHNE_HERMES, { id: "dpg-zweite" }));
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter Datenbankname bei Render ist nicht eindeutig");
+  assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes(DATENBANK_OHNE_HERMES) && zeile.includes(DOPPELT)), `${DATENBANK_OHNE_HERMES} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+test("S16: zwei Datenbanken mit gleichem Namen, die nicht in der Datei stehen: Exit 2", async () => {
+  const name = "hermes-doppelt-db";
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(datenbankAmRender(name), datenbankAmRender(name, { id: "dpg-zweite" })) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter Datenbankname bei Render ist nicht eindeutig, auch ohne Eintrag in der Datei");
+});
+
+test("S17: Datenbank mit IP-Freigabeliste und abweichendem Plan: Exit 1, im Text höchstens gesetzt, nie eine Adresse", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: "pro_abgleich_4gb", ipAllowList: [{ ...IP_FREIGABE }] }));
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "der abweichende Plan ist ein Unterschied");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
+
+test("S10: Datenbank bei Render ohne Plan in der Antwort: Exit 2", async () => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, "plan");
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbank) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Datenbank ohne Pflichtfeld ist nicht vollständig lesbar");
+});
+
+test("S10: 500 bei der Liste der Datenbanken: Exit 2", async () => {
+  const stoerung = { trifft: (url) => url.pathname === "/postgres", status: 500, text: "{}" };
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES)), stoerung });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine nicht lesbare Liste der Datenbanken ist kein vollständiger Stand");
+});
+
+test("2b: Key-Value-Speicher bei Render erscheint mit Namen, gelesen per GET /key-value", async () => {
+  const name = "hermes-speicher-abgleich";
+  const ergebnis = await abgleich({ stand: standMit((inhalt) => inhalt.speicher.push(speicherAmRender(name))) });
+  assert.ok(angefragt(ergebnis, (pfad) => pfad === "/key-value"), "die Key-Value-Speicher werden mit GET /key-value gelesen");
+  assert.ok(ergebnis.text.includes(name), `der Key-Value-Speicher erscheint mit Namen:\n${ergebnis.text}`);
+  assertNurGet(ergebnis);
 });

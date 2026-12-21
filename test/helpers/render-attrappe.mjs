@@ -65,6 +65,89 @@ export function statischeSeiteAmRender(name = WEB) {
   return seite;
 }
 
+export const SEITEN_ROUTE = { type: "rewrite", source: "/app/*", destination: "/app/index.html" };
+export const SEITEN_WEITERLEITUNG = { type: "redirect", source: "/alt/*", destination: "/neu/:splat" };
+export const SEITEN_KOPF_RAHMEN = { path: "/*", name: "X-Frame-Options", value: "DENY" };
+export const SEITEN_KOPF_RICHTLINIE = { path: "/*", name: "Content-Security-Policy", value: "default-src 'self' abgleich-bisher.example" };
+export const SEITEN_GATEWAY = "https://app.sundartha.com";
+
+export function webSeiteInDatei() {
+  return {
+    ...statischeSeiteInDatei(WEB),
+    autoDeploy: false,
+    routes: [{ ...SEITEN_ROUTE }, { ...SEITEN_WEITERLEITUNG }],
+    headers: [{ ...SEITEN_KOPF_RAHMEN }, { ...SEITEN_KOPF_RICHTLINIE }],
+    envVars: [{ key: "PUBLIC_GATEWAY_URL", value: SEITEN_GATEWAY }],
+  };
+}
+
+export function webSeiteInStand(stand) {
+  const seite = statischeSeiteAmRender(WEB);
+  stand.dienste.push(seite);
+  Object.assign(stand.variablen, { [seite.id]: { PUBLIC_GATEWAY_URL: SEITEN_GATEWAY } });
+  Object.assign(stand.routen, { [seite.id]: [{ ...SEITEN_ROUTE }, { ...SEITEN_WEITERLEITUNG }] });
+  Object.assign(stand.kopfzeilen, { [seite.id]: [{ ...SEITEN_KOPF_RAHMEN }, { ...SEITEN_KOPF_RICHTLINIE }] });
+  return seite;
+}
+
+const DATENBANK_PLAN = "basic_256mb";
+const DATENBANK_VERSION = "16";
+const DATENBANK_PLATTE_GB = 15;
+
+export function datenbankInDatei(name) {
+  return {
+    name,
+    plan: DATENBANK_PLAN,
+    region: REGION,
+    postgresMajorVersion: DATENBANK_VERSION,
+    databaseName: "hermes_daten",
+    user: "hermes_nutzer",
+    diskSizeGB: DATENBANK_PLATTE_GB,
+  };
+}
+
+export function datenbankAmRender(name, abweichend = {}) {
+  return {
+    id: `dpg-${name.replaceAll("-", "")}`,
+    name,
+    plan: DATENBANK_PLAN,
+    region: REGION,
+    version: DATENBANK_VERSION,
+    databaseName: "hermes_daten",
+    databaseUser: "hermes_nutzer",
+    diskSizeGB: DATENBANK_PLATTE_GB,
+    diskAutoscalingEnabled: false,
+    highAvailabilityEnabled: false,
+    readReplicas: [],
+    role: "primary",
+    status: "available",
+    suspended: "not_suspended",
+    suspenders: [],
+    ipAllowList: [],
+    owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    dashboardUrl: `https://dashboard.render.com/d/${name}`,
+    ...abweichend,
+  };
+}
+
+export function speicherAmRender(name) {
+  return {
+    id: `red-${name.replaceAll("-", "")}`,
+    name,
+    plan: "starter",
+    region: REGION,
+    status: "available",
+    version: "8.1.4",
+    ipAllowList: [],
+    owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    dashboardUrl: `https://dashboard.render.com/r/${name}`,
+  };
+}
+
 export function blaupause() {
   return { services: [dateiAgent(), dateiArbeiter()] };
 }
@@ -135,6 +218,10 @@ export function renderStand(geheim) {
       [arbeiter.id]: { LOG_REQUEST_ID: "true" },
     },
     domains: { [agent.id]: [DOMAIN] },
+    routen: {},
+    kopfzeilen: {},
+    datenbanken: [],
+    speicher: [],
     gruppen: [{ id: "evg-gemeinsam", name: GRUPPE, ownerId: "tea-erfunden", serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }] }],
   };
 }
@@ -152,12 +239,16 @@ function domainAntwort(name) {
 }
 
 const ARTEN_MIT_EIGENEN_DOMAINS = new Set(["web_service", "static_site"]);
+const NUR_STATISCH = new Set(["routes", "headers"]);
 
 function dienstTeil(stand, dienst, teil) {
   if (teil === "custom-domains" && !ARTEN_MIT_EIGENEN_DOMAINS.has(dienst.type)) return null;
+  if (NUR_STATISCH.has(teil) && dienst.type !== "static_site") return null;
   const listen = {
     "env-vars": () => ["envVar", Object.entries(stand.variablen[dienst.id] ?? {}).map(([key, value]) => ({ key, value }))],
     "custom-domains": () => ["customDomain", (stand.domains[dienst.id] ?? []).map(domainAntwort)],
+    routes: () => ["route", (stand.routen[dienst.id] ?? []).map((route, priority) => ({ id: `rdr-${priority}`, priority, ...route }))],
+    headers: () => ["header", (stand.kopfzeilen[dienst.id] ?? []).map((zeile, stelle) => ({ id: `hdr-${stelle}`, ...zeile }))],
   };
   return listen[teil]?.() ?? null;
 }
@@ -166,6 +257,8 @@ function kontoListe(stand, art) {
   const listen = {
     services: () => ["service", stand.dienste],
     "env-groups": () => ["envGroup", stand.gruppen],
+    postgres: () => ["postgres", stand.datenbanken],
+    "key-value": () => ["keyValue", stand.speicher],
   };
   return listen[art]?.() ?? null;
 }
