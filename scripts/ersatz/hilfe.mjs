@@ -53,6 +53,17 @@ export function musterVon(vorlage) {
   return new RegExp(`^${teile.map((teil) => (PLATZHALTER.test(teil) ? "([^/]+)" : maskiere(teil))).join("")}$`);
 }
 
-export const weg = (methode, vorlage, optionen = {}) => Object.freeze({ methode, vorlage, muster: optionen.muster ?? musterVon(vorlage), verborgen: optionen.verborgen === true });
+export const weg = (methode, vorlage) => Object.freeze({ methode, vorlage });
 
-export const passtAufWege = (wege) => (methode, pfad) => wege.some((eintrag) => eintrag.methode === methode && eintrag.muster.test(pfad));
+export function findeInRouten(routen) {
+  const uebersetzt = routen.map(([eintrag, ziel]) => ({ methode: eintrag.methode, muster: musterVon(eintrag.vorlage), ziel }));
+  return (methode, pfad) => {
+    const route = uebersetzt.find((kandidat) => kandidat.methode === methode && kandidat.muster.test(pfad));
+    return route && { ziel: route.ziel, treffer: route.muster.exec(pfad) };
+  };
+}
+
+export function passtAufWege(wege) {
+  const finde = findeInRouten(wege.map((eintrag) => [eintrag]));
+  return (methode, pfad) => Boolean(finde(methode, pfad));
+}

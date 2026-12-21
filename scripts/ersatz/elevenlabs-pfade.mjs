@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, jsonVon, weg } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, findeInRouten, jsonVon, weg } from "./hilfe.mjs";
 
 const NUMMERN_VORLAGE = "/v1/convai/phone-numbers";
 const NUMMER_VORLAGE = "/v1/convai/phone-numbers/{phone_number_id}";
@@ -81,13 +81,13 @@ export function erzeugeConvaiPfade() {
     [weg("PATCH", GEHEIMNIS_VORLAGE), geheimnisAendern],
     [weg("GET", AGENT_VORLAGE), ({ antwort, treffer }) => ok(antwort, { agent_id: treffer[1], name: "Ersatz-Agent", conversation_config: {} })],
   ];
-  const finde = (methode, pfad) => ROUTEN.find(([eintrag]) => eintrag.methode === methode && eintrag.muster.test(pfad));
+  const finde = findeInRouten(ROUTEN);
 
   return {
     wege: ROUTEN.map(([eintrag]) => eintrag),
     behandle({ methode, pfad, abfrage, roh, antwort }) {
-      const [eintrag, behandle] = finde(methode, pfad);
-      return behandle({ antwort, abfrage, treffer: eintrag.muster.exec(pfad), koerper: jsonVon(roh) });
+      const { ziel, treffer } = finde(methode, pfad);
+      return ziel({ antwort, abfrage, treffer, koerper: jsonVon(roh) });
     },
   };
 }

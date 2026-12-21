@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 
 const HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
@@ -165,7 +165,7 @@ export function erzeugeStripe(umgebung) {
     [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
     [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => zeigePreis(antwort, decodeURIComponent(PREIS_MUSTER.exec(pfad)[1]))],
   ];
-  const finde = (methode, pfad) => behandler.find(([eintrag]) => eintrag.methode === methode && eintrag.muster.test(pfad))?.[1];
+  const finde = findeInRouten(behandler);
 
   return {
     name: "stripe",
@@ -173,7 +173,7 @@ export function erzeugeStripe(umgebung) {
     zugang: (methode, pfad) => (pfad.startsWith("/v1/") ? "bearer" : null),
     wege: behandler.map(([eintrag]) => eintrag),
     behandle(kontext) {
-      finde(kontext.methode, kontext.pfad)(kontext);
+      finde(kontext.methode, kontext.pfad).ziel(kontext);
     },
   };
 }

@@ -9,7 +9,7 @@ const WAHL_PFAD = "/v2/calls";
 const EINGEHEND_PFAD = "/ersatz/eingehend";
 const TEXML_VORLAGE = "/v2/texml/Accounts/{account_sid}/Calls/{call_sid}";
 const TEXML_MUSTER = musterVon(TEXML_VORLAGE);
-const AKTION = /^\/v2\/calls\/cc_(callee|el)_(.+)\/actions\/([a-z_]+)$/;
+const AKTION = /^\/v2\/calls\/cc_(callee|el)_([^/]+)\/actions\/([a-z_]+)$/;
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
@@ -25,7 +25,7 @@ const EL_ENDUNG = "-el";
 const KONVERSATION_VORSATZ = "conv_";
 const EL_FRIST_FAKTOR = 2;
 const EL_FRIST_ZUSCHLAG_MS = 5000;
-const AKTIONEN = new Set(["hangup", "playback_start", "bridge"]);
+const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
@@ -154,8 +154,7 @@ const eigeneWege = [
   weg("POST", EINGEHEND_PFAD),
   weg("POST", TEXML_VORLAGE),
   weg("POST", WAHL_PFAD),
-  ...[...AKTIONEN].map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`, { muster: new RegExp(`^/v2/calls/cc_(callee|el)_.+/actions/${aktion}$`) })),
-  weg("POST", "/v2/calls/{call_control_id}/actions/{aktion}", { muster: /^\/v2\/calls\/cc_(callee|el)_.+\/actions\/[a-z_]+$/, verborgen: true }),
+  ...AKTIONEN.map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`)),
 ];
 
 const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
@@ -259,9 +258,9 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       const texml = TEXML_MUSTER.exec(pfad);
       if (texml) return aktualisiereTexml(eingehend, { sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
+      if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       const treffer = AKTION.exec(pfad);
-      if (!treffer) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
-      return AKTIONEN.has(treffer[3]) ? steuere(treffer, antwort) : nichtUmgesetzt();
+      return treffer ? steuere(treffer, antwort) : nichtUmgesetzt();
     },
   };
 }
