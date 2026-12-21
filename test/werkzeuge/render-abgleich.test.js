@@ -1195,6 +1195,30 @@ for (const [fall, entfernen] of SEITEN_EINTRAEGE_UNVOLLSTAENDIG) {
   });
 }
 
+const SEITEN_PFLICHT_FEHLEND = [
+  ["buildCommand", (seite) => Reflect.deleteProperty(seite.serviceDetails, "buildCommand")],
+  ["rootDir", (seite) => Reflect.deleteProperty(seite, "rootDir")],
+  ["autoDeploy", (seite) => {
+    for (const feld of ["autoDeploy", "autoDeployTrigger"]) Reflect.deleteProperty(seite, feld);
+  }],
+];
+
+for (const [feld, entfernen] of SEITEN_PFLICHT_FEHLEND) {
+  test(`S10: statische Seite ohne ${feld} in der Antwort von Render: Exit 2, kein Standard eingesetzt`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(entfernen) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `eine statische Seite ohne ${feld} in der Antwort ist nicht vollständig lesbar, nie „kein Unterschied“`);
+    assertVerborgen(ergebnis, SEITEN_KOPF_RICHTLINIE.value);
+  });
+}
+
+test(`1e: zwei Hermes-Key-Value-Speicher ${HERMES_SPEICHER} bei Render, die Datei führt keinen Speicher: Exit 2, doppelt bei Render`, async () => {
+  const stand = standMit((inhalt) => inhalt.speicher.push(speicherAmRender(HERMES_SPEICHER), speicherAmRender(HERMES_SPEICHER, { id: "red-zweiter" })));
+  const ergebnis = await abgleich({ stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter Hermes-Speichername bei Render ist nicht eindeutig, auch ohne Eintrag in der Datei");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, DOPPELT), `${HERMES_SPEICHER} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+  assert.ok(!zeileMit(ergebnis, HERMES_SPEICHER, NUR_BEI_RENDER), `${HERMES_SPEICHER} steht nicht als „${NUR_BEI_RENDER}“ da:\n${ergebnis.text}`);
+});
+
 function cronBeiRender(name) {
   return standMit((inhalt) => {
     const seite = statischeSeiteAmRender(name);
