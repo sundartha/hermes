@@ -128,7 +128,7 @@ export function datenbankAmRender(name, abweichend = {}) {
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     dashboardUrl: `https://dashboard.render.com/d/${name}`,
-    connectionPool: "disabled",
+    connectionPool: "none",
     ...abweichend,
   };
 }

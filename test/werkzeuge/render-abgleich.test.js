@@ -1764,3 +1764,130 @@ for (const [fall, dateiAendern, dateiZeile] of [
     assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
   });
 }
+
+for (const [fall, ziel, dateiMitListe, standDazu] of [
+  [
+    "Web-Dienst",
+    AGENT,
+    (ipAllowList) => dateiMit((inhalt) => Object.assign(agentInDatei(inhalt), { ipAllowList })),
+    () => renderStand(GEHEIM),
+  ],
+  [
+    "statische Seite",
+    WEB,
+    (ipAllowList) => seitenDatei((seite) => Object.assign(seite, { ipAllowList })),
+    () => seitenStand(),
+  ],
+]) {
+  test(`${fall} mit einer Adresse in ipAllowList in der Datei: Exit 1, „${IP_LISTE_IN_DATEI}“, keine Adresse im Text`, async () => {
+    const ergebnis = await abgleich({ datei: dateiMitListe([{ ...IP_FREIGABE_IN_DATEI }]), stand: standDazu() });
+    assertExit(ergebnis, UNTERSCHIEDE, "eine Adresse steht nie in der Datei, auch nicht bei einem Dienst");
+    assert.ok(zeileMit(ergebnis, `${ziel}: ${IP_LISTE_IN_DATEI}`), `die Ausgabe nennt „${ziel}: ${IP_LISTE_IN_DATEI}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+  });
+}
+
+const datenbankMit = (werte) => dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), ...werte }] }));
+const speicherMitPersistenz = (persistenceMode) => speicherStand({ options: { maxmemoryPolicy: MAXMEMORY_RENDER, persistenceMode } });
+const datenbankStand = (werte) => datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, werte));
+
+for (const { feld, ziel, dateiOhne, dateiGenannt, renderGleich, renderAnders } of [
+  {
+    feld: "persistenceMode",
+    ziel: HERMES_SPEICHER,
+    dateiOhne: () => speicherInDatei("keyvalue"),
+    dateiGenannt: () => speicherInDatei("keyvalue", { persistenceMode: "journal-snapshot" }),
+    renderGleich: () => speicherMitPersistenz("journal_snapshot"),
+    renderAnders: () => speicherMitPersistenz("off"),
+  },
+  {
+    feld: "connectionPool",
+    ziel: DATENBANK_OHNE_HERMES,
+    dateiOhne: () => datenbankMit({}),
+    dateiGenannt: () => datenbankMit({ connectionPool: "pgbouncer" }),
+    renderGleich: () => datenbankStand({ connectionPool: "pgbouncer" }),
+    renderAnders: () => datenbankStand({ connectionPool: "none" }),
+  },
+  {
+    feld: "storageAutoscalingEnabled",
+    ziel: DATENBANK_OHNE_HERMES,
+    dateiOhne: () => datenbankMit({}),
+    dateiGenannt: () => datenbankMit({ storageAutoscalingEnabled: true }),
+    renderGleich: () => datenbankStand({ diskAutoscalingEnabled: true }),
+    renderAnders: () => datenbankStand({ diskAutoscalingEnabled: false }),
+  },
+]) {
+  test(`${feld} in der Datei wie bei Render: Exit 0`, async () => {
+    const ergebnis = await abgleich({ datei: dateiGenannt(), stand: renderGleich() });
+    assertExit(ergebnis, GLEICH, `gleiches ${feld} ist kein Unterschied`);
+    assertKeinUnterschied(ergebnis, ziel, feld);
+  });
+
+  test(`${feld} in der Datei anders als bei Render: Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: dateiGenannt(), stand: renderAnders() });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein anderes ${feld} würde beim Verknüpfen geändert und ist ein Unterschied`);
+    assertUnterschied(ergebnis, ziel, feld);
+  });
+
+  test(`${feld} fehlt in der Datei: nicht verglichen, Exit 0, gleich was Render zeigt`, async () => {
+    for (const stand of [renderGleich(), renderAnders()]) {
+      const ergebnis = await abgleich({ datei: dateiOhne(), stand });
+      assertExit(ergebnis, GLEICH, `ohne ${feld} in der Datei behält Render den bestehenden Wert`);
+      assertKeinUnterschied(ergebnis, ziel, feld);
+    }
+  });
+}
+
+test("persistenceMode in der Datei, Render liefert das optionale Feld nicht: Exit 1, persistenceMode genannt", async () => {
+  const datei = speicherInDatei("keyvalue", { persistenceMode: "journal-snapshot" });
+  const ergebnis = await abgleich({ datei, stand: speicherMitPersistenz(undefined) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Wert der Datei, den Render nicht zeigt, ist ein Unterschied, kein Abbruch");
+  assertUnterschied(ergebnis, HERMES_SPEICHER, "persistenceMode");
+});
+
+const ARCHIV_DATENBANK = "hermes-archiv";
+const dateiMitDatenbanken = (...eintraege) => dateiMit((inhalt) => Object.assign(inhalt, {
+  databases: eintraege.map(([name, ...kopien]) => ({ ...datenbankInDatei(name), readReplicas: kopien.map((kopie) => ({ name: kopie })) })),
+}));
+
+for (const [fall, name, datei] of [
+  ["dieselbe Kopie unter zwei Hauptdatenbanken", LESEKOPIE, dateiMitDatenbanken([HAUPTDATENBANK, LESEKOPIE], [ARCHIV_DATENBANK, LESEKOPIE])],
+  ["dieselbe Kopie zweimal unter einer Hauptdatenbank", LESEKOPIE, dateiMitDatenbanken([HAUPTDATENBANK, LESEKOPIE, LESEKOPIE])],
+  ["eine Kopie mit dem Namen einer Hauptdatenbank", ARCHIV_DATENBANK, dateiMitDatenbanken([HAUPTDATENBANK, ARCHIV_DATENBANK], [ARCHIV_DATENBANK])],
+  ["zwei Hauptdatenbanken gleichen Namens", HAUPTDATENBANK, dateiMitDatenbanken([HAUPTDATENBANK], [HAUPTDATENBANK])],
+]) {
+  test(`1e: ${fall} in der Datei: Exit 2, „${name}: ${DOPPELT_IN_DATEI}“`, async () => {
+    const haupt = datenbankAmRender(HAUPTDATENBANK);
+    const kopie = lesekopieAmRender(LESEKOPIE, haupt);
+    const stand = datenbankenBeiRender(haupt, kopie, datenbankAmRender(ARCHIV_DATENBANK));
+    const ergebnis = await abgleich({ datei, stand });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter Datenbankname in der Datei ist nicht eindeutig; Kopien und Hauptdatenbanken zählen zusammen");
+    assert.ok(zeileMit(ergebnis, `${name}: ${DOPPELT_IN_DATEI}`), `die Ausgabe nennt „${name}: ${DOPPELT_IN_DATEI}“:\n${ergebnis.text}`);
+  });
+}
+
+const ROUTE_ZUERST = { ...SEITEN_WEITERLEITUNG, priority: 1 };
+const ROUTE_DANACH = { ...ROUTE_ALLES, priority: 2 };
+const routenGegenListenfolge = () => seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: [{ ...ROUTE_DANACH }, { ...ROUTE_ZUERST }] }));
+
+test("S14/2a: Render liefert Routen in anderer Listenreihenfolge als priority, die Datei folgt priority: Exit 0", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: [{ ...SEITEN_WEITERLEITUNG }, { ...ROUTE_ALLES }] }));
+  const ergebnis = await abgleich({ datei, stand: routenGegenListenfolge() });
+  assertExit(ergebnis, GLEICH, "bei Render zählt priority, nicht die Stelle in der Antwort");
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+});
+
+test("S14/2a: Render liefert Routen in anderer Listenreihenfolge als priority, die Datei folgt der Listenreihenfolge: Exit 1, routes genannt", async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: [{ ...ROUTE_ALLES }, { ...SEITEN_WEITERLEITUNG }] }));
+  const ergebnis = await abgleich({ datei, stand: routenGegenListenfolge() });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Datei, die nur zur Stelle in der Antwort passt, ändert beim Verknüpfen die Reihenfolge der Routen");
+  assertUnterschied(ergebnis, WEB, "routes");
+});
+
+test(`envVarGroups in der Datei: Exit 1, „envVarGroups: ${GRUPPE}: in der Datei“, kein Wert im Text`, async () => {
+  const envVarGroups = [{ name: GRUPPE, envVars: [{ key: "ANTHROPIC_API_KEY", value: RENDER_ABGLEICH_GEHEIMER_WERT }] }];
+  const ergebnis = await abgleich({ datei: dateiMit((inhalt) => Object.assign(inhalt, { envVarGroups })) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Umgebungsgruppe mit eigenen Werten in der Datei ist ein Unterschied");
+  assert.ok(zeileMit(ergebnis, `envVarGroups: ${GRUPPE}: in der Datei`), `die Ausgabe nennt „envVarGroups: ${GRUPPE}: in der Datei“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis);
+});
