@@ -17,6 +17,8 @@ export function liesEinstellungen() {
     ERSATZ_WARTEZEIT_MS_TELNYX: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_TELNYX),
     ERSATZ_WARTEZEIT_MS_ELEVENLABS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ELEVENLABS),
     ERSATZ_WARTEZEIT_MS_ANTHROPIC: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ANTHROPIC),
+    ERSATZ_WARTEZEIT_MS_WORKOS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_WORKOS),
+    ERSATZ_ADRESSE: leerAlsFehlend(env.ERSATZ_ADRESSE),
     ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
     ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
     ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
@@ -37,6 +39,7 @@ export function wirksameWerte(einstellungen) {
       telnyx: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_TELNYX, STANDARD_WARTEZEIT_MS),
       elevenlabs: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ELEVENLABS, STANDARD_WARTEZEIT_MS),
       anthropic: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ANTHROPIC, STANDARD_WARTEZEIT_MS),
+      workos: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_WORKOS, STANDARD_WARTEZEIT_MS),
     },
   };
 }
@@ -49,6 +52,7 @@ export function ungueltigeNamen(einstellungen) {
     ["ERSATZ_WARTEZEIT_MS_TELNYX", istNichtNegativ(werte.wartezeitMs.telnyx)],
     ["ERSATZ_WARTEZEIT_MS_ELEVENLABS", istNichtNegativ(werte.wartezeitMs.elevenlabs)],
     ["ERSATZ_WARTEZEIT_MS_ANTHROPIC", istNichtNegativ(werte.wartezeitMs.anthropic)],
+    ["ERSATZ_WARTEZEIT_MS_WORKOS", istNichtNegativ(werte.wartezeitMs.workos)],
   ];
   return pruefungen.filter(([, gueltig]) => !gueltig).map(([name]) => name);
 }

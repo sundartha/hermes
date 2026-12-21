@@ -8,6 +8,7 @@ import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS } from "./hilfe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
+import { erzeugeWorkos } from "./workos.mjs";
 
 const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
@@ -97,7 +98,7 @@ const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref(
 export function erzeugeServer(umgebung) {
   const werte = wirksameWerte(umgebung);
   const elevenlabs = erzeugeElevenlabs(umgebung);
-  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung)];
+  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung)];
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu();
