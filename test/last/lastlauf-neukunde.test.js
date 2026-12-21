@@ -66,6 +66,25 @@ function cookieWerte(kopf) {
 const formular = (koerper) => (typeof koerper === "string" ? Object.fromEntries(new URLSearchParams(koerper)) : { ...koerper });
 const rpc = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 
+function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen = false, zustand = "achieved" } = {}) {
+  return {
+    call_id: ANRUF,
+    result_summary: zusammenfassung,
+    result_pending: offen,
+    failure_reason: null,
+    appointment: null,
+    objective_achieved: !offen,
+    result_state: zustand,
+    result_reason: null,
+    outcome: null,
+    commitments: [],
+    counterparty_commitments: [],
+    open_points: [],
+    next_step: null,
+    next_steps: [],
+  };
+}
+
 const ERWARTETE_ROUTEN = Object.freeze({
   route_app_login: 1000,
   route_abo: null,
@@ -94,7 +113,7 @@ function baueWelt(t, abweichung = {}) {
     anrufStatus: standardAnrufStatus,
     ereignisse: [{ event: "done", event_id: null, questions: [], status: "completed" }],
     ereignisDauerMs: 0,
-    ergebnis: { call_id: ANRUF, status: "completed", result_summary: "Tisch fuer zwei reserviert", result_pending: false },
+    ergebnis: anrufErgebnis(),
     ...abweichung,
   };
   const stand = { anfragen: [], schlaf: [], zustandAbfragen: 0, ereignisAbfragen: 0, pkce: undefined, anrufStartMs: undefined };
@@ -339,6 +358,25 @@ test("Neukunde H1: ist der neue Mandant bei der ersten Kontostand-Abfrage noch n
   assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
+const ERSATZ_ANDERS_GESCHRIEBEN = "https://ERSATZ-Last.Example.Invalid:443";
+
+test("SG-30 Neukunde H1: leitet Hermes zum Ersatz in anderer Schreibweise (Grossbuchstaben, :443) weiter, gilt das als Ersatz und der Login geht weiter", (t) => {
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { loginUrsprung: ERSATZ_ANDERS_GESCHRIEBEN } });
+  assert.ok(!zeilen.some((zeile) => zeile.includes("login_nicht_beim_ersatz")), `derselbe Ursprung gilt als Ersatz, Fehlerzeilen waren ${zeilen.join(" / ")}`);
+  assert.ok(pfade(stand).includes(`GET ${ERSATZ}/user_management/authorize`), "der Kunde folgt der Weiterleitung zum Ersatz");
+  assert.equal(zaehler("ablauf_fehler"), 0);
+  assert.equal(zaehler("anrufe_beendet"), 1);
+});
+
+test("SG-30 Neukunde H1: nennt der Ersatz seine OIDC-Endpunkte in anderer Schreibweise desselben Ursprungs, holt der Kunde dort das Token", (t) => {
+  const oidc = { authorization_endpoint: `${ERSATZ_ANDERS_GESCHRIEBEN}/oauth/authorize`, token_endpoint: `${ERSATZ_ANDERS_GESCHRIEBEN}/oauth/token` };
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { oidc } });
+  assert.ok(!zeilen.some((zeile) => zeile.includes("token_nicht_beim_ersatz")), `derselbe Ursprung gilt als Ersatz, Fehlerzeilen waren ${zeilen.join(" / ")}`);
+  assert.ok(werkzeugNamen(stand).includes("place_call"), "mit dem Token vom Ersatz ruft der Kunde an");
+  assert.equal(zaehler("ablauf_fehler"), 0);
+  assert.equal(zaehler("anrufe_beendet"), 1);
+});
+
 const FREMDE_ENDPUNKTE = [
   ["authorization_endpoint", { authorization_endpoint: `${FREMDER_AUSSTELLER}/oauth/authorize`, token_endpoint: OAUTH_TOKEN }],
   ["token_endpoint", { authorization_endpoint: OAUTH_AUTHORIZE, token_endpoint: `${FREMDER_AUSSTELLER}/oauth/token` }],
@@ -393,7 +431,7 @@ test("Neukunde H1: meldet get_call_status schon einen Endstatus, entfaellt das W
 
 test("Neukunde H1: ohne done wartet der Kunde hoechstens 90 s seit place_call auf Ereignisse und holt dann das Ergebnis", (t) => {
   const ereignisse = [{ event: "none", event_id: null, questions: [] }];
-  const ergebnis = { call_id: ANRUF, status: "in_progress", result_summary: null, result_pending: true };
+  const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, zustand: "pending" });
   const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse, ereignisDauerMs: LANGES_WARTEN_MS, ergebnis } });
   const warten = werkzeugNamen(stand).filter((name) => name === "await_call_event").length;
   assert.ok(warten >= 1 && warten <= Math.ceil(ANRUF_FRIST_MS / LANGES_WARTEN_MS), `das Warten endet nach 90 s, await_call_event lief ${warten} Mal`);
@@ -403,6 +441,24 @@ test("Neukunde H1: ohne done wartet der Kunde hoechstens 90 s seit place_call au
 
 test("Neukunde H1: der Staging-Treiber hat nur das Szenario kunde, ohne festes Token und ohne Webhooks", () => {
   assert.deepEqual(Object.keys(ablaeufe.options.scenarios), ["kunde"]);
+});
+
+test("Neukunde H1: get_call_result hat kein Feld status, der Anruf zaehlt als beendet, weil das done-Ereignis completed meldet", (t) => {
+  const { zaehler } = laufeKunde(t);
+  assert.equal(Object.hasOwn(anrufErgebnis(), "status"), false, "die Attrappe liefert get_call_result in der echten Form");
+  assert.equal(zaehler("anrufe_beendet"), 1);
+});
+
+test("Neukunde H1: meldet das done-Ereignis failed, zaehlt der Anruf nicht als beendet, auch wenn get_call_result ein Ergebnis liefert", (t) => {
+  const ereignisse = [{ event: "done", event_id: null, questions: [], status: "failed" }];
+  const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse } });
+  assert.equal(werkzeugNamen(stand).at(-1), "get_call_result");
+  assert.equal(zaehler("anrufe_beendet"), 0, "der Endstatus kommt aus dem done-Ereignis, nicht aus get_call_result");
+});
+
+test("Neukunde H1: meldet get_call_status schon failed, zaehlt der Anruf nicht als beendet, auch wenn get_call_result ein Ergebnis liefert", (t) => {
+  const { zaehler } = laufeKunde(t, { welt: { anrufStatus: () => "failed" } });
+  assert.equal(zaehler("anrufe_beendet"), 0, "der Endstatus kommt aus get_call_status, nicht aus get_call_result");
 });
 
 const metrik = (werte) => ({ values: werte });

@@ -15,6 +15,7 @@ const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
 const ANRUF_FRIST_S = 90;
 const NUMMER_ABFRAGEN_HOECHSTENS = 90;
 const NUMMER_ABFRAGE_TAKT_S = 4;
+const KONTOSTAND_BUDGET_S = 1;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -229,7 +230,7 @@ test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf
   assert.ok(fristFuer("stress") * SEKUNDEN_JE.m > STRESS_STUFEN * stufeS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s`);
 });
 
-test("A2 Profil: der Auslauf eines Kunden reicht fuer 90 Kontostand-Abfragen im Takt von 4 s und das Warten auf den Anruf", async () => {
+test("A2 Profil: der Auslauf eines Kunden reicht fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit und das Warten auf den Anruf", async () => {
   const profil = await kundenProfil("kurz");
-  assert.ok(sekunden(profil.gracefulStop) >= NUMMER_ABFRAGEN_HOECHSTENS * NUMMER_ABFRAGE_TAKT_S + ANRUF_FRIST_S, `gracefulStop ${profil.gracefulStop} deckt Nummernwarten und Anruf`);
+  assert.ok(sekunden(profil.gracefulStop) >= NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S) + ANRUF_FRIST_S, `gracefulStop ${profil.gracefulStop} deckt Nummernwarten und Anruf`);
 });
