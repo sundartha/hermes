@@ -52,32 +52,17 @@ function dateiArbeiter() {
 }
 
 export const WEB = "hermes-web";
-const HEADER_PFAD = "/*";
 
-export function webInDatei(header) {
-  return {
-    type: "web",
-    runtime: "static",
-    name: WEB,
-    autoDeploy: false,
-    buildCommand: BAU_AGENT,
-    staticPublishPath: "dist",
-    routes: [{ type: "rewrite", source: "/*", destination: "/index.html" }],
-    headers: [{ path: HEADER_PFAD, name: "X-Frame-Options", value: header }],
-  };
+export function statischeSeiteInDatei(name = WEB) {
+  return { type: "web", runtime: "static", name, buildCommand: BAU_AGENT, staticPublishPath: "dist" };
 }
 
-export function webAmRender(header) {
-  const web = grunddienst(WEB, "static_site", {
-    buildCommand: BAU_AGENT,
-    publishPath: "dist",
-    url: `https://${WEB}.onrender.com`,
-    buildPlan: "starter",
-  });
+export function statischeSeiteAmRender(name = WEB) {
+  const seite = grunddienst(name, "static_site", { buildCommand: BAU_AGENT, publishPath: "dist", url: `https://${name}.onrender.com` });
   for (const feld of ["plan", "region", "numInstances", "env", "runtime", "maxShutdownDelaySeconds"]) {
-    Reflect.deleteProperty(web.serviceDetails, feld);
+    Reflect.deleteProperty(seite.serviceDetails, feld);
   }
-  return { dienst: web, header: [{ id: "hdr-web", path: HEADER_PFAD, name: "X-Frame-Options", value: header }] };
+  return seite;
 }
 
 export function blaupause() {
@@ -173,7 +158,6 @@ function dienstTeil(stand, dienst, teil) {
   const listen = {
     "env-vars": () => ["envVar", Object.entries(stand.variablen[dienst.id] ?? {}).map(([key, value]) => ({ key, value }))],
     "custom-domains": () => ["customDomain", (stand.domains[dienst.id] ?? []).map(domainAntwort)],
-    headers: () => ["header", stand.header?.[dienst.id] ?? []],
   };
   return listen[teil]?.() ?? null;
 }
@@ -182,8 +166,6 @@ function kontoListe(stand, art) {
   const listen = {
     services: () => ["service", stand.dienste],
     "env-groups": () => ["envGroup", stand.gruppen],
-    postgres: () => ["postgres", []],
-    "key-value": () => ["keyValue", []],
   };
   return listen[art]?.() ?? null;
 }

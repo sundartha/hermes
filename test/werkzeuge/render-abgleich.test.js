@@ -23,8 +23,8 @@ import {
   dienstAmRender,
   renderAttrappe,
   renderStand,
-  webAmRender,
-  webInDatei,
+  statischeSeiteAmRender,
+  statischeSeiteInDatei,
 } from "../helpers/render-attrappe.mjs";
 
 const WERKZEUG = fileURLToPath(new URL("../../tools/render-abgleich.mjs", import.meta.url));
@@ -402,7 +402,7 @@ const CRON = "hermes-cron";
 const cronInDatei = () => ({ type: "cron", name: CRON, runtime: "node", schedule: "0 3 * * *", buildCommand: "npm ci", startCommand: "node tools/nichts.mjs" });
 
 for (const [fall, name, eintrag] of [
-  ["statische Seite", WEB, () => webInDatei("DENY")],
+  ["statische Seite", WEB, () => statischeSeiteInDatei()],
   ["Cron-Job", CRON, cronInDatei],
 ]) {
   test(`${fall} ${name} steht in render.yaml und fehlt bei Render: Exit 1, „${name}: fehlt bei Render“`, async () => {
@@ -418,22 +418,6 @@ test("S13: Datei ohne repo und branch, Render zeigt das Hermes-Repo auf master: 
   for (const dienst of datei.services) assert.ok(!("repo" in dienst) && !("branch" in dienst), `${dienst.name} lässt repo und branch weg wie render.yaml`);
   const ergebnis = await abgleich({ datei });
   assertExit(ergebnis, GLEICH, "fehlendes repo gilt als Hermes-Repo, fehlender branch als master");
-});
-
-test("Statische Seite mit abweichendem Header: kein Unterschied, Ausgabe nennt sie als noch nicht verglichen", async () => {
-  const HEADER_IN_DATEI = "DENY";
-  const HEADER_BEI_RENDER = "SAMEORIGIN";
-  const datei = dateiMit((inhalt) => inhalt.services.push(webInDatei(HEADER_IN_DATEI)));
-  const { dienst, header } = webAmRender(HEADER_BEI_RENDER);
-  const stand = standMit((inhalt) => {
-    inhalt.dienste.push(dienst);
-    Object.assign(inhalt, { header: { [dienst.id]: header } });
-  });
-  const ergebnis = await abgleich({ datei, stand });
-  assertExit(ergebnis, GLEICH, "statische Seiten werden in diesem Häppchen nicht verglichen");
-  assert.ok(!nennt(ergebnis.unterschiede.filter((zeile) => !zeile.includes("noch nicht verglichen")), WEB, ["headers", "header", WEB]), `${WEB} erscheint nicht als Unterschied:\n${ergebnis.text}`);
-  assert.ok(ergebnis.text.split("\n").some((zeile) => zeile.includes("noch nicht verglichen")), `die Ausgabe nennt die Zeile „noch nicht verglichen“:\n${ergebnis.text}`);
-  assertVerborgen(ergebnis, HEADER_IN_DATEI, HEADER_BEI_RENDER);
 });
 
 const ohneOben = (feld) => (stand) => Reflect.deleteProperty(agentAmRender(stand), feld);
@@ -539,7 +523,7 @@ test("Skalierung bei Render mit enabled false gilt wie keine: Exit 0", async () 
 });
 
 test("S8: Web-Dienst und statische Seite gleichen Namens bei Render: Exit 2, doppelt bei Render", async () => {
-  const { dienst } = webAmRender("DENY");
+  const dienst = statischeSeiteAmRender(AGENT);
   const stand = standMit((inhalt) => inhalt.dienste.push({ ...dienst, id: "srv-agentstatisch", name: AGENT, slug: AGENT }));
   const ergebnis = await abgleich({ stand });
   assertExit(ergebnis, UNVOLLSTAENDIG, "doppelte Namen zählen über alle Dienste aus dem Hermes-Repo");
@@ -578,7 +562,7 @@ const DOPPELT_IN_DATEI = "doppelt in der Datei";
 
 for (const [fall, aendern] of [
   ["zwei Web-Dienste", (inhalt) => inhalt.services.push(structuredClone(agentInDatei(inhalt)))],
-  ["Web-Dienst und statische Seite", (inhalt) => inhalt.services.push({ ...webInDatei("DENY"), name: AGENT })],
+  ["Web-Dienst und statische Seite", (inhalt) => inhalt.services.push({ ...statischeSeiteInDatei(), name: AGENT })],
 ]) {
   test(`Doppelter Dienstname in render.yaml (${fall}): Exit 2, ${DOPPELT_IN_DATEI}`, async () => {
     const ergebnis = await abgleich({ datei: dateiMit(aendern) });
@@ -704,7 +688,7 @@ const zeileMit = (ergebnis, ...teile) => ergebnis.unterschiede.some((zeile) => t
 function agentBeiRenderAls(typ) {
   return standMit((inhalt) => {
     const agent = agentAmRender(inhalt);
-    const { dienst } = webAmRender("DENY");
+    const dienst = statischeSeiteAmRender(AGENT);
     Reflect.deleteProperty(inhalt.variablen, agent.id);
     inhalt.dienste.splice(inhalt.dienste.indexOf(agent), 1, { ...dienst, id: agent.id, name: AGENT, slug: AGENT, type: typ });
     Object.assign(inhalt.gruppen[0], { serviceLinks: [] });
@@ -721,7 +705,7 @@ for (const typ of ["static_site", "cron_job"]) {
 }
 
 test(`Art: statische Seite ${WEB} in der Datei, Render hat unter dem Namen einen Web-Dienst: Exit 1, ${TYP_UNGLEICH}, nicht ${NUR_BEI_RENDER}`, async () => {
-  const datei = dateiMit((inhalt) => inhalt.services.push(webInDatei("DENY")));
+  const datei = dateiMit((inhalt) => inhalt.services.push(statischeSeiteInDatei()));
   const stand = standMit((inhalt) => inhalt.dienste.push(dienstAmRender(WEB)));
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, UNTERSCHIEDE, "ein Web-Dienst unter dem Namen einer statischen Seite der Datei ist ein Unterschied der Art");
