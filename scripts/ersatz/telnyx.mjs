@@ -1,14 +1,15 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 
 import { erzeugeEingehend } from "./eingehend.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, weg } from "./hilfe.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const WAHL_PFAD = "/v2/calls";
 const EINGEHEND_PFAD = "/ersatz/eingehend";
-const TEXML_MUSTER = /^\/v2\/texml\/Accounts\/[^/]+\/Calls\/([^/]+)$/;
-const AKTION = /^\/v2\/calls\/cc_(callee|el)_(.+)\/actions\/([a-z_]+)$/;
+const TEXML_VORLAGE = "/v2/texml/Accounts/{account_sid}/Calls/{call_sid}";
+const TEXML_MUSTER = musterVon(TEXML_VORLAGE);
+const AKTION = /^\/v2\/calls\/cc_(callee|el)_([^/]+)\/actions\/([a-z_]+)$/;
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
@@ -24,7 +25,7 @@ const EL_ENDUNG = "-el";
 const KONVERSATION_VORSATZ = "conv_";
 const EL_FRIST_FAKTOR = 2;
 const EL_FRIST_ZUSCHLAG_MS = 5000;
-const AKTIONEN = new Set(["hangup", "playback_start", "bridge"]);
+const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
@@ -148,6 +149,14 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
   );
 }
 
+const eigeneWege = [
+  weg("GET", SCHLUESSEL_PFAD),
+  weg("POST", EINGEHEND_PFAD),
+  weg("POST", TEXML_VORLAGE),
+  weg("POST", WAHL_PFAD),
+  ...AKTIONEN.map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`)),
+];
+
 const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
 export function erzeugeTelnyx(umgebung, elevenlabs) {
@@ -242,21 +251,16 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     name: "telnyx",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] }),
     zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
-    passt: (methode, pfad) =>
-      (methode === "GET" && pfad === SCHLUESSEL_PFAD) ||
-      (methode === "POST" && (pfad === EINGEHEND_PFAD || TEXML_MUSTER.test(pfad))) ||
-      (methode === "POST" && (pfad === WAHL_PFAD || AKTION.test(pfad))) ||
-      nummern.passt(methode, pfad),
+    wege: eigeneWege.concat(nummern.wege),
     behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
       if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
       if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
       const texml = TEXML_MUSTER.exec(pfad);
-      if (texml) return aktualisiereTexml(eingehend, { sid: texml[1], roh }, antwort);
+      if (texml) return aktualisiereTexml(eingehend, { sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
+      if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       const treffer = AKTION.exec(pfad);
-      if (!treffer) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
-      if (!AKTIONEN.has(treffer[3])) return nichtUmgesetzt();
-      return steuere(treffer, antwort);
+      return treffer ? steuere(treffer, antwort) : nichtUmgesetzt();
     },
   };
 }

@@ -1,12 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, musterVon, weg } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const CONVAI_VORSATZ = "/v1/convai/";
 const KONVERSATION_VORSATZ = "/v1/convai/conversations/";
-const TTS_MUSTER = /^\/v1\/text-to-speech\/[^/]+\/stream$/;
-const KONVERSATION_MUSTER = /^\/v1\/convai\/conversations\/[^/]+$/;
+const TTS_VORLAGE = "/v1/text-to-speech/{voice_id}/stream";
+const KONVERSATION_VORLAGE = "/v1/convai/conversations/{conversation_id}";
+const KONVERSATION_MUSTER = musterVon(KONVERSATION_VORLAGE);
 const KONVERSATIONEN_PFAD = "/v1/convai/conversations";
 const STANDARD_SEITE = 30;
 const BEHALTEN_MS = 600_000;
@@ -113,11 +114,7 @@ export function erzeugeElevenlabs(umgebung) {
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
     zugang: (methode, pfad) => (methode !== "GET" && pfad.startsWith(CONVAI_VORSATZ) ? "xi-api-key" : null),
-    passt: (methode, pfad) =>
-      (methode === "POST" && TTS_MUSTER.test(pfad)) ||
-      gespraechsPfad(methode, pfad) ||
-      (methode === "GET" && pfad === KONVERSATIONEN_PFAD) ||
-      convai.passt(methode, pfad),
+    wege: [weg("POST", TTS_VORLAGE), weg("GET", KONVERSATION_VORLAGE), weg("DELETE", KONVERSATION_VORLAGE), weg("GET", KONVERSATIONEN_PFAD), ...convai.wege],
     behandle(aufruf) {
       const { methode, pfad, abfrage, antwort } = aufruf;
       if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
