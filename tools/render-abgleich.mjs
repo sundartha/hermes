@@ -99,10 +99,14 @@ function vorsilbe(quelle) {
   return { anfang: stelle === -1 ? quelle : quelle.slice(0, stelle), offen: stelle !== -1 };
 }
 
+function deckt(muster, andere) {
+  return muster.offen && (andere.anfang.startsWith(muster.anfang) || `${andere.anfang}/` === muster.anfang);
+}
+
 function ueberschneiden(links, rechts) {
   const eine = vorsilbe(links);
   const andere = vorsilbe(rechts);
-  return links === rechts || (eine.offen && andere.anfang.startsWith(eine.anfang)) || (andere.offen && eine.anfang.startsWith(andere.anfang));
+  return links === rechts || deckt(eine, andere) || deckt(andere, eine);
 }
 
 function routenNormiert(routen) {
@@ -575,21 +579,42 @@ function datenbankVergleich(name, roh, eintrag) {
     .map((feld) => `${name}: ${feld}: ungleich`));
 }
 
-function datenbankenVergleichen(datei, eintraege) {
-  const gefunden = new Map();
-  for (const eintrag of eintraege.filter((roh) => roh?.role !== "replica")) {
+function nachName(eintraege) {
+  const karte = new Map();
+  for (const eintrag of eintraege) {
     const name = nichtLeer(eintrag.name, "Name einer Datenbank");
-    gefunden.set(name, [...(gefunden.get(name) ?? []), eintrag]);
+    karte.set(name, [...(karte.get(name) ?? []), eintrag]);
   }
+  return karte;
+}
+
+function ohneLesekopien(eintraege) {
+  const haupt = new Set(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => eintrag.id));
+  return (treffer) => treffer.filter((eintrag) => eintrag.role !== "replica" || !haupt.has(eintrag.primaryPostgresID));
+}
+
+const kopienNamen = (datei) => new Set([...datei.values()].flatMap((roh) => (roh.readReplicas ?? []).map((kopie) => kopie?.name)));
+
+function datenbankBefunde(name, datei, eigene) {
+  if (eigene.length === 0) return [];
+  if (datei.has(name)) return datenbankVergleich(name, datei.get(name), eigene[0]);
+  return [`${name}: nur bei Render, nicht in der Datei`];
+}
+
+function datenbankenVergleichen(datei, eintraege) {
+  const eigenstaendige = ohneLesekopien(eintraege);
+  const kopienDerDatei = kopienNamen(datei);
+  const vorhanden = new Set();
   const ergebnis = { unterschiede: [], doppelt: [], fremd: 0 };
-  for (const [name, treffer] of gefunden) {
-    const bekannt = datei.has(name) || HERMES_NAME.test(name);
-    if (!bekannt) ergebnis.fremd += treffer.length;
+  for (const [name, treffer] of nachName(eintraege)) {
+    const eigene = eigenstaendige(treffer);
+    const bekannt = datei.has(name) || kopienDerDatei.has(name) || HERMES_NAME.test(name);
+    if (eigene.length > 0) vorhanden.add(name);
+    if (!bekannt) ergebnis.fremd += eigene.length;
     else if (treffer.length > 1) ergebnis.doppelt.push(`${name}: doppelt bei Render`);
-    else if (datei.has(name)) ergebnis.unterschiede.push(...datenbankVergleich(name, datei.get(name), treffer[0]));
-    else ergebnis.unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
+    else ergebnis.unterschiede.push(...datenbankBefunde(name, datei, eigene));
   }
-  for (const name of datei.keys()) if (!gefunden.has(name)) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
+  for (const name of datei.keys()) if (!vorhanden.has(name)) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
   return ergebnis;
 }
 
@@ -601,12 +626,16 @@ function speicherFelder(roh) {
   };
 }
 
-function speicherRender(eintrag) {
-  const felder = {
+function speicherAngaben(eintrag) {
+  return {
     plan: eintrag.plan,
     region: eintrag.region,
     maxmemoryPolicy: eintrag.options?.maxmemoryPolicy ?? eintrag.maxmemoryPolicy,
   };
+}
+
+function speicherRender(eintrag) {
+  const felder = speicherAngaben(eintrag);
   for (const [feld, wert] of Object.entries(felder)) nichtLeer(wert, `Feld ${feld} eines Key-Value-Speichers`);
   return { ...felder, plan: planKennung(felder.plan), maxmemoryPolicy: planKennung(felder.maxmemoryPolicy) };
 }
@@ -636,16 +665,18 @@ function speicherDifferenzen(name, roh, eintrag) {
   return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
 }
 
-async function mitIpListe(werte, speicherInDatei, eintrag) {
-  if (Array.isArray(eintrag.ipAllowList) || !speicherInDatei.has(eintrag.name)) return eintrag;
+const speicherVollstaendig = (eintrag) => Array.isArray(eintrag.ipAllowList) && !Object.values(speicherAngaben(eintrag)).some(fehlt);
+
+async function mitEinzelangaben(werte, speicherInDatei, eintrag) {
+  if (speicherVollstaendig(eintrag) || !speicherInDatei.has(eintrag.name)) return eintrag;
   const pfad = "/key-value/" + encodeURIComponent(nichtLeer(eintrag.id, "Kennung eines Key-Value-Speichers"));
   const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
-  return { ...eintrag, ipAllowList: status === HTTP_OK ? daten?.ipAllowList : undefined };
+  return status === HTTP_OK ? { ...eintrag, ...daten } : eintrag;
 }
 
 async function speicherLesen(werte, speicherInDatei) {
   const eintraege = await liste(werte, "/key-value", "keyValue");
-  return Promise.all(eintraege.map((eintrag) => mitIpListe(werte, speicherInDatei, eintrag)));
+  return Promise.all(eintraege.map((eintrag) => mitEinzelangaben(werte, speicherInDatei, eintrag)));
 }
 
 function speicherVergleichen(speicherInDatei, eintraege) {
