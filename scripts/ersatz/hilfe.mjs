@@ -53,6 +53,6 @@ export function musterVon(vorlage) {
   return new RegExp(`^${teile.map((teil) => (PLATZHALTER.test(teil) ? "([^/]+)" : maskiere(teil))).join("")}$`);
 }
 
-export const weg = (methode, vorlage) => Object.freeze({ methode, vorlage, muster: musterVon(vorlage) });
+export const weg = (methode, vorlage, optionen = {}) => Object.freeze({ methode, vorlage, muster: optionen.muster ?? musterVon(vorlage), verborgen: optionen.verborgen === true });
 
 export const passtAufWege = (wege) => (methode, pfad) => wege.some((eintrag) => eintrag.methode === methode && eintrag.muster.test(pfad));

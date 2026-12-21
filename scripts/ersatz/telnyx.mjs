@@ -155,7 +155,8 @@ const eigeneWege = [
   weg("POST", EINGEHEND_PFAD),
   weg("POST", TEXML_VORLAGE),
   weg("POST", WAHL_PFAD),
-  ...[...AKTIONEN].map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`)),
+  ...[...AKTIONEN].map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`, { muster: new RegExp(`^/v2/calls/cc_(callee|el)_.+/actions/${aktion}$`) })),
+  weg("POST", "/v2/calls/{call_control_id}/actions/{aktion}", { muster: /^\/v2\/calls\/cc_(callee|el)_.+\/actions\/[a-z_]+$/, verborgen: true }),
 ];
 
 const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
