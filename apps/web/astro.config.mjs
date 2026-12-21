@@ -13,7 +13,7 @@ const viteCacheJeOutDir = {
       const hash = createHash("sha256").update(ausgabe).digest("hex").slice(0, HASH_LAENGE);
       const ziel = `${basename(ausgabe)}-${hash}`;
       const cacheDir = new URL(`./node_modules/.vite-${ziel}/`, config.root);
-      updateConfig({ vite: { cacheDir: fileURLToPath(cacheDir) } });
+      updateConfig({ cacheDir: new URL("./astro/", cacheDir), vite: { cacheDir: fileURLToPath(cacheDir) } });
     },
   },
 };
