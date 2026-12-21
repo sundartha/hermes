@@ -22,6 +22,11 @@ const ERFOLG_BIS = 300;
 const KONTEXT = "[ersatz] stripe:";
 const PORTAL_ADRESSE = "https://stripe.ersatz.invalid/portal";
 
+const WAEHRUNG = "eur";
+const SITZUNG_GUELTIG_TAGE = 1;
+const PORTAL_KONFIGURATION = "bpc_ersatz";
+const PRODUKT = "prod_ersatz";
+
 const KUNDEN = "/v1/customers";
 const CHECKOUT = "/v1/checkout/sessions";
 const ABOS = "/v1/subscriptions";
@@ -43,6 +48,70 @@ const unterfelder = (roh, vorsatz) => {
   for (const [name, wert] of new URLSearchParams(roh)) if (name.startsWith(vorsatz)) ergebnis[name.slice(vorsatz.length).replace(/\]$/, "")] = wert;
   return ergebnis;
 };
+
+const stempel = () => ({ created: jetztS(), livemode: false });
+const liste = (url, data) => ({ object: "list", has_more: false, url, data });
+
+const preisVon = (id, betrag) => ({
+  id,
+  object: "price",
+  ...stempel(),
+  active: true,
+  billing_scheme: "per_unit",
+  currency: WAEHRUNG,
+  metadata: {},
+  product: PRODUKT,
+  type: "recurring",
+  unit_amount: betrag,
+});
+
+const zahlungsmittelNeu = () => ({ id: kennung("pm"), object: "payment_method", ...stempel(), billing_details: {}, type: "card" });
+
+function aboNeu({ kundeId, metadata, zahlung, preis }) {
+  const id = kennung("sub");
+  const beginn = jetztS();
+  const periode = { current_period_start: beginn, current_period_end: beginn + PERIODE_TAGE * SEKUNDEN_JE_TAG };
+  const posten = { id: kennung("si"), object: "subscription_item", created: beginn, discounts: [], metadata: {}, price: preis, subscription: id, ...periode };
+  return {
+    id,
+    object: "subscription",
+    ...stempel(),
+    automatic_tax: { enabled: false },
+    billing_cycle_anchor: beginn,
+    billing_mode: { type: "flexible" },
+    billing_schedules: [],
+    cancel_at_period_end: false,
+    collection_method: "charge_automatically",
+    currency: WAEHRUNG,
+    customer: kundeId,
+    default_payment_method: zahlung,
+    discounts: [],
+    invoice_settings: { issuer: { type: "self" } },
+    items: liste(`/v1/subscription_items?subscription=${id}`, [posten]),
+    metadata,
+    start_date: beginn,
+    status: "active",
+  };
+}
+
+function sitzungNeu(kundeId, modus) {
+  const id = kennung("cs");
+  return {
+    id,
+    object: "checkout.session",
+    ...stempel(),
+    automatic_tax: { enabled: false },
+    custom_fields: [],
+    custom_text: {},
+    customer: kundeId,
+    expires_at: jetztS() + SITZUNG_GUELTIG_TAGE * SEKUNDEN_JE_TAG,
+    mode: modus ?? "subscription",
+    payment_method_types: ["card"],
+    payment_status: "paid",
+    shipping_options: [],
+    url: `https://stripe.ersatz.invalid/pay/${id}`,
+  };
+}
 
 export function signiere(geheimnis, roh) {
   const zeit = jetztS();
@@ -76,8 +145,8 @@ export function erzeugeStripe(umgebung) {
   const sitzungen = new Map();
   const meldeAnHermes = meldungsZusteller(hermes, umgebung.ERSATZ_STRIPE_GEHEIMNIS);
 
-  const legeEreignisAn = (kundeId, sitzungId) => {
-    const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, created: jetztS(), data: { object: { id: sitzungId, object: "checkout.session", customer: kundeId } } };
+  const legeEreignisAn = (sitzung) => {
+    const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };
     if (ereignisse.length >= HOECHSTENS) ereignisse.shift();
     ereignisse.push(ereignis);
     return ereignis;
@@ -85,50 +154,32 @@ export function erzeugeStripe(umgebung) {
 
   const legeKundeAn = (antwort, roh) => {
     if (!aufGebaut(kunden)) return antworteJson(antwort, HTTP_ZU_VIELE, { error: { message: "zu viele Kunden" } });
-    const kunde = { id: kennung("cus"), object: "customer", metadata: unterfelder(roh, "metadata[") };
+    const kunde = { id: kennung("cus"), object: "customer", ...stempel(), metadata: unterfelder(roh, "metadata[") };
     kunden.set(kunde.id, kunde);
     return antworteJson(antwort, HTTP_OK, kunde);
   };
 
   const legeAboAn = (kundeId, roh) => {
-    const form = new URLSearchParams(roh);
-    const beginn = jetztS();
-    const ende = beginn + PERIODE_TAGE * SEKUNDEN_JE_TAG;
-    const zahlung = { id: kennung("pm"), object: "payment_method", type: "card" };
+    const preisId = new URLSearchParams(roh).get("line_items[0][price]");
+    const zahlung = zahlungsmittelNeu();
     zahlungsmittel.set(zahlung.id, zahlung);
-    const abo = {
-      id: kennung("sub"),
-      object: "subscription",
-      customer: kundeId,
-      status: "active",
-      created: beginn,
-      cancel_at_period_end: false,
-      current_period_start: beginn,
-      current_period_end: ende,
-      metadata: unterfelder(roh, "subscription_data[metadata]["),
-      default_payment_method: zahlung,
-      items: { object: "list", data: [{ id: kennung("si"), price: { id: form.get("line_items[0][price]") }, current_period_start: beginn, current_period_end: ende }] },
-    };
+    const abo = aboNeu({ kundeId, zahlung, metadata: unterfelder(roh, "subscription_data[metadata]["), preis: preisVon(preisId, betragVon(preisId)) });
     abos.set(abo.id, abo);
     return abo;
   };
 
   const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
 
-  const neueSitzung = (kundeId) => {
-    const id = kennung("cs");
-    return { id, object: "checkout.session", url: `https://stripe.ersatz.invalid/pay/${id}`, customer: kundeId };
-  };
-
   const checkout = (antwort, roh, schluessel) => {
     const bekannt = sitzungen.get(schluessel);
     if (bekannt) return antworteJson(antwort, HTTP_OK, bekannt);
-    const kundeId = new URLSearchParams(roh).get("customer");
-    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, neueSitzung(kundeId));
+    const form = new URLSearchParams(roh);
+    const kundeId = form.get("customer");
+    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
     if (!kundeId || !aufGebaut(abos) || !aufGebaut(zahlungsmittel)) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
     legeAboAn(kundeId, roh);
-    const sitzung = neueSitzung(kundeId);
-    const ereignis = legeEreignisAn(kundeId, sitzung.id);
+    const sitzung = sitzungNeu(kundeId, form.get("mode"));
+    const ereignis = legeEreignisAn(sitzung);
     if (schluessel) sitzungen.set(schluessel, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
@@ -136,7 +187,7 @@ export function erzeugeStripe(umgebung) {
 
   const listeAbos = (antwort, abfrage) => {
     const kundeId = abfrage.get("customer");
-    return antworteJson(antwort, HTTP_OK, { object: "list", has_more: false, data: [...abos.values()].filter((abo) => !kundeId || abo.customer === kundeId) });
+    return antworteJson(antwort, HTTP_OK, liste(ABOS, [...abos.values()].filter((abo) => !kundeId || abo.customer === kundeId)));
   };
 
   const zeigeEinzeln = (antwort, speicher, id) => {
@@ -146,19 +197,22 @@ export function erzeugeStripe(umgebung) {
 
   const zeigeEreignisse = (antwort, abfrage) => {
     const seit = Number(abfrage.get("created[gte]") ?? 0);
-    return antworteJson(antwort, HTTP_OK, { object: "list", has_more: false, data: ereignisse.filter((eintrag) => eintrag.created >= seit) });
+    return antworteJson(antwort, HTTP_OK, liste(EREIGNISSE, ereignisse.filter((eintrag) => eintrag.created >= seit)));
   };
 
   const betragVon = (id) => (id === umgebung.STRIPE_BUSINESS_PRICE_ID ? PREIS_BUSINESS_CENT : PREIS_STARTER_CENT);
 
-  const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, { id, object: "price", unit_amount: betragVon(id), currency: "eur" });
+  const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, preisVon(id, betragVon(id)));
 
-  const zeigePortal = (antwort) => antworteJson(antwort, HTTP_OK, { id: kennung("bps"), object: "billing_portal.session", url: PORTAL_ADRESSE });
+  const zeigePortal = (antwort, roh) => {
+    const kundeId = new URLSearchParams(roh).get("customer") ?? "";
+    return antworteJson(antwort, HTTP_OK, { id: kennung("bps"), object: "billing_portal.session", ...stempel(), configuration: PORTAL_KONFIGURATION, customer: kundeId, url: PORTAL_ADRESSE });
+  };
 
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
     [weg("POST", CHECKOUT), ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
-    [weg("POST", PORTAL), ({ antwort }) => zeigePortal(antwort)],
+    [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
     [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
     [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],
