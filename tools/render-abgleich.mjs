@@ -625,9 +625,14 @@ async function datenbankenLesen(werte, datei) {
   return Promise.all(eintraege.map((eintrag) => datenbankMitListe(werte, datei, eintrag)));
 }
 
-function ohneLesekopien(eintraege) {
-  const haupt = new Set(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => eintrag.id));
-  return (treffer) => treffer.filter((eintrag) => eintrag.role !== "replica" || !haupt.has(eintrag.primaryPostgresID));
+function ohneLesekopien(eintraege, datei) {
+  const haupt = new Map(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => [eintrag.id, eintrag.name]));
+  const ausgeblendet = (eintrag) => {
+    const hauptName = haupt.get(eintrag.primaryPostgresID);
+    if (hauptName === undefined) return false;
+    return datei.has(hauptName) || HERMES_NAME.test(hauptName);
+  };
+  return (treffer) => treffer.filter((eintrag) => eintrag.role !== "replica" || !ausgeblendet(eintrag));
 }
 
 const kopienNamen = (datei) => new Set([...datei.values()].flatMap((roh) => (roh.readReplicas ?? []).map((kopie) => kopie?.name)));
@@ -639,7 +644,7 @@ function datenbankBefunde(name, datei, eigene) {
 }
 
 function datenbankenVergleichen(datei, eintraege) {
-  const eigenstaendige = ohneLesekopien(eintraege);
+  const eigenstaendige = ohneLesekopien(eintraege, datei);
   const kopienDerDatei = kopienNamen(datei);
   const vorhanden = new Set();
   const ergebnis = { unterschiede: [], doppelt: [], fremd: 0 };
