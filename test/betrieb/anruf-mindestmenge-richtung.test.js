@@ -10,6 +10,7 @@ import { ROOT } from "../helpers.js";
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const GRAFANA = path.join("docs", "betrieb", "grafana");
 const SEITEN = path.join("docs", "betrieb", "alarme");
+const QUELLEN = path.join("src", "utils");
 
 function kopiere(aendere = (regeln) => regeln) {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "anruf-menge-"));
@@ -20,6 +21,7 @@ function kopiere(aendere = (regeln) => regeln) {
   const ziel = path.join(wurzel, GRAFANA, "anrufregeln.json");
   fs.writeFileSync(ziel, JSON.stringify(aendere(JSON.parse(fs.readFileSync(ziel, "utf8")))));
   fs.cpSync(path.join(ROOT, SEITEN), path.join(wurzel, SEITEN), { recursive: true });
+  fs.cpSync(path.join(ROOT, QUELLEN), path.join(wurzel, QUELLEN), { recursive: true });
   return wurzel;
 }
 

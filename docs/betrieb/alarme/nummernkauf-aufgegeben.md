@@ -17,4 +17,4 @@ Den Grund bei Telnyx klären (etwa Land, Nummerntyp oder Konto). Ein Betreiberwe
 
 ## Eskalieren
 
-Lässt sich der Grund bei Telnyx nicht klären, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen.
+Lässt sich der Grund bei Telnyx nicht klären, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.

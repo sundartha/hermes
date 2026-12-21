@@ -4,12 +4,16 @@ Jede Regel in `docs/betrieb/grafana/alarmregeln.json` verweist über `runbook_ur
 
 ## Probe
 
-Ein Mensch führt die Probe nach dem Merge des Einspiel-Jobs aus, sobald Grafana-Zugang und Kontaktpunkt `bereitschaft` vorhanden sind.
+Ein Mensch führt die Probe aus, sobald Grafana-Zugang und die Standard-Notification-Policy mit Slack-Kontaktpunkt vorhanden sind (Weg: `docs/betrieb/bereitschaft.md`).
 
-1. Den Einspiel-Job per `workflow_dispatch` mit `aufgabe` = `grafana` und dem aktuellen master als `commit` starten; `aufgabe` = `deploy` wäre ein Live-Deploy.
+1. `dashboard.json` und alle drei Regeldateien von Hand in Grafana importieren (Import-Funktion von Grafana); die Regeln tragen keinen Empfänger.
 2. Eine Regel mit Testdaten auslösen, zum Beispiel die Schwelle in Grafana vorübergehend unter den aktuellen Messwert setzen.
-3. Prüfen, dass beim Kontaktpunkt `bereitschaft` ein Vorfall ankommt und die Meldung auf die Seite der Regel verweist.
+3. Prüfen, dass über die Standard-Notification-Policy ein Vorfall im Slack-Kontaktpunkt ankommt und die Meldung auf die Seite der Regel verweist.
 4. Schwelle zurücksetzen und das Ergebnis im Issue #3369 festhalten.
+
+## Kennzahl-Namen
+
+Grafana Cloud hängt bei OTLP die Einheit an den Namen (`ms` wird `_milliseconds`, `s` wird `_seconds`; Quelle: https://grafana.com/docs/grafana-cloud/send-data/otlp/otlp-format-considerations/). Dashboard und Regeln nennen deshalb Kennzahlen mit Einheit mit dieser Endung; `scripts/betrieb-pruefen.mjs` leitet sie aus der Einheit der Messgröße im Code ab.
 
 ## Betriebs-Regeln
 
@@ -17,4 +21,4 @@ Ein Mensch führt die Probe nach dem Merge des Einspiel-Jobs aus, sobald Grafana
 
 ## Anruf-Regeln
 
-`docs/betrieb/grafana/anrufregeln.json` enthält die Regeln zur Anrufqualität mit Burn-Rate-Fenstern und wird beim Grafana-Import mit `alarmregeln.json` mitgenommen. Jede Regel hat eine Seite in diesem Ordner; `npm run betrieb-pruefen` prüft Seiten und Ausdruck gegen das Feld `burnrate`. Mit `node scripts/betrieb-pruefen.mjs --probe <json>` lässt sich mit erfundenen Werten ausprobieren, welches Fensterpaar auslöst.
+`docs/betrieb/grafana/anrufregeln.json` enthält die Regeln zur Anrufqualität mit Burn-Rate-Fenstern und wird wie die anderen Regeldateien importiert. Jede Regel hat eine Seite in diesem Ordner; `npm run betrieb-pruefen` prüft Seiten und Ausdruck gegen das Feld `burnrate`. Mit `node scripts/betrieb-pruefen.mjs --probe <json>` lässt sich mit erfundenen Werten ausprobieren, welches Fensterpaar auslöst.

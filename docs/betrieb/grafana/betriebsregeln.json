@@ -4,7 +4,7 @@
     "title": "Heartbeat fehlt: keine Messwerte von Hermes",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"count(hermes_eventloop_delay_p99) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"count(hermes_eventloop_delay_p99_milliseconds) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"lt","params":[1]}}]}}
     ],
@@ -19,7 +19,7 @@
     "title": "Warteschlange: ältester Auftrag wartet zu lange",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (art) (hermes_queue_oldest_age)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (art) (hermes_queue_oldest_age_seconds)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[900]}}]}}
     ],
