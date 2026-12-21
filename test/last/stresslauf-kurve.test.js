@@ -19,6 +19,12 @@ const METRIKEN_JE_STUFE = 3;
 const MS_JE_SEKUNDE = 1000;
 const STUFE_LAST_S = 180;
 const STUFE_MIT_AUSLAUF_S = 540;
+const RUECKFRAGE_ANTEIL_PROZENT = 10;
+const VORAB_CPU_PROZENT = 99;
+const CPU_TAKT_MS = 10_000;
+const K6_TAKTE = 3;
+const RUHE_RUNDEN = 20;
+const CPU_JE_ANRUF_JE_MINUTE = 2;
 const UMGEBUNG = Object.freeze({
   ART: "stress",
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -108,8 +114,13 @@ async function laufeOhneAbbruch(optionen) {
   }
 }
 
-function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0, alter: 1, stufe }), k6DauerS = 0 }) {
-  const stand = { urls: [], k6: [], metrikUrls: [] };
+const ruhe = async () => {
+  for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
+};
+
+function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0, alter: 1, stufe }), k6DauerS = 0, t, cpuJeStufe = () => VORAB_CPU_PROZENT }) {
+  t?.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const stand = { urls: [], k6: [], metrikUrls: [], imK6: false };
   const uhr = { ms: JETZT_MS };
   const abfrage = async (url, optionen) => {
     const adresse = new URL(url);
@@ -122,13 +133,22 @@ function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0
       return new Response(JSON.stringify({ status: "success", data: { result: [{ value: [0, String(wert)] }] } }), { status: HTTP_OK });
     }
     stand.urls.push(url);
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5 }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) {
+      const cpu = stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT;
+      return new Response(JSON.stringify({ cpu, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }), { status: HTTP_OK });
+    }
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
+    stand.imK6 = true;
+    for (let takt = 0; t !== undefined && takt < K6_TAKTE; takt += 1) {
+      t.mock.timers.tick(CPU_TAKT_MS);
+      await ruhe();
+    }
+    stand.imK6 = false;
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
     return ergebnisJeStufe(konfiguration.rate);
   };
@@ -191,10 +211,12 @@ test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot", async () => {
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fehlerquote"] });
 });
 
-test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99, Pool wartend und Warteschlangenalter", async () => {
+test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99, Pool wartend, Warteschlangenalter und hoechste CPU des Ersatzes", async (t) => {
   const { optionen } = aufbau({
     ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe / 1000, p95: stufe * 15 }),
     metrik: (stufe) => ({ eventloop: stufe + 1, pool: 0, alter: stufe + 2 }),
+    t,
+    cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE,
   });
   const lauf = await laufeOhneAbbruch(optionen);
   assert.deepEqual(lauf.kurve[1], {
@@ -204,8 +226,19 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99,
     eventloopP99Ms: 11,
     dbPoolWartend: 0,
     warteschlangeAlterS: 12,
+    ersatzCpuHoechstProzent: 20,
     schwellen: [],
   });
+});
+
+test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend genau seiner Stufe", async (t) => {
+  const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), t, cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(
+    lauf.kurve.map((eintrag) => [eintrag.anrufeJeMinute, eintrag.ersatzCpuHoechstProzent]),
+    STUFEN_JE_MINUTE.map((stufe) => [stufe, stufe * CPU_JE_ANRUF_JE_MINUTE]),
+    "die Vorabpruefung und andere Stufen zaehlen nicht in den Punkt",
+  );
 });
 
 const fensterS = (eintrag) => {
