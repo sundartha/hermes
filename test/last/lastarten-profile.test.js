@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { test } from "node:test";
 
+import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -23,6 +24,7 @@ const STRESS_RESERVE_MIN = 15;
 const AUSLAUF_MIN = 10;
 const FRIST_RESERVE_MIN = 3;
 const ERSATZ = "https://ersatz-last.example.invalid";
+const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
@@ -82,7 +84,7 @@ function aufbau(art) {
   const abfrage = async (url) => {
     stand.urls.push(url);
     const adresse = new URL(url);
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5 }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT }), { status: HTTP_OK });
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
@@ -136,7 +138,8 @@ for (const [art, profil] of PROFILE) {
   test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
     const { options } = await treiberFuer(art);
     const { scenarios } = options;
-    assert.deepEqual(Object.keys(scenarios), ["kunde"], "der Staging-Treiber hat nur das Szenario kunde");
+    const erwartet = art === "spitze" ? ["kunde", "neukunden", "web", "web_erster"] : ["kunde", "web", "web_erster"];
+    assert.deepEqual(Object.keys(scenarios).sort(), erwartet, "der Staging-Treiber hat Kunden, Web-Besuche, den ersten Web-Besuch und nur in spitze die Neukunden-Welle");
     assert.deepEqual(kern(scenarios.kunde), profil);
     assert.equal(typeof scenarios.kunde.exec, "string");
   });
@@ -254,3 +257,105 @@ for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
     assert.ok(sekunden(profil.gracefulStop) >= noetigS, `gracefulStop ${profil.gracefulStop} deckt ${noetigS} s fuer Nummernwarten, Anruf, letztes Warten auf ein Ereignis, Login, Abo und Token`);
   });
 }
+
+test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfrage und einen Web-Besuch je Kunde in 10 Minuten", () => {
+  assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+});
+
+const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress"];
+const WEB_START_S = 60;
+const NEUKUNDEN = 200;
+const NEUKUNDEN_START_S = 300;
+
+function lastdauerS(profil) {
+  return profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
+}
+
+function kundenBis(profil, bisS) {
+  if (!profil.stages) return (profil.rate * Math.min(bisS, sekunden(profil.duration))) / SEKUNDEN_JE.m;
+  let summe = 0;
+  let beginnS = 0;
+  let rate = profil.startRate;
+  for (const stufe of profil.stages) {
+    const dauerS = sekunden(stufe.duration);
+    const teilS = Math.max(0, Math.min(bisS - beginnS, dauerS));
+    const rateAmEnde = rate + ((stufe.target - rate) * teilS) / dauerS;
+    summe += (((rate + rateAmEnde) / 2) * teilS) / SEKUNDEN_JE.m;
+    beginnS += dauerS;
+    rate = stufe.target;
+  }
+  return summe;
+}
+
+const hoechsteRate = (profil) => (profil.stages ? Math.max(profil.startRate, ...profil.stages.map((stufe) => stufe.target)) : profil.rate);
+
+async function szenarienFuer(art) {
+  const { options } = await treiberFuer(art);
+  const { kunde, web, web_erster: webErster, neukunden } = options.scenarios ?? {};
+  assert.ok(kunde && web && webErster, `Art ${art} hat die Szenarien kunde, web und web_erster, waren ${Object.keys(options.scenarios ?? {}).join(", ")}`);
+  return { kunde, web, webErster, neukunden };
+}
+
+for (const art of ALLE_ARTEN) {
+  test(`H2 Profil: in Art ${art} hat web eine eigene Ankunftsrate je 10 Minuten ab Minute 1 mit dem Auslauf von kunde`, async () => {
+    const { kunde, web } = await szenarienFuer(art);
+    assert.equal(web.executor, "ramping-arrival-rate");
+    assert.equal(sekunden(web.timeUnit), 10 * SEKUNDEN_JE.m, "die Rate zaehlt Besuche je 10 Minuten");
+    assert.equal(sekunden(web.startTime), WEB_START_S, "der erste Besuch kommt nach dem ersten Kunden");
+    assert.equal(sekunden(web.gracefulStop), sekunden(kunde.gracefulStop), "web laeuft im selben Auslauf wie kunde aus");
+    assert.ok(typeof web.exec === "string" && web.exec !== kunde.exec, "web hat eine eigene Funktion");
+  });
+
+  test(`H2 Profil: in Art ${art} steigt die Rate von web mit der Zahl der bis dahin angelegten Kunden, ein Besuch je Kunde in 10 Minuten`, async () => {
+    const { kunde, web } = await szenarienFuer(art);
+    const toleranz = Math.max(1, hoechsteRate(kunde));
+    const ende = WEB_START_S + web.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0);
+    assert.ok(ende <= lastdauerS(kunde), `web endet mit der Last der Kunden (${lastdauerS(kunde)} s), endete nach ${ende} s`);
+    let beginnS = WEB_START_S;
+    let vorher = web.startRate;
+    for (const stufe of web.stages) {
+      beginnS += sekunden(stufe.duration);
+      const erwartet = kundenBis(kunde, beginnS) * arten.ANTEILE.webBesucheJeKundeJe10Min;
+      assert.ok(stufe.target >= vorher, `die Rate von web faellt nie, ${vorher} vor ${stufe.target}`);
+      assert.ok(Math.abs(stufe.target - erwartet) <= toleranz, `nach ${beginnS} s sind etwa ${erwartet} Kunden angelegt, web hat ${stufe.target} Besuche je 10 min`);
+      vorher = stufe.target;
+    }
+    assert.ok(Math.abs(vorher - kundenBis(kunde, ende)) <= toleranz && vorher >= 1, `am Ende von web etwa ${kundenBis(kunde, ende)} Besuche je 10 min, war ${vorher}`);
+  });
+
+  test(`H2 Profil: in Art ${art} macht web_erster genau einen Besuch nach Minute 1 mit derselben Funktion wie web`, async () => {
+    const { kunde, web, webErster } = await szenarienFuer(art);
+    assert.deepEqual(
+      { executor: webErster.executor, vus: webErster.vus, iterations: webErster.iterations, startS: sekunden(webErster.startTime), exec: webErster.exec },
+      { executor: "shared-iterations", vus: 1, iterations: 1, startS: WEB_START_S, exec: web.exec },
+    );
+    assert.equal(sekunden(webErster.gracefulStop), sekunden(kunde.gracefulStop), "web_erster laeuft im selben Auslauf wie kunde aus");
+  });
+}
+
+for (const art of ["kurz", "last", "dauer", "stress"]) {
+  test(`H2 Profil: nur spitze hat die Neukunden-Welle, ${art} nicht`, async () => {
+    const { neukunden } = await szenarienFuer(art);
+    assert.equal(neukunden, undefined);
+  });
+}
+
+test("H2 Profil: in spitze melden sich nach 5 Minuten 200 Neukunden zugleich an, je einmal, mit eigener Funktion und dem Auslauf von kunde", async () => {
+  const { kunde, web, neukunden } = await szenarienFuer("spitze");
+  assert.ok(neukunden, "spitze hat das Szenario neukunden");
+  assert.deepEqual(
+    { executor: neukunden.executor, vus: neukunden.vus, iterations: neukunden.iterations, startS: sekunden(neukunden.startTime) },
+    { executor: "per-vu-iterations", vus: NEUKUNDEN, iterations: 1, startS: NEUKUNDEN_START_S },
+  );
+  assert.ok(typeof neukunden.exec === "string" && neukunden.exec !== kunde.exec && neukunden.exec !== web.exec, "neukunden hat eine eigene Funktion ohne Anruf");
+  assert.equal(sekunden(neukunden.gracefulStop), sekunden(kunde.gracefulStop));
+});
+
+test("H2 Workflow: die Frist fuer spitze reicht auch fuer die Neukunden-Welle: Start nach 5 Minuten innerhalb der Last, Login, Abo und 90 Kontostand-Abfragen im Auslauf", async () => {
+  const { kunde, neukunden } = await szenarienFuer("spitze");
+  assert.ok(sekunden(neukunden.startTime) < lastdauerS(kunde), "neukunden startet innerhalb der Lastdauer von spitze");
+  const neukundeS = NUMMER_ABFRAGEN_HOECHSTENS * (NUMMER_ABFRAGE_TAKT_S + KONTOSTAND_BUDGET_S) + UEBRIGE_ANFRAGEN_JE_KUNDE * UEBRIGE_ANFRAGE_BUDGET_S;
+  const noetigS = sekunden(neukunden.startTime) + neukundeS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+  assert.ok(noetigS <= lastdauerS(kunde) + sekunden(neukunden.gracefulStop) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m);
+  assert.ok(fristFuer("spitze") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("spitze")} min fuer ${noetigS} s`);
+});

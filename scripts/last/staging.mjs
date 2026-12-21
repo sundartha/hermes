@@ -2,7 +2,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { ART_STRESS, waehleArt } from "./arten.mjs";
+import { ANTEILE, ART_STRESS, waehleArt } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
@@ -20,6 +20,8 @@ const ARGUMENTE_AB = 2;
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_STATUS_PFAD = "/status";
 const KURZLAUF_STUFE = 0;
+const CPU_TAKT_MS = 10_000;
+const CPU_FRIST_MS = 5000;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
@@ -69,6 +71,37 @@ async function pruefeErsatzStatus({ abfrage, ersatz }) {
   const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
   if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
+  if (koerper.rueckfrageAnteil !== ANTEILE.rueckfrageProzent) abbruch("rueckfrage_anteil_abweichend");
+}
+
+async function leseErsatzCpu({ abfrage, ersatz }) {
+  try {
+    const antwort = await abfrage(`${ersatz}${ERSATZ_STATUS_PFAD}`, { redirect: "error", signal: AbortSignal.timeout(CPU_FRIST_MS) });
+    const cpu = antwort.status === HTTP_OK ? (await antwort.json())?.cpu : undefined;
+    return Number.isFinite(cpu) ? cpu : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function fasseCpuZusammen(werte) {
+  const messungen = werte.filter((wert) => wert !== undefined);
+  if (messungen.length === 0) return null;
+  const summe = messungen.reduce((gesamt, wert) => gesamt + wert, 0);
+  return { mittelProzent: summe / messungen.length, hoechstProzent: Math.max(...messungen), messungen: messungen.length };
+}
+
+function mitErsatzCpu({ abfrage, ersatz, fuehreAus }) {
+  return async (befehl, konfiguration) => {
+    const abrufe = [];
+    const takt = setInterval(() => abrufe.push(leseErsatzCpu({ abfrage, ersatz })), CPU_TAKT_MS);
+    try {
+      const ergebnis = await fuehreAus(befehl, konfiguration);
+      return { ...ergebnis, ersatzCpu: fasseCpuZusammen(await Promise.all(abrufe)) };
+    } finally {
+      clearInterval(takt);
+    }
+  };
 }
 
 function zeigtAufUrsprung(antwort, basis, ursprung) {
@@ -102,11 +135,12 @@ export async function fuehreStagingLastlaufAus({
     await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
+    const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
     if (art === ART_STRESS) {
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
-      return laufeStufen({ fuehreAus, k6Befehl, konfiguration, jetztMs, zugang });
+      return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
-    const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+    const ergebnis = await messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
