@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -11,12 +11,25 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 const run = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULES = join(WEB_ROOT, "node_modules");
+const GEMEINSAMER_ASTRO_CACHE = join(MODULES, ".astro");
 
 function startBuild(workDir) {
   const distDir = join(workDir, "dist");
   return run("env", ["PUBLIC_GATEWAY_URL=https://gateway.example", "npx", "astro", "build", "--outDir", distDir], {
     cwd: WEB_ROOT,
   });
+}
+
+function astroCacheOf(workDir) {
+  const integration = config.integrations.find((i) => i.name === "vite-cache-je-outdir");
+  let cacheDir;
+  integration.hooks["astro:config:setup"]({
+    config: { outDir: pathToFileURL(`${join(workDir, "dist")}/`), root: pathToFileURL(`${WEB_ROOT}`) },
+    updateConfig: (neu) => {
+      cacheDir = neu.cacheDir;
+    },
+  });
+  return cacheDir;
 }
 
 function cacheOf(workDir) {
@@ -57,4 +70,21 @@ test("Scheitert der Build, steht die Fehlerausgabe von astro in der Fehlermeldun
     readdirSync(MODULES).filter((name) => name.includes("cache-test-fehler-")),
     [],
   );
+});
+
+test("Ein Build legt keinen gemeinsamen Astro-Cache unter node_modules an, und removeBuild raeumt seinen eigenen weg", () => {
+  rmSync(GEMEINSAMER_ASTRO_CACHE, { recursive: true, force: true });
+  const { workDir } = buildSite(".cache-test-astro-", "dist");
+  const astroCache = astroCacheOf(workDir);
+  try {
+    assert.equal(
+      existsSync(GEMEINSAMER_ASTRO_CACHE),
+      false,
+      "der Build schreibt seinen Astro-Cache in einen eigenen Ordner je Ausgabeordner, nicht nach node_modules/.astro",
+    );
+    assert.ok(astroCache, "der Hook setzt einen eigenen Astro-Cache-Ordner (cacheDir) fuer den Build");
+  } finally {
+    removeBuild(workDir);
+  }
+  assert.equal(existsSync(astroCache), false, "removeBuild entfernt den Astro-Cache-Ordner des Builds");
 });
