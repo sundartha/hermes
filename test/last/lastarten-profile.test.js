@@ -1,21 +1,23 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import { test } from "node:test";
 
-import { szenarienFuerArt } from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
-const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
-const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+const HTTP_WEITERLEITUNG = 302;
+const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
+const ANRUF_FRIST_S = 90;
+const ERSATZ = "https://ersatz-last.example.invalid";
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_TEST_TOKEN: "test-token-nur-im-test",
-  STAGING_TELNYX_PRIVATE_KEY: PEM,
+  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
+  STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
 });
 const GRUEN = {
@@ -24,19 +26,53 @@ const GRUEN = {
   wartezeitSekunden: 3,
   routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
 };
-const BASIS = Object.freeze({
-  mcp_anmeldung: { executor: "constant-vus", vus: 2, duration: "10s", exec: "mcpAnmeldung" },
-  anruf: { executor: "per-vu-iterations", vus: 3, iterations: 3, maxDuration: "120s", exec: "anruf" },
-  webhooks: { executor: "constant-arrival-rate", rate: 10, exec: "webhooks" },
-});
 const PRODUKTION = ["https://hermes.sundartha.com", "https://vodafone-agent.onrender.com", "http://127.0.0.1:3999"];
+
+globalThis.__k6 = { antwort: null, zaehler: [], exec: { scenario: { name: "kunde", iterationInTest: 0 }, vu: { idInTest: 1, iterationInScenario: 0 } } };
+globalThis.__ENV = { LAST_KONFIG: "k", LAST_ERGEBNIS: "e" };
+register("./k6-module-attrappe.mjs", import.meta.url);
+const TREIBER = Object.freeze({
+  ohne: () => import("../../scripts/last/ablaeufe.js?art=ohne"),
+  kurz: () => import("../../scripts/last/ablaeufe.js?art=kurz"),
+  last: () => import("../../scripts/last/ablaeufe.js?art=last"),
+  spitze: () => import("../../scripts/last/ablaeufe.js?art=spitze"),
+  dauer: () => import("../../scripts/last/ablaeufe.js?art=dauer"),
+});
+
+function treiberFuer(art) {
+  globalThis.open = () => JSON.stringify({ art, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0" });
+  return TREIBER[art ?? "ohne"]();
+}
+
+async function kundenProfil(art) {
+  const { options } = await treiberFuer(art);
+  const profil = options.scenarios?.kunde;
+  assert.ok(profil, `der Staging-Treiber hat fuer Art ${art} das Szenario kunde`);
+  return profil;
+}
+
+function sekunden(dauer) {
+  const teile = [...String(dauer).matchAll(/(\d+)([hms])/g)];
+  assert.ok(teile.length > 0, `Dauer ${dauer} ist lesbar`);
+  return teile.reduce((summe, [, zahl, einheit]) => summe + Number(zahl) * SEKUNDEN_JE[einheit], 0);
+}
+
+function kern(profil) {
+  const gemeinsam = { executor: profil.executor, timeUnitS: sekunden(profil.timeUnit), preAllocatedVUs: profil.preAllocatedVUs, maxVUs: profil.maxVUs };
+  if (profil.executor === "ramping-arrival-rate") {
+    return { ...gemeinsam, startRate: profil.startRate, stufen: (profil.stages ?? []).map((stufe) => [sekunden(stufe.duration), stufe.target]) };
+  }
+  return { ...gemeinsam, rate: profil.rate, dauerS: sekunden(profil.duration) };
+}
 
 function aufbau(art) {
   const stand = { urls: [], k6: [] };
   const abfrage = async (url) => {
     stand.urls.push(url);
-    const pfad = new URL(url).pathname;
-    if (pfad === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
+    const adresse = new URL(url);
+    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5 }), { status: HTTP_OK });
+    if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
+    if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
   };
   const fuehreAus = async (befehl, konfiguration) => {
@@ -47,6 +83,14 @@ function aufbau(art) {
   return { stand, optionen: { umgebung, abfrage, fuehreAus, k6Befehl: ["k6"] } };
 }
 
+async function laufeOhneAbbruch(optionen) {
+  try {
+    return await fuehreStagingLastlaufAus(optionen);
+  } catch (fehler) {
+    return assert.fail(`der Staging-Lauf mit Ersatz-Werten startet k6, brach aber ab: ${fehler.message}`);
+  }
+}
+
 function job(name) {
   const treffer = STAGING.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:\\n|(?![\\s\\S]))`, "m"));
   assert.ok(treffer, `Job ${name} fehlt in staging.yml`);
@@ -54,51 +98,58 @@ function job(name) {
 }
 
 const PROFILE = [
-  ["last", { executor: "constant-vus", vus: 20, duration: "10m", gracefulStop: "120s", exec: "anruf" }],
+  ["kurz", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 10, rate: 1, dauerS: 120 }],
+  ["last", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
   [
     "spitze",
     {
-      executor: "ramping-vus",
-      startVUs: 0,
-      stages: [
-        { duration: "30s", target: 40 },
-        { duration: "2m", target: 40 },
-        { duration: "30s", target: 0 },
+      executor: "ramping-arrival-rate",
+      timeUnitS: 60,
+      preAllocatedVUs: 30,
+      maxVUs: 120,
+      startRate: 4,
+      stufen: [
+        [300, 4],
+        [60, 15],
+        [180, 15],
+        [60, 4],
+        [300, 4],
       ],
-      gracefulRampDown: "120s",
-      gracefulStop: "120s",
-      exec: "anruf",
     },
   ],
-  ["dauer", { executor: "constant-vus", vus: 20, duration: "60m", gracefulStop: "120s", exec: "anruf" }],
+  ["dauer", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 7200 }],
 ];
 
 for (const [art, profil] of PROFILE) {
-  test(`A2-A4 Profil: Art ${art} ersetzt nur den Anruf-Ablauf durch das feste Profil`, () => {
-    assert.deepEqual(szenarienFuerArt(BASIS, art), { ...BASIS, anruf: profil });
+  test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
+    const { options } = await treiberFuer(art);
+    const { scenarios } = options;
+    assert.deepEqual(Object.keys(scenarios), ["kunde"], "der Staging-Treiber hat nur das Szenario kunde");
+    assert.deepEqual(kern(scenarios.kunde), profil);
+    assert.equal(typeof scenarios.kunde.exec, "string");
   });
 }
 
-test("A2-A4 Profil: ohne Art oder mit kurz bleibt der Kurzlauf unveraendert", () => {
-  assert.deepEqual(szenarienFuerArt(BASIS, "kurz"), BASIS);
-  assert.deepEqual(szenarienFuerArt(BASIS, undefined), BASIS);
+test("A2-A4 Profil: ohne Art laeuft der Kurzlauf mit einem Kunden je Minute ueber 2 Minuten", async () => {
+  assert.deepEqual(kern(await kundenProfil(undefined)), PROFILE[0][1]);
 });
 
-for (const [art] of PROFILE) {
+for (const [art] of PROFILE.slice(1)) {
   test(`A2-A4 Lauf: Art ${art} gibt der Staging-Konfiguration die Art mit, Schwellen und Ziel bleiben`, async () => {
     const { stand, optionen } = aufbau(art);
-    const ergebnis = await fuehreStagingLastlaufAus(optionen);
+    const ergebnis = await laufeOhneAbbruch(optionen);
     assert.deepEqual(ergebnis.urteil, { gruen: true, gruende: [] });
     assert.equal(stand.k6.length, 1);
     assert.equal(stand.k6[0].art, art);
+    assert.equal(stand.k6[0].kundenweg, true);
     assert.deepEqual(stand.k6[0].ziele, [STAGING_ADRESSE]);
   });
 }
 
 for (const [name, art] of [["fehlt", undefined], ["leer", ""], ["kurz", "kurz"]]) {
-  test(`A2-A4 Lauf: Art ${name} laeuft als Kurzlauf wie bisher`, async () => {
+  test(`A2-A4 Lauf: Art ${name} laeuft als Kurzlauf`, async () => {
     const { stand, optionen } = aufbau(art);
-    await fuehreStagingLastlaufAus(optionen);
+    await laufeOhneAbbruch(optionen);
     assert.equal(stand.k6[0].art, "kurz");
   });
 }
@@ -127,31 +178,41 @@ test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer und stress
   assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n/m);
 });
 
-test("A2-A4 Workflow: der Lastlauf reicht die Art als Umgebungswert weiter, dauer bekommt mehr Zeit, Gruppe und Geheimnisse bleiben", () => {
+test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter, Gruppe bleibt", () => {
   const text = job("lastlauf");
   assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
-  assert.match(text, /^ {4}timeout-minutes: \$\{\{ inputs\.art == 'dauer' && 80 \|\| inputs\.art == 'stress' && 60 \|\| inputs\.art == 'last' && 25 \|\| 15 \}\}$/m);
   assert.match(text, /^ {6}group: staging-push$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.deepEqual([...text.matchAll(/secrets\.(\w+)/g)].length, 5);
+  assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 4, "Status-Token, Ersatz-Zugang und Metrik-Zugang");
+  assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
 });
 
-test("A2 Workflow: art last bekommt 25 Minuten Frist, dauer 80, stress 60, die uebrigen Arten 15", () => {
-  const frist = job("lastlauf").match(/^ {4}timeout-minutes: \$\{\{ (.+) \}\}$/m)[1];
-  const fristFuer = (art) => {
-    const zweige = [...frist.matchAll(/inputs\.art == '(\w+)' && (\d+)/g)];
-    const treffer = zweige.find((z) => z[1] === art);
-    return treffer ? Number(treffer[2]) : Number(frist.match(/\|\| (\d+)$/)[1]);
-  };
-  assert.equal(fristFuer("last"), 25);
-  assert.equal(fristFuer("dauer"), 80);
-  assert.equal(fristFuer("stress"), 60);
-  for (const art of ["kurz", "spitze", "leer"]) {
-    assert.equal(fristFuer(art), 15);
-  }
-  const profil = szenarienFuerArt({}, "last").anruf;
-  const sekunden = (wert) => Number(wert.slice(0, -1)) * { s: 1, m: 60 }[wert.slice(-1)];
-  const anrufFristSekunden = Number(readFileSync("scripts/last/ablaeufe.js", "utf8").match(/^const ANRUF_FRIST_MS = (\d+);$/m)[1]) / 1000;
-  const bedarfMinuten = (sekunden(profil.duration) + sekunden(profil.gracefulStop) + anrufFristSekunden) / 60;
-  assert.ok(fristFuer("last") > bedarfMinuten);
-});
+function fristFuer(art) {
+  const zeile = job("lastlauf").match(/^ {4}timeout-minutes: \$\{\{ (.+) \}\}$/m);
+  assert.ok(zeile, "timeout-minutes haengt an der Art");
+  const zweige = [...zeile[1].matchAll(/inputs\.art == '(\w+)' && (\d+)/g)];
+  const treffer = zweige.find((zweig) => zweig[1] === art);
+  return treffer ? Number(treffer[2]) : Number(zeile[1].match(/\|\| (\d+)$/)[1]);
+}
+
+const FRISTEN = [
+  ["kurz", 15],
+  ["last", 45],
+  ["spitze", 30],
+  ["dauer", 140],
+  ["stress", 90],
+];
+
+for (const [art, minuten] of FRISTEN) {
+  test(`A2 Workflow: art ${art} bekommt ${minuten} Minuten Frist`, () => {
+    assert.equal(fristFuer(art), minuten);
+  });
+}
+
+for (const [art] of PROFILE.slice(1)) {
+  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil und das Ende des letzten Anrufs`, async () => {
+    const profil = await kundenProfil(art);
+    const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
+    assert.ok(fristFuer(art) * SEKUNDEN_JE.m > dauerS + ANRUF_FRIST_S, `Frist ${fristFuer(art)} min fuer ${dauerS} s Last`);
+  });
+}

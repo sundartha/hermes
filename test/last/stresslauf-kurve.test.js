@@ -1,29 +1,32 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import { test } from "node:test";
 
-import { szenarienFuerArt } from "../../scripts/last/arten.mjs";
 import { ersterEngpass, GRENZEN } from "../../scripts/last/engpass.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
-const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
-const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
+const HTTP_WEITERLEITUNG = 302;
+const JETZT_MS = 1_800_000_000_000;
+const ERSATZ = "https://ersatz-last.example.invalid";
+const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+const METRIKEN_JE_STUFE = 3;
 const UMGEBUNG = Object.freeze({
   ART: "stress",
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_TEST_TOKEN: "test-token-nur-im-test",
-  STAGING_TELNYX_PRIVATE_KEY: PEM,
+  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
+  STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
 });
 const PUNKT = Object.freeze({
-  anrufe: 20,
+  anrufeJeMinute: 20,
   fehlerquoteProzent: 0.1,
   httpP95Ms: 200,
   eventloopP99Ms: 20,
@@ -34,11 +37,11 @@ const punkt = (aenderung = {}) => ({ ...PUNKT, ...aenderung });
 
 const ENGPASS_FAELLE = [
   ["Kurve leer", [], {}, undefined],
-  ["keine Grenze gerissen", [punkt(), punkt({ anrufe: 30 })], {}, undefined],
-  ["Fehlerquote genau 0,5 reisst", [punkt(), punkt({ anrufe: 30, fehlerquoteProzent: 0.5 })], {}, { stufe: 30, groesse: "fehlerquote", wert: 0.5, grenze: 0.5 }],
+  ["keine Grenze gerissen", [punkt(), punkt({ anrufeJeMinute: 30 })], {}, undefined],
+  ["Fehlerquote genau 0,5 reisst", [punkt(), punkt({ anrufeJeMinute: 30, fehlerquoteProzent: 0.5 })], {}, { stufe: 30, groesse: "fehlerquote", wert: 0.5, grenze: 0.5 }],
   ["Fehlerquote knapp darunter haelt", [punkt({ fehlerquoteProzent: 0.49 })], {}, undefined],
   ["http p95 genau 1000 haelt", [punkt({ httpP95Ms: 1000 })], {}, undefined],
-  ["http p95 1001 reisst", [punkt(), punkt({ anrufe: 30, httpP95Ms: 1001 })], {}, { stufe: 30, groesse: "http_p95", wert: 1001, grenze: 1000 }],
+  ["http p95 1001 reisst", [punkt(), punkt({ anrufeJeMinute: 30, httpP95Ms: 1001 })], {}, { stufe: 30, groesse: "http_p95", wert: 1001, grenze: 1000 }],
   ["Eventloop p99 200 haelt", [punkt({ eventloopP99Ms: 200 })], {}, undefined],
   ["Eventloop p99 201 reisst", [punkt({ eventloopP99Ms: 201 })], {}, { stufe: 20, groesse: "eventloop_p99", wert: 201, grenze: 200 }],
   ["ein wartender Pool-Zugriff reisst", [punkt({ dbPoolWartend: 1 })], {}, { stufe: 20, groesse: "db_pool_wartend", wert: 1, grenze: 0 }],
@@ -46,13 +49,13 @@ const ENGPASS_FAELLE = [
   ["Warteschlangenalter 121 s reisst", [punkt({ warteschlangeAlterS: 121 })], {}, { stufe: 20, groesse: "warteschlangenalter", wert: 121, grenze: 120 }],
   [
     "zwei Groessen in derselben Stufe: feste Reihenfolge, die erste zaehlt",
-    [punkt(), punkt({ anrufe: 30, dbPoolWartend: 2, eventloopP99Ms: 500 })],
+    [punkt(), punkt({ anrufeJeMinute: 30, dbPoolWartend: 2, eventloopP99Ms: 500 })],
     {},
     { stufe: 30, groesse: "eventloop_p99", wert: 500, grenze: 200 },
   ],
   [
     "fruehere Stufe gewinnt vor spaeterer Groesse",
-    [punkt({ anrufe: 20, dbPoolWartend: 1 }), punkt({ anrufe: 30, fehlerquoteProzent: 2 })],
+    [punkt({ anrufeJeMinute: 20, dbPoolWartend: 1 }), punkt({ anrufeJeMinute: 30, fehlerquoteProzent: 2 })],
     {},
     { stufe: 20, groesse: "db_pool_wartend", wert: 1, grenze: 0 },
   ],
@@ -66,13 +69,41 @@ for (const [name, kurve, , erwartet] of ENGPASS_FAELLE) {
   });
 }
 
-test("A5 Profil: stress haelt die Stufe als gleichzeitige Anrufe 3 Minuten lang", () => {
-  const basis = { mcp_anmeldung: { executor: "constant-vus" }, anruf: { executor: "per-vu-iterations" } };
-  assert.deepEqual(szenarienFuerArt(basis, "stress", 50), {
-    ...basis,
-    anruf: { executor: "constant-vus", vus: 50, duration: "3m", gracefulStop: "120s", exec: "anruf" },
-  });
+globalThis.__k6 = { antwort: null, zaehler: [], exec: { scenario: { name: "kunde", iterationInTest: 0 }, vu: { idInTest: 1, iterationInScenario: 0 } } };
+globalThis.__ENV = { LAST_KONFIG: "k", LAST_ERGEBNIS: "e" };
+register("./k6-module-attrappe.mjs", import.meta.url);
+const STRESS_TREIBER = Object.freeze({
+  5: () => import("../../scripts/last/ablaeufe.js?art=stress&rate=5"),
+  40: () => import("../../scripts/last/ablaeufe.js?art=stress&rate=40"),
 });
+
+async function stufenProfil(rate) {
+  globalThis.open = () =>
+    JSON.stringify({ art: "stress", rate, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: `${JETZT_MS}-${rate}` });
+  const { options } = await STRESS_TREIBER[rate]();
+  assert.deepEqual(Object.keys(options.scenarios ?? {}), ["kunde"], "der Staging-Treiber hat in jeder Stufe nur das Szenario kunde");
+  const { executor, rate: kundenJeEinheit, timeUnit, duration, preAllocatedVUs, maxVUs } = options.scenarios.kunde;
+  return { executor, kundenJeEinheit, timeUnit, duration, preAllocatedVUs, maxVUs };
+}
+
+const STUFEN_PROFILE = [
+  [5, { executor: "constant-arrival-rate", kundenJeEinheit: 5, timeUnit: "1m", duration: "3m", preAllocatedVUs: 10, maxVUs: 40 }],
+  [40, { executor: "constant-arrival-rate", kundenJeEinheit: 40, timeUnit: "1m", duration: "3m", preAllocatedVUs: 80, maxVUs: 320 }],
+];
+
+for (const [rate, erwartet] of STUFEN_PROFILE) {
+  test(`A5 Profil: stress haelt die Stufe ${rate} als Anrufe je Minute mit constant-arrival-rate 3 Minuten lang`, async () => {
+    assert.deepEqual(await stufenProfil(rate), erwartet);
+  });
+}
+
+async function laufeOhneAbbruch(optionen) {
+  try {
+    return await fuehreStagingLastlaufAus(optionen);
+  } catch (fehler) {
+    return assert.fail(`der Stresslauf mit Ersatz-Werten startet k6, brach aber ab: ${fehler.message}`);
+  }
+}
 
 function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0, alter: 1, stufe }) }) {
   const stand = { urls: [], k6: [], metrikUrls: [] };
@@ -81,20 +112,22 @@ function aufbau({ ergebnisJeStufe, metrik = (stufe) => ({ eventloop: 20, pool: 0
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       stand.metrikUrls.push({ adresse, kopf: optionen.headers, umleitung: optionen.redirect, frist: optionen.signal instanceof AbortSignal });
       const frage = adresse.searchParams.get("query");
-      const stufe = stand.k6.at(-1).anrufe;
+      const stufe = stand.k6.at(-1).rate;
       const werte = metrik(stufe);
       const wert = frage.includes("eventloop") ? werte.eventloop : frage.includes("pool") ? werte.pool : werte.alter;
       return new Response(JSON.stringify({ status: "success", data: { result: [{ value: [0, String(wert)] }] } }), { status: HTTP_OK });
     }
     stand.urls.push(url);
+    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5 }), { status: HTTP_OK });
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
+    if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
-    return ergebnisJeStufe(konfiguration.anrufe);
+    return ergebnisJeStufe(konfiguration.rate);
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"] } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
 }
 
 const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3 } = {}) => ({
@@ -107,21 +140,31 @@ const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3 } = {}) => ({
   ],
 });
 
-test("A5 Stufen: ohne Engpass steigt der Lauf von 20 in Zehnerschritten bis 100", async () => {
+test("A5 Stufen: ohne Engpass steigt der Lauf von 5 ueber 10 in Zehnerschritten bis 100 Anrufe je Minute", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-  const lauf = await fuehreStagingLastlaufAus(optionen);
-  assert.deepEqual(stand.k6.map((konfig) => konfig.anrufe), [20, 30, 40, 50, 60, 70, 80, 90, 100]);
-  assert.ok(stand.k6.every((konfig) => konfig.art === "stress" && konfig.ziele[0] === STAGING_ADRESSE));
-  assert.equal(lauf.kurve.length, 9);
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(stand.k6.map((konfig) => konfig.rate), STUFEN_JE_MINUTE);
+  assert.ok(stand.k6.every((konfig) => konfig.art === "stress" && konfig.kundenweg === true && konfig.ziele[0] === STAGING_ADRESSE));
+  assert.ok(stand.k6.every((konfig) => konfig.webhooks === undefined && konfig.tokens === undefined), "keine Stufe bekommt Webhooks oder ein festes Token");
+  assert.equal(lauf.kurve.length, STUFEN_JE_MINUTE.length);
   assert.equal(lauf.engpass, undefined);
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
 
+test("A5 Stufen: jede Stufe hat eine eigene Aufrufkennung, auch bei gleicher Uhr, damit keine E-Mail in zwei Stufen vorkommt", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
+  await laufeOhneAbbruch(optionen);
+  const kennungen = stand.k6.map((konfig) => konfig.aufrufkennung);
+  assert.ok(kennungen.every((kennung) => typeof kennung === "string" && kennung.includes(String(JETZT_MS))), `Aufrufkennungen aus der Uhr, waren ${kennungen.join(", ")}`);
+  assert.equal(new Set(kennungen).size, STUFEN_JE_MINUTE.length, `jede Stufe hat eine andere Aufrufkennung, waren ${kennungen.join(", ")}`);
+});
+
 test("A5 Stufen: der Lauf endet in der Stufe, in der eine Grenze reisst", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe >= 60 ? 0.7 : 0.1 }) });
-  const lauf = await fuehreStagingLastlaufAus(optionen);
-  assert.deepEqual(stand.k6.map((konfig) => konfig.anrufe), [20, 30, 40, 50, 60]);
-  assert.deepEqual(lauf.engpass, { stufe: 60, groesse: "fehlerquote", wert: 0.7, grenze: 0.5 });
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe >= 40 ? 0.7 : 0.1 }) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(stand.k6.map((konfig) => konfig.rate), [5, 10, 20, 30, 40]);
+  assert.equal(lauf.kurve.length, 5);
+  assert.deepEqual(lauf.engpass, { stufe: 40, groesse: "fehlerquote", wert: 0.7, grenze: 0.5 });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
 
@@ -129,41 +172,41 @@ test("A5 Stufen: eine gerissene Lauf-Schwelle ohne Kurvengroesse beendet den Lau
   const { stand, optionen } = aufbau({
     ergebnisJeStufe: (stufe) => ({ ...ergebnis(), verloreneAnrufe: stufe >= 40 ? 1 : 0 }),
   });
-  const lauf = await fuehreStagingLastlaufAus(optionen);
-  assert.deepEqual(stand.k6.map((konfig) => konfig.anrufe), [20, 30, 40]);
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(stand.k6.map((konfig) => konfig.rate), [5, 10, 20, 30, 40]);
   assert.equal(lauf.engpass, undefined);
   assert.deepEqual(lauf.kurve.at(-1).schwellen, ["verlorene_anrufe"]);
   assert.deepEqual(lauf.kurve[0].schwellen, []);
 });
 
-test("A5 Urteil: reisst schon Stufe 20, ist der Lauf rot", async () => {
+test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis({ fehler: 1 }) });
-  const lauf = await fuehreStagingLastlaufAus(optionen);
+  const lauf = await laufeOhneAbbruch(optionen);
   assert.equal(stand.k6.length, 1);
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fehlerquote"] });
 });
 
-test("A6 Kurve: je Stufe Anrufe, Fehlerquote, http p95, Eventloop p99, Pool wartend und Warteschlangenalter", async () => {
+test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99, Pool wartend und Warteschlangenalter", async () => {
   const { optionen } = aufbau({
-    ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe / 1000, p95: stufe * 5 }),
+    ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe / 1000, p95: stufe * 15 }),
     metrik: (stufe) => ({ eventloop: stufe + 1, pool: 0, alter: stufe + 2 }),
   });
-  const lauf = await fuehreStagingLastlaufAus(optionen);
+  const lauf = await laufeOhneAbbruch(optionen);
   assert.deepEqual(lauf.kurve[1], {
-    anrufe: 30,
-    fehlerquoteProzent: 0.03,
+    anrufeJeMinute: 10,
+    fehlerquoteProzent: 0.01,
     httpP95Ms: 150,
-    eventloopP99Ms: 31,
+    eventloopP99Ms: 11,
     dbPoolWartend: 0,
-    warteschlangeAlterS: 32,
+    warteschlangeAlterS: 12,
     schwellen: [],
   });
 });
 
 test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ueber die 3 Minuten der Stufe", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-  await fuehreStagingLastlaufAus({ ...optionen });
-  assert.equal(stand.metrikUrls.length, 27);
+  await laufeOhneAbbruch({ ...optionen });
+  assert.equal(stand.metrikUrls.length, STUFEN_JE_MINUTE.length * METRIKEN_JE_STUFE);
   const [erste, zweite, dritte] = stand.metrikUrls;
   assert.equal(erste.umleitung, "error");
   assert.equal(erste.frist, true);
@@ -177,7 +220,7 @@ test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ue
 test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfassung", () => {
   const dateien = {};
   const zeilen = [];
-  const kurve = [punkt(), punkt({ anrufe: 30, dbPoolWartend: 3, schwellen: [] })];
+  const kurve = [punkt(), punkt({ anrufeJeMinute: 30, dbPoolWartend: 3, schwellen: [] })];
   const engpass = { stufe: 30, groesse: "db_pool_wartend", wert: 3, grenze: 0 };
   const code = meldeLauf(
     { ergebnis: kurve[0], urteil: { gruen: true, gruende: [] }, kurve, engpass },
@@ -186,25 +229,25 @@ test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfas
   );
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(dateien["kurve.json"]), kurve);
-  assert.match(dateien["zusammenfassung.md"], /Erster Engpass: db_pool_wartend bei 30 gleichzeitigen Anrufen \(Wert 3, Grenze 0\)/);
+  assert.match(dateien["zusammenfassung.md"], /Erster Engpass: db_pool_wartend bei 30 Anrufen je Minute \(Wert 3, Grenze 0\)/);
   assert.equal(zeilen.length, 1);
 });
 
 test("A6 Ausgabe: ohne Engpass nennt die Zusammenfassung die hoechste gehaltene Stufe, die Kurve liegt unter dem Standardnamen", () => {
   const dateien = {};
-  const kurve = [punkt({ schwellen: [] }), punkt({ anrufe: 30, schwellen: [] })];
+  const kurve = [punkt({ schwellen: [] }), punkt({ anrufeJeMinute: 30, schwellen: [] })];
   const werkzeug = { schreibe: (pfad, text) => (dateien[pfad] = text), haengeAn: (pfad, text) => (dateien[pfad] = text), ausgabe: () => undefined };
   meldeLauf({ ergebnis: kurve[0], urteil: { gruen: true, gruende: [] }, kurve, engpass: undefined }, { GITHUB_STEP_SUMMARY: "z.md" }, werkzeug);
-  assert.match(dateien["z.md"], /^## Kapazitätskurve\n\nKein Engpass bis 30 gleichzeitige Anrufe\n$/);
+  assert.match(dateien["z.md"], /^## Kapazitätskurve\n\nKein Engpass bis 30 Anrufe je Minute\n$/);
   assert.deepEqual(JSON.parse(dateien["kapazitaetskurve.json"]), kurve);
 });
 
 test("A6 Ausgabe: eine gerissene Lauf-Schwelle ohne Engpass steht mit Stufe in der Zusammenfassung", () => {
   const dateien = {};
-  const kurve = [punkt({ schwellen: [] }), punkt({ anrufe: 30, schwellen: ["verlorene_anrufe", "wartezeit"] })];
+  const kurve = [punkt({ schwellen: [] }), punkt({ anrufeJeMinute: 30, schwellen: ["verlorene_anrufe", "wartezeit"] })];
   const werkzeug = { schreibe: () => undefined, haengeAn: (pfad, text) => (dateien[pfad] = text), ausgabe: () => undefined };
   meldeLauf({ ergebnis: kurve[0], urteil: { gruen: true, gruende: [] }, kurve, engpass: undefined }, { GITHUB_STEP_SUMMARY: "z.md" }, werkzeug);
-  assert.match(dateien["z.md"], /Schwelle gerissen bei 30 gleichzeitigen Anrufen: verlorene_anrufe, wartezeit/);
+  assert.match(dateien["z.md"], /Schwelle gerissen bei 30 Anrufen je Minute: verlorene_anrufe, wartezeit/);
 });
 
 test("A6 Ausgabe: ohne GITHUB_STEP_SUMMARY wird nur die Kurve geschrieben", () => {
@@ -265,9 +308,9 @@ for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.o
   });
 }
 
-test("A5 Workflow: art kennt stress, der Lauf reicht den Metrik-Zugang weiter, laedt die Kurve hoch und hat 60 Minuten", () => {
+test("A5 Workflow: art kennt stress, der Lauf reicht den Metrik-Zugang weiter, laedt die Kurve hoch und hat 90 Minuten", () => {
   assert.match(STAGING, /^ {10}- dauer\n {10}- stress\n/m);
-  assert.match(STAGING, /^ {4}timeout-minutes: \$\{\{ inputs\.art == 'dauer' && 80 \|\| inputs\.art == 'stress' && 60 \|\| inputs\.art == 'last' && 25 \|\| 15 \}\}$/m);
+  assert.match(STAGING, /^ {4}timeout-minutes: \$\{\{ .*inputs\.art == 'stress' && 90 .*\}\}$/m);
   assert.match(STAGING, /^ {10}STAGING_METRIK_URL: \$\{\{ secrets\.STAGING_METRIK_URL \}\}$/m);
   assert.match(STAGING, /^ {10}STAGING_METRIK_TOKEN: \$\{\{ secrets\.STAGING_METRIK_TOKEN \}\}$/m);
   assert.match(STAGING, /if: \$\{\{ always\(\) && inputs\.art == 'stress' \}\}\n {8}uses: actions\/upload-artifact@[0-9a-f]{40}\n {8}with:\n {10}name: kapazitaetskurve\n {10}path: kapazitaetskurve\.json\n {10}if-no-files-found: ignore/);
