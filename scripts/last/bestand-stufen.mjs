@@ -4,8 +4,12 @@ export const STUFEN = Object.freeze({
   S3: Object.freeze({ kunden: 100_000, anrufe: 5 }),
 });
 
+const MS_JE_SEKUNDE = 1000;
 export const GESPRAECH_MS_HOECHSTENS = 2000;
-export const ANRUF_DAUER_S = 8;
+export const STATUS_TAKT_S = 0.5;
+export const ANRUFLISTE_TAKT_S = 4;
+const ANRUF_RESERVE_S = 7;
+export const ANRUF_DAUER_S = Math.ceil(GESPRAECH_MS_HOECHSTENS / MS_JE_SEKUNDE + ANRUFLISTE_TAKT_S + STATUS_TAKT_S) + ANRUF_RESERVE_S;
 export const KUNDE_GRUNDDAUER_S = 60;
 export const GLEICHZEITIG = 50;
 const LAUFZEIT_TEIL_MIN = 300;
@@ -15,6 +19,11 @@ export const JOB_FRIST_MIN = 350;
 
 export function dauerJeKunde(stufe) {
   return KUNDE_GRUNDDAUER_S + STUFEN[stufe].anrufe * ANRUF_DAUER_S;
+}
+
+export function bedarfJeKunde(stufe) {
+  const { anrufe } = STUFEN[stufe];
+  return { anrufeJeStunde: anrufe, minuten: anrufe };
 }
 
 export function kundenJeTeil(stufe) {

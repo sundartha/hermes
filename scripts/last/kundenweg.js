@@ -5,7 +5,7 @@ import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
-import { STUFEN, teileVon } from "./bestand-stufen.mjs";
+import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN, teileVon } from "./bestand-stufen.mjs";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -16,9 +16,7 @@ const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const NUMMER_TAKT_S = 4;
 const NUMMER_VERSUCHE = 90;
-const STATUS_TAKT_S = 0.5;
 const ANRUF_FRIST_MS = 90000;
-const ANRUFLISTE_TAKT_S = 4;
 const PROZENT = 100;
 const MS_JE_MINUTE = 60000;
 const WEB_ERSTER_BESUCH_MIN = 1;
@@ -257,15 +255,15 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function hatEingehendenBeendeten(kunde, zugang, von) {
+function zaehleEingehendeBeendete(kunde, zugang) {
   const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
-  return Boolean(liste?.calls?.some((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed" && eintrag.counterparty === von));
+  return (liste?.calls ?? []).filter((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed").length;
 }
 
-function warteAufEingehenden(kunde, anruf, von) {
+function warteAufEingehenden(kunde, anruf, vorher) {
   const { hilfen } = kunde;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    if (hatEingehendenBeendeten(kunde, anruf.zugang, von)) {
+    if (zaehleEingehendeBeendete(kunde, anruf.zugang) > vorher) {
       hilfen.beendet.add(1);
       return;
     }
@@ -273,9 +271,10 @@ function warteAufEingehenden(kunde, anruf, von) {
   }
 }
 
-function lasseAnrufen(kunde, token, { nummer, von }) {
+function lasseAnrufen(kunde, token, { nummer, von, hatVerlauf = false }) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
+  const vorher = hatVerlauf ? zaehleEingehendeBeendete(kunde, zugang) : 0;
   const beginn = Date.now();
   const antwort = hilfen.senden({
     route: "route_eingehend",
@@ -289,7 +288,7 @@ function lasseAnrufen(kunde, token, { nummer, von }) {
     return false;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang }, von);
+  warteAufEingehenden(kunde, { beginn, zugang }, vorher);
   return true;
 }
 
@@ -343,7 +342,7 @@ export function bestandskunde(kunde) {
   }
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
     const ziel = zielnummer(index * anrufe + nummer);
-    const gestartet = wirdAngerufen(nummer) ? lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel }) : rufeAn(kunde, token, ziel);
+    const gestartet = wirdAngerufen(nummer) ? lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel, hatVerlauf: nummer > 0 }) : rufeAn(kunde, token, ziel);
     if (!gestartet) fehler(kunde, "bestand_anruf", `Kunde ${index} Anruf ${nummer} nicht gestartet`);
   }
 }
