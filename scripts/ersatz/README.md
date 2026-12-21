@@ -63,6 +63,12 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 
 Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>` an die Adresse an, auf die Hermes beim Login weiterleitet, und nennt dieselbe E-Mail am `authorization_endpoint` der MCP-Anmeldung. Nur dann gehören Web-Sitzung und MCP-Token zum selben Kunden. Ohne `login_hint` entsteht ein neuer Kunde.
 
+## `GET /ersatz/pfade`
+
+Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.
+
+Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle und Abrufdatum stehen in jeder Datei. Neu erzeugt werden sie mit `node test/last/anbieter-beschreibungen/erzeugen.mjs <anbieter> <originaldatei> <quelle> <abgerufen>`.
+
 ## `GET /status`
 
 | Feld | Bedeutung |

@@ -14,6 +14,7 @@ import { erzeugeWorkos } from "./workos.mjs";
 
 const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
+const PFADE_PFAD = "/ersatz/pfade";
 const STANDARD_GESPRAECH_MS = 50_000;
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
@@ -119,9 +120,12 @@ export function erzeugeServer(umgebung) {
       unbekanntePfade: unbekannt.liste(),
     });
 
+  const zeigePfade = (antwort) => antworteJson(antwort, HTTP_OK, DIENSTE.flatMap((dienst) => dienst.wege.map(({ methode, vorlage }) => ({ dienst: dienst.name, methode, vorlage }))));
+
   const verarbeite = (anfrage, antwort) => {
     const pfad = new URL(anfrage.url, "http://ersatz").pathname;
     if (pfad === STATUS_PFAD) return zeigeStatus(antwort);
+    if (pfad === PFADE_PFAD && anfrage.method === "GET") return zeigePfade(antwort);
     const dienst = DIENSTE.find((kandidat) => kandidat.passt(anfrage.method, pfad));
     if (!dienst) return nichtUmgesetzt({ anfrage, antwort, pfad });
     const zugangsArt = dienst.zugang?.(anfrage.method, pfad);
