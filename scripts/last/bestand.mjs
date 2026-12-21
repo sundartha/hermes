@@ -93,9 +93,22 @@ function teil(stufe, kontext) {
     if (groesse >= GROESSE_GRENZE_BYTES) abbruch("groessengrenze");
     const { kundenAb, kunden } = eintrag;
     const bestand = { stufe, teil: nummer, kundenAb, kunden, anrufe: STUFEN[stufe].anrufe };
-    await kontext.fuehreAus(kontext.k6Befehl, { bestand, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang });
+    const ergebnis = await kontext.fuehreAus(kontext.k6Befehl, { bestand, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang });
+    if (ergebnis?.ablaufFehler > 0 || ergebnis?.verpassteStarts > 0) abbruch("ablauf_fehler");
     return EXIT_GRUEN;
   });
+}
+
+const ABBRUCH_VORSATZ = "Staging-Lastlauf abgebrochen: ";
+
+async function meldeGrund(kontext, arbeit) {
+  try {
+    return await arbeit();
+  } catch (fehler) {
+    const meldung = String(fehler?.message ?? "");
+    if (meldung.startsWith(ABBRUCH_VORSATZ)) kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, `grund=${meldung.slice(ABBRUCH_VORSATZ.length)}\n`);
+    throw fehler;
+  }
 }
 
 function fasseZusammen(ergebnis) {
@@ -107,7 +120,7 @@ function fasseZusammen(ergebnis) {
     `- Laufzeit in Sekunden: ${ergebnis.laufzeitS}`,
     `- Größe der Datenbank vorher in Bytes: ${ergebnis.groesseVorherBytes}`,
     `- Größe der Datenbank nachher in Bytes: ${ergebnis.groesseNachherBytes}`,
-    `- Anlegen: ${ergebnis.anlegen}`,
+    `- Anlegen: ${ergebnis.anlegen}${ergebnis.anlegenGrund ? ` (Grund: ${ergebnis.anlegenGrund})` : ""}`,
     "",
   ].join("\n");
 }
@@ -131,13 +144,14 @@ async function abschliessen(stufe, kontext) {
     groesseVorherBytes: vorher,
     groesseNachherBytes: nachher,
     anlegen: (kontext.umgebung.ANLEGEN_ERGEBNIS ?? "").trim() || "unbekannt",
+    anlegenGrund: (kontext.umgebung.ANLEGEN_GRUND ?? "").trim(),
   };
   if (kontext.umgebung.GITHUB_STEP_SUMMARY) kontext.haengeAn(kontext.umgebung.GITHUB_STEP_SUMMARY, fasseZusammen(ergebnis));
   kontext.ausgabe(JSON.stringify(ergebnis));
-  return bestand.kunden < kunden ? EXIT_ROT : EXIT_GRUEN;
+  return bestand.kunden < kunden || bestand.anrufe < bestand.kunden ? EXIT_ROT : EXIT_GRUEN;
 }
 
-const MODI = Object.freeze({ vorbereiten, teil, abschliessen });
+const MODI = Object.freeze({ vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
 
 function standardWerkzeuge() {
   return {

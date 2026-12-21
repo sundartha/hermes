@@ -48,18 +48,13 @@ export function testmandanten(verbindung) {
 }
 
 async function zaehleGruppe(verbindung, mandanten) {
-  let anrufe = 0;
-  await verbindung.query("BEGIN READ ONLY");
-  try {
-    for (const mandant of mandanten) {
-      await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
-      const { rows } = await verbindung.query("SELECT count(*)::text AS zahl FROM call");
-      anrufe += Number(rows[0].zahl);
-    }
-  } finally {
-    await verbindung.query("ROLLBACK");
-  }
-  return anrufe;
+  const anweisungen = mandanten.flatMap((mandant) => [
+    `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
+    "SELECT count(*)::text AS zahl FROM call",
+  ]);
+  const ergebnisse = [].concat(await verbindung.query(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`));
+  const zaehlungen = ergebnisse.filter((ergebnis) => ergebnis.fields[0]?.name === "zahl");
+  return zaehlungen.reduce((summe, ergebnis) => summe + Number(ergebnis.rows[0].zahl), 0);
 }
 
 export function zaehleBestand(verbindung) {
@@ -73,9 +68,24 @@ export function zaehleBestand(verbindung) {
   });
 }
 
+const SCHWACHE_MODI = Object.freeze(["disable", "allow", "prefer", "no-verify"]);
+const GRUND_OHNE_TLS = "datenbank_ohne_tls";
+
+function pruefeTls(adresse) {
+  let modus;
+  try {
+    modus = new URL(adresse).searchParams.get("sslmode");
+  } catch {
+    throw new BestandDatenbankFehler(GRUND_FEHLER);
+  }
+  if (SCHWACHE_MODI.includes(modus)) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+}
+
 export async function oeffneBestandDatenbank(adresse) {
+  pruefeTls(adresse);
   const verbindung = new pg.Client({
     connectionString: adresse,
+    ssl: { rejectUnauthorized: true },
     connectionTimeoutMillis: VERBINDUNG_FRIST_MS,
     statement_timeout: ABFRAGE_FRIST_MS,
   });

@@ -73,7 +73,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 
 - Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
-- Das Secret `STAGING_DATENBANK_URL`: die Adresse der Datenbank von `staging-last` (derselbe Wert wie dort `DATABASE_URL`), mit `sslmode=require`. Sie erscheint in keiner Ausgabe.
+- Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 

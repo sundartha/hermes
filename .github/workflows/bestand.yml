@@ -55,6 +55,8 @@ jobs:
     needs: vorbereiten
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    outputs:
+      grund: ${{ steps.teil.outputs.grund }}
     strategy:
       max-parallel: 1
       fail-fast: true
@@ -77,6 +79,7 @@ jobs:
           k6-version: "1.8.2"
 
       - name: Teil anlegen
+        id: teil
         env:
           BESTAND: ${{ inputs.bestand }}
           TEIL: ${{ matrix.teil }}
@@ -91,7 +94,7 @@ jobs:
     needs: [vorbereiten, anlegen]
     if: ${{ always() && needs.vorbereiten.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -109,5 +112,6 @@ jobs:
           GROESSE_VORHER: ${{ needs.vorbereiten.outputs.groesse_vorher }}
           BEGINN_MS: ${{ needs.vorbereiten.outputs.beginn_ms }}
           ANLEGEN_ERGEBNIS: ${{ needs.anlegen.result }}
+          ANLEGEN_GRUND: ${{ needs.anlegen.outputs.grund }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs abschliessen
