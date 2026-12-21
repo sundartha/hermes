@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       art:
-        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last 20 Anrufe 10 Minuten, spitze bis 40 Anrufe, dauer 20 Anrufe 60 Minuten, stress in Stufen ab 20 mit Kapazitätskurve)
+        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
         type: choice
         default: kurz
         options:
@@ -35,7 +35,7 @@ permissions:
 
 concurrency:
   group: staging-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 jobs:
   entscheiden:
