@@ -5,7 +5,8 @@ import { Counter, Trend } from "k6/metrics";
 
 import { kundenSzenarien } from "./arten.mjs";
 import { baueErgebnis, CI_ROUTEN, fehlerZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
-import { kundenweg, neukunde, webBesuch } from "./kundenweg.js";
+import { szenarioFuer } from "./bestand-stufen.mjs";
+import { bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -45,7 +46,7 @@ const SZENARIEN = {
   app_login: { executor: "per-vu-iterations", vus: 2, iterations: 5, maxDuration: "60s", exec: "appLogin" },
 };
 
-const szenarien = konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+const szenarien = konfig.bestand ? { bestand: szenarioFuer(konfig.bestand) } : konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 
 export const options = { scenarios: szenarien };
 
@@ -209,6 +210,10 @@ export function kunde() {
 
 export function web() {
   webBesuch(alsKunde());
+}
+
+export function bestandskunde() {
+  bestandskundeWeg(alsKunde());
 }
 
 export function neukunden() {

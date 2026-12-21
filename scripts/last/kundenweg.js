@@ -5,6 +5,7 @@ import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
+import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN, teileVon } from "./bestand-stufen.mjs";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -15,9 +16,7 @@ const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const NUMMER_TAKT_S = 4;
 const NUMMER_VERSUCHE = 90;
-const STATUS_TAKT_S = 0.5;
 const ANRUF_FRIST_MS = 90000;
-const ANRUFLISTE_TAKT_S = 4;
 const PROZENT = 100;
 const MS_JE_MINUTE = 60000;
 const WEB_ERSTER_BESUCH_MIN = 1;
@@ -227,17 +226,21 @@ function warteAufEreignisse(kunde, anruf) {
   return undefined;
 }
 
-function mobilnummer() {
-  return `${ZIEL_VORWAHL}${String(exec.scenario.iterationInTest).padStart(ZIEL_STELLEN, "0")}`;
+function zielnummer(nummer) {
+  return `${ZIEL_VORWAHL}${String(nummer).padStart(ZIEL_STELLEN, "0")}`;
 }
 
-function rufeAn(kunde, token) {
+function mobilnummer() {
+  return zielnummer(exec.scenario.iterationInTest);
+}
+
+function rufeAn(kunde, token, ziel) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
   const beginn = Date.now();
-  const argumente = { to: mobilnummer(), objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
+  const argumente = { to: ziel, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
   const angelegt = hilfen.werkzeugErgebnis({ ...zugang, route: "route_place_call", name: "place_call", argumente });
-  if (!angelegt) return;
+  if (!angelegt) return false;
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
   const status = warteBisGespraech(kunde, anruf);
@@ -245,17 +248,35 @@ function rufeAn(kunde, token) {
   const abfrage = { ...zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
   const ergebnis = hilfen.werkzeugErgebnis(abfrage);
   if (ergebnis && ende === "completed") hilfen.beendet.add(1);
+  return true;
 }
+
+const VORHER_VERSUCHE = 3;
 
 function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function warteAufEingehenden(kunde, anruf) {
+function leseEingehende(kunde, zugang) {
+  const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
+  if (!liste) return null;
+  return (liste.calls ?? []).filter((eintrag) => eintrag.direction === "inbound");
+}
+
+function leseEingehendeVorher(kunde, zugang) {
+  for (let versuch = 0; versuch < VORHER_VERSUCHE; versuch += 1) {
+    const eingehende = leseEingehende(kunde, zugang);
+    if (eingehende) return eingehende;
+    sleep(ANRUFLISTE_TAKT_S);
+  }
+  return null;
+}
+
+function warteAufEingehenden(kunde, anruf, bekannt) {
   const { hilfen } = kunde;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    const liste = hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
-    if (liste?.calls?.some((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed")) {
+    const eingehende = leseEingehende(kunde, anruf.zugang) ?? [];
+    if (eingehende.some((eintrag) => !bekannt.has(eintrag.id) && eintrag.status === "completed")) {
       hilfen.beendet.add(1);
       return;
     }
@@ -263,22 +284,26 @@ function warteAufEingehenden(kunde, anruf) {
   }
 }
 
-function lasseAnrufen(kunde, token, nummer) {
+function lasseAnrufen(kunde, token, { nummer, von }) {
   const { konfig, hilfen } = kunde;
+  const zugang = { ziel: konfig.ziele[0], token };
+  const vorher = leseEingehendeVorher(kunde, zugang);
+  if (!vorher) return false;
   const beginn = Date.now();
   const antwort = hilfen.senden({
     route: "route_eingehend",
     url: `${konfig.ersatz}/ersatz/eingehend`,
-    koerper: JSON.stringify({ from: mobilnummer(), to: nummer }),
+    koerper: JSON.stringify({ from: von, to: nummer }),
     kopf: { ...JSON_KOPF, Authorization: `Bearer ${konfig.ersatzZugang}` },
     erwartet: HTTP_OK,
   });
   if (antwort.status !== HTTP_OK) {
     fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
-    return;
+    return false;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang: { ziel: konfig.ziele[0], token } });
+  warteAufEingehenden(kunde, { beginn, zugang }, new Set(vorher.map((eintrag) => eintrag.id)));
+  return true;
 }
 
 function meldeAn(kunde, email) {
@@ -286,16 +311,23 @@ function meldeAn(kunde, email) {
   return loginBeiHermes(kunde, email);
 }
 
-function neuerKunde(kunde) {
-  const email = emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, exec.scenario.iterationInTest);
+function neuerKunde(kunde, email) {
   const sitzung = meldeAn(kunde, email);
   if (!sitzung || !schliesseAboAb(kunde, sitzung)) return null;
   const nummer = warteAufNummer(kunde, sitzung);
   return nummer ? { email, nummer } : null;
 }
 
+function ueblicheEmail(kunde) {
+  return emailFuer(kunde.konfig.aufrufkennung, exec.scenario.name, exec.scenario.iterationInTest);
+}
+
 export function neukunde(kunde) {
-  neuerKunde(kunde);
+  neuerKunde(kunde, ueblicheEmail(kunde));
+}
+
+export function bestandEmail(index) {
+  return `k6-bestand-${index}@last.invalid`;
 }
 
 function wirdAngerufen(iteration) {
@@ -303,12 +335,28 @@ function wirdAngerufen(iteration) {
 }
 
 export function kundenweg(kunde) {
-  const neu = neuerKunde(kunde);
+  const neu = neuerKunde(kunde, ueblicheEmail(kunde));
   if (!neu) return;
   const token = holeToken(kunde, neu.email);
   if (!token) return;
-  if (wirdAngerufen(exec.scenario.iterationInTest)) lasseAnrufen(kunde, token, neu.nummer);
-  else rufeAn(kunde, token);
+  if (wirdAngerufen(exec.scenario.iterationInTest)) lasseAnrufen(kunde, token, { nummer: neu.nummer, von: mobilnummer() });
+  else rufeAn(kunde, token, mobilnummer());
+}
+
+export function bestandskunde(kunde) {
+  const { stufe, teil } = kunde.konfig.bestand;
+  const { kundenAb } = teileVon(stufe)[teil];
+  const { anrufe } = STUFEN[stufe];
+  const index = kundenAb + exec.scenario.iterationInTest;
+  const email = bestandEmail(index);
+  const neu = neuerKunde(kunde, email);
+  const token = neu ? holeToken(kunde, email) : null;
+  if (!token) return;
+  for (let nummer = 0; nummer < anrufe; nummer += 1) {
+    const ziel = zielnummer(index * anrufe + nummer);
+    if (wirdAngerufen(nummer)) lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel });
+    else rufeAn(kunde, token, ziel);
+  }
 }
 
 function angelegterKunde(konfig) {
