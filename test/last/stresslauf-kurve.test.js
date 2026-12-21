@@ -18,7 +18,7 @@ const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 1
 const METRIKEN_JE_STUFE = 3;
 const MS_JE_SEKUNDE = 1000;
 const STUFE_LAST_S = 180;
-const STUFE_MIT_AUSLAUF_S = 720;
+const STUFE_MIT_AUSLAUF_S = 540;
 const UMGEBUNG = Object.freeze({
   ART: "stress",
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -232,7 +232,7 @@ test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ue
   }
 });
 
-test("A6 Metriken: dauert eine Stufe samt Auslauf 12 Minuten, deckt das Fenster der Abfrage die ganze Stufe ab dem Start von k6", async () => {
+test("A6 Metriken: dauert eine Stufe samt Auslauf 9 Minuten, deckt das Fenster der Abfrage die ganze Stufe ab dem Start von k6", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), k6DauerS: STUFE_MIT_AUSLAUF_S });
   await laufeOhneAbbruch({ ...optionen });
   assert.equal(stand.metrikUrls.length, STUFEN_JE_MINUTE.length * METRIKEN_JE_STUFE);

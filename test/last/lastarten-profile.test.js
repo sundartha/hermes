@@ -20,6 +20,8 @@ const UEBRIGE_ANFRAGEN_JE_KUNDE = 10;
 const UEBRIGE_ANFRAGE_BUDGET_S = 1;
 const LAUFENDES_EREIGNIS_WARTEN_S = 20;
 const STRESS_RESERVE_MIN = 15;
+const AUSLAUF_MIN = 10;
+const FRIST_RESERVE_MIN = 3;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
@@ -219,12 +221,20 @@ for (const [art, minuten] of FRISTEN) {
   });
 }
 
-for (const [art] of PROFILE.slice(1)) {
-  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil und den Auslauf der letzten Kunden`, async () => {
+for (const [art] of PROFILE) {
+  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
     const profil = await kundenProfil(art);
     const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
     const auslaufS = sekunden(profil.gracefulStop);
-    assert.ok(fristFuer(art) * SEKUNDEN_JE.m > dauerS + auslaufS, `Frist ${fristFuer(art)} min fuer ${dauerS} s Last und ${auslaufS} s Auslauf`);
+    const noetigS = dauerS + auslaufS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+    assert.ok(fristFuer(art) * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer(art)} min fuer ${dauerS} s Last, ${auslaufS} s Auslauf und ${FRIST_RESERVE_MIN} min Reserve`);
+  });
+}
+
+for (const art of ["kurz", "last", "spitze", "dauer", "stress"]) {
+  test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von 10 Minuten`, async () => {
+    const profil = await kundenProfil(art);
+    assert.equal(sekunden(profil.gracefulStop), AUSLAUF_MIN * SEKUNDEN_JE.m, `gracefulStop ist 10 Minuten, war ${profil.gracefulStop}`);
   });
 }
 
