@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE } from "./hilfe.mjs";
 
@@ -16,7 +16,6 @@ const TOKEN_GUELTIG = `${TOKEN_STUNDEN}h`;
 const WORKOS_TOKEN_GUELTIG = "1h";
 const KENNUNG_VORSATZ = "user_";
 const ERSATZ_DOMAIN = "ersatz.invalid";
-const SCHLUESSEL_KENNUNG = "ersatz-aussteller";
 const STANDARD_SCOPES = "openid email offline_access";
 
 const AUTHORIZE_PFAD = "/user_management/authorize";
@@ -56,7 +55,10 @@ function erzeugeCodeSpeicher() {
   return {
     lege(daten) {
       const jetzt = Date.now();
-      for (const [code, eintrag] of codes) if (eintrag.ablauf <= jetzt) codes.delete(code);
+      for (const [altCode, eintrag] of codes) {
+        if (eintrag.ablauf > jetzt) break;
+        codes.delete(altCode);
+      }
       if (codes.size >= CODES_HOECHSTENS) return null;
       const code = randomBytes(CODE_BYTES).toString("base64url");
       codes.set(code, { ...daten, ablauf: jetzt + CODE_GUELTIG_MS });
@@ -107,21 +109,24 @@ function meldeAb(antwort, abfrage, hermes) {
 
 export function erzeugeWorkos(umgebung) {
   const adresse = (umgebung.ERSATZ_ADRESSE ?? `http://127.0.0.1:${umgebung.PORT}`).replace(/\/+$/, "");
-  const schluessel = generateKeyPair("RS256", { extractable: true });
+  const schluessel = generateKeyPair("RS256", { extractable: true }).then(async (paar) => ({
+    ...paar,
+    kennung: await calculateJwkThumbprint(await exportJWK(paar.publicKey)),
+  }));
   const workosCodes = erzeugeCodeSpeicher();
   const ausstellerCodes = erzeugeCodeSpeicher();
 
   const signiere = async (ansprueche, { aussteller, publikum, gueltig }) => {
-    const { privateKey } = await schluessel;
-    const kopf = new SignJWT(ansprueche).setProtectedHeader({ alg: "RS256", kid: SCHLUESSEL_KENNUNG });
+    const { privateKey, kennung } = await schluessel;
+    const kopf = new SignJWT(ansprueche).setProtectedHeader({ alg: "RS256", kid: kennung });
     const jwt = kopf.setIssuer(aussteller).setIssuedAt().setExpirationTime(gueltig);
     return (publikum ? jwt.setAudience(publikum) : jwt).sign(privateKey);
   };
 
   const zeigeJwks = async (antwort) => {
-    const { publicKey } = await schluessel;
+    const { publicKey, kennung } = await schluessel;
     const jwk = await exportJWK(publicKey);
-    antworteJson(antwort, HTTP_OK, { keys: [{ ...jwk, kid: SCHLUESSEL_KENNUNG, alg: "RS256", use: "sig" }] });
+    antworteJson(antwort, HTTP_OK, { keys: [{ ...jwk, kid: kennung, alg: "RS256", use: "sig" }] });
   };
 
   const zeigeDiscovery = (antwort) =>
