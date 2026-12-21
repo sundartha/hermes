@@ -7,6 +7,7 @@ import { b64encode } from "k6/encoding";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_BEGRENZT = 429;
+const HTTP_VERBOTEN = 403;
 const SITZUNGS_COOKIE = "__Host-session";
 const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
@@ -97,6 +98,7 @@ function loginBeiHermes(kunde, email) {
   }
   const kopf = { Cookie: cookieKopf(start.cookies) };
   const rueckleitung = hilfen.senden({ route: ROUTE_LOGIN, methode: "GET", url: zurueck, kopf, erwartet: HTTP_WEITERLEITUNG });
+  if (rueckleitung.status === HTTP_BEGRENZT) return fehler(kunde, ROUTE_LOGIN, "login_begrenzt");
   const sitzung = cookieWert(rueckleitung, SITZUNGS_COOKIE);
   return sitzung ? `${SITZUNGS_COOKIE}=${sitzung}` : fehler(kunde, ROUTE_LOGIN, "sitzung_fehlt");
 }
@@ -118,7 +120,7 @@ function warteAufNummer(kunde, sitzung) {
   const { konfig, hilfen } = kunde;
   const url = `${konfig.ziele[0]}/api/self-service/state`;
   for (let versuch = 1; versuch <= NUMMER_VERSUCHE; versuch += 1) {
-    const stand = hilfen.senden({ route: "route_kontostand", methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: HTTP_OK });
+    const stand = hilfen.senden({ route: "route_kontostand", methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
     if (hatNummer(stand)) return true;
     if (versuch < NUMMER_VERSUCHE) sleep(NUMMER_TAKT_S);
   }

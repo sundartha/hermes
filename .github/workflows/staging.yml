@@ -172,7 +172,7 @@ jobs:
     name: Lastlauf gegen Staging
     if: github.event_name == 'workflow_dispatch' && inputs.lastlauf && !inputs.alarmprobe
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 90 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || 15 }}
+    timeout-minutes: ${{ inputs.art == 'dauer' && 140 || inputs.art == 'stress' && 135 || inputs.art == 'last' && 45 || inputs.art == 'spitze' && 30 || 15 }}
     concurrency:
       group: staging-push
       cancel-in-progress: false
