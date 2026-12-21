@@ -352,7 +352,12 @@ async function liste(werte, pfad, huelle) {
   const kopf = { authorization: "Bearer " + werte.renderSchluessel };
   const eintraege = await renderListe(werte.renderUrl + pfad, kopf, huelle);
   if (eintraege === null) throw new Unvollstaendig(huelle);
-  return eintraege;
+  return huelle === "envVar" ? eintraege.map(oeffentlicherTeil) : eintraege;
+}
+
+function oeffentlicherTeil(eintrag) {
+  const { key, value } = eintrag ?? {};
+  return { key, value: OEFFENTLICH.has(key) ? value : undefined };
 }
 
 function variablenKarte(eintraege) {
