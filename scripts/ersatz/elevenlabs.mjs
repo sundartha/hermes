@@ -90,7 +90,7 @@ export function erzeugeElevenlabs(umgebung) {
     const groesse = Math.max(Number(abfrage.get("page_size")) || STANDARD_SEITE, 1);
     const passend = [...gespraeche].filter(([, gespraech]) => gespraech.beginn / MS_JE_SEKUNDE >= seit).reverse();
     const conversations = passend.slice(0, groesse).map(([kennung, gespraech]) => ({ conversation_id: kennung, status: gespraech.status }));
-    return antworteJson(antwort, HTTP_OK, { conversations, has_more: false });
+    return antworteJson(antwort, HTTP_OK, { conversations, has_more: passend.length > groesse });
   };
   const loesche = (pfad, antwort) => {
     const kennung = pfad.slice(KONVERSATION_VORSATZ.length);
