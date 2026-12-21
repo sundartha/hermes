@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, sendeAnHermes } from "./hilfe.mjs";
+import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 
 const HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
@@ -27,9 +27,12 @@ const CHECKOUT = "/v1/checkout/sessions";
 const ABOS = "/v1/subscriptions";
 const EREIGNISSE = "/v1/events";
 const PORTAL = "/v1/billing_portal/sessions";
-const ZAHLUNGSMITTEL_MUSTER = /^\/v1\/payment_methods\/([^/]+)$/;
-const PREIS_MUSTER = /^\/v1\/prices\/([^/]+)$/;
-const ABO_MUSTER = /^\/v1\/subscriptions\/([^/]+)$/;
+const ZAHLUNGSMITTEL_VORLAGE = "/v1/payment_methods/{payment_method}";
+const ZAHLUNGSMITTEL_MUSTER = musterVon(ZAHLUNGSMITTEL_VORLAGE);
+const PREIS_VORLAGE = "/v1/prices/{price}";
+const PREIS_MUSTER = musterVon(PREIS_VORLAGE);
+const ABO_VORLAGE = "/v1/subscriptions/{subscription_exposed_id}";
+const ABO_MUSTER = musterVon(ABO_VORLAGE);
 
 const kennung = (vorsatz) => `${vorsatz}_${randomBytes(KENNUNG_BYTES).toString("hex")}`;
 const jetztS = () => Math.floor(Date.now() / MS_JE_SEKUNDE);
@@ -152,23 +155,23 @@ export function erzeugeStripe(umgebung) {
 
   const zeigePortal = (antwort) => antworteJson(antwort, HTTP_OK, { id: kennung("bps"), object: "billing_portal.session", url: PORTAL_ADRESSE });
 
-  const wege = [
-    ["POST", (pfad) => pfad === KUNDEN, ({ antwort, roh }) => legeKundeAn(antwort, roh)],
-    ["POST", (pfad) => pfad === CHECKOUT, ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
-    ["POST", (pfad) => pfad === PORTAL, ({ antwort }) => zeigePortal(antwort)],
-    ["GET", (pfad) => pfad === ABOS, ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
-    ["GET", (pfad) => ABO_MUSTER.test(pfad), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
-    ["GET", (pfad) => pfad === EREIGNISSE, ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],
-    ["GET", (pfad) => ZAHLUNGSMITTEL_MUSTER.test(pfad), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
-    ["GET", (pfad) => PREIS_MUSTER.test(pfad), ({ antwort, pfad }) => zeigePreis(antwort, decodeURIComponent(PREIS_MUSTER.exec(pfad)[1]))],
+  const behandler = [
+    [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
+    [weg("POST", CHECKOUT), ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
+    [weg("POST", PORTAL), ({ antwort }) => zeigePortal(antwort)],
+    [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
+    [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
+    [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],
+    [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
+    [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => zeigePreis(antwort, decodeURIComponent(PREIS_MUSTER.exec(pfad)[1]))],
   ];
-  const finde = (methode, pfad) => wege.find(([weg, passt]) => weg === methode && passt(pfad))?.[2];
+  const finde = (methode, pfad) => behandler.find(([eintrag]) => eintrag.methode === methode && eintrag.muster.test(pfad))?.[1];
 
   return {
     name: "stripe",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { error: { type: "api_error", message: "Ersatz: erfundener Fehler" } }),
     zugang: (methode, pfad) => (pfad.startsWith("/v1/") ? "bearer" : null),
-    passt: (methode, pfad) => Boolean(finde(methode, pfad)),
+    wege: behandler.map(([eintrag]) => eintrag),
     behandle(kontext) {
       finde(kontext.methode, kontext.pfad)(kontext);
     },

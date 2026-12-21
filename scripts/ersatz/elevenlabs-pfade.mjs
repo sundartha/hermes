@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, jsonVon } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_ZU_VIELE, jsonVon, weg } from "./hilfe.mjs";
 
-const NUMMERN_MUSTER = /^\/v1\/convai\/phone-numbers$/;
-const NUMMER_MUSTER = /^\/v1\/convai\/phone-numbers\/([^/]+)$/;
-const EINSTELLUNGEN_MUSTER = /^\/v1\/convai\/settings$/;
-const GEHEIMNISSE_MUSTER = /^\/v1\/convai\/secrets$/;
-const GEHEIMNIS_MUSTER = /^\/v1\/convai\/secrets\/([^/]+)$/;
-const AGENT_MUSTER = /^\/v1\/convai\/agents\/([^/]+)$/;
+const NUMMERN_VORLAGE = "/v1/convai/phone-numbers";
+const NUMMER_VORLAGE = "/v1/convai/phone-numbers/{phone_number_id}";
+const EINSTELLUNGEN_VORLAGE = "/v1/convai/settings";
+const GEHEIMNISSE_VORLAGE = "/v1/convai/secrets";
+const GEHEIMNIS_VORLAGE = "/v1/convai/secrets/{secret_id}";
+const AGENT_VORLAGE = "/v1/convai/agents/{agent_id}";
 
 const unbekannt = (antwort) => antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { detail: "unbekannt" });
 const voll = (antwort) => antworteJson(antwort, HTTP_ZU_VIELE, { detail: "Ersatz: Bestand voll" });
@@ -69,25 +69,25 @@ export function erzeugeConvaiPfade() {
   const einstellungenAendern = ({ antwort, koerper }) => ok(antwort, Object.assign(zustand, { einstellungen: { ...zustand.einstellungen, ...koerper } }).einstellungen);
 
   const ROUTEN = [
-    ["GET", NUMMERN_MUSTER, ({ antwort }) => ok(antwort, [...nummern.values()])],
-    ["POST", NUMMERN_MUSTER, nummerAnlegen],
-    ["GET", NUMMER_MUSTER, nummerLesen],
-    ["PATCH", NUMMER_MUSTER, nummerAendern],
-    ["DELETE", NUMMER_MUSTER, nummerLoeschen],
-    ["GET", EINSTELLUNGEN_MUSTER, ({ antwort }) => ok(antwort, zustand.einstellungen)],
-    ["PATCH", EINSTELLUNGEN_MUSTER, einstellungenAendern],
-    ["GET", GEHEIMNISSE_MUSTER, geheimnisListe],
-    ["POST", GEHEIMNISSE_MUSTER, geheimnisAnlegen],
-    ["PATCH", GEHEIMNIS_MUSTER, geheimnisAendern],
-    ["GET", AGENT_MUSTER, ({ antwort, treffer }) => ok(antwort, { agent_id: treffer[1], name: "Ersatz-Agent", conversation_config: {} })],
+    [weg("GET", NUMMERN_VORLAGE), ({ antwort }) => ok(antwort, [...nummern.values()])],
+    [weg("POST", NUMMERN_VORLAGE), nummerAnlegen],
+    [weg("GET", NUMMER_VORLAGE), nummerLesen],
+    [weg("PATCH", NUMMER_VORLAGE), nummerAendern],
+    [weg("DELETE", NUMMER_VORLAGE), nummerLoeschen],
+    [weg("GET", EINSTELLUNGEN_VORLAGE), ({ antwort }) => ok(antwort, zustand.einstellungen)],
+    [weg("PATCH", EINSTELLUNGEN_VORLAGE), einstellungenAendern],
+    [weg("GET", GEHEIMNISSE_VORLAGE), geheimnisListe],
+    [weg("POST", GEHEIMNISSE_VORLAGE), geheimnisAnlegen],
+    [weg("PATCH", GEHEIMNIS_VORLAGE), geheimnisAendern],
+    [weg("GET", AGENT_VORLAGE), ({ antwort, treffer }) => ok(antwort, { agent_id: treffer[1], name: "Ersatz-Agent", conversation_config: {} })],
   ];
-  const finde = (methode, pfad) => ROUTEN.find(([art, muster]) => art === methode && muster.test(pfad));
+  const finde = (methode, pfad) => ROUTEN.find(([eintrag]) => eintrag.methode === methode && eintrag.muster.test(pfad));
 
   return {
-    passt: (methode, pfad) => finde(methode, pfad) !== undefined,
+    wege: ROUTEN.map(([eintrag]) => eintrag),
     behandle({ methode, pfad, abfrage, roh, antwort }) {
-      const [, muster, behandle] = finde(methode, pfad);
-      return behandle({ antwort, abfrage, treffer: muster.exec(pfad), koerper: jsonVon(roh) });
+      const [eintrag, behandle] = finde(methode, pfad);
+      return behandle({ antwort, abfrage, treffer: eintrag.muster.exec(pfad), koerper: jsonVon(roh) });
     },
   };
 }

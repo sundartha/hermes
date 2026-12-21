@@ -44,3 +44,15 @@ export function pfadMitAbfrage(adresse) {
 
 export const HTTP_ZU_VIELE = 429;
 export const HOECHSTENS_EINTRAEGE = 1000;
+
+const PLATZHALTER = /\{[^/{}]+\}/;
+const maskiere = (text) => text.replaceAll(/[.*+?^$()|[\]\\]/g, String.raw`\$&`);
+
+export function musterVon(vorlage) {
+  const teile = vorlage.split(new RegExp(`(${PLATZHALTER.source})`));
+  return new RegExp(`^${teile.map((teil) => (PLATZHALTER.test(teil) ? "([^/]+)" : maskiere(teil))).join("")}$`);
+}
+
+export const weg = (methode, vorlage) => Object.freeze({ methode, vorlage, muster: musterVon(vorlage) });
+
+export const passtAufWege = (wege) => (methode, pfad) => wege.some((eintrag) => eintrag.methode === methode && eintrag.muster.test(pfad));
