@@ -26,7 +26,7 @@ const HERMES_NAME = /hermes|vodafone/i;
 const MIT_DOMAINS = new Set(["web_service", "static_site"]);
 const ROUTEN = ["type", "source", "destination"];
 const KOPFZEILEN = ["path", "name", "value"];
-const DATENBANK_PFLICHT = ["id", "name", "plan", "region", "version", "databaseName", "databaseUser", "diskSizeGB"];
+const DATENBANK_PFLICHT = ["id", "name", "plan", "region", "version", "databaseName", "databaseUser"];
 const FREMD_ZEIT = "Fremde Dienste bei Render (nicht verglichen): ";
 const UEBERHOLT_KOPF = "Variablen, die bei Render überholt sind (kein Unterschied):";
 const UEBERHOLT = new Set([
@@ -203,9 +203,7 @@ function serverFehlend(dienst, einzelheiten, quelle) {
 
 function seitePflichtFehlend(dienst, quelle) {
   const seite = dienst.type === "static_site";
-  const fehlend = ["branch", ...(seite ? ["publishPath", "renderSubdomainPolicy"] : [])].filter((feld) => fehlt(quelle[feld]));
-  if (seite && fehlt(quelle.previews?.generation) && fehlt(quelle.pullRequestPreviewsEnabled)) fehlend.push("previews");
-  return fehlend;
+  return ["branch", ...(seite ? ["publishPath"] : [])].filter((feld) => fehlt(quelle[feld]));
 }
 
 function pflichtPruefen(dienst, einzelheiten, quelle) {
@@ -487,7 +485,7 @@ function einstellungen() {
 }
 
 const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
-const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
+const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB", "ipAllowList"];
 
 const ipListe = (liste) => (Array.isArray(liste) && liste.length > 0 ? "gesetzt" : "nicht gesetzt");
 
@@ -499,7 +497,7 @@ function datenbankDatei(roh) {
     databaseName: fehlt(roh.databaseName) ? undefined : text(roh.databaseName),
     user: fehlt(roh.user) ? undefined : text(roh.user),
     diskSizeGB: fehlt(roh.diskSizeGB) ? undefined : text(roh.diskSizeGB),
-    ipAllowList: ipListe(roh.ipAllowList),
+    ipAllowList: fehlt(roh.ipAllowList) ? undefined : ipListe(roh.ipAllowList),
     highAvailability: roh.highAvailability?.enabled === true,
     readReplicas: sortiert((roh.readReplicas ?? []).map((kopie) => kopie?.name)),
   };
@@ -518,7 +516,7 @@ function datenbankRender(eintrag) {
     postgresMajorVersion: text(eintrag.version),
     databaseName: text(eintrag.databaseName),
     user: text(eintrag.databaseUser),
-    diskSizeGB: text(eintrag.diskSizeGB),
+    diskSizeGB: fehlt(eintrag.diskSizeGB) ? "" : text(eintrag.diskSizeGB),
     highAvailability: eintrag.highAvailabilityEnabled,
     readReplicas: sortiert(eintrag.readReplicas.map((kopie) => kopie?.name)),
   };
@@ -536,7 +534,7 @@ function datenbankVergleich(name, roh, eintrag) {
 
 function datenbankenVergleichen(datei, eintraege) {
   const gefunden = new Map();
-  for (const eintrag of eintraege) {
+  for (const eintrag of eintraege.filter((roh) => roh?.role !== "replica")) {
     const name = nichtLeer(eintrag.name, "Name einer Datenbank");
     gefunden.set(name, [...(gefunden.get(name) ?? []), eintrag]);
   }
