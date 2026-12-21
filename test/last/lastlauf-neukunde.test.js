@@ -683,10 +683,16 @@ test("Neukunde H2: ein Web-Besuch meldet einen angelegten Kunden an und ruft /ap
     `GET ${STAGING}/api/self-service/billing/status`,
     `POST ${STAGING}/api/self-service/settings`,
   ]);
-  for (const pfad of ["/app/", "/api/self-service/state", "/api/self-service/billing/status", "/api/self-service/settings"]) {
+  const erwartetJePfad = [
+    ["/app/", [HTTP_OK]],
+    ["/api/self-service/state", [HTTP_OK, HTTP_ABGELEHNT]],
+    ["/api/self-service/billing/status", [HTTP_OK, HTTP_ABGELEHNT]],
+    ["/api/self-service/settings", [HTTP_OK, HTTP_ABGELEHNT]],
+  ];
+  for (const [pfad, erwartet] of erwartetJePfad) {
     const anfrage = stand.anfragen.find((eintrag) => eintrag.url.pathname === pfad);
     assert.equal(cookieWerte(anfrage.kopf)[SITZUNGS_COOKIE], SITZUNG, `${pfad} mit der Sitzung des Kunden`);
-    assert.deepEqual(anfrage.erwartet, [HTTP_OK], `${pfad} erwartet 200`);
+    assert.deepEqual([...(anfrage.erwartet ?? [])].sort((links, rechts) => links - rechts), erwartet, `${pfad} erwartet ${erwartet.join(" oder ")}, weil der besuchte Kunde noch auf Stripe oder seine Nummer warten kann`);
   }
   assert.deepEqual([trend("route_app").length, trend("route_kontostand").length, trend("route_abrechnung").length, trend("route_einstellungen").length], [1, 1, 1, 1]);
   assert.equal(trend("route_app_login").length, 2, "der Besuch meldet sich wie ein Kunde an");
