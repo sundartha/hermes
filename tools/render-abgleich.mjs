@@ -293,25 +293,33 @@ function dienstVergleich(name, datei, render) {
   };
 }
 
+function nurRenderArt(dienstDatei, name, render) {
+  if (render.doppelt) return null;
+  if (dienstDatei.andere.has(name)) return `${name}: type: ungleich`;
+  return dienstDatei.has(name) ? null : `${name}: nur bei Render, nicht in der Datei`;
+}
+
+function dateiDienstVergleich(name, datei, render) {
+  if (render === undefined) return { unterschiede: [`${name}: fehlt bei Render`], ueberholt: [] };
+  if (render.felder === undefined) return { unterschiede: [`${name}: type: ungleich`], ueberholt: [] };
+  if (render.doppelt) return { unterschiede: [], ueberholt: [] };
+  return dienstVergleich(name, datei, render);
+}
+
 function vergleichen(dienstDatei, dienstRender) {
   const ergebnis = { unterschiede: [], ueberholt: [], doppelt: [] };
   for (const [name, render] of dienstRender) {
     if (render.doppelt) ergebnis.doppelt.push(`${name}: doppelt bei Render`);
-    else if (dienstDatei.andere.has(name)) ergebnis.unterschiede.push(`${name}: type: ungleich`);
-    else if (!dienstDatei.has(name)) ergebnis.unterschiede.push(`${name}: nur bei Render, nicht in der Datei`);
+    const art = nurRenderArt(dienstDatei, name, render);
+    if (art !== null) ergebnis.unterschiede.push(art);
   }
   for (const name of dienstDatei.andere) {
     if (!dienstRender.vorhandeneAndere.has(name) && !dienstRender.has(name)) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
   }
   for (const [name, datei] of dienstDatei) {
-    const render = dienstRender.get(name);
-    if (render === undefined) ergebnis.unterschiede.push(`${name}: fehlt bei Render`);
-    else if (render.felder === undefined) ergebnis.unterschiede.push(`${name}: type: ungleich`);
-    else if (!render.doppelt) {
-      const eines = dienstVergleich(name, datei, render);
-      ergebnis.unterschiede.push(...eines.unterschiede);
-      ergebnis.ueberholt.push(...eines.ueberholt);
-    }
+    const eines = dateiDienstVergleich(name, datei, dienstRender.get(name));
+    ergebnis.unterschiede.push(...eines.unterschiede);
+    ergebnis.ueberholt.push(...eines.ueberholt);
   }
   return ergebnis;
 }
