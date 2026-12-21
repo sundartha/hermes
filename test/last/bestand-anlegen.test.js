@@ -70,10 +70,28 @@ function grenzeBytes() {
   return grenze;
 }
 
-const ersatzKoerper = (gespraechMs) => ({ cpu: 1, offeneAnfragen: 0, fehlerquote: 0, gespraechMs, rueckfrageAnteil: ANTEILE.rueckfrageProzent, unbekanntePfade: [] });
-const loginZumErsatz = () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?client_id=c&state=s` } });
+const ersatzKoerper = (gespraechMs, rueckfrageAnteil) => ({ cpu: 1, offeneAnfragen: 0, fehlerquote: 0, gespraechMs, rueckfrageAnteil, unbekanntePfade: [] });
+const loginNach = (ursprung) => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ursprung}/user_management/authorize?client_id=c&state=s` } });
 
-function aufbau({ anrufe = "attrappe", commit = COMMIT, gespraechMs = KURZES_GESPRAECH_MS, bestand = KEINE_TESTKUNDEN, groesse = GROESSE_VORHER, umgebung = {}, jetztMs = START_MS } = {}) {
+const STANDARD_AUFBAU = Object.freeze({
+  anrufe: "attrappe",
+  commit: COMMIT,
+  gespraechMs: KURZES_GESPRAECH_MS,
+  ersatzStatusCode: HTTP_OK,
+  rueckfrageAnteil: ANTEILE.rueckfrageProzent,
+  loginZiel: ERSATZ,
+  adresse: undefined,
+  bestand: KEINE_TESTKUNDEN,
+  groesse: GROESSE_VORHER,
+  umgebung: {},
+  jetztMs: START_MS,
+});
+
+const loginAntwort = (loginZiel) => (loginZiel === null ? new Response("<html></html>", { status: HTTP_OK }) : loginNach(loginZiel));
+const mitAdresse = (adresse) => (adresse === undefined ? {} : { adresse });
+
+function aufbau(einstellungen = {}) {
+  const { anrufe, commit, gespraechMs, ersatzStatusCode, rueckfrageAnteil, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
   const stand = { urls: [], k6: [], datenbanken: [], datenbankAufrufe: [], angehaengt: [], ausgabe: [] };
   const staging = {
     "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
@@ -81,12 +99,12 @@ function aufbau({ anrufe = "attrappe", commit = COMMIT, gespraechMs = KURZES_GES
       const kopf = anrufe === null || anfrage.headers.authorization !== `Bearer ${STATUS_TOKEN}` ? {} : { "x-hermes-anrufe": anrufe };
       return new Response("{}", { status: HTTP_OK, headers: kopf });
     },
-    "/auth/login": () => loginZumErsatz(),
+    "/auth/login": () => loginAntwort(loginZiel),
   };
   const abfrage = async (url, anfrage) => {
     stand.urls.push(url);
     const adresse = new URL(url);
-    if (adresse.origin === ERSATZ && adresse.pathname === "/status") return new Response(JSON.stringify(ersatzKoerper(gespraechMs)), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ && adresse.pathname === "/status") return new Response(JSON.stringify(ersatzKoerper(gespraechMs, rueckfrageAnteil)), { status: ersatzStatusCode });
     return staging[adresse.pathname](anfrage);
   };
   const oeffneDatenbank = async (adresse) => {
@@ -118,6 +136,7 @@ function aufbau({ anrufe = "attrappe", commit = COMMIT, gespraechMs = KURZES_GES
     jetztMs: () => jetztMs,
     haengeAn: (datei, text) => stand.angehaengt.push({ datei, text }),
     ausgabe: (zeile) => stand.ausgabe.push(zeile),
+    ...mitAdresse(adresse),
   };
   return { stand, optionen };
 }
@@ -148,11 +167,23 @@ test("Bestand H2 Vorbereiten: Staging gleicher Stand, ohne echte Telefonie, am E
   assert.equal(Number(werte.beginn_ms), START_MS, "beginn_ms ist die Uhrzeit der Vorbereitung");
 });
 
+const FREMDES_ZIEL = "https://hermes-produktion.example.invalid";
+const HTTP_FEHLER = 503;
+
+const ERSATZ_UND_ZIEL_ABBRUECHE = [
+  ["das Ziel ist nicht die Staging-Adresse", { adresse: FREMDES_ZIEL }, /ziel_nicht_erlaubt/],
+  ["der Ersatz antwortet auf /status mit einem Fehler", { ersatzStatusCode: HTTP_FEHLER }, /ersatz_nicht_erreichbar/],
+  ["der Ersatz meldet einen anderen Rueckfrage-Anteil als C", { rueckfrageAnteil: ANTEILE.rueckfrageProzent + 1 }, /rueckfrage_anteil_abweichend/],
+];
+
 const VORBEREITEN_ABBRUECHE = [
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/],
   ["der Ersatz laeuft noch mit der Standard-Gespraechsdauer von 50 s", { gespraechMs: STANDARD_GESPRAECH_MS }, /gespraech_zu_lang/],
+  ...ERSATZ_UND_ZIEL_ABBRUECHE,
+  ["der Login von Staging leitet nicht zum Ersatz weiter", { loginZiel: FREMDES_ZIEL }, /ersatz_nicht_angebunden/],
+  ["der Login von Staging leitet gar nicht weiter", { loginZiel: null }, /ersatz_nicht_angebunden/],
 ];
 
 for (const [name, abweichung, grund] of VORBEREITEN_ABBRUECHE) {
@@ -164,6 +195,12 @@ for (const [name, abweichung, grund] of VORBEREITEN_ABBRUECHE) {
     assert.equal(ausgabeWerte(stand).teile, undefined, "ohne bestandene Pruefung gibt es keine Teile fuer das Anlegen");
   });
 }
+
+test("Bestand H2 Vorbereiten: bei einem fremden Ziel wird weder Staging noch der Ersatz angefragt", async () => {
+  const { stand, optionen } = aufbau({ adresse: FREMDES_ZIEL, umgebung: { BESTAND: "S1" } });
+  await assert.rejects(fuehreBestandAus("vorbereiten", optionen), /ziel_nicht_erlaubt/);
+  assert.deepEqual(stand.urls, [], "die Ziel-Sperre greift vor der ersten Anfrage");
+});
 
 test("Bestand H2 Vorbereiten: eine Gespraechsdauer genau an der vorausgesetzten Grenze ist erlaubt", async () => {
   const grenze = stufenModul.GESPRAECH_MS_HOECHSTENS;
@@ -209,14 +246,17 @@ test("Bestand H2 Teil: nach erneuter Pruefung von Ziel, Telefonie und Gespraechs
 
 const TEIL_ABBRUECHE = [
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
+  ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["der Ersatz meldet eine zu lange Gespraechsdauer", { gespraechMs: STANDARD_GESPRAECH_MS }, /gespraech_zu_lang/],
+  ...ERSATZ_UND_ZIEL_ABBRUECHE,
 ];
 
 for (const [name, abweichung, grund] of TEIL_ABBRUECHE) {
-  test(`Bestand H2 Teil bricht vor seinem ersten Kunden ab: ${name}`, async () => {
+  test(`Bestand H2 Teil bricht vor seinem ersten Kunden ab, ohne k6 und ohne Datenbankzugriff: ${name}`, async () => {
     const { stand, optionen } = aufbau({ ...abweichung, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
     await assert.rejects(fuehreBestandAus("teil", optionen), grund);
     assert.deepEqual(stand.k6, [], "k6 startet nicht");
+    assert.deepEqual(stand.datenbanken, [], "die Datenbank wird nicht geoeffnet");
   });
 }
 
@@ -225,6 +265,7 @@ test("Bestand H2 Teil: erreicht die Datenbank die Groessengrenze, startet der Te
   await assert.rejects(fuehreBestandAus("teil", optionen), /groessengrenze/);
   assert.deepEqual(stand.k6, [], "ueber der Groessengrenze startet k6 nicht");
   assert.ok(stand.datenbankAufrufe.includes("groesse"), "die Groesse wird vor dem Teil gemessen");
+  assert.equal(ausgabeWerte(stand).grund, "groessengrenze", "der Teil gibt den Grund groessengrenze als Job-Ausgabe grund weiter");
 });
 
 test("Bestand H2 Teil: knapp unter der Groessengrenze startet der Teil", async () => {
@@ -285,6 +326,32 @@ test("Bestand H2 Abschluss: liegen die angelegten Kunden unter dem Soll, ist der
   assert.equal(ergebnisZeile(stand).kunden, SOLL.S1.kunden - 1);
 });
 
+const S2_TEILE_VOR_DER_GRENZE = 6;
+
+function zusammenfassungVon(stand) {
+  const eintraege = stand.angehaengt.filter(({ datei }) => datei === ZUSAMMENFASSUNG_DATEI);
+  return eintraege.map(({ text }) => text).join("");
+}
+
+test("Bestand H2 Abschluss: hat ein Teil an der Groessengrenze abgebrochen, nennen JSON-Zeile und Zusammenfassung groessengrenze und die bis dahin angelegten Kunden, und der Lauf ist rot", async () => {
+  const angelegt = teileVon("S2")
+    .slice(0, S2_TEILE_VOR_DER_GRENZE)
+    .reduce((summe, { kunden }) => summe + kunden, 0);
+  const { stand, optionen } = aufbau({
+    bestand: { kunden: angelegt, anrufe: angelegt * SOLL.S2.anrufe },
+    groesse: GROESSE_NACHHER,
+    jetztMs: START_MS + EINE_STUNDE_MS,
+    umgebung: { BESTAND: "S2", GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS), ANLEGEN_ERGEBNIS: "failure", ANLEGEN_GRUND: "groessengrenze" },
+  });
+  const code = await fuehreBestandAus("abschliessen", optionen);
+  assert.notEqual(code, 0, "ein Abbruch an der Groessengrenze macht den Lauf rot");
+  const ergebnis = ergebnisZeile(stand);
+  assert.equal(ergebnis.kunden, angelegt, "das Ergebnis nennt die bis zur Grenze angelegten Kunden");
+  assert.ok(JSON.stringify(ergebnis).includes("groessengrenze"), `die JSON-Zeile nennt den Grund groessengrenze, war ${JSON.stringify(ergebnis)}`);
+  const zusammenfassung = zusammenfassungVon(stand);
+  assert.ok(zusammenfassung.includes("groessengrenze"), "die Zusammenfassung des Workflow-Laufs nennt den Grund groessengrenze");
+});
+
 test("Bestand H2 Abschluss: ohne STAGING_DATENBANK_URL wird keine Datenbank geoeffnet", async () => {
   const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", GROESSE_VORHER: "1", BEGINN_MS: String(START_MS), STAGING_DATENBANK_URL: "" } });
   await assert.rejects(fuehreBestandAus("abschliessen", optionen), /STAGING_DATENBANK_URL_fehlt/);
@@ -317,6 +384,44 @@ test("Bestand H2 Geheimnis: auch die Datenbank-Hilfe selbst nennt bei einem Fehl
     );
   assert.match(meldung, /datenbank_nicht_erreichbar|datenbank_fehler/);
   for (const teil of [DATENBANK_KENNWORT, "127.0.0.1"]) assert.ok(!meldung.includes(teil), `${teil} erscheint nicht in der Meldung`);
+});
+
+const UNSICHERE_TLS_ANGABEN = [
+  ["sslmode=disable", "?sslmode=disable"],
+  ["zuerst require, dann disable", "?sslmode=require&sslmode=disable"],
+  ["zuerst disable, dann require", "?sslmode=disable&sslmode=require"],
+  ["zweimal require", "?sslmode=require&sslmode=require"],
+];
+
+for (const [name, abfrageteil] of UNSICHERE_TLS_ANGABEN) {
+  test(`Bestand H2 Datenbank: eine Adresse mit ${name} wird ohne Verbindungsversuch als datenbank_ohne_tls abgelehnt`, async () => {
+    const oeffne = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "oeffneBestandDatenbank");
+    const meldung = await Promise.resolve()
+      .then(() => oeffne(`${UNERREICHBARE_DATENBANK}${abfrageteil}`))
+      .then(
+        async (offen) => {
+          await offen?.schliessen?.();
+          return assert.fail("eine Adresse, die TLS abschwaechen kann, wird nicht geoeffnet");
+        },
+        (fehler) => String(fehler?.message ?? fehler),
+      );
+    assert.match(meldung, /datenbank_ohne_tls/, "die Verbindung ohne sicheres TLS wird vor dem Verbindungsversuch abgelehnt");
+    for (const teil of [DATENBANK_KENNWORT, "127.0.0.1"]) assert.ok(!meldung.includes(teil), `${teil} erscheint nicht in der Meldung`);
+  });
+}
+
+test("Bestand H2 Datenbank: eine Adresse mit genau einem sslmode=verify-full wird nicht als unsicher abgelehnt", async () => {
+  const oeffne = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "oeffneBestandDatenbank");
+  const meldung = await Promise.resolve()
+    .then(() => oeffne(`${UNERREICHBARE_DATENBANK}?sslmode=verify-full`))
+    .then(
+      async (offen) => {
+        await offen?.schliessen?.();
+        return assert.fail("die Datenbank ist im Test nicht erreichbar");
+      },
+      (fehler) => String(fehler?.message ?? fehler),
+    );
+  assert.match(meldung, /datenbank_nicht_erreichbar/, "die Adresse besteht die TLS-Pruefung und scheitert erst an der Verbindung");
 });
 
 const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'DE')";
