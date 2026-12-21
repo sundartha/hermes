@@ -73,6 +73,8 @@
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "dependency-cruiser": "18.9.0",
     "eslint": "^10.16.0",
     "eslint-plugin-sonarjs": "^4.2.3",
@@ -82,6 +84,7 @@
     "prettier": "^3.10.2",
     "squawk-cli": "2.74.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.74.0",
+    "yaml": "2.9.1"
   }
 }

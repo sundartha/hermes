@@ -1,0 +1,2396 @@
+{
+ "quelle": "https://github.com/exa-labs/openapi-spec/blob/master/exa-openapi-spec.yaml",
+ "abgerufen": "2026-12-21",
+ "sha256": "f21ac0e3accc1cb1be6c902d73d86972f4bc1172925b5e34aa13d9b7ce9a5436",
+ "openapi": "3.1.0",
+ "info": {
+  "version": "2.0.0"
+ },
+ "basisPfad": "",
+ "components": {
+  "headers": {
+   "XExaQueueMs": {
+    "schema": {
+     "type": "string"
+    }
+   },
+   "XExaQueued": {
+    "schema": {
+     "enum": [
+      "true",
+      "false"
+     ],
+     "type": "string"
+    }
+   },
+   "XRequestId": {
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "responses": {
+   "BadRequestResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   },
+   "ForbiddenResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   },
+   "InternalServerErrorResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   },
+   "ServiceUnavailableResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   },
+   "TooManyRequestsResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   },
+   "UnauthorizedResponse": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ErrorResponse"
+      }
+     }
+    },
+    "headers": {
+     "x-request-id": {
+      "$ref": "#/components/headers/XRequestId"
+     }
+    }
+   }
+  },
+  "schemas": {
+   "CostDollarsOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "contents": {
+      "additionalProperties": false,
+      "properties": {
+       "highlights": {
+        "format": "float",
+        "type": "number"
+       },
+       "summary": {
+        "format": "float",
+        "type": "number"
+       },
+       "text": {
+        "format": "float",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "search": {
+      "additionalProperties": false,
+      "properties": {
+       "keyword": {
+        "format": "float",
+        "type": "number"
+       },
+       "neural": {
+        "format": "float",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "summary": {
+      "format": "float",
+      "type": "number"
+     },
+     "total": {
+      "format": "float",
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "ErrorResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "tag": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "requestId",
+     "error",
+     "tag"
+    ],
+    "type": "object"
+   },
+   "JsonValue": {
+    "oneOf": [
+     {
+      "type": "null"
+     },
+     {
+      "type": "boolean"
+     },
+     {
+      "type": "number"
+     },
+     {
+      "type": "string"
+     },
+     {
+      "items": {
+       "$ref": "#/components/schemas/JsonValue"
+      },
+      "type": "array"
+     },
+     {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/JsonValue"
+      },
+      "propertyNames": {
+       "type": "string"
+      },
+      "type": "object"
+     }
+    ]
+   },
+   "SearchCompanyEntityOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": false,
+      "properties": {
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "financials": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "fundingLatestRound": {
+            "anyOf": [
+             {
+              "additionalProperties": false,
+              "properties": {
+               "amount": {
+                "anyOf": [
+                 {
+                  "type": "number"
+                 },
+                 {
+                  "type": "null"
+                 }
+                ]
+               },
+               "date": {
+                "anyOf": [
+                 {
+                  "type": "string"
+                 },
+                 {
+                  "type": "null"
+                 }
+                ]
+               },
+               "name": {
+                "anyOf": [
+                 {
+                  "type": "string"
+                 },
+                 {
+                  "type": "null"
+                 }
+                ]
+               }
+              },
+              "required": [
+               "name",
+               "date",
+               "amount"
+              ],
+              "type": "object"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "fundingTotal": {
+            "anyOf": [
+             {
+              "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "revenueAnnual": {
+            "anyOf": [
+             {
+              "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "revenueAnnual",
+           "fundingTotal",
+           "fundingLatestRound"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "foundedYear": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "headquarters": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "address": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "city": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "country": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "postalCode": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "address",
+           "city",
+           "postalCode",
+           "country"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "research": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "areas": {
+            "items": {
+             "type": "string"
+            },
+            "type": "array"
+           },
+           "citationCount": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "notableWorks": {
+            "items": {
+             "additionalProperties": false,
+             "properties": {
+              "citationCount": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "doi": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "id": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "title": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "type": {
+               "anyOf": [
+                {
+                 "enum": [
+                  "article",
+                  "book",
+                  "book-chapter",
+                  "dataset",
+                  "dissertation",
+                  "preprint",
+                  "report",
+                  "review"
+                 ],
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "venue": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "year": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "title",
+              "year",
+              "venue",
+              "citationCount",
+              "doi",
+              "id",
+              "type"
+             ],
+             "type": "object"
+            },
+            "type": "array"
+           },
+           "topResearchers": {
+            "items": {
+             "additionalProperties": false,
+             "properties": {
+              "citationCount": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "person": {
+               "anyOf": [
+                {
+                 "additionalProperties": false,
+                 "properties": {
+                  "id": {
+                   "anyOf": [
+                    {
+                     "type": "string"
+                    },
+                    {
+                     "type": "null"
+                    }
+                   ]
+                  },
+                  "name": {
+                   "anyOf": [
+                    {
+                     "type": "string"
+                    },
+                    {
+                     "type": "null"
+                    }
+                   ]
+                  }
+                 },
+                 "required": [
+                  "name",
+                  "id"
+                 ],
+                 "type": "object"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "worksCount": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "person",
+              "worksCount",
+              "citationCount"
+             ],
+             "type": "object"
+            },
+            "type": "array"
+           },
+           "worksCount": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "worksCount",
+           "citationCount",
+           "areas",
+           "notableWorks",
+           "topResearchers"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "webTraffic": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "avgDurationSeconds": {
+            "anyOf": [
+             {
+              "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "countryRank": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "history": {
+            "items": {
+             "additionalProperties": false,
+             "properties": {
+              "dateFrom": {
+               "type": "string"
+              },
+              "dateTo": {
+               "type": "string"
+              },
+              "value": {
+               "type": "number"
+              }
+             },
+             "required": [
+              "value",
+              "dateFrom",
+              "dateTo"
+             ],
+             "type": "object"
+            },
+            "type": "array"
+           },
+           "visitsMonthly": {
+            "anyOf": [
+             {
+              "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "visitsMonthly",
+           "countryRank",
+           "avgDurationSeconds",
+           "history"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "workforce": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "total": {
+            "anyOf": [
+             {
+              "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "total"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "foundedYear",
+       "description",
+       "workforce",
+       "headquarters",
+       "financials",
+       "webTraffic",
+       "research"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "const": "company",
+      "type": "string"
+     },
+     "version": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "version",
+     "properties"
+    ],
+    "type": "object"
+   },
+   "SearchNoticeOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "details": {
+      "additionalProperties": {},
+      "propertyNames": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "message": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "path",
+     "message"
+    ],
+    "type": "object"
+   },
+   "SearchPersonEntityOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": false,
+      "properties": {
+       "educationHistory": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "dates": {
+           "anyOf": [
+            {
+             "additionalProperties": false,
+             "properties": {
+              "from": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "to": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "degree": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "institution": {
+           "anyOf": [
+            {
+             "additionalProperties": false,
+             "properties": {
+              "id": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "name": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "name"
+             ],
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "degree",
+          "dates",
+          "institution"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "firstName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "lastName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "location": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "research": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "areas": {
+            "items": {
+             "type": "string"
+            },
+            "type": "array"
+           },
+           "citationCount": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "firstPublicationYear": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "hIndex": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "latestPublicationYear": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "notableWorks": {
+            "items": {
+             "additionalProperties": false,
+             "properties": {
+              "citationCount": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "doi": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "id": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "title": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "type": {
+               "anyOf": [
+                {
+                 "enum": [
+                  "article",
+                  "book",
+                  "book-chapter",
+                  "dataset",
+                  "dissertation",
+                  "preprint",
+                  "report",
+                  "review"
+                 ],
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "venue": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "year": {
+               "anyOf": [
+                {
+                 "type": "integer"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "title",
+              "year",
+              "venue",
+              "citationCount",
+              "doi",
+              "id",
+              "type"
+             ],
+             "type": "object"
+            },
+            "type": "array"
+           },
+           "worksCount": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "worksCount",
+           "citationCount",
+           "hIndex",
+           "firstPublicationYear",
+           "latestPublicationYear",
+           "areas",
+           "notableWorks"
+          ],
+          "type": "object"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "workHistory": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "company": {
+           "anyOf": [
+            {
+             "additionalProperties": false,
+             "properties": {
+              "id": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "name": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "name"
+             ],
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "dates": {
+           "anyOf": [
+            {
+             "additionalProperties": false,
+             "properties": {
+              "from": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              },
+              "to": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "type": "null"
+                }
+               ]
+              }
+             },
+             "required": [
+              "from",
+              "to"
+             ],
+             "type": "object"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "location": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "title": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "title",
+          "location",
+          "dates",
+          "company"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "name",
+       "firstName",
+       "lastName",
+       "location",
+       "workHistory",
+       "educationHistory",
+       "research"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "const": "person",
+      "type": "string"
+     },
+     "version": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "version",
+     "properties"
+    ],
+    "type": "object"
+   },
+   "SearchPublicationEntityOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "properties": {
+      "additionalProperties": false,
+      "properties": {
+       "abstract": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "authors": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "id": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "name": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "name",
+          "id"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "citationCount": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "date": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "doi": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "language": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "referenceCount": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "type": {
+        "anyOf": [
+         {
+          "enum": [
+           "article",
+           "book",
+           "book-chapter",
+           "dataset",
+           "dissertation",
+           "preprint",
+           "report",
+           "review"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "year": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "title",
+       "year",
+       "date",
+       "type",
+       "language",
+       "citationCount",
+       "authors",
+       "referenceCount",
+       "abstract",
+       "doi"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "const": "publication",
+      "type": "string"
+     },
+     "version": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "version",
+     "properties"
+    ],
+    "type": "object"
+   },
+   "SearchResponse": {
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/SearchSynthesisResponse"
+     },
+     {
+      "$ref": "#/components/schemas/SearchResultsResponse"
+     }
+    ]
+   },
+   "SearchResultOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "author": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "entities": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "company": "#/components/schemas/SearchCompanyEntityOutput",
+         "person": "#/components/schemas/SearchPersonEntityOutput",
+         "publication": "#/components/schemas/SearchPublicationEntityOutput"
+        },
+        "propertyName": "type"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/SearchCompanyEntityOutput"
+        },
+        {
+         "$ref": "#/components/schemas/SearchPersonEntityOutput"
+        },
+        {
+         "$ref": "#/components/schemas/SearchPublicationEntityOutput"
+        }
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "extras": {
+      "additionalProperties": false,
+      "properties": {
+       "codeBlocks": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "source": {
+           "type": "string"
+          },
+          "text": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "text",
+          "source"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "imageLinks": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "links": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "richImageLinks": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "alt": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "richLinks": {
+        "items": {
+         "additionalProperties": false,
+         "properties": {
+          "anchor": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "favicon": {
+      "format": "uri",
+      "type": "string"
+     },
+     "highlightScores": {
+      "items": {
+       "format": "float",
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "highlights": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "image": {
+      "format": "uri",
+      "type": "string"
+     },
+     "publishedDate": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "subpages": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "author": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "favicon": {
+         "format": "uri",
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "image": {
+         "format": "uri",
+         "type": "string"
+        },
+        "publishedDate": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "url": {
+         "format": "uri",
+         "type": "string"
+        }
+       },
+       "required": [
+        "title",
+        "url"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "summary": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "format": "uri",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "url"
+    ],
+    "type": "object"
+   },
+   "SearchResultsResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "context": {
+      "deprecated": true,
+      "type": "string"
+     },
+     "costDollars": {
+      "$ref": "#/components/schemas/CostDollarsOutput"
+     },
+     "notices": {
+      "items": {
+       "$ref": "#/components/schemas/SearchNoticeOutput"
+      },
+      "type": "array"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "resolvedSearchType": {
+      "deprecated": true,
+      "type": "string"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResultOutput"
+      },
+      "type": "array"
+     },
+     "searchTime": {
+      "type": "number"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/SearchWarningOutput"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "results"
+    ],
+    "type": "object"
+   },
+   "SearchStreamChunk": {
+    "discriminator": {
+     "mapping": {
+      "done": "#/components/schemas/SearchStreamDoneChunkOutput",
+      "error": "#/components/schemas/SearchStreamErrorChunkOutput",
+      "grounding": "#/components/schemas/SearchStreamGroundingChunkOutput",
+      "results": "#/components/schemas/SearchStreamResultsChunkOutput",
+      "stream-reset": "#/components/schemas/SearchStreamResetChunkOutput",
+      "text-delta": "#/components/schemas/SearchStreamTextDeltaChunkOutput"
+     },
+     "propertyName": "type"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/SearchStreamTextDeltaChunkOutput"
+     },
+     {
+      "$ref": "#/components/schemas/SearchStreamGroundingChunkOutput"
+     },
+     {
+      "$ref": "#/components/schemas/SearchStreamResultsChunkOutput"
+     },
+     {
+      "$ref": "#/components/schemas/SearchStreamResetChunkOutput"
+     },
+     {
+      "$ref": "#/components/schemas/SearchStreamDoneChunkOutput"
+     },
+     {
+      "$ref": "#/components/schemas/SearchStreamErrorChunkOutput"
+     }
+    ],
+    "type": "object"
+   },
+   "SearchStreamDoneChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "choices": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "delta": {
+         "additionalProperties": false,
+         "properties": {
+          "citations": {
+           "items": {
+            "additionalProperties": false,
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "url": {
+              "format": "uri",
+              "type": "string"
+             }
+            },
+            "required": [
+             "url",
+             "title",
+             "id"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "content": {
+           "type": "string"
+          },
+          "role": {
+           "const": "assistant",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "finish_reason": {
+         "oneOf": [
+          {
+           "const": "stop",
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "index": {
+         "minimum": 0,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "index",
+        "delta",
+        "finish_reason"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "costDollars": {
+      "$ref": "#/components/schemas/CostDollarsOutput"
+     },
+     "output": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchSynthesisOutputOutput"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "searchTime": {
+      "type": "number"
+     },
+     "type": {
+      "const": "done",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "output",
+     "searchTime"
+    ],
+    "type": "object"
+   },
+   "SearchStreamErrorChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "error": {
+      "additionalProperties": false,
+      "properties": {
+       "message": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "message"
+      ],
+      "type": "object"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "type": {
+      "const": "error",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "error"
+    ],
+    "type": "object"
+   },
+   "SearchStreamGroundingChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "choices": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "delta": {
+         "additionalProperties": false,
+         "properties": {
+          "citations": {
+           "items": {
+            "additionalProperties": false,
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "url": {
+              "format": "uri",
+              "type": "string"
+             }
+            },
+            "required": [
+             "url",
+             "title",
+             "id"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "content": {
+           "type": "string"
+          },
+          "role": {
+           "const": "assistant",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "finish_reason": {
+         "oneOf": [
+          {
+           "const": "stop",
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "index": {
+         "minimum": 0,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "index",
+        "delta",
+        "finish_reason"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "citations": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "url": {
+         "format": "uri",
+         "type": "string"
+        }
+       },
+       "required": [
+        "url",
+        "title",
+        "id"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "grounding": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "citations": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "title": {
+            "type": "string"
+           },
+           "url": {
+            "format": "uri",
+            "type": "string"
+           }
+          },
+          "required": [
+           "url",
+           "title"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "confidence": {
+         "enum": [
+          "low",
+          "medium",
+          "high"
+         ],
+         "type": "string"
+        },
+        "field": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "field",
+        "citations",
+        "confidence"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "type": {
+      "const": "grounding",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "grounding"
+    ],
+    "type": "object"
+   },
+   "SearchStreamResetChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "requestId": {
+      "type": "string"
+     },
+     "streamReset": {
+      "const": true,
+      "type": "boolean"
+     },
+     "type": {
+      "const": "stream-reset",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "streamReset"
+    ],
+    "type": "object"
+   },
+   "SearchStreamResultsChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "notices": {
+      "items": {
+       "$ref": "#/components/schemas/SearchNoticeOutput"
+      },
+      "type": "array"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResultOutput"
+      },
+      "type": "array"
+     },
+     "type": {
+      "const": "results",
+      "type": "string"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/SearchWarningOutput"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "type",
+     "results"
+    ],
+    "type": "object"
+   },
+   "SearchStreamTextDeltaChunkOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "choices": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "delta": {
+         "additionalProperties": false,
+         "properties": {
+          "citations": {
+           "items": {
+            "additionalProperties": false,
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "url": {
+              "format": "uri",
+              "type": "string"
+             }
+            },
+            "required": [
+             "url",
+             "title",
+             "id"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "content": {
+           "type": "string"
+          },
+          "role": {
+           "const": "assistant",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "finish_reason": {
+         "oneOf": [
+          {
+           "const": "stop",
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "index": {
+         "minimum": 0,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "index",
+        "delta",
+        "finish_reason"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "delta": {
+      "type": "string"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "type": {
+      "const": "text-delta",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "delta"
+    ],
+    "type": "object"
+   },
+   "SearchSynthesisOutputOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "additionalProperties": {
+         "$ref": "#/components/schemas/JsonValue"
+        },
+        "propertyNames": {
+         "type": "string"
+        },
+        "type": "object"
+       }
+      ]
+     },
+     "grounding": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "citations": {
+         "items": {
+          "additionalProperties": false,
+          "properties": {
+           "title": {
+            "type": "string"
+           },
+           "url": {
+            "format": "uri",
+            "type": "string"
+           }
+          },
+          "required": [
+           "url",
+           "title"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "confidence": {
+         "enum": [
+          "low",
+          "medium",
+          "high"
+         ],
+         "type": "string"
+        },
+        "field": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "field",
+        "citations",
+        "confidence"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "content",
+     "grounding"
+    ],
+    "type": "object"
+   },
+   "SearchSynthesisResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "context": {
+      "deprecated": true,
+      "type": "string"
+     },
+     "costDollars": {
+      "$ref": "#/components/schemas/CostDollarsOutput"
+     },
+     "notices": {
+      "items": {
+       "$ref": "#/components/schemas/SearchNoticeOutput"
+      },
+      "type": "array"
+     },
+     "output": {
+      "$ref": "#/components/schemas/SearchSynthesisOutputOutput"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "resolvedSearchType": {
+      "deprecated": true,
+      "type": "string"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResultOutput"
+      },
+      "type": "array"
+     },
+     "searchTime": {
+      "type": "number"
+     },
+     "warnings": {
+      "items": {
+       "$ref": "#/components/schemas/SearchWarningOutput"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "results",
+     "output"
+    ],
+    "type": "object"
+   },
+   "SearchWarningOutput": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "path",
+     "message"
+    ],
+    "type": "object"
+   },
+   "X402PaymentChallenge": {
+    "additionalProperties": false,
+    "properties": {
+     "accepts": {
+      "items": {
+       "additionalProperties": {},
+       "propertyNames": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "error": {
+      "type": "string"
+     },
+     "extensions": {
+      "additionalProperties": {},
+      "propertyNames": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "resource": {
+      "additionalProperties": false,
+      "properties": {
+       "description": {
+        "type": "string"
+       },
+       "mimeType": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "url",
+       "description",
+       "mimeType"
+      ],
+      "type": "object"
+     },
+     "tag": {
+      "type": "string"
+     },
+     "x402Version": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "requestId",
+     "error",
+     "tag",
+     "x402Version",
+     "resource",
+     "accepts"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "paths": {
+  "/search": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchResponse"
+        }
+       },
+       "text/event-stream": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchStreamChunk"
+        }
+       }
+      },
+      "headers": {
+       "x-exa-queue-ms": {
+        "$ref": "#/components/headers/XExaQueueMs"
+       },
+       "x-exa-queued": {
+        "$ref": "#/components/headers/XExaQueued"
+       },
+       "x-request-id": {
+        "$ref": "#/components/headers/XRequestId"
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequestResponse"
+     },
+     "401": {
+      "$ref": "#/components/responses/UnauthorizedResponse"
+     },
+     "402": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/ErrorResponse"
+          },
+          {
+           "$ref": "#/components/schemas/X402PaymentChallenge"
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "x-request-id": {
+        "$ref": "#/components/headers/XRequestId"
+       }
+      }
+     },
+     "403": {
+      "$ref": "#/components/responses/ForbiddenResponse"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequestsResponse"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalServerErrorResponse"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailableResponse"
+     }
+    }
+   }
+  }
+ }
+}

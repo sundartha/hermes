@@ -67,6 +67,12 @@ Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## `GET /ersatz/pfade`
+
+Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.
+
+Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle und Abrufdatum stehen in jeder Datei. Neu erzeugt werden sie mit `node test/last/anbieter-beschreibungen/erzeugen.mjs <anbieter> <originaldatei> <quelle> <abgerufen>`.
+
 ## `GET /status`
 
 | Feld | Bedeutung |
