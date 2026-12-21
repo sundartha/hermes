@@ -187,6 +187,16 @@ describe("Kennzahl-Namen mit Einheiten-Endung wie in Grafana", () => {
     assert.match(lauf.stderr, /hermes\.queue\.oldest_age: Einheit min unbekannt/);
   });
 
+  it("Einheit als Konstante statt Literal ist nicht ablesbar und macht die Prüfung rot", () => {
+    const wurzel = kopiere();
+    mitQuelle(wurzel, (text) =>
+      `const EINHEIT_S = "s";\n${text.replace(/(NAMEN\.warteschlangeAlter, \{ unit: )"s"/, "$1EINHEIT_S")}`,
+    );
+    const lauf = pruefe(wurzel);
+    assert.equal(lauf.status, 1, `Prüfung meldet eine Einheit, die sie nicht ablesen kann: ${lauf.stderr}`);
+    assert.match(lauf.stderr, /betriebsmessung\.ts: Einheit in .*warteschlangeAlter.* nicht ablesbar/);
+  });
+
   it("neue Dauer in Sekunden mit Panel ohne Endung ist rot", () => {
     const wurzel = kopiere();
     mitNeuerDauer(wurzel, "s");

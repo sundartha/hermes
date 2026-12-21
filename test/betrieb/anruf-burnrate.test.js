@@ -9,14 +9,34 @@ import { ROOT } from "../helpers.js";
 
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const ANRUFREGELN = path.join("docs", "betrieb", "grafana", "anrufregeln.json");
+const ALARMREGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
+const BETRIEBSREGELN = path.join("docs", "betrieb", "grafana", "betriebsregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
 const UIDS = ["anruf-erfolgsquote", "anruf-annahmezeit", "anruf-abbruchrate"];
 const QUELLEN = path.join("src", "utils");
 
+const NO_DATA_STATE_VOR_DER_UMSTELLUNG = {
+  "http-dauer-p95": "ohne Feld",
+  "eventloop-p99": "ohne Feld",
+  "db-pool-wartend": "ohne Feld",
+  "anbieter-fehlerquote": "ohne Feld",
+  "anruf-frist-versaeumt": "ohne Feld",
+  "anrufkosten-fehlen": "ohne Feld",
+  "anruf-erfolgsquote": "OK",
+  "anruf-annahmezeit": "OK",
+  "anruf-abbruchrate": "OK",
+  "heartbeat-fehlt": "Alerting",
+  "warteschlange-alter": "OK",
+  "kapazitaet-leitungen": "OK",
+  "datenbank-speichern-fehlt": "OK",
+  "stripe-zwei-abos": "OK",
+  "nummernkauf-aufgegeben": "OK",
+};
+
 function kopiere() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "anruf-burnrate-"));
   fs.mkdirSync(path.join(wurzel, "docs", "betrieb", "grafana"), { recursive: true });
-  for (const datei of [ANRUFREGELN, path.join("docs", "betrieb", "grafana", "alarmregeln.json")]) {
+  for (const datei of [ANRUFREGELN, ALARMREGELN, BETRIEBSREGELN]) {
     fs.copyFileSync(path.join(ROOT, datei), path.join(wurzel, datei));
   }
   fs.cpSync(path.join(ROOT, SEITEN), path.join(wurzel, SEITEN), { recursive: true });
@@ -109,6 +129,28 @@ describe("Anruf-Alarme mit Burn-Rate", () => {
     for (const uid of UIDS) {
       assert.ok(fs.existsSync(path.join(wurzel, SEITEN, `${uid}.md`)), uid);
     }
+  });
+
+  it("keine Regel in alarmregeln.json, anrufregeln.json und betriebsregeln.json nennt einen Empfänger, noDataState bleibt", () => {
+    const wurzel = kopiere();
+    const regeln = [ALARMREGELN, ANRUFREGELN, BETRIEBSREGELN].flatMap((datei) =>
+      JSON.parse(fs.readFileSync(path.join(wurzel, datei), "utf8")).map((regel) => ({
+        datei: path.basename(datei),
+        regel,
+      })),
+    );
+    assert.deepEqual(
+      regeln
+        .filter(({ regel }) => "notification_settings" in regel)
+        .map(({ datei, regel }) => `${datei}: ${regel.uid}`),
+      [],
+      "keine Regel nennt einen Empfänger, jede meldet über die Standard-Notification-Policy",
+    );
+    assert.deepEqual(
+      Object.fromEntries(regeln.map(({ regel }) => [regel.uid, regel.noDataState ?? "ohne Feld"])),
+      NO_DATA_STATE_VOR_DER_UMSTELLUNG,
+      "noDataState jeder Regel bleibt wie vor der Umstellung",
+    );
   });
 
 });
