@@ -453,10 +453,17 @@ function gruppenNamen(gruppen, id) {
   return sortiert(namen.filter((name) => name !== null));
 }
 
+function vollstaendig(eintraege, felder, art) {
+  for (const eintrag of eintraege) {
+    for (const feld of felder) nichtLeer(eintrag?.[feld], `Feld ${feld} ${art}`);
+  }
+  return eintraege;
+}
+
 async function seiteLesen(werte, pfad) {
   return {
-    routen: await liste(werte, pfad + "/routes", "route"),
-    kopfzeilen: await liste(werte, pfad + "/headers", "header"),
+    routen: vollstaendig(await liste(werte, pfad + "/routes", "route"), ROUTEN, "einer Route"),
+    kopfzeilen: vollstaendig(await liste(werte, pfad + "/headers", "header"), KOPFZEILEN, "eines Headers"),
   };
 }
 
@@ -583,23 +590,25 @@ function speicherFelder(roh) {
   return {
     plan: planKennung(roh.plan ?? SPEICHER_STANDARDS.plan),
     region: text(roh.region ?? DATENBANK_STANDARDS.region),
-    maxmemoryPolicy: text(roh.maxmemoryPolicy ?? SPEICHER_STANDARDS.maxmemoryPolicy),
+    maxmemoryPolicy: planKennung(roh.maxmemoryPolicy ?? SPEICHER_STANDARDS.maxmemoryPolicy),
   };
 }
 
 function speicherRender(eintrag) {
-  return {
-    plan: planKennung(eintrag.plan),
-    region: text(eintrag.region),
-    maxmemoryPolicy: text(eintrag.options?.maxmemoryPolicy ?? eintrag.maxmemoryPolicy),
+  const felder = {
+    plan: eintrag.plan,
+    region: eintrag.region,
+    maxmemoryPolicy: eintrag.options?.maxmemoryPolicy ?? eintrag.maxmemoryPolicy,
   };
+  for (const [feld, wert] of Object.entries(felder)) nichtLeer(wert, `Feld ${feld} eines Key-Value-Speichers`);
+  return { ...felder, plan: planKennung(felder.plan), maxmemoryPolicy: planKennung(felder.maxmemoryPolicy) };
 }
 
 function speicherDifferenzen(name, roh, eintrag) {
   const ip = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: ungleich`];
   const datei = speicherFelder(roh);
   const render = speicherRender(eintrag);
-  const felder = Object.keys(datei).filter((feld) => render[feld] !== "" && datei[feld] !== render[feld]);
+  const felder = Object.keys(datei).filter((feld) => datei[feld] !== render[feld]);
   return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
 }
 
@@ -610,12 +619,14 @@ function speicherVergleichen(speicherInDatei, eintraege) {
   const unterschiede = [...new Set(eigene)]
     .filter((name) => !speicherInDatei.has(name))
     .map((name) => `${name}: nur bei Render, nicht in der Datei`);
+  const doppelt = [];
   for (const [name, roh] of speicherInDatei) {
     const treffer = eintraege.filter((eintrag) => eintrag.name === name);
     if (treffer.length === 0) unterschiede.push(`${name}: fehlt bei Render`);
-    else if (treffer.length === 1) unterschiede.push(...speicherDifferenzen(name, roh, treffer[0]));
+    else if (treffer.length > 1) doppelt.push(`${name}: doppelt bei Render`);
+    else unterschiede.push(...speicherDifferenzen(name, roh, treffer[0]));
   }
-  return { unterschiede, zeile };
+  return { unterschiede, doppelt, zeile };
 }
 
 function berichten(ergebnis, hinweise) {
@@ -641,7 +652,7 @@ async function ausfuehren() {
   const speicher = speicherVergleichen(datei.speicher, await liste(werte, "/key-value", "keyValue"));
   const ergebnis = vergleichen(datei, dienste);
   ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
-  ergebnis.doppelt.push(...datenbanken.doppelt);
+  ergebnis.doppelt.push(...datenbanken.doppelt, ...speicher.doppelt);
   const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicher.zeile];
   berichten(ergebnis, hinweise);
   return ausgang(ergebnis);
