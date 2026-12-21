@@ -255,15 +255,15 @@ function leereCookies(ziel) {
   if (typeof http.cookieJar === "function") http.cookieJar().clear(ziel);
 }
 
-function eingehendBeendet(kunde, zugang, von) {
+function zaehleEingehendBeendet(kunde, zugang) {
   const liste = kunde.hilfen.werkzeugErgebnis({ ...zugang, route: "route_anrufliste", name: "list_calls", argumente: { language: SPRACHE } });
-  return (liste?.calls ?? []).some((eintrag) => eintrag.direction === "inbound" && eintrag.counterparty === von && eintrag.status === "completed");
+  return (liste?.calls ?? []).filter((eintrag) => eintrag.direction === "inbound" && eintrag.status === "completed").length;
 }
 
-function warteAufEingehenden(kunde, anruf, von) {
+function warteAufEingehenden(kunde, anruf, vorher) {
   const { hilfen } = kunde;
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
-    if (eingehendBeendet(kunde, anruf.zugang, von)) {
+    if (zaehleEingehendBeendet(kunde, anruf.zugang) > vorher) {
       hilfen.beendet.add(1);
       return;
     }
@@ -274,6 +274,7 @@ function warteAufEingehenden(kunde, anruf, von) {
 function lasseAnrufen(kunde, token, { nummer, von }) {
   const { konfig, hilfen } = kunde;
   const zugang = { ziel: konfig.ziele[0], token };
+  const vorher = zaehleEingehendBeendet(kunde, zugang);
   const beginn = Date.now();
   const antwort = hilfen.senden({
     route: "route_eingehend",
@@ -287,7 +288,7 @@ function lasseAnrufen(kunde, token, { nummer, von }) {
     return false;
   }
   hilfen.gestartet.add(1);
-  warteAufEingehenden(kunde, { beginn, zugang }, von);
+  warteAufEingehenden(kunde, { beginn, zugang }, vorher);
   return true;
 }
 
@@ -334,8 +335,8 @@ export function bestandskunde(kunde) {
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
-  const neu = neuerKunde(kunde, email) ?? neuerKunde(kunde, email);
-  const token = neu ? holeToken(kunde, email) ?? holeToken(kunde, email) : null;
+  const neu = neuerKunde(kunde, email);
+  const token = neu ? holeToken(kunde, email) : null;
   if (!token) {
     fehler(kunde, "bestand_kunde", `Kunde ${index} (${email}) nicht angelegt`);
     return;
