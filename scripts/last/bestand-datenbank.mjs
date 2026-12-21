@@ -80,7 +80,8 @@ function pruefeTls(adresse) {
     throw new BestandDatenbankFehler(GRUND_FEHLER);
   }
   if (FREMDE_TLS_PARAMETER.some((name) => parameter.has(name))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
-  if (SCHWACHE_MODI.includes(parameter.get("sslmode"))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+  const modi = parameter.getAll("sslmode");
+  if (modi.length > 1 || modi.some((modus) => SCHWACHE_MODI.includes(modus))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
 }
 
 export async function oeffneBestandDatenbank(adresse) {
