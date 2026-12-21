@@ -158,6 +158,7 @@ export const ERSATZ_ZUGANG_FALSCH = "ersatz_zugang_falsch_9c2e5a0b7d14f863";
 export const ERSATZ_WERKZEUG_TOKEN = "ersatz_werkzeug_token_5d1f8b3e0a7c4296";
 export const ERSATZ_MANDANTEN_TOKEN = "ersatz_mandanten_token_a63e9f20c7b14d58";
 export const ERSATZ_SIP_PASSWORT = "ersatz_sip_passwort_3f7c0a9e2b6d1584";
+export const ERSATZ_OIDC_CLIENT_GEHEIMNIS = "ersatz_oidc_client_geheimnis_8e2a6c41f0b9d357";
 
 export const RENDER_ABGLEICH_SCHLUESSEL = "rnd_erfunden_abgleich_nicht_echt";
 export const RENDER_ABGLEICH_GEHEIMER_WERT = "abgleich-geheimer-wert-erfunden-0001";
