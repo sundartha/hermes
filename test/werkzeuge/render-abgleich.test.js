@@ -1155,19 +1155,45 @@ test(`Key-Value-Speicher: Datei mit maxmemoryPolicy ${MAXMEMORY_RENDER} wie bei 
 });
 
 for (const feld of ["plan", "region"]) {
-  test(`Key-Value-Speicher: ${feld} fehlt in der Render-Antwort: nicht verglichen, Exit 0`, async () => {
+  test(`S10: Key-Value-Speicher: ${feld} fehlt in der Render-Antwort: Exit 2, nie „kein Unterschied“`, async () => {
     const datei = speicherInDatei("keyvalue", { [feld]: feld === "plan" ? "standard" : "oregon" });
     const ergebnis = await abgleich({ datei, stand: speicherStand({ [feld]: undefined }) });
-    assertExit(ergebnis, GLEICH, `ein Feld, das Render nicht zeigt, wird nicht verglichen (${feld})`);
-    assertKeinUnterschied(ergebnis, HERMES_SPEICHER, feld);
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ein Key-Value-Speicher ohne Pflichtfeld ${feld} in der Antwort ist nicht vollständig lesbar`);
   });
 }
 
-test("Key-Value-Speicher: maxmemoryPolicy fehlt in der Render-Antwort: nicht verglichen, Exit 0", async () => {
+test("S10: Key-Value-Speicher: maxmemoryPolicy fehlt in der Render-Antwort: Exit 2, nie „kein Unterschied“", async () => {
   const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { maxmemoryPolicy: MAXMEMORY_ANDERS }), stand: speicherStand({ options: {} }) });
-  assertExit(ergebnis, GLEICH, "eine maxmemoryPolicy, die Render nicht zeigt, wird nicht verglichen");
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein Key-Value-Speicher ohne maxmemoryPolicy in der Antwort ist nicht vollständig lesbar");
+});
+
+const MAXMEMORY_BLUEPRINT = "allkeys-lru";
+
+test(`Key-Value-Speicher: Datei mit maxmemoryPolicy ${MAXMEMORY_BLUEPRINT}, Render zeigt ${MAXMEMORY_RENDER}: Exit 0, gleiche Kennung`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { maxmemoryPolicy: MAXMEMORY_BLUEPRINT }), stand: speicherStand({}) });
+  assertExit(ergebnis, GLEICH, "die Blueprint-Kennung mit Bindestrich und die API-Kennung mit Unterstrich nennen dieselbe maxmemoryPolicy");
   assertKeinUnterschied(ergebnis, HERMES_SPEICHER, "maxmemoryPolicy");
 });
+
+test(`1e: zwei Key-Value-Speicher ${HERMES_SPEICHER} bei Render, die Datei führt ${HERMES_SPEICHER}: Exit 2, doppelt bei Render`, async () => {
+  const stand = standMit((inhalt) => inhalt.speicher.push(speicherAmRender(HERMES_SPEICHER), speicherAmRender(HERMES_SPEICHER, { id: "red-zweiter" })));
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein doppelter Speichername bei Render ist nicht eindeutig");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, DOPPELT), `${HERMES_SPEICHER} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+const SEITEN_EINTRAEGE_UNVOLLSTAENDIG = [
+  ...["source", "type", "destination"].map((feld) => [`eine Route ohne ${feld}`, (seite, inhalt) => Reflect.deleteProperty(inhalt.routen[seite.id][0], feld)]),
+  ...["path", "name", "value"].map((feld) => [`ein Header ohne ${feld}`, (seite, inhalt) => Reflect.deleteProperty(inhalt.kopfzeilen[seite.id][0], feld)]),
+];
+
+for (const [fall, entfernen] of SEITEN_EINTRAEGE_UNVOLLSTAENDIG) {
+  test(`S10: statische Seite, Render liefert ${fall}: Exit 2, nie „kein Unterschied“`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(entfernen) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `eine Antwort mit ${fall} ist nicht vollständig lesbar`);
+    assertVerborgen(ergebnis, SEITEN_KOPF_RICHTLINIE.value);
+  });
+}
 
 function cronBeiRender(name) {
   return standMit((inhalt) => {
