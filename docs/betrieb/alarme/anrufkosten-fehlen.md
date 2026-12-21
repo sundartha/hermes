@@ -28,4 +28,4 @@ Für mindestens einen beendeten Anruf steht keine Zeile in `anruf_kosten` oder k
 
 ## Eskalieren
 
-Hilft das Beheben nicht, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen.
+Hilft das Beheben nicht, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.

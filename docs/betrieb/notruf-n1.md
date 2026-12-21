@@ -23,4 +23,4 @@ Die Probe für die Prüfliste (Setzen und Lösen) macht Antonio auf der echten U
 
 ## Eskalieren
 
-Lässt sich der Schalter nicht setzen oder wirkt er nicht, den Dienst im Render-Dashboard anhalten und die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen (`docs/betrieb/bereitschaft.md`).
+Lässt sich der Schalter nicht setzen oder wirkt er nicht, den Dienst im Render-Dashboard anhalten und die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.

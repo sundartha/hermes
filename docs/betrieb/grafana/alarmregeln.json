@@ -4,7 +4,7 @@
     "title": "HTTP-Antwortzeit p95 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_bucket[5m])))"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket[5m])))"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[1000]}}]}}
     ],
@@ -17,7 +17,7 @@
     "title": "Event-Loop-Verzögerung p99 zu hoch",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max(hermes_eventloop_delay_p99_milliseconds)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[200]}}]}}
     ],

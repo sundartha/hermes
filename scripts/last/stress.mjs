@@ -10,9 +10,9 @@ const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1000;
 const STUFEN = Object.freeze(Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT));
 const METRIKEN = Object.freeze([
-  ["eventloopP99Ms", "hermes_eventloop_delay_p99"],
+  ["eventloopP99Ms", "hermes_eventloop_delay_p99_milliseconds"],
   ["dbPoolWartend", "hermes_db_pool_waiting"],
-  ["warteschlangeAlterS", "hermes_queue_oldest_age"],
+  ["warteschlangeAlterS", "hermes_queue_oldest_age_seconds"],
 ]);
 
 export function abbruch(grund) {

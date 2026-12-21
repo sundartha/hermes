@@ -29,7 +29,7 @@ Je Anbieter trägt Antonio Wert, Datum und Beleg (Zusage, Tarifseite mit Kontost
 
 ## Eskalieren
 
-Werden Anrufe wegen Auslastung abgewiesen und lässt sich die Last nicht senken, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen (`docs/betrieb/bereitschaft.md`).
+Werden Anrufe wegen Auslastung abgewiesen und lässt sich die Last nicht senken, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.
 
 ## Minuten je Tarif
 

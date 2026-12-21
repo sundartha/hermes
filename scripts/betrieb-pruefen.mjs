@@ -8,6 +8,7 @@ const ARGV_OFFSET = 2;
 const REGELN = "docs/betrieb/grafana/alarmregeln.json";
 const ANRUFREGELN = "docs/betrieb/grafana/anrufregeln.json";
 const BETRIEBSREGELN = "docs/betrieb/grafana/betriebsregeln.json";
+const HERMES_TOKEN = /hermes_[A-Za-z0-9_]+/g;
 const BEZEICHNER = /[A-Za-z_:][A-Za-z0-9_:]*(?![A-Za-z0-9_:]|\s*\()/g;
 const NACHKOMMA = 6;
 const DASHBOARD = "docs/betrieb/grafana/dashboard.json";
@@ -100,20 +101,39 @@ function kennzahlBefunde(regel, namen) {
     .map((wort) => `${regel.uid}: Kennzahl ${wort} gibt es nicht`);
 }
 
+function hermesTokenBefunde(vorsatz, ausdruck, namen) {
+  const woerter = ausdruck.match(HERMES_TOKEN) ?? [];
+  return [...new Set(woerter)]
+    .filter((wort) => !namen.some((name) => deckt(wort, name)))
+    .map((wort) => `${vorsatz}: Kennzahl ${wort} gibt es nicht`);
+}
+
 function betriebBefunde(wurzel) {
   return optionaleRegeln(wurzel, BETRIEBSREGELN).flatMap((regel) => [
     ...befundeFuer(wurzel, regel),
     ...sollBefund(regel),
-    ...kennzahlBefunde(regel, kennzahlNamen(wurzel)),
+    ...kennzahlBefunde(regel, kennzahlNamen(wurzel).namen),
   ]);
+}
+
+function ausdruckKennzahlBefunde(wurzel, regeln) {
+  const { namen } = kennzahlNamen(wurzel);
+  return regeln.flatMap((regel) => hermesTokenBefunde(regel.uid, regelAusdruck(regel), namen));
+}
+
+function quellenBefunde(wurzel) {
+  return kennzahlNamen(wurzel).befunde;
 }
 
 export function pruefeAlarme(wurzel) {
   const regeln = JSON.parse(fs.readFileSync(path.join(wurzel, REGELN), "utf8"));
   const anruf = anrufRegeln(wurzel);
   return [
+    ...quellenBefunde(wurzel),
     ...regeln.flatMap((regel) => befundeFuer(wurzel, regel)),
+    ...ausdruckKennzahlBefunde(wurzel, regeln),
     ...anruf.flatMap((regel) => [...befundeFuer(wurzel, regel), ...ausdruckBefund(regel)]),
+    ...ausdruckKennzahlBefunde(wurzel, anruf),
     ...betriebBefunde(wurzel),
   ];
 }
@@ -137,12 +157,87 @@ export function probeAnrufregeln(wurzel, daten) {
   );
 }
 
-function kennzahlNamen(wurzel) {
-  const namen = QUELLEN.flatMap((quelle) => {
-    const text = fs.readFileSync(path.join(wurzel, quelle), "utf8");
-    return [...text.matchAll(/"(hermes\.[a-z0-9_.]+)"/g)].map((treffer) => treffer[1]);
+const NAMENSLITERAL = /"(hermes\.[a-z0-9_.]+)"/g;
+const EINHEIT_ENDUNG = new Map([
+  ["ms", "_milliseconds"],
+  ["s", "_seconds"],
+]);
+const AUFRUF_ANZEIGE = 40;
+const ANLAGE_BEGINN = /\bcreate[A-Z]\w*\(/g;
+const ANLAGE_KOPF = /^\(\s*("hermes\.[a-z0-9_.]+"|[A-Za-z_][\w.]*)\s*(,\s*\{)?/;
+const EINHEIT_LITERAL = /\bunit:\s*"([^"]*)"/;
+
+function aufrufText(text, beginn) {
+  let tiefe = 0;
+  for (let i = beginn; i < text.length; i += 1) {
+    if (text[i] === "(") tiefe += 1;
+    else if (text[i] === ")" && --tiefe === 0) return text.slice(beginn, i + 1);
+  }
+  return text.slice(beginn);
+}
+
+function anlagen(text) {
+  return [...text.matchAll(ANLAGE_BEGINN)].map((treffer) => {
+    const aufruf = aufrufText(text, treffer.index + treffer[0].length - 1);
+    const kopf = ANLAGE_KOPF.exec(aufruf);
+    const einheit = EINHEIT_LITERAL.exec(aufruf);
+    const mitOptionen = Boolean(kopf?.[2]);
+    const hatEinheit = /\bunit\b/.test(aufruf);
+    const zweitesArgument = /^\(\s*[^,()]+,/.test(aufruf);
+    return {
+      aufruf,
+      bezeichner: kopf?.[1].replaceAll('"', ""),
+      literalName: kopf?.[1].startsWith('"') ?? false,
+      einheit: einheit?.[1],
+      eindeutig: mitOptionen ? Boolean(einheit) || !hatEinheit : !zweitesArgument,
+    };
   });
-  return [...new Set(namen)];
+}
+
+function bezeichnerNamen(text) {
+  const tabelle = new Map();
+  for (const treffer of text.matchAll(/(?:^|[\s,{])(\w+)\s*[:=]\s*"(hermes\.[a-z0-9_.]+)"/g)) {
+    tabelle.set(treffer[1], treffer[2]);
+    tabelle.set(`NAMEN.${treffer[1]}`, treffer[2]);
+  }
+  return tabelle;
+}
+
+function quellenKennzahlen(quelle, text) {
+  const tabelle = bezeichnerNamen(text);
+  const einheiten = new Map();
+  const befunde = [];
+  for (const anlage of anlagen(text)) {
+    const { bezeichner, einheit } = anlage;
+    const name = anlage.literalName ? bezeichner : tabelle.get(bezeichner);
+    if (!anlage.eindeutig || !bezeichner)
+      befunde.push(`${quelle}: Einheit in ${anlage.aufruf.slice(0, AUFRUF_ANZEIGE)} nicht ablesbar`);
+    else if (!einheit) continue;
+    else if (!name) befunde.push(`${quelle}: Name ${bezeichner} nicht aufzulösen`);
+    else if (EINHEIT_ENDUNG.has(einheit)) einheiten.set(name, einheit);
+    else befunde.push(`${name}: Einheit ${einheit} unbekannt`);
+  }
+  const literale = [...text.matchAll(NAMENSLITERAL)].map((treffer) => treffer[1]);
+  const namen = [...new Set(literale)].map((name) => ({
+    name,
+    endung: EINHEIT_ENDUNG.get(einheiten.get(name)) ?? "",
+  }));
+  return { namen, befunde };
+}
+
+function kennzahlNamen(wurzel) {
+  const alle = QUELLEN.map((quelle) =>
+    quellenKennzahlen(quelle, fs.readFileSync(path.join(wurzel, quelle), "utf8")),
+  );
+  const nachName = new Map();
+  for (const eintrag of alle.flatMap((quelle) => quelle.namen)) {
+    const bisher = nachName.get(eintrag.name);
+    if (!bisher || (bisher.endung === "" && eintrag.endung !== "")) nachName.set(eintrag.name, eintrag);
+  }
+  return {
+    namen: [...nachName.values()],
+    befunde: alle.flatMap((eintrag) => eintrag.befunde),
+  };
 }
 
 const TOKEN_ZEICHEN = /[A-Za-z0-9_:]/;
@@ -155,8 +250,8 @@ function endetAlsToken(rest) {
   );
 }
 
-function deckt(ausdruck, name) {
-  const metrik = name.replaceAll(".", "_");
+function deckt(ausdruck, { name, endung }) {
+  const metrik = name.replaceAll(".", "_") + endung;
   let von = ausdruck.indexOf(metrik);
   while (von !== -1) {
     const davor = von === 0 ? "" : ausdruck[von - 1];
@@ -170,14 +265,18 @@ function deckt(ausdruck, name) {
 export function pruefePanels(wurzel) {
   const datei = path.join(wurzel, DASHBOARD);
   if (!fs.existsSync(datei)) return [`${DASHBOARD} fehlt`];
-  const namen = kennzahlNamen(wurzel);
+  const { namen, befunde } = kennzahlNamen(wurzel);
   if (namen.length === 0) return ["keine Kennzahlen in den Quellen gefunden"];
   const ausdruecke = JSON.parse(fs.readFileSync(datei, "utf8")).panels.flatMap((panel) =>
     panel.targets.map((ziel) => ziel.expr),
   );
-  return namen
+  const ohnePanel = namen
     .filter((name) => !ausdruecke.some((ausdruck) => deckt(ausdruck, name)))
-    .map((name) => `${name}: kein Panel in ${DASHBOARD}`);
+    .map((eintrag) => `${eintrag.name}: kein Panel in ${DASHBOARD}`);
+  const unbekannt = ausdruecke.flatMap((ausdruck) =>
+    hermesTokenBefunde("dashboard.json", ausdruck, namen),
+  );
+  return [...befunde, ...ohnePanel, ...unbekannt];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

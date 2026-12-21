@@ -14,7 +14,7 @@ Die Dateien bleiben unter `docs/betrieb/grafana/`. Grund: die Tests unter `test/
 ## Einspielung
 
 - Datum: ausstehend
-- Import von Hand in Grafana (Import-Funktion): ausstehend
+- Import von Hand in Grafana (Import-Funktion), Dashboard und alle drei Regeldateien: ausstehend
 - Dashboard-URL: ausstehend
 
 ## Metrik sichtbar
