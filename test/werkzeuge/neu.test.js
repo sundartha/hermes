@@ -21,7 +21,7 @@ const FESTE_FACHLOGIK = {
 const ALLE = [ROUTE, FACHDATEI, TEST];
 const EXIT_OK = 0;
 const EXIT_FEHLER = 1;
-const KOPIERT = ["src", "tools", "eslint.config.js", "eslint-suppressions.json", ".dependency-cruiser.cjs", "package.json", "tsconfig.json"];
+const KOPIERT = ["src", "tools", "eslint.config.js", "eslint-meldungen.json", "eslint-suppressions.json", ".dependency-cruiser.cjs", "package.json", "tsconfig.json"];
 const ordner = [];
 let wurzel;
 

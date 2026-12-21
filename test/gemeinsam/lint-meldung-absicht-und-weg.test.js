@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
@@ -26,7 +28,35 @@ const GESPERRTE_WOERTER = ["process.env", "Date.now", "setTimeout", "setInterval
 const JS_PROBE = "src/probe-meldung.js";
 const TS_PROBE = "src/anrufe/start/anrufstart.ts";
 
+const KOPIE_OHNE_TABELLE = ["src", "tools", "eslint.config.js", "eslint-suppressions.json", "package.json", "tsconfig.json", ".dependency-cruiser.cjs"];
+const KOPIE_PROBE = "src/probe-kopie.js";
+const EXIT_OK = 0;
+const wegwerfOrdner = [];
+
 const eslint = new ESLint({ cwd: WURZEL });
+
+after(() => {
+  for (const ordner of wegwerfOrdner) rmSync(ordner, { recursive: true, force: true });
+});
+
+function kopieDesRepos({ mitTabelle }) {
+  const wurzel = mkdtempSync(join(tmpdir(), "lint-meldungen-"));
+  wegwerfOrdner.push(wurzel);
+  const eintraege = mitTabelle ? [...KOPIE_OHNE_TABELLE, "eslint-meldungen.json"] : KOPIE_OHNE_TABELLE;
+  for (const eintrag of eintraege) cpSync(join(WURZEL, eintrag), join(wurzel, eintrag), { recursive: true });
+  symlinkSync(join(WURZEL, "node_modules"), join(wurzel, "node_modules"));
+  writeFileSync(join(wurzel, KOPIE_PROBE), "export const WERT = 1;\n");
+  return wurzel;
+}
+
+function eslintInKopie(wurzel) {
+  return spawnSync(join(wurzel, "node_modules/.bin/eslint"), [KOPIE_PROBE], {
+    cwd: wurzel,
+    encoding: "utf8",
+    env: { ...process.env, NODE_ENV: "test" },
+    maxBuffer: 268_435_456,
+  });
+}
 
 function ladeTabelle() {
   assert.ok(
@@ -208,4 +238,21 @@ test("Bleibt unverändert: ein Parse-Fehler hat keine Regel und denselben Text",
     ergebnis.messages.map((meldung) => [meldung.ruleId, meldung.message]),
     grund.messages.map((meldung) => [meldung.ruleId, meldung.message]),
   );
+});
+
+test("Szenario: eine Kopie des Repos ohne eslint-meldungen.json bricht den Lint ab und nennt die fehlende Tabelle", () => {
+  const lauf = eslintInKopie(kopieDesRepos({ mitTabelle: false }));
+  const ausgabe = `${lauf.stdout}${lauf.stderr}`;
+  assert.notEqual(
+    lauf.status,
+    EXIT_OK,
+    `Ohne eslint-meldungen.json darf der Lint nicht grün enden, sonst entfallen alle Zusätze stumm. Ausgabe: ${ausgabe}`,
+  );
+  assert.match(ausgabe, /eslint-meldungen\.json/, `Die Ausgabe nennt die fehlende Tabelle eslint-meldungen.json. Ausgabe: ${ausgabe}`);
+});
+
+test("Szenario: dieselbe Kopie mit eslint-meldungen.json bricht nicht wegen der Tabelle ab", () => {
+  const lauf = eslintInKopie(kopieDesRepos({ mitTabelle: true }));
+  const ausgabe = `${lauf.stdout}${lauf.stderr}`;
+  assert.doesNotMatch(ausgabe, /eslint-meldungen\.json/, `Mit kopierter Tabelle meldet der Lint keinen Abbruch wegen der Tabelle. Ausgabe: ${ausgabe}`);
 });
