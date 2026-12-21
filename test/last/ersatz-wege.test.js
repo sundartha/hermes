@@ -10,6 +10,8 @@ const HTTP_UNGUELTIG = 400;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_NICHT_UMGESETZT = 501;
+const GEHALTENE_TELNYX_WARTEZEIT_MS = 600_000;
+const UNBEKANNTER_TELNYX_PFAD = "/v2/gibt-es-nicht";
 
 const VOLLER_ZUGANG = Object.freeze({ ...ZUGANGS_KOPF, "xi-api-key": ERSATZ_ZUGANG_TESTWERT, "x-api-key": "erfunden" });
 const OHNE_ZUGANG = Object.freeze({});
@@ -31,7 +33,6 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/bridge", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
-  ["telnyx", "POST", "/v2/calls/cc_callee_a/b/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_OK, feld("/data/sid", "sid_wege"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/available_phone_numbers", HTTP_OK, feld("/data/0/record_type", "available_phone_number"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/number_orders", HTTP_OK, TELNYX_LEERE_SEITE, HTTP_NICHT_BERECHTIGT],
@@ -78,9 +79,10 @@ const BEANTWORTETE_WEGE = Object.freeze([
 ]);
 
 const FEHLGRIFFE = Object.freeze([
-  ["POST", "/v2/calls/cc_callee_wege/actions/transfer", HTTP_NICHT_BERECHTIGT],
-  ["POST", "/v2/calls/cc_callee_a/b/actions/transfer", HTTP_NICHT_BERECHTIGT],
-  ["POST", "/v2/calls/fremd/actions/hangup", HTTP_NICHT_UMGESETZT],
+  ["POST", "/v2/calls/cc_callee_wege/actions/transfer", HTTP_NICHT_UMGESETZT],
+  ["POST", "/v2/calls/cc_callee_a/b/actions/transfer", HTTP_NICHT_UMGESETZT],
+  ["POST", "/v2/calls/cc_callee_a/b/actions/hangup", HTTP_NICHT_UMGESETZT],
+  ["POST", "/v2/calls/fremd/actions/hangup", HTTP_NICHT_BERECHTIGT],
   ["GET", "/v2/calls", HTTP_NICHT_UMGESETZT],
   ["PUT", "/v1/customers", HTTP_NICHT_UMGESETZT],
   ["POST", "/v1/convai/agents/agent_wege", HTTP_NICHT_UMGESETZT],
@@ -122,7 +124,7 @@ test("ERSATZ-WEGE-1: jeder Weg, den der Ersatz beantwortet, antwortet mit Zugang
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "kein beantworteter Weg erscheint unter unbekanntePfade von GET /status");
 });
 
-test("ERSATZ-WEGE-2: Fehlgriffe neben den Wegen des Ersatzes antworten mit Zugang und Fehlerquote 0 weiter 501 und stehen je einmal unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-WEGE-2: Fehlgriffe neben den Wegen der Liste (auch eine Telnyx-Aktion mit Schraegstrich in der Kennung) antworten mit Zugang und Fehlerquote 0 mit 501 und stehen je einmal unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   for (const [methode, pfad] of FEHLGRIFFE) {
     const antwort = await rufe(ersatz, { methode, pfad, kopf: VOLLER_ZUGANG });
@@ -143,12 +145,24 @@ test("ERSATZ-WEGE-3: ohne Zugang antwortet jeder Weg mit dem Status von master, 
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "Anfragen ohne Zugang auf beantwortete Wege erscheinen nicht unter unbekanntePfade");
 });
 
-test("ERSATZ-WEGE-4: Fehlgriffe ohne Zugang antworten wie auf master: unbekannte Pfade 501 mit Eintrag unter unbekanntePfade, Telnyx-Aktionen mit cc_-Kennung 401 ohne Eintrag", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-WEGE-4: Fehlgriffe ohne Zugang, Weiche nur aus der Liste: was zu keinem Weg der Liste passt, antwortet 501 mit Eintrag unter unbekanntePfade, eine Telnyx-Aktion der Liste mit fremder Kennung 401 ohne Eintrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   for (const [methode, pfad, statusOhneZugang] of FEHLGRIFFE) {
     const antwort = await rufe(ersatz, { methode, pfad, kopf: OHNE_ZUGANG });
-    assert.equal(antwort.status, statusOhneZugang, `${methode} ${pfad} antwortet ohne Zugang ${statusOhneZugang} wie auf master`);
+    assert.equal(antwort.status, statusOhneZugang, `${methode} ${pfad} antwortet ohne Zugang ${statusOhneZugang}, weil die Weiche nur aus der Liste der Wege entscheidet`);
+    const fehler = statusOhneZugang === HTTP_NICHT_BERECHTIGT ? ZUGANG_FEHLT : NICHT_UMGESETZT;
+    assert.equal(antwort.koerper.fehler, fehler, `${methode} ${pfad} nennt ohne Zugang im Koerper: ${fehler}`);
   }
   const erwartet = FEHLGRIFFE.filter(([, , status]) => status === HTTP_NICHT_UMGESETZT).map(([methode, pfad]) => ({ methode, pfad, anzahl: 1 }));
-  assert.deepEqual((await ersatz.status()).unbekanntePfade, erwartet, "ohne Zugang stehen nur die Fehlgriffe mit 501 je einmal unter unbekanntePfade, die mit 401 nicht");
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, erwartet, "ohne Zugang stehen nur die Fehlgriffe, die zu keinem Weg der Liste passen, je einmal unter unbekanntePfade, die Telnyx-Aktion mit fremder Kennung (401) nicht");
+});
+
+test("ERSATZ-WEGE-5: ein Pfad unter /v2, der zu keinem Weg der Liste passt, antwortet ohne Zugang 501 ohne die Wartezeit von Telnyx und steht unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { ERSATZ_WARTEZEIT_MS_TELNYX: String(GEHALTENE_TELNYX_WARTEZEIT_MS) });
+  const antwort = await rufe(ersatz, { methode: "GET", pfad: UNBEKANNTER_TELNYX_PFAD, kopf: OHNE_ZUGANG }).catch((fehler) =>
+    assert.fail(`GET ${UNBEKANNTER_TELNYX_PFAD} antwortet sofort mit 501, nicht erst nach der Wartezeit von Telnyx (${GEHALTENE_TELNYX_WARTEZEIT_MS} ms); bekam ${fehler.message}`),
+  );
+  assert.equal(antwort.status, HTTP_NICHT_UMGESETZT, `GET ${UNBEKANNTER_TELNYX_PFAD} antwortet ohne Zugang 501 ohne Zugangspruefung`);
+  assert.equal(antwort.koerper.fehler, NICHT_UMGESETZT, `GET ${UNBEKANNTER_TELNYX_PFAD} nennt im Koerper, dass der Ersatz ihn nicht umsetzt`);
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, [{ methode: "GET", pfad: UNBEKANNTER_TELNYX_PFAD, anzahl: 1 }], `GET ${UNBEKANNTER_TELNYX_PFAD} steht einmal unter unbekanntePfade`);
 });
