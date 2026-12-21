@@ -81,11 +81,15 @@ function standardAnrufStatus({ msSeitStart }) {
   return msSeitStart < KLINGELN_MS ? "dialing" : "in_progress";
 }
 
+const mitSitzung = (kopf, arbeit) => (cookieWerte(kopf)[SITZUNGS_COOKIE] === SITZUNG ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
+
 function baueWelt(t, abweichung = {}) {
   const welt = {
     loginStatus: HTTP_WEITERLEITUNG,
     loginUrsprung: ERSATZ,
     nummerAktivAb: 2,
+    nummerVerbotenBis: 0,
+    rueckleitungStatus: HTTP_WEITERLEITUNG,
     oidc: { authorization_endpoint: OAUTH_AUTHORIZE, token_endpoint: OAUTH_TOKEN },
     anrufStatus: standardAnrufStatus,
     ereignisse: [{ event: "done", event_id: null, questions: [], status: "completed" }],
@@ -121,9 +125,9 @@ function baueWelt(t, abweichung = {}) {
     const werkzeug = mcpWerkzeuge[nachricht.params?.name];
     return werkzeug ? werkzeug(nachricht.params.arguments) : antwortK6(HTTP_FALSCH);
   };
-  const mitSitzung = (kopf, arbeit) => (cookieWerte(kopf)[SITZUNGS_COOKIE] === SITZUNG ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
   const zustand = () => {
     stand.zustandAbfragen += 1;
+    if (stand.zustandAbfragen <= welt.nummerVerbotenBis) return antwortK6(HTTP_ABGELEHNT);
     const aktiv = stand.zustandAbfragen > welt.nummerAktivAb;
     return json({ agent: { numberStatus: aktiv ? "active" : "pending", number: aktiv ? EIGENE_NUMMER : null } });
   };
@@ -133,8 +137,8 @@ function baueWelt(t, abweichung = {}) {
     return weiter(`${welt.loginUrsprung}/user_management/authorize?${abfrage}`, alsCookies(LOGIN_COOKIES));
   };
   const rueckleitung = ({ kopf, url }) => {
-    const cookies = cookieWerte(kopf);
-    const vollstaendig = Object.entries(LOGIN_COOKIES).every(([name, wert]) => cookies[name] === wert);
+    if (welt.rueckleitungStatus !== HTTP_WEITERLEITUNG) return antwortK6(welt.rueckleitungStatus);
+    const vollstaendig = Object.entries(LOGIN_COOKIES).every(([name, wert]) => cookieWerte(kopf)[name] === wert);
     if (!vollstaendig || url.searchParams.get("code") !== WORKOS_CODE) return antwortK6(HTTP_ABGELEHNT);
     return weiter("/app/", alsCookies({ [SITZUNGS_COOKIE]: SITZUNG }));
   };
@@ -168,7 +172,7 @@ function baueWelt(t, abweichung = {}) {
   k6.antwort = (...argumente) => {
     const [methode, adresse, koerper, optionen] = argumente;
     const url = new URL(adresse);
-    const anfrage = { methode, url, koerper, kopf: kleinKopf(optionen?.headers) };
+    const anfrage = { methode, url, koerper, kopf: kleinKopf(optionen?.headers), erwartet: optionen?.responseCallback?.erwarteteStatus };
     stand.anfragen.push(anfrage);
     const weg = wege[`${methode} ${url.origin}${url.pathname}`];
     return weg ? weg(anfrage) : antwortK6(HTTP_UNBEKANNT);
@@ -313,6 +317,26 @@ test("Neukunde H1: antwortet Hermes beim Login mit 429, endet die Iteration mit 
   assert.deepEqual(pfade(stand), [`GET ${STAGING}/auth/login`]);
   assert.equal(zaehler("ablauf_fehler"), 1);
   assert.ok(zeilen.some((zeile) => zeile.includes("login_begrenzt")), `die Fehlerzeile nennt login_begrenzt, war ${zeilen.join(" / ")}`);
+});
+
+test("Neukunde H1: antwortet Hermes bei der Rueckleitung des Logins mit 429, endet die Iteration mit login_begrenzt", (t) => {
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { rueckleitungStatus: HTTP_BEGRENZT } });
+  assert.equal(pfade(stand).at(-1), `GET ${STAGING}/auth/callback`, "die Iteration endet nach der Rueckleitung");
+  assert.equal(zaehler("ablauf_fehler"), 1);
+  assert.ok(zeilen.some((zeile) => zeile.includes("login_begrenzt")), `die Fehlerzeile nennt login_begrenzt, war ${zeilen.join(" / ")}`);
+  assert.ok(!zeilen.some((zeile) => zeile.includes("sitzung_fehlt")), `keine Fehlerzeile sitzung_fehlt, war ${zeilen.join(" / ")}`);
+});
+
+test("Neukunde H1: ist der neue Mandant bei der ersten Kontostand-Abfrage noch nicht aktiv (403), zaehlt das nicht als Fehler und der Kunde wartet weiter", (t) => {
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { nummerVerbotenBis: 1, nummerAktivAb: 3 } });
+  assert.deepEqual(zeilen, [], "kein Fehler beim Warten auf die Nummer");
+  assert.equal(stand.zustandAbfragen, 4, "nach dem 403 fragt der Kunde weiter, bis die Nummer aktiv ist");
+  const abfragen = stand.anfragen.filter((anfrage) => anfrage.url.pathname === "/api/self-service/state");
+  for (const abfrage of abfragen) {
+    assert.ok(abfrage.erwartet?.includes(HTTP_ABGELEHNT), `403 gilt beim Warten auf die Nummer als erwartete Antwort, erwartet war ${JSON.stringify(abfrage.erwartet)}`);
+  }
+  assert.equal(zaehler("ablauf_fehler"), 0);
+  assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
 const FREMDE_ENDPUNKTE = [

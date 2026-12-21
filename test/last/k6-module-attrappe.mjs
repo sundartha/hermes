@@ -34,7 +34,7 @@ export default { b64encode, b64decode };
 
 const MODULE = {
   "k6/http":
-    "const request = (m, u, k, o) => globalThis.__k6.antwort(m, u, k, o); export default { request, get: (u, o) => request('GET', u, null, o), post: (u, k, o) => request('POST', u, k, o), expectedStatuses: () => undefined };",
+    "const request = (m, u, k, o) => globalThis.__k6.antwort(m, u, k, o); export default { request, get: (u, o) => request('GET', u, null, o), post: (u, k, o) => request('POST', u, k, o), expectedStatuses: (...status) => ({ erwarteteStatus: status.flat() }) };",
   "k6/execution": "export default globalThis.__k6.exec;",
   k6: "export const sleep = (sekunden) => globalThis.__k6.schlafe?.(sekunden); export const check = () => true; export default { sleep, check };",
   "k6/metrics":
