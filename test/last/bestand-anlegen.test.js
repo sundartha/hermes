@@ -553,6 +553,16 @@ test("Bestand H2 Workflow: vorbereiten gibt Teile, Groesse und Beginn aus, anleg
   assert.match(JSON.stringify(abschliessen.steps), /node scripts\/last\/bestand\.mjs abschliessen/);
 });
 
+test("Bestand H2 Workflow: der Grund eines abgebrochenen Teils und das Ergebnis des Anlegens kommen beim Abschluss an", () => {
+  const anlegen = job("anlegen");
+  const teilSchritt = (anlegen.steps ?? []).find((schritt) => /node scripts\/last\/bestand\.mjs teil/.test(String(schritt.run)));
+  assert.ok(teilSchritt?.id, "der Schritt mit bestand.mjs teil hat eine id, damit seine Ausgabe grund lesbar ist");
+  assert.equal(anlegen.outputs?.grund, `\${{ steps.${teilSchritt.id}.outputs.grund }}`, "anlegen gibt die Ausgabe grund des Teils als Job-Ausgabe weiter");
+  const abschlussSchritt = (job("abschliessen").steps ?? []).find((schritt) => /node scripts\/last\/bestand\.mjs abschliessen/.test(String(schritt.run)));
+  assert.equal(abschlussSchritt?.env?.ANLEGEN_GRUND, "${{ needs.anlegen.outputs.grund }}", "der Abschluss bekommt den Grund des abgebrochenen Teils");
+  assert.equal(abschlussSchritt?.env?.ANLEGEN_ERGEBNIS, "${{ needs.anlegen.result }}", "der Abschluss bekommt das Ergebnis des Anlegens");
+});
+
 test("Bestand H2 Workflow: jeder Job liest nur die Secrets und Variablen, die er braucht, die Datenbankadresse nur aus dem Secret STAGING_DATENBANK_URL", () => {
   const pruefend = { secrets: ["STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_STATUS_TOKEN"], vars: ["STAGING_ERSATZ_ADRESSE"] };
   for (const name of ["vorbereiten", "anlegen"]) {
