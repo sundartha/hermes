@@ -39,6 +39,10 @@ async function zweiInstanzen(vorQuery) {
   return { a, b, tenant };
 }
 
+const LOESCHUNG_DER_ANRUFE = /DELETE FROM call WHERE tenant_id/;
+const speicherTransaktionen = (abfragen) =>
+  abfragen.filter((text, stelle) => text === "BEGIN" && !LOESCHUNG_DER_ANRUFE.test(abfragen[stelle + 1] ?? "")).length;
+
 const zeile = async (tenantId) => (await gemeinsam.query(STAMMDATEN_SQL, [tenantId])).rows[0];
 const nameSetzen = (speicher, tenantId) =>
   speicherBereiche(speicher).mandantProfil.identitaetSetzen(tenantId, { firstName: "Ada", lastName: "Lovelace" });
@@ -222,7 +226,7 @@ test("Kriterium 2: das Löschen von Mandantendaten mit nur einem Anruf speichert
 
   assert.equal(entfernt.calls, 1);
   assert.equal(entfernt.actionItems, 0);
-  assert.ok(abfragen.includes("BEGIN"));
+  assert.ok(speicherTransaktionen(abfragen) > 0, "der Zustand wird nach der Löschung in einer eigenen Transaktion gespeichert");
 });
 
 test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen speichert nichts", async () => {
@@ -237,6 +241,6 @@ test("Kriterium 2: das Löschen von Mandantendaten ohne etwas zu entfernen speic
   assert.equal(entfernt.calls, 0);
   assert.equal(entfernt.actionItems, 0);
   assert.equal(entfernt.privateNumber, 0);
-  assert.ok(!abfragen.includes("BEGIN"));
+  assert.equal(speicherTransaktionen(abfragen), 0, "ohne etwas zu entfernen läuft außer der Löschung keine Transaktion");
   assert.ok(!abfragen.some((text) => /^\s*(UPDATE|INSERT)[^;]*\btenants?\b/i.test(text) && !/private_number/i.test(text)));
 });
