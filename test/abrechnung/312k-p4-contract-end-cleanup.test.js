@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aboAbgleichen } from "../../src/billing/abo-abgleich.ts";
+import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import {
   attemptContractEndCleanup,
   runContractEndCleanupSweep,
-} from "../../src/billing/contract-end-cleanup.ts";
+} from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { makeWorkosManagement } from "../../src/workos-management.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";

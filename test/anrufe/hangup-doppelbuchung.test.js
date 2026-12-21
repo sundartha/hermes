@@ -12,7 +12,7 @@ import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { ELEVENLABS_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { makeMetering, voiceMinutesOf } from "../../src/billing/metering.ts";
+import { makeMetering, voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";

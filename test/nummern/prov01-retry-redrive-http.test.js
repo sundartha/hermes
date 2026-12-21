@@ -10,7 +10,7 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
-import { makeMetering } from "../../src/billing/metering.ts";
+import { makeMetering } from "../../src/billing/eingang.ts";
 import {
   makeDefaultState,
   registerTenant,

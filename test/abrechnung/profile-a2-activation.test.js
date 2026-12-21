@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activatePaidTenant, profileAuditDetail } from "../../src/billing/activation.ts";
+import { activatePaidTenant, profileAuditDetail } from "../../src/billing/eingang.ts";
 import {
   makeDefaultState,
   registerTenant,

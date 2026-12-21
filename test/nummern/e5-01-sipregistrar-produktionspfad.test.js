@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attemptContractEndCleanup } from "../../src/billing/contract-end-cleanup.ts";
+import { attemptContractEndCleanup } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { sipRegistrarWennAktiv } from "../../src/elevenlabs/nummern-registrierung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
