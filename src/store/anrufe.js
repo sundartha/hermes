@@ -95,7 +95,7 @@ const ABFRAGE_FEHLER = "[pg] Rueckfrage-Abfrage notieren fehlgeschlagen:";
 
 const LEBENSLAUF = {
   answered: {
-    sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL AND status = 'active'`,
+    sql: `UPDATE call SET answered_at = $3 WHERE tenant_id = $1 AND id = $2 AND answered_at IS NULL`,
     werte: (call) => [call.answeredAt],
     aendern: ops.markAnswered,
   },
