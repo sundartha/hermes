@@ -1,0 +1,218 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+
+import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE } from "./hilfe.mjs";
+
+const HTTP_UMLEITUNG = 302;
+const CODE_BYTES = 24;
+const CODE_MINUTEN = 5;
+const MS_JE_MINUTE = 60_000;
+const CODE_GUELTIG_MS = CODE_MINUTEN * MS_JE_MINUTE;
+const CODES_HOECHSTENS = 10_000;
+const TOKEN_STUNDEN = 12;
+const SEKUNDEN_JE_STUNDE = 3600;
+const TOKEN_GUELTIG = `${TOKEN_STUNDEN}h`;
+const WORKOS_TOKEN_GUELTIG = "1h";
+const KENNUNG_VORSATZ = "user_";
+const ERSATZ_DOMAIN = "ersatz.invalid";
+const STANDARD_SCOPES = "openid email offline_access";
+
+const AUTHORIZE_PFAD = "/user_management/authorize";
+const AUTHENTICATE_PFAD = "/user_management/authenticate";
+const LOGOUT_PFAD = "/user_management/sessions/logout";
+const NUTZER_MUSTER = /^\/user_management\/users\/([^/]+)$/;
+const DISCOVERY_PFADE = new Set(["/.well-known/openid-configuration", "/.well-known/oauth-authorization-server"]);
+const JWKS_PFAD = "/jwks";
+const OAUTH_AUTHORIZE_PFAD = "/oauth/authorize";
+const OAUTH_TOKEN_PFAD = "/oauth/token";
+
+export const nutzerKennung = (email) => `${KENNUNG_VORSATZ}${Buffer.from(email.trim().toLowerCase()).toString("base64url")}`;
+
+function emailAusKennung(kennung) {
+  if (!kennung.startsWith(KENNUNG_VORSATZ)) return null;
+  const email = Buffer.from(kennung.slice(KENNUNG_VORSATZ.length), "base64url").toString("utf8");
+  return email.includes("@") && nutzerKennung(email) === kennung ? email : null;
+}
+
+const pkceGueltig = (herausforderung, pruefwert) =>
+  !herausforderung || (typeof pruefwert === "string" && createHash("sha256").update(pruefwert).digest("base64url") === herausforderung);
+
+function formularOderJson(roh, kopf) {
+  if ((kopf["content-type"] ?? "").includes("application/json")) {
+    try {
+      const wert = JSON.parse(roh || "{}");
+      return wert && typeof wert === "object" ? wert : {};
+    } catch {
+      return {};
+    }
+  }
+  return Object.fromEntries(new URLSearchParams(roh));
+}
+
+function erzeugeCodeSpeicher() {
+  const codes = new Map();
+  return {
+    lege(daten) {
+      const jetzt = Date.now();
+      for (const [altCode, eintrag] of codes) {
+        if (eintrag.ablauf > jetzt) break;
+        codes.delete(altCode);
+      }
+      if (codes.size >= CODES_HOECHSTENS) return null;
+      const code = randomBytes(CODE_BYTES).toString("base64url");
+      codes.set(code, { ...daten, ablauf: jetzt + CODE_GUELTIG_MS });
+      return code;
+    },
+    loese(code) {
+      const eintrag = codes.get(code);
+      codes.delete(code);
+      return eintrag && eintrag.ablauf > Date.now() ? eintrag : null;
+    },
+  };
+}
+
+function leiteUm(antwort, ziel) {
+  antwort.writeHead(HTTP_UMLEITUNG, { location: ziel.toString() });
+  antwort.end();
+}
+
+const rueckleitung = (adresse, { code, state }) => {
+  const ziel = new URL(adresse);
+  ziel.searchParams.set("code", code);
+  if (state !== null) ziel.searchParams.set("state", state);
+  return ziel;
+};
+
+const emailVon = (abfrage) => {
+  const hinweis = (abfrage.get("login_hint") ?? "").trim().toLowerCase();
+  return hinweis.includes("@") ? hinweis : `kunde-${randomUUID()}@${ERSATZ_DOMAIN}`;
+};
+
+const voll = (antwort) => antworteJson(antwort, HTTP_ZU_VIELE, { fehler: "Ersatz: Bestand voll" });
+
+function dekodiere(kennung) {
+  try {
+    return decodeURIComponent(kennung);
+  } catch {
+    return "";
+  }
+}
+
+function meldeAb(antwort, abfrage, hermes) {
+  const ziel = abfrage.get("return_to");
+  if (!ziel || !URL.canParse(ziel) || !URL.canParse(hermes ?? "")) return antworteJson(antwort, HTTP_OK, {});
+  const url = new URL(ziel);
+  if (url.origin !== new URL(hermes).origin) return antworteJson(antwort, HTTP_OK, {});
+  return leiteUm(antwort, url);
+}
+
+export function erzeugeWorkos(umgebung) {
+  const adresse = (umgebung.ERSATZ_ADRESSE ?? `http://127.0.0.1:${umgebung.PORT}`).replace(/\/+$/, "");
+  const schluessel = generateKeyPair("RS256", { extractable: true }).then(async (paar) => ({
+    ...paar,
+    kennung: await calculateJwkThumbprint(await exportJWK(paar.publicKey)),
+  }));
+  const workosCodes = erzeugeCodeSpeicher();
+  const ausstellerCodes = erzeugeCodeSpeicher();
+
+  const signiere = async (ansprueche, { aussteller, publikum, gueltig }) => {
+    const { privateKey, kennung } = await schluessel;
+    const kopf = new SignJWT(ansprueche).setProtectedHeader({ alg: "RS256", kid: kennung });
+    const jwt = kopf.setIssuer(aussteller).setIssuedAt().setExpirationTime(gueltig);
+    return (publikum ? jwt.setAudience(publikum) : jwt).sign(privateKey);
+  };
+
+  const zeigeJwks = async (antwort) => {
+    const { publicKey, kennung } = await schluessel;
+    const jwk = await exportJWK(publicKey);
+    antworteJson(antwort, HTTP_OK, { keys: [{ ...jwk, kid: kennung, alg: "RS256", use: "sig" }] });
+  };
+
+  const zeigeDiscovery = (antwort) =>
+    antworteJson(antwort, HTTP_OK, {
+      issuer: adresse,
+      jwks_uri: `${adresse}${JWKS_PFAD}`,
+      authorization_endpoint: `${adresse}${OAUTH_AUTHORIZE_PFAD}`,
+      token_endpoint: `${adresse}${OAUTH_TOKEN_PFAD}`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code"],
+      code_challenge_methods_supported: ["S256"],
+      scopes_supported: STANDARD_SCOPES.split(" "),
+      id_token_signing_alg_values_supported: ["RS256"],
+      subject_types_supported: ["public"],
+    });
+
+  const workosAuthorize = (antwort, abfrage) => {
+    const ziel = abfrage.get("redirect_uri");
+    if (!ziel || !URL.canParse(ziel)) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler: "redirect_uri fehlt" });
+    const code = workosCodes.lege({ email: emailVon(abfrage), herausforderung: abfrage.get("code_challenge") });
+    if (!code) return voll(antwort);
+    return leiteUm(antwort, rueckleitung(ziel, { code, state: abfrage.get("state") }));
+  };
+
+  const workosAuthenticate = async (antwort, roh, kopf) => {
+    const koerper = formularOderJson(roh, kopf);
+    const eintrag = workosCodes.loese(koerper.code);
+    if (!eintrag || !pkceGueltig(eintrag.herausforderung, koerper.code_verifier)) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler: "invalid_grant" });
+    const id = nutzerKennung(eintrag.email);
+    const sid = `session_${randomUUID()}`;
+    const accessToken = await signiere({ sid, sub: id }, { aussteller: adresse, gueltig: WORKOS_TOKEN_GUELTIG });
+    return antworteJson(antwort, HTTP_OK, { user: { id, email: eintrag.email, email_verified: true, first_name: null, last_name: null }, access_token: accessToken, refresh_token: randomUUID() });
+  };
+
+  const zeigeNutzer = (antwort, kennung) => {
+    const email = emailAusKennung(dekodiere(kennung));
+    if (!email) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { fehler: "Nutzer unbekannt" });
+    return antworteJson(antwort, HTTP_OK, { id: nutzerKennung(email), email, email_verified: true, first_name: null, last_name: null });
+  };
+
+  const ausstellerAuthorize = (antwort, abfrage) => {
+    const ziel = abfrage.get("redirect_uri");
+    if (!ziel || !URL.canParse(ziel)) return antworteJson(antwort, HTTP_UNGUELTIG, { error: "invalid_request" });
+    const code = ausstellerCodes.lege({ email: emailVon(abfrage), herausforderung: abfrage.get("code_challenge"), scope: abfrage.get("scope"), resource: abfrage.get("resource"), redirectUri: ziel });
+    if (!code) return voll(antwort);
+    return leiteUm(antwort, rueckleitung(ziel, { code, state: abfrage.get("state") }));
+  };
+
+  const ausstellerToken = async (antwort, roh, kopf) => {
+    const koerper = formularOderJson(roh, kopf);
+    const eintrag = koerper.grant_type === "authorization_code" ? ausstellerCodes.loese(koerper.code) : null;
+    if (!eintrag || !eintrag.herausforderung || !pkceGueltig(eintrag.herausforderung, koerper.code_verifier)) return antworteJson(antwort, HTTP_UNGUELTIG, { error: "invalid_grant" });
+    const scope = eintrag.scope || koerper.scope || STANDARD_SCOPES;
+    const token = await signiere({ scope, email: eintrag.email, sub: nutzerKennung(eintrag.email) }, { aussteller: adresse, publikum: koerper.resource || eintrag.resource || adresse, gueltig: TOKEN_GUELTIG });
+    return antworteJson(antwort, HTTP_OK, { access_token: token, token_type: "Bearer", expires_in: TOKEN_STUNDEN * SEKUNDEN_JE_STUNDE, scope });
+  };
+
+  const wege = [
+    ["GET", AUTHORIZE_PFAD, ({ antwort, abfrage }) => workosAuthorize(antwort, abfrage)],
+    ["POST", AUTHENTICATE_PFAD, ({ antwort, roh, anfrage }) => workosAuthenticate(antwort, roh, anfrage.headers)],
+    ["GET", LOGOUT_PFAD, ({ antwort, abfrage }) => meldeAb(antwort, abfrage, umgebung.HERMES_ADRESSE)],
+    ["GET", JWKS_PFAD, ({ antwort }) => zeigeJwks(antwort)],
+    ["GET", OAUTH_AUTHORIZE_PFAD, ({ antwort, abfrage }) => ausstellerAuthorize(antwort, abfrage)],
+    ["POST", OAUTH_TOKEN_PFAD, ({ antwort, roh, anfrage }) => ausstellerToken(antwort, roh, anfrage.headers)],
+  ];
+  const finde = (methode, pfad) => wege.find(([weg, ziel]) => weg === methode && ziel === pfad)?.[2];
+  const nutzerPfad = (methode, pfad) => methode === "GET" && NUTZER_MUSTER.test(pfad);
+  const entdeckung = (methode, pfad) => methode === "GET" && DISCOVERY_PFADE.has(pfad);
+
+  return {
+    name: "workos",
+    fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz: erfundener Fehler" }),
+    passt: (methode, pfad) => Boolean(finde(methode, pfad)) || nutzerPfad(methode, pfad) || entdeckung(methode, pfad),
+    behandle(kontext) {
+      const { methode, pfad, antwort } = kontext;
+      const weg = () => {
+        if (entdeckung(methode, pfad)) return zeigeDiscovery(antwort);
+        if (nutzerPfad(methode, pfad)) return zeigeNutzer(antwort, NUTZER_MUSTER.exec(pfad)[1]);
+        return finde(methode, pfad)(kontext);
+      };
+      Promise.resolve()
+        .then(weg)
+        .catch((fehler) => {
+          console.error("[ersatz] workos fehlgeschlagen:", fehler.message);
+          if (!antwort.headersSent) antworteJson(antwort, HTTP_FEHLER, { fehler: "Ersatz konnte die Anfrage nicht verarbeiten" });
+        });
+    },
+  };
+}
