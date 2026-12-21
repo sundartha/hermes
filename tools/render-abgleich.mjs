@@ -596,8 +596,14 @@ function eintraegePruefen(eintraege) {
   return eintraege;
 }
 
+const datenbankVollstaendig = (eintrag) => Array.isArray(eintrag.ipAllowList)
+  && Array.isArray(eintrag.readReplicas)
+  && typeof eintrag.highAvailabilityEnabled === "boolean"
+  && !fehlt(eintrag.diskSizeGB)
+  && DATENBANK_PFLICHT.every((feld) => text(eintrag[feld]) !== "");
+
 async function datenbankMitListe(werte, datei, eintrag) {
-  if (Array.isArray(eintrag.ipAllowList) || !datei.has(eintrag.name)) return eintrag;
+  if (datenbankVollstaendig(eintrag) || !datei.has(eintrag.name)) return eintrag;
   const pfad = "/postgres/" + encodeURIComponent(eintrag.id);
   const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
   return status === HTTP_OK ? { ...eintrag, ...daten } : eintrag;
