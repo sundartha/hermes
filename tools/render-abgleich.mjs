@@ -302,8 +302,10 @@ function gruppenUnterschiede(name, datei, render) {
 function dienstVergleich(name, datei, render) {
   const dateiVar = dateiVariablen(datei.roh);
   const variablen = variablenUnterschiede(name, dateiVar.variablen, render.variablen);
+  const ipInDatei = datei.roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: in der Datei`];
   return {
     unterschiede: [
+      ...ipInDatei,
       ...feldUnterschiede(name, datei.felder, render.felder),
       ...variablen.unterschiede,
       ...gruppenUnterschiede(name, dateiVar.gruppen, render.gruppen),
@@ -346,8 +348,12 @@ function vergleichen(dienstDatei, dienstRender) {
 
 function datenbankenDerDatei(eintraege) {
   const karte = new Map();
+  const namen = new Set();
   for (const roh of eintraege) {
-    if (karte.has(roh.name)) throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
+    for (const { name } of [roh, ...(roh.readReplicas ?? [])]) {
+      if (namen.has(name)) throw new Unvollstaendig(`${name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
+      namen.add(name);
+    }
     karte.set(roh.name, roh);
   }
   return karte;
@@ -360,6 +366,7 @@ function dateiLesen() {
   dienste.speicher = new Map();
   const inhalt = parse(readFileSync("render.yaml", "utf8"));
   dienste.datenbanken = datenbankenDerDatei(inhalt.databases ?? []);
+  dienste.eigeneGruppen = (inhalt.envVarGroups ?? []).map((gruppe) => `envVarGroups: ${gruppe.name}: in der Datei`);
   for (const roh of inhalt.services ?? []) {
     if (dienste.has(roh.name) || gesehen.has(roh.name)) {
       throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
@@ -548,17 +555,27 @@ function einstellungen() {
 }
 
 const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
-const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
+const DATENBANK_OHNE_STANDARD = [
+  "postgresMajorVersion",
+  "databaseName",
+  "user",
+  "diskSizeGB",
+  "connectionPool",
+  "storageAutoscalingEnabled",
+];
 const planKennung = (plan) => text(plan).replace(/[\s-]/g, "_");
+const wennGenannt = (wert, form = text) => (fehlt(wert) ? undefined : form(wert));
 
 function datenbankDatei(roh) {
   return {
     plan: planKennung(roh.plan ?? DATENBANK_STANDARDS.plan),
     region: text(roh.region ?? DATENBANK_STANDARDS.region),
-    postgresMajorVersion: fehlt(roh.postgresMajorVersion) ? undefined : text(roh.postgresMajorVersion),
-    databaseName: fehlt(roh.databaseName) ? undefined : text(roh.databaseName),
-    user: fehlt(roh.user) ? undefined : text(roh.user),
-    diskSizeGB: fehlt(roh.diskSizeGB) ? undefined : text(roh.diskSizeGB),
+    postgresMajorVersion: wennGenannt(roh.postgresMajorVersion),
+    databaseName: wennGenannt(roh.databaseName),
+    user: wennGenannt(roh.user),
+    diskSizeGB: wennGenannt(roh.diskSizeGB),
+    connectionPool: wennGenannt(roh.connectionPool),
+    storageAutoscalingEnabled: wennGenannt(roh.storageAutoscalingEnabled),
     highAvailability: roh.highAvailability?.enabled === true,
     readReplicas: sortiert((roh.readReplicas ?? []).map((kopie) => kopie?.name)),
   };
@@ -572,6 +589,8 @@ function datenbankRender(eintrag) {
     databaseName: eintrag.databaseName,
     user: eintrag.databaseUser,
     diskSizeGB: text(eintrag.diskSizeGB),
+    connectionPool: eintrag.connectionPool,
+    storageAutoscalingEnabled: text(eintrag.diskAutoscalingEnabled),
     highAvailability: eintrag.highAvailabilityEnabled,
     readReplicas: sortiert(eintrag.readReplicas.map((kopie) => kopie.name)),
   };
@@ -640,6 +659,7 @@ function speicherFelder(roh) {
     plan: planKennung(roh.plan ?? SPEICHER_STANDARDS.plan),
     region: text(roh.region ?? DATENBANK_STANDARDS.region),
     maxmemoryPolicy: planKennung(roh.maxmemoryPolicy ?? SPEICHER_STANDARDS.maxmemoryPolicy),
+    persistenceMode: wennGenannt(roh.persistenceMode, planKennung),
   };
 }
 
@@ -648,6 +668,7 @@ function speicherRender(eintrag) {
     plan: planKennung(eintrag.plan),
     region: eintrag.region,
     maxmemoryPolicy: planKennung(eintrag.options.maxmemoryPolicy ?? SPEICHER_STANDARDS.maxmemoryPolicy),
+    persistenceMode: planKennung(eintrag.options.persistenceMode),
   };
 }
 
@@ -672,7 +693,7 @@ function speicherDifferenzen(name, roh, eintrag) {
   const ip = ipBefunde(roh.ipAllowList, eintrag.ipAllowList).map((befund) => `${name}: ipAllowList: ${befund}`);
   const datei = speicherFelder(roh);
   const render = speicherRender(eintrag);
-  const felder = Object.keys(datei).filter((feld) => datei[feld] !== render[feld]);
+  const felder = Object.keys(datei).filter((feld) => datei[feld] !== undefined && datei[feld] !== render[feld]);
   return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
 }
 
@@ -715,7 +736,7 @@ async function ausfuehren() {
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await datenbankenLesen(werte));
   const speicher = speicherVergleichen(datei.speicher, await liste(werte, { pfad: "/key-value", vorlage: "/key-value", huelle: "keyValue" }));
   const ergebnis = vergleichen(datei, dienste);
-  ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
+  ergebnis.unterschiede.push(...datei.eigeneGruppen, ...datenbanken.unterschiede, ...speicher.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt, ...speicher.doppelt);
   const hinweise = [NICHT_VERGLICHEN + nichtVerglichen, FREMD_ZEIT + fremd, FREMD_DATENBANKEN + datenbanken.fremd, speicher.zeile];
   berichten(ergebnis, hinweise);
