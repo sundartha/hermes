@@ -358,8 +358,22 @@ function mitWidgetLader(nutzer, dateien) {
   return nutzer;
 }
 
+function textLeser(datei) {
+  const name = posix.basename(datei);
+  const muster = [datei, `"${name}"`, `'${name}'`, `\`${name}\``].flatMap((text) => ["-e", text]);
+  const { status, stdout } = spawnSync("git", ["grep", "-l", "-F", "--untracked", ...muster, "--", "test"], { encoding: "utf8" });
+  if (status === 1) return [];
+  if (status !== 0) throw new Error(`git grep für ${datei} fehlgeschlagen (Status ${status})`);
+  return stdout.split("\n").filter(Boolean);
+}
+
+function mitTextLesern(nutzer, dateien) {
+  for (const pfad of dateien.filter((datei) => !/\.[cm]?[jt]s$/.test(datei))) nutzer.set(pfad, [...(nutzer.get(pfad) ?? []), ...textLeser(pfad)]);
+  return nutzer;
+}
+
 export function betroffeneTests(dateien) {
-  const tiefen = testTiefen(dateien, mitWidgetLader(graph(), dateien));
+  const tiefen = testTiefen(dateien, mitTextLesern(mitWidgetLader(graph(), dateien), dateien));
   const alle = [...tiefen.keys()].sort();
   return { direkt: alle.filter((pfad) => tiefen.get(pfad) === 0), alle };
 }
