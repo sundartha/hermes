@@ -23,6 +23,7 @@ import {
   SEITEN_ROUTE,
   SEITEN_WEITERLEITUNG,
   WEB,
+  arbeiterAmRender,
   blaupause,
   cronJobAmRender,
   datenbankAmRender,
@@ -30,6 +31,7 @@ import {
   dienstAmRender,
   dockerUmgebung,
   lesekopieAmRender,
+  privaterDienstAmRender,
   renderAttrappe,
   renderStand,
   statischeSeiteAmRender,
@@ -360,7 +362,7 @@ for (const [feld, aendern, namen, werte] of FELDER) {
 }
 
 test("1a: Art des Dienstes weicht ab: Exit 1, Feld type genannt", async () => {
-  const stand = standMit((inhalt) => Object.assign(inhalt.dienste.find((dienst) => dienst.name === ARBEITER), { type: "private_service" }));
+  const stand = standMit((inhalt) => Object.assign(inhalt.dienste.find((dienst) => dienst.name === ARBEITER), privaterDienstAmRender()));
   const ergebnis = await abgleich({ stand });
   assertExit(ergebnis, UNTERSCHIEDE, "eine andere Art des Dienstes ist ein Unterschied");
   assertUnterschied(ergebnis, ARBEITER, "type");
@@ -652,9 +654,10 @@ for (const [fall, datei, aendern, erwartet] of VORSCHAUEN) {
 
 const arbeiterAls = (typ) => ({
   datei: dateiMit((inhalt) => Object.assign(inhalt.services.find((dienst) => dienst.name === ARBEITER), { type: typ })),
-  stand: standMit((inhalt) => Object.assign(inhalt.dienste.find((dienst) => dienst.name === ARBEITER), { type: renderArt[typ] })),
+  stand: standMit((inhalt) => Object.assign(inhalt.dienste.find((dienst) => dienst.name === ARBEITER), arbeiterBeiRender[typ]())),
 });
 const renderArt = { worker: "background_worker", pserv: "private_service" };
+const arbeiterBeiRender = { worker: arbeiterAmRender, pserv: privaterDienstAmRender };
 
 for (const typ of ["worker", "pserv"]) {
   test(`Eigene Domains: ${renderArt[typ]} ohne Domains in der Datei, Render antwortet dort mit 404: Exit 0, kein Unterschied`, async () => {

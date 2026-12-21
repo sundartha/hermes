@@ -225,6 +225,14 @@ export function arbeiterAmRender(name = ARBEITER) {
   });
 }
 
+export function privaterDienstAmRender(name = ARBEITER) {
+  return grunddienst(name, "private_service", {
+    envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: START_ARBEITER },
+    openPorts: [{ port: 10000, protocol: "TCP" }],
+    url: `${name}:10000`,
+  });
+}
+
 export function renderStand(geheim) {
   const agent = dienstAmRender(AGENT);
   const arbeiter = arbeiterAmRender();
