@@ -169,9 +169,9 @@ test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ue
   assert.equal(erste.frist, true);
   assert.equal(erste.adresse.pathname, "/api/v1/query");
   assert.deepEqual(erste.kopf, { authorization: "Bearer metrik-token-nur-im-test" });
-  assert.equal(erste.adresse.searchParams.get("query"), "max_over_time(max(hermes_eventloop_delay_p99)[3m:])");
+  assert.equal(erste.adresse.searchParams.get("query"), "max_over_time(max(hermes_eventloop_delay_p99_milliseconds)[3m:])", "Lastlauf fragt den Namen mit Einheiten-Endung ab");
   assert.equal(zweite.adresse.searchParams.get("query"), "max_over_time(max(hermes_db_pool_waiting)[3m:])");
-  assert.equal(dritte.adresse.searchParams.get("query"), "max_over_time(max(hermes_queue_oldest_age)[3m:])");
+  assert.equal(dritte.adresse.searchParams.get("query"), "max_over_time(max(hermes_queue_oldest_age_seconds)[3m:])", "Lastlauf fragt den Namen mit Einheiten-Endung ab");
 });
 
 test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfassung", () => {

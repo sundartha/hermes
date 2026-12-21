@@ -17,4 +17,4 @@ Das Abo, das nicht gelten soll, in Stripe kündigen. Die nächste Stripe-Meldung
 
 ## Eskalieren
 
-Lässt sich das zweite Abo nicht klären, die Bereitschaft über den Kontaktpunkt `bereitschaft` ansprechen.
+Lässt sich das zweite Abo nicht klären, die Bereitschaft über den Alarmweg aus `docs/betrieb/bereitschaft.md` ansprechen.

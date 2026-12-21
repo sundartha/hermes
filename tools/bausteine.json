@@ -87,7 +87,7 @@
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/"],
-      "eingaenge": ["src/config.ts", "src/konfiguration/minuten-je-tarif.ts"],
+      "eingaenge": ["src/config.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
       "nutzt": []
     },
     {
@@ -357,6 +357,7 @@
         "src/telephony/reattach.ts",
         "src/telephony/sip-call-id.ts",
         "src/telephony/sprechpfad.ts",
+        "src/telephony/vorfall-koerper.ts",
         "src/telephony/webhook-idempotenz.ts",
         "src/elevenlabs/inbound-bridge-state.ts",
         "src/elevenlabs/inbound-bridges.ts",
@@ -422,9 +423,10 @@
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
         "^src/(call-duration|call-memory|call-result|callee-is-owner|diagnostic-retention|turn-budget)\\.[jt]s$",
+        "^src/anrufe/vorfall-koerper\\.[jt]s$",
         "^src/conversation/agent-stimme\\.[jt]s$",
         "^src/anrufe/start/anrufstart\\.[jt]s$",
-        "^src/telephony/(anruf-fristen|call-dedup|ergebnis-zustand|failure-reason|gates-bestanden|number-denylist|outage-classes|outage-detection|sip-call-id|sprechpfad)\\.[jt]s$",
+        "^src/telephony/(anruf-fristen|call-dedup|ergebnis-zustand|failure-reason|gates-bestanden|number-denylist|outage-classes|outage-detection|sip-call-id|sprechpfad|vorfall-koerper)\\.[jt]s$",
         "^src/elevenlabs/(inbound-bridge-state|inbound-path-decision)\\.[jt]s$",
         "^src/llm/(messages|provider|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"

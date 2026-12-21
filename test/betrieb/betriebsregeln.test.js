@@ -57,7 +57,7 @@ function pruefeRegel(uid, ...kennzahlen) {
   for (const name of kennzahlen) {
     for (const fremd of [`${name}x`, name.replace("hermes_", "hermez_")]) {
       const befund = `${uid}: Kennzahl ${fremd} gibt es nicht`;
-      assert.deepEqual(mitRegel(uid, name, fremd), [1, befund]);
+      assert.deepEqual(mitRegel(uid, name, fremd), [1, befund], `${uid} nennt ${name} und meldet ${fremd}`);
     }
   }
   const leer = mitRegel(uid, /"expr":"[^"]*"/, '"expr":"vector(0)"');
@@ -78,11 +78,11 @@ test("die Betriebsregeln sind grün, auch mit Panel-Prüfung", () => {
 });
 
 test("heartbeat-fehlt: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("heartbeat-fehlt", "hermes_eventloop_delay_p99");
+  pruefeRegel("heartbeat-fehlt", "hermes_eventloop_delay_p99_milliseconds");
 });
 
 test("warteschlange-alter: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("warteschlange-alter", "hermes_queue_oldest_age");
+  pruefeRegel("warteschlange-alter", "hermes_queue_oldest_age_seconds");
 });
 
 test("kapazitaet-leitungen: Abweichung an Regel oder Seite ist rot", () => {
@@ -106,6 +106,6 @@ test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", 
   const lauf = mitDatei("src/utils/betriebsmessung.ts", (text) =>
     text.replace('"hermes.queue.oldest_age"', '"hermes.queue.anders"'),
   );
-  const befund = "warteschlange-alter: Kennzahl hermes_queue_oldest_age gibt es nicht";
-  assert.deepEqual(lauf, [1, befund]);
+  const befund = "warteschlange-alter: Kennzahl hermes_queue_oldest_age_seconds gibt es nicht";
+  assert.deepEqual(lauf, [1, befund], "die Regel nennt die Kennzahl mit Einheiten-Endung _seconds");
 });

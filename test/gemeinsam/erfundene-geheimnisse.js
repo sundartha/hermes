@@ -163,3 +163,7 @@ export const ERSATZ_OIDC_CLIENT_GEHEIMNIS = "ersatz_oidc_client_geheimnis_8e2a6c
 export const RENDER_ABGLEICH_SCHLUESSEL = "rnd_erfunden_abgleich_nicht_echt";
 export const RENDER_ABGLEICH_GEHEIMER_WERT = "abgleich-geheimer-wert-erfunden-0001";
 export const RENDER_ABGLEICH_ADRESSE_MIT_ZUGANG = `postgres://hermes:${KENNZAHLEN_PASSWORT}@db.example/hermes`;
+
+export const SLACK_WEBHOOK_GEHEIMER_TEIL = "slackgeheimnisErfunden4711q7x9";
+export const SLACK_WEBHOOK_PFAD = `T0ERFUNDEN/B0ERFUNDEN/${SLACK_WEBHOOK_GEHEIMER_TEIL}`;
+export const SLACK_WEBHOOK_ADRESSE = `https://hooks.slack.com/services/${SLACK_WEBHOOK_PFAD}`;
