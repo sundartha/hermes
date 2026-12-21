@@ -935,3 +935,92 @@ test("2b: Key-Value-Speicher bei Render erscheint mit Namen, gelesen per GET /ke
   assert.ok(ergebnis.text.includes(name), `der Key-Value-Speicher erscheint mit Namen:\n${ergebnis.text}`);
   assertNurGet(ergebnis);
 });
+
+const SEITEN_FELDER_ABWEICHEND = [
+  ["previews", (seite) => Object.assign(seite.serviceDetails, { previews: { generation: "automatic" } })],
+  ["renderSubdomainPolicy", (seite) => Object.assign(seite.serviceDetails, { renderSubdomainPolicy: "disabled" })],
+];
+
+for (const [feld, aendern] of SEITEN_FELDER_ABWEICHEND) {
+  test(`S13/S14: statische Seite, ${feld} weicht bei Render vom Standard ab, die Datei lässt das Feld weg: Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(aendern) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein anderer Wert als der Standard von ${feld} ist auch bei einer statischen Seite ein Unterschied`);
+    assertUnterschied(ergebnis, WEB, feld);
+    assertVerborgen(ergebnis);
+  });
+}
+
+const SEITEN_FELDER_FEHLEND = [
+  ["previews", (seite) => {
+    for (const feld of ["previews", "pullRequestPreviewsEnabled"]) Reflect.deleteProperty(seite.serviceDetails, feld);
+  }],
+  ["renderSubdomainPolicy", (seite) => Reflect.deleteProperty(seite.serviceDetails, "renderSubdomainPolicy")],
+];
+
+for (const [feld, entfernen] of SEITEN_FELDER_FEHLEND) {
+  test(`S10: statische Seite ohne ${feld} in der Antwort von Render: Exit 2, kein Standard eingesetzt`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(entfernen) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} ist der Stand einer statischen Seite bei Render nicht vollständig lesbar`);
+    assertVerborgen(ergebnis);
+  });
+}
+
+const IP_FREIGABE_IN_DATEI = { source: IP_FREIGABE.cidrBlock, description: IP_FREIGABE.description };
+const IP_LISTE_UNGLEICH = "ipAllowList: ungleich";
+
+const IP_LISTEN_FAELLE = [
+  ["nur bei Render gesetzt", datenbankInDatei(DATENBANK_OHNE_HERMES), { ipAllowList: [{ ...IP_FREIGABE }] }],
+  ["nur in der Datei gesetzt", { ...datenbankInDatei(DATENBANK_OHNE_HERMES), ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] }, {}],
+];
+
+for (const [fall, eintragInDatei, abweichend] of IP_LISTEN_FAELLE) {
+  test(`2b: IP-Freigabeliste ${fall}: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+    const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [eintragInDatei] }));
+    const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, abweichend));
+    const ergebnis = await abgleich({ datei, stand });
+    assertExit(ergebnis, UNTERSCHIEDE, `eine IP-Freigabeliste auf nur einer Seite ist ein Unterschied (${fall})`);
+    assert.ok(zeileMit(ergebnis, DATENBANK_OHNE_HERMES, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${DATENBANK_OHNE_HERMES} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+  });
+}
+
+test("S10: Datenbank bei Render ohne ipAllowList in der Antwort: Exit 2", async () => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, "ipAllowList");
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbank) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Datenbank ohne ipAllowList in der Antwort ist nicht vollständig lesbar");
+});
+
+const DATENBANK_STANDARD_PLAN = "basic_256mb";
+const datenbankOhne = (...felder) => dateiMit((inhalt) => {
+  const eintrag = datenbankInDatei(DATENBANK_OHNE_HERMES);
+  for (const feld of felder) Reflect.deleteProperty(eintrag, feld);
+  Object.assign(inhalt, { databases: [eintrag] });
+});
+
+test(`S13: Datenbank ohne plan in der Datei, Render zeigt den Standard ${DATENBANK_STANDARD_PLAN}: Exit 0`, async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: DATENBANK_STANDARD_PLAN }));
+  const ergebnis = await abgleich({ datei: datenbankOhne("plan"), stand });
+  assertExit(ergebnis, GLEICH, `der Standardplan ${DATENBANK_STANDARD_PLAN} gilt als gleich, wenn die Datei plan weglässt`);
+  assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+});
+
+test("S13: Datenbank ohne plan in der Datei, Render zeigt einen anderen Plan: Exit 1, plan genannt", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { plan: "pro_abgleich_4gb" }));
+  const ergebnis = await abgleich({ datei: datenbankOhne("plan"), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein anderer Plan als der Standard ist ein Unterschied, auch wenn die Datei plan weglässt");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "plan");
+  assertVerborgen(ergebnis, "pro_abgleich_4gb");
+});
+
+test("S13: Datenbank ohne Version, Datenbankname, Nutzername und Plattengröße in der Datei: nicht verglichen, Exit 0", async () => {
+  const stand = datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, {
+    version: "17",
+    databaseName: "andere_daten",
+    databaseUser: "anderer_nutzer",
+    diskSizeGB: 40,
+  }));
+  const ergebnis = await abgleich({ datei: datenbankOhne("postgresMajorVersion", "databaseName", "user", "diskSizeGB"), stand });
+  assertExit(ergebnis, GLEICH, "Felder ohne Standard, die die Datei weglässt, behält Render beim Verknüpfen und gelten nicht als Unterschied");
+  assertVerborgen(ergebnis, "andere_daten", "anderer_nutzer");
+});

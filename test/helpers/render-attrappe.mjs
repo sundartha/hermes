@@ -58,7 +58,7 @@ export function statischeSeiteInDatei(name = WEB) {
 }
 
 export function statischeSeiteAmRender(name = WEB) {
-  const seite = grunddienst(name, "static_site", { buildCommand: BAU_AGENT, publishPath: "dist", url: `https://${name}.onrender.com` });
+  const seite = grunddienst(name, "static_site", { buildCommand: BAU_AGENT, publishPath: "dist", renderSubdomainPolicy: "enabled", url: `https://${name}.onrender.com` });
   for (const feld of ["plan", "region", "numInstances", "env", "runtime", "maxShutdownDelaySeconds"]) {
     Reflect.deleteProperty(seite.serviceDetails, feld);
   }
