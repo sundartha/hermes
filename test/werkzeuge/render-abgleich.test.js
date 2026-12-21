@@ -1891,3 +1891,93 @@ test(`envVarGroups in der Datei: Exit 1, „envVarGroups: ${GRUPPE}: in der Date
   assert.ok(zeileMit(ergebnis, `envVarGroups: ${GRUPPE}: in der Datei`), `die Ausgabe nennt „envVarGroups: ${GRUPPE}: in der Datei“:\n${ergebnis.text}`);
   assertVerborgen(ergebnis);
 });
+
+const SEITEN_DOMAIN = "www.abgleich-seite.example";
+const seiteMitDomainInDatei = () => seitenDatei((seite) => Object.assign(seite, { domains: [SEITEN_DOMAIN] }));
+const seiteMitDomainBeiRender = () => seitenStand((seite, inhalt) => Object.assign(inhalt.domains, { [seite.id]: [SEITEN_DOMAIN] }));
+
+test("2a: statische Seite mit gleicher eigener Domain in Datei und bei Render: Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: seiteMitDomainInDatei(), stand: seiteMitDomainBeiRender() });
+  assertExit(ergebnis, GLEICH, "dieselbe eigene Domain auf beiden Seiten ist kein Unterschied");
+  assertKeinUnterschied(ergebnis, WEB, "domains");
+});
+
+for (const [fall, datei, stand] of [
+  ["nur bei Render", seitenDatei, seiteMitDomainBeiRender],
+  ["nur in der Datei", seiteMitDomainInDatei, seitenStand],
+]) {
+  test(`2a: statische Seite mit eigener Domain ${fall}: Exit 1, domains genannt`, async () => {
+    const ergebnis = await abgleich({ datei: datei(), stand: stand() });
+    assertExit(ergebnis, UNTERSCHIEDE, `eine eigene Domain ${fall} ist auch bei einer statischen Seite ein Unterschied`);
+    assertUnterschied(ergebnis, WEB, "domains");
+    assertVerborgen(ergebnis, SEITEN_DOMAIN);
+  });
+}
+
+const UEBERHOLT_IN_DATEI = "überholte Variable in der Datei";
+const GEHEIMNIS_IN_DATEI = { key: "ANTHROPIC_API_KEY", value: RENDER_ABGLEICH_GEHEIMER_WERT };
+const cronMitVariable = (eintrag) => dateiMit((inhalt) => inhalt.services.push({ ...cronInDatei(), envVars: [eintrag] }));
+
+function assertZeilen(ergebnis, ...zeilen) {
+  for (const zeile of zeilen) assert.ok(ergebnis.unterschiede.includes(zeile), `die Ausgabe nennt „${zeile}“:\n${ergebnis.text}`);
+}
+
+test("1c: Cron-Job in Datei und bei Render, Variable auf sync: false: Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: cronMitVariable({ key: "ANTHROPIC_API_KEY", sync: false }), stand: cronBeiRender(CRON) });
+  assertExit(ergebnis, GLEICH, "ein Name ohne Wert ist auch bei einem Cron-Job erlaubt");
+});
+
+for (const [regel, eintrag, art] of [
+  ["1c: Name außerhalb der Liste mit value", GEHEIMNIS_IN_DATEI, WERT_NICHT_OEFFENTLICH],
+  ["1f: überholte Variable", { key: "MAX_BUDGET_EUR", sync: false }, UEBERHOLT_IN_DATEI],
+]) {
+  test(`${regel} bei einem Cron-Job in der Datei, Render hat den Cron-Job: Exit 1, „${art}“, kein Wert im Text`, async () => {
+    const ergebnis = await abgleich({ datei: cronMitVariable(eintrag), stand: cronBeiRender(CRON) });
+    assertExit(ergebnis, UNTERSCHIEDE, "die Regeln für Variablen der Datei gelten für jede Art von Dienst");
+    assertZeilen(ergebnis, `${CRON}: ${eintrag.key}: ${art}`);
+    assertVerborgen(ergebnis);
+  });
+}
+
+test(`1g: Lesekopie mit einer Adresse in ipAllowList in der Datei: Exit 1, „${LESEKOPIE}: ${IP_LISTE_IN_DATEI}“, keine Adresse im Text`, async () => {
+  const kopieInDatei = { name: LESEKOPIE, ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] };
+  const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(HAUPTDATENBANK), readReplicas: [kopieInDatei] }] }));
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(haupt, kopie) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Adresse steht nie in der Datei, auch nicht an einer Lesekopie");
+  assertZeilen(ergebnis, `${LESEKOPIE}: ${IP_LISTE_IN_DATEI}`);
+  assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+});
+
+const NEUER_DIENST = "hermes-neu";
+const adresseInDatei = () => [{ ...IP_FREIGABE_IN_DATEI }];
+const verboteneAngaben = () => ({ envVars: [{ ...GEHEIMNIS_IN_DATEI }], ipAllowList: adresseInDatei() });
+const dateiMitDienst = (dienst) => dateiMit((inhalt) => inhalt.services.push(dienst));
+const ZEILEN_VERBOTENER_ANGABEN = [`${GEHEIMNIS_IN_DATEI.key}: ${WERT_NICHT_OEFFENTLICH}`, IP_LISTE_IN_DATEI];
+
+for (const [fall, name, datei, arten] of [
+  [
+    "Web-Dienst mit Geheimnis und Adresse",
+    NEUER_DIENST,
+    () => dateiMitDienst({ type: "web", name: NEUER_DIENST, runtime: "node", plan: "starter", buildCommand: "npm ci", startCommand: "npm start", ...verboteneAngaben() }),
+    ZEILEN_VERBOTENER_ANGABEN,
+  ],
+  [
+    "statische Seite mit Geheimnis und Adresse",
+    WEB,
+    () => dateiMitDienst({ ...statischeSeiteInDatei(), ...verboteneAngaben() }),
+    ZEILEN_VERBOTENER_ANGABEN,
+  ],
+  ["Cron-Job mit Geheimnis", CRON, () => cronMitVariable({ ...GEHEIMNIS_IN_DATEI }), [`${GEHEIMNIS_IN_DATEI.key}: ${WERT_NICHT_OEFFENTLICH}`]],
+  ["Datenbank mit Adresse", DATENBANK_OHNE_HERMES, () => datenbankMit({ ipAllowList: adresseInDatei() }), [IP_LISTE_IN_DATEI]],
+  ["Key-Value-Speicher ohne ipAllowList", HERMES_SPEICHER, () => speicherInDatei("keyvalue", { ipAllowList: undefined }), [IP_LISTE_FEHLT_IN_DATEI]],
+  ["Key-Value-Speicher mit Adresse", HERMES_SPEICHER, () => speicherInDatei("keyvalue", { ipAllowList: adresseInDatei() }), [IP_LISTE_EINGESCHRAENKT_IN_DATEI]],
+]) {
+  test(`${fall} in der Datei, Render hat den Eintrag nicht: Exit 1, „fehlt bei Render“ und „${arten.join("“ und „")}“, kein Wert und keine Adresse im Text`, async () => {
+    const ergebnis = await abgleich({ datei: datei() });
+    assertExit(ergebnis, UNTERSCHIEDE, "verbotene Angaben der Datei werden auch gemeldet, wenn Render den Eintrag nicht hat");
+    assertZeilen(ergebnis, `${name}: fehlt bei Render`, ...arten.map((art) => `${name}: ${art}`));
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+  });
+}
