@@ -1610,3 +1610,99 @@ test("2b: Datenbank nicht in der Datei, GET /postgres ohne ipAllowList: keine Ei
   assert.ok(!angefragt(ergebnis, (pfad) => pfad.startsWith("/postgres/")), "keine Einzelabfrage unter /postgres/");
   assertNurGet(ergebnis);
 });
+
+const DATENBANK_KENNUNG = datenbankAmRender(DATENBANK_OHNE_HERMES).id;
+const SPEICHER_KENNUNG = speicherAmRender(HERMES_SPEICHER).id;
+const STOERUNGEN_EINZELABFRAGE = [
+  ["401", 401, "{}"],
+  ["500", 500, "{}"],
+  ["unlesbarem Inhalt", 200, "kein-json-abgleich"],
+];
+const einzelpfadGestoert = (pfad, status, text) => ({ trifft: (url) => url.pathname === pfad, status, text });
+
+const datenbankListeOhne = (feld, einzeln) => standMit((inhalt) => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, feld);
+  inhalt.datenbanken.push(datenbank);
+  if (einzeln !== undefined) Object.assign(inhalt.datenbankEinzeln, { [datenbank.id]: einzeln });
+});
+
+for (const [fall, status, text] of STOERUNGEN_EINZELABFRAGE) {
+  test(`S10: GET /postgres ohne diskSizeGB, GET /postgres/{postgresId} antwortet mit ${fall}: Exit 2`, async () => {
+    const stoerung = einzelpfadGestoert(`/postgres/${DATENBANK_KENNUNG}`, status, text);
+    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne("diskSizeGB"), stoerung });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "scheitert die Einzelabfrage einer Datenbank, ist der Stand nicht vollständig gelesen, auch wenn nur diskSizeGB fehlt");
+    assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+    assertNurGet(ergebnis);
+  });
+
+  test(`S10: GET /key-value ohne maxmemoryPolicy, GET /key-value/{keyValueId} antwortet mit ${fall}: Exit 2`, async () => {
+    const stoerung = einzelpfadGestoert(`/key-value/${SPEICHER_KENNUNG}`, status, text);
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherStand({ options: {} }), stoerung });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "scheitert die Einzelabfrage eines Key-Value-Speichers, ist der Stand nicht vollständig gelesen");
+    assertNurGet(ergebnis);
+  });
+}
+
+for (const [feld, wieDatei] of [
+  ["diskSizeGB", datenbankAmRender(DATENBANK_OHNE_HERMES).diskSizeGB],
+  ["readReplicas", []],
+  ["highAvailabilityEnabled", false],
+]) {
+  test(`2b: GET /postgres ohne ${feld}, GET /postgres/{postgresId} liefert es wie die Datei: Exit 0, Einzelabfrage per GET`, async () => {
+    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne(feld, { [feld]: wieDatei }) });
+    assertExit(ergebnis, GLEICH, `fehlt ${feld} in der Liste, übernimmt der Abgleich die Einzelantwort von GET /postgres/{postgresId}`);
+    assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
+    assertNurGet(ergebnis);
+  });
+}
+
+for (const feld of ["readReplicas", "highAvailabilityEnabled"]) {
+  test(`S10/2b: ${feld} fehlt in GET /postgres und in GET /postgres/{postgresId}: Exit 2`, async () => {
+    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne(feld) });
+    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in Liste und Einzelantwort ist die Datenbank nicht vollständig lesbar`);
+    assertNurGet(ergebnis);
+  });
+}
+
+test("2b: diskSizeGB fehlt in GET /postgres und in GET /postgres/{postgresId}, die Datei nennt diskSizeGB: Exit 1, diskSizeGB genannt", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne("diskSizeGB") });
+  assertExit(ergebnis, UNTERSCHIEDE, "diskSizeGB ist optional; zeigt Render es auch einzeln nicht, weicht die Angabe der Datei ab");
+  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+  assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
+  assertNurGet(ergebnis);
+});
+
+const NICHT_EINDEUTIG = "nicht eindeutig";
+const GLEICHE_PRIORITAET = 0;
+
+for (const [fall, prioritaet] of [
+  ["ohne priority", undefined],
+  ["mit priority als Text", "1"],
+]) {
+  test(`S10/2a: statische Seite, Route ${fall} in der Antwort von Render: Exit 2`, async () => {
+    const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen[seite.id][0], { priority: prioritaet }));
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+    assertExit(ergebnis, UNVOLLSTAENDIG, "ohne ganzzahlige priority ist die Reihenfolge der Routen bei Render nicht lesbar");
+    assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
+  });
+}
+
+test(`2a: statische Seite, überschneidende Routen (/alt/* und /*) mit gleicher priority bei Render: Exit 2, „${NICHT_EINDEUTIG}“`, async () => {
+  const datei = seitenDatei((seite) => Object.assign(seite, { routes: ueberschneidendeRouten() }));
+  const gleichrangig = () => ueberschneidendeRouten().map((route) => ({ ...route, priority: GLEICHE_PRIORITAET }));
+  const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: gleichrangig() }));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "bei gleicher priority überschneidender Routen ist nicht entscheidbar, welche zuerst greift");
+  assert.ok(ergebnis.text.includes(NICHT_EINDEUTIG), `die Ausgabe nennt den Stand „${NICHT_EINDEUTIG}“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, SEITEN_WEITERLEITUNG.destination, ROUTE_ALLES.destination);
+});
+
+test("2a: statische Seite, unabhängige Routen (/app/* und /alt/*) mit gleicher priority bei Render: Exit 0", async () => {
+  const stand = seitenStand((seite, inhalt) => {
+    for (const route of inhalt.routen[seite.id]) Object.assign(route, { priority: GLEICHE_PRIORITAET });
+  });
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, GLEICH, "Routen, deren Quellen sich nicht überschneiden, dürfen dieselbe priority haben");
+  assertKeinUnterschied(ergebnis, WEB, "routes");
+});
