@@ -439,6 +439,12 @@ async function liste(werte, pfad, huelle) {
   return huelle === "envVar" ? eintraege.map(oeffentlicherTeil) : eintraege;
 }
 
+async function einzelnErgaenzt(werte, pfad, eintrag) {
+  const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
+  if (status !== HTTP_OK || daten === null || typeof daten !== "object") throw new Unvollstaendig("Einzelabfrage " + pfad.split("/")[1]);
+  return { ...eintrag, ...daten };
+}
+
 function oeffentlicherTeil(eintrag) {
   const { key, value } = eintrag ?? {};
   return { key, value: OEFFENTLICH.has(key) ? value : undefined };
@@ -471,9 +477,16 @@ function vollstaendig(eintraege, felder, art) {
   return eintraege;
 }
 
+function rangPruefen(routen) {
+  if (!routen.every((route) => Number.isInteger(route.priority))) throw new Unvollstaendig("Feld priority einer Route");
+  const gleichrangig = routen.some((route, stelle) => routen.slice(0, stelle).some((vorher) => vorher.priority === route.priority && ueberschneiden(vorher.source, route.source)));
+  if (gleichrangig) throw new Unvollstaendig("überschneidende Routen mit gleicher priority", "Der Stand bei Render ist nicht eindeutig: ");
+  return routen;
+}
+
 async function seiteLesen(werte, pfad) {
   return {
-    routen: vollstaendig(await liste(werte, pfad + "/routes", "route"), ROUTEN, "einer Route"),
+    routen: rangPruefen(vollstaendig(await liste(werte, pfad + "/routes", "route"), ROUTEN, "einer Route")),
     kopfzeilen: vollstaendig(await liste(werte, pfad + "/headers", "header"), KOPFZEILEN, "eines Headers"),
   };
 }
@@ -604,9 +617,7 @@ const datenbankVollstaendig = (eintrag) => Array.isArray(eintrag.ipAllowList)
 
 async function datenbankMitListe(werte, datei, eintrag) {
   if (datenbankVollstaendig(eintrag) || !datei.has(eintrag.name)) return eintrag;
-  const pfad = "/postgres/" + encodeURIComponent(eintrag.id);
-  const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
-  return status === HTTP_OK ? { ...eintrag, ...daten } : eintrag;
+  return einzelnErgaenzt(werte, "/postgres/" + encodeURIComponent(eintrag.id), eintrag);
 }
 
 async function datenbankenLesen(werte, datei) {
@@ -696,8 +707,7 @@ const speicherVollstaendig = (eintrag) => Array.isArray(eintrag.ipAllowList) && 
 async function mitEinzelangaben(werte, speicherInDatei, eintrag) {
   if (speicherVollstaendig(eintrag) || !speicherInDatei.has(eintrag.name)) return eintrag;
   const pfad = "/key-value/" + encodeURIComponent(nichtLeer(eintrag.id, "Kennung eines Key-Value-Speichers"));
-  const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
-  return status === HTTP_OK ? { ...eintrag, ...daten } : eintrag;
+  return einzelnErgaenzt(werte, pfad, eintrag);
 }
 
 async function speicherLesen(werte, speicherInDatei) {
