@@ -137,7 +137,7 @@ export function lesekopieAmRender(name, haupt) {
   return { ...datenbankAmRender(name), role: "replica", primaryPostgresID: haupt.id };
 }
 
-export function speicherAmRender(name) {
+export function speicherAmRender(name, abweichend = {}) {
   return {
     id: `red-${name.replaceAll("-", "")}`,
     name,
@@ -146,10 +146,12 @@ export function speicherAmRender(name) {
     status: "available",
     version: "8.1.4",
     ipAllowList: [],
+    options: { maxmemoryPolicy: "allkeys_lru" },
     owner: { id: "tea-erfunden", name: "Erfunden", email: "erfunden@example.com", type: "team" },
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     dashboardUrl: `https://dashboard.render.com/r/${name}`,
+    ...abweichend,
   };
 }
 

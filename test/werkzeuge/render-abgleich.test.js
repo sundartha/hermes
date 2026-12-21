@@ -1090,7 +1090,9 @@ test(`2b/4c: IP-Freigabeliste in der Datei und bei Render gesetzt: Exit 1, „${
 const HERMES_SPEICHER = "hermes-cache";
 const FREMDER_SPEICHER = "kunde-fremd-cache";
 const speicherBeiRender = (...namen) => standMit((inhalt) => inhalt.speicher.push(...namen.map(speicherAmRender)));
-const speicherInDatei = (typ) => dateiMit((inhalt) => inhalt.services.push({ type: typ, name: HERMES_SPEICHER, plan: "starter", region: "frankfurt", ipAllowList: [] }));
+const speicherEintrag = (typ, abweichend = {}) => ({ type: typ, name: HERMES_SPEICHER, plan: "starter", region: "frankfurt", ...abweichend });
+const speicherInDatei = (typ, abweichend = {}) => dateiMit((inhalt) => inhalt.services.push(speicherEintrag(typ, abweichend)));
+const speicherStand = (abweichend) => standMit((inhalt) => inhalt.speicher.push(speicherAmRender(HERMES_SPEICHER, abweichend)));
 
 test(`1d: Hermes-Key-Value-Speicher nur bei Render: Exit 1, „${HERMES_SPEICHER}: ${NUR_BEI_RENDER}, nicht in der Datei“`, async () => {
   const ergebnis = await abgleich({ stand: speicherBeiRender(HERMES_SPEICHER) });
@@ -1119,6 +1121,74 @@ for (const typ of ["keyvalue", "redis"]) {
     assert.ok(zeileMit(ergebnis, `${HERMES_SPEICHER}: fehlt bei Render`), `die Ausgabe nennt „${HERMES_SPEICHER}: fehlt bei Render“:\n${ergebnis.text}`);
   });
 }
+
+test(`Key-Value-Speicher mit IP-Freigabeliste in der Datei, Render hat ihn: Exit 1, „${IP_LISTE_UNGLEICH}“, keine Adresse im Text`, async () => {
+  const datei = speicherInDatei("keyvalue", { ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] });
+  const stand = speicherStand({ ipAllowList: [{ ...IP_FREIGABE }] });
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine IP-Freigabeliste eines Key-Value-Speichers in der Datei ist immer ein Unterschied");
+  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
+});
+
+const MAXMEMORY_RENDER = "allkeys_lru";
+const MAXMEMORY_ANDERS = "noeviction";
+
+for (const [feld, inDatei, beiRender] of [
+  ["plan", { plan: "standard" }, {}],
+  ["region", { region: "oregon" }, {}],
+  ["maxmemoryPolicy", { maxmemoryPolicy: MAXMEMORY_ANDERS }, {}],
+  ["plan", {}, { plan: "standard" }],
+  ["region", {}, { region: "oregon" }],
+  ["maxmemoryPolicy", {}, { options: { maxmemoryPolicy: MAXMEMORY_ANDERS } }],
+]) {
+  test(`Key-Value-Speicher: ${feld} in der Datei ${JSON.stringify(inDatei)} gegen Render ${JSON.stringify(beiRender)}: Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", inDatei), stand: speicherStand(beiRender) });
+    assertExit(ergebnis, UNTERSCHIEDE, `ein abweichendes ${feld} eines Key-Value-Speichers ist ein Unterschied, sonst setzt das Verknüpfen ihn zurück`);
+    assertUnterschied(ergebnis, HERMES_SPEICHER, feld);
+  });
+}
+
+test(`Key-Value-Speicher: Datei mit maxmemoryPolicy ${MAXMEMORY_RENDER} wie bei Render: Exit 0`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { maxmemoryPolicy: MAXMEMORY_RENDER }), stand: speicherStand({}) });
+  assertExit(ergebnis, GLEICH, "gleiche maxmemoryPolicy ist kein Unterschied");
+});
+
+for (const feld of ["plan", "region"]) {
+  test(`Key-Value-Speicher: ${feld} fehlt in der Render-Antwort: nicht verglichen, Exit 0`, async () => {
+    const datei = speicherInDatei("keyvalue", { [feld]: feld === "plan" ? "standard" : "oregon" });
+    const ergebnis = await abgleich({ datei, stand: speicherStand({ [feld]: undefined }) });
+    assertExit(ergebnis, GLEICH, `ein Feld, das Render nicht zeigt, wird nicht verglichen (${feld})`);
+    assertKeinUnterschied(ergebnis, HERMES_SPEICHER, feld);
+  });
+}
+
+test("Key-Value-Speicher: maxmemoryPolicy fehlt in der Render-Antwort: nicht verglichen, Exit 0", async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { maxmemoryPolicy: MAXMEMORY_ANDERS }), stand: speicherStand({ options: {} }) });
+  assertExit(ergebnis, GLEICH, "eine maxmemoryPolicy, die Render nicht zeigt, wird nicht verglichen");
+  assertKeinUnterschied(ergebnis, HERMES_SPEICHER, "maxmemoryPolicy");
+});
+
+function cronBeiRender(name) {
+  return standMit((inhalt) => {
+    const seite = statischeSeiteAmRender(name);
+    inhalt.dienste.push({ ...seite, id: `crn-${name.replaceAll("-", "")}`, type: "cron_job" });
+  });
+}
+
+test(`Key-Value-Speicher ${HERMES_SPEICHER} in der Datei, Render hat unter dem Namen nur einen Cron-Job: Exit 1, „fehlt bei Render“`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: cronBeiRender(HERMES_SPEICHER) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Speicher der Datei wird nur gegen GET /key-value geprüft, ein gleichnamiger Cron-Job zählt nicht");
+  assert.ok(zeileMit(ergebnis, `${HERMES_SPEICHER}: fehlt bei Render`), `die Ausgabe nennt „${HERMES_SPEICHER}: fehlt bei Render“:\n${ergebnis.text}`);
+});
+
+test(`Cron-Job ${CRON} in der Datei, Render hat unter dem Namen nur einen Key-Value-Speicher: Exit 1, „fehlt bei Render“`, async () => {
+  const datei = dateiMit((inhalt) => inhalt.services.push(cronInDatei()));
+  const stand = standMit((inhalt) => inhalt.speicher.push(speicherAmRender(CRON)));
+  const ergebnis = await abgleich({ datei, stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein Cron-Job der Datei wird nur gegen GET /services geprüft, ein gleichnamiger Speicher zählt nicht");
+  assert.ok(zeileMit(ergebnis, `${CRON}: fehlt bei Render`), `die Ausgabe nennt „${CRON}: fehlt bei Render“:\n${ergebnis.text}`);
+});
 
 test("2b: Datenbank mit plan basic-256mb in der Datei, Render zeigt basic_256mb: Exit 0, gleiche Kennung", async () => {
   const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(DATENBANK_OHNE_HERMES), plan: "basic-256mb" }] }));
