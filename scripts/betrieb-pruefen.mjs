@@ -229,7 +229,11 @@ function kennzahlNamen(wurzel) {
   const alle = QUELLEN.map((quelle) =>
     quellenKennzahlen(quelle, fs.readFileSync(path.join(wurzel, quelle), "utf8")),
   );
-  const nachName = new Map(alle.flatMap((eintrag) => eintrag.namen).map((eintrag) => [eintrag.name, eintrag]));
+  const nachName = new Map();
+  for (const eintrag of alle.flatMap((quelle) => quelle.namen)) {
+    const bisher = nachName.get(eintrag.name);
+    if (!bisher || (bisher.endung === "" && eintrag.endung !== "")) nachName.set(eintrag.name, eintrag);
+  }
   return {
     namen: [...nachName.values()],
     befunde: alle.flatMap((eintrag) => eintrag.befunde),
