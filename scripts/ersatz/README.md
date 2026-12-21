@@ -67,6 +67,16 @@ Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Bestand anlegen
+
+Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Datenbank mit Testkunden samt Anrufverlauf. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`). Er braucht diese Werte:
+
+- Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
+- In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
+- Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
+
+Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
+
 ## `GET /ersatz/pfade`
 
 Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.

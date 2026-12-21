@@ -1,0 +1,117 @@
+name: Bestand
+
+on:
+  workflow_dispatch:
+    inputs:
+      bestand:
+        description: "Stufe des Bestands auf Staging (Quelle der Zahlen: scripts/last/bestand-stufen.mjs) oder loeschen"
+        type: choice
+        required: true
+        options:
+          - S1
+          - S2
+          - S3
+          - loeschen
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-bestand
+  cancel-in-progress: false
+
+jobs:
+  vorbereiten:
+    name: Bestand vorbereiten
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      teile: ${{ steps.vorbereiten.outputs.teile }}
+      groesse_vorher: ${{ steps.vorbereiten.outputs.groesse_vorher }}
+      beginn_ms: ${{ steps.vorbereiten.outputs.beginn_ms }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Prüfen, messen und die Teile festlegen
+        id: vorbereiten
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+          STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
+          STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/bestand.mjs vorbereiten
+
+  anlegen:
+    name: Bestand anlegen, Teil ${{ matrix.teil }}
+    needs: vorbereiten
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      grund: ${{ steps.teil.outputs.grund }}
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        teil: ${{ fromJSON(needs.vorbereiten.outputs.teile) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Teil anlegen
+        id: teil
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          TEIL: ${{ matrix.teil }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+          STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
+          STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/bestand.mjs teil
+
+  abschliessen:
+    name: Bestand zählen und melden
+    needs: [vorbereiten, anlegen]
+    if: ${{ always() && needs.vorbereiten.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Zählen, Größe messen, Ergebnis melden
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          GROESSE_VORHER: ${{ needs.vorbereiten.outputs.groesse_vorher }}
+          BEGINN_MS: ${{ needs.vorbereiten.outputs.beginn_ms }}
+          ANLEGEN_ERGEBNIS: ${{ needs.anlegen.result }}
+          ANLEGEN_GRUND: ${{ needs.anlegen.outputs.grund }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/bestand.mjs abschliessen

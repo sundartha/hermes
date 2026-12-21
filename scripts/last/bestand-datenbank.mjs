@@ -1,0 +1,104 @@
+import pg from "pg";
+
+const VERBINDUNG_FRIST_MS = 10_000;
+const ABFRAGE_FRIST_MS = 60_000;
+const GRUPPE_GROESSE = 200;
+const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
+const GRUND_FEHLER = "datenbank_fehler";
+const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
+
+export const TESTKUNDE_EMAIL_MUSTER = "^k6-bestand-[0-9]+@last\\.invalid$";
+
+const MANDANTEN_SQL = `SELECT tenant_id FROM account GROUP BY tenant_id
+  HAVING count(*) > 0 AND bool_and(email ~ $1) ORDER BY tenant_id`;
+
+export class BestandDatenbankFehler extends Error {
+  constructor(grund) {
+    super(grund);
+    this.name = "BestandDatenbankFehler";
+  }
+}
+
+function festerGrund(fehler) {
+  if (fehler instanceof BestandDatenbankFehler) return fehler;
+  const erreichbar = typeof fehler?.code === "string" && NICHT_ERREICHBAR_CODES.includes(fehler.code);
+  return new BestandDatenbankFehler(erreichbar || /timeout|terminated|ended/i.test(String(fehler?.message)) ? GRUND_NICHT_ERREICHBAR : GRUND_FEHLER);
+}
+
+async function fest(arbeit) {
+  try {
+    return await arbeit();
+  } catch (fehler) {
+    throw festerGrund(fehler);
+  }
+}
+
+export function groesse(verbindung) {
+  return fest(async () => {
+    const { rows } = await verbindung.query("SELECT pg_database_size(current_database())::text AS bytes");
+    return Number(rows[0].bytes);
+  });
+}
+
+export function testmandanten(verbindung) {
+  return fest(async () => {
+    const { rows } = await verbindung.query(MANDANTEN_SQL, [TESTKUNDE_EMAIL_MUSTER]);
+    return rows.map((zeile) => zeile.tenant_id);
+  });
+}
+
+async function zaehleGruppe(verbindung, mandanten) {
+  const anweisungen = mandanten.flatMap((mandant) => [
+    `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
+    "SELECT count(*)::text AS zahl FROM call",
+  ]);
+  const ergebnisse = [].concat(await verbindung.query(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`));
+  const zaehlungen = ergebnisse.filter((ergebnis) => ergebnis.fields[0]?.name === "zahl");
+  return zaehlungen.reduce((summe, ergebnis) => summe + Number(ergebnis.rows[0].zahl), 0);
+}
+
+export function zaehleBestand(verbindung) {
+  return fest(async () => {
+    const mandanten = await testmandanten(verbindung);
+    let anrufe = 0;
+    for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
+      anrufe += await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE));
+    }
+    return { kunden: mandanten.length, anrufe };
+  });
+}
+
+const SCHWACHE_MODI = Object.freeze(["disable", "allow", "prefer", "no-verify"]);
+const FREMDE_TLS_PARAMETER = Object.freeze(["ssl", "uselibpqcompat", "sslrootcert", "sslcert", "sslkey"]);
+const GRUND_OHNE_TLS = "datenbank_ohne_tls";
+
+function pruefeTls(adresse) {
+  let parameter;
+  try {
+    parameter = new URL(adresse).searchParams;
+  } catch {
+    throw new BestandDatenbankFehler(GRUND_FEHLER);
+  }
+  if (FREMDE_TLS_PARAMETER.some((name) => parameter.has(name))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+  const modi = parameter.getAll("sslmode");
+  if (modi.length > 1 || modi.some((modus) => SCHWACHE_MODI.includes(modus))) throw new BestandDatenbankFehler(GRUND_OHNE_TLS);
+}
+
+export async function oeffneBestandDatenbank(adresse) {
+  pruefeTls(adresse);
+  const verbindung = new pg.Client({
+    connectionString: adresse,
+    ssl: { rejectUnauthorized: true },
+    connectionTimeoutMillis: VERBINDUNG_FRIST_MS,
+    statement_timeout: ABFRAGE_FRIST_MS,
+  });
+  verbindung.on("error", () => undefined);
+  await verbindung.connect().catch(() => {
+    throw new BestandDatenbankFehler(GRUND_NICHT_ERREICHBAR);
+  });
+  return {
+    groesse: () => groesse(verbindung),
+    zaehleBestand: () => zaehleBestand(verbindung),
+    schliessen: () => verbindung.end().catch(() => undefined),
+  };
+}
