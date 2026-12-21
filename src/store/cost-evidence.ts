@@ -5,7 +5,7 @@ import {
   isProviderMicroCents,
   isBelegRef,
 } from "../begriffe/abrechnung.ts";
-import { KOSTENARTEN } from "../billing/kostenarten.ts";
+import { KOSTENARTEN } from "../billing/eingang.ts";
 
 export { isBelegRef, summierbareBelegzeilen, costEvidenceSumMicroCents } from "../begriffe/abrechnung.ts";
 

@@ -2,7 +2,7 @@ import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { isKnownPlanSlug } from "../../plans.ts";
+import { isKnownPlanSlug } from "../../billing/eingang.ts";
 import { isDenied } from "../../telephony/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
 import { settingsFor, calendarFor, type EinstellungenZustand } from "./einstellungen.ts";

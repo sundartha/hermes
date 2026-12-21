@@ -1,5 +1,4 @@
-import { KOSTENPROFIL } from "../billing/kostenarten.ts";
-import type { Nachbuchung } from "../billing/metering.ts";
+import { KOSTENPROFIL, type Nachbuchung } from "../billing/eingang.ts";
 import { keepsTranscriptForCustomer, keepsTranscriptForDiagnosis } from "../diagnostic-retention.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";

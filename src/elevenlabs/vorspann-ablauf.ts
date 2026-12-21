@@ -1,6 +1,6 @@
 import { meldeAuftragBisKlingeln } from "./anrufstart-messung.ts";
 import { fristenEinstellungen } from "../config.ts";
-import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
+import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { callFailureReason } from "../telephony/failure-reason.ts";

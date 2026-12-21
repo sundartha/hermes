@@ -7,7 +7,7 @@ import type {
 import type { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 import type { callLocaleOf } from "./call-locale.ts";
 import type { permanentErrorStreakExceeded } from "./fehlerserie.ts";
-import type { recordElevenLabsKostenBelege } from "./kosten-beleg.ts";
+import type { recordElevenLabsKostenBelege } from "../billing/eingang.ts";
 import type { nachlaufPolitikFuer } from "./nachlauf-politik.ts";
 import type { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
