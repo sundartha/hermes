@@ -45,6 +45,7 @@ export function erzeugeStripe(umgebung) {
   const abos = new Map();
   const zahlungsmittel = new Map();
   const ereignisse = [];
+  const sitzungen = new Map();
 
   const legeEreignisAn = (kundeId, sitzungId) => {
     const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, created: jetztS(), data: { object: { id: sitzungId, object: "checkout.session", customer: kundeId } } };
@@ -89,13 +90,17 @@ export function erzeugeStripe(umgebung) {
     return abo;
   };
 
-  const checkout = (antwort, roh) => {
+  const checkout = (antwort, roh, schluessel) => {
+    const bekannt = sitzungen.get(schluessel);
+    if (bekannt) return antworteJson(antwort, HTTP_OK, bekannt);
     const kundeId = new URLSearchParams(roh).get("customer");
     if (!kundeId || !aufGebaut(abos) || !aufGebaut(zahlungsmittel)) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
     legeAboAn(kundeId, roh);
     const sitzungId = kennung("cs");
     const ereignis = legeEreignisAn(kundeId, sitzungId);
-    antworteJson(antwort, HTTP_OK, { id: sitzungId, object: "checkout.session", url: `https://stripe.ersatz.invalid/pay/${sitzungId}`, customer: kundeId });
+    const sitzung = { id: sitzungId, object: "checkout.session", url: `https://stripe.ersatz.invalid/pay/${sitzungId}`, customer: kundeId };
+    if (schluessel) sitzungen.set(schluessel, sitzung);
+    antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
   };
 
@@ -120,7 +125,7 @@ export function erzeugeStripe(umgebung) {
 
   const wege = [
     ["POST", (pfad) => pfad === KUNDEN, ({ antwort, roh }) => legeKundeAn(antwort, roh)],
-    ["POST", (pfad) => pfad === CHECKOUT, ({ antwort, roh }) => checkout(antwort, roh)],
+    ["POST", (pfad) => pfad === CHECKOUT, ({ anfrage, antwort, roh }) => checkout(antwort, roh, anfrage.headers["idempotency-key"])],
     ["POST", (pfad) => pfad === PORTAL, ({ antwort }) => zeigePortal(antwort)],
     ["GET", (pfad) => pfad === ABOS, ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
     ["GET", (pfad) => ABO_MUSTER.test(pfad), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
