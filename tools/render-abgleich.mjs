@@ -485,19 +485,19 @@ function einstellungen() {
 }
 
 const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
-const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB", "ipAllowList"];
+const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
+const planKennung = (plan) => text(plan).replaceAll("-", "_");
 
 const ipListe = (liste) => (Array.isArray(liste) && liste.length > 0 ? "gesetzt" : "nicht gesetzt");
 
 function datenbankDatei(roh) {
   return {
-    plan: text(roh.plan ?? DATENBANK_STANDARDS.plan),
+    plan: planKennung(roh.plan ?? DATENBANK_STANDARDS.plan),
     region: text(roh.region ?? DATENBANK_STANDARDS.region),
     postgresMajorVersion: fehlt(roh.postgresMajorVersion) ? undefined : text(roh.postgresMajorVersion),
     databaseName: fehlt(roh.databaseName) ? undefined : text(roh.databaseName),
     user: fehlt(roh.user) ? undefined : text(roh.user),
     diskSizeGB: fehlt(roh.diskSizeGB) ? undefined : text(roh.diskSizeGB),
-    ipAllowList: fehlt(roh.ipAllowList) ? undefined : ipListe(roh.ipAllowList),
     highAvailability: roh.highAvailability?.enabled === true,
     readReplicas: sortiert((roh.readReplicas ?? []).map((kopie) => kopie?.name)),
   };
@@ -510,9 +510,8 @@ function datenbankRender(eintrag) {
   }
   if (!Array.isArray(eintrag.ipAllowList)) throw new Unvollstaendig("Feld ipAllowList einer Datenbank");
   return {
-    plan: text(eintrag.plan),
+    plan: planKennung(eintrag.plan),
     region: text(eintrag.region),
-    ipAllowList: ipListe(eintrag.ipAllowList),
     postgresMajorVersion: text(eintrag.version),
     databaseName: text(eintrag.databaseName),
     user: text(eintrag.databaseUser),
@@ -526,10 +525,11 @@ function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
   const felder = Object.keys(datei);
-  return felder
+  const ipInDatei = ipListe(roh.ipAllowList) === "gesetzt" ? [`${name}: ipAllowList: ungleich`] : [];
+  return ipInDatei.concat(felder
     .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
-    .map((feld) => `${name}: ${feld}: ungleich`);
+    .map((feld) => `${name}: ${feld}: ungleich`));
 }
 
 function datenbankenVergleichen(datei, eintraege) {
@@ -577,6 +577,7 @@ async function ausfuehren() {
   const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
   const speicher = await liste(werte, "/key-value", "keyValue");
+  for (const eintrag of speicher) dienste.vorhandeneAndere.add(eintrag.name);
   const ergebnis = vergleichen(datei, dienste);
   ergebnis.unterschiede.push(...datenbanken.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt);
