@@ -42,7 +42,7 @@ function leseGeheimnisse(umgebung, art) {
   );
 }
 
-function leseErsatzUrsprung(adresse) {
+export function leseErsatzUrsprung(adresse) {
   const ziel = URL.canParse(adresse) ? new URL(adresse) : undefined;
   if (ziel === undefined || ziel.protocol !== "https:" || ziel.username !== "" || ziel.password !== "") abbruch("ersatz_adresse_unerlaubt");
   return ziel.origin;
@@ -56,22 +56,23 @@ async function hole(abfrage, url, { kopf = {}, umleitung = "error", grund = "sta
   }
 }
 
-async function pruefeStand({ abfrage, basis, commit }) {
+export async function pruefeStand({ abfrage, basis, commit }) {
   const antwort = await hole(abfrage, `${basis}/healthz`);
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
   if (koerper.commit !== commit) abbruch("stand_unerwartet");
 }
 
-async function pruefeTelefonie({ abfrage, basis, statusToken }) {
+export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
   const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
   if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
 }
 
-async function pruefeErsatzStatus({ abfrage, ersatz }) {
+export async function pruefeErsatzStatus({ abfrage, ersatz }) {
   const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
   if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
   if (koerper.rueckfrageAnteil !== ANTEILE.rueckfrageProzent) abbruch("rueckfrage_anteil_abweichend");
+  return koerper;
 }
 
 async function leseErsatzCpu({ abfrage, ersatz }) {
@@ -109,7 +110,7 @@ function zeigtAufUrsprung(antwort, basis, ursprung) {
   return ziel !== null && URL.canParse(ziel, basis) && new URL(ziel, basis).origin === ursprung;
 }
 
-async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
+export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
   const antwort = await hole(abfrage, `${basis}${LOGIN_PFAD}`, { umleitung: "manual" });
   if (!zeigtAufUrsprung(antwort, basis, ersatz)) abbruch("ersatz_nicht_angebunden");
 }

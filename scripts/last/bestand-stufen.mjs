@@ -50,3 +50,8 @@ export function szenarioFuer({ stufe, teil }) {
     exec: "bestandskunde",
   };
 }
+
+const GIGABYTE_BYTES = 1_000_000_000;
+const GROESSE_GRENZE_PROZENT = 80;
+const PROZENT = 100;
+export const GROESSE_GRENZE_BYTES = (GIGABYTE_BYTES / PROZENT) * GROESSE_GRENZE_PROZENT;
