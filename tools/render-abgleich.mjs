@@ -588,6 +588,26 @@ function nachName(eintraege) {
   return karte;
 }
 
+function eintraegePruefen(eintraege) {
+  for (const eintrag of eintraege) {
+    nichtLeer(eintrag.id, "Kennung einer Datenbank");
+    if (eintrag.role === "replica") nichtLeer(eintrag.primaryPostgresID, "Hauptdatenbank einer Lesekopie");
+  }
+  return eintraege;
+}
+
+async function datenbankMitListe(werte, datei, eintrag) {
+  if (Array.isArray(eintrag.ipAllowList) || !datei.has(eintrag.name)) return eintrag;
+  const pfad = "/postgres/" + encodeURIComponent(eintrag.id);
+  const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
+  return status === HTTP_OK ? { ...eintrag, ...daten } : eintrag;
+}
+
+async function datenbankenLesen(werte, datei) {
+  const eintraege = eintraegePruefen(await liste(werte, "/postgres", "postgres"));
+  return Promise.all(eintraege.map((eintrag) => datenbankMitListe(werte, datei, eintrag)));
+}
+
 function ohneLesekopien(eintraege) {
   const haupt = new Set(eintraege.filter((eintrag) => eintrag.role !== "replica").map((eintrag) => eintrag.id));
   return (treffer) => treffer.filter((eintrag) => eintrag.role !== "replica" || !haupt.has(eintrag.primaryPostgresID));
@@ -715,7 +735,7 @@ async function ausfuehren() {
   const datei = dateiLesen();
   const werte = einstellungen();
   const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
-  const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
+  const datenbanken = datenbankenVergleichen(datei.datenbanken, await datenbankenLesen(werte, datei.datenbanken));
   const speicher = speicherVergleichen(datei.speicher, await speicherLesen(werte, datei.speicher));
   const ergebnis = vergleichen(datei, dienste);
   ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
