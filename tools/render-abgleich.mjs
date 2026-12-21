@@ -5,7 +5,7 @@ import { parse } from "yaml";
 
 import { Abbruch } from "./deploy-weg/ausgabe.mjs";
 import { einstellungenLesen } from "./deploy-weg/einstellungen.mjs";
-import { renderListe } from "./deploy-weg/netz.mjs";
+import { anfrage, renderListe } from "./deploy-weg/netz.mjs";
 
 const EXIT_GLEICH = 0;
 const EXIT_UNTERSCHIEDE = 1;
@@ -21,10 +21,13 @@ const DATEI_ARTEN = new Map([
 ]);
 const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
 const FREMD_DATENBANKEN = "Fremde Datenbanken bei Render (nicht verglichen): ";
-const SPEICHER_ZEILE = "Key-Value-Speicher bei Render (nur auf Vorhandensein verglichen): ";
+const SPEICHER_ZEILE = "Key-Value-Speicher bei Render: ";
 const SPEICHER_ARTEN = ["keyvalue", "redis"];
 const SPEICHER_STANDARDS = { plan: "starter", maxmemoryPolicy: "allkeys_lru" };
 const HERMES_NAME = /hermes|vodafone/i;
+const ALLE_ADRESSEN = "0.0.0.0/0";
+const IP_EINGESCHRAENKT = "eingeschränkt";
+const HTTP_OK = 200;
 const MIT_DOMAINS = new Set(["web_service", "static_site"]);
 const ROUTEN = ["type", "source", "destination"];
 const KOPFZEILEN = ["path", "name", "value"];
@@ -424,9 +427,10 @@ function nichtLeer(wert, stelle) {
   return wert;
 }
 
+const renderKopf = (werte) => ({ authorization: "Bearer " + werte.renderSchluessel });
+
 async function liste(werte, pfad, huelle) {
-  const kopf = { authorization: "Bearer " + werte.renderSchluessel };
-  const eintraege = await renderListe(werte.renderUrl + pfad, kopf, huelle);
+  const eintraege = await renderListe(werte.renderUrl + pfad, renderKopf(werte), huelle);
   if (eintraege === null) throw new Unvollstaendig(huelle);
   return huelle === "envVar" ? eintraege.map(oeffentlicherTeil) : eintraege;
 }
@@ -564,7 +568,7 @@ function datenbankVergleich(name, roh, eintrag) {
   const datei = datenbankDatei(roh);
   const render = datenbankRender(eintrag);
   const felder = Object.keys(datei);
-  const ipInDatei = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: ungleich`];
+  const ipInDatei = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: in der Datei`];
   return ipInDatei.concat(felder
     .filter((feld) => !(DATENBANK_OHNE_STANDARD.includes(feld) && datei[feld] === undefined))
     .filter((feld) => JSON.stringify(datei[feld]) !== JSON.stringify(render[feld]))
@@ -607,12 +611,41 @@ function speicherRender(eintrag) {
   return { ...felder, plan: planKennung(felder.plan), maxmemoryPolicy: planKennung(felder.maxmemoryPolicy) };
 }
 
+function ipKlasse(eintraege, adressFeld) {
+  if (!Array.isArray(eintraege)) return IP_EINGESCHRAENKT;
+  if (eintraege.length === 0) return "leer";
+  return eintraege.length === 1 && eintraege[0]?.[adressFeld] === ALLE_ADRESSEN ? "alle" : IP_EINGESCHRAENKT;
+}
+
+function ipBefund(inDatei, beiRender) {
+  if (!Array.isArray(beiRender)) throw new Unvollstaendig("Feld ipAllowList eines Key-Value-Speichers");
+  if (inDatei === undefined) return "fehlt in der Datei";
+  const datei = ipKlasse(inDatei, "source");
+  if (datei === IP_EINGESCHRAENKT) return "eingeschränkt in der Datei";
+  const render = ipKlasse(beiRender, "cidrBlock");
+  if (render === IP_EINGESCHRAENKT) return "bei Render eingeschränkt";
+  return datei === render ? null : "ungleich";
+}
+
 function speicherDifferenzen(name, roh, eintrag) {
-  const ip = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: ungleich`];
+  const befund = ipBefund(roh.ipAllowList, eintrag.ipAllowList);
+  const ip = befund === null ? [] : [`${name}: ipAllowList: ${befund}`];
   const datei = speicherFelder(roh);
   const render = speicherRender(eintrag);
   const felder = Object.keys(datei).filter((feld) => datei[feld] !== render[feld]);
   return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
+}
+
+async function mitIpListe(werte, speicherInDatei, eintrag) {
+  if (Array.isArray(eintrag.ipAllowList) || !speicherInDatei.has(eintrag.name)) return eintrag;
+  const pfad = "/key-value/" + encodeURIComponent(nichtLeer(eintrag.id, "Kennung eines Key-Value-Speichers"));
+  const { status, daten } = await anfrage(werte.renderUrl + pfad, { kopf: renderKopf(werte) });
+  return { ...eintrag, ipAllowList: status === HTTP_OK ? daten?.ipAllowList : undefined };
+}
+
+async function speicherLesen(werte, speicherInDatei) {
+  const eintraege = await liste(werte, "/key-value", "keyValue");
+  return Promise.all(eintraege.map((eintrag) => mitIpListe(werte, speicherInDatei, eintrag)));
 }
 
 function speicherVergleichen(speicherInDatei, eintraege) {
@@ -652,7 +685,7 @@ async function ausfuehren() {
   const werte = einstellungen();
   const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
-  const speicher = speicherVergleichen(datei.speicher, await liste(werte, "/key-value", "keyValue"));
+  const speicher = speicherVergleichen(datei.speicher, await speicherLesen(werte, datei.speicher));
   const ergebnis = vergleichen(datei, dienste);
   ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt, ...speicher.doppelt);
