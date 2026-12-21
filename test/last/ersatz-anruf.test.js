@@ -122,6 +122,8 @@ async function starteDurchleitung(t) {
   };
 }
 
+const TRANSKRIPT_AUFBEWAHRUNG_TAGE = "30";
+
 const hermesUmgebung = (ersatzUrl, schluessel, elevenlabsUrl) => ({
   TELNYX_API_BASE: ersatzUrl,
   TELNYX_API_KEY: ERSATZ_ZUGANG_TESTWERT,
@@ -131,6 +133,7 @@ const hermesUmgebung = (ersatzUrl, schluessel, elevenlabsUrl) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+  RETENTION_DAYS: TRANSKRIPT_AUFBEWAHRUNG_TAGE,
 });
 
 const ERGEBNIS_SQL = "SELECT status, summary FROM call WHERE id = $1";

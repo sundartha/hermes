@@ -258,6 +258,8 @@ const ABO_AKTIV_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
 const ANRUF_SQL = "SELECT id, status, summary FROM call WHERE to_e164 = $1";
 const ergebnisFertig = (zeile) => zeile && zeile.status !== "active" && (zeile.status !== "completed" || zeile.summary);
 
+const TRANSKRIPT_AUFBEWAHRUNG_TAGE = "30";
+
 const hermesUmgebung = (ersatzUrl, schluessel) => ({
   TELNYX_API_BASE: ersatzUrl,
   TELNYX_API_KEY: ERSATZ_ZUGANG_TESTWERT,
@@ -268,6 +270,7 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+  RETENTION_DAYS: TRANSKRIPT_AUFBEWAHRUNG_TAGE,
   MINUTEN_STARTER: BASE_ENV.MINUTEN_STARTER,
   MINUTEN_PRO: BASE_ENV.MINUTEN_PRO,
 });
