@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE } from "./hilfe.mjs";
 
 const HTTP_UMLEITUNG = 302;
 const CODE_BYTES = 24;
@@ -57,7 +57,7 @@ function erzeugeCodeSpeicher() {
     lege(daten) {
       const jetzt = Date.now();
       for (const [code, eintrag] of codes) if (eintrag.ablauf <= jetzt) codes.delete(code);
-      if (codes.size >= CODES_HOECHSTENS) codes.delete(codes.keys().next().value);
+      if (codes.size >= CODES_HOECHSTENS) return null;
       const code = randomBytes(CODE_BYTES).toString("base64url");
       codes.set(code, { ...daten, ablauf: jetzt + CODE_GUELTIG_MS });
       return code;
@@ -82,7 +82,28 @@ const rueckleitung = (adresse, { code, state }) => {
   return ziel;
 };
 
-const emailVon = (abfrage) => abfrage.get("login_hint") || `kunde-${randomUUID()}@${ERSATZ_DOMAIN}`;
+const emailVon = (abfrage) => {
+  const hinweis = (abfrage.get("login_hint") ?? "").trim().toLowerCase();
+  return hinweis.includes("@") ? hinweis : `kunde-${randomUUID()}@${ERSATZ_DOMAIN}`;
+};
+
+const voll = (antwort) => antworteJson(antwort, HTTP_ZU_VIELE, { fehler: "Ersatz: Bestand voll" });
+
+function dekodiere(kennung) {
+  try {
+    return decodeURIComponent(kennung);
+  } catch {
+    return "";
+  }
+}
+
+function meldeAb(antwort, abfrage, hermes) {
+  const ziel = abfrage.get("return_to");
+  if (!ziel || !URL.canParse(ziel) || !URL.canParse(hermes ?? "")) return antworteJson(antwort, HTTP_OK, {});
+  const url = new URL(ziel);
+  if (url.origin !== new URL(hermes).origin) return antworteJson(antwort, HTTP_OK, {});
+  return leiteUm(antwort, url);
+}
 
 export function erzeugeWorkos(umgebung) {
   const adresse = (umgebung.ERSATZ_ADRESSE ?? `http://127.0.0.1:${umgebung.PORT}`).replace(/\/+$/, "");
@@ -121,6 +142,7 @@ export function erzeugeWorkos(umgebung) {
     const ziel = abfrage.get("redirect_uri");
     if (!ziel || !URL.canParse(ziel)) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler: "redirect_uri fehlt" });
     const code = workosCodes.lege({ email: emailVon(abfrage), herausforderung: abfrage.get("code_challenge") });
+    if (!code) return voll(antwort);
     return leiteUm(antwort, rueckleitung(ziel, { code, state: abfrage.get("state") }));
   };
 
@@ -135,21 +157,16 @@ export function erzeugeWorkos(umgebung) {
   };
 
   const zeigeNutzer = (antwort, kennung) => {
-    const email = emailAusKennung(decodeURIComponent(kennung));
+    const email = emailAusKennung(dekodiere(kennung));
     if (!email) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { fehler: "Nutzer unbekannt" });
     return antworteJson(antwort, HTTP_OK, { id: nutzerKennung(email), email, email_verified: true, first_name: null, last_name: null });
-  };
-
-  const meldeAb = (antwort, abfrage) => {
-    const ziel = abfrage.get("return_to");
-    if (!ziel || !URL.canParse(ziel)) return antworteJson(antwort, HTTP_OK, {});
-    return leiteUm(antwort, new URL(ziel));
   };
 
   const ausstellerAuthorize = (antwort, abfrage) => {
     const ziel = abfrage.get("redirect_uri");
     if (!ziel || !URL.canParse(ziel)) return antworteJson(antwort, HTTP_UNGUELTIG, { error: "invalid_request" });
     const code = ausstellerCodes.lege({ email: emailVon(abfrage), herausforderung: abfrage.get("code_challenge"), scope: abfrage.get("scope"), resource: abfrage.get("resource"), redirectUri: ziel });
+    if (!code) return voll(antwort);
     return leiteUm(antwort, rueckleitung(ziel, { code, state: abfrage.get("state") }));
   };
 
@@ -165,7 +182,7 @@ export function erzeugeWorkos(umgebung) {
   const wege = [
     ["GET", AUTHORIZE_PFAD, ({ antwort, abfrage }) => workosAuthorize(antwort, abfrage)],
     ["POST", AUTHENTICATE_PFAD, ({ antwort, roh, anfrage }) => workosAuthenticate(antwort, roh, anfrage.headers)],
-    ["GET", LOGOUT_PFAD, ({ antwort, abfrage }) => meldeAb(antwort, abfrage)],
+    ["GET", LOGOUT_PFAD, ({ antwort, abfrage }) => meldeAb(antwort, abfrage, umgebung.HERMES_ADRESSE)],
     ["GET", JWKS_PFAD, ({ antwort }) => zeigeJwks(antwort)],
     ["GET", OAUTH_AUTHORIZE_PFAD, ({ antwort, abfrage }) => ausstellerAuthorize(antwort, abfrage)],
     ["POST", OAUTH_TOKEN_PFAD, ({ antwort, roh, anfrage }) => ausstellerToken(antwort, roh, anfrage.headers)],
