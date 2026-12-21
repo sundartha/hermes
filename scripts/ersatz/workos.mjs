@@ -17,6 +17,7 @@ const WORKOS_TOKEN_GUELTIG = "1h";
 const KENNUNG_VORSATZ = "user_";
 const ERSATZ_DOMAIN = "ersatz.invalid";
 const STANDARD_SCOPES = "openid email offline_access";
+const ERSATZ_NAME = Object.freeze({ first_name: "Erika", last_name: "Lastkunde" });
 
 const AUTHORIZE_PFAD = "/user_management/authorize";
 const AUTHENTICATE_PFAD = "/user_management/authenticate";
@@ -158,13 +159,13 @@ export function erzeugeWorkos(umgebung) {
     const id = nutzerKennung(eintrag.email);
     const sid = `session_${randomUUID()}`;
     const accessToken = await signiere({ sid, sub: id }, { aussteller: adresse, gueltig: WORKOS_TOKEN_GUELTIG });
-    return antworteJson(antwort, HTTP_OK, { user: { id, email: eintrag.email, email_verified: true, first_name: null, last_name: null }, access_token: accessToken, refresh_token: randomUUID() });
+    return antworteJson(antwort, HTTP_OK, { user: { id, email: eintrag.email, email_verified: true, ...ERSATZ_NAME }, access_token: accessToken, refresh_token: randomUUID() });
   };
 
   const zeigeNutzer = (antwort, kennung) => {
     const email = emailAusKennung(dekodiere(kennung));
     if (!email) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { fehler: "Nutzer unbekannt" });
-    return antworteJson(antwort, HTTP_OK, { id: nutzerKennung(email), email, email_verified: true, first_name: null, last_name: null });
+    return antworteJson(antwort, HTTP_OK, { id: nutzerKennung(email), email, email_verified: true, ...ERSATZ_NAME });
   };
 
   const ausstellerAuthorize = (antwort, abfrage) => {
