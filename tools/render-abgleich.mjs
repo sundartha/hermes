@@ -186,7 +186,7 @@ function gemeinsam(quelle) {
   return {
     ...Object.fromEntries([...standards, ...texte]),
     runtime: quelle.runtime ?? quelle.env,
-    plan: text(quelle.plan ?? STANDARDS.plan),
+    plan: planKennung(quelle.plan ?? STANDARDS.plan),
     previews: vorschau(quelle),
     scaling: skalierung(quelle),
     disk: platte(quelle.disk),
@@ -531,7 +531,7 @@ function einstellungen() {
 
 const DATENBANK_STANDARDS = { plan: "basic_256mb", region: STANDARDS.region };
 const DATENBANK_OHNE_STANDARD = ["postgresMajorVersion", "databaseName", "user", "diskSizeGB"];
-const planKennung = (plan) => text(plan).replaceAll("-", "_");
+const planKennung = (plan) => text(plan).replace(/[\s-]/g, "_");
 
 function datenbankDatei(roh) {
   return {
