@@ -11,6 +11,8 @@ const BENUTZER = "987654";
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_OK = 200;
+const HTTP_NICHT_VERFUEGBAR = 503;
+const ERNEUT_VERSUCHEN_NACH_EINER_STUNDE_S = "3600";
 const SPERRE_EINE_MINUTE_MS = 60_000;
 const KNAPP_UNTER_EINER_MINUTE_MS = SPERRE_EINE_MINUTE_MS - 1;
 const RESTLICHE_MILLISEKUNDE = 1;
@@ -40,6 +42,16 @@ function startAblehnenderEmpfaenger(status) {
     req.resume();
     req.on("end", () => {
       res.writeHead(status, { "content-type": "text/plain" }).end(ANTWORTTEXT_DES_EMPFAENGERS);
+    });
+  });
+  return lauscheAufLoopback(server);
+}
+
+function startVertroestenderEmpfaenger() {
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(HTTP_NICHT_VERFUEGBAR, { "content-type": "text/plain", "retry-after": ERNEUT_VERSUCHEN_NACH_EINER_STUNDE_S }).end(ANTWORTTEXT_DES_EMPFAENGERS);
     });
   });
   return lauscheAufLoopback(server);
@@ -166,6 +178,18 @@ test("Scheitert der Export an einem Fehler ohne Statuscode und ohne Fehlercode (
     assert.equal(zeilen.length, 1, "ein Export mit zu grosser Antwort erzeugt genau eine [telemetrie]-Zeile im Log");
     assert.match(zeilen[0], /\(Error\)/, "ohne Statuscode und ohne Fehlercode nennt die Logzeile den Fehlernamen (Feld name)");
     assert.doesNotMatch(zeilen[0], /exceeded|size limit/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
+    assertOhneGeheimnisse(zeilen[0], empfaenger);
+  });
+});
+
+test("Vertroestet der Empfaenger den Export mit 503 und Retry-After von einer Stunde, nennt die [telemetrie]-Zeile den Fehlernamen OTLPExporterError ohne Fehlertext", async (t) => {
+  const empfaenger = await startVertroestenderEmpfaenger();
+  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
+    await exportiere();
+    const zeilen = telemetrieZeilen();
+    assert.equal(zeilen.length, 1, "ein aufgegebener Export erzeugt genau eine [telemetrie]-Zeile im Log");
+    assert.match(zeilen[0], /\(OTLPExporterError\)/, "ohne Statuscode und ohne Fehlercode nennt die Logzeile den Fehlernamen OTLPExporterError (Feld name)");
+    assert.doesNotMatch(zeilen[0], /retryable status/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
     assertOhneGeheimnisse(zeilen[0], empfaenger);
   });
 });
