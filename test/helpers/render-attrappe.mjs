@@ -128,6 +128,7 @@ export function datenbankAmRender(name, abweichend = {}) {
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     dashboardUrl: `https://dashboard.render.com/d/${name}`,
+    connectionPool: "disabled",
     ...abweichend,
   };
 }
@@ -203,6 +204,21 @@ export function dienstAmRender(name, abweichend = {}) {
   return { ...dienst, buildFilter: { paths: [], ignoredPaths: [...FILTER] }, ...abweichend };
 }
 
+export function dockerUmgebung() {
+  return { dockerCommand: "", dockerContext: ".", dockerfilePath: "./Dockerfile" };
+}
+
+export function cronJobAmRender(name, abweichend = {}) {
+  const dienst = grunddienst(name, "cron_job", {
+    envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: "node tools/nichts.mjs" },
+    schedule: "0 3 * * *",
+  });
+  for (const feld of ["numInstances", "maxShutdownDelaySeconds", "previews", "pullRequestPreviewsEnabled"]) {
+    Reflect.deleteProperty(dienst.serviceDetails, feld);
+  }
+  return { ...dienst, id: `crn-${name.replaceAll("-", "")}`, ...abweichend };
+}
+
 export function arbeiterAmRender(name = ARBEITER) {
   return grunddienst(name, "background_worker", {
     envSpecificDetails: { buildCommand: BAU_AGENT, startCommand: START_ARBEITER },
@@ -229,9 +245,15 @@ export function renderStand(geheim) {
     kopfzeilen: {},
     datenbanken: [],
     speicher: [],
-    speicherEinzeln: {},
-    datenbankEinzeln: {},
-    gruppen: [{ id: "evg-gemeinsam", name: GRUPPE, ownerId: "tea-erfunden", serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }] }],
+    kopienTrotzIncludeReplicas: false,
+    gruppen: [{
+      id: "evg-gemeinsam",
+      name: GRUPPE,
+      ownerId: "tea-erfunden",
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      serviceLinks: [{ id: agent.id, name: AGENT, type: "web_service" }],
+    }],
   };
 }
 
@@ -262,11 +284,16 @@ function dienstTeil(stand, dienst, teil) {
   return listen[teil]?.() ?? null;
 }
 
-function kontoListe(stand, art) {
+function datenbankListe(stand, url) {
+  const ohneKopien = url.searchParams.get("includeReplicas") === "false" && !stand.kopienTrotzIncludeReplicas;
+  return ohneKopien ? stand.datenbanken.filter((eintrag) => eintrag.role !== "replica") : stand.datenbanken;
+}
+
+function kontoListe(stand, art, url) {
   const listen = {
     services: () => ["service", stand.dienste],
     "env-groups": () => ["envGroup", stand.gruppen],
-    postgres: () => ["postgres", stand.datenbanken],
+    postgres: () => ["postgres", datenbankListe(stand, url)],
     "key-value": () => ["keyValue", stand.speicher],
   };
   return listen[art]?.() ?? null;
@@ -281,24 +308,12 @@ function seite([huelle, eintraege], url) {
     .map((eintrag, stelle) => ({ [huelle]: eintrag, cursor: `cur${ab + stelle}` }));
 }
 
-function speicherEinzeln(stand, id) {
-  const speicher = stand.speicher.find((eintrag) => eintrag.id === id);
-  return speicher === undefined ? null : { ...speicher, ...stand.speicherEinzeln?.[id] };
-}
-
-function datenbankEinzeln(stand, id) {
-  const datenbank = stand.datenbanken.find((eintrag) => eintrag.id === id);
-  return datenbank === undefined ? null : { ...datenbank, ...stand.datenbankEinzeln?.[id] };
-}
-
 function antwortDaten(stand, url) {
   const [art, id, teil] = url.pathname.split("/").slice(1);
   if (id === undefined) {
-    const liste = kontoListe(stand, art);
+    const liste = kontoListe(stand, art, url);
     return liste && seite(liste, url);
   }
-  const einzeln = { "key-value": speicherEinzeln, postgres: datenbankEinzeln }[art];
-  if (einzeln !== undefined && teil === undefined) return einzeln(stand, id);
   const dienst = art === "services" ? stand.dienste.find((eintrag) => eintrag.id === id) : undefined;
   if (dienst === undefined) return null;
   if (teil === undefined) return dienst;

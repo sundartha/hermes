@@ -24,9 +24,11 @@ import {
   SEITEN_WEITERLEITUNG,
   WEB,
   blaupause,
+  cronJobAmRender,
   datenbankAmRender,
   datenbankInDatei,
   dienstAmRender,
+  dockerUmgebung,
   lesekopieAmRender,
   renderAttrappe,
   renderStand,
@@ -136,6 +138,11 @@ function assertExit(ergebnis, erwartet, verhalten) {
 function assertNurGet(ergebnis) {
   const andere = ergebnis.aufrufe.filter(({ methode }) => methode !== "GET");
   assert.deepEqual(andere, [], "der Abgleich sendet an Render nur GET");
+}
+
+function assertKeinEinzelpfad(ergebnis) {
+  const einzeln = ergebnis.aufrufe.filter(({ pfad }) => /^\/(postgres|key-value)\/./.test(pfad)).map(({ pfad }) => pfad);
+  assert.deepEqual(einzeln, [], "der Abgleich liest nur Listen, keine Einzelpfade /postgres/{postgresId} oder /key-value/{keyValueId}");
 }
 
 test("S1: Datei und Render gleich: Exit 0, kein Unterschied, nur GET an Render", async () => {
@@ -437,7 +444,6 @@ const ohneBefehl = (feld) => (stand) => Reflect.deleteProperty(agentAmRender(sta
 const PFLICHTFELDER = [
   ["autoDeploy", ohneOben("autoDeploy")],
   ["rootDir", ohneOben("rootDir")],
-  ["branch", ohneOben("branch")],
   ["plan", ohneDetail("plan")],
   ["region", ohneDetail("region")],
   ["numInstances", ohneDetail("numInstances")],
@@ -476,7 +482,7 @@ test("S10: Docker-Dienst ohne Bau- und Startbefehl bei Render: Exit 0", async ()
     Object.assign(agent, { runtime: "docker" });
   });
   const stand = standMit((inhalt) => {
-    Object.assign(agentAmRender(inhalt).serviceDetails, { runtime: "docker", env: "docker", envSpecificDetails: {} });
+    Object.assign(agentAmRender(inhalt).serviceDetails, { runtime: "docker", env: "docker", envSpecificDetails: dockerUmgebung() });
   });
   const ergebnis = await abgleich({ datei, stand });
   assertExit(ergebnis, GLEICH, "bei runtime docker sind Bau- und Startbefehl keine Pflicht");
@@ -672,22 +678,25 @@ const ohneVorschau = (stand) => {
 };
 const NICHT_STANDARD_IN_DATEI = { maxShutdownDelaySeconds: 90 };
 
-const PFLICHT_IN_DETAILS = [
-  ["maxShutdownDelaySeconds", ohneDetail("maxShutdownDelaySeconds"), (agent) => Object.assign(agent, NICHT_STANDARD_IN_DATEI)],
-  ["renderSubdomainPolicy beim Web-Dienst", ohneDetail("renderSubdomainPolicy"), (agent) => Object.assign(agent, { renderSubdomainPolicy: "disabled" })],
-  ["previews", ohneVorschau, (agent) => Object.assign(agent, { previews: { generation: "automatic" } })],
+const OPTIONAL_IN_DETAILS = [
+  ["maxShutdownDelaySeconds", "maxShutdownDelaySeconds", ohneDetail("maxShutdownDelaySeconds"), (agent) => Object.assign(agent, NICHT_STANDARD_IN_DATEI)],
+  ["renderSubdomainPolicy beim Web-Dienst", "renderSubdomainPolicy", ohneDetail("renderSubdomainPolicy"), (agent) => Object.assign(agent, { renderSubdomainPolicy: "disabled" })],
+  ["previews", "previews", ohneVorschau, (agent) => Object.assign(agent, { previews: { generation: "automatic" } })],
+  ["branch", "branch", ohneOben("branch"), (agent) => Object.assign(agent, { branch: "nebenzweig-abgleich" })],
 ];
 
-for (const [feld, renderOhne, dateiAnders] of PFLICHT_IN_DETAILS) {
-  test(`1b: ${feld} fehlt bei Render und in der Datei: nicht lesbar, Exit 2, kein Standard eingesetzt`, async () => {
+for (const [fall, feld, renderOhne, dateiAnders] of OPTIONAL_IN_DETAILS) {
+  test(`S10b: ${fall} fehlt bei Render und in der Datei: optional laut Schema, Standard auf beiden Seiten, Exit 0`, async () => {
     const ergebnis = await abgleich({ stand: standMit(renderOhne) });
-    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in serviceDetails ist der Stand bei Render nicht vollständig lesbar`);
+    assertExit(ergebnis, GLEICH, `${feld} ist im Schema von Render optional; fehlt es, gilt der Standard der Blueprint-Referenz`);
+    assertKeinUnterschied(ergebnis, AGENT, feld);
     assertVerborgen(ergebnis);
   });
-  test(`1b: ${feld} fehlt bei Render, die Datei hat einen anderen Wert als den Standard: nicht lesbar, Exit 2`, async () => {
+  test(`S10b: ${fall} fehlt bei Render, die Datei hat einen anderen Wert als den Standard: Exit 1, ${feld} genannt`, async () => {
     const ergebnis = await abgleich({ datei: dateiMit((inhalt) => dateiAnders(agentInDatei(inhalt))), stand: standMit(renderOhne) });
-    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in serviceDetails ist der Stand bei Render nicht vollständig lesbar, gleich was die Datei sagt`);
-    assertVerborgen(ergebnis);
+    assertExit(ergebnis, UNTERSCHIEDE, `fehlt ${feld} bei Render, gilt dort der Standard, und ein anderer Wert in der Datei ist ein Unterschied`);
+    assertUnterschied(ergebnis, AGENT, feld);
+    assertVerborgen(ergebnis, "nebenzweig-abgleich");
   });
 }
 
@@ -698,7 +707,7 @@ const zeileMit = (ergebnis, ...teile) => ergebnis.unterschiede.some((zeile) => t
 function agentBeiRenderAls(typ) {
   return standMit((inhalt) => {
     const agent = agentAmRender(inhalt);
-    const dienst = statischeSeiteAmRender(AGENT);
+    const dienst = typ === "cron_job" ? cronJobAmRender(AGENT) : statischeSeiteAmRender(AGENT);
     Reflect.deleteProperty(inhalt.variablen, agent.id);
     inhalt.dienste.splice(inhalt.dienste.indexOf(agent), 1, { ...dienst, id: agent.id, name: AGENT, slug: AGENT, type: typ });
     Object.assign(inhalt.gruppen[0], { serviceLinks: [] });
@@ -738,16 +747,22 @@ function assertSeiteGelesen(ergebnis) {
   }
 }
 
-test("S14: statische Seite gleich, Routen und Header bei Render in anderer Reihenfolge: Exit 0, Routen und Header gelesen", async () => {
-  const stand = seitenStand((seite, inhalt) => {
-    inhalt.routen[seite.id].reverse();
-    inhalt.kopfzeilen[seite.id].reverse();
-  });
+test("S14: statische Seite gleich, Header bei Render in anderer Reihenfolge: Exit 0, Routen und Header gelesen", async () => {
+  const stand = seitenStand((seite, inhalt) => inhalt.kopfzeilen[seite.id].reverse());
   const ergebnis = await abgleich({ datei: seitenDatei(), stand });
-  assertExit(ergebnis, GLEICH, "gleiche Routen und Header in anderer Reihenfolge sind kein Unterschied");
+  assertExit(ergebnis, GLEICH, "gleiche Header in anderer Reihenfolge sind kein Unterschied");
   assertSeiteGelesen(ergebnis);
   for (const feld of ["routes", "headers", "staticPublishPath", "publishPath"]) assertKeinUnterschied(ergebnis, WEB, feld);
   assertNurGet(ergebnis);
+});
+
+test("S14: statische Seite, Routen bei Render nach priority in anderer Reihenfolge als in der Datei: Exit 1, routes genannt", async () => {
+  const stand = seitenStand((seite, inhalt) => inhalt.routen[seite.id].reverse());
+  const ergebnis = await abgleich({ datei: seitenDatei(), stand });
+  assertExit(ergebnis, UNTERSCHIEDE, "Routen gelten als Folge: bei Render nach priority, in der Datei in der Reihenfolge der Liste");
+  assertUnterschied(ergebnis, WEB, "routes");
+  assertKeinUnterschied(ergebnis, WEB, "headers");
+  assertVerborgen(ergebnis, SEITEN_ROUTE.destination, SEITEN_WEITERLEITUNG.destination);
 });
 
 const ROUTE_ANDERS = { ...SEITEN_WEITERLEITUNG, destination: "/abgleich-anders/:splat" };
@@ -1040,18 +1055,20 @@ test("2b: Postgres-Antwort ohne diskSizeGB, die Datei lässt diskSizeGB weg: kei
   const ergebnis = await abgleich({ datei: datenbankOhne("diskSizeGB"), stand: ohnePlattengroesse() });
   assertExit(ergebnis, GLEICH, "diskSizeGB ist in der Antwort von Render optional; ohne Angabe auf beiden Seiten ist es kein Unterschied");
   assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+  assertKeinEinzelpfad(ergebnis);
 });
 
 test("2b: Postgres-Antwort ohne diskSizeGB, die Datei nennt diskSizeGB: Exit 1, diskSizeGB genannt", async () => {
   const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: ohnePlattengroesse() });
   assertExit(ergebnis, UNTERSCHIEDE, "eine Plattengröße in der Datei, die Render nicht zeigt, ist ein Unterschied, kein Abbruch");
   assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
+  assertKeinEinzelpfad(ergebnis);
 });
 
 const LESEKOPIE = "hermes-db-replica";
 const HAUPTDATENBANK = "hermes-db";
 
-test("2b: Lesekopie mit role replica in GET /postgres, in der Datei unter readReplicas der Hauptdatenbank: Exit 0, nicht als „nur bei Render“", async () => {
+test("S16: Lesekopie unter readReplicas der Hauptdatenbank bei Render, in der Datei ebenso: Exit 0, nicht als „nur bei Render“", async () => {
   const datei = dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(HAUPTDATENBANK), readReplicas: [{ name: LESEKOPIE }] }] }));
   const haupt = datenbankAmRender(HAUPTDATENBANK);
   const kopie = lesekopieAmRender(LESEKOPIE, haupt);
@@ -1175,9 +1192,18 @@ for (const feld of ["plan", "region"]) {
   });
 }
 
-test("S10: Key-Value-Speicher: maxmemoryPolicy fehlt in der Render-Antwort: Exit 2, nie „kein Unterschied“", async () => {
+test(`S10b: Key-Value-Speicher: options.maxmemoryPolicy fehlt in der Render-Antwort, die Datei lässt es weg: Exit 0, Standard ${MAXMEMORY_RENDER}`, async () => {
+  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherStand({ options: {} }) });
+  assertExit(ergebnis, GLEICH, "options.maxmemoryPolicy ist im Schema optional; fehlt es, gilt auf beiden Seiten der Standard");
+  assertKeinUnterschied(ergebnis, HERMES_SPEICHER, "maxmemoryPolicy");
+  assertKeinEinzelpfad(ergebnis);
+});
+
+test(`S10b: Key-Value-Speicher: options.maxmemoryPolicy fehlt in der Render-Antwort, die Datei nennt ${MAXMEMORY_ANDERS}: Exit 1, maxmemoryPolicy genannt`, async () => {
   const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue", { maxmemoryPolicy: MAXMEMORY_ANDERS }), stand: speicherStand({ options: {} }) });
-  assertExit(ergebnis, UNVOLLSTAENDIG, "ein Key-Value-Speicher ohne maxmemoryPolicy in der Antwort ist nicht vollständig lesbar");
+  assertExit(ergebnis, UNTERSCHIEDE, "fehlt maxmemoryPolicy bei Render, gilt dort der Standard, und ein anderer Wert in der Datei ist ein Unterschied");
+  assertUnterschied(ergebnis, HERMES_SPEICHER, "maxmemoryPolicy");
+  assertKeinEinzelpfad(ergebnis);
 });
 
 const MAXMEMORY_BLUEPRINT = "allkeys-lru";
@@ -1209,7 +1235,6 @@ for (const [fall, entfernen] of SEITEN_EINTRAEGE_UNVOLLSTAENDIG) {
 }
 
 const SEITEN_PFLICHT_FEHLEND = [
-  ["branch", (seite) => Reflect.deleteProperty(seite, "branch")],
   ["publishPath", (seite) => Reflect.deleteProperty(seite.serviceDetails, "publishPath")],
   ["buildCommand", (seite) => Reflect.deleteProperty(seite.serviceDetails, "buildCommand")],
   ["rootDir", (seite) => Reflect.deleteProperty(seite, "rootDir")],
@@ -1235,10 +1260,7 @@ test(`1e: zwei Hermes-Key-Value-Speicher ${HERMES_SPEICHER} bei Render, die Date
 });
 
 function cronBeiRender(name) {
-  return standMit((inhalt) => {
-    const seite = statischeSeiteAmRender(name);
-    inhalt.dienste.push({ ...seite, id: `crn-${name.replaceAll("-", "")}`, type: "cron_job" });
-  });
+  return standMit((inhalt) => inhalt.dienste.push(cronJobAmRender(name)));
 }
 
 test(`Key-Value-Speicher ${HERMES_SPEICHER} in der Datei, Render hat unter dem Namen nur einen Cron-Job: Exit 1, „fehlt bei Render“`, async () => {
@@ -1378,34 +1400,6 @@ for (const [fall, beiRender] of [
   });
 }
 
-const speicherOhneListe = (einzeln) => standMit((inhalt) => {
-  const speicher = speicherAmRender(HERMES_SPEICHER);
-  Reflect.deleteProperty(speicher, "ipAllowList");
-  inhalt.speicher.push(speicher);
-  if (einzeln !== undefined) Object.assign(inhalt.speicherEinzeln, { [speicher.id]: einzeln });
-});
-const einzelnGelesen = (ergebnis) => angefragt(ergebnis, (pfad) => pfad === `/key-value/${speicherAmRender(HERMES_SPEICHER).id}`);
-
-test("2h: GET /key-value ohne ipAllowList, GET /key-value/{keyValueId} mit leerer Liste, Datei []: Exit 0, Einzelabfrage per GET", async () => {
-  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe({ ipAllowList: [] }) });
-  assertExit(ergebnis, GLEICH, "führt die Liste das Feld nicht, liest der Abgleich die IP-Freigabeliste aus GET /key-value/{keyValueId}");
-  assert.ok(einzelnGelesen(ergebnis), "der Speicher wird einzeln mit GET /key-value/{keyValueId} gelesen");
-  assertNurGet(ergebnis);
-});
-
-test(`2h: GET /key-value ohne ipAllowList, Einzelabfrage zeigt ${ALLE_ADRESSEN}, Datei []: Exit 1, „${IP_LISTE_UNGLEICH}“`, async () => {
-  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe({ ipAllowList: ALLE_BEI_RENDER() }) });
-  assertExit(ergebnis, UNTERSCHIEDE, "die Klasse aus der Einzelabfrage wird mit der Datei verglichen");
-  assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_UNGLEICH), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${IP_LISTE_UNGLEICH}“:\n${ergebnis.text}`);
-  assertNurGet(ergebnis);
-});
-
-test("S18b/S10: Render führt ipAllowList weder in GET /key-value noch in GET /key-value/{keyValueId}: Exit 2", async () => {
-  const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherOhneListe() });
-  assertExit(ergebnis, UNVOLLSTAENDIG, "ohne IP-Freigabeliste in der Antwort ist der Speicher nicht vollständig lesbar, nie „kein Unterschied“");
-  assertNurGet(ergebnis);
-});
-
 const leererText = (liste, feld) => (seite, inhalt) => Object.assign(inhalt[liste][seite.id][0], { [feld]: "" });
 
 for (const [fall, aendern, feld] of [
@@ -1456,31 +1450,6 @@ test("S14a: statische Seite, rootDir ist bei Render ein leerer Text: ein Wert, E
   assertKeinUnterschied(ergebnis, WEB, "rootDir");
 });
 
-const speicherLuecke = (liste, einzeln) => standMit((inhalt) => {
-  const speicher = speicherAmRender(HERMES_SPEICHER, liste);
-  inhalt.speicher.push(speicher);
-  if (einzeln !== undefined) Object.assign(inhalt.speicherEinzeln, { [speicher.id]: einzeln });
-});
-
-for (const [feld, liste, einzeln] of [
-  ["plan", { plan: undefined }, { plan: "starter" }],
-  ["region", { region: undefined }, { region: "frankfurt" }],
-  ["maxmemoryPolicy", { options: {} }, { options: { maxmemoryPolicy: MAXMEMORY_RENDER } }],
-]) {
-  test(`2h: GET /key-value ohne ${feld}, GET /key-value/{keyValueId} liefert es wie die Datei: Exit 0, Einzelabfrage per GET`, async () => {
-    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherLuecke(liste, einzeln) });
-    assertExit(ergebnis, GLEICH, `fehlt ${feld} in der Liste, übernimmt der Abgleich die Einzelantwort von GET /key-value/{keyValueId}`);
-    assert.ok(einzelnGelesen(ergebnis), "der Speicher wird einzeln mit GET /key-value/{keyValueId} gelesen");
-    assertNurGet(ergebnis);
-  });
-
-  test(`S10/2h: ${feld} fehlt in GET /key-value und in GET /key-value/{keyValueId}: Exit 2`, async () => {
-    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherLuecke(liste) });
-    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in Liste und Einzelantwort ist der Speicher nicht vollständig lesbar`);
-    assertNurGet(ergebnis);
-  });
-}
-
 const WEITERLEITUNG_WURZEL = { type: "redirect", source: "/app", destination: "/neu" };
 const wurzelUndPlatzhalter = () => [{ ...WEITERLEITUNG_WURZEL }, { ...SEITEN_ROUTE }];
 
@@ -1509,13 +1478,6 @@ test(`1e: zwei Lesekopien ${LESEKOPIE} unter derselben Hauptdatenbank bei Render
   const ergebnis = await abgleich({ datei, stand: datenbankenBeiRender(haupt, ersteKopie, zweiteKopie) });
   assertExit(ergebnis, UNVOLLSTAENDIG, "zwei Lesekopien gleichen Namens sind nicht eindeutig");
   assert.ok(zeileMit(ergebnis, LESEKOPIE, DOPPELT), `${LESEKOPIE} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
-});
-
-test(`1d: Lesekopie ${LESEKOPIE}, deren Hauptdatenbank Render nicht führt, nicht in der Datei: Exit 1, nur bei Render, nicht in der Datei`, async () => {
-  const verwaist = { ...datenbankAmRender(LESEKOPIE), role: "replica", primaryPostgresID: "dpg-unbekannt" };
-  const ergebnis = await abgleich({ stand: datenbankenBeiRender(verwaist) });
-  assertExit(ergebnis, UNTERSCHIEDE, "eine Lesekopie ohne gelesene Hauptdatenbank wird wie eine eigene Hermes-Datenbank gemeldet");
-  assert.ok(zeileMit(ergebnis, LESEKOPIE, "nur bei Render, nicht in der Datei"), `${LESEKOPIE} steht als „nur bei Render, nicht in der Datei“ da:\n${ergebnis.text}`);
 });
 
 const SPEICHER_STANDARD_PLAN = "starter";
@@ -1567,112 +1529,6 @@ test("S10: GET /postgres mit einem Eintrag ohne id, nicht in der Datei: Exit 2",
   assertExit(ergebnis, UNVOLLSTAENDIG, "ein Eintrag ohne Kennung ist nicht vollständig lesbar, nie „kein Unterschied“");
 });
 
-test(`S10: Lesekopie ${LESEKOPIE} mit role replica ohne primaryPostgresID, nicht in der Datei: Exit 2`, async () => {
-  const fremdeHaupt = datenbankAmRender(FREMDE_DATENBANK);
-  Reflect.deleteProperty(fremdeHaupt, "id");
-  const kopie = { ...datenbankAmRender(LESEKOPIE), role: "replica" };
-  const ergebnis = await abgleich({ stand: datenbankenBeiRender(fremdeHaupt, kopie) });
-  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Lesekopie ohne Hauptdatenbank in der Antwort darf nicht unbemerkt verschwinden");
-  assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
-});
-
-test(`S10: Lesekopie ${LESEKOPIE} mit role replica ohne primaryPostgresID, Hauptdatenbank mit id: Exit 2`, async () => {
-  const kopie = { ...datenbankAmRender(LESEKOPIE), role: "replica" };
-  const ergebnis = await abgleich({ stand: datenbankenBeiRender(datenbankAmRender(FREMDE_DATENBANK), kopie) });
-  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Lesekopie ohne primaryPostgresID ist nicht vollständig lesbar");
-});
-
-const datenbankOhneListe = (einzeln) => standMit((inhalt) => {
-  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
-  Reflect.deleteProperty(datenbank, "ipAllowList");
-  inhalt.datenbanken.push(datenbank);
-  if (einzeln !== undefined) Object.assign(inhalt.datenbankEinzeln, { [datenbank.id]: einzeln });
-});
-const datenbankEinzelnGelesen = (ergebnis) => angefragt(ergebnis, (pfad) => pfad === `/postgres/${datenbankAmRender(DATENBANK_OHNE_HERMES).id}`);
-
-test("2b: GET /postgres ohne ipAllowList, GET /postgres/{postgresId} liefert sie: Exit 0, Einzelabfrage per GET", async () => {
-  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankOhneListe({ ipAllowList: [{ ...IP_FREIGABE }] }) });
-  assertExit(ergebnis, GLEICH, "führt die Liste ipAllowList nicht, liest der Abgleich sie aus GET /postgres/{postgresId}");
-  assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
-  assertVerborgen(ergebnis, IP_FREIGABE.cidrBlock, "203.0.113.7", IP_FREIGABE.description);
-  assertNurGet(ergebnis);
-});
-
-test("S10/2b: ipAllowList fehlt in GET /postgres und in GET /postgres/{postgresId}: Exit 2", async () => {
-  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankOhneListe() });
-  assertExit(ergebnis, UNVOLLSTAENDIG, "ohne ipAllowList in Liste und Einzelantwort ist die Datenbank nicht vollständig lesbar");
-  assertNurGet(ergebnis);
-});
-
-test("2b: Datenbank nicht in der Datei, GET /postgres ohne ipAllowList: keine Einzelabfrage", async () => {
-  const ergebnis = await abgleich({ stand: datenbankOhneListe({ ipAllowList: [] }) });
-  assert.ok(!datenbankEinzelnGelesen(ergebnis), "eine Datenbank, die nicht in der Datei steht, wird nicht einzeln gelesen");
-  assert.ok(!angefragt(ergebnis, (pfad) => pfad.startsWith("/postgres/")), "keine Einzelabfrage unter /postgres/");
-  assertNurGet(ergebnis);
-});
-
-const DATENBANK_KENNUNG = datenbankAmRender(DATENBANK_OHNE_HERMES).id;
-const SPEICHER_KENNUNG = speicherAmRender(HERMES_SPEICHER).id;
-const STOERUNGEN_EINZELABFRAGE = [
-  ["401", 401, "{}"],
-  ["500", 500, "{}"],
-  ["unlesbarem Inhalt", 200, "kein-json-abgleich"],
-];
-const einzelpfadGestoert = (pfad, status, text) => ({ trifft: (url) => url.pathname === pfad, status, text });
-
-const datenbankListeOhne = (feld, einzeln) => standMit((inhalt) => {
-  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
-  Reflect.deleteProperty(datenbank, feld);
-  inhalt.datenbanken.push(datenbank);
-  if (einzeln !== undefined) Object.assign(inhalt.datenbankEinzeln, { [datenbank.id]: einzeln });
-});
-
-for (const [fall, status, text] of STOERUNGEN_EINZELABFRAGE) {
-  test(`S10: GET /postgres ohne diskSizeGB, GET /postgres/{postgresId} antwortet mit ${fall}: Exit 2`, async () => {
-    const stoerung = einzelpfadGestoert(`/postgres/${DATENBANK_KENNUNG}`, status, text);
-    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne("diskSizeGB"), stoerung });
-    assertExit(ergebnis, UNVOLLSTAENDIG, "scheitert die Einzelabfrage einer Datenbank, ist der Stand nicht vollständig gelesen, auch wenn nur diskSizeGB fehlt");
-    assertKeinUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
-    assertNurGet(ergebnis);
-  });
-
-  test(`S10: GET /key-value ohne maxmemoryPolicy, GET /key-value/{keyValueId} antwortet mit ${fall}: Exit 2`, async () => {
-    const stoerung = einzelpfadGestoert(`/key-value/${SPEICHER_KENNUNG}`, status, text);
-    const ergebnis = await abgleich({ datei: speicherInDatei("keyvalue"), stand: speicherStand({ options: {} }), stoerung });
-    assertExit(ergebnis, UNVOLLSTAENDIG, "scheitert die Einzelabfrage eines Key-Value-Speichers, ist der Stand nicht vollständig gelesen");
-    assertNurGet(ergebnis);
-  });
-}
-
-for (const [feld, wieDatei] of [
-  ["diskSizeGB", datenbankAmRender(DATENBANK_OHNE_HERMES).diskSizeGB],
-  ["readReplicas", []],
-  ["highAvailabilityEnabled", false],
-]) {
-  test(`2b: GET /postgres ohne ${feld}, GET /postgres/{postgresId} liefert es wie die Datei: Exit 0, Einzelabfrage per GET`, async () => {
-    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne(feld, { [feld]: wieDatei }) });
-    assertExit(ergebnis, GLEICH, `fehlt ${feld} in der Liste, übernimmt der Abgleich die Einzelantwort von GET /postgres/{postgresId}`);
-    assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
-    assertNurGet(ergebnis);
-  });
-}
-
-for (const feld of ["readReplicas", "highAvailabilityEnabled"]) {
-  test(`S10/2b: ${feld} fehlt in GET /postgres und in GET /postgres/{postgresId}: Exit 2`, async () => {
-    const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne(feld) });
-    assertExit(ergebnis, UNVOLLSTAENDIG, `ohne ${feld} in Liste und Einzelantwort ist die Datenbank nicht vollständig lesbar`);
-    assertNurGet(ergebnis);
-  });
-}
-
-test("2b: diskSizeGB fehlt in GET /postgres und in GET /postgres/{postgresId}, die Datei nennt diskSizeGB: Exit 1, diskSizeGB genannt", async () => {
-  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankListeOhne("diskSizeGB") });
-  assertExit(ergebnis, UNTERSCHIEDE, "diskSizeGB ist optional; zeigt Render es auch einzeln nicht, weicht die Angabe der Datei ab");
-  assertUnterschied(ergebnis, DATENBANK_OHNE_HERMES, "diskSizeGB");
-  assert.ok(datenbankEinzelnGelesen(ergebnis), "die Datenbank wird einzeln mit GET /postgres/{postgresId} gelesen");
-  assertNurGet(ergebnis);
-});
-
 const NICHT_EINDEUTIG = "nicht eindeutig";
 const GLEICHE_PRIORITAET = 0;
 
@@ -1698,11 +1554,210 @@ test(`2a: statische Seite, überschneidende Routen (/alt/* und /*) mit gleicher 
   assertVerborgen(ergebnis, SEITEN_WEITERLEITUNG.destination, ROUTE_ALLES.destination);
 });
 
-test("2a: statische Seite, unabhängige Routen (/app/* und /alt/*) mit gleicher priority bei Render: Exit 0", async () => {
+test(`2a: statische Seite, unabhängige Routen (/app/* und /alt/*) mit gleicher priority bei Render: Exit 2, „${NICHT_EINDEUTIG}“`, async () => {
   const stand = seitenStand((seite, inhalt) => {
     for (const route of inhalt.routen[seite.id]) Object.assign(route, { priority: GLEICHE_PRIORITAET });
   });
   const ergebnis = await abgleich({ datei: seitenDatei(), stand });
-  assertExit(ergebnis, GLEICH, "Routen, deren Quellen sich nicht überschneiden, dürfen dieselbe priority haben");
-  assertKeinUnterschied(ergebnis, WEB, "routes");
+  assertExit(ergebnis, UNVOLLSTAENDIG, "gleiche priority zweier Routen macht die Folge bei Render nicht eindeutig, auch ohne überschneidende Quellen");
+  assert.ok(ergebnis.text.includes(NICHT_EINDEUTIG), `die Ausgabe nennt den Stand „${NICHT_EINDEUTIG}“:\n${ergebnis.text}`);
+  assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
 });
+
+const WEITERLEITUNG_ORDNER = { type: "redirect", source: "/app/", destination: "/neu/" };
+
+for (const [fall, routen] of [
+  ["/app und /app/", () => [{ ...WEITERLEITUNG_WURZEL }, { ...WEITERLEITUNG_ORDNER }]],
+  ["/app/* und /alt/*", () => [{ ...SEITEN_ROUTE }, { ...SEITEN_WEITERLEITUNG }]],
+]) {
+  test(`S14/2a: Routen ${fall} in der Datei vertauscht: Exit 1, routes genannt`, async () => {
+    const datei = seitenDatei((seite) => Object.assign(seite, { routes: routen().reverse() }));
+    const stand = seitenStand((seite, inhalt) => Object.assign(inhalt.routen, { [seite.id]: routen() }));
+    const ergebnis = await abgleich({ datei, stand });
+    assertExit(ergebnis, UNTERSCHIEDE, "Routen werden als feste Folge verglichen, auch wenn sich ihre Quellen nicht überschneiden");
+    assertUnterschied(ergebnis, WEB, "routes");
+  });
+}
+
+const VORLAGE_DIENSTE = "/services";
+const VORLAGE_ROUTEN = "/services/{serviceId}/routes";
+const VORLAGE_HEADER = "/services/{serviceId}/headers";
+const VORLAGE_VARIABLEN = "/services/{serviceId}/env-vars";
+const VORLAGE_DATENBANKEN = "/postgres";
+const VORLAGE_SPEICHER = "/key-value";
+const FEHLT = "fehlt";
+const TYP = "Typ";
+
+const seitenOhne = (feld) => ({ datei: seitenDatei(), stand: seitenStand((seite) => Reflect.deleteProperty(seite.serviceDetails, feld)) });
+const routeMit = (werte) => ({ datei: seitenDatei(), stand: seitenStand((seite, inhalt) => Object.assign(inhalt.routen[seite.id][0], werte)) });
+const datenbankAntwortOhne = (feld) => {
+  const datenbank = datenbankAmRender(DATENBANK_OHNE_HERMES);
+  Reflect.deleteProperty(datenbank, feld);
+  return { datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbank) };
+};
+const speicherAntwortOhne = (feld) => ({ datei: speicherInDatei("keyvalue"), stand: speicherStand({ [feld]: undefined }) });
+const variableOhneNamen = {
+  stoerung: { trifft: (url) => url.pathname.endsWith("/env-vars"), status: 200, text: JSON.stringify([{ envVar: { value: RENDER_ABGLEICH_GEHEIMER_WERT }, cursor: "cur0" }]) },
+};
+const ipEintragOhneBeschreibung = {
+  datei: mitDatenbank(DATENBANK_OHNE_HERMES),
+  stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES, { ipAllowList: [{ cidrBlock: IP_FREIGABE.cidrBlock }] })),
+};
+const platteOhneGroesse = {
+  datei: dateiMit((inhalt) => Object.assign(agentInDatei(inhalt), { disk: { ...PLATTE_IN_DATEI } })),
+  stand: standMit(details("disk", { id: "dsk-abgleich", ...PLATTE_IN_DATEI })),
+};
+
+const SCHEMA_VERLETZT = [
+  ["Dienst ohne rootDir", VORLAGE_DIENSTE, "rootDir", FEHLT, { stand: standMit(ohneOben("rootDir")) }],
+  ["Dienst ohne autoDeploy", VORLAGE_DIENSTE, "autoDeploy", FEHLT, { stand: standMit(ohneOben("autoDeploy")) }],
+  ["Dienst ohne serviceDetails", VORLAGE_DIENSTE, "serviceDetails", FEHLT, { stand: standMit(ohneOben("serviceDetails")) }],
+  ...["plan", "region", "numInstances", "runtime", "envSpecificDetails", "healthCheckPath"].map((feld) => [
+    `Web-Dienst ohne ${feld}`, VORLAGE_DIENSTE, feld, FEHLT, { stand: standMit(ohneDetail(feld)) },
+  ]),
+  ["Platte ohne sizeGB", VORLAGE_DIENSTE, "sizeGB", FEHLT, platteOhneGroesse],
+  ["statische Seite ohne buildCommand", VORLAGE_DIENSTE, "buildCommand", FEHLT, seitenOhne("buildCommand")],
+  ["statische Seite ohne publishPath", VORLAGE_DIENSTE, "publishPath", FEHLT, seitenOhne("publishPath")],
+  ["Route ohne priority", VORLAGE_ROUTEN, "priority", FEHLT, routeMit({ priority: undefined })],
+  ["Route mit priority als Text", VORLAGE_ROUTEN, "priority", TYP, routeMit({ priority: "1" })],
+  ["Header mit value null", VORLAGE_HEADER, "value", TYP, { datei: seitenDatei(), stand: seitenStand((seite, inhalt) => Object.assign(inhalt.kopfzeilen[seite.id][0], { value: null })) }],
+  ["Variable ohne key", VORLAGE_VARIABLEN, "key", FEHLT, variableOhneNamen],
+  ...["ipAllowList", "readReplicas", "highAvailabilityEnabled"].map((feld) => [
+    `Datenbank ohne ${feld}`, VORLAGE_DATENBANKEN, feld, FEHLT, datenbankAntwortOhne(feld),
+  ]),
+  ...["plan", "region", "options", "ipAllowList"].map((feld) => [
+    `Key-Value-Speicher ohne ${feld}`, VORLAGE_SPEICHER, feld, FEHLT, speicherAntwortOhne(feld),
+  ]),
+  ["Eintrag einer IP-Liste ohne description", VORLAGE_DATENBANKEN, "description", FEHLT, ipEintragOhneBeschreibung],
+];
+
+function assertSchemaMeldung(ergebnis, { vorlage, feld, art }) {
+  const alsWort = new RegExp(String.raw`(?<![\w])${feld}(?![\w])`);
+  const zeilen = ergebnis.text.split("\n");
+  assert.ok(
+    zeilen.some((zeile) => zeile.includes(vorlage) && alsWort.test(zeile) && zeile.includes(art)),
+    `eine Meldung nennt Pfadvorlage ${vorlage}, Feld ${feld} und „${art}“:\n${ergebnis.text}`,
+  );
+}
+
+for (const [fall, vorlage, feld, art, eingabe] of SCHEMA_VERLETZT) {
+  test(`S10a: ${fall} in der Antwort von Render widerspricht dem Schema: Exit 2, Meldung mit ${vorlage} und ${feld}, kein Wert, kein Einzelpfad`, async () => {
+    const ergebnis = await abgleich(eingabe);
+    assertExit(ergebnis, UNVOLLSTAENDIG, `eine Antwort gegen das Schema der Render-API (${fall}) endet mit Exit 2`);
+    assertSchemaMeldung(ergebnis, { vorlage, feld, art });
+    assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT, SEITEN_KOPF_RICHTLINIE.value, "claude-haiku-4-5");
+    assertKeinEinzelpfad(ergebnis);
+    assertNurGet(ergebnis);
+  });
+}
+
+test("S10a: Wert einer Variablen außerhalb der Liste hat bei Render den falschen Typ: Exit 2, der Wert steht nicht im Text", async () => {
+  const ergebnis = await abgleich({ stand: renderVariablen({ ANTHROPIC_API_KEY: { geheim: RENDER_ABGLEICH_GEHEIMER_WERT } }) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "ein Wert, der laut Schema kein Text ist, macht die Antwort ungültig, auch bei einem Namen außerhalb der Liste");
+  assertSchemaMeldung(ergebnis, { vorlage: VORLAGE_VARIABLEN, feld: "value", art: TYP });
+  assertVerborgen(ergebnis);
+});
+
+test("S10c: Variable mit leerem Namen bei Render: kein Abbruch, Exit 1 als Variable, die nicht in der Datei steht", async () => {
+  const ergebnis = await abgleich({ stand: renderVariablen({ "": RENDER_ABGLEICH_GEHEIMER_WERT }) });
+  assertExit(ergebnis, UNTERSCHIEDE, "ein leerer Text ist ein gültiger Name; die Variable fehlt in der Datei");
+  assert.ok(zeileMit(ergebnis, AGENT, "fehlt in der Datei"), `die Ausgabe nennt bei ${AGENT} eine Variable, die in der Datei fehlt:\n${ergebnis.text}`);
+  assertVerborgen(ergebnis);
+});
+
+for (const [fall, feld, renderOhne, dateiAnders] of [
+  ["branch", "branch", (seite) => Reflect.deleteProperty(seite, "branch"), (seite) => Object.assign(seite, { branch: "nebenzweig-abgleich" })],
+  ["previews", "previews", SEITEN_FELDER_FEHLEND[0][1], (seite) => Object.assign(seite, { previews: { generation: "automatic" } })],
+  ["renderSubdomainPolicy", "renderSubdomainPolicy", SEITEN_FELDER_FEHLEND[1][1], (seite) => Object.assign(seite, { renderSubdomainPolicy: "disabled" })],
+]) {
+  test(`S10b: statische Seite ohne ${fall} in der Antwort von Render, die Datei lässt das Feld weg: Exit 0`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(), stand: seitenStand(renderOhne) });
+    assertExit(ergebnis, GLEICH, `${feld} ist im Schema optional; fehlt es, gilt auf beiden Seiten der Standard`);
+    assertKeinUnterschied(ergebnis, WEB, feld);
+  });
+
+  test(`S10b: statische Seite ohne ${fall} in der Antwort von Render, die Datei nennt einen anderen Wert als den Standard: Exit 1, ${feld} genannt`, async () => {
+    const ergebnis = await abgleich({ datei: seitenDatei(dateiAnders), stand: seitenStand(renderOhne) });
+    assertExit(ergebnis, UNTERSCHIEDE, `fehlt ${feld} bei Render, gilt dort der Standard, und ein anderer Wert in der Datei ist ein Unterschied`);
+    assertUnterschied(ergebnis, WEB, feld);
+    assertVerborgen(ergebnis, "nebenzweig-abgleich");
+  });
+}
+
+const FREMDE_HAUPTDATENBANK = "kunden-db";
+const FREMDE_KOPIE_MIT_HERMES = "hermes-lesekopie";
+const KOPIE_MIT_HAUPTNAMEN = "hermes-archiv-db";
+const mitKopieInDatei = (kopie = LESEKOPIE) => dateiMit((inhalt) => Object.assign(inhalt, { databases: [{ ...datenbankInDatei(HAUPTDATENBANK), readReplicas: [{ name: kopie }] }] }));
+
+test("S16: die Datenbanken werden mit includeReplicas=false gelesen", async () => {
+  const ergebnis = await abgleich({ datei: mitDatenbank(DATENBANK_OHNE_HERMES), stand: datenbankenBeiRender(datenbankAmRender(DATENBANK_OHNE_HERMES)) });
+  assertExit(ergebnis, GLEICH, "eine gleiche Datenbank ist kein Unterschied");
+  const liste = ergebnis.aufrufe.filter(({ pfad }) => pfad === "/postgres");
+  assert.ok(liste.length > 0 && liste.every(({ abfrage }) => abfrage.get("includeReplicas") === "false"), "die Abfrage der Datenbanken trägt includeReplicas=false");
+  assertKeinEinzelpfad(ergebnis);
+});
+
+test("S16: die Datei nennt eine Lesekopie, die Hauptdatenbank hat bei Render keine: Exit 1, readReplicas genannt", async () => {
+  const ergebnis = await abgleich({ datei: mitKopieInDatei(), stand: datenbankenBeiRender(datenbankAmRender(HAUPTDATENBANK)) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Lesekopie nur in der Datei ist ein Unterschied an der Hauptdatenbank");
+  assertUnterschied(ergebnis, HAUPTDATENBANK, "readReplicas");
+});
+
+test(`S16: fremde Hauptdatenbank ${FREMDE_HAUPTDATENBANK} (nicht in der Datei) führt die Kopie ${FREMDE_KOPIE_MIT_HERMES}: Exit 1, nur bei Render, nicht in der Datei`, async () => {
+  const fremd = datenbankAmRender(FREMDE_HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(FREMDE_KOPIE_MIT_HERMES, fremd);
+  const ergebnis = await abgleich({ stand: datenbankenBeiRender(fremd, kopie) });
+  assertExit(ergebnis, UNTERSCHIEDE, "eine Hermes-Lesekopie unter einer fremden Hauptdatenbank, die die Datei nirgends nennt, ist ein Unterschied");
+  assert.ok(zeileMit(ergebnis, `${FREMDE_KOPIE_MIT_HERMES}: nur bei Render, nicht in der Datei`), `die Ausgabe nennt „${FREMDE_KOPIE_MIT_HERMES}: nur bei Render, nicht in der Datei“:\n${ergebnis.text}`);
+  assert.ok(!ergebnis.text.includes(FREMDE_HAUPTDATENBANK), `die fremde Hauptdatenbank erscheint nur als Anzahl:\n${ergebnis.text}`);
+  assertKeinEinzelpfad(ergebnis);
+});
+
+test(`1e: Kopien ${LESEKOPIE} unter zwei verschiedenen Hauptdatenbanken bei Render: Exit 2, doppelt bei Render`, async () => {
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const fremd = datenbankAmRender(FREMDE_HAUPTDATENBANK);
+  const ersteKopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const zweiteKopie = { ...lesekopieAmRender(LESEKOPIE, fremd), id: "dpg-zweite-kopie" };
+  fremd.readReplicas[0].id = zweiteKopie.id;
+  const ergebnis = await abgleich({ datei: mitKopieInDatei(), stand: datenbankenBeiRender(haupt, fremd, ersteKopie, zweiteKopie) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "zwei Lesekopien gleichen Hermes-Namens sind nicht eindeutig, auch unter verschiedenen Hauptdatenbanken");
+  assert.ok(zeileMit(ergebnis, LESEKOPIE, DOPPELT), `${LESEKOPIE} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+test(`1e: eine Lesekopie trägt den Namen der Hauptdatenbank ${KOPIE_MIT_HAUPTNAMEN}: Exit 2, doppelt bei Render`, async () => {
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(KOPIE_MIT_HAUPTNAMEN, haupt);
+  const zweite = datenbankAmRender(KOPIE_MIT_HAUPTNAMEN, { id: "dpg-archiv-haupt" });
+  const ergebnis = await abgleich({ datei: mitDatenbank(HAUPTDATENBANK), stand: datenbankenBeiRender(haupt, kopie, zweite) });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "Namen von Hauptdatenbanken und Lesekopien zählen zusammen; derselbe Name zweimal ist nicht eindeutig");
+  assert.ok(zeileMit(ergebnis, KOPIE_MIT_HAUPTNAMEN, DOPPELT), `${KOPIE_MIT_HAUPTNAMEN} steht als „${DOPPELT}“ da:\n${ergebnis.text}`);
+});
+
+test("S16: GET /postgres liefert trotz includeReplicas=false einen Eintrag mit role replica: Exit 2, nie „keine Unterschiede“", async () => {
+  const haupt = datenbankAmRender(HAUPTDATENBANK);
+  const kopie = lesekopieAmRender(LESEKOPIE, haupt);
+  const stand = datenbankenBeiRender(haupt, kopie);
+  stand.kopienTrotzIncludeReplicas = true;
+  const ergebnis = await abgleich({ datei: mitKopieInDatei(), stand });
+  assertExit(ergebnis, UNVOLLSTAENDIG, "eine Antwort mit Lesekopie trotz includeReplicas=false ist nicht wie angefragt");
+  assert.ok(!/Keine Unterschiede/i.test(ergebnis.text), `der Lauf meldet nicht „keine Unterschiede“:\n${ergebnis.text}`);
+});
+
+for (const [fall, dateiAendern, dateiZeile] of [
+  ["Datei ohne ipAllowList", (eintrag) => Reflect.deleteProperty(eintrag, "ipAllowList"), IP_LISTE_FEHLT_IN_DATEI],
+  ["Datei mit derselben Adresse", (eintrag) => Object.assign(eintrag, { ipAllowList: [{ ...IP_FREIGABE_IN_DATEI }] }), IP_LISTE_EINGESCHRAENKT_IN_DATEI],
+]) {
+  test(`S18b: Key-Value-Speicher, Render eingeschränkt und ${fall}: Exit 1, „${dateiZeile}“ und „${IP_LISTE_BEI_RENDER_EINGESCHRAENKT}“`, async () => {
+    const datei = dateiMit((inhalt) => {
+      const eintrag = speicherEintrag("keyvalue");
+      dateiAendern(eintrag);
+      inhalt.services.push(eintrag);
+    });
+    const ergebnis = await abgleich({ datei, stand: speicherStand({ ipAllowList: [{ ...IP_FREIGABE }] }) });
+    assertExit(ergebnis, UNTERSCHIEDE, "Datei und Render werden für die IP-Freigabeliste getrennt beurteilt");
+    assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, dateiZeile), `die Ausgabe nennt ${HERMES_SPEICHER} mit „${dateiZeile}“:\n${ergebnis.text}`);
+    assert.ok(zeileMit(ergebnis, HERMES_SPEICHER, IP_LISTE_BEI_RENDER_EINGESCHRAENKT), `die Klasse bei Render wird immer bestimmt, die Ausgabe nennt auch „${IP_LISTE_BEI_RENDER_EINGESCHRAENKT}“:\n${ergebnis.text}`);
+    assertVerborgen(ergebnis, ...ADRESSEN_IM_TEXT);
+  });
+}
