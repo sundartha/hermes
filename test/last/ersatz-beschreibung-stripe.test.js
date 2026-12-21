@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { warteBis } from "../pg-helpers.js";
+import {
+  antwortVon,
+  beschreibeBefunde,
+  ladeFassung,
+  pruefeAntwort,
+  pruefeWert,
+} from "./anbieter-pruefung.js";
+import { antworteMit, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+
+const ZEITGRENZE_MS = 120_000;
+const HTTP_OK = 200;
+const DIENST = "stripe";
+const PFADE_PFAD = "/ersatz/pfade";
+const MELDUNG_PFAD = "/webhooks/stripe";
+const EREIGNIS_ART = "checkout.session.completed";
+const EREIGNIS_SCHEMA = ["components", "schemas", "event"];
+const SITZUNG_SCHEMA = ["components", "schemas", "checkout.session"];
+const TARIF_PREIS = PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID;
+const MANDANT = "mandant_ersatz_beschreibung";
+const RUECKKEHR = "https://agent.test/rueckkehr";
+
+const ohneHilfswege = (eintrag) =>
+  eintrag.vorlage !== "/status" && !eintrag.vorlage.startsWith("/ersatz/");
+const schluesselVon = ({ methode, vorlage }) => `${methode} ${vorlage}`;
+
+function stripe(ersatz, { methode = "GET", pfad, felder }) {
+  const koerper = felder
+    ? {
+        body: new URLSearchParams(felder),
+        headers: { ...ZUGANGS_KOPF, "content-type": "application/x-www-form-urlencoded" },
+      }
+    : { headers: ZUGANGS_KOPF };
+  return ersatz.hole(pfad, { method: methode, ...koerper });
+}
+
+async function stripeJson(ersatz, anfrage) {
+  const antwort = await stripe(ersatz, anfrage);
+  const text = await antwort.text();
+  assert.equal(
+    antwort.status,
+    HTTP_OK,
+    `${anfrage.methode ?? "GET"} ${anfrage.pfad} mit Zugang antwortet 200, war ${antwort.status}: ${text.slice(0, 200)}`,
+  );
+  return JSON.parse(text);
+}
+
+const kundeAnlegen = (ersatz) =>
+  stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/customers",
+    felder: { "metadata[tenant_ref]": MANDANT },
+  });
+
+const checkoutStarten = (ersatz, kunde) =>
+  stripe(ersatz, {
+    methode: "POST",
+    pfad: "/v1/checkout/sessions",
+    felder: {
+      mode: "subscription",
+      customer: kunde,
+      success_url: `${RUECKKEHR}?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${RUECKKEHR}?abgebrochen=1`,
+      "line_items[0][price]": TARIF_PREIS,
+      "line_items[0][quantity]": "1",
+      "metadata[tenant_ref]": MANDANT,
+      "subscription_data[metadata][tenant_ref]": MANDANT,
+      "subscription_data[metadata][plan_slug]": "starter",
+    },
+  });
+
+const aboAbfrage = (kunde) =>
+  `/v1/subscriptions?customer=${encodeURIComponent(kunde)}&status=all&limit=100&expand[]=data.default_payment_method`;
+
+async function legeAboAn(ersatz) {
+  const kunde = await (await kundeAnlegen(ersatz)).json();
+  await (await checkoutStarten(ersatz, kunde.id)).arrayBuffer();
+  const liste = await stripeJson(ersatz, { pfad: aboAbfrage(kunde.id) });
+  const [abo] = liste.data;
+  assert.ok(abo, `nach dem Checkout hat der Kunde ${kunde.id} ein Abo`);
+  return {
+    kunde: kunde.id,
+    abo: abo.id,
+    zahlungsmittel: abo.default_payment_method?.id ?? abo.default_payment_method,
+  };
+}
+
+const AUFRUFE = Object.freeze({
+  "POST /v1/customers": (ersatz) => kundeAnlegen(ersatz),
+  "POST /v1/checkout/sessions": async (ersatz) =>
+    checkoutStarten(ersatz, (await (await kundeAnlegen(ersatz)).json()).id),
+  "POST /v1/billing_portal/sessions": (ersatz, { kunde }) =>
+    stripe(ersatz, {
+      methode: "POST",
+      pfad: "/v1/billing_portal/sessions",
+      felder: { customer: kunde, return_url: RUECKKEHR },
+    }),
+  "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
+  "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
+    stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
+  "GET /v1/events": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/events?type=${EREIGNIS_ART}&created[gte]=0&limit=100` }),
+  "GET /v1/payment_methods/{payment_method}": (ersatz, { zahlungsmittel }) =>
+    stripe(ersatz, { pfad: `/v1/payment_methods/${encodeURIComponent(zahlungsmittel)}` }),
+  "GET /v1/prices/{price}": (ersatz) =>
+    stripe(ersatz, { pfad: `/v1/prices/${encodeURIComponent(TARIF_PREIS)}` }),
+});
+
+async function stripeWege(ersatz) {
+  const antwort = await ersatz.hole(PFADE_PFAD);
+  assert.equal(antwort.status, HTTP_OK, `GET ${PFADE_PFAD} antwortet 200`);
+  const wege = (await antwort.json()).filter(
+    (eintrag) => eintrag.dienst === DIENST && ohneHilfswege(eintrag),
+  );
+  assert.ok(wege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${DIENST}`);
+  return wege;
+}
+
+test(
+  "ERSATZ-BESCHREIBUNG-STRIPE-1: jeder Stripe-Weg aus GET /ersatz/pfade hat eine Antwortprüfung und antwortet so, wie die Beschreibung von Stripe in der Fassung von Hermes es sagt",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    const fassung = ladeFassung(DIENST);
+    const kontext = await legeAboAn(ersatz);
+    const befunde = [];
+    for (const eintrag of await stripeWege(ersatz)) {
+      const aufruf = AUFRUFE[schluesselVon(eintrag)];
+      if (!aufruf) {
+        befunde.push(`${DIENST} ${schluesselVon(eintrag)}: keine Antwortprüfung`);
+        continue;
+      }
+      befunde.push(
+        ...pruefeAntwort({
+          fassung,
+          methode: eintrag.methode,
+          vorlage: eintrag.vorlage,
+          ...(await antwortVon(await aufruf(ersatz, kontext))),
+        }),
+      );
+    }
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Stripe-Beschreibung ${fassung.info.version}:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "ERSATZ-BESCHREIBUNG-STRIPE-2: die Meldung checkout.session.completed an Hermes erfüllt das Schema event und ihr data.object das Schema checkout.session",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const empfaenger = await starteEmpfaenger(t, (meldung, antwort) =>
+      antworteMit(antwort, HTTP_OK, { received: true }),
+    );
+    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+    const fassung = ladeFassung(DIENST);
+    await legeAboAn(ersatz);
+    const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () =>
+      empfaenger.meldungen().find((eintrag) => eintrag.pfad === MELDUNG_PFAD),
+    );
+    assert.equal(meldung.daten?.type, EREIGNIS_ART, `die Meldung an Hermes ist ${EREIGNIS_ART}`);
+    const weg = `Meldung ${EREIGNIS_ART}`;
+    const { daten: ereignis } = meldung;
+    const befunde = [
+      ...pruefeWert({ fassung, schemaTeile: EREIGNIS_SCHEMA, wert: ereignis, weg }),
+      ...pruefeWert({
+        fassung,
+        schemaTeile: SITZUNG_SCHEMA,
+        wert: ereignis.data?.object,
+        weg: `${weg} data.object`,
+      }).map((befund) => ({ ...befund, zeiger: `/data/object${befund.zeiger}` })),
+    ];
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen vom Ereignisschema der Stripe-Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
