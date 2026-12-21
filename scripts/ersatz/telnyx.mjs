@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 
 import { erzeugeEingehend } from "./eingehend.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, weg } from "./hilfe.mjs";
@@ -29,7 +29,6 @@ const AKTIONEN = Object.freeze(["hangup", "playback_start", "bridge"]);
 const BEHALTEN_MS = 600_000;
 const ED25519_ROHSCHLUESSEL_BYTES = 32;
 const MS_JE_SEKUNDE = 1000;
-let ereignisZaehler = 0;
 
 function privaterSchluessel(wert) {
   if (!wert) return generateKeyPairSync("ed25519").privateKey;
@@ -51,7 +50,7 @@ function erzeugeSender(privat, hermes) {
 
 async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
   const roh = JSON.stringify({
-    data: { id: `evt-ersatz-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
+    data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
   });
   const { status: antwortStatus } = await sendeSigniert(anruf.webhookPfad, roh);
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
@@ -62,9 +61,10 @@ function zeigeSchluessel(antwort, oeffentlich) {
   antwort.end(oeffentlich);
 }
 
-function aktualisiereTexml(eingehend, { sid, roh }, antwort) {
-  eingehend.aktualisiere(sid, Object.fromEntries(new URLSearchParams(roh)));
-  return antworteJson(antwort, HTTP_OK, { data: { sid, status: "ok" } });
+function aktualisiereTexml(eingehend, { konto, sid, roh }, antwort) {
+  const formular = Object.fromEntries(new URLSearchParams(roh));
+  eingehend.aktualisiere(sid, formular);
+  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, status: formular.Status === "completed" ? "completed" : "in-progress" });
 }
 
 function meldeEingehend(eingehend, roh, antwort) {
@@ -78,6 +78,14 @@ function meldeEingehend(eingehend, roh, antwort) {
 const nummern = erzeugeNummern();
 
 const callControlId = (bein, callId) => `cc_${bein}_${callId}`;
+
+const gewaehlterAnruf = (bein, callId) => ({
+  call_control_id: callControlId(bein, callId),
+  call_leg_id: `leg_${bein}_${callId}`,
+  call_session_id: `sess_${callId}`,
+  is_alive: true,
+  record_type: "call",
+});
 
 function warteAufEl() {
   const zustand = {};
@@ -231,7 +239,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       anrufe.set(callId, anruf);
       nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }
-    antworteJson(antwort, HTTP_OK, { data: { call_control_id: callControlId(el ? "el" : "callee", callId), result: "ok" } });
+    antworteJson(antwort, HTTP_OK, { data: gewaehlterAnruf(el ? "el" : "callee", callId) });
   }
 
   function steuere([, bein, callId, aktion], antwort) {
@@ -256,7 +264,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
       if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
       const texml = TEXML_MUSTER.exec(pfad);
-      if (texml) return aktualisiereTexml(eingehend, { sid: texml[2], roh }, antwort);
+      if (texml) return aktualisiereTexml(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
       const treffer = AKTION.exec(pfad);

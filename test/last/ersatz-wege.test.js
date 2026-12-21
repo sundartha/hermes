@@ -34,7 +34,7 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/hangup", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_el_wege/actions/playback_start", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/calls/cc_callee_wege/actions/bridge", HTTP_OK, TELNYX_AKTION_OK, HTTP_NICHT_BERECHTIGT],
-  ["telnyx", "POST", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_OK, feld("/data/sid", "sid_wege"), HTTP_NICHT_BERECHTIGT],
+  ["telnyx", "POST", "/v2/texml/Accounts/konto_wege/Calls/sid_wege", HTTP_OK, feld("/sid", "sid_wege"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/available_phone_numbers", HTTP_OK, feld("/data/0/record_type", "available_phone_number"), HTTP_NICHT_BERECHTIGT],
   ["telnyx", "GET", "/v2/number_orders", HTTP_OK, TELNYX_LEERE_SEITE, HTTP_NICHT_BERECHTIGT],
   ["telnyx", "POST", "/v2/number_orders", HTTP_UNGUELTIG, feld("/errors/0/title", "phone_numbers fehlt"), HTTP_NICHT_BERECHTIGT],
