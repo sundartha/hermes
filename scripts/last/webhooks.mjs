@@ -1,11 +1,16 @@
 import crypto from "node:crypto";
 
 export const WEBHOOKS_JE_LAUF = 200;
+const MS_JE_SEKUNDE = 1000;
 
-export function baueWebhooks(signer, anzahl, zeitpunktS) {
+export function zeitpunktS(ms) {
+  return Math.floor(ms / MS_JE_SEKUNDE);
+}
+
+export function baueWebhooks(signer, anzahl, sekunden) {
   return Array.from({ length: anzahl }, (leer, nummer) => {
     const koerper = new URLSearchParams({ CallSid: `CAlast${nummer}`, CallStatus: "ringing" }).toString();
-    const zeit = String(zeitpunktS);
+    const zeit = String(sekunden);
     return {
       koerper,
       kopf: { "telnyx-signature-ed25519": signer.sign(zeit, koerper), "telnyx-timestamp": zeit },
