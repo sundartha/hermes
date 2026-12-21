@@ -18,6 +18,11 @@ export function liesEinstellungen() {
     ERSATZ_WARTEZEIT_MS_ELEVENLABS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ELEVENLABS),
     ERSATZ_WARTEZEIT_MS_ANTHROPIC: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ANTHROPIC),
     ERSATZ_WARTEZEIT_MS_WORKOS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_WORKOS),
+    ERSATZ_STRIPE_GEHEIMNIS: env.ERSATZ_STRIPE_GEHEIMNIS,
+    STRIPE_STARTER_PRICE_ID: env.STRIPE_STARTER_PRICE_ID,
+    STRIPE_BUSINESS_PRICE_ID: env.STRIPE_BUSINESS_PRICE_ID,
+    ERSATZ_WARTEZEIT_MS_STRIPE: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_STRIPE),
+    ERSATZ_WARTEZEIT_MS_EXA: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_EXA),
     ERSATZ_ADRESSE: leerAlsFehlend(env.ERSATZ_ADRESSE),
     ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
     ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
@@ -40,6 +45,8 @@ export function wirksameWerte(einstellungen) {
       elevenlabs: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ELEVENLABS, STANDARD_WARTEZEIT_MS),
       anthropic: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ANTHROPIC, STANDARD_WARTEZEIT_MS),
       workos: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_WORKOS, STANDARD_WARTEZEIT_MS),
+      stripe: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_STRIPE, STANDARD_WARTEZEIT_MS),
+      exa: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_EXA, STANDARD_WARTEZEIT_MS),
     },
   };
 }
@@ -53,6 +60,8 @@ export function ungueltigeNamen(einstellungen) {
     ["ERSATZ_WARTEZEIT_MS_ELEVENLABS", istNichtNegativ(werte.wartezeitMs.elevenlabs)],
     ["ERSATZ_WARTEZEIT_MS_ANTHROPIC", istNichtNegativ(werte.wartezeitMs.anthropic)],
     ["ERSATZ_WARTEZEIT_MS_WORKOS", istNichtNegativ(werte.wartezeitMs.workos)],
+    ["ERSATZ_WARTEZEIT_MS_STRIPE", istNichtNegativ(werte.wartezeitMs.stripe)],
+    ["ERSATZ_WARTEZEIT_MS_EXA", istNichtNegativ(werte.wartezeitMs.exa)],
   ];
   return pruefungen.filter(([, gueltig]) => !gueltig).map(([name]) => name);
 }
