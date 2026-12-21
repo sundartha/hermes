@@ -179,6 +179,16 @@ for (const [name, abweichung, grund, pfade] of ABBRUECHE) {
   });
 }
 
+test("H3 Vorabpruefung: leitet Staging den Login an denselben Ursprung des Ersatzes in anderer Schreibweise, gilt das als Ersatz und k6 startet", async () => {
+  const andereSchreibweise = "https://Ersatz-Last.Example.invalid:443";
+  const loginAntwort = () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${andereSchreibweise}/user_management/authorize?client_id=c` } });
+  const { stand, optionen } = aufbau({ loginAntwort });
+  const ergebnis = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(ergebnis.urteil, { gruen: true, gruende: [] });
+  assert.deepEqual(stand.urls.map((url) => new URL(url).pathname), [...PRUEFPFADE, "/auth/login"]);
+  assert.equal(stand.k6.length, 1, "Grossbuchstaben im Host und der Standardport 443 machen den Ersatz nicht zu einem fremden Ursprung");
+});
+
 test("H3 Abbruch: ein fehlender Wert stoppt den Lauf, bevor Staging angefragt wird", async () => {
   for (const name of Object.keys(UMGEBUNG)) {
     const { stand, optionen } = aufbau();
