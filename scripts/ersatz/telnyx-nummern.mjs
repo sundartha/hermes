@@ -52,17 +52,19 @@ export function erzeugeNummern() {
     antworteJson(antwort, HTTP_OK, { data, meta: { total_results: anzahl } });
   };
 
+  const kaufe = (e164, verbindung, jetzt) => {
+    if ([...nummern.values()].some((eintrag) => eintrag.phone_number === e164)) return FEHLER;
+    const id = `pn_${randomUUID()}`;
+    nummern.set(id, { id, record_type: "phone_number", phone_number: e164, status: "active", connection_id: verbindung ?? null, purchased_at: jetzt, created_at: jetzt });
+    return ERFOLG;
+  };
+
   const bestelle = (koerper, antwort) => {
     const e164 = koerper.phone_numbers?.[0]?.phone_number;
     if (typeof e164 !== "string" || !e164) return antworteJson(antwort, HTTP_UNGUELTIG, { errors: [{ title: "phone_numbers fehlt" }] });
     if (nummern.size >= HOECHSTENS_EINTRAEGE) return antworteJson(antwort, HTTP_ZU_VIELE, { errors: [{ title: "Ersatz: Bestand voll" }] });
     const jetzt = new Date().toISOString();
-    const vergeben = [...nummern.values()].some((eintrag) => eintrag.phone_number === e164);
-    const status = vergeben ? FEHLER : ERFOLG;
-    if (!vergeben) {
-      const id = `pn_${randomUUID()}`;
-      nummern.set(id, { id, record_type: "phone_number", phone_number: e164, status: "active", connection_id: koerper.connection_id ?? null, purchased_at: jetzt, created_at: jetzt });
-    }
+    const status = kaufe(e164, koerper.connection_id, jetzt);
     const bestellung = { id: `ord_${randomUUID()}`, status, customer_reference: koerper.customer_reference ?? null, phone_numbers: [{ phone_number: e164, status }], created_at: jetzt };
     if (bestellungen.size >= HOECHSTENS_EINTRAEGE) bestellungen.delete(bestellungen.keys().next().value);
     bestellungen.set(bestellung.id, bestellung);

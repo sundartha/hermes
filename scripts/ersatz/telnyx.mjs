@@ -148,6 +148,8 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
   );
 }
 
+const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
+
 export function erzeugeTelnyx(umgebung, elevenlabs) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
@@ -199,8 +201,6 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
     planeGespraech({ timer, anruf, dauerMs: elevenlabs.dauerFuerGespraech(), legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
-
-  const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
   function brichAb(anruf, fehler) {
     meldeFehler(fehler);

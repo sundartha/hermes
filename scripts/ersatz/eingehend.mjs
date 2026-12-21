@@ -63,6 +63,12 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     return false;
   }
 
+  async function folgeUmleitung(anruf, umleitung) {
+    if (anruf.beendet) return undefined;
+    if (umleitung) await sendeFormular(pfadMitAbfrage(umleitung), { CallSid: anruf.sid, CallStatus: "in-progress" });
+    return beende(anruf);
+  }
+
   async function ablauf(anruf) {
     const eingang = await sendeFormular(EINGANG_PFAD, { CallSid: anruf.sid, From: anruf.von, To: anruf.an, CallStatus: "ringing", Direction: "inbound" });
     const plan = liesTexml(eingang.text);
@@ -73,11 +79,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
       console.error(`[ersatz] Annahme des EL-Beins fuer ${anruf.sid} mit ${angenommen.status} abgelehnt`);
       return beende(anruf);
     }
-    if (!(await binde(anruf, plan.token))) {
-      if (anruf.beendet) return undefined;
-      if (plan.umleitung) await sendeFormular(pfadMitAbfrage(plan.umleitung), { CallSid: anruf.sid, CallStatus: "in-progress" });
-      return beende(anruf);
-    }
+    if (!(await binde(anruf, plan.token))) return folgeUmleitung(anruf, plan.umleitung);
     if (!anruf.beendet) Object.assign(anruf, { timer: setTimeout(() => beende(anruf).catch(melde), elevenlabs.dauerFuerGespraech()) });
     return undefined;
   }
