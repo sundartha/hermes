@@ -9,7 +9,6 @@ const WAHL_PFAD = "/v2/calls";
 const EINGEHEND_PFAD = "/ersatz/eingehend";
 const TEXML_VORLAGE = "/v2/texml/Accounts/{account_sid}/Calls/{call_sid}";
 const TEXML_MUSTER = musterVon(TEXML_VORLAGE);
-const AKTION_MUSTER = /^\/v2\/calls\/[^/]+\/actions\/[^/]+$/;
 const AKTION = /^\/v2\/calls\/cc_(callee|el)_(.+)\/actions\/([a-z_]+)$/;
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
@@ -260,11 +259,9 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       const texml = TEXML_MUSTER.exec(pfad);
       if (texml) return aktualisiereTexml(eingehend, { sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
-      if (AKTION_MUSTER.test(pfad)) {
-        const treffer = AKTION.exec(pfad);
-        return treffer && AKTIONEN.has(treffer[3]) ? steuere(treffer, antwort) : nichtUmgesetzt();
-      }
-      return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
+      const treffer = AKTION.exec(pfad);
+      if (!treffer) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
+      return AKTIONEN.has(treffer[3]) ? steuere(treffer, antwort) : nichtUmgesetzt();
     },
   };
 }
