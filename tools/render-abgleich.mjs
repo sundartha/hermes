@@ -22,6 +22,8 @@ const DATEI_ARTEN = new Map([
 const NICHT_VERGLICHEN = "Hermes-Dienste anderer Art (Cron-Jobs; noch nicht verglichen, fehlende werden genannt): ";
 const FREMD_DATENBANKEN = "Fremde Datenbanken bei Render (nicht verglichen): ";
 const SPEICHER_ZEILE = "Key-Value-Speicher bei Render (nur auf Vorhandensein verglichen): ";
+const SPEICHER_ARTEN = ["keyvalue", "redis"];
+const SPEICHER_STANDARDS = { plan: "starter", maxmemoryPolicy: "allkeys_lru" };
 const HERMES_NAME = /hermes|vodafone/i;
 const MIT_DOMAINS = new Set(["web_service", "static_site"]);
 const ROUTEN = ["type", "source", "destination"];
@@ -394,6 +396,7 @@ function dateiLesen() {
   const dienste = new Map();
   const gesehen = new Set();
   dienste.andere = new Set();
+  dienste.speicher = new Map();
   const inhalt = parse(readFileSync("render.yaml", "utf8"));
   dienste.datenbanken = datenbankenDerDatei(inhalt.databases ?? []);
   for (const roh of inhalt.services ?? []) {
@@ -401,6 +404,10 @@ function dateiLesen() {
       throw new Unvollstaendig(`${roh.name}: doppelt in der Datei`, "Die Datei ist nicht eindeutig: ");
     }
     gesehen.add(roh.name);
+    if (SPEICHER_ARTEN.includes(roh.type)) {
+      dienste.speicher.set(roh.name, roh);
+      continue;
+    }
     if (!istVerglichen(dateiFelder(roh).type)) {
       dienste.andere.add(roh.name);
       continue;
@@ -572,14 +579,43 @@ function datenbankenVergleichen(datei, eintraege) {
   return ergebnis;
 }
 
-function speicherVergleichen(andereInDatei, eintraege) {
+function speicherFelder(roh) {
+  return {
+    plan: planKennung(roh.plan ?? SPEICHER_STANDARDS.plan),
+    region: text(roh.region ?? DATENBANK_STANDARDS.region),
+    maxmemoryPolicy: text(roh.maxmemoryPolicy ?? SPEICHER_STANDARDS.maxmemoryPolicy),
+  };
+}
+
+function speicherRender(eintrag) {
+  return {
+    plan: planKennung(eintrag.plan),
+    region: text(eintrag.region),
+    maxmemoryPolicy: text(eintrag.options?.maxmemoryPolicy ?? eintrag.maxmemoryPolicy),
+  };
+}
+
+function speicherDifferenzen(name, roh, eintrag) {
+  const ip = roh.ipAllowList === undefined ? [] : [`${name}: ipAllowList: ungleich`];
+  const datei = speicherFelder(roh);
+  const render = speicherRender(eintrag);
+  const felder = Object.keys(datei).filter((feld) => render[feld] !== "" && datei[feld] !== render[feld]);
+  return ip.concat(felder.map((feld) => `${name}: ${feld}: ungleich`));
+}
+
+function speicherVergleichen(speicherInDatei, eintraege) {
   const namen = eintraege.map((eintrag) => nichtLeer(eintrag.name, "Name eines Key-Value-Speichers"));
   const eigene = namen.filter((name) => HERMES_NAME.test(name));
   const zeile = `${SPEICHER_ZEILE}${eigene.length > 0 ? eigene.join(", ") : "keine"}; fremde: ${namen.length - eigene.length}`;
   const unterschiede = [...new Set(eigene)]
-    .filter((name) => !andereInDatei.has(name))
+    .filter((name) => !speicherInDatei.has(name))
     .map((name) => `${name}: nur bei Render, nicht in der Datei`);
-  return { namen, unterschiede, zeile };
+  for (const [name, roh] of speicherInDatei) {
+    const treffer = eintraege.filter((eintrag) => eintrag.name === name);
+    if (treffer.length === 0) unterschiede.push(`${name}: fehlt bei Render`);
+    else if (treffer.length === 1) unterschiede.push(...speicherDifferenzen(name, roh, treffer[0]));
+  }
+  return { unterschiede, zeile };
 }
 
 function berichten(ergebnis, hinweise) {
@@ -602,8 +638,7 @@ async function ausfuehren() {
   const werte = einstellungen();
   const { dienste, fremd, nichtVerglichen } = await renderLesen(werte, datei.andere);
   const datenbanken = datenbankenVergleichen(datei.datenbanken, await liste(werte, "/postgres", "postgres"));
-  const speicher = speicherVergleichen(datei.andere, await liste(werte, "/key-value", "keyValue"));
-  for (const name of speicher.namen) dienste.vorhandeneAndere.add(name);
+  const speicher = speicherVergleichen(datei.speicher, await liste(werte, "/key-value", "keyValue"));
   const ergebnis = vergleichen(datei, dienste);
   ergebnis.unterschiede.push(...datenbanken.unterschiede, ...speicher.unterschiede);
   ergebnis.doppelt.push(...datenbanken.doppelt);
