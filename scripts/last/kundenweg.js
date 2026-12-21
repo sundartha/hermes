@@ -242,7 +242,7 @@ function rufeAn(kunde, token, ziel) {
   const beginn = Date.now();
   const argumente = { to: ziel, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
   const angelegt = hilfen.werkzeugErgebnis({ ...zugang, route: "route_place_call", name: "place_call", argumente });
-  if (!angelegt) return;
+  if (!angelegt) return false;
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
   const status = warteBisGespraech(kunde, anruf);
@@ -250,6 +250,7 @@ function rufeAn(kunde, token, ziel) {
   const abfrage = { ...zugang, route: "route_anruf_ergebnis", name: "get_call_result", argumente: { call_id: anruf.id, language: SPRACHE } };
   const ergebnis = hilfen.werkzeugErgebnis(abfrage);
   if (ergebnis && ende === "completed") hilfen.beendet.add(1);
+  return true;
 }
 
 function leereCookies(ziel) {
@@ -285,10 +286,11 @@ function lasseAnrufen(kunde, token, { nummer, von }) {
   });
   if (antwort.status !== HTTP_OK) {
     fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
-    return;
+    return false;
   }
   hilfen.gestartet.add(1);
   warteAufEingehenden(kunde, { beginn, zugang }, von);
+  return true;
 }
 
 function meldeAn(kunde, email) {
@@ -335,11 +337,14 @@ export function bestandskunde(kunde) {
   const index = kundenAb + exec.scenario.iterationInTest;
   const neu = neuerKunde(kunde, bestandEmail(index));
   const token = neu ? holeToken(kunde, neu.email) : null;
-  if (!token) return;
+  if (!token) {
+    fehler(kunde, "bestand_kunde", `Kunde ${index} nicht angelegt`);
+    return;
+  }
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
     const ziel = zielnummer(index * anrufe + nummer);
-    if (wirdAngerufen(nummer)) lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel });
-    else rufeAn(kunde, token, ziel);
+    const gestartet = wirdAngerufen(nummer) ? lasseAnrufen(kunde, token, { nummer: neu.nummer, von: ziel }) : rufeAn(kunde, token, ziel);
+    if (!gestartet) fehler(kunde, "bestand_anruf", `Kunde ${index} Anruf ${nummer} nicht gestartet`);
   }
 }
 
