@@ -45,6 +45,10 @@ const CHECKOUT_START_PFAD = "/api/self-service/billing/setup-checkout";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const NUMMER_AKTIV = "active";
+const WORKOS_AUTHORIZE_PFAD = "/user_management/authorize";
+const WORKOS_AUTHENTICATE_PFAD = "/user_management/authenticate";
+const WORKOS_NUTZER_PFAD = "/user_management/users";
+const ERSATZ_KUNDENNAME = "Erika Lastkunde";
 
 function hermesUmgebung(ersatz, telnyxSchluessel) {
   return {
@@ -206,6 +210,7 @@ test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über
       return stand?.agent?.numberStatus === NUMMER_AKTIV && nichtLeer(stand.agent.number) ? stand : null;
     });
     const nummer = mitNummer.agent.number;
+    assert.equal(mitNummer.agent.owner, ERSATZ_KUNDENNAME, "Hermes übernimmt beim Login über WorkOS den festen Vor- und Nachnamen des Ersatz-Nutzers als Namen des Kunden");
 
     const mcp = { srv, token: await meldeMcpClientAn(ersatz) };
     const start = await werkzeug(mcp, "place_call", ANRUF_ARGUMENTE);
@@ -231,4 +236,42 @@ test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über
   } finally {
     await srv.stop();
   }
+});
+
+async function workosLoginAmErsatz(ersatz) {
+  const pkce = neuesPkce();
+  const abfrage = new URLSearchParams({
+    response_type: "code",
+    client_id: CLIENT_ID,
+    redirect_uri: RUECKRUF,
+    provider: "authkit",
+    code_challenge: pkce.herausforderung,
+    code_challenge_method: "S256",
+    state: "zustand-name",
+    login_hint: KUNDEN_MAIL,
+  });
+  const weiter = await ersatz.hole(`${WORKOS_AUTHORIZE_PFAD}?${abfrage}`, { redirect: "manual" });
+  await weiter.arrayBuffer();
+  assert.equal(weiter.status, HTTP_WEITERLEITUNG, "authorize leitet sofort mit Code weiter");
+  const ziel = new URL(weiter.headers.get("location"));
+  const code = ziel.searchParams.get("code");
+  const antwort = await ersatz.hole(WORKOS_AUTHENTICATE_PFAD, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ grant_type: "authorization_code", code, code_verifier: pkce.pruefwert, client_id: CLIENT_ID, client_secret: ERSATZ_OIDC_CLIENT_GEHEIMNIS }),
+  });
+  assert.equal(antwort.status, HTTP_OK, "authenticate mit dem Code aus authorize antwortet 200");
+  return (await antwort.json()).user;
+}
+
+test("ERSATZ-KUNDENWEG-2: authenticate und users/{id} des WorkOS-Ersatzes liefern denselben festen, nicht leeren Vor- und Nachnamen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const angemeldet = await workosLoginAmErsatz(ersatz);
+  assert.ok(nichtLeer(angemeldet?.first_name), `authenticate liefert einen nicht leeren first_name, war ${JSON.stringify(angemeldet?.first_name)}`);
+  assert.ok(nichtLeer(angemeldet?.last_name), `authenticate liefert einen nicht leeren last_name, war ${JSON.stringify(angemeldet?.last_name)}`);
+  const nachgeschlagen = await ersatz.hole(`${WORKOS_NUTZER_PFAD}/${encodeURIComponent(angemeldet.id)}`);
+  assert.equal(nachgeschlagen.status, HTTP_OK, "users/{id} kennt den angemeldeten Nutzer");
+  const nutzer = await nachgeschlagen.json();
+  assert.equal(nutzer.first_name, angemeldet.first_name, "users/{id} liefert denselben first_name wie authenticate");
+  assert.equal(nutzer.last_name, angemeldet.last_name, "users/{id} liefert denselben last_name wie authenticate");
 });
