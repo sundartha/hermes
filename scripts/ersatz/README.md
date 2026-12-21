@@ -65,6 +65,8 @@ Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>
 
 Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `STAGING_ERSATZ_ZUGANG` (derselbe Wert wie `ERSATZ_ZUGANG`) und die Variable `STAGING_ERSATZ_ADRESSE` (derselbe Wert wie `ERSATZ_ADRESSE`). Fehlt einer, startet kein Lauf. Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), dazu kommt die eine Vorabprüfung. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
+Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
+
 ## `GET /status`
 
 | Feld | Bedeutung |

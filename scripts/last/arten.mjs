@@ -4,7 +4,7 @@ export const STUFE_DAUER = "3m";
 
 const KUNDE = "kunde";
 const JE_MINUTE = "1m";
-const AUSLAUF = "9m";
+const AUSLAUF = "12m";
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;

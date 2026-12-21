@@ -111,6 +111,7 @@ function schliesseAboAb(kunde, sitzung) {
   const koerper = JSON.stringify({ plan: TARIF });
   const url = `${konfig.ziele[0]}/api/self-service/billing/setup-checkout`;
   const antwort = hilfen.senden({ route: "route_abo", url, koerper, kopf: { ...JSON_KOPF, Cookie: sitzung }, erwartet: HTTP_OK });
+  if (antwort.status === HTTP_BEGRENZT) return fehler(kunde, "route_abo", "abo_begrenzt");
   return antwort.status === HTTP_OK ? true : fehler(kunde, "route_abo", `HTTP ${antwort.status}`);
 }
 
@@ -122,12 +123,14 @@ function hatNummer(antwort) {
 function warteAufNummer(kunde, sitzung) {
   const { konfig, hilfen } = kunde;
   const url = `${konfig.ziele[0]}/api/self-service/state`;
+  let begrenzt = false;
   for (let versuch = 1; versuch <= NUMMER_VERSUCHE; versuch += 1) {
     const stand = hilfen.senden({ route: "route_kontostand", methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
     if (hatNummer(stand)) return true;
+    begrenzt ||= stand.status === HTTP_BEGRENZT;
     if (versuch < NUMMER_VERSUCHE) sleep(NUMMER_TAKT_S);
   }
-  return fehler(kunde, "route_kontostand", "nummer_fehlt");
+  return fehler(kunde, "route_kontostand", begrenzt ? "kontostand_begrenzt" : "nummer_fehlt");
 }
 
 function entdecke(kunde) {
@@ -181,7 +184,7 @@ function warteBisGespraech(kunde, anruf) {
   while (Date.now() - anruf.beginn < ANRUF_FRIST_MS) {
     const argumente = { call_id: anruf.id, language: SPRACHE };
     const stand = hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_status", name: "get_call_status", argumente });
-    if (stand && stand.status !== "dialing") {
+    if (stand && stand.status !== "dialing" && stand.status !== "queued") {
       hilfen.wartezeit.add(Date.now() - anruf.beginn);
       return stand.status;
     }

@@ -1,9 +1,11 @@
-import { STUFE_DAUER } from "./arten.mjs";
 import { ersterEngpass, GRENZEN } from "./engpass.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
 const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
+const MS_JE_S = 1000;
+const MIN_FENSTER_S = 180;
+const FENSTER_LUFT_S = 30;
 const STUFE_KLEIN = 5;
 const STUFE_ZWEITE = 10;
 const STUFE_START = 20;
@@ -21,9 +23,9 @@ export function abbruch(grund) {
   throw new Error(`Staging-Lastlauf abgebrochen: ${grund}`);
 }
 
-async function leseMetrik({ abfrage, adresse, token }, name) {
+async function leseMetrik({ abfrage, adresse, token }, name, fensterS) {
   const url = new URL(`${adresse}/api/v1/query`);
-  url.searchParams.set("query", `max_over_time(max(${name})[${STUFE_DAUER}:])`);
+  url.searchParams.set("query", `max_over_time(max(${name})[${fensterS}s:])`);
   const optionen = { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) };
   const antwort = await abfrage(url.href, optionen).catch(() => abbruch("metrik_nicht_erreichbar"));
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
@@ -32,8 +34,8 @@ async function leseMetrik({ abfrage, adresse, token }, name) {
   return Number.isFinite(wert) ? wert : abbruch("metrik_unlesbar");
 }
 
-async function leseServerwerte(zugang) {
-  const werte = await Promise.all(METRIKEN.map(([, name]) => leseMetrik(zugang, name)));
+async function leseServerwerte(zugang, fensterS) {
+  const werte = await Promise.all(METRIKEN.map(([, name]) => leseMetrik(zugang, name, fensterS)));
   return Object.fromEntries(METRIKEN.map(([schluessel], stelle) => [schluessel, werte[stelle]]));
 }
 
@@ -43,13 +45,15 @@ function hoechsteRoute(routen) {
 }
 
 async function messeStufe({ rate, fuehreAus, k6Befehl, konfiguration, jetztMs, zugang }) {
-  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${jetztMs()}-${rate}` });
+  const beginn = jetztMs();
+  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${beginn}-${rate}` });
+  const fensterS = Math.max(MIN_FENSTER_S, Math.ceil((jetztMs() - beginn) / MS_JE_S) + FENSTER_LUFT_S);
   const urteil = bewerteLauf(ergebnis);
   const punkt = {
     anrufeJeMinute: rate,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsteRoute(ergebnis.routen),
-    ...(await leseServerwerte(zugang)),
+    ...(await leseServerwerte(zugang, fensterS)),
     schwellen: urteil.gruende,
   };
   return { ergebnis, urteil, punkt };

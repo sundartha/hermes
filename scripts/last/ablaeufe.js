@@ -61,7 +61,7 @@ function senden({ route, methode = "POST", url, koerper = null, kopf, erwartet }
   const antwort = http.request(methode, url, koerper, {
     headers: kopf,
     redirects: 0,
-    responseCallback: http.expectedStatuses(erwartet),
+    responseCallback: http.expectedStatuses(...[erwartet].flat()),
   });
   if (route !== undefined) routen[route].add(antwort.timings.duration);
   return antwort;
