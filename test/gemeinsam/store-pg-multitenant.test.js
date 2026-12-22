@@ -119,7 +119,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.deepEqual((await r.callActionItems(cb.id)).map((a) => a.text), ["B-Item"]);
   assert.deepEqual((await r.callActionItems(co.id)).map((a) => a.text), ["Owner-Item"]);
   assert.deepEqual((await r.exportTenantDataGelesen(TENANT_B)).actionItems.map((a) => a.text), ["B-Item"]);
-  assert.ok(rs.notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
+  assert.ok((await r.exportTenantDataGelesen(TENANT_B)).notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
 
   assert.equal("undefined" in rs.settings, false);
   assert.equal("undefined" in rs.usage, false);
