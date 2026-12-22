@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";

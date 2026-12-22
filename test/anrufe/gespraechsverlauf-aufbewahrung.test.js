@@ -13,7 +13,7 @@ import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { keepsTranscriptForCustomer } from "../../src/diagnostic-retention.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { registerTools } from "../../src/mcp-tools.js";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 

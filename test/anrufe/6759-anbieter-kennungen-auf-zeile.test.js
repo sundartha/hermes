@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_h4_kunde";

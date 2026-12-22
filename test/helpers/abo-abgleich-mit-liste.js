@@ -1,4 +1,4 @@
-import { aboAbgleichen } from "../../src/billing/eingang.ts";
+import { aboAbgleichen } from "../../src/billing/abo-abgleich.ts";
 
 export const PREIS_JE_TARIF = Object.freeze({ starter: "price_test_starter", business: "price_test_business" });
 

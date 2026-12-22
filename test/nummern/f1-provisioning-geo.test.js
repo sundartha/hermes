@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeMemoryQueue, handleProvisionJob, searchParamsForCountry } from "../../src/nummern/eingang.ts";
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
-import { makeMetering } from "../../src/billing/eingang.ts";
+import { makeMetering } from "../../src/billing/metering.ts";
 import {
   makeDefaultState,
   registerTenant,

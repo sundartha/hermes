@@ -3,10 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
-import { KOSTENART, KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
-import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/billing/eingang.ts";
+import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/elevenlabs/kosten-beleg.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";

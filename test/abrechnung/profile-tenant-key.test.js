@@ -5,7 +5,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
 import { makeDefaultState, setProfile, resolveProfile } from "../../src/store/state-ops.js";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 
 const ZEITGRENZE_MS = 120_000;
 

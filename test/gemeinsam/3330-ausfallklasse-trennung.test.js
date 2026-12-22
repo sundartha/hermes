@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { stdioSnapshot } from "../mcp-draht-pfade.js";

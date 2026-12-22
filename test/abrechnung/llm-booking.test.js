@@ -30,7 +30,7 @@ const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createAnthropicProvid
     { PAYMENT_ENABLED: "true", PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO },
     () => import("../../src/config.ts"),
     () => import("../pg-helpers.js"),
-    () => import("../../src/billing/eingang.ts"),
+    () => import("../../src/llm-usage.js"),
     () => import("../../src/llm/adapters/anthropic.ts"),
   );
 const { speicher: store, db } = await oeffneFassadeAufPglite();

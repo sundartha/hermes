@@ -17,7 +17,7 @@ import * as ops from "../../src/store/state-ops.js";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { PROVISION_REASON } from "../../src/billing/provision-outcome.ts";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-import { PLAN_CATALOG } from "../../src/plans.ts";
+import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

@@ -107,7 +107,7 @@ test("IE6-S1-7: eine Altzeile mit costProfile='telnyx_assistant' bleibt fail-clo
     kostenprofilFuerAnruf,
     pflichttypenFuerProfil,
     PFLICHTTYPEN_UNGEMESSEN,
-  } = await import("../../src/billing/kostenarten.ts");
+  } = await import("../../src/begriffe/kostenarten.ts");
 
   assert.equal(istBekanntesKostenprofil("telnyx_assistant"), false);
   assert.equal(kostenprofilFuerAnruf({ costProfile: "telnyx_assistant" }), "telnyx_assistant");

@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { CONFIG_NAMESPACES } from "../../src/config.ts";
 import { VORSPANN_RUECKFALL } from "../../src/elevenlabs/vorspann-pruefung.ts";

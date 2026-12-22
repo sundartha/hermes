@@ -6,7 +6,7 @@ import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";

@@ -1,4 +1,4 @@
-import { aboAbgleichen } from "../../src/billing/eingang.ts";
+import { aboAbgleichen } from "../../src/billing/abo-abgleich.ts";
 
 const PERIODENBEGINN = 1890864000;
 const PERIODENENDE = 1893456000;

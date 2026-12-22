@@ -4,7 +4,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { resolveProfileFrom, sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { kontingentSaat } from "./kontingent-saat.js";

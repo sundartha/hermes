@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
-import { KOSTENART } from "../../src/billing/kostenarten.ts";
+import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 

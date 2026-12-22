@@ -4,7 +4,7 @@ import { test, mock } from "node:test";
 import express from "express";
 
 import { config } from "../../src/config.ts";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import {
   ELEVENLABS_INIT_PATH,

@@ -4,7 +4,7 @@ import { seedState, seedCall, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { findPlan } from "../../src/plans.ts";
+import { findPlan } from "../../src/begriffe/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const GATE_PROOF_ENV = Object.freeze({ FAKE_ORIGINATE: "true" });

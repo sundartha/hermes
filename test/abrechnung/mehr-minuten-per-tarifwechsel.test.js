@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_LESEN_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { HTTP_OK, HTTP_PAYMENT_REQUIRED, ZIEL, aufbau, mitServer, rufe } from "../helpers/ausgehende-sperren.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { findPlan } from "../../src/plans.ts";
+import { findPlan } from "../../src/begriffe/plans.ts";
 import { SESSION_COOKIE_NAME, signValue } from "../../src/web-auth.js";
 
 const NAME = "tarif";

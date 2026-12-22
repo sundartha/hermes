@@ -19,7 +19,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { attemptContractEndCleanup } from "../../src/billing/eingang.ts";
+import { attemptContractEndCleanup } from "../../src/billing/contract-end-cleanup.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";

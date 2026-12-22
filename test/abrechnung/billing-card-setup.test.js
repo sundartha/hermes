@@ -4,7 +4,7 @@ import {
   customerMatches,
   ensureCustomer,
   startCheckoutWithStaleCustomerHeal,
-} from "../../src/billing/eingang.ts";
+} from "../../src/billing/card-setup.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 
 const TENANT = "t_x";

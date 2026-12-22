@@ -18,7 +18,7 @@ import {
   PROBE_ZUGANG_SCHLUESSEL_ZU_KURZ as ZU_KURZ,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { starteHermesAufPgliteMitBudgets } from "../anrufe/hilfe-7257-budget-saat.js";
 

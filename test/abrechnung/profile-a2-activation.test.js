@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activatePaidTenant, profileAuditDetail } from "../../src/billing/eingang.ts";
+import { activatePaidTenant, profileAuditDetail } from "../../src/billing/activation.ts";
 import {
   makeDefaultState,
   registerTenant,
@@ -14,7 +14,7 @@ import {
 } from "../../src/store/state-ops.js";
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 

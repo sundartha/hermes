@@ -64,7 +64,7 @@ const ROUTE_X = [
 const DATEIEN = {
   "src/route-policy.js": ROUTE_POLICY,
   "src/billing/cost-ledger-map.ts": KOSTENARTEN,
-  "src/billing/kostenarten.ts": KOSTENARTEN,
+  "src/begriffe/kostenarten.ts": KOSTENARTEN,
   "src/routes/x.ts": ROUTE_X,
 };
 
@@ -133,9 +133,9 @@ test("geänderte Textstücke einer Konstante …_REASON in src/route-policy.js w
   assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [], "Erwartet: Textzeilen von ALIAS_REASON = liefern keinen Bereich");
 });
 
-test("geänderte Textstücke eines Felds preisquelle: in src/billing/cost-ledger-map.ts und src/billing/kostenarten.ts werden nicht mutiert", () => {
+test("geänderte Textstücke eines Felds preisquelle: in src/billing/cost-ledger-map.ts und src/begriffe/kostenarten.ts werden nicht mutiert", () => {
   const nachher = ersetzt(ersetzt(KOSTENARTEN, 5, '      "callTariffCentsPerMin (billing/metering) ueber tariffCentsPerMin; unbekannte Herkunft " +'), 6, '      "faellt fail-closed auf den hoechsten Satz.",');
-  for (const pfad of ["src/billing/cost-ledger-map.ts", "src/billing/kostenarten.ts"]) {
+  for (const pfad of ["src/billing/cost-ledger-map.ts", "src/begriffe/kostenarten.ts"]) {
     assert.deepEqual(bereicheNach(pfad, nachher), [], `Erwartet: Textzeilen des Felds preisquelle: in ${pfad} liefern keinen Bereich`);
   }
 });

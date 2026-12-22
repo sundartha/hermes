@@ -15,8 +15,8 @@ import {
   elBelegBetrag,
   EL_BELEG_ABLEHNUNG,
   EL_BELEG_QUELLE,
-} from "../../src/billing/eingang.ts";
-import { KOSTENART } from "../../src/billing/kostenarten.ts";
+} from "../../src/elevenlabs/kosten-beleg.ts";
+import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import {
   CONVERSATION_DONE_MIT_KOSTEN,
   CONVERSATION_FAILED_INVALID_DESTINATION,

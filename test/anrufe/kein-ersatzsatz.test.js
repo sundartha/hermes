@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { VORSPANN_RUECKFALL } from "../../src/elevenlabs/vorspann-pruefung.ts";

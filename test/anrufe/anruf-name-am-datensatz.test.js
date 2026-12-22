@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import {
   mcpPost,
   readToolResult,

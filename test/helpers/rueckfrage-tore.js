@@ -1,4 +1,4 @@
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import {
   mcpPost,
   readToolResult,
