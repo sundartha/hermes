@@ -20,6 +20,7 @@ async function starten() {
   app.set("trust proxy", true);
   const basis = webLoginBasisKonfiguration("https://api.workos.test");
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: { ...basis, auth: { ...basis.auth, loginRateLimitPerMin: GRENZE } },
     store,

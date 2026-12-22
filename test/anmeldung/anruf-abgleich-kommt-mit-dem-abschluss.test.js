@@ -45,6 +45,7 @@ async function mitWebLogin(t, anrufAbschluss, lauf) {
       });
       const plaene = [];
       const { zeitplaeneAnmelden } = await wireWebLogin({
+        sendeAlarm: () => {},
         app: express(),
         config,
         store: pg.store,

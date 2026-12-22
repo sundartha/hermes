@@ -844,6 +844,8 @@ const FRISTEN_TAKT = "call_ende_fristen_takt";
 const FRISTEN_TAKT_MS = 200;
 const ABGELAUFEN_SQL = `UPDATE call SET started_at = $2, answered_at = $2, max_duration_s = $3, call_control_id = 'bein_' || id
   WHERE id = $1`;
+const ABGELAUFENE_FRIST_SQL = `UPDATE anruf_frist SET faellig_um = $2::timestamptz + make_interval(secs => $3)
+  WHERE call_id = $1 AND art = 'hoechstdauer'`;
 const GRUND_SQL = "SELECT failure_reason FROM call WHERE id = $1";
 
 test(
@@ -867,6 +869,8 @@ test(
       const zweite = await starte();
       for (const anweisung of WAECHTER) await sql(anweisung.text);
       await sql(ABGELAUFEN_SQL, [FRISTEN_TAKT, ABGELAUFEN_SEIT, HOECHSTDAUER_S]);
+      const frist = await sql(ABGELAUFENE_FRIST_SQL, [FRISTEN_TAKT, ABGELAUFEN_SEIT, HOECHSTDAUER_S]);
+      assert.equal(frist.rowCount, 1, "Testaufbau: der abgehobene Anruf hat seine Hoechstdauer-Frist");
 
       await warteBis(t, { quellen: [aenderungen, zweite.ereignisse] }, async () => {
         const [zeile] = (await sql(ANRUF_SQL, [FRISTEN_TAKT])).rows;

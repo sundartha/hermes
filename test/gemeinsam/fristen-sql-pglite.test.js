@@ -67,11 +67,12 @@ test("Fristen: ein geholter Anruf ist bis zum Ende der Lease nicht mehr faellig,
   const zweiter = await speicher.faelligeFristen(ANFRAGE);
   assert.ok(!ids(zweiter).includes("a_lease"));
   await kontext(A);
-  const lease = await db.query("SELECT frist_lease_bis > now() + interval '50 seconds' AS lang, frist_lease_bis < now() + interval '70 seconds' AS kurz FROM call WHERE id = 'a_lease'");
+  const lease = await db.query("SELECT lease_bis > now() + interval '50 seconds' AS lang, lease_bis < now() + interval '70 seconds' AS kurz FROM anruf_frist WHERE call_id = 'a_lease' AND art = 'hoechstdauer'");
   assert.deepEqual(lease.rows, [{ lang: true, kurz: true }]);
-  await db.query("UPDATE call SET frist_lease_bis = now() - interval '1 second' WHERE id = 'a_lease'");
+  await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = 'a_lease' AND art = 'hoechstdauer'");
   await kontextLeeren();
   const dritter = (await speicher.faelligeFristen(ANFRAGE)).find((eintrag) => eintrag.callId === "a_lease");
+  assert.ok(dritter, "nach abgelaufener Lease in anruf_frist (hoechstdauer) muss die Frist wieder faellig sein");
   assert.equal(dritter.versuche, 2);
 });
 
@@ -99,12 +100,12 @@ test("Fristen: eine unbekannte Art wirft", async () => {
 test("Fristen: ein Lesefehler wirft und steht im Log, der naechste Lauf geht danach wieder", async (t) => {
   await anruf(A, "f_kaputt");
   await db.exec(`CREATE FUNCTION fr_fehler() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'schreiben verweigert'; END $$ LANGUAGE plpgsql;
-    CREATE TRIGGER fr_fehler BEFORE UPDATE ON call FOR EACH ROW WHEN (NEW.id = 'f_kaputt') EXECUTE FUNCTION fr_fehler();`);
+    CREATE TRIGGER fr_fehler BEFORE UPDATE ON anruf_frist FOR EACH ROW WHEN (NEW.call_id = 'f_kaputt') EXECUTE FUNCTION fr_fehler();`);
   const zeilen = [];
   t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
   await assert.rejects(speicher.faelligeFristen(ANFRAGE), /schreiben verweigert/);
   assert.ok(zeilen.some((zeile) => zeile.includes("[fristen] faellige Fristen lesen fehlgeschlagen: schreiben verweigert")));
-  await db.exec("DROP TRIGGER fr_fehler ON call");
+  await db.exec("DROP TRIGGER fr_fehler ON anruf_frist");
   const treffer = await speicher.faelligeFristen(ANFRAGE);
   assert.ok(ids(treffer).includes("f_kaputt"));
 });

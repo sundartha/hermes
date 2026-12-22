@@ -162,6 +162,7 @@ async function setup(fall) {
   app.use(express.json());
   app.use(makeReadRoutes({ store, config: konfiguration(), audit: () => {}, tenant: NUR_DIESER_MANDANT }));
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: konfiguration(),
     store,

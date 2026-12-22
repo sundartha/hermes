@@ -106,6 +106,7 @@ async function kuendigen(t, store) {
   store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" });
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
     store,
     audit: () => {},
@@ -322,6 +323,7 @@ async function vertragsendeWarnungen(store, runner, vorDemLauf) {
   ];
   try {
     const { zeitplaeneAnmelden } = await wireWebLogin({
+      sendeAlarm: () => {},
       app: express(),
       config: webLoginBasisKonfiguration("https://api.workos.test"),
       store,

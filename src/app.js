@@ -35,6 +35,7 @@ import { makeCallRoutes } from "./routes/api-calls.ts";
 import { makeOnboardRoutes } from "./routes/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { anrufeAbgleichen } from "./telephony/anruf-abgleich.ts";
+import { sendBootstrapAlertSms } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
 import { makeInternStatusRoutes } from "./routes/intern-status.js";
@@ -364,6 +365,7 @@ export async function buildApp(deps) {
         stripeWebhookPath: STRIPE_WEBHOOK_PATH,
         appPath: APP_PATH,
         messaging,
+        sendeAlarm: sendBootstrapAlertSms,
         anrufAbschluss: { abgleichen: anrufeAbgleichen, leseGespraech, wege: { finishCall: callFinish.finishCall, terminateAndBillCall, billThunk } },
       });
     });

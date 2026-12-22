@@ -101,6 +101,7 @@ async function starteServer({ store, runner, config: konfiguration = KONFIGURATI
   const app = express();
   app.use(express.json());
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: konfiguration,
     store,
