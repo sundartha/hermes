@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/card-setup.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
+import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { provisionNumber } from "../../src/nummern/eingang.ts";
 import { fakeBilling, fakeProvisioner, makeStripeStub } from "../helpers.js";

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { voiceMinutesOf } from "../../src/billing/metering.ts";
+import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../src/elevenlabs/outbound.js";

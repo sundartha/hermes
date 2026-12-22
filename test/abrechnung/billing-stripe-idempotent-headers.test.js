@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
 import { makeStripeStub } from "../helpers.js";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 

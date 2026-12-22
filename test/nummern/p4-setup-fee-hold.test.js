@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeStripeStub } from "../helpers.js";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
 
 test("createSubscriptionCheckoutSession traegt payment_method_collection=always UND allow_promotion_codes=true", async () => {
   const withStripeStub = makeStripeStub(config, "sk_test_p4setupfee");
