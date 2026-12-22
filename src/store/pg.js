@@ -216,10 +216,9 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     inDatenbankMerken(state.notifications);
-    const { nutzungsereignisse } = kontext;
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
-    const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
-    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
+    const ereignisPflicht = (eingabe) => kontext.nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
+    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse: kontext.nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
     anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung, ereignisPflicht, ereignisEinmal });
     return state;
