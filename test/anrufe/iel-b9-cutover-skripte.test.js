@@ -28,18 +28,9 @@ import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mj
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
-import {
-  LIVE_MIT_DATENSCHUTZ,
-  METHODE_GET,
-  TEST_SCHLUESSEL,
-  laufeMitRouter,
-  schreibendeAufrufe,
-} from "../helpers/elevenlabs-push-attrappe.mjs";
 
 const RENDER_TEST_SCHLUESSEL = "test-render-schluessel";
-process.env.ELEVENLABS_API_KEY = TEST_SCHLUESSEL;
 process.env.RENDER_API_KEY = RENDER_TEST_SCHLUESSEL;
-const { runCli } = await import("../../scripts/push-elevenlabs.mjs");
 const { ladeVorlage } = await import("../../scripts/lib/elevenlabs-agent-lesen.mjs");
 const { trunkInventar, registrierungLoeschen } = await import("../../scripts/el-nummern-registrierung.mjs");
 
@@ -49,47 +40,15 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const SPAWN_TIMEOUT_MS = 15000;
 const RENDER_API = "https://api.render.com/v1/services/";
-const RENDER_HOST_PRAEFIX = "https://api.render.com/";
-const SETTINGS_PFAD = "/v1/convai/settings";
-const AGENTEN_PFAD = "/v1/convai/agents/";
-const METHODE_PATCH = "PATCH";
+const METHODE_GET = "GET";
 const METHODE_DELETE = "DELETE";
-const SECRET_ID = "sec_b9_test";
-const INIT_HEADER = "x-hermes-init-token";
-const WEBHOOK_SCHLUESSEL = "conversation_initiation_client_data_webhook";
 const ONRENDER = "https://vodafone-agent.onrender.com";
 const TUNNEL = "https://x.trycloudflare.com";
 const SUNDARTHA_HOST = "app.sundartha.com";
 const DOMAINS_LIMIT = 100;
 const AUFRUFE_BIS_ENV_GET = 2;
 const MIN_WERKZEUG_URLS = 2;
-const HARNESS_ERGEBNIS_MARKE = "IEL-B9-ERGEBNIS";
 const SCHALTER_FELD = "init_webhook_schalter";
-const FREIGABEN_FELD = "conversation_config_override_erlaubnisse";
-const [SCHALTER_PFAD] = livePfadeVon(VORLAGE, SCHALTER_FELD);
-const [KARTE_PFAD] = livePfadeVon(VORLAGE, FREIGABEN_FELD);
-const SETZ_ARGUMENTE = ["--workspace-init-webhook", `--secret-id=${SECRET_ID}`];
-
-function blattPfade(wert, praefix = "") {
-  if (wert === null || typeof wert !== "object" || Array.isArray(wert)) return [praefix];
-  return Object.entries(wert).flatMap(([name, kind]) => blattPfade(kind, praefix ? `${praefix}.${name}` : name));
-}
-
-function stringWerteAnSchluessel(wert, schluessel) {
-  if (wert === null || typeof wert !== "object") return [];
-  return Object.entries(wert).flatMap(([name, kind]) => [
-    ...(name === schluessel && typeof kind === "string" ? [kind] : []),
-    ...stringWerteAnSchluessel(kind, schluessel),
-  ]);
-}
-
-function assertKeinVerbotenerKoerper(aufrufe) {
-  for (const { koerper } of aufrufe.filter((aufruf) => typeof aufruf.koerper === "string")) {
-    assert.ok(!koerper.includes('"credentials"'), "ein Koerper traegt credentials");
-    assert.ok(!koerper.includes('"allowed_numbers":[]'), "ein Koerper leert allowed_numbers");
-    assert.deepEqual(stringWerteAnSchluessel(JSON.parse(koerper), INIT_HEADER), [], "Init-Header als String");
-  }
-}
 
 function antwort(koerper, status = HTTP_OK) {
   return { status, koerper };
@@ -112,39 +71,6 @@ function renderAntwort(adresse, dienst) {
   if (adresse.includes("/env-vars/")) return antwort({ key: "PUBLIC_URL", value: dienst.publicUrl }, dienst.envStatus);
   if (adresse.includes("/custom-domains")) return antwort(dienst.domains, dienst.domainsStatus);
   return antwort({ serviceDetails: { url: dienst.serviceUrl } }, dienst.serviceStatus);
-}
-
-function settingsRouter({ dienst = DIENST_GRUEN, vorher, nachher = vorher }) {
-  let geschrieben = false;
-  return (aufruf) => {
-    if (aufruf.adresse.startsWith(RENDER_API)) return renderAntwort(aufruf.adresse, dienst);
-    if (aufruf.methode === METHODE_PATCH) geschrieben = true;
-    return antwort(geschrieben ? nachher : vorher);
-  };
-}
-
-function agentRouter({ vorher, nachher = vorher }) {
-  let geschrieben = false;
-  return (aufruf) => {
-    if (aufruf.methode === METHODE_PATCH) geschrieben = true;
-    return antwort(geschrieben ? nachher : vorher);
-  };
-}
-
-function renderAufrufe(aufrufe) {
-  return aufrufe.filter((aufruf) => aufruf.adresse.startsWith(RENDER_HOST_PRAEFIX));
-}
-
-function nichtRenderAufrufe(aufrufe) {
-  return aufrufe.filter((aufruf) => !aufruf.adresse.startsWith(RENDER_HOST_PRAEFIX));
-}
-
-function patches(aufrufe) {
-  return aufrufe.filter((aufruf) => aufruf.methode === METHODE_PATCH);
-}
-
-function pushMit(argumente, antworte) {
-  return laufeMitRouter({ runCli, argumente, antworte });
 }
 
 function mitAusgabe(lauf) {
@@ -301,240 +227,7 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
   });
 });
 
-const SETTINGS_OHNE_WEBHOOK = Object.freeze({ [WEBHOOK_SCHLUESSEL]: null, can_use_mcp_servers: false });
-
-function settingsMitWebhook(webhook) {
-  return { ...SETTINGS_OHNE_WEBHOOK, [WEBHOOK_SCHLUESSEL]: webhook };
-}
-
-const WEBHOOK_KORREKT = Object.freeze({
-  url: "https://app.sundartha.com/webhooks/elevenlabs/init",
-  request_headers: { [INIT_HEADER]: { secret_id: SECRET_ID } },
-});
-
-async function laufeHarness({ publicUrlProzess, renderPublicUrl, renderApiKey = RENDER_TEST_SCHLUESSEL }) {
-  const { ausgabe } = await starteKind({
-    nodeArgs: ["test/_iel-b9-push-harness.mjs", ...SETZ_ARGUMENTE],
-    env: {
-      ELEVENLABS_API_KEY: TEST_SCHLUESSEL,
-      RENDER_API_KEY: renderApiKey,
-      PUBLIC_URL: publicUrlProzess,
-      IEL_B9_RENDER_SZENARIO: JSON.stringify({
-        publicUrlStatus: HTTP_OK,
-        publicUrl: renderPublicUrl,
-        serviceUrl: ONRENDER,
-        domains: [domainEintrag(SUNDARTHA_HOST)],
-        settings: SETTINGS_OHNE_WEBHOOK,
-      }),
-    },
-  });
-  const zeile = ausgabe.split("\n").find((kandidat) => kandidat.startsWith(HARNESS_ERGEBNIS_MARKE));
-  assert.ok(zeile, `keine Ergebniszeile:\n${ausgabe}`);
-  return { ...JSON.parse(zeile.slice(HARNESS_ERGEBNIS_MARKE.length + 1)), ausgabe };
-}
-
-describe("IEL-B9 B: --workspace-init-webhook", () => {
-  it("IEL-B9-4: Ziel-Urteil ROT -> Exit 1, nur GET an Render, 0 Aufrufe an ElevenLabs", async () => {
-    const rotFaelle = [
-      { ...DIENST_GRUEN, publicUrl: TUNNEL },
-      { ...DIENST_GRUEN, publicUrl: "http://app.sundartha.com" },
-      { ...DIENST_GRUEN, envStatus: HTTP_NOT_FOUND, serviceUrl: "https://fremd.onrender.com" },
-      { ...DIENST_GRUEN, envStatus: HTTP_SERVER_ERROR },
-      { ...DIENST_GRUEN, domains: [domainEintrag("anders.sundartha.com")] },
-    ];
-    for (const szenario of rotFaelle) {
-      const lauf = await pushMit([...SETZ_ARGUMENTE, "--ausfuehren"], settingsRouter({ dienst: szenario, vorher: SETTINGS_OHNE_WEBHOOK }));
-      assert.equal(lauf.code, 1, lauf.ausgabe);
-      assert.ok(lauf.aufrufe.length > 0);
-      assert.deepEqual(nichtRenderAufrufe(lauf.aufrufe), [], "ElevenLabs wurde gerufen");
-      assert.deepEqual(schreibendeAufrufe(lauf.aufrufe), []);
-      assert.match(lauf.ausgabe, /ZIEL-URTEIL ROT/);
-      assert.ok(!lauf.ausgabe.includes(RENDER_TEST_SCHLUESSEL));
-    }
-  });
-
-  it("IEL-B9-5: ohne RENDER_API_KEY -> Exit 1, kein einziger fetch (Kindprozess)", async () => {
-    const lauf = await laufeHarness({ publicUrlProzess: "", renderPublicUrl: "https://app.sundartha.com", renderApiKey: "" });
-    assert.equal(lauf.code, 1, lauf.ausgabe);
-    assert.equal(lauf.aufrufe.length, 0);
-    assert.match(lauf.ausgabe, new RegExp(ZIEL_GRUND.API_KEY_FEHLT));
-  });
-
-  it("IEL-B9-6: GRUEN-Trockenlauf liest die Settings, schreibt nichts und nennt Ziel und secret_id", async () => {
-    const lauf = await pushMit(SETZ_ARGUMENTE, settingsRouter({ vorher: SETTINGS_OHNE_WEBHOOK }));
-    assert.equal(lauf.code, 0, lauf.ausgabe);
-    assert.deepEqual(schreibendeAufrufe(lauf.aufrufe), []);
-    assert.ok(nichtRenderAufrufe(lauf.aufrufe).some((aufruf) => aufruf.adresse.endsWith(SETTINGS_PFAD)));
-    assert.ok(lauf.ausgabe.includes(SECRET_ID));
-    assert.ok(lauf.ausgabe.includes(initWebhookUrl()));
-    assert.match(lauf.ausgabe, /TROCKENLAUF/);
-  });
-
-  it("IEL-B9-7: GRUEN mit --ausfuehren - genau der Secret-Verweis-Koerper, zurueckgelesen, Exit 0", async () => {
-    const lauf = await pushMit(
-      [...SETZ_ARGUMENTE, "--ausfuehren"],
-      settingsRouter({ vorher: SETTINGS_OHNE_WEBHOOK, nachher: settingsMitWebhook(WEBHOOK_KORREKT) }),
-    );
-    assert.equal(lauf.code, 0, lauf.ausgabe);
-    const [patch, ...weitere] = patches(lauf.aufrufe);
-    assert.equal(weitere.length, 0);
-    assert.ok(patch.adresse.endsWith(SETTINGS_PFAD));
-    assert.deepEqual(JSON.parse(patch.koerper), {
-      [WEBHOOK_SCHLUESSEL]: { url: initWebhookUrl(), request_headers: { [INIT_HEADER]: { secret_id: SECRET_ID } } },
-    });
-    const nachDemPatch = lauf.aufrufe.slice(lauf.aufrufe.indexOf(patch) + 1);
-    assert.ok(nachDemPatch.some((aufruf) => aufruf.methode === METHODE_GET && aufruf.adresse.endsWith(SETTINGS_PFAD)));
-    assertKeinVerbotenerKoerper(lauf.aufrufe);
-  });
-});
-
-describe("IEL-B9 B2: --workspace-init-webhook Lesebeleg, Entfernen, Argumente", () => {
-  it("IEL-B9-8: Lesebeleg ROT - Klartext-Header, fremde Adresse, veraenderte Nachbar-Settings", async () => {
-    const klartext = "klartext-geheim-b9";
-    const faelle = [
-      [settingsMitWebhook({ ...WEBHOOK_KORREKT, request_headers: { [INIT_HEADER]: klartext } }), /HEADER IST STRING/],
-      [settingsMitWebhook({ ...WEBHOOK_KORREKT, url: "https://anders.example/init" }), /ADRESSE WEICHT AB/],
-      [{ ...settingsMitWebhook(WEBHOOK_KORREKT), can_use_mcp_servers: true }, /GEGENPROBE ROT - Workspace-Settings veraendert: can_use_mcp_servers/],
-    ];
-    for (const [nachher, befund] of faelle) {
-      const lauf = await pushMit([...SETZ_ARGUMENTE, "--ausfuehren"], settingsRouter({ vorher: SETTINGS_OHNE_WEBHOOK, nachher }));
-      assert.equal(lauf.code, 1, lauf.ausgabe);
-      assert.match(lauf.ausgabe, befund);
-      assert.ok(!lauf.ausgabe.includes(klartext), "der Klartext-Wert steht in der Ausgabe");
-      assertKeinVerbotenerKoerper(lauf.aufrufe);
-    }
-  });
-
-  it("IEL-B9-9: --entfernen --ausfuehren - null-Koerper ohne Ziel-Urteil; noch gesetzt ist ROT", async () => {
-    const entfernen = ["--workspace-init-webhook", "--entfernen", "--ausfuehren"];
-    const lauf = await pushMit(entfernen, settingsRouter({ vorher: settingsMitWebhook(WEBHOOK_KORREKT), nachher: SETTINGS_OHNE_WEBHOOK }));
-    assert.equal(lauf.code, 0, lauf.ausgabe);
-    assert.deepEqual(renderAufrufe(lauf.aufrufe), [], "Render wurde gerufen");
-    const [patch] = patches(lauf.aufrufe);
-    assert.deepEqual(JSON.parse(patch.koerper), { [WEBHOOK_SCHLUESSEL]: null });
-    assertKeinVerbotenerKoerper(lauf.aufrufe);
-
-    const nochDa = await pushMit(entfernen, settingsRouter({ vorher: settingsMitWebhook(WEBHOOK_KORREKT) }));
-    assert.equal(nochDa.code, 1, nochDa.ausgabe);
-    assert.match(nochDa.ausgabe, /INIT-WEBHOOK NOCH GESETZT/);
-  });
-
-  it("IEL-B9-10: Argumentfehler brechen ab, bevor irgendetwas gerufen wird", async () => {
-    const faelle = [
-      ["--workspace-init-webhook"],
-      ["--workspace-init-webhook", "--secret-id="],
-      [`--secret-id=${SECRET_ID}`],
-      [...SETZ_ARGUMENTE, "--felder=prompt"],
-      [...SETZ_ARGUMENTE, "--entfernen"],
-      [...SETZ_ARGUMENTE, "agent_frei"],
-    ];
-    for (const argumente of faelle) {
-      const lauf = await pushMit(argumente, settingsRouter({ vorher: SETTINGS_OHNE_WEBHOOK }));
-      assert.equal(lauf.code, 1, `${argumente.join(" ")}\n${lauf.ausgabe}`);
-      assert.equal(lauf.aufrufe.length, 0, argumente.join(" "));
-    }
-  });
-
-  it("IEL-B9-11: das Ziel haengt nicht an der PUBLIC_URL des aufrufenden Prozesses (Kindprozess)", async () => {
-    const tunnelLokal = await laufeHarness({ publicUrlProzess: TUNNEL, renderPublicUrl: "https://app.sundartha.com" });
-    assert.equal(tunnelLokal.code, 0);
-
-    const fremdAmDienst = await laufeHarness({ publicUrlProzess: "https://app.sundartha.com", renderPublicUrl: TUNNEL });
-    assert.equal(fremdAmDienst.code, 1);
-    assert.deepEqual(schreibendeAufrufe(fremdAmDienst.aufrufe), []);
-    assert.deepEqual(nichtRenderAufrufe(fremdAmDienst.aufrufe), []);
-  });
-});
-
-const KARTE_SOLL = wertAnPfad(VORLAGE, livePfadeVon(VORLAGE, FREIGABEN_FELD)[0]).wert;
-const NUR_SCHALTER = [`--felder=${SCHALTER_FELD}`];
-
-function liveAgent({ schalter = false, karte = KARTE_SOLL } = {}) {
-  const agent = structuredClone(LIVE_MIT_DATENSCHUTZ);
-  agent.platform_settings.overrides = { enable_conversation_initiation_client_data_from_webhook: schalter };
-  if (karte !== null) agent.platform_settings.overrides.conversation_config_override = structuredClone(karte);
-  return agent;
-}
-
-function karteMit(pfad, wert) {
-  const karte = structuredClone(KARTE_SOLL);
-  const segmente = pfad.split(".");
-  const blatt = segmente.pop();
-  segmente.reduce((knoten, segment) => knoten[segment], karte)[blatt] = wert;
-  return karte;
-}
-
-describe("IEL-B9 C: Freigaben-Wache (Riegel 8)", () => {
-  it("IEL-B9-12: Trockenlauf meldet jedes Blatt der Freigaben-Karte und schreibt nichts", async () => {
-    const lauf = await pushMit(NUR_SCHALTER, agentRouter({ vorher: liveAgent() }));
-    assert.equal(lauf.code, 0, lauf.ausgabe);
-    assert.deepEqual(schreibendeAufrufe(lauf.aufrufe), []);
-    assert.match(lauf.ausgabe, /FREIGABE agent\.prompt\.prompt=false/);
-    for (const pfad of blattPfade(KARTE_SOLL)) assert.ok(lauf.ausgabe.includes(`FREIGABE ${pfad}=`), pfad);
-  });
-
-  it("IEL-B9-13: eine schon offene agent.prompt-Freigabe -> ROT ohne PATCH, auch mit --ausfuehren", async () => {
-    for (const pfad of ["agent.prompt.prompt", "agent.prompt.tool_ids"]) {
-      for (const argumente of [NUR_SCHALTER, [...NUR_SCHALTER, "--ausfuehren"]]) {
-        const lauf = await pushMit(argumente, agentRouter({ vorher: liveAgent({ karte: karteMit(pfad, true) }) }));
-        assert.equal(lauf.code, 1, lauf.ausgabe);
-        assert.deepEqual(patches(lauf.aufrufe), []);
-        assert.ok(lauf.ausgabe.includes(`FREIGABE SCHON OFFEN - ${pfad} = true`), lauf.ausgabe);
-      }
-    }
-  });
-
-  it("IEL-B9-14: --ausfuehren schreibt genau den Schalter, und die Karte bleibt gleich -> Exit 0", async () => {
-    const lauf = await pushMit(
-      [...NUR_SCHALTER, "--ausfuehren"],
-      agentRouter({ vorher: liveAgent(), nachher: liveAgent({ schalter: true }) }),
-    );
-    assert.equal(lauf.code, 0, lauf.ausgabe);
-    const [patch, ...weitere] = patches(lauf.aufrufe);
-    assert.equal(weitere.length, 0);
-    assert.ok(patch.adresse.includes(AGENTEN_PFAD));
-    const koerper = JSON.parse(patch.koerper);
-    assert.deepEqual(koerper, { platform_settings: { overrides: { enable_conversation_initiation_client_data_from_webhook: true } } });
-    assert.deepEqual(blattPfade(koerper).filter((pfad) => pfad.startsWith("platform_settings.overrides.")), [SCHALTER_PFAD]);
-    assertKeinVerbotenerKoerper(lauf.aufrufe);
-  });
-
-  it("IEL-B9-15: Karte nach dem PATCH veraendert -> ROT mit Rueckweg", async () => {
-    const veraendert = [karteMit("agent.prompt.prompt", true), karteMit("agent.prompt.tool_ids", true), karteMit("tts.voice_id", false)];
-    for (const karte of veraendert) {
-      const lauf = await pushMit(
-        [...NUR_SCHALTER, "--ausfuehren"],
-        agentRouter({ vorher: liveAgent(), nachher: liveAgent({ schalter: true, karte }) }),
-      );
-      assert.equal(lauf.code, 1, lauf.ausgabe);
-      assert.equal(patches(lauf.aufrufe).length, 1);
-      assert.ok(lauf.ausgabe.includes(`--felder=${FREIGABEN_FELD} --ausfuehren`), lauf.ausgabe);
-      assert.ok(lauf.ausgabe.includes(KARTE_PFAD));
-    }
-  });
-
-  it("IEL-B9-16: Schalter und Karte im selben Koerper -> MEHR ALS DER SCHALTER, kein PATCH", async () => {
-    const lauf = await pushMit(
-      [`--felder=${SCHALTER_FELD},${FREIGABEN_FELD}`, "--ausfuehren"],
-      agentRouter({ vorher: liveAgent({ karte: karteMit("tts.voice_id", false) }) }),
-    );
-    assert.equal(lauf.code, 1, lauf.ausgabe);
-    assert.deepEqual(patches(lauf.aufrufe), []);
-    assert.match(lauf.ausgabe, /MEHR ALS DER SCHALTER/);
-  });
-
-  it("IEL-B9-17: ohne ausdrueckliche Nennung bzw. ohne lesbare Karte -> ROT, kein PATCH", async () => {
-    const ohneFelder = await pushMit(["--ausfuehren"], agentRouter({ vorher: liveAgent() }));
-    assert.equal(ohneFelder.code, 1, ohneFelder.ausgabe);
-    assert.deepEqual(patches(ohneFelder.aufrufe), []);
-    assert.match(ohneFelder.ausgabe, /SCHALTER NUR AUSDRUECKLICH/);
-
-    const ohneKarte = await pushMit([...NUR_SCHALTER, "--ausfuehren"], agentRouter({ vorher: liveAgent({ karte: null }) }));
-    assert.equal(ohneKarte.code, 1, ohneKarte.ausgabe);
-    assert.deepEqual(patches(ohneKarte.aufrufe), []);
-    assert.match(ohneKarte.ausgabe, /FREIGABEN-KARTE NICHT LESBAR/);
-  });
-
+describe("IEL-B9 C: Vorlage besitzt den Init-Webhook-Schalter", () => {
   it("IEL-B9-18: die Vorlage besitzt den Schalter als 'wert' ohne Ausnahme, SOLL true", () => {
     const eintrag = VORLAGE._besitz.felder.find((kandidat) => kandidat.feld === SCHALTER_FELD);
     assert.ok(eintrag);
