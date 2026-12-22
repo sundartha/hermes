@@ -1,0 +1,38 @@
+{
+  "type": "webhook",
+  "name": "get_consult",
+  "description": "Asks the principal a short, precise follow-up question WHILE the call is in progress (assistant-to-assistant channel, see the CLAUDE.md lesson 'get_consult is assistant-to-assistant': it asks the principal's AI/process, not the human on the phone directly). Use it when a missing detail or a blocking problem (no suitable appointment, unclear or missing details, an offer outside the mandate) cannot be solved within the task and mandate, at most once per call - not a general research tool.",
+  "api_schema": {
+    "url": "https://{{system__env_hermes_host}}/webhooks/elevenlabs/consult",
+    "method": "POST",
+    "request_body_schema": {
+      "type": "object",
+      "required": [
+        "question"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "The short follow-up question to the principal, in English, one sentence."
+        },
+        "conversation_id": {
+          "type": "string",
+          "dynamic_variable": "system__conversation_id"
+        },
+        "tenant_token": {
+          "type": "string",
+          "dynamic_variable": "tenant_token"
+        }
+      }
+    },
+    "request_headers": {
+      "x-hermes-tool-token": {
+        "env_var_label": "hermes_tool_token"
+      }
+    }
+  },
+  "response_timeout_secs": 60,
+  "pre_tool_speech": "force",
+  "interruption_mode": "allow",
+  "tool_call_sound": null
+}

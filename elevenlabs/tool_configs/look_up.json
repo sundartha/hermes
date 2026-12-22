@@ -1,0 +1,38 @@
+{
+  "type": "webhook",
+  "name": "look_up",
+  "description": "Looks up ONE short, publicly checkable factual question (opening hours, business addresses, price lists, generally known facts) while the call is running and returns the found facts as text. ONLY usable while the prompt section LOOKING THINGS UP DURING THIS CALL says \"available\" - if it says \"unavailable\", this tool is disabled for this call and calling it is a mistake. Never for anything only your principal can know, and never for personal details of any person.",
+  "api_schema": {
+    "url": "https://{{system__env_hermes_host}}/webhooks/elevenlabs/lookup",
+    "method": "POST",
+    "request_body_schema": {
+      "type": "object",
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The factual question, in your own words, in English, one short sentence, without personal details."
+        },
+        "conversation_id": {
+          "type": "string",
+          "dynamic_variable": "system__conversation_id"
+        },
+        "tenant_token": {
+          "type": "string",
+          "dynamic_variable": "tenant_token"
+        }
+      }
+    },
+    "request_headers": {
+      "x-hermes-tool-token": {
+        "env_var_label": "hermes_tool_token"
+      }
+    }
+  },
+  "response_timeout_secs": 10,
+  "pre_tool_speech": "force",
+  "interruption_mode": "disable_during_tool",
+  "tool_call_sound": "typing"
+}

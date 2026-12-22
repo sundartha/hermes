@@ -1,0 +1,12 @@
+{
+    "agents": [
+        {
+            "config": "agent_configs/staging.json",
+            "id": "agent_8701m438gxj4fxb8htht7e6fa7eb"
+        },
+        {
+            "config": "agent_configs/produktion.json",
+            "id": "agent_5301kwkh9vv3ezesf100pggfj9rs"
+        }
+    ]
+}
