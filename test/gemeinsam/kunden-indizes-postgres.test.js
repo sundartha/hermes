@@ -25,6 +25,7 @@ const ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction,
   VALUES ($1, '${KUNDE}', $1 || '-strom', 'outbound', 'completed', '2026-12-01T10:00:00.000Z')`;
 const INDEXBAU_WARTET = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE 'CREATE INDEX%'`;
+const INDEX_OID = "SELECT oid FROM pg_class WHERE relname = $1";
 const INDEX_GUELTIG = `SELECT x.indisvalid FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid WHERE c.relname = $1`;
 
 async function gestartetUndGestoppt(adresse) {
@@ -63,7 +64,7 @@ test(
 );
 
 test(
-  "Kriterium 4: besteht vor dem Start schon ein gültiger Index call_tenant_seq_idx, startet Hermes, der Index bleibt einmal da und die Migration wird eingetragen",
+  "Kriterium 4: besteht vor dem Start schon ein gültiger Index call_tenant_seq_idx, startet Hermes, der Index bleibt derselbe (gleiche oid, nicht verworfen und neu gebaut) und die Migration wird eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbank(t);
@@ -73,8 +74,11 @@ test(
     const abfrage = (text, werte) => verbindung.query(text, werte);
     await indizesUndEintragEntfernen(abfrage);
     await verbindung.query("CREATE INDEX call_tenant_seq_idx ON call (tenant_id, seq DESC)");
+    const vorher = await verbindung.query(INDEX_OID, ["call_tenant_seq_idx"]);
 
     assert.equal(await gestartetUndGestoppt(db.adresse), HTTP_OK);
+    const nachher = await verbindung.query(INDEX_OID, ["call_tenant_seq_idx"]);
+    assert.deepEqual(nachher.rows, vorher.rows, "ein gültiger Index wird beim Start nicht verworfen und neu gebaut");
     indizesSindAngelegt(await kundenIndizes(abfrage));
     await migrationEinmalEingetragen(abfrage);
   },
