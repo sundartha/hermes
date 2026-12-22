@@ -157,7 +157,7 @@ function fakeGithub(w) {
     senden: async (pfad, methode, koerper) => {
       gesendet.push({ pfad, methode, koerper });
       if (pfad === "/issues" && methode === "POST") {
-        for (const titel of w.nebenlaeufig.splice(0)) w.issueAnlegen({ title: titel, labels: ["bau:los", "bereich:tests"] });
+        for (const titel of w.nebenlaeufig.splice(0)) w.issueAnlegen({ title: titel, labels: ["archon", "bereich:tests"] });
         return structuredClone(w.issueAnlegen(koerper));
       }
       const issueTreffer = /^\/issues\/(\d+)$/.exec(pfad);
@@ -235,7 +235,7 @@ test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und d
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
-  assert.deepEqual([...issue.labels].sort(), ["bau:los", "bereich:tests"]);
+  assert.deepEqual([...issue.labels].sort(), ["archon", "bereich:tests"]);
   assert.match(issue.body.split("\n")[0], /^Kurz: \S/);
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/pull/101`), "Link auf den PR fehlt");
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/actions/runs/201`), "Link auf den Lauf fehlt");
@@ -269,8 +269,9 @@ test("Bei before aus lauter Nullen zählt nur der Commit after", async () => {
 });
 
 const BESTEHENDE_ISSUES = [
-  ["geschlossen ohne bau:los", { state: "closed", state_reason: "completed", labels: [] }],
-  ["offen ohne bau:los", { state: "open", state_reason: null, labels: [{ name: "bereich:tests" }] }],
+  ["offen mit archon", { state: "open", state_reason: null, labels: [{ name: "archon" }, { name: "bereich:tests" }] }],
+  ["geschlossen ohne archon", { state: "closed", state_reason: "completed", labels: [] }],
+  ["offen ohne archon", { state: "open", state_reason: null, labels: [{ name: "bereich:tests" }] }],
   ["offen ohne jedes Label", { state: "open", state_reason: null, labels: [] }],
 ];
 
@@ -287,7 +288,7 @@ for (const [name, zustand] of BESTEHENDE_ISSUES) {
   });
 }
 
-test("Ein Neustart des PR-Laufs nach dem Merge legt kein zweites Issue an, auch wenn bau:los abgenommen ist", async () => {
+test("Ein Neustart des PR-Laufs nach dem Merge legt kein zweites Issue an, auch wenn archon abgenommen ist", async () => {
   const w = welt();
   w.gemergterPr({ nummer: 101, kopf: "a1" });
   w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
