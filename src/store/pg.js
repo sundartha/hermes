@@ -335,16 +335,17 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   }
 
   const aktivenAnrufUebernehmen = async (client, tenantId, callId) =>
-    requireState().tenants.some((tenant) => tenant.id === tenantId) ? imMandantenArbeit(client, tenantId, async () => {
+    imMandantenArbeit(client, tenantId, async () => {
       const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
       return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
-    }) : null;
+    });
 
   async function attachActiveCallRow(callId) {
     try {
       return await runner.withClient(async (client) => {
         const [schluessel] = (await client.query(SCHLUESSEL_MANDANT_SQL, [callId])).rows;
-        return schluessel ? await aktivenAnrufUebernehmen(client, schluessel.tenant_id, callId) : null;
+        if (!schluessel || !requireState().tenants.some((tenant) => tenant.id === schluessel.tenant_id)) return null;
+        return await aktivenAnrufUebernehmen(client, schluessel.tenant_id, callId);
       });
     } catch (err) {
       console.error("[pg] attachActiveCall fehlgeschlagen:", err.message);
