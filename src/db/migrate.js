@@ -7,7 +7,8 @@ import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../begriffe/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { POOL_GRENZEN } from "../utils/pg-pool.ts";
+import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUSGANG_NAME = "0001_ausgang.sql";
@@ -593,12 +594,21 @@ async function seedDefaultsInTenantScope(db, tenantId) {
 const MIGRATION_LOCK_CLASS = 72;
 const MIGRATION_LOCK_OBJECT = 1;
 const MIGRATION_LOCK_KEY = [MIGRATION_LOCK_CLASS, MIGRATION_LOCK_OBJECT];
+const MIGRATION_LOCK_RETRY_MS = 500;
+
+async function tryMigrationLock(db) {
+  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
+  return rows[0].got;
+}
 
 async function acquireMigrationLock(db) {
-  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
-  if (rows[0].got) return;
+  if (await tryMigrationLock(db)) return;
   console.log("[migrate] Migrationssperre belegt, warte auf die andere Instanz");
-  await db.query("SELECT pg_advisory_lock($1, $2)", MIGRATION_LOCK_KEY);
+  const frist = jetztMs() + POOL_GRENZEN.startStatementTimeoutMs;
+  do {
+    if (jetztMs() >= frist) throw new Error("Migrationssperre nach der Startfrist nicht frei geworden");
+    await schlafe(MIGRATION_LOCK_RETRY_MS);
+  } while (!(await tryMigrationLock(db)));
 }
 
 async function releaseMigrationLock(db) {
