@@ -1,6 +1,6 @@
 import { fehlerText } from "../utils/fehler-text.ts";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
@@ -46,10 +46,7 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
       throw err;
     });
   const imKontext = <T>(tenantId: string, lesen: (client: Client) => Promise<T>): Promise<T> =>
-    lesend(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      return lesen(client);
-    });
+    lesend((client) => imMandantenArbeit(client, { tenantId }, () => lesen(client)));
   return {
     lies: (tenantId: string) =>
       imKontext(tenantId, async (client) => {
@@ -62,8 +59,9 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
       lesend(async (client) => {
         const anrufe: { id: string }[] = [];
         for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          await client.query(KONTEXT_SQL, [id]);
-          anrufe.push(...zeilenZuAnrufen((await client.query(ANRUFE_SQL, [id])).rows, [], []));
+          anrufe.push(
+            ...(await imMandantenArbeit(client, { tenantId: id }, async () => zeilenZuAnrufen((await client.query(ANRUFE_SQL, [id])).rows, [], []))),
+          );
         }
         return anrufe;
       }),

@@ -30,7 +30,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { imMandantenArbeit } from "./fristen-sql.js";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
@@ -347,7 +347,7 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   }
 
   const aktivenAnrufUebernehmen = async (client, tenantId, callId) =>
-    imMandantenArbeit(client, tenantId, async () => {
+    imMandantenArbeit(client, { tenantId }, async () => {
       const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
       return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
     });
@@ -400,9 +400,10 @@ function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   async function anrufLesen(client, id) {
     const schluessel = await schluesselZu(client, id);
     if (!schluessel) return null;
-    await setTenant(client, schluessel.tenantId);
-    const rows = (await client.query(CALL_ZEILE_SQL, [schluessel.callId])).rows;
-    return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
+    return imMandantenArbeit(client, { tenantId: schluessel.tenantId }, async () => {
+      const rows = (await client.query(CALL_ZEILE_SQL, [schluessel.callId])).rows;
+      return rows.length > 0 ? await anrufAusZeile(client, rows[0]) : null;
+    });
   }
 
   async function leseAusDatenbank(id, client) {

@@ -1,5 +1,6 @@
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
 const ERSTER_PLATZ_NACH_LEASE = 4;
 const FEHLER ="[fristen] faellige Fristen lesen fehlgeschlagen:";
@@ -65,7 +66,6 @@ const SETZEN_UEBERGABE_SQL = `UPDATE call SET frist_uebergabe_versuche = 0,
   frist_uebergabe_at = CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE LEAST(COALESCE(frist_uebergabe_at, $3::timestamptz), $3::timestamptz) END
   WHERE tenant_id = $1 AND id = $2 AND status = 'active'`;
 export const MANDANTEN_SQL = "SELECT id FROM tenant ORDER BY id";
-const KONTEXT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
 
 const ohneLebendenBesitzer = (eintrag) =>
   eintrag.nurOhneLebendenBesitzer
@@ -107,21 +107,8 @@ const treffer = ({ callId, tenantId, faelligUm, versuche }) => ({
   versuche,
 });
 
-export async function imMandantenArbeit(client, tenantId, arbeit) {
-  await client.query("BEGIN");
-  try {
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (fehler) {
-    await client.query("ROLLBACK");
-    throw fehler;
-  }
-}
-
 export const imMandanten = (client, tenantId, anweisung) =>
-  imMandantenArbeit(client, tenantId, async () => (await client.query(...anweisung)).rows);
+  imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
 
 const alsTreffer = (zeile) =>
   treffer({ callId: zeile.id, tenantId: zeile.tenant_id, faelligUm: zeile.faellig_um, versuche: zeile.versuche });
