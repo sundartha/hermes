@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 
-import { ART_WERT, VORLAGE_REL, wertAnPfad } from "../../scripts/lib/elevenlabs-besitz.mjs";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
@@ -11,12 +9,9 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const vorlage = JSON.parse(readFileSync(new URL(`../../${VORLAGE_REL}`, import.meta.url), "utf8"));
-const agentKonfiguration = vorlage.agent.conversation_config.agent;
-const prompt = agentKonfiguration.prompt.prompt;
 const ZEITGRENZE_MS = 120_000;
-const WARTEZEIT_PFAD = "agent.conversation_config.turn.initial_wait_time";
 
 const ABSCHNITT_BEGRUESSUNG =
   'YOUR GREETING: Before you joined the line, the other party heard this greeting spoken for you: "{{eroeffnung_gesagt}}". Do not repeat or rephrase it. When they react or stay silent, decide from this greeting and your task what comes next: if your task is to tell them something, go straight into it; if the greeting asked them a question, respond to their answer and do not ask it again.';
@@ -42,33 +37,27 @@ const RAHMEN = Object.freeze({
   }),
 });
 
-test("Vorlage: der Prompt nennt die gesprochene Begrüßung wörtlich im Abschnitt YOUR GREETING", () => {
-  assert.ok(prompt.includes(ABSCHNITT_BEGRUESSUNG), "der Prompt enthält den Abschnitt YOUR GREETING mit {{eroeffnung_gesagt}}");
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: der Prompt nennt die gesprochene Begrüßung wörtlich im Abschnitt YOUR GREETING`, () => {
+    const prompt = agentKonfig(datei).agent.prompt.prompt;
+    assert.ok(prompt.includes(ABSCHNITT_BEGRUESSUNG), "der Prompt enthält den Abschnitt YOUR GREETING mit {{eroeffnung_gesagt}}");
+  });
 
-test("Vorlage: der Prompt enthält weder die alte Sperre gegen das Wiederholen noch die Schweigeregel mit 8 Sekunden", () => {
-  for (const alterSatz of ALTE_SAETZE) {
-    assert.ok(!prompt.includes(alterSatz), `der Prompt enthält nicht mehr „${alterSatz}“`);
-  }
-});
+  test(`${datei}: der Prompt enthält weder die alte Sperre gegen das Wiederholen noch die Schweigeregel mit 8 Sekunden`, () => {
+    const prompt = agentKonfig(datei).agent.prompt.prompt;
+    for (const alterSatz of ALTE_SAETZE) {
+      assert.ok(!prompt.includes(alterSatz), `der Prompt enthält nicht mehr „${alterSatz}“`);
+    }
+  });
 
-test("Vorlage: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026", () => {
-  const treffer = wertAnPfad(vorlage, WARTEZEIT_PFAD);
-  assert.equal(treffer.gefunden, true);
-  assert.equal(
-    treffer.wert,
-    WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN,
-    "initial_wait_time ist 15 s, wie auf Live und Staging seit dem 12.12.2026 eingestellt",
-  );
-});
-
-test("Vorlage: initial_wait_time bleibt ein besessenes Wertfeld mit Vorlagen- und Live-Pfad", () => {
-  const eintrag = vorlage._besitz.felder.find((feld) => feld.feld === "initial_wait_time");
-  assert.ok(eintrag, "Besitz-Eintrag initial_wait_time fehlt");
-  assert.equal(eintrag.art, ART_WERT);
-  assert.deepEqual(eintrag.vorlage, [WARTEZEIT_PFAD]);
-  assert.deepEqual(eintrag.live, ["conversation_config.turn.initial_wait_time"]);
-});
+  test(`${datei}: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026`, () => {
+    assert.equal(
+      agentKonfig(datei).turn.initial_wait_time,
+      WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN,
+      "initial_wait_time ist 15 s, wie auf Live und Staging seit dem 12.12.2026 eingestellt",
+    );
+  });
+}
 
 const AUFTRAGGEBER = "Max Mustermann";
 const VORNAME = "Max";

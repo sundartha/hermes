@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const TEMPLATE = JSON.parse(
-  readFileSync(new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url), "utf8"),
-);
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const MENUE_REGEL = Object.freeze({
   de: "- Läuft ein automatisches Auswahlmenü, höre die Ansage bis zum Ende an, bevor du etwas tust. Drücke nur nach ausdrücklicher Aufforderung und nur die Taste, die die Ansage für dein Anliegen nennt; Stern und Raute nur, wenn die Ansage sie nennt. Achte nach der Wahl auf die Reaktion: Heißt es ungültig oder wird das Menü wiederholt, wähle neu, statt zu raten. Bei Wartemusik wartest du geduldig auf die Weiterleitung. Beende das Gespräch nie, solange das Menü läuft und noch kein Mensch dran ist.",
@@ -12,10 +9,7 @@ const MENUE_REGEL = Object.freeze({
   fr: "- Pendant qu'un menu vocal automatique est en cours, écoute l'annonce jusqu'au bout avant de faire quoi que ce soit. N'appuie sur une touche que si l'annonce te le demande expressément, et seulement sur la touche qu'elle indique pour ta demande ; étoile et dièse uniquement si l'annonce les nomme. Après ton choix, observe la réaction : si elle dit invalide ou si le menu se répète, choisis à nouveau au lieu de deviner. Pendant la musique d'attente, attends patiemment le transfert. Ne termine jamais l'appel tant que le menu est en cours et qu'aucune personne n'est en ligne.",
 });
 
-const masterPrompt = () => {
-  const { agent } = TEMPLATE.agent.conversation_config;
-  return agent.prompt.prompt;
-};
+const masterPrompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
 const abschnitt = (prompt, titel) => {
   const start = prompt.indexOf(`${titel}:\n`);
   assert.ok(start >= 0, `Abschnitt ${titel} fehlt`);
@@ -26,22 +20,24 @@ test("Menue-Regel: die Regel traegt keine eckige Klammer", () => {
   for (const regel of Object.values(MENUE_REGEL)) assert.doesNotMatch(regel, /[[\]]/);
 });
 
-test("Master-Prompt der Vorlage hat den Abschnitt AUTOMATED MENUS mit derselben Regel", () => {
-  const menue = abschnitt(masterPrompt(), "AUTOMATED MENUS");
-  assert.equal(menue, `AUTOMATED MENUS:\n${MENUE_REGEL.en.slice(2)}`);
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: Master-Prompt hat den Abschnitt AUTOMATED MENUS mit derselben Regel`, () => {
+    const menue = abschnitt(masterPrompt(datei), "AUTOMATED MENUS");
+    assert.equal(menue, `AUTOMATED MENUS:\n${MENUE_REGEL.en.slice(2)}`);
+  });
 
-test("Master-Prompt der Vorlage: CLOSING gilt nicht, solange ein Menue laeuft", () => {
-  const abschluss = abschnitt(masterPrompt(), "CLOSING");
-  assert.ok(
-    abschluss.includes(
-      "While an automated menu is running, the result is not settled and you do not call end_call; see AUTOMATED MENUS.",
-    ),
-  );
-});
+  test(`${datei}: Master-Prompt: CLOSING gilt nicht, solange ein Menue laeuft`, () => {
+    const abschluss = abschnitt(masterPrompt(datei), "CLOSING");
+    assert.ok(
+      abschluss.includes(
+        "While an automated menu is running, the result is not settled and you do not call end_call; see AUTOMATED MENUS.",
+      ),
+    );
+  });
 
-test("Master-Prompt der Vorlage: AUTOMATED MENUS steht vor CLOSING", () => {
-  const prompt = masterPrompt();
-  assert.ok(prompt.indexOf("AUTOMATED MENUS:\n") > prompt.indexOf("HOW YOU SPEAK:\n"));
-  assert.ok(prompt.indexOf("AUTOMATED MENUS:\n") < prompt.indexOf("CLOSING:\n"));
-});
+  test(`${datei}: Master-Prompt: AUTOMATED MENUS steht vor CLOSING`, () => {
+    const prompt = masterPrompt(datei);
+    assert.ok(prompt.indexOf("AUTOMATED MENUS:\n") > prompt.indexOf("HOW YOU SPEAK:\n"));
+    assert.ok(prompt.indexOf("AUTOMATED MENUS:\n") < prompt.indexOf("CLOSING:\n"));
+  });
+}
