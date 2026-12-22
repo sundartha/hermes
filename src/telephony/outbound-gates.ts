@@ -54,7 +54,6 @@ interface Speicher extends PausenSpeicher {
   tenantPrivateNumber: (tenantId: string) => string | null | undefined;
   tenantGeo: (tenantId: string) => { country?: string | null | undefined };
   aktiveNummerVon: (tenantId: string) => Promise<EigeneNummer | null | undefined>;
-  load: () => unknown;
   countOutboundCallsSince: (
     sinceIso: string,
     filter: { tenantId: string; to?: string },
