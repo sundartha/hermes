@@ -23,6 +23,8 @@ import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { jetztDatum, jetztMs, stelleWecker } from "../utils/zeitquelle.ts";
 
+export { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../begriffe/anrufe.ts";
+
 interface Anruf {
   id: string;
   to: string;
