@@ -30,6 +30,7 @@ const GLOBAL_CODES_INCLUDING_NANP = ["+49", "+33", "+44", "+1"];
 
 function defaultStore() {
   return {
+    anrufpauseGelesen: async () => false,
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
@@ -145,7 +146,7 @@ const SPERRFAELLE = [
 ];
 
 function sperrGates(frozen, pause, requestTenant = () => "T") {
-  const deps = makeDeps({ config: { outboundFrozen: frozen }, store: { anrufpauseAktiv: () => pause } });
+  const deps = makeDeps({ config: { outboundFrozen: frozen }, store: { anrufpauseGelesen: async () => pause } });
   return makeOutboundGates({ ...deps, requestTenant }).gates;
 }
 

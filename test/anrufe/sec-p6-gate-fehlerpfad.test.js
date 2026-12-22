@@ -36,6 +36,7 @@ before(async () => {
 
 function kettenStore(overrides = {}) {
   return {
+    anrufpauseGelesen: async () => false,
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
@@ -186,6 +187,7 @@ const VARIANTEN = Object.freeze({
 });
 
 const KETTEN_QUELLEN = Object.freeze({
+  anrufpauseGelesen: VARIANTE.STANDARD,
   tenantPrivateNumber: VARIANTE.STANDARD,
   load: VARIANTE.STANDARD,
   tenantGeo: VARIANTE.STANDARD,

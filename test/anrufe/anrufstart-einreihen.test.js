@@ -76,7 +76,7 @@ async function baueStore(protokoll) {
     },
     leseCall: async (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
     getCall: (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
-    anrufpauseAktiv: () => protokoll.pause,
+    anrufpauseGelesen: protokoll.ohneLeseweg ? undefined : async () => protokoll.pause,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: (callId, status) => protokoll.enden.push([callId, status]),
     save: () => protokoll.gespeichert.push(true),
@@ -138,9 +138,10 @@ async function postBeiVollerPlattform({
   gates = [],
   attrappe = vorspannDiAttrappe(),
   arm = { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
+  ohneLeseweg = false,
 }) {
   const aufrufe = { pruefen: [], belegen: [] };
-  const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false, gespeichert: [], aufrufe };
+  const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false, ohneLeseweg, gespeichert: [], aufrufe };
   const store = await baueStore(protokoll);
   const config = konfig();
   const app = express();
@@ -337,6 +338,7 @@ async function wartenderAuftrag(optionen = {}) {
     arm,
     attrappe: optionen.attrappe,
     entscheidung: optionen.entscheidung,
+    ohneLeseweg: optionen.ohneLeseweg,
   });
   return { ergebnis, arm, verbindung: verbindungen[0], anruf: ergebnis.protokoll.angelegt[0] };
 }
@@ -511,6 +513,17 @@ test("Wartender Anruf: ist die Anrufpause beim Entnehmen aktiv, wird nicht gewae
   assert.deepEqual(ergebnis.protokoll.enden, [[anruf.id, "failed"]]);
 });
 
+test("Wartender Anruf: hat der Speicher keinen Leseweg fuer die Anrufpause, gilt sie als aktiv und es wird nicht gewaehlt", async (t) => {
+  t.mock.method(console, "log", () => {});
+  t.mock.method(console, "error", () => {});
+  const { ergebnis, verbindung, anruf } = await wartenderAuftrag({ ohneLeseweg: true });
+  assert.equal(await verbindung.sperren.pausiert(anruf), true);
+  await assert.rejects(verbindung.starte(anruf), NICHT_GEWAEHLT(anruf));
+  assert.equal(ergebnis.wahlversuche, 0, "kein Anbieter-Aufruf");
+  assert.deepEqual(ergebnis.protokoll.gruende, [[anruf.id, "not-placed:anrufpause"]]);
+  assert.deepEqual(ergebnis.protokoll.enden, [[anruf.id, "failed"]]);
+});
+
 test("Wartender Anruf: Einfrieren geht der Anrufpause vor", async (t) => {
   t.mock.method(console, "log", () => {});
   const { ergebnis, verbindung, anruf } = await wartenderAuftrag();
@@ -520,8 +533,9 @@ test("Wartender Anruf: Einfrieren geht der Anrufpause vor", async (t) => {
   assert.deepEqual(ergebnis.protokoll.gruende, [[anruf.id, "not-placed:outbound-frozen"]]);
 });
 
-test("Wartender Anruf: scheitert das Lesen einer Sperre, wird nicht gewaehlt und der Anruf endet mit tor-fehler", async (t) => {
+test("Wartender Anruf: scheitert das Lesen der Pause, gilt sie als aktiv, es wird nicht gewaehlt und der Anruf endet mit anrufpause", async (t) => {
   t.mock.method(console, "log", () => {});
+  t.mock.method(console, "error", () => {});
   const { ergebnis, verbindung, anruf } = await wartenderAuftrag();
   Object.defineProperty(ergebnis.protokoll, "pause", {
     get: () => {
@@ -530,10 +544,10 @@ test("Wartender Anruf: scheitert das Lesen einer Sperre, wird nicht gewaehlt und
   });
   await assert.rejects(verbindung.starte(anruf), NICHT_GEWAEHLT(anruf));
   assert.deepEqual(ergebnis.gewaehlt, []);
-  assert.deepEqual(ergebnis.protokoll.gruende, [[anruf.id, "not-placed:tor-fehler"]]);
+  assert.deepEqual(ergebnis.protokoll.gruende, [[anruf.id, "not-placed:anrufpause"]]);
 });
 
-test("Wartender Anruf: scheitert das Lesen der Pause, nennt das Betriebsprotokoll das Tor pausiert und den Anruf", async (t) => {
+test("Wartender Anruf: scheitert das Lesen der Pause, nennt das Betriebsprotokoll die nicht lesbare Pause und ihren Fehler", async (t) => {
   t.mock.method(console, "log", () => {});
   const fehlerZeilen = [];
   t.mock.method(console, "error", (...teile) => fehlerZeilen.push(teile.join(" ")));
@@ -544,7 +558,7 @@ test("Wartender Anruf: scheitert das Lesen der Pause, nennt das Betriebsprotokol
     },
   });
   await assert.rejects(verbindung.starte(anruf), NICHT_GEWAEHLT(anruf));
-  assert.deepEqual(fehlerZeilen, [`[anrufstart] Tor pausiert nicht lesbar call=${anruf.id}: Pause nicht lesbar`]);
+  assert.deepEqual(fehlerZeilen, ["[anrufpause] nicht lesbar, gilt als aktiv: Pause nicht lesbar"]);
 });
 
 test("Wartender Anruf: scheitert das Lesen des Einfrierens, nennt das Betriebsprotokoll das Tor eingefroren und den Anruf", async (t) => {
