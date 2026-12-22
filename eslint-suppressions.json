@@ -423,7 +423,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 9
+      "count": 8
     }
   },
   "src/store/portal.js": {
@@ -436,16 +436,16 @@
       "count": 1
     },
     "id-length": {
-      "count": 18
+      "count": 13
     },
     "max-params": {
-      "count": 11
+      "count": 10
     },
     "no-magic-numbers": {
       "count": 1
     },
     "no-param-reassign": {
-      "count": 6
+      "count": 4
     },
     "no-restricted-syntax": {
       "count": 6
