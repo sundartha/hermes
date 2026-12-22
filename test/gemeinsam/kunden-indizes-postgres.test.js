@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { migrate } from "../../src/db/migrate.js";
-import { makePgStore } from "../pg-helpers.js";
+import { makePgStore, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
 import {
@@ -18,7 +17,6 @@ import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { nebenherBis, starteHermesAufEchtemPostgres, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 180_000;
-const MIGRATIONS_KUNDE = "k-migrationslauf";
 const HTTP_OK = 200;
 const PORT_ZEILE = /localhost:(\d+)/;
 const TOKEN = { HERMES_DEPLOY_TOKEN: "f4-kunden-indizes-deploy-token-mindestens-32" };
@@ -217,7 +215,7 @@ async function sitzungNach(db, start) {
 }
 
 const hermesStart = (arbeiter) => makePgStore(startVerbindung(arbeiter)).init();
-const migrationslauf = (arbeiter) => migrate(anbindung(arbeiter), MIGRATIONS_KUNDE);
+const migrationslauf = (arbeiter) => schemaMitStartdatenAnlegen(anbindung(arbeiter));
 
 test(
   "Kriterium 7: nach dem Start mit der Migration der Indizes trägt die Startverbindung keine Sperrfrist der Migration weiter",
