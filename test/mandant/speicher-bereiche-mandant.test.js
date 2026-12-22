@@ -177,6 +177,7 @@ test("private-number: scheitert das Speichern an der Datenbank, antwortet die Ro
 function abrechnungsSpeicher(ueberschreibung = {}) {
   return {
     load: () => ({ tenants: [], numbers: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     tenantStripe: () => ({ customerId: "cus_1", paymentMethodId: "pm_1" }),
     tenantSubscription: () => ({ planSlug: "business" }),
     ...ueberschreibung,

@@ -11,12 +11,11 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { registerTools } from "../../src/mcp-tools.js";
-import { registerTenant, requestNumber, failNumber } from "../../src/store.js";
+import { registerTenant } from "../../src/store.js";
 
 const SECRET = "nummer-satz-web-secret-0123456789";
 const SUB = "sub-nummer-satz";
 const TENANT = "t_sub-nummer-satz";
-const HOHE_GRENZE = 999;
 const SITZUNG_SEKUNDEN = 3600;
 const HTTP_OK = 200;
 
@@ -32,9 +31,10 @@ const SATZ = Object.freeze({
 });
 
 const ZUSTAND_DER_NUMMER = Object.freeze({
-  wirdEingerichtet: () => undefined,
-  gescheitert: (state, numberId) => failNumber(state, numberId),
+  wirdEingerichtet: "provisioning",
+  gescheitert: "failed",
 });
+const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_satz', $1, NULL, 'telnyx', $2)";
 
 const cookieFuer = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
@@ -44,27 +44,25 @@ async function starteServer(app) {
   });
 }
 
-function mandantMitNummer(store, nummerSetzen) {
+function mandantAnlegen(store) {
   const state = store.load();
   registerTenant(state, TENANT, { firstName: "Kunde", lastName: "Satz" });
   const tenant = state.tenants.find((row) => row.id === TENANT);
   tenant.status = "active";
   tenant.idpSubject = SUB;
-  if (!nummerSetzen) return;
-  const { number } = requestNumber(state, { tenantId: TENANT, maxNumbers: HOHE_GRENZE, maxNumbersPerTenant: HOHE_GRENZE }).wert;
-  nummerSetzen(state, number.id);
 }
 
-async function aufbau(nummerSetzen) {
+async function aufbau(nummernzustand) {
   const { store, db } = await makePgTestStore();
   const runner = {
     withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
   };
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-  mandantMitNummer(store, nummerSetzen);
+  mandantAnlegen(store);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "satz@kunde.de" });
   await accounts.setStatus(TENANT, "active");
+  if (nummernzustand) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, nummernzustand]);
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_SEKUNDEN });
 
   const config = withConfigNamespaces({
