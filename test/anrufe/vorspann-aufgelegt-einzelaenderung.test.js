@@ -199,7 +199,7 @@ const RUECKNAHME_SPERRE_SQL = `CREATE FUNCTION ruecknahme_gesperrt() RETURNS tri
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER ruecknahme_gesperrt BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION ruecknahme_gesperrt()`;
 
-async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert }) {
+async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert, fehlerzeileErwartet = false }) {
   let ergebnis;
   await mitAnbieter(t, { elAuflegen: async () => elAuflegenScheitert }, async ({ a, sql, signer, aufrufe, warteBis }) => {
     const { callId, abbruch } = await bisAbgebrochen(t, { a, sql, signer, aufrufe, warteBis }, "call.playback.ended");
@@ -208,6 +208,7 @@ async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert }) {
     await warteBis(t, () => aufrufe.auflegen.includes(EL) && aufrufe.auflegen.includes(CALLEE));
     await warteBis(t, () => verarbeitet([a]) === 1);
     const marke = `[el-vorspann] zustand fehlgeschlagen call=${callId}: `;
+    if (fehlerzeileErwartet) await warteBis(t, () => a.stdout.includes(marke));
     ergebnis = { callId, marke, stdout: a.stdout };
   });
   return ergebnis;
@@ -215,7 +216,7 @@ async function legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert }) {
 
 test("6759: scheitert das Auflegen eines Beins und das Zuruecknehmen seiner Aufgelegt-Markierung, wird zustand mit Call-Id und Fehlertext genau einmal gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  const { marke, stdout } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: true });
+  const { marke, stdout } = await legeAufMitGesperrterRuecknahme(t, { elAuflegenScheitert: true, fehlerzeileErwartet: true });
   assert.equal(stdout.split(`${marke}ruecknahme gesperrt`).length - 1, 1);
 });
 
