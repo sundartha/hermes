@@ -273,7 +273,8 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         await client.query(KONTEXT_SQL, [tenantId]);
         return ohneFrist(client, async (verbindung) => {
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
-          zaehlung.actionItems = (await verbindung.query(MANDANT_AKTIONSPUNKTE_SQL, [tenantId])).rows[0].anzahl;
+          const { rows: aktionspunkte } = await verbindung.query(MANDANT_AKTIONSPUNKTE_SQL, [tenantId]);
+          zaehlung.actionItems = aktionspunkte[0].anzahl;
           for (const sql of MANDANT_REST_SQL) await verbindung.query(sql, [tenantId]);
           return zaehlung;
         }, verwerfen);
