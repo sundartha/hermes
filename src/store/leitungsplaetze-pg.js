@@ -23,7 +23,30 @@ const BELEGEN_SQL = `
   SELECT $1, anbieter, $2, now() + make_interval(secs => $4), $5 FROM unnest($3::text[]) AS anbieter`;
 const BELEGTE_ANRUFE_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz WHERE ablauf_um > now() AND richtung <> $2 AND call_id = ANY($1::text[])`;
 const WARTEPLATZ_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1 AND richtung = $2`;
-const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
+export const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
+
+export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", WARTEND: "wartend" });
+
+export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
+  await client.query(SPERRE_SQL);
+  await client.query(ABGELAUFENE_LOESCHEN_SQL);
+  const { rows } = await client.query(ZEILEN_SQL);
+  const { callId, tenantId, weg, maxDauerS, hoechstzahlKunde } = anfrage;
+  if (art === PLATZART.WARTEND) {
+    const entscheidung = entscheideWartendeAus(rows, { tenantId });
+    if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
+      await client.query(BELEGEN_SQL, [callId, tenantId, [WARTE_ANBIETER], WARTE_ABLAUF_S, RICHTUNG.WARTEND]);
+    return entscheidung;
+  }
+  const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
+  if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
+    await client.query(WARTEPLATZ_LOESCHEN_SQL, [callId, RICHTUNG.WARTEND]);
+    await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], ablaufSekunden(weg, maxDauerS), RICHTUNG.AUSGEHEND]);
+  }
+  return entscheidung;
+}
+
+export const PLATZ_FRIST_SQL = FRIST_SQL;
 
 function macheInTransaktion(runner) {
   const transaktion = (arbeit, abbruch, callId) =>
@@ -80,22 +103,11 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  const unterSperre = (callId, arbeit) =>
-    inTransaktion(async (client) => {
-      await client.query(SPERRE_SQL);
-      await client.query(ABGELAUFENE_LOESCHEN_SQL);
-      const { rows } = await client.query(ZEILEN_SQL);
-      return arbeit(client, rows);
-    }, callId);
+  const unterSperre = (callId, belegen) => inTransaktion((client) => belegen(client), callId);
 
   async function belegenWartend({ callId, tenantId }) {
     try {
-      return await unterSperre(callId, async (client, rows) => {
-        const entscheidung = entscheideWartendeAus(rows, { tenantId });
-        if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
-          await client.query(BELEGEN_SQL, [callId, tenantId, [WARTE_ANBIETER], WARTE_ABLAUF_S, RICHTUNG.WARTEND]);
-        return entscheidung;
-      });
+      return await unterSperre(callId, (client) => belegeAufVerbindung({ client, art: PLATZART.WARTEND, anfrage: { callId, tenantId } }));
     } catch (fehler) {
       return imZweifelVoll(fehler).entscheidung;
     }
@@ -104,14 +116,8 @@ export function makePostgresLeitungsplaetze(runner) {
   async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
     try {
       const grenzen = await ladeGrenzen();
-      return await unterSperre(callId, async (client, rows) => {
-        const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
-        if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
-          await client.query(WARTEPLATZ_LOESCHEN_SQL, [callId, RICHTUNG.WARTEND]);
-          await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], ablaufSekunden(weg, maxDauerS), RICHTUNG.AUSGEHEND]);
-        }
-        return { entscheidung };
-      });
+      const anfrage = { callId, tenantId, weg, maxDauerS, hoechstzahlKunde };
+      return { entscheidung: await unterSperre(callId, (client) => belegeAufVerbindung({ client, art: PLATZART.AUSGEHEND, anfrage, grenzen })) };
     } catch (fehler) {
       return imZweifelVoll(fehler);
     }
