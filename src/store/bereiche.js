@@ -1,4 +1,5 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
+import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
@@ -164,6 +165,23 @@ async function uebernimmAuftrag(speicher, sql, eingabe) {
   return true;
 }
 
+function nummernBereich(speicher) {
+  return {
+    nummerntauschKandidaten: async () => speicher.nummerntauschKandidaten(),
+    ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
+    registrierungAnhaengen: async (numberId, phoneNumberId) =>
+      speicher.registrierungAnhaengen(numberId, phoneNumberId),
+    aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
+    nummernsicht: async (tenantId) => {
+      const bild = await speicher.nummernbildVon(tenantId);
+      const zustand = { ...bild, tenants: speicher.load().tenants };
+      return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
+    },
+    aktiveNummern: async () =>
+      speicher.load().numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
+    };
+}
+
 function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
@@ -312,15 +330,7 @@ export function speicherBereiche(speicher) {
     abgleich: abgleichBereich(speicher),
     kuendigung: kuendigungBereich(speicher),
     ausfall: ausfallBereich(speicher),
-    nummern: {
-      nummerntauschKandidaten: async () => speicher.nummerntauschKandidaten(),
-      ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
-      registrierungAnhaengen: async (numberId, phoneNumberId) =>
-        speicher.registrierungAnhaengen(numberId, phoneNumberId),
-      aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
-      aktiveNummern: async () =>
-        speicher.load().numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
-    },
+    nummern: nummernBereich(speicher),
     nummernkauf: nummernkaufBereich(speicher),
   };
 }

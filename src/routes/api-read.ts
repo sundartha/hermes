@@ -9,16 +9,14 @@ import { anrufAusgewertet } from "../begriffe/call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../i18n/nummer-status-text.ts";
-import { activeNumberFor, numberStatusFor, publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
+import { publicCall, speicherBereiche, upcomingCalendar } from "../store.js";
 import { KUNDENPORTAL_PFAD } from "../begriffe/app-pfad.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 
-type Zustand = Parameters<typeof activeNumberFor>[0];
 type AnrufSicht = Parameters<typeof publicCall>[0];
 
 interface Speicher {
-  load: () => Zustand;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => { inputTokens: number; outputTokens: number; calls: number };
   getCall: (id: string | undefined) => unknown;
@@ -43,6 +41,7 @@ interface Bereiche {
     auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
+  nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
   konto: {
     tenantSubscription: (tenantId: string) => Promise<{
       zustand?: string | null;
@@ -79,7 +78,6 @@ interface Mandant {
   tenantOwnsCall: (call: unknown, tenantId: string) => boolean;
 }
 
-const aktiveNummerVon: (state: Zustand, tenantId: string) => string | null = activeNumberFor;
 const kalenderAb: (store: Speicher, tenantId: string) => Promise<unknown[]> = upcomingCalendar;
 
 export const STATE_CALLS = 30,
@@ -143,10 +141,9 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const s = store.load();
   const quota = tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
-  const numberStatus = numberStatusFor(s, tenantId);
-  const agentNummer = { number: aktiveNummerVon(s, tenantId), numberStatus };
+  const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
+  const { numberStatus } = agentNummer;
   res.json({
     statusLine: statuszeileAusKopie({
       sprache: language,
@@ -166,7 +163,7 @@ async function zeigeZustand({
     }),
     notifications: auszug.notifications.slice(0, STATE_NOTIFICATIONS),
     agent: {
-      number: aktiveNummerVon(s, tenantId),
+      number: agentNummer.number,
       numberStatus,
       numberStatusText: nummerStatusText(language, numberStatus),
       owner: ctx.ownerName,

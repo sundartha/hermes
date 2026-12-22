@@ -492,6 +492,7 @@ async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
+    nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
