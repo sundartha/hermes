@@ -143,6 +143,8 @@ store.elevenLabsPlaetze
 store.elevenLabsPlaetzeReserve
 store.kennzahlenDatabaseUrl
 store.queueBackend
+store.telnyxPlaetze
+store.telnyxPlaetzeReserve
 store.webhookZustellungLoeschtaktMs
 store.webhookZustellungZugriffFristMs
 telemetry.telemetryInstanceId
