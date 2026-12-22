@@ -61,10 +61,11 @@ async function zaehleGruppe(verbindung, mandanten) {
   return zaehlungen.reduce((summe, ergebnis) => summe + Number(ergebnis.rows[0].zahl), 0);
 }
 
-export function zaehleBestand(verbindung) {
+export function zaehleBestand(verbindung, { nurKunden = false } = {}) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
     let anrufe = 0;
+    if (nurKunden) return { kunden: mandanten.length, anrufe };
     for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
       anrufe += await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE));
     }
@@ -102,9 +103,13 @@ async function loescheMandant(verbindung, tabellen, mandant) {
   await verbindung.query(anweisungen.join("; "));
 }
 
+const WAISEN_AUDIT_SQL = `DELETE FROM audit_log WHERE tenant_id IS NULL AND (actor_sub = ANY(SELECT sub FROM account WHERE tenant_id = ANY($1::text[]))
+  OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS kennung WHERE strpos(coalesce(detail, ''), kennung) > 0))`;
+
 async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {
   await verbindung.query("BEGIN");
   try {
+    await verbindung.query(WAISEN_AUDIT_SQL, [mandanten.map(String)]);
     for (const mandant of mandanten) await loescheMandant(verbindung, tabellen, mandant);
     if ((await vorCommit()) !== true) throw new BestandDatenbankFehler(GRUND_NICHT_AUSGESETZT);
     await verbindung.query("COMMIT");
@@ -163,7 +168,7 @@ export async function oeffneBestandDatenbank(adresse) {
   });
   return {
     groesse: () => groesse(verbindung),
-    zaehleBestand: () => zaehleBestand(verbindung),
+    zaehleBestand: (optionen) => zaehleBestand(verbindung, optionen),
     loescheBestand: (optionen) => loescheBestand(verbindung, optionen),
     schliessen: () => verbindung.end().catch(() => undefined),
   };

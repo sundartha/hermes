@@ -271,9 +271,9 @@ function loeschen(_stufe, kontext) {
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, (basis) =>
     mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
       const vorher = await datenbank.groesse();
-      const vorhanden = (await datenbank.zaehleBestand()).kunden;
+      const vorhanden = (await datenbank.zaehleBestand({ nurKunden: true })).kunden;
       const ergebnis = vorhanden === 0 ? { geloescht: 0, grund: "", hermesZurueck: true } : await loescheMitAussetzen(kontext, datenbank, { werte, basis });
-      const rest = (await datenbank.zaehleBestand()).kunden;
+      const rest = (await datenbank.zaehleBestand({ nurKunden: true })).kunden;
       ergebnis.geloescht = Math.max(ergebnis.geloescht, vorhanden - rest);
       const nachher = await datenbank.groesse();
       return meldeLoeschen(kontext, { ...ergebnis, rest, groesseVorherBytes: vorher, groesseNachherBytes: nachher });
