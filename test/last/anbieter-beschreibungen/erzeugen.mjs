@@ -48,6 +48,7 @@ const AUSWAHL = Object.freeze({
       ["post", "/v1/convai/secrets"],
       ["patch", "/v1/convai/secrets/{secret_id}"],
       ["get", "/v1/convai/agents/{agent_id}"],
+      ["patch", "/v1/convai/agents/{agent_id}"],
     ],
     webhooks: [],
     schemas: [],

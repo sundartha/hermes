@@ -1,7 +1,7 @@
 {
  "quelle": "https://api.elevenlabs.io/openapi.json",
- "abgerufen": "2026-12-21",
- "sha256": "925f3e899b54b2948ab84536268a80633a4397a343d3e56d3206c0d7cabea6aa",
+ "abgerufen": "2026-12-22",
+ "sha256": "d539eaa80d077e5e6bfca069c65955209b7349ecf592ce8115a1804743e4cfe6",
  "openapi": "3.1.0",
  "info": {
   "version": "1.0"
@@ -959,7 +959,7 @@
       ]
      },
      "analysis_llm": {
-      "$ref": "#/components/schemas/LLM"
+      "$ref": "#/components/schemas/AnalysisLLM"
      },
      "archived": {
       "type": "boolean"
@@ -1487,6 +1487,38 @@
     ],
     "type": "object"
    },
+   "AnalysisLLM": {
+    "enum": [
+     "gpt-5",
+     "gpt-5.1",
+     "gpt-5.2",
+     "gpt-5.4-mini",
+     "gpt-5.4-nano",
+     "gpt-5.6-terra",
+     "gpt-5.6-luna",
+     "gpt-6-luna",
+     "gpt-6.1-terra",
+     "gpt-5-mini",
+     "gpt-5-nano",
+     "gemini-2.5-flash-lite",
+     "gemini-2.5-flash",
+     "gemini-3-pro-preview",
+     "gemini-3-flash-preview",
+     "gemini-3.1-pro-preview",
+     "gemini-3.1-flash-lite-preview",
+     "gemini-3.1-flash-lite",
+     "gemini-3.5-flash",
+     "gemini-3.6-flash",
+     "gemini-3.7-flash",
+     "gemini-3.8-flash",
+     "claude-sonnet-4-5",
+     "claude-sonnet-4-6",
+     "claude-sonnet-5-5",
+     "claude-haiku-5-5",
+     "deepseek-v41-flash"
+    ],
+    "type": "string"
+   },
    "AnalysisProperty": {
     "properties": {
      "allowed_values": {
@@ -1550,7 +1582,7 @@
      "llm": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/LLM"
+        "$ref": "#/components/schemas/AnalysisLLM"
        },
        {
         "type": "null"
@@ -8038,6 +8070,9 @@
         "type": "null"
        }
       ]
+     },
+     "wait_for_ack": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -8773,6 +8808,7 @@
      "gpt-6.1-sol",
      "gpt-6.1-terra",
      "gpt-6.2-astra",
+     "gpt-6.3-astra",
      "gpt-6.2-sol",
      "gpt-5-mini",
      "gpt-5-nano",
@@ -11108,7 +11144,7 @@
      "llm": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/LLM"
+        "$ref": "#/components/schemas/AnalysisLLM"
        },
        {
         "type": "null"
@@ -14494,10 +14530,51 @@
      },
      "guardrail_type": {
       "$ref": "#/components/schemas/GuardrailType"
+     },
+     "procedure": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TriggeredGuardrailProcedureModel"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
      "guardrail_type"
+    ],
+    "type": "object"
+   },
+   "TriggeredGuardrailProcedureModel": {
+    "properties": {
+     "procedure_id": {
+      "type": "string"
+     },
+     "procedure_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "version_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "procedure_id"
     ],
     "type": "object"
    },
@@ -18411,6 +18488,28 @@
  "paths": {
   "/v1/convai/agents/{agent_id}": {
    "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GetAgentResponseModel"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
     "responses": {
      "200": {
       "content": {

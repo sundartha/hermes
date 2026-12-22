@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { SCHLUESSELBUND_HINWEIS } from "../../scripts/lib/schluesselbund.mjs";
+import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { ELEVENLABS_PUSH_SCHLUESSEL as SCHLUESSEL, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteErsatz } from "../last/ersatz-starten.js";
+import { starteAttrappe } from "./attrappen-server.js";
+
+const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
+const SKRIPT = join(WURZEL, "scripts", "push-elevenlabs.mjs");
+const ZUORDNUNG = join(WURZEL, "elevenlabs", "agents.json");
+const PAKET = join(WURZEL, "package.json");
+const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
+const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
+const AGENT_PFAD = "/v1/convai/agents/";
+const ZEITGRENZE_MS = 120_000;
+const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
+const SICHERHEITSWERKZEUG_FEHLT = 44;
+
+function sicherheitsAttrappe() {
+  const verzeichnis = mkdtempSync(join(tmpdir(), "push-cli-security-"));
+  const datei = join(verzeichnis, "security");
+  writeFileSync(datei, `#!/bin/sh\nexit ${SICHERHEITSWERKZEUG_FEHLT}\n`);
+  chmodSync(datei, 0o755);
+  return verzeichnis;
+}
+
+const SICHERHEIT = sicherheitsAttrappe();
+
+function lesKoerper(anfrage) {
+  return new Promise((fertig) => {
+    let text = "";
+    anfrage.setEncoding("utf8");
+    anfrage.on("data", (teil) => (text += teil));
+    anfrage.on("end", () => fertig(text));
+  });
+}
+
+async function elevenLabsAttrappe(t, { patchStatus = HTTP_OK } = {}) {
+  const anfragen = [];
+  const stand = new Map();
+  const attrappe = await starteAttrappe(async (anfrage, antwort) => {
+    const roh = await lesKoerper(anfrage);
+    const pfad = anfrage.url.split("?")[0];
+    const agentId = pfad.startsWith(AGENT_PFAD) ? pfad.slice(AGENT_PFAD.length) : "";
+    const koerper = roh ? JSON.parse(roh) : undefined;
+    anfragen.push({ methode: anfrage.method, pfad, schluessel: anfrage.headers["xi-api-key"], koerper });
+    const status = anfrage.method === "PATCH" ? patchStatus : HTTP_OK;
+    if (anfrage.method === "PATCH" && status === HTTP_OK) stand.set(agentId, { ...koerper, agent_id: agentId });
+    antwort.writeHead(status, { "content-type": "application/json" });
+    antwort.end(JSON.stringify(status === HTTP_OK ? (stand.get(agentId) ?? { agent_id: agentId, name: "", conversation_config: {} }) : { detail: "Attrappe: Fehler" }));
+  });
+  t.after(() => attrappe.close());
+  return { url: attrappe.url, anfragen };
+}
+
+function push({ agentId, schluessel, basis, argumente = [] }) {
+  const umgebung = kindUmgebung({
+    NODE_ENV: "test",
+    PATH: `${SICHERHEIT}${delimiter}${process.env.PATH}`,
+    ELEVENLABS_AGENT_ID: agentId,
+    ELEVENLABS_API_KEY: schluessel,
+    ELEVENLABS_API_BASE: basis,
+  });
+  const kind = spawn(process.execPath, [SKRIPT, ...argumente], { cwd: WURZEL, env: umgebung, stdio: ["ignore", "pipe", "pipe"] });
+  let ausgabe = "";
+  for (const strom of [kind.stdout, kind.stderr]) strom.on("data", (teil) => (ausgabe += teil));
+  return new Promise((fertig) => kind.on("close", (code, signal) => fertig({ code, signal, ausgabe })));
+}
+
+const anAgent = (anfragen, agentId) => anfragen.filter((anfrage) => anfrage.pfad === `${AGENT_PFAD}${agentId}`);
+
+const UEBERTRAGUNGEN = [
+  { agentId: STAGING_ID, name: "Hermes Staging", fremd: PRODUKTION_ID },
+  { agentId: PRODUKTION_ID, name: "Hermes", fremd: STAGING_ID },
+];
+
+for (const { agentId, name, fremd } of UEBERTRAGUNGEN) {
+  test(`elevenlabs:push mit ELEVENLABS_AGENT_ID=${agentId} sendet genau ein PATCH an diesen Agenten mit name "${name}" und dem Schluessel, nichts an ${fremd}, und endet mit Exit 0`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const zuordnungVorher = readFileSync(ZUORDNUNG, "utf8");
+    const attrappe = await elevenLabsAttrappe(t);
+    const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
+    assert.equal(lauf.code, 0, `Exit 0 erwartet, Ausgabe:\n${lauf.ausgabe}`);
+    const patches = attrappe.anfragen.filter((anfrage) => anfrage.methode === "PATCH");
+    assert.equal(patches.length, 1, `genau ein PATCH erwartet, bekam ${JSON.stringify(attrappe.anfragen.map(({ methode, pfad }) => `${methode} ${pfad}`))}`);
+    assert.equal(patches[0].pfad, `${AGENT_PFAD}${agentId}`, "das PATCH geht an den Agenten aus ELEVENLABS_AGENT_ID");
+    assert.equal(patches[0].koerper?.name, name, "das PATCH traegt den Namen aus der Datei dieses Agenten");
+    assert.equal(patches[0].schluessel, SCHLUESSEL, "das PATCH traegt den gesetzten Schluessel im Kopf xi-api-key");
+    assert.deepEqual(anAgent(attrappe.anfragen, fremd), [], `keine Anfrage an den anderen Agenten ${fremd}`);
+    assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
+    assert.equal(readFileSync(ZUORDNUNG, "utf8"), zuordnungVorher, "elevenlabs/agents.json bleibt nach der Uebertragung byte-gleich");
+  });
+}
+
+test("elevenlabs:push wertet Argumente auf der Befehlszeile nicht aus: mit --pruefen uebertraegt er trotzdem genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await elevenLabsAttrappe(t);
+  const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url, argumente: ["--pruefen"] });
+  assert.equal(lauf.code, 0, `Exit 0 erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  assert.equal(anAgent(attrappe.anfragen, STAGING_ID).filter((anfrage) => anfrage.methode === "PATCH").length, 1, "genau ein PATCH an den Staging-Agenten");
+});
+
+const ABBRUECHE = [
+  { fall: "ohne Schluessel und ohne ID", agentId: "", schluessel: "", meldung: SCHLUESSELBUND_HINWEIS },
+  { fall: "ohne Schluessel mit unbekannter ID", agentId: "agent_x", schluessel: "", meldung: SCHLUESSELBUND_HINWEIS },
+  { fall: "ohne Schluessel mit der Staging-ID", agentId: STAGING_ID, schluessel: "", meldung: SCHLUESSELBUND_HINWEIS },
+  { fall: "mit Schluessel ohne ID", agentId: "", schluessel: SCHLUESSEL, meldung: "ELEVENLABS_AGENT_ID" },
+  { fall: "mit Schluessel und einer ID, die nicht in elevenlabs/agents.json steht", agentId: "agent_unbekannt", schluessel: SCHLUESSEL, meldung: "ELEVENLABS_AGENT_ID" },
+];
+
+for (const { fall, agentId, schluessel, meldung } of ABBRUECHE) {
+  test(`elevenlabs:push ${fall}: Exit ungleich 0, keine Anfrage, die Ausgabe nennt ${meldung === SCHLUESSELBUND_HINWEIS ? "den Schluessel-Hinweis" : meldung} und nie den Schluessel`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const attrappe = await elevenLabsAttrappe(t);
+    const lauf = await push({ agentId, schluessel, basis: attrappe.url });
+    assert.notEqual(lauf.code, 0, `Exit ungleich 0 erwartet, Ausgabe:\n${lauf.ausgabe}`);
+    assert.deepEqual(attrappe.anfragen, [], "die Attrappe empfaengt keine Anfrage");
+    assert.ok(lauf.ausgabe.includes(meldung), `die Ausgabe nennt ${JSON.stringify(meldung)}, bekam:\n${lauf.ausgabe}`);
+    assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
+  });
+}
+
+test("elevenlabs:push endet mit Exit ungleich 0, wenn ElevenLabs das PATCH mit HTTP 500 beantwortet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await elevenLabsAttrappe(t, { patchStatus: HTTP_FEHLER });
+  const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url });
+  assert.equal(attrappe.anfragen.filter((anfrage) => anfrage.methode === "PATCH").length, 1, "das PATCH wurde gesendet");
+  assert.notEqual(lauf.code, 0, `Exit ungleich 0 erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
+});
+
+test("package.json fuehrt @elevenlabs/cli fest in Version 1.20.0 unter dependencies, und elevenlabs:push startet scripts/push-elevenlabs.mjs", () => {
+  const paket = JSON.parse(readFileSync(PAKET, "utf8"));
+  assert.equal(paket.dependencies?.["@elevenlabs/cli"], "1.20.0", "das CLI steht mit fester Version unter dependencies, weil Render ohne Entwicklungspakete installieren kann");
+  assert.equal(paket.devDependencies?.["@elevenlabs/cli"], undefined, "das CLI steht nicht unter devDependencies");
+  assert.equal(paket.scripts?.["elevenlabs:push"], "node scripts/push-elevenlabs.mjs", "elevenlabs:push ruft den Aufruf ohne Schalter wie --ausfuehren auf");
+});
+
+test("elevenlabs:push gegen den Ersatz-Server endet mit Exit 0, und der Ersatz kennt den Weg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const lauf = await push({ agentId: STAGING_ID, schluessel: ERSATZ_ZUGANG_TESTWERT, basis: ersatz.url });
+  assert.equal(lauf.code, 0, `Exit 0 gegen den Ersatz-Server erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "der Push nutzt nur Wege, die der Ersatz umsetzt");
+});

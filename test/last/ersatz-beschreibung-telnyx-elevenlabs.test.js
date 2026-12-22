@@ -432,6 +432,11 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
     ),
   "GET /v1/convai/agents/{agent_id}": (ersatz) =>
     ersatz.hole(`/v1/convai/agents/${AGENT_ID}`, { headers: EL_KOPF }),
+  "PATCH /v1/convai/agents/{agent_id}": (ersatz) =>
+    ersatz.hole(
+      `/v1/convai/agents/${AGENT_ID}`,
+      json("PATCH", { name: "Hermes Staging", conversation_config: { tts: { speed: 1.2 } } }, EL_KOPF),
+    ),
 });
 
 async function pruefeAntwortenDesDiensts({ lauf, dienst, aufrufe }) {
