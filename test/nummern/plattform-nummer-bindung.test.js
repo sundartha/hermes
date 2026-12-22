@@ -19,7 +19,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, NUMBER_HOLD_REASON, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { attemptContractEndCleanup } from "../../src/billing/eingang.ts";
+import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
 import { fakeProvisioner } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -151,29 +151,34 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
         if (tenant) Object.assign(tenant, patch);
         return tenant ?? null;
       },
+      tenantsPendingContractEndCleanup: () => state.tenants.filter((tenant) => tenant.numberReleasePending),
     };
   }
-  const bound = seedTenantWithNumber({ bound: true });
-  const boundResult = await attemptContractEndCleanup({
+  const mitOffenemVermerk = (state) => {
+    const mandant = state.tenants.find((tenant) => tenant.id === "t1");
+    mandant.numberReleasePending = true;
+    return state;
+  };
+  const vermerkVon = (state) => state.tenants.find((tenant) => tenant.id === "t1").numberReleasePending;
+  const bound = mitOffenemVermerk(seedTenantWithNumber({ bound: true }));
+  await runContractEndCleanupSweep({
     store: fakeContractStore(bound),
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
-    tenantId: "t1",
   });
-  assert.equal(boundResult.numberReleasePending, true);
+  assert.equal(vermerkVon(bound), true);
 
-  const free = seedTenantWithNumber({ bound: false });
-  const freeResult = await attemptContractEndCleanup({
+  const free = mitOffenemVermerk(seedTenantWithNumber({ bound: false }));
+  await runContractEndCleanupSweep({
     store: fakeContractStore(free),
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
-    tenantId: "t1",
   });
-  assert.equal(freeResult.numberReleasePending, false);
+  assert.equal(vermerkVon(free), false);
 });
 
 test("T9 (DSGVO): Loeschung entfernt ALLE personenbezogenen Daten, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {

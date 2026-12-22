@@ -605,3 +605,89 @@ test("Abrechnung-Eingang: src/elevenlabs/outbound.js holt die Fassade erst beim 
     `${AUSGEHEND} holt die Kostenbelege per import("${FASSADE_BEIM_AUFRUF}") mit festem Text beim Sichern des Anbieter-Ergebnisses`,
   );
 });
+
+const NAMEN_MIT_WIRKUNG_NUR_IM_BEREICH = [
+  "attemptContractEndCleanup",
+  "activatePaidTenant",
+  "verifyStripeSignature",
+  "attemptCancellationMailConfirm",
+  "ensureCustomer",
+  "customerMatches",
+  "runPriceDriftSweep",
+];
+const FESTE_LISTE_REINER_NAMEN = [
+  "PLAN_SLUGS",
+  "PREIS_URTEIL",
+  "priceDriftBucket",
+  "EL_BELEG_ABLEHNUNG",
+  "EL_BELEG_QUELLE",
+  "buildCancellationMailText",
+];
+const FESTE_BEISPIELE = "test/abrechnung/betraege-feste-beispiele.test.js";
+const RECHENFUNKTION_DER_BEISPIELE = /\brechenfunktion\(\s*["'`](\w+)["'`]/g;
+const BENANNTE_IMPORTE =
+  /\b(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'`]([^"'`]+)["'`]|\{([^}]*)\}\s*=\s*await\s+import\s*\(\s*["'`]([^"'`]+)["'`]\s*\)/g;
+
+function quellname(teil) {
+  const ohneTyp = teil.trim().replace(/^type\s+/, "");
+  const [name] = ohneTyp.split(/\s+as\s+|\s*:\s*/);
+  return name.trim();
+}
+
+function namenInKlammern(liste) {
+  return liste.split(",").map(quellname).filter(Boolean);
+}
+
+function nutzerDerAbrechnung(datei) {
+  if (datei.startsWith("scripts/")) return true;
+  return datei.startsWith("src/") && bausteinVon(datei) !== ABRECHNUNG;
+}
+
+function namenAusDerAbrechnung(datei) {
+  return [...inhalt(datei).matchAll(BENANNTE_IMPORTE)].flatMap(
+    ([, klammer, angabe, zerlegt, dynamisch]) => {
+      const nach = ziel(datei, angabe ?? dynamisch);
+      return nach && bausteinVon(nach) === ABRECHNUNG ? namenInKlammern(klammer ?? zerlegt) : [];
+    },
+  );
+}
+
+function genutzteNamen() {
+  const ausDemDienst = QUELLDATEIEN.filter(nutzerDerAbrechnung).flatMap(namenAusDerAbrechnung);
+  const ausDenBeispielen = [...inhalt(FESTE_BEISPIELE).matchAll(RECHENFUNKTION_DER_BEISPIELE)].map(
+    ([, name]) => name,
+  );
+  return new Set([...ausDemDienst, ...ausDenBeispielen, ...FESTE_LISTE_REINER_NAMEN]);
+}
+
+test("Abrechnung-Eingang: die Fassade reicht die sieben Namen mit Wirkung, die nur Tests an Innenteile binden, nicht weiter", async () => {
+  const eingang = await import("../../src/billing/eingang.ts");
+  const nochDa = NAMEN_MIT_WIRKUNG_NUR_IM_BEREICH.filter((name) => name in eingang);
+  assert.deepEqual(
+    nochDa,
+    [],
+    `${EINGANG} reicht diese Namen noch weiter, obwohl der Dienst sie außerhalb der Abrechnung nicht nutzt: ${nochDa.join(", ")}`,
+  );
+});
+
+test("Abrechnung-Eingang: jeder Name der Fassade hat einen Nutzer außerhalb der Abrechnung, steht im Test mit festen Beispielen oder in der festen Liste", async () => {
+  const eingang = await import("../../src/billing/eingang.ts");
+  const genutzt = genutzteNamen();
+  const ohneNutzer = Object.keys(eingang).filter((name) => !genutzt.has(name));
+  assert.deepEqual(
+    ohneNutzer,
+    [],
+    `${EINGANG} reicht Namen weiter, die außerhalb der Abrechnung niemand importiert und die weder in ${FESTE_BEISPIELE} noch in der festen Liste stehen: ${ohneNutzer.join(", ")}`,
+  );
+});
+
+test("Abrechnung-Eingang: ein Name, den nur Tests über die Fassade holen, zählt nicht als genutzt, ein Name aus import() unter src/ schon", () => {
+  const genutzt = genutzteNamen();
+  assert.equal(genutzt.has("ensureCustomer"), false, "ensureCustomer nutzt außerhalb der Abrechnung nur ein Test");
+  assert.equal(
+    genutzt.has("recordElevenLabsKostenBelege"),
+    true,
+    "src/elevenlabs/outbound.js holt recordElevenLabsKostenBelege per import()",
+  );
+  assert.equal(genutzt.has("makePriceDriftWatch"), true, "src/server.js importiert makePriceDriftWatch");
+});

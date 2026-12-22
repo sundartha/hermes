@@ -1,17 +1,14 @@
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-export { activatePaidTenant, profileAuditDetail } from "./activation.ts";
+export { profileAuditDetail } from "./activation.ts";
 export {
-  attemptCancellationMailConfirm,
   buildCancellationMailText,
   runCancellationMailSweep,
 } from "./cancellation-mail.ts";
 export {
-  customerMatches,
-  ensureCustomer,
   startCheckoutWithStaleCustomerHeal,
 } from "./card-setup.ts";
-export { attemptContractEndCleanup, runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
+export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export {
   bookEstimatedTokenUsage,
@@ -29,7 +26,6 @@ export {
   makePriceDriftWatch,
   PREIS_URTEIL,
   priceDriftBucket,
-  runPriceDriftSweep,
 } from "./price-drift-watch.ts";
 export { PROVISION_REASON, provisionAuditDetail, provisionReason } from "./provision-outcome.ts";
 export { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
@@ -51,7 +47,6 @@ export {
   seitenSprache,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
-export { verifyStripeSignature } from "./webhook.ts";
 export {
   anrufFuehrtTelnyxSip,
   elBelegBetrag,

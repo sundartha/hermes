@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { ESLint } from "eslint";
 
-import { verifyStripeSignature } from "../../src/billing/eingang.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";
@@ -85,10 +84,11 @@ test("Stripe-Route: gültige Signatur -> received", async () => {
   assert.deepEqual(res.body, { received: true });
 });
 
-test("Stripe: Signaturkopf, der kein Text ist, gilt als ungültig", () => {
-  const nowS = Math.floor(Date.now() / MS_PER_SECOND);
+test("Stripe: Signaturkopf, der kein Text ist, gilt als ungültig", async () => {
   for (const signatureHeader of [5, null, ["t=1"], {}]) {
-    assert.equal(verifyStripeSignature({ rawBody: BODY, signatureHeader, secret: SECRET, nowS }), false);
+    const res = await stripeAntwort({ "stripe-signature": signatureHeader });
+    assert.equal(res.statusCode, HTTP_BAD_REQUEST, JSON.stringify(signatureHeader));
+    assert.deepEqual(res.body, { error: "invalid_signature" });
   }
 });
 

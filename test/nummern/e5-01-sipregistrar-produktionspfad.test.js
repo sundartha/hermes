@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attemptContractEndCleanup } from "../../src/billing/eingang.ts";
+import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { sipRegistrarWennAktiv } from "../../src/elevenlabs/nummern-registrierung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -20,7 +20,7 @@ const fakeLogger = () => ({ log: () => {}, warn: () => {} });
 
 function seedState(over = {}) {
   return {
-    tenants: [{ id: TENANT, zustand: "beendet" }],
+    tenants: [{ id: TENANT, zustand: "beendet", numberReleasePending: true }],
     numbers: [
       {
         id: "n1",
@@ -56,21 +56,20 @@ function fakeStore(state) {
   };
 }
 
-test("E5-01: attemptContractEndCleanup reicht sipRegistrar an die Freigabe durch - genau EIN Loeschversuch mit der richtigen Kennung", async () => {
+test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - genau EIN Loeschversuch mit der richtigen Kennung", async () => {
   const state = seedState();
   const sipRegistrar = fakeSipRegistrar();
 
-  const result = await attemptContractEndCleanup({
+  await runContractEndCleanupSweep({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
-    tenantId: TENANT,
     sipRegistrar,
   });
 
-  assert.equal(result.numberReleasePending, false);
+  assert.equal(state.tenants[0].numberReleasePending, false);
   assert.equal(state.numbers[0].status, NUMBER_STATUS.RELEASED);
   assert.deepEqual(
     sipRegistrar.removeCalls,
@@ -79,19 +78,18 @@ test("E5-01: attemptContractEndCleanup reicht sipRegistrar an die Freigabe durch
   );
 });
 
-test("E5-01 Positiv-Kontrolle: attemptContractEndCleanup OHNE sipRegistrar -> Freigabe byte-identisch zum Bestand, 0 EL-Aufrufe", async () => {
+test("E5-01 Positiv-Kontrolle: Vertragsende-Lauf OHNE sipRegistrar -> Freigabe byte-identisch zum Bestand, 0 EL-Aufrufe", async () => {
   const state = seedState();
 
-  const result = await attemptContractEndCleanup({
+  await runContractEndCleanupSweep({
     store: fakeStore(state),
     numberProvisioner: fakeProvisioner(),
     nummernFreigabe,
     auditStore: fakeAudit(),
     logger: fakeLogger(),
-    tenantId: TENANT,
   });
 
-  assert.equal(result.numberReleasePending, false);
+  assert.equal(state.tenants[0].numberReleasePending, false);
   assert.equal(state.numbers[0].status, NUMBER_STATUS.RELEASED, "Freigabe laeuft unveraendert - der EL-Schritt ist rein additiv");
 });
 

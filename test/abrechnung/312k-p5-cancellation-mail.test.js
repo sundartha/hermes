@@ -3,11 +3,7 @@ import assert from "node:assert/strict";
 import { makeAccounts } from "../../src/web-auth.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeAuditStore } from "../../src/audit-store.js";
-import {
-  attemptCancellationMailConfirm,
-  runCancellationMailSweep,
-  buildCancellationMailText,
-} from "../../src/billing/eingang.ts";
+import { runCancellationMailSweep, buildCancellationMailText } from "../../src/billing/eingang.ts";
 import {
   KUENDIGUNG,
   aboGeaendert,
@@ -143,11 +139,11 @@ test("Happy Path: Versand gelingt - richtige Adresse, Text mit Tarif+Wirkungsdat
   const mailer = successfulMailer();
   const audit = fakeAudit();
 
-  const stillPending = await attemptCancellationMailConfirm({
-    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
 
-  assert.equal(stillPending, false);
+  assert.equal(s.tenants[0].cancellationMailPending, false);
   assert.equal(mailer.calls.length, 1);
   assert.equal(mailer.calls[0].to, KUNDE_EMAIL);
   assert.match(mailer.calls[0].text, /Starter/);
@@ -161,11 +157,11 @@ test("Pflichttest 3: SMTP nicht konfiguriert (mailer=null) -> kein Versuch, Verm
   const accounts = fakeAccounts(KUNDE_EMAIL);
   const audit = fakeAudit();
 
-  const stillPending = await attemptCancellationMailConfirm({
-    store, mailer: null, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer: null, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
 
-  assert.equal(stillPending, true, "bleibt offen vermerkt");
+  assert.equal(s.tenants[0].cancellationMailPending, true, "bleibt offen vermerkt");
   assert.equal(s.tenants[0].cancellationMailPending, true);
   assert.equal(accounts.calls.length, 0, "kein Adress-Lookup ohne Mailer");
   assert.ok(
@@ -182,11 +178,11 @@ test("Pflichttest 4: keine Empfaengeradresse hinterlegt -> kein Versandversuch, 
   const mailer = successfulMailer();
   const audit = fakeAudit();
 
-  const stillPending = await attemptCancellationMailConfirm({
-    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
 
-  assert.equal(stillPending, true);
+  assert.equal(s.tenants[0].cancellationMailPending, true);
   assert.equal(mailer.calls.length, 0, "kein Versandversuch ohne Adresse");
   assert.ok(
     audit.records.some(
@@ -202,10 +198,10 @@ test("Pflichttest 2: Mailserver nicht erreichbar -> Vermerk bleibt offen, spaete
   const mailer = flakyMailer();
   const audit = fakeAudit();
 
-  const first = await attemptCancellationMailConfirm({
-    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
-  assert.equal(first, true, "erster Versuch scheitert -> offen");
+  assert.equal(s.tenants[0].cancellationMailPending, true, "erster Versuch scheitert -> offen");
   assert.equal(s.tenants[0].cancellationMailPending, true, "am Tenant offen vermerkt");
   assert.deepEqual(
     store.tenantsPendingCancellationMail().map((t) => t.id),
@@ -231,8 +227,8 @@ test("Pflichttest 5: zweiter Durchlauf nach Erfolg schickt NICHT erneut (Idempot
   const mailer = successfulMailer();
   const audit = fakeAudit();
 
-  await attemptCancellationMailConfirm({
-    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
   assert.deepEqual(store.tenantsPendingCancellationMail(), [], "kein offener Rest mehr");
 
@@ -243,10 +239,10 @@ test("Pflichttest 5: zweiter Durchlauf nach Erfolg schickt NICHT erneut (Idempot
   assert.equal(sweep.attempted, 0, "der Selektor liefert leer -> der Sweep ruehrt den Tenant nicht an");
   assert.equal(mailer.calls.length, 1, "kein zweiter Versand");
 
-  const secondDirect = await attemptCancellationMailConfirm({
-    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer, accounts, config: fakeConfig(), auditStore: audit, logger: fakeLogger(),
   });
-  assert.equal(secondDirect, false, "bereits bestaetigt gilt als erledigt");
+  assert.equal(s.tenants[0].cancellationMailPending, false, "bereits bestaetigt gilt als erledigt");
   assert.equal(mailer.calls.length, 1, "immer noch kein zweiter Versand");
   assert.equal(accounts.calls.length, 1, "kein zweiter Adress-Lookup, sobald bestaetigt");
 });
@@ -268,8 +264,8 @@ test("Pflichttest 6: weder Passwort noch Empfaengeradresse erscheinen in Log ode
   const audit = fakeAudit();
   const logger = fakeLogger();
 
-  await attemptCancellationMailConfirm({
-    store, mailer: failingMailer, accounts, config: fakeConfig(), auditStore: audit, logger, tenantId: TENANT,
+  await runCancellationMailSweep({
+    store, mailer: failingMailer, accounts, config: fakeConfig(), auditStore: audit, logger,
   });
 
   const logText = logger.lines.join("\n");
@@ -338,11 +334,11 @@ test("Fortsetzen nach Kuendigung ohne Mailer: der naechste Sweep verschickt kein
     assert.equal(mailer.calls.length, 0, "Kündigungsbestätigung nach Rücknahme der Kündigung verschickt");
     assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "Vermerk bleibt offen");
 
-    const stillPending = await attemptCancellationMailConfirm({
+    await runCancellationMailSweep({
       store: h.store, mailer, accounts: makeAccounts(h.runner), config: fakeConfig(), auditStore: makeAuditStore(h.runner),
-      logger: fakeLogger(), tenantId: TENANT_M,
+      logger: fakeLogger(),
     });
-    assert.equal(stillPending, true, "direkter Versuch meldet den Vermerk als offen");
+    assert.equal(h.store.cancellationMailPending(TENANT_M).pending, true, "direkter Versuch meldet den Vermerk als offen");
     assert.equal(mailer.calls.length, 0, "auch der direkte Versuch verschickt nichts");
   });
 });
@@ -396,17 +392,21 @@ function h4aSammler() {
   return { lines, warn: (m) => lines.push(String(m)), log: () => {} };
 }
 
-function h4aMailStore() {
+function h4aMailStore(erledigt = []) {
   return {
+    tenantsPendingCancellationMail: () => [{ id: H4A_TENANT }],
     cancellationMailPending: () => ({ pending: true, receivedAt: "2026-08-12T10:15:00.000Z" }),
     tenantSubscription: () => ({ planSlug: "starter", currentPeriodEnd: 1896134400 }),
-    setCancellationMailPending: () => null,
+    setCancellationMailPending: (tenantId, patch) => {
+      if (patch?.pending === false) erledigt.push(tenantId);
+      return null;
+    },
   };
 }
 
 async function h4aSendeMitFehler(fehler) {
   const logger = h4aSammler();
-  await attemptCancellationMailConfirm({
+  await runCancellationMailSweep({
     store: h4aMailStore(),
     mailer: {
       sendMail: () => {
@@ -417,7 +417,6 @@ async function h4aSendeMitFehler(fehler) {
     config: { server: { publicUrl: "https://sundartha.example" } },
     auditStore: { record: async () => {} },
     logger,
-    tenantId: H4A_TENANT,
   });
   return logger.lines.join("\n");
 }
@@ -446,35 +445,37 @@ test("h4a: Versandfehler mit Code loggt den Code, ohne Code den Namen, sonst 'er
 
 test("h4a: Aufräumfehler der Mail nennt die Meldung, bei geworfenem Text den Text", async () => {
   const logger = h4aSammler();
+  const erledigt = [];
   const store = {
+    tenantsPendingCancellationMail: () => [{ id: H4A_TENANT }],
     cancellationMailPending: () => {
       throw "kaputt";
     },
+    setCancellationMailPending: (tenantId) => void erledigt.push(tenantId),
   };
-  const ergebnis = await attemptCancellationMailConfirm({
+  await runCancellationMailSweep({
     store,
     mailer: null,
     accounts: {},
     config: {},
     logger,
-    tenantId: H4A_TENANT,
   });
-  assert.equal(ergebnis, true);
+  assert.deepEqual(erledigt, [], "der Vermerk bleibt offen");
   assert.match(logger.lines.join("\n"), /Aufraeumen fehlgeschlagen tenant=t_h4a: kaputt$/);
 });
 
 
 test("h4a: ohne eigenen Audit-Speicher läuft die Mail ohne SMTP sauber durch und bleibt offen", async () => {
   const logger = h4aSammler();
-  const ergebnis = await attemptCancellationMailConfirm({
-    store: h4aMailStore(),
+  const erledigt = [];
+  await runCancellationMailSweep({
+    store: h4aMailStore(erledigt),
     mailer: null,
     accounts: {},
     config: {},
     logger,
-    tenantId: H4A_TENANT,
   });
-  assert.equal(ergebnis, true);
+  assert.deepEqual(erledigt, [], "der Vermerk bleibt offen");
   assert.equal(logger.lines.length, 1);
   assert.match(logger.lines[0], /SMTP nicht konfiguriert - Bestaetigung offen tenant=t_h4a$/);
 });

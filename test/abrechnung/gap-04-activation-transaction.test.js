@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activatePaidTenant } from "../../src/billing/eingang.ts";
 import {
   makeDefaultState,
   registerTenant,
@@ -12,6 +11,9 @@ import {
   clearSuspendedAt,
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
+import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
+
+const HTTP_OK = 200;
 
 function storeOn(s) {
   return {
@@ -32,20 +34,21 @@ function fakeAccounts() {
   return { calls, setStatus: async (t, st) => calls.setStatus.push([t, st]) };
 }
 
-test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async () => {
+test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_gap04", {});
   setTenantSubscription(s, "t_gap04", { planSlug: "starter" });
   const accounts = fakeAccounts();
 
-  await activatePaidTenant({
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts,
     provision: async () => ({ ok: false, fehler: "global_cap" }),
-    billing: undefined,
     tenant: "t_gap04",
   });
 
+  assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning scheitert");
+  assert.deepEqual(antwort.body, { received: true });
   assert.ok(
     kycReached(s, "t_gap04", KYC_OUTBOUND_MIN),
     "Vorbedingung: KYC wurde angehoben (activation.js setzt es unbedingt, vor dem geklaerten Ergebnis)",

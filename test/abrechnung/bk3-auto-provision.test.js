@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import { verifyStripeSignature } from "../../src/billing/eingang.ts";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { makeDefaultState, registerTenant, setTenantGeo, findTenant } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { makePgTestStore } from "../pg-helpers.js";
-import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { kundeAnlegen, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { signaturKopf, stripeMeldungSenden } from "../helpers/stripe-meldung-an-route.js";
 
 const HIGH = 100;
 const SECRET = "whsec_bk3_test";
-const NOW = 1_700_000_000;
+const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
 
 test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
   const s = makeDefaultState();
@@ -106,24 +106,30 @@ test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
   assert.deepEqual(s.numbers, []);
 });
 
-test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent", async () => {
+test("BK3-T4 signierter active-Webhook -> eine Dry-Run-Nummer, Retry idempotent", async (t) => {
   const { store } = await makePgTestStore();
   const s = store.load();
   registerTenant(s, "t4", {});
+  kundeAnlegen(store, "t4", "cus_t4");
   const body = JSON.stringify({
     type: "customer.subscription.created",
     data: { object: { id: "sub_4", customer: "cus_t4" } },
   });
-  const mac = crypto.createHmac("sha256", SECRET).update(`${NOW}.${body}`).digest("hex");
-  assert.equal(verifyStripeSignature({ rawBody: body, signatureHeader: `t=${NOW},v1=${mac}`, secret: SECRET, nowS: NOW }), true);
 
   const provision = async (tenant) => {
     const r = requestNumberForPaidTenant(s, { tenantId: tenant, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
     return r.ok ? { ok: true, wert: { ...r.wert } } : { ok: false, fehler: r.fehler };
   };
   const abos = [stripeAbo({ id: "sub_4" })];
-  await abgleichMitAbos({ tenant: "t4", store, abos, provision });
-  await abgleichMitAbos({ tenant: "t4", store, abos, provision });
+  const falsch = await stripeMeldungSenden(t, { store, koerper: body, kopf: signaturKopf(body, { geheimnis: SECRET }), abos, provision });
+  assert.equal(falsch.statusCode, HTTP_BAD_REQUEST, "eine mit fremdem Geheimnis signierte Meldung wird abgewiesen");
+  assert.deepEqual(falsch.body, { error: "invalid_signature" });
+  assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 0, "die abgewiesene Meldung kauft keine Nummer");
+
+  const erste = await stripeMeldungSenden(t, { store, koerper: body, abos, provision });
+  assert.equal(erste.statusCode, HTTP_OK);
+  assert.deepEqual(erste.body, { received: true }, "die gültig signierte Meldung wird angenommen");
+  await stripeMeldungSenden(t, { store, koerper: body, abos, provision });
   assert.equal(s.numbers.filter((n) => n.tenantId === "t4").length, 1, "Retry kauft nicht doppelt");
   assert.equal(s.numbers[0].status, NUMBER_STATUS.PROVISIONING);
 });

@@ -1,10 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
-import {
-  attemptContractEndCleanup,
-  runContractEndCleanupSweep,
-} from "../../src/billing/eingang.ts";
+import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { makeWorkosManagement } from "../../src/workos-management.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -78,18 +75,22 @@ const successfulWorkos = () => {
   };
 };
 
-test("attemptContractEndCleanup: Kopie beendet - Nummer freigegeben, Vermerk false, durabler Audit, kein Login geloescht", async () => {
-  const s = seedState();
+test("Vertragsende-Lauf: Kopie beendet - Nummer freigegeben, Vermerk false, durabler Audit, kein Login geloescht", async () => {
+  const s = seedState({ tenants: [{ id: TENANT, idpSubject: WORKOS_SUBJECT, zustand: KOPIE_BEENDET, numberReleasePending: true }] });
   const store = fakeStore(s);
   const prov = fakeProvisioner();
   const audit = fakeAudit();
   const workos = successfulWorkos();
 
-  const result = await attemptContractEndCleanup({
-    store, numberProvisioner: prov, nummernFreigabe, workos, auditStore: audit, logger: fakeLogger(), tenantId: TENANT,
+  await runContractEndCleanupSweep({
+    store, numberProvisioner: prov, nummernFreigabe, workos, auditStore: audit, logger: fakeLogger(),
   });
 
-  assert.deepEqual(result, { numberReleasePending: false }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
+  assert.deepEqual(
+    Object.keys(s.tenants[0]).filter((feld) => feld.endsWith("Pending")),
+    ["numberReleasePending"],
+    "es gibt nur noch den Vermerk zur Nummern-Freigabe",
+  );
   assert.equal(s.numbers[0].status, NUMBER_STATUS.RELEASED, "Nummer wurde freigegeben");
   assert.deepEqual(workos.calls, [], "das Abo-Ende loescht kein Login bei WorkOS");
   assert.equal(s.tenants[0].numberReleasePending, false, "am Tenant persistiert");
@@ -265,35 +266,45 @@ function h4aSammler() {
   return { lines, warn: (m) => lines.push(String(m)), log: () => {} };
 }
 
+function h4aVermerk() {
+  const vermerk = { numberReleasePending: true };
+  return {
+    vermerk,
+    tenantsPendingContractEndCleanup: () => (vermerk.numberReleasePending ? [{ id: H4A_TENANT }] : []),
+    setContractEndCleanupPending: (tenantId, patch) => {
+      if (tenantId === H4A_TENANT) Object.assign(vermerk, patch);
+      return null;
+    },
+  };
+}
+
 test("h4a: ohne Nummern-Provisioner bleibt die Freigabe offen und das Log nennt den Mandanten", async () => {
   const logger = h4aSammler();
-  const store = {
-    tenantSubscription: beendeteKopie,
-    setContractEndCleanupPending: () => null,
-  };
-  const ergebnis = await attemptContractEndCleanup({ store, numberProvisioner: null, logger, tenantId: H4A_TENANT });
-  assert.deepEqual(ergebnis, { numberReleasePending: true }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
+  const { vermerk, ...speicher } = h4aVermerk();
+  const store = { ...speicher, tenantSubscription: beendeteKopie };
+  await runContractEndCleanupSweep({ store, numberProvisioner: null, logger });
+  assert.deepEqual(vermerk, { numberReleasePending: true }, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
   assert.equal(logger.lines.length, 1, "kein Logeintrag zu einer Login-Loeschung");
   assert.match(logger.lines[0], /kein Nummern-Provisioner injiziert - Freigabe offen tenant=t_h4a$/);
 });
 
 test("h4a: Fehler bei der Nummern-Freigabe im Vertragsende nennt Meldung bzw. Text", async () => {
   const logger = h4aSammler();
+  const { vermerk, ...speicher } = h4aVermerk();
   const store = {
+    ...speicher,
     load: () => {
       throw new Error("load kaputt");
     },
     tenantSubscription: beendeteKopie,
-    setContractEndCleanupPending: () => null,
   };
-  const ergebnis = await attemptContractEndCleanup({
+  await runContractEndCleanupSweep({
     store,
     numberProvisioner: { releaseNumber: async () => null },
     nummernFreigabe,
     auditStore: { record: async () => {} },
     logger,
-    tenantId: H4A_TENANT,
   });
-  assert.equal(ergebnis.numberReleasePending, true);
+  assert.equal(vermerk.numberReleasePending, true);
   assert.match(logger.lines.join("\n"), /Nummern-Freigabe fehlgeschlagen tenant=t_h4a: load kaputt$/);
 });
