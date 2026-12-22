@@ -6,12 +6,13 @@ import pg from "pg";
 import { parse } from "yaml";
 
 import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
+import { GROESSE_GRENZE_BYTES } from "../../scripts/last/bestand-stufen.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { EREIGNISSE, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, laeuft, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -72,6 +73,7 @@ const STANDARD_LOESCHEN = Object.freeze({
   healthzTrotzAussetzen: false,
   ausgesetztBeimCommit: true,
   loeschFehler: null,
+  vorbereitenFehler: null,
   kommtZurueck: true,
   commitDanach: COMMIT,
   umgebung: {},
@@ -126,6 +128,11 @@ function datenbankAttrappe(einstellungen, stand) {
       zaehleBestand: async () => {
         stand.ablauf.push("db:zaehlen");
         return { kunden: zustand.kunden, anrufe: zustand.kunden };
+      },
+      bereiteLoeschenVor: async () => {
+        stand.ablauf.push("db:vorbereiten");
+        if (einstellungen.vorbereitenFehler) throw einstellungen.vorbereitenFehler;
+        return { mandanten: zustand.kunden };
       },
       loescheBestand: async ({ vorCommit }) => {
         stand.ablauf.push("db:loeschen");
@@ -258,6 +265,17 @@ test("Bestand H3 Loeschen: scheitert das Loeschen, wird Hermes trotzdem fortgese
   const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
   assert.notEqual(code, 0, "der Lauf ist rot");
   assert.ok(stelle(stand, "render:fortsetzen") > stelle(stand, "db:loeschen"), "Hermes bleibt nicht ausgesetzt");
+});
+
+test("Bestand H3 Loeschen: scheitert die Vorbereitung des Loeschens, wird Hermes nicht ausgesetzt, nichts geloescht und der Lauf ist rot", async () => {
+  const fehler = new (datenbankModul.BestandDatenbankFehler ?? Error)("datenbank_fehler");
+  const { stand, optionen } = loeschAufbau({ vorbereitenFehler: fehler });
+  const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
+  assert.notEqual(code, 0, "der Lauf ist rot");
+  assert.ok(stelle(stand, "db:vorbereiten") >= 0, `das Loeschen wird vor dem Aussetzen vorbereitet, war ${stand.ablauf.join(" ")}`);
+  assert.equal(stelle(stand, "render:aussetzen"), -1, "fuer einen vorhersehbaren Fehler wird Hermes nicht ausgesetzt");
+  assert.equal(stelle(stand, "db:loeschen"), -1, "ohne Vorbereitung wird nicht geloescht");
+  assert.equal(ergebnisZeile(stand).grund, "datenbank_fehler", "das Ergebnis nennt den festen Grund");
 });
 
 const ROTE_NACHLAEUFE = [
@@ -626,6 +644,30 @@ test("Bestand H3 Workflow: der Fortsetzen-Schritt haengt an der Ausgabe ausgeset
 const HANDSTART = { event_name: "workflow_dispatch", ref: "refs/heads/master", repository: "sundartha/hermes" };
 const STUFEN = ["S1", "S2", "S3"];
 
+function laufendeJobs(jobs, kontext) {
+  const ergebnisse = {};
+  const offen = new Set(Object.keys(jobs));
+  while (offen.size > 0) {
+    const bereit = [...offen].filter((name) => [].concat(jobs[name].needs ?? []).every((vorjob) => vorjob in ergebnisse));
+    assert.ok(bereit.length > 0, "die Jobs in bestand.yml haengen nicht im Kreis voneinander ab");
+    for (const name of bereit) {
+      const vorjobe = [].concat(jobs[name].needs ?? []);
+      const alleErfolgreich = vorjobe.every((vorjob) => ergebnisse[vorjob] === "success");
+      const status = { always: () => true, success: () => alleErfolgreich, failure: () => false, cancelled: () => false };
+      const needs = Object.fromEntries(vorjobe.map((vorjob) => [vorjob, { result: ergebnisse[vorjob], outputs: {} }]));
+      ergebnisse[name] = laeuft(jobs[name].if, { ...kontext, needs }, status) ? "success" : "skipped";
+      offen.delete(name);
+    }
+  }
+  return Object.keys(ergebnisse).filter((name) => ergebnisse[name] === "success").sort();
+}
+
+test("Bestand H3 Workflow: bei bestand loeschen laeuft genau der Job loeschen, ohne Vorjob, der wegen eines Anlegens oder eines wartenden Staging-Laufs abbricht", () => {
+  const kontext = { github: HANDSTART, inputs: { bestand: "loeschen" } };
+  assert.deepEqual(laufendeJobs(JOBS, kontext), ["loeschen"], "bei loeschen startet kein weiterer Job in bestand.yml");
+  assert.equal(JOBS.loeschen?.needs, undefined, "der Job loeschen wartet auf keinen Vorjob");
+});
+
 function abbrechendeGruppen(datei) {
   const gruppen = [datei.concurrency, ...Object.values(datei.jobs).map((job) => job.concurrency)];
   return gruppen.filter((gruppe) => gruppe?.["cancel-in-progress"] === true).length;
@@ -944,4 +986,43 @@ test("Bestand H3 Datenbank: in audit_log gehen nur Zeilen mit der tenant_id eine
   assert.equal(await auditZeile(verwaltungsadresse, zeilen.testkontoOhneMandant), null, "die Zeile ohne tenant_id mit dem actor_sub eines Testkontos ist weg");
   assert.equal(await auditZeile(verwaltungsadresse, zeilen.testmandant), null, "die Zeile mit der tenant_id eines Testmandanten ist weg");
   assert.equal(await auditZeile(verwaltungsadresse, zeilen.fremderMandant), fremderMandantVorher, "die Zeile mit der tenant_id eines fremden Mandanten bleibt unveraendert");
+});
+
+const VOLLE_DATENBANK_BYTES = GROESSE_GRENZE_BYTES;
+
+function alsVolleDatenbank(verbindung, anweisungen) {
+  const fragen = async (text, werte) => {
+    const sql = String(text?.text ?? text);
+    anweisungen.push(sql);
+    const antwort = await verbindung.query(text, werte);
+    if (!/pg_database_size/i.test(sql)) return antwort;
+    return { ...antwort, rows: antwort.rows.map((zeile) => Object.fromEntries(Object.keys(zeile).map((spalte) => [spalte, String(VOLLE_DATENBANK_BYTES)]))) };
+  };
+  return new Proxy(verbindung, {
+    get(ziel, name) {
+      if (name === "query") return fragen;
+      const wert = Reflect.get(ziel, name, ziel);
+      return typeof wert === "function" ? wert.bind(ziel) : wert;
+    },
+  });
+}
+
+test("Bestand H3 Datenbank: ist die Datenbank schon an der Groessengrenze, loescht loeschen die Testmandanten ohne Hilfsindizes, statt zu scheitern", async (t) => {
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  const kennungen = kennungenVon(TESTMANDANTEN);
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  const vorher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const anweisungen = [];
+  const { geloescht, fehler } = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(alsVolleDatenbank(verbindung, anweisungen), { vorCommit: immerAusgesetzt })).then(
+    (zahl) => ({ geloescht: zahl, fehler: null }),
+    (abbruch) => ({ geloescht: null, fehler: String(abbruch?.message ?? abbruch) }),
+  );
+  assert.equal(fehler, null, `an der Groessengrenze scheitert das Loeschen nicht, war ${fehler}`);
+  assert.equal(geloescht, TESTMANDANTEN.length, "die Testmandanten werden trotzdem geloescht");
+  assert.deepEqual(anweisungen.filter((sql) => /CREATE\s+INDEX/i.test(sql)), [], "an der Groessengrenze legt loeschen keinen Hilfsindex an, der die Datenbank weiter fuellt");
+  const nachher = await mitVerbindung(verwaltungsadresse, alleZeilen);
+  const reste = Object.entries(nachher).flatMap(([tabelle, inhalte]) => inhalte.filter((inhalt) => gehoertZu(inhalt, kennungen)).map((inhalt) => `${tabelle}: ${inhalt}`));
+  assert.deepEqual(reste, [], "keine Zeile eines Testmandanten bleibt");
+  assert.deepEqual(ohneZeilenVon(nachher, kennungen), ohneZeilenVon(vorher, kennungen), "jede andere Zeile bleibt unveraendert");
 });
