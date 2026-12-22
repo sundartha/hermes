@@ -2,7 +2,7 @@
 
 Prüfliste: Kennungen K1 (Telnyx), K2 (ElevenLabs) und K3 (Anthropic) in `docs/betrieb/launch-pruefliste.md`. Die Schwelle je Kennung steht als `PFLICHT` in `scripts/launch-pruefliste.mjs`. Wert ist die Zahl gleichzeitiger Anrufe, die das Konto beim Anbieter nachweislich trägt.
 
-Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.js`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide zusammen setzen), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
+Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.js`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide zusammen setzen; die Reserve muss bei beiden Anbietern unter den Plätzen liegen, sonst startet Hermes nicht), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
 
 ## Symptom
 
