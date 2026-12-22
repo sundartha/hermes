@@ -60,9 +60,9 @@ test("kycReached und tenantActiveSubscriber: Stufe, Status und fehlender Mandant
 test("numberRecordByE164: aktive Nummer wird gefunden, unbekannte und leere nicht", async () => {
   const store = await speicherMitMandanten();
   await store.seedBootstrapNumber(NUMMER, OHNE_NAMEN, "telnyx");
-  assert.equal(store.numberRecordByE164(NUMMER).tenantId, OHNE_NAMEN);
-  assert.equal(store.numberRecordByE164("+4930999999"), null);
-  assert.equal(store.numberRecordByE164(""), null);
+  assert.equal((await store.numberRecordByE164(NUMMER)).tenantId, OHNE_NAMEN);
+  assert.equal(await store.numberRecordByE164("+4930999999"), null);
+  assert.equal(await store.numberRecordByE164(""), null);
 });
 
 test("tenantContext: ohne gespeicherten Vorname ist der Vorname das erste Wort des vollen Namens", async () => {

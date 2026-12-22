@@ -51,7 +51,7 @@ async function wahlOhneAnrufstart() {
     makeCallRoutes({
       ...vorspannDiAttrappe(),
       erzeugeVorspann: undefined,
-      store: { ...speicher, numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_verdrahtung" }) },
+      store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_verdrahtung" }) },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
       budgetReservierung: { reservieren: async () => ({ reserviert: true }), freigeben: async () => {} },
       config: withConfigNamespaces({

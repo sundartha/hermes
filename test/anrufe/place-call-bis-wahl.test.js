@@ -151,7 +151,7 @@ const tor = (zusatz) => ({
 
 const gemesseneSpeicher = () => ({
   ...speicher,
-  numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_7028" }),
+  numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_7028" }),
 });
 
 const leitungsplaetzeMit = (zusatz) => ({ ...speicher.makeLeitungsplaetze(), ...zusatz });

@@ -63,7 +63,7 @@ export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor 
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
-      store: { ...speicher, numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_7028" }) },
+      store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_7028" }) },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
       mitAnrufSperre: (_mandant, arbeit) => arbeit(),
       callQuotaDenial: async () => null,

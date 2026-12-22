@@ -87,7 +87,7 @@ async function mitRoute({ tenant, maxCallsPerHour = GRENZE_HOCH }, lauf) {
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
-      store: { ...speicher, numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_sperre" }) },
+      store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_sperre" }) },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
       config: einstellungen,
       audit: () => {},

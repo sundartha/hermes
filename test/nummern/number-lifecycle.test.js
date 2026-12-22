@@ -11,8 +11,6 @@ import {
   canTransitionNumber,
   findNumber,
   findTenant,
-  findTenantByNumber,
-  numberRecordByE164,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -175,17 +173,6 @@ test("Fehlerpfad: provisioning -> failed (kein active, keine assignment)", () =>
   failNumber(s, number.id);
   assert.equal(findNumber(s, number.id).status, NUMBER_STATUS.FAILED);
   assert.equal(s.numberAssignments.length, 0, "keine assignment bei Fehlschlag");
-});
-
-test("findTenantByNumber: nur active routet; released -> null", () => {
-  const s = makeDefaultState();
-  seedTenant(s);
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, number.id, { e164: "+4915700000009", providerNumberId: "x" });
-  assert.equal(findTenantByNumber(s, "+4915700000009"), "t_user1", "active -> routet");
-  transitionNumber(s, number.id, NUMBER_STATUS.RELEASED);
-  assert.equal(findTenantByNumber(s, "+4915700000009"), null, "released -> nicht routbar");
 });
 
 test("release schliesst die assignment (released_at) und gibt den Platz frei", () => {
@@ -473,17 +460,6 @@ test("requestNumber vergibt eine Kennung mit Praefix num_", () => {
 });
 
 const UNBEKANNTER_AUSGANGSSTATUS = "stufe_unbekannt";
-
-test("C(a) numberRecordByE164: nur aktive Nummer mit dieser E.164, ohne Angabe nie ein Treffer", () => {
-  const zustand = makeDefaultState();
-  zustand.numbers.push({ id: "num_ohne", tenantId: "t_c", status: NUMBER_STATUS.ACTIVE });
-  zustand.numbers.push({ id: "num_a", tenantId: "t_c", status: NUMBER_STATUS.ACTIVE, e164: "+4930111" });
-  zustand.numbers.push({ id: "num_r", tenantId: "t_c", status: NUMBER_STATUS.RELEASED, e164: "+4930222" });
-  assert.equal(numberRecordByE164(zustand, undefined), null, "ohne Angabe kein Treffer");
-  assert.equal(numberRecordByE164(zustand, ""), null);
-  assert.equal(numberRecordByE164(zustand, "+4930111").id, "num_a");
-  assert.equal(numberRecordByE164(zustand, "+4930222"), null, "nicht aktive Nummer zaehlt nicht");
-});
 
 test("C(b) canTransitionNumber: erlaubter Uebergang ja, unbekannter Ausgangsstatus nie", () => {
   assert.equal(canTransitionNumber(NUMBER_STATUS.ACTIVE, NUMBER_STATUS.RELEASED), true);

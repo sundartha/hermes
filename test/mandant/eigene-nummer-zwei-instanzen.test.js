@@ -97,7 +97,7 @@ function routeAuf(store, { erlaubt = [TENANT], audit }) {
   };
   const beobachtet = {
     ...store,
-    numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_vp" }),
+    numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_vp" }),
     load: () => ({
       ...store.load(),
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: ABSENDER, registrierung: "phnum_vp" })],

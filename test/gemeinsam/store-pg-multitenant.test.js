@@ -93,7 +93,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.deepEqual(await r.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
   assert.equal(rs.usage[TENANT_B].inputTokens, 1_000_000);
   assert.equal(rs.usage[BOOTSTRAP_TENANT_ID].inputTokens, 0);
-  assert.equal(r.findTenantByNumber("+49999000111"), TENANT_B);
+  assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
   assert.equal(

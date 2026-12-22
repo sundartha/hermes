@@ -39,7 +39,7 @@ async function baueStore(protokoll) {
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: FROM, registrierung: "phnum_einr" })] }),
-    numberRecordByE164: nummer,
+    numberRecordByE164: async (e164) => nummer(e164),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice", settings: { allowResearch: false } }),
     resolveProfile: () => frei,

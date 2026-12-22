@@ -136,7 +136,7 @@ function torZaehler(store) {
   };
   const beobachtet = {
     ...store,
-    numberRecordByE164: (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
+    numberRecordByE164: async (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
     load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: "T", nummer: "+491700000000", registrierung: "phnum_vp" })] }),
   };
   return { zaehler, tor, beobachtet };
