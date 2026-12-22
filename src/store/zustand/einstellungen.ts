@@ -114,13 +114,11 @@ export function calendarFor(state: EinstellungenZustand, tenantId: string): Term
 export function neueBenachrichtigung({
   title,
   body,
-  callId,
   reason = null,
 }: {
   title: string;
   body: string;
-  callId: string;
   reason?: string | null;
-}): { id: string; title: string; body: string; callId: string | null; reason: string | null; at: string } {
-  return { id: newId("nt"), title, body, callId: callId || null, reason, at: jetztDatum().toISOString() };
+}): { id: string; title: string; body: string; reason: string | null; at: string } {
+  return { id: newId("nt"), title, body, reason, at: jetztDatum().toISOString() };
 }
