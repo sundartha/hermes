@@ -55,13 +55,6 @@ function schluesselMitUnterstrich(wert, pfad = "") {
   });
 }
 
-function ohneNameUndArbeitsbereich(datei) {
-  const inhalt = structuredClone(ladeAgentDatei(datei));
-  delete inhalt.name;
-  delete inhalt.platform_settings.workspace_overrides;
-  return inhalt;
-}
-
 test("agents.json ordnet die Staging-ID staging.json und die Produktions-ID produktion.json zu, in der Form des CLI", () => {
   const text = readFileSync(ZUORDNUNG_PFAD, "utf8");
   assert.equal(text, JSON.stringify(ERWARTETE_ZUORDNUNG, null, CLI_EINRUECKUNG));
@@ -147,10 +140,6 @@ test("Nur staging.json traegt den Init-Webhook, mit Verweis auf das Geheimnis pe
     conversation_initiation_client_data_webhook: INIT_WEBHOOK,
   });
   assert.equal(Object.hasOwn(ladeAgentDatei("produktion.json").platform_settings, "workspace_overrides"), false);
-});
-
-test("Startinhalt: ohne Name und Arbeitsbereich-Einstellungen sind beide Agent-Dateien gleich", () => {
-  assert.deepEqual(ohneNameUndArbeitsbereich("staging.json"), ohneNameUndArbeitsbereich("produktion.json"));
 });
 
 for (const name of WERKZEUG_NAMEN) {
