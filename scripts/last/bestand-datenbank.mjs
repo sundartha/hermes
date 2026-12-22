@@ -70,7 +70,7 @@ export function zaehleBestand(verbindung) {
   });
 }
 
-const TABELLEN_SQL = "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name";
+const TABELLEN_SQL = "SELECT DISTINCT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.column_name = 'tenant_id' ORDER BY c.table_name";
 
 const FREMDSCHLUESSEL_SQL = `SELECT child.relname AS kind, parent.relname AS eltern FROM pg_constraint c
   JOIN pg_class child ON child.oid = c.conrelid JOIN pg_class parent ON parent.oid = c.confrelid

@@ -177,6 +177,7 @@ async function oeffneRenderStandard(schluessel) {
     aussetzen: async () => pruefe(await zugang.aussetzen()),
     fortsetzen: async () => pruefe(await zugang.fortsetzen()),
     istAusgesetzt: () => zugang.istAusgesetzt(),
+    ausgesetztStatus: () => zugang.ausgesetztStatus(),
   };
 }
 
