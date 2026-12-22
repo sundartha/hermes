@@ -47,7 +47,6 @@ function uebernehme(eintrag, koerper) {
 export function erzeugeConvaiPfade() {
   const nummern = new Map();
   const geheimnisse = new Map();
-  const zustand = { einstellungen: {} };
   const angelegt = Math.floor(Date.now() / MS_JE_SEKUNDE);
 
   const nummerLesen = ({ antwort, treffer }) => (nummern.has(treffer[1]) ? ok(antwort, nummern.get(treffer[1])) : unbekannt(antwort));
@@ -76,7 +75,6 @@ export function erzeugeConvaiPfade() {
     return ok(antwort, eintrag);
   };
   const geheimnisListe = ({ antwort, abfrage }) => ok(antwort, { secrets: [...geheimnisse.values()].filter((eintrag) => eintrag.name.includes(abfrage.get("search") ?? "")).map((eintrag) => ({ ...eintrag, used_by: keineNutzung() })) });
-  const einstellungenAendern = ({ antwort, koerper }) => ok(antwort, Object.assign(zustand, { einstellungen: { ...zustand.einstellungen, ...koerper } }).einstellungen);
 
   const agentLesen = ({ antwort, treffer }) =>
     ok(antwort, { agent_id: treffer[1], name: AGENT_NAME, conversation_config: {}, metadata: { created_at_unix_secs: angelegt, updated_at_unix_secs: angelegt } });
@@ -90,8 +88,7 @@ export function erzeugeConvaiPfade() {
     [weg("GET", NUMMER_VORLAGE), nummerLesen],
     [weg("PATCH", NUMMER_VORLAGE), nummerAendern],
     [weg("DELETE", NUMMER_VORLAGE), nummerLoeschen],
-    [weg("GET", EINSTELLUNGEN_VORLAGE), ({ antwort }) => ok(antwort, zustand.einstellungen)],
-    [weg("PATCH", EINSTELLUNGEN_VORLAGE), einstellungenAendern],
+    [weg("GET", EINSTELLUNGEN_VORLAGE), ({ antwort }) => ok(antwort, {})],
     [weg("GET", GEHEIMNISSE_VORLAGE), geheimnisListe],
     [weg("POST", GEHEIMNISSE_VORLAGE), geheimnisAnlegen],
     [weg("PATCH", GEHEIMNIS_VORLAGE), geheimnisAendern],
