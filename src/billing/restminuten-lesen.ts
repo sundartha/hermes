@@ -30,8 +30,8 @@ async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, ten
     const abo = store.tenantSubscription(tenantId);
     const periodenbeginn = resolvePeriodStartIso(abo);
     if (!periodenbeginn) return 0;
-    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
     const laufende = await store.activeCallsForSql(tenantId);
+    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
     return rechne({
       kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
       gebuchteMinuten,

@@ -238,6 +238,14 @@ export function makeSelfServiceRoutes({
     } catch (err) {
       return next(err);
     }
+    try {
+      await zustandAntworten({ res, tenant, abfrage, data });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  async function zustandAntworten({ res, tenant, abfrage, data }) {
     const ctx = await bereiche.mandant.tenantContext(tenant);
     const agentState = store.load();
     const language = localeFor(abfrage.sprache).language;
@@ -273,7 +281,7 @@ export function makeSelfServiceRoutes({
         sprache: language,
       }),
     });
-  });
+  }
 
   router.post("/api/self-service/settings", webAuthMw, async (req, res) => {
     const tenant = req.tenant.tenantId;
