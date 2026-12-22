@@ -17,12 +17,18 @@
             "type": "system",
             "name": "language_detection",
             "interruption_mode": "allow",
-            "description": "Switches the spoken language. Call it right away when the other party asks you to speak another language. Do not call it only because a short reply seems to be in another language. It runs silently in the background."
+            "description": "Switches the spoken language. Call it right away when the other party asks you to speak another language. Do not call it only because a short reply seems to be in another language. It runs silently in the background.",
+            "params": {
+              "system_tool_type": "language_detection"
+            }
           },
           "end_call": {
             "type": "system",
             "name": "end_call",
-            "interruption_mode": "allow"
+            "interruption_mode": "allow",
+            "params": {
+              "system_tool_type": "end_call"
+            }
           },
           "play_keypad_touch_tone": {
             "type": "system",
@@ -37,6 +43,7 @@
             "type": "system",
             "name": "voicemail_detection",
             "params": {
+              "system_tool_type": "voicemail_detection",
               "voicemail_message": "{{voicemail_line}}"
             },
             "interruption_mode": "allow"

@@ -8,6 +8,7 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startInboundHarness } from "../helpers/inbound-router-harness.js";
+import { kundeAttrappe } from "../helpers.js";
 
 const ANRUF = "call_anrufe_b_1";
 const MANDANT = "t_anrufe_b";
@@ -22,9 +23,7 @@ const ANRUFE = [
   ["numberRecordByE164", [NUMMER], { e164: NUMMER }],
 ];
 
-const MANDANT_TABELLE = [["tenantContext", [MANDANT], { ownerName: OWNER, settings: {} }]];
-
-const TABELLEN = { anrufe: ANRUFE, mandant: MANDANT_TABELLE };
+const TABELLEN = { anrufe: ANRUFE };
 
 function attrappe(tabelle) {
   const aufrufe = [];
@@ -63,6 +62,39 @@ for (const [bereich, tabelle] of Object.entries(TABELLEN)) {
     await assert.rejects(funktionen[name](...args), /kaputt/);
   });
 }
+
+test("mandant: tenantContext bildet den Kontext aus der frisch gelesenen Kundenzeile mit Rueckfall", async () => {
+  const gelesen = [];
+  const speicher = {
+    kundeOderRueckfall: (tenantId) => {
+      gelesen.push(tenantId);
+      return kundeAttrappe({ ownerName: OWNER, firstName: OWNER, settings: { agentName: "Iris" } });
+    },
+  };
+  const mandant = speicherBereiche(speicher).mandant;
+  assert.deepEqual(Object.keys(mandant), ["tenantContext", "kunde"]);
+  const antwort = mandant.tenantContext(MANDANT);
+  assert.ok(antwort instanceof Promise);
+  const kontext = await antwort;
+  assert.equal(kontext.tenantId, MANDANT);
+  assert.equal(kontext.ownerName, OWNER);
+  assert.equal(kontext.firstName, OWNER);
+  assert.deepEqual(kontext.settings, { agentName: "Iris" });
+  assert.deepEqual(gelesen, [MANDANT]);
+});
+
+test("mandant: kunde liest die Kundenzeile ueber den Speicher und ein Lesefehler wird zur Ablehnung", async () => {
+  const zeile = kundeAttrappe({ ownerName: OWNER, country: "DE" });
+  const speicher = { kunde: (tenantId) => (tenantId === MANDANT ? zeile : null) };
+  const mandant = speicherBereiche(speicher).mandant;
+  const antwort = mandant.kunde(MANDANT);
+  assert.ok(antwort instanceof Promise);
+  assert.deepEqual(await antwort, zeile);
+  speicher.kunde = () => {
+    throw new Error("kaputt");
+  };
+  await assert.rejects(mandant.kunde(MANDANT), /kaputt/);
+});
 
 const FEHLERSATZ_MIT_NAME = LOCALES.en.inboundFehlersatz(OWNER);
 
@@ -189,7 +221,7 @@ test("eingehender Anruf ohne registrierte Nummer: ein asynchroner Speicher bleib
 
 test("eingehender Anruf ohne EL-Beleg: der Fehlersatz nennt den Namen aus dem asynchronen Speicher", async () => {
   await mitEigenenRouten({ elInbound: ELEVENLABS_ZUGANG }, { numbers: [nummer({ language: "de", tenantId: BOOTSTRAP_TENANT_ID })] }, async ({ url, store }) => {
-    const aufrufe = alsAsynchron(store, ["tenantContext"], { tenantContext: () => ({ ownerName: OWNER, settings: {} }) });
+    const aufrufe = alsAsynchron(store, ["kundeOderRueckfall"], { kundeOderRueckfall: () => kundeAttrappe({ ownerName: OWNER }) });
     const uebergabe = await posten(url, "/voice/incoming", { From: "+491700000000", To: NUMMER, CallSid: "CAanrufeb3" });
     assert.match(await uebergabe.text(), /dial_sip/);
     aufrufe.length = 0;
@@ -198,6 +230,6 @@ test("eingehender Anruf ohne EL-Beleg: der Fehlersatz nennt den Namen aus dem as
     const text = await antwort.text();
     assert.equal(antwort.status, 200);
     assert.ok(text.includes(FEHLERSATZ_MIT_NAME), text);
-    assert.deepEqual(aufrufe, ["tenantContext"]);
+    assert.deepEqual(aufrufe, ["kundeOderRueckfall"]);
   });
 });

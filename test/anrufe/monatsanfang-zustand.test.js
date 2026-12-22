@@ -6,6 +6,7 @@ import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kundeAttrappe } from "../helpers.js";
 
 const ANRUF_ENDE_MAERZ = "2026-03-31T23:59:00.000Z";
 const ANRUF_ANFANG_APRIL = "2026-04-01T00:00:00.000Z";
@@ -20,6 +21,7 @@ function speicher(abgefragt) {
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => auszug(),
     exportTenantDataGelesen: () => auszug(),
     zaehleAnrufeSeit: (_tenantId, seitIso) => {

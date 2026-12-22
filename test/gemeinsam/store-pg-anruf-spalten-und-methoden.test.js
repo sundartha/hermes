@@ -148,6 +148,7 @@ ERWARTETE_SPEICHER_METHODEN.push("bewachteAnrufe");
 ERWARTETE_SPEICHER_METHODEN.push("claimOpeningWait");
 ERWARTETE_SPEICHER_METHODEN.push("beendeAnrufMitGrund");
 ERWARTETE_SPEICHER_METHODEN.push("mandantSperreGelesen");
+ERWARTETE_SPEICHER_METHODEN.push("kunde", "kundeOderRueckfall");
 ERWARTETE_SPEICHER_METHODEN.push("beanspruecheAnruf");
 ERWARTETE_SPEICHER_METHODEN.sort();
 
