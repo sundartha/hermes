@@ -61,6 +61,7 @@ config.auth.deployToken = TOKEN;
 const { speicher, db } = await oeffneFassadeAufPglite();
 const { buildApp } = await import("../../src/app.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
+const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
 
 after(() => {
   fs.rmSync(DATENORDNER, { recursive: true, force: true });
@@ -305,7 +306,7 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
     store: speicher,
     audit: () => {},
   };
-  const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitTexterzeugung(abhaengigkeiten))).app);
+  const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app);
   const server = await new Promise((fertig) => {
     const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
   });

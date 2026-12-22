@@ -46,6 +46,7 @@ import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
@@ -93,7 +94,8 @@ function baueConfig({
 function baueInitStore(state) {
   return {
     ...storeOpsFacade(state),
-    aktiveAnrufeAlle: async () => state.calls.filter((call) => call.status === "active"),
+    aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
+      state.calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => state.calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),

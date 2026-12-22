@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { terminateAndBillCall, persistEndWithReason } from "../../src/telephony/call-termination.ts";
+import { persistEndWithReason } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 
 test("R1 Mechanismus-Pin (Positiv-Kontrolle): persistEnd laeuft vor bill", async () => {
   const order = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persist"),
     hangUp: null,
     bill: () => order.push("bill"),

@@ -11,13 +11,8 @@ import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
-import {
-  billThunk,
-  elevenLabsHangUpAction,
-  hangUpAction,
-  hangUpForCall,
-  terminateAndBillCall,
-} from "../../src/telephony/call-termination.ts";
+import { billThunk, elevenLabsHangUpAction, hangUpAction, hangUpForCall } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -127,7 +122,7 @@ function baueLifecycle({ harness, folge }) {
       endCall: async (sid) => folge.push(["endCall", sid]),
       endCallViaCallControl: async () => {},
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     endActiveCall: harness.el.endActiveCall,
@@ -151,7 +146,7 @@ function baueVoiceRoutes({ harness, lifecycle }) {
     lifecycle,
     finishCall: harness.callFinish.finishCall,
     webhookEvents: () => telnyxWebhookEvents,
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     startInboundNachlauf: harness.el.startInboundNachlauf,
   });
@@ -168,7 +163,7 @@ function baueCancelRoutes({ harness, folge }) {
       endCall: async (sid) => folge.push(["endCall", sid]),
       endCallViaCallControl: async () => {},
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     elevenLabsHangUpAction,
     endActiveCall: harness.el.endActiveCall,

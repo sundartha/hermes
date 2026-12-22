@@ -3,24 +3,30 @@ import { test } from "node:test";
 
 import { ladeVorlage } from "../../scripts/lib/elevenlabs-agent-lesen.mjs";
 import { setzeAnPfad, vergleicheBesitz } from "../../scripts/lib/elevenlabs-besitz.mjs";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const EINE_STIMME_ID = "cqPdIo76zSHFDcSZpFov";
 const SOLL_MODELL = "eleven_v4_turbo";
 const SOLL_STABILITY = 0.65;
 const SOLL_SIMILARITY = 0.75;
+const SOLL_SPEED = 1.2;
 const VORLAGE = ladeVorlage();
 const TTS = VORLAGE.agent.conversation_config.tts;
 
-test("Agent-Vorlage: tts.voice_id ist die eine Stimme", () => {
-  assert.equal(TTS.voice_id, EINE_STIMME_ID);
-});
+for (const datei of AGENT_DATEIEN) {
+  const { tts } = agentKonfig(datei);
 
-test("Agent-Vorlage (die der Vorspann liest): Modell, stability und similarity_boost stehen auf dem Sollwert, ohne speed", () => {
-  assert.equal(TTS.model_id, SOLL_MODELL);
-  assert.equal(TTS.stability, SOLL_STABILITY);
-  assert.equal(TTS.similarity_boost, SOLL_SIMILARITY);
-  assert.equal(TTS.speed, undefined);
-});
+  test(`${datei}: tts.voice_id ist die eine Stimme`, () => {
+    assert.equal(tts.voice_id, EINE_STIMME_ID);
+  });
+
+  test(`${datei} (die der Vorspann liest): Modell, stability, similarity_boost und speed stehen auf dem Sollwert`, () => {
+    assert.equal(tts.model_id, SOLL_MODELL);
+    assert.equal(tts.stability, SOLL_STABILITY);
+    assert.equal(tts.similarity_boost, SOLL_SIMILARITY);
+    assert.equal(tts.speed, SOLL_SPEED);
+  });
+}
 
 function abweichungen(tts) {
   const live = {};

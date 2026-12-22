@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
-import { terminateAndBillCall, hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
@@ -62,7 +63,7 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
         order.push("endCall");
       },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     reattachActiveCallCore,
@@ -248,7 +249,7 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
         melde();
       },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     endActiveCall: elEndeVerdrahtet
@@ -435,7 +436,7 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
         order.push("endCall");
       },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     reattachActiveCallCore,
@@ -651,7 +652,7 @@ test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund de
     finishCall: () => {},
     releaseReserve: () => {},
     voiceControl: () => ({ async endCall() {} }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     endActiveCall: async () => {

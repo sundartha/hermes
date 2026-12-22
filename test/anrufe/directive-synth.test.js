@@ -1,8 +1,10 @@
+import { NUR_PRODUKTION_TTS } from "../gemeinsam/produktion-stimme-anders.mjs";
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
+import { config as globalConfig } from "../../src/config.ts";
 import { say, gather, hangup, VOICE_PROFILE } from "../../src/telephony/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -350,8 +352,23 @@ test("Ablage fertig bei Dokument mit Hangup, innerhalb der Turn-Frist -> Abruf-U
   assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/sync`);
 });
 
-const VORLAGE = JSON.parse(fs.readFileSync("elevenlabs/agent_configs/outbound-agent.template.json", "utf8"));
-const VORLAGE_TTS = VORLAGE.agent.conversation_config.tts;
+const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
+const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
+const ttsAus = (datei) =>
+  JSON.parse(fs.readFileSync(`elevenlabs/agent_configs/${datei}`, "utf8")).conversation_config.tts;
+const STAGING_TTS = ttsAus("staging.json");
+const PRODUKTION_TTS = { ...ttsAus("produktion.json"), ...NUR_PRODUKTION_TTS };
+
+async function mitAgentId(agentId, lauf) {
+  const ausgehend = globalConfig.voice.elevenLabsOutbound;
+  const vorher = ausgehend.agentId;
+  ausgehend.agentId = agentId;
+  try {
+    return await lauf();
+  } finally {
+    ausgehend.agentId = vorher;
+  }
+}
 
 async function vorspannKoerper() {
   const aufzeichnung = recordingStreamFetch();
@@ -367,24 +384,43 @@ async function vorspannKoerper() {
   return { url: aufzeichnung.urls[0], body: JSON.parse(anfrage.body) };
 }
 
-test("Vorspann: Modell, stability und similarity_boost stammen aus dem tts-Abschnitt der Vorlage", async () => {
-  const { body } = await vorspannKoerper();
-  assert.equal(body.model_id, VORLAGE_TTS.model_id);
+const stimmeAus = ({ model_id: modell, stability, similarity_boost: aehnlichkeit, speed }) => ({
+  model_id: modell,
+  voice_settings: { stability, similarity_boost: aehnlichkeit, speed },
+});
+
+const VORSPANN_FAELLE = Object.freeze([
+  { name: "ohne eigene Agent-ID", agentId: "", tts: STAGING_TTS },
+  { name: "unbekannte Agent-ID", agentId: "agent_unbekannt", tts: STAGING_TTS },
+  { name: "Staging-Agent", agentId: STAGING_ID, tts: STAGING_TTS },
+  { name: "Produktions-Agent", agentId: PRODUKTION_ID, tts: PRODUKTION_TTS },
+]);
+
+test("Messwerkzeug: in dieser Datei traegt produktion.json eine andere Stimme als staging.json", () => {
+  for (const feld of Object.keys(NUR_PRODUKTION_TTS)) {
+    assert.notEqual(PRODUKTION_TTS[feld], STAGING_TTS[feld], feld);
+  }
+});
+
+test("Vorspann: Modell, stability, similarity_boost und speed stammen aus der Agent-Datei des eigenen Agenten", async () => {
+  for (const { name, agentId, tts } of VORSPANN_FAELLE) {
+    const { body } = await mitAgentId(agentId, vorspannKoerper);
+    const { model_id: modell, voice_settings: stimme } = body;
+    assert.deepEqual({ model_id: modell, voice_settings: stimme }, stimmeAus(tts), name);
+  }
+});
+
+test("Vorspann: ohne eigene Agent-ID spricht er mit speed 1.2 aus staging.json", async () => {
+  const { body } = await mitAgentId("", vorspannKoerper);
+  assert.equal(STAGING_TTS.speed, 1.2);
   assert.equal(body.model_id, "eleven_v4_turbo");
-  assert.equal(body.voice_settings.stability, 0.65);
-  assert.equal(body.voice_settings.similarity_boost, 0.75);
+  assert.deepEqual(body.voice_settings, { stability: 0.65, similarity_boost: 0.75, speed: 1.2 });
 });
 
-test("Vorspann: die Vorlage setzt kein speed, also steht speed nicht im Koerper", async () => {
-  const { body } = await vorspannKoerper();
-  assert.equal(VORLAGE_TTS.speed, undefined);
-  assert.deepEqual(Object.keys(body.voice_settings).sort(), ["similarity_boost", "stability"]);
-});
-
-test("Vorspann: die Stimme bleibt die wirksame Stimme des Anrufs, nicht die der Vorlage", async () => {
+test("Vorspann: die Stimme bleibt die wirksame Stimme des Anrufs, nicht die der Agent-Datei", async () => {
   const { url } = await vorspannKoerper();
   assert.match(url, /\/v1\/text-to-speech\/stimme-des-anrufs\/stream/);
-  assert.doesNotMatch(url, new RegExp(VORLAGE_TTS.voice_id));
+  assert.doesNotMatch(url, new RegExp(STAGING_TTS.voice_id));
 });
 
 const KONTINGENT_ZEICHEN = 1000;

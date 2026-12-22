@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const PLATZHALTER = "{{inbound_situation}}";
 const VARIABLE = "inbound_situation";
 const LETZTER_SCHLUESSEL = "tenant_token";
@@ -40,10 +39,10 @@ const ZIFFER = /\d/;
 const OWNER_ZIEL = Object.freeze({ calleeIsOwner: true });
 const EN_PROMPT = LOCALES.en.prompt;
 
-function vorlagenPrompt() {
-  const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
-  const agent = vorlage.agent.conversation_config.agent;
-  return agent.prompt.prompt;
+const PERSONA_ANFANG = "PERSONA:";
+
+function vorlagenPrompt(datei) {
+  return agentKonfig(datei).agent.prompt.prompt;
 }
 
 const gesendet = (call = pinCallMitZeile()) =>
@@ -76,25 +75,29 @@ test("IEL-B3-3: Owner-Ziel - inbound_situation ist ebenfalls leer", async () => 
   assert.equal(variablen[VARIABLE], "");
 });
 
-test("IEL-B3-4: Vorlage traegt {{inbound_situation}} genau einmal, direkt hinter {{callee_relation}} am Ende der PERSONA-Zeile", () => {
-  const prompt = vorlagenPrompt();
-  const [personaSektion] = prompt.split(SEKTIONS_TRENNER);
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: IEL-B3-4: traegt {{inbound_situation}} genau einmal, direkt hinter {{callee_relation}} am Ende der PERSONA-Zeile`, () => {
+    const prompt = vorlagenPrompt(datei);
+    const personaSektion = prompt.split(SEKTIONS_TRENNER).find((sektion) => sektion.startsWith(PERSONA_ANFANG)) ?? "";
 
-  assert.equal(vorkommen(prompt, PLATZHALTER), GENAU_EINMAL);
-  assert.ok(prompt.includes(NEUER_ANKER), "Platzhalter steht nicht direkt hinter {{callee_relation}}");
-  assert.ok(personaSektion.includes(PLATZHALTER), "Platzhalter steht nicht in der PERSONA-Sektion");
-});
+    assert.equal(vorkommen(prompt, PLATZHALTER), GENAU_EINMAL);
+    assert.ok(prompt.includes(NEUER_ANKER), "Platzhalter steht nicht direkt hinter {{callee_relation}}");
+    assert.ok(personaSektion.includes(PLATZHALTER), "Platzhalter steht nicht in der PERSONA-Sektion");
+  });
+}
 
-test("IEL-B3-5: Render-Gleichheit Outbound - Prompt mit gesendetem Wert == Prompt ohne Platzhalter, Bestands-Anker intakt", async () => {
-  const prompt = vorlagenPrompt();
-  const wert = (await gesendet())[VARIABLE];
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: IEL-B3-5: Render-Gleichheit Outbound - Prompt mit gesendetem Wert == Prompt ohne Platzhalter, Bestands-Anker intakt`, async () => {
+    const prompt = vorlagenPrompt(datei);
+    const wert = (await gesendet())[VARIABLE];
 
-  const gerendert = prompt.split(PLATZHALTER).join(wert);
-  const ohnePlatzhalter = prompt.split(PLATZHALTER).join("");
+    const gerendert = prompt.split(PLATZHALTER).join(wert);
+    const ohnePlatzhalter = prompt.split(PLATZHALTER).join("");
 
-  assert.equal(gerendert, ohnePlatzhalter);
-  assert.ok(ohnePlatzhalter.includes(BESTANDS_ANKER), "Bestands-Anker der Vorlage fehlt");
-});
+    assert.equal(gerendert, ohnePlatzhalter);
+    assert.ok(ohnePlatzhalter.includes(BESTANDS_ANKER), "Bestands-Anker der Vorlage fehlt");
+  });
+}
 
 test("IEL-B3-6: Blocktext nennt den Auftraggeber", () => {
   assert.ok(blockText().includes(TEST_OWNER));
@@ -114,13 +117,15 @@ test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle am Budget-Baust
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
 });
 
-test("IEL-B3-9: die im Block aufgehobene Sektion existiert woertlich in der Vorlage", () => {
-  const sektionen = vorlagenPrompt().split(SEKTIONS_TRENNER);
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: IEL-B3-9: die im Block aufgehobene Sektion existiert woertlich`, () => {
+    const sektionen = vorlagenPrompt(datei).split(SEKTIONS_TRENNER);
 
-  assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
-  assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
-  assert.ok(
-    sektionen.some((sektion) => sektion.startsWith(`${AUFGEHOBENE_UEBERSCHRIFT}:`)),
-    `keine Sektion der Vorlage beginnt mit "${AUFGEHOBENE_UEBERSCHRIFT}:"`,
-  );
-});
+    assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
+    assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
+    assert.ok(
+      sektionen.some((sektion) => sektion.startsWith(`${AUFGEHOBENE_UEBERSCHRIFT}:`)),
+      `keine Sektion der Vorlage beginnt mit "${AUFGEHOBENE_UEBERSCHRIFT}:"`,
+    );
+  });
+}

@@ -81,6 +81,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "addNewsletterRecipient", "addNotification", "addResearchFeeCostCents", "addTranscript",
   "advanceInCallConsult",
   "aktiveAnrufeAlle",
+  "aktiveAnrufeMitSchluessel",
   "anderesAnrufMitKonversation",
   "anrufHierBewacht",
   "anrufeDesMandanten",
