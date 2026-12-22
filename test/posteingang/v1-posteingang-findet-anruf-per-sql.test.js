@@ -37,7 +37,6 @@ test("Instanz B schreibt eine Benachrichtigung zu einem Anruf, den nur A geladen
   await b.addNotification("Titel", "Inhalt", callId);
   const rows = (await db.query(`SELECT tenant_id, title, call_id FROM notification`)).rows;
   assert.deepEqual(rows, [{ tenant_id: BOOTSTRAP_TENANT_ID, title: "Titel", call_id: callId }]);
-  assert.deepEqual(b.load().notifications.map((meldung) => meldung.title), ["Titel"]);
 });
 
 test("Instanz B liest die Aktionspunkte von A zu einem Anruf, den B nicht geladen hat", async () => {

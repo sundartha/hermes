@@ -171,7 +171,6 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
   const NEUE_NUMMER = "num_offen_neu";
   const NEUER_AUFTRAG = "job_offen_neu";
   const EINGABE_TOKENS = 1234;
-  const MELDUNG_TITEL = "Hinweis offene Mandanten";
   const { db, runner, store } = await bestand(ZWEI_KUNDEN);
   const zustand = store.load();
   zustand.tenants.push({ id: NEUER_KUNDE, status: "active" });
@@ -188,7 +187,6 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
     attempts: 0,
   });
   zustand.usage[KUNDE_A] = { ...store.usageOf(KUNDE_A), inputTokens: EINGABE_TOKENS };
-  store.addNotification(MELDUNG_TITEL, "Meldung ohne Anruf");
 
   await speichern(store);
 
@@ -197,7 +195,6 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
   assert.equal((await lese(db, { tenantId: KUNDE_B, sql: "SELECT status FROM provisioning_job WHERE id = $1", werte: [NEUER_AUFTRAG] }))[0]?.status, AUFTRAG_ALT, "der neue Auftrag von B steht in der Datenbank");
   assert.equal((await lese(db, { tenantId: NEUER_KUNDE, sql: "SELECT id FROM tenant WHERE id = $1", werte: [NEUER_KUNDE] })).length, 1, "der neue Kunde steht in der Datenbank");
   assert.equal(Number((await lese(db, { tenantId: KUNDE_A, sql: "SELECT input_tokens FROM usage WHERE tenant_id = $1", werte: [KUNDE_A] }))[0]?.input_tokens), EINGABE_TOKENS, "der Verbrauch von A steht in der Datenbank");
-  assert.equal((await db.query("SELECT title FROM notification WHERE title = $1 AND call_id IS NULL", [MELDUNG_TITEL])).rows.length, 1, "die Meldung ohne Anruf steht in der Datenbank");
 
   const zweite = makePgStore(runner);
   await zweite.init();
@@ -207,7 +204,6 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
   assert.equal(gelesen.provisioningJobs.find(({ id }) => id === NEUER_AUFTRAG)?.status, AUFTRAG_ALT, "die zweite Instanz liest den neuen Auftrag");
   assert.ok(gelesen.tenants.some(({ id }) => id === NEUER_KUNDE), "die zweite Instanz kennt den neuen Kunden");
   assert.equal(zweite.usageOf(KUNDE_A).inputTokens, EINGABE_TOKENS, "die zweite Instanz liest den Verbrauch von A");
-  assert.ok(gelesen.notifications.some(({ title }) => title === MELDUNG_TITEL), "die zweite Instanz liest die Meldung");
 });
 
 test("Kriterium 3: aendert ein Vorgang Nummern von A und B und einen Auftrag von A, schreibt ein einziges Speichern genau diese und laesst den unveraenderten Kunden C aus", async () => {

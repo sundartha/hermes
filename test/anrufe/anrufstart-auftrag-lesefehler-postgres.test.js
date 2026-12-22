@@ -62,7 +62,6 @@ const freieGates = [
 const leitungsplaetze = (vorpruefung) => ({
   pruefenAusgehend: async () => vorpruefung,
   belegenAusgehend: async () => ({ entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.FREI }),
-  belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
   freigeben: () => {},
 });
 
@@ -73,7 +72,6 @@ function routen({ store, attrappe, plaetze, protokoll, anrufstart }) {
       numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
       load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_6303" })] }),
     }),
-    mitAnrufSperre: undefined,
     leitungsplaetze: plaetze,
     config: routenKonfig(),
     audit: () => {},

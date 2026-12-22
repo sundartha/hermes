@@ -122,11 +122,9 @@ function anrufApp({ store, gehalten }) {
         numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
         load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_6303" })] }),
       }),
-      mitAnrufSperre: undefined,
       leitungsplaetze: {
         pruefenAusgehend: async () => "frei",
         belegenAusgehend: async () => ({ entscheidung: "frei" }),
-        belegenWartend: async () => "frei",
         freigeben: () => {},
       },
       config: routenKonfig(),
