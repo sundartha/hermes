@@ -29,7 +29,6 @@ import {
 } from "./routes/webhooks-elevenlabs-init.ts";
 import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
-import { zusammenfassungIn } from "./anrufe/texte-erzeugen.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./routes/api-calls.ts";
@@ -228,6 +227,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     mcpDrosseln,
     limitJeInstanz,
     mcpBodyParsers,
+    texte,
   } = deps;
 
 
@@ -273,7 +273,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       audit,
       neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
-      zusammenfassungUebersetzen: zusammenfassungIn,
+      zusammenfassungUebersetzen: texte?.zusammenfassungIn,
     }),
   );
 
@@ -298,7 +298,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   app.use(makeDeployInfoRoutes({ config, operatorAuth }));
 
   app.use(
-    makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers: mcpBodyParsers }),
+    makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers: mcpBodyParsers, texte }),
   );
 }
 

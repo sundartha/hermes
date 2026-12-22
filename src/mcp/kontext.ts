@@ -1,3 +1,4 @@
+import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { uiRendererFor } from "../ui/registry.ts";
 import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
 import { LOCALES } from "../i18n/locales.ts";
@@ -13,6 +14,7 @@ interface Server extends RessourcenServer {
 }
 
 interface Optionen {
+  texte: Texterzeugung;
   identity?: string | null;
   scopedTenant?: string | null;
   consultAllowed?: boolean;
@@ -21,6 +23,7 @@ interface Optionen {
 }
 
 interface ToolKontext {
+  texte: Texterzeugung;
   identity: string | null;
   scopedTenant: string | null;
   consultAllowed: boolean;
@@ -37,7 +40,7 @@ interface ToolKontext {
 
 export function createToolContext(
   server: Server,
-  { identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Optionen,
+  { texte, identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Optionen,
   begriffe: Record<string, unknown>,
 ): ToolKontext {
   const call = (method: string, path: string, body?: unknown) => boundedHop({ method, path, body, identity, scopedTenant });
@@ -70,6 +73,7 @@ export function createToolContext(
     );
 
   return {
+    texte,
     identity,
     scopedTenant,
     consultAllowed,
