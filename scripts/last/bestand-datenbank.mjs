@@ -95,9 +95,10 @@ const FREMDSCHLUESSEL_SPALTEN_SQL = `SELECT DISTINCT child.relname AS tabelle, a
   JOIN pg_class child ON child.oid = c.conrelid JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
   WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace AND child.relkind = 'r'`;
 const HILFSINDEX_VORSATZ = "hermes_last_loeschen_";
+const BEZEICHNER_LAENGE_MAX = 63;
 
 function hilfsindexName(tabelle, spalte) {
-  return `${HILFSINDEX_VORSATZ}${tabelle}_${spalte}`.slice(0, 63);
+  return `${HILFSINDEX_VORSATZ}${tabelle}_${spalte}`.slice(0, BEZEICHNER_LAENGE_MAX);
 }
 
 async function legeHilfsindizesAn(verbindung, tabellen) {
