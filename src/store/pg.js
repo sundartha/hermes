@@ -1057,6 +1057,7 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
       const state = requireState();
       await anrufAnlegen.schreibendeAbwarten();
       const nummern = await kunde.privateNummerLoeschen(tenantId);
+      inKopieUebertragen(requireState, tenantId, { privateNumber: null });
       const geloescht = await anrufe.mandantLoeschen(tenantId);
       const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht, privateNumber: nummern };
       for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
