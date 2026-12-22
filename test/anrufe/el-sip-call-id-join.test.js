@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { publicCall } from "../../src/store/views.ts";
-import { isTelnyxSipCallId } from "../../src/telephony/sip-call-id.ts";
+import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   CONVERSATION_FAILED_INVALID_DESTINATION,

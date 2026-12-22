@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inboundPfadEntscheidung } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { inboundPfadEntscheidung } from "../../src/begriffe/inbound-path-decision.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
+import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,

@@ -1,4 +1,4 @@
-import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
+import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import {
   VORSPANN_RUECKFALL,
   VORSPANN_TTS_FRIST_MS,

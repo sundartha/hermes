@@ -69,13 +69,10 @@ const ALTLAST_AUF_MASTER = [
   { von: "anmeldung", nach: "start" },
   { von: "basis", nach: "konfiguration" },
   { von: "basis", nach: "sperrdaten" },
-  { von: "konfiguration", nach: "anrufe" },
   { von: "konfiguration", nach: "start" },
   { von: "posteingang", nach: "anmeldung" },
   { von: "posteingang", nach: "anrufe" },
   { von: "selbstbedienung", nach: "betrieb" },
-  { von: "speicher", nach: "anrufe" },
-  { von: "texte", nach: "anrufe" },
 ];
 
 const NUTZT_AUF_MASTER = {

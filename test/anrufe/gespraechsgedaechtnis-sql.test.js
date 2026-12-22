@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MEMORY_MAX_CALLS } from "../../src/call-memory.ts";
+import { MEMORY_MAX_CALLS } from "../../src/begriffe/call-memory.ts";
 import { makePgStore, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_gedaechtnis_kunde";

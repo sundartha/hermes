@@ -128,7 +128,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: [
       "src/store/zustand/nummern.ts",
       "src/store/pg.js",
-      "src/elevenlabs/inbound-path-decision.js",
+      "src/begriffe/inbound-path-decision.js",
     ],
     meldung:
       "Die Beleg-Felder des Inbound-Trunks stehen nur im Store und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über die Store-Operationen (markNumberElInboundTrunkBelegt, clearNumberElInboundTrunkBeleg).",

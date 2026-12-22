@@ -9,7 +9,7 @@ import {
   failureReasonBase,
   providerErrorReason,
   startRejectionReason,
-} from "../../src/telephony/failure-reason.ts";
+} from "../../src/begriffe/failure-reason.ts";
 
 const SIP_FORBIDDEN = 403;
 const SIP_NOT_FOUND = 404;
