@@ -455,3 +455,112 @@ test("Abrechnung-Eingang: genau eine Datei der Abrechnung lädt die Konfiguratio
     `${datei} lädt beim Aufruf nur ${KONFIGURATION}`,
   );
 });
+
+const SPEICHER = "src/store.js";
+const AUSGEHEND = "src/elevenlabs/outbound.js";
+const OHNE_SPEICHER = [
+  AUSGEHEND,
+  "src/elevenlabs/registry.ts",
+  "src/elevenlabs/inbound-initiation.ts",
+  "src/routes/webhooks-elevenlabs-init.ts",
+  "src/route-policy.js",
+  "scripts/iel-geheimnisse.mjs",
+  "scripts/push-elevenlabs.mjs",
+  "scripts/anruf-probe/anrufer.mjs",
+];
+const VERBOTENE_ZIELE = [EINGANG, SPEICHER];
+const NICHT_BEIM_LADEN = new Set(["type-only", "dynamic-import"]);
+const GROSSE_AUSGABE = 268_435_456;
+const BEIM_AUFRUF = "dynamic-import";
+const FASSADE_BEIM_AUFRUF = "../billing/eingang.ts";
+
+let ladeGraph;
+let alleKanten;
+
+function graphBeimLaden() {
+  if (ladeGraph !== undefined) return ladeGraph;
+  const ausgabe = execFileSync(
+    join(WURZEL, "node_modules/.bin/depcruise"),
+    [
+      "src",
+      ...OHNE_SPEICHER.filter((datei) => datei.startsWith("scripts/")),
+      "--config",
+      ".dependency-cruiser.cjs",
+      "--output-type",
+      "json",
+    ],
+    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+  );
+  const { modules } = JSON.parse(ausgabe);
+  alleKanten = new Map(modules.map(({ source, dependencies }) => [source, dependencies]));
+  ladeGraph = new Map(
+    modules.map(({ source, dependencies }) => [
+      source,
+      dependencies
+        .filter(({ dependencyTypes }) => !dependencyTypes.some((art) => NICHT_BEIM_LADEN.has(art)))
+        .map(({ resolved }) => resolved),
+    ]),
+  );
+  return ladeGraph;
+}
+
+function kettenBeimLaden(start, ziele) {
+  const herkunft = new Map([[start, null]]);
+  const offen = [start];
+  const treffer = [];
+  while (offen.length > 0) {
+    const datei = offen.shift();
+    for (const nach of graphBeimLaden().get(datei) ?? []) {
+      if (herkunft.has(nach)) continue;
+      herkunft.set(nach, datei);
+      if (ziele.includes(nach)) treffer.push(ladeKette(herkunft, nach));
+      else offen.push(nach);
+    }
+  }
+  return treffer;
+}
+
+function ladeKette(herkunft, ende) {
+  const glieder = [];
+  for (let datei = ende; datei; datei = herkunft.get(datei)) glieder.unshift(datei);
+  return glieder.join(" -> ");
+}
+
+test("Abrechnung-Eingang: die statische Laufzeit-Hülle von src/billing/eingang.ts enthält src/store.js (Gegenprobe für die Hüllen ohne Speicher)", () => {
+  const ketten = kettenBeimLaden(EINGANG, [SPEICHER]);
+  assert.equal(
+    ketten.length,
+    1,
+    `das Laden von ${EINGANG} lädt ${SPEICHER}, sonst prüft die Hülle ohne Speicher nichts`,
+  );
+});
+
+for (const datei of OHNE_SPEICHER) {
+  test(`Abrechnung-Eingang: das Laden von ${datei} lädt weder src/billing/eingang.ts noch src/store.js`, () => {
+    assert.ok(graphBeimLaden().has(datei), `${datei} liegt im Baum`);
+    const ketten = kettenBeimLaden(datei, VERBOTENE_ZIELE);
+    assert.deepEqual(
+      ketten,
+      [],
+      `${datei} lädt beim Laden die Fassade oder den Speicher:\n${ketten.join("\n")}`,
+    );
+  });
+}
+
+test("Abrechnung-Eingang: src/elevenlabs/outbound.js holt die Fassade erst beim Aufruf per import() mit festem Text und importiert keine Datei der Abrechnung statisch", () => {
+  const statisch = (graphBeimLaden().get(AUSGEHEND) ?? []).filter(
+    (nach) => bausteinVon(nach) === ABRECHNUNG,
+  );
+  assert.deepEqual(statisch, [], `${AUSGEHEND} importiert diese Dateien der Abrechnung beim Laden`);
+  const beimAufruf = (alleKanten.get(AUSGEHEND) ?? []).filter(
+    ({ module, resolved, dependencyTypes }) =>
+      module === FASSADE_BEIM_AUFRUF &&
+      resolved === EINGANG &&
+      dependencyTypes.includes(BEIM_AUFRUF),
+  );
+  assert.equal(
+    beimAufruf.length,
+    1,
+    `${AUSGEHEND} holt die Kostenbelege per import("${FASSADE_BEIM_AUFRUF}") mit festem Text beim Sichern des Anbieter-Ergebnisses`,
+  );
+});
