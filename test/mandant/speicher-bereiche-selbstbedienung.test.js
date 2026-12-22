@@ -7,6 +7,7 @@ import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { kundeAusZustand } from "../helpers.js";
 
 const NOW_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const OFFEN_MS = 60_000;
@@ -29,6 +30,7 @@ function speicherMit(state) {
   const speicher = {
     load: () => state,
     save: () => speicherungen.push("save"),
+    kunde: async (tenantId) => kundeAusZustand(state, tenantId),
   };
   return { speicher, speicherungen };
 }
@@ -36,7 +38,7 @@ function speicherMit(state) {
 test("mandant: das Profil-Bereich fuehrt keine Mandantensprache mehr", () => {
   const { speicher } = speicherMit(zustand());
   const bereiche = speicherBereiche(speicher);
-  assert.deepEqual(Object.keys(bereiche.mandantProfil), ["tenantGeo", "identitaetSetzen"]);
+  assert.deepEqual(Object.keys(bereiche.mandantProfil), ["tenantGeo", "identitaetSetzen", "onboardingErgaenzen"]);
 });
 
 test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", async () => {
@@ -49,51 +51,33 @@ test("mandant: tenantGeo liefert das Land des Mandanten, ohne Mandanten null", a
 });
 
 async function pgAufbau() {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: "t_a", status: "active", ownerName: "" });
-  state.tenants.push({ id: "t_b", status: "active", ownerName: "Vorhanden Schon" });
+  const { store, db } = await makePgTestStore();
+  await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ('t_a', 'active', ''), ('t_b', 'active', 'Vorhanden Schon')`);
   const speicherungen = [];
   const echtesSave = store.save;
   store.save = (...args) => {
     speicherungen.push("save");
     return echtesSave.apply(store, args);
   };
-  return { store, state, speicherungen, bereiche: speicherBereiche(store) };
+  return { db, speicherungen, bereiche: speicherBereiche(store) };
 }
 
-function mandantVon(state, id) {
-  return state.tenants.find((tenant) => tenant.id === id);
+async function nameVon(db, id) {
+  const { rows } = await db.query(`SELECT owner_name, first_name FROM tenant WHERE id = $1`, [id]);
+  return rows[0];
 }
 
-test("mandant: identitaetSetzen traegt den Namen ein und speichert nur bei Aenderung", async () => {
-  const { state, speicherungen, bereiche } = await pgAufbau();
+test("mandant: identitaetSetzen traegt den Namen nur bei leerem Namen in die Kundenzeile ein, ohne den Gesamtzustand zu speichern", async () => {
+  const { db, speicherungen, bereiche } = await pgAufbau();
   const antwort = bereiche.mandantProfil.identitaetSetzen("t_a", { firstName: "Ada", lastName: "Lovelace" });
   assert.ok(antwort instanceof Promise);
   await antwort;
-  assert.equal(mandantVon(state, "t_a").ownerName, "Ada Lovelace");
-  assert.deepEqual(speicherungen, ["save"]);
+  assert.deepEqual(await nameVon(db, "t_a"), { owner_name: "Ada Lovelace", first_name: "Ada" });
   await bereiche.mandantProfil.identitaetSetzen("t_a", { firstName: "Neu", lastName: "Name" });
   await bereiche.mandantProfil.identitaetSetzen("t_b", { firstName: "Neu", lastName: "Name" });
-  assert.equal(mandantVon(state, "t_a").ownerName, "Ada Lovelace");
-  assert.equal(mandantVon(state, "t_b").ownerName, "Vorhanden Schon");
-  assert.deepEqual(speicherungen, ["save"]);
-});
-
-test("mandant: identitaetSetzen wartet auf die Speichersperre, bevor es schreibt", async () => {
-  const { store, state, bereiche } = await pgAufbau();
-  let freigeben;
-  const gehalten = new Promise((aufloesen) => {
-    freigeben = aufloesen;
-  });
-  const sperre = store.withStoreLock(() => gehalten);
-  const antwort = bereiche.mandantProfil.identitaetSetzen("t_a", { firstName: "Ada", lastName: "Lovelace" });
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
-  assert.equal(mandantVon(state, "t_a").ownerName, "");
-  freigeben();
-  await sperre;
-  await antwort;
-  assert.equal(mandantVon(state, "t_a").ownerName, "Ada Lovelace");
+  assert.equal((await nameVon(db, "t_a")).owner_name, "Ada Lovelace");
+  assert.equal((await nameVon(db, "t_b")).owner_name, "Vorhanden Schon");
+  assert.deepEqual(speicherungen, []);
 });
 
 function anrufMit(consults) {

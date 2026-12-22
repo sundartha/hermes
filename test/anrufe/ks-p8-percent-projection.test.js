@@ -8,6 +8,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { kundeAttrappe } from "../helpers.js";
 
 const MS_PER_SECOND = 1000;
 const PERIOD_END_SEC = Date.UTC(2026, 6, 15) / MS_PER_SECOND;
@@ -43,6 +44,7 @@ function makeMockStore({ state, subscription = {} } = {}) {
   return {
     load: () => ({ ...state, calls: [], actionItems: [], notifications: [], numbers: [] }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => ({ inputTokens: 5, outputTokens: 7, calls: 3 }),

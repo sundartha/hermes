@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { speicherBereiche } from "../store.js";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { validIdentity } from "./_validation.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.js";
@@ -148,8 +149,9 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
 
     const { country, geo, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
 
+    let eigeneNummer;
     try {
-      normalizePrivateNumber(privateNumber, country);
+      eigeneNummer = normalizePrivateNumber(privateNumber, country);
     } catch {
       return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_private_number");
     }
@@ -189,6 +191,12 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       return res
         .status(ONBOARD_REASON_STATUS[numberResult.fehler] || HTTP_BAD_REQUEST)
         .json({ error: kennungOderErsatz(numberResult.fehler, "onboard_rejected") });
+    }
+    try {
+      await speicherBereiche(store).mandantProfil.onboardingErgaenzen(tenantId, { firstName, lastName, privateNumber: eigeneNummer, ...geo });
+    } catch (ursache) {
+      persistFehler(ursache);
+      return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     }
     const angebot = { tenantId, number: numberResult.wert.number, country };
     return nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot);

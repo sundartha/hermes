@@ -76,7 +76,7 @@ test("tenantTimezone: fehlender Tenant/fehlendes Feld -> null", () => {
 
 test("pg: setTenantGeo({timezone}) ueberlebt Flush + Re-Hydrierung", async () => {
   const { store, db } = await makePgTestStore();
-  store.setTenantGeo("owner", { timezone: "Europe/Paris" });
+  await store.setTenantGeo("owner", { timezone: "Europe/Paris" });
   await store.save();
   const reopened = await reopen(db);
   assert.equal(reopened.tenantTimezone("owner"), "Europe/Paris");
