@@ -17,7 +17,9 @@ test("tenantGeo liefert nur das Land, auch wenn eine alte Sprache am Mandanten s
 test("setTenantGeo speichert Land und Zeitzone, eine mitgegebene Sprache nicht", async () => {
   const { store } = await makePgTestStore();
   store.load().tenants.push({ id: MANDANT, status: "active" });
-  store.setTenantGeo(MANDANT, { country: "AT", defaultLanguage: "fr", timezone: "Europe/Vienna" });
+  await store.save();
+  await store.drainFlushes();
+  await store.setTenantGeo(MANDANT, { country: "AT", defaultLanguage: "fr", timezone: "Europe/Vienna" });
   const mandant = store.load().tenants.find((t) => t.id === MANDANT);
   assert.equal(mandant.country, "AT");
   assert.equal(mandant.timezone, "Europe/Vienna");
@@ -28,7 +30,7 @@ test("Postgres: setTenantGeo mit Sprache schreibt nur das Land", async () => {
   const { store, db } = await makePgTestStore();
   store.load().tenants.push({ id: MANDANT, status: "active", defaultLanguage: "de" });
   await store.save();
-  store.setTenantGeo(MANDANT, { country: "FR", defaultLanguage: "fr" });
+  await store.setTenantGeo(MANDANT, { country: "FR", defaultLanguage: "fr" });
   await store.save();
   const zeile = (await db.query("SELECT country FROM tenant WHERE id = $1", [MANDANT])).rows[0];
   assert.deepEqual(zeile, { country: "FR" });

@@ -151,7 +151,7 @@ async function rufeAn(store, ziel, optionen = {}) {
 }
 
 async function nummerSpeichern(store, nummer) {
-  store.setPrivateNumber(TENANT, nummer);
+  await store.setPrivateNumber(TENANT, nummer);
   await store.drainFlushes();
 }
 
@@ -244,10 +244,10 @@ test("Kriterium 4: ein Mandant ausserhalb der Allowlist bleibt kein Eigentuemer,
   assert.equal(ergebnis.call.calleeIsOwner, false);
 });
 
-test("Kriterium 1: A liest die eigene Nummer sofort nach dem Speichern, auch ohne abgewartetes Schreiben", async () => {
+test("Kriterium 1: A liest die eigene Nummer sofort nach dem bestätigten Speichern, ohne auf die Schreibreihe zu warten", async () => {
   const { a } = await zweiInstanzen();
 
-  a.setPrivateNumber(TENANT, NUMMER_ALT);
+  await a.setPrivateNumber(TENANT, NUMMER_ALT);
 
   assert.equal(await a.tenantPrivateNumberLesen(TENANT), NUMMER_ALT);
 });

@@ -27,8 +27,8 @@ import { billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { storeOpsFacade } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
+import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
@@ -197,6 +197,8 @@ function baueRouteStore(state, spione = neueSpione()) {
       return fassade.recordFailureReason(id, grund);
     },
     tenantContext: (id) => ops.tenantContext(state, "", id),
+    kunde: async (id) => kundeAusZustand(state, id),
+    kundeOderRueckfall: async (id) => kundeAusZustand(state, id),
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
   };
 }
@@ -288,6 +290,44 @@ test("IEX-A2-7: WARTET + dial_ende -> Fehlersatz in der Init-Stimme, Marker, Gru
     const [eintrag] = rueckfallLogEintraege(zeilen);
     assert.deepEqual(eintrag, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ, ms_seit_bindung: null });
     for (const zeile of zeilen.log) for (const nummer of [INBOUND_FROM, INBOUND_TO]) assert.ok(!zeile.includes(nummer), zeile);
+  });
+});
+
+const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
+const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
+
+async function speicherMitNichtLesbaremKunden() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const kaputt = { an: false };
+  const client = {
+    query: async (text, werte) => {
+      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
+      return db.query(text, werte);
+    },
+    exec: (sql) => db.exec(sql),
+  };
+  const speicher = makePgStoreMitSperre({ withClient: (fn) => fn(client) });
+  await speicher.init();
+  await db.query(`UPDATE tenant SET owner_name = $2, first_name = $2 WHERE id = $1`, [BOOTSTRAP_TENANT_ID, OWNER_NAME]);
+  kaputt.an = true;
+  return speicher;
+}
+
+test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem mit dem Fehlersatz ohne Namen und meldet den Lesefehler", async () => {
+  const datenbank = await speicherMitNichtLesbaremKunden();
+  const state = baueRouteState();
+  const call = seedWartend(state);
+  const spione = neueSpione();
+  const store = { ...baueRouteStore(state, spione), kunde: datenbank.kunde, kundeOderRueckfall: datenbank.kundeOderRueckfall };
+  const erwarteteStimme = inboundElLocaleOf({ store, config: ROUTE_CONFIG(), call }).voiceId;
+  await mitKonsole(async (zeilen) => {
+    await mitRoute(baueRouter({ store, spione }), async (post) => {
+      const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
+      const fehlersatz = { text: FEHLERSATZ_OHNE_NAME.de, voiceProfile: LOCALES.de.voiceProfile, voiceId: erwarteteStimme };
+      assert.equal(text, renderDirectives(elFehlersatzDirektiven(fehlersatz)));
+    });
+    pruefeVermerkt(call);
+    assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));
   });
 });
 

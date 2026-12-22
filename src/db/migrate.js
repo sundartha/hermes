@@ -463,11 +463,10 @@ async function applyFirstRun(db, entries) {
 }
 
 async function applyMigrations(db) {
-  if (await versionsTableExists(db)) return applyPendingMigrations(db);
-  const firstOutside = MIGRATION_READERS.findIndex(ohneTransaktion);
-  const inTransaction = firstOutside === -1 ? MIGRATION_READERS : MIGRATION_READERS.slice(0, firstOutside);
-  await applyFirstRun(db, inTransaction);
-  if (firstOutside !== -1) await applyPendingMigrations(db);
+  if (!(await versionsTableExists(db))) {
+    await applyFirstRun(db, MIGRATION_READERS.slice(0, MIGRATION_READERS.findIndex(ohneTransaktion)));
+  }
+  await applyPendingMigrations(db);
 }
 
 export const KENNZAHLEN_LESER_ROLLE = "kennzahlen_leser";

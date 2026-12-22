@@ -43,8 +43,8 @@ function startePartei({ zustand, token, anrufe = "gesperrt", statuscode = 200, h
 
 function lauf(links, rechts, zusatz = {}) {
   const eingabe = {
-    links: { basis: links?.basis, statusToken: links?.token },
-    rechts: { basis: rechts?.basis, statusToken: rechts?.token },
+    links: { basis: links?.basis, statusToken: links?.token, agentId: links?.agentId },
+    rechts: { basis: rechts?.basis, statusToken: rechts?.token, agentId: rechts?.agentId },
     ...zusatz,
   };
   return new Promise((fertig) => {
@@ -132,7 +132,41 @@ describe("staging-live-vergleich als Befehl", () => {
     }
     assert.match(ergebnis.stdout, /commit: links=<geheim> rechts=<geheim> <nummer>/);
   });
+});
 
+describe("staging-live-vergleich: eine agentId aus alten Eingabedateien wird ignoriert, verglichen werden nur die Statusseiten", () => {
+  const AGENT_ID = "agent_erfunden_fuer_vergleich";
+  const faelle = [
+    ["agentId nur links", { links: AGENT_ID }],
+    ["agentId auf beiden Seiten", { links: AGENT_ID, rechts: AGENT_ID }],
+  ];
+
+  for (const [name, ids] of faelle) {
+    it(`${name}, kein ElevenLabs-Schluessel: gleiche Seiten ergeben keine Abweichung und je Seite nur ein GET`, async () => {
+      const links = { ...(await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN })), agentId: ids.links };
+      const rechts = { ...(await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_RECHTS_STATUS_TOKEN })), agentId: ids.rechts };
+      const ergebnis = await lauf(links, rechts);
+      assert.equal(ergebnis.status, 0, ergebnis.stderr);
+      assert.equal(ergebnis.stdout.trim(), "keine Abweichung");
+      for (const partei of [links, rechts]) {
+        assert.deepEqual(partei.anfragen.map((a) => `${a.methode} ${a.pfad}`), ["GET /intern/status"]);
+      }
+      const alles = ergebnis.stdout + ergebnis.stderr;
+      assert.equal(ergebnis.stderr, "");
+      for (const altText of ["Repo-Vorlage", "begruessungsversion", "agentId fehlt"]) assert.ok(!alles.includes(altText), altText);
+    });
+
+    it(`${name}, kein ElevenLabs-Schluessel: verschiedener Commit ergibt genau eine Zeile, Exit 1`, async () => {
+      const links = { ...(await startePartei({ zustand: GRUNDZUSTAND, token: VERGLEICH_LINKS_STATUS_TOKEN })), agentId: ids.links };
+      const rechts = {
+        ...(await startePartei({ zustand: { ...GRUNDZUSTAND, commit: "bbbbbbb" }, token: VERGLEICH_RECHTS_STATUS_TOKEN })),
+        agentId: ids.rechts,
+      };
+      const ergebnis = await lauf(links, rechts);
+      assert.equal(ergebnis.status, 1, ergebnis.stderr);
+      assert.deepEqual(ergebnis.stdout.trim().split("\n"), ["commit: links=aaaaaaa rechts=bbbbbbb"]);
+    });
+  }
 });
 
 describe("staging-live-vergleich: Fehlerwege", () => {

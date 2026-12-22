@@ -4,6 +4,7 @@ import express from "express";
 import { registerTools } from "../../src/mcp-tools.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
+import { kundeAttrappe } from "../helpers.js";
 
 const OWNER_TENANT = "owner";
 const CALL_ID = "call_ende_sofort";
@@ -33,6 +34,7 @@ async function starteInstanz(gemeinsameDatenbank) {
   const store = {
     leseCallUngebunden: async (id) => gemeinsameDatenbank.get(id),
     tenantContext: () => ({ settings: { allowSummaries: true } }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: { allowSummaries: true } }),
   };
   const app = express();
   app.use(makeReadRoutes({ store, config: {}, audit: () => {}, tenant }));

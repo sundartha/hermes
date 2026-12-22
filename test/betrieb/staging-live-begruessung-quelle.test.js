@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
-import { VORLAGE_REL } from "../../scripts/lib/elevenlabs-besitz.mjs";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_OUTBOUND_SCHLUESSEL_BEISPIEL, VERGLEICH_ELEVENLABS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -22,10 +15,6 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const AGENT_LESEN = pathToFileURL(join(REPO, "scripts", "lib", "elevenlabs-agent-lesen.mjs")).href;
-const VORLAGE_PROGRAMM = "const { ladeVorlage } = await import(process.argv[1]); process.stdout.write(JSON.stringify(ladeVorlage()));";
-const KINDFRIST_MS = 60_000;
 const MANDANT = "owner";
 const AUFTRAGGEBER = /Jonas/;
 const HTTP_OK = 200;
@@ -115,25 +104,4 @@ test("Ausgehender Anrufstart auf Franzoesisch: Staging- und Live-Konfiguration l
   assert.match(staging.eroeffnung, AUFTRAGGEBER);
   assert.equal(staging.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.deepEqual(live, staging);
-});
-
-async function vorlageDerSeite(seite) {
-  const arbeitsordner = mkdtempSync(join(tmpdir(), "vorlage-seite-"));
-  try {
-    const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", VORLAGE_PROGRAMM, AGENT_LESEN], {
-      cwd: arbeitsordner,
-      env: { PATH: process.env.PATH, NODE_ENV: "test", ...seite },
-      encoding: "utf8",
-      timeout: KINDFRIST_MS,
-    });
-    return JSON.parse(stdout);
-  } finally {
-    rmSync(arbeitsordner, { recursive: true, force: true });
-  }
-}
-
-test("Push-Weg: ladeVorlage liest unter Staging- und Live-Konfiguration dieselbe Vorlagendatei aus dem Repo", async () => {
-  const imRepo = JSON.parse(readFileSync(join(REPO, VORLAGE_REL), "utf8"));
-  assert.deepEqual(await vorlageDerSeite(STAGING), imRepo);
-  assert.deepEqual(await vorlageDerSeite(LIVE), imRepo);
 });

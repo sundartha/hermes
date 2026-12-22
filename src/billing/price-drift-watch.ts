@@ -1,7 +1,6 @@
 import { PLAN_CATALOG } from "../begriffe/plans.ts";
 import { speicherBereiche } from "../store.js";
 import { priceIdForPlan } from "./subscribe.ts";
-import { meldeBetreiberNotiz, meldeVollBefund, type AlarmConfig } from "../telephony/outage-report.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
 interface Alert {
@@ -24,7 +23,7 @@ interface Config {
     priceDriftUnknownEscalateAfter: number;
     stripeStarterPriceId: string;
     stripeBusinessPriceId: string;
-  } & AlarmConfig["billing"];
+  };
 }
 
 interface Bereiche {
@@ -84,8 +83,11 @@ interface NotizArgs {
 
 type BefundArgs = NotizArgs & Omit<Sweep, "audit" | "store">;
 
-const meldeBetreiberNotizTypisiert: (args: NotizArgs) => Promise<void> = meldeBetreiberNotiz;
-const meldeVollBefundTypisiert: (args: BefundArgs) => Promise<void> = meldeVollBefund;
+interface Melder {
+  meldeBetreiberNotiz: (args: NotizArgs) => Promise<void>;
+  meldeVollBefund: (args: BefundArgs) => Promise<void>;
+}
+
 const bereicheVon: (store: Store) => Bereiche = speicherBereiche;
 
 const LOG_PREFIX = "[price-drift]";
@@ -196,9 +198,10 @@ function unbekanntZeile({
 
 async function meldeAbweichungen({
   store, config, audit, messaging, mailer, befunde, nowMs,
-}: Sweep & { befunde: Befund[]; nowMs: number }): Promise<void> {
+  meldeVollBefund,
+}: Sweep & Pick<Melder, "meldeVollBefund"> & { befunde: Befund[]; nowMs: number }): Promise<void> {
   for (const befund of befunde)
-    await meldeVollBefundTypisiert({
+    await meldeVollBefund({
       store, config, audit, messaging, mailer,
       bucket: priceDriftBucket(befund.slug), aktion: BEFUND_EVENT, zeile: driftZeile(befund), nowMs,
     });
@@ -248,7 +251,8 @@ async function offeneUnbekanntSlots(store: Store): Promise<Alert[]> {
 
 async function behandleUnwissenheit({
   store, config, audit, messaging, mailer, unbekannt, nowMs,
-}: Sweep & { unbekannt: number; nowMs: number }): Promise<void> {
+  meldeBetreiberNotiz, meldeVollBefund,
+}: Sweep & Melder & { unbekannt: number; nowMs: number }): Promise<void> {
   if (unbekannt === 0) {
     const geschlossen = await schliesseMarker({ store, nowMs, istZuSchliessen: istUnbekanntSlot });
     if (geschlossen > 0) audit(BEHOBEN_EVENT, null, `unbekannt_slots=${String(geschlossen)}`);
@@ -262,18 +266,18 @@ async function behandleUnwissenheit({
   const bucket = unbekanntSlot(lauf);
   const zeile = unbekanntZeile({ unbekannt, lauf, grenze });
   if (lauf < grenze) {
-    await meldeBetreiberNotizTypisiert({ store, audit, bucket, aktion: UNBEKANNT_EVENT, zeile, nowMs });
+    await meldeBetreiberNotiz({ store, audit, bucket, aktion: UNBEKANNT_EVENT, zeile, nowMs });
     return;
   }
-  await meldeVollBefundTypisiert({
+  await meldeVollBefund({
     store, config, audit, messaging, mailer,
     bucket, aktion: UNBEKANNT_ESKALIERT_EVENT, zeile, nowMs,
   });
 }
 
 export async function runPriceDriftSweep({
-  store, config, audit, messaging, mailer, lesePreis, anlass, nowMs = jetztMs(),
-}: Sweep & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
+  store, config, audit, messaging, mailer, lesePreis, anlass, meldeBetreiberNotiz, meldeVollBefund, nowMs = jetztMs(),
+}: Sweep & Melder & { lesePreis: LesePreis; anlass: string; nowMs?: number }): Promise<void> {
   try {
     const minIntervalMs = config.billing.priceDriftMinIntervalMs;
     if (minIntervalMs <= 0) return;
@@ -282,27 +286,33 @@ export async function runPriceDriftSweep({
     console.log(
       `${LOG_PREFIX} anlass=${anlass} geprueft=${String(PLAN_CATALOG.length)} abweichungen=${String(befunde.length)} unbekannt=${String(unbekannt)}`,
     );
-    await meldeAbweichungen({ store, config, audit, messaging, mailer, befunde, nowMs });
+    await meldeAbweichungen({ store, config, audit, messaging, mailer, meldeVollBefund, befunde, nowMs });
     await schliesseBehobene({
       store, audit, nowMs, unbekannt,
       aktuelle: new Set(befunde.map((befund) => priceDriftBucket(befund.slug))),
     });
-    await behandleUnwissenheit({ store, config, audit, messaging, mailer, unbekannt, nowMs });
+    await behandleUnwissenheit({
+      store, config, audit, messaging, mailer, meldeBetreiberNotiz, meldeVollBefund, unbekannt, nowMs,
+    });
   } catch (err) {
     console.error(LOG_PREFIX, err instanceof Error ? err.message : String(err));
   }
 }
 
 export function makePriceDriftWatch({
-  store, config, audit, messaging, mailer, lesePreis,
-}: Sweep & { lesePreis: LesePreis }): {
+  store, config, audit, messaging, mailer, lesePreis, meldeBetreiberNotiz, meldeVollBefund,
+}: Sweep & Melder & { lesePreis: LesePreis }): {
   runPriceDriftSweep: () => Promise<void>;
   runBootProbe: () => Promise<void>;
 } {
+  if (typeof meldeBetreiberNotiz !== "function") throw new Error("makePriceDriftWatch: meldeBetreiberNotiz fehlt");
+  if (typeof meldeVollBefund !== "function") throw new Error("makePriceDriftWatch: meldeVollBefund fehlt");
+  const sweep = (anlass: string): Promise<void> =>
+    runPriceDriftSweep({
+      store, config, audit, messaging, mailer, lesePreis, anlass, meldeBetreiberNotiz, meldeVollBefund,
+    });
   return {
-    runPriceDriftSweep: () =>
-      runPriceDriftSweep({ store, config, audit, messaging, mailer, lesePreis, anlass: "sweep" }),
-    runBootProbe: () =>
-      runPriceDriftSweep({ store, config, audit, messaging, mailer, lesePreis, anlass: "boot" }),
+    runPriceDriftSweep: () => sweep("sweep"),
+    runBootProbe: () => sweep("boot"),
   };
 }
