@@ -314,6 +314,8 @@ const MIGRATION_READERS = [
   {
     name: NUMMER_SCHLUESSEL_NACHBAR_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMER_SCHLUESSEL_NACHBAR_NAME), "utf8"),
+  },
+  {
     name: ANRUF_FRIST_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_FRIST_NAME), "utf8"),
   },
