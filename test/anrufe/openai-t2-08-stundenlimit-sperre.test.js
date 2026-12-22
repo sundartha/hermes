@@ -223,6 +223,10 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
       numbers: numbers.map((number) => ({ ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" })),
       usageEvents: [],
     }),
+    aktiveNummerVon: async (tenantId) => {
+      const number = numbers.find((eintrag) => eintrag.tenantId === tenantId);
+      return number ? { ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" } : null;
+    },
     numberRecordByE164: async (e164) => {
       const number = numbers.find((eintrag) => eintrag.e164 === e164);
       return number ? { ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" } : null;

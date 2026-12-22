@@ -138,15 +138,21 @@ test("alert-sms: kehrt vor Aufloesung des sendSms-Promise zurueck", async () => 
   await new Promise((r) => setImmediate(r));
 });
 
+const aktiveVon = (numbers, tenantId) =>
+  numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status === NUMBER_STATUS.ACTIVE) ?? null;
+
+const BOOTSTRAP_SENDER = { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49111" };
+const BOOTSTRAP_SENDER_KOPIE = { ...BOOTSTRAP_SENDER, e164: "+49112" };
+
 function makeStoreStub(numbers) {
-  return { load: () => ({ numbers }) };
+  return { load: () => ({ numbers }), aktiveNummerVon: async (tenantId) => aktiveVon(numbers, tenantId) };
 }
 
-test("resolveBootstrapAlertSender: liefert die aktive Nummer des BOOTSTRAP-Tenants", () => {
+test("resolveBootstrapAlertSender: liefert die aktive Nummer des BOOTSTRAP-Tenants", async () => {
   const store = makeStoreStub([
     { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49111" },
   ]);
-  assert.deepEqual(resolveBootstrapAlertSender(store), {
+  assert.deepEqual(await resolveBootstrapAlertSender(store), {
     tenantId: BOOTSTRAP_TENANT_ID,
     status: NUMBER_STATUS.ACTIVE,
     provider: "telnyx",
@@ -154,19 +160,48 @@ test("resolveBootstrapAlertSender: liefert die aktive Nummer des BOOTSTRAP-Tenan
   });
 });
 
-test("resolveBootstrapAlertSender: keine aktive Bootstrap-Nummer -> null (kein Fremd-Tenant)", () => {
+test("resolveBootstrapAlertSender: keine aktive Bootstrap-Nummer -> null (kein Fremd-Tenant)", async () => {
   const store = makeStoreStub([
     { tenantId: "kunde-x", status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49222" },
     { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.PROVISIONING, provider: "telnyx", e164: "+49333" },
   ]);
-  assert.equal(resolveBootstrapAlertSender(store), null);
+  assert.equal(await resolveBootstrapAlertSender(store), null);
 });
 
-test("resolveBootstrapAlertSender: leeres Ergebnis ist null, nicht undefined", () => {
-  assert.strictEqual(resolveBootstrapAlertSender(makeStoreStub([])), null);
+test("resolveBootstrapAlertSender: leeres Ergebnis ist null, nicht undefined", async () => {
+  assert.strictEqual(await resolveBootstrapAlertSender(makeStoreStub([])), null);
 });
 
-const BOOTSTRAP_SENDER = { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49111" };
+test("resolveBootstrapAlertSender: liest die Bootstrap-Nummer frisch, nicht aus der Kopie", async () => {
+  const store = {
+    load: () => ({ numbers: [BOOTSTRAP_SENDER_KOPIE] }),
+    aktiveNummerVon: async () => null,
+  };
+  const { wert } = await melde("warn", () => resolveBootstrapAlertSender(store));
+  assert.equal(wert, null, "eine nur in der Kopie aktive Nummer ist kein Absender");
+});
+
+test("resolveBootstrapAlertSender: ist die Nummer nicht lesbar, gibt es keinen Absender und eine Logzeile, keinen Wurf", async () => {
+  const store = {
+    load: () => ({ numbers: [BOOTSTRAP_SENDER_KOPIE] }),
+    aktiveNummerVon: async () => {
+      throw new Error("number nicht lesbar");
+    },
+  };
+  const zeilen = [];
+  const warnung = mock.method(console, "warn", (...teile) => zeilen.push(teile.join(" ")));
+  const fehler = mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  let wert;
+  try {
+    wert = await resolveBootstrapAlertSender(store);
+  } finally {
+    warnung.mock.restore();
+    fehler.mock.restore();
+  }
+  assert.equal(wert, null);
+  assert.ok(zeilen.some((zeile) => zeile.startsWith("[alert-sms]")), zeilen.join("\n"));
+});
+
 
 async function meldeUndWarte(t, { platformAlertSmsTo, numbers, prefix, detail, logTag }) {
   const attrappe = await starteBetterStackAttrappe();
@@ -238,13 +273,13 @@ function melde(ereignis, aufruf) {
 }
 
 function makeStoreStubMitZustand(zustand) {
-  return { load: () => zustand };
+  return { load: () => zustand, aktiveNummerVon: async (tenantId) => aktiveVon(zustand.numbers ?? [], tenantId) };
 }
 
 test("alert-sms: Bootstrap-Absender ist die Nummer selbst, ohne Treffer null mit Warnung", async () => {
-  const { wert, zeilen } = await melde("warn", () => [
-    resolveBootstrapAlertSender(makeStoreStubMitZustand({ numbers: [BOOTSTRAP_SENDER] })),
-    resolveBootstrapAlertSender(makeStoreStubMitZustand({ numbers: [] })),
+  const { wert, zeilen } = await melde("warn", async () => [
+    await resolveBootstrapAlertSender(makeStoreStubMitZustand({ numbers: [BOOTSTRAP_SENDER] })),
+    await resolveBootstrapAlertSender(makeStoreStubMitZustand({ numbers: [] })),
   ]);
   assert.deepEqual(wert[0], BOOTSTRAP_SENDER);
   assert.equal(wert[1], null);
