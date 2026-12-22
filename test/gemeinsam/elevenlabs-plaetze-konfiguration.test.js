@@ -23,7 +23,7 @@ const GUELTIG = [
   { name: "ohne Angabe gelten 6 Plaetze und 2 Reserve", umgebung: {}, plaetze: 6, reserve: 2 },
   { name: "ELEVENLABS_PLAETZE=10 ohne Reserve ergibt 10 Plaetze und 2 Reserve", umgebung: { [PLAETZE]: "10" }, plaetze: 10, reserve: 2 },
   { name: "ELEVENLABS_PLAETZE=3 und Reserve 1 werden gelesen", umgebung: { [PLAETZE]: "3", [RESERVE]: "1" }, plaetze: 3, reserve: 1 },
-  { name: "ELEVENLABS_PLAETZE=2 und Reserve 2 werden gelesen", umgebung: { [PLAETZE]: "2", [RESERVE]: "2" }, plaetze: 2, reserve: 2 },
+  { name: "ELEVENLABS_PLAETZE=3 ohne Reserve ergibt 3 Plaetze und 2 Reserve", umgebung: { [PLAETZE]: "3" }, plaetze: 3, reserve: 2 },
   { name: "genau am Minimum, ELEVENLABS_PLAETZE=1 und Reserve 0, gilt der Wert", umgebung: { [PLAETZE]: "1", [RESERVE]: "0" }, plaetze: 1, reserve: 0 },
 ];
 
@@ -49,6 +49,21 @@ for (const { name, umgebung, einstellung } of UNGUELTIG) {
     assert.ok(
       fehler.some((meldung) => meldung.startsWith(`${einstellung}=`)),
       `configFatalErrors() nennt ${einstellung}: ${fehler.join("|")}`,
+    );
+  });
+}
+
+const RESERVE_NICHT_DARUNTER = [
+  { name: "ELEVENLABS_PLAETZE=2 ohne Reserve, die Standard-Reserve 2 liegt nicht darunter", umgebung: { [PLAETZE]: "2" } },
+  { name: "ELEVENLABS_PLAETZE=2 und Reserve 2", umgebung: { [PLAETZE]: "2", [RESERVE]: "2" } },
+];
+
+for (const { name, umgebung } of RESERVE_NICHT_DARUNTER) {
+  test(`ElevenLabs-Plaetze in der Konfiguration: ${name}, dann verweigert Hermes den Start mit Meldung zur Reserve`, () => {
+    const { fehler } = konfigurationMit(umgebung);
+    assert.ok(
+      fehler.some((meldung) => meldung.startsWith(`${RESERVE}=`) && meldung.includes(`${PLAETZE}=`)),
+      `configFatalErrors() nennt ${RESERVE} und ${PLAETZE}: ${fehler.join("|")}`,
     );
   });
 }

@@ -717,6 +717,8 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     elevenLabsPlaetzeReserve: 2,
     kennzahlenDatabaseUrl: "",
     queueBackend: "memory",
+    telnyxPlaetze: 100,
+    telnyxPlaetzeReserve: 10,
     webhookZustellungLoeschtaktMs: 60000,
     webhookZustellungZugriffFristMs: 1000,
   });
@@ -805,6 +807,8 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     elevenLabsPlaetzeReserve: 2,
     kennzahlenDatabaseUrl: "postgres://kennzahlen.test/x",
     queueBackend: "redis",
+    telnyxPlaetze: 100,
+    telnyxPlaetzeReserve: 10,
     webhookZustellungLoeschtaktMs: 500,
     webhookZustellungZugriffFristMs: 1000,
   });

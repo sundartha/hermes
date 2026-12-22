@@ -19,13 +19,11 @@ export const WARTE_ANBIETER = "warteschlange";
 const WARTE_PUFFER_S = 30;
 export const WARTE_ABLAUF_S = ANRUFSTART_WARTEFRIST_MAX_MS / MS_PER_SECOND + WARTE_PUFFER_S;
 
-const TELNYX_KAPAZITAET = 100;
-const TELNYX_RESERVE = 10;
 export async function ladeGrenzen() {
   const { config } = await import("../config.ts");
   return {
-    kapazitaet: { [ANBIETER.TELNYX]: TELNYX_KAPAZITAET, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetze },
-    reserve: { [ANBIETER.TELNYX]: TELNYX_RESERVE, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetzeReserve },
+    kapazitaet: { [ANBIETER.TELNYX]: config.store.telnyxPlaetze, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetze },
+    reserve: { [ANBIETER.TELNYX]: config.store.telnyxPlaetzeReserve, [ANBIETER.ELEVENLABS]: config.store.elevenLabsPlaetzeReserve },
   };
 }
 export const BEDARF = Object.freeze({
