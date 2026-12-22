@@ -23,6 +23,7 @@ concurrency:
 jobs:
   vorbereiten:
     name: Bestand vorbereiten
+    if: ${{ inputs.bestand != 'loeschen' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -115,3 +116,26 @@ jobs:
           ANLEGEN_GRUND: ${{ needs.anlegen.outputs.grund }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs abschliessen
+
+  loeschen:
+    name: Bestand löschen
+    if: ${{ inputs.bestand == 'loeschen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Testkunden löschen
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/bestand.mjs loeschen

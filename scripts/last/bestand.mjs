@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, STUFEN, teileVon } from "./bestand-stufen.mjs";
@@ -14,7 +15,14 @@ const EXIT_ROT = 1;
 const EXIT_GRUEN = 0;
 const ARGUMENTE_AB = 2;
 const MS_JE_SEKUNDE = 1000;
-const ZEICHEN_WEG = Object.freeze({ loeschen: "loeschen_noch_nicht_gebaut" });
+const RENDER_ADRESSE = "https://api.render.com/v1";
+const STAGING_DIENST = "hermes-staging";
+const WARTE_TAKT_MS = 5000;
+const WARTE_FRIST_MS = 600_000;
+const HEALTHZ_FRIST_MS = 15_000;
+const HTTP_OK = 200;
+const HTTP_KLASSE = 100;
+const HTTP_ERFOLG_KLASSE = 2;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
@@ -36,7 +44,6 @@ function leseWerte(umgebung, namen) {
 
 function leseStufe(umgebung) {
   const stufe = (umgebung.BESTAND ?? "").trim();
-  if (Object.hasOwn(ZEICHEN_WEG, stufe)) abbruch(ZEICHEN_WEG[stufe]);
   if (!Object.hasOwn(STUFEN, stufe)) abbruch("stufe_unbekannt");
   return stufe;
 }
@@ -153,7 +160,113 @@ async function abschliessen(stufe, kontext) {
   return bestand.kunden < kunden || bestand.anrufe < bestand.kunden ? EXIT_ROT : EXIT_GRUEN;
 }
 
-const MODI = Object.freeze({ vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
+const LOESCHEN_GEHEIMNISSE = Object.freeze({
+  renderSchluessel: "RENDER_API_KEY",
+  datenbank: GEHEIMNISSE.datenbank,
+  commit: GEHEIMNISSE.commit,
+});
+
+async function oeffneRenderStandard(schluessel) {
+  const konfig = { renderUrl: RENDER_ADRESSE, renderSchluessel: schluessel };
+  const id = await renderKonto(konfig).dienstId(STAGING_DIENST);
+  if (id === null) abbruch("render_dienst_unbekannt");
+  const zugang = renderZugang({ ...konfig, serviceId: id });
+  const pruefe = (antwort) => {
+    if (!Number.isInteger(antwort.status) || Math.floor(antwort.status / HTTP_KLASSE) !== HTTP_ERFOLG_KLASSE) abbruch("render_antwort_unerwartet");
+  };
+  return {
+    aussetzen: async () => pruefe(await zugang.aussetzen()),
+    fortsetzen: async () => pruefe(await zugang.fortsetzen()),
+    istAusgesetzt: () => zugang.istAusgesetzt(),
+  };
+}
+
+async function healthzAntwort(kontext, basis) {
+  try {
+    const antwort = await kontext.abfrage(`${basis}/healthz`, { redirect: "error", signal: AbortSignal.timeout(HEALTHZ_FRIST_MS) });
+    const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : undefined;
+    return { oben: antwort.status === HTTP_OK, commit: koerper?.commit };
+  } catch {
+    return { oben: false, commit: undefined };
+  }
+}
+
+async function warteBis(kontext, bedingung) {
+  const ende = kontext.jetztMs() + WARTE_FRIST_MS;
+  for (;;) {
+    if (await bedingung()) return true;
+    if (kontext.jetztMs() >= ende) return false;
+    await kontext.warten(WARTE_TAKT_MS);
+  }
+}
+
+async function setzeAus(kontext, render, basis) {
+  await render.aussetzen();
+  const ausgesetzt = await warteBis(kontext, async () => (await render.istAusgesetzt()) && !(await healthzAntwort(kontext, basis)).oben);
+  if (!ausgesetzt) abbruch("aussetzen_nicht_bestaetigt");
+}
+
+async function setzeFort(kontext, { render, basis, commit }) {
+  try {
+    await render.fortsetzen();
+    return await warteBis(kontext, async () => {
+      const antwort = await healthzAntwort(kontext, basis);
+      return antwort.oben && antwort.commit === commit;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function fasseLoeschenZusammen(ergebnis) {
+  return [
+    "## Bestand löschen",
+    "",
+    `- Gelöschte Testkunden: ${ergebnis.geloescht}`,
+    `- Testkunden danach: ${ergebnis.rest}`,
+    `- Größe der Datenbank vorher in Bytes: ${ergebnis.groesseVorherBytes}`,
+    `- Größe der Datenbank nachher in Bytes: ${ergebnis.groesseNachherBytes}`,
+    `- Hermes wieder erreichbar: ${ergebnis.hermesZurueck}`,
+    ergebnis.grund ? `- Grund: ${ergebnis.grund}` : "",
+    "",
+  ].join("\n");
+}
+
+function meldeLoeschen(kontext, ergebnis) {
+  if (kontext.umgebung.GITHUB_STEP_SUMMARY) kontext.haengeAn(kontext.umgebung.GITHUB_STEP_SUMMARY, fasseLoeschenZusammen(ergebnis));
+  kontext.ausgabe(JSON.stringify(ergebnis));
+  return ergebnis.rest > 0 || ergebnis.grund !== "" || !ergebnis.hermesZurueck ? EXIT_ROT : EXIT_GRUEN;
+}
+
+async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
+  const render = await kontext.oeffneRender(werte.renderSchluessel);
+  const ergebnis = { geloescht: 0, grund: "", hermesZurueck: false };
+  await pruefeStand({ abfrage: kontext.abfrage, basis, commit: werte.commit });
+  try {
+    await setzeAus(kontext, render, basis);
+    ergebnis.geloescht = await datenbank.loescheBestand({ vorCommit: () => render.istAusgesetzt() });
+  } catch (fehler) {
+    ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
+  }
+  ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: werte.commit });
+  return ergebnis;
+}
+
+function loeschen(_stufe, kontext) {
+  const werte = leseWerte(kontext.umgebung, LOESCHEN_GEHEIMNISSE);
+  return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, (basis) =>
+    mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
+      const vorher = await datenbank.groesse();
+      const vorhanden = (await datenbank.zaehleBestand()).kunden;
+      const ergebnis = vorhanden === 0 ? { geloescht: 0, grund: "", hermesZurueck: true } : await loescheMitAussetzen(kontext, datenbank, { werte, basis });
+      const rest = (await datenbank.zaehleBestand()).kunden;
+      const nachher = await datenbank.groesse();
+      return meldeLoeschen(kontext, { ...ergebnis, rest, groesseVorherBytes: vorher, groesseNachherBytes: nachher });
+    }),
+  );
+}
+
+const MODI = Object.freeze({ loeschen, vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
 
 function standardWerkzeuge() {
   return {
@@ -162,6 +275,8 @@ function standardWerkzeuge() {
     oeffneDatenbank: oeffneBestandDatenbank,
     fuehreAus: laufeMitDateien,
     k6Befehl: ["k6"],
+    oeffneRender: oeffneRenderStandard,
+    warten: (ms) => new Promise((fertig) => setTimeout(fertig, ms)),
     jetztMs: Date.now,
     haengeAn: appendFileSync,
     ausgabe: console.log,
@@ -172,7 +287,7 @@ function standardWerkzeuge() {
 export function fuehreBestandAus(modus, optionen = {}) {
   if (!Object.hasOwn(MODI, modus)) return Promise.reject(new Error("Staging-Lastlauf abgebrochen: modus_unbekannt"));
   const kontext = { ...standardWerkzeuge(), ...optionen };
-  return Promise.resolve().then(() => MODI[modus](leseStufe(kontext.umgebung), kontext));
+  return Promise.resolve().then(() => MODI[modus](modus === "loeschen" ? "" : leseStufe(kontext.umgebung), kontext));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

@@ -77,6 +77,12 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 
+## Bestand löschen
+
+Der Workflow `bestand` mit der Stufe `loeschen` entfernt genau die Testkunden wieder. Gewählt werden Mandanten, deren Konten alle eine E-Mail nach dem Muster `TESTKUNDE_EMAIL_MUSTER` (Quelle: `scripts/last/bestand-datenbank.mjs`) tragen; Kunden anderer Läufe, die Probe und gemischte Mandanten bleiben. Er braucht die Secrets `RENDER_API_KEY` und `STAGING_DATENBANK_URL`.
+
+Während des Löschens ist `hermes-staging` kurz ausgesetzt, damit kein Flush gelöschte Zeilen zurückschreibt; danach wird der Dienst wieder fortgesetzt, auch wenn das Löschen scheitert. Gelöscht wird in Gruppen (`LOESCHEN_GRUPPE`, Quelle: `scripts/last/bestand-datenbank.mjs`), je Gruppe eine Transaktion; ein erneutes `loeschen` räumt einen Rest ab. Mit den Mandanten gehen auch ihre `audit_log`-Zeilen. Der Ersatz behält seine Nummern und Stripe-Kunden. `pg_database_size` sinkt ohne `VACUUM FULL` kaum; die Zusammenfassung nennt die Größe vorher und nachher.
+
 ## `GET /ersatz/pfade`
 
 Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.

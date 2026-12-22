@@ -3,6 +3,8 @@ import pg from "pg";
 const VERBINDUNG_FRIST_MS = 10_000;
 const ABFRAGE_FRIST_MS = 60_000;
 const GRUPPE_GROESSE = 200;
+export const LOESCHEN_GRUPPE = 100;
+const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
 const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
@@ -68,6 +70,40 @@ export function zaehleBestand(verbindung) {
   });
 }
 
+const TABELLEN_SQL = "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name";
+
+async function loescheMandant(verbindung, tabellen, mandant) {
+  await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
+  for (const tabelle of tabellen) {
+    await verbindung.query(`DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = $1`, [mandant]);
+  }
+  await verbindung.query("DELETE FROM tenant WHERE id = $1", [mandant]);
+}
+
+async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {
+  await verbindung.query("BEGIN");
+  try {
+    for (const mandant of mandanten) await loescheMandant(verbindung, tabellen, mandant);
+    if ((await vorCommit()) !== true) throw new BestandDatenbankFehler(GRUND_NICHT_AUSGESETZT);
+    await verbindung.query("COMMIT");
+  } catch (fehler) {
+    await verbindung.query("ROLLBACK").catch(() => undefined);
+    throw fehler;
+  }
+}
+
+export function loescheBestand(verbindung, { vorCommit }) {
+  return fest(async () => {
+    const mandanten = await testmandanten(verbindung);
+    const { rows } = await verbindung.query(TABELLEN_SQL);
+    const tabellen = rows.map((zeile) => zeile.table_name);
+    for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
+      await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+    }
+    return mandanten.length;
+  });
+}
+
 const SCHWACHE_MODI = Object.freeze(["disable", "allow", "prefer", "no-verify"]);
 const FREMDE_TLS_PARAMETER = Object.freeze(["ssl", "uselibpqcompat", "sslrootcert", "sslcert", "sslkey"]);
 const GRUND_OHNE_TLS = "datenbank_ohne_tls";
@@ -99,6 +135,7 @@ export async function oeffneBestandDatenbank(adresse) {
   return {
     groesse: () => groesse(verbindung),
     zaehleBestand: () => zaehleBestand(verbindung),
+    loescheBestand: (optionen) => loescheBestand(verbindung, optionen),
     schliessen: () => verbindung.end().catch(() => undefined),
   };
 }
