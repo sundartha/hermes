@@ -55,7 +55,7 @@ afterEach(async () => {
 test("6005: trifft das Auflegen des Beins waehrend der Klingelfrist ein, endet der Anruf als no-answer und nicht als zustand_fehlt", GRENZE, async (t) => {
   const callId = await legeAnruf(umgebung.srv, neueAnrufNummer(10));
   await umgebung.srv.warteBis(t, async () => {
-    const { rows } = await umgebung.srv.sql("SELECT call_id FROM vorspann_zustand WHERE call_id = $1 AND frist_klingel_at IS NOT NULL", [callId]);
+    const { rows } = await umgebung.srv.sql("SELECT call_id FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'", [callId]);
     return rows.length === 1;
   });
   await uhrAnhalten(umgebung.srv);
