@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
+import tseslint from "typescript-eslint";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
@@ -424,6 +425,56 @@ test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOK
     importiert.length,
     KONSTANTEN_DER_ROUTE.length,
     `${INIT_ROUTE} importiert ${KONSTANTEN_DER_ROUTE.join(" und ")} aus ${BEGRIFFE_ANRUFE}`,
+  );
+});
+
+const QUELLDATEIEN = ["src/**/*.js", "src/**/*.ts"];
+const BEGRIFFE_ANRUFE_ALS_QUELLE = "/begriffe\\/anrufe(\\.ts|\\.js)?$/";
+
+async function zweiteStellenDerKonstanten() {
+  const eslint = new ESLint({
+    cwd: WURZEL,
+    overrideConfigFile: true,
+    overrideConfig: [
+      { ignores: [BEGRIFFE_ANRUFE] },
+      { files: ["src/**/*.ts"], languageOptions: { parser: tseslint.parser } },
+      {
+        files: QUELLDATEIEN,
+        linterOptions: { reportUnusedDisableDirectives: "off", noInlineConfig: true },
+        rules: {
+          "no-restricted-syntax": [
+            "error",
+            {
+              selector: `:matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSEnumDeclaration)[id.name=${NAMEN_DER_KONSTANTEN}]`,
+              message: DEFINIERT,
+            },
+            {
+              selector: `ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+              message: WEITERGEREICHT,
+            },
+            {
+              selector: `ExportAllDeclaration[source.value=${BEGRIFFE_ANRUFE_ALS_QUELLE}]`,
+              message: ALLES_WEITERGEREICHT,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const ergebnisse = await eslint.lintFiles(QUELLDATEIEN);
+  return ergebnisse.flatMap(({ filePath, messages }) =>
+    messages
+      .filter(({ ruleId }) => ruleId === "no-restricted-syntax")
+      .map(({ message, line }) => `${filePath.slice(WURZEL.length)}:${String(line)} ${message}`),
+  );
+}
+
+test("Anrufe-Eingang: keine Datei unter src/ außer src/begriffe/anrufe.ts definiert INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER oder EL_BEGRUESSUNGSLAUT_PFAD oder reicht sie weiter, auch nicht mit export *", async () => {
+  const funde = await zweiteStellenDerKonstanten();
+  assert.deepEqual(
+    funde,
+    [],
+    `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE} und werden nirgends sonst exportiert; gefunden: ${funde.join(", ")}`,
   );
 });
 
