@@ -1,16 +1,10 @@
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { resolvePeriodStartIso } from "../begriffe/period.ts";
 import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
-
-interface AngenommeneMinute {
-  id: string;
-  quantity: number;
-}
 
 interface Abo {
   planSlug?: string | null | undefined;
@@ -20,9 +14,8 @@ interface Abo {
 
 export interface RestminutenSpeicher {
   tenantSubscription: (tenantId: string) => Abo;
-  gebuchteSprachminuten: (tenantId: string, abIso: string, angenommen?: readonly AngenommeneMinute[]) => Promise<number>;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
-  load?: (() => unknown) | undefined;
 }
 
 interface LeseAuftrag {
@@ -32,27 +25,13 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
-function angenommeneMinuten(store: RestminutenSpeicher, tenantId: string, abIso: string): AngenommeneMinute[] {
-  const ereignisse: unknown = Reflect.get(Object(store.load?.()), "usageEvents");
-  if (!Array.isArray(ereignisse)) return [];
-  const angenommen: AngenommeneMinute[] = [];
-  for (const ereignis of Array.from<unknown>(ereignisse)) {
-    const lies = (feld: string): unknown => Reflect.get(Object(ereignis), feld);
-    const occurredAt = lies("occurredAt");
-    if (lies("kind") !== USAGE_EVENT_KIND.VOICE_MINUTE || lies("tenantId") !== tenantId) continue;
-    if (typeof occurredAt !== "string" || occurredAt < abIso) continue;
-    angenommen.push({ id: String(lies("id")), quantity: Number(lies("quantity")) });
-  }
-  return angenommen;
-}
-
 async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   try {
     const abo = store.tenantSubscription(tenantId);
     const periodenbeginn = resolvePeriodStartIso(abo);
     if (!periodenbeginn) return 0;
     const laufende = await store.activeCallsForSql(tenantId);
-    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn, angenommeneMinuten(store, tenantId, periodenbeginn));
+    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
     return rechne({
       kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
       gebuchteMinuten,

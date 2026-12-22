@@ -382,6 +382,7 @@ export const {
   recordUsageEvent,
   nutzungsereignisseNachladen,
   gebuchteSprachminuten,
+  gebuchteNummernmonate,
   offeneSprachminuten,
   setKycLevel,
   kycReached,

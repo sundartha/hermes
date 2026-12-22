@@ -4,6 +4,8 @@ import {
   shouldPersistProvisionResult,
 } from "../begriffe/nummern-vergabe.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
+import { makeKeyedChainMutex } from "../chain-mutex.ts";
+import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
 
@@ -34,10 +36,12 @@ interface Monatsbilanz {
 }
 
 export interface VergabeMessung {
-  recordDueNumberMonthMeters: (
-    zustand: Zustand,
-    eingabe: { nowIso: string; tenantId: string | null },
-  ) => Monatsbilanz & { bestaetigt?: Promise<Monatsbilanz> };
+  recordDueNumberMonthMeters: (eingabe: {
+    nowIso: string;
+    tenantId: string;
+    unterSperre: <T>(arbeit: (zustand: Zustand) => T) => Promise<T>;
+  }) => Promise<Monatsbilanz>;
+  nachzuholendeMandanten: () => string[];
 }
 
 export interface Vergabe {
@@ -104,21 +108,48 @@ export function makeProvisioningVergabe({
       });
   }
 
-  async function bucheFaelligeMonate(tenantId: string | null): Promise<Monatsbilanz> {
+  const monatslaufJeMandant = makeKeyedChainMutex();
+
+  function mandantenMitMonatslauf(tenantId: string | null): string[] {
+    if (tenantId !== null) return [tenantId];
+    const { numbers } = store.load();
+    const aktive = numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE).map((nummer) => nummer.tenantId);
+    return [...new Set([...aktive, ...metering.nachzuholendeMandanten()])];
+  }
+
+  async function bucheMonateFuer(tenantId: string, nowIso: string): Promise<Monatsbilanz> {
     try {
-      const gestellt = await store.withStoreLock(() =>
-        metering.recordDueNumberMonthMeters(store.load(), {
-          nowIso: new Date(jetzt()).toISOString(),
+      return await monatslaufJeMandant(tenantId, () =>
+        metering.recordDueNumberMonthMeters({
+          nowIso,
           tenantId,
+          unterSperre: (arbeit) => store.withStoreLock(() => arbeit(store.load())),
         }),
       );
-      const bilanz = await (gestellt.bestaetigt ?? gestellt);
-      if (bilanz.faellig)
+    } catch (fehler) {
+      console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
+      return { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
+    }
+  }
+
+  async function bucheFaelligeMonate(tenantId: string | null): Promise<Monatsbilanz> {
+    try {
+      const nowIso = new Date(jetzt()).toISOString();
+      const summe: Monatsbilanz = { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
+      for (const kunde of mandantenMitMonatslauf(tenantId)) {
+        const bilanz = await bucheMonateFuer(kunde, nowIso);
+        summe.faellig += bilanz.faellig;
+        summe.gebucht += bilanz.gebucht;
+        summe.ohnePreis += bilanz.ohnePreis;
+        summe.fehler += bilanz.fehler;
+        summe.abgelehnt ??= bilanz.abgelehnt;
+      }
+      if (summe.faellig)
         console.log(
-          `[number-month] faellig=${String(bilanz.faellig)} gebucht=${String(bilanz.gebucht)} ` +
-            `ohne_preis=${String(bilanz.ohnePreis)} fehler=${String(bilanz.fehler)}`,
+          `[number-month] faellig=${String(summe.faellig)} gebucht=${String(summe.gebucht)} ` +
+            `ohne_preis=${String(summe.ohnePreis)} fehler=${String(summe.fehler)}`,
         );
-      return bilanz;
+      return summe;
     } catch (fehler) {
       console.error("[number-month] Buchung fehlgeschlagen:", Reflect.get(Object(fehler), "message"));
       return { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };

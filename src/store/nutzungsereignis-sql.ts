@@ -1,25 +1,37 @@
 import { fehlerText } from "../utils/fehler-text.ts";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import { lastDayOfMonth, monthStart } from "../utils/month.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
+const TAGE_NACH_MONATSENDE = 2;
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const VERLOREN = "[billing] ki-token-ereignis verloren:";
 const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
   occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
-const MINUTEN_SQL = `SELECT COALESCE(SUM(quantity), 0) AS summe FROM usage_event
-  WHERE tenant_id = $1 AND kind = $2 AND occurred_at COLLATE "C" >= $3`;
-const MINUTEN_MIT_SPIEGEL_SQL = `SELECT (SELECT COALESCE(SUM(quantity), 0) FROM usage_event
-  WHERE tenant_id = $1 AND kind = $2 AND occurred_at COLLATE "C" >= $3) + COALESCE((SELECT SUM(m.menge) FROM unnest($4::text[], $5::float8[]) AS m(id, menge)
-  WHERE NOT EXISTS (SELECT 1 FROM usage_event u WHERE u.id = m.id)), 0) AS summe`;
+export const MENGE_SQL = (teiler: string): string => `CASE
+    WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
+      AND answered_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$' AND ended_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+      AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
+    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / ${teiler}::numeric)
+    ELSE 0 END`;
+const MINUTEN_SQL = `SELECT (SELECT COALESCE(SUM(quantity), 0) FROM usage_event
+  WHERE tenant_id = $1 AND kind = $2 AND occurred_at COLLATE "C" >= $3)
+  + (SELECT COALESCE(SUM(offen.menge), 0) FROM (SELECT ${MENGE_SQL("$4")} AS menge FROM call
+    WHERE tenant_id = $1 AND status <> 'active' AND answered_at IS NOT NULL AND answered_at COLLATE "C" >= $3
+      AND billed_at IS NULL AND NOT EXISTS (SELECT 1 FROM usage_event WHERE usage_event.id = 'ue_voice_' || call.id)) AS offen) AS summe`;
+const MONATSBELEGE_SQL = `SELECT number_id, occurred_at FROM usage_event
+  WHERE tenant_id = $1 AND kind = $2 AND number_id IS NOT NULL
+    AND occurred_at COLLATE "C" >= $3 AND occurred_at COLLATE "C" < $4 ORDER BY id ASC`;
 const SCHREIBEN_SQL = `INSERT INTO usage_event
   (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
   ON CONFLICT (id) DO UPDATE SET stripe_meter_sent = usage_event.stripe_meter_sent OR EXCLUDED.stripe_meter_sent`;
 
-export interface AngenommeneMinute {
-  id: string;
-  quantity: number;
+export interface GebuchterMonat {
+  numberId: string;
+  occurredAt: string;
 }
 
 export interface Nutzungsereignis {
@@ -63,7 +75,8 @@ export interface NutzungsereignisSql {
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
   nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
-  gebuchteMinuten: (tenantId: string, abIso: string, angenommen?: readonly AngenommeneMinute[]) => Promise<number>;
+  gebuchteMinuten: (tenantId: string, abIso: string) => Promise<number>;
+  gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -113,6 +126,11 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
 export function macheNutzungsereignisSql({ einreihen, runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
   const inTabelleGesendet = new Set<string>();
 
+  const leser = (): NonNullable<Abhaengigkeiten["runner"]> => {
+    if (!runner) throw new Error("Kein Laeufer zum Lesen");
+    return runner;
+  };
+
   const fehlerMelden = (grund: string): void => {
     protokoll.error(FEHLER, grund);
   };
@@ -149,17 +167,26 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
   }
 
   return {
-    gebuchteMinuten: async (tenantId, abIso, angenommen = []) => {
-      if (!runner) throw new Error("Kein Laeufer fuer gebuchteMinuten");
-      const grundwerte = [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso];
-      const ergebnis = await runner.withClient((client) =>
+    gebuchteMinuten: async (tenantId, abIso) => {
+      const ergebnis = await leser().withClient((client) =>
         inTransaktion(client, tenantId, (verbunden) =>
-          angenommen.length === 0
-            ? verbunden.query(MINUTEN_SQL, grundwerte)
-            : verbunden.query(MINUTEN_MIT_SPIEGEL_SQL, [...grundwerte, angenommen.map(({ id }) => id), angenommen.map(({ quantity }) => quantity)]),
+          verbunden.query(MINUTEN_SQL, [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso, MS_PER_MINUTE / MS_PER_SECOND]),
         ),
       );
       return Number(Reflect.get(Object(ergebnis.rows[0]), "summe"));
+    },
+    gebuchteNummernmonate: async (tenantId, monatsKey) => {
+      const imMonat = new Date(`${monatsKey}-01T00:00:00.000Z`);
+      const fenster = [
+        new Date(monthStart(imMonat).getTime() - MS_PER_DAY).toISOString(),
+        new Date(lastDayOfMonth(imMonat).getTime() + TAGE_NACH_MONATSENDE * MS_PER_DAY).toISOString(),
+      ];
+      const ergebnis = await leser().withClient((client) =>
+        inTransaktion(client, tenantId, (verbunden) =>
+          verbunden.query(MONATSBELEGE_SQL, [tenantId, USAGE_EVENT_KIND.NUMBER_MONTH, ...fenster]),
+        ),
+      );
+      return ergebnis.rows.map((zeile) => ({ numberId: String(Reflect.get(Object(zeile), "number_id")), occurredAt: String(Reflect.get(Object(zeile), "occurred_at")) }));
     },
     schreiben: (ereignisse) => jetztSchreiben(ereignisse),
     schreibenPflicht: async (ereignis) => {
