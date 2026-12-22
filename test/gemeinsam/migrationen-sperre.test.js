@@ -220,6 +220,23 @@ function verfolge(lauf, versuche) {
 }
 
 test(
+  "Start ohne Konkurrenz: ist die Migrationssperre frei, wird der Start fertig und meldet keine belegte Sperre",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const { runner } = zaehlenderRunner(await db.verbinden());
+    const store = makePgStore(runner);
+    const log = t.mock.method(console, "log", () => {});
+
+    await store.init();
+
+    const gemeldet = log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
+    assert.equal(gemeldet, false, "bei freier Sperre meldet der Start keine belegte Migrationssperre");
+  },
+);
+
+test(
   "Startfrist: bleibt die Migrationssperre belegt, wartet der Start bis knapp vor der Startfrist weiter und bricht ab der Startfrist mit Fehler ab",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
