@@ -24,6 +24,6 @@ test("eingehend mit unbekannter Sprache bleibt auf der Textsprache fuer agent.la
 });
 
 test("ausgehend reicht dieselbe unbekannte Sprache an den Anbieter durch", () => {
-  const locale = callLocaleOf({ store, call: anruf, ownerName: null });
+  const locale = callLocaleOf({ store, call: anruf });
   assert.equal(locale.providerLanguage, SPRACHE_OHNE_TEXT);
 });
