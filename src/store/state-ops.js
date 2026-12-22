@@ -37,8 +37,6 @@ export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
 export { tenantContext, registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
-  numberRecordByE164,
-  findTenantByNumber,
   seedBootstrapIdpSubject,
   canTransitionNumber,
   findNumber,

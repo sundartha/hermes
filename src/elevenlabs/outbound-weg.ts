@@ -25,7 +25,7 @@ interface WegConfig {
 type WegNummer = (NonNullable<EntscheidungsFall["numberRecord"]> & { providerAgentPhoneNumberId?: string | null }) | null | undefined;
 
 interface WegStore {
-  numberRecordByE164: (e164: string) => WegNummer;
+  numberRecordByE164: (e164: string) => Promise<WegNummer>;
 }
 
 interface WegAnruf {
@@ -45,9 +45,9 @@ function abbruch(grund: string): Wahl {
   return { weg: null, grund };
 }
 
-export function outboundWegFuer({ config, store, call }: { config: WegConfig; store: WegStore; call: WegAnruf }): Wahl {
+export async function outboundWegFuer({ config, store, call }: { config: WegConfig; store: WegStore; call: WegAnruf }): Promise<Wahl> {
   if (!config.telephony.telnyxCallControlAppId) return abbruch(WEG_GRUND.KEINE_CALL_CONTROL_APP);
-  const numberRecord = store.numberRecordByE164(call.from);
+  const numberRecord = await store.numberRecordByE164(call.from);
   if (!numberRecord?.providerAgentPhoneNumberId) return abbruch(WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG);
   if (!inboundElPathFor({ config, tenantId: call.tenantId, numberRecord }))
     return abbruch(WEG_GRUND.INBOUND_WEG_NICHT_BEREIT);

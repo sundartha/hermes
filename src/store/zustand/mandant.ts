@@ -1,5 +1,5 @@
 import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../begriffe/rufnummern.ts";
-import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
+import { NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
@@ -42,15 +42,6 @@ export interface MandantZustand extends EinstellungenZustand {
 
 export type KycStufe = (typeof KYC_ORDER)[number];
 type Kennung = string | null | undefined;
-
-export function numberRecordByE164(state: MandantZustand, e164: Kennung): Nummer | null {
-  if (!e164) return null;
-  return state.numbers.find((number) => number.e164 === e164 && number.status === NUMBER_STATUS.ACTIVE) ?? null;
-}
-
-export function findTenantByNumber(state: MandantZustand, e164: Kennung): string | null {
-  return numberRecordByE164(state, e164)?.tenantId ?? null;
-}
 
 export function seedBootstrapIdpSubject(state: MandantZustand, rawSub: unknown, tenantId: string): boolean {
   const owner = findTenant(state, tenantId);

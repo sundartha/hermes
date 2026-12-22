@@ -61,7 +61,7 @@ interface Speicher extends InitiationsSpeicher {
   getCall(callId: string): Anruf | null | undefined;
   leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
-  numberRecordByE164(e164: string): NummernSatz;
+  numberRecordByE164(e164: string): Promise<NummernSatz>;
   bindInboundElConversation(callId: string, bindung: { conversationId: unknown; nowIso: string; stand?: Anruf }): Bindung;
 }
 
@@ -264,8 +264,8 @@ async function zuordnungFuer({
   return { grund: null, call };
 }
 
-const elWegFuer = ({ store, config, call }: Dienste): boolean =>
-  inboundElPathFor({ config, tenantId: call.tenantId, numberRecord: store.numberRecordByE164(call.to) });
+const elWegFuer = async ({ store, config, call }: Dienste): Promise<boolean> =>
+  inboundElPathFor({ config, tenantId: call.tenantId, numberRecord: await store.numberRecordByE164(call.to) });
 
 const eroeffnungSicher = ({ store, config, call }: Dienste): boolean => inboundEroeffnungsDefekteFuer({ store, config, call }).length === 0;
 
@@ -300,9 +300,9 @@ function meldeBindung({
   if (outboundAntwort && zeile.bindung.changed) meldeFirstMessageErgebnis({ callId: zeile.call.id, antwort: outboundAntwort });
 }
 
-function inboundSperrgrundFuer({ store, config, call }: Dienste): InitGrund | null {
+async function inboundSperrgrundFuer({ store, config, call }: Dienste): Promise<InitGrund | null> {
   if (istOutboundElProfil(call)) return null;
-  if (!elWegFuer({ store, config, call })) return INIT_GRUND.KEIN_EL_WEG;
+  if (!(await elWegFuer({ store, config, call }))) return INIT_GRUND.KEIN_EL_WEG;
   if (!eroeffnungSicher({ store, config, call })) return INIT_GRUND.EROEFFNUNG;
   return null;
 }
@@ -371,7 +371,7 @@ async function handleInit({ req, res, deps }: { req: Request; res: Response; dep
   if (zuordnung.grund) return keinAnruf({ res, body, grund: zuordnung.grund, callId: zuordnung.call?.id });
   const call = zuordnung.call;
 
-  const sperrgrund = inboundSperrgrundFuer({ store, config, call });
+  const sperrgrund = await inboundSperrgrundFuer({ store, config, call });
   if (sperrgrund) return keinAnruf({ res, body, grund: sperrgrund, callId: call.id });
 
   const outboundAntwort = await outboundAntwortFuer({ outboundInitInhalt, vorspannText, call });

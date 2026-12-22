@@ -23,7 +23,7 @@ const NUMMER_ENTFERNEN_SQL = `DELETE FROM number WHERE tenant_id = $1 AND id = $
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
-const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2`;
+const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}'`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
@@ -169,7 +169,7 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
   const unterSperre = (tenantId, arbeit) =>
     einreihen((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
   return {
-    nachladen: macheNachladen({ runner, zeileZuNummer, fristMs }),
+    nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
