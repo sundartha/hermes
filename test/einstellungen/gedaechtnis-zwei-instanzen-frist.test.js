@@ -34,7 +34,7 @@ const gedaechtnisAn = (store) => store.tenantContext(BOOTSTRAP_TENANT_ID).settin
 
 async function mitGedaechtnisAufA(runner) {
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   await a.drainFlushes();
   return a;
 }
@@ -57,7 +57,7 @@ test("Kriterium 2 (Frist): schaltet A das Anrufgedaechtnis ab, liest B danach fa
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);
   assert.equal(gedaechtnisAn(b), true);
 
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
 
   assert.equal(await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true);

@@ -79,7 +79,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   await store.addNotification("B-Notif", "x", cb.id);
   await store.addActionItem(co.id, "Owner-Item");
   await store.addCalendarEvent({ tenantId: TENANT_B, title: "B-Termin", startIso: iso1, endIso: iso2 });
-  store.updateSettings(TENANT_B, { agentName: "B-Agent" });
+  await store.updateSettings(TENANT_B, { agentName: "B-Agent" });
   await store.drainFlushes();
   const r = await reopen(db);
   const rs = r.load();
