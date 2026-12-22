@@ -272,7 +272,7 @@ function fortsetzenFallsAusgesetzt(_stufe, kontext) {
   const { renderSchluessel } = leseWerte(kontext.umgebung, { renderSchluessel: LOESCHEN_GEHEIMNISSE.renderSchluessel });
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async () => {
     const render = await kontext.oeffneRender(renderSchluessel);
-    const status = await (render.ausgesetztStatus ?? render.istAusgesetzt).call(render);
+    const status = await render.ausgesetztStatus();
     if (status === null) abbruch("ausgesetzt_unbekannt");
     if (status) await render.fortsetzen();
     return EXIT_GRUEN;
