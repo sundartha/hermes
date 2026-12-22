@@ -1,4 +1,5 @@
 import { fehlerText } from "../utils/fehler-text.ts";
+import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
 const FEHLER = "[pg] nutzungsereignisse fehlgeschlagen:";
@@ -6,6 +7,8 @@ const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const VERLOREN = "[billing] ki-token-ereignis verloren:";
 const LESEN_SQL = `SELECT id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents,
   occurred_at, stripe_meter_sent FROM usage_event WHERE tenant_id = $1 ORDER BY id ASC`;
+const MINUTEN_SQL = `SELECT COALESCE(SUM(quantity), 0) AS summe FROM usage_event
+  WHERE tenant_id = $1 AND kind = $2 AND occurred_at COLLATE "C" >= $3`;
 const SCHREIBEN_SQL = `INSERT INTO usage_event
   (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -43,6 +46,7 @@ interface Client {
 
 interface Abhaengigkeiten {
   einreihen: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+  runner?: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
   protokoll?: { error: (...teile: unknown[]) => void };
 }
 
@@ -51,6 +55,7 @@ export interface NutzungsereignisSql {
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
   nachladen: (tenantId: string, abIso?: string | null) => Promise<Nutzungsereignis[] | null>;
+  gebuchteMinuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
 type InTransaktion = <T>(client: Client, tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
@@ -97,7 +102,7 @@ function werte(ereignis: Nutzungsereignis): unknown[] {
   ];
 }
 
-export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
+export function macheNutzungsereignisSql({ einreihen, runner, protokoll = console }: Abhaengigkeiten): NutzungsereignisSql {
   const inTabelleGesendet = new Set<string>();
 
   const fehlerMelden = (grund: string): void => {
@@ -135,6 +140,15 @@ export function macheNutzungsereignisSql({ einreihen, protokoll = console }: Abh
   }
 
   return {
+    gebuchteMinuten: async (tenantId, abIso) => {
+      if (!runner) throw new Error("Kein Laeufer fuer gebuchteMinuten");
+      const ergebnis = await runner.withClient((client) =>
+        inTransaktion(client, tenantId, (verbunden) =>
+          verbunden.query(MINUTEN_SQL, [tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, abIso]),
+        ),
+      );
+      return Number(Reflect.get(Object(ergebnis.rows[0]), "summe"));
+    },
     schreiben: (ereignisse) => jetztSchreiben(ereignisse),
     schreibenPflicht: async (ereignis) => {
       if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);

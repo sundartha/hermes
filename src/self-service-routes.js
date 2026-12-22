@@ -73,7 +73,7 @@ async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
     sprache,
     abo: await bereiche.konto.tenantSubscription(tenant),
     agent: { number: activeNumberFor(state, tenant), numberStatus: numberStatusFor(state, tenant) },
-    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   });
 }
 
@@ -83,7 +83,7 @@ async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
     statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
-    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   };
 }
 

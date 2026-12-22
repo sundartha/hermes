@@ -59,7 +59,7 @@ interface Speicher extends PausenSpeicher {
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   tenantContext: (tenantId: string) => { ownerName?: string | null | undefined };
   resolveProfile: (tenantId: string) => Profil;
-  nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string }) => unknown;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
 interface Fehlschlag {
