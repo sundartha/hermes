@@ -90,7 +90,7 @@ const AUSGEHEND = {
 
 async function initMitInhalt(inhalt, namen = { ownerName: "", firstName: "" }) {
   const store = {
-    aktiveAnrufeAlle: async () => [{ ...AUSGEHEND, answeredAt: ABGEHOBEN }],
+    aktiveAnrufeMitSchluessel: async () => [{ ...AUSGEHEND, answeredAt: ABGEHOBEN }],
     getCall: () => AUSGEHEND,
     tenantContext: () => namen,
     bindInboundElConversation: () => ({ bound: true, changed: true, call: AUSGEHEND }),
