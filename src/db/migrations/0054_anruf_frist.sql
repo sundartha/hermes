@@ -32,12 +32,15 @@ $$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION anruf_frist_uebernehmen(
   p_call_id TEXT, p_art TEXT, p_tenant_id TEXT, p_instanz TEXT,
-  p_at TIMESTAMPTZ, p_lease TIMESTAMPTZ, p_versuche BIGINT, p_loeschen_bei_null BOOLEAN
+  p_at TIMESTAMPTZ, p_lease TIMESTAMPTZ, p_versuche BIGINT, p_loeschen_bei_null BOOLEAN,
+  p_standard_at TIMESTAMPTZ
 ) RETURNS void SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_at TIMESTAMPTZ := COALESCE(p_at, p_standard_at);
 BEGIN
-  IF p_at IS NOT NULL THEN
+  IF v_at IS NOT NULL THEN
     INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-      VALUES (p_call_id, p_art, p_tenant_id, p_at, p_lease, p_versuche, p_instanz)
+      VALUES (p_call_id, p_art, p_tenant_id, v_at, p_lease, p_versuche, p_instanz)
       ON CONFLICT (call_id, art) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, faellig_um = EXCLUDED.faellig_um,
         lease_bis = EXCLUDED.lease_bis, versuche = EXCLUDED.versuche, instanz = EXCLUDED.instanz;
   ELSIF p_loeschen_bei_null THEN
@@ -64,11 +67,13 @@ BEGIN
            ELSE anruf_frist_lesbar(NEW.started_at, 'epoch') END, NEW.instanz)
     ON CONFLICT (call_id, art) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, faellig_um = EXCLUDED.faellig_um, instanz = EXCLUDED.instanz;
   IF NEW.answered_at IS NOT NULL THEN
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
-      VALUES (NEW.id, 'hoechstdauer', NEW.tenant_id, anruf_frist_hoechstdauer_um(NEW.answered_at, NEW.max_duration_s), NEW.instanz)
+    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
+      VALUES (NEW.id, 'hoechstdauer', NEW.tenant_id, anruf_frist_hoechstdauer_um(NEW.answered_at, NEW.max_duration_s),
+        NEW.frist_lease_bis, COALESCE(NEW.frist_versuche, 0), NEW.instanz)
       ON CONFLICT (call_id, art) DO NOTHING;
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
-      VALUES (NEW.id, 'geld', NEW.tenant_id, anruf_frist_lesbar(NEW.answered_at, now()), NEW.instanz)
+    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
+      VALUES (NEW.id, 'geld', NEW.tenant_id, anruf_frist_lesbar(NEW.answered_at, now()),
+        NEW.frist_geld_lease_bis, COALESCE(NEW.frist_geld_versuche, 0), NEW.instanz)
       ON CONFLICT (call_id, art) DO NOTHING;
   END IF;
   UPDATE anruf_frist SET instanz = NEW.instanz WHERE call_id = NEW.id AND instanz IS DISTINCT FROM NEW.instanz;
@@ -82,33 +87,31 @@ CREATE TRIGGER anruf_frist_leben AFTER INSERT OR UPDATE OF status, answered_at, 
 
 CREATE OR REPLACE FUNCTION anruf_frist_spiegel() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  BEGIN
   IF NEW.status <> 'active' THEN
     RETURN NULL;
   END IF;
   IF TG_OP = 'INSERT' OR (OLD.frist_hoechstdauer_at, OLD.frist_lease_bis, OLD.frist_versuche)
       IS DISTINCT FROM (NEW.frist_hoechstdauer_at, NEW.frist_lease_bis, NEW.frist_versuche) THEN
     PERFORM anruf_frist_uebernehmen(NEW.id, 'hoechstdauer', NEW.tenant_id, NEW.instanz,
-      NEW.frist_hoechstdauer_at, NEW.frist_lease_bis, NEW.frist_versuche, false);
+      NEW.frist_hoechstdauer_at, NEW.frist_lease_bis, NEW.frist_versuche, false,
+      CASE WHEN NEW.answered_at IS NOT NULL THEN anruf_frist_hoechstdauer_um(NEW.answered_at, NEW.max_duration_s) END);
   END IF;
   IF TG_OP = 'INSERT' OR (OLD.frist_geld_at, OLD.frist_geld_lease_bis, OLD.frist_geld_versuche)
       IS DISTINCT FROM (NEW.frist_geld_at, NEW.frist_geld_lease_bis, NEW.frist_geld_versuche) THEN
     PERFORM anruf_frist_uebernehmen(NEW.id, 'geld', NEW.tenant_id, NEW.instanz,
-      NEW.frist_geld_at, NEW.frist_geld_lease_bis, NEW.frist_geld_versuche, false);
+      NEW.frist_geld_at, NEW.frist_geld_lease_bis, NEW.frist_geld_versuche, false,
+      CASE WHEN NEW.answered_at IS NOT NULL THEN anruf_frist_lesbar(NEW.answered_at, now()) END);
   END IF;
   IF TG_OP = 'INSERT' OR (OLD.frist_abfrage_at, OLD.frist_abfrage_lease_bis, OLD.frist_abfrage_versuche)
       IS DISTINCT FROM (NEW.frist_abfrage_at, NEW.frist_abfrage_lease_bis, NEW.frist_abfrage_versuche) THEN
     PERFORM anruf_frist_uebernehmen(NEW.id, 'abfrage', NEW.tenant_id, NEW.instanz,
-      NEW.frist_abfrage_at, NEW.frist_abfrage_lease_bis, NEW.frist_abfrage_versuche, true);
+      NEW.frist_abfrage_at, NEW.frist_abfrage_lease_bis, NEW.frist_abfrage_versuche, true, NULL);
   END IF;
   IF TG_OP = 'INSERT' OR (OLD.frist_uebergabe_at, OLD.frist_uebergabe_lease_bis, OLD.frist_uebergabe_versuche)
       IS DISTINCT FROM (NEW.frist_uebergabe_at, NEW.frist_uebergabe_lease_bis, NEW.frist_uebergabe_versuche) THEN
     PERFORM anruf_frist_uebernehmen(NEW.id, 'uebergabe', NEW.tenant_id, NEW.instanz,
-      NEW.frist_uebergabe_at, NEW.frist_uebergabe_lease_bis, NEW.frist_uebergabe_versuche, true);
+      NEW.frist_uebergabe_at, NEW.frist_uebergabe_lease_bis, NEW.frist_uebergabe_versuche, true, NULL);
   END IF;
-  EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'anruf_frist_spiegel: %', SQLERRM;
-  END;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -136,13 +139,12 @@ BEGIN
   IF FOUND AND anruf_status <> 'active' THEN
     RETURN;
   END IF;
-  PERFORM anruf_frist_uebernehmen(p_call_id, p_art, p_tenant_id, anruf_instanz, p_at, p_lease, p_versuche, true);
+  PERFORM anruf_frist_uebernehmen(p_call_id, p_art, p_tenant_id, anruf_instanz, p_at, p_lease, p_versuche, true, NULL);
 END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION anruf_frist_vorspann_spiegel() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  BEGIN
   IF TG_OP = 'INSERT' OR (OLD.frist_klingel_at, OLD.frist_klingel_lease_bis, OLD.frist_klingel_versuche)
       IS DISTINCT FROM (NEW.frist_klingel_at, NEW.frist_klingel_lease_bis, NEW.frist_klingel_versuche) THEN
     PERFORM anruf_frist_vorspann_uebernehmen(NEW.call_id, 'klingel', NEW.tenant_id,
@@ -158,9 +160,6 @@ BEGIN
     PERFORM anruf_frist_vorspann_uebernehmen(NEW.call_id, 'elBein', NEW.tenant_id,
       NEW.frist_el_bein_at, NEW.frist_el_bein_lease_bis, NEW.frist_el_bein_versuche);
   END IF;
-  EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'anruf_frist_vorspann_spiegel: %', SQLERRM;
-  END;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -171,11 +170,7 @@ CREATE TRIGGER anruf_frist_vorspann_spiegel AFTER INSERT OR UPDATE ON vorspann_z
 
 CREATE OR REPLACE FUNCTION anruf_frist_vorspann_ende() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  BEGIN
-    DELETE FROM anruf_frist WHERE call_id = OLD.call_id AND art IN ('klingel', 'wiedergabe', 'elBein');
-  EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'anruf_frist_vorspann_ende: %', SQLERRM;
-  END;
+  DELETE FROM anruf_frist WHERE call_id = OLD.call_id AND art IN ('klingel', 'wiedergabe', 'elBein');
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -190,33 +185,22 @@ DECLARE
 BEGIN
   FOR mandant IN SELECT id FROM tenant LOOP
     PERFORM set_config('app.current_tenant', mandant, true);
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
-      SELECT id, 'beginn', tenant_id,
-        CASE WHEN answered_at IS NOT NULL THEN anruf_frist_lesbar(answered_at, 'epoch') ELSE anruf_frist_lesbar(started_at, 'epoch') END,
-        instanz
-      FROM call WHERE status = 'active'
-      ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
     INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-      SELECT id, 'hoechstdauer', tenant_id,
-        COALESCE(frist_hoechstdauer_at, anruf_frist_hoechstdauer_um(answered_at, max_duration_s)),
-        frist_lease_bis, frist_versuche, instanz
-      FROM call WHERE status = 'active' AND (frist_hoechstdauer_at IS NOT NULL OR answered_at IS NOT NULL)
-      ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
-        versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-      SELECT id, 'geld', tenant_id, COALESCE(frist_geld_at, anruf_frist_lesbar(answered_at, now())),
-        frist_geld_lease_bis, frist_geld_versuche, instanz
-      FROM call WHERE status = 'active' AND (frist_geld_at IS NOT NULL OR answered_at IS NOT NULL)
-      ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
-        versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-      SELECT id, 'abfrage', tenant_id, frist_abfrage_at, frist_abfrage_lease_bis, frist_abfrage_versuche, instanz
-      FROM call WHERE status = 'active' AND frist_abfrage_at IS NOT NULL
-      ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
-        versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
-    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-      SELECT id, 'uebergabe', tenant_id, frist_uebergabe_at, frist_uebergabe_lease_bis, frist_uebergabe_versuche, instanz
-      FROM call WHERE status = 'active' AND frist_uebergabe_at IS NOT NULL
+      SELECT c.id, a.art, c.tenant_id, a.at, a.lease, COALESCE(a.versuche, 0), c.instanz
+      FROM call c
+      CROSS JOIN LATERAL (VALUES
+        ('beginn', CASE WHEN c.answered_at IS NOT NULL THEN anruf_frist_lesbar(c.answered_at, 'epoch')
+                        ELSE anruf_frist_lesbar(c.started_at, 'epoch') END, NULL::timestamptz, 0::bigint),
+        ('hoechstdauer', COALESCE(c.frist_hoechstdauer_at, CASE WHEN c.answered_at IS NOT NULL
+                        THEN anruf_frist_hoechstdauer_um(c.answered_at, c.max_duration_s) END),
+                        c.frist_lease_bis, c.frist_versuche),
+        ('geld', COALESCE(c.frist_geld_at, CASE WHEN c.answered_at IS NOT NULL
+                        THEN anruf_frist_lesbar(c.answered_at, now()) END),
+                        c.frist_geld_lease_bis, c.frist_geld_versuche),
+        ('abfrage', c.frist_abfrage_at, c.frist_abfrage_lease_bis, c.frist_abfrage_versuche),
+        ('uebergabe', c.frist_uebergabe_at, c.frist_uebergabe_lease_bis, c.frist_uebergabe_versuche)
+      ) AS a(art, at, lease, versuche)
+      WHERE c.status = 'active' AND a.at IS NOT NULL
       ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
         versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
     INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
