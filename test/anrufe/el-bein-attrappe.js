@@ -20,12 +20,14 @@ export function setzeVorAuflegenHaken(haken) {
 
 const vorHangupAntwort = (url) => (url.endsWith("/actions/hangup") ? vorAuflegenHaken(url) : undefined);
 
-export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnung = null) {
+export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnung = null, vorWahlAntwort = async () => {}) {
   const pfade = [];
   const anfragen = [];
   const waehlbefehle = [];
   const waehlaufrufe = [];
   const rohkoerper = [];
+  const vorCalleeWahl = (befehl, res) =>
+    befehl && !befehl.endsWith("-el") ? vorWahlAntwort(befehl.replace(/^vorspann-/, ""), res) : undefined;
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
@@ -42,6 +44,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
       const befehl = waehlaufruf ? waehlaufruf.command_id : "";
       if (befehl) waehlbefehle.push(befehl);
+      await vorCalleeWahl(befehl, res);
       if (waehlaufruf && wahlAblehnung) {
         res.writeHead(wahlAblehnung, { "content-type": "application/json" });
         return res.end(JSON.stringify({ errors: [{ detail: "abgelehnt" }] }));

@@ -37,7 +37,7 @@ interface QueuedJob extends Auftrag {
 
 interface PgBossQueue {
   enqueue: (auftrag: Auftrag) => Promise<string | null>;
-  drain: (handler: Handler, art?: string) => Promise<number>;
+  drain: (handler: Handler, art?: string, optionen?: DrainOptionen) => Promise<number>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
   jobStatus: (id: string) => Promise<"queued" | "done" | "failed" | null>;
@@ -47,6 +47,10 @@ interface PgBossQueue {
 }
 
 type Handler = (job: QueuedJob) => unknown;
+
+interface DrainOptionen {
+  gleichzeitig?: boolean;
+}
 
 const DEFAULT_SCHEMA = "pgboss";
 const DEAD_LETTER_SUFFIX = "_totpost";
@@ -180,14 +184,29 @@ async function settle(instance: PgBoss, job: Job<JobDaten>, handler: Handler): P
   }
 }
 
-async function drainKind(instance: PgBoss, kind: string, handler: Handler): Promise<number> {
+async function holeUndStarte(instance: PgBoss, kind: string, { handler, gleichzeitig, laufend }: { handler: Handler; gleichzeitig: boolean; laufend: Promise<void>[] }): Promise<number> {
   let processed = 0;
   for (;;) {
     const jobs = await instance.fetch<JobDaten>(kind, { batchSize: FETCH_BATCH_SIZE });
     if (jobs.length === 0) return processed;
-    for (const job of jobs) await settle(instance, job, handler);
+    for (const job of jobs) {
+      const arbeit = settle(instance, job, handler);
+      if (gleichzeitig) {
+        arbeit.catch(() => undefined);
+        laufend.push(arbeit);
+      } else await arbeit;
+    }
     processed += jobs.length;
   }
+}
+
+async function drainKind(instance: PgBoss, kind: string, optionen: { handler: Handler; gleichzeitig: boolean }): Promise<number> {
+  const laufend: Promise<void>[] = [];
+  const abholen = holeUndStarte(instance, kind, { ...optionen, laufend });
+  await Promise.allSettled([abholen]);
+  await Promise.allSettled(laufend);
+  await Promise.all(laufend);
+  return abholen;
 }
 
 type GeplanteZeitplaene = Map<string, { intervallMs: number; seitMs: number }>;
@@ -278,12 +297,12 @@ export function makePgBossQueue({
     return existing ? publicId(kind, existing.id) : null;
   }
 
-  async function drain(handler: Handler, art?: string): Promise<number> {
+  async function drain(handler: Handler, art?: string, optionen: DrainOptionen = {}): Promise<number> {
     const instance = await start();
     let processed = 0;
     for (const kind of await workQueueNames(instance))
       if (art === undefined || kind === art)
-        processed += await drainKind(instance, kind, handler);
+        processed += await drainKind(instance, kind, { handler, gleichzeitig: optionen.gleichzeitig === true });
     return processed;
   }
 
