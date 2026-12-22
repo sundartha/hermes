@@ -9,9 +9,7 @@ import {
 import { kontextAusKunde, identitaetSetzenFallsLeerVon, onboardingErgaenzenVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
-  claimOutageAlert,
   mandantenMitHaengenderNummer,
-  openOutageAlert,
 } from "./zustand/nummern.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
@@ -40,14 +38,6 @@ async function transkriptMitFrist(callId, ergebnis) {
   }
 }
 
-function unterSperre(speicher, block) {
-  return speicher.withStoreLock(() => {
-    const ergebnis = block(speicher.load());
-    speicher.save();
-    return ergebnis;
-  });
-}
-
 function mandantProfilBereich(speicher) {
   return {
     tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
@@ -56,67 +46,34 @@ function mandantProfilBereich(speicher) {
   };
 }
 
-function ausfallJsonBereich(speicher) {
-  return {
-    sendeplatzReserviert: async (eingabe) => ausfall.sendeplatzReserviert(speicher.load(), eingabe),
-    sendeplatzReservieren: async (eingabe) =>
-      speicher.withStoreLock(() => {
-        const reserviert = ausfall.sendeplatzReservieren(speicher.load(), eingabe);
-        if (reserviert) speicher.save();
-        return reserviert;
-      }),
-    urteilClaimen: async (eingabe) => {
-      const calls = await anrufeFuerBericht(speicher);
-      return unterSperre(speicher, (zustand) => ausfall.urteilClaimen(zustand, eingabe, calls));
-    },
-    alarmVersendet: async (eingabe) =>
-      unterSperre(speicher, (zustand) => ausfall.alarmVersendet(zustand, eingabe)),
-    notizClaimen: async (eingabe) =>
-      unterSperre(speicher, (zustand) => ausfall.notizClaimen(zustand, eingabe)),
-    markerSchliessen: async (eingabe) =>
-      unterSperre(speicher, (zustand) => ausfall.markerSchliessen(zustand, eingabe)),
-    holdEskalationClaimen: async (eingabe) =>
-      unterSperre(speicher, (zustand) => ausfall.holdEskalationClaimen(zustand, eingabe)),
-    selbsttestClaimen: async (eingabe) =>
-      unterSperre(speicher, (zustand) => ausfall.selbsttestClaimen(zustand, eingabe)),
-    offeneMarkerSchliessen: async (eingabe) => {
-      const geschlossen = await speicher.withStoreLock(() =>
-        ausfall.offeneMarkerSchliessen(speicher.load(), eingabe),
-      );
-      speicher.save();
-      return geschlossen;
-    },
-    offenerMarker: async (eingabe) => ausfall.offenerMarker(speicher.load(), eingabe),
-    offeneAusfallZustand: async () => ausfall.offeneAusfallZustand(speicher.load(), await anrufeFuerBericht(speicher)),
-    offeneMarkerListe: async () => ausfall.offeneMarkerListe(speicher.load()),
-    holdKandidaten: async (eingabe) => ausfall.holdKandidaten(speicher.load(), eingabe),
-    beanspruchMarker: async ({ code, nowMs, istFaellig }) => {
-      const beansprucht = await speicher.withStoreLock(() => {
-        const zustand = speicher.load();
-        if (!istFaellig(openOutageAlert(zustand, code))) return false;
-        claimOutageAlert(zustand, { code, nowMs });
-        return true;
-      });
-      speicher.save();
-      return beansprucht;
-    },
-  };
-}
-
-const AUSFALL_MIT_ANRUFEN = new Set(["urteilClaimen", "offeneAusfallZustand"]);
-
 function ausfallBereich(speicher) {
-  const json = ausfallJsonBereich(speicher);
-  const wahl = (name) => async (...eingabe) => {
+  const ueberSql = (name) => async (...eingabe) => {
     const sql = speicher.ausfallSql?.();
-    if (!sql?.[name]) return json[name](...eingabe);
-    if (!AUSFALL_MIT_ANRUFEN.has(name)) return sql[name](...eingabe);
+    if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
+    return sql[name](...eingabe);
+  };
+  const mitAnrufen = (name) => async (...eingabe) => {
+    const sql = speicher.ausfallSql?.();
+    if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
     const calls = await anrufeFuerBericht(speicher);
     return name === "urteilClaimen" ? sql[name](eingabe[0], calls) : sql[name](calls);
   };
-  const bereich = { ...json };
-  for (const name of Object.keys(json)) Object.assign(bereich, { [name]: wahl(name) });
-  return bereich;
+  return {
+    sendeplatzReserviert: ueberSql("sendeplatzReserviert"),
+    sendeplatzReservieren: ueberSql("sendeplatzReservieren"),
+    urteilClaimen: mitAnrufen("urteilClaimen"),
+    alarmVersendet: ueberSql("alarmVersendet"),
+    notizClaimen: ueberSql("notizClaimen"),
+    markerSchliessen: ueberSql("markerSchliessen"),
+    holdEskalationClaimen: ueberSql("holdEskalationClaimen"),
+    selbsttestClaimen: ueberSql("selbsttestClaimen"),
+    beanspruchMarker: ueberSql("beanspruchMarker"),
+    offeneMarkerSchliessen: ueberSql("offeneMarkerSchliessen"),
+    offenerMarker: ueberSql("offenerMarker"),
+    offeneAusfallZustand: mitAnrufen("offeneAusfallZustand"),
+    offeneMarkerListe: ueberSql("offeneMarkerListe"),
+    holdKandidaten: async (eingabe) => ausfall.holdKandidaten(speicher.load(), eingabe),
+  };
 }
 
 function abgleichBereich(speicher) {

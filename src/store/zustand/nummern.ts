@@ -77,17 +77,6 @@ interface PlattformBindung {
   note: string | null;
 }
 
-interface Ausfallmarke {
-  id: string;
-  code: string;
-  firstSeenAt: string;
-  lastSeenAt: string;
-  lastAttemptAt: string | null;
-  reportedAt: string | null;
-  deliveredChannels: string | null;
-  closedAt: string | null;
-}
-
 interface NummernAnruf {
   status: string;
   from?: string | null;
@@ -104,7 +93,6 @@ interface MitNummern { numbers: Nummernsatz[] }
 interface MitJobs { provisioningJobs: Bereitstellung[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
-interface MitMarken { outageAlerts: Ausfallmarke[] }
 interface MitZuweisungen { numberAssignments: Zuweisung[] }
 interface MitNutzung { usageEvents: Nutzungsereignis[] }
 type MandantUndNummern = Omit<MandantZustand, "numbers"> & MitNummern;
@@ -113,7 +101,6 @@ export type NummernZustand = MandantUndNummern &
   MitJobs &
   MitBindungen &
   MitAnrufen &
-  MitMarken &
   MitZuweisungen &
   MitNutzung;
 
@@ -396,51 +383,6 @@ export function syncPlatformBindings(
     if (e164) bindPlatformNumber(state, { e164, purpose, provider, tenantId, note });
   }
   return state.platformNumberUse.filter(isOpenBinding);
-}
-
-export function openOutageAlert(state: MitMarken, code: string): Ausfallmarke | undefined {
-  return state.outageAlerts.find((alert) => alert.code === code && alert.closedAt === null);
-}
-
-export function claimOutageAlert(
-  state: MitMarken,
-  { code, nowMs, sent = false, channels = [] }: { code: string; nowMs: number; sent?: boolean; channels?: string[] },
-): Ausfallmarke {
-  const nowIso = new Date(nowMs).toISOString();
-  let marker = openOutageAlert(state, code);
-  if (marker) {
-    marker.lastSeenAt = nowIso;
-  } else {
-    marker = {
-      id: newId("otg"),
-      code,
-      firstSeenAt: nowIso,
-      lastSeenAt: nowIso,
-      lastAttemptAt: null,
-      reportedAt: null,
-      deliveredChannels: null,
-      closedAt: null,
-    };
-    state.outageAlerts.push(marker);
-  }
-  if (sent) {
-    marker.lastAttemptAt = nowIso;
-    if (channels.length > 0) {
-      marker.reportedAt = nowIso;
-      marker.deliveredChannels = channels.join(",");
-    }
-  }
-  return marker;
-}
-
-export function closeOutageAlert(
-  state: MitMarken,
-  { code, nowMs }: { code: string; nowMs: number },
-): Ausfallmarke | null {
-  const marker = openOutageAlert(state, code);
-  if (!marker) return null;
-  marker.closedAt = new Date(nowMs).toISOString();
-  return marker;
 }
 
 export function transitionNumber(state: Uebergang, numberId: string, toStatus: string): Nummernsatz {
