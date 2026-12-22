@@ -27,8 +27,8 @@ import {
   urteilText,
 } from "./iel-geheimnisse-ausgabe.mjs";
 import { HTTP, RENDER_GEHEIMNISSE, leseDienstEnv, schreibeDienstEnv } from "./iel-geheimnisse-render.mjs";
-import { INIT_WEBHOOK_SETTINGS_SCHLUESSEL } from "./push-elevenlabs.mjs";
 
+export const INIT_WEBHOOK_SETTINGS_SCHLUESSEL = "conversation_initiation_client_data_webhook";
 export const GEHEIMNIS_ZUFALLS_BYTES = 32;
 export const SIP_USER_ZUFALLS_BYTES = 16;
 export const WORKSPACE_SECRET_NAME = "hermes_init_webhook_token";

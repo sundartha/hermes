@@ -160,17 +160,23 @@ nennt je Zeile oben die Tests, die sie belegen.
   Hand nach einem Token-Wechsel (Schritt 7) ist ebenso erlaubt: Render
   uebernimmt den neuen Wert erst mit einem Deploy, bis dahin lehnt die
   Produktion die Anrufpause von `notfall` ab.
-- Ein Push des Agenten (`npm run elevenlabs:push`) wirkt sofort und
-  unabhaengig vom Deploy; den Live-Agenten im ElevenLabs-Konto vergleicht
-  `npm run elevenlabs:drift`.
-- Agent-Konfiguration beim Deploy: Der `preDeployCommand` jedes Render-Dienstes
-  ist der Befehl `elevenlabs:push` aus `package.json` mit `--ausfuehren`. Jeder
-  Dienst schreibt mit seinem `ELEVENLABS_API_KEY` nur auf den Agenten aus
-  seiner eigenen `ELEVENLABS_AGENT_ID`; ohne diese Variable bricht der Befehl
-  ab, und bei roter Ruecklese (Exit 1) scheitert der Deploy. Handaenderungen an
-  Feldern, die die Vorlage besitzt, werden so beim naechsten Deploy
-  zurueckgedreht. Den `preDeployCommand` setzen Antonio oder Jonas im
-  Render-Dashboard (Staging zuerst, nach gruenem Staging-Deploy Live).
+- Agent-Konfiguration: je Umgebung eine Datei, `elevenlabs/agent_configs/staging.json`
+  und `produktion.json`; welche Datei zu welcher Agent-ID gehoert, steht in
+  `elevenlabs/agents.json`. Ablauf: erst `staging.json` aendern und mergen, auf
+  Staging testen, dann dieselbe Aenderung in `produktion.json` uebernehmen und
+  die Produktion ausrollen. Ein Merge nur an `staging.json` baut Staging nicht
+  sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
+  Testen den Staging-Bau von Hand ausloesen.
+- Uebertragung: der `preDeployCommand` jedes Render-Dienstes ist
+  `npm run elevenlabs:push` (ohne Schalter). Er startet das offizielle
+  ElevenLabs-CLI (`@elevenlabs/cli`, Version in `package.json`) und uebertraegt
+  nur den Agenten aus der `ELEVENLABS_AGENT_ID` des Dienstes, mit dessen
+  `ELEVENLABS_API_KEY`. Fehlt eines von beiden oder steht die ID nicht in
+  `elevenlabs/agents.json`, bricht der Befehl ab; Exit ungleich 0 bricht den
+  Deploy ab. Den `preDeployCommand` setzen Antonio oder Jonas im
+  Render-Dashboard (Staging zuerst). `tool_configs/` wird beim Deploy nicht
+  uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
+  bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
 - Render Free: 750 Free-Stunden je Workspace und Monat; danach setzt Render
   alle Free-Dienste bis Monatsende aus, und `staging` endet rot.
 - Bekannte Luecke: der Deploy fragt nicht nach laufenden Anrufen; ein Anruf
