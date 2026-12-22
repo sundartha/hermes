@@ -29,6 +29,7 @@ const SPAETER_NACH_BEGRIFFE = ["src/call-result.ts", "src/telephony/failure-reas
 
 const NAMEN_DES_EINGANGS = [
   "ergebnisZustand",
+  "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
   "isSubstantialCallerText",
   "placeCallHopFristMs",
@@ -214,6 +215,29 @@ test("Anrufe-Eingang: erzeugeTexte aus dem Eingang baut je Aufruf ein eigenes Ob
     assert.equal(typeof erstes?.[name], "function", `das Objekt aus erzeugeTexte() hat die Funktion ${name}`);
   }
   assert.notEqual(erstes, zweites, "jeder Aufruf von erzeugeTexte() baut ein neues Objekt, kein geteiltes Modulobjekt");
+});
+
+test("Anrufe-Eingang: erzeugeAbrechnungsverfolgung aus dem Eingang baut je Aufruf eine eigene Verfolgung, deren Warten genau auf ihre laufenden Abrechnungen wartet", async () => {
+  const { erzeugeAbrechnungsverfolgung } = await import("../../src/anrufe/eingang.ts").catch(() => ({}));
+  assert.equal(typeof erzeugeAbrechnungsverfolgung, "function", `${EINGANG} reicht die Erzeugerfunktion erzeugeAbrechnungsverfolgung weiter`);
+  const verfolgung = erzeugeAbrechnungsverfolgung();
+  const andere = erzeugeAbrechnungsverfolgung();
+  assert.notEqual(verfolgung, andere, "jeder Aufruf von erzeugeAbrechnungsverfolgung() baut ein neues Objekt, kein geteiltes Modulobjekt");
+  const abrechnung = Promise.withResolvers();
+  const stand = { abgerechnet: false };
+  await verfolgung.terminateAndBillCall({
+    persistEnd: () => null,
+    bill: () => abrechnung.promise.then(() => {
+      stand.abgerechnet = true;
+    }),
+    callId: "call_verfolgt",
+  });
+  await andere.warteAufOffeneAbrechnungen();
+  assert.equal(stand.abgerechnet, false, "eine andere Verfolgung wartet nicht auf die Abrechnung dieser Verfolgung");
+  const gewartet = verfolgung.warteAufOffeneAbrechnungen();
+  abrechnung.resolve();
+  await gewartet;
+  assert.equal(stand.abgerechnet, true, "das Warten der Verfolgung kehrt erst nach ihrer laufenden Abrechnung zurück");
 });
 
 test("Anrufe-Eingang: die MCP-Werkzeuge bekommen die Texterzeugung übergeben und laden den Eingang dafür höchstens als Typ", () => {

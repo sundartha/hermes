@@ -35,45 +35,56 @@ interface TerminateRequest {
   callId?: string | null;
 }
 
-const offeneAbrechnungen = new Set<Promise<void>>();
+export type BeendeUndRechneAb = (anfrage: TerminateRequest) => Promise<void>;
 
-export async function warteAufOffeneAbrechnungen(): Promise<void> {
-  await Promise.allSettled([...offeneAbrechnungen]);
+export interface Abrechnungsverfolgung {
+  terminateAndBillCall: BeendeUndRechneAb;
+  warteAufOffeneAbrechnungen: () => Promise<void>;
 }
 
-function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined, beendet: BeendetesErgebnis): void {
-  const meldeFehler = (fehler: unknown) => {
-    const meldung: unknown = Reflect.get(Object(fehler), "message");
-    console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
-  };
-  const abrechnung: Promise<void> = Promise.resolve(bill(beendet))
-    .then(() => undefined, meldeFehler)
-    .finally(() => offeneAbrechnungen.delete(abrechnung));
-  offeneAbrechnungen.add(abrechnung);
-}
+export function erzeugeAbrechnungsverfolgung(): Abrechnungsverfolgung {
+  const offeneAbrechnungen = new Set<Promise<void>>();
 
-export async function terminateAndBillCall({
-  persistEnd,
-  hangUp,
-  bill,
-  onHangUpError,
-  callId,
-}: TerminateRequest): Promise<void> {
-  if (typeof bill !== "function")
-    throw new TypeError("terminateAndBillCall: bill (Settlement) ist Pflicht - kein Function uebergeben");
-  let beendet: BeendetesErgebnis;
-  try {
-    beendet = (await persistEnd()) ?? undefined;
-  } finally {
-    if (hangUp) {
-      try {
-        await hangUp();
-      } catch (fehler) {
-        onHangUpError?.(fehler);
+  async function warteAufOffeneAbrechnungen(): Promise<void> {
+    await Promise.allSettled([...offeneAbrechnungen]);
+  }
+
+  function verfolgeAbrechnung(bill: AbrechnungsSchritt, callId: string | null | undefined, beendet: BeendetesErgebnis): void {
+    const meldeFehler = (fehler: unknown) => {
+      const meldung: unknown = Reflect.get(Object(fehler), "message");
+      console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
+    };
+    const abrechnung: Promise<void> = Promise.resolve(bill(beendet))
+      .then(() => undefined, meldeFehler)
+      .finally(() => offeneAbrechnungen.delete(abrechnung));
+    offeneAbrechnungen.add(abrechnung);
+  }
+
+  async function terminateAndBillCall({
+    persistEnd,
+    hangUp,
+    bill,
+    onHangUpError,
+    callId,
+  }: TerminateRequest): Promise<void> {
+    if (typeof bill !== "function")
+      throw new TypeError("terminateAndBillCall: bill (Settlement) ist Pflicht - kein Function uebergeben");
+    let beendet: BeendetesErgebnis;
+    try {
+      beendet = (await persistEnd()) ?? undefined;
+    } finally {
+      if (hangUp) {
+        try {
+          await hangUp();
+        } catch (fehler) {
+          onHangUpError?.(fehler);
+        }
       }
     }
+    verfolgeAbrechnung(bill, callId, beendet);
   }
-  verfolgeAbrechnung(bill, callId, beendet);
+
+  return { terminateAndBillCall, warteAufOffeneAbrechnungen };
 }
 
 function abhebezeitVon(beendet: unknown): string | undefined {

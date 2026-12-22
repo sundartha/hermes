@@ -9,12 +9,8 @@ import {
   EL_ABORT_PROVIDER_TIMEOUT_MS,
   PERMANENT_ERROR_STREAK_LIMIT,
 } from "../../src/elevenlabs/outbound.js";
-import {
-  elevenLabsHangUpAction,
-  hangUpAction,
-  terminateAndBillCall,
-  billThunk,
-} from "../../src/telephony/call-termination.ts";
+import { elevenLabsHangUpAction, hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
@@ -90,7 +86,7 @@ function makeOutbound(store) {
   return makeElevenLabsOutbound({
     store,
     config: elConfig(),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},
   });
@@ -315,7 +311,7 @@ test("Max-Dauer-Cap: ein EL-Call loest jetzt den EL-Beende-Versuch aus (vorher: 
     finishCall: () => billed(),
     releaseReserve: () => {},
     voiceControl: () => ({ async endCall() {}, async endCallViaCallControl() {} }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     elevenLabsHangUpAction,
     endActiveCall: async (id) => endCalls.push(id),
@@ -336,7 +332,7 @@ function baseRouteDeps(store, extra) {
     audit: () => {},
     outboundGates: [],
     voiceControl: () => ({ async endCall() {}, async endCallViaCallControl() {} }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     finishCall: () => {},
@@ -493,7 +489,7 @@ test("totaler Anbieter-Ausfall (GET und DELETE scheitern) -> Datensatz wird TROT
       throw new Error("provider down");
     },
     () =>
-      terminateAndBillCall({
+      neueAbrechnungsverfolgung().terminateAndBillCall({
         persistEnd: () => order.push("persistEnd"),
         hangUp: elevenLabsHangUpAction(el.endActiveCall, call),
         bill: () => order.push("bill"),
@@ -572,7 +568,7 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert 
   const el = makeElevenLabsOutbound({
     store,
     config: elConfig(),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung", "abrechnung");
@@ -628,7 +624,7 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
     takt.el = makeElevenLabsOutbound({
       store,
       config: elConfig(),
-      terminateAndBillCall,
+      terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       billThunk: () => () => {
         billed = true;
         abrechnung.emit("aenderung", "abrechnung");
@@ -695,7 +691,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, resultPollMs: WAIT_UNTIL_POLL_INTERVAL_MS },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung", "abrechnung");

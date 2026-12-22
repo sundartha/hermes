@@ -23,9 +23,8 @@ const HEUTIGE_STELLEN_JE_DATEI = {
   "src/elevenlabs/nanp-area-codes.ts": 2,
   "src/elevenlabs/nicht-erreicht-frist.ts": 1,
   "src/elevenlabs/outbound.js": 2,
-  "src/telephony/call-termination.ts": 1,
 };
-const HEUTIGE_STELLEN = 9;
+const HEUTIGE_STELLEN = 8;
 
 const NEUE_SAMMLUNGEN = [
   "const gesehen = new Map();\nexport const merke = (schluessel) => gesehen.set(schluessel, 1);\n",
@@ -87,7 +86,7 @@ test("modulweite-sammlung: außerhalb von elevenlabs, telephony und routes melde
   }
 });
 
-test("modulweite-sammlung: die Bestandsliste nennt genau die heutigen 9 Stellen", () => {
+test("modulweite-sammlung: die Bestandsliste nennt genau die heutigen 8 Stellen", () => {
   assert.ok(existsSync(resolve(WURZEL, BESTAND)), `${BESTAND} soll die heutigen Stellen nennen`);
   const { befunde } = JSON.parse(readFileSync(resolve(WURZEL, BESTAND), "utf8"));
   assert.equal(befunde.length, HEUTIGE_STELLEN);

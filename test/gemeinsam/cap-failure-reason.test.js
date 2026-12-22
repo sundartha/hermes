@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeCallLifecycle, CAP_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
-import { terminateAndBillCall, hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -53,7 +54,7 @@ test("Cap-Grund: terminateCappedCall persistiert das Cap-Token gemeinsam mit dem
         order.push("endCall");
       },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
     reattachActiveCallCore: () => ({ call: null, logUnknown: false }),

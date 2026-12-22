@@ -14,7 +14,6 @@ import { maskiereLogText } from "../log-maske.ts";
 import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
-export { warteAufOffeneAbrechnungen } from "./call-termination.ts";
 
 interface Anruf {
   id: string;

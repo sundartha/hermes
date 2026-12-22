@@ -29,7 +29,8 @@ import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { INBOUND_PATH, logInboundPath } from "../../src/telephony/inbound-path.ts";
-import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { elBeinAnchors, elRueckfallAnchors } from "../../src/telephony/webhook-idempotenz.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
@@ -185,7 +186,7 @@ function baueBeinRouter({ state, armiert }) {
     webhookEvents: () => telnyxWebhookEvents,
     providerFromHeaders: () => null,
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     startInboundNachlauf: () => {},
     inboundBridges: { armBindingDeadline: (callId) => armiert.push(callId) },

@@ -143,11 +143,10 @@ test("anrufe-umzug-behaelt-lint-regeln: Uhr oder Sammlung auf Modulebene am Ziel
 });
 
 const SAMMLUNGS_REGEL = "hermes/modulweite-sammlung";
-const OFFENE_ABRECHNUNGEN_BIS_HAEPPCHEN_16 = "src/telephony/call-termination.ts";
 const LEERER_BESTAND = "tools/basis/kein-bestand-fuer-den-umzugstest.json";
 
 test("anrufe-umzug-behaelt-lint-regeln: keine umziehende Datei hat eine Map oder ein Set auf Modulebene, auch nicht im Bestand", async () => {
-  const geprueft = UMZUEGE.map(([alt]) => alt).filter((alt) => alt !== OFFENE_ABRECHNUNGEN_BIS_HAEPPCHEN_16);
+  const geprueft = UMZUEGE.map(([alt]) => alt);
   const pruefer = new ESLint({
     cwd: WURZEL,
     overrideConfig: { files: geprueft, rules: { [SAMMLUNGS_REGEL]: ["error", { bestand: LEERER_BESTAND }] } },

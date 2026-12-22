@@ -2,7 +2,8 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
-import { terminateAndBillCall, billThunk, hangUpAction } from "../../src/telephony/call-termination.ts";
+import { billThunk, hangUpAction } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import {
   callAttrappenBesitztJedenAnruf,
   EL_OUTBOUND_CONFIG,
@@ -59,7 +60,7 @@ before(async () => {
 
 test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) angestossen wird", async () => {
   const order = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     hangUp: async () => {
       order.push("hangUp-start");
@@ -78,7 +79,7 @@ test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) ange
 test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf, ohne auf das Ende von bill zu warten", async () => {
   const order = [];
   let billResolved = false;
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => {},
     hangUp: async () => order.push("hangUp"),
     bill: async () => {
@@ -102,7 +103,7 @@ test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kon
     ereignisse.emit("aenderung");
   };
   try {
-    await terminateAndBillCall({
+    await neueAbrechnungsverfolgung().terminateAndBillCall({
       persistEnd: () => order.push("persistEnd"),
       hangUp: async () => order.push("hangUp"),
       bill: async () => {
@@ -125,7 +126,7 @@ test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kon
 test("hangUp-Fehler wird geschluckt (onHangUpError statt Exception) - bill laeuft trotzdem", async () => {
   const order = [];
   const errors = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     hangUp: async () => {
       throw new Error("provider-timeout");
@@ -139,7 +140,7 @@ test("hangUp-Fehler wird geschluckt (onHangUpError statt Exception) - bill laeuf
 
 test("ohne hangUp-Thunk (z.B. fehlender providerCallSid) wird nur persistiert+gebucht, kein Crash", async () => {
   const order = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     hangUp: null,
     bill: () => order.push("bill"),
@@ -152,7 +153,7 @@ test("terminateAndBillCall wirft TypeError VOR jedem Seiteneffekt, wenn bill feh
     const order = [];
     await assert.rejects(
       () =>
-        terminateAndBillCall({
+        neueAbrechnungsverfolgung().terminateAndBillCall({
           persistEnd: () => order.push("persistEnd"),
           hangUp: null,
           bill: badBill,
@@ -180,8 +181,8 @@ test("doppelte Terminierung ueber terminateAndBillCall ist idempotent (kein Dopp
       call.reserveReleased = true;
     }
   };
-  await terminateAndBillCall({ persistEnd, hangUp: null, bill });
-  await terminateAndBillCall({ persistEnd, hangUp: null, bill });
+  await neueAbrechnungsverfolgung().terminateAndBillCall({ persistEnd, hangUp: null, bill });
+  await neueAbrechnungsverfolgung().terminateAndBillCall({ persistEnd, hangUp: null, bill });
   assert.equal(billCount, 1, "bill-Wirkung (Buchung) laeuft trotz zweimaligem Gateway-Aufruf nur einmal");
   assert.equal(reserveReleaseCount, 1, "Reserve wird genau einmal freigegeben");
 });
@@ -249,7 +250,7 @@ function endpfadBank() {
   });
   const gatewayMitAuflegeprotokoll = (args) => {
     if (args.hangUp) ablauf.push(`auflegen-angefordert:${args.callId}`);
-    return terminateAndBillCall(args);
+    return neueAbrechnungsverfolgung().terminateAndBillCall(args);
   };
   const app = express();
   app.use(express.urlencoded({ extended: false }));
@@ -295,7 +296,7 @@ function endpfadBank() {
       ],
       callQuotaDenial: () => null,
       voiceControl,
-      terminateAndBillCall,
+      terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       hangUpAction,
       billThunk,
       finishCall,
@@ -417,7 +418,7 @@ function faengtConsoleError(lauf) {
 
 test("Auflegen scheitert ohne Fehlerbehandlung: Abrechnung läuft trotzdem, nichts wird geworfen", async () => {
   let abgerechnet = false;
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => undefined,
     hangUp: async () => {
       throw new Error("leitung weg");
@@ -432,7 +433,7 @@ test("Auflegen scheitert ohne Fehlerbehandlung: Abrechnung läuft trotzdem, nich
 test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", async () => {
   const fehler = new Error("leitung weg");
   const gemeldet = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => undefined,
     hangUp: async () => {
       throw fehler;
@@ -445,7 +446,7 @@ test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", as
 
 test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeilen, rest } = await faengtConsoleError(async (fang) => {
-    await terminateAndBillCall({
+    await neueAbrechnungsverfolgung().terminateAndBillCall({
       persistEnd: () => undefined,
       bill: () => Promise.reject(new Error("kasse zu")),
       callId: "call-77",
@@ -458,7 +459,7 @@ test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", { timeout: ZEI
 
 test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeilen, rest } = await faengtConsoleError(async (fang) => {
-    await terminateAndBillCall({
+    await neueAbrechnungsverfolgung().terminateAndBillCall({
       persistEnd: () => undefined,
       bill: () => Promise.reject(new Error("kasse zu")),
     });
@@ -471,7 +472,7 @@ test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", { timeout
 test("ein Fehler beim Ende-Schreiben verhindert das Auflegen nicht, bill laeuft nicht und der Fehler wird weitergeworfen", async () => {
   const order = [];
   await assert.rejects(
-    terminateAndBillCall({
+    neueAbrechnungsverfolgung().terminateAndBillCall({
       persistEnd: async () => {
         throw new Error("db weg");
       },
@@ -486,7 +487,7 @@ test("ein Fehler beim Ende-Schreiben verhindert das Auflegen nicht, bill laeuft 
 test("ein Fehler beim Ende-Schreiben und ein gescheitertes Auflegen melden das Auflegen und werfen den Schreibfehler", async () => {
   const errors = [];
   await assert.rejects(
-    terminateAndBillCall({
+    neueAbrechnungsverfolgung().terminateAndBillCall({
       persistEnd: async () => {
         throw new Error("db weg");
       },
@@ -504,7 +505,7 @@ test("ein Fehler beim Ende-Schreiben und ein gescheitertes Auflegen melden das A
 test("ohne hangUp wird nichts aufgelegt und onHangUpError nie gerufen", async () => {
   const errors = [];
   const order = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     bill: () => order.push("bill"),
     onHangUpError: (e) => errors.push(e),
@@ -515,7 +516,7 @@ test("ohne hangUp wird nichts aufgelegt und onHangUpError nie gerufen", async ()
 
 test("ein gescheitertes Auflegen ohne onHangUpError bricht das Beenden nicht ab und bill laeuft", async () => {
   const order = [];
-  await terminateAndBillCall({
+  await neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     hangUp: async () => {
       throw new Error("provider-timeout");

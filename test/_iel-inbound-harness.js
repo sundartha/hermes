@@ -7,7 +7,8 @@ import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../src/telephony/call-finish.ts";
-import { billThunk, terminateAndBillCall } from "../src/telephony/call-termination.ts";
+import { billThunk } from "../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
@@ -191,7 +192,7 @@ export function baueHarness(state) {
   const echt = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: callFinish.finishCall,
     endCarrierCall: (callId) => beobachtung.traegerAuflegen.push(callId),
@@ -286,7 +287,7 @@ export function baueElMitStore(store) {
   return makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: async () => {},
     endCarrierCall: () => {},
