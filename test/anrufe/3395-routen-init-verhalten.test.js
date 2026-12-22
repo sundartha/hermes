@@ -6,6 +6,8 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import {
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
+} from "../../src/begriffe/anrufe.ts";
+import {
   istInitWebhookAnfrage,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";

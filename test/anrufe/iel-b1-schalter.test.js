@@ -9,7 +9,7 @@ import {
   SIP_PASSWORD_MIN_LENGTH,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
   ZUGANG_MANGEL,
-} from "../../src/elevenlabs/inbound-path-decision.ts";
+} from "../../src/begriffe/inbound-path-decision.ts";
 import { EL_INBOUND_ACCESS_FINDING } from "../../src/boot-guard.ts";
 import { BASE_ENV, ROOT, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";

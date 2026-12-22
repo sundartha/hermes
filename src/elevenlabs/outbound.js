@@ -7,9 +7,9 @@ import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "./inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
-import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../telephony/failure-reason.ts";
+import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";

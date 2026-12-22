@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryLine, budgetedMemoryLines } from "../../src/call-memory.ts";
+import { memoryLine, budgetedMemoryLines } from "../../src/begriffe/call-memory.ts";
 
 const ERGEBNIS_GRENZE_ZEICHEN = 100;
 const URL_VORSPANN = "https://beispiel.de/";

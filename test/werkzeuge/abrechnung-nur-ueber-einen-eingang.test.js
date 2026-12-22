@@ -69,13 +69,10 @@ const ALTLAST_AUF_MASTER = [
   { von: "anmeldung", nach: "start" },
   { von: "basis", nach: "konfiguration" },
   { von: "basis", nach: "sperrdaten" },
-  { von: "konfiguration", nach: "anrufe" },
   { von: "konfiguration", nach: "start" },
   { von: "posteingang", nach: "anmeldung" },
   { von: "posteingang", nach: "anrufe" },
   { von: "selbstbedienung", nach: "betrieb" },
-  { von: "speicher", nach: "anrufe" },
-  { von: "texte", nach: "anrufe" },
 ];
 
 const NUTZT_AUF_MASTER = {
@@ -211,7 +208,7 @@ const UMZUG = [
   { frueher: "src/elevenlabs/kosten-beleg.ts", jetzt: "src/billing/kosten-beleg.ts" },
 ];
 const QUELLEN_NACH_UMZUG = ["src/billing/", ...ROUTEN_DES_BEREICHS];
-const JAVASCRIPT_BESTAND_EINTRAEGE = 106;
+const JAVASCRIPT_BESTAND_EINTRAEGE = 105;
 
 test("Abrechnung-Eingang: llm-usage.js und kosten-beleg.ts liegen mit unverändertem Namen unter src/billing/ und nicht mehr am früheren Ort", () => {
   const vorhanden = (pfad) => existsSync(join(WURZEL, pfad));
@@ -229,7 +226,7 @@ test("Abrechnung-Eingang: der Baustein abrechnung besteht genau aus src/billing/
   );
 });
 
-test("Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt src/llm-usage.js, und die Liste behält 106 Einträge", () => {
+test("Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt src/llm-usage.js, und die Liste behält 105 Einträge", () => {
   const [llmUsage] = UMZUG;
   assert.ok(
     roh.javascriptBestand.includes(llmUsage.jetzt),

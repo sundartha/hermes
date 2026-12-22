@@ -16,10 +16,10 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
-import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
-import { stripResultEvidence, resultCardView } from "../call-result.ts";
-import { MEMORY_MAX_CALLS } from "../call-memory.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
+import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
+import { stripResultEvidence, resultCardView } from "../begriffe/call-result.ts";
+import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
@@ -184,27 +184,8 @@ export function makeDefaultState() {
     callCostEvidence: [],
     reservations: {},
     platformTtsUsage: emptyPlatformTtsUsage(),
-    anrufpause: false,
     subIndex: {},
   };
-}
-
-async function alsGesamtFlush(_an, speicher) {
-  speicher.save();
-  await speicher.drainFlushes();
-}
-
-export async function anrufpauseSetzen(speicher, an, schreiben = alsGesamtFlush) {
-  const zustand = speicher.load();
-  const vorher = zustand.anrufpause;
-  zustand.anrufpause = an;
-  try {
-    await schreiben(an, speicher);
-  } catch (err) {
-    zustand.anrufpause = vorher;
-    throw err;
-  }
-  return an;
 }
 
 function requireTenantId(tenantId) {

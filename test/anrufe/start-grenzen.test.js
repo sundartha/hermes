@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startRejectionReason } from "../../src/telephony/failure-reason.ts";
+import { startRejectionReason } from "../../src/begriffe/failure-reason.ts";
 
 const TABELLE = [
   [399, "result-unknown:start-no-status"],

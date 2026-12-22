@@ -85,7 +85,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
   "anderesAnrufMitKonversation",
   "anrufHierBewacht",
   "anrufeDesMandanten",
-  "anrufpauseAktiv", "answerConsult",
+  "anrufpauseGelesen", "anrufpauseSetzen", "answerConsult",
   "attachActiveCall",
   "ausfallSql",
   "bindInboundElConversation",

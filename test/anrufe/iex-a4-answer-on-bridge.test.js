@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EL_BEGRUESSUNGSLAUT_PFAD,
+} from "../../src/begriffe/anrufe.ts";
+import {
   elBegruessungslautUrl,
   elUebergabeDirektiven,
 } from "../../src/elevenlabs/inbound-rueckfall.ts";
@@ -62,5 +64,5 @@ test("IEP-P2-5: Pfad und URL des Lauts kommen aus EINER Quelle", () => {
   const traeger = quelltexteUnter("src")
     .filter(([, inhalt]) => inhalt.includes(`"${EL_BEGRUESSUNGSLAUT_PFAD}"`))
     .map(([datei]) => datei);
-  assert.deepEqual(traeger, ["src/elevenlabs/inbound-rueckfall.ts"]);
+  assert.deepEqual(traeger, ["src/begriffe/anrufe.ts"]);
 });

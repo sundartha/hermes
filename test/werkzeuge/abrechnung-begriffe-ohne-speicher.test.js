@@ -33,14 +33,11 @@ const ALTLAST_MASTER = [
   { von: "anmeldung", nach: "start" },
   { von: "basis", nach: "konfiguration" },
   { von: "basis", nach: "sperrdaten" },
-  { von: "konfiguration", nach: "anrufe" },
   { von: "konfiguration", nach: "start" },
   { von: "posteingang", nach: "anmeldung" },
   { von: "posteingang", nach: "anrufe" },
   { von: "selbstbedienung", nach: "betrieb" },
   { von: "speicher", nach: "abrechnung" },
-  { von: "speicher", nach: "anrufe" },
-  { von: "texte", nach: "anrufe" },
 ];
 const GESTRICHENE_ALTLAST = { von: "speicher", nach: "abrechnung" };
 const NUTZT_MASTER = {
