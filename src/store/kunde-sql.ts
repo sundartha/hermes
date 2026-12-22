@@ -1,0 +1,237 @@
+import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { jetztDatum } from "../utils/zeitquelle.ts";
+import { innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
+import { defaultSettings } from "./leerzustaende.js";
+import { TENANT_STATUS } from "../begriffe/mandant.ts";
+import { applyOwnerIdentity, normalizePrivateNumber, type Mandant } from "./zustand/mandant.ts";
+
+const ERSTER_WERT_PLATZHALTER = 2;
+const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
+const FRIST_ABGELAUFEN = "Frist abgelaufen";
+
+const LAND_SPERREN_SQL = "SELECT country FROM tenant WHERE id = $1 FOR UPDATE";
+const NUMMER_SETZEN_SQL = "UPDATE tenant SET private_number = $2 WHERE id = $1 RETURNING id";
+const NUMMER_LOESCHEN_SQL =
+  "UPDATE tenant SET private_number = NULL WHERE id = $1 AND private_number IS NOT NULL RETURNING id";
+const ZUSTIMMUNG_SQL =
+  "UPDATE tenant SET newsletter_consent = $2, newsletter_consent_at = $3 WHERE id = $1 RETURNING id";
+const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
+  WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
+
+type Zeile = Record<string, unknown>;
+export type Kunde = Record<string, unknown>;
+
+interface Client {
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+}
+
+interface Runner {
+  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
+}
+
+export interface KundenKontext {
+  tenantId: string;
+  ownerName: string;
+  firstName: string;
+  settings: unknown;
+}
+
+export class PruefFehler extends Error {
+  readonly pruefung = true;
+}
+
+const text = (wert: unknown): string | null => (typeof wert === "string" ? wert : null);
+const objekt = (wert: unknown): object | null => (typeof wert === "object" ? wert : null);
+const alsZeile = (wert: unknown): Zeile | undefined =>
+  typeof wert === "object" && wert !== null ? Object.fromEntries(Object.entries(wert)) : undefined;
+const fehlertext = (fehler: unknown): string => (fehler instanceof Error ? fehler.message : "unbekannter Fehler");
+
+function kundeAusZeile(spalteJeFeld: Record<string, string>, zeile: Zeile | undefined): Kunde {
+  const kunde: Kunde = {};
+  for (const [feld, spalte] of Object.entries(spalteJeFeld)) kunde[feld] = zeile?.[spalte] ?? null;
+  const hatEinstellungen = zeile?.["tenant_id"] != null;
+  kunde["settings"] = hatEinstellungen ? rowToSettings(zeile) : defaultSettings();
+  kunde["profile"] = objekt(zeile?.["profil"]);
+  return kunde;
+}
+
+export function rueckfallVon(spalteJeFeld: Record<string, string>): Kunde {
+  const kunde = kundeAusZeile(spalteJeFeld, undefined);
+  const settings = {
+    ...defaultSettings(),
+    allowCallMemory: false,
+    allowBankData: false,
+    allowPersonalData: false,
+    allowResearch: false,
+  };
+  return { ...kunde, ownerName: "", settings };
+}
+
+const ersterVorname = (name: string): string => name.trim().split(/\s+/)[0] ?? "";
+
+export function kontextAusKunde(tenantId: string, kunde: Kunde): KundenKontext {
+  const ownerName = text(kunde["ownerName"]) ?? "";
+  const firstName = text(kunde["firstName"]);
+  return {
+    tenantId,
+    ownerName,
+    firstName: firstName === null || firstName === "" ? ersterVorname(ownerName) : firstName,
+    settings: kunde["settings"],
+  };
+}
+
+async function inTransaktion<T>(client: Client, tenantId: string, arbeit: () => Promise<T>): Promise<T> {
+  await client.query("BEGIN");
+  try {
+    await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenantId]);
+    const ergebnis = await arbeit();
+    await client.query("COMMIT");
+    return ergebnis;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  }
+}
+
+const nichtGefunden = (name: string, tenantId: string): Error =>
+  new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
+
+function geprueft<T>(pruefung: () => T): T {
+  try {
+    return pruefung();
+  } catch (err) {
+    throw new PruefFehler(fehlertext(err));
+  }
+}
+
+interface Optionen {
+  runner: Runner;
+  spalteJeFeld: Record<string, string>;
+  fristMs: number;
+  protokoll: Pick<Console, "error">;
+}
+
+type Schreiben = <T>(tenantId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
+
+function macheLeser({ runner, spalteJeFeld, fristMs, protokoll }: Optionen): {
+  lesen: (tenantId: string) => Promise<Kunde>;
+  lesenOderRueckfall: (tenantId: string) => Promise<Kunde>;
+} {
+  const spalten = Object.values(spalteJeFeld).map((spalte) => `t.${spalte}`);
+  const kundeSql = `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
+    FROM tenant t
+    LEFT JOIN settings s ON s.tenant_id = t.id
+    LEFT JOIN profile p ON p.tenant_id = t.id
+    WHERE t.id = $1`;
+
+  async function lesen(tenantId: string): Promise<Kunde> {
+    const gelesen = runner.withClient((client) =>
+      inTransaktion(client, tenantId, async () => (await client.query(kundeSql, [tenantId])).rows[0]),
+    );
+    const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
+      protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
+    });
+    if (zeile === false) throw new Error(FRIST_ABGELAUFEN);
+    return kundeAusZeile(spalteJeFeld, alsZeile(zeile));
+  }
+
+  async function lesenOderRueckfall(tenantId: string): Promise<Kunde> {
+    try {
+      return await lesen(tenantId);
+    } catch (err) {
+      protokoll.error(LESEFEHLER, fehlertext(err));
+      return rueckfallVon(spalteJeFeld);
+    }
+  }
+
+  return { lesen, lesenOderRueckfall };
+}
+
+function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
+  privateNummerSetzen: (tenantId: string, roh: unknown) => Promise<string | null>;
+  stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
+  newsletterZustimmungSetzen: (tenantId: string, consent: unknown) => Promise<Zeile>;
+  identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
+  privateNummerLoeschen: (tenantId: string) => Promise<number>;
+} {
+  function privateNummerSetzen(tenantId: string, roh: unknown): Promise<string | null> {
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(LAND_SPERREN_SQL, [tenantId]);
+      if (rows.length === 0) throw nichtGefunden("setPrivateNumber", tenantId);
+      const nummer = geprueft(() => normalizePrivateNumber(roh, text(rows[0]?.["country"])));
+      await client.query(NUMMER_SETZEN_SQL, [tenantId, nummer]);
+      return nummer;
+    });
+  }
+
+  function stammdatenSetzen(tenantId: string, patch: Zeile): Promise<Zeile> {
+    const felder = Object.keys(patch).filter((feld) => spalteJeFeld[feld] !== undefined && patch[feld] !== undefined);
+    if (felder.length === 0) return Promise.resolve({});
+    const setzen = felder.map((feld, index) => `${spalteJeFeld[feld] ?? ""} = $${String(index + ERSTER_WERT_PLATZHALTER)}`);
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(`UPDATE tenant SET ${setzen.join(", ")} WHERE id = $1 RETURNING id`, [
+        tenantId,
+        ...felder.map((feld) => patch[feld]),
+      ]);
+      if (rows.length === 0) throw nichtGefunden("setTenantGeo", tenantId);
+      return Object.fromEntries(felder.map((feld) => [feld, patch[feld]]));
+    });
+  }
+
+  function newsletterZustimmungSetzen(tenantId: string, consent: unknown): Promise<Zeile> {
+    if (typeof consent !== "boolean") {
+      return Promise.reject(new PruefFehler("setNewsletterConsent: consent muss boolean sein"));
+    }
+    const zeitpunkt = jetztDatum().toISOString();
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(ZUSTIMMUNG_SQL, [tenantId, consent, zeitpunkt]);
+      if (rows.length === 0) throw nichtGefunden("setNewsletterConsent", tenantId);
+      return { newsletterConsent: consent, newsletterConsentAt: zeitpunkt };
+    });
+  }
+
+  function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Zeile | null> {
+    const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
+    applyOwnerIdentity(neu, firstName, lastName);
+    const ownerName = neu.ownerName ?? null;
+    if (ownerName === null || ownerName === "") return Promise.resolve(null);
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(NAME_SETZEN_SQL, [tenantId, ownerName, neu.firstName ?? null]);
+      const zeile = rows[0];
+      if (zeile === undefined) return null;
+      return { ownerName: text(zeile["owner_name"]), firstName: text(zeile["first_name"]) };
+    });
+  }
+
+  async function privateNummerLoeschen(tenantId: string): Promise<number> {
+    const { rows } = await loeschen((client) => client.query(NUMMER_LOESCHEN_SQL, [tenantId]));
+    return rows.length;
+  }
+
+  return {
+    privateNummerSetzen,
+    stammdatenSetzen,
+    newsletterZustimmungSetzen,
+    identitaetSetzenFallsLeer,
+    privateNummerLoeschen,
+  };
+}
+
+export function macheKundeSql({
+  runner,
+  spalteJeFeld,
+  fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+  protokoll = console,
+}: {
+  runner: Runner;
+  spalteJeFeld: Record<string, string>;
+  fristMs?: number;
+  protokoll?: Pick<Console, "error">;
+}): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> {
+  const schreiben: Schreiben = (tenantId, arbeit) =>
+    runner.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
+  return {
+    ...macheLeser({ runner, spalteJeFeld, fristMs, protokoll }),
+    ...macheSchreiber(schreiben, (arbeit) => runner.withClient(arbeit), spalteJeFeld),
+  };
+}

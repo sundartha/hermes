@@ -6,7 +6,8 @@ import {
   tenantsForPaymentMethodTypeReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
-import { setTenantIdentityIfAbsent, tenantGeo } from "./zustand/mandant.ts";
+import { kontextAusKunde } from "./kunde-sql.ts";
+import { identitaetSetzenFallsLeerVon } from "./pg.js";
 import {
   aktiveKundenOhneNummer,
   claimOutageAlert,
@@ -50,13 +51,8 @@ function unterSperre(speicher, block) {
 
 function mandantProfilBereich(speicher) {
   return {
-    tenantGeo: async (tenantId) => tenantGeo(speicher.load(), tenantId),
-    identitaetSetzen: async (tenantId, identitaet) =>
-      speicher.withStoreLock(() => {
-        if (!setTenantIdentityIfAbsent(speicher.load(), tenantId, identitaet)) return;
-        speicher.save();
-        speicher.stammdatenSchreiben(tenantId, ["ownerName", "firstName"]);
-      }),
+    tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
+    identitaetSetzen: async (tenantId, identitaet) => identitaetSetzenFallsLeerVon(speicher.load(), tenantId, identitaet),
   };
 }
 
@@ -289,7 +285,10 @@ export function speicherBereiche(speicher) {
       recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),
     },
     newsletter: {
-      tenantNewsletterConsent: async (tenantId) => speicher.tenantNewsletterConsent(tenantId),
+      tenantNewsletterConsent: async (tenantId) => {
+        const kunde = await speicher.kunde(tenantId);
+        return { consent: kunde.newsletterConsent === true, consentAt: kunde.newsletterConsentAt ?? null };
+      },
       tenantNewsletterRecipients: async (tenantId) => speicher.tenantNewsletterRecipients(tenantId),
       confirmedNewsletterRecipients: async (tenantId) => speicher.confirmedNewsletterRecipients(tenantId),
       setNewsletterConsent: async (tenantId, consent) => speicher.setNewsletterConsent(tenantId, consent),
@@ -344,15 +343,16 @@ export function speicherBereiche(speicher) {
       platformTtsUsageView: async (nowIso) => speicher.platformTtsUsageView(nowIso),
     },
     mandant: {
-      tenantContext: async (tenantId) => speicher.tenantContext(tenantId),
+      tenantContext: async (tenantId) => kontextAusKunde(tenantId, await speicher.kundeOderRueckfall(tenantId)),
+      kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
     berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
-      tenantPrivateNumber: async (tenantId) => speicher.tenantPrivateNumber(tenantId),
-      tenantPrivateNumberLesen: async (tenantId) => speicher.tenantPrivateNumberLesen(tenantId),
+      tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
+      tenantPrivateNumberLesen: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
       setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
       tenantStripe: async (tenantId) => speicher.tenantStripe(tenantId),
       tenantSubscription: async (tenantId) => speicher.tenantSubscription(tenantId),

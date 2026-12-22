@@ -154,13 +154,18 @@ const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 async function setzePrivateNummer({ bereiche, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
+  let stored;
   try {
-    await bereiche.konto.setPrivateNumber(tenant, privateNumber);
-  } catch {
+    stored = (await bereiche.konto.setPrivateNumber(tenant, privateNumber)) != null;
+  } catch (err) {
+    if (err?.pruefung !== true) {
+      console.error("[self-service] eigene Nummer nicht gespeichert:", err?.message);
+      audit("self_service_private_number", req, "outcome=not_saved");
+      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+    }
     audit("self_service_private_number", req, "outcome=rejected");
     return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_private_number" });
   }
-  const stored = (await bereiche.konto.tenantPrivateNumber(tenant)) != null;
   audit("self_service_private_number", req, `outcome=${stored ? "set" : "cleared"}`);
   res.json({ ok: true, hasPrivateNumber: stored });
 }
@@ -231,14 +236,15 @@ export function makeSelfServiceRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenant = req.tenant.tenantId;
-    await store.einstellungenNachladen?.(tenant);
     let data;
+    let kunde;
     try {
       data = await bereiche.konto.exportTenantDataGelesen(tenant);
+      kunde = await bereiche.mandant.kunde(tenant);
     } catch (err) {
       return next(err);
     }
-    const ctx = await bereiche.mandant.tenantContext(tenant);
+    const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
     const agentState = store.load();
     const language = localeFor(abfrage.sprache).language;
     let accountEmail = null;
@@ -256,8 +262,8 @@ export function makeSelfServiceRoutes({
       formatLocale: localeFor(language).dateLocale,
       greetingTemplates: greetingTemplatesFor(language),
       personaStyleIds: PERSONA_STYLE_IDS,
-      privateNumber: maskPrivateNumber(await bereiche.konto.tenantPrivateNumber(tenant)),
-      newsletter: await bereiche.newsletter.tenantNewsletterConsent(tenant),
+      privateNumber: maskPrivateNumber(kunde.privateNumber),
+      newsletter: { consent: kunde.newsletterConsent === true, consentAt: kunde.newsletterConsentAt ?? null },
       accountEmail,
       newsletterRecipients: publicNewsletterRecipients(await bereiche.newsletter.tenantNewsletterRecipients(tenant)),
       ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
@@ -307,7 +313,12 @@ export function makeSelfServiceRoutes({
     const { consent } = pruefeKoerper(res, { schema: CONSENT_KOERPER }, req.body);
     try {
       await bereiche.newsletter.setNewsletterConsent(tenant, consent);
-    } catch {
+    } catch (err) {
+      if (err?.pruefung !== true) {
+        console.error("[self-service] Newsletter-Zustimmung nicht gespeichert:", err?.message);
+        audit("self_service_newsletter_consent", req, "outcome=not_saved");
+        return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "newsletter_consent_not_saved" });
+      }
       audit("self_service_newsletter_consent", req, "outcome=rejected");
       return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_newsletter_consent" });
     }
