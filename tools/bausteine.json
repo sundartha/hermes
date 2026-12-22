@@ -228,8 +228,6 @@
       "zweck": "Pläne, Zahlung, Budget, Kostenbelege und Abgleich.",
       "quellen": [
         "src/billing/",
-        "src/llm-usage.js",
-        "src/elevenlabs/kosten-beleg.ts",
         "src/routes/api-billing.ts",
         "src/routes/stripe-webhook.ts"
       ],
@@ -537,7 +535,7 @@
     "src/elevenlabs/outbound.js",
     "src/lebenszeichen-regeln.js",
     "src/lebenszeichen.js",
-    "src/llm-usage.js",
+    "src/billing/llm-usage.js",
     "src/llm.js",
     "src/mail-boot-probe.js",
     "src/mcp-no-tenant.js",
