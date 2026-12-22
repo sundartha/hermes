@@ -1,6 +1,6 @@
 import { voiceMinutesUsedSince } from "../store.js";
-import { findPlan } from "../plans.ts";
-import { resolvePeriodStartIso } from "./period.ts";
+import { findPlan } from "../begriffe/plans.ts";
+import { resolvePeriodStartIso } from "../begriffe/period.ts";
 import { kontingentFuerTarif, restminuten } from "./restminuten.ts";
 
 export function quotaView(s, { tenantId, planSlug, currentPeriodStart, currentPeriodEnd, minutenJeTarif }) {

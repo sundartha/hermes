@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test, before, after } from "node:test";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";

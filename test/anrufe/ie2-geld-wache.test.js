@@ -8,7 +8,7 @@ import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephon
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;

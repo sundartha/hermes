@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 
 import express from "express";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { config } from "../../src/config.ts";
 import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";

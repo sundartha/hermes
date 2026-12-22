@@ -3,7 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 import express from "express";
 
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";

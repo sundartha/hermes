@@ -28,7 +28,7 @@ import {
   speicherBereiche,
   upcomingCalendar,
 } from "./store.js";
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./plans.ts";
+import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./begriffe/plans.ts";
 import { tenantQuotaView } from "./billing/meter.js";
 import { statuszeileAusKopie } from "./billing/statuszeile.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";

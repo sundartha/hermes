@@ -2,7 +2,7 @@ import { voiceMinutesUsedSince } from "../store.js";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { resolvePeriodStartIso } from "./period.ts";
+import { resolvePeriodStartIso } from "../begriffe/period.ts";
 import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";

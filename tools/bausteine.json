@@ -228,7 +228,6 @@
       "zweck": "Pläne, Zahlung, Budget, Kostenbelege und Abgleich.",
       "quellen": [
         "src/billing/",
-        "src/plans.ts",
         "src/llm-usage.js",
         "src/elevenlabs/kosten-beleg.ts",
         "src/routes/api-billing.ts",
@@ -242,11 +241,9 @@
         "src/billing/card-setup.ts",
         "src/billing/contract-end-cleanup.ts",
         "src/billing/ki-kosten.ts",
-        "src/billing/kostenarten.ts",
         "src/billing/meter.js",
         "src/billing/metering.ts",
         "src/billing/payment-gate.ts",
-        "src/billing/period.ts",
         "src/billing/provision-outcome.ts",
         "src/billing/restminuten.ts",
         "src/billing/restminuten-lesen.ts",
@@ -256,13 +253,11 @@
         "src/billing/subscribe.ts",
         "src/elevenlabs/kosten-beleg.ts",
         "src/llm-usage.js",
-        "src/plans.ts",
         "src/routes/stripe-webhook.ts"
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/plans\\.[jt]s$",
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kostenarten|kundenzustand|payment-gate|period|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -517,7 +512,6 @@
     { "von": "posteingang", "nach": "anmeldung" },
     { "von": "posteingang", "nach": "anrufe" },
     { "von": "selbstbedienung", "nach": "betrieb" },
-    { "von": "speicher", "nach": "abrechnung" },
     { "von": "speicher", "nach": "anrufe" },
     { "von": "texte", "nach": "anrufe" }
   ],

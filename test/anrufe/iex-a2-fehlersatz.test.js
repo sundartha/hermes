@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/elevenlabs/inbound-bridge-state.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "../../src/elevenlabs/inbound-bridges.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";

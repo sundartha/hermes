@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makeTelnyxSigner, nowSeconds, seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_FORBIDDEN = 403;

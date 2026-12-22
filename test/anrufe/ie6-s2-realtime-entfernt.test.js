@@ -149,7 +149,7 @@ test("IE6-S2-7: Altzeile telnyx_inbound_realtime bleibt unaufgeloest (fail-close
     PFLICHTTYPEN_UNGEMESSEN,
     KOSTENART,
     KOSTENARTEN,
-  } = await import("../../src/billing/kostenarten.ts");
+  } = await import("../../src/begriffe/kostenarten.ts");
   const { LATENT_COST_PATH_FINDING } = await import("../../src/boot-guard.ts");
 
   const ALTES_PROFIL = "telnyx_inbound_realtime";

@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
-import { findPlan } from "../../src/plans.ts";
-import { periodStartFromEnd } from "../../src/billing/period.ts";
+import { findPlan } from "../../src/begriffe/plans.ts";
+import { periodStartFromEnd } from "../../src/begriffe/period.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 

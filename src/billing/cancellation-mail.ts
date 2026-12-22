@@ -1,4 +1,4 @@
-import { findPlan } from "../plans.ts";
+import { findPlan } from "../begriffe/plans.ts";
 import { speicherBereiche } from "../store.js";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { seitenSprache, type Seitensprache } from "./subscribe.ts";

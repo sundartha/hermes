@@ -7,7 +7,7 @@ import {
 } from "../../src/store/state-ops.js";
 import { quotaView } from "../../src/billing/meter.js";
 import { restminuten } from "../../src/billing/restminuten.ts";
-import { resolvePeriodStartIso } from "../../src/billing/period.ts";
+import { resolvePeriodStartIso } from "../../src/begriffe/period.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const MS_PER_SECOND = 1000;

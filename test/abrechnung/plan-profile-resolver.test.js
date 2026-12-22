@@ -6,7 +6,7 @@ import {
   setTenantSubscription,
   tenantSubscription,
 } from "../../src/store/state-ops.js";
-import { planProfileFor } from "../../src/plans.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { PROFILE_SKIP, resolveTierForTenant } from "../../src/billing/plan-profile-resolver.ts";
 
 function storeOn(s) {

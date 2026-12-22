@@ -7,7 +7,7 @@ import {
   nowSeconds,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;

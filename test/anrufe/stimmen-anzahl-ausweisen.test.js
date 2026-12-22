@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { describe, test } from "node:test";
 
-import { planProfileFor } from "../../src/plans.ts";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { planProfileFor } from "../../src/begriffe/plans.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_OUTBOUND_AGENT_ID_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   EL_OUTBOUND_BOOT_ENV,

@@ -5,7 +5,7 @@ import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { resolvePeriodStartIso, periodStartFromEnd } from "../../src/billing/period.ts";
+import { resolvePeriodStartIso, periodStartFromEnd } from "../../src/begriffe/period.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";

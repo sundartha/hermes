@@ -141,7 +141,7 @@ test("der Bestand unter src meldet in den erlaubten und den lesenden Dateien kei
     "src/elevenlabs/convai.ts",
     "src/elevenlabs/anrufstart-messung.ts",
     "src/billing/cost-ledger-map.ts",
-    "src/billing/kostenarten.ts",
+    "src/begriffe/kostenarten.ts",
     "src/telephony/adapters/telnyx/voice.js",
   ];
   const ergebnisse = await eslint.lintFiles(dateien);

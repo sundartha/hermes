@@ -4,7 +4,7 @@ import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { registerTools } from "../../src/mcp-tools.js";
-import { KOSTENPROFIL } from "../../src/billing/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 
 export const ENV = Object.freeze({
   CONSULT_ENABLED: "true",

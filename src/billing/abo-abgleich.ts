@@ -8,7 +8,7 @@ import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand 
 import { priceIdForPlan } from "./subscribe.ts";
 import { hasCardOnFile } from "../self-service.js";
 import { makeKeyedChainMutex } from "../chain-mutex.ts";
-import { CATALOG_SLUGS } from "../plans.ts";
+import { CATALOG_SLUGS } from "../begriffe/plans.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 
