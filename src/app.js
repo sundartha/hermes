@@ -273,7 +273,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       audit,
       neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
-      zusammenfassungUebersetzen: texte?.zusammenfassungIn,
+      zusammenfassungUebersetzen: texte.zusammenfassungIn,
     }),
   );
 
@@ -325,6 +325,8 @@ export async function buildApp(deps) {
     createPortalRunner,
     healthzOptionen,
   } = deps;
+
+  if (!deps.texte) throw new Error("buildApp: deps.texte (Texterzeugung aus start) fehlt");
 
   const app = express();
   app.set("trust proxy", 1);

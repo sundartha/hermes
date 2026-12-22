@@ -14,7 +14,7 @@ interface Server extends RessourcenServer {
 }
 
 interface Optionen {
-  texte: Texterzeugung;
+  texte?: Texterzeugung;
   identity?: string | null;
   scopedTenant?: string | null;
   consultAllowed?: boolean;
@@ -43,6 +43,7 @@ export function createToolContext(
   { texte, identity = null, scopedTenant = null, consultAllowed = false, consultTore = {}, uiHost = null }: Optionen,
   begriffe: Record<string, unknown>,
 ): ToolKontext {
+  if (!texte) throw new Error("createToolContext: texte (Texterzeugung aus start) fehlt");
   const call = (method: string, path: string, body?: unknown) => boundedHop({ method, path, body, identity, scopedTenant });
   const pollConsult = (path: string) => pollConsultHop({ identity, scopedTenant, path });
   const placeCallHopCall = (body: unknown) => placeCallHop({ identity, scopedTenant, body });
