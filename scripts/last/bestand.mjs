@@ -206,16 +206,22 @@ async function setzeAus(kontext, render, basis) {
   if (!ausgesetzt) abbruch("aussetzen_nicht_bestaetigt");
 }
 
-async function setzeFort(kontext, { render, basis, commit }) {
+async function versucheFortsetzen(render, gesendet) {
   try {
-    await render.fortsetzen();
-    return await warteBis(kontext, async () => {
-      const antwort = await healthzAntwort(kontext, basis);
-      return antwort.oben && antwort.commit === commit;
-    });
+    if (!gesendet || (await render.istAusgesetzt())) await render.fortsetzen();
+    return true;
   } catch {
-    return false;
+    return gesendet;
   }
+}
+
+async function setzeFort(kontext, { render, basis, commit }) {
+  let gesendet = false;
+  return warteBis(kontext, async () => {
+    gesendet = await versucheFortsetzen(render, gesendet);
+    const antwort = await healthzAntwort(kontext, basis);
+    return gesendet && antwort.oben && antwort.commit === commit;
+  });
 }
 
 function fasseLoeschenZusammen(ergebnis) {
@@ -269,14 +275,26 @@ function loeschen(_stufe, kontext) {
   );
 }
 
+async function stelleFortGesetzt(kontext, renderSchluessel) {
+  const render = await kontext.oeffneRender(renderSchluessel);
+  const status = await render.ausgesetztStatus();
+  if (status === null) abbruch("ausgesetzt_unbekannt");
+  if (status) await render.fortsetzen();
+}
+
 function fortsetzenFallsAusgesetzt(_stufe, kontext) {
   const { renderSchluessel } = leseWerte(kontext.umgebung, { renderSchluessel: LOESCHEN_GEHEIMNISSE.renderSchluessel });
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async () => {
-    const render = await kontext.oeffneRender(renderSchluessel);
-    const status = await render.ausgesetztStatus();
-    if (status === null) abbruch("ausgesetzt_unbekannt");
-    if (status) await render.fortsetzen();
-    return EXIT_GRUEN;
+    const ende = kontext.jetztMs() + WARTE_FRIST_MS;
+    for (;;) {
+      try {
+        await stelleFortGesetzt(kontext, renderSchluessel);
+        return EXIT_GRUEN;
+      } catch (fehler) {
+        if (kontext.jetztMs() >= ende) throw fehler;
+      }
+      await kontext.warten(WARTE_TAKT_MS);
+    }
   });
 }
 
