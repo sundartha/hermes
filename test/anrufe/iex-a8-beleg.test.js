@@ -17,7 +17,7 @@ let beleg, ops, makePgStore, NUMBER_STATUS, BOOTSTRAP, pfad;
 
 before(async () => {
   beleg = await import("../../src/elevenlabs/inbound-trunk-beleg.ts");
-  pfad = await import("../../src/elevenlabs/inbound-path-decision.ts");
+  pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));

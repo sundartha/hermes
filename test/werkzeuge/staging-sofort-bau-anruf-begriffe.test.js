@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { stagingBauen } from "../../tools/deploy-weg/staging.mjs";
+
+const PUSH = "push";
+const SOFORT = { bauen: true, bauart: "pfade" };
+
+const ANRUF_BEGRIFFE = [
+  "src/begriffe/failure-reason.ts",
+  "src/begriffe/sip-call-id.ts",
+  "src/begriffe/number-denylist.ts",
+  "src/begriffe/call-memory.ts",
+  "src/begriffe/call-result.ts",
+  "src/begriffe/inbound-bridge-state.ts",
+  "src/begriffe/inbound-path-decision.ts",
+  "src/begriffe/llm-provider.ts",
+  "src/begriffe/anrufe.ts",
+  "src/utils/ergebnis-oder-null.ts",
+];
+
+const BISHER_SOFORT = [
+  "src/telephony/call-finish.ts",
+  "src/routes/voice.ts",
+  "src/elevenlabs/convai.ts",
+  "src/conversation/agent-stimme.ts",
+  "src/anrufe/eingang.ts",
+  "scripts/anruf-probe/anrufer.mjs",
+];
+
+for (const pfad of ANRUF_BEGRIFFE) {
+  test(`Staging-Sofortbau: ein Merge, der nur ${pfad} ändert, baut Staging sofort wie am alten Ort`, () => {
+    assert.deepEqual(
+      stagingBauen({ ereignis: PUSH, merges: [[pfad]] }),
+      SOFORT,
+      `eine Änderung nur an ${pfad} baut Staging sofort (STAGING_SOFORT_PFADE)`,
+    );
+  });
+}
+
+for (const pfad of BISHER_SOFORT) {
+  test(`Staging-Sofortbau: ein Merge, der nur ${pfad} ändert, baut Staging weiter sofort`, () => {
+    assert.deepEqual(stagingBauen({ ereignis: PUSH, merges: [[pfad]] }), SOFORT);
+  });
+}
+
+test("Staging-Sofortbau: ein einzelner Merge nur an einem anderen Kleinhelfer unter src/utils/ baut nicht sofort", () => {
+  assert.deepEqual(stagingBauen({ ereignis: PUSH, merges: [["src/utils/zeitquelle.ts"]] }), { bauen: false, anzahl: 1 });
+});

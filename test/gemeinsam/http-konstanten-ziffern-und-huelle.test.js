@@ -15,7 +15,7 @@ async function befunde(datei, quelltext) {
   return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
 }
 
-const TS = "src/telephony/failure-reason.ts";
+const TS = "src/begriffe/failure-reason.ts";
 
 const FAELLE = [
   ["Ziffer im Namen", "src/probe-http.js", "const HTTP_2XX_MIN = 200;\nexport const a = HTTP_2XX_MIN;\n"],

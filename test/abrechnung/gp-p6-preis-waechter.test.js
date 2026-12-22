@@ -6,7 +6,7 @@ import { makePriceDriftWatch, priceDriftBucket } from "../../src/billing/eingang
 import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
 import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
-import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";
+import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { makeStripeStub } from "../helpers.js";
 import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

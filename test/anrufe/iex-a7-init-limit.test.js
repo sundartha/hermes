@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
 
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
 import { makeFixedWindowCounter, RATE_SWEEP_INTERVAL_MS, RATE_WINDOW_MS } from "../../src/middleware.ts";
 import {
   ELEVENLABS_INIT_PATH,
+  INIT_TOKEN_HEADER,
+} from "../../src/begriffe/anrufe.ts";
+import {
   INIT_ANTWORT,
   INIT_FEHLVERSUCHE_PRO_MIN,
-  INIT_TOKEN_HEADER,
   initTokenSchranke,
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
