@@ -63,5 +63,5 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
   assert.deepEqual(freigegeben, [call.id]);
   assert.deepEqual(unbehandelt, []);
   assert.deepEqual(gebucht, [EINE_ANGEFANGENE_MINUTE], "gebucht wird ab dem Abheben nach Hermes' Uhr, nicht nach der Anbieterdauer");
-  assert.deepEqual(state.actionItems.filter((punkt) => punkt.callId === call.id), []);
+  assert.deepEqual(await store.callActionItems(call.id), []);
 });

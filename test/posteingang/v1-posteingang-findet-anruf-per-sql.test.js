@@ -50,38 +50,26 @@ test("Instanz B liest die Aktionspunkte von A zu einem Anruf, den B nicht gelade
 test("Instanz B schaltet einen Aktionspunkt zu einem Anruf um, den nur A geladen hat, und die Zeile folgt", async () => {
   const { b, db, callId } = await spaeterAngelegterAnruf();
   const { item } = await b.addActionItem(callId, "Erledigen", "todo");
-  b.toggleActionItem(item.id);
-  await b.drainFlushes();
+  await b.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id);
   const rows = (await db.query(`SELECT done FROM action_item WHERE call_id = $1`, [callId])).rows;
   assert.deepEqual(rows, [{ done: true }]);
 });
 
-test("Schlaegt das Lesen des Anrufs fehl, lehnt addActionItem ab und im Spiegel steht kein Punkt", async () => {
+test("Schlaegt das Lesen des Anrufs fehl, lehnt addActionItem ab und es entsteht kein Punkt", async () => {
   let kaputt = false;
   const { b, callId } = await spaeterAngelegterAnruf((text) => kaputt && /FROM anruf_schluessel/.test(text));
   kaputt = true;
   await assert.rejects(() => b.addActionItem(callId, "Verloren", "todo"), /Lesefehler/);
-  assert.deepEqual(b.load().actionItems, []);
+  kaputt = false;
+  assert.deepEqual(await b.callActionItems(callId), []);
 });
 
-test("Schlaegt das Schreiben fehl, bleibt der Spiegel von B ohne den Punkt und ohne fremde Eintraege", async () => {
+test("Schlaegt das Schreiben fehl, entsteht der Punkt nicht und der vorherige bleibt", async () => {
   let kaputt = false;
   const { b, callId } = await spaeterAngelegterAnruf((text) => kaputt && /INSERT INTO action_item/.test(text));
   const vorher = await b.addActionItem(callId, "Bleibt", "todo");
   kaputt = true;
   await assert.rejects(() => b.addActionItem(callId, "Faellt weg", "todo"), /Lesefehler/);
-  assert.deepEqual(b.load().actionItems.map((punkt) => punkt.id), [vorher.item.id]);
-});
-
-test("Ein Duplikat im Spiegel braucht keinen Datenbankzugriff", async () => {
-  let zugriffe = 0;
-  const { b, callId } = await spaeterAngelegterAnruf(() => {
-    zugriffe += 1;
-    return false;
-  });
-  await b.addActionItem(callId, "Doppelt", "todo");
-  const davor = zugriffe;
-  const zweiter = await b.addActionItem(callId, " doppelt. ", "todo");
-  assert.equal(zweiter.duplicate, true);
-  assert.equal(zugriffe, davor);
+  kaputt = false;
+  assert.deepEqual((await b.callActionItems(callId)).map((punkt) => punkt.id), [vorher.item.id]);
 });

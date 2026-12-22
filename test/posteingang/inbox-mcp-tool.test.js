@@ -95,12 +95,12 @@ function qualifiedCall(overrides = {}) {
   });
 }
 
-function restBodyFor(calls, prepare = () => {}) {
+function restBodyFor(calls, offeneJeAnruf = {}) {
   const state = seedState({ calls });
-  prepare(state);
   const { entries, remaining } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: 10,
     includeSeen: false,
+    offeneTexte: (callId) => offeneJeAnruf[callId] ?? [],
   });
   return { entries, remaining };
 }
@@ -208,9 +208,7 @@ test("INBOX-P3 (e): action_required haengt ALLEIN an offenen Nachrichten", async
     assert.deepEqual(entry.action_items, []);
   });
 
-  const withActionItem = restBodyFor([qualifiedCall()], (state) => {
-    ops.addActionItem(state, "call_inbox_p3", "Rueckruf notieren");
-  });
+  const withActionItem = restBodyFor([qualifiedCall()], { call_inbox_p3: ["Rueckruf notieren"] });
   await withGateway({ body: withActionItem }, async () => {
     const handlers = captureTools({ language: "de" });
     const result = await handlers.get("check_inbox")({});
@@ -293,10 +291,7 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
 });
 
 test("INBOX-P3 (j): jede offene Nachricht steht als eigene eingerueckte Zeile unter dem Eintrag", async () => {
-  const restBody = restBodyFor([qualifiedCall()], (state) => {
-    ops.addActionItem(state, "call_inbox_p3", "Rueckruf notieren");
-    ops.addActionItem(state, "call_inbox_p3", "Angebot schicken");
-  });
+  const restBody = restBodyFor([qualifiedCall()], { call_inbox_p3: ["Rueckruf notieren", "Angebot schicken"] });
   await withGateway({ body: restBody }, async () => {
     const handlers = captureTools({ language: "de" });
     const result = await handlers.get("check_inbox")({});

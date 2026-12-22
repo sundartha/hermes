@@ -102,8 +102,8 @@
           "kennung": "LLM08:2025",
           "titel": "Vector and Embedding Weaknesses",
           "trifft_nicht_zu": {
-            "begruendung": "Hermes nutzt keine Embeddings, keinen Vektorspeicher und kein Retrieval über Vektorsuche. Das käme nur mit einem neuen npm-Paket; jeder PR braucht das Approve des KI-Urteils im Namen von Antonio oder Jonas, und ein neues Paket ohne Antonios Entscheidung im Issue ist dort ein MUSS-Befund.",
-            "pruefung": { "art": "datei", "pfad": ".claude/agents/pruefer.md" }
+            "begruendung": "Hermes nutzt keine Embeddings, keinen Vektorspeicher und kein Retrieval über Vektorsuche. Das käme nur mit einem neuen npm-Paket; `package.json` und `package-lock.json` sind laut `.github/CODEOWNERS` Antonio als Prüfer zugeordnet, die Zuordnung hält `test/werkzeuge/codeowners-paket-updates.test.js` fest; Antonio wird bei einem neuen Paket als Prüfer angefragt, sein Review ist aber nicht erzwungen (`require_code_owner_review: false` im Ruleset `master-schutz-basis`), für den Merge reicht jedes Approve.",
+            "pruefung": { "art": "datei", "pfad": ".github/CODEOWNERS" }
           }
         },
         { "kennung": "LLM09:2025", "titel": "Misinformation", "zeilen": ["SG-11"] },

@@ -68,17 +68,18 @@ function freshState() {
 
 const getCall = (s, id) => s.calls.find((c) => c.id === id);
 
+function ohneAufgabenZaehler(removed) {
+  const zaehler = { ...removed };
+  delete zaehler.actionItems;
+  return zaehler;
+}
+
 test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant + Config bleiben", () => {
   const s = freshState();
   eraseTenantData(s, BOOTSTRAP_TENANT_ID);
   assert.equal(getCall(s, "call_owner1"), undefined, "Owner-Call 1 geloescht");
   assert.equal(getCall(s, "call_owner2"), undefined, "Owner-Call 2 geloescht");
   assert.ok(getCall(s, "call_other"), "fremder Call bleibt");
-  assert.deepEqual(
-    s.actionItems.map((a) => a.id),
-    ["ai_other"],
-    "nur fremdes Action Item bleibt",
-  );
   assert.equal(s.settings.agentName, "Hermes");
   assert.deepEqual(s.calendar, []);
   assert.equal(s.usage[BOOTSTRAP_TENANT_ID].costCents, 400, "Budget-Zaehler unveraendert");
@@ -87,11 +88,10 @@ test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant + Config b
 
 test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
   const s = freshState();
-  const removed = eraseTenantData(s, BOOTSTRAP_TENANT_ID);
+  const removed = ohneAufgabenZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
   assert.deepEqual(removed, {
     calls: 2,
     transcriptSegments: 2,
-    actionItems: 1,
     notifications: 1,
     privateNumber: 0,
   });
@@ -100,11 +100,10 @@ test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
 test("eraseTenantData ist idempotent: zweiter Lauf loescht nichts mehr", () => {
   const s = freshState();
   eraseTenantData(s, BOOTSTRAP_TENANT_ID);
-  const removed = eraseTenantData(s, BOOTSTRAP_TENANT_ID);
+  const removed = ohneAufgabenZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
   assert.deepEqual(removed, {
     calls: 0,
     transcriptSegments: 0,
-    actionItems: 0,
     notifications: 0,
     privateNumber: 0,
   });
@@ -127,10 +126,6 @@ test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICH
   assert.equal(typeof data.exportedAt, "string");
   assert.deepEqual(data.calls.map((c) => c.id).sort(), ["call_owner1", "call_owner2"]);
   assert.deepEqual(
-    data.actionItems.map((a) => a.id),
-    ["ai1"],
-  );
-  assert.deepEqual(
     data.notifications.map((n) => n.id),
     ["nt1"],
     "nur call-verknuepfte Owner-Notification",
@@ -150,6 +145,7 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + C
   const verbrauchVorher = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
+  assert.equal(removed.actionItems, 1, "das Action Item des Owners zaehlt die Datenbank");
   assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
   assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
   assert.equal(

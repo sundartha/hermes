@@ -4,6 +4,8 @@ import { benachrichtigungHinzufuegen, type EinstellungenZustand } from "./zustan
 import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
+import { newId } from "./zustand/grundlagen.js";
+import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
@@ -20,7 +22,8 @@ const MELDUNG_ANLEGEN_SQL = `INSERT INTO notification (id, tenant_id, title, bod
   SELECT $1, tenant_id, $2, $3, id, $4, $7 FROM call WHERE id = $5 AND tenant_id = $6 FOR SHARE ON CONFLICT (id) DO NOTHING RETURNING id`;
 const MELDUNG_OHNE_ANRUF_NACHSCHREIBEN_SQL = `INSERT INTO notification (id, tenant_id, title, body, call_id, at, reason)
   SELECT $1, id, $2, $3, NULL, $4, $6 FROM tenant WHERE id = $5 ON CONFLICT (id) DO NOTHING`;
-const ERLEDIGT_SQL = `UPDATE action_item SET done = $1 WHERE id = $2 AND tenant_id = $3`;
+const UMSCHALTEN_SQL = `UPDATE action_item SET done = NOT done WHERE tenant_id = $1 AND id = $2
+  RETURNING id, call_id AS "callId", text, type, done, created_at AS "createdAt"`;
 const MELDUNG_DA_SQL = `SELECT 1 FROM notification WHERE id = $1 AND tenant_id = $2`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
   (SELECT id FROM notification WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2)`;
@@ -46,6 +49,7 @@ interface Meldung {
 }
 
 interface Aktionspunkt {
+  [spalte: string]: unknown;
   id: string;
   callId: string;
   text: string;
@@ -56,7 +60,6 @@ interface Aktionspunkt {
 
 interface Zustand extends EinstellungenZustand {
   notifications: Meldung[];
-  actionItems: Aktionspunkt[];
 }
 
 interface Anruf {
@@ -77,12 +80,10 @@ type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise
 const inTransaktion: InTransaktion = inMandantTransaktion;
 
 interface Angelegt {
-  item: Aktionspunkt;
+  item: Zeile;
   duplicate?: boolean;
 }
 
-const aktionspunktAnlegen = (state: Zustand, callId: string, { text, type }: { text: string; type: string }): Angelegt =>
-  ops.addActionItem(state, callId, text, type);
 const aktionspunktSchluessel: (text: string) => string = ops.actionItemKey;
 
 const inDatenbank = new WeakSet<object>();
@@ -131,13 +132,11 @@ async function imVorgang<T>(client: Client, arbeit: () => Promise<T>): Promise<T
   }
 }
 
-function ausSpiegelEntfernen(state: Zustand, item: Aktionspunkt): void {
-  const stelle = state.actionItems.indexOf(item);
-  if (stelle >= 0) state.actionItems.splice(stelle, 1);
+function neuerAktionspunkt(callId: string, { text, type }: { text: string; type: string }): Aktionspunkt {
+  return { id: newId("ai"), callId, text, type, done: false, createdAt: jetztDatum().toISOString() };
 }
 
 async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
-  await client.query(KONTEXT_SQL, [anruf.tenantId]);
   await client.query(SPERRE_SQL, [anruf.callId]);
   const { rows: vorhanden } = await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId]);
   const schluessel = aktionspunktSchluessel(item.text);
@@ -157,8 +156,8 @@ async function meldungEinfuegen(client: Client, anruf: Anruf, meldung: Meldung):
 
 interface AktionspunkteSql {
   benachrichtigen: (state: Zustand, eingabe: { title: string; body: string; callId: string; reason?: string | null }) => Promise<void>;
-  umschalten: (item: Aktionspunkt) => Promise<unknown>;
-  anlegen: (state: Zustand, callId: string, eingabe: { text: string; type: string }) => Promise<{ item: Aktionspunkt; duplicate?: boolean } | null>;
+  umschalten: (tenantId: string, id: string) => Promise<Zeile | null>;
+  anlegen: (callId: string, eingabe: { text: string; type: string }) => Promise<Angelegt | null>;
   mandantLesen: (tenantId: string) => Promise<{ actionItems: Zeile[]; notifications: Zeile[] }>;
   lesen: (callId: string) => Promise<Zeile[]>;
 }
@@ -183,42 +182,28 @@ export function macheAktionspunkteSql({ runner, einreihen, schluesselZu }: Abhae
         throw err;
       }
     },
-    umschalten: (item: Aktionspunkt) =>
-      einreihen((client) =>
-        amAnruf(client, item.callId, async (anruf) => {
-          await client.query(KONTEXT_SQL, [anruf.tenantId]);
-          await client.query(ERLEDIGT_SQL, [item.done, item.id, anruf.tenantId]);
-        })),
-    anlegen: async (state: Zustand, callId: string, { text, type }: { text: string; type: string }) => {
-      const spiegel = aktionspunktAnlegen(state, callId, { text, type });
-      if (spiegel.duplicate) return spiegel;
-      try {
-        const ergebnis = await einreihen((client) =>
-          amAnruf(client, callId, (anruf) => imVorgang(client, () => einfuegen(client, anruf, spiegel.item))));
-        if (ergebnis?.zeile) {
-          Object.assign(spiegel.item, ergebnis.zeile);
-          return { item: spiegel.item, duplicate: true };
-        }
-        if (ergebnis?.angelegt) return spiegel;
-        ausSpiegelEntfernen(state, spiegel.item);
-        return null;
-      } catch (err) {
-        ausSpiegelEntfernen(state, spiegel.item);
-        throw err;
-      }
-    },
+    umschalten: (tenantId: string, id: string) =>
+      runner.withClient((client) =>
+        inTransaktion(client, tenantId, async () => (await client.query(UMSCHALTEN_SQL, [tenantId, id])).rows[0] ?? null)),
+    anlegen: (callId: string, eingabe: { text: string; type: string }) =>
+      runner.withClient((client) =>
+        amAnruf(client, callId, (anruf) =>
+          inTransaktion(client, anruf.tenantId, async (): Promise<Angelegt | null> => {
+            const neu = neuerAktionspunkt(callId, eingabe);
+            const ergebnis = await einfuegen(client, anruf, neu);
+            if (ergebnis.zeile) return { item: ergebnis.zeile, duplicate: true };
+            return ergebnis.angelegt ? { item: neu, duplicate: false } : null;
+          }))),
     mandantLesen: (tenantId: string) =>
-      runner.withClient(async (client) => {
-        await client.query(KONTEXT_SQL, [tenantId]);
-        const { rows: actionItems } = await client.query(MANDANT_PUNKTE_SQL, [tenantId]);
-        const { rows: notifications } = await client.query(MANDANT_MELDUNGEN_SQL, [tenantId]);
-        return { actionItems, notifications };
-      }),
+      runner.withClient((client) =>
+        inTransaktion(client, tenantId, async () => {
+          const { rows: actionItems } = await client.query(MANDANT_PUNKTE_SQL, [tenantId]);
+          const { rows: notifications } = await client.query(MANDANT_MELDUNGEN_SQL, [tenantId]);
+          return { actionItems, notifications };
+        })),
     lesen: (callId: string) =>
       runner.withClient(async (client) =>
-        (await amAnruf(client, callId, async (anruf) => {
-          await client.query(KONTEXT_SQL, [anruf.tenantId]);
-          return (await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId])).rows;
-        })) ?? []),
+        (await amAnruf(client, callId, (anruf) =>
+          inTransaktion(client, anruf.tenantId, async () => (await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId])).rows))) ?? []),
   };
 }

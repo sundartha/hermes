@@ -49,9 +49,8 @@ async function aufbau(speicherFuer = (store) => store) {
 }
 
 const meldungen = (store, callId) => store.load().notifications.filter((n) => n.callId === callId);
-function aufgabenTexte(store, callId) {
-  const { actionItems } = store.load();
-  return actionItems.filter((a) => a.callId === callId).map((a) => a.text);
+async function aufgabenTexte(store, callId) {
+  return (await store.callActionItems(callId)).map((a) => a.text);
 }
 
 test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modellaufruf und je Aufgabe einen Eintrag", async () => {
@@ -62,7 +61,7 @@ test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modella
   };
   await finishCall(call);
   assert.equal(modell.aufrufe, 1, "die Zusammenfassung in der Zeile ersetzt den zweiten Modellaufruf");
-  assert.deepEqual(aufgabenTexte(store, call.id).sort(), [...AUFGABEN].sort());
+  assert.deepEqual((await aufgabenTexte(store, call.id)).sort(), [...AUFGABEN].sort());
   assert.equal(meldungen(store, call.id).length, 1);
 });
 
@@ -74,7 +73,7 @@ test("Hat der Speicherstand schon eine Zusammenfassung, ruft der Abschluss das M
   assert.equal(modell.aufrufe, 0, "steht die Zusammenfassung in der Zeile, ruft der Abschluss das Modell nicht");
   const [meldung] = meldungen(store, call.id);
   assert.match(meldung.body, /Schon im Speicher/);
-  assert.deepEqual(aufgabenTexte(store, call.id).sort(), [...AUFGABEN].sort());
+  assert.deepEqual((await aufgabenTexte(store, call.id)).sort(), [...AUFGABEN].sort());
 });
 
 test("Fehlt der Datensatz im Speicherstand, zaehlt die Zusammenfassung am gehaltenen Objekt", async () => {

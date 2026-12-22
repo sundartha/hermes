@@ -26,9 +26,6 @@ async function instanz(runner) {
   return store;
 }
 
-const neuerPunkt = (store, { callId, id, text }) =>
-  store.load().actionItems.unshift({ id, callId, text, type: "todo", done: false, createdAt: "2026-01-01T00:00:00Z" });
-
 const neueMeldung = (store, { callId = null, id, title }) =>
   store.load().notifications.unshift({ id, title, body: "x", callId, at: "2026-01-01T00:00:00Z" });
 
@@ -81,20 +78,17 @@ test("Posteingang direkt: Instanz B liest den Aktionspunkt von Instanz A ohne Ne
   assert.deepEqual(await punkte(db), [{ id: item.id, text: "Rueckruf bei Meier", done: true }]);
 });
 
-test("Posteingang direkt: ein Aktionspunkt nur in der Kopie und eine Benachrichtigung zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, werden nicht nachgeschrieben", async (t) => {
+test("Posteingang direkt: eine Benachrichtigung zu einem Anruf, den das gescheiterte Speichern nicht geschrieben hat, wird nicht nachgeschrieben", async (t) => {
   t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   let abgelehnt = true;
   const a = await instanz(runnerMit(runner, { flushAbgelehnt: () => abgelehnt, abgelehnt: (text) => abgelehnt && text.includes("INSERT INTO call\n") }));
   const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  neuerPunkt(a, { callId: call.id, id: "ai_spaeter", text: "Rueckruf bei Meier" });
   neueMeldung(a, { callId: call.id, id: "n_spaeter", title: "Zusammenfassung" });
   await a.save();
-  assert.deepEqual(await punkte(db), []);
   assert.deepEqual(await meldungen(db), []);
   abgelehnt = false;
   await a.save();
-  assert.deepEqual(await punkte(db), []);
   assert.deepEqual(await meldungen(db), []);
 });
 

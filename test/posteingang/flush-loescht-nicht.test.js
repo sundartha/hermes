@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
 const FRIST_TAGE = 30;
 const MS_JE_TAG = 86_400_000;
@@ -20,11 +20,6 @@ async function erfassterAnruf(store) {
   return call;
 }
 
-const neuerPunkt = (zustand, { callId, id, text }) => {
-  const item = { id, callId, text, type: "todo", done: false, createdAt: "2026-01-01T00:00:00Z" };
-  zustand.actionItems.unshift(item);
-  return item;
-};
 const neueMeldung = (zustand, { callId, id, title }) =>
   zustand.notifications.unshift({ id, title, body: "x", callId, at: "2026-01-01T00:00:00Z" });
 
@@ -57,18 +52,16 @@ test("Ein von der Aufbewahrung geloeschter erledigter Aktionspunkt kommt beim Sp
   assert.deepEqual(await punkte(db), []);
 });
 
-test("Ein Aktionspunkt zu einem Anruf, der noch nicht in der Datenbank steht, wird nach persistCall und Speichern geschrieben", async () => {
+test("Ein Aktionspunkt zu einem gespeicherten Anruf steht ohne weiteres Speichern in der Tabelle", async () => {
   const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  const call = await erfassterAnruf(store);
   await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
-  await store.persistCall(call.id);
-  await store.save();
   assert.deepEqual((await punkte(db)).map((zeile) => [zeile.text, zeile.done]), [["Rueckruf bei Meier", false]]);
 });
 
-test("Ein nachgeschriebener Aktionspunkt wird beim naechsten Speichern nicht noch einmal geschrieben", async () => {
+test("Ein geschriebener Aktionspunkt wird beim naechsten Speichern nicht noch einmal geschrieben", async () => {
   const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  const call = await erfassterAnruf(store);
   await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
   await store.save();
   assert.equal((await punkte(db)).length, 1);
@@ -114,15 +107,13 @@ test("Ein Punkt eines Anrufs, dessen Mandant auf dieser Instanz geloescht wurde,
   assert.deepEqual(await meldungen(db), []);
 });
 
-test("Ein Umschalten des Aktionspunkts auf einer Instanz steht nach dem Speichern in der Tabelle", async () => {
+test("Ein Umschalten des Aktionspunkts auf einer Instanz steht ohne Speichern in der Tabelle", async () => {
   const { store: a, db } = await makePgTestStore();
   const call = await erfassterAnruf(a);
   const { item } = await a.addActionItem(call.id, "Rueckruf bei Meier", "todo");
-  a.toggleActionItem(item.id);
-  await a.save();
+  await a.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id);
   assert.deepEqual((await punkte(db)).map((zeile) => zeile.done), [true]);
-  a.toggleActionItem(item.id);
-  await a.save();
+  await a.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id);
   assert.deepEqual((await punkte(db)).map((zeile) => zeile.done), [false]);
 });
 
@@ -142,20 +133,16 @@ test("Eine Instanz schreibt einen Aktionspunkt und eine Benachrichtigung, die sc
   assert.deepEqual(await meldungen(db), []);
 });
 
-test("Nachzuschreibende Aktionspunkte und Benachrichtigungen werden in der Reihenfolge ihres Anlegens geschrieben", async () => {
+test("Nachzuschreibende Benachrichtigungen werden in der Reihenfolge ihres Anlegens geschrieben", async () => {
   const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const zustand = store.load();
-  neuerPunkt(zustand, { callId: call.id, id: "ai_1", text: "Erster" });
-  neuerPunkt(zustand, { callId: call.id, id: "ai_2", text: "Zweiter" });
   neueMeldung(zustand, { callId: null, id: "nt_1", title: "Erste" });
   neueMeldung(zustand, { callId: null, id: "nt_2", title: "Zweite" });
   await store.save();
-  assert.deepEqual(await punkte(db), []);
   assert.deepEqual((await meldungen(db)).map((zeile) => zeile.title), ["Erste", "Zweite"]);
 });
 
-test("Schlaegt das Umschalten eines Aktionspunkts in der Datenbank fehl, wird der Fehler gemeldet und nicht still verworfen", async () => {
+test("Schlaegt das Umschalten eines Aktionspunkts in der Datenbank fehl, bekommt der Aufrufer den Fehler", async () => {
   const { store: a, db } = await makePgTestStore();
   const call = await erfassterAnruf(a);
   const { item } = await a.addActionItem(call.id, "Rueckruf bei Meier", "todo");
@@ -163,33 +150,15 @@ test("Schlaegt das Umschalten eines Aktionspunkts in der Datenbank fehl, wird de
     withClient: (fn) =>
       fn({
         query: (text, params) => {
-          if (text.startsWith("UPDATE action_item")) throw new Error("Umschalten kaputt");
+          if (/^\s*UPDATE\s+action_item/.test(text)) throw new Error("Umschalten kaputt");
           return db.query(text, params);
         },
         exec: (sql) => db.exec(sql),
       }),
   });
   await b.init();
-  const meldung = mock.method(console, "error", () => {});
-  b.toggleActionItem(item.id);
-  await b.drainFlushes().catch(() => {});
-  const aufrufe = meldung.mock.calls;
-  meldung.mock.restore();
-  assert.deepEqual(
-    aufrufe.map((aufruf) => aufruf.arguments.join(" ")).filter((text) => text.includes("Umschalten")),
-    ["[pg] Umschalten des Aktionspunkts fehlgeschlagen: Umschalten kaputt"],
-  );
-});
-
-test("Das Umschalten eines Aktionspunkts, dessen Anruf auf dieser Instanz nicht mehr bekannt ist, kippt den Spiegel und wirft nicht", async () => {
-  const { store } = await makePgTestStore();
-  const item = neuerPunkt(store.load(), { callId: "call_unbekannt", id: "ai_x", text: "Rueckruf" });
-  const meldung = mock.method(console, "error", () => {});
-  const umgeschaltet = store.toggleActionItem(item.id);
-  await store.drainFlushes().catch(() => {});
-  meldung.mock.restore();
-  assert.equal(umgeschaltet.done, true);
-  assert.equal(meldung.mock.callCount(), 0);
+  await assert.rejects(b.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id), /Umschalten kaputt/);
+  assert.deepEqual((await punkte(db)).map((zeile) => zeile.done), [false]);
 });
 
 test("Ein Aktionspunkt, dessen Anruf nur im Spiegel steht, loest kein Speichern aus und steht nicht in der Tabelle", async () => {
@@ -222,24 +191,10 @@ test("Das Umschalten eines unbekannten Aktionspunkts liefert nichts, wirft nicht
   const call = await erfassterAnruf(store);
   await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
   const meldung = mock.method(console, "error", () => {});
-  const umgeschaltet = store.toggleActionItem("ai_gibt_es_nicht");
+  const umgeschaltet = await store.toggleActionItem(BOOTSTRAP_TENANT_ID, "ai_gibt_es_nicht");
   await store.drainFlushes();
   meldung.mock.restore();
-  assert.equal(umgeschaltet, undefined);
+  assert.equal(umgeschaltet, null);
   assert.equal(meldung.mock.callCount(), 0);
   assert.deepEqual((await punkte(db)).map((zeile) => zeile.done), [false]);
-});
-
-test("Ein Punkt eines Anrufs, dessen Mandant auf dieser Instanz nicht im Spiegel steht, wird beim Speichern nicht geschrieben", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeMandantAn(store, "tenant_zwei");
-  const eigener = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const fremder = store.createCall({ direction: "inbound", from: "+4915112345679", to: "+49", tenantId: "tenant_zwei" });
-  await store.persistCall(eigener.id);
-  await store.persistCall(fremder.id);
-  neuerPunkt(store.load(), { callId: fremder.id, id: "ai_fremd", text: "Rueckruf fremd" });
-  neuerPunkt(store.load(), { callId: eigener.id, id: "ai_eigen", text: "Rueckruf eigen" });
-  await store.save();
-  assert.equal((await db.query(`SELECT id FROM call`)).rows.length, 2);
-  assert.deepEqual(await punkte(db), []);
 });
