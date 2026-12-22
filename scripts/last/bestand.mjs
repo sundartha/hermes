@@ -243,6 +243,23 @@ async function setzeFort(kontext, { render, basis, commit }) {
   });
 }
 
+async function beobachteNachwirkung(kontext, { render, basis, commit }) {
+  const ende = kontext.jetztMs() + WARTE_FRIST_MS;
+  let zurueck = true;
+  while (kontext.jetztMs() < ende) {
+    await kontext.warten(WARTE_TAKT_MS);
+    const status = await render.ausgesetztStatus().catch(() => null);
+    if (status === true) {
+      await render.fortsetzen().catch(() => undefined);
+      zurueck = false;
+    } else if (!zurueck || status === null) {
+      const antwort = await healthzAntwort(kontext, basis);
+      zurueck = antwort.oben && antwort.commit === commit && status === false;
+    }
+  }
+  return zurueck;
+}
+
 function fasseLoeschenZusammen(ergebnis) {
   return [
     "## Bestand löschen",
@@ -277,7 +294,9 @@ async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }
-  ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: vorher.commit });
+  const stand = { render, basis, commit: vorher.commit };
+  ergebnis.hermesZurueck = await setzeFort(kontext, stand);
+  if (ergebnis.grund.endsWith("aussetzen_nicht_bestaetigt")) ergebnis.hermesZurueck = (await beobachteNachwirkung(kontext, stand)) && ergebnis.hermesZurueck;
   return ergebnis;
 }
 
@@ -296,8 +315,7 @@ function loeschen(_stufe, kontext) {
   );
 }
 
-async function stelleFortGesetzt(kontext, renderSchluessel) {
-  const render = await kontext.oeffneRender(renderSchluessel);
+async function stelleFortGesetzt(render) {
   const status = await render.ausgesetztStatus();
   if (status === null) abbruch("ausgesetzt_unbekannt");
   if (status) await render.fortsetzen();
@@ -307,10 +325,13 @@ function fortsetzenFallsAusgesetzt(_stufe, kontext) {
   const { renderSchluessel } = leseWerte(kontext.umgebung, { renderSchluessel: LOESCHEN_GEHEIMNISSE.renderSchluessel });
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async () => {
     const ende = kontext.jetztMs() + WARTE_FRIST_MS;
+    let beobachtet = 0;
+    let render;
     for (;;) {
       try {
-        await stelleFortGesetzt(kontext, renderSchluessel);
-        return EXIT_GRUEN;
+        render ??= await kontext.oeffneRender(renderSchluessel);
+        await stelleFortGesetzt(render);
+        if (++beobachtet >= STABIL_TAKTE) return EXIT_GRUEN;
       } catch (fehler) {
         if (kontext.jetztMs() >= ende) throw fehler;
       }
