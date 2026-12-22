@@ -141,6 +141,14 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
   return mitSperreGelesen({
     ...speicher,
     countOutboundCallsSince: () => 0,
+    kunde: async () => ({
+      ownerName: "Alice",
+      firstName: "Alice",
+      country: "DE",
+      privateNumber: null,
+      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false },
+      settings: { allowResearch: false },
+    }),
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
@@ -322,7 +330,7 @@ test("B2: das Schreiben des Anrufs wirft (Wurf NACH der Gate-Kette) -> 503, kein
   }
 });
 
-test("B3: ein Werfer VOR createCall (tenantContext, nach NICHT_KETTEN_QUELLEN erst nach der Kette gelesen) -> 503", async () => {
+test("B3: ein Werfer VOR createCall (der Kunde ist nicht lesbar) -> 503", async () => {
   process.env.PRECALL_BRIEFING_ENABLED = "false";
   process.env.ASSISTANT_CONTEXT_ENABLED = "false";
   process.env.IN_CALL_CONSULT_ENABLED = "false";
@@ -331,7 +339,7 @@ test("B3: ein Werfer VOR createCall (tenantContext, nach NICHT_KETTEN_QUELLEN er
 
   const speicher = speicherTeilB;
   const basis = kettenStoreTeilB(speicher, MANDANT_WURF_VOR_ANLEGEN);
-  const { store } = zaehlenderStore(basis, "tenantContext");
+  const { store } = zaehlenderStore(basis, "kunde");
   const ergebnis = await postCallTeilB({ store, config: testConfig(), tenant: MANDANT_WURF_VOR_ANLEGEN });
 
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);

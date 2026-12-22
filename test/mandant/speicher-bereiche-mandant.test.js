@@ -20,12 +20,11 @@ const KONTO = [
 const KONTO_SCHLUESSEL = [
   "exportTenantDataGelesen",
   "tenantPrivateNumber",
-  "tenantPrivateNumberLesen",
   "setPrivateNumber",
   "tenantStripe",
   "tenantSubscription",
 ];
-const NUMMER_LESER = ["tenantPrivateNumber", "tenantPrivateNumberLesen"];
+const NUMMER_LESER = ["tenantPrivateNumber"];
 
 function attrappe(tabelle) {
   const aufrufe = [];
