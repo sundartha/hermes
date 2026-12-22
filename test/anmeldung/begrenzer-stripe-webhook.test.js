@@ -26,6 +26,7 @@ async function starteServer() {
   const { store, runner } = await makePgTestStore();
   const app = express();
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: KONFIGURATION,
     store,

@@ -26,6 +26,7 @@ async function webLogin(zeitplan, billing) {
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {})];
   try {
     const { zeitplaeneAnmelden } = await wireWebLogin({
+      sendeAlarm: () => {},
       app: express(),
       config: { ...konfiguration, billing },
       store,
