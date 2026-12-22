@@ -18861,28 +18861,6 @@
       }
      }
     }
-   },
-   "patch": {
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/GetConvAISettingsResponseModel"
-        }
-       }
-      }
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
    }
   },
   "/v1/text-to-speech/{voice_id}/stream": {
