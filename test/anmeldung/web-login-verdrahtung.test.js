@@ -243,11 +243,35 @@ test("OIDC-Login: Weiterleitung nennt die Callback-Adresse der oeffentlichen URL
   }
 });
 
+function protokollierenderEchterSpeicher(store) {
+  const log = { saves: 0, calls: meldendeListe() };
+  const mitschreiben = new Set(["ensureTenant", "bindSubToTenant"]);
+  const echt = new Proxy(store, {
+    get(ziel, name) {
+      const wert = Reflect.get(ziel, name);
+      if (!mitschreiben.has(name)) return typeof wert === "function" ? wert.bind(ziel) : wert;
+      return (...a) => {
+        log.calls.push([name, ...a]);
+        return wert.apply(ziel, a);
+      };
+    },
+  });
+  return { store: echt, state: null, log };
+}
+
+async function nameInDerKundenzeile(runner, tenantId) {
+  const { rows } = await runner.withClient((c) =>
+    c.query("SELECT owner_name, first_name FROM tenant WHERE id = $1", [tenantId]),
+  );
+  return rows[0];
+}
+
 test("OIDC-Login: Callback legt Tenant an, bindet Subject, setzt Namen genau einmal", async () => {
   const sub = "user_cb";
   const tenantId = tenantIdForSubject(sub);
-  const fake = makeStore({ tenants: [{ id: tenantId }] });
-  const w = await boot({ fake });
+  const { store, runner } = await makePgTestStore();
+  const fake = protokollierenderEchterSpeicher(store);
+  const w = await boot({ fake, runner });
   try {
     const user = {
       id: sub,
@@ -269,14 +293,15 @@ test("OIDC-Login: Callback legt Tenant an, bindet Subject, setzt Namen genau ein
       aufrufe.filter((c) => c[0] === "bindSubToTenant"),
       [["bindSubToTenant", sub, tenantId]],
     );
-    const [tenant] = fake.state.tenants;
-    assert.equal(tenant.ownerName, "Anna Muster");
-    assert.equal(tenant.firstName, "Anna");
-    assert.equal(fake.log.saves, 1);
+    assert.deepEqual(await nameInDerKundenzeile(runner, tenantId), { owner_name: "Anna Muster", first_name: "Anna" });
 
-    const zweit = await oidcLogin(w.url, user);
+    const zweit = await oidcLogin(w.url, { ...user, first_name: "Berta", last_name: "Neu" });
     assert.equal(zweit.cb.status, 302);
-    assert.equal(fake.log.saves, 1, "bereits gesetzter Name loest kein erneutes Speichern aus");
+    assert.deepEqual(
+      await nameInDerKundenzeile(runner, tenantId),
+      { owner_name: "Anna Muster", first_name: "Anna" },
+      "ein bereits gesetzter Name wird beim naechsten Login nicht ueberschrieben",
+    );
   } finally {
     w.close();
   }
@@ -284,12 +309,21 @@ test("OIDC-Login: Callback legt Tenant an, bindet Subject, setzt Namen genau ein
 
 test("OIDC-Login: Fehler beim Speichern des Namens bricht den Login nicht ab und wird geloggt", async () => {
   const sub = "user_fehler";
-  const fake = makeStore({ tenants: [{ id: tenantIdForSubject(sub) }] });
-  const echt = fake.store.withStoreLock;
-  fake.store.withStoreLock = async () => {
-    throw new Error("kaputt");
-  };
-  const w = await boot({ fake });
+  const tenantId = tenantIdForSubject(sub);
+  const { store, runner } = await makePgTestStore();
+  const fake = protokollierenderEchterSpeicher(store);
+  const w = await boot({ fake, runner });
+  const echt = runner.withClient;
+  runner.withClient = (fn) =>
+    echt((c) =>
+      fn({
+        ...c,
+        query: (t, p) => {
+          if (/UPDATE tenant SET owner_name/.test(t)) throw new Error("kaputt");
+          return c.query(t, p);
+        },
+      }),
+    );
   const capture = captureConsole();
   let r;
   try {
@@ -302,12 +336,14 @@ test("OIDC-Login: Fehler beim Speichern des Namens bricht den Login nicht ab und
     });
   } finally {
     capture.restore();
-    fake.store.withStoreLock = echt;
+    runner.withClient = echt;
     w.close();
   }
   assert.equal(r.cb.status, 302);
   assert.ok(r.session);
   assert.match(capture.logs.err, /\[web-auth\] applyTenantIdentity fehlgeschlagen: kaputt/);
+  const zeile = await nameInDerKundenzeile(runner, tenantId);
+  assert.ok(!zeile?.owner_name, "der fehlgeschlagene Name steht nicht in der Kundenzeile");
 });
 
 test("Logout: Abmelde-Adresse fuehrt zur Login-Seite der oeffentlichen URL zurueck", async () => {

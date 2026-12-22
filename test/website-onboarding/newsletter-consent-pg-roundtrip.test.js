@@ -12,7 +12,9 @@ test("pg: newsletterConsent=true ueberlebt hydrate->flush->hydrate (Round-Trip)"
   const { store, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_GRANTED, { firstName: "Max" });
-  store.setNewsletterConsent(TENANT_GRANTED, true);
+  await store.save();
+  await store.drainFlushes();
+  await store.setNewsletterConsent(TENANT_GRANTED, true);
 
   const store2 = makePgStore(runner);
   await store2.init();
@@ -25,8 +27,10 @@ test("pg: Widerruf (false) NACH Einwilligung ueberlebt den Reload - beide Felder
   const { store, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, TENANT_REVOKED, { firstName: "Lea" });
-  store.setNewsletterConsent(TENANT_REVOKED, true);
-  store.setNewsletterConsent(TENANT_REVOKED, false);
+  await store.save();
+  await store.drainFlushes();
+  await store.setNewsletterConsent(TENANT_REVOKED, true);
+  await store.setNewsletterConsent(TENANT_REVOKED, false);
   await store.drainFlushes();
 
   const store2 = makePgStore(runner);

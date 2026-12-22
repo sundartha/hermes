@@ -442,6 +442,23 @@ export async function withFetch(fetchImpl, run) {
   }
 }
 
+const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+
+export function kundeAusZustand(state, tenantId) {
+  const tenant = stateOps.findTenant(state, tenantId) ?? {};
+  const felder = Object.fromEntries(KUNDENFELDER.map((feld) => [feld, tenant[feld] ?? null]));
+  return {
+    ...felder,
+    settings: state.settings ? stateOps.settingsFor(state, tenantId) : {},
+    profile: state.profiles?.[tenantId] ?? null,
+  };
+}
+
+export function kundeAttrappe(teile = {}) {
+  const leer = Object.fromEntries(KUNDENFELDER.map((feld) => [feld, null]));
+  return { ...leer, settings: {}, profile: null, ...teile };
+}
+
 const FACADE_AUFGABE_ANGELEGT = "2026-01-01T00:00:00.000Z";
 
 function facadeAufgaben() {

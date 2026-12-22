@@ -5,6 +5,7 @@ import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, makePgStore, legeMandantAn } from "../pg-helpers.js";
+import { kundeAttrappe } from "../helpers.js";
 
 const EIGENTUEMER = "owner";
 const ANDERER = "mandant-kalender";
@@ -137,6 +138,7 @@ async function kalenderAmZustand(t, termine) {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
     exportTenantDataGelesen: () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,

@@ -12,6 +12,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kundeAttrappe } from "../helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -50,6 +51,7 @@ function makeMockStore({ listSize = 1 } = {}) {
     }),
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     tenantSubscription: () => ({
       planSlug: null,
       currentPeriodStart: null,

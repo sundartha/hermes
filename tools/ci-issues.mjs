@@ -224,7 +224,7 @@ export async function wacklerErfassen(github, umgebung) {
 }
 
 const NACH_MERGE_TITEL = "Mutation nach dem Merge: #";
-const NACH_MERGE_LABELS = ["bau:los", "bereich:tests"];
+const NACH_MERGE_LABELS = ["archon", "bereich:tests"];
 const ZAEHL_JOB = "Mutanten zählen";
 const TEIL_JOB = /^Mutation \d+\/\d+$/;
 const ZAEHLEN_OHNE_BEFUND = new Set(["success", "skipped"]);
