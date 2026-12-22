@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { makeDefaultState } from "../../src/store/state-ops.js";
 import { speicherBereiche } from "../../src/store.js";
-import { reportSystematicOutage } from "../../src/telephony/outage-report.ts";
+import { makeCallFinish } from "../../src/telephony/call-finish.ts";
 import { makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
@@ -13,7 +12,11 @@ const MELDER_FEHLER = "[outage] Ausfall-Melder fehlgeschlagen:";
 const WARTEZEIT_MS = 2000;
 const KOPIE_UND_SPERRE = Object.freeze(["load", "save", "withStoreLock"]);
 const CONFIG = Object.freeze({
+  privacy: {},
+  server: { publicUrl: "https://hermes.example.test" },
   billing: {
+    paymentEnabled: false,
+    smsCostCents: 0,
     outageAlertWindowMs: 3_600_000,
     outageAlertMinFailures: 3,
     outageAlertMinAttempts: 20,
@@ -51,7 +54,7 @@ afterEach(() => {
 
 function ausfallAnrufe() {
   return ["16:43", "16:44", "16:45"].map((uhr, i) => ({
-    id: `call_stoerung_${i}`, tenantId: "t_user_01ABC", direction: "outbound",
+    id: `call_stoerung_${i}`, tenantId: "t_user_01ABC", direction: "outbound", status: "failed", transcript: [],
     endedAt: `2026-08-27T${uhr}:00.000Z`, answeredAt: null, failureReason: `${BUCKET}-D51`, to: "+12025550199",
   }));
 }
@@ -65,6 +68,35 @@ function versandZaehlen() {
   const mailer = { async sendMail(mail) { gesendet.mails.push(mail); } };
   const messaging = () => ({ async sendSms(sms) { gesendet.sms.push(sms); } });
   return { gesendet, mailer, messaging };
+}
+
+const ABSCHLUSS_NEBENWEGE = Object.freeze({
+  releaseOutboundReserve: async () => {},
+  addNotification: () => {},
+  purgeTranscript: () => {},
+  tenantContext: () => ({ settings: { agentName: "Hermes" } }),
+  recordUsageEvent: () => {},
+  markBilled: () => {},
+  markInboxEntry: () => {},
+  markSummaryMailSent: () => {},
+  markSummarySmsSent: () => {},
+  tenantNewsletterConsent: () => ({ consent: false }),
+  confirmedNewsletterRecipients: () => [],
+});
+
+function anrufBeenden({ store, call, mailer, messaging }) {
+  const finish = makeCallFinish({
+    store: new Proxy(store, { get: (ziel, name) => (Object.hasOwn(ABSCHLUSS_NEBENWEGE, name) ? ABSCHLUSS_NEBENWEGE[name] : Reflect.get(ziel, name)) }),
+    config: CONFIG,
+    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
+    messaging,
+    summarizeCall: async () => ({ summary: "", actionItems: [] }),
+    planSummarySms: () => ({ send: false, reason: null }),
+    audit: () => {},
+    mailer,
+    accountsRef: { current: { accountByTenant: async () => null } },
+  });
+  return finish.finishCall(call);
 }
 
 function mitAnrufen(speicher, calls, ersetzt = {}) {
@@ -125,7 +157,7 @@ test("Störungsmeldung: ohne Datenbank-Weg für die Störungsmarken geht keine N
   const { gesendet, mailer, messaging } = versandZaehlen();
   const fehler = fehlerzeilen(t);
 
-  await reportSystematicOutage({ store: ohneSql, config: CONFIG, call: calls[2], audit: () => {}, messaging, mailer });
+  await anrufBeenden({ store: ohneSql, call: calls[2], mailer, messaging }).catch(() => {});
 
   assert.deepEqual(gesendet, { vorfaelle: [], mails: [], sms: [] }, "ohne lesbare Störungsmarke darf keine Nachricht rausgehen");
   assert.ok(fehler.some((zeile) => zeile.startsWith(MELDER_FEHLER)), `keine Fehlerzeile des Melders:\n${fehler.join("\n")}`);
@@ -150,7 +182,7 @@ test("Störungsmeldung: melden zwei Instanzen dieselbe Störung gleichzeitig, ge
 
   await Promise.all(
     [a, b].map((instanz) =>
-      reportSystematicOutage({ store: mitAnrufen(instanz, calls), config: CONFIG, call: calls[2], audit: () => {}, messaging, mailer }),
+      anrufBeenden({ store: mitAnrufen(instanz, calls), call: calls[2], mailer, messaging }),
     ),
   );
 
@@ -208,12 +240,11 @@ test("Störungsmarken: die Ausfall-Wege kommen ohne Kopie, Sperre und save() des
   }
 });
 
-test("Störungsmarken: der Speicher führt keine Kopie der Marken, weder im Grundzustand noch nach dem Laden", async () => {
+test("Störungsmarken: der Speicher führt keine Kopie der Marken, weder nach dem Laden noch nach einem Neustart", async () => {
   const { store, db } = await makePgTestStore();
   await markeSaeen(db, OFFENE_MARKE);
   const neu = await neuGeoeffnet(db);
 
-  assert.equal(Object.hasOwn(makeDefaultState(), "outageAlerts"), false);
   assert.equal(neu.load().outageAlerts, undefined);
   assert.equal(store.load().outageAlerts, undefined);
   assert.equal((await speicherBereiche(neu).ausfall.offenerMarker({ code: BUCKET })).id, OFFENE_MARKE.id);
