@@ -65,6 +65,8 @@ const NUMMERNKAUF_ANSPRUCH_NAME = "0051_nummernkauf_anspruch.sql";
 const NUMMERNKAUF_AUFGEGEBEN_NAME = "0052_nummernkauf_aufgegeben.sql";
 const NUMMERNZUSTAND_VIER_WERTE_NAME = "0053_nummernzustand_vier_werte.sql";
 const ANRUF_SCHLUESSEL_SUCHE_NAME = "0054_anruf_schluessel_suche.sql";
+const KUNDEN_INDIZES_NAME = "0055_kunden_indizes_ohne_transaktion.sql";
+const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -303,7 +305,41 @@ const MIGRATION_READERS = [
     name: ANRUF_SCHLUESSEL_SUCHE_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_SCHLUESSEL_SUCHE_NAME), "utf8"),
   },
+  {
+    name: KUNDEN_INDIZES_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", KUNDEN_INDIZES_NAME), "utf8"),
+  },
 ];
+
+const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
+const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;
+const UNGUELTIGER_INDEX_SQL = `SELECT 1 FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
+  WHERE c.relname = $1 AND c.relnamespace = ANY (current_schemas(false)::regnamespace[]) AND NOT x.indisvalid`;
+const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout";
+const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
+
+async function ungueltigenIndexEntfernen(db, anweisung) {
+  const treffer = INDEX_ANWEISUNG.exec(anweisung);
+  if (!treffer) return;
+  const name = treffer[1];
+  const { rows } = await db.query(UNGUELTIGER_INDEX_SQL, [name]);
+  if (rows.length > 0) await db.query(`DROP INDEX CONCURRENTLY IF EXISTS "${name}"`);
+}
+
+async function runWithoutTransaction(db, entry) {
+  const zeilen = entry.read().split("\n");
+  const anweisungen = zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile !== "");
+  await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
+  const { rows } = await db.query(FRISTEN_LESEN_SQL);
+  try {
+    for (const anweisung of anweisungen) {
+      await ungueltigenIndexEntfernen(db, anweisung);
+      await db.query(anweisung);
+    }
+  } finally {
+    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
+  }
+}
 
 function migrationTexts() {
   return MIGRATION_READERS.map((entry) => entry.read());
@@ -314,7 +350,10 @@ export function schemaDdl() {
 }
 
 export async function applySchema(db) {
-  for (const text of migrationTexts()) await db.exec(text);
+  for (const entry of MIGRATION_READERS) {
+    if (ohneTransaktion(entry)) await runWithoutTransaction(db, entry);
+    else await db.exec(entry.read());
+  }
 }
 
 function checksumOf(entry) {
@@ -364,7 +403,17 @@ async function execInPlatformScope(db, entry) {
   await db.exec(entry.read());
 }
 
+async function applyOneWithoutTransaction(db, index, entry) {
+  try {
+    await runWithoutTransaction(db, entry);
+  } catch (err) {
+    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${err.message}`, { cause: err });
+  }
+  await recordMigration(db, index, entry);
+}
+
 async function applyOne(db, index, entry) {
+  if (ohneTransaktion(entry)) return applyOneWithoutTransaction(db, index, entry);
   await db.query("BEGIN");
   try {
     await execInPlatformScope(db, entry);
@@ -387,21 +436,28 @@ async function applyPendingMigrations(db) {
 
 const MIGRATIONSNAMEN_TRENNER = ", ";
 
-async function applyMigrations(db) {
-  if (await versionsTableExists(db)) return applyPendingMigrations(db);
+async function applyFirstRun(db, entries) {
   await db.query("BEGIN");
   try {
     await db.query("SELECT set_config('lock_timeout', $1, true)", [TAKEOVER_LOCK_TIMEOUT]);
-    for (const entry of MIGRATION_READERS) await execInPlatformScope(db, entry);
-    for (const [index, entry] of MIGRATION_READERS.entries()) {
+    for (const entry of entries) await execInPlatformScope(db, entry);
+    for (const [index, entry] of entries.entries()) {
       await recordMigration(db, index, entry);
     }
     await db.query("COMMIT");
   } catch (err) {
     await db.query("ROLLBACK");
-    const names = MIGRATION_READERS.map((entry) => entry.name).join(MIGRATIONSNAMEN_TRENNER);
+    const names = entries.map((entry) => entry.name).join(MIGRATIONSNAMEN_TRENNER);
     throw new Error(`Migration fehlgeschlagen (${names}): ${err.message}`, { cause: err });
   }
+}
+
+async function applyMigrations(db) {
+  if (await versionsTableExists(db)) return applyPendingMigrations(db);
+  const firstOutside = MIGRATION_READERS.findIndex(ohneTransaktion);
+  const inTransaction = firstOutside === -1 ? MIGRATION_READERS : MIGRATION_READERS.slice(0, firstOutside);
+  await applyFirstRun(db, inTransaction);
+  if (firstOutside !== -1) await applyPendingMigrations(db);
 }
 
 export const KENNZAHLEN_LESER_ROLLE = "kennzahlen_leser";
