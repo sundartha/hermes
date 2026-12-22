@@ -49,6 +49,7 @@ interface VergabeSpeicher {
   withStoreLock: <T>(arbeit: () => Promise<T> | T) => Promise<T>;
   load: () => Zustand;
   save: () => void;
+  nutzungsereignisseNachladen?: ((tenantId?: string | null) => Promise<unknown>) | undefined;
 }
 
 interface VergabeDeps {
@@ -106,12 +107,13 @@ export function makeProvisioningVergabe({
 
   async function bucheFaelligeMonate(tenantId: string | null): Promise<Monatsbilanz> {
     try {
-      const gestellt = await store.withStoreLock(() =>
-        metering.recordDueNumberMonthMeters(store.load(), {
+      const gestellt = await store.withStoreLock(async () => {
+        await store.nutzungsereignisseNachladen?.(tenantId);
+        return metering.recordDueNumberMonthMeters(store.load(), {
           nowIso: new Date(jetzt()).toISOString(),
           tenantId,
-        }),
-      );
+        });
+      });
       const bilanz = await (gestellt.bestaetigt ?? gestellt);
       if (bilanz.faellig)
         console.log(

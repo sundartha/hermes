@@ -1,3 +1,4 @@
+import { voiceMinutesUsedSince } from "../store.js";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
@@ -16,6 +17,7 @@ export interface RestminutenSpeicher {
   tenantSubscription: (tenantId: string) => Abo;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   activeCallsForSql: (tenantId: string) => Promise<readonly LaufenderAnruf[]> | readonly LaufenderAnruf[];
+  load?: (() => unknown) | undefined;
 }
 
 interface LeseAuftrag {
@@ -25,13 +27,22 @@ interface LeseAuftrag {
   jetztMs: number;
 }
 
+function angenommeneMinuten(store: RestminutenSpeicher, tenantId: string, abIso: string): number {
+  const zustand = store.load?.();
+  if (!Array.isArray(Reflect.get(Object(zustand), "usageEvents"))) return 0;
+  return Number(voiceMinutesUsedSince(zustand, tenantId, abIso));
+}
+
 async function liesRest(rechne: typeof restminuten, { store, minutenJeTarif, tenantId, jetztMs }: LeseAuftrag): Promise<number> {
   try {
     const abo = store.tenantSubscription(tenantId);
     const periodenbeginn = resolvePeriodStartIso(abo);
     if (!periodenbeginn) return 0;
     const laufende = await store.activeCallsForSql(tenantId);
-    const gebuchteMinuten = await store.gebuchteSprachminuten(tenantId, periodenbeginn);
+    const gebuchteMinuten = Math.max(
+      await store.gebuchteSprachminuten(tenantId, periodenbeginn),
+      angenommeneMinuten(store, tenantId, periodenbeginn),
+    );
     return rechne({
       kontingent: kontingentFuerTarif(minutenJeTarif, abo.planSlug),
       gebuchteMinuten,
