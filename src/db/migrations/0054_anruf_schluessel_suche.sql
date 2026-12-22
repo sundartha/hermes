@@ -40,6 +40,8 @@ CREATE TRIGGER anruf_schluessel_pflegen
   AFTER INSERT OR UPDATE OF stream_token, twilio_sid, tenant_id, elevenlabs_conversation_id, from_e164, to_e164, status ON call
   FOR EACH ROW EXECUTE FUNCTION anruf_schluessel_pflegen();
 
+CREATE INDEX IF NOT EXISTS call_tenant_id_idx ON call (tenant_id);
+
 DO $$
 DECLARE
   mandant TEXT;
