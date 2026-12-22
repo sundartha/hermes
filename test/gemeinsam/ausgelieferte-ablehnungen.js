@@ -3,6 +3,7 @@ import { seedState, withFetch } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -243,7 +244,7 @@ function gatewayStub(routes) {
 }
 
 async function deliveredText(fall) {
-  const call = captureToolHandlers({ scopedTenant: "t_en", language: "en", consultAllowed: true }).get(fall.tool);
+  const call = captureToolHandlers(mitTexterzeugung({ scopedTenant: "t_en", language: "en", consultAllowed: true })).get(fall.tool);
   const result = await withFetch(gatewayStub(fall.routes), () => call(fall.args ?? {}));
   const text = result.content.map((part) => part.text).join("\n");
   assert.match(text, /\S/, `${fall.tool}: keine Antwort`);

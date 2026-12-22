@@ -6,6 +6,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
@@ -123,7 +124,7 @@ function werkzeug(name, sprache) {
   const handler = new Map();
   registerTools(
     { registerTool: (werkzeugName, _konfig, fn) => handler.set(werkzeugName, fn), registerResource() {} },
-    { identity: null, scopedTenant: TENANT, language: sprache },
+    mitTexterzeugung({ identity: null, scopedTenant: TENANT, language: sprache }),
   );
   return handler.get(name)({ language: sprache });
 }

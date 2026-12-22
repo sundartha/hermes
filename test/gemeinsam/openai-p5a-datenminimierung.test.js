@@ -6,6 +6,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { seedState, mcpPost, toolCall, readToolResult, stdioServerTransport } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -37,13 +38,13 @@ function captureAgentStatusHandler() {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, {
+  registerTools(fakeServer, mitTexterzeugung({
     identity: null,
     scopedTenant: null,
     allowCalendar: true,
     consultAllowed: false,
     language: "de",
-  });
+  }));
   return registrations.get("get_agent_status");
 }
 

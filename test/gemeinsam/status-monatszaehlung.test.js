@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const ANRUFE_DIESEN_MONAT = 33;
 const MS_PRO_STUNDE = 3600000;
@@ -34,6 +35,6 @@ after(async () => {
 });
 
 test("get_agent_status zählt alle Anrufe des Monats, auch wenn /api/state nur die 30 neuesten liefert", async () => {
-  const ergebnis = await captureToolHandlers({ language: "de" }).get("get_agent_status")({ language: "de" });
+  const ergebnis = await captureToolHandlers(mitTexterzeugung({ language: "de" })).get("get_agent_status")({ language: "de" });
   assert.equal(ergebnis.structuredContent.callsThisMonth, ANRUFE_DIESEN_MONAT);
 });
