@@ -18,7 +18,7 @@ Diese Regeln schützen Angerufene, Kunden und Geld. Eine Änderung an ihnen ents
 
 1. **Sperren vor jedem Anruf.** Jeder Weg, der einen Anruf auslöst, durchläuft dieselben Sperren: Freischaltung des Mandanten (Abo und KYC), globaler Stopp `OUTBOUND_FROZEN`, Sperrliste, Land, Stundenlimit, die Minutengrenze je Mandant und die Signaturprüfung der Anbieter-Webhooks. Die Minutengrenze gilt ein- und ausgehend und beendet auch ein laufendes Gespräch, nur der Betreiber-Mandant ist ausgenommen.
 2. **Offenlegung.** Bei einem ausgehenden Anruf sagt der erste Satz, dass eine KI im Auftrag von jemandem anruft (`LOCALES.<lang>.disclosure`). Ruft Hermes die private Nummer an, die ein Mandant für sich hinterlegt hat, darf der Agent ihn stattdessen direkt ansprechen; dass eine KI spricht, sagt er auch dann. Diese Ausnahme gilt nur, wenn `OWNER_SELF_CALL_ENABLED` an ist und der Mandant in `OWNER_SELF_CALL_TENANT_IDS` steht, weil niemand prüft, ob die hinterlegte Nummer dem Mandanten gehört. Ob sie gilt, berechnet der Server (`src/callee-is-owner.ts`), nie ein Parameter des Aufrufers oder das Sprachmodell. Nimmt dort jemand anderes ab, sagt der Agent sofort den vollen Satz.
-3. **Anmeldung.** Jeder Endpunkt verlangt eine angemeldete Identität. Öffentliche Ausnahmen stehen mit Grund in `src/route-policy.js`.
+3. **Anmeldung.** Jeder Endpunkt verlangt eine angemeldete Identität. Öffentliche Ausnahmen stehen mit Grund in `src/route-policy.js`. Zugangsdaten und Geheimnisse werden timing-sicher verglichen (`safeEqual`).
 4. **Geheimnisse** liegen nur in `.env` oder im Render-Dashboard, nie im Repo, in Logs, Antworten oder MCP-Ausgaben.
 5. **Audio** läuft nie durch MCP, nur Transkripte und Status.
 
