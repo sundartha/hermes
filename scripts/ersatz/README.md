@@ -53,7 +53,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `DATABASE_URL` | Datenbank von `staging-last`, nie die einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
 | `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
-| `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/elevenlabs/inbound-path-decision.ts`) |
+| `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
 | `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
 | `MULTI_TENANT`, `SELF_SERVICE_ENABLED`, `PROVISIONING_ENABLED`, `ELEVENLABS_OUTBOUND_ENABLED`, `ELEVENLABS_OUTBOUND_UEBER_TELNYX`, `ELEVENLABS_OUTBOUND_VORSPANN`, `ELEVENLABS_NUMBER_REGISTRATION_ENABLED` | `true` |

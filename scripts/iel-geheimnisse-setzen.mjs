@@ -8,7 +8,7 @@ import {
   patchPhoneNumber,
   updateConvaiSecret,
 } from "../src/elevenlabs/convai.ts";
-import { e164Endung, inboundElAccessDefects } from "../src/elevenlabs/inbound-path-decision.ts";
+import { e164Endung, inboundElAccessDefects } from "../src/begriffe/inbound-path-decision.ts";
 import { TRUNK_BELEG, reparaturHindernis } from "../src/elevenlabs/inbound-trunk-beleg.ts";
 import {
   holeRegistrierungen,
@@ -16,7 +16,7 @@ import {
   inventarUrteil,
   registrierungenMitNummer,
 } from "../src/elevenlabs/nummern-registrierung.ts";
-import { INIT_TOKEN_HEADER } from "../src/routes/webhooks-elevenlabs-init.ts";
+import { INIT_TOKEN_HEADER } from "../src/begriffe/anrufe.ts";
 import {
   EXIT,
   exitVon,

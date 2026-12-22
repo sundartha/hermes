@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { budgetedMemoryLines, memoryLine } from "../../src/call-memory.ts";
+import { budgetedMemoryLines, memoryLine } from "../../src/begriffe/call-memory.ts";
 import { findeB1Treffer } from "../../src/elevenlabs/b1-doppelankaendigung.ts";
 import {
   BRIDGE_STATE,
@@ -10,7 +10,7 @@ import {
   inboundAbgewiesen,
   istOutboundElProfil,
   uebergabeGescheitert,
-} from "../../src/elevenlabs/inbound-bridge-state.ts";
+} from "../../src/begriffe/inbound-bridge-state.ts";
 import { medienwegAus, medienwegZeilen } from "../../src/elevenlabs/medienweg.ts";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../../src/research/lookup-guard.ts";
 import {
@@ -20,8 +20,8 @@ import {
   providerErrorReason,
   reasonWithoutCarrier,
   startRejectionReason,
-} from "../../src/telephony/failure-reason.ts";
-import { deniedPrefix, isDenied } from "../../src/telephony/number-denylist.ts";
+} from "../../src/begriffe/failure-reason.ts";
+import { deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 
 const INBOUND_EL = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;

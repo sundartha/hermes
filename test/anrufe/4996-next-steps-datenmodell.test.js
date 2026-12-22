@@ -4,7 +4,7 @@ import {
   RESULT_LIST_MAX_ITEMS,
   RESULT_TEXT_MAX_CHARS,
   normalizeCallResult,
-} from "../../src/call-result.ts";
+} from "../../src/begriffe/call-result.ts";
 
 const ARTEN = ["appointment", "callback", "task", "other"];
 const norm = (parsed) => normalizeCallResult(parsed, { evidenceAllowed: false });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { INBOUND_PATH } from "../telephony/inbound-path.ts";
+import { INBOUND_PATH } from "./anrufe.ts";
 
 interface InboundZugang {
   sipUser?: string | undefined;
