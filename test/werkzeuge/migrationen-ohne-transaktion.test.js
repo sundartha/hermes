@@ -43,6 +43,17 @@ test("Eine Migration ohne Transaktion mit Fristen und CREATE INDEX CONCURRENTLY 
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
+test("Fristen bis zur Startfrist, COLLATE \"C\" und ein Teilindex auf einen Status sind ohne Transaktion grün", (context) => {
+  const zeilen = [
+    "SET lock_timeout = '300s';",
+    "SET statement_timeout = '1s';",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_z_idx ON t (x, y COLLATE \"C\");",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_a_idx ON t (x) WHERE status = 'active';",
+  ];
+  const ergebnis = mitNeuen(context, migration(NAME, `${zeilen.join("\n")}\n`));
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+});
+
 const NICHT_ERLAUBT = [
   ["Spalte anlegen", "ALTER TABLE t ADD COLUMN z int;\n"],
   ["Zeilen ändern", "UPDATE t SET x = 1;\n"],
@@ -53,6 +64,15 @@ const NICHT_ERLAUBT = [
   ["zwei Anweisungen in einer Zeile", `${INDEX.trimEnd()} ${TEILINDEX}`],
   ["Index ohne IF NOT EXISTS", "CREATE INDEX CONCURRENTLY t_x_idx ON t (x);\n"],
   ["Frist ohne Einheit s", "SET lock_timeout = '2000';\n"],
+  ["lock_timeout 0s schaltet die Frist ab", "SET lock_timeout = '0s';\n"],
+  ["statement_timeout 0s schaltet die Frist ab", "SET statement_timeout = '0s';\n"],
+  ["lock_timeout über der Startfrist", "SET lock_timeout = '301s';\n"],
+  ["statement_timeout über der Startfrist", "SET statement_timeout = '301s';\n"],
+  ["Blockkommentar in der Spaltenliste", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x /* squawk-ignore require-concurrent-index-creation */);\n"],
+  ["Blockkommentar in der Bedingung", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE x = 1 /* squawk-ignore */;\n"],
+  ["TABLESPACE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) TABLESPACE fremd;\n"],
+  ["WITH-Optionen", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WITH (fillfactor = 10);\n"],
+  ["INCLUDE", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) INCLUDE (y);\n"],
 ];
 
 test("Jede andere Zeile in einer Migration ohne Transaktion ist rot und nennt Datei und Zeile", (context) => {
