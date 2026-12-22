@@ -67,6 +67,7 @@ function anbieterFreigabenAbfangen(t) {
 async function alleZeitplaeneLaufen({ store, runner, provisioning }) {
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: { ...webLoginBasisKonfiguration("https://api.workos.test"), provisioning },
     store,

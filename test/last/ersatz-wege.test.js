@@ -53,7 +53,6 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["elevenlabs", "PATCH", "/v1/convai/phone-numbers/nummer_wege", HTTP_NICHT_GEFUNDEN, ELEVENLABS_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "DELETE", "/v1/convai/phone-numbers/nummer_wege", HTTP_NICHT_GEFUNDEN, ELEVENLABS_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "GET", "/v1/convai/settings", HTTP_OK, inhaltstyp("application/json"), HTTP_OK],
-  ["elevenlabs", "PATCH", "/v1/convai/settings", HTTP_OK, inhaltstyp("application/json"), HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "GET", "/v1/convai/secrets", HTTP_OK, feld("/secrets/length", 0), HTTP_OK],
   ["elevenlabs", "POST", "/v1/convai/secrets", HTTP_OK, feld("/secret_id", /^secret_/), HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "PATCH", "/v1/convai/secrets/geheimnis_wege", HTTP_NICHT_GEFUNDEN, ELEVENLABS_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
@@ -88,6 +87,7 @@ const FEHLGRIFFE = Object.freeze([
   ["GET", "/v2/calls", HTTP_NICHT_UMGESETZT],
   ["PUT", "/v1/customers", HTTP_NICHT_UMGESETZT],
   ["POST", "/v1/convai/agents/agent_wege", HTTP_NICHT_UMGESETZT],
+  ["PATCH", "/v1/convai/settings", HTTP_NICHT_UMGESETZT],
 ]);
 
 const koerperFuer = (methode, pfad) => {

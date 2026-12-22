@@ -413,6 +413,7 @@ async function hermesMitAbgleich(t) {
   const { orchestrator, cfg } = orchestratorAufSpeicher(store);
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: { ...config, ...webLoginBasisKonfiguration("https://api.workos.test"), provisioning: cfg.provisioning },
     store,

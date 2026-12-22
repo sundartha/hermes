@@ -36,6 +36,7 @@ const NAMEN_DES_EINGANGS = [
   "meldeBetreiberNotiz",
   "meldeVollBefund",
   "placeCallHopFristMs",
+  "sendBootstrapAlertSms",
   "terminLage",
 ];
 
@@ -64,9 +65,10 @@ const GESTRICHENE_EINGAENGE = [
   "src/telephony/outbound-gates.ts",
   "src/telephony/outage-report.ts",
   "src/telephony/anruf-abgleich.ts",
+  "src/telephony/alert-sms.ts",
 ];
 
-const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js"];
+const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js", "src/routes/stripe-webhook.ts"];
 
 const ALTLAST_NACH_DEN_BEGRIFFEN = [
   { von: "abrechnung", nach: "anmeldung" },
@@ -90,6 +92,7 @@ const GESTRICHENE_ALTLAST = [
   { von: "texte", nach: "anrufe" },
   { von: "konfiguration", nach: "anrufe" },
   { von: "anmeldung", nach: "anrufe" },
+  { von: "abrechnung", nach: "anrufe" },
 ];
 const altlastSchluessel = ({ von, nach }) => `${von} → ${nach}`;
 
@@ -191,7 +194,7 @@ test("Anrufe-Eingang: testEingaenge nennt src/anrufe/eingang.ts", () => {
   );
 });
 
-test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anrufe, texte → anrufe, konfiguration → anrufe und anmeldung → anrufe sind gestrichen", () => {
+test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anrufe, texte → anrufe, konfiguration → anrufe, anmeldung → anrufe und abrechnung → anrufe sind gestrichen", () => {
   const erlaubt = ALTLAST_NACH_DEN_BEGRIFFEN.map(altlastSchluessel);
   const paare = roh.altlast.map(altlastSchluessel);
   const neu = paare.filter((paar) => !erlaubt.includes(paar));
@@ -200,14 +203,14 @@ test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anru
   assert.deepEqual(noch, [], `diese Altlast-Paare sind gestrichen, stehen aber noch in altlast: ${noch.join(", ")}`);
 });
 
-test("Anrufe-Eingang: die Preisdrift-Wache und der Web-Login importieren nichts aus dem Baustein anrufe, auch keinen Typ", () => {
+test("Anrufe-Eingang: die Preisdrift-Wache, der Web-Login und der Stripe-Webhook importieren nichts aus dem Baustein anrufe, auch keinen Typ", () => {
   const kanten = importZiele(OHNE_IMPORT_AUS_ANRUFE)
     .filter(({ nach }) => bausteinVon(nach) === ANRUFE)
     .map(({ von, nach, nurTyp }) => `${von} → ${nach}${nurTyp ? " (nur Typ)" : ""}`);
   assert.deepEqual(
     kanten,
     [],
-    `Meldefunktionen und Anruf-Abgleich kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`,
+    `Meldefunktionen, Anruf-Abgleich und Aktivierungsalarm kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`,
   );
 });
 

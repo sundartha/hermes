@@ -1,5 +1,5 @@
 import { imMandanten } from "./fristen-sql.js";
-import { addCalendarEvent, findConflict, getCalendar } from "./state-ops.js";
+import { newId } from "./zustand/grundlagen.js";
 
 const FEHLER = "[pg] kalender fehlgeschlagen:";
 const LESEN_SQL = `SELECT id, title, starts_at, ends_at FROM calendar_event WHERE tenant_id = $1 ORDER BY seq ASC`;
@@ -9,12 +9,15 @@ function zeileZuTermin(zeile) {
   return { id: zeile.id, title: zeile.title, start: zeile.starts_at, end: zeile.ends_at };
 }
 
-const ansicht = (tenantId, termine) => ({ calendar: { [tenantId]: termine } });
+const nachBeginn = (termine) => [...termine].sort((erster, zweiter) => erster.start.localeCompare(zweiter.start));
+const neuerTermin = ({ title, startIso, endIso }) => ({ id: newId("ev"), title, start: startIso, end: endIso });
+const ueberschneidet = (termine, startIso, endIso) =>
+  nachBeginn(termine).find((termin) => termin.start < endIso && startIso < termin.end) || null;
 
-export function macheKalenderSql({ einreihen, protokoll = console }) {
+export function macheKalenderSql({ runner, protokoll = console }) {
   async function ausfuehren(tenantId, anweisung) {
     try {
-      return await einreihen((client) => imMandanten(client, tenantId, anweisung));
+      return await runner.withClient((client) => imMandanten(client, tenantId, anweisung));
     } catch (fehler) {
       protokoll.error(FEHLER, fehler.message);
       throw fehler;
@@ -23,15 +26,15 @@ export function macheKalenderSql({ einreihen, protokoll = console }) {
 
   async function termine(tenantId) {
     const zeilen = await ausfuehren(tenantId, [LESEN_SQL, [tenantId]]);
-    return ansicht(tenantId, zeilen.map(zeileZuTermin));
+    return zeilen.map(zeileZuTermin);
   }
 
   return {
     async liste(tenantId) {
-      return getCalendar(await termine(tenantId), tenantId);
+      return nachBeginn(await termine(tenantId));
     },
     async hinzufuegen(eingabe) {
-      const termin = addCalendarEvent(ansicht(eingabe.tenantId, []), eingabe);
+      const termin = neuerTermin(eingabe);
       await ausfuehren(eingabe.tenantId, [
         EINFUEGEN_SQL,
         [termin.id, eingabe.tenantId, termin.title, termin.start, termin.end],
@@ -39,7 +42,7 @@ export function macheKalenderSql({ einreihen, protokoll = console }) {
       return termin;
     },
     async konflikt(tenantId, startIso, endIso) {
-      return findConflict(await termine(tenantId), tenantId, startIso, endIso);
+      return ueberschneidet(await termine(tenantId), startIso, endIso);
     },
   };
 }

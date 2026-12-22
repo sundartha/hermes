@@ -37,6 +37,7 @@ function stripeOnly() {
   app.use(createRateLimiter(1000));
   const keepRawBody = (req, _res, buf) => Object.assign(req, { rawBody: buf });
   const route = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_SECRET }),
     audit: () => {},
   });

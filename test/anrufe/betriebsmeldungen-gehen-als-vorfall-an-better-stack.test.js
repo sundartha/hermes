@@ -3,6 +3,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
@@ -64,6 +65,7 @@ async function melde({ adresse, mandant = "t_vorfall1" }) {
   const zeit = Math.floor(Date.now() / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const route = makeStripeWebhookRoute({
+    sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, betterstackAlertUrl: adresse, ...STRIPE_KONFIG }),
     store,
     audit: () => {},
