@@ -51,7 +51,7 @@ const empfaenger = (email, token, unsub) => ({
 test("Kriterium 1: Einwilligung von A und Empfänger von B stehen nach den letzten Flushs beide in der Zeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setNewsletterConsent(tenant, true);
+  await a.setNewsletterConsent(tenant, true);
   await a.drainFlushes();
   b.addNewsletterRecipient(tenant, empfaenger("cc@example.com", "hash-1", "unsub-1"));
   await b.drainFlushes();
@@ -71,7 +71,7 @@ test("Kriterium 1: Einwilligung von A und Empfänger von B stehen nach den letzt
 test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Einwilligung, Empfänger und Mail-Log nicht zurück", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setNewsletterConsent(tenant, true);
+  await a.setNewsletterConsent(tenant, true);
   a.addNewsletterRecipient(tenant, empfaenger("cc@example.com", "hash-1", "unsub-1"));
   await a.drainFlushes();
   b.save();
@@ -86,10 +86,10 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Einwilligung
 
 test("Kriterium 2: der Widerruf der Einwilligung überlebt den letzten Flush einer veralteten Instanz", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  a.setNewsletterConsent(tenant, true);
+  await a.setNewsletterConsent(tenant, true);
   await a.drainFlushes();
 
-  a.setNewsletterConsent(tenant, false);
+  await a.setNewsletterConsent(tenant, false);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -150,8 +150,23 @@ test("Kriterium 3: ein Token ohne Treffer und ein unbekannter Empfänger schreib
   assert.equal(anfragen.mock.calls.length, 0);
 });
 
+test("Kriterium 4: scheitert das Schreiben der Einwilligung, bekommt der Aufrufer den Fehler und die Zeile bleibt unverändert", async (t) => {
+  const zustand = { kaputt: false };
+  const { b, tenant } = await zweiInstanzen((text) => {
+    if (zustand.kaputt && /^\s*UPDATE\s+tenant\b[\s\S]*\bnewsletter_consent\b/i.test(text)) throw new Error("Datenbank weg");
+  });
+  t.mock.method(console, "error", () => {});
+  const vorher = await zeile(tenant);
+
+  zustand.kaputt = true;
+  await assert.rejects(async () => b.setNewsletterConsent(tenant, true), /Datenbank weg/);
+  await b.drainFlushes();
+  zustand.kaputt = false;
+
+  assert.deepEqual(await zeile(tenant), vorher);
+});
+
 const SCHREIBWEGE = [
-  ["Einwilligung", /^UPDATE tenant SET newsletter_consent = /, (speicher, tenant) => speicher.setNewsletterConsent(tenant, true)],
   [
     "Empfänger",
     /^UPDATE tenant SET newsletter_recipients = /,

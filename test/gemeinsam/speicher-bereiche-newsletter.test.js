@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { speicherBereiche } from "../../src/store.js";
 
 const MANDANT = "tenant-bereiche-news-1";
+const ZUGESTIMMT_AM = "2026-11-01T09:00:00.000Z";
 
 function attrappe() {
   const aufrufe = [];
@@ -12,7 +13,7 @@ function attrappe() {
     return ergebnis;
   };
   const speicher = {
-    tenantNewsletterConsent: merke("tenantNewsletterConsent", { consent: true }),
+    kunde: merke("kunde", { newsletterConsent: true, newsletterConsentAt: ZUGESTIMMT_AM }),
     tenantNewsletterRecipients: merke("tenantNewsletterRecipients", [{ email: "a@example.com" }]),
     confirmedNewsletterRecipients: merke("confirmedNewsletterRecipients", [
       { email: "b@example.com", unsubToken: "u1" },
@@ -36,7 +37,7 @@ test("Newsletter: jede Bereichsfunktion liefert ein Promise mit dem Ergebnis der
   const newsletter = speicherBereiche(speicher).newsletter;
   const lesen = newsletter.tenantNewsletterConsent(MANDANT);
   assert.ok(lesen instanceof Promise);
-  assert.deepEqual(await lesen, { consent: true });
+  assert.deepEqual(await lesen, { consent: true, consentAt: ZUGESTIMMT_AM });
   assert.deepEqual(await newsletter.tenantNewsletterRecipients(MANDANT), [{ email: "a@example.com" }]);
   assert.deepEqual(await newsletter.confirmedNewsletterRecipients(MANDANT), [
     { email: "b@example.com", unsubToken: "u1" },
@@ -52,7 +53,7 @@ test("Newsletter: jede Bereichsfunktion liefert ein Promise mit dem Ergebnis der
     email: "b@example.com",
   });
   assert.deepEqual(aufrufe, [
-    ["tenantNewsletterConsent", MANDANT],
+    ["kunde", MANDANT],
     ["tenantNewsletterRecipients", MANDANT],
     ["confirmedNewsletterRecipients", MANDANT],
     ["setNewsletterConsent", MANDANT, false],
@@ -65,8 +66,10 @@ test("Newsletter: jede Bereichsfunktion liefert ein Promise mit dem Ergebnis der
 test("Newsletter: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
   const { speicher } = attrappe();
   const newsletter = speicherBereiche(speicher).newsletter;
-  speicher.tenantNewsletterConsent = () => ({ consent: false, spaet: true });
-  assert.deepEqual(await newsletter.tenantNewsletterConsent(MANDANT), { consent: false, spaet: true });
+  speicher.kunde = () => ({ newsletterConsent: false, newsletterConsentAt: ZUGESTIMMT_AM });
+  assert.deepEqual(await newsletter.tenantNewsletterConsent(MANDANT), { consent: false, consentAt: ZUGESTIMMT_AM });
+  speicher.kunde = () => ({ newsletterConsent: null, newsletterConsentAt: null });
+  assert.deepEqual(await newsletter.tenantNewsletterConsent(MANDANT), { consent: false, consentAt: null });
 });
 
 test("Newsletter: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {

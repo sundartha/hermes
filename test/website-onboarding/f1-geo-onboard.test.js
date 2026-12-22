@@ -4,7 +4,7 @@ import express from "express";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -21,17 +21,14 @@ function onboardConfig(overrides = {}) {
   });
 }
 
-async function startOnboardApp({ state = makeDefaultState(), config = onboardConfig() } = {}) {
+async function startOnboardApp({ config = onboardConfig() } = {}) {
+  const { store } = await makePgTestStore();
+  const state = store.load();
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: {
-        load: () => state,
-        save: () => {},
-        withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: () => null,
-      },
+      store,
       config,
       audit: () => {},
       provisioning: {

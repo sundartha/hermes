@@ -5,20 +5,15 @@ import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
 async function startOnboardApp() {
-  const state = makeDefaultState();
+  const { store } = await makePgTestStore();
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: {
-        load: () => state,
-        save: () => {},
-        withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: () => null,
-      },
+      store,
       config: withConfigNamespaces({
         maxNumbers: 5,
         maxNumbersPerTenant: 1,
