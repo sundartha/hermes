@@ -257,3 +257,60 @@ test("K8: eine Migration in einem Unterordner läuft nicht und bricht den Start 
   assert.equal(await tabelleVorhanden(db, "rueckbau_marker"), false);
   assert.ok(!(await versionen(db)).includes(ZEITPUNKT_A), "die Migration aus dem Unterordner darf nicht eingetragen sein");
 });
+
+test("K2b: eine vierstellige Nummer läuft vor einem Zeitpunkt, auch wenn ihr Name alphabetisch dahinter steht", async (t) => {
+  const db = await datenbankAufHeutigemStand();
+  const ordner = ordnerMitEchtenMigrationen(t, {
+    "9000_basis.sql": "CREATE TABLE ordnung_basis (id int);\n",
+    [`${ZEITPUNKT_A}_danach.sql`]: "ALTER TABLE ordnung_basis ADD COLUMN spaeter int;\n",
+  });
+
+  const fehler = await starten(db, ordner).then(
+    () => null,
+    (grund) => grund,
+  );
+
+  assert.equal(fehler, null, `der Start muss gelingen, 9000_basis.sql vor ${ZEITPUNKT_A}_danach.sql: ${fehler?.message}`);
+  const { rows } = await db.query(
+    "SELECT 1 FROM information_schema.columns WHERE table_name = 'ordnung_basis' AND column_name = 'spaeter'",
+  );
+  assert.equal(rows.length, 1, "ordnung_basis hat die Spalte spaeter nicht");
+  const eingetrageneVersionen = await versionen(db);
+  assert.ok(eingetrageneVersionen.includes("9000"), "version 9000 fehlt in schema_migrations");
+  assert.ok(eingetrageneVersionen.includes(ZEITPUNKT_A), `version ${ZEITPUNKT_A} fehlt in schema_migrations`);
+});
+
+test("K9: ohne Datei ohne Transaktion baut die Übernahme alle Dateien in einer Transaktion; scheitert eine, bleibt nichts zurück", async (t) => {
+  const db = await leereDatenbank();
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "migrationen-"));
+  t.after(() => fs.rmSync(ordner, { recursive: true, force: true }));
+  const kopiert = ["0001_ausgang.sql", "0002_versionstabelle.sql"];
+  for (const name of kopiert) fs.copyFileSync(path.join(ECHTER_ORDNER, name), path.join(ordner, name));
+  const kaputt = `${ZEITPUNKT_A}_kaputt.sql`;
+  dateienHinzufuegen(ordner, { [kaputt]: "SELECT 1/0;\n" });
+
+  const fehler = await starten(db, ordner).then(
+    () => null,
+    (grund) => grund,
+  );
+
+  assert.ok(fehler, "der Start muss abbrechen, wenn eine Migration scheitert");
+  for (const name of [...kopiert, kaputt]) {
+    assert.ok(fehler.message.includes(name), `die Meldung nennt ${name} nicht: ${fehler.message}`);
+  }
+  assert.equal(await tabelleVorhanden(db, "schema_migrations"), false, "schema_migrations ist nach dem Abbruch zurückgeblieben");
+  assert.equal(await tabelleVorhanden(db, "account"), false, "account ist nach dem Abbruch zurückgeblieben");
+});
+
+test("K6b: eine Datei, die nur .sql im Namen trägt (….sql.bak), wird übergangen und bricht den Start nicht ab", async (t) => {
+  const db = await datenbankAufHeutigemStand();
+  const ordner = ordnerMitEchtenMigrationen(t, {
+    [`${ZEITPUNKT_A}_a.sql.bak`]: "CREATE TABLE sicherung_marker (id int);\n",
+    [`${ZEITPUNKT_B}_gut.sql`]: "CREATE TABLE neben_sicherung (id int);\n",
+  });
+
+  await starten(db, ordner);
+
+  assert.equal(await tabelleVorhanden(db, "neben_sicherung"), true, "die Migration neben der Sicherungskopie muss laufen");
+  assert.equal(await tabelleVorhanden(db, "sicherung_marker"), false, "die Sicherungskopie darf nicht ausgeführt werden");
+});
