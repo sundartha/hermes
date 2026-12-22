@@ -1,5 +1,5 @@
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
-const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
+export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 

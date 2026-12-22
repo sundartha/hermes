@@ -27,6 +27,7 @@ import {
 } from "../telephony/outbound-gates.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
 import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../telephony/failure-reason.ts";
+import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../store/anruf-anspruch-sql.ts";
 import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
@@ -183,9 +184,7 @@ interface Konfiguration {
 interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   tenantGeo: (tenantId: string | undefined) => { country: string };
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
-  createCall: (felder: object) => Anruf;
-  persistCall: (callId: string) => Promise<unknown>;
-  withStoreLock: <T>(arbeit: () => Promise<T>) => Promise<T>;
+  beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
@@ -224,7 +223,6 @@ interface Bereiche {
 interface Leitungsplaetze {
   pruefenAusgehend: (anfrage: PlatzAnfrage) => Promise<string>;
   belegenAusgehend: (anfrage: PlatzAnfrage & { callId: string; maxDauerS: number | undefined }) => Promise<{ entscheidung: string }>;
-  belegenWartend: (anfrage: { callId: string; tenantId: string | undefined }) => Promise<string>;
   freigeben: (callId: string) => unknown;
 }
 
@@ -252,18 +250,13 @@ interface Anrufstart {
   abschaltend?: (() => boolean) | undefined;
 }
 
-type AnrufSperre = <T>(tenantId: string | undefined, arbeit: () => Promise<T>) => Promise<T>;
-
-const ohneAnrufSperre: AnrufSperre = (_tenantId, arbeit) => arbeit();
-
 interface Abhaengigkeiten {
   store: Speicher;
-  mitAnrufSperre?: AnrufSperre;
   leitungsplaetze: Leitungsplaetze;
   config: Konfiguration;
   audit: Protokoll;
   outboundGates: readonly Tor<Kontext, OffeneAblehnung>[];
-  callQuotaDenial?: (ctx: Kontext) => Promise<Ablehnung | null | undefined>;
+  callQuotaDenial?: (ctx: Kontext, leser: Leser<Anruf>) => Promise<Ablehnung | null | undefined>;
   voiceControl: (provider: string | undefined) => VoiceControl;
   erzeugeVorspann?: (call: Anruf) => Promise<Vorspann>;
   vorspannAblauf: {
@@ -509,33 +502,8 @@ async function vorabAblehnung({ store, leitungsplaetze, ctx }: { store: Speicher
   return { denial: leitungsplatzAblehnung({ ctx, entscheidung }) };
 }
 
-async function belegePlatzOderWarte({
-  leitungsplaetze,
-  ctx,
-  felder,
-  wartet,
-}: {
-  leitungsplaetze: Leitungsplaetze;
-  ctx: Kontext;
-  felder: { id: string };
-  wartet: boolean;
-}): Promise<{ wartet: boolean; abgelehnt: string | null }> {
-  if (!wartet) {
-    const { entscheidung } = await leitungsplaetze.belegenAusgehend({
-      ...platzAnfrage(ctx),
-      callId: felder.id,
-      maxDauerS: ELEVENLABS_HOECHSTDAUER_S,
-    });
-    if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return { wartet: false, abgelehnt: null };
-    if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL) return { wartet: false, abgelehnt: entscheidung };
-  }
-  const warteplatz = await leitungsplaetze.belegenWartend({ callId: felder.id, tenantId: ctx.tenantId });
-  return { wartet: true, abgelehnt: warteplatz === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI ? null : warteplatz };
-}
-
 async function claimCallRecord({
   store,
-  leitungsplaetze,
   ctx,
   felder,
   nowMs,
@@ -545,38 +513,33 @@ async function claimCallRecord({
   stoppeSperre,
 }: {
   store: Speicher;
-  leitungsplaetze: Leitungsplaetze;
   ctx: Kontext;
   felder: { id: string };
   nowMs: number;
-  callQuotaDenial: (ctx: Kontext) => Promise<Ablehnung | null | undefined>;
+  callQuotaDenial: (ctx: Kontext, leser: Leser<Anruf>) => Promise<Ablehnung | null | undefined>;
   wartet: boolean;
   vorlauf: Vorlauf;
   stoppeSperre: () => void;
 }): Promise<Anspruch> {
-  const vorab = await store.withStoreLock(async (): Promise<Anspruch | null> => {
-    const laufender = findDuplicateOutboundCall(await store.activeCallsForSql(ctx.tenantId), {
-      to: ctx.to,
-      nowMs,
-    });
+  const pruefe = async (leser: Leser<Anruf>): Promise<Anspruch | null> => {
+    const laufender = findDuplicateOutboundCall(await leser.aktiveAnrufe(), { to: ctx.to, nowMs });
     if (laufender) return { call: laufender, created: false };
-    const denial = await callQuotaDenial(ctx);
+    const denial = await callQuotaDenial(ctx, leser);
     return denial ? { denial, created: false } : null;
+  };
+  const ergebnis = await store.beanspruecheAnruf({
+    felder,
+    tenantId: String(ctx.tenantId),
+    platz: { ...platzAnfrage(ctx), tenantId: String(ctx.tenantId), maxDauerS: ELEVENLABS_HOECHSTDAUER_S },
+    wartet,
+    pruefe,
+    messung: { stoppeSperre, teil: vorlauf.teil },
   });
-  if (vorab) return vorab;
-  stoppeSperre();
-  const platz = await vorlauf.teil("ms_platz", () => belegePlatzOderWarte({ leitungsplaetze, ctx, felder, wartet }));
-  if (platz.abgelehnt)
-    return { denial: leitungsplatzAblehnung({ ctx, entscheidung: platz.abgelehnt }), created: false };
-  const call = await vorlauf.teil("ms_speichern", () =>
-    store.withStoreLock(async () => {
-      const angelegt = store.createCall(felder);
-      await store.persistCall(angelegt.id);
-      return angelegt;
-    }),
-  );
+  if ("vorab" in ergebnis) return ergebnis.vorab;
+  if ("abgelehnt" in ergebnis)
+    return { denial: leitungsplatzAblehnung({ ctx, entscheidung: ergebnis.abgelehnt }), created: false };
   zaehleAnrufGestartet("outbound");
-  return { call, created: true, wartet: platz.wartet };
+  return { call: ergebnis.call, created: true, wartet: ergebnis.wartet };
 }
 
 function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anruf; ctx: Kontext; config: Konfiguration; deduplicated: boolean }) {
@@ -643,7 +606,6 @@ function gibPlatzNachAuflegenFrei({ leitungsplaetze, callId, aufgelegt }: { leit
 
 export function makeCallRoutes({
   store,
-  mitAnrufSperre = ohneAnrufSperre,
   leitungsplaetze,
   config,
   audit,
@@ -902,9 +864,7 @@ export function makeCallRoutes({
       };
       const stoppeSperre = vorlauf.starte("ms_sperre");
       const claim = await jeSchluessel(String(ctx.tenantId), () =>
-        mitAnrufSperre(ctx.tenantId, () =>
-          claimCallRecord({ store, leitungsplaetze, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
-        ),
+        claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
       );
       if (!claim.created) return antwortOhneAnruf({ claim, ctx, req, res, store, audit, config });
       call = claim.call;
