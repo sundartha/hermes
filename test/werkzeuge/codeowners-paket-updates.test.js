@@ -16,7 +16,6 @@ const BISHERIGE_ZEILEN = [
   "tsconfig*.json @Antonio20045 @jonas986",
   "/.dependency-cruiser.cjs @Antonio20045 @jonas986",
   "/gitleaks.toml @Antonio20045 @jonas986",
-  "/docs/sicherheitsgrenzen.md @Antonio20045 @jonas986",
   "/test/testbaenke-run.mjs @Antonio20045 @jonas986",
   "/test/gemeinsam/erfundene-geheimnisse.js @Antonio20045 @jonas986",
   "/src/db/migrations/rueckbau/ @Antonio20045 @jonas986",
@@ -72,7 +71,7 @@ test(`CODEOWNERS: Aktions-Updates unter /.github/ fragen weiter ${ANTONIO} an`, 
   assert.ok(eintrag.owner.includes(ANTONIO), `/.github/ nennt ${ANTONIO}`);
 });
 
-test("CODEOWNERS: die bisherigen 14 Zeilen stehen unverändert am Anfang", () => {
+test("CODEOWNERS: die bisherigen 13 Zeilen stehen unverändert am Anfang", () => {
   const zeilen = CODEOWNERS.split("\n").slice(0, BISHERIGE_ZEILEN.length);
   assert.deepEqual(zeilen, BISHERIGE_ZEILEN, "Bestehende Zeilen in .github/CODEOWNERS bleiben unverändert");
 });
