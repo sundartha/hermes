@@ -184,12 +184,11 @@ async function settle(instance: PgBoss, job: Job<JobDaten>, handler: Handler): P
   }
 }
 
-async function drainKind(instance: PgBoss, kind: string, { handler, gleichzeitig }: { handler: Handler; gleichzeitig: boolean }): Promise<number> {
+async function holeUndStarte(instance: PgBoss, kind: string, { handler, gleichzeitig, laufend }: { handler: Handler; gleichzeitig: boolean; laufend: Promise<void>[] }): Promise<number> {
   let processed = 0;
-  const laufend: Promise<void>[] = [];
   for (;;) {
     const jobs = await instance.fetch<JobDaten>(kind, { batchSize: FETCH_BATCH_SIZE });
-    if (jobs.length === 0) break;
+    if (jobs.length === 0) return processed;
     for (const job of jobs) {
       const arbeit = settle(instance, job, handler);
       if (gleichzeitig) {
@@ -199,8 +198,15 @@ async function drainKind(instance: PgBoss, kind: string, { handler, gleichzeitig
     }
     processed += jobs.length;
   }
+}
+
+async function drainKind(instance: PgBoss, kind: string, optionen: { handler: Handler; gleichzeitig: boolean }): Promise<number> {
+  const laufend: Promise<void>[] = [];
+  const abholen = holeUndStarte(instance, kind, { ...optionen, laufend });
+  await Promise.allSettled([abholen]);
   await Promise.allSettled(laufend);
-  return processed;
+  await Promise.all(laufend);
+  return abholen;
 }
 
 type GeplanteZeitplaene = Map<string, { intervallMs: number; seitMs: number }>;
