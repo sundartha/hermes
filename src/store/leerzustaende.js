@@ -27,10 +27,6 @@ export function defaultSettingsMap() {
   return { [BOOTSTRAP_TENANT_ID]: defaultSettings() };
 }
 
-export function calendarMap() {
-  return { [BOOTSTRAP_TENANT_ID]: demoCalendar() };
-}
-
 export function emptyUsageMap() {
   return { [BOOTSTRAP_TENANT_ID]: emptyUsage() };
 }
