@@ -387,11 +387,6 @@
       "count": 2
     }
   },
-  "src/routes/api-read.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/routes/voice.ts": {
     "max-lines-per-function": {
       "count": 1

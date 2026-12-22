@@ -336,6 +336,7 @@ export const {
   counterpartyMemoryGelesen,
   numberRecordByE164,
   aktiveNummerVon,
+  nummernbildVon,
   addActionItem,
   callActionItems,
   toggleActionItem,
