@@ -161,3 +161,81 @@ test(
     await migrationEinmalEingetragen(abfrage);
   },
 );
+
+const LESER = "k-leser";
+const NEBEN_KUNDEN = 19;
+const ANRUFE_JE_KUNDE = 500;
+const NUMMERN_JE_KUNDE = 100;
+const OFFENE_MINUTEN = 5;
+const LESER_ANRUF = `kn-${LESER}-4`;
+
+const BESTAND_JE_KUNDE_SAEEN = [
+  `INSERT INTO tenant (id, status) SELECT 'k-neben-' || n, 'active' FROM generate_series(1, ${NEBEN_KUNDEN}) AS n`,
+  `INSERT INTO tenant (id, status) VALUES ('${LESER}', 'active')`,
+  `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at)
+     SELECT 'kn-' || k.id || '-' || n, k.id, 'kn-strom-' || k.id || '-' || n, 'outbound', 'completed',
+       to_char(($1::timestamptz - make_interval(hours => 3, secs => n)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+       CASE WHEN n <= ${OFFENE_MINUTEN} THEN to_char(($1::timestamptz - make_interval(mins => 10)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+       CASE WHEN n <= ${OFFENE_MINUTEN} THEN to_char(($1::timestamptz - make_interval(mins => 5)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
+     FROM tenant k, generate_series(1, ${ANRUFE_JE_KUNDE}) AS n WHERE k.id LIKE 'k-%'`,
+  `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at)
+     SELECT id, tenant_id, 'agent', 'Guten Tag', started_at FROM call WHERE id LIKE 'k%'`,
+  `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
+     SELECT 'punkt-' || id, tenant_id, id, 'Rückruf', 'task', false, started_at FROM call WHERE id LIKE 'k%'`,
+  `INSERT INTO notification (id, tenant_id, title, body, call_id, at)
+     SELECT 'meldung-' || id, tenant_id, 'Anruf beendet', 'Zusammenfassung', id, started_at FROM call WHERE id LIKE 'k%'`,
+  `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
+     SELECT 'nutzung-' || id, tenant_id, id, 'call_minutes', 2, 10, started_at FROM call WHERE id LIKE 'k%'`,
+  `INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife)
+     SELECT 'beleg-' || id, tenant_id, id, 'telnyx', 'geschaetzt' FROM call WHERE id LIKE 'k%'`,
+  `INSERT INTO number (id, tenant_id, e164, provider, status, country)
+     SELECT 'nummer-' || k.id || '-' || n, k.id, '+4930' || lpad((row_number() OVER ())::text, 8, '0'), 'telnyx', 'active', 'DE'
+     FROM tenant k, generate_series(1, ${NUMMERN_JE_KUNDE}) AS n WHERE k.id LIKE 'k-%'`,
+  "ANALYZE",
+];
+
+test(
+  "Kriterium 3 des Issues: jeder weitere Index je Kunde trägt einen echten Leseweg, der über ihn statt über die ganze Tabelle liest",
+  { timeout: ZEITGRENZE_MS },
+  async () => {
+    const db = await neueHermesDatenbank();
+    const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
+    const store = makePgStore(runner);
+    await store.init();
+    for (const text of BESTAND_JE_KUNDE_SAEEN) await db.query(text, text.includes("$1") ? [JETZT] : []);
+
+    const laden = await gesendeteAbfragen(() => store.ensureTenant(LESER));
+    assert.equal(laden.ergebnis, true, "Hermes lädt den Kunden aus der Datenbank");
+    for (const [tabelle, index] of [
+      ["number", "number_tenant_idx"],
+      ["call_cost_evidence", "call_cost_evidence_tenant_idx"],
+      ["usage_event", "usage_event_tenant_idx"],
+      ["action_item", "action_item_tenant_seq_idx"],
+      ["notification", "notification_tenant_seq_idx"],
+    ]) {
+      liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, tabelle), index, `Laden des Kunden aus ${tabelle}`);
+    }
+
+    const ausfuhr = await gesendeteAbfragen(() => store.exportTenantDataGelesen(LESER));
+    assert.equal(ausfuhr.ergebnis.calls.length, ANRUFE_JE_KUNDE, "die Ausfuhr nennt jeden Anruf des Kunden");
+    liestUeber(
+      await zugriffeDerAbfragen(db, ausfuhr.abfragen, "transcript_segment"),
+      "transcript_segment_tenant_idx",
+      "Transkripte eines Kunden",
+    );
+
+    const punkte = await gesendeteAbfragen(() => store.callActionItems(LESER_ANRUF));
+    assert.equal(punkte.ergebnis.length, 1, "die Aufgaben des Anrufs");
+    liestUeber(await zugriffeDerAbfragen(db, punkte.abfragen, "action_item"), "action_item_call_idx", "Aufgaben eines Anrufs");
+
+    const nutzung = await gesendeteAbfragen(() => store.nutzungsereignisseNachladen(LESER));
+    assert.equal(nutzung.ergebnis, true, "die Nutzungsereignisse des Kunden sind gelesen");
+    liestUeber(await zugriffeDerAbfragen(db, nutzung.abfragen, "usage_event"), "usage_event_tenant_idx", "Nutzungsereignisse eines Kunden");
+
+    const vorEinerStunde = new Date(Date.parse(JETZT) - STUNDE_MS).toISOString();
+    const offene = await gesendeteAbfragen(() => store.offeneSprachminuten(vorEinerStunde));
+    assert.equal(offene.ergebnis.length, (NEBEN_KUNDEN + 1) * OFFENE_MINUTEN, "die offenen Sprachminuten aller Kunden");
+    const offeneDesLesers = offene.abfragen.filter(({ text, werte }) => !/FROM usage_event/.test(text) || werte?.[0] === LESER);
+    liestUeber(await zugriffeDerAbfragen(db, offeneDesLesers, "usage_event"), "usage_event_call_idx", "Nutzungsereignis je offenem Anruf");
+  },
+);

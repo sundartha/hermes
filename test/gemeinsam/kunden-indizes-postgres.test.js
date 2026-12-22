@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { migrate } from "../../src/db/migrate.js";
 import { makePgStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
@@ -17,6 +18,7 @@ import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { nebenherBis, starteHermesAufEchtemPostgres, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 180_000;
+const MIGRATIONS_KUNDE = "k-migrationslauf";
 const HTTP_OK = 200;
 const PORT_ZEILE = /localhost:(\d+)/;
 const TOKEN = { HERMES_DEPLOY_TOKEN: "f4-kunden-indizes-deploy-token-mindestens-32" };
@@ -196,23 +198,53 @@ test(
   },
 );
 
+const SITZUNG_SQL = `SELECT current_setting('lock_timeout') AS lock_timeout, current_setting('statement_timeout') AS statement_timeout,
+  coalesce(current_setting('app.current_tenant', true), '') AS current_tenant`;
+
+function anbindung(arbeiter) {
+  return { query: (sql, werte) => arbeiter.query(sql, werte), exec: (sql) => arbeiter.query(sql) };
+}
+
+function startVerbindung(arbeiter) {
+  return { withClient: (fn) => fn(anbindung(arbeiter)) };
+}
+
+async function sitzungNach(db, start) {
+  const arbeiter = await db.verbinden();
+  await start(arbeiter);
+  const { rows } = await arbeiter.query(SITZUNG_SQL);
+  return { sitzung: rows[0], abfrage: (text, werte) => arbeiter.query(text, werte) };
+}
+
+const hermesStart = (arbeiter) => makePgStore(startVerbindung(arbeiter)).init();
+const migrationslauf = (arbeiter) => migrate(anbindung(arbeiter), MIGRATIONS_KUNDE);
+
 test(
   "Kriterium 7: nach dem Start mit der Migration der Indizes trägt die Startverbindung keine Sperrfrist der Migration weiter",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbank(t);
     if (!db) return;
-    const arbeiter = await db.verbinden();
-    const runner = {
-      withClient: (fn) =>
-        fn({
-          query: (sql, werte) => arbeiter.query(sql, werte),
-          exec: (sql) => arbeiter.query(sql),
-        }),
-    };
-    await makePgStore(runner).init();
-    await migrationEinmalEingetragen((text, werte) => arbeiter.query(text, werte));
-    const { rows } = await arbeiter.query("SHOW lock_timeout");
-    assert.equal(rows[0].lock_timeout, "0");
+    const mitMigration = await sitzungNach(db, hermesStart);
+    await migrationEinmalEingetragen(mitMigration.abfrage);
+    assert.equal(mitMigration.sitzung.lock_timeout, "0");
+    assert.deepEqual(mitMigration.sitzung, (await sitzungNach(db, hermesStart)).sitzung, "die Startverbindung steht wie nach einem Start ohne ausstehende Migration");
+  },
+);
+
+test(
+  "Kriterium 7: nach dem Migrationslauf mit der Migration der Indizes stehen Sperrfrist, Anweisungsfrist und Kundenkontext der Verbindung wie nach einem Lauf ohne sie",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const mitMigration = await sitzungNach(db, migrationslauf);
+    await migrationEinmalEingetragen(mitMigration.abfrage);
+    const ohneMigration = await sitzungNach(db, migrationslauf);
+    assert.deepEqual(
+      mitMigration.sitzung,
+      ohneMigration.sitzung,
+      "lock_timeout, statement_timeout und app.current_tenant stehen wie nach einem Lauf ohne ausstehende Migration",
+    );
   },
 );
