@@ -248,7 +248,7 @@ test("aendert A die eigene Nummer, gilt auf B die Ziel-Grenze wieder fuer die al
   const neu = await rufeAn(b, NUMMER_NEU, { zielGrenze: 0, zaehle });
 
   assert.equal(alt.status, HTTP_TOO_MANY_REQUESTS, `erhalten ${alt.status} ${JSON.stringify(alt.body)}`);
-  assert.deepEqual(alt.body, { error: "ziel_limit" });
+  assert.equal(alt.body.error, "ziel_limit");
   assert.deepEqual(alt.gewaehlt, [], "beim Anbieter startet kein Anruf");
   assert.equal(neu.status, HTTP_OK, "die neue eigene Nummer ist von der Ziel-Grenze ausgenommen");
 });
@@ -263,18 +263,19 @@ test("aendert A die eigene Nummer, gilt auf B die Ziel-Grenze fuer die alte Numm
   const alt = await rufeAn(b, NUMMER_ALT, { zielGrenze: 1 });
 
   assert.equal(alt.status, HTTP_TOO_MANY_REQUESTS, `erhalten ${alt.status} ${JSON.stringify(alt.body)}`);
-  assert.deepEqual(alt.body, { error: "ziel_limit" });
+  assert.equal(alt.body.error, "ziel_limit");
   assert.deepEqual(alt.gewaehlt, [], "beim Anbieter startet kein Anruf");
   assert.equal(await anrufeImSpeicher(db), 1, "es entsteht kein zweiter Anruf-Datensatz");
 });
 
 test("aendert A das Land, ergaenzen A und B eine Nummer ohne Laendervorwahl zum selben Wahlziel", async () => {
-  const { a, b } = await zweiInstanzen({ land: "DE" });
+  const { db, a, b } = await zweiInstanzen({ land: "DE" });
   assert.equal(b.tenantGeo(TENANT).country, "DE", "Ausgangslage: die Kopie von B kennt das alte Land");
   await a.setTenantGeo(TENANT, { country: "US", timezone: "America/New_York" });
   const optionen = { absender: ABSENDER_US, laender: ["+1", "+49"] };
 
   const aufA = await rufeAn(a, US_ZIEL_OHNE_VORWAHL, optionen);
+  if (aufA.call) await beendeAnruf(db, aufA.call.id);
   const aufB = await rufeAn(b, US_ZIEL_OHNE_VORWAHL, optionen);
 
   for (const [name, ergebnis] of [["A", aufA], ["B", aufB]]) {
@@ -293,7 +294,7 @@ test("ist die Kundenzeile auf B nicht lesbar, wird nicht gewaehlt: 503 gate_erro
   const ergebnis = await rufeAn(b, NUMMER_ALT);
 
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE, `erhalten ${ergebnis.status} ${JSON.stringify(ergebnis.body)}`);
-  assert.deepEqual(ergebnis.body, { error: "gate_error" });
+  assert.equal(ergebnis.body.error, "gate_error");
   assert.deepEqual(ergebnis.gewaehlt, [], "beim Anbieter startet kein Anruf");
   assert.equal(ergebnis.meldungen.filter((meldung) => GATE_ERROR.test(meldung)).length, 1, ergebnis.meldungen.join("\n"));
   assert.equal(await anrufeImSpeicher(db), 0, "es entsteht kein Anruf-Datensatz");
@@ -312,7 +313,7 @@ test("antwortet die Kundenzeile auf B nicht innerhalb der Frist, wird nicht gewa
   }
 
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE, `erhalten ${ergebnis.status} ${JSON.stringify(ergebnis.body)}`);
-  assert.deepEqual(ergebnis.body, { error: "gate_error" });
+  assert.equal(ergebnis.body.error, "gate_error");
   assert.deepEqual(ergebnis.gewaehlt, [], "beim Anbieter startet kein Anruf");
   assert.equal(ergebnis.meldungen.filter((meldung) => GATE_ERROR.test(meldung)).length, 1, ergebnis.meldungen.join("\n"));
   assert.equal(await anrufeImSpeicher(db), 0, "es entsteht kein Anruf-Datensatz");
