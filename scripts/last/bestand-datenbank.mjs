@@ -7,7 +7,6 @@ export const LOESCHEN_GRUPPE = 100;
 const LOESCHEN_ABFRAGE_FRIST_MS = 1_800_000;
 const INDEX_VORSATZ = "bestand_loeschen_";
 const INDEX_NAME_LAENGE = 40;
-const NUR_GESCHLOSSENE_BINDUNGEN = Object.freeze({ platform_number_use: " AND released_at IS NOT NULL" });
 const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
@@ -124,7 +123,7 @@ async function entferneIndizes(verbindung, tabellen) {
 async function loescheMandant(verbindung, tabellen, mandant) {
   const anweisungen = [
     `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
-    ...tabellen.map((tabelle) => `DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = ${verbindung.escapeLiteral(String(mandant))}${NUR_GESCHLOSSENE_BINDUNGEN[tabelle] ?? ""}`),
+    ...tabellen.map((tabelle) => `DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = ${verbindung.escapeLiteral(String(mandant))}`),
     `DELETE FROM tenant WHERE id = ${verbindung.escapeLiteral(String(mandant))}`,
   ];
   await verbindung.query(anweisungen.join("; "));
