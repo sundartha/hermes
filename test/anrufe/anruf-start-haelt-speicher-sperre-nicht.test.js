@@ -120,6 +120,7 @@ async function mitRoute({ tenant, maxCallsPerHour = GRENZE_HOCH }, lauf) {
     return await lauf(rufeAn);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    await db.query(`DELETE FROM leitungsplatz`);
   }
 }
 
