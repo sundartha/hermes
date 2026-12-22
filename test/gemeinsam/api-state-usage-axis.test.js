@@ -13,6 +13,7 @@ function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 35
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),

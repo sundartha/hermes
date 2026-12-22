@@ -61,7 +61,6 @@ interface Speicher extends PausenSpeicher {
   mandantSperreGelesen: (tenantId: string) => Sperre | Promise<Sperre>;
   kunde: (tenantId: string) => Promise<KundeLesung>;
   aktiveNummerVon: (tenantId: string) => Promise<EigeneNummer | null | undefined>;
-  load: () => unknown;
   countOutboundCallsSince: (
     sinceIso: string,
     filter: { tenantId: string; to?: string },
@@ -69,7 +68,7 @@ interface Speicher extends PausenSpeicher {
   tenantSubscription: (tenantId: string) => Abonnement;
   activeCallsForSql: (tenantId: string) => Promise<readonly { answeredAt?: string | number | null }[]>;
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
-  nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string }) => unknown;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
 interface Fehlschlag {
@@ -265,7 +264,8 @@ export function makeOutboundGates({
       allowedTenantIds: config.voice.ownerSelfCallTenantIds,
     });
   }
-  async function perTargetCapReached(tenantId: string, to: string, kunde: KundeLesung, zaehle: Zaehlfunktion) {
+  async function perTargetCapReached(ziel: { tenantId: string; to: string; kunde: KundeLesung }, zaehle: Zaehlfunktion) {
+    const { tenantId, to, kunde } = ziel;
     if (ownNumberExempt(tenantId, to, kunde)) return false;
     return (
       (await zaehle(perTargetWindowStart(), { tenantId, to })) >=
@@ -315,7 +315,7 @@ export function makeOutboundGates({
     const { profile, tenantId, ctx } = caller;
     if (await tenantHourReached(profile, tenantId, zaehle))
       return { status: 429, grund: "stundenlimit" };
-    if (await perTargetCapReached(tenantId, to, ctx.kunde, zaehle))
+    if (await perTargetCapReached({ tenantId, to, kunde: ctx.kunde }, zaehle))
       return { status: 429, grund: "ziel_limit" };
     return null;
   }

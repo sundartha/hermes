@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
-import { recordUsageEvent, makeDefaultState } from "../../src/store/state-ops.js";
-import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,23 +25,14 @@ function moneyKeysIn(value, path = "$") {
 }
 
 function seedQuotaState({ usedMinutes = 0 } = {}) {
-  const s = makeDefaultState();
-  if (usedMinutes > 0) {
-    const e = recordUsageEvent(s, {
-      tenantId: BOOTSTRAP_TENANT_ID,
-      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-      quantity: usedMinutes,
-      costCents: 0,
-    });
-    e.occurredAt = IN_WINDOW;
-  }
-  return s;
+  return { gebuchtAb: (abIso) => (IN_WINDOW >= abIso ? usedMinutes : 0) };
 }
 
 function makeMockStore({ state, subscription = {} } = {}) {
   return {
     load: () => ({ ...state, calls: [], actionItems: [], notifications: [], numbers: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    gebuchteSprachminuten: async (_tenantId, abIso) => state.gebuchtAb(abIso),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),

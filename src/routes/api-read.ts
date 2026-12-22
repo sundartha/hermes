@@ -141,7 +141,7 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const quota = tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
+  const quota = await tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
   const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
   res.json({

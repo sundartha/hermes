@@ -14,7 +14,7 @@ import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
 const STUNDENLIMIT_KENNUNG = "stundenlimit";
 const ZIEL_LIMIT_KENNUNG = "ziel_limit";
@@ -237,7 +237,7 @@ function speicherMitGates({ numbers }) {
     }),
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
-    load: () => ({ numbers: numbers.map(nummer), usageEvents: [] }),
+    load: () => ({ numbers: numbers.map(nummer) }),
     aktiveNummerVon: async (tenantId) => {
       const eintrag = numbers.find((kandidat) => kandidat.tenantId === tenantId);
       return eintrag ? nummer(eintrag) : null;
@@ -260,7 +260,7 @@ function speicherMitGates({ numbers }) {
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
-    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    gebuchteSprachminuten: keineGebuchtenMinuten,
     budgetExceeded: () => false,
     tryReserveOutboundBudget: () => true,
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),

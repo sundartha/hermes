@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { voiceMinutesUsedSince } from "../../src/store.js";
 import { legeMandantAn, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 
 const MANDANT = "tenant_ohne_wiederholung";
@@ -81,15 +80,6 @@ test("Ein gescheitertes Buchen ueber recordUsageEvent wird weder beim naechsten 
   await store.nutzungsereignisseNachladen(MANDANT);
   assert.deepEqual(await ids(), [eigenes.id]);
   assert.notEqual(verloren.id, eigenes.id);
-});
-
-test("Der Spiegel zaehlt ein gescheitertes Ereignis weiter fuer das Minutentor", async () => {
-  const { store, runner } = await bereit();
-  await beiAusfall(runner, async () => {
-    store.recordUsageEvent(minute(5));
-    await store.drainFlushes();
-  });
-  assert.equal(voiceMinutesUsedSince(store.load(), MANDANT, "2000-01-01T00:00:00.000Z"), 5);
 });
 
 test("Ein gelungenes Pflicht-Schreiben steht in der Tabelle", async () => {

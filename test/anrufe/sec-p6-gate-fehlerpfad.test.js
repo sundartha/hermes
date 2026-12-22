@@ -8,7 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "T";
@@ -55,10 +55,6 @@ function kettenStore(overrides = {}) {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
-    load: () => ({
-      numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_secp6" })],
-      usageEvents: [],
-    }),
     aktiveNummerVon: async (tenantId) =>
       vorspannSeedNummer({ tenantId, nummer: "+491700000000", registrierung: "phnum_secp6" }),
     numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_secp6" }),
@@ -76,7 +72,7 @@ function kettenStore(overrides = {}) {
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
-    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    gebuchteSprachminuten: keineGebuchtenMinuten,
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
@@ -204,13 +200,12 @@ const VARIANTEN = Object.freeze({
 const KETTEN_QUELLEN = Object.freeze({
   anrufpauseGelesen: VARIANTE.STANDARD,
   kunde: VARIANTE.STANDARD,
-  load: VARIANTE.STANDARD,
   aktiveNummerVon: VARIANTE.STANDARD,
   kycReached: VARIANTE.STANDARD,
   countOutboundCallsSince: VARIANTE.STANDARD,
   tenantInactive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
-  nutzungsereignisseNachladen: VARIANTE.STANDARD,
+  gebuchteSprachminuten: VARIANTE.STANDARD,
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
   activeCallsForSql: VARIANTE.STANDARD,
   beanspruecheAnruf: VARIANTE.STANDARD,
@@ -279,7 +274,7 @@ test("SEC-P6-3: ein geworfenes Gate BRICHT AB - spaetere Gates laufen nicht", as
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(aufrufe.get("nutzungsereignisseNachladen") || 0, 0, "ein spaeteres Gate lief");
+  assert.equal(aufrufe.get("gebuchteSprachminuten") || 0, 0, "ein spaeteres Gate lief");
   assert.equal(wahlversuche, 0);
 });
 
