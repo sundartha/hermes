@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 import { vorabBauen } from "../../scripts/anruf-probe/vorab.mjs";
-import { mcpPost, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { ROOT, mcpPost, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { agentAntwort, starteProbeAgent, vorlagenKonfiguration } from "../helpers/probe-agent-attrappe.mjs";
+import {
+  agentAntwort,
+  agentDateiKonfiguration,
+  starteProbeAgent,
+  vorlagenKonfiguration,
+} from "../helpers/probe-agent-attrappe.mjs";
+import {
+  AUSTAUSCH_DATEI_VARIABLE,
+  TTS_AUSTAUSCH_VARIABLE,
+} from "../gemeinsam/vorlage-tts-austausch.mjs";
 import {
   EL_OUTBOUND_AGENT_ID_BEISPIEL as AGENT_ID,
   EL_OUTBOUND_SCHLUESSEL_BEISPIEL as ANBIETER_SCHLUESSEL,
@@ -58,10 +68,10 @@ function abweichend(paare) {
   return konfiguration;
 }
 
-async function mitDienst({ antworten, owner = GUT }, lauf) {
+async function mitDienst({ antworten, owner = GUT, env = {} }, lauf) {
   const agent = await starteProbeAgent(antworten);
   const srv = await starteHermesAufPglite({
-    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url },
+    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url, ...env },
     seed: seedState({ tenants: [{ id: "owner", ...owner }], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
   });
@@ -91,6 +101,32 @@ test("Agent-Einstellung: entspricht der Agent der Vorlage, ist die Liste leer, n
   await mitDienst({}, async ({ maengel, abrufe }) => {
     assert.deepEqual(await maengel(), []);
     assert.deepEqual(abrufe, [{ methode: "GET", pfad: `/v1/convai/agents/${AGENT_ID}`, schluessel: ANBIETER_SCHLUESSEL }]);
+  });
+});
+
+const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
+const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
+const AUSTAUSCH_HOOK = pathToFileURL(join(ROOT, "test/gemeinsam/vorlage-tts-austausch.mjs")).href;
+const NUR_STAGING_MODELL = "eleven_v3";
+const mitAndererStagingStimme = (agentId) => ({
+  NODE_OPTIONS: `--import ${AUSTAUSCH_HOOK}`,
+  [AUSTAUSCH_DATEI_VARIABLE]: "staging.json",
+  [TTS_AUSTAUSCH_VARIABLE]: JSON.stringify({ model_id: NUR_STAGING_MODELL }),
+  ELEVENLABS_AGENT_ID: agentId,
+});
+const produktionsAgent = () => agentAntwort(agentDateiKonfiguration("produktion.json"));
+
+test("Agent-Einstellung: der Produktions-Agent wird gegen produktion.json geprüft, auch wenn staging.json ein anderes Modell trägt", async () => {
+  assert.notEqual(agentDateiKonfiguration("produktion.json").tts.model_id, NUR_STAGING_MODELL);
+  await mitDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(PRODUKTION_ID) }, async ({ maengel, abrufe }) => {
+    assert.deepEqual(await maengel(), []);
+    assert.equal(abrufe[0].pfad, `/v1/convai/agents/${PRODUKTION_ID}`);
+  });
+});
+
+test("Agent-Einstellung: der Staging-Agent wird gegen staging.json geprüft, nicht gegen produktion.json", async () => {
+  await mitDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(STAGING_ID) }, async ({ maengel }) => {
+    assert.deepEqual(await maengel(), ["agent_weicht_ab:tts.model_id"]);
   });
 });
 

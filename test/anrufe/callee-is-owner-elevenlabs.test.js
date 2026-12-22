@@ -10,6 +10,7 @@ import {
 import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { begruessungszeile } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -22,7 +23,6 @@ const { GET_CONSULT_TOOL_NAME } = await import("../../src/consult/in-call.ts");
 
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const GOLDEN_PATH = "test/fixtures/el-anrufstart-fremdziel.json";
 
 const LAUFABHAENGIG = "<LAUFABHAENGIG>";
@@ -42,7 +42,6 @@ const OFFENLEGUNGS_FRAGMENTE = Object.freeze({
   en: ["on behalf of", "summarised"],
 });
 
-const vorlage = () => JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
 
 function ownerStore(tenantContext) {
   return pinStore({ profil: { allowConsult: true }, tenantContext });
@@ -296,15 +295,18 @@ describe("OC-P2-E: den eigenen Auftraggeber fragt der Agent nicht, waehrend er m
   });
 });
 
-describe("OC-P2-F: die Vorlage traegt die Erlaubnis und den Platzhalter an der richtigen Stelle", () => {
-  it("OC-P2-F1: die Erlaubnis-Karte fuehrt agent.first_message === true", () => {
-    const karte = vorlage().platform_settings.overrides.conversation_config_override;
+const erlaubnisKarte = (datei) => ladeAgentDatei(datei).platform_settings.overrides.conversation_config_override;
+
+describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an der richtigen Stelle", () => {
+  for (const datei of AGENT_DATEIEN) {
+  it(`OC-P2-F1 ${datei}: die Erlaubnis-Karte fuehrt agent.first_message === true`, () => {
+    const karte = erlaubnisKarte(datei);
 
     assert.equal(karte.agent.first_message, true);
   });
 
-  it("OC-P2-F2: die Erlaubnis-Karte enthaelt keinen _-Doku-Schluessel (der reiste beim Push mit)", () => {
-    const karte = vorlage().platform_settings.overrides.conversation_config_override;
+  it(`OC-P2-F2 ${datei}: die Erlaubnis-Karte enthaelt keinen _-Doku-Schluessel (der reiste beim Push mit)`, () => {
+    const karte = erlaubnisKarte(datei);
 
     assert.ok(
       !JSON.stringify(karte).includes('"_'),
@@ -312,8 +314,8 @@ describe("OC-P2-F: die Vorlage traegt die Erlaubnis und den Platzhalter an der r
     );
   });
 
-  it("OC-P2-F3: {{callee_relation}} steht im Prompt und in keinem get_consult-Abschnitt", () => {
-    const agent = vorlage().agent.conversation_config.agent;
+  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt und in keinem get_consult-Abschnitt`, () => {
+    const { agent } = ladeAgentDatei(datei).conversation_config;
     const prompt = agent.prompt.prompt;
 
     assert.ok(
@@ -334,6 +336,7 @@ describe("OC-P2-F: die Vorlage traegt die Erlaubnis und den Platzhalter an der r
       );
     }
   });
+  }
 });
 
 describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration", () => {
@@ -383,8 +386,8 @@ const namensStore3488 = (ownerName) => pinStore({ tenantContext: () => ({ ownerN
 const vorspann3488 = (call, store = pinStore()) => eroeffnungFuerAnruf({ store, config: pinConfig(), call });
 const zaehle3488 = (text, teil) => text.split(teil).length - 1;
 
-function karteGesprochen3488(koerper, sprache) {
-  const konfig = vorlage().agent.conversation_config;
+function karteGesprochen3488(koerper, sprache, datei) {
+  const konfig = ladeAgentDatei(datei).conversation_config;
   const preset = konfig.language_presets[sprache];
   const satz = sprache === "en" ? konfig.agent.first_message : preset.overrides.agent.first_message;
   const variablen = variablenVon(koerper);
@@ -395,10 +398,13 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   it("E1 E3 G5: die Karte spricht Gruss, Anlass, KI-Satz, Zusammenfassung - de, en, fr", async () => {
     for (const sprache of Object.keys(ZIEL_JE_SPRACHE)) {
       const koerper = await koerperFuer({ call: anrufIn3488(sprache) });
-      const gesprochen = karteGesprochen3488(koerper, sprache);
-      assert.equal(gesprochen, ERWARTET_3488[sprache], `Sprache ${sprache}`);
-      assert.equal(zaehle3488(gesprochen, KI_HINWEIS_3488[sprache]), 1, `Sprache ${sprache}: KI-Satz genau einmal`);
-      assert.ok(!gesprochen.includes("?") && !/[[\]]/.test(gesprochen), `Sprache ${sprache}: keine Frage, keine Klammern`);
+      for (const datei of AGENT_DATEIEN) {
+        const gesprochen = karteGesprochen3488(koerper, sprache, datei);
+        const fall = `${datei} Sprache ${sprache}`;
+        assert.equal(gesprochen, ERWARTET_3488[sprache], fall);
+        assert.equal(zaehle3488(gesprochen, KI_HINWEIS_3488[sprache]), 1, `${fall}: KI-Satz genau einmal`);
+        assert.ok(!gesprochen.includes("?") && !/[[\]]/.test(gesprochen), `${fall}: keine Frage, keine Klammern`);
+      }
       assert.equal(uebersteuerungVon(koerper).agent.first_message, undefined);
     }
   });
@@ -416,8 +422,11 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
   it("E2: leerer Name -> Ersatzname, nie eine leere Stelle", async () => {
     const leer = namensStore3488("   ");
     assert.ok(vorspann3488(anrufIn3488("de"), leer).text.includes("ich bin der KI-Assistent von meinem Auftraggeber,"));
-    const karte = karteGesprochen3488(await koerperFuer({ call: anrufIn3488("de"), store: leer }), "de");
-    assert.ok(karte.includes("ich bin der KI-Assistent von meinem Auftraggeber,"), karte);
+    const koerper = await koerperFuer({ call: anrufIn3488("de"), store: leer });
+    for (const datei of AGENT_DATEIEN) {
+      const karte = karteGesprochen3488(koerper, "de", datei);
+      assert.ok(karte.includes("ich bin der KI-Assistent von meinem Auftraggeber,"), `${datei}: ${karte}`);
+    }
   });
 
   it("G6: ein Name mit Satzzeichen steht im KI-Satz, auch ein Fragezeichen im Namen bricht den Waechter nicht", () => {
