@@ -29,7 +29,6 @@ import {
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
-import { anrufeAbgleichen } from "../telephony/anruf-abgleich.ts";
 import { makeSmtpMailer } from "../smtp-mail.js";
 import { makeBrevoMailer } from "../brevo-mail.js";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
@@ -222,7 +221,7 @@ export async function wireWebLogin({
     bereiche: speicherBereiche(store),
     provision,
     anrufe: async () => {
-      if (anrufAbschluss) await anrufeAbgleichen({ logger: console, leseGespraech: anrufAbschluss.leseGespraech, wege: { ...anrufAbschluss.wege, store } });
+      if (anrufAbschluss) await anrufAbschluss.abgleichen({ logger: console, leseGespraech: anrufAbschluss.leseGespraech, wege: { ...anrufAbschluss.wege, store } });
     },
   };
   const zeitplaeneAnmelden = () =>
