@@ -37,7 +37,9 @@ const GEBUCHT_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quan
   VALUES ($1, $2, NULL, $3, $4, 0, $5, false)`;
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
   VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, $5)`;
-const ANRUFZEILE_SQL = "SELECT status, failure_reason, frist_geld_at FROM call WHERE id = $1";
+const ANRUFZEILE_SQL = `SELECT c.status, c.failure_reason,
+    CASE WHEN f.faellig_um > c.answered_at::timestamptz THEN f.faellig_um END AS geld_geprueft_bis
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'geld' WHERE c.id = $1`;
 const LESEN_WEG_FUNKTION = `CREATE FUNCTION gebuchte_minuten_weg() RETURNS boolean LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Datenbank weg'; END $$`;
 const LESEN_WEG_REGEL = "CREATE POLICY gebuchte_minuten_weg ON usage_event AS RESTRICTIVE FOR SELECT USING (gebuchte_minuten_weg())";
@@ -195,7 +197,7 @@ async function anrufzeile(srv, callId) {
 const wacheHatGeprueft = (t, srv, callId) =>
   srv.warteBis(t, async () => {
     const zeile = await anrufzeile(srv, callId);
-    return zeile.status !== "active" || zeile.frist_geld_at ? zeile : null;
+    return zeile.status !== "active" || zeile.geld_geprueft_bis ? zeile : null;
   });
 
 const wacheMeldetErschoepft = (callId) => `Restminuten aufgebraucht (call=${callId})`;
@@ -222,7 +224,7 @@ test("Haengt das Speichern, meldet die Minuten-Wache den laufenden Anruf eines K
     const zeile = await wacheHatGeprueft(t, srv, callId);
 
     assert.equal(zeile.status, "active", `20 Restminuten: die Wache beendet den Anruf nicht, obwohl das Speichern hing (Grund ${zeile.failure_reason})`);
-    assert.ok(zeile.frist_geld_at, "die Wache traegt die naechste Pruefung ein");
+    assert.ok(zeile.geld_geprueft_bis, "die Wache traegt die naechste Pruefung ein");
   });
 });
 
@@ -251,6 +253,6 @@ test("Scheitert das Lesen der gebuchten Minuten, meldet die Minuten-Wache den la
     await anrufLaeuft(srv, callId);
 
     await srv.warteBis(t, () => srv.stdout.includes(wacheMeldetErschoepft(callId)));
-    assert.equal((await anrufzeile(srv, callId)).frist_geld_at, null, "Lesefehler: die Wache traegt keine naechste Pruefung ein, als liefe der Anruf weiter");
+    assert.equal((await anrufzeile(srv, callId)).geld_geprueft_bis, null, "Lesefehler: die Wache traegt keine naechste Pruefung ein, als liefe der Anruf weiter");
   });
 });
