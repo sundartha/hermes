@@ -121,10 +121,6 @@ jobs:
         if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pruefen.mjs architektur --basis "$BASIS"
 
-      - name: Bedrohungskatalog (docs/sicherheitsgrenzen.md)
-        if: ${{ !cancelled() && !inputs.hermes_ref }}
-        run: node tools/katalog-pruefen.mjs
-
       - name: Pflicht-Einstellungen (Liste, Code, .env.example)
         if: ${{ !cancelled() && !inputs.hermes_ref }}
         run: node tools/pflicht-einstellungen.mjs

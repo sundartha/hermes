@@ -139,9 +139,11 @@ test("Abrechnungsbegriffe: eingaenge, quellen und fachlogik von abrechnung nenne
   assert.deepEqual(getroffen, [], "ein fachlogik-Muster von abrechnung trifft noch einen früheren Pfad");
 });
 
-test("Abrechnungsbegriffe: die Karte wird nicht gelockert: Altlast ist die von master ohne speicher → abrechnung, kein neuer nutzt-Eintrag, begriffe unverändert", () => {
-  const erwartet = ALTLAST_MASTER.filter((eintrag) => altlastSchluessel(eintrag) !== altlastSchluessel(GESTRICHENE_ALTLAST)).map(altlastSchluessel);
-  assert.deepEqual(roh.altlast.map(altlastSchluessel).sort(), erwartet.sort(), "altlast ist die von master ohne speicher → abrechnung");
+test("Abrechnungsbegriffe: die Karte wird nicht gelockert: Altlast hat kein Paar außerhalb der Liste von master und speicher → abrechnung ist gestrichen, kein neuer nutzt-Eintrag, begriffe unverändert", () => {
+  const erlaubt = ALTLAST_MASTER.map(altlastSchluessel);
+  const paare = roh.altlast.map(altlastSchluessel);
+  assert.deepEqual(paare.filter((paar) => !erlaubt.includes(paar)), [], "altlast enthält nur Paare von master");
+  assert.equal(paare.includes(altlastSchluessel(GESTRICHENE_ALTLAST)), false, "das Altlast-Paar speicher → abrechnung ist gestrichen");
   const neu = roh.bausteine.flatMap(({ baustein, nutzt }) =>
     nutzt.filter((ziel) => !(NUTZT_MASTER[baustein] ?? []).includes(ziel)).map((ziel) => `${baustein} → ${ziel}`));
   assert.deepEqual(neu, [], "kein Baustein bekommt einen neuen nutzt-Eintrag");

@@ -257,7 +257,6 @@
     "test/werkzeuge/mutation-haengende-testdatei.test.js",
     "test/werkzeuge/mutation-zeilen-abdeckung.test.js",
     "test/werkzeuge/nachtlauf-vorfall.test.js",
-    "test/werkzeuge/sofort-pruefen-architektur.test.js",
     "test/werkzeuge/staging-deploy-vorfall.test.js",
     "test/werkzeuge/vorfall-anbieterstatus.test.js"
   ]

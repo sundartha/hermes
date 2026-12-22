@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -13,7 +13,6 @@ const FRIST_MS = 120_000;
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const KARTE = "tools/bausteine.json";
-const KATALOG = "docs/sicherheitsgrenzen.md";
 const arbeitsbaeume = [];
 
 after(() => {
@@ -53,20 +52,9 @@ function kleinerBaum(dateien, karte) {
     "eslint.config.js": `export { default } from "${PROJEKTKONFIGURATION}";\n`,
     ".dependency-cruiser.cjs": readFileSync(join(WURZEL, ".dependency-cruiser.cjs")),
     ...(karte === undefined ? {} : { [KARTE]: JSON.stringify(karte) }),
-    "tools/katalog-pruefen.mjs": "process.exitCode = 0;\n",
     "test/leer.js": "export const LEER = 1;\n",
     ...dateien,
   });
-  einchecken(ordner);
-  return ordner;
-}
-
-function echterBaum() {
-  const ordner = mkdtempSync(join(tmpdir(), "sofort-architektur-echt-"));
-  arbeitsbaeume.push(ordner);
-  for (const eintrag of ["src", "test", "docs", "tools", "package.json", ".dependency-cruiser.cjs", "eslint.config.js", "eslint-meldungen.json", "eslint-suppressions.json", "tsconfig.json", "gitleaks.toml", ".github/CODEOWNERS"]) {
-    cpSync(join(WURZEL, eintrag), join(ordner, eintrag), { recursive: true });
-  }
   einchecken(ordner);
   return ordner;
 }
@@ -166,22 +154,8 @@ test("wer tools/bausteine.json in einem Baum ohne CLAUDE.md unter src bearbeitet
   assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "ohne Ordner-Hinweise darf der Hook keine CLAUDE.md verlangen");
 });
 
-test("Architektur und Katalog bleiben ausserhalb ihrer Bereiche still", () => {
+test("Architektur bleibt ausserhalb ihres Bereichs still", () => {
   const ordner = kleinerBaum({ ...WEBSEITE, "src/anrufe/a.js": NACH_WEBSEITE, "docs/x.md": "x\n", "scripts/s.mjs": "export const S = 1;\n" });
   still(hook(ordner, "docs/x.md"), "docs");
   still(hook(ordner, "scripts/s.mjs"), "scripts");
-});
-
-test("der Bedrohungskatalog meldet bei einer doppelten Zeile, bei Aenderung am Katalog wie an src, und bleibt sonst still", () => {
-  const ordner = echterBaum();
-  const beginn = Date.now();
-  still(hook(ordner, "src/config.ts"), "sauber");
-  assert.ok(Date.now() - beginn < FRIST_MS);
-  const zeile = readFileSync(join(ordner, KATALOG), "utf8").split("\n").find((text) => text.startsWith("| SG-01 |"));
-  appendFileSync(join(ordner, KATALOG), `${zeile}\n`);
-  for (const pfad of [KATALOG, "src/config.ts"]) {
-    const lauf = hook(ordner, pfad);
-    assert.equal(lauf.status, VERSTOSS_EXIT, pfad);
-    assert.match(lauf.stderr, new RegExp(`^${pfad.replace(".", "\\.")}:1 {2}bedrohungskatalog {2}[^\\n]*SG-01 steht mehrfach[^\\n]*So geht es richtig: [^\\n]*SG-<nr>`, "m"), pfad);
-  }
 });

@@ -56,6 +56,8 @@ test("Z-A8: runSweepTick laeuft mit den echten Rueckgaben beider Wachen-Fabriken
     ...fakeDeps(),
     config: withConfigNamespaces({ paymentEnabled: false, priceDriftMinIntervalMs: 0 }),
     lesePreis: async () => ({}),
+    meldeBetreiberNotiz: async () => {},
+    meldeVollBefund: async () => {},
   });
   const uebrigeLaeufe = {
     provisioning: { settleDueNumberMonthMeters: async () => ({}) },

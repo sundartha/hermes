@@ -5,6 +5,7 @@ import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kundeAttrappe } from "../helpers.js";
 
 const PLATFORM_CAP_EUR_TEXT = "7.79";
 
@@ -12,6 +13,7 @@ function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 35
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,
     usageOf: () => bucket,

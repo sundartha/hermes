@@ -65,7 +65,6 @@ function probeRepo(aenderungen) {
   legeAn(ordner, "src/b.js", B_VORHER);
   legeAn(ordner, "src/c.js", C_INHALT);
   legeAn(ordner, "test/a.test.js", "");
-  legeAn(ordner, "tools/katalog-pruefen.mjs", "");
   legeAn(ordner, "node_modules/.bin/depcruise", `#!/bin/sh\necho '${LEERER_GRAPH}'\n`);
   chmodSync(join(ordner, "node_modules/.bin/depcruise"), AUSFUEHRBAR);
   imRepo(ordner, "add", "--", ".");

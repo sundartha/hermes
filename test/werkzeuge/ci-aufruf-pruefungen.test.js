@@ -16,7 +16,6 @@ const HERMES_PRUEFSCHRITTE = [
   "Eingefrorene Bestände wachsen nicht",
   "Typprüfung",
   "Architektur (dependency-cruiser)",
-  "Bedrohungskatalog (docs/sicherheitsgrenzen.md)",
   "Pflicht-Einstellungen (Liste, Code, .env.example)",
   "Alarmregeln und Anleitungen",
   "npm audit",

@@ -9,7 +9,7 @@ import { makeDefaultState } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { warteBis } from "../pg-helpers.js";
+import { makePgTestStore, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -63,17 +63,28 @@ function fakeProvisioning() {
   };
 }
 
-async function startOnboardApp({ state = baseState(), config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
+function zustandsSpeicher(state) {
+  return {
+    load: () => state,
+    save: () => {},
+    withStoreLock: (fn) => Promise.resolve().then(fn),
+    resolveTenant: () => null,
+  };
+}
+
+async function onboardSpeicher(state) {
+  if (state) return zustandsSpeicher(state);
+  const { store } = await makePgTestStore();
+  return store;
+}
+
+async function startOnboardApp({ state, config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
+  const store = await onboardSpeicher(state);
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: {
-        load: () => state,
-        save: () => {},
-        withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: () => null,
-      },
+      store,
       config,
       audit: () => {},
       provisioning,
@@ -85,7 +96,7 @@ async function startOnboardApp({ state = baseState(), config = onboardConfig(), 
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state,
+    state: store.load(),
     provisioning,
     close: () => new Promise((r) => server.close(r)),
   };
@@ -143,7 +154,7 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
 });
 
 test("Globaler Cap (Kosten-Notbremse) blockt -> 429", async () => {
-  const app = await startOnboardApp({ config: onboardConfig({ maxNumbers: 1 }) });
+  const app = await startOnboardApp({ state: baseState(), config: onboardConfig({ maxNumbers: 1 }) });
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(res.status, 429);

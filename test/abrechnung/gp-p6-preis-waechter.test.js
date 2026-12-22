@@ -7,6 +7,7 @@ import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
 import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
+import { meldeBetreiberNotiz, meldeVollBefund } from "../../src/anrufe/eingang.ts";
 import { makeStripeStub } from "../helpers.js";
 import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -89,6 +90,8 @@ function baueWaechter({ t, preise = GESUNDE_PREISE, config: cfg = fakeConfig(), 
       },
     },
     lesePreis,
+    meldeBetreiberNotiz,
+    meldeVollBefund,
   };
   const watch = makePriceDriftWatch(deps);
   return {
@@ -360,7 +363,7 @@ test("h7a Abruffehler eines Tarifs wird mit Fehlertext geloggt, auch ohne Error-
     throw "kaputt";
   };
   try {
-    const watch = makePriceDriftWatch({ store, config, audit: () => {}, messaging: null, mailer: null, lesePreis });
+    const watch = makePriceDriftWatch({ store, config, audit: () => {}, messaging: null, mailer: null, lesePreis, meldeBetreiberNotiz, meldeVollBefund });
     await zurZeit(t, T0, () => watch.runPriceDriftSweep());
   } finally {
     console.warn = original;
@@ -380,6 +383,8 @@ function baueBeobachtung({ t, preise, config: cfg = fakeConfig(), store = fakeSt
     messaging: () => ({ sendSms: async (...argumente) => beobachtet.nachrichten.push(JSON.stringify(argumente)) }),
     mailer: { sendMail: async (...argumente) => beobachtet.nachrichten.push(JSON.stringify(argumente)) },
     lesePreis: async (priceId) => preise(priceId),
+    meldeBetreiberNotiz,
+    meldeVollBefund,
   };
   const watch = makePriceDriftWatch(deps);
   return {
