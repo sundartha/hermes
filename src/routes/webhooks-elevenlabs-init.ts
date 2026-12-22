@@ -57,7 +57,7 @@ interface Bindung {
 }
 
 interface Speicher extends InitiationsSpeicher {
-  aktiveAnrufeAlle(): Promise<Anruf[]>;
+  aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: unknown): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
   leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
@@ -210,7 +210,7 @@ function keinAnruf({
 
 async function aktiverElInboundCallMitToken(store: Speicher, token: unknown): Promise<Anruf | null> {
   if (!token) return null;
-  const calls = await store.aktiveAnrufeAlle();
+  const calls = await store.aktiveAnrufeMitSchluessel("streamToken",token);
   return (
     calls.find(
       (call: Anruf) =>
