@@ -1,5 +1,5 @@
-SET lock_timeout = '120s';
-SET statement_timeout = '300s';
+SET lock_timeout = '10s';
+SET statement_timeout = '12s';
 CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_seq_idx ON call (tenant_id, seq DESC);
 CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_aktiv_idx ON call (tenant_id) WHERE status = 'active';
 CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_started_at_idx ON call (tenant_id, started_at COLLATE "C");
