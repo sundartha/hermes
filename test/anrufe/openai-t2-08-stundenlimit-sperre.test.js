@@ -7,7 +7,8 @@ import { DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
-import { terminateAndBillCall, billThunk } from "../../src/telephony/call-termination.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -299,7 +300,7 @@ async function startTestApp({ store, config, waehleWirft = null }) {
       outboundGates,
       callQuotaDenial,
       voiceControl: () => ({}),
-      terminateAndBillCall,
+      terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       hangUpAction: () => null,
       billThunk,
       finishCall: () => {},

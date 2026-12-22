@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
-import { billThunk, warteAufOffeneAbrechnungen } from "../../src/telephony/call-termination.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
 import { config } from "../../src/config.ts";
 import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
@@ -240,13 +240,15 @@ async function hermesMitAbgleich(t) {
   const plaene = [];
   const { buildApp } = await import("../../src/app.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
-  const { zeitplaeneAnmelden } = await buildApp(mitTexterzeugung(abhaengigkeitenFuerApp({ ...pg, elevenlabs, plaene })));
+  const { neueAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
+  const abrechnungsverfolgung = neueAbrechnungsverfolgung();
+  const { zeitplaeneAnmelden } = await buildApp({ ...mitTexterzeugung(abhaengigkeitenFuerApp({ ...pg, elevenlabs, plaene })), abrechnungsverfolgung });
   await zeitplaeneAnmelden();
   const plan = plaene.find((eintrag) => eintrag.name === "abgleich");
   assert.ok(plan, "buildApp meldet den Zeitplan abgleich an");
   const laufen = async () => {
     await imAbgleichLauf.run(true, () => plan.lauf.lauf());
-    await warteAufOffeneAbrechnungen();
+    await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
     await pg.store.drainFlushes();
   };
   return { ...pg, elevenlabs, meldungen, laufen };

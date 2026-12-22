@@ -12,7 +12,8 @@ import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { publicCall } from "../../src/store/views.ts";
-import { billThunk, elevenLabsHangUpAction, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { billThunk, elevenLabsHangUpAction } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
@@ -50,7 +51,7 @@ function makeOutbound(store, extra) {
   return makeElevenLabsOutbound({
     store,
     config: elConfig(),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: () => {},
     ...extra,
@@ -148,7 +149,7 @@ test("S1-B: Abbruch auf ein LAUFENDES Gespraech (in-progress, Dauer 0) loescht d
           ? { ok: true, status: HTTP_OK, json: async () => CONVERSATION_IN_PROGRESS }
           : { ok: true, status: HTTP_OK },
       () =>
-        terminateAndBillCall({
+        neueAbrechnungsverfolgung().terminateAndBillCall({
           persistEnd: () => store.endCallRecord(call.id, "cancelled"),
           hangUp: elevenLabsHangUpAction(el.endActiveCall, call),
           bill: () => {},
@@ -193,7 +194,7 @@ test("S1-B: meldet ElevenLabs ein BEENDETES Gespraech mit Dauer 0, bleibt answer
             }
           : { ok: true, status: HTTP_OK },
       () =>
-        terminateAndBillCall({
+        neueAbrechnungsverfolgung().terminateAndBillCall({
           persistEnd: () => store.endCallRecord(call.id, "cancelled"),
           hangUp: elevenLabsHangUpAction(el.endActiveCall, call),
           bill: () => {},

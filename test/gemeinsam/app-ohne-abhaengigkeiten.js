@@ -11,12 +11,13 @@ const leererDienst = new Proxy(function leererDienst() {}, {
 async function stummGebaut(abhaengigkeiten) {
   const { buildApp } = await import("../../src/app.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
+  const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
   const echtesLog = console.log;
   const echterFehler = console.error;
   console.log = () => {};
   console.error = () => {};
   try {
-    return (await buildApp(mitTexterzeugung(abhaengigkeiten))).app;
+    return (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app;
   } finally {
     console.log = echtesLog;
     console.error = echterFehler;
