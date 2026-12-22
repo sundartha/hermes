@@ -16,14 +16,18 @@ import { deniedPrefix, isDenied } from "../begriffe/number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
-import { findActiveNumber, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import { MS_PER_HOUR } from "../utils/timer.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
 type Konfiguration = typeof defaultConfig;
-type Zustand = Parameters<typeof findActiveNumber>[0];
+
+interface EigeneNummer {
+  e164: string;
+  provider?: string | undefined;
+}
 
 interface Sperre {
   kycReached: (stufe: typeof KYC_OUTBOUND_MIN) => boolean;
@@ -49,7 +53,8 @@ interface Speicher extends PausenSpeicher {
   mandantSperreGelesen: (tenantId: string) => Sperre | Promise<Sperre>;
   tenantPrivateNumber: (tenantId: string) => string | null | undefined;
   tenantGeo: (tenantId: string) => { country?: string | null | undefined };
-  load: () => Zustand;
+  aktiveNummerVon: (tenantId: string) => Promise<EigeneNummer | null | undefined>;
+  load: () => unknown;
   countOutboundCallsSince: (
     sinceIso: string,
     filter: { tenantId: string; to?: string },
@@ -149,9 +154,9 @@ function quotaDenialOf(fehler: Fehlschlag, ctx: AblehnungsKontext): OffeneAblehn
   };
 }
 
-export function resolveDialTarget({ store, tenantId, to }: { store: Speicher; tenantId: string; to: string }): string {
+export function resolveDialTarget({ store, tenantId, to, eigeneE164 }: { store: Speicher; tenantId: string; to: string; eigeneE164: string | undefined }): string {
   const homeCountry = homeCountryCode(
-    [store.tenantPrivateNumber(tenantId), findActiveNumber(store.load(), tenantId)?.e164],
+    [store.tenantPrivateNumber(tenantId), eigeneE164],
     store.tenantGeo(tenantId).country,
   );
   return normalizeDialTarget(to, homeCountry);
@@ -335,8 +340,7 @@ export function makeOutboundGates({
     return (await callQuotaError(to, caller, (sinceIso, filter) => store.countOutboundCallsSince(sinceIso, filter))) ?? (await allowlistError(to, caller));
   }
 
-  function outboundFrom(s: Zustand, tenantId: string) {
-    const own = findActiveNumber(s, tenantId);
+  function outboundFrom(own: EigeneNummer | null | undefined) {
     return own ? { fromNumber: own.e164, provider: own.provider, numberRecord: own } : null;
   }
 
@@ -353,6 +357,8 @@ export function makeOutboundGates({
       grund: "herkunft",
     };
   }
+
+  const eigeneNummern = new WeakMap<Kontext, EigeneNummer | null | undefined>();
 
   const deny = (status: number, body: { error: string }, audit: OffeneAblehnung["audit"] = null) => ({
     status,
@@ -394,11 +400,14 @@ export function makeOutboundGates({
     },
     {
       name: "normalize_target",
-      run(ctx) {
+      async run(ctx) {
+        const eigene = await store.aktiveNummerVon(ctx.tenantId);
+        eigeneNummern.set(ctx, eigene);
         ctx.to = resolveDialTarget({
           store,
           tenantId: ctx.tenantId,
           to: ctx.to,
+          eigeneE164: eigene?.e164,
         });
         return null;
       },
@@ -489,7 +498,7 @@ export function makeOutboundGates({
     {
       name: "resolve_outbound",
       run(ctx) {
-        const o = outboundFrom(store.load(), ctx.tenantId);
+        const o = outboundFrom(eigeneNummern.get(ctx));
         if (!o) {
           return deny(
             403,

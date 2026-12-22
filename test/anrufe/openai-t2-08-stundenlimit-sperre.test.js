@@ -230,6 +230,10 @@ function speicherMitGates({ numbers }) {
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: numbers.map(nummer) }),
+    aktiveNummerVon: async (tenantId) => {
+      const eintrag = numbers.find((kandidat) => kandidat.tenantId === tenantId);
+      return eintrag ? nummer(eintrag) : null;
+    },
     numberRecordByE164: async (e164) => {
       const eintrag = numbers.find((kandidat) => kandidat.e164 === e164);
       return eintrag ? nummer(eintrag) : null;

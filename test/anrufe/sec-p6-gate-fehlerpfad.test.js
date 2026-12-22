@@ -41,6 +41,8 @@ function kettenStore(overrides = {}) {
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: "+491700000000", registrierung: "phnum_secp6" })],
     }),
+    aktiveNummerVon: async (tenantId) =>
+      vorspannSeedNummer({ tenantId, nummer: "+491700000000", registrierung: "phnum_secp6" }),
     numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_secp6" }),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice", settings: { allowResearch: false } }),
@@ -192,6 +194,7 @@ const KETTEN_QUELLEN = Object.freeze({
   anrufpauseGelesen: VARIANTE.STANDARD,
   tenantPrivateNumber: VARIANTE.STANDARD,
   load: VARIANTE.STANDARD,
+  aktiveNummerVon: VARIANTE.STANDARD,
   tenantGeo: VARIANTE.STANDARD,
   kycReached: VARIANTE.STANDARD,
   tenantContext: VARIANTE.STANDARD,

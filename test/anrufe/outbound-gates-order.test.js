@@ -76,9 +76,15 @@ function defaultConfig() {
   };
 }
 
+function mitAktiverNummer(store) {
+  const aktiveNummerVon = async (tenantId) =>
+    store.load().numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status === "active") ?? null;
+  return { aktiveNummerVon, ...store };
+}
+
 function makeDeps(o = {}) {
   return {
-    store: mitSperreGelesen({ ...defaultStore(), ...o.store }),
+    store: mitSperreGelesen(mitAktiverNummer({ ...defaultStore(), ...o.store })),
     config: withConfigNamespaces({ ...defaultConfig(), ...o.config }),
     requestTenant: o.requestTenant ?? (() => "T"),
     internalIdentity: o.internalIdentity ?? (() => null),
@@ -88,6 +94,11 @@ function makeDeps(o = {}) {
 }
 
 const gateBy = (gates, name) => gates.find((g) => g.name === name);
+
+async function bisAbsender(gates, ctx) {
+  const ablehnung = await gateBy(gates, "normalize_target").run(ctx);
+  return ablehnung ?? gateBy(gates, "resolve_outbound").run(ctx);
+}
 
 function baseCtx(overrides = {}) {
   return {
@@ -354,7 +365,7 @@ test("assistant_context: Flag an + ungueltiger Kontext -> 400, audit null", asyn
 
 test("resolve_outbound: keine aktive Tenant-Nummer -> 403 grund=keine_tenant_nummer", async () => {
   const { gates } = makeOutboundGates(makeDeps({ store: { load: () => ({ numbers: [] }) } }));
-  const denial = await gateBy(gates, "resolve_outbound").run(baseCtx());
+  const denial = await bisAbsender(gates, baseCtx());
   assert.equal(denial.status, 403);
   assert.equal(
     denial.audit.detail,
@@ -425,7 +436,7 @@ const FR_DID_STORE = {
 test("resolve_outbound: Herkunfts-Gate - DE-Tenant, DE-Ziel, US-DID -> 403 grund=herkunft", async () => {
   const { gates } = makeOutboundGates(makeDeps({ store: FR_DID_STORE }));
   const ctx = baseCtx();
-  const denial = await gateBy(gates, "resolve_outbound").run(ctx);
+  const denial = await bisAbsender(gates, ctx);
   assert.equal(denial.status, 403);
   assert.equal(denial.audit.detail, `to=${VALID_TO} grund=herkunft tenant=T requestedBy=owner`);
   assert.equal(
@@ -438,7 +449,7 @@ test("resolve_outbound: Herkunfts-Gate - DE-Tenant, DE-Ziel, US-DID -> 403 grund
 test("resolve_outbound: Glueckspfad - eigene DE-DID zum DE-Ziel bleibt erlaubt", async () => {
   const { gates } = makeOutboundGates(makeDeps());
   const ctx = baseCtx();
-  assert.equal(await gateBy(gates, "resolve_outbound").run(ctx), null);
+  assert.equal(await bisAbsender(gates, ctx), null);
   assert.equal(ctx.fromNumber, "+491700000000");
   assert.equal(ctx.outboundProvider, "telnyx");
   assert.ok(ctx.numberRecord, "numberRecord bleibt der Geo-Anker der Sprachaufloesung");
@@ -447,7 +458,7 @@ test("resolve_outbound: Glueckspfad - eigene DE-DID zum DE-Ziel bleibt erlaubt",
 test("resolve_outbound: echter Auslandsanruf (DE-Tenant, GB-Ziel, DE-DID) bleibt erlaubt", async () => {
   const { gates } = makeOutboundGates(makeDeps());
   assert.equal(
-    await gateBy(gates, "resolve_outbound").run(baseCtx({ to: FREMDES_ZIEL_GB })),
+    await bisAbsender(gates, baseCtx({ to: FREMDES_ZIEL_GB })),
     null,
     "die Sperre trifft NUR Inlandsanrufe - Auslandstelefonie bleibt unberuehrt",
   );
@@ -458,7 +469,7 @@ test("resolve_outbound: ohne bekanntes Tenant-Herkunftsland faellt kein Urteil",
     makeDeps({ store: { ...US_DID_STORE, tenantGeo: () => ({ country: null }) } }),
   );
   assert.equal(
-    await gateBy(gates, "resolve_outbound").run(baseCtx()),
+    await bisAbsender(gates, baseCtx()),
     null,
     "ein Anruf, von dem niemand weiss, ob er ein Inlandsanruf ist, wird nicht abgelehnt",
   );
@@ -467,7 +478,7 @@ test("resolve_outbound: ohne bekanntes Tenant-Herkunftsland faellt kein Urteil",
 test("resolve_outbound: gesetztes FORCE_NUMBER_COUNTRY ist der Betriebs-Ack -> kein Herkunfts-Deny", async () => {
   const { gates } = makeOutboundGates(makeDeps({ store: US_DID_STORE }));
   assert.equal(
-    await gateBy(gates, "resolve_outbound").run(baseCtx()),
+    await bisAbsender(gates, baseCtx()),
     null,
     "der erklaerte Override haelt den Live-Pfad offen - die Sichtbarkeit traegt der Boot-Guard",
   );
