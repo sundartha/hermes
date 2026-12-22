@@ -22,7 +22,7 @@ async function fehlerZeilenBei(pfad, fehler) {
     load: () => {
       throw fehler;
     },
-    aktiveAnrufeAlle: async () => {
+    aktiveAnrufeMitSchluessel: async () => {
       throw fehler;
     },
   };

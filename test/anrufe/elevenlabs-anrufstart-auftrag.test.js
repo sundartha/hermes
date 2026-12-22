@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -8,6 +7,7 @@ import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "..
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
 
@@ -64,8 +64,6 @@ async function vorspannInit(srv, identity, auftrag = {}) {
 }
 
 const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.goal === OBJECTIVE);
-
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 
 const PLATZHALTER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const LEER = "";
@@ -155,45 +153,44 @@ test("EL-START T6: die harten Verbote und der Kontext des Auftrags erreichen den
 const EN_PROMPT = LOCALES.en.prompt;
 const VORRANG_SATZ = EN_PROMPT.mandate.constraintsPrecedence.trim();
 
-function vorlagenPrompt() {
-  const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
-  const agent = vorlage.agent.conversation_config.agent;
-  return agent.prompt.prompt;
-}
+const agentPrompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
-const materialMitVorlage = (inhalt) =>
-  [agentMaterial(inhalt), rendern(vorlagenPrompt(), inhalt.dynamic_variables)].join("\n");
+const materialMitAgentDatei = (inhalt, datei) =>
+  [agentMaterial(inhalt), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");
 
 async function vorrangLauf(auftrag) {
   return withVorspann(
     { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
     async ({ srv }) => {
       const inhalt = await vorspannInit(srv, null, auftrag);
-      return { variablen: inhalt.dynamic_variables, material: materialMitVorlage(inhalt) };
+      const materialien = AGENT_DATEIEN.map((datei) => [datei, materialMitAgentDatei(inhalt, datei)]);
+      return { variablen: inhalt.dynamic_variables, materialien };
     },
   );
 }
 
 test("EL-START T6 (Vorrang): der Vorrang-Satz erreicht den Agenten nur zusammen mit den Verboten", async (ctx) => {
   await ctx.test("ohne Verbote: kein Vorrang-Satz im Material, constraints leer", async () => {
-    const { variablen, material } = await vorrangLauf({});
+    const { variablen, materialien } = await vorrangLauf({});
     assert.equal(
       variablen.constraints,
       LEER,
       `ohne Verbote traegt {{constraints}} den leeren String - nicht Text, nicht undefined (eine vom Prompt referenzierte, aber nicht gelieferte Variable bricht das Gespraech stumm ab): ${JSON.stringify(variablen.constraints)}`,
     );
-    assert.ok(
-      !enthaelt(material, VORRANG_SATZ),
-      `der Agent bekommt den Vorrang von Verboten zugesagt, die dieser Auftrag nicht hat - er kann sich daraufhin Grenzen ausdenken oder sein Mandat abschwaechen. Material: ${material}`,
-    );
+    for (const [datei, material] of materialien)
+      assert.ok(
+        !enthaelt(material, VORRANG_SATZ),
+        `${datei}: der Agent bekommt den Vorrang von Verboten zugesagt, die dieser Auftrag nicht hat - er kann sich daraufhin Grenzen ausdenken oder sein Mandat abschwaechen. Material: ${material}`,
+      );
   });
 
   await ctx.test("mit Verboten: derselbe Sucher findet ihn (Positiv-Kontrolle)", async () => {
-    const { material } = await vorrangLauf({ constraints: CONSTRAINTS });
-    assert.ok(
-      enthaelt(material, VORRANG_SATZ),
-      `die Verbote reisen ohne ihren Vorrang - aus "entscheide frei, aber hoechstens 40 Euro" wird am Anbieter wieder "entscheide frei". Material: ${material}`,
-    );
+    const { materialien } = await vorrangLauf({ constraints: CONSTRAINTS });
+    for (const [datei, material] of materialien)
+      assert.ok(
+        enthaelt(material, VORRANG_SATZ),
+        `${datei}: die Verbote reisen ohne ihren Vorrang - aus "entscheide frei, aber hoechstens 40 Euro" wird am Anbieter wieder "entscheide frei". Material: ${material}`,
+      );
   });
 });
 
@@ -252,7 +249,8 @@ test("EL-START T9: das Briefing des Auftraggebers erreicht den Agenten des Anbie
   await withVorspann(
     { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
     async ({ srv }) => {
-      const material = materialMitVorlage(await vorspannInit(srv, null, { briefing: BRIEFING }));
+      const inhalt = await vorspannInit(srv, null, { briefing: BRIEFING });
+      const material = agentMaterial(inhalt);
 
       await ctx.test("Vorbedingung: das Briefing steht am Call-Datensatz", async () => {
         const call = (await ownCalls(srv))[0];
@@ -270,12 +268,14 @@ test("EL-START T9: das Briefing des Auftraggebers erreicht den Agenten des Anbie
         },
       );
 
-      await ctx.test("der Wortlaut des Briefings erreicht den Agenten", () => {
-        assert.ok(
-          enthaelt(material, BRIEFING_KERN),
-          `das Briefing ("${BRIEFING_KERN}") erreicht den Agenten NICHT - weder als dynamische Variable noch ueber den gerenderten Vorlagen-Prompt. Es steht am Call-Datensatz und wird von diesem Weg nie gelesen: der Agent fuehrt das Gespraech ohne den Hintergrund, den der Auftraggeber ihm ausdruecklich mitgegeben hat. Material: ${material}`,
-        );
-      });
+      for (const datei of AGENT_DATEIEN) {
+        await ctx.test(`${datei}: der Wortlaut des Briefings erreicht den Agenten`, () => {
+          assert.ok(
+            enthaelt(materialMitAgentDatei(inhalt, datei), BRIEFING_KERN),
+            `das Briefing ("${BRIEFING_KERN}") erreicht den Agenten NICHT - weder als dynamische Variable noch ueber den gerenderten Vorlagen-Prompt. Es steht am Call-Datensatz und wird von diesem Weg nie gelesen: der Agent fuehrt das Gespraech ohne den Hintergrund, den der Auftraggeber ihm ausdruecklich mitgegeben hat. Material: ${materialMitAgentDatei(inhalt, datei)}`,
+          );
+        });
+      }
     },
   );
 });
@@ -303,40 +303,44 @@ test("EL-START T10: die Buchungs-Grenze des Agenten folgt dem Mandat DIESES Anru
   await ctx.test(
     "ohne Mandat: die OHNE-Mandat-Grenze erreicht den Agenten, die MIT-Variante nicht",
     async () => {
-      const { material } = await vorrangLauf({});
-      assert.ok(
-        enthaelt(material, OBJECTIVE),
-        `Positiv-Kontrolle: der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-      );
-      assert.ok(
-        enthaelt(material, BUCHUNG_OHNE_MANDAT),
-        `ohne Mandat fehlt dem Agenten die Buchungs-Grenze des Bestands ("${BUCHUNG_OHNE_MANDAT}") - was er stattdessen liest, ist ein statischer Vorlagen-Satz, der pro Anruf nicht wechseln kann. Material: ${material}`,
-      );
-      assert.ok(
-        !enthaelt(material, BUCHUNG_MIT_MANDAT),
-        `der Agent bekommt ohne jedes Mandat die MIT-Mandat-Grenze zugesagt ("was dein Spielraum deckt, sagst du selbst zu") - er sagt dann etwas verbindlich zu, wozu ihn niemand ermaechtigt hat. Material: ${material}`,
-      );
+      const { materialien } = await vorrangLauf({});
+      for (const [datei, material] of materialien) {
+        assert.ok(
+          enthaelt(material, OBJECTIVE),
+          `${datei}: Positiv-Kontrolle: der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
+        );
+        assert.ok(
+          enthaelt(material, BUCHUNG_OHNE_MANDAT),
+          `${datei}: ohne Mandat fehlt dem Agenten die Buchungs-Grenze des Bestands ("${BUCHUNG_OHNE_MANDAT}") - was er stattdessen liest, ist ein statischer Vorlagen-Satz, der pro Anruf nicht wechseln kann. Material: ${material}`,
+        );
+        assert.ok(
+          !enthaelt(material, BUCHUNG_MIT_MANDAT),
+          `${datei}: der Agent bekommt ohne jedes Mandat die MIT-Mandat-Grenze zugesagt ("was dein Spielraum deckt, sagst du selbst zu") - er sagt dann etwas verbindlich zu, wozu ihn niemand ermaechtigt hat. Material: ${material}`,
+        );
+      }
     },
   );
 
   await ctx.test(
     "mit decide_freely: die MIT-Mandat-Grenze erreicht den Agenten, die OHNE-Variante nicht",
     async () => {
-      const { variablen, material } = await vorrangLauf({
+      const { variablen, materialien } = await vorrangLauf({
         mandate: { decide_freely: WEICHE_SPIELRAUM },
       });
       assert.ok(
         enthaelt(variablen.mandate, WEICHE_SPIELRAUM),
         `Vorbedingung: der Spielraum reist nicht einmal als Wert mit - {{mandate}}=${JSON.stringify(variablen.mandate)}`,
       );
-      assert.ok(
-        enthaelt(material, BUCHUNG_MIT_MANDAT),
-        `der Auftraggeber hat den Agenten ausdruecklich entscheiden lassen ("${WEICHE_SPIELRAUM}"), aber die Buchungs-Grenze wechselt nicht mit ("${BUCHUNG_MIT_MANDAT}") - der Agent liest sein Mandat und daneben die Anweisung, trotzdem nur eine Nachricht aufzunehmen. Material: ${material}`,
-      );
-      assert.ok(
-        !enthaelt(material, BUCHUNG_OHNE_MANDAT),
-        `neben dem Mandat steht weiterhin die OHNE-Mandat-Grenze - zwei Saetze, die einander widersprechen, und welcher gewinnt, entscheidet der Anruf. Material: ${material}`,
-      );
+      for (const [datei, material] of materialien) {
+        assert.ok(
+          enthaelt(material, BUCHUNG_MIT_MANDAT),
+          `${datei}: der Auftraggeber hat den Agenten ausdruecklich entscheiden lassen ("${WEICHE_SPIELRAUM}"), aber die Buchungs-Grenze wechselt nicht mit ("${BUCHUNG_MIT_MANDAT}") - der Agent liest sein Mandat und daneben die Anweisung, trotzdem nur eine Nachricht aufzunehmen. Material: ${material}`,
+        );
+        assert.ok(
+          !enthaelt(material, BUCHUNG_OHNE_MANDAT),
+          `${datei}: neben dem Mandat steht weiterhin die OHNE-Mandat-Grenze - zwei Saetze, die einander widersprechen, und welcher gewinnt, entscheidet der Anruf. Material: ${material}`,
+        );
+      }
     },
   );
 });

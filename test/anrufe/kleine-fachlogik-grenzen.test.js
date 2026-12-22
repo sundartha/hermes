@@ -5,8 +5,8 @@ import {
   stripResultEvidence,
   resultCardView,
   evidenceRetentionEnabled,
-} from "../../src/call-result.ts";
-import { memoryLine, budgetedMemoryLines } from "../../src/call-memory.ts";
+} from "../../src/begriffe/call-result.ts";
+import { memoryLine, budgetedMemoryLines } from "../../src/begriffe/call-memory.ts";
 
 const ohne = { evidenceAllowed: false };
 

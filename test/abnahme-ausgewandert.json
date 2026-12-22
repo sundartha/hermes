@@ -20,7 +20,7 @@
   {
     "id": "AS2",
     "file": "test/anrufe/el-stimme-abnahme.test.js",
-    "test": "[abgenommen AS2] Vorlage traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt",
+    "test": "[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt",
     "seit": "2026-09-03"
   },
   {
@@ -38,7 +38,7 @@
   {
     "id": "AS5",
     "file": "test/anrufe/el-stimme-abnahme.test.js",
-    "test": "[abgenommen AS5] Vorlage pinnt die zwei Filler-Stellschrauben als Besitz (Feldname, beide Pfade, SOLL-Wert, Aenderungsweg) und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false",
+    "test": "[abgenommen AS5] jede Agent-Datei traegt die zwei Filler-Stellschrauben und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false",
     "seit": "2026-09-03"
   },
   {

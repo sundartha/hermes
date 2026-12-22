@@ -23,6 +23,8 @@ export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/elevenlabs/**",
   "src/conversation/**",
   "src/anrufe/**",
+  "src/begriffe/**",
+  "src/utils/ergebnis-oder-null.ts",
   "scripts/anruf-probe/**",
 ]);
 export const RENDER_AUSGENOMMENE_PFADE = Object.freeze([

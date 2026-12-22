@@ -107,18 +107,21 @@ const treffer = ({ callId, tenantId, faelligUm, versuche }) => ({
   versuche,
 });
 
-export async function imMandanten(client, tenantId, anweisung) {
+export async function imMandantenArbeit(client, tenantId, arbeit) {
   await client.query("BEGIN");
   try {
     await client.query(KONTEXT_SQL, [tenantId]);
-    const { rows } = await client.query(...anweisung);
+    const ergebnis = await arbeit();
     await client.query("COMMIT");
-    return rows;
+    return ergebnis;
   } catch (fehler) {
     await client.query("ROLLBACK");
     throw fehler;
   }
 }
+
+export const imMandanten = (client, tenantId, anweisung) =>
+  imMandantenArbeit(client, tenantId, async () => (await client.query(...anweisung)).rows);
 
 const alsTreffer = (zeile) =>
   treffer({ callId: zeile.id, tenantId: zeile.tenant_id, faelligUm: zeile.faellig_um, versuche: zeile.versuche });

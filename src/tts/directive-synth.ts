@@ -1,4 +1,4 @@
-import { AGENT_STIMME } from "../conversation/elevenlabs-agent-config.ts";
+import { agentStimme } from "../conversation/elevenlabs-agent-config.ts";
 import { anfrage } from "../utils/anfrage.ts";
 import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
 import { providerSupports, CAPABILITY } from "../telephony/registry.ts";
@@ -10,7 +10,7 @@ import {
   type RedirectDirective,
   type SayMitStimme,
 } from "../telephony/directives.ts";
-import { ergebnisOderNull } from "../telephony/ergebnis-oder-null.ts";
+import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
@@ -169,8 +169,7 @@ export function makeDirectiveSynth({ config, ttsStore, store, onQuotaWarning }: 
     const stimme = {
       ...config.voice.elevenLabsPlayTts,
       voiceId,
-      ...(AGENT_STIMME.model ? { model: AGENT_STIMME.model } : {}),
-      ...(AGENT_STIMME.voiceSettings ? { voiceSettings: AGENT_STIMME.voiceSettings } : {}),
+      ...agentStimme(),
     };
     const result = await synthesizeSpeechStream(sprechtext(text, stimme.model), synthOptionen(stimme));
     if (!result.ok) return result;

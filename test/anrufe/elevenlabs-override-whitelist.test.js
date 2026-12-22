@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -8,7 +7,7 @@ import {
   assertEroeffnungGeprueft,
   overrideValueAtPath,
 } from "../../src/elevenlabs/convai.ts";
-import { wertAnPfad } from "../../scripts/lib/elevenlabs-besitz.mjs";
+import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import {
   createPhoneNumber,
@@ -101,8 +100,6 @@ test("EL-OVERRIDE: ein leeres Override-Objekt setzt nichts und geht durch", asyn
   assert.doesNotThrow(() => assertEroeffnungGeprueft(body, CALL_ID, {}), "ein leeres Objekt setzt keinen Pfad - nichts zu verbieten");
 });
 
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
-const OVERRIDE_KARTE_PFAD = "platform_settings.overrides.conversation_config_override";
 
 function truePfade(wert, prefix = []) {
   if (wert === true) return [prefix.join(".")];
@@ -112,20 +109,23 @@ function truePfade(wert, prefix = []) {
   return Object.entries(wert).flatMap(([schluessel, kind]) => truePfade(kind, [...prefix, schluessel]));
 }
 
-test("EL-OVERRIDE TEIL 3: die Code-Whitelist und die Besitz-Karte der Vorlage nennen exakt dieselben zwei Pfade", () => {
-  const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
-  const karte = wertAnPfad(vorlage, OVERRIDE_KARTE_PFAD);
-  assert.ok(karte.gefunden, `${OVERRIDE_KARTE_PFAD} fehlt in der Vorlage - die Besitz-Karte ist nicht gebaut`);
+for (const datei of AGENT_DATEIEN) {
+  test(`EL-OVERRIDE TEIL 3 ${datei}: die Code-Whitelist und platform_settings.overrides nennen exakt dieselben zwei Pfade`, () => {
+    const { overrides } = ladeAgentDatei(datei).platform_settings;
+    assert.ok(overrides?.conversation_config_override, `${datei}: platform_settings.overrides.conversation_config_override fehlt`);
 
-  const kartePfade = truePfade(karte.wert).sort();
-  const codePfade = [...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS].sort();
+    const kartePfade = truePfade(overrides.conversation_config_override).sort();
+    const codePfade = [...OVERRIDE_ALLOWED_LEAF_PATHS, ...OVERRIDE_FIRST_MESSAGE_LEAF_PATHS].sort();
 
-  assert.deepEqual(
-    kartePfade,
-    codePfade,
-    `die Vorlage erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/convai.js#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein, sonst driften Waechter und Besitz-Karte auseinander`,
-  );
+    assert.deepEqual(
+      kartePfade,
+      codePfade,
+      `${datei} erlaubt ${JSON.stringify(kartePfade)}, der Code (src/elevenlabs/convai.js#OVERRIDE_ALLOWED_LEAF_PATHS + OVERRIDE_FIRST_MESSAGE_LEAF_PATHS) erlaubt ${JSON.stringify(codePfade)} - beide muessen identisch sein`,
+    );
+  });
+}
 
+test("EL-OVERRIDE TEIL 3: agent.first_message steht nur in der Owner-Menge, nie in der Basis-Menge", () => {
   assert.ok(
     OVERRIDE_FIRST_MESSAGE_LEAF_PATHS.includes("agent.first_message"),
     "agent.first_message gehoert in die OWNER-Menge - sonst waere die Owner-Eroeffnung gar nicht sendbar",

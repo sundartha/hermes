@@ -73,6 +73,34 @@ function numEnvMit(fehlerliste: string[]) {
   return numEnv;
 }
 
+interface PlaetzeEnvEingabe {
+  plaetzeName: string;
+  plaetzeRaw: string | undefined;
+  plaetzeStandard: number;
+  reserveName: string;
+  reserveRaw: string | undefined;
+  reserveStandard: number;
+}
+
+function plaetzeEnvMit(fehlerliste: string[], numEnv: ReturnType<typeof numEnvMit>) {
+  return (eingabe: PlaetzeEnvEingabe): { plaetze: number; reserve: number } => {
+    const plaetze = numEnv(eingabe.plaetzeName, eingabe.plaetzeRaw, {
+      fallback: eingabe.plaetzeStandard,
+      min: 1,
+    });
+    const reserve = numEnv(eingabe.reserveName, eingabe.reserveRaw, {
+      fallback: eingabe.reserveStandard,
+      min: 0,
+    });
+    if (reserve >= plaetze) {
+      fehlerliste.push(
+        `${eingabe.reserveName}=${String(reserve)} ist nicht kleiner als ${eingabe.plaetzeName}=${String(plaetze)} – so bekommt kein ausgehender Anruf einen Platz.`,
+      );
+    }
+    return { plaetze, reserve };
+  };
+}
+
 function boolEnvMit(fehlerliste: string[]) {
   return (name: string, raw: string | undefined, { fallback }: BoolEnvOptionen): boolean => {
     if (raw === undefined || raw === "") return fallback;
@@ -151,6 +179,7 @@ function routeCentsEnvMit(fehlerliste: string[]) {
 
 interface UmgebungsHelfer {
   numEnv: ReturnType<typeof numEnvMit>;
+  plaetzeEnv: ReturnType<typeof plaetzeEnvMit>;
   boolEnv: ReturnType<typeof boolEnvMit>;
   enumEnv: ReturnType<typeof enumEnvMit>;
   isoInstantEnv: ReturnType<typeof isoInstantEnvMit>;
@@ -165,8 +194,10 @@ export function umgebungMit(
   fehlerliste: string[],
   env: { RENDER_EXTERNAL_URL?: string | undefined },
 ): UmgebungsHelfer {
+  const numEnv = numEnvMit(fehlerliste);
   return {
-    numEnv: numEnvMit(fehlerliste),
+    numEnv,
+    plaetzeEnv: plaetzeEnvMit(fehlerliste, numEnv),
     boolEnv: boolEnvMit(fehlerliste),
     enumEnv: enumEnvMit(fehlerliste),
     isoInstantEnv: isoInstantEnvMit(fehlerliste),

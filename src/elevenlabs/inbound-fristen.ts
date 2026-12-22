@@ -1,4 +1,4 @@
-import { BRIDGE_STATE, bridgeStateOf } from "./inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 
 export const EL_BRIDGE_START_DEADLINE_MS = 30000;

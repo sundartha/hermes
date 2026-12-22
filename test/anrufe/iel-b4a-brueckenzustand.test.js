@@ -14,7 +14,7 @@ before(async () => {
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ publicCall } = await import("../../src/store/views.ts"));
   ({ KOSTENPROFIL } = await import("../../src/begriffe/kostenarten.ts"));
-  ({ BRIDGE_STATE, bridgeStateOf } = await import("../../src/elevenlabs/inbound-bridge-state.ts"));
+  ({ BRIDGE_STATE, bridgeStateOf } = await import("../../src/begriffe/inbound-bridge-state.ts"));
   reinerZustand = ops.makeDefaultState();
 });
 
@@ -274,7 +274,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(wartetCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await store.recordCostProfile(wartetCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
 
   const gebundenCall = store.createCall({
     direction: "inbound",
@@ -292,7 +292,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(rueckfallCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await store.recordCostProfile(rueckfallCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   store.markInboundElFallback(rueckfallCall.id, T0_ISO);
 
   await store.save();

@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
 import { test } from "node:test";
 
+import { karteAus } from "../../tools/bausteine.mjs";
+import { nachgestellterAnrufBetroffen } from "../../tools/nachgestellter-anruf.mjs";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const WERKZEUG = join(WURZEL, "tools/nachgestellter-anruf.mjs");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
@@ -28,6 +31,8 @@ const BESTAND = {
   "src/elevenlabs/convai.ts": "export const konversation = 1;\n",
   "src/anrufe/start/texte-erzeugen.ts": "export const texte = 1;\n",
   "src/billing/kostenarten.ts": "export const kosten = 1;\n",
+  "src/begriffe/number-denylist.ts": "export const gesperrt = 1;\n",
+  "src/begriffe/kontakt.ts": "export const kontakt = 1;\n",
   "tools/nachgestellter-anruf.mjs": "export {};\n",
   [ANRUF_HILFE]: 'export { ende } from "../../src/telephony/call-finish.ts";\n',
   [SZENARIO_HILFE]: "export const hilfe = 1;\n",
@@ -164,11 +169,13 @@ const BETROFFEN = [
   ["eine Hilfe im Szenario-Ordner geändert", aendere(SZENARIO_HILFE)],
   ["das Werkzeug tools/nachgestellter-anruf.mjs geändert", aendere("tools/nachgestellter-anruf.mjs")],
   [`nur ${ANRUF_HILFE} geändert, das eine Szenario-Datei laut betroffeneTests erreicht`, aendere(ANRUF_HILFE)],
+  ["nur src/begriffe/number-denylist.ts geändert, die Denylist am neuen Ort unter src/begriffe/", aendere("src/begriffe/number-denylist.ts")],
 ];
 
 const NICHT_BETROFFEN = [
   ["nur src/billing/kostenarten.ts geändert, auch wenn eine Szenario-Datei es importiert", aendere("src/billing/kostenarten.ts")],
   ["nur docs/ geändert", aendere("docs/notiz.md")],
+  ["nur src/begriffe/kontakt.ts geändert, ein Begriff außerhalb der Anruf-Begriffe", aendere("src/begriffe/kontakt.ts")],
   [`nur ${ANDERER_TEST} geändert, der keine Szenario-Datei erreicht`, aendere(ANDERER_TEST)],
   ["keine Datei geändert", () => {}],
 ];
@@ -235,3 +242,30 @@ test("Die Szenario-Dateien stehen nicht in der Testliste der Mutation, andere ge
     }
   });
 });
+
+const ANRUF_BEGRIFFE = [
+  "src/begriffe/failure-reason.ts",
+  "src/begriffe/sip-call-id.ts",
+  "src/begriffe/number-denylist.ts",
+  "src/begriffe/call-memory.ts",
+  "src/begriffe/call-result.ts",
+  "src/begriffe/inbound-bridge-state.ts",
+  "src/begriffe/inbound-path-decision.ts",
+  "src/begriffe/llm-provider.ts",
+  "src/begriffe/anrufe.ts",
+  "src/utils/ergebnis-oder-null.ts",
+];
+const ANDERE_BEGRIFFE = ["src/begriffe/kontakt.ts", "src/begriffe/kostenarten.ts", "src/utils/zeitquelle.ts"];
+const echteKarte = () => karteAus(JSON.parse(readFileSync(join(WURZEL, KARTE), "utf8")));
+
+for (const pfad of ANRUF_BEGRIFFE) {
+  test(`Nachgestellter Anruf, Auswahl: eine Änderung nur an ${pfad} betrifft den Anrufbereich wie am alten Ort`, () => {
+    assert.equal(nachgestellterAnrufBetroffen([pfad], echteKarte()), true, `${pfad} gehört zu den Anruf-Begriffen, der nachgestellte Anruf läuft`);
+  });
+}
+
+for (const pfad of ANDERE_BEGRIFFE) {
+  test(`Nachgestellter Anruf, Auswahl: eine Änderung nur an ${pfad} betrifft den Anrufbereich nicht`, () => {
+    assert.equal(nachgestellterAnrufBetroffen([pfad], echteKarte()), false);
+  });
+}

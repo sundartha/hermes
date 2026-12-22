@@ -90,7 +90,7 @@ const COST_PROFILE_FIXTURE = "el_convai_sip";
 async function pgCostProfileRoundtrip() {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.recordCostProfile(created.id, COST_PROFILE_FIXTURE);
+  await store.recordCostProfile(created.id, COST_PROFILE_FIXTURE);
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -124,7 +124,7 @@ const EVIDENCE_FIXTURE = Object.freeze({
 async function pgCostEvidenceRoundtrip() {
   const { store, runner } = await makePgTestStore();
   const created = store.createCall(newCall());
-  store.recordCallCostEvidence({ callId: created.id, ...EVIDENCE_FIXTURE });
+  await store.recordCallCostEvidence({ callId: created.id, ...EVIDENCE_FIXTURE });
   await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
@@ -146,7 +146,7 @@ test("callCostEvidence: pg-Roundtrip erhaelt die Zeile", async () => {
 test("callCostEvidence: NULL-Felder hydrieren auf null, nie auf undefined", async () => {
   const { store } = await makePgTestStore();
   const pgCreated = store.createCall(newCall());
-  store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
+  await store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
   await store.save();
   const [pgZeile] = store.callCostEvidence(pgCreated.id);
   for (const feld of [

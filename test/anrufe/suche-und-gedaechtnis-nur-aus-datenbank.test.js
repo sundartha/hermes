@@ -85,7 +85,7 @@ test("6759 K3: die Anrufe des Mandanten enthalten keinen Anruf ohne Zeile, auch 
 
 test("6759 K3: ein Gespraech eines Anrufs ohne Zeile gilt nicht als gebunden", async (t) => {
   const { store, abgelehnt } = await mitAbgelehntemAnruf(t);
-  store.recordElevenlabsConversationId(abgelehnt.id, "conv_ohne_zeile");
+  await store.recordElevenlabsConversationId(abgelehnt.id, "conv_ohne_zeile");
   assert.equal(await store.anderesAnrufMitKonversation("call_anderer", "conv_ohne_zeile"), false);
 });
 

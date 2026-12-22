@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
@@ -7,11 +6,11 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
 const NUMMER = "+491713920012";
 const BETREIBER_GRENZE_S = 7200;
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
 const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 
 const EL_WEG = Object.freeze({
@@ -48,10 +47,8 @@ async function ausgehenderAnruf() {
   }
 }
 
-function vorlagenPrompt() {
-  const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
-  const agent = vorlage.agent.conversation_config.agent;
-  return agent.prompt.prompt;
+function agentPrompt(datei) {
+  return agentKonfig(datei).agent.prompt.prompt;
 }
 
 test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden, beim Betreiber 7200, ohne Deckel von 600", async () => {
@@ -61,14 +58,16 @@ test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden,
   assert.equal(daten.dynamic_variables.call_limit_s, String(BETREIBER_GRENZE_S));
 });
 
-test("AK4-2: der Prompt kuendigt das Ende vor der Grenze an und liest dafuer call_limit_s gegen die Gespraechsdauer des Anbieters", () => {
-  const prompt = vorlagenPrompt();
-  const abschnitt = prompt.split("\n\n").find((teil) => teil.startsWith("CALL TIME LIMIT:"));
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: AK4-2: der Prompt kuendigt das Ende vor der Grenze an und liest dafuer call_limit_s gegen die Gespraechsdauer des Anbieters`, () => {
+    const prompt = agentPrompt(datei);
+    const abschnitt = prompt.split("\n\n").find((teil) => teil.startsWith("CALL TIME LIMIT:"));
 
-  assert.ok(abschnitt, "Abschnitt CALL TIME LIMIT fehlt");
-  assert.ok(abschnitt.includes("{{call_limit_s}}"));
-  assert.ok(abschnitt.includes("{{system__call_duration_secs}}"));
-  assert.match(abschnitt, /about 60 seconds/);
-  assert.match(abschnitt, /follow CLOSING at once/);
-  assert.ok(prompt.indexOf("CALL TIME LIMIT:") < prompt.indexOf("HOW YOU GET TO A RESULT:"));
-});
+    assert.ok(abschnitt, "Abschnitt CALL TIME LIMIT fehlt");
+    assert.ok(abschnitt.includes("{{call_limit_s}}"));
+    assert.ok(abschnitt.includes("{{system__call_duration_secs}}"));
+    assert.match(abschnitt, /about 60 seconds/);
+    assert.match(abschnitt, /follow CLOSING at once/);
+    assert.ok(prompt.indexOf("CALL TIME LIMIT:") < prompt.indexOf("HOW YOU GET TO A RESULT:"));
+  });
+}

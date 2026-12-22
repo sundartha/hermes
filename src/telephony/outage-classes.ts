@@ -1,4 +1,4 @@
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../elevenlabs/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
 import { ZAEHLWEISE_OUTBOUND } from "./outage-detection.ts";
 
 export const INBOUND_EL_OUTAGE_CODE = "inbound-el:uebergabe";

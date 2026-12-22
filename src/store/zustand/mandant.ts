@@ -3,7 +3,7 @@ import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL, KYC_ORDER } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { isDenied } from "../../telephony/number-denylist.ts";
+import { isDenied } from "../../begriffe/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
 import { settingsFor, calendarFor, type EinstellungenZustand } from "./einstellungen.ts";
 import type { MandantRef } from "./grundzugriffe.ts";

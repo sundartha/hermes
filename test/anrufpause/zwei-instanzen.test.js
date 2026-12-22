@@ -138,12 +138,13 @@ async function frischeInstanz(db) {
   return store;
 }
 
-test("Kriterium 13 (Speicher): der Gesamt-Flush einer Instanz mit Kopie false schreibt platform_anrufpause nicht", async () => {
+test("Kriterium 13 (Speicher): der Gesamt-Flush einer Instanz schreibt platform_anrufpause nicht", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await frischeInstanz(db);
   const b = await frischeInstanz(db);
   await db.query(`INSERT INTO ${TABELLE} (id, an) VALUES (1, true) ON CONFLICT (id) DO UPDATE SET an = true`);
-  assert.equal(b.load().anrufpause, false, "Ausgangslage: Bs Kopie ist veraltet");
+  assert.equal(b.load().anrufpause, undefined, "B fuehrt keine Kopie der Pause");
+  assert.equal(await b.anrufpauseGelesen(), true, "B liest die Pause frisch aus der Datenbank");
 
   b.save();
   await b.drainFlushes();
