@@ -164,6 +164,7 @@ async function boot(overrides = {}) {
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
+    sendeAlarm: () => {},
     ...overrides.deps,
   };
   const capture = captureConsole();

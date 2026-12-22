@@ -137,6 +137,7 @@ export async function wireWebLogin({
   stripeWebhookPath,
   appPath,
   messaging,
+  sendeAlarm,
   anrufAbschluss,
   nummern,
 }) {
@@ -213,7 +214,7 @@ export async function wireWebLogin({
     nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
   };
-  app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, ...stripeWebhookDeps }));
+  app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
 
   console.log("[boot] Web-Login aktiv");
 

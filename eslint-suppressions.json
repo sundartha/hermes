@@ -431,10 +431,10 @@
       "count": 1
     },
     "id-length": {
-      "count": 13
+      "count": 12
     },
     "max-params": {
-      "count": 10
+      "count": 9
     },
     "no-magic-numbers": {
       "count": 1
