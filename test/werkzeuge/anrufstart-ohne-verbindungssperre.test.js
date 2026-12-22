@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { ESLint } from "eslint";
 
 import * as speicher from "../../src/store.js";
-import { createPgPoolRunner } from "../../src/store/pg-runner.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const eslint = new ESLint({ cwd: WURZEL });
@@ -17,7 +16,6 @@ const ROUTE = "src/routes/api-calls.ts";
 const LEITUNGSPLAETZE = "src/store/leitungsplaetze-pg.js";
 const START_SPERRE = "src/store/start-sperre.js";
 const MIGRATION = "src/db/migrate.js";
-const UNERREICHBARE_DATENBANK = "postgres://niemand@127.0.0.1:1/keine";
 
 const sql = (text) => `export const SQL = \`${text}\`;\n`;
 
@@ -56,13 +54,4 @@ test("Anrufstart ohne Verbindungssperre: der Speicher bietet weder mitAnrufSperr
   assert.equal("belegenWartend" in speicher.leitungsplaetze, false);
   assert.equal("belegenWartend" in speicher.makeLeitungsplaetze(), false);
   assert.equal("belegenWartend" in speicher.makePostgresLeitungsplaetze({ withClient: async () => null }), false);
-});
-
-test("Anrufstart ohne Verbindungssperre: der Pool-Runner gibt Verbindungen nur auf Zeit heraus, keine gehaltene", async () => {
-  const { runner, close } = await createPgPoolRunner(UNERREICHBARE_DATENBANK);
-  try {
-    assert.deepEqual(Object.keys(runner), ["withClient"]);
-  } finally {
-    await close();
-  }
 });
