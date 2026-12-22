@@ -48,7 +48,10 @@ async function aufbau(speicherFuer = (store) => store) {
   return { store, modell, finishCall, ohneUrteil, call, zusammenfassungInZeile };
 }
 
-const meldungen = (store, callId) => store.load().notifications.filter((n) => n.callId === callId);
+async function meldungen(store, callId) {
+  const { notifications } = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+  return notifications.filter((n) => n.callId === callId);
+}
 async function aufgabenTexte(store, callId) {
   return (await store.callActionItems(callId)).map((a) => a.text);
 }
@@ -62,7 +65,7 @@ test("Wird der Anruf waehrend der Zusammenfassung ersetzt, gibt es einen Modella
   await finishCall(call);
   assert.equal(modell.aufrufe, 1, "die Zusammenfassung in der Zeile ersetzt den zweiten Modellaufruf");
   assert.deepEqual((await aufgabenTexte(store, call.id)).sort(), [...AUFGABEN].sort());
-  assert.equal(meldungen(store, call.id).length, 1);
+  assert.equal((await meldungen(store, call.id)).length, 1);
 });
 
 test("Hat der Speicherstand schon eine Zusammenfassung, ruft der Abschluss das Modell nicht auf und liefert sie samt Aufgaben", async () => {
@@ -71,7 +74,7 @@ test("Hat der Speicherstand schon eine Zusammenfassung, ruft der Abschluss das M
   await zusammenfassungInZeile("Schon im Speicher");
   await ohneUrteil(call);
   assert.equal(modell.aufrufe, 0, "steht die Zusammenfassung in der Zeile, ruft der Abschluss das Modell nicht");
-  const [meldung] = meldungen(store, call.id);
+  const [meldung] = await meldungen(store, call.id);
   assert.match(meldung.body, /Schon im Speicher/);
   assert.deepEqual((await aufgabenTexte(store, call.id)).sort(), [...AUFGABEN].sort());
 });
@@ -82,7 +85,7 @@ test("Fehlt der Datensatz im Speicherstand, zaehlt die Zusammenfassung am gehalt
   modell.beimAufruf = () => {};
   await ohneUrteil(call);
   assert.equal(modell.aufrufe, 0);
-  assert.match(meldungen(store, call.id)[0].body, /Am Objekt/);
+  assert.match((await meldungen(store, call.id))[0].body, /Am Objekt/);
 });
 
 test("Fehlt der Datensatz und das Objekt hat keine Zusammenfassung, gibt es genau einen Modellaufruf im Abschluss", async () => {
@@ -109,7 +112,7 @@ test("Ist die Zeile beim Abschluss nicht lesbar, ruft er das Modell nicht auf, p
   await zusammenfassungInZeile("Schon im Speicher");
   await ohneUrteil(call);
   assert.equal(modell.aufrufe, 0, "ein Lesefehler beim Abschluss fuehrt nie zu einem Modellaufruf");
-  assert.equal(meldungen(store, call.id).length, 0);
+  assert.equal((await meldungen(store, call.id)).length, 0);
   assert.equal(protokoll.filter((zeile) => zeile.startsWith("[summary]")).length, 1);
   assert.deepEqual(markiert, [call.id]);
 });

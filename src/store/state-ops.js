@@ -94,7 +94,7 @@ export {
   recordRelayTtsCharacters,
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
-import { settingsFor, calendarFor, benachrichtigungHinzufuegen } from "./zustand/einstellungen.ts";
+import { settingsFor, calendarFor } from "./zustand/einstellungen.ts";
 import {
   bootstrapNummerAnlegen,
   bootstrapNummerAusKonfigAnlegen,
@@ -169,7 +169,6 @@ export function makeDefaultState() {
     calls: [],
     calendar: calendarMap(),
     usage: emptyUsageMap(),
-    notifications: [],
     profiles: {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     numbers: [],
@@ -315,13 +314,9 @@ export function eraseTenantData(s, tenantId) {
     calls: targetCalls.length,
     transcriptSegments: targetCalls.reduce((sum, c) => sum + c.transcript.length, 0),
     actionItems: 0,
-    notifications: 0,
     privateNumber: 0,
   };
-  const notifsBefore = s.notifications.length;
   s.calls = s.calls.filter((c) => !callIds.has(c.id));
-  s.notifications = s.notifications.filter((n) => !callIds.has(n.callId));
-  removed.notifications = notifsBefore - s.notifications.length;
   const tenant = findTenant(s, tenantId);
   if (tenant && tenant.privateNumber != null) {
     delete tenant.privateNumber;
@@ -331,13 +326,11 @@ export function eraseTenantData(s, tenantId) {
 }
 
 export function exportTenantData(state, tenantId, calls = tenantCallScope(state, tenantId).calls) {
-  const callIds = new Set(calls.map((call) => call.id));
   return {
     tenantId,
     exportedAt: jetztDatum().toISOString(),
     privateNumber: findTenant(state, tenantId)?.privateNumber ?? null,
     calls,
-    notifications: state.notifications.filter((notification) => callIds.has(notification.callId)),
   };
 }
 
@@ -1015,26 +1008,18 @@ export function recordTtsCharacters(s, chars, cfg, nowIso) {
   return result;
 }
 
-export function addNotification(s, title, body, callId, reason = null) {
-  benachrichtigungHinzufuegen(s, { title, body, callId, reason });
-}
-
 function pruneExpiredRecords(s, days) {
-  const removed = { calls: 0, notifications: 0 };
+  const removed = { calls: 0 };
   if (!days || days <= 0) return removed;
   const cutoff = new Date(jetztMs() - days * MS_PER_DAY).toISOString();
 
   const keepCall = (c) => c.status === ANRUF_AKTIV || !c.endedAt || c.endedAt >= cutoff;
-  const keepNotification = (n) => n.at >= cutoff;
 
   const before = {
     calls: s.calls.length,
-    notifications: s.notifications.length,
   };
   s.calls = s.calls.filter(keepCall);
-  s.notifications = s.notifications.filter(keepNotification);
   removed.calls = before.calls - s.calls.length;
-  removed.notifications = before.notifications - s.notifications.length;
   return removed;
 }
 

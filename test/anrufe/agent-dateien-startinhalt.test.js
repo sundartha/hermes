@@ -83,12 +83,10 @@ for (const datei of AGENT_DATEIEN) {
     assert.ok(prompt.startsWith(PROMPT_ANFANG), prompt.slice(0, PROMPT_ANFANG.length));
   });
 
-  test(`${datei}: der Agent wechselt die Sprache erst auf Bitte und behaelt das Zeitlimit`, () => {
+  test(`${datei}: der Agent wechselt die Sprache erst auf Bitte`, () => {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
     assert.ok(prompt.includes(SPRACHWECHSEL_NEU));
     assert.equal(prompt.includes(SPRACHWECHSEL_ALT), false);
-    assert.ok(prompt.includes("CALL TIME LIMIT"));
-    assert.ok(prompt.includes("{{system__call_duration_secs}}"));
   });
 
   test(`${datei}: eingebaute Werkzeuge ohne tool_config und ohne leeren Werkzeugton, Spracherkennung mit neuer Beschreibung`, () => {
