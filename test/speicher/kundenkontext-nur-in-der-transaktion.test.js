@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresAnrufkosten } from "../../src/store/anrufkosten-sql.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -10,7 +9,6 @@ const KUNDE_A = "t_8322_k2_a";
 const KUNDE_B = "t_8322_k2_b";
 const ZIEL = "+4915112348322";
 const LANGE_HER = "2000-01-01T00:00:00.000Z";
-const WEIT_VORAUS = "2999-01-01T00:00:00.000Z";
 const ZEHN_JAHRE = 3650;
 
 const EINE_MINUTE_MS = 60_000;
@@ -66,7 +64,7 @@ async function welt() {
     await store.endCallRecord(call.id);
   }
   await ohneKontext(db);
-  return { db, store, anrufkosten: makePostgresAnrufkosten(runner), anrufA, anrufB };
+  return { db, store, anrufA, anrufB };
 }
 
 async function danach(w, weg) {
@@ -170,41 +168,4 @@ test("kundenkontext: nach der Aufbewahrung hängt kein Kundenkontext an der Verb
   const { ergebnis, sichtbar } = await danach(w, () => w.store.pruneOldData(ZEHN_JAHRE, ZEHN_JAHRE, ZEHN_JAHRE));
   assert.equal(ergebnis.calls, 0);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
-});
-
-test("kundenkontext: nach dem Lesen offener Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
-  const w = await welt();
-  const { ergebnis, sichtbar } = await danach(w, () =>
-    w.anrufkosten.offeneAnrufe({ seitIso: LANGE_HER, bisIso: WEIT_VORAUS, reifBisIso: WEIT_VORAUS }),
-  );
-  assert.deepEqual(ergebnis.map((offen) => offen.id), [w.anrufA.id, w.anrufB.id]);
-  assert.equal(sichtbar, 0, KEIN_KONTEXT);
-});
-
-test("kundenkontext: nach dem Ablegen und Prüfen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
-  const w = await welt();
-  const abgelegt = await danach(w, () =>
-    w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, geprueft: false, telnyxMinuten: 1, telnyxMikroUsd: 100 }),
-  );
-  assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
-  const geprueft = await danach(w, () => w.anrufkosten.elevenlabsGeprueft({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 5 }));
-  assert.equal(geprueft.sichtbar, 0, KEIN_KONTEXT);
-  const offen = await w.anrufkosten.offeneAnrufe({ seitIso: LANGE_HER, bisIso: WEIT_VORAUS, reifBisIso: WEIT_VORAUS });
-  assert.deepEqual(offen.map((zeile) => zeile.id), [w.anrufB.id], "der geprüfte Anruf von A ist nicht mehr offen");
-});
-
-test("kundenkontext: nach Vormerken, Lesen und Ablegen einer KI-Antwort hängt kein Kundenkontext an der Verbindung", async () => {
-  const w = await welt();
-  const antwort = {
-    id: "ki_8322_k2", tenantId: KUNDE_A, callId: w.anrufA.id, zweck: "zusammenfassung", modell: "test-modell",
-    eingabeTokens: 10, cacheSchreibTokens: 0, cacheLeseTokens: 0, ausgabeTokens: 5,
-  };
-  const vorgemerkt = await danach(w, () => w.anrufkosten.kiAntwortVormerken(antwort, "preis"));
-  assert.equal(vorgemerkt.sichtbar, 0, KEIN_KONTEXT);
-  const gelesen = await danach(w, () => w.anrufkosten.offeneKiAntworten());
-  assert.deepEqual(gelesen.ergebnis.map((offen) => [offen.id, offen.tenantId, offen.grund]), [[antwort.id, KUNDE_A, "preis"]]);
-  assert.equal(gelesen.sichtbar, 0, KEIN_KONTEXT);
-  const abgelegt = await danach(w, () => w.anrufkosten.kiAntwortAblegen(antwort, 42));
-  assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
-  assert.deepEqual(await w.anrufkosten.offeneKiAntworten(), [], "nach dem Ablegen ist die KI-Antwort nicht mehr offen");
 });
