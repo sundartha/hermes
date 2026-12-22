@@ -5,8 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { migrate } from "../../src/db/migrate.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, migrationenStarten } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 const ECHTER_ORDNER = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));
@@ -16,10 +15,6 @@ const ZEITPUNKT_B = "20261222130000";
 const DOPPELTE_NUMMER = "9999";
 const VIERSTELLIG = (nummer) => String(nummer).padStart(4, "0");
 const nummerImNamen = (name) => String(Number(name.split("_")[0]));
-
-function adapter(db) {
-  return { query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) };
-}
 
 function ordnerMitEchtenMigrationen(t, zusatz = {}) {
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "migrationen-"));
@@ -37,7 +32,7 @@ function dateienHinzufuegen(ordner, dateien) {
   }
 }
 
-const starten = (db, ordner) => migrate(adapter(db), BOOTSTRAP_TENANT_ID, ordner);
+const starten = (db, ordner) => migrationenStarten(db, ordner);
 
 async function leereDatenbank() {
   return neuePglite();
@@ -111,7 +106,7 @@ test("K3: ein zweiter Start auf heutigem Stand lässt version, name und checksum
     assert.equal(version, nummerImNamen(name), `version von ${name} muss die Zahl am Anfang des Dateinamens sein`);
   }
 
-  await migrate(adapter(db), BOOTSTRAP_TENANT_ID);
+  await starten(db);
 
   assert.deepEqual(await eingetragen(db), vorher);
 });
@@ -200,6 +195,8 @@ const FALSCHE_NAMEN = [
   ["Großbuchstabe im Namen", "0058_Gross.sql"],
   ["Endung in Großbuchstaben", "0058_x.SQL"],
   ["leerer Name", "0058_.sql"],
+  ["Zeichen vor der Nummer", "x0058_vorn.sql"],
+  ["doppelte Endung", "0058_x.sql.sql"],
 ];
 
 for (const [fall, datei] of FALSCHE_NAMEN) {
@@ -241,7 +238,7 @@ test("K7: ein Eintrag mit Zeitpunkt-Version ohne Datei wird nur ins Log geschrie
   ]);
   const log = t.mock.method(console, "log", () => {});
 
-  await migrate(adapter(db), BOOTSTRAP_TENANT_ID);
+  await starten(db);
 
   const zeilen = log.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
   assert.ok(zeilen.some((zeile) => zeile.includes(verwaist)), zeilen.join("\n"));
