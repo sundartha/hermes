@@ -102,8 +102,16 @@ async function hilfsindizes(verbindung, tabellen) {
   return [...ziele.values()].filter((ziel) => !abgedeckt(ziel)).map((ziel, nr) => ({ ...ziel, name: `${HILFSINDEX_VORSATZ}${nr}` }));
 }
 
-async function legeHilfsindizesAn(verbindung, indizes) {
+const ALTE_HILFSINDIZES_SQL = `SELECT c.relname AS name FROM pg_class c WHERE c.relkind = 'i' AND c.relnamespace = 'public'::regnamespace AND c.relname LIKE '${HILFSINDEX_VORSATZ}%'`;
+
+async function raeumeAlteHilfsindizesAuf(verbindung) {
+  const { rows } = await verbindung.query(ALTE_HILFSINDIZES_SQL);
+  for (const { name } of rows) await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`);
+}
+
+async function legeHilfsindizesAn(verbindung, indizes, weiter) {
   for (const { tabelle, spalten, name } of indizes) {
+    if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
     const spaltenListe = spalten.map((spalte) => verbindung.escapeIdentifier(spalte)).join(", ");
     await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`).catch(() => undefined);
     await verbindung.query(`CREATE INDEX ${verbindung.escapeIdentifier(name)} ON ${verbindung.escapeIdentifier(tabelle)} (${spaltenListe})`);
@@ -140,11 +148,14 @@ async function loescheMandant(verbindung, tabellen, mandant) {
 
 const WAISEN_AUDIT_SQL = `DELETE FROM audit_log WHERE tenant_id IS NULL AND actor_sub = ANY(SELECT sub FROM account WHERE tenant_id = ANY($1::text[]))`;
 
-async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {
+async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit, weiter }) {
   await verbindung.query("BEGIN");
   try {
     await verbindung.query(WAISEN_AUDIT_SQL, [mandanten.map(String)]);
-    for (const mandant of mandanten) await loescheMandant(verbindung, tabellen, mandant);
+    for (const mandant of mandanten) {
+      if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
+      await loescheMandant(verbindung, tabellen, mandant);
+    }
     if ((await vorCommit()) !== true) throw new BestandDatenbankFehler(GRUND_NICHT_AUSGESETZT);
     await verbindung.query("COMMIT");
   } catch (fehler) {
@@ -160,12 +171,13 @@ export function loescheBestand(verbindung, { vorCommit, weiter = () => true }) {
     const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
     const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
     await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
+    await raeumeAlteHilfsindizesAuf(verbindung);
     const indizes = await hilfsindizes(verbindung, tabellen);
     try {
-      await legeHilfsindizesAn(verbindung, indizes);
+      await legeHilfsindizesAn(verbindung, indizes, weiter);
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
         if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
-        await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+        await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit, weiter });
       }
     } finally {
       await entferneHilfsindizes(verbindung, indizes);
