@@ -1,6 +1,30 @@
 SET LOCAL lock_timeout = '2s';
 SET LOCAL statement_timeout = '30s';
 
+DO $$
+DECLARE
+  mandant TEXT;
+BEGIN
+  FOR mandant IN SELECT id FROM tenant LOOP
+    PERFORM set_config('app.current_tenant', mandant, true);
+    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
+      SELECT id, 'stream_token', encode(sha256(convert_to(stream_token, 'UTF8')), 'hex'), tenant_id FROM call
+      ON CONFLICT (call_id, art) DO NOTHING;
+    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
+      SELECT id, 'twilio_sid', encode(sha256(convert_to(twilio_sid, 'UTF8')), 'hex'), tenant_id FROM call WHERE twilio_sid IS NOT NULL
+      ON CONFLICT (call_id, art) DO NOTHING;
+    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
+      SELECT id, 'el_konversation', encode(sha256(convert_to(elevenlabs_conversation_id, 'UTF8')), 'hex'), tenant_id FROM call WHERE elevenlabs_conversation_id IS NOT NULL
+      ON CONFLICT (call_id, art) DO NOTHING;
+    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
+      SELECT id, 'nummer_von', encode(sha256(convert_to(from_e164, 'UTF8')), 'hex'), tenant_id FROM call WHERE status = 'active' AND from_e164 IS NOT NULL
+      ON CONFLICT (call_id, art) DO NOTHING;
+    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
+      SELECT id, 'nummer_an', encode(sha256(convert_to(to_e164, 'UTF8')), 'hex'), tenant_id FROM call WHERE status = 'active' AND to_e164 IS NOT NULL
+      ON CONFLICT (call_id, art) DO NOTHING;
+  END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION anruf_schluessel_pflegen() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.stream_token IS NOT DISTINCT FROM NEW.stream_token
@@ -47,13 +71,7 @@ BEGIN
   FOR mandant IN SELECT id FROM tenant LOOP
     PERFORM set_config('app.current_tenant', mandant, true);
     INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
-      SELECT id, 'stream_token', encode(sha256(convert_to(stream_token, 'UTF8')), 'hex'), tenant_id FROM call
-      ON CONFLICT (call_id, art) DO NOTHING;
-    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
-      SELECT id, 'twilio_sid', encode(sha256(convert_to(twilio_sid, 'UTF8')), 'hex'), tenant_id FROM call WHERE twilio_sid IS NOT NULL
-      ON CONFLICT (call_id, art) DO NOTHING;
-    INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
-      SELECT id, 'el_konversation', encode(sha256(convert_to(elevenlabs_conversation_id, 'UTF8')), 'hex'), tenant_id FROM call WHERE elevenlabs_conversation_id IS NOT NULL
+      SELECT id, 'el_konversation', encode(sha256(convert_to(elevenlabs_conversation_id, 'UTF8')), 'hex'), tenant_id FROM call WHERE status = 'active' AND elevenlabs_conversation_id IS NOT NULL
       ON CONFLICT (call_id, art) DO NOTHING;
     INSERT INTO anruf_schluessel (call_id, art, wert_hash, tenant_id)
       SELECT id, 'nummer_von', encode(sha256(convert_to(from_e164, 'UTF8')), 'hex'), tenant_id FROM call WHERE status = 'active' AND from_e164 IS NOT NULL
