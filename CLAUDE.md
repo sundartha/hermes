@@ -32,3 +32,4 @@ Ein Test wird rot, wenn sich für einen Kunden oder Angerufenen etwas falsch ver
 - `ALLOWED_NUMBERS` liest der Code nicht mehr.
 - Eine neue Umgebungsvariable gehört in `src/config.ts`, `.env.example` und `render.yaml`.
 - Vor Arbeit an der Website `docs/RUNBOOK-LAB-LIVE.md` lesen.
+- Eine neue Migration heißt `src/db/migrations/$(date -u +%Y%m%d%H%M%S)_<name>.sql`. Hermes liest den Ordner, keine Liste. Hängt sie von einer später gemergten ab, bekommt sie einen neuen Zeitpunkt.
