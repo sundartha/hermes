@@ -3,9 +3,22 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { makePgStoreMitSperre, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
-const { speicher: store } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufPglite();
+
+async function zweiteInstanz() {
+  const speicher = makePgStoreMitSperre({
+    withClient: (fn) => fn({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
+  });
+  await speicher.init();
+  return speicher;
+}
+
+async function nummerInDerKundenzeile(id) {
+  const { rows } = await db.query(`SELECT private_number FROM tenant WHERE id = $1`, [id]);
+  return rows[0]?.private_number ?? null;
+}
 
 const NUMMER_A = "+4915112345678";
 const NUMMER_B = "+4915187654321";
@@ -80,12 +93,16 @@ test("Erneute Registrierung setzt fehlende Privatnummer am bestehenden Tenant", 
   assert.equal(tenantVon("t_nr1").length, 1);
   assert.equal(tenantVon("t_nr1")[0].privateNumber, NUMMER_A);
   assert.equal(store.tenantPrivateNumber("t_nr1"), NUMMER_A);
+  assert.equal(await nummerInDerKundenzeile("t_nr1"), NUMMER_A, "dauerhaft in der Kundenzeile");
+  assert.equal((await (await zweiteInstanz()).kunde("t_nr1")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
 });
 
 test("Erneute Registrierung ueberschreibt vorhandene Privatnummer nicht", async () => {
   await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_A, country: "DE" });
   await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_B, country: "DE" });
   assert.equal(tenantVon("t_nr2")[0].privateNumber, NUMMER_A);
+  assert.equal(await nummerInDerKundenzeile("t_nr2"), NUMMER_A);
+  assert.equal((await (await zweiteInstanz()).kunde("t_nr2")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
 });
 
 test("Erneute Registrierung ohne Nummer laesst vorhandene Privatnummer stehen", async () => {

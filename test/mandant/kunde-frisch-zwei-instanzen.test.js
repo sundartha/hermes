@@ -288,7 +288,8 @@ test("Kriterium 8: ist die Kundenzeile nicht lesbar, liefert der Kundenkontext d
   await gemeinsam.query(`UPDATE tenant SET owner_name = 'Ada Lovelace', first_name = 'Ada' WHERE id = $1`, [tenant]);
   await alsMandant(tenant);
   await gemeinsam.query(
-    `UPDATE settings SET allow_call_memory = true, allow_bank_data = true, allow_personal_data = true, allow_research = true
+    `UPDATE settings SET allow_calendar = true, allow_booking = true, allow_summaries = true, allow_call_memory = true,
+       allow_bank_data = true, allow_personal_data = true, allow_research = true
      WHERE tenant_id = $1`,
     [tenant],
   );
@@ -299,7 +300,15 @@ test("Kriterium 8: ist die Kundenzeile nicht lesbar, liefert der Kundenkontext d
   kaputt.an = false;
 
   assert.equal(kontext.ownerName, "");
-  for (const recht of ["allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"]) {
+  for (const recht of [
+    "allowCalendar",
+    "allowBooking",
+    "allowSummaries",
+    "allowCallMemory",
+    "allowBankData",
+    "allowPersonalData",
+    "allowResearch",
+  ]) {
     assert.equal(kontext.settings[recht], false, recht);
   }
   assert.ok(geloggt(fehlerausgabe, KUNDE_LESEN_LOG), "Lesefehler wird geloggt");

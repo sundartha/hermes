@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { defaultSettings, speicherBereiche } from "../../src/store.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 
@@ -12,6 +12,15 @@ const NUMMER = "+4915100000002";
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HOECHSTE_RUNDEN = 1_000;
+const SCHALTER_IM_ZWEIFEL_AUS = [
+  "allowCalendar",
+  "allowBooking",
+  "allowSummaries",
+  "allowCallMemory",
+  "allowBankData",
+  "allowPersonalData",
+  "allowResearch",
+];
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -165,8 +174,10 @@ function pruefeRueckfall(rueckfall) {
   assert.equal(rueckfall.timezone, null);
   assert.equal(rueckfall.privateNumber, null);
   assert.equal(rueckfall.profile, null);
-  for (const recht of ["allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"]) {
-    assert.equal(rueckfall.settings[recht], false, recht);
+  const vorgaben = defaultSettings();
+  for (const feld of Object.keys(vorgaben)) {
+    const erwartet = SCHALTER_IM_ZWEIFEL_AUS.includes(feld) ? false : vorgaben[feld];
+    assert.deepEqual(rueckfall.settings[feld], erwartet, feld);
   }
 }
 

@@ -41,7 +41,7 @@ const OPERATOR_CONFIG = withConfigNamespaces({
 });
 
 async function setup() {
-  const { db, runner } = await makePgTestStore();
+  const { db, runner, store: onboardSpeicher } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
 
@@ -70,10 +70,12 @@ async function setup() {
   };
 
   const state = makeDefaultState();
-  registerTenant(state, RETRY_TENANT_ID, { country: "DE" });
-  const retryTenant = state.tenants.find((t) => t.id === RETRY_TENANT_ID);
-  retryTenant.status = TENANT_STATUS.ACTIVE;
-  retryTenant.kycLevel = KYC_LEVEL.CARD;
+  for (const zustand of [state, onboardSpeicher.load()]) {
+    registerTenant(zustand, RETRY_TENANT_ID, { country: "DE" });
+    const retryTenant = zustand.tenants.find((t) => t.id === RETRY_TENANT_ID);
+    retryTenant.status = TENANT_STATUS.ACTIVE;
+    retryTenant.kycLevel = KYC_LEVEL.CARD;
+  }
 
   const store = {
     state,
@@ -115,7 +117,7 @@ async function setup() {
   );
   app.use(
     makeOnboardRoutes({
-      store,
+      store: onboardSpeicher,
       config: OPERATOR_CONFIG,
       audit: () => {},
       provisioning: provisioningDouble,
