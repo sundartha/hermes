@@ -130,8 +130,6 @@ async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
 
 export { macheRueckfrageSql };
 
-export const anrufpauseWegeVon = ({ anrufpauseGelesen, anrufpauseSetzen }) => ({ anrufpauseGelesen, anrufpauseSetzen });
-
 const nummernSchreiber = macheNummernSchreiber({
   e164: "e164",
   provider: "provider",

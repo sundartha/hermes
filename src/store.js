@@ -29,7 +29,6 @@ async function createPgBackend() {
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
     pflichtSchreibwegeVon,
-    anrufpauseWegeVon,
     mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
@@ -109,7 +108,6 @@ async function createPgBackend() {
     einstellungenNachladen,
     nutzungAuffrischen,
     ...pflichtSchreibwegeVon(store),
-    ...anrufpauseWegeVon(store),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
   };
