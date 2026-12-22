@@ -341,6 +341,97 @@ test("Anrufe-Eingang: die Init-Route liefert ELEVENLABS_INIT_PATH und INIT_TOKEN
   assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", "die Route selbst bleibt am alten Ort");
 });
 
+const INIT_ROUTE = "src/routes/webhooks-elevenlabs-init.ts";
+const QUELLE_DER_WEITERLEITUNG = "../begriffe/anrufe.ts";
+const FRUEHERE_ORTE_DER_KONSTANTEN = [
+  "src/telephony/inbound-path.ts",
+  "src/elevenlabs/inbound-rueckfall.ts",
+];
+const NAMEN_DER_KONSTANTEN = `/^(${KONSTANTEN_UMZUG.join("|")})$/`;
+const DEFINIERT = "definiert";
+const WEITERGEREICHT = "weitergereicht";
+const WEITERGEREICHT_AUS_BEGRIFFEN = "weitergereicht aus src/begriffe/anrufe.ts";
+const ALLES_WEITERGEREICHT = "export * weitergereicht";
+
+async function stellenDerKonstanten() {
+  const eslint = new ESLint({
+    cwd: WURZEL,
+    overrideConfig: {
+      files: [INIT_ROUTE, ...FRUEHERE_ORTE_DER_KONSTANTEN],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: `:matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSEnumDeclaration)[id.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: DEFINIERT,
+          },
+          {
+            selector: `ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: WEITERGEREICHT,
+          },
+          {
+            selector: `ExportNamedDeclaration[source.value='${QUELLE_DER_WEITERLEITUNG}'] > ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: WEITERGEREICHT_AUS_BEGRIFFEN,
+          },
+          { selector: "ExportAllDeclaration", message: ALLES_WEITERGEREICHT },
+        ],
+      },
+    },
+  });
+  const ergebnisse = await eslint.lintFiles(
+    [INIT_ROUTE, ...FRUEHERE_ORTE_DER_KONSTANTEN].map((pfad) => join(WURZEL, pfad)),
+  );
+  return new Map(
+    ergebnisse.map(({ filePath, messages }) => [
+      filePath.slice(WURZEL.length),
+      messages
+        .filter(({ ruleId }) => ruleId === "no-restricted-syntax")
+        .map(({ message, line }) => ({ art: message, zeile: line })),
+    ]),
+  );
+}
+
+test("Anrufe-Eingang: INBOUND_PATH und EL_BEGRUESSUNGSLAUT_PFAD werden am früheren Ort weder definiert noch weitergereicht", async () => {
+  const stellen = await stellenDerKonstanten();
+  const funde = FRUEHERE_ORTE_DER_KONSTANTEN.flatMap((pfad) =>
+    (stellen.get(pfad) ?? []).map(({ art, zeile }) => `${pfad}:${String(zeile)} ${art}`),
+  );
+  assert.deepEqual(
+    funde,
+    [],
+    `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE}; gefunden: ${funde.join(", ")}`,
+  );
+});
+
+test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht selbst und reicht sie nur mit der einen Zeile aus src/begriffe/anrufe.ts weiter", async () => {
+  const stellen = (await stellenDerKonstanten()).get(INIT_ROUTE) ?? [];
+  const verboten = stellen
+    .filter(({ art }) => art === DEFINIERT || art === ALLES_WEITERGEREICHT)
+    .map(({ art, zeile }) => `${INIT_ROUTE}:${String(zeile)} ${art}`);
+  assert.deepEqual(
+    verboten,
+    [],
+    `${INIT_ROUTE} definiert die Konstanten nicht selbst und reicht nichts mit export * weiter; gefunden: ${verboten.join(", ")}`,
+  );
+  const weitergereicht = stellen.filter(({ art }) => art === WEITERGEREICHT);
+  const ausBegriffen = stellen.filter(({ art }) => art === WEITERGEREICHT_AUS_BEGRIFFEN);
+  assert.equal(
+    weitergereicht.length,
+    KONSTANTEN_DER_ROUTE.length,
+    `${INIT_ROUTE} reicht genau ${KONSTANTEN_DER_ROUTE.join(" und ")} weiter`,
+  );
+  assert.equal(
+    ausBegriffen.length,
+    weitergereicht.length,
+    `${INIT_ROUTE} reicht die Konstanten nur aus ${BEGRIFFE_ANRUFE} weiter`,
+  );
+  assert.equal(
+    new Set(weitergereicht.map(({ zeile }) => zeile)).size,
+    1,
+    `${INIT_ROUTE} reicht beide Konstanten mit genau einer Zeile weiter`,
+  );
+});
+
 test("Anrufe-Eingang: eingaenge von anrufe nennt keine der verschobenen Dateien mehr", () => {
   const noch = BEGRIFFS_UMZUG.flatMap(({ frueher, jetzt }) => [frueher, jetzt]).filter((pfad) => anrufe.eingaenge.includes(pfad));
   assert.deepEqual(noch, [], `diese verschobenen Dateien stehen noch in eingaenge von anrufe: ${noch.join(", ")}`);
