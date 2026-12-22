@@ -217,10 +217,11 @@ test("Ist die Zeile beim Ablauf der Wiedergabefrist verschwunden, wirft die Fris
 const FRIST_KURZ_MS = "1500";
 const FRIST_LANG_MS = "600000";
 const FRISTEN_TAKT_KURZ_MS = "200";
-const FRISTEN_SQL = `SELECT (EXTRACT(EPOCH FROM (frist_el_bein_at - frist_wiedergabe_at)) * 1000)::int AS abstand_ms,
-  frist_wiedergabe_at > now() + interval '90 seconds' AS wiedergabe_weit,
-  frist_wiedergabe_at < now() + interval '110 seconds' AS wiedergabe_nah
-  FROM vorspann_zustand WHERE call_id = $1`;
+const FRISTEN_SQL = `SELECT (EXTRACT(EPOCH FROM (el_bein.faellig_um - wiedergabe.faellig_um)) * 1000)::int AS abstand_ms,
+  wiedergabe.faellig_um > now() + interval '90 seconds' AS wiedergabe_weit,
+  wiedergabe.faellig_um < now() + interval '110 seconds' AS wiedergabe_nah
+  FROM anruf_frist wiedergabe JOIN anruf_frist el_bein USING (call_id)
+  WHERE call_id = $1 AND wiedergabe.art = 'wiedergabe' AND el_bein.art = 'elBein'`;
 
 const meldeMitStatus = (signer, srv, { callId, art }) => {
   const rumpf = JSON.stringify({ data: { id: `evt-4b-${art}-${callId}`, event_type: art, payload: { call_control_id: CALLEE_BEIN, status: "completed" } } });
@@ -296,13 +297,13 @@ test("5928-4b K7: nach dem Abheben stehen Wiedergabe- und EL-Bein-Frist in der Z
 
 const EL_FRIST_SCHREIBEN_SCHEITERT_FUNKTION = `CREATE FUNCTION test_el_frist_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.frist_el_bein_at IS NOT NULL AND NEW.frist_el_bein_at IS DISTINCT FROM OLD.frist_el_bein_at THEN
+  IF NEW.art = 'elBein' THEN
     RAISE EXCEPTION 'el frist schreiben gesperrt';
   END IF;
   RETURN NEW;
 END $$`;
 const EL_FRIST_SCHREIBEN_SCHEITERT_TRIGGER =
-  "CREATE TRIGGER test_el_frist_scheitert BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION test_el_frist_scheitert()";
+  "CREATE TRIGGER test_el_frist_scheitert BEFORE INSERT OR UPDATE ON anruf_frist FOR EACH ROW EXECUTE FUNCTION test_el_frist_scheitert()";
 
 test("5928-4b K7: scheitert das Schreiben der Fristen, steht der Fehler im Log, das Bein wird aufgelegt und der Satz nicht gestartet", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;

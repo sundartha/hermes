@@ -9,7 +9,6 @@ const B = "t_af_b";
 const ZIEL = "+4915112340001";
 const ABSENDER = "+15005550006";
 const LEASE_MS = 60_000;
-const LIMIT = 50;
 const VERGANGEN = "2020-01-01T00:00:00.000Z";
 const SPAETER = "2020-01-01T00:05:00.000Z";
 const ZUKUNFT = "2099-01-01T00:00:00.000Z";
@@ -253,12 +252,14 @@ const ALTE_FASSUNG_SETZT = {
   uebergabe: `UPDATE call SET frist_uebergabe_versuche = 0,
     frist_uebergabe_at = CASE WHEN $2::timestamptz IS NULL THEN NULL ELSE LEAST(COALESCE(frist_uebergabe_at, $2::timestamptz), $2::timestamptz) END
     WHERE id = $1 AND status = 'active'`,
+  klingel: "UPDATE vorspann_zustand SET frist_klingel_at = $2, frist_klingel_versuche = 0 WHERE call_id = $1",
 };
 const ALTE_FASSUNG_HOLT = {
   hoechstdauer: "UPDATE call SET frist_lease_bis = now() + $2 * interval '1 millisecond', frist_versuche = frist_versuche + 1 WHERE id = $1",
   geld: "UPDATE call SET frist_geld_lease_bis = now() + $2 * interval '1 millisecond', frist_geld_versuche = frist_geld_versuche + 1 WHERE id = $1",
   abfrage: "UPDATE call SET frist_abfrage_lease_bis = now() + $2 * interval '1 millisecond', frist_abfrage_versuche = frist_abfrage_versuche + 1 WHERE id = $1",
   uebergabe: "UPDATE call SET frist_uebergabe_lease_bis = now() + $2 * interval '1 millisecond', frist_uebergabe_versuche = frist_uebergabe_versuche + 1 WHERE id = $1",
+  klingel: "UPDATE vorspann_zustand SET frist_klingel_lease_bis = now() + $2 * interval '1 millisecond', frist_klingel_versuche = frist_klingel_versuche + 1 WHERE call_id = $1",
 };
 
 async function alteFassung(sql, werte, tenantId = A) {
@@ -312,15 +313,14 @@ test("Kriterium 7: die Uebergabe der alten Fassung behaelt den frueheren Zeitpun
 test("Kriterium 7: setzt, holt und leert die alte Fassung eine Vorspann-Frist, folgt anruf_frist, auch ohne Anrufzeile", async () => {
   const callId = "c_af_vorspann_ohne_anruf";
   await vorspannAnlegen(A, callId);
-  await speicher.setzeVorspannFrist({ tenantId: A, callId, frist: "klingel", faelligAt: VERGANGEN });
+  await alteFassung(ALTE_FASSUNG_SETZT.klingel, [callId, VERGANGEN]);
   const gesetzt = await frist(callId, "klingel");
   assert.equal(gesetzt.tenant_id, A);
   await gleichDenAltenSpalten(callId, "klingel");
-  const geholt = await speicher.faelligeFristen({ art: "vorspann", limitJeMandant: LIMIT, leaseMs: LEASE_MS });
-  assert.ok(geholt.some((eintrag) => eintrag.callId === callId && eintrag.frist === "klingel"));
+  await alteFassung(ALTE_FASSUNG_HOLT.klingel, [callId, LEASE_MS]);
   assert.equal((await frist(callId, "klingel")).versuche, 1);
   await gleichDenAltenSpalten(callId, "klingel");
-  await speicher.leereVorspannFrist({ tenantId: A, callId, frist: "klingel" });
+  await alteFassung(ALTE_FASSUNG_SETZT.klingel, [callId, null]);
   assert.deepEqual(await fristen(callId), []);
   await speicher.vorspannZustand.loesche({ tenantId: A, callId });
 });
@@ -329,7 +329,7 @@ test("Kriterium 7: setzt die alte Fassung eine Vorspann-Frist fuer einen beendet
   const callId = await abgehobenerAnruf();
   await vorspannAnlegen(A, callId);
   await speicher.endCallRecord(callId, "completed");
-  await speicher.setzeVorspannFrist({ tenantId: A, callId, frist: "klingel", faelligAt: VERGANGEN });
+  await alteFassung(ALTE_FASSUNG_SETZT.klingel, [callId, VERGANGEN]);
   assert.deepEqual(await fristen(callId), []);
 });
 

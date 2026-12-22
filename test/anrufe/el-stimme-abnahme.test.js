@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { providerVoicemailMessage } from "../../src/anrufe/start/anrufstart.ts";
+import { providerVoicemailMessage } from "../../src/begriffe/anrufstart.ts";
 import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const BEFUNDE_REL = "test/fixtures/el-stimme-befunde.md";
