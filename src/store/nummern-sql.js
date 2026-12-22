@@ -22,6 +22,7 @@ const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id
 const NUMMER_ENTFERNEN_SQL = `DELETE FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
+const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}'`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
@@ -111,14 +112,17 @@ async function auftragUebernehmen(client, zeileZuNummer, { tenantId, jobId, alt,
   }
 }
 
-async function nummerLesen(client, e164) {
-  const { rows: schluessel } = await client.query(SCHLUESSEL_SQL, [e164]);
-  if (schluessel.length === 0) return null;
-  const tenantId = schluessel[0].tenant_id;
+async function nummerLesen(client, e164, fristMs) {
   await client.query("BEGIN");
   try {
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const { rows } = await client.query(NUMMER_LESEN_SQL, [tenantId, e164]);
+    await client.query(FRIST_SQL, [String(fristMs)]);
+    const { rows: schluessel } = await client.query(SCHLUESSEL_SQL, [e164]);
+    if (schluessel.length === 0) {
+      await client.query("COMMIT");
+      return null;
+    }
+    await client.query(KONTEXT_SQL, [schluessel[0].tenant_id]);
+    const { rows } = await client.query(NUMMER_LESEN_SQL, [schluessel[0].tenant_id, e164]);
     await client.query("COMMIT");
     return rows[0] ?? null;
   } catch (fehler) {
@@ -131,7 +135,7 @@ function macheNachladen({ runner, zeileZuNummer, fristMs }) {
   const bei = (meldung) => console.error(NACHLADEN_FEHLER, meldung);
   return async (e164) => {
     const lesen = runner
-      .withClient((client) => nummerLesen(client, e164))
+      .withClient((client) => nummerLesen(client, e164, fristMs))
       .then(
         (zeile) => (zeile ? zeileZuNummer(zeile) : null),
         (fehler) => {

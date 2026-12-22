@@ -34,7 +34,6 @@ interface Sicherung {
 interface Gezielt {
   nummernSichern: (tenantId: string, optionen?: Sicherung) => Promise<void>;
   nummernWiederholen: () => Promise<void>;
-  hatOffeneSchreibungen: (tenantId: string) => boolean;
 }
 
 interface Geschrieben {
@@ -171,5 +170,5 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     if (fehlgeschlagen.size > 0) throw new Error(`${NOCH_OFFEN}${[...fehlgeschlagen].join(",")}`);
   }
 
-  return { nummernSichern, nummernWiederholen, hatOffeneSchreibungen: (tenantId) => fehlgeschlagen.has(tenantId) };
+  return { nummernSichern, nummernWiederholen };
 }

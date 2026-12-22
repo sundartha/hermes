@@ -267,7 +267,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
-  const { nummernSichern, nummernWiederholen, hatOffeneSchreibungen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
+  const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]) });
   const anrufZeileAendern = gemerkteAenderung(anrufAnlegen, macheAnrufZeileAendern({ einreihen, schluesselZu, anrufAusZeile }));
@@ -306,7 +306,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     ...aboAbrechnungMethoden(kontext),
     ...mandantEinstellungenMethoden(kontext),
     ...verwaltungMethoden({ ...kontext, anrufAnlegen }),
-    ...nummerMethoden({ requireState, runner, nummernSql, anleger, hatOffeneSchreibungen }),
+    ...nummerMethoden({ requireState, runner, nummernSql, anleger }),
     ...plattformBindungMethoden(kontext),
   };
 }
@@ -469,19 +469,18 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
   }
 }
 
-function offeneNummer(zustand, e164, hatOffeneSchreibungen) {
-  return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && hatOffeneSchreibungen(nummer.tenantId)) ?? null;
+function offeneNummer(zustand, e164) {
+  return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && (nummernSchreiber.istNeu(nummer) || nummernSchreiber.istOffen(nummer))) ?? null;
 }
 
-function nummerMethoden({ requireState, runner, nummernSql, anleger, hatOffeneSchreibungen }) {
+function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
       if (!e164) return null;
-      const nummer = (await nummernSql.nummerZurRufnummer(e164)) ?? offeneNummer(requireState(), e164, hatOffeneSchreibungen);
+      const nummer = offeneNummer(requireState(), e164) ?? (await nummernSql.nummerZurRufnummer(e164));
       if (!nummer) return null;
-      if (ops.findTenant(requireState(), nummer.tenantId)) return nummer;
       const geladen = await innerhalbFrist(
         ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId),
         EINSTELLUNGEN_NACHLADEN_FRIST_MS,
