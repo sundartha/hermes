@@ -74,6 +74,7 @@ const STANDARD_LOESCHEN = Object.freeze({
   commitDanach: COMMIT,
   umgebung: {},
   adresse: undefined,
+  statusAbfrage: undefined,
 });
 
 function renderAttrappe(einstellungen, stand) {
@@ -94,6 +95,11 @@ function renderAttrappe(einstellungen, stand) {
       const gemeldet = zustand.ausgesetzt && zustand.abfragenSeitAussetzen >= einstellungen.ausgesetztAbAbfrage && (!loeschtGerade || einstellungen.ausgesetztBeimCommit);
       stand.ablauf.push(`render:istAusgesetzt:${gemeldet}`);
       return gemeldet;
+    },
+    ausgesetztStatus: async () => {
+      const status = einstellungen.statusAbfrage === undefined ? zustand.ausgesetzt : einstellungen.statusAbfrage;
+      stand.ablauf.push(`render:ausgesetztStatus:${status}`);
+      return status;
     },
   };
   return { render, zustand };
@@ -307,6 +313,58 @@ test("Bestand H3 Loeschen: scheitert die Verbindung zur Datenbank, wird Hermes n
   for (const teil of [UNERREICHBARE_DATENBANK, DATENBANK_KENNWORT, "127.0.0.1"]) assert.ok(!alles.includes(teil), `${teil} erscheint in keiner Ausgabe`);
 });
 
+const FORTSETZEN_UMGEBUNG = Object.freeze({ BESTAND: "loeschen", RENDER_API_KEY: RENDER_SCHLUESSEL });
+
+function fortsetzenAufbau(abweichung = {}) {
+  const { umgebung, ...rest } = abweichung;
+  const aufbau = loeschAufbau(rest);
+  aufbau.optionen.umgebung = { ...FORTSETZEN_UMGEBUNG, ...umgebung };
+  return aufbau;
+}
+
+test("Bestand H3 Fortsetzen: meldet Render den Dienst als ausgesetzt, wird Hermes fortgesetzt und der Schritt ist gruen", async () => {
+  const { stand, optionen } = fortsetzenAufbau({ statusAbfrage: true });
+  const { code, fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
+  assert.equal(fehler, null, `fortsetzen laeuft ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(code, 0);
+  assert.deepEqual(stand.renderSchluessel, [RENDER_SCHLUESSEL], "Render wird nur mit RENDER_API_KEY angesprochen");
+  assert.ok(stelle(stand, "render:fortsetzen") >= 0, `ein ausgesetztes Staging wird fortgesetzt, war ${stand.ablauf.join(" ")}`);
+  assert.equal(stelle(stand, "render:aussetzen"), -1, "fortsetzen setzt nie aus");
+  assert.deepEqual(stand.datenbanken, [], "fortsetzen spricht die Datenbank nicht an");
+});
+
+test("Bestand H3 Fortsetzen: meldet Render den Dienst als nicht ausgesetzt, geschieht nichts und der Schritt ist gruen", async () => {
+  const { stand, optionen } = fortsetzenAufbau({ statusAbfrage: false });
+  const { code, fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
+  assert.equal(fehler, null, `fortsetzen laeuft ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(code, 0);
+  assert.equal(stelle(stand, "render:fortsetzen"), -1, "ein laufendes Staging wird nicht angefasst");
+  assert.equal(stelle(stand, "render:aussetzen"), -1);
+});
+
+test("Bestand H3 Fortsetzen: ist der Zustand bei Render unbekannt, ist der Schritt rot mit ausgesetzt_unbekannt", async () => {
+  const { stand, optionen } = fortsetzenAufbau({ statusAbfrage: null });
+  const { code, fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
+  assert.ok(code === null || code !== 0, "bei unbekanntem Zustand ist der Schritt rot, nicht still gruen");
+  assert.match(String(fehler?.message), /ausgesetzt_unbekannt/, "die Meldung nennt den festen Grund ausgesetzt_unbekannt");
+  assert.equal(stelle(stand, "render:aussetzen"), -1);
+});
+
+test("Bestand H3 Fortsetzen: fehlt RENDER_API_KEY, gibt es keine Wirkung und die Meldung nennt nur den Namen", async () => {
+  const { stand, optionen } = fortsetzenAufbau({ statusAbfrage: true, umgebung: { RENDER_API_KEY: "  " } });
+  const { code, fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
+  assert.ok(code === null, "der Schritt bricht ab");
+  assert.match(String(fehler?.message), /RENDER_API_KEY_fehlt/);
+  assert.deepEqual([stand.renderSchluessel, stand.ablauf], [[], []], "Render wird nicht angesprochen");
+});
+
+test("Bestand H3 Fortsetzen: bei einem fremden Ziel sperrt der Schritt, bevor Render angesprochen wird", async () => {
+  const { stand, optionen } = fortsetzenAufbau({ statusAbfrage: true, adresse: FREMDES_ZIEL });
+  const { fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
+  assert.match(String(fehler?.message), /ziel_nicht_erlaubt/);
+  assert.deepEqual([stand.renderSchluessel, stand.ablauf], [[], []]);
+});
+
 const renderServer = [];
 
 after(() => {
@@ -361,6 +419,21 @@ for (const [name, dienstAntwort, erwartet] of AUSGESETZT_FAELLE) {
   });
 }
 
+const STATUS_FAELLE = [
+  ["Render meldet suspended", { status: HTTP_OK, koerper: { id: DIENST_ID, suspended: "suspended" } }, true],
+  ["Render meldet not_suspended", NICHT_AUSGESETZT, false],
+  ["Render antwortet mit einem Fehler, der Zustand ist unbekannt", { status: HTTP_FEHLER, koerper: { suspended: "suspended" } }, null],
+];
+
+for (const [name, dienstAntwort, erwartet] of STATUS_FAELLE) {
+  test(`Bestand H3 Render: ausgesetztStatus liest den Dienst, ${name}`, async () => {
+    const { zugang, anfragen } = await renderApiAttrappe(dienstAntwort);
+    assert.equal(typeof zugang.ausgesetztStatus, "function", "renderZugang hat ausgesetztStatus");
+    assert.equal(await zugang.ausgesetztStatus(), erwartet);
+    assert.deepEqual(anfragen.map(({ zeile }) => zeile), [`GET /services/${DIENST_ID}`]);
+  });
+}
+
 const WORKFLOW = WORKFLOW_TEXT === "" ? {} : parse(WORKFLOW_TEXT);
 const JOBS = WORKFLOW.jobs ?? {};
 const LOESCHEN_JOB_FRIST_MIN = 300;
@@ -382,6 +455,15 @@ test("Bestand H3 Workflow: bei bestand loeschen laeuft nur der Job loeschen mit 
     { secrets: ["RENDER_API_KEY", "STAGING_DATENBANK_URL"], vars: [] },
     "loeschen liest nur den Render-Schluessel und die Datenbank",
   );
+});
+
+test("Bestand H3 Workflow: nach dem Loeschen setzt ein eigener Schritt Staging auch bei Fehlern fort und bekommt nur den Render-Schluessel", () => {
+  const schritte = JOBS.loeschen?.steps ?? [];
+  const fortsetzen = schritte.find((schritt) => /node scripts\/last\/bestand\.mjs fortsetzen/.test(String(schritt.run)));
+  assert.ok(fortsetzen, "der Job loeschen hat einen Schritt mit node scripts/last/bestand.mjs fortsetzen");
+  assert.ok(schritte.indexOf(fortsetzen) > schritte.findIndex((schritt) => /bestand\.mjs loeschen/.test(String(schritt.run))), "der Schritt laeuft nach dem Loeschen");
+  assert.match(String(fortsetzen.if), /always\(\)/, "der Schritt laeuft auch, wenn das Loeschen rot ist");
+  assert.deepEqual(namenIn(fortsetzen, /secrets\.(\w+)/g), ["RENDER_API_KEY"], "fortsetzen liest nur den Render-Schluessel");
 });
 
 const MANDANT_SQL = `INSERT INTO tenant (id, status, idp_subject, country, stripe_subscription_id, stripe_plan_slug)
