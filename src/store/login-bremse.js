@@ -5,8 +5,9 @@ const HKDF_INFO_LOGIN_BREMSE = Buffer.from("hermes-login-bremse-v1", "utf8");
 const HKDF_KEY_LENGTH = 32;
 
 const MAX_GLEICHZEITIG = 4;
-const MAX_WARTEND = 32;
+const ZAEHLDAUER_ANNAHME_MS = 25;
 const ZAEHL_FRIST_MS = 3000;
+const MAX_WARTEND = (MAX_GLEICHZEITIG * ZAEHL_FRIST_MS) / ZAEHLDAUER_ANNAHME_MS;
 
 const ZAEHLEN_SQL = `
   INSERT INTO login_bremse AS b (schluessel, anzahl, beginn_ms)
