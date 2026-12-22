@@ -91,6 +91,32 @@ export function kinderZuerst(tabellen, kanten) {
   return folge;
 }
 
+const FREMDSCHLUESSEL_SPALTEN_SQL = `SELECT DISTINCT child.relname AS tabelle, a.attname AS spalte FROM pg_constraint c
+  JOIN pg_class child ON child.oid = c.conrelid JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+  WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace AND child.relkind = 'r'`;
+const HILFSINDEX_VORSATZ = "hermes_last_loeschen_";
+
+function hilfsindexName(tabelle, spalte) {
+  return `${HILFSINDEX_VORSATZ}${tabelle}_${spalte}`.slice(0, 63);
+}
+
+async function legeHilfsindizesAn(verbindung, tabellen) {
+  const { rows } = await verbindung.query(FREMDSCHLUESSEL_SPALTEN_SQL);
+  const ziele = new Map(tabellen.map((tabelle) => [`${tabelle}.tenant_id`, { tabelle, spalte: "tenant_id" }]));
+  for (const { tabelle, spalte } of rows) ziele.set(`${tabelle}.${spalte}`, { tabelle, spalte });
+  const angelegt = [];
+  for (const { tabelle, spalte } of ziele.values()) {
+    const name = hilfsindexName(tabelle, spalte);
+    const sql = `CREATE INDEX IF NOT EXISTS ${verbindung.escapeIdentifier(name)} ON ${verbindung.escapeIdentifier(tabelle)} (${verbindung.escapeIdentifier(spalte)})`;
+    if (await verbindung.query(sql).then(() => true, () => false)) angelegt.push(name);
+  }
+  return angelegt;
+}
+
+async function entferneHilfsindizes(verbindung, namen) {
+  for (const name of namen) await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`).catch(() => undefined);
+}
+
 async function loescheMandant(verbindung, tabellen, mandant) {
   const anweisungen = [
     `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
@@ -118,8 +144,13 @@ export function loescheBestand(verbindung, { vorCommit }) {
     const { rows } = await verbindung.query(TABELLEN_SQL);
     const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
     const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
-    for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
-      await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+    const hilfsindizes = mandanten.length > 0 ? await legeHilfsindizesAn(verbindung, tabellen) : [];
+    try {
+      for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
+        await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+      }
+    } finally {
+      await entferneHilfsindizes(verbindung, hilfsindizes);
     }
     return mandanten.length;
   });

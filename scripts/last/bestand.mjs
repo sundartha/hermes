@@ -262,6 +262,7 @@ function loeschen(_stufe, kontext) {
       const vorhanden = (await datenbank.zaehleBestand()).kunden;
       const ergebnis = vorhanden === 0 ? { geloescht: 0, grund: "", hermesZurueck: true } : await loescheMitAussetzen(kontext, datenbank, { werte, basis });
       const rest = (await datenbank.zaehleBestand()).kunden;
+      ergebnis.geloescht = Math.max(ergebnis.geloescht, vorhanden - rest);
       const nachher = await datenbank.groesse();
       return meldeLoeschen(kontext, { ...ergebnis, rest, groesseVorherBytes: vorher, groesseNachherBytes: nachher });
     }),
