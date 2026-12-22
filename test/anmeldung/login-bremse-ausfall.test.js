@@ -12,11 +12,12 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
-const GLEICHZEITIG = 60;
-const WARTEND = 32;
+const GLEICHZEITIG = 500;
+const WARTEND = 480;
 const ZAEHLER_MAX = 4;
 const SOFORT_ABGEWIESEN = GLEICHZEITIG - ZAEHLER_MAX - WARTEND;
 const GRENZE = 10;
+const ABLAUF_ANFRAGEN = 36;
 const LOGIN_PFAD = "/auth/login";
 const ABSENDER = "198.51.100.1";
 const GEHEIMNIS = "login-bremse-ausfall-geheimnis-mind-32-zeichen";
@@ -123,7 +124,7 @@ test(
 );
 
 test(
-  "Login-Bremse: bei gesperrter Tabelle zählen 4 von 60 gleichzeitigen Anfragen auf Verbindungen, 32 warten und 24 bekommen sofort 503",
+  "Login-Bremse: bei gesperrter Tabelle zählen 4 von 500 gleichzeitigen Anfragen auf Verbindungen, 480 warten und 16 bekommen sofort 503",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
@@ -137,12 +138,12 @@ test(
       const rest = (await Promise.all(anfragen)).filter(
         (antwort) => antwort.status !== HTTP_UNAVAILABLE,
       );
-      assert.equal(rest.length, ZAEHLER_MAX + WARTEND, "36 angenommen");
+      assert.equal(rest.length, ZAEHLER_MAX + WARTEND, "484 angenommen");
     }),
 );
 
 test(
-  "Login-Bremse: nach Aufheben der Sperre bekommen die 36 angenommenen Anfragen 10 mal 302 und sonst 429, keinen Status ab 500",
+  "Login-Bremse: nach Aufheben der Sperre bekommen die 484 angenommenen Anfragen 10 mal 302 und sonst 429, keinen Status ab 500",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a }) => {
@@ -202,7 +203,7 @@ test(
   (t) =>
     mitSitzung(t, async ({ adresse, a }) => {
       const sperre = await sperreSetzen(adresse);
-      const anfragen = Array.from({ length: ZAEHLER_MAX + WARTEND }, () => abruf(a, ABSENDER));
+      const anfragen = Array.from({ length: ABLAUF_ANFRAGEN }, () => abruf(a, ABSENDER));
       const abgelaufen = await Promise.all(anfragen);
       abgelaufen.forEach(pruefeAbweisung);
       await sperre.aufheben();
