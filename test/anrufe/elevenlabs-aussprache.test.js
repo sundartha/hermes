@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { providerVoicemailMessage } from "../../src/anrufe/start/anrufstart.ts";
+import { providerVoicemailMessage } from "../../src/begriffe/anrufstart.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 

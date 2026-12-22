@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { AnrufStart } from "../../src/anrufe/start/anrufstart.ts";
+import type { AnrufStart } from "../../src/begriffe/anrufstart.ts";
 
 const DE = { language: "de", providerLanguage: "de", disclosureLanguage: "de", voiceId: "voice-1" };
 const PT_EN = { language: "pt", providerLanguage: "pt", disclosureLanguage: "en", voiceId: "voice-1" };
@@ -16,7 +16,7 @@ type AgentTyp = Extract<AnrufStart, { sprecher: "agent" }>;
 export const vorspannTraegtKeinenFolgesatz: VorspannTyp extends { folgesatz: unknown } ? false : true = true;
 export const agentTraegtKeinenFolgesatz: AgentTyp extends { folgesatz: unknown } ? false : true = true;
 
-const modul = () => import("../../src/anrufe/start/anrufstart.ts");
+const modul = () => import("../../src/begriffe/anrufstart.ts");
 
 type Erzeuger = Awaited<ReturnType<typeof modul>>["anrufStart"];
 

@@ -184,7 +184,7 @@ test("GQ-P2-6: eine gestellte Rueckfrage steht mit Wartezeit und Offen-Frist im 
   const zeilen = [];
   t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
   const entscheid = await inCall.decideConsultRequest(call, [
-    { name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } },
+    { name: defaults.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } },
   ]);
   assert.equal(entscheid.accepted, true);
   assert.ok(
@@ -245,7 +245,7 @@ const abgelehnt = () => {
 
 const gestellteRueckfragen = async (call) => ((await store.leseCall(call.id)).consults ?? []).length;
 
-const FRAGE_AUFRUF = () => ({ name: inCall.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
+const FRAGE_AUFRUF = () => ({ name: defaults.GET_CONSULT_TOOL_NAME, input: { question: QUESTION } });
 
 test("6585: ein einzelner Rueckfrage-Aufruf wird angenommen und mit dem Fuelltext der Anrufsprache beantwortet", async () => {
   const call = pollendeCall(1000);
@@ -273,7 +273,7 @@ test("6585: eine Rueckfrage ausserhalb der Abrechnungsminute wird abgelehnt", as
 
 test("6585: ein Rueckfrage-Aufruf ohne verwertbare Frage wird abgelehnt, andere Werkzeuge bleiben unberuehrt", async () => {
   const call = pollendeCall(1000);
-  const ohneFrage = await inCall.decideConsultRequest(call, [{ name: inCall.GET_CONSULT_TOOL_NAME, input: {} }]);
+  const ohneFrage = await inCall.decideConsultRequest(call, [{ name: defaults.GET_CONSULT_TOOL_NAME, input: {} }]);
   assert.deepEqual(ohneFrage, abgelehnt());
   assert.equal(await inCall.decideConsultRequest(call, [{ name: "look_up", input: {} }]), null);
   endCall(call);

@@ -53,6 +53,7 @@ const NACH_BEGRIFFE = [
   "src/call-result.ts",
   "src/elevenlabs/inbound-bridge-state.ts",
   "src/elevenlabs/inbound-path-decision.ts",
+  "src/anrufe/start/anrufstart.ts",
 ];
 
 const dateiname = (pfad) => pfad.slice(pfad.lastIndexOf("/") + 1);
@@ -66,7 +67,7 @@ const UMZUEGE = [
   ["src/conversation/agent-stimme.ts", "src/elevenlabs/agent-stimme.ts"],
   ["src/conversation/elevenlabs-agent-config.ts", "src/elevenlabs/elevenlabs-agent-config.ts"],
 ];
-const GEPLANTE_UMZUEGE = 55;
+const GEPLANTE_UMZUEGE = 56;
 
 function eingeschaltet(einstellung) {
   const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
@@ -105,7 +106,7 @@ async function verloreneRegeln(alt, neu) {
   return verloren;
 }
 
-test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 55 geplanten Umzüge, jeden alten Pfad einmal", () => {
+test("anrufe-umzug-behaelt-lint-regeln: die Liste nennt alle 56 geplanten Umzüge, jeden alten Pfad einmal", () => {
   assert.equal(UMZUEGE.length, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([alt]) => alt)).size, GEPLANTE_UMZUEGE);
   assert.equal(new Set(UMZUEGE.map(([, neu]) => neu)).size, GEPLANTE_UMZUEGE);
