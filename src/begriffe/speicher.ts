@@ -33,3 +33,39 @@ export const TTS_ABLAGE_DB_FRIST_MS = 5_000;
 export const TTS_ABLAGE_TAKT_MS = 100;
 export const NUTZUNG_DB_FRIST_MS = 5_000;
 export const NUTZUNG_AUFFRISCHEN_FRIST_MS = 500;
+
+export interface Anruf {
+  id: string;
+  tenantId: string;
+}
+
+export interface Leser<A = unknown> {
+  aktiveAnrufe: () => Promise<A[]>;
+  zaehleAusgehend: (sinceIso: string, filter: { tenantId: string; requestedBy?: string | null; to?: string | null }) => Promise<number>;
+}
+
+export interface Messung {
+  stoppeSperre: () => void;
+  teil: <T>(name: string, lauf: () => Promise<T>) => Promise<T>;
+}
+
+export interface Platzanfrage {
+  tenantId: string;
+  weg: string;
+  hoechstzahlKunde: number;
+  maxDauerS: number | undefined;
+}
+
+export interface AnspruchAnfrage<A = unknown, V = object> {
+  felder: object;
+  tenantId: string;
+  platz: Platzanfrage;
+  wartet: boolean;
+  pruefe: (leser: Leser<A>) => Promise<V | null | undefined>;
+  messung?: Messung | undefined;
+}
+
+export type AnspruchErgebnis<A = Anruf, V = object> =
+  | { vorab: V }
+  | { abgelehnt: string }
+  | { call: A; wartet: boolean };

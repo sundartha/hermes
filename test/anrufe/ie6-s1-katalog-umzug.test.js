@@ -7,6 +7,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { voiceAttrs } from "../../src/telephony/adapters/telnyx/render.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 test("GAP-24 (Mechanismus, gruen) - der Inbound-Gather traegt den Sprach-Hint des Calls", async () => {
   for (const lang of ["fr", "en"]) {
@@ -45,9 +46,12 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
   process.env.IN_CALL_CONSULT_ENABLED = "false";
   process.env.CONSULT_ENABLED = "false";
   process.env.METRICS_ENABLED = "false";
+  const { speicher, db } = await oeffneFassadeAufPglite();
   const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 
-  for (const to of ["+12025550123", "+491713920012", "01713920012", "011441234567", "2125550123"]) {
+  for (const [index, to] of ["+12025550123", "+491713920012", "01713920012", "011441234567", "2125550123"].entries()) {
+    const mandant = `t_out27_${String(index)}`;
+    await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [mandant]);
     const originateCalls = [];
     const voiceControl = () => ({
       originateCall: async (params) => {
@@ -61,14 +65,14 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
         run: (ctx) => {
           Object.assign(ctx, {
             to,
-            tenantId: "t_out27",
+            tenantId: mandant,
             fromNumber: "+491700000000",
             outboundProvider: "telnyx",
             maxDur: 600,
             reserveCents: 0,
             requestedBy: "test",
             objective: "Test",
-            numberRecord: { tenantId: "t_out27" },
+            numberRecord: { tenantId: mandant },
           });
           return null;
         },
@@ -81,15 +85,10 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
       privacy: { diagnosticRetentionDays: 0 },
     };
     const store = {
+      ...speicher,
       tenantPrivateNumber: () => null,
       resolveProfile: () => ({ allowConsult: false }),
-      withStoreLock: (fn) => fn(),
-      activeCallsFor: () => [],
       releaseOutboundReserveCents: () => true,
-      persistCall: async () => {},
-      createCall: (felder) => ({ id: "call_out27", ...felder }),
-      recordCostProfile: () => {},
-      save: () => {},
     };
     const app = express();
     app.use(express.json());
@@ -97,6 +96,7 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
       makeCallRoutes({
         ...vorspannDiAttrappe(),
         store,
+        leitungsplaetze: speicher.leitungsplaetze,
         config,
         audit: () => {},
         outboundGates,
@@ -108,8 +108,8 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
         finishCall: () => {},
         arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
         tenant: {
-          requestTenant: () => "t_out27",
-          requireTenant: () => "t_out27",
+          requestTenant: () => mandant,
+          requireTenant: () => mandant,
           tenantOwnsCall: () => true,
         },
         consultDelivery: { waitForEvent: async () => ({}) },

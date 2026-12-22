@@ -294,10 +294,21 @@ test("5928-4b K7: nach dem Abheben stehen Wiedergabe- und EL-Bein-Frist in der Z
   });
 });
 
+const EL_FRIST_SCHREIBEN_SCHEITERT_FUNKTION = `CREATE FUNCTION test_el_frist_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.frist_el_bein_at IS NOT NULL AND NEW.frist_el_bein_at IS DISTINCT FROM OLD.frist_el_bein_at THEN
+    RAISE EXCEPTION 'el frist schreiben gesperrt';
+  END IF;
+  RETURN NEW;
+END $$`;
+const EL_FRIST_SCHREIBEN_SCHEITERT_TRIGGER =
+  "CREATE TRIGGER test_el_frist_scheitert BEFORE UPDATE ON vorspann_zustand FOR EACH ROW EXECUTE FUNCTION test_el_frist_scheitert()";
+
 test("5928-4b K7: scheitert das Schreiben der Fristen, steht der Fehler im Log, das Bein wird aufgelegt und der Satz nicht gestartet", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { umgebung: fristUmgebung(FRIST_LANG_MS, FRIST_LANG_MS) }, async (srv) => {
-    await srv.sql("ALTER TABLE vorspann_zustand DROP COLUMN frist_el_bein_at");
+    await srv.sql(EL_FRIST_SCHREIBEN_SCHEITERT_FUNKTION);
+    await srv.sql(EL_FRIST_SCHREIBEN_SCHEITERT_TRIGGER);
     assert.equal((await platziere(srv.a)).status, HTTP_OK);
     const callId = await callIdVon(srv);
     assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.answered" })).status, HTTP_OK);
