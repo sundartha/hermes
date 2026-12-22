@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { makePgStore, warteBis } from "../pg-helpers.js";
@@ -132,12 +133,12 @@ test(
         }),
     };
     const store = makePgStore(runner);
-    const sperren = await sperrAenderungen(t, db.adresse);
-    const log = t.mock.method(console, "log");
+    const ausgaben = new EventEmitter();
+    const log = t.mock.method(console, "log", () => queueMicrotask(() => ausgaben.emit("aenderung")));
 
     const lauf = store.init();
     const gemeldet = () => log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
-    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && gemeldet());
+    await warteBis(t, { quellen: [ausgaben] }, gemeldet);
     assert.ok(gemeldet());
 
     await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
@@ -148,5 +149,35 @@ test(
       [ERSTE_VERSION],
     );
     assert.equal(rows[0].anzahl, 1);
+  },
+);
+
+test(
+  "Kriterium 10: wartet eine Instanz auf die Migrationssperre, baut eine andere Sitzung derweil einen Index mit CONCURRENTLY ohne lock_timeout",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    await (await starteHermesAufEchtemPostgres(db.adresse, TOKEN)).stop();
+    const halter = await db.verbinden();
+    await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
+
+    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
+    await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes(WARTEMELDUNG));
+    assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "wartend darf der Start nicht antworten");
+
+    const indexbau = await db.verbinden();
+    await indexbau.query("SET lock_timeout = '5s'");
+    await indexbau.query("CREATE INDEX CONCURRENTLY tenant_sperre_probe_idx ON tenant (id)");
+    const { rows } = await indexbau.query(
+      `SELECT i.indisvalid AS gueltig FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = 'tenant_sperre_probe_idx'`,
+    );
+    assert.deepEqual(rows, [{ gueltig: true }]);
+
+    await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
+    assert.equal(await instanz.bereit, true, instanz.ausgabe());
+    await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
+    assert.equal(await healthzStatus(instanz), HTTP_OK);
   },
 );
