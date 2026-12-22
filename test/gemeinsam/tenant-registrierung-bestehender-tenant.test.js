@@ -114,9 +114,6 @@ test("Neuer Tenant mit idpSubject speichert es", async () => {
   assert.equal(store.tenantIdpSubject("t_sub-1"), "sub-1");
 });
 
-test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", () => {
-  assert.throws(
-    () => store.setPrivateNumber("t_unbekannt", NUMMER_A),
-    /setPrivateNumber: Tenant t_unbekannt nicht gefunden/,
-  );
+test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", async () => {
+  await assert.rejects(async () => store.setPrivateNumber("t_unbekannt", NUMMER_A), /t_unbekannt/);
 });

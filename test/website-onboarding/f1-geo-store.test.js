@@ -294,7 +294,7 @@ test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueber
 
 test("pg: setTenantGeo ueberlebt Flush + Re-Hydrierung (nur-nicht-null hydriert)", async () => {
   const { store, db } = await makePgTestStore();
-  store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
+  await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
   await store.save();
   const reopened = await reopen(db);
   const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);

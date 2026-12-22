@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { speicherBereiche } from "../../src/store.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SCHREIBFEHLER_LOG = "[pg] mandant-sperre schreiben fehlgeschlagen:";
 const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
 const EIGENE_NUMMER = "+4915123456789";
 const ZWEITE_NUMMER = "+4915198765432";
@@ -52,7 +51,7 @@ test("Kriterium 1: Name von A und eigene Nummer von B stehen nach den letzten Fl
 
   await nameSetzen(a, tenant);
   await a.drainFlushes();
-  b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
   await b.drainFlushes();
   a.save();
   await a.drainFlushes();
@@ -69,8 +68,8 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, 
   const { a, b, tenant } = await zweiInstanzen();
 
   await nameSetzen(a, tenant);
-  a.setTenantGeo(tenant, { country: "DE", timezone: "Europe/Vienna" });
-  a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await a.setTenantGeo(tenant, { country: "DE", timezone: "Europe/Vienna" });
+  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -86,10 +85,10 @@ test("Kriterium 2: ein letzter Flush einer veralteten Instanz setzt Name, Land, 
 
 test("Kriterium 2: das Löschen der eigenen Nummer überlebt den letzten Flush einer veralteten Instanz", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
   await a.drainFlushes();
 
-  a.setPrivateNumber(tenant, null);
+  await a.setPrivateNumber(tenant, null);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -99,10 +98,10 @@ test("Kriterium 2: das Löschen der eigenen Nummer überlebt den letzten Flush e
 
 test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten", async () => {
   const { a, tenant } = await zweiInstanzen();
-  a.setTenantGeo(tenant, { country: "AT", timezone: "Europe/Vienna" });
+  await a.setTenantGeo(tenant, { country: "AT", timezone: "Europe/Vienna" });
   await a.drainFlushes();
 
-  a.setTenantGeo(tenant, { timezone: "Europe/Berlin" });
+  await a.setTenantGeo(tenant, { timezone: "Europe/Berlin" });
   await a.drainFlushes();
 
   const stand = await zeile(tenant);
@@ -112,10 +111,10 @@ test("Kriterium 2: ein Teil-Patch der Geodaten ändert nur die genannten Spalten
 
 test("Kriterium 2: eine zweite Nummer von A bleibt vor dem Flush von B bestehen", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
   await b.drainFlushes();
 
-  a.setPrivateNumber(tenant, ZWEITE_NUMMER);
+  await a.setPrivateNumber(tenant, ZWEITE_NUMMER);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -124,28 +123,26 @@ test("Kriterium 2: eine zweite Nummer von A bleibt vor dem Flush von B bestehen"
 });
 
 const SCHREIBWEGE = [
-  ["Name", /^UPDATE tenant SET owner_name = /, (speicher, tenant) => nameSetzen(speicher, tenant)],
-  ["Geodaten", /^UPDATE tenant SET country = /, (speicher, tenant) => speicher.setTenantGeo(tenant, { country: "AT" })],
-  ["eigene Nummer", /^UPDATE tenant SET private_number = /, (speicher, tenant) => speicher.setPrivateNumber(tenant, EIGENE_NUMMER)],
+  ["Name", /^\s*UPDATE\s+tenant\b[\s\S]*\bowner_name\b/i, (speicher, tenant) => nameSetzen(speicher, tenant)],
+  ["Geodaten", /^\s*UPDATE\s+tenant\b[\s\S]*\bcountry\b/i, (speicher, tenant) => speicher.setTenantGeo(tenant, { country: "AT" })],
+  ["eigene Nummer", /^\s*UPDATE\s+tenant\b[\s\S]*\bprivate_number\b/i, (speicher, tenant) => speicher.setPrivateNumber(tenant, EIGENE_NUMMER)],
 ];
 
 for (const [name, muster, setzen] of SCHREIBWEGE) {
-  test(`Kriterium 3: scheitert das gezielte Schreiben von ${name}, steht der Fehler im Log und der Aufrufer bekommt keinen`, async (t) => {
+  test(`Kriterium 3: scheitert das Schreiben von ${name}, bekommt der Aufrufer den Fehler und die Zeile bleibt unverändert`, async (t) => {
     const zustand = { kaputt: false };
     const { b, tenant } = await zweiInstanzen((text) => {
       if (zustand.kaputt && muster.test(text)) throw new Error("Datenbank weg");
     });
-    const fehlerausgabe = t.mock.method(console, "error", () => {});
+    t.mock.method(console, "error", () => {});
+    const vorher = await zeile(tenant);
 
     zustand.kaputt = true;
-    await setzen(b, tenant);
+    await assert.rejects(async () => setzen(b, tenant), /Datenbank weg/);
     await b.drainFlushes();
+    zustand.kaputt = false;
 
-    assert.ok(
-      fehlerausgabe.mock.calls.some(
-        (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-      ),
-    );
+    assert.deepEqual(await zeile(tenant), vorher);
   });
 }
 
@@ -153,7 +150,7 @@ test("Kriterium 2: ein leerer Geodaten-Patch schreibt nichts und meldet keinen F
   const { a, tenant } = await zweiInstanzen();
   const fehlerausgabe = t.mock.method(console, "error", () => {});
 
-  a.setTenantGeo(tenant, {});
+  await a.setTenantGeo(tenant, {});
   await a.drainFlushes();
 
   assert.equal(fehlerausgabe.mock.calls.length, 0);
@@ -177,7 +174,7 @@ test("Kriterium 2: ohne Namensänderung (Name schon gesetzt) schreibt die Identi
 
 test("Kriterium 2: das Löschen der Mandantendaten entfernt die eigene Nummer auch aus der Zeile", async () => {
   const { a, tenant } = await zweiInstanzen();
-  a.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await a.setPrivateNumber(tenant, EIGENE_NUMMER);
   await a.drainFlushes();
 
   const entfernt = await a.eraseTenantData(tenant);
@@ -189,10 +186,10 @@ test("Kriterium 2: das Löschen der Mandantendaten entfernt die eigene Nummer au
 
 test("Kriterium 2: ein Patch mit nur der Zeitzone lässt das Land stehen, das eine andere Instanz gesetzt hat", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  b.setTenantGeo(tenant, { country: "AT" });
+  await b.setTenantGeo(tenant, { country: "AT" });
   await b.drainFlushes();
 
-  a.setTenantGeo(tenant, { timezone: "Europe/Vienna" });
+  await a.setTenantGeo(tenant, { timezone: "Europe/Vienna" });
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -204,7 +201,7 @@ test("Kriterium 2: ein Patch mit nur der Zeitzone lässt das Land stehen, das ei
 
 test("Kriterium 2: das Löschen von Mandantendaten ohne eigene Nummer entfernt auch die Nummer einer anderen Instanz", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  b.setPrivateNumber(tenant, EIGENE_NUMMER);
+  await b.setPrivateNumber(tenant, EIGENE_NUMMER);
   await b.drainFlushes();
 
   const entfernt = await a.eraseTenantData(tenant);

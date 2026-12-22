@@ -13,12 +13,19 @@ const {
 
 const KONTO = [
   ["exportTenantDataGelesen", ["t_a"], { calls: [] }],
-  ["tenantPrivateNumber", ["t_a"], "+4915112345678"],
-  ["tenantPrivateNumberLesen", ["t_a"], "+4915112345678"],
-  ["setPrivateNumber", ["t_a", "+4915112345678"], undefined],
+  ["setPrivateNumber", ["t_a", "+4915112345678"], "+4915112345678"],
   ["tenantStripe", ["t_a"], { customerId: "cus_1" }],
   ["tenantSubscription", ["t_a"], { planSlug: "starter" }],
 ];
+const KONTO_SCHLUESSEL = [
+  "exportTenantDataGelesen",
+  "tenantPrivateNumber",
+  "tenantPrivateNumberLesen",
+  "setPrivateNumber",
+  "tenantStripe",
+  "tenantSubscription",
+];
+const NUMMER_LESER = ["tenantPrivateNumber", "tenantPrivateNumberLesen"];
 
 function attrappe(tabelle) {
   const aufrufe = [];
@@ -35,7 +42,7 @@ function attrappe(tabelle) {
 test("konto: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebnis der Speicherfunktion", async () => {
   const { speicher, aufrufe } = attrappe(KONTO);
   const funktionen = speicherBereiche(speicher).konto;
-  assert.deepEqual(Object.keys(funktionen), KONTO.map(([name]) => name));
+  assert.deepEqual(Object.keys(funktionen), KONTO_SCHLUESSEL);
   for (const [name, args, ergebnis] of KONTO) {
     const antwort = funktionen[name](...args);
     assert.ok(antwort instanceof Promise, name);
@@ -43,6 +50,25 @@ test("konto: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebn
   }
   assert.deepEqual(aufrufe, KONTO.map(([name, args]) => [name, ...args]));
 });
+
+for (const name of NUMMER_LESER) {
+  test(`konto: ${name} liest die eigene Nummer frisch aus der Kundenzeile und reicht einen Lesefehler weiter`, async () => {
+    const gelesen = [];
+    const speicher = {
+      kunde: (tenantId) => {
+        gelesen.push(tenantId);
+        return { privateNumber: "+4915112345678" };
+      },
+    };
+    const konto = speicherBereiche(speicher).konto;
+    assert.equal(await konto[name]("t_a"), "+4915112345678");
+    assert.deepEqual(gelesen, ["t_a"]);
+    speicher.kunde = () => {
+      throw new Error("lesen kaputt");
+    };
+    await assert.rejects(konto[name]("t_a"), /lesen kaputt/);
+  });
+}
 
 test("konto: Speicherfunktionen werden erst beim Aufruf gelesen und ein Wurf wird zur Ablehnung", async () => {
   const { speicher } = attrappe(KONTO);
@@ -108,8 +134,12 @@ async function mitApp(store, lauf) {
 test("private-number: Speichern meldet gesetzt, die Nummer geht unveraendert an den Speicher", async () => {
   const gesetzt = [];
   const store = {
-    setPrivateNumber: (tenant, nummer) => gesetzt.push([tenant, nummer]),
-    tenantPrivateNumber: () => NUMMER,
+    setPrivateNumber: (tenant, nummer) => {
+      gesetzt.push([tenant, nummer]);
+      return NUMMER;
+    },
+    tenantPrivateNumber: () => null,
+    kunde: () => ({ privateNumber: null }),
   };
   await mitApp(store, async (app) => {
     const antwort = await post(app, "/api/self-service/private-number", { privateNumber: NUMMER });
@@ -121,7 +151,7 @@ test("private-number: Speichern meldet gesetzt, die Nummer geht unveraendert an 
 });
 
 test("private-number: Loeschen meldet nicht gesetzt", async () => {
-  const store = { setPrivateNumber: () => {}, tenantPrivateNumber: () => null };
+  const store = { setPrivateNumber: () => null, tenantPrivateNumber: () => null, kunde: () => ({ privateNumber: null }) };
   await mitApp(store, async (app) => {
     const antwort = await post(app, "/api/self-service/private-number", { privateNumber: "" });
     assert.deepEqual(await antwort.json(), { ok: true, hasPrivateNumber: false });
@@ -129,31 +159,18 @@ test("private-number: Loeschen meldet nicht gesetzt", async () => {
   });
 });
 
-test("private-number: abgelehnte Nummer ergibt 400 invalid_private_number", async () => {
+test("private-number: scheitert das Speichern an der Datenbank, antwortet die Route 503 statt ungueltiger Eingabe", async () => {
   const store = {
-    setPrivateNumber: () => {
-      throw new Error("ungueltig");
+    setPrivateNumber: async () => {
+      throw new Error("Datenbank weg");
     },
-    tenantPrivateNumber: () => assert.fail("nach Ablehnung wird nicht gelesen"),
-  };
-  await mitApp(store, async (app) => {
-    const antwort = await post(app, "/api/self-service/private-number", { privateNumber: "x" });
-    assert.equal(antwort.status, 400);
-    assert.deepEqual(await antwort.json(), { error: "invalid_private_number" });
-    assert.deepEqual(app.audits, [["self_service_private_number", "outcome=rejected"]]);
-  });
-});
-
-test("private-number: ein Wurf beim Lesen nach dem Speichern wird zum Serverfehler statt zum haengenden Aufruf", async () => {
-  const store = {
-    setPrivateNumber: () => {},
-    tenantPrivateNumber: () => {
-      throw new Error("lesen kaputt");
-    },
+    tenantPrivateNumber: () => null,
+    kunde: () => ({ privateNumber: null }),
   };
   await mitApp(store, async (app) => {
     const antwort = await post(app, "/api/self-service/private-number", { privateNumber: NUMMER });
-    assert.equal(antwort.status, 500);
+    assert.equal(antwort.status, 503);
+    assert.deepEqual(await antwort.json(), { error: "private_number_not_saved" });
   });
 });
 

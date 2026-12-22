@@ -178,7 +178,8 @@ test("AL-P10-4 Whitelist gepinnt: exakt drei Felder, `to` faellt raus", () => {
 });
 
 test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebuehr", async () => {
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false });
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false });
+  await store.drainFlushes();
   assert.ok(changed.includes("allowResearch"));
   try {
     nextUsage = { input_tokens: 0, output_tokens: 0 };
@@ -189,7 +190,8 @@ test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebueh
     const after = store.usageOf(BOOTSTRAP_TENANT_ID).costCents;
     assert.equal(after, before, "keine Suchgebuehr ohne aktiven Provider");
   } finally {
-    store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+    await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+    await store.drainFlushes();
   }
 });
 
