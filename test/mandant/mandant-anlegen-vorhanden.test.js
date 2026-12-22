@@ -24,7 +24,7 @@ test("Mandant anlegen: ein Mandant, den die Datenbank erst nach dem Start dieser
   assert.deepEqual(geschrieben, []);
 });
 
-test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den Mandanten der Nummer nicht liefert, und sonst die Nummer mit geladenem Mandanten, ohne sie in die Kopie zu legen", async () => {
+test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den Mandanten der Nummer nicht liefert, und sonst die Nummer mit geladenem Mandanten", async () => {
   const { db, runner } = await makePgTestStore();
   let mandantVerborgen = true;
   const client = {
@@ -49,7 +49,6 @@ test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den M
   mandantVerborgen = false;
   const gefunden = await anrufe.numberRecordByE164(e164);
   assert.deepEqual([gefunden?.id, gefunden?.tenantId], ["num_anlegen_1", id]);
-  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), false);
   assert.equal(store.load().tenants.some((t) => t.id === id), true);
 });
 

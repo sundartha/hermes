@@ -101,7 +101,10 @@ function appMit(store, audits) {
   return app;
 }
 
+let anrufNummer = 0;
+
 async function anrufAn(store, nummer) {
+  anrufNummer += 1;
   const audits = [];
   const server = await new Promise((resolve) => {
     const srv = appMit(store, audits).listen(0, "127.0.0.1", () => resolve(srv));
@@ -110,7 +113,7 @@ async function anrufAn(store, nummer) {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/voice/incoming`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ CallSid: `CA_${nummer}`, From: ABSENDER, To: nummer }).toString(),
+      body: new URLSearchParams({ CallSid: `CA_${nummer}_${anrufNummer}`, From: ABSENDER, To: nummer }).toString(),
     });
     return { text: await antwort.text(), audits };
   } finally {
