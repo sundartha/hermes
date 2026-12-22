@@ -12,7 +12,6 @@ const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const ALT = "alt-host:00000000-0000-4000-8000-0000000000a1";
 const NEU = "neu-host:00000000-0000-4000-8000-0000000000b2";
 const PLATTFORM_GRENZE = 20;
-const MONATSPREIS_CENT = 500;
 const VERSUCHE = 3;
 
 const { store, db } = await makePgTestStore();
@@ -178,63 +177,6 @@ test("K4: wird jede Zeile abgelehnt, steht auch der neue Mandant nicht in der Da
   await store.nummernSichern(tenantId);
   assert.equal(await mandantInDatenbank(tenantId), 1);
   assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k4_h", "provisioning"]]);
-});
-
-test("K7: Nachladen laesst eine ungeschriebene eigene Aenderung stehen, uebernimmt den Rest und schreibt danach nur die eigene Aenderung", async () => {
-  const tenantId = "t_k7_nachladen";
-  const e164 = "+12025550171";
-  await mandant(tenantId);
-  store
-    .load()
-    .numbers.push(nummer(tenantId, "num_k7_a", { e164, monthlyCostCents: MONATSPREIS_CENT }));
-  await store.nummernSichern(tenantId);
-  const eigene = imSpeicher("numbers", "num_k7_a");
-  eigene.providerAgentPhoneNumberId = "phnum_eigen";
-  await db.query(
-    "UPDATE number SET status = 'active', provider_number_id = 'pnum_fremd', monthly_cost_cents = NULL WHERE id = 'num_k7_a'",
-  );
-
-  assert.equal(await store.nummerNachladen(e164), true);
-
-  assert.equal(imSpeicher("numbers", "num_k7_a"), eigene);
-  assert.deepEqual(
-    [
-      eigene.providerAgentPhoneNumberId,
-      eigene.status,
-      eigene.providerNumberId,
-      eigene.monthlyCostCents,
-    ],
-    ["phnum_eigen", "active", "pnum_fremd", null],
-  );
-
-  await db.query("UPDATE number SET status = 'failed' WHERE id = 'num_k7_a'");
-  await store.nummernSichern(tenantId);
-  assert.deepEqual(await nummernIn(tenantId), [
-    {
-      id: "num_k7_a",
-      status: "failed",
-      provider_number_id: "pnum_fremd",
-      agent: "phnum_eigen",
-      preis: null,
-    },
-  ]);
-});
-
-test("K7: eine noch nie geschriebene eigene Nummer behaelt beim Nachladen ihre Werte und wird danach geschrieben", async () => {
-  const tenantId = "t_k7_ungeschrieben";
-  const e164 = "+12025550172";
-  await mandant(tenantId);
-  await db.query(
-    "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_k7_f', $1, $2, 'telnyx', 'provisioning', 'US')",
-    [tenantId, e164],
-  );
-  store.load().numbers.push(nummer(tenantId, "num_k7_f", { e164, status: "failed" }));
-
-  assert.equal(await store.nummerNachladen(e164), true);
-  assert.equal(imSpeicher("numbers", "num_k7_f").status, "failed");
-
-  await store.nummernSichern(tenantId);
-  assert.deepEqual(kurz(await nummernIn(tenantId)), [["num_k7_f", "failed"]]);
 });
 
 test("K7: die Uebernahme eines Auftrags laesst ungeschriebene eigene Aenderungen an Nummer und Auftrag stehen", async () => {

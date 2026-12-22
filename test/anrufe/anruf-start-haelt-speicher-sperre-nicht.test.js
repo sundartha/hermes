@@ -102,7 +102,7 @@ async function mitRoute({ leitungsplaetze, mitAnrufSperre, createCall, callQuota
   await legeMandantAn(pg, TENANT);
   const store = {
     ...pg,
-    numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_sperre" }),
+    numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_sperre" }),
     load: () => ({ ...pg.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_sperre" })] }),
     ...(createCall ? { createCall } : {}),
   };

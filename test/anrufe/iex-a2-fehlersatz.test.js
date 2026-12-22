@@ -199,7 +199,7 @@ function baueRouteStore(state, spione = neueSpione()) {
     tenantContext: (id) => ops.tenantContext(state, "", id),
     kunde: async (id) => kundeAusZustand(state, id),
     kundeOderRueckfall: async (id) => kundeAusZustand(state, id),
-    numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
+    numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
   };
 }
 

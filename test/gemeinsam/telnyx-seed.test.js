@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeDefaultState, seedBootstrapNumber, findTenantByNumber } from "../../src/store/state-ops.js";
+import { makeDefaultState, seedBootstrapNumber } from "../../src/store/state-ops.js";
 import { findActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
@@ -13,7 +13,7 @@ const TELNYX_NR = "+13125550100";
 test("json: gesetzte Telnyx-Nummer -> routbar, provider=telnyx", () => {
   const s = makeDefaultState();
   seedBootstrapNumber(s, TELNYX_NR, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  assert.equal(findTenantByNumber(s, TELNYX_NR), BOOTSTRAP_TENANT_ID);
+  assert.equal(s.numbers.find((n) => n.e164 === TELNYX_NR && n.status === "active")?.tenantId, BOOTSTRAP_TENANT_ID);
   assert.equal(s.numbers.find((n) => n.e164 === TELNYX_NR).provider, PROVIDER.TELNYX);
 });
 
@@ -34,7 +34,7 @@ test("json: Nummer mit Trennzeichen wird normalisiert -> routbar (TD-2)", () => 
   const s = makeDefaultState();
   seedBootstrapNumber(s, "+49 151-1234 567", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
   assert.equal(s.numbers[0].e164, "+491511234567", "gespeicherte Form ist normalisiert");
-  assert.equal(findTenantByNumber(s, "+491511234567"), BOOTSTRAP_TENANT_ID);
+  assert.equal(s.numbers.find((n) => n.e164 === "+491511234567" && n.status === "active")?.tenantId, BOOTSTRAP_TENANT_ID);
 });
 
 test("json: Trennzeichen- und Klar-Form derselben Nummer -> 1 Zeile (Idempotenz, TD-2)", () => {

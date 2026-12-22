@@ -57,6 +57,8 @@ import {
   macheEinstellungenSchreiber,
   rowToSettings,
 } from "./einstellungen-sql.js";
+import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { jetztDatum, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export { BOOTSTRAP_TENANT_ID };
@@ -459,18 +461,32 @@ async function ensureTenantLaden({ requireState, runner, anleger }, tenantId) {
   }
 }
 
+function offeneNummer(zustand, e164) {
+  return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && (nummernSchreiber.istNeu(nummer) || nummernSchreiber.istOffen(nummer))) ?? null;
+}
+
+async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
+  const gelesen = await nummernSql.nummerZurRufnummer(e164);
+  const kopie = offeneNummer(zustand, e164);
+  if (!kopie) return gelesen;
+  if (!gelesen) return nummernSchreiber.istNeu(kopie) ? kopie : null;
+  return gelesen.id === kopie.id && gelesen.tenantId === kopie.tenantId ? kopie : gelesen;
+}
+
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
-    async nummerNachladen(e164) {
-      const nummer = await nummernSql.nachladen(e164);
-      if (!nummer || !(await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId))) return false;
-      const state = requireState();
-      const vorhanden = ops.findNumber(state, nummer.id);
-      if (vorhanden) nummernSchreiber.alsGelesen(vorhanden, nummer);
-      else state.numbers.push(nummer);
-      return true;
+    async numberRecordByE164(e164) {
+      if (!e164) return null;
+      const suche = async () => {
+        const nummer = await nummerAusDatenbankUndKopie(requireState(), e164, nummernSql);
+        if (!nummer) return null;
+        return (await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId)) ? nummer : null;
+      };
+      return (
+        (await innerhalbFrist(suche(), EINSTELLUNGEN_NACHLADEN_FRIST_MS, () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"))) ?? null
+      );
     },
   };
 }
@@ -736,8 +752,6 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
     clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(requireState(), callId),
     countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
     counterpartyMemoryGelesen: (tenantId, e164) => anrufe.gedaechtnis(requireState(), tenantId, e164),
-    findTenantByNumber: (e164) => ops.findTenantByNumber(requireState(), e164),
-    numberRecordByE164: (e164) => ops.numberRecordByE164(requireState(), e164),
   };
 }
 

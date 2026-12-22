@@ -48,7 +48,7 @@ async function wahlOhneNummernsatz(schalter = { ueberTelnyx: true, vorspann: tru
     makeCallRoutes({
       ...vorspannDiAttrappe(),
       erzeugeVorspann: undefined,
-      store: { ...speicher, numberRecordByE164: () => undefined },
+      store: { ...speicher, numberRecordByE164: async () => undefined },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
       budgetReservierung: { reservieren: async () => ({ reserviert: true }), freigeben: async () => {} },
       config: withConfigNamespaces({

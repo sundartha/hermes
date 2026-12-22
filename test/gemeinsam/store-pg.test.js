@@ -329,7 +329,7 @@ test("Re-init ist idempotent: keine Default-Duplikate (Kalender bleibt 3)", asyn
   assert.equal((await second.getCalendar(BOOTSTRAP_TENANT_ID)).length, demoCalendar().length);
 });
 
-test("findTenantByNumber: number ueberlebt Re-Hydrierung, unbekannte To -> null", async () => {
+test("numberRecordByE164: number ueberlebt Re-Hydrierung, unbekannte To -> null", async () => {
   const { db } = await makePgTestStore();
   const seededE164 = "+15005550006";
   await db.query(
@@ -337,9 +337,9 @@ test("findTenantByNumber: number ueberlebt Re-Hydrierung, unbekannte To -> null"
     [seededE164, BOOTSTRAP_TENANT_ID],
   );
   const reopened = await reopen(db);
-  assert.equal(reopened.findTenantByNumber(seededE164), BOOTSTRAP_TENANT_ID);
+  assert.equal((await reopened.numberRecordByE164(seededE164))?.tenantId ?? null, BOOTSTRAP_TENANT_ID);
   assert.equal(
-    reopened.findTenantByNumber("+490000"),
+    (await reopened.numberRecordByE164("+490000"))?.tenantId ?? null,
     null,
     "unbekannte Nummer -> null (kein Default-Tenant)",
   );
@@ -378,14 +378,14 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     assert.equal(act.status, "active");
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
     assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
-    assert.equal(r1.findTenantByNumber("+4915700000001"), BOOTSTRAP_TENANT_ID, "active routet");
+    assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
     transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
     await r1.save();
     const r2 = await reopen(db);
     assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
     assert.equal(
-      r2.findTenantByNumber("+4915700000001"),
+      (await r2.numberRecordByE164("+4915700000001"))?.tenantId ?? null,
       null,
       "released -> fail-closed, kein Routing",
     );

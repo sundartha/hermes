@@ -10,6 +10,8 @@ const B_OWNER = "Maria";
 const B_NUMBER = "+4915255555555";
 const OWNER_NAME = "Jonas Beispiel";
 
+const { speicher, db } = await oeffneFassadeAufPglite();
+
 let store, systemPrompt, disclosureSentence;
 before(async () => {
   const seed = seedState({
@@ -29,7 +31,6 @@ before(async () => {
       },
     ],
   });
-  const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(db, seed);
   await speicher.zustandNachladen();
   store = speicher;
@@ -39,8 +40,8 @@ before(async () => {
 const callFor = (tenantId, over = {}) =>
   seedCall({ tenantId, direction: "outbound", callerName: null, ...over });
 
-test("seedState-Erweiterung ist route-faehig: B's Nummer loest auf Tenant B auf", () => {
-  assert.equal(store.findTenantByNumber(B_NUMBER), TENANT_B);
+test("seedState-Erweiterung ist route-faehig: B's Nummer loest auf Tenant B auf", async () => {
+  assert.equal((await store.numberRecordByE164(B_NUMBER))?.tenantId ?? null, TENANT_B);
 });
 
 test("systemPrompt zieht B's ownerName ueber tenantContext", () => {

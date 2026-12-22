@@ -251,13 +251,6 @@ function anzahlAnrufeSeitVon(speicher) {
   return async (tenantId, seitIso) => speicher.zaehleAnrufeSeit(tenantId, seitIso);
 }
 
-async function nummerSuchen(speicher, e164) {
-  const kopie = speicher.numberRecordByE164(e164);
-  if (kopie) return kopie;
-  await speicher.nummerNachladen?.(e164);
-  return speicher.numberRecordByE164(e164);
-}
-
 async function nachAbgleich(speicher, filter, aufruf) {
   const treffer = aufruf();
   if (treffer || !speicher.newsletterAbgleichen) return treffer;
@@ -330,7 +323,7 @@ export function speicherBereiche(speicher) {
       addTranscript: async (callId, rolle, text) => transkriptMitFrist(callId, speicher.addTranscript(callId, rolle, text)),
       countNoSpeechTurn: async (callId) => speicher.countNoSpeechTurn(callId),
       clearNoSpeechStreak: async (callId) => speicher.clearNoSpeechStreak(callId),
-      numberRecordByE164: async (e164) => nummerSuchen(speicher, e164),
+      numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
     },
     gespraech: {
       getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
