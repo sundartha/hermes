@@ -25,6 +25,7 @@ const modell = await starteUebersetzungsmodell();
 process.env.ANTHROPIC_BASE_URL = modell.url;
 process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
 const { registerTools } = await import("../../src/mcp-tools.js");
+const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 after(() => modell.close());
 
@@ -56,7 +57,7 @@ function widgetWerkzeug(name) {
     },
     registerResource() {},
   };
-  registerTools(server, { identity: null, scopedTenant: "tenant-x", language: SITZUNGSSPRACHE, uiHost: { enabled: true } });
+  registerTools(server, mitTexterzeugung({ identity: null, scopedTenant: "tenant-x", language: SITZUNGSSPRACHE, uiHost: { enabled: true } }));
   return werkzeuge.get(name);
 }
 

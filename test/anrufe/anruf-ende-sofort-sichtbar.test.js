@@ -3,6 +3,7 @@ import { test } from "node:test";
 import express from "express";
 import { registerTools } from "../../src/mcp-tools.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const OWNER_TENANT = "owner";
 const CALL_ID = "call_ende_sofort";
@@ -44,12 +45,12 @@ async function werkzeuge(server) {
   const handlers = new Map();
   registerTools(
     { registerTool: (name, _c, handler) => handlers.set(name, handler), registerResource() {} },
-    {
+    mitTexterzeugung({
       identity: null,
       scopedTenant: OWNER_TENANT,
       consultAllowed: true,
       language: "de",
-    },
+    }),
   );
   const vorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = `http://127.0.0.1:${server.address().port}`;

@@ -5,6 +5,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { uebersetzungLaden, woerterbuch } from "../helpers/widget-uebersetzung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const INHALTSSPRACHE_META_KEY = "hermes/content_locale";
 
@@ -19,7 +20,7 @@ function captureTools(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 

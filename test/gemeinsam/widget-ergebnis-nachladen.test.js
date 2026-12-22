@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const WIDGETS = await ausgelieferteWidgets();
@@ -104,7 +105,7 @@ async function wartendesErgebnisAusMcp(sprache) {
     const werkzeuge = new Map();
     registerTools(
       { tool() {}, registerResource() {}, registerTool: (name, _konfig, handler) => werkzeuge.set(name, handler) },
-      { uiHost: { enabled: true }, language: sprache },
+      mitTexterzeugung({ uiHost: { enabled: true }, language: sprache }),
     );
     const ergebnis = await werkzeuge.get("get_call_result")({ call_id: "call_1", language: sprache });
     assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");

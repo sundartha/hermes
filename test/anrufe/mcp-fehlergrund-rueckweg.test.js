@@ -5,6 +5,7 @@ import { registerTools, pickTranscript } from "../../src/mcp-tools.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
 import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/telephony/failure-reason.ts";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const CALL_ID = "call_p2a";
 const HTTP_OK = 200;
@@ -17,7 +18,7 @@ function captureTools(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 

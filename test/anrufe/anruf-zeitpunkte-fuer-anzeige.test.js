@@ -7,6 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteJsonAttrappe } from "./attrappen-server.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const SECOND_MS = 1000;
 const THIRTY_S_MS = 30 * SECOND_MS;
@@ -24,7 +25,7 @@ function captureTools() {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, { identity: null });
+  registerTools(fakeServer, mitTexterzeugung({ identity: null }));
   return handlers;
 }
 

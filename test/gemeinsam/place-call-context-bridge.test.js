@@ -6,6 +6,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { mcpPost, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 function captureSchemas() {
   const schemas = new Map();
@@ -197,7 +198,7 @@ async function mitGateway(antworten, lauf) {
   }
 }
 
-const werkzeugHandler = (optionen) => captureToolHandlers({ language: "de", ...optionen });
+const werkzeugHandler = (optionen) => captureToolHandlers(mitTexterzeugung({ language: "de", ...optionen }));
 
 const anrufStarts = (anfragen) =>
   anfragen.filter((anfrage) => anfrage.methode === "POST" && anfrage.pfad === "/api/calls");

@@ -23,6 +23,7 @@ import {
 } from "../../src/ui/contract.ts";
 import { config } from "../../src/config.ts";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
 
@@ -61,7 +62,7 @@ function captureUi(ctx) {
       resources.push({ name, uri, config, readCallback });
     },
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return { tools, resources };
 }
 

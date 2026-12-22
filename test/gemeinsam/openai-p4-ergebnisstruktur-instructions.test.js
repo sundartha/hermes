@@ -22,6 +22,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const INITIALIZE_BODY = {
   jsonrpc: "2.0",
@@ -67,7 +68,7 @@ function captureToolsWithConfig(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return registrations;
 }
 

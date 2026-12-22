@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 const LINE_COUNT = 10;
@@ -9,7 +10,7 @@ const RUNNING_LIMIT = 6;
 
 function captureTools(ctx) {
   const handlers = new Map();
-  registerTools({ registerTool: (name, _c, handler) => handlers.set(name, handler), registerResource() {} }, ctx);
+  registerTools({ registerTool: (name, _c, handler) => handlers.set(name, handler), registerResource() {} }, mitTexterzeugung(ctx));
   return handlers;
 }
 

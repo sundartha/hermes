@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HINWEIS_ANRUF_LAEUFT = "Call is still running. Please poll get_call_status and try again later.";
@@ -16,7 +17,7 @@ const INHALTSSPRACHE_META = "hermes/content_locale";
 
 function captureTools(ctx) {
   const handlers = new Map();
-  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, ctx);
+  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, mitTexterzeugung(ctx));
   return handlers;
 }
 

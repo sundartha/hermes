@@ -3,6 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 
@@ -14,6 +15,7 @@ const ANRUFE = [
 ];
 
 async function listeLesen(anrufe = ANRUFE) {
+  const optionen = mitTexterzeugung({ identity: null, scopedTenant: "tenant_liste", language: "de" });
   const server = http.createServer((req, res) => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end(JSON.stringify({ calls: anrufe }));
@@ -24,7 +26,7 @@ async function listeLesen(anrufe = ANRUFE) {
   const handlers = new Map();
   registerTools(
     { registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} },
-    { identity: null, scopedTenant: "tenant_liste", language: "de" },
+    optionen,
   );
   try {
     return await handlers.get("list_calls")({ language: "de" });

@@ -24,6 +24,7 @@ const modell = await starteListenUebersetzer();
 process.env.ANTHROPIC_BASE_URL = modell.url;
 process.env.ANTHROPIC_API_KEY = ANTHROPIC_SCHLUESSEL_BEISPIEL;
 const { registerTools } = await import("../../src/mcp-tools.js");
+const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 const antworten = {
   state: {
@@ -84,7 +85,7 @@ function werkzeugeDerSitzung(sitzungssprache = SITZUNGSSPRACHE) {
   const werkzeuge = new Map();
   registerTools(
     { registerTool: (name, _konfiguration, handler) => werkzeuge.set(name, handler), registerResource() {} },
-    { identity: null, scopedTenant: "t_sitzung", consultAllowed: true, uiHost: { enabled: true }, language: sitzungssprache },
+    mitTexterzeugung({ identity: null, scopedTenant: "t_sitzung", consultAllowed: true, uiHost: { enabled: true }, language: sitzungssprache }),
   );
   return werkzeuge;
 }
