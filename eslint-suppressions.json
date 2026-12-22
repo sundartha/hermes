@@ -423,7 +423,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 10
+      "count": 9
     }
   },
   "src/store/portal.js": {
@@ -436,16 +436,16 @@
       "count": 1
     },
     "id-length": {
-      "count": 23
+      "count": 18
     },
     "max-params": {
-      "count": 12
+      "count": 11
     },
     "no-magic-numbers": {
       "count": 1
     },
     "no-param-reassign": {
-      "count": 8
+      "count": 6
     },
     "no-restricted-syntax": {
       "count": 6
@@ -652,11 +652,6 @@
       "count": 2
     }
   },
-  "test/anrufe/gq-p4-action-item-dedup.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/anrufe/llm-sdk-learning.test.js": {
     "no-param-reassign": {
       "count": 2
@@ -785,7 +780,7 @@
   },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 16
+      "count": 13
     }
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
