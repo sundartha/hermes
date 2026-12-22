@@ -39,8 +39,8 @@ before(async () => {
 const callFor = (tenantId, over = {}) =>
   seedCall({ tenantId, direction: "outbound", callerName: null, ...over });
 
-test("seedState-Erweiterung ist route-faehig: B's Nummer loest auf Tenant B auf", () => {
-  assert.equal(store.findTenantByNumber(B_NUMBER), TENANT_B);
+test("seedState-Erweiterung ist route-faehig: B's Nummer loest auf Tenant B auf", async () => {
+  assert.equal((await store.numberRecordByE164(B_NUMBER))?.tenantId ?? null, TENANT_B);
 });
 
 test("systemPrompt zieht B's ownerName ueber tenantContext", () => {

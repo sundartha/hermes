@@ -57,7 +57,7 @@ export function pinStore({
     tenantContext,
     tenantTimezone: () => "Europe/Berlin",
     load: () => PIN_STATE,
-    numberRecordByE164: (e164) => (e164 === PIN_FROM ? PIN_NUMBER : null),
+    numberRecordByE164: async (e164) => (e164 === PIN_FROM ? PIN_NUMBER : null),
     resolveProfile: () => profil,
     recordElevenlabsConversationId: () => {},
     recordSipCallId: () => {},

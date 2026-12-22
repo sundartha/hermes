@@ -222,7 +222,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
       numbers: numbers.map((number) => ({ ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" })),
       usageEvents: [],
     }),
-    numberRecordByE164: (e164) => {
+    numberRecordByE164: async (e164) => {
       const number = numbers.find((eintrag) => eintrag.e164 === e164);
       return number ? { ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" } : null;
     },

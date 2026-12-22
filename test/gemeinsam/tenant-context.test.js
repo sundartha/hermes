@@ -48,10 +48,10 @@ test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2
 test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {
   const { store } = await makePgTestStore();
   const E164 = "+13125550199";
-  assert.equal(store.findTenantByNumber(E164), null, "vor dem Seed routet die Nummer nicht");
+  assert.equal((await store.numberRecordByE164(E164))?.tenantId ?? null, null, "vor dem Seed routet die Nummer nicht");
   await store.seedBootstrapNumber(E164, BOOTSTRAP_TENANT_ID, "telnyx");
   assert.equal(
-    store.findTenantByNumber(E164),
+    (await store.numberRecordByE164(E164))?.tenantId ?? null,
     BOOTSTRAP_TENANT_ID,
     "geseedete Owner-Nummer routet",
   );

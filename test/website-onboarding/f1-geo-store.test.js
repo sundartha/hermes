@@ -8,7 +8,6 @@ import {
   requestNumber,
   setTenantGeo,
   findTenant,
-  numberRecordByE164,
   updateSettings,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
@@ -41,41 +40,6 @@ before(async () => {
 test("defaultSettings() traegt kein language", () => {
   assert.equal("language" in defaultSettings(), false);
   assert.equal(DEFAULT_COUNTRY, "DE");
-});
-
-test("numberRecordByE164: aktive Nummer -> voller Record (tenantId+language); inaktiv/unbekannt -> null", () => {
-  const s = makeDefaultState();
-  s.tenants = [{ id: A, status: "active" }];
-  s.numbers = [
-    {
-      id: "n_fr",
-      e164: "+33111",
-      tenantId: A,
-      provider: "telnyx",
-      status: "active",
-      country: "FR",
-      language: "fr",
-    },
-    {
-      id: "n_req",
-      e164: "+33222",
-      tenantId: A,
-      provider: "telnyx",
-      status: "provisioning",
-      country: "FR",
-      language: "fr",
-    },
-  ];
-  const rec = numberRecordByE164(s, "+33111");
-  assert.equal(rec.tenantId, A);
-  assert.equal(rec.language, "fr");
-  assert.equal(
-    numberRecordByE164(s, "+33222"),
-    null,
-    "nicht-aktive Nummer routet nicht (fail-closed)",
-  );
-  assert.equal(numberRecordByE164(s, "+49000"), null, "unbekannte Nummer -> null");
-  assert.equal(numberRecordByE164(s, ""), null, "leere e164 -> null");
 });
 
 test("LANG-19 - updateSettings nimmt language='EN' nicht an", () => {

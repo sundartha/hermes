@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { speicherBereiche } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 test("Mandant anlegen: ein Mandant, den die Datenbank erst nach dem Start dieser Instanz bekam, wird beim Speichern nicht noch einmal geschrieben", async () => {
@@ -23,7 +24,7 @@ test("Mandant anlegen: ein Mandant, den die Datenbank erst nach dem Start dieser
   assert.deepEqual(geschrieben, []);
 });
 
-test("Mandant anlegen: nummerNachladen meldet false und legt nichts ab, wenn die Datenbank den Mandanten der Nummer nicht liefert, und true mit der Nummer, wenn doch", async () => {
+test("Mandant anlegen: die Nummernsuche liefert nichts, wenn die Datenbank den Mandanten der Nummer nicht liefert, und sonst die Nummer mit geladenem Mandanten, ohne sie in die Kopie zu legen", async () => {
   const { db, runner } = await makePgTestStore();
   let mandantVerborgen = true;
   const client = {
@@ -40,13 +41,15 @@ test("Mandant anlegen: nummerNachladen meldet false und legt nichts ab, wenn die
   await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
   await db.query("INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_anlegen_1', $1, $2, 'telnyx', 'active')", [id, e164]);
 
-  assert.equal(await store.nummerNachladen(e164), false);
+  const { anrufe } = speicherBereiche(store);
+  assert.equal(await anrufe.numberRecordByE164(e164), null);
   assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), false);
   assert.equal(store.load().tenants.some((t) => t.id === id), false);
 
   mandantVerborgen = false;
-  assert.equal(await store.nummerNachladen(e164), true);
-  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), true);
+  const gefunden = await anrufe.numberRecordByE164(e164);
+  assert.deepEqual([gefunden?.id, gefunden?.tenantId], ["num_anlegen_1", id]);
+  assert.equal(store.load().numbers.some((n) => n.id === "num_anlegen_1"), false);
   assert.equal(store.load().tenants.some((t) => t.id === id), true);
 });
 

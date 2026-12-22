@@ -20,7 +20,7 @@ function makeHarnessConfig() {
 
 function makeHarnessStore(state) {
   return {
-    numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
+    numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
     createCall: (input) => ops.createCall(state, input),
     persistCall: async () => {},
     markAnswered: (callId) => ops.markAnswered(state, callId),
