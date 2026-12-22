@@ -181,25 +181,14 @@ test("resolveBootstrapAlertSender: liest die Bootstrap-Nummer frisch, nicht aus 
   assert.equal(wert, null, "eine nur in der Kopie aktive Nummer ist kein Absender");
 });
 
-test("resolveBootstrapAlertSender: ist die Nummer nicht lesbar, gibt es keinen Absender und eine Logzeile, keinen Wurf", async () => {
+test("resolveBootstrapAlertSender: ist die Nummer nicht lesbar, wirft der Start statt die Plattform-Bindungen ohne Absender abzuleiten", async () => {
   const store = {
     load: () => ({ numbers: [BOOTSTRAP_SENDER_KOPIE] }),
     aktiveNummerVon: async () => {
       throw new Error("number nicht lesbar");
     },
   };
-  const zeilen = [];
-  const warnung = mock.method(console, "warn", (...teile) => zeilen.push(teile.join(" ")));
-  const fehler = mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  let wert;
-  try {
-    wert = await resolveBootstrapAlertSender(store);
-  } finally {
-    warnung.mock.restore();
-    fehler.mock.restore();
-  }
-  assert.equal(wert, null);
-  assert.ok(zeilen.some((zeile) => zeile.startsWith("[alert-sms]")), zeilen.join("\n"));
+  await assert.rejects(resolveBootstrapAlertSender(store), /number nicht lesbar/);
 });
 
 

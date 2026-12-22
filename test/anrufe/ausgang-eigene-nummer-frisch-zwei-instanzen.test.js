@@ -14,6 +14,11 @@ const NUMMER_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, e164, provider, s
 const NUMMER_FREIGEBEN_SQL =
   "UPDATE number SET status = 'released', e164 = NULL, provider_agent_phone_number_id = NULL WHERE tenant_id = $1";
 const NUMMER_DES_MANDANTEN_SQL = "SELECT e164 FROM number WHERE tenant_id = $1 AND status = 'active'";
+const ERSATZNUMMER = "+4930555000442";
+const ERSATZ_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id)
+  VALUES ('num-frisch-ersatz', $1, $2, 'telnyx', 'active', 'phnum-frisch-ersatz')`;
+const TAUSCH_AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts)
+  VALUES ('job-frisch-tausch', $1, 'num-frisch-ersatz', 'number_swap', 'done', $2, 1)`;
 const NUMMER_NICHT_LESBAR_SQL = "REVOKE SELECT ON number FROM hermes_dienst";
 
 const mitNummer = () => aufbau([{ name: NAME, tenant: kontingentSaat() }]);
@@ -43,6 +48,22 @@ test("Kriterium 3: ist die Nummer nach dem Start in der Datenbank freigegeben, l
     assert.equal(antwort.status, HTTP_FORBIDDEN, JSON.stringify(antwort.body));
     assert.equal(antwort.body.reason, "keine_tenant_nummer");
     assert.deepEqual(await anrufeVon(srv, NAME), [], "kein Anruf angelegt");
+  });
+});
+
+test("Kriterium 3: nach einem Nummerntausch in der Datenbank geht der Anruf mit der Ersatznummer raus, solange die alte noch aktiv ist", async () => {
+  await mitServer({ seed: mitNummer() }, async (srv) => {
+    const { rows } = await srv.sql("SELECT id FROM number WHERE tenant_id = $1 AND status = 'active'", [MANDANT]);
+    assert.equal(rows.length, 1, "Ausgangslage: der Mandant hat beim Start genau eine aktive Nummer");
+    await srv.sql(ERSATZ_ANLEGEN_SQL, [MANDANT, ERSATZNUMMER]);
+    await srv.sql(TAUSCH_AUFTRAG_SQL, [MANDANT, `tausch_${rows[0].id}`]);
+
+    const antwort = await rufe(srv, NAME);
+
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
+    const anrufe = await anrufeVon(srv, NAME);
+    assert.equal(anrufe.length, 1);
+    assert.equal(anrufe[0].from, ERSATZNUMMER, "die Ersatznummer hat Vorrang vor der alten Nummer");
   });
 });
 
