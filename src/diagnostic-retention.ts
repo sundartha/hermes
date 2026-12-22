@@ -8,10 +8,10 @@ export function diagnosticRetentionEnabled(privacy: Datenschutz): boolean {
   return privacy.diagnosticRetentionDays > 0;
 }
 
-const DECLINE_VALUES = new Set<unknown>([false, "false"]);
+const DECLINE_VALUES: readonly unknown[] = Object.freeze([false, "false"]);
 
 function callerDeclined(requested: unknown): boolean {
-  return DECLINE_VALUES.has(requested);
+  return DECLINE_VALUES.includes(requested);
 }
 
 export function diagnosticRetentionGranted({
