@@ -40,7 +40,7 @@ function probe(arbeit) {
   const ordner = join(arbeit, "probe");
   mkdirSync(ordner);
   git(ordner, "init", "-q");
-  schreibe(ordner, { "src/a.js": "export const a = 1;\n", "tools/katalog-pruefen.mjs": "" });
+  schreibe(ordner, { "src/a.js": "export const a = 1;\n" });
   git(ordner, "add", "--", ".");
   git(ordner, "commit", "-q", "-m", "basis");
   const basis = git(ordner, "rev-parse", "HEAD");

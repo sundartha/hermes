@@ -23,7 +23,6 @@
     "bootstrap-tenant": "node scripts/bootstrap-tenant.js",
     "check:tokens": "node scripts/check-token-sync.js",
     "elevenlabs:check": "node scripts/check-elevenlabs-tests.js",
-    "elevenlabs:drift": "node scripts/check-elevenlabs-drift.mjs",
     "elevenlabs:push": "node scripts/push-elevenlabs.mjs",
     "elevenlabs:uebernehmen": "node scripts/elevenlabs-schluessel-uebernehmen.mjs",
     "exa:key": "node scripts/exa-key-setzen.mjs",
