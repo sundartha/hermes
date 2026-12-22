@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
-import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -65,7 +65,7 @@ test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Erg
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test" } }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung", "abrechnung");

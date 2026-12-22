@@ -150,7 +150,7 @@ function gatesOhneAnrufzeile(echt) {
       activeCallsFor: () => [],
       activeCallsForSql: async () => [],
       releaseOutboundReserveCents: () => true,
-      anrufpauseAktiv: () => false,
+      anrufpauseGelesen: async () => false,
     }),
   );
 }

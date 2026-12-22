@@ -24,6 +24,7 @@ import {
   registrierungsKlasse,
 } from "../../src/elevenlabs/nummern-registrierung.ts";
 import { BASE_ENV, ROOT } from "../helpers.js";
+import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 import { SPION_MARKE } from "../_import-spion-store.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -289,10 +290,11 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
     assert.equal(aufrufe.at(-1).adresse, `${RENDER_API}${HERMES_RENDER_SERVICE_ID}/custom-domains?limit=${DOMAINS_LIMIT}`);
   });
 
-  it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs der Vorlage teilen ihren Origin", () => {
+  it("IEL-B9-3: initWebhookUrl ist die Repo-Konstante, und die Werkzeug-URLs aus elevenlabs/tool_configs teilen ihren Origin", () => {
     assert.equal(initWebhookUrl(), "https://app.sundartha.com/webhooks/elevenlabs/init");
     assert.ok(HERMES_GATEWAY_ORIGINS.includes(INIT_WEBHOOK_ORIGIN));
-    const urls = [...JSON.stringify(VORLAGE.tools).matchAll(/"url":"([^"]+)"/g)].map((treffer) => treffer[1]);
+    const werkzeuge = WERKZEUG_NAMEN.map(ladeWerkzeug);
+    const urls = [...JSON.stringify(werkzeuge).matchAll(/"url":"([^"]+)"/g)].map((treffer) => treffer[1]);
     assert.ok(urls.length >= MIN_WERKZEUG_URLS, `Positiv-Kontrolle: zu wenige URLs gefunden (${urls.length})`);
     const inProduktion = (url) => url.replace("{{system__env_hermes_host}}", new URL(INIT_WEBHOOK_ORIGIN).host);
     for (const url of urls) assert.equal(new URL(inProduktion(url)).origin, INIT_WEBHOOK_ORIGIN, url);

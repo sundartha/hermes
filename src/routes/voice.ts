@@ -15,7 +15,7 @@ import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../utils/betriebsmes
 import { logInboundPath, INBOUND_PATH } from "../telephony/inbound-path.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
-import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
+import type { BeendeUndRechneAb, billThunk } from "../telephony/call-termination.ts";
 import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../telephony/webhook-idempotenz.ts";
 import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../elevenlabs/inbound-bridge-state.ts";
@@ -690,7 +690,7 @@ interface VoiceRoutenParameter {
       params: unknown;
     }) => boolean;
   };
-  terminateAndBillCall: typeof terminateAndBillCall;
+  terminateAndBillCall: BeendeUndRechneAb;
   billThunk: typeof billThunk;
   startInboundNachlauf: (callId: string) => unknown;
   inboundBridges: Bruecken;

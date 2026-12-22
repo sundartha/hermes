@@ -184,27 +184,8 @@ export function makeDefaultState() {
     callCostEvidence: [],
     reservations: {},
     platformTtsUsage: emptyPlatformTtsUsage(),
-    anrufpause: false,
     subIndex: {},
   };
-}
-
-async function alsGesamtFlush(_an, speicher) {
-  speicher.save();
-  await speicher.drainFlushes();
-}
-
-export async function anrufpauseSetzen(speicher, an, schreiben = alsGesamtFlush) {
-  const zustand = speicher.load();
-  const vorher = zustand.anrufpause;
-  zustand.anrufpause = an;
-  try {
-    await schreiben(an, speicher);
-  } catch (err) {
-    zustand.anrufpause = vorher;
-    throw err;
-  }
-  return an;
 }
 
 function requireTenantId(tenantId) {

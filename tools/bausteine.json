@@ -602,7 +602,6 @@
     "src/store/vorspann-zustand.js",
     "src/store/webhook-zustellung.js",
     "src/store/zustand/anbindung.js",
-    "src/store/zustand/anrufpause.js",
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/listen.js",

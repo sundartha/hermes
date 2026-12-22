@@ -61,6 +61,7 @@ config.auth.deployToken = TOKEN;
 const { speicher, db } = await oeffneFassadeAufPglite();
 const { buildApp } = await import("../../src/app.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
+const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
 
 after(() => {
   fs.rmSync(DATENORDNER, { recursive: true, force: true });
@@ -94,7 +95,7 @@ async function mitMitschnitt(arbeit) {
 
 function attrappenSpeicher({ wirft = false } = {}) {
   const attrappe = { an: false, aufrufe: [], freigeben: null, ereignisse: new EventEmitter() };
-  attrappe.anrufpauseAktiv = () => attrappe.an;
+  attrappe.anrufpauseGelesen = async () => attrappe.an;
   attrappe.setzeAnrufpause = (an) => {
     attrappe.aufrufe.push(an);
     return new Promise((fertig, scheitern) => {
@@ -276,26 +277,21 @@ test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed oh
 });
 
 test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert und bleibt beim Speichern false", async () => {
-  assert.equal(speicher.anrufpauseAktiv(), false);
-  assert.equal(speicher.load().anrufpause, false);
+  assert.equal(await speicher.anrufpauseGelesen(), false);
+  assert.equal(speicher.load().anrufpause, undefined, "die Kopie fuehrt keine Anrufpause");
   speicher.save();
   await speicher.drainFlushes();
   assert.equal(await gespeicherterWert(), false);
 });
 
-test("Anrufpause: der Speicher zaehlt nur echtes true als Pause und schreibt sie in die Datenbank", async () => {
-  assert.equal(speicher.anrufpauseAktiv(), false);
+test("Anrufpause: der Speicher liest die Pause frisch und schreibt sie in die Datenbank", async () => {
+  assert.equal(await speicher.anrufpauseGelesen(), false);
   assert.equal(await speicher.setzeAnrufpause(true), true);
-  assert.equal(speicher.anrufpauseAktiv(), true);
+  assert.equal(await speicher.anrufpauseGelesen(), true);
   assert.equal(await gespeicherterWert(), true);
   await speicher.setzeAnrufpause(false);
-  assert.equal(speicher.anrufpauseAktiv(), false);
+  assert.equal(await speicher.anrufpauseGelesen(), false);
   assert.equal(await gespeicherterWert(), false);
-  for (const fremderWert of ["ja", 1, "true"]) {
-    speicher.load().anrufpause = fremderWert;
-    assert.equal(speicher.anrufpauseAktiv(), false, JSON.stringify(fremderWert));
-  }
-  speicher.load().anrufpause = false;
 });
 
 test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfiguration und Speicher", async (kontext) => {
@@ -305,7 +301,7 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
     store: speicher,
     audit: () => {},
   };
-  const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitTexterzeugung(abhaengigkeiten))).app);
+  const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app);
   const server = await new Promise((fertig) => {
     const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
   });
@@ -340,20 +336,20 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
   );
   assert.equal(gesetzt.status, HTTP_OK);
   assert.deepEqual(await gesetzt.json(), { an: true });
-  assert.equal(speicher.anrufpauseAktiv(), true);
+  assert.equal(await speicher.anrufpauseGelesen(), true);
   assert.deepEqual(await lesen(), { an: true });
   await speicher.setzeAnrufpause(false);
 });
 
 test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und der alte Wert bleibt", async () => {
-  assert.equal(speicher.anrufpauseAktiv(), false);
+  assert.equal(await speicher.anrufpauseGelesen(), false);
   await pausenTabelleVerstecken();
   try {
     await assert.rejects(() => speicher.setzeAnrufpause(true));
   } finally {
     await pausenTabelleWiederherstellen();
   }
-  assert.equal(speicher.anrufpauseAktiv(), false);
+  assert.equal(await speicher.anrufpauseGelesen(), false);
   assert.equal(await gespeicherterWert(), false);
 });
 
@@ -642,7 +638,7 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
     }),
   );
   assert.deepEqual(status, [HTTP_UNAUTHORIZED, HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE]);
-  assert.equal(speicher.anrufpauseAktiv(), false);
+  assert.equal(await speicher.anrufpauseGelesen(), false);
 });
 
 test("[NIE3] eine Identitaet ohne Tenant bekommt am laufenden Server 403 mit dem bisherigen Text", async () => {

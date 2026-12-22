@@ -29,6 +29,7 @@ const CONSULT_ID = "c0";
 const TOOL_TOKEN = "spur-tool-token-testgeheim";
 const MARKER = "GEHEIME-MARKER-KETTE-7b2c";
 const HTTP_OK = 200;
+const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 
 config.voice.elevenLabsToolToken = TOOL_TOKEN;
 
@@ -87,7 +88,8 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
 
   const store = {
     load: () => state,
-    aktiveAnrufeAlle: async () => store.load().calls.filter((call) => call.status === "active"),
+    aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
+      store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
     save: () => {},
     getCall: (id) => ops.getCall(state, id),

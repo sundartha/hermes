@@ -1,10 +1,35 @@
 import { readFileSync } from "node:fs";
 
-const TEMPLATE_PATH = "elevenlabs/agent_configs/outbound-agent.template.json";
+const AGENT_ORDNER = "elevenlabs/agent_configs";
+const WERKZEUG_ORDNER = "elevenlabs/tool_configs";
+
+export const AGENT_DATEIEN = ["staging.json", "produktion.json"];
+export const WERKZEUG_NAMEN = ["get_consult", "look_up"];
+export const ZUORDNUNG_PFAD = "elevenlabs/agents.json";
 
 const SYSTEM_VARIABLE_PREFIX = "system__";
 
 const PLACEHOLDER_PATTERN = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+
+export function agentDateiPfad(datei) {
+  return `${AGENT_ORDNER}/${datei}`;
+}
+
+export function werkzeugDateiPfad(name) {
+  return `${WERKZEUG_ORDNER}/${name}.json`;
+}
+
+export function ladeAgentDatei(datei) {
+  return JSON.parse(readFileSync(agentDateiPfad(datei), "utf8"));
+}
+
+export function agentKonfig(datei) {
+  return ladeAgentDatei(datei).conversation_config;
+}
+
+export function ladeWerkzeug(name) {
+  return JSON.parse(readFileSync(werkzeugDateiPfad(name), "utf8"));
+}
 
 function placeholderNamesIn(text) {
   const gefunden = new Set();
@@ -24,25 +49,28 @@ function verbrauchteVariableVon(eigenschaft) {
   return name.startsWith(SYSTEM_VARIABLE_PREFIX) ? null : name;
 }
 
-function toolVariableNamesIn(tools) {
+function toolVariableNamesIn(werkzeug) {
   const gefunden = new Set();
-  for (const werkzeug of Object.values(tools ?? {})) {
-    const schema = werkzeug.tool_config?.api_schema?.request_body_schema;
-    for (const eigenschaft of Object.values(schema?.properties ?? {})) {
-      const name = verbrauchteVariableVon(eigenschaft);
-      if (name) gefunden.add(name);
-    }
+  const schema = werkzeug.api_schema?.request_body_schema;
+  for (const eigenschaft of Object.values(schema?.properties ?? {})) {
+    const name = verbrauchteVariableVon(eigenschaft);
+    if (name) gefunden.add(name);
   }
   return gefunden;
 }
 
-export function templatePlaceholderNames() {
-  const vorlage = JSON.parse(readFileSync(TEMPLATE_PATH, "utf8"));
-  const agent = vorlage.agent.conversation_config.agent;
-  return new Set([
+function agentPlaceholderNames(datei) {
+  const agent = agentKonfig(datei).agent;
+  return [
     ...placeholderNamesIn(agent.prompt.prompt),
     ...placeholderNamesIn(agent.first_message),
     ...placeholderNamesIn(voicemailMessageOf(agent)),
-    ...toolVariableNamesIn(vorlage.tools),
+  ];
+}
+
+export function templatePlaceholderNames() {
+  return new Set([
+    ...AGENT_DATEIEN.flatMap(agentPlaceholderNames),
+    ...WERKZEUG_NAMEN.flatMap((name) => [...toolVariableNamesIn(ladeWerkzeug(name))]),
   ]);
 }

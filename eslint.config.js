@@ -32,7 +32,7 @@ const PROCESS_ENV_REGEL = {
 const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
-const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "nummern", "consult", "conversation"];
+const UHR_QUELLEN_ORDNER = ["store", "routes", "billing", "queue", "worker", "nummern", "consult", "conversation", "anrufe/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const QUELL_DATEIEN = `src/**/*.${ENDUNGEN}`;
@@ -320,7 +320,10 @@ const hermesBloecke = [
   },
   {
     name: "hermes-modulweite-sammlung",
-    files: ["src/elevenlabs", "src/telephony", "src/routes", "src/nummern"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
+    files: [
+      ...["src/elevenlabs", "src/telephony", "src/routes", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
+      `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
+    ],
     rules: { "hermes/modulweite-sammlung": ["error", { bestand: MODULWEITE_SAMMLUNG_BESTAND }] },
   },
   {
@@ -355,7 +358,7 @@ const hermesBloecke = [
   },
   {
     name: "hermes-ablehnungsgruende",
-    files: [`src/telephony/outbound-gates.${ENDUNGEN}`],
+    files: [`src/telephony/outbound-gates.${ENDUNGEN}`, `src/anrufe/outbound-gates.${ENDUNGEN}`],
     rules: { "hermes/ablehnungsgruende": ["error", ABLEHNUNGS_TABELLE] },
   },
   {
@@ -562,7 +565,7 @@ const dateiBloecke = [
   },
   {
     name: "route-in-router-form",
-    files: [`src/routes/**/*.${ENDUNGEN}`],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`],
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN],
     },
@@ -808,7 +811,14 @@ export default [
   },
   {
     name: "uhr-als-wert",
-    files: [`src/telephony/**/*.${ENDUNGEN}`, `src/elevenlabs/**/*.${ENDUNGEN}`, `src/nummern/provisioning-geo.${ENDUNGEN}`],
+    files: [
+      `src/telephony/**/*.${ENDUNGEN}`,
+      `src/elevenlabs/**/*.${ENDUNGEN}`,
+      `src/anrufe/**/*.${ENDUNGEN}`,
+      `src/begriffe/**/*.${ENDUNGEN}`,
+      `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
+      `src/nummern/provisioning-geo.${ENDUNGEN}`,
+    ],
     ignores: UHR_BESTAND,
     rules: {
       "no-restricted-globals": [
@@ -834,6 +844,7 @@ export default [
         PROCESS_ENV_REGEL,
         { object: "Date", property: "now", message: UHR_MELDUNG },
         { object: "performance", property: "now", message: UHR_MELDUNG },
+        { object: "process", property: "hrtime", message: UHR_MELDUNG },
         { object: "globalThis", property: "setImmediate", message: UHR_MELDUNG },
         { object: "globalThis", property: "setTimeout", message: UHR_MELDUNG },
         { object: "globalThis", property: "setInterval", message: UHR_MELDUNG },
@@ -882,7 +893,7 @@ export default [
   },
   {
     name: "uhr-als-wert-quellen-routen",
-    files: [`src/routes/**/*.${ENDUNGEN}`],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`],
     ignores: UHR_QUELLEN_BESTAND,
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN, UHR_DATUM_REGEL] },
   },

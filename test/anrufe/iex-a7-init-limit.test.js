@@ -63,7 +63,7 @@ function zugriffsZaehlenderStore() {
   const store = new Proxy(
     {
       load: () => ({ calls: [] }),
-      aktiveAnrufeAlle: async () => [],
+      aktiveAnrufeMitSchluessel: async () => [],
       attachActiveCall: async () => null,
     },
     {

@@ -14,7 +14,6 @@ import { maskiereLogText } from "../log-maske.ts";
 import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
-export { warteAufOffeneAbrechnungen } from "./call-termination.ts";
 
 interface Anruf {
   id: string;
@@ -102,17 +101,17 @@ function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
   abgeschlossen.add(callId);
 }
 
-const ANBIETER_ENDE_GRUENDE = new Set<string | null>(["failed", "busy", "no-answer"]);
+const ANBIETER_ENDE_GRUENDE = Object.freeze<(string | null)[]>(["failed", "busy", "no-answer"]);
 
-const TELNYX_LEITUNG_PROFILE = new Set<unknown>([
+const TELNYX_LEITUNG_PROFILE: readonly unknown[] = Object.freeze([
   KOSTENPROFIL.TELNYX_BUDGET,
   KOSTENPROFIL.TELNYX_INBOUND_BUDGET,
   KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
 ]);
 
 const anbieterMeldetEnde = (call: Anruf): boolean =>
-  TELNYX_LEITUNG_PROFILE.has(call.costProfile) &&
-  (call.status === "completed" || ANBIETER_ENDE_GRUENDE.has(failureReasonBase(call.failureReason)));
+  TELNYX_LEITUNG_PROFILE.includes(call.costProfile) &&
+  (call.status === "completed" || ANBIETER_ENDE_GRUENDE.includes(failureReasonBase(call.failureReason)));
 
 const nieEineLeitung = (call: Anruf): boolean =>
   call.status !== "cancelled" &&

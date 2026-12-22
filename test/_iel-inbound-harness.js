@@ -7,7 +7,8 @@ import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../src/telephony/call-finish.ts";
-import { billThunk, terminateAndBillCall } from "../src/telephony/call-termination.ts";
+import { billThunk } from "../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
@@ -18,6 +19,7 @@ export const CONV_ID = "conv_iel_b4";
 export const POLL_MS = 5;
 export const HTTP_OK = 200;
 const EREIGNIS_AENDERUNG = "aenderung";
+const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 export const RUHE_TAKTE = 4;
 export const TRAEGER_SID = "v3:inbound-leg-sid";
 export const INBOUND_FROM = "+491701111111";
@@ -191,7 +193,7 @@ export function baueHarness(state) {
   const echt = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: callFinish.finishCall,
     endCarrierCall: (callId) => beobachtung.traegerAuflegen.push(callId),
@@ -272,7 +274,8 @@ export function baueInitZustand() {
   const call = seedWartenderElCall(state, { answeredVorS: 2 });
   const store = {
     ...storeOpsFacade(state),
-    aktiveAnrufeAlle: async () => store.load().calls.filter((call) => call.status === "active"),
+    aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
+      store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
@@ -286,7 +289,7 @@ export function baueElMitStore(store) {
   return makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: async () => {},
     endCarrierCall: () => {},

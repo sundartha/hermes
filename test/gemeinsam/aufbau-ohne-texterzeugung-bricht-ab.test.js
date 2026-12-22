@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { config } from "../../src/config.ts";
 import { buildApp } from "../../src/app.js";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const ABHAENGIGKEITEN_OHNE_BELANG = [
@@ -34,13 +35,13 @@ async function stumm(aufruf) {
 }
 
 test("Aufbau der App mit der Texterzeugung aus dem Start gelingt", async () => {
-  const { app } = await stumm(() => buildApp(mitTexterzeugung(abhaengigkeitenOhneTexterzeugung())));
+  const { app } = await stumm(() => buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeitenOhneTexterzeugung()))));
   assert.equal(typeof app, "function");
 });
 
 test("Aufbau der App ohne Texterzeugung bricht ab, statt übersetzte Zusammenfassungen still abzuschalten", async () => {
   await assert.rejects(
-    stumm(() => buildApp(abhaengigkeitenOhneTexterzeugung())),
+    stumm(() => buildApp(mitAbrechnungsverfolgung(abhaengigkeitenOhneTexterzeugung()))),
     "buildApp ohne deps.texte muss beim Aufbau abbrechen, sonst liefert /api/calls/:id?language=… die Zusammenfassung unübersetzt",
   );
 });
