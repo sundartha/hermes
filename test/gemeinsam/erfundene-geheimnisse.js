@@ -170,3 +170,5 @@ export const SLACK_WEBHOOK_ADRESSE = `https://hooks.slack.com/services/${SLACK_W
 
 export const SCHLUESSELSUCHE_WERKZEUG_TOKEN = "schluesselsuche-werkzeug-token-testgeheim";
 export const SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN = "schluesselsuche-bindungs-token-das-keiner-hat";
+
+export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";
