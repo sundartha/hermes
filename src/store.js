@@ -278,6 +278,7 @@ export const {
   newId,
   createCall,
   persistCall,
+  beanspruecheAnruf,
   anrufHierBewacht,
   bewachteAnrufe,
   leseCall,

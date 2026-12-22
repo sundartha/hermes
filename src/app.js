@@ -236,7 +236,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   app.use(
     makeCallRoutes({
       store,
-      mitAnrufSperre: store.mitAnrufSperre,
       leitungsplaetze: store.leitungsplaetze,
       config,
       audit,

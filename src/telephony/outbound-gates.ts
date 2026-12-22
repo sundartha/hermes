@@ -215,6 +215,12 @@ interface Abhaengigkeiten {
   TENANT_REJECT: string;
 }
 
+type Zaehlfunktion = (sinceIso: string, filter: { tenantId: string; to?: string }) => number | Promise<number>;
+
+interface Zaehlleser {
+  zaehleAusgehend: Zaehlfunktion;
+}
+
 interface Aufrufer {
   profile: Profil;
   tenantId: string;
@@ -230,7 +236,7 @@ export function makeOutboundGates({
   TENANT_REJECT,
 }: Abhaengigkeiten): {
   gates: Tor<Kontext, OffeneAblehnung>[];
-  callQuotaDenial: (ctx: Kontext) => Promise<OffeneAblehnung | null>;
+  callQuotaDenial: (ctx: Kontext, leser: Zaehlleser) => Promise<OffeneAblehnung | null>;
 } {
   function countryGateAllowed(to: string, profile: Profil) {
     if (!matchesPrefix(to, config.safety.allowedCountryCodes)) return false;
@@ -240,12 +246,12 @@ export function makeOutboundGates({
 
   const perTargetWindowStart = () =>
     new Date(jetztMs() - config.safety.perTargetWindowMs).toISOString();
-  async function tenantHourReached(profile: Profil, tenantId: string) {
+  async function tenantHourReached(profile: Profil, tenantId: string, zaehle: Zaehlfunktion) {
     const limit =
       profile.maxCallsPerHour == null
         ? config.safety.maxCallsPerHour
         : Math.min(config.safety.maxCallsPerHour, profile.maxCallsPerHour);
-    return (await store.countOutboundCallsSince(hourWindowStart(), { tenantId })) >= limit;
+    return (await zaehle(hourWindowStart(), { tenantId })) >= limit;
   }
   function ownNumberExempt(tenantId: string, to: string) {
     return ownerSelfCallGranted({
@@ -256,10 +262,10 @@ export function makeOutboundGates({
       allowedTenantIds: config.voice.ownerSelfCallTenantIds,
     });
   }
-  async function perTargetCapReached(tenantId: string, to: string) {
+  async function perTargetCapReached(tenantId: string, to: string, zaehle: Zaehlfunktion) {
     if (ownNumberExempt(tenantId, to)) return false;
     return (
-      (await store.countOutboundCallsSince(perTargetWindowStart(), { tenantId, to })) >=
+      (await zaehle(perTargetWindowStart(), { tenantId, to })) >=
       config.safety.perTargetCallCap
     );
   }
@@ -302,17 +308,17 @@ export function makeOutboundGates({
     };
   }
 
-  async function callQuotaError(to: string, caller: Aufrufer): Promise<Fehlschlag | null> {
+  async function callQuotaError(to: string, caller: Aufrufer, zaehle: Zaehlfunktion): Promise<Fehlschlag | null> {
     const { profile, tenantId } = caller;
-    if (await tenantHourReached(profile, tenantId))
+    if (await tenantHourReached(profile, tenantId, zaehle))
       return { status: 429, grund: "stundenlimit" };
-    if (await perTargetCapReached(tenantId, to))
+    if (await perTargetCapReached(tenantId, to, zaehle))
       return { status: 429, grund: "ziel_limit" };
     return null;
   }
 
-  async function callQuotaDenial(ctx: Kontext) {
-    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx });
+  async function callQuotaDenial(ctx: Kontext, leser: Zaehlleser) {
+    const fehler = await callQuotaError(ctx.to, { profile: ctx.profile, tenantId: ctx.tenantId, ctx }, leser.zaehleAusgehend);
     return fehler ? quotaDenialOf(fehler, ctx) : null;
   }
 
@@ -331,7 +337,7 @@ export function makeOutboundGates({
         status: 403,
         grund: "land",
       };
-    return (await callQuotaError(to, caller)) ?? (await allowlistError(to, caller));
+    return (await callQuotaError(to, caller, (sinceIso, filter) => store.countOutboundCallsSince(sinceIso, filter))) ?? (await allowlistError(to, caller));
   }
 
   function outboundFrom(own: EigeneNummer | null | undefined) {
