@@ -39,11 +39,14 @@ async function anruf(tenantId, id, { status = "active", abfrage = null, andereLe
 const zeile = async (tenantId, id) => {
   await kontext(tenantId);
   const { rows } = await db.query(
-    `SELECT frist_abfrage_at AS abfrage, frist_abfrage_versuche::int AS versuche,
-       frist_abfrage_lease_bis > now() + interval '50 seconds' AS lease_lang,
-       frist_abfrage_lease_bis < now() + interval '70 seconds' AS lease_kurz,
-       frist_versuche::int AS hoechstdauer_versuche, frist_reserve_versuche::int AS reserve_versuche
-     FROM call WHERE id = $1`,
+    `SELECT f.faellig_um AS abfrage, f.versuche::int AS versuche,
+       f.lease_bis > now() + interval '50 seconds' AS lease_lang,
+       f.lease_bis < now() + interval '70 seconds' AS lease_kurz,
+       COALESCE(h.versuche, 0)::int AS hoechstdauer_versuche, c.frist_reserve_versuche::int AS reserve_versuche
+     FROM call c
+     LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage'
+     LEFT JOIN anruf_frist h ON h.call_id = c.id AND h.art = 'hoechstdauer'
+     WHERE c.id = $1`,
     [id],
   );
   return rows[0];
@@ -76,8 +79,9 @@ test("Abfrage-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch,
   assert.equal(nach.hoechstdauer_versuche, 0);
   assert.equal(nach.reserve_versuche, 0);
   await kontext(A);
-  await db.query("UPDATE call SET frist_abfrage_lease_bis = now() - interval '1 second' WHERE id = 'f_lease'");
+  await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = 'f_lease' AND art = 'abfrage'");
   const wieder = (await speicher.faelligeFristen(ANFRAGE)).find((eintrag) => eintrag.callId === "f_lease");
+  assert.ok(wieder, "nach abgelaufener Lease in anruf_frist (abfrage) muss die Frist wieder faellig sein");
   assert.equal(wieder.versuche, 2);
 });
 
@@ -118,7 +122,7 @@ test("Abfrage-Frist schreiben: ein beendeter Anruf und der Anruf eines anderen M
   const faelligAt = "2031-05-06T07:08:09.000Z";
   await speicher.setzeAbfrageFrist({ callId: "fs_beendet", tenantId: A, faelligAt });
   await speicher.setzeAbfrageFrist({ callId: "fs_fremd", tenantId: A, faelligAt });
-  assert.notEqual((await zeile(A, "fs_beendet")).abfrage.toISOString(), faelligAt);
+  assert.notEqual((await zeile(A, "fs_beendet")).abfrage?.toISOString(), faelligAt);
   assert.notEqual((await zeile(B, "fs_fremd")).abfrage.toISOString(), faelligAt);
 });
 

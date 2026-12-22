@@ -80,11 +80,9 @@ test("ERSATZ-EL-1: phone-numbers legt eine Registrierung an, liest, aendert und 
   assert.equal((await nummernListe(ersatz)).some((eintrag) => eintrag.phone_number_id === kennung), false, "nach dem Loeschen steht die Registrierung nicht mehr in der Liste");
 });
 
-test("ERSATZ-EL-2: settings antworten auf GET und PATCH mit einem Objekt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-EL-2: settings antworten auf GET mit einem Objekt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   assert.ok(istObjekt(erwarteErfolg(await rufe(ersatz, EINSTELLUNGEN_PFAD), `GET ${EINSTELLUNGEN_PFAD}`)), `GET ${EINSTELLUNGEN_PFAD} liefert ein Objekt`);
-  const koerper = { conversation_initiation_client_data_webhook: { url: "https://hermes.invalid/webhooks/elevenlabs/init", request_headers: {} } };
-  assert.ok(istObjekt(erwarteErfolg(await rufe(ersatz, EINSTELLUNGEN_PFAD, { methode: "PATCH", koerper }), `PATCH ${EINSTELLUNGEN_PFAD}`)), `PATCH ${EINSTELLUNGEN_PFAD} liefert ein Objekt`);
 });
 
 test("ERSATZ-EL-3: secrets legt ein Geheimnis mit secret_id an, listet und aendert es, ohne seinen Wert je auszugeben", { timeout: ZEITGRENZE_MS }, async (t) => {

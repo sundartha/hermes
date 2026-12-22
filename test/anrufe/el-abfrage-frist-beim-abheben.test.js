@@ -18,7 +18,8 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour')`;
 const ANRUF_SQL = "SELECT to_e164, tenant_id FROM call WHERE id = $1";
 const MARKER_SQL = "INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, $3)";
-const FRIST_SQL = "SELECT frist_abfrage_at, status FROM call WHERE id = $1";
+const FRIST_SQL = `SELECT f.faellig_um AS abfrage_um, c.status
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
 
 const mandantenToken = (tenantId) => createHmac("sha256", GEHEIMNIS).update(`v1:${tenantId}`).digest("hex");
@@ -60,10 +61,10 @@ test("Abfrage-Frist: ein nach dem Abgleich abgehobener ausgehender Anruf traegt 
     await sql(PLAETZE_LEEREN_SQL);
     const zeile = await warteBis(t, async () => {
       const [gelesen] = (await sql(FRIST_SQL, [callId])).rows;
-      return gelesen?.frist_abfrage_at && gelesen;
+      return gelesen?.abfrage_um && gelesen;
     });
     assert.equal(zeile.status, "active");
     const erwartet = vorher + POLL_MS;
-    assert.ok(Math.abs(zeile.frist_abfrage_at.getTime() - erwartet) < TOLERANZ_MS, String(zeile.frist_abfrage_at));
+    assert.ok(Math.abs(zeile.abfrage_um.getTime() - erwartet) < TOLERANZ_MS, String(zeile.abfrage_um));
   });
 });

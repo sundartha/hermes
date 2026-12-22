@@ -171,15 +171,21 @@ test("Kriterium 3: ein nicht lesbarer Abhebezeitpunkt macht Hoechstdauer und Gel
   assert.deepEqual(faellig.map((zeile) => zeile.art), ["geld", "hoechstdauer"]);
 });
 
-test("Kriterium 7: holt die alte Fassung nach der Migration faellige Fristen, stehen Lease und Versuche gleich in anruf_frist", async () => {
-  await kontext(A);
-  await db.query("DELETE FROM call WHERE id = 'c_afr_kaputt'");
-  const geholt = await speicher.faelligeFristen({ art: "geld", limitJeMandant: LIMIT, leaseMs: LEASE_MS });
-  assert.deepEqual(geholt.map((eintrag) => eintrag.callId).filter((id) => id.startsWith("c_afr_")).sort(), ["c_afr_explizit", "c_afr_ohne_dauer", "c_afr_standard"]);
+const ALTE_FASSUNG_HOLT_GELD =
+  "UPDATE call SET frist_geld_lease_bis = now() + $2 * interval '1 millisecond', frist_geld_versuche = frist_geld_versuche + 1 WHERE id = $1";
+
+test("Kriterium 7: holt die alte Fassung nach der Migration faellige Fristen, stehen Lease und Versuche gleich in anruf_frist, und die neue Fassung holt die Frist waehrend dieser Lease nicht", async () => {
   await kontext(B);
+  await db.query(ALTE_FASSUNG_HOLT_GELD, ["c_afr_ohne_dauer", LEASE_MS]);
   const alt = (await db.query("SELECT frist_geld_lease_bis AS lease, frist_geld_versuche::int AS versuche FROM call WHERE id = 'c_afr_ohne_dauer'")).rows[0];
   const [neu] = await fristen("call_id = 'c_afr_ohne_dauer' AND art = 'geld'");
   assert.equal(neu.versuche, 2);
   assert.deepEqual([neu.lease_bis, neu.versuche], [ms(alt.lease), alt.versuche]);
   assert.equal(neu.faellig_um, Date.parse(GELD_EXPLIZIT));
+  const geholt = await speicher.faelligeFristen({ art: "geld", limitJeMandant: LIMIT, leaseMs: LEASE_MS });
+  assert.deepEqual(
+    geholt.map((eintrag) => eintrag.callId).filter((id) => id.startsWith("c_afr_")).sort(),
+    ["c_afr_explizit", "c_afr_kaputt", "c_afr_standard"],
+    "die Frist unter der Lease der alten Fassung holt die neue nicht, alle anderen faelligen schon",
+  );
 });

@@ -5,7 +5,7 @@ import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { isDenied } from "../../begriffe/number-denylist.ts";
 import { tenantsOf } from "./grundlagen.js";
-import { settingsFor, calendarFor, type EinstellungenZustand } from "./einstellungen.ts";
+import { settingsFor, type EinstellungenZustand } from "./einstellungen.ts";
 import type { MandantRef } from "./grundzugriffe.ts";
 
 export interface Mandant extends MandantRef {
@@ -311,7 +311,6 @@ interface MandantKontext {
   ownerName: unknown;
   firstName: string;
   settings: ReturnType<typeof settingsFor>;
-  calendar: ReturnType<typeof calendarFor>;
 }
 
 export function tenantContext(state: MandantZustand, ownerName: unknown, tenantId: string): MandantKontext {
@@ -322,7 +321,6 @@ export function tenantContext(state: MandantZustand, ownerName: unknown, tenantI
     ownerName: effectiveOwner,
     firstName: (tenant?.firstName ?? "") || firstNameOf(effectiveOwner),
     settings: settingsFor(state, tenantId),
-    calendar: calendarFor(state, tenantId),
   };
 }
 

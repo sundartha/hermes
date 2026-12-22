@@ -23,6 +23,7 @@ test("Zeitplan-Erster-Lauf: haengt der erste Vertragsende-Lauf, werden die weite
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {}), mock.method(console, "warn", () => {})];
   try {
     const ergebnis = await wireWebLogin({
+      sendeAlarm: () => {},
       app: express(),
       config: { ...webLoginBasisKonfiguration("https://api.workos.test"), billing: { paymentEnabled: false } },
       store,

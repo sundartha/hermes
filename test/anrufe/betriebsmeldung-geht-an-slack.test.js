@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
+import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { SLACK_WEBHOOK_ADRESSE, SLACK_WEBHOOK_GEHEIMER_TEIL, STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -51,6 +52,7 @@ async function melde(mandant) {
   const zeit = Math.floor(FESTE_ZEIT_MS / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const route = makeStripeWebhookRoute({
+    sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({
       paymentEnabled: true,
       stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS,

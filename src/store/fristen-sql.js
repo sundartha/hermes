@@ -1,103 +1,50 @@
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 
-const ERSTER_PLATZ_NACH_LEASE = 4;
-const FEHLER ="[fristen] faellige Fristen lesen fehlgeschlagen:";
-const ABGEHOBEN_PLUS_DAUER = `(answered_at::timestamptz + COALESCE(NULLIF(max_duration_s, 0), $4::int) * interval '1 second')`;
-const AKTIV_SQL = "status = 'active'";
-const istAktiv = (call) => call.status === ANRUF_AKTIV;
-const FRISTEN = Object.freeze({
-  hoechstdauer: {
-    feld: "fristHoechstdauerAt",
-    leaseFeld: "fristLeaseBis",
-    versucheFeld: "fristVersuche",
-    leaseSpalte: "frist_lease_bis",
-    versucheSpalte: "frist_versuche",
-    bedingung: AKTIV_SQL,
-    offen: istAktiv,
-    faelligUm: `COALESCE(frist_hoechstdauer_at, ${ABGEHOBEN_PLUS_DAUER})`,
-    parameter: [ELEVENLABS_HOECHSTDAUER_S],
-  },
-  geld: {
-    feld: "fristGeldAt",
-    leaseFeld: "fristGeldLeaseBis",
-    versucheFeld: "fristGeldVersuche",
-    leaseSpalte: "frist_geld_lease_bis",
-    versucheSpalte: "frist_geld_versuche",
-    bedingung: AKTIV_SQL,
-    offen: istAktiv,
-    faelligUm: "COALESCE(frist_geld_at, answered_at::timestamptz)",
-    parameter: [],
-  },
-  abfrage: {
-    feld: "fristAbfrageAt",
-    leaseFeld: "fristAbfrageLeaseBis",
-    versucheFeld: "fristAbfrageVersuche",
-    leaseSpalte: "frist_abfrage_lease_bis",
-    versucheSpalte: "frist_abfrage_versuche",
-    bedingung: `${AKTIV_SQL} AND frist_abfrage_at IS NOT NULL`,
-    offen: (call) => istAktiv(call) && Boolean(call.fristAbfrageAt),
-    faelligUm: "frist_abfrage_at",
-    parameter: [],
-    nurOhneLebendenBesitzer: true,
-  },
-  uebergabe: {
-    feld: "fristUebergabeAt",
-    leaseFeld: "fristUebergabeLeaseBis",
-    versucheFeld: "fristUebergabeVersuche",
-    leaseSpalte: "frist_uebergabe_lease_bis",
-    versucheSpalte: "frist_uebergabe_versuche",
-    bedingung: `${AKTIV_SQL} AND frist_uebergabe_at IS NOT NULL`,
-    offen: (call) => istAktiv(call) && Boolean(call.fristUebergabeAt),
-    faelligUm: "frist_uebergabe_at",
-    parameter: [],
-    nurOhneLebendenBesitzer: true,
-  },
-});
-const SETZEN_SQL = "UPDATE call SET frist_hoechstdauer_at = $3, max_duration_s = COALESCE($4::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
-const SETZEN_GELD_SQL =
-  "UPDATE call SET frist_geld_at = $3, frist_geld_versuche = 0, frist_geld_lease_bis = NULL WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
-const SETZEN_ABFRAGE_SQL =
-  "UPDATE call SET frist_abfrage_at = $3, frist_abfrage_versuche = 0 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
+const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
+const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
+const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe"]);
+const ANRUF_SPERREN_SQL = `WITH anruf AS (
+  SELECT id, tenant_id, instanz FROM call WHERE tenant_id = $1 AND id = $2 AND status = 'active' FOR UPDATE)`;
+const SETZEN_HOECHSTDAUER_SQL =
+  "UPDATE call SET max_duration_s = COALESCE($3::int, max_duration_s) WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, instanz";
+const EINTRAGEN_HOECHSTDAUER_SQL = `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
+  VALUES ($1, 'hoechstdauer', $2, $3::timestamptz, $4)
+  ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
+const setzenSql = (art, bei) => `${ANRUF_SPERREN_SQL}
+INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
+SELECT id, '${art}', tenant_id, $3::timestamptz, instanz FROM anruf
+ON CONFLICT (call_id, art) DO UPDATE SET ${bei}, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
+const SETZEN_GELD_SQL = setzenSql("geld", "faellig_um = EXCLUDED.faellig_um, versuche = 0, lease_bis = NULL");
+const SETZEN_ABFRAGE_SQL = setzenSql("abfrage", "faellig_um = EXCLUDED.faellig_um, versuche = 0");
+const SETZEN_UEBERGABE_SQL = setzenSql("uebergabe", "faellig_um = LEAST(anruf_frist.faellig_um, EXCLUDED.faellig_um), versuche = 0");
+const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
+DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
 const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
-const SETZEN_UEBERGABE_SQL = `UPDATE call SET frist_uebergabe_versuche = 0,
-  frist_uebergabe_at = CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE LEAST(COALESCE(frist_uebergabe_at, $3::timestamptz), $3::timestamptz) END
-  WHERE tenant_id = $1 AND id = $2 AND status = 'active'`;
 export const MANDANTEN_SQL = "SELECT id FROM tenant ORDER BY id";
 
-const ohneLebendenBesitzer = (eintrag) =>
-  eintrag.nurOhneLebendenBesitzer
-    ? ` AND NOT COALESCE(instanz = ANY($${ERSTER_PLATZ_NACH_LEASE + eintrag.parameter.length}::text[]), false)`
-    : "";
-
-const holenSql = (eintrag) => {
-  const { bedingung, faelligUm, leaseSpalte, versucheSpalte } = eintrag;
-  return `WITH faellig AS (
-  SELECT id, ${faelligUm} AS faellig_um FROM call
-  WHERE tenant_id = $1 AND ${bedingung}${ohneLebendenBesitzer(eintrag)} AND ${faelligUm} <= now()
-    AND (${leaseSpalte} IS NULL OR ${leaseSpalte} <= now())
-  ORDER BY ${faelligUm}, id
-  LIMIT $2
-  FOR UPDATE SKIP LOCKED)
-UPDATE call
-SET ${leaseSpalte} = now() + $3::double precision * interval '1 millisecond',
-    ${versucheSpalte} = call.${versucheSpalte} + 1
-FROM faellig
-WHERE call.id = faellig.id AND call.tenant_id = $1
-RETURNING call.id, call.tenant_id, faellig.faellig_um, call.${versucheSpalte}::int AS versuche`;
-};
+const holenSql = (mitFremden) => `WITH kandidaten AS (
+  SELECT call_id, art, row_number() OVER (PARTITION BY tenant_id, art ORDER BY faellig_um, call_id) AS platz
+  FROM anruf_frist
+  WHERE art = ANY($1::text[]) AND faellig_um <= now() AND (lease_bis IS NULL OR lease_bis <= now())${
+    mitFremden ? " AND NOT COALESCE(instanz = ANY($4::text[]), false)" : ""
+  }),
+gesperrt AS (
+  SELECT f.call_id, f.art FROM anruf_frist f JOIN kandidaten k USING (call_id, art)
+  WHERE k.platz <= $2 FOR UPDATE OF f SKIP LOCKED)
+UPDATE anruf_frist f
+SET lease_bis = now() + $3::double precision * interval '1 millisecond', versuche = f.versuche + 1
+FROM gesperrt g
+WHERE f.call_id = g.call_id AND f.art = g.art AND f.faellig_um <= now() AND (f.lease_bis IS NULL OR f.lease_bis <= now())
+RETURNING f.call_id, f.tenant_id, f.art, f.faellig_um, f.versuche::int AS versuche`;
 
 async function fremdeLebende(besitzLage) {
   const { eigene, lebende } = await besitzLage();
   return (lebende ?? []).filter((kennung) => kennung !== eigene);
 }
 
-function frist(art) {
-  const eintrag = FRISTEN[art];
-  if (!eintrag) throw new Error(`unbekannte Frist: ${art}`);
-  return eintrag;
+function pruefeArt(art) {
+  if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
 const treffer = ({ callId, tenantId, faelligUm, versuche }) => ({
@@ -111,12 +58,17 @@ export const imMandanten = (client, tenantId, anweisung) =>
   imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
 
 const alsTreffer = (zeile) =>
-  treffer({ callId: zeile.id, tenantId: zeile.tenant_id, faelligUm: zeile.faellig_um, versuche: zeile.versuche });
+  treffer({ callId: zeile.call_id, tenantId: zeile.tenant_id, faelligUm: zeile.faelligUm ?? zeile.faellig_um, versuche: zeile.versuche });
 
 export function macheFristenSql({ runner, einreihen, besitzLage }) {
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_SQL, [tenantId, callId, faelligAt, maxDurationS]])),
+      einreihen((client) =>
+        imMandantenArbeit(client, { tenantId }, async () => {
+          const { rows } = await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS]);
+          if (rows[0]) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [rows[0].id, rows[0].tenant_id, faelligAt, rows[0].instanz]);
+        }),
+      ),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
       einreihen((client) => imMandanten(client, tenantId, [SETZEN_GELD_SQL, [tenantId, callId, faelligAt]])),
     setzeAbfrage: ({ callId, tenantId, faelligAt }) =>
@@ -126,21 +78,20 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
       return zeilen[0]?.permanent_fehler_serie;
     },
     setzeUebergabe: ({ callId, tenantId, faelligAt }) =>
-      einreihen((client) => imMandanten(client, tenantId, [SETZEN_UEBERGABE_SQL, [tenantId, callId, faelligAt]])),
+      einreihen((client) =>
+        imMandanten(
+          client,
+          tenantId,
+          faelligAt == null ? [LOESCHEN_UEBERGABE_SQL, [tenantId, callId]] : [SETZEN_UEBERGABE_SQL, [tenantId, callId, faelligAt]],
+        ),
+      ),
     faellige: async ({ art, limitJeMandant, leaseMs }) => {
-      const eintrag = frist(art);
-      const sql = holenSql(eintrag);
-      const fremde = eintrag.nurOhneLebendenBesitzer ? [await fremdeLebende(besitzLage)] : [];
+      pruefeArt(art);
+      const mitFremden = NUR_OHNE_LEBENDEN_BESITZER.has(art);
+      const parameter = [[art], limitJeMandant, leaseMs, ...(mitFremden ? [await fremdeLebende(besitzLage)] : [])];
       try {
-        return await runner.withClient(async (client) => {
-          const { rows: mandanten } = await client.query(MANDANTEN_SQL);
-          const gefunden = [];
-          for (const { id } of mandanten) {
-            const zeilen = await imMandanten(client, id, [sql, [id, limitJeMandant, leaseMs, ...eintrag.parameter, ...fremde]]);
-            gefunden.push(...zeilen.map(alsTreffer));
-          }
-          return gefunden;
-        });
+        const { rows } = await runner.withClient((client) => client.query(holenSql(mitFremden), parameter));
+        return rows.map(alsTreffer);
       } catch (fehler) {
         console.error(FEHLER, fehler.message);
         throw fehler;
@@ -148,4 +99,3 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
     },
   };
 }
-

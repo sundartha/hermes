@@ -213,6 +213,7 @@ async function hermesStarten(t, { aufbau = async () => {}, kundenzustaende = {} 
   const { orchestrator, cfg } = orchestratorAufSpeicher(store);
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: { ...config, ...webLoginBasisKonfiguration("https://api.workos.test"), telephony: config.telephony, provisioning: cfg.provisioning },
     store,

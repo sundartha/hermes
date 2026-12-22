@@ -5,3 +5,4 @@ export { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
 export { ergebnisZustand, terminLage } from "../telephony/ergebnis-zustand.ts";
 export { isSubstantialCallerText } from "../claude.js";
 export { meldeBetreiberNotiz, meldeVollBefund } from "../telephony/outage-report.ts";
+export { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
