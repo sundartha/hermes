@@ -91,7 +91,7 @@ interface Anruf {
 }
 
 interface Speicher {
-  aktiveAnrufeAlle(): Promise<Anruf[]>;
+  aktiveAnrufeMitSchluessel(schluessel: "streamToken" | "konversation", wert: string): Promise<Anruf[]>;
   getCall(callId: string): Anruf | null | undefined;
   leseCall?(callId: string): Promise<Anruf | null | undefined>;
   attachActiveCall(callId: string): Promise<Anruf | null | undefined>;
@@ -201,7 +201,7 @@ function traceConsultAbort({
 
 async function activeCallBoundTo(store: Speicher, conversationId: string): Promise<Anruf | null> {
   if (!conversationId) return null;
-  const calls = await store.aktiveAnrufeAlle();
+  const calls = await store.aktiveAnrufeMitSchluessel("konversation", conversationId);
   return calls.find((call) => call.elevenlabsConversationId === conversationId) ?? null;
 }
 

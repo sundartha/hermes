@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { config } from "../config.ts";
 import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.ts";
@@ -28,6 +27,7 @@ import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
+import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
@@ -61,13 +61,11 @@ export { BOOTSTRAP_TENANT_ID };
 export { macheSpeicherSperre } from "./sperre.js";
 
 const ACTIVE_CALL_BY_ID_SQL = `SELECT * FROM call WHERE id = $1 AND status = $2`;
-const SCHLUESSEL_SUCHEN_SQL = `SELECT call_id, tenant_id FROM anruf_schluessel WHERE art = $1 AND wert_hash = $2`;
 const CALL_ZEILE_SQL = `SELECT * FROM call WHERE id = $1`;
 const FRISTEN_LESEN_SQL = `SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout`;
 const FRISTEN_SETZEN_SQL = `SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)`;
 const LESEFRIST_ANTEIL = 0.8;
 const SCHLUESSEL_MANDANT_SQL = `SELECT tenant_id FROM anruf_schluessel WHERE call_id = $1 LIMIT 1`;
-const SCHLUESSEL_ARTEN = { streamToken: "stream_token", twilioSid: "twilio_sid" };
 
 function mitLesefrist(runner) {
   const frist = String(Math.floor(config.store.webhookZustellungZugriffFristMs * LESEFRIST_ANTEIL));
@@ -84,8 +82,6 @@ function mitLesefrist(runner) {
       }),
   };
 }
-
-const schluesselHash = (wert) => createHash("sha256").update(String(wert)).digest("hex");
 
 async function schluesselZu(client, id) {
   const nachId = (await client.query(SCHLUESSEL_MANDANT_SQL, [id])).rows;
@@ -782,6 +778,8 @@ function kostenBudgetMethoden({ requireState, save, wache, ttsZaehler, aktiveAnr
     activeCallsFor: (tenantId) => wache.laufende(tenantId),
     activeCallsForSql: (tenantId) => aktiveAnrufe.fuer(tenantId),
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
+    aktiveAnrufeMitSchluessel: (schluessel, wert) =>
+      wert ? aktiveAnrufe.mitSchluessel(SCHLUESSEL_ARTEN[schluessel], wert) : Promise.resolve([]),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),

@@ -56,7 +56,6 @@ import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import { starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { warteAufOffeneAbrechnungen } from "./telephony/call-termination.ts";
 import { starteAnrufkosten, starteAufbewahrung, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
@@ -589,9 +588,9 @@ async function expireOrphanedConsults(store) {
   );
 }
 
-const stoppeQueueMitAbrechnungen = (provisioning) => async () => {
+const stoppeQueueMitAbrechnungen = (provisioning, abrechnungsverfolgung) => async () => {
   const gestoppt = await provisioning.stopQueue();
-  await warteAufOffeneAbrechnungen();
+  await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
   return gestoppt;
 };
 
@@ -623,7 +622,9 @@ export async function bootServer({
   auditStore,
   abschaltweiche, abschluesse,
   zeitplaeneAnmelden,
+  abrechnungsverfolgung,
 }) {
+  if (!abrechnungsverfolgung) throw new Error("bootServer: abrechnungsverfolgung (aus start) fehlt");
   ladeStoreOderBeende(store);
 
   await healBootstrapStore({ config, store, messaging });
@@ -697,7 +698,7 @@ export async function bootServer({
     store,
     config,
     releaseLongPolls: consultDelivery.releaseOpenPolls,
-    stopQueue: stoppeQueueMitAbrechnungen(provisioning),
+    stopQueue: stoppeQueueMitAbrechnungen(provisioning, abrechnungsverfolgung),
     abschaltweiche,
     abschluesse,
     instanzTakt,

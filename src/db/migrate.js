@@ -7,7 +7,8 @@ import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../begriffe/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { POOL_GRENZEN } from "../utils/pg-pool.ts";
+import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUSGANG_NAME = "0001_ausgang.sql";
@@ -63,7 +64,8 @@ const HALT_IN_ABO_ZUSTAND_NAME = "0050_halt_in_abo_zustand.sql";
 const NUMMERNKAUF_ANSPRUCH_NAME = "0051_nummernkauf_anspruch.sql";
 const NUMMERNKAUF_AUFGEGEBEN_NAME = "0052_nummernkauf_aufgegeben.sql";
 const NUMMERNZUSTAND_VIER_WERTE_NAME = "0053_nummernzustand_vier_werte.sql";
-const ANRUF_FRIST_NAME = "0054_anruf_frist.sql";
+const ANRUF_SCHLUESSEL_SUCHE_NAME = "0054_anruf_schluessel_suche.sql";
+const ANRUF_FRIST_NAME = "0055_anruf_frist.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -297,6 +299,10 @@ const MIGRATION_READERS = [
   {
     name: NUMMERNZUSTAND_VIER_WERTE_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMERNZUSTAND_VIER_WERTE_NAME), "utf8"),
+  },
+  {
+    name: ANRUF_SCHLUESSEL_SUCHE_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_SCHLUESSEL_SUCHE_NAME), "utf8"),
   },
   {
     name: ANRUF_FRIST_NAME,
@@ -598,12 +604,21 @@ async function seedDefaultsInTenantScope(db, tenantId) {
 const MIGRATION_LOCK_CLASS = 72;
 const MIGRATION_LOCK_OBJECT = 1;
 const MIGRATION_LOCK_KEY = [MIGRATION_LOCK_CLASS, MIGRATION_LOCK_OBJECT];
+const MIGRATION_LOCK_RETRY_MS = 500;
+
+async function tryMigrationLock(db) {
+  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
+  return rows[0].got;
+}
 
 async function acquireMigrationLock(db) {
-  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
-  if (rows[0].got) return;
+  if (await tryMigrationLock(db)) return;
   console.log("[migrate] Migrationssperre belegt, warte auf die andere Instanz");
-  await db.query("SELECT pg_advisory_lock($1, $2)", MIGRATION_LOCK_KEY);
+  const frist = jetztMs() + POOL_GRENZEN.startStatementTimeoutMs;
+  do {
+    if (jetztMs() >= frist) throw new Error("Migrationssperre nach der Startfrist nicht frei geworden");
+    await schlafe(MIGRATION_LOCK_RETRY_MS);
+  } while (!(await tryMigrationLock(db)));
 }
 
 async function releaseMigrationLock(db) {

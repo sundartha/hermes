@@ -100,8 +100,8 @@ const SIP_SERVER_ERROR_MIN = 500;
 const SIP_GLOBAL_FAILURE_MIN = 600;
 const SIP_STATUS_MAX = 699;
 
-const NOT_PLACED_SIP_STATUS = new Set([SIP_UNAUTHORIZED, SIP_FORBIDDEN, SIP_PROXY_AUTH_REQUIRED]);
-const UNREACHABLE_SIP_STATUS = new Set([
+const NOT_PLACED_SIP_STATUS = Object.freeze([SIP_UNAUTHORIZED, SIP_FORBIDDEN, SIP_PROXY_AUTH_REQUIRED]);
+const UNREACHABLE_SIP_STATUS = Object.freeze([
   SIP_NOT_FOUND,
   SIP_TEMPORARILY_UNAVAILABLE,
   SIP_BUSY_HERE,
@@ -152,8 +152,8 @@ function sipBase(sip: number, capacity: boolean): string {
 }
 
 function sipFaultBase(sip: number): string {
-  if (UNREACHABLE_SIP_STATUS.has(sip)) return UNREACHABLE;
-  if (NOT_PLACED_SIP_STATUS.has(sip)) return NOT_PLACED;
+  if (UNREACHABLE_SIP_STATUS.includes(sip)) return UNREACHABLE;
+  if (NOT_PLACED_SIP_STATUS.includes(sip)) return NOT_PLACED;
   if (sip >= SIP_SERVER_ERROR_MIN && sip < SIP_GLOBAL_FAILURE_MIN) return NOT_PLACED;
   return RESULT_UNKNOWN;
 }
