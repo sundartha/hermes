@@ -132,12 +132,13 @@ const FAELLE = [
   },
 ];
 
-function bestandAnlegen(store, { abo, nummer }) {
+const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_statuszeile', $1, $2, 'telnyx', $3)";
+
+function bestandAnlegen(store, { abo }) {
   const zustand = store.load();
   zustand.tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
   store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
   store.setTenantSubscription(TENANT, abo);
-  if (nummer) zustand.numbers.push({ id: "num_statuszeile", e164: NUMMER, tenantId: TENANT, provider: "telnyx", status: nummer });
 }
 
 async function verbrauchBuchen(store, verbraucht) {
@@ -158,7 +159,7 @@ const NUR_DIESER_MANDANT = {
 };
 
 async function setup(fall) {
-  const { store, runner } = await makePgTestStore();
+  const { store, db, runner } = await makePgTestStore();
   bestandAnlegen(store, fall);
   const app = express();
   app.use(express.json());
@@ -180,6 +181,7 @@ async function setup(fall) {
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "statuszeile@kunde.de" });
   await accounts.setStatus(TENANT, "active");
   await verbrauchBuchen(store, fall.verbraucht);
+  if (fall.nummer) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, NUMMER, fall.nummer]);
   const { id } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));

@@ -24,8 +24,6 @@ import {
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";
 import {
-  activeNumberFor,
-  numberStatusFor,
   publicCall,
   speicherBereiche,
   upcomingCalendar,
@@ -52,10 +50,9 @@ import {
 } from "./utils/http.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
 
-function agentView(state, { tenantId, ownerName, sprache }) {
-  const numberStatus = numberStatusFor(state, tenantId);
+function agentView({ number, numberStatus }, { ownerName, sprache }) {
   return {
-    number: activeNumberFor(state, tenantId),
+    number,
     owner: ownerName,
     numberStatus,
     numberStatusText: nummerStatusText(sprache, numberStatus),
@@ -68,11 +65,10 @@ function maskPrivateNumber(e164) {
 }
 
 async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
-  const state = store.load();
   return statuszeileAusKopie({
     sprache,
     abo: await bereiche.konto.tenantSubscription(tenant),
-    agent: { number: activeNumberFor(state, tenant), numberStatus: numberStatusFor(state, tenant) },
+    agent: await bereiche.nummern.nummernsicht(tenant),
     quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   });
 }
@@ -238,22 +234,23 @@ export function makeSelfServiceRoutes({
     const tenant = req.tenant.tenantId;
     let data;
     let kunde;
+    let nummernsicht;
     try {
       data = await bereiche.konto.exportTenantDataGelesen(tenant);
       kunde = await bereiche.mandant.kunde(tenant);
+      nummernsicht = await bereiche.nummern.nummernsicht(tenant);
     } catch (err) {
       return next(err);
     }
     try {
-      await zustandAntworten({ res, tenant, abfrage, data, kunde });
+      await zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht });
     } catch (err) {
       next(err);
     }
   });
 
-  async function zustandAntworten({ res, tenant, abfrage, data, kunde }) {
+  async function zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht }) {
     const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
-    const agentState = store.load();
     const language = localeFor(abfrage.sprache).language;
     let accountEmail = null;
     if (accounts) {
@@ -281,8 +278,7 @@ export function makeSelfServiceRoutes({
       actionItems: data.actionItems,
       notifications: data.notifications,
       calendar: await upcomingCalendar(store, tenant),
-      agent: agentView(agentState, {
-        tenantId: tenant,
+      agent: agentView(nummernsicht, {
         ownerName: ctx.ownerName,
         sprache: language,
       }),
@@ -296,14 +292,16 @@ export function makeSelfServiceRoutes({
       audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
       return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
     }
-    await store.einstellungenNachladen?.(tenant);
     const current = (await bereiche.mandant.tenantContext(tenant)).settings;
     const { clean, rejected } = selfServicePatch(req.body || {}, current);
-    const ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
-    const { settings, changed } = ergebnis;
-    if ((await ergebnis.geschrieben) === false) {
+    let ergebnis;
+    try {
+      ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
+    } catch (err) {
+      console.error("[self-service] Einstellungen nicht gespeichert:", err?.message);
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
     }
+    const { settings, changed } = ergebnis;
     audit(
       "self_service_settings",
       req,

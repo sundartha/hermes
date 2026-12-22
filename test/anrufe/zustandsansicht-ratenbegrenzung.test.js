@@ -25,7 +25,8 @@ const auszug = () => ({
 function speicher({ spaet }) {
   const antwort = (wert) => (spaet ? Promise.resolve(wert) : wert);
   return {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
     kundeOderRueckfall: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
@@ -223,7 +224,7 @@ function lesespeicher(ueberschreibung = {}) {
   const zukunft = (nummer) => ({ id: `e${nummer}`, end: `2999-01-${String(nummer + 10)}T10:00:00.000Z` });
   const events = [{ id: "alt", end: "2000-01-01T00:00:00.000Z" }, ...Array.from({ length: 12 }, (_, nummer) => zukunft(nummer))];
   const aufgerufen = [];
-  return {
+  const attrappe = {
     aufgerufen,
     load: () => ({
       numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: LESE_E164 }],
@@ -243,6 +244,8 @@ function lesespeicher(ueberschreibung = {}) {
     },
     ...ueberschreibung,
   };
+  attrappe.nummernbildVon = async () => ({ numbers: attrappe.load().numbers ?? [], provisioningJobs: [] });
+  return attrappe;
 }
 
 async function mitLeseApp(store, lauf, { eigenerMandant = BOOTSTRAP_TENANT_ID, besitzt = true } = {}) {

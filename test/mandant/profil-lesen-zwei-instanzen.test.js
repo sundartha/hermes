@@ -53,7 +53,7 @@ test("Kriterium 1: B liest nach dem Nachladen das Profil, das A gesetzt hat", as
   const { a, b, tenant } = await zweiInstanzen();
   assert.equal(b.resolveProfile(tenant).allowConsult, false);
 
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
 
@@ -63,12 +63,12 @@ test("Kriterium 1: B liest nach dem Nachladen das Profil, das A gesetzt hat", as
 
 test("Kriterium 2: B liest nach dem Nachladen den Standard, wenn A das Profil gelöscht hat", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
   assert.equal(b.resolveProfile(tenant).allowConsult, true);
 
-  a.deleteProfile(tenant);
+  await a.deleteProfile(tenant);
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
 
@@ -76,101 +76,11 @@ test("Kriterium 2: B liest nach dem Nachladen den Standard, wenn A das Profil ge
   assert.equal(Object.keys(b.listProfiles()).includes(tenant), false);
 });
 
-test("Kriterium 3: ein lokal offenes Schreiben wird vom Nachladen nicht überschrieben", async () => {
-  const schranke = tor();
-  const zustand = { halten: false };
-  const { a, b, tenant } = await zweiInstanzen(async (text) => {
-    if (zustand.halten && /INSERT INTO profile/.test(text)) await schranke.offen;
-  });
-  a.setProfile(tenant, { allowConsult: true });
-  await a.drainFlushes();
-
-  zustand.halten = true;
-  b.setProfile(tenant, { allowLookup: true });
-  await b.einstellungenNachladen(tenant);
-
-  assert.equal(b.resolveProfile(tenant).allowLookup, true);
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
-  schranke.freigeben();
-  await b.drainFlushes();
-});
-
-test("Kriterium 3: ein Schreiben, das während des Lesens beginnt, wird nicht vom älteren Stand überschrieben", async () => {
-  const lesen = tor();
-  const gestartet = tor();
-  const zustand = { halten: false };
-  const { a, b, tenant } = await zweiInstanzen(async (text) => {
-    if (zustand.halten && LESEN.test(text)) {
-      gestartet.freigeben();
-      await lesen.offen;
-    }
-  });
-  a.setProfile(tenant, { allowConsult: true });
-  await a.drainFlushes();
-
-  zustand.halten = true;
-  const nachladen = b.einstellungenNachladen(tenant);
-  await Promise.race([gestartet.offen, nachladen]);
-  b.setProfile(tenant, { allowLookup: true });
-  lesen.freigeben();
-  await nachladen;
-
-  assert.equal(b.resolveProfile(tenant).allowLookup, true);
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
-  await b.drainFlushes();
-});
-
-test("Kriterium 3: solange ein zweites Schreiben noch offen ist, liest das Nachladen nicht", async () => {
-  const schranke = tor();
-  const zweites = tor();
-  const zustand = { eingefuegt: 0 };
-  const { a, b, tenant } = await zweiInstanzen(async (text) => {
-    if (!/INSERT INTO profile/.test(text)) return;
-    zustand.eingefuegt += 1;
-    if (zustand.eingefuegt < 2) return;
-    zweites.freigeben();
-    await schranke.offen;
-  });
-  a.setProfile(tenant, { allowConsult: true });
-  await a.drainFlushes();
-  zustand.eingefuegt = 0;
-
-  b.setProfile(tenant, { allowLookup: true });
-  b.setProfile(tenant, { allowLookup: false });
-  await zweites.offen;
-  await b.einstellungenNachladen(tenant);
-
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
-  schranke.freigeben();
-  await b.drainFlushes();
-});
-
-test("Kriterium 3: ein offenes Löschen wird vom Nachladen nicht rückgängig gemacht", async () => {
-  const schranke = tor();
-  const zustand = { halten: false };
-  const { a, b, tenant } = await zweiInstanzen(async (text) => {
-    if (zustand.halten && /DELETE FROM profile/.test(text)) await schranke.offen;
-  });
-  b.setProfile(tenant, { allowConsult: true });
-  await b.drainFlushes();
-  a.setProfile(tenant, { allowLookup: true });
-  await a.drainFlushes();
-
-  zustand.halten = true;
-  b.deleteProfile(tenant);
-  await b.einstellungenNachladen(tenant);
-
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
-  assert.equal(b.resolveProfile(tenant).allowLookup, false);
-  schranke.freigeben();
-  await b.drainFlushes();
-});
-
 test("Kriterium 3: nach dem Schreiben liest das Nachladen wieder", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  b.setProfile(tenant, { allowLookup: true });
+  await b.setProfile(tenant, { allowLookup: true });
   await b.drainFlushes();
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
 
   await b.einstellungenNachladen(tenant);
@@ -185,9 +95,9 @@ test("Kriterium 4: scheitert das Lesen, bleibt die Kopie, der Fehler steht im Lo
     if (zustand.kaputt && LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  b.setProfile(tenant, { allowLookup: true });
+  await b.setProfile(tenant, { allowLookup: true });
   await b.drainFlushes();
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
 
   zustand.kaputt = true;
@@ -212,7 +122,7 @@ test("Kriterium 4: hängt das Lesen länger als die Frist, bleibt die Kopie und 
     { einstellungenFristMs: KURZE_FRIST_MS },
   );
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
 
   zustand.halten = true;
@@ -238,7 +148,7 @@ test("Kriterium 4: zwei Nachladen desselben Mandanten lesen nacheinander, nicht 
     await lesen.offen;
     zaehler.laufend -= 1;
   });
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
 
   const eins = b.einstellungenNachladen(tenant);

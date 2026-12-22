@@ -18,7 +18,7 @@ async function reopen(db) {
 
 test("P5: Profile ueberleben Flush/Hydrate ohne Owner-Tenant", async () => {
   const { store, db } = await makePgTestStore();
-  store.setProfile("x@t", { maxCallsPerHour: 7 });
+  await store.setProfile("x@t", { maxCallsPerHour: 7 });
   await store.save();
 
   const r = await reopen(db);
@@ -28,7 +28,7 @@ test("P5: Profile ueberleben Flush/Hydrate ohne Owner-Tenant", async () => {
 test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () => {
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [TENANT_X]);
-  store.setProfile("y@t", { unrestricted: true });
+  await store.setProfile("y@t", { unrestricted: true });
   await store.save();
 
   const r = await reopen(db);

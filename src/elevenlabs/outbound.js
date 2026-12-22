@@ -507,7 +507,7 @@ function gepruefteZeile(call) {
 
 export function eroeffnungFuerAnruf({ store, call }) {
   const { ownerName, firstName } = store.tenantContext(call.tenantId);
-  const locale = callLocaleOf({ call, ownerName });
+  const locale = callLocaleOf({ call });
   const offenlegung = locale.offenlegungTexte;
   const owner = auftraggeberAusdruck(ownerName, offenlegung);
   const openingLine = gespeicherteZeile(call);
@@ -574,7 +574,7 @@ export function anrufSprechtextHatKlammer({ store, tenantId, language }) {
   try {
     const { ownerName, firstName } = store.tenantContext(tenantId);
     const call = { language, openingLine: PRUEFZEILE, openingLineSha256: openingLineHash(PRUEFZEILE) };
-    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call, ownerName }) });
+    initiationContent({ call, ownerName, firstName, time: {}, locale: callLocaleOf({ call }) });
     return false;
   } catch (fehler) {
     return fehler instanceof KlammerImSprechtext;
@@ -792,7 +792,7 @@ function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvaila
       callee: call.to,
       jetzt: () => jetztDatum(),
     });
-    const locale = callLocaleOf({ call, ownerName });
+    const locale = callLocaleOf({ call });
     const consultAllowed = consultAllowedForCall(call, store.resolveProfile(call.tenantId));
     const lookupAllowed = lookupAvailableFor(call, store.resolveProfile);
     const tenantToken = tenantToolToken({

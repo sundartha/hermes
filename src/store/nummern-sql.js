@@ -28,7 +28,7 @@ const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
-const AKTIVE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY created_at, id`;
+const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
 const TAUSCH_SPUREN_SQL = `SELECT number_id, kind, idempotency_key FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}'`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
@@ -136,23 +136,27 @@ async function nummerLesen(client, e164, fristMs) {
   }
 }
 
-async function aktiveNummerLesen(client, tenantId, zeileZuNummer) {
+async function nummernbildLesen(client, tenantId, zeileZuNummer) {
   await client.query("BEGIN");
   try {
     await client.query(FRIST_SQL, [String(POOL_GRENZEN.statementTimeoutMs)]);
     await client.query(KONTEXT_SQL, [tenantId]);
-    const { rows: nummern } = await client.query(AKTIVE_NUMMERN_SQL, [tenantId]);
+    const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
     const { rows: spuren } = await client.query(TAUSCH_SPUREN_SQL, [tenantId]);
     await client.query("COMMIT");
-    const bild = {
+    return {
       numbers: nummern.map(zeileZuNummer),
       provisioningJobs: spuren.map((zeile) => ({ kind: zeile.kind, numberId: zeile.number_id, idempotencyKey: zeile.idempotency_key })),
     };
-    return findActiveNumber(bild, tenantId) ?? null;
   } catch (fehler) {
     await client.query("ROLLBACK").catch(() => {});
     throw fehler;
   }
+}
+
+async function aktiveNummerLesen(client, tenantId, zeileZuNummer) {
+  const bild = await nummernbildLesen(client, tenantId, zeileZuNummer);
+  return findActiveNumber(bild, tenantId) ?? null;
 }
 
 function macheNachladen({ runner, zeileZuNummer, fristMs }) {
@@ -199,6 +203,7 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
   return {
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
+    nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),

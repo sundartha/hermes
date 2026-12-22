@@ -19,7 +19,8 @@ const auszug = () => ({ calls: [], actionItems: [], notifications: [] });
 
 function speicher(abgefragt) {
   return {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
