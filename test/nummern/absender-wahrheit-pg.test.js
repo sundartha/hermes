@@ -41,7 +41,7 @@ test("Call-Spalten (fromActualE164/fromSource) ueberleben einen echten Reopen", 
     to: "+4915005550002",
     tenantId: BOOTSTRAP,
   });
-  store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.TENANT_DID });
+  await store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.TENANT_DID });
   await store.save();
 
   const reopened = await reopen(runner);

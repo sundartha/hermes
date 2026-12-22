@@ -34,6 +34,7 @@ import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
+import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
@@ -1630,9 +1631,12 @@ async function flush(client, state, { preFlush, anleger }) {
     const nummern = [];
     const auftraege = [];
     const angelegt = await anleger.anlegen(client, state.tenants);
-    for (const tenant of state.tenants) {
-      await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenant.id]);
-      await flushTenantScope(client, state, { tenantId: tenant.id, nummern, auftraege });
+    for (const offen of offeneMandanten(state.tenants, {
+      nummern: { zeilen: state.numbers, offen: (zeile) => nummernSchreiber.istNeu(zeile) || nummernSchreiber.istOffen(zeile) },
+      auftraege: { zeilen: state.provisioningJobs, offen: (zeile) => auftraegeSchreiber.istNeu(zeile) || auftraegeSchreiber.istOffen(zeile) },
+    })) {
+      await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [offen.tenantId]);
+      await flushTenantScope(client, offen, { nummern, auftraege });
     }
     await client.query("COMMIT");
     for (const kennung of angelegt) anleger.alsBekannt(kennung);
@@ -1644,9 +1648,10 @@ async function flush(client, state, { preFlush, anleger }) {
   }
 }
 
-async function flushTenantScope(client, state, { tenantId, nummern, auftraege }) {
-  nummern.push(...(await nummernSchreiber.schreiben(client, state.numbers, { tenantId })));
-  auftraege.push(...(await auftraegeSchreiber.schreiben(client, state.provisioningJobs, { tenantId })));
+async function flushTenantScope(client, offen, { nummern, auftraege }) {
+  const { tenantId } = offen;
+  nummern.push(...(await nummernSchreiber.schreiben(client, offen.nummern, { tenantId })));
+  auftraege.push(...(await auftraegeSchreiber.schreiben(client, offen.auftraege, { tenantId })));
 }
 
 function anrufStammWerte(call, tenantId) {

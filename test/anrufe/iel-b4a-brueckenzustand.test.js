@@ -274,7 +274,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(wartetCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await store.recordCostProfile(wartetCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
 
   const gebundenCall = store.createCall({
     direction: "inbound",
@@ -292,7 +292,7 @@ test("IEL-B4a-20: Neustart pg - Zustaende + Nachlauf-Marker ueberleben einen Reo
     to: "+491700000002",
     tenantId: BOOTSTRAP,
   });
-  store.recordCostProfile(rueckfallCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
+  await store.recordCostProfile(rueckfallCall.id, KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI);
   store.markInboundElFallback(rueckfallCall.id, T0_ISO);
 
   await store.save();
