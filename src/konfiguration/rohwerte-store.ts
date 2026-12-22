@@ -7,6 +7,8 @@ const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MIN_MS = 1000;
 const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS = 10_000;
 const ELEVENLABS_PLAETZE_STANDARD = 6;
 const ELEVENLABS_PLAETZE_RESERVE_STANDARD = 2;
+const TELNYX_PLAETZE_STANDARD = 100;
+const TELNYX_PLAETZE_RESERVE_STANDARD = 10;
 
 export function rohwerteStore(
   env: {
@@ -15,6 +17,8 @@ export function rohwerteStore(
     ELEVENLABS_PLAETZE_RESERVE?: string | undefined;
     KENNZAHLEN_DATABASE_URL?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
+    TELNYX_PLAETZE?: string | undefined;
+    TELNYX_PLAETZE_RESERVE?: string | undefined;
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS?: string | undefined;
     WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS?: string | undefined;
   },
@@ -27,6 +31,8 @@ export function rohwerteStore(
   webhookZustellungZugriffFristMs: number;
   elevenLabsPlaetze: number;
   elevenLabsPlaetzeReserve: number;
+  telnyxPlaetze: number;
+  telnyxPlaetzeReserve: number;
 } {
   return {
     databaseUrl: env.DATABASE_URL ?? "",
@@ -56,6 +62,14 @@ export function rohwerteStore(
     }),
     elevenLabsPlaetzeReserve: numEnv("ELEVENLABS_PLAETZE_RESERVE", env.ELEVENLABS_PLAETZE_RESERVE, {
       fallback: ELEVENLABS_PLAETZE_RESERVE_STANDARD,
+      min: 0,
+    }),
+    telnyxPlaetze: numEnv("TELNYX_PLAETZE", env.TELNYX_PLAETZE, {
+      fallback: TELNYX_PLAETZE_STANDARD,
+      min: 1,
+    }),
+    telnyxPlaetzeReserve: numEnv("TELNYX_PLAETZE_RESERVE", env.TELNYX_PLAETZE_RESERVE, {
+      fallback: TELNYX_PLAETZE_RESERVE_STANDARD,
       min: 0,
     }),
   };

@@ -2,7 +2,7 @@
 
 Prüfliste: Kennungen K1 (Telnyx), K2 (ElevenLabs) und K3 (Anthropic) in `docs/betrieb/launch-pruefliste.md`. Die Schwelle je Kennung steht als `PFLICHT` in `scripts/launch-pruefliste.mjs`. Wert ist die Zahl gleichzeitiger Anrufe, die das Konto beim Anbieter nachweislich trägt.
 
-Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.js`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_KAPAZITAET` und `TELNYX_RESERVE` im Code), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
+Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.js`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide zusammen setzen), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
 
 ## Symptom
 
@@ -20,7 +20,7 @@ Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von
 ## Beheben
 
 1. Reicht ein Kontingent nicht, beantragt Antonio beim Anbieter die Erhöhung oder wechselt den Tarif. Der Antrag zählt erst, wenn die Zusage vorliegt.
-2. Ein höheres Kontingent nutzt Hermes nur, wenn die Kapazität dazu passt. Liegt sie unter der Schwelle aus `PFLICHT` oder über der Zusage des Anbieters, wird sie angepasst: für ElevenLabs über `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE` im Render-Dashboard, passend zur Zusage gesetzt; für Telnyx über ein Issue im normalen Arbeitsweg.
+2. Ein höheres Kontingent nutzt Hermes nur, wenn die Kapazität dazu passt. Liegt sie unter der Schwelle aus `PFLICHT` oder über der Zusage des Anbieters, wird sie angepasst: für ElevenLabs über `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE` im Render-Dashboard, passend zur Zusage gesetzt; für Telnyx ebenso über `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide Werte zusammen.
 3. Bis dahin die Last senken, etwa angekündigte Anrufwellen verschieben. Sicherheits- und Kosten-Gates werden dafür nicht gelockert.
 
 ## Eintragen
