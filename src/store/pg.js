@@ -37,7 +37,7 @@ import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
-import { macheKundeSql, identitaetJeZustand } from "./kunde-sql.ts";
+import { macheKundeSql, identitaetJeZustand, onboardingJeZustand } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
@@ -161,7 +161,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, mandant, identitaet, nutzung, ereignisPflicht, ereignisEinmal }) {
+function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung, ereignisPflicht, ereignisEinmal }) {
   nutzungJeZustand.set(zustand, nutzung);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
@@ -173,6 +173,7 @@ function anbinden(zustand, { einstellungen, profil, mandant, identitaet, nutzung
   });
   mandantJeZustand.set(zustand, mandant);
   identitaetJeZustand.set(zustand, identitaet);
+  onboardingJeZustand.set(zustand, onboarding);
 }
 
 export function mandantSperreGelesenVon(zustand, tenantId) {
@@ -219,7 +220,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), nutzung, ereignisPflicht, ereignisEinmal });
+    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung, ereignisPflicht, ereignisEinmal });
     return state;
   }
 
@@ -954,6 +955,11 @@ function inKopieUebertragen(requireState, tenantId, felder) {
 
 const macheIdentitaetSetzen = (kunde, requireState) => async (tenantId, identitaet) => {
   const geschrieben = await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
+  if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
+};
+
+const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte) => {
+  const geschrieben = await kunde.onboardingErgaenzen(tenantId, werte);
   if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
 };
 
