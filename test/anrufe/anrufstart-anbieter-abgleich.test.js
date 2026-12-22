@@ -22,7 +22,8 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
 const ANRUF_SQL = "SELECT to_e164, tenant_id FROM call WHERE id = $1";
 const MARKER_SQL = "INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, $3)";
 const MARKER_ZEIT_SQL = "SELECT versucht_at FROM anrufstart_marker WHERE call_id = $1";
-const ANTWORT_SQL = "SELECT answered_at, frist_abfrage_at FROM call WHERE id = $1";
+const ANTWORT_SQL = `SELECT c.answered_at, f.faellig_um AS abfrage_um
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 const POLL_MS = "100";
 const KONVERSATION_SQL = "SELECT elevenlabs_conversation_id AS id FROM call WHERE id = $1";
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
@@ -77,7 +78,7 @@ test("Anrufstart-Abgleich: ein wartender Anruf mit gesetztem Marker fragt den An
     await sql(PLAETZE_LEEREN_SQL);
     const festgehalten = await warteBis(t, async () => {
       const [zeile] = (await sql(KONVERSATION_SQL, [callId])).rows;
-      const abfrageFrist = (await sql(ANTWORT_SQL, [callId])).rows[0].frist_abfrage_at;
+      const abfrageFrist = (await sql(ANTWORT_SQL, [callId])).rows[0].abfrage_um;
       return zeile?.id && abfrageFrist && zeile;
     });
     assert.equal(festgehalten.id, KONVERSATION);

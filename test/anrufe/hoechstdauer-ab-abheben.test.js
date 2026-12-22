@@ -89,7 +89,8 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 }, GRENZE);
 
-const ANRUFZEILE_SQL = "SELECT status, answered_at, max_duration_s, frist_hoechstdauer_at FROM call WHERE id = $1";
+const ANRUFZEILE_SQL = `SELECT c.status, c.answered_at, c.max_duration_s, f.faellig_um AS hoechstdauer_um
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.id = $1`;
 
 async function anrufzeile(callId) {
   const {
@@ -108,18 +109,18 @@ async function waehlzeit(callId) {
 const fristGeschrieben = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
     const zeile = await anrufzeile(callId);
-    return zeile?.frist_hoechstdauer_at ? zeile : null;
+    return zeile?.hoechstdauer_um ? zeile : null;
   });
 
 const abgehobenUnd = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
     const zeile = await anrufzeile(callId);
-    return zeile?.answered_at && zeile.max_duration_s && zeile.frist_hoechstdauer_at ? zeile : null;
+    return zeile?.answered_at && zeile.max_duration_s && zeile.hoechstdauer_um ? zeile : null;
   });
 
 function pruefeFristAbAbheben(zeile, dauerS) {
   const abgehobenMs = Date.parse(new Date(zeile.answered_at).toISOString());
-  const fristMs = Date.parse(new Date(zeile.frist_hoechstdauer_at).toISOString());
+  const fristMs = Date.parse(new Date(zeile.hoechstdauer_um).toISOString());
   const abstandS = (fristMs - abgehobenMs) / MS_JE_SEKUNDE;
   assert.ok(
     abstandS >= dauerS && abstandS <= dauerS + TAKT_DES_FRISTENLAUFS_S,
@@ -238,7 +239,7 @@ test("Ausgehend: Waehlen bei t0, call.answered bei t0+60 s, Auflegen bei t0+121 
   assert.equal(abstandMs(buchung.occurred_at, zeile.answered_at), 0, "die Buchung traegt den Zeitpunkt des Abhebens");
 });
 
-const FRIST_JETZT_FAELLIG_SQL = "UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second' WHERE id = $1 AND status = 'active'";
+const FRIST_JETZT_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() - interval '1 second' WHERE call_id = $1 AND art = 'hoechstdauer'";
 const GEBUCHT_SQL = "SELECT coalesce(sum(quantity), 0)::int AS minuten FROM usage_event WHERE tenant_id = $1 AND kind = $2";
 const KAPPUNGSGRUND = "max-duration-cap";
 
