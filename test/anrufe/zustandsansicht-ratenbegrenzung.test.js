@@ -26,6 +26,7 @@ function speicher({ spaet }) {
   const antwort = (wert) => (spaet ? Promise.resolve(wert) : wert);
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
     kundeOderRueckfall: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
     exportTenantData: () => antwort(auszug()),

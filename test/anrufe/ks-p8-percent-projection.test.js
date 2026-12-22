@@ -43,6 +43,7 @@ function seedQuotaState({ usedMinutes = 0 } = {}) {
 function makeMockStore({ state, subscription = {} } = {}) {
   return {
     load: () => ({ ...state, calls: [], actionItems: [], notifications: [], numbers: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
