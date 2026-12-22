@@ -56,7 +56,7 @@ interface Konfiguration {
 
 function angeforderteStimme({ call }: { call: Anruf }): string {
   const wahl = call.direction === "inbound" ? inboundElLocaleOf : callLocaleOf;
-  return wahl({ call, ownerName: "" }).voiceId;
+  return wahl({ call }).voiceId;
 }
 
 export async function ermittleStimmenAnzahl({
