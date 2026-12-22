@@ -169,6 +169,18 @@ test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermer
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
 
+test("28c: ein Anruf auf eine unbekannte Nummer landet nicht bei einer noch ungeschriebenen Nummer auf B und meldet keinen Datenbankfehler", async () => {
+  const db = await aufbau();
+  const b = await instanzMitUngeschriebenerNummer(db, "active");
+  let ergebnis;
+  const zeilen = await ohneLog(async () => {
+    ergebnis = await anrufAn(b, UNBEKANNT);
+  });
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes("[pg] nummer nachladen fehlgeschlagen")), []);
+});
+
 test("28c: eine Nummer, die noch nicht aktiv ist, wird auf B nicht angenommen", async () => {
   const db = await aufbau();
   const b = await instanz(db);
@@ -342,6 +354,29 @@ test("28c: laesst sich der Mandant zur gefundenen Nummer nicht laden, bleibt die
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
 
+test("28c: haengt das Laden des Mandanten zur gefundenen Nummer, bekommt der Anrufer nach der Frist die Ansage und der Ausfall steht im Protokoll", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  let freigeben;
+  const tor = new Promise((weiter) => (freigeben = weiter));
+  const haengt = { an: false };
+  const b = await instanz(db, {}, async (text) => {
+    if (haengt.an && /\bFROM tenant\b/.test(text)) await tor;
+  });
+  haengt.an = true;
+  let ergebnis;
+  const zeilen = await ohneLog(async () => {
+    try {
+      ergebnis = await anrufAn(b, E164);
+    } finally {
+      freigeben();
+    }
+  });
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage ohne ladbaren Mandanten: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
+  assert.ok(zeilen.some((zeile) => zeile.includes("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen")), zeilen.join("|"));
+});
+
 async function abfragenFuerSucheBei(mandantenzahl) {
   const db = await pgliteAlsRolleOhneSuperuser();
   await instanz(db);
@@ -408,6 +443,23 @@ async function zeileInDb(db, id, mandant = MANDANT) {
   );
 }
 
+async function instanzMitUngeschriebenerNummer(db, status) {
+  const { sichernScheitert, vorQuery } = schreibsperre();
+  const b = await instanz(db, {}, vorQuery);
+  b.load().numbers.push({ id: "num_nur_b", tenantId: MANDANT, e164: E164, provider: "telnyx", status, country: "US", language: "en" });
+  await sichernScheitert(b);
+  assert.equal(await zeileInDb(db, "num_nur_b"), null);
+  return b;
+}
+
+test("28c: eine erst beantragte Nummer, deren Sichern auf B gescheitert ist, nimmt keinen Anruf an", async () => {
+  const db = await aufbau();
+  const b = await instanzMitUngeschriebenerNummer(db, "provisioning");
+  const ergebnis = await anrufAn(b, E164);
+  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine erst beantragte Nummer: ${ergebnis.text}`);
+  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
+});
+
 test("28a: scheitert auf B das Sichern einer neu aktivierten Nummer, nimmt B den Anruf darauf trotzdem an", async () => {
   const db = await aufbau();
   const { sichernScheitert, vorQuery } = schreibsperre();
@@ -439,6 +491,17 @@ test("28a: hat B die Registrierung der Nummer gesetzt, aber noch nicht geschrieb
   const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
   assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_eigen");
   assert.equal(angenommen(await anrufAn(b, E164)), true);
+});
+
+test("28a: traegt A die Registrierung der Nummer nach dem Start von B ein, liefert die Nummernsuche fuer place_call auf B diese Registrierung", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const b = await instanz(db);
+  assert.equal(nummerAuf(b, "num_eingang").providerAgentPhoneNumberId ?? null, null);
+  await kontext(db, MANDANT);
+  await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_von_a' WHERE id = 'num_eingang'");
+  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_von_a");
 });
 
 test("28a: ohne Registrierung in Datenbank und Kopie liefert die Nummernsuche fuer place_call keine eigene Registrierung", async () => {
