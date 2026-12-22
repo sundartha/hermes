@@ -63,6 +63,7 @@ const HALT_IN_ABO_ZUSTAND_NAME = "0050_halt_in_abo_zustand.sql";
 const NUMMERNKAUF_ANSPRUCH_NAME = "0051_nummernkauf_anspruch.sql";
 const NUMMERNKAUF_AUFGEGEBEN_NAME = "0052_nummernkauf_aufgegeben.sql";
 const NUMMERNZUSTAND_VIER_WERTE_NAME = "0053_nummernzustand_vier_werte.sql";
+const NUMMER_SCHLUESSEL_NACHBAR_NAME = "0054_nummer_schluessel_behaelt_nachbar.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -296,6 +297,10 @@ const MIGRATION_READERS = [
   {
     name: NUMMERNZUSTAND_VIER_WERTE_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMERNZUSTAND_VIER_WERTE_NAME), "utf8"),
+  },
+  {
+    name: NUMMER_SCHLUESSEL_NACHBAR_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMER_SCHLUESSEL_NACHBAR_NAME), "utf8"),
   },
 ];
 

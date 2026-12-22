@@ -473,17 +473,12 @@ function offeneNummer(zustand, e164) {
   return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && (nummernSchreiber.istNeu(nummer) || nummernSchreiber.istOffen(nummer))) ?? null;
 }
 
-async function offeneNummerLesbar(zustand, e164, nummernSql) {
+async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
+  const gelesen = await nummernSql.nummerZurRufnummer(e164);
   const kopie = offeneNummer(zustand, e164);
-  if (!kopie) return null;
-  if (nummernSchreiber.istNeu(kopie)) return kopie;
-  try {
-    const status = await nummernSql.nummerStatus({ tenantId: kopie.tenantId, numberId: kopie.id });
-    return status === null || status === NUMBER_STATUS.ACTIVE ? kopie : null;
-  } catch (fehler) {
-    console.error("[pg] nummer nachladen fehlgeschlagen:", fehler.message);
-    return null;
-  }
+  if (!kopie) return gelesen;
+  if (!gelesen) return nummernSchreiber.istNeu(kopie) ? kopie : null;
+  return gelesen.id === kopie.id && gelesen.tenantId === kopie.tenantId ? kopie : gelesen;
 }
 
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
@@ -492,14 +487,14 @@ function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
       if (!e164) return null;
-      const nummer = (await offeneNummerLesbar(requireState(), e164, nummernSql)) ?? (await nummernSql.nummerZurRufnummer(e164));
-      if (!nummer) return null;
-      const geladen = await innerhalbFrist(
-        ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId),
-        EINSTELLUNGEN_NACHLADEN_FRIST_MS,
-        () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"),
+      const suche = async () => {
+        const nummer = await nummerAusDatenbankUndKopie(requireState(), e164, nummernSql);
+        if (!nummer) return null;
+        return (await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId)) ? nummer : null;
+      };
+      return (
+        (await innerhalbFrist(suche(), EINSTELLUNGEN_NACHLADEN_FRIST_MS, () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"))) ?? null
       );
-      return geladen ? nummer : null;
     },
   };
 }

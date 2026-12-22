@@ -25,7 +25,6 @@ const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}'`;
-const NUMMER_STATUS_SQL = `SELECT status FROM number WHERE tenant_id = $1 AND id = $2`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
@@ -148,20 +147,6 @@ function macheNachladen({ runner, zeileZuNummer, fristMs }) {
   };
 }
 
-async function nummerStatusLesen(client, { tenantId, numberId, fristMs }) {
-  await client.query("BEGIN");
-  try {
-    await client.query(FRIST_SQL, [String(fristMs)]);
-    await client.query(KONTEXT_SQL, [tenantId]);
-    const { rows } = await client.query(NUMMER_STATUS_SQL, [tenantId, numberId]);
-    await client.query("COMMIT");
-    return rows[0]?.status ?? null;
-  } catch (fehler) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw fehler;
-  }
-}
-
 async function bekannteLesen(client) {
   const { rows: mandanten } = await client.query(MANDANTEN_SQL);
   const bekannte = [];
@@ -185,13 +170,10 @@ async function bekannteLesen(client) {
 }
 
 export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
-  const bei = (meldung) => console.error(NACHLADEN_FEHLER, meldung);
   const unterSperre = (tenantId, arbeit) =>
     einreihen((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
   return {
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
-    nummerStatus: ({ tenantId, numberId }) =>
-      innerhalbFrist(runner.withClient((client) => nummerStatusLesen(client, { tenantId, numberId, fristMs })), fristMs, () => bei("Frist abgelaufen")),
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
