@@ -189,6 +189,7 @@ async function schliesseKaufAb(
   });
   await sichereFailSoft(sichernFuer(kontext), logger, number.id);
   await registriereNummerFailSoft(state, activatedNumber, { sipRegistrar, logger });
+  if (activatedNumber.providerAgentPhoneNumberId) await sichereFailSoft(sichernFuer(kontext), logger, number.id);
   await schreibeInboundTrunkFailSoft(state, activatedNumber, { e164: gekauft.e164, inboundTrunkSchreiber, logger });
   return activatedNumber;
 }

@@ -12,9 +12,8 @@ const { config } = await import("../../src/config.ts");
 const { KOSTENPROFIL } = await import("../../src/begriffe/kostenarten.ts");
 const { EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
 const { makeElevenLabsWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs.ts");
-const { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } = await import(
-  "../../src/routes/webhooks-elevenlabs-init.ts"
-);
+const { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } = await import("../../src/begriffe/anrufe.ts");
+const { makeElevenLabsInitWebhookRoutes } = await import("../../src/routes/webhooks-elevenlabs-init.ts");
 const { SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN, SCHLUESSELSUCHE_WERKZEUG_TOKEN } = await import(
   "../gemeinsam/erfundene-geheimnisse.js"
 );

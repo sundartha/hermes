@@ -58,6 +58,7 @@ const BEANTWORTETE_WEGE = Object.freeze([
   ["elevenlabs", "POST", "/v1/convai/secrets", HTTP_OK, feld("/secret_id", /^secret_/), HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "PATCH", "/v1/convai/secrets/geheimnis_wege", HTTP_NICHT_GEFUNDEN, ELEVENLABS_UNBEKANNT, HTTP_NICHT_BERECHTIGT],
   ["elevenlabs", "GET", "/v1/convai/agents/agent_wege", HTTP_OK, feld("/agent_id", "agent_wege"), HTTP_OK],
+  ["elevenlabs", "PATCH", "/v1/convai/agents/agent_wege", HTTP_OK, feld("/agent_id", "agent_wege"), HTTP_NICHT_BERECHTIGT],
   ["anthropic", "POST", "/v1/messages", HTTP_OK, feld("/type", "message"), HTTP_OK],
   ["workos", "GET", "/user_management/authorize", HTTP_UNGUELTIG, feld("/fehler", "redirect_uri fehlt"), HTTP_UNGUELTIG],
   ["workos", "POST", "/user_management/authenticate", HTTP_UNGUELTIG, feld("/fehler", "invalid_grant"), HTTP_UNGUELTIG],

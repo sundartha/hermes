@@ -11,7 +11,7 @@ const SPRACHE_OHNE_TEXT = "xx";
 
 const store = {
   load: () => ({ settings: { language: "de" }, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
-  numberRecordByE164: () => null,
+  numberRecordByE164: async () => null,
 };
 
 const anruf = { tenantId: BOOTSTRAP_TENANT_ID, from: "+4915100000001", to: "+4930000000", language: SPRACHE_OHNE_TEXT };

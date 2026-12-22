@@ -66,7 +66,8 @@ const NUMMERNKAUF_AUFGEGEBEN_NAME = "0052_nummernkauf_aufgegeben.sql";
 const NUMMERNZUSTAND_VIER_WERTE_NAME = "0053_nummernzustand_vier_werte.sql";
 const ANRUF_SCHLUESSEL_SUCHE_NAME = "0054_anruf_schluessel_suche.sql";
 const KUNDEN_INDIZES_NAME = "0055_kunden_indizes_ohne_transaktion.sql";
-const ANRUF_FRIST_NAME = "0056_anruf_frist.sql";
+const NUMMER_SCHLUESSEL_NACHBAR_NAME = "0056_nummer_schluessel_behaelt_nachbar.sql";
+const ANRUF_FRIST_NAME = "0057_anruf_frist.sql";
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
@@ -311,6 +312,8 @@ const MIGRATION_READERS = [
     read: () => fs.readFileSync(path.join(__dirname, "migrations", KUNDEN_INDIZES_NAME), "utf8"),
   },
   {
+    name: NUMMER_SCHLUESSEL_NACHBAR_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMER_SCHLUESSEL_NACHBAR_NAME), "utf8"),
     name: ANRUF_FRIST_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_FRIST_NAME), "utf8"),
   },

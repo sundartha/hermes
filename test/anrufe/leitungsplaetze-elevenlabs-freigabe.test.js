@@ -185,7 +185,7 @@ async function starteElRoute(leitungsplaetze) {
   const nummern = [];
   const store = {
     ...pgStore,
-    numberRecordByE164: (e164) => ({ e164, providerAgentPhoneNumberId: "phnum_elf" }),
+    numberRecordByE164: async (e164) => ({ e164, providerAgentPhoneNumberId: "phnum_elf" }),
     load: () => ({ ...pgStore.load(), numbers: nummern }),
   };
   const outboundGates = [

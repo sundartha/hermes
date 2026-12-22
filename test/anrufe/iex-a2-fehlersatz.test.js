@@ -197,7 +197,7 @@ function baueRouteStore(state, spione = neueSpione()) {
       return fassade.recordFailureReason(id, grund);
     },
     tenantContext: (id) => ops.tenantContext(state, "", id),
-    numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
+    numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
   };
 }
 

@@ -114,6 +114,16 @@ test("ERSATZ-EL-4: agents/{id} liefert den Agenten mit seiner Kennung, die Gespr
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "die gelesenen ElevenLabs-Pfade zaehlen nicht als unbekannte Pfade");
 });
 
+test("ERSATZ-EL-11: PATCH agents/{id} mit JSON-Koerper antwortet 200 mit dem Agenten unter der Pfad-Kennung, ein folgendes GET desselben Agenten antwortet 200", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const koerper = { name: "Hermes Staging", conversation_config: { tts: { speed: 1.2 } } };
+  const geaendert = erwarteErfolg(await rufe(ersatz, `${AGENT_PFAD}/${AGENT_ID}`, { methode: "PATCH", koerper }), `PATCH ${AGENT_PFAD}/{id}`);
+  assert.equal(geaendert.agent_id, AGENT_ID, `PATCH ${AGENT_PFAD}/{id} nennt die agent_id aus dem Pfad, bekam ${JSON.stringify(geaendert)}`);
+  const gelesen = await rufe(ersatz, `${AGENT_PFAD}/${AGENT_ID}`);
+  assert.equal(gelesen.status, HTTP_OK, `GET ${AGENT_PFAD}/{id} nach dem PATCH antwortet 200, bekam ${gelesen.status} ${gelesen.text}`);
+  assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "PATCH und GET des Agenten zaehlen nicht als unbekannte Pfade");
+});
+
 async function bindeGespraech(t, { ersatz, empfaenger }, callId) {
   const quellen = [empfaenger.quelle];
   const bein = `cc_el_${callId}`;
