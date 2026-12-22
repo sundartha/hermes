@@ -364,8 +364,7 @@
         "src/conversation/agent-stimme.ts",
         "src/elevenlabs/inbound-rueckfall.ts",
         "src/routes/webhooks-elevenlabs-init.ts",
-        "src/telephony/anruf-abschluss.ts",
-        "src/telephony/alert-sms.ts"
+        "src/telephony/anruf-abschluss.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
@@ -449,7 +448,6 @@
   ],
   "altlast": [
     { "von": "abrechnung", "nach": "anmeldung" },
-    { "von": "abrechnung", "nach": "anrufe" },
     { "von": "abrechnung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "abrechnung" },
     { "von": "anmeldung", "nach": "betrieb" },

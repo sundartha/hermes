@@ -456,6 +456,7 @@ function stripeSignatur(rohkoerper) {
 async function stripeAntwort(rohkoerper, signatur) {
   const { antwort, res } = antwortSammler();
   const route = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_GEHEIMNIS } },
     store: speicher,
     audit: () => {},

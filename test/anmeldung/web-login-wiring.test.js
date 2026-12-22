@@ -54,6 +54,7 @@ async function makeDeps(overrides) {
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
+    sendeAlarm: () => {},
     ...overrides,
   };
 }

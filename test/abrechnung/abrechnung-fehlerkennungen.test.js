@@ -114,6 +114,7 @@ for (const fall of WEBHOOK_FAELLE) {
     t.mock.timers.enable({ apis: ["Date"], now: FESTE_ZEIT_MS });
     kundeAnlegen(store);
     const route = makeStripeWebhookRoute({
+      sendeAlarm: () => {},
       config: withConfigNamespaces(fall.konfig),
       store,
       audit: () => {},

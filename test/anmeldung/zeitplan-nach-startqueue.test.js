@@ -16,6 +16,7 @@ async function verdrahten({ zeitplan, zahlung }) {
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {})];
   try {
     const ergebnis = await wireWebLogin({
+      sendeAlarm: () => {},
       app,
       config: { ...webLoginBasisKonfiguration("https://api.workos.test"), billing: { paymentEnabled: zahlung } },
       store,

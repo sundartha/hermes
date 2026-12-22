@@ -148,6 +148,7 @@ async function hermesStarten({ store, runner }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config,
     store,
