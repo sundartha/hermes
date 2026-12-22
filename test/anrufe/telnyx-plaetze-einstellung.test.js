@@ -81,13 +81,6 @@ const TABELLE = [
     erwartet: [FREI, FREI, FREI, VOLL],
     kapazitaet: 3,
   },
-  {
-    name: "nur TELNYX_PLAETZE=10, die Reserve bleibt 10: kein ausgehender bekommt einen Platz",
-    einstellung: { plaetze: 10 },
-    weg: "telnyx",
-    erwartet: [VOLL],
-    kapazitaet: 10,
-  },
 ];
 
 for (const { name, einstellung, weg, erwartet, kapazitaet } of TABELLE) {
@@ -136,12 +129,6 @@ const EINGEHEND_ZUERST_TABELLE = [
     einstellung: { plaetze: 3, reserve: 1 },
     eingehend: 3,
     belegung: { anbieter: "telnyx", belegt: 3, kapazitaet: 3 },
-  },
-  {
-    name: "TELNYX_PLAETZE=2 und Reserve 2: kein ausgehender bekommt einen Platz, der eingehende wird gezaehlt und nicht abgewiesen",
-    einstellung: { plaetze: 2, reserve: 2 },
-    eingehend: 1,
-    belegung: { anbieter: "telnyx", belegt: 1, kapazitaet: 2 },
   },
 ];
 

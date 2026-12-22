@@ -38,13 +38,15 @@ async function exportierteKapazitaet(t, belegung) {
   }
 }
 
-test("hermes.lines.capacity: TELNYX_PLAETZE=10 meldet 10 fuer telnyx und fuer elevenlabs weiter den eigenen Wert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("hermes.lines.capacity: TELNYX_PLAETZE=10 mit Reserve 2 meldet 10 fuer telnyx und fuer elevenlabs weiter den eigenen Wert", { timeout: ZEITGRENZE_MS }, async (t) => {
   assert.ok(Object.hasOwn(config.store, "telnyxPlaetze"), "config.store kennt die Einstellung telnyxPlaetze");
   const { withConfig } = makeConfigOverrides(config);
   await withConfig("elevenLabsPlaetze", 4, () =>
-    withConfig("telnyxPlaetze", 10, async () => {
-      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
-      assert.deepEqual(await exportierteKapazitaet(t, plaetze.belegung), { telnyx: 10, elevenlabs: 4 }, "Kennzahl folgt TELNYX_PLAETZE");
-    }),
+    withConfig("telnyxPlaetze", 10, () =>
+      withConfig("telnyxPlaetzeReserve", 2, async () => {
+        const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+        assert.deepEqual(await exportierteKapazitaet(t, plaetze.belegung), { telnyx: 10, elevenlabs: 4 }, "Kennzahl folgt TELNYX_PLAETZE");
+      }),
+    ),
   );
 });

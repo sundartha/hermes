@@ -25,7 +25,7 @@ const GUELTIG = [
   { name: "TELNYX_PLAETZE=10 und Reserve 2 werden gelesen", umgebung: { [PLAETZE]: "10", [RESERVE]: "2" }, plaetze: 10, reserve: 2 },
   { name: "TELNYX_PLAETZE=3 und Reserve 1 werden gelesen", umgebung: { [PLAETZE]: "3", [RESERVE]: "1" }, plaetze: 3, reserve: 1 },
   { name: "genau am Minimum, TELNYX_PLAETZE=1 und Reserve 0, gilt der Wert", umgebung: { [PLAETZE]: "1", [RESERVE]: "0" }, plaetze: 1, reserve: 0 },
-  { name: "TELNYX_PLAETZE=10 ohne Reserve ergibt 10 Plaetze und 10 Reserve", umgebung: { [PLAETZE]: "10" }, plaetze: 10, reserve: 10 },
+  { name: "TELNYX_PLAETZE=11 ohne Reserve ergibt 11 Plaetze und 10 Reserve", umgebung: { [PLAETZE]: "11" }, plaetze: 11, reserve: 10 },
 ];
 
 for (const { name, umgebung, plaetze, reserve } of GUELTIG) {
@@ -50,6 +50,22 @@ for (const { name, umgebung, einstellung } of UNGUELTIG) {
     assert.ok(
       fehler.some((meldung) => meldung.startsWith(`${einstellung}=`)),
       `configFatalErrors() nennt ${einstellung}: ${fehler.join("|")}`,
+    );
+  });
+}
+
+const RESERVE_NICHT_DARUNTER = [
+  { name: "TELNYX_PLAETZE=10 ohne Reserve, die Standard-Reserve 10 liegt nicht darunter", umgebung: { [PLAETZE]: "10" } },
+  { name: "TELNYX_PLAETZE=3 und Reserve 3", umgebung: { [PLAETZE]: "3", [RESERVE]: "3" } },
+  { name: "TELNYX_PLAETZE=3 und Reserve 5", umgebung: { [PLAETZE]: "3", [RESERVE]: "5" } },
+];
+
+for (const { name, umgebung } of RESERVE_NICHT_DARUNTER) {
+  test(`Telnyx-Plaetze in der Konfiguration: ${name}, dann verweigert Hermes den Start mit Meldung zur Reserve`, () => {
+    const { fehler } = konfigurationMit(umgebung);
+    assert.ok(
+      fehler.some((meldung) => meldung.startsWith(`${RESERVE}=`) && meldung.includes(`${PLAETZE}=`)),
+      `configFatalErrors() nennt ${RESERVE} und ${PLAETZE}: ${fehler.join("|")}`,
     );
   });
 }
