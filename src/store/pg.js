@@ -277,7 +277,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
+  const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
@@ -327,18 +327,18 @@ async function aufAnlegenWarten(anrufAnlegen, id) {
   }
 }
 
-function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
+function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   async function uebernehmen(client, row) {
     const call = await anrufAusZeile(client, row);
     wache.eintragen(call, true);
     return call;
   }
 
-  const aktivenAnrufUebernehmen = (client, tenantId, callId) =>
-    imMandantenArbeit(client, tenantId, async () => {
+  const aktivenAnrufUebernehmen = async (client, tenantId, callId) =>
+    requireState().tenants.some((tenant) => tenant.id === tenantId) ? imMandantenArbeit(client, tenantId, async () => {
       const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
       return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
-    });
+    }) : null;
 
   async function attachActiveCallRow(callId) {
     try {
