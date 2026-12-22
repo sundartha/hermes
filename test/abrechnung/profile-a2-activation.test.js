@@ -21,6 +21,7 @@ import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 
 const KEIN_PREIS_IM_KATALOG = "price_unbekannt";
 const PROFIL_FELDER = 8;
+const HTTP_OK = 200;
 
 function storeOn(s) {
   return {
@@ -64,13 +65,15 @@ test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle 8 
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
   const acc = fakeAccounts();
   const auditZeilen = [];
-  await bezahltMitTarif(t, {
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts: acc,
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     audit: (aktion, _anfrage, detail) => auditZeilen.push([aktion, detail]),
     tenant: "t_a",
   });
+
+  assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen");
 
   assert.deepEqual(s.profiles["t_a"], planProfileFor("starter"));
   assert.equal(s.profiles["t_a"].maxCallsPerHour, null);
@@ -103,13 +106,18 @@ test("kein/unbekannter planSlug -> kein Profil, keine Freischaltung, kein undefi
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   const acc = fakeAccounts();
-  await bezahltMitTarif(t, {
+  const auditZeilen = [];
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts: acc,
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
+    audit: (aktion) => auditZeilen.push(aktion),
     preis: KEIN_PREIS_IM_KATALOG,
     tenant: "t_a",
   });
+  assert.equal(antwort.statusCode, HTTP_OK, "die Meldung wird angenommen, auch wenn der Preis keinen Tarif hat");
+  assert.deepEqual(antwort.body, { received: true });
+  assert.deepEqual(auditZeilen.filter((aktion) => aktion === "stripe_webhook_activate"), [], "ohne Tarif keine Freischaltung");
   assert.deepEqual(acc.calls.setStatus, []);
   assert.equal(Object.keys(s.profiles).length, 0);
 });

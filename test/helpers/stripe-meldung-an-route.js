@@ -1,17 +1,23 @@
 import crypto from "node:crypto";
+import express from "express";
 
 import { makeStripeWebhookRoute } from "../../src/billing/eingang.ts";
+import { installGlobalMiddleware } from "../../src/app.js";
+import { createRateLimiter } from "../../src/middleware.ts";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { ABGLEICH_KONFIG, stripeAbo } from "./abo-abgleich-mit-liste.js";
 
 const MS_JE_SEKUNDE = 1000;
-const HTTP_OK = 200;
+const STRIPE_WEBHOOK_PFAD = "/webhooks/stripe";
+const UNERREICHBARES_LIMIT_PRO_MIN = 1000;
 
 export const MELDUNG_ZEIT_S = 1767225600;
 
 export const ROUTEN_KONFIG = Object.freeze({
   billing: Object.freeze({ ...ABGLEICH_KONFIG.billing, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS }),
   server: Object.freeze({ publicUrl: "https://hermes.route.invalid" }),
+  safety: Object.freeze({ rateLimitPerMin: UNERREICHBARES_LIMIT_PRO_MIN, serverInstanzen: 1 }),
 });
 
 export function signaturKopf(koerper, { geheimnis = STRIPE_ROUTEN_GEHEIMNIS, zeitS = MELDUNG_ZEIT_S } = {}) {
@@ -25,13 +31,6 @@ export function checkoutAbgeschlossen(kunde) {
     type: "checkout.session.completed",
     data: { object: { object: "checkout.session", id: `cs_${kunde}`, customer: kunde } },
   });
-}
-
-function antwortAttrappe() {
-  const antwort = { statusCode: HTTP_OK, body: null };
-  antwort.status = (code) => Object.assign(antwort, { statusCode: code });
-  antwort.json = (body) => Object.assign(antwort, { body });
-  return antwort;
 }
 
 export function speicherMitStripeKunde(store, { tenant, kunde = `cus_${tenant}` }) {
@@ -60,14 +59,24 @@ export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abha
       retrievePaymentMethodType: async () => null,
     },
   });
-  const antwort = antwortAttrappe();
+  const app = express();
+  installGlobalMiddleware({ app, config: ROUTEN_KONFIG });
+  app.post(STRIPE_WEBHOOK_PFAD, createRateLimiter(UNERREICHBARES_LIMIT_PRO_MIN), route);
+  const server = await new Promise((resolve) => {
+    const laufend = app.listen(0, "127.0.0.1", () => resolve(laufend));
+  });
   t.mock.timers.enable({ apis: ["Date"], now: MELDUNG_ZEIT_S * MS_JE_SEKUNDE });
   try {
-    await route({ rawBody: Buffer.from(koerper), headers: { "stripe-signature": kopf ?? signaturKopf(koerper) } }, antwort);
+    const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}${STRIPE_WEBHOOK_PFAD}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": kopf ?? signaturKopf(koerper) },
+      body: koerper,
+    });
+    return { statusCode: antwort.status, body: await antwort.json() };
   } finally {
     t.mock.timers.reset();
+    await new Promise((resolve) => server.close(resolve));
   }
-  return antwort;
 }
 
 export function bezahltMitTarif(t, { store, tenant, tarif = "starter", preis, ...abhaengigkeiten }) {
