@@ -2,15 +2,25 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { anfrage } from "../utils/anfrage.ts";
 import { vorfallKoerper } from "./vorfall-koerper.ts";
-import { findActiveNumber } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
 import { openPlatformBindingByPurpose } from "../store.js";
 
-type Zustand = Parameters<typeof findActiveNumber>[0];
-
 interface StoreMitZustand {
-  load: () => Zustand & Parameters<typeof openPlatformBindingByPurpose>[0];
+  load: () => Parameters<typeof openPlatformBindingByPurpose>[0];
+}
+
+interface StoreMitNummer {
+  aktiveNummerVon: (tenantId: string) => Promise<unknown>;
+}
+
+async function nummerLesen(store: StoreMitNummer): Promise<unknown> {
+  try {
+    return await store.aktiveNummerVon(BOOTSTRAP_TENANT_ID);
+  } catch (fehler) {
+    console.error("[alert-sms] Bootstrap-Nummer nicht lesbar:", fehler instanceof Error ? fehler.message : String(fehler));
+    return null;
+  }
 }
 
 interface AlarmAbsender {
@@ -30,8 +40,8 @@ interface VorfallMeldung {
   meldezeile: string;
 }
 
-export function resolveBootstrapAlertSender(store: StoreMitZustand): NonNullable<z.infer<typeof NUMMER>> | null {
-  const sender = NUMMER.parse(findActiveNumber(store.load(), BOOTSTRAP_TENANT_ID));
+export async function resolveBootstrapAlertSender(store: StoreMitNummer): Promise<NonNullable<z.infer<typeof NUMMER>> | null> {
+  const sender = NUMMER.parse(await nummerLesen(store));
   if (sender) return sender;
   console.warn("[alert-sms] Plattform-Alarm: keine aktive Bootstrap-Nummer, KEINE SMS");
   return null;

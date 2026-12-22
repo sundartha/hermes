@@ -339,6 +339,7 @@ export const {
   countOutboundCallsSince,
   counterpartyMemoryGelesen,
   numberRecordByE164,
+  aktiveNummerVon,
   addActionItem,
   callActionItems,
   toggleActionItem,

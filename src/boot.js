@@ -28,7 +28,7 @@ import {
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder, hasActiveNumber, speicherBereiche } from "./store.js";
+import { arbeitGehoertLebenderFremder, findActiveNumber, hasActiveNumber, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./telephony/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./telephony/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
@@ -535,8 +535,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
   return decision;
 }
 
-export function derivePlatformNumberBindings({ store }) {
-  const alertSender = resolveBootstrapAlertSender(store);
+export function derivePlatformNumberBindings({ store, alertSender = findActiveNumber(store.load(), BOOTSTRAP_TENANT_ID) }) {
   const open = syncPlatformBindings(store.load(), [
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
@@ -628,7 +627,8 @@ export async function bootServer({
   ladeStoreOderBeende(store);
 
   await healBootstrapStore({ config, store, messaging });
-  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store }));
+  const alertSender = await resolveBootstrapAlertSender(store);
+  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store, alertSender }));
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
   assertBootGates(config, store, durableAudit);
