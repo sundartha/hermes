@@ -133,9 +133,9 @@ test("elevenlabs:push endet mit Exit ungleich 0, wenn ElevenLabs das PATCH mit H
   assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
 });
 
-test("package.json fuehrt @elevenlabs/cli fest in Version 1.20.0 unter dependencies, und elevenlabs:push startet scripts/push-elevenlabs.mjs", () => {
+test("package.json fuehrt @elevenlabs/cli fest in Version 1.18.0 unter dependencies, und elevenlabs:push startet scripts/push-elevenlabs.mjs", () => {
   const paket = JSON.parse(readFileSync(PAKET, "utf8"));
-  assert.equal(paket.dependencies?.["@elevenlabs/cli"], "1.20.0", "das CLI steht mit fester Version unter dependencies, weil Render ohne Entwicklungspakete installieren kann");
+  assert.equal(paket.dependencies?.["@elevenlabs/cli"], "1.18.0", "das CLI steht mit fester Version unter dependencies, weil Render ohne Entwicklungspakete installieren kann");
   assert.equal(paket.devDependencies?.["@elevenlabs/cli"], undefined, "das CLI steht nicht unter devDependencies");
   assert.equal(paket.scripts?.["elevenlabs:push"], "node scripts/push-elevenlabs.mjs", "elevenlabs:push ruft den Aufruf ohne Schalter wie --ausfuehren auf");
 });
