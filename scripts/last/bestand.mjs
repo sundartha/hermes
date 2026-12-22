@@ -209,13 +209,16 @@ async function setzeAus(kontext, render, basis) {
   await kontext.warten(NACHLAUF_MS);
 }
 
+const STABIL_TAKTE = 3;
+
 function nachFehler(status, fehler, { gesendet, versucht }) {
   const abgelehnt = String(fehler?.message ?? "").endsWith("render_antwort_unerwartet");
-  return { gesendet, versucht: versucht || (status === true && abgelehnt) };
+  return { gesendet, versucht: versucht || (status === true && abgelehnt), still: 0 };
 }
 
-function nachErfolg(status, { gesendet, versucht }) {
-  return { gesendet: status === true || gesendet || (status === false && !versucht), versucht: versucht || status === true };
+function nachErfolg(status, { gesendet, versucht, still = 0 }) {
+  const ruhig = status === false && !versucht ? still + 1 : 0;
+  return { gesendet: status === true || gesendet || ruhig >= STABIL_TAKTE, versucht: versucht || status === true, still: ruhig };
 }
 
 async function versucheFortsetzen(render, zustand) {
@@ -230,7 +233,7 @@ async function versucheFortsetzen(render, zustand) {
 }
 
 async function setzeFort(kontext, { render, basis, commit }) {
-  let zustand = { gesendet: false, versucht: false };
+  let zustand = { gesendet: false, versucht: false, still: 0 };
   return warteBis(kontext, async () => {
     zustand = await versucheFortsetzen(render, zustand);
     const antwort = await healthzAntwort(kontext, basis);

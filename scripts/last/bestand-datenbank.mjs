@@ -87,13 +87,14 @@ const FREMDSCHLUESSEL_SPALTEN_SQL = `SELECT child.relname AS tabelle, array_agg(
   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.nr
   WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace GROUP BY c.oid, child.relname`;
 
+const HILFSINDEX_VORSATZ = "bestand_loeschen_hilfe_";
+
 const VORHANDENE_INDIZES_SQL = `SELECT t.relname AS tabelle,
   (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(nr, ord)
     JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.nr) AS spalten
   FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
-  WHERE t.relnamespace = 'public'::regnamespace AND i.indisvalid AND i.indpred IS NULL AND i.indexprs IS NULL`;
-
-const HILFSINDEX_VORSATZ = "bestand_loeschen_hilfe_";
+  WHERE t.relnamespace = 'public'::regnamespace AND i.indisvalid AND i.indpred IS NULL AND i.indexprs IS NULL
+  AND (SELECT relname FROM pg_class WHERE oid = i.indexrelid) NOT LIKE '${HILFSINDEX_VORSATZ}%'`;
 
 async function hilfsindizes(verbindung, tabellen) {
   const { rows } = await verbindung.query(FREMDSCHLUESSEL_SPALTEN_SQL);
