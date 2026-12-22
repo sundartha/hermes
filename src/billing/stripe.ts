@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { config } from "../config.ts";
+import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
@@ -83,7 +83,7 @@ const STRIPE_SCHREIBEN_MIT_KEY_FRIST_MS = 15_000;
 const STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS = 30_000;
 
 function stripeKonfig(): z.infer<typeof STRIPE_KONFIG>["billing"] {
-  return STRIPE_KONFIG.parse(config).billing;
+  return STRIPE_KONFIG.parse(konfiguration()).billing;
 }
 
 function authHeaders(extra: Kopfzeilen = {}): Kopfzeilen {

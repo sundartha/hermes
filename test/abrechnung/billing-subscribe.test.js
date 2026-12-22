@@ -4,7 +4,7 @@ import {
   priceIdForPlan,
   hasActiveSubscription,
   checkoutSessionIdempotencyKey,
-} from "../../src/billing/subscribe.ts";
+} from "../../src/billing/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config as realConfig } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";

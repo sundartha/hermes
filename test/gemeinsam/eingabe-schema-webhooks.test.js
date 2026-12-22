@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { ESLint } from "eslint";
 
-import { verifyStripeSignature } from "../../src/billing/webhook.ts";
+import { verifyStripeSignature } from "../../src/billing/eingang.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/elevenlabs/inbound-path-decision.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, makeElevenLabsInitWebhookRoutes } from "../../src/routes/webhooks-elevenlabs-init.ts";

@@ -1,9 +1,9 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
-import { makePriceDriftWatch, runPriceDriftSweep, priceDriftBucket } from "../../src/billing/price-drift-watch.ts";
-import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/price-drift-watch.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
+import { makePriceDriftWatch, runPriceDriftSweep, priceDriftBucket } from "../../src/billing/eingang.ts";
+import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
 import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NOT_PLACED } from "../../src/telephony/failure-reason.ts";

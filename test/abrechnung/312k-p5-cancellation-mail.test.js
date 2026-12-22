@@ -7,7 +7,7 @@ import {
   attemptCancellationMailConfirm,
   runCancellationMailSweep,
   buildCancellationMailText,
-} from "../../src/billing/cancellation-mail.ts";
+} from "../../src/billing/eingang.ts";
 import {
   KUENDIGUNG,
   aboGeaendert,

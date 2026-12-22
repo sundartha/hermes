@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeStripeStub } from "../helpers.js";
 import { config } from "../../src/config.ts";
-import { stripeBilling } from "../../src/billing/stripe.ts";
+import { stripeBilling } from "../../src/billing/eingang.ts";
 
 test("GAP-05 SOLL: allow_promotion_codes darf nicht bedingungslos gesetzt sein (nur mit expliziter Coupon-Allowlist)", async () => {
   const withStripeStub = makeStripeStub(config, "sk_test_gap05");

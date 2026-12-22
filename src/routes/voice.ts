@@ -47,7 +47,7 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../store.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../billing/restminuten-lesen.ts";
+import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 

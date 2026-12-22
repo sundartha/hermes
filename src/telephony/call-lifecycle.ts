@@ -1,5 +1,5 @@
-import { liesRestsekunden } from "../billing/restminuten-lesen.ts";
-import type { RestminutenSpeicher } from "../billing/restminuten-lesen.ts";
+import { liesRestsekunden } from "../billing/eingang.ts";
+import type { RestminutenSpeicher } from "../billing/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import { ergebnisOderNull } from "./ergebnis-oder-null.ts";
