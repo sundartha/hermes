@@ -262,6 +262,7 @@ async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }
+  if (ergebnis.grund !== "") await render.fortsetzen().catch(() => undefined);
   ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: vorher.commit });
   return ergebnis;
 }
