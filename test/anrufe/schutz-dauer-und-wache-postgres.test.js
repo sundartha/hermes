@@ -46,6 +46,7 @@ test("PG-MAXDAUER: ein EL-Anruf endet per SQL nach seiner Max-Dauer, ein zugleic
     const [lang, kurz] = [ziel(), ziel()];
     await startet(srv, { to: lang });
     await startet(srv, { to: kurz });
+    await vorspannAbgespielt(sql, kurz, warten);
     await hoechstdauerFaellig(sql, kurz, warten);
     const anruf = await anrufAnBis(sql, { ziel: kurz, genug: beendet, ...warten });
     assert.equal(anruf.status, "completed");

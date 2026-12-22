@@ -390,8 +390,8 @@ export async function anrufAnBis(sql, { ziel, genug, ...kontext }) {
   });
 }
 
-const FRIST_FAELLIG_SQL = `UPDATE call SET frist_hoechstdauer_at = now() - interval '1 second'
-  WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL RETURNING id`;
+const FRIST_FAELLIG_SQL = `UPDATE anruf_frist f SET faellig_um = now() - interval '1 second'
+  FROM call c WHERE c.id = f.call_id AND f.art = 'hoechstdauer' AND c.to_e164 = $1 AND c.status = 'active' RETURNING f.call_id AS id`;
 
 export async function hoechstdauerFaellig(sql, ziel, kontext) {
   await zeilenMitKontext(verlangeKontext("hoechstdauerFaellig", kontext), async () => (await sql(FRIST_FAELLIG_SQL, [ziel])).rows, (zeilen) => zeilen.length === 1);
@@ -602,8 +602,8 @@ function gibInstanzAusgabeAus(instanzen) {
   });
 }
 
-const FRIST_GESPEICHERT_SQL = `SELECT id FROM call
-  WHERE to_e164 = $1 AND status = 'active' AND frist_hoechstdauer_at IS NOT NULL`;
+const FRIST_GESPEICHERT_SQL = `SELECT c.id FROM call c JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer'
+  WHERE c.to_e164 = $1 AND c.status = 'active'`;
 
 const VORSPANN_ABGESPIELT_SQL = `SELECT v.call_id FROM vorspann_zustand v JOIN call c ON c.id = v.call_id
   WHERE c.to_e164 = $1 AND v.stand ? 'WIEDERGABE'`;

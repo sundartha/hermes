@@ -45,7 +45,8 @@ const aussenwelt = new EventEmitter();
 function fristenLesenStoerbar(db) {
   return {
     query: (text, params) => {
-      const istFristenLesen = String(text).includes("frist_lease_bis") && String(text).includes("FOR UPDATE SKIP LOCKED");
+      const istFristenLesen =
+        String(text).includes("FROM anruf_frist") && String(text).includes("SKIP LOCKED") && JSON.stringify(params ?? []).includes('"hoechstdauer"');
       if (stoerung.fristenLesen && istFristenLesen) return Promise.reject(new Error("Fristen-Tabelle gestört (Test)"));
       return db.query(text, params);
     },

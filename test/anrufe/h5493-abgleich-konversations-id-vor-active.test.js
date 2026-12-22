@@ -22,8 +22,10 @@ const BREMS_SCHRITTE = 200;
 const SPEICHERN_FEHLER = "Speichern der Konversations-ID abgelehnt";
 const FLUSH_MELDUNG = "[pg] Flush fehlgeschlagen:";
 const ID_SCHREIBEN = /elevenlabs_conversation_id\s*=\s*(\$3|EXCLUDED|COALESCE\(call\.elevenlabs_conversation_id,\s*EXCLUDED)/;
-const ABFRAGE_FRIST_SQL = "UPDATE call SET frist_abfrage_at";
-const ZEILE_SQL = "SELECT status, answered_at, elevenlabs_conversation_id AS id, frist_abfrage_at FROM call WHERE id = $1";
+const istAbfrageFristSetzen = (text, params) =>
+  text.includes("INSERT INTO anruf_frist") && `${text} ${JSON.stringify(params ?? [])}`.includes("abfrage");
+const ZEILE_SQL = `SELECT c.status, c.answered_at, c.elevenlabs_conversation_id AS id, f.faellig_um AS abfrage_um
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 
 const naechsterDurchlauf = () => new Promise((fertig) => setImmediate(fertig));
 
@@ -46,7 +48,7 @@ function beobachteteDatenbank(db, { bremsSchritte, ablehnen }) {
         throw new Error(SPEICHERN_FEHLER);
       }
     }
-    if (text.startsWith(ABFRAGE_FRIST_SQL)) {
+    if (istAbfrageFristSetzen(text, params)) {
       const { rows } = await db.query("SELECT elevenlabs_conversation_id AS id FROM call WHERE id = $1", [params[1]]);
       beobachtung.idBeiAbfrageFrist = rows[0]?.id ?? null;
     }
@@ -146,7 +148,7 @@ test("h5493 K2: scheitert das Speichern der ID, steht das im Protokoll, der Anru
   const [zeile] = (await db.query(ZEILE_SQL, [call.id])).rows;
   assert.equal(zeile.status, "active");
   assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
-  assert.ok(zeile.frist_abfrage_at);
+  assert.ok(zeile.abfrage_um);
 });
 
 test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Speichern ab, findet die Kappung die Konversation conv_x und beendet sie", async () => {
