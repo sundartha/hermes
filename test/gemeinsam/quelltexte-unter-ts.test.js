@@ -12,7 +12,7 @@ test("quelltexteUnter liest .ts-Quelldateien mit ihrem Text", () => {
 
 test("quelltexteUnter liest weiterhin .js-Quelldateien", () => {
   const dateien = new Map(quelltexteUnter("src/elevenlabs"));
-  assert.match(dateien.get("src/elevenlabs/inbound-bridge-state.ts"), /export/);
+  assert.match(dateien.get("src/elevenlabs/outbound.js"), /export/);
 });
 
 test("quelltexteUnter überspringt andere Endungen", () => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,6 @@ const NUTZER_DES_EINGANGS = [
   "src/mcp/widget-beschriftungen.ts",
   "src/inbox-entry.ts",
 ];
-const SPAETER_NACH_BEGRIFFE = ["src/call-result.ts", "src/telephony/failure-reason.ts"];
 
 const NAMEN_DES_EINGANGS = [
   "ergebnisZustand",
@@ -61,7 +61,7 @@ const GESTRICHENE_EINGAENGE = [
   "src/telephony/outbound-gates.ts",
 ];
 
-const ALTLAST_AUF_MASTER = [
+const ALTLAST_NACH_DEN_BEGRIFFEN = [
   { von: "abrechnung", nach: "anmeldung" },
   { von: "abrechnung", nach: "anrufe" },
   { von: "abrechnung", nach: "selbstbedienung" },
@@ -72,13 +72,10 @@ const ALTLAST_AUF_MASTER = [
   { von: "anmeldung", nach: "start" },
   { von: "basis", nach: "konfiguration" },
   { von: "basis", nach: "sperrdaten" },
-  { von: "konfiguration", nach: "anrufe" },
   { von: "konfiguration", nach: "start" },
   { von: "posteingang", nach: "anmeldung" },
   { von: "posteingang", nach: "anrufe" },
   { von: "selbstbedienung", nach: "betrieb" },
-  { von: "speicher", nach: "anrufe" },
-  { von: "texte", nach: "anrufe" },
 ];
 
 const NUTZT_AUF_MASTER = {
@@ -158,11 +155,10 @@ test("Anrufe-Eingang: importiert src/mcp/status.ts src/anrufe/eingang.ts, ist da
   assert.deepEqual(zeilen, [], `${MCP_NUTZER} → ${EINGANG} ist erlaubt`);
 });
 
-test("Anrufe-Eingang: die vier MCP-Dateien und der Posteingang importieren aus anrufe nur über src/anrufe/eingang.ts (call-result und failure-reason ausgenommen)", () => {
+test("Anrufe-Eingang: die vier MCP-Dateien und der Posteingang importieren aus anrufe nur über src/anrufe/eingang.ts, call-result und failure-reason kommen aus src/begriffe/", () => {
   const vorbei = importZiele()
     .filter(
-      ({ nach }) =>
-        nach !== EINGANG && !SPAETER_NACH_BEGRIFFE.includes(nach) && bausteinVon(nach) === ANRUFE,
+      ({ nach }) => nach !== EINGANG && bausteinVon(nach) === ANRUFE,
     )
     .map(({ von, nach }) => `${von} → ${nach}`);
   assert.deepEqual(vorbei, [], `erwartet nur Importe über ${EINGANG}, gefunden: ${vorbei.join(", ")}`);
@@ -180,11 +176,11 @@ test("Anrufe-Eingang: testEingaenge nennt src/anrufe/eingang.ts", () => {
   );
 });
 
-test("Anrufe-Eingang: die Altlast ist dieselbe wie auf master", () => {
+test("Anrufe-Eingang: die Altlast ist die von master ohne speicher → anrufe, texte → anrufe und konfiguration → anrufe", () => {
   assert.deepEqual(
     roh.altlast,
-    ALTLAST_AUF_MASTER,
-    "die Altlast-Liste in tools/bausteine.json bleibt wie auf master",
+    ALTLAST_NACH_DEN_BEGRIFFEN,
+    "die Altlast-Einträge speicher → anrufe, texte → anrufe und konfiguration → anrufe sind gestrichen, sonst bleibt die Liste wie auf master",
   );
 });
 
@@ -274,4 +270,234 @@ test("Anrufe-Eingang: src/anrufe/texte-erzeugen.ts hat keine modulweite Map und 
     [],
     `die laufenden Übersetzungen, Zusammenfassungen und Sperrzeiten leben im Objekt aus erzeugeTexte(), nicht auf Modulebene; gefunden: ${meldungen.join(", ")}`,
   );
+});
+
+const BEGRIFFS_UMZUG = [
+  { frueher: "src/telephony/failure-reason.ts", jetzt: "src/begriffe/failure-reason.ts" },
+  { frueher: "src/telephony/sip-call-id.ts", jetzt: "src/begriffe/sip-call-id.ts" },
+  { frueher: "src/telephony/number-denylist.ts", jetzt: "src/begriffe/number-denylist.ts" },
+  { frueher: "src/call-memory.ts", jetzt: "src/begriffe/call-memory.ts" },
+  { frueher: "src/call-result.ts", jetzt: "src/begriffe/call-result.ts" },
+  { frueher: "src/elevenlabs/inbound-bridge-state.ts", jetzt: "src/begriffe/inbound-bridge-state.ts" },
+  { frueher: "src/elevenlabs/inbound-path-decision.ts", jetzt: "src/begriffe/inbound-path-decision.ts" },
+  { frueher: "src/llm/provider.ts", jetzt: "src/begriffe/llm-provider.ts" },
+  { frueher: "src/telephony/ergebnis-oder-null.ts", jetzt: "src/utils/ergebnis-oder-null.ts" },
+];
+const BEGRIFFE_ANRUFE = "src/begriffe/anrufe.ts";
+const BEGRIFFE = "begriffe";
+const BASIS = "basis";
+const KONSTANTEN_UMZUG = ["INBOUND_PATH", "ELEVENLABS_INIT_PATH", "INIT_TOKEN_HEADER", "EL_BEGRUESSUNGSLAUT_PFAD"];
+const KONSTANTEN_DER_ROUTE = ["ELEVENLABS_INIT_PATH", "INIT_TOKEN_HEADER"];
+const OHNE_KANTE_IN_ANRUFE = [
+  "src/store/",
+  "src/store.js",
+  "src/config.ts",
+  "src/konfiguration/",
+  "src/i18n/",
+  "src/route-policy.js",
+];
+const LADEN_OHNE_EINGANG = [
+  "src/store.js",
+  "src/config.ts",
+  "src/i18n/failure-reason-texts.ts",
+  "src/route-policy.js",
+];
+const NICHT_BEIM_LADEN = new Set(["type-only", "dynamic-import"]);
+const WEICHE = "src/begriffe/inbound-path-decision.ts";
+const REGEL_WORT_NUR_IN = "hermes/wort-nur-in";
+const TRUNK_BELEG = "trunk-beleg-felder";
+const vorhanden = (pfad) => existsSync(join(WURZEL, pfad));
+
+test("Anrufe-Eingang: die reinen Anruf-Begriffe liegen mit unverändertem Dateinamen unter src/begriffe/, ergebnis-oder-null unter src/utils/, und nicht mehr am früheren Ort", () => {
+  const fehlen = BEGRIFFS_UMZUG.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
+  assert.deepEqual(fehlen, [], `diese Dateien fehlen noch am neuen Ort: ${fehlen.join(", ")}`);
+  const frueher = BEGRIFFS_UMZUG.map(({ frueher }) => frueher).filter(vorhanden);
+  assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort, auch keine Weiterleitung: ${frueher.join(", ")}`);
+});
+
+test("Anrufe-Eingang: die Begriffsdateien gehören zum Baustein begriffe, ergebnis-oder-null zu basis", () => {
+  const falsch = BEGRIFFS_UMZUG.filter(({ jetzt }) => bausteinVon(jetzt) !== (jetzt.startsWith("src/begriffe/") ? BEGRIFFE : BASIS)).map(
+    ({ jetzt }) => `${jetzt} → ${bausteinVon(jetzt)}`,
+  );
+  assert.deepEqual(falsch, [], `die verschobenen Dateien liegen außerhalb von anrufe: ${falsch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER und EL_BEGRUESSUNGSLAUT_PFAD kommen aus src/begriffe/anrufe.ts mit denselben Werten", async () => {
+  const begriffe = await import("../../src/begriffe/anrufe.ts");
+  const fehlen = KONSTANTEN_UMZUG.filter((name) => begriffe[name] === undefined);
+  assert.deepEqual(fehlen, [], `${BEGRIFFE_ANRUFE} exportiert diese Konstanten noch nicht: ${fehlen.join(", ")}`);
+  assert.equal(begriffe.ELEVENLABS_INIT_PATH, "/webhooks/elevenlabs/init", "der Pfad des Init-Webhooks bleibt gleich");
+});
+
+test("Anrufe-Eingang: die Init-Route liefert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER mit denselben Werten wie src/begriffe/anrufe.ts", async () => {
+  const route = await import("../../src/routes/webhooks-elevenlabs-init.ts");
+  const begriffe = await import("../../src/begriffe/anrufe.ts");
+  const abweichend = KONSTANTEN_DER_ROUTE.filter((name) => begriffe[name] === undefined || route[name] !== begriffe[name]);
+  assert.deepEqual(
+    abweichend,
+    [],
+    `src/routes/webhooks-elevenlabs-init.ts reicht diese Konstanten nicht mit dem Wert aus ${BEGRIFFE_ANRUFE} weiter: ${abweichend.join(", ")}`,
+  );
+  assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", "die Route selbst bleibt am alten Ort");
+});
+
+const INIT_ROUTE = "src/routes/webhooks-elevenlabs-init.ts";
+const QUELLE_DER_WEITERLEITUNG = "../begriffe/anrufe.ts";
+const FRUEHERE_ORTE_DER_KONSTANTEN = [
+  "src/telephony/inbound-path.ts",
+  "src/elevenlabs/inbound-rueckfall.ts",
+];
+const NAMEN_DER_KONSTANTEN = `/^(${KONSTANTEN_UMZUG.join("|")})$/`;
+const DEFINIERT = "definiert";
+const WEITERGEREICHT = "weitergereicht";
+const WEITERGEREICHT_AUS_BEGRIFFEN = "weitergereicht aus src/begriffe/anrufe.ts";
+const ALLES_WEITERGEREICHT = "export * weitergereicht";
+
+async function stellenDerKonstanten() {
+  const eslint = new ESLint({
+    cwd: WURZEL,
+    overrideConfig: {
+      files: [INIT_ROUTE, ...FRUEHERE_ORTE_DER_KONSTANTEN],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: `:matches(VariableDeclarator, FunctionDeclaration, ClassDeclaration, TSEnumDeclaration)[id.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: DEFINIERT,
+          },
+          {
+            selector: `ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: WEITERGEREICHT,
+          },
+          {
+            selector: `ExportNamedDeclaration[source.value='${QUELLE_DER_WEITERLEITUNG}'] > ExportSpecifier[exported.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: WEITERGEREICHT_AUS_BEGRIFFEN,
+          },
+          { selector: "ExportAllDeclaration", message: ALLES_WEITERGEREICHT },
+        ],
+      },
+    },
+  });
+  const ergebnisse = await eslint.lintFiles(
+    [INIT_ROUTE, ...FRUEHERE_ORTE_DER_KONSTANTEN].map((pfad) => join(WURZEL, pfad)),
+  );
+  return new Map(
+    ergebnisse.map(({ filePath, messages }) => [
+      filePath.slice(WURZEL.length),
+      messages
+        .filter(({ ruleId }) => ruleId === "no-restricted-syntax")
+        .map(({ message, line }) => ({ art: message, zeile: line })),
+    ]),
+  );
+}
+
+test("Anrufe-Eingang: INBOUND_PATH und EL_BEGRUESSUNGSLAUT_PFAD werden am früheren Ort weder definiert noch weitergereicht", async () => {
+  const stellen = await stellenDerKonstanten();
+  const funde = FRUEHERE_ORTE_DER_KONSTANTEN.flatMap((pfad) =>
+    (stellen.get(pfad) ?? []).map(({ art, zeile }) => `${pfad}:${String(zeile)} ${art}`),
+  );
+  assert.deepEqual(
+    funde,
+    [],
+    `die Konstanten stehen nur in ${BEGRIFFE_ANRUFE}; gefunden: ${funde.join(", ")}`,
+  );
+});
+
+test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht selbst und reicht sie nur mit der einen Zeile aus src/begriffe/anrufe.ts weiter", async () => {
+  const stellen = (await stellenDerKonstanten()).get(INIT_ROUTE) ?? [];
+  const verboten = stellen
+    .filter(({ art }) => art === DEFINIERT || art === ALLES_WEITERGEREICHT)
+    .map(({ art, zeile }) => `${INIT_ROUTE}:${String(zeile)} ${art}`);
+  assert.deepEqual(
+    verboten,
+    [],
+    `${INIT_ROUTE} definiert die Konstanten nicht selbst und reicht nichts mit export * weiter; gefunden: ${verboten.join(", ")}`,
+  );
+  const weitergereicht = stellen.filter(({ art }) => art === WEITERGEREICHT);
+  const ausBegriffen = stellen.filter(({ art }) => art === WEITERGEREICHT_AUS_BEGRIFFEN);
+  assert.equal(
+    weitergereicht.length,
+    KONSTANTEN_DER_ROUTE.length,
+    `${INIT_ROUTE} reicht genau ${KONSTANTEN_DER_ROUTE.join(" und ")} weiter`,
+  );
+  assert.equal(
+    ausBegriffen.length,
+    weitergereicht.length,
+    `${INIT_ROUTE} reicht die Konstanten nur aus ${BEGRIFFE_ANRUFE} weiter`,
+  );
+  assert.equal(
+    new Set(weitergereicht.map(({ zeile }) => zeile)).size,
+    1,
+    `${INIT_ROUTE} reicht beide Konstanten mit genau einer Zeile weiter`,
+  );
+});
+
+test("Anrufe-Eingang: eingaenge von anrufe nennt keine der verschobenen Dateien mehr", () => {
+  const noch = BEGRIFFS_UMZUG.flatMap(({ frueher, jetzt }) => [frueher, jetzt]).filter((pfad) => anrufe.eingaenge.includes(pfad));
+  assert.deepEqual(noch, [], `diese verschobenen Dateien stehen noch in eingaenge von anrufe: ${noch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: kein Muster in fachlogik von anrufe nennt eine der verschobenen Dateien", () => {
+  const muster = (anrufe.fachlogik ?? []).map((eintrag) => new RegExp(eintrag));
+  const noch = BEGRIFFS_UMZUG.flatMap(({ frueher, jetzt }) => [frueher, jetzt]).filter((pfad) =>
+    muster.some((eintrag) => eintrag.test(pfad)),
+  );
+  assert.deepEqual(noch, [], `diese verschobenen Dateien trifft noch ein fachlogik-Muster von anrufe: ${noch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: Speicher, Konfiguration, Texte und route-policy importieren nichts mehr aus dem Baustein anrufe, auch nicht als Typ", () => {
+  const kanten = importZiele(OHNE_KANTE_IN_ANRUFE)
+    .filter(({ nach }) => bausteinVon(nach) === ANRUFE)
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(kanten, [], `erwartet keine Kante in den Baustein anrufe, gefunden: ${kanten.join(", ")}`);
+});
+
+let ladeGraph;
+
+function graphBeimLaden() {
+  if (ladeGraph !== undefined) return ladeGraph;
+  const ausgabe = execFileSync(
+    join(WURZEL, "node_modules/.bin/depcruise"),
+    ["src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
+    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+  );
+  ladeGraph = new Map(
+    JSON.parse(ausgabe).modules.map(({ source, dependencies }) => [
+      source,
+      dependencies
+        .filter(({ dependencyTypes }) => !dependencyTypes.some((art) => NICHT_BEIM_LADEN.has(art)))
+        .map(({ resolved }) => resolved),
+    ]),
+  );
+  return ladeGraph;
+}
+
+function laedtBeimLaden(start, ziel) {
+  const gesehen = new Set([start]);
+  const offen = [start];
+  while (offen.length > 0) {
+    for (const nach of graphBeimLaden().get(offen.shift()) ?? []) {
+      if (nach === ziel) return true;
+      if (gesehen.has(nach)) continue;
+      gesehen.add(nach);
+      offen.push(nach);
+    }
+  }
+  return false;
+}
+
+for (const datei of LADEN_OHNE_EINGANG) {
+  test(`Anrufe-Eingang: das Laden von ${datei} lädt src/anrufe/eingang.ts nicht`, () => {
+    assert.ok(graphBeimLaden().has(datei), `${datei} liegt im Baum`);
+    assert.equal(laedtBeimLaden(datei, EINGANG), false, `das Laden von ${datei} lädt ${EINGANG} nicht`);
+  });
+}
+
+test("Anrufe-Eingang: in der Weiche src/begriffe/inbound-path-decision.ts dürfen die Beleg-Felder des Inbound-Trunks stehen", async () => {
+  assert.ok(vorhanden(WEICHE), `${WEICHE} liegt unter src/begriffe/`);
+  const [ergebnis] = await new ESLint({ cwd: WURZEL }).lintFiles([join(WURZEL, WEICHE)]);
+  const befunde = ergebnis.messages
+    .filter((meldung) => meldung.ruleId === REGEL_WORT_NUR_IN && meldung.message.startsWith(`${TRUNK_BELEG}:`))
+    .map((meldung) => `${WEICHE}:${String(meldung.line)}`);
+  assert.deepEqual(befunde, [], `trunk-beleg-felder nennt die Weiche am neuen Ort in nurIn; gemeldet: ${befunde.join(", ")}`);
 });

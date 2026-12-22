@@ -29,6 +29,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
+import { imMandantenArbeit } from "./fristen-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.ts";
@@ -127,18 +128,7 @@ async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
   if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
 }
 
-const anrufpauseJeZustand = new WeakMap();
-
 export { macheRueckfrageSql };
-
-export function anrufpauseGelesenVon(zustand) {
-  return anrufpauseJeZustand.get(zustand).lesen();
-}
-
-export function anrufpauseSetzen(speicher, an) {
-  const { schreiben } = anrufpauseJeZustand.get(speicher.load());
-  return ops.anrufpauseSetzen(speicher, an, schreiben);
-}
 
 const nummernSchreiber = macheNummernSchreiber({
   e164: "e164",
@@ -168,7 +158,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
+function anbinden(zustand, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
   nutzungJeZustand.set(zustand, nutzung);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
@@ -178,7 +168,6 @@ function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung
       return lesbar;
     },
   });
-  anrufpauseJeZustand.set(zustand, anrufpause);
   mandantJeZustand.set(zustand, mandant);
 }
 
@@ -226,7 +215,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, ereignisPflicht, ereignisEinmal });
+    anbinden(state, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal });
     return state;
   }
 
@@ -256,6 +245,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   }
 
   const optionen = { einreihen, runner, requireState, fristMs: einstellungenFristMs };
+  const anrufpause = macheAnrufpauseSql(optionen);
   const einstellungen = macheEinstellungenSchreiber(optionen);
   const mandant = macheMandantSql({ ...optionen, stammdatenSpalten: STAMMDATEN_SPALTEN });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
@@ -276,7 +266,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, requireState, wache, anrufAnlegen });
+  const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
@@ -290,6 +280,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     load: () => requireState(),
     save,
     drainFlushes,
+    anrufpauseGelesen: anrufpause.lesen,
+    anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
@@ -326,23 +318,25 @@ async function aufAnlegenWarten(anrufAnlegen, id) {
   }
 }
 
-function macheAnrufSuche({ runner, requireState, wache, anrufAnlegen }) {
+function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {
   async function uebernehmen(client, row) {
     const call = await anrufAusZeile(client, row);
     wache.eintragen(call, true);
     return call;
   }
 
-  async function attachActiveCallRow(sql, lookupValue) {
+  const aktivenAnrufUebernehmen = async (client, tenantId, callId) =>
+    imMandantenArbeit(client, tenantId, async () => {
+      const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
+      return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
+    });
+
+  async function attachActiveCallRow(callId) {
     try {
-      const state = requireState();
       return await runner.withClient(async (client) => {
-        for (const tenant of state.tenants) {
-          await setTenant(client, tenant.id);
-          const rows = (await client.query(sql, [lookupValue, ANRUF_AKTIV])).rows;
-          if (rows.length > 0) return await uebernehmen(client, rows[0]);
-        }
-        return null;
+        const [schluessel] = (await client.query(SCHLUESSEL_MANDANT_SQL, [callId])).rows;
+        if (!schluessel || !requireState().tenants.some((tenant) => tenant.id === schluessel.tenant_id)) return null;
+        return await aktivenAnrufUebernehmen(client, schluessel.tenant_id, callId);
       });
     } catch (err) {
       console.error("[pg] attachActiveCall fehlgeschlagen:", err.message);
@@ -371,9 +365,8 @@ function macheAnrufSuche({ runner, requireState, wache, anrufAnlegen }) {
       return await runner.withClient(async (client) => {
         const keys = (await client.query(SCHLUESSEL_SUCHEN_SQL, [art, schluesselHash(wert)])).rows;
         for (const key of keys) {
-          await setTenant(client, key.tenant_id);
-          const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [key.call_id, ANRUF_AKTIV])).rows;
-          if (rows.length > 0) return await uebernehmen(client, rows[0]);
+          const call = await aktivenAnrufUebernehmen(client, key.tenant_id, key.call_id);
+          if (call) return call;
         }
         return null;
       });
@@ -525,7 +518,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     leseCallUngebunden: leseAnrufUngebunden,
     attachActiveCall(wert, { schluessel, mandant } = {}) {
       if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
-      return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(ACTIVE_CALL_BY_ID_SQL, wert);
+      return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(wert);
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
@@ -1137,7 +1130,6 @@ async function hydrate(client) {
     await hydrateTenant(client, state, tenant.id);
   }
   state.profiles = await hydrateProfiles(client);
-  state.anrufpause = await hydrateAnrufpause(client);
   state.outageAlerts = await hydrateOutageAlerts(client);
   await hydrateSubIndex(client, state);
   return state;
@@ -1146,11 +1138,6 @@ async function hydrate(client) {
 async function hydrateProfiles(client) {
   const rows = (await client.query(`SELECT tenant_id, data FROM profile`)).rows;
   return Object.fromEntries(rows.map((r) => [r.tenant_id, r.data]));
-}
-
-async function hydrateAnrufpause(client) {
-  const { rows } = await client.query(`SELECT an FROM platform_anrufpause WHERE id = 1`);
-  return rows[0]?.an === true;
 }
 
 async function hydrateOutageAlerts(client) {

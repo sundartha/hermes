@@ -1,6 +1,6 @@
 import { anfrage } from "../utils/anfrage.ts";
 import { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
-import { e164Endung, istNichtLeererString, zugangsFingerabdruck } from "./inbound-path-decision.ts";
+import { e164Endung, istNichtLeererString, zugangsFingerabdruck } from "../begriffe/inbound-path-decision.ts";
 import { leseTrunkBeleg, trunkSweepHindernis } from "./inbound-trunk-beleg.ts";
 
 const KEINE_NUMMER = "(keine Nummer)";

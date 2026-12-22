@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { fristSignal } from "../utils/zeitquelle.ts";
+import { fristSignal } from "./zeitquelle.ts";
 
 export function ergebnisOderNull<T>(
   versprechen: Promise<T>,

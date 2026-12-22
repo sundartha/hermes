@@ -1,10 +1,10 @@
-import { BRIDGE_STATE, bridgeStateOf } from "./inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "./inbound-bridges.ts";
 import { elSipUri } from "./inbound-sip-uri.ts";
 import { dialSip, hangup, redirect, sayWithVoiceId } from "../telephony/directives.ts";
 import { callMaxDurationMs } from "../call-duration.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, EL_BEGRUESSUNGSLAUT_PFAD } from "../begriffe/anrufe.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 
 interface Anruf {
@@ -30,8 +30,6 @@ export const EL_MIN_CONVERSATION_MS = 5000;
 export const EL_DIAL_ANSWER_ON_BRIDGE = false;
 
 export const EL_BEIN_PFAD = "/voice/el-bein";
-
-export const EL_BEGRUESSUNGSLAUT_PFAD = "/brand/hermes-begruessungslaut.wav";
 
 export function elBegruessungslautUrl(publicUrl: string): string {
   return `${publicUrl}${EL_BEGRUESSUNGSLAUT_PFAD}`;

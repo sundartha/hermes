@@ -2,7 +2,7 @@ import { liesRestsekunden } from "../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../billing/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
-import { ergebnisOderNull } from "./ergebnis-oder-null.ts";
+import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "../call-duration.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";

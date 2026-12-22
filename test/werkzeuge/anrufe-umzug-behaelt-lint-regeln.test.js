@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -146,12 +147,12 @@ const SAMMLUNGS_REGEL = "hermes/modulweite-sammlung";
 const LEERER_BESTAND = "tools/basis/kein-bestand-fuer-den-umzugstest.json";
 
 test("anrufe-umzug-behaelt-lint-regeln: keine umziehende Datei hat eine Map oder ein Set auf Modulebene, auch nicht im Bestand", async () => {
-  const geprueft = UMZUEGE.map(([alt]) => alt);
+  const geprueft = UMZUEGE.map(([alt, neu]) => (existsSync(resolve(WURZEL, alt)) ? alt : neu));
   const pruefer = new ESLint({
     cwd: WURZEL,
     overrideConfig: { files: geprueft, rules: { [SAMMLUNGS_REGEL]: ["error", { bestand: LEERER_BESTAND }] } },
   });
-  const ergebnisse = await pruefer.lintFiles(geprueft.map((alt) => resolve(WURZEL, alt)));
+  const ergebnisse = await pruefer.lintFiles(geprueft.map((pfad) => resolve(WURZEL, pfad)));
   const befunde = ergebnisse.flatMap((ergebnis) =>
     ergebnis.messages.filter((meldung) => meldung.ruleId === SAMMLUNGS_REGEL).map((meldung) => `${ergebnis.filePath.slice(WURZEL.length + 1)}:${meldung.line}`),
   );

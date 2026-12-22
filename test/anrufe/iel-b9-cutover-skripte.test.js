@@ -16,7 +16,7 @@ import {
   renderDienstZiel,
   zielUrteil,
 } from "../../src/elevenlabs/init-webhook-ziel.ts";
-import { e164Endung } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { e164Endung } from "../../src/begriffe/inbound-path-decision.ts";
 import {
   REGISTRIERUNG_KLASSE,
   inventarSchnappschuss,

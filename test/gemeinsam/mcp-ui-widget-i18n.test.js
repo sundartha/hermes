@@ -14,7 +14,7 @@ import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { makeDefaultState, registerTenant, setTenantGeo, tenantGeo } from "../../src/store/state-ops.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { FAILURE_REASON_BASE_TOKENS } from "../../src/telephony/failure-reason.ts";
+import { FAILURE_REASON_BASE_TOKENS } from "../../src/begriffe/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
 import { BESCHRIFTUNGEN, BESCHRIFTUNGEN_META_KEY, anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import {

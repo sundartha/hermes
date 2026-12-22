@@ -7,7 +7,7 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REGEL = "hermes/status-aus-http";
-const TS = "src/telephony/failure-reason.ts";
+const TS = "src/begriffe/failure-reason.ts";
 
 const eslint = new ESLint({ cwd: WURZEL });
 
