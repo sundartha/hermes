@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { calendarMap } from "../../src/store.js";
+import { demoCalendar } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank } from "../pg-helpers.js";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 
@@ -31,14 +31,14 @@ async function gelesen(db) {
 
 test("Bestand mit dem Standardkalender wird gesät und wertgleich gelesen", async () => {
   const db = await neueHermesDatenbank();
-  const kalender = calendarMap();
+  const kalender = { [BOOTSTRAP_TENANT_ID]: demoCalendar() };
   await saeeBestand(db, { calendar: kalender });
   assert.deepEqual((await gelesen(db)).calendar, kalender);
 });
 
 test("ein eigener Termin steht nach dem Säen neben den Standardterminen", async () => {
   const db = await neueHermesDatenbank();
-  const standard = calendarMap()[BOOTSTRAP_TENANT_ID];
+  const standard = demoCalendar();
   await saeeBestand(db, { calendar: { [BOOTSTRAP_TENANT_ID]: [...standard, TERMIN] } });
   const termine = (await gelesen(db)).calendar[BOOTSTRAP_TENANT_ID];
   assert.deepEqual(termine.find((termin) => termin.id === TERMIN.id), TERMIN);
