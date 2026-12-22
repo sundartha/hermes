@@ -209,16 +209,24 @@ async function setzeAus(kontext, render, basis) {
   await kontext.warten(NACHLAUF_MS);
 }
 
-async function versucheFortsetzen(render, { gesendet, versucht }) {
+function nachFehler(status, fehler, { gesendet, versucht }) {
+  const abgelehnt = String(fehler?.message ?? "").endsWith("render_antwort_unerwartet");
+  return { gesendet, versucht: versucht || (status === true && abgelehnt) };
+}
+
+function nachErfolg(status, { gesendet, versucht }) {
+  return { gesendet: status === true || gesendet || (status === false && !versucht), versucht: versucht || status === true };
+}
+
+async function versucheFortsetzen(render, zustand) {
   let status;
   try {
     status = await render.ausgesetztStatus();
     if (status === true) await render.fortsetzen();
   } catch (fehler) {
-    const abgelehnt = String(fehler?.message ?? "").endsWith("render_antwort_unerwartet");
-    return { gesendet, versucht: versucht || (status === true && abgelehnt) };
+    return nachFehler(status, fehler, zustand);
   }
-  return { gesendet: status === true || gesendet || (status === false && !versucht), versucht: versucht || status === true };
+  return nachErfolg(status, zustand);
 }
 
 async function setzeFort(kontext, { render, basis, commit }) {
