@@ -161,9 +161,14 @@ async function loescheMandant(verbindung, tabellen, mandant) {
 
 const WAISEN_AUDIT_SQL = `DELETE FROM audit_log WHERE tenant_id IS NULL AND actor_sub = ANY(SELECT sub FROM account WHERE tenant_id = ANY($1::text[]))`;
 
-async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit, weiter }) {
+const GRUPPE_PRUEFEN_SQL = `SELECT tenant_id FROM account WHERE tenant_id = ANY($2::text[]) GROUP BY tenant_id
+  HAVING count(*) > 0 AND bool_and(email ~ $1) ORDER BY tenant_id`;
+
+async function loescheGruppe(verbindung, { tabellen, mandanten: geplant, vorCommit, weiter }) {
   await verbindung.query("BEGIN");
   try {
+    const { rows } = await verbindung.query(GRUPPE_PRUEFEN_SQL, [TESTKUNDE_EMAIL_MUSTER, geplant.map(String)]);
+    const mandanten = rows.map((zeile) => zeile.tenant_id);
     await verbindung.query(WAISEN_AUDIT_SQL, [mandanten.map(String)]);
     for (const mandant of mandanten) {
       if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
@@ -171,6 +176,7 @@ async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit, weite
     }
     if ((await vorCommit()) !== true) throw new BestandDatenbankFehler(GRUND_NICHT_AUSGESETZT);
     await verbindung.query("COMMIT");
+    return mandanten.length;
   } catch (fehler) {
     await verbindung.query("ROLLBACK").catch(() => undefined);
     throw fehler;
@@ -194,17 +200,18 @@ export function loescheBestand(verbindung, { vorCommit, weiter = () => true, vor
     const { mandanten, tabellen, indizes } = vorbereitet ?? (await bereiteLoeschenVor(verbindung));
     await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
     await raeumeAlteHilfsindizesAuf(verbindung);
+    let geloescht = 0;
     try {
       await legeHilfsindizesAn(verbindung, indizes, weiter);
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
         if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
-        await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit, weiter });
+        geloescht += await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit, weiter });
       }
     } finally {
       await entferneHilfsindizes(verbindung, indizes);
       await verbindung.query("RESET statement_timeout").catch(() => undefined);
     }
-    return mandanten.length;
+    return geloescht;
   });
 }
 

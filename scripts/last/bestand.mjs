@@ -229,7 +229,9 @@ async function versucheFortsetzen(render, zustand) {
   } catch (fehler) {
     return nachFehler(status, fehler, zustand);
   }
-  return nachErfolg(status, zustand);
+  const naechster = nachErfolg(status, zustand);
+  if (status === false && naechster.gesendet && !zustand.gesendet) await render.fortsetzen().catch(() => undefined);
+  return naechster;
 }
 
 async function setzeFort(kontext, { render, basis, commit }) {
