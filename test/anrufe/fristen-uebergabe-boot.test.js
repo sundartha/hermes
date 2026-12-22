@@ -95,6 +95,6 @@ test("Kriterium 6: scheitert die Umleitung eines Anrufs, den dieser Prozess nie 
   await warteBis(
     t,
     { quellen: [pgliteAenderungen] },
-    async () => (await imMandanten(db, "SELECT frist_uebergabe_at FROM call WHERE id = $1", [ANRUF]))[0].frist_uebergabe_at === null,
+    async () => (await imMandanten(db, "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'uebergabe'", [ANRUF])).length === 0,
   );
 });

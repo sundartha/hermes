@@ -39,7 +39,8 @@ async function anruf(id, { abgehobenVorS, maxDurationS = null, fristVorS = null 
 async function zeitpunkte(id, dauerS) {
   await kontext(MANDANT);
   const { rows } = await db.query(
-    `SELECT answered_at::timestamptz + $2::int * interval '1 second' AS abgehoben_plus_dauer, frist_hoechstdauer_at AS frist
+    `SELECT answered_at::timestamptz + $2::int * interval '1 second' AS abgehoben_plus_dauer,
+       (SELECT faellig_um FROM anruf_frist WHERE call_id = call.id AND art = 'hoechstdauer') AS frist
      FROM call WHERE id = $1`,
     [id, dauerS],
   );
@@ -82,5 +83,5 @@ test("Hoechstdauer-Frist: eine gesetzte Frist in der Vergangenheit gilt trotz gr
   const eintrag = findeTreffer(await speicher.faelligeFristen(ANFRAGE), "hd_frist_gesetzt");
   assert.ok(eintrag, "eine vergangene frist_hoechstdauer_at muss faellig sein");
   const { frist } = await zeitpunkte("hd_frist_gesetzt", 0);
-  assert.equal(Date.parse(eintrag.faelligAt), frist.getTime(), "faelligAt muss frist_hoechstdauer_at sein");
+  assert.equal(Date.parse(eintrag.faelligAt), frist.getTime(), "faelligAt muss die gesetzte Hoechstdauer-Frist sein");
 });

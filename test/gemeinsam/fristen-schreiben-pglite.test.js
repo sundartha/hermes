@@ -40,8 +40,8 @@ async function anruf(tenantId, id, { status = "active", frist = null, abgehobenV
 
 const fristVon = async (tenantId, id) => {
   await kontext(tenantId);
-  const { rows } = await db.query("SELECT frist_hoechstdauer_at AS f FROM call WHERE id = $1", [id]);
-  return rows[0].f;
+  const { rows } = await db.query("SELECT faellig_um AS f FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'", [id]);
+  return rows[0]?.f ?? null;
 };
 
 const ids = (treffer) => treffer.map((eintrag) => eintrag.callId).sort();
