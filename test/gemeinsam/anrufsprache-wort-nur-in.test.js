@@ -4,13 +4,36 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
+import tseslint from "typescript-eslint";
+
+import hermesRegeln from "../../tools/eslint-rules/index.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
+const FRUEHERER_ORT = "src/anrufe/start/anrufstart.ts";
+const WORT_NUR_IN = "hermes/wort-nur-in";
 
 async function meldungen(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith("anrufsprache:"));
+}
+
+async function meldungenOhneDatei(datei, quelltext) {
+  const { rules } = await eslint.calculateConfigForFile(resolve(WURZEL, datei));
+  const nurDieseRegel = new ESLint({
+    cwd: WURZEL,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.ts"],
+        plugins: { hermes: hermesRegeln },
+        languageOptions: { parser: tseslint.parser },
+        rules: { [WORT_NUR_IN]: rules[WORT_NUR_IN] },
+      },
+    ],
+  });
+  const [ergebnis] = await nurDieseRegel.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
+  return ergebnis.messages.filter((meldung) => meldung.ruleId === WORT_NUR_IN && meldung.message.startsWith("anrufsprache:"));
 }
 
 const VERSTOESSE = [
@@ -24,14 +47,19 @@ for (const quelltext of VERSTOESSE) {
   test(`anrufsprache: außerhalb der Liste rot (${quelltext.trim().replaceAll("\n", " ")})`, async () => {
     const gefunden = await meldungen("src/probe-sprache.js", quelltext);
     assert.ok(gefunden.length >= 1);
-    assert.match(gefunden[0].message, /^anrufsprache: .*anrufstart\.ts/);
+    assert.match(gefunden[0].message, /^anrufsprache: .*src\/begriffe\/anrufstart\.ts/);
   });
 
   test(`anrufsprache: in anrufstart.ts und unter src/i18n grün (${quelltext.trim().replaceAll("\n", " ")})`, async () => {
-    assert.deepEqual(await meldungen("src/anrufe/start/anrufstart.ts", quelltext), []);
+    assert.deepEqual(await meldungen("src/begriffe/anrufstart.ts", quelltext), []);
     assert.deepEqual(await meldungen("src/i18n/kundentext.ts", quelltext), []);
   });
 }
+
+test(`anrufsprache: am früheren Ort ${FRUEHERER_ORT} rot`, async () => {
+  const gefunden = await meldungenOhneDatei(FRUEHERER_ORT, VERSTOESSE[1]);
+  assert.equal(gefunden.length, 1, `${FRUEHERER_ORT} darf die Anrufsprache nicht mehr selbst lesen, ESLint meldet dort anrufsprache`);
+});
 
 const MANDANTENSPRACHE = [
   "src/mcp-no-tenant.js",
