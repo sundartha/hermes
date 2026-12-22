@@ -1,4 +1,4 @@
-import type { setzeHoechstdauerAbAbheben } from "../billing/restminuten-lesen.ts";
+import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { hangUpForCall } from "../telephony/call-termination.ts";
