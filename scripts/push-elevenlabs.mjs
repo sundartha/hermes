@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { env } from "node:process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,10 +39,18 @@ const bekannt = agents.map((eintrag) => eintrag.id);
 if (!bekannt.includes(agentId)) scheitere("ELEVENLABS_AGENT_ID ist leer oder steht nicht in elevenlabs/agents.json.");
 
 const cliStart = join(dirname(createRequire(import.meta.url).resolve(CLI_PAKET)), CLI_START);
-const lauf = spawnSync(process.execPath, [cliStart, "agents", "push", "--agent", agentId, "--base-url", apiBase], {
-  cwd: ARBEITSORDNER,
-  env: kindUmgebung(apiKey),
-  stdio: "inherit",
-});
+const kopie = mkdtempSync(join(tmpdir(), "elevenlabs-push-"));
+let lauf;
+try {
+  cpSync(ZUORDNUNG, join(kopie, "agents.json"));
+  cpSync(join(ARBEITSORDNER, "agent_configs"), join(kopie, "agent_configs"), { recursive: true });
+  lauf = spawnSync(process.execPath, [cliStart, "agents", "push", "--agent", agentId, "--base-url", apiBase], {
+    cwd: kopie,
+    env: kindUmgebung(apiKey),
+    stdio: "inherit",
+  });
+} finally {
+  rmSync(kopie, { recursive: true, force: true });
+}
 if (lauf.error) scheitere(`ElevenLabs-CLI nicht gestartet: ${lauf.error.message}`);
 process.exit(lauf.status ?? EXIT_FEHLER);
