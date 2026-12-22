@@ -193,7 +193,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
-  anrufpauseAktiv?: () => unknown;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
 

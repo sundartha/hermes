@@ -19,6 +19,7 @@ export const CONV_ID = "conv_iel_b4";
 export const POLL_MS = 5;
 export const HTTP_OK = 200;
 const EREIGNIS_AENDERUNG = "aenderung";
+const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 export const RUHE_TAKTE = 4;
 export const TRAEGER_SID = "v3:inbound-leg-sid";
 export const INBOUND_FROM = "+491701111111";
@@ -273,7 +274,8 @@ export function baueInitZustand() {
   const call = seedWartenderElCall(state, { answeredVorS: 2 });
   const store = {
     ...storeOpsFacade(state),
-    aktiveAnrufeAlle: async () => store.load().calls.filter((call) => call.status === "active"),
+    aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
+      store.load().calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => store.load().calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
     numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),

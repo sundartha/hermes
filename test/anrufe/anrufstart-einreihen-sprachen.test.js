@@ -59,7 +59,7 @@ async function baueStore(protokoll) {
     recordCostProfile: () => {},
     leseCall: async (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
     getCall: (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
-    anrufpauseAktiv: () => false,
+    anrufpauseGelesen: async () => false,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: () => {},
     save: () => {},

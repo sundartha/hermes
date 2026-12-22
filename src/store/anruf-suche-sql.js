@@ -1,6 +1,7 @@
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
-const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
-const KONVERSATIONEN_SQL = `SELECT elevenlabs_conversation_id FROM call WHERE tenant_id = $1 AND elevenlabs_conversation_id = ANY($2) AND id <> $3`;
+import { imMandanten } from "./fristen-sql.js";
+import { SCHLUESSEL_ARTEN, schluesselHash } from "./anruf-schluessel.ts";
+
+const KONVERSATIONEN_SQL = `SELECT wert_hash FROM anruf_schluessel WHERE art = '${SCHLUESSEL_ARTEN.konversation}' AND wert_hash = ANY($1) AND call_id <> $2`;
 const MANDANT_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq ASC`;
 const MANDANT_SEIT_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND ended_at >= $2 COLLATE "C" ORDER BY seq ASC`;
 const FEHLER = "[pg] anruf-suche lesen fehlgeschlagen:";
@@ -14,13 +15,9 @@ export function macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben }) {
   const stapel = new Map();
   const belegteKennungen = (callId, kennungen) =>
     lesen(async (client) => {
-      const belegt = new Set();
-      for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-        await client.query(KONTEXT_SQL, [id]);
-        const { rows } = await client.query(KONVERSATIONEN_SQL, [id, kennungen, callId]);
-        for (const zeile of rows) belegt.add(zeile.elevenlabs_conversation_id);
-      }
-      return belegt;
+      const nachHash = new Map(kennungen.map((kennung) => [schluesselHash(kennung), kennung]));
+      const { rows } = await client.query(KONVERSATIONEN_SQL, [[...nachHash.keys()], callId]);
+      return new Set(rows.map((zeile) => nachHash.get(zeile.wert_hash)));
     });
   const arbeiteStapelAb = (callId) => {
     const wartende = stapel.get(callId);
@@ -43,9 +40,8 @@ export function macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben }) {
     anderesMitKonversation: (callId, konversationId) => einreihenInStapel(callId, konversationId),
     anrufeDesMandanten: (tenantId, seit) =>
       lesen(async (client) => {
-        await client.query(KONTEXT_SQL, [tenantId]);
         const abfrage = seit === undefined ? [MANDANT_SQL, [tenantId]] : [MANDANT_SEIT_SQL, [tenantId, seit]];
-        return zeilenZuAnrufen((await client.query(...abfrage)).rows, [], []);
+        return zeilenZuAnrufen(await imMandanten(client, tenantId, abfrage), [], []);
       }),
   };
 }

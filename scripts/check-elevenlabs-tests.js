@@ -16,7 +16,7 @@ const LEGACY_DIR_REL = `${PROJECT_DIR_REL}/${LEGACY_DIR_NAME}`;
 const REGISTRY_REL = `${PROJECT_DIR_REL}/tests.json`;
 const REGISTRY_KEY = "tests";
 const REGISTRY_CONFIG_KEY = "config";
-const AGENT_CONFIG_REL = `${PROJECT_DIR_REL}/agent_configs/outbound-agent.template.json`;
+const AGENT_CONFIG_REL = `${PROJECT_DIR_REL}/agent_configs/staging.json`;
 const TEMPLATES_DIR_NAME = "templates";
 const JSON_EXT = ".json";
 const PLACEHOLDER_PATTERN = /<AUSFUELLEN:[^>]*>/g;
@@ -336,7 +336,7 @@ function checkVariableVocabulary(rootDir, vocabularyByFile) {
 }
 
 function vorlagenTtsFindings(rootDir) {
-  const konfiguration = readJsonFile(rootDir, AGENT_CONFIG_REL).parsed?.agent?.conversation_config;
+  const konfiguration = readJsonFile(rootDir, AGENT_CONFIG_REL).parsed?.conversation_config;
   if (!konfiguration) return [];
   try {
     pruefeVorlageTts(konfiguration.tts);

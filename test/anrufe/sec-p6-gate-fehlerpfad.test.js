@@ -34,6 +34,7 @@ const naechstesZiel = () => `+49171${String((nummernZaehler += 1) % NUMMERN_BERE
 
 function kettenStore(overrides = {}) {
   return {
+    anrufpauseGelesen: async () => false,
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
@@ -189,6 +190,7 @@ const VARIANTEN = Object.freeze({
 });
 
 const KETTEN_QUELLEN = Object.freeze({
+  anrufpauseGelesen: VARIANTE.STANDARD,
   tenantPrivateNumber: VARIANTE.STANDARD,
   load: VARIANTE.STANDARD,
   tenantGeo: VARIANTE.STANDARD,
@@ -377,3 +379,32 @@ test("6759: gelingt nach abgelehnter Kennung das Auflegen, wird nichts gemeldet"
   assert.equal(aufgelegt, 1);
   assert.equal(zeilen.filter((zeile) => zeile.includes("Auflegen nach abgelehnter Kennung")).length, 0);
 });
+
+const ohneLeseweg = (zusatz) => ({
+  ...Object.fromEntries(Object.entries(kettenStore()).filter(([name]) => name !== "anrufpauseGelesen")),
+  ...zusatz,
+});
+
+const SPEICHER_OHNE_PAUSEN_LESEWEG = [
+  ["ohne jeden Leseweg", {}],
+  ["nur mit dem alten Kopie-Leser", { anrufpauseAktiv: () => false }],
+];
+
+for (const [fall, zusatz] of SPEICHER_OHNE_PAUSEN_LESEWEG) {
+  test(`Anrufpause: ein Speicher ${fall} sperrt POST /api/calls mit quelle=anrufpause, es wird nicht gewaehlt`, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const zeilen = [];
+    const { store, aufrufe } = zaehlenderStore(ohneLeseweg(zusatz));
+    const ergebnis = await postCall({
+      store,
+      aufrufe,
+      config: testConfig(),
+      audit: (event, _req, detail) => zeilen.push(`${event} ${detail}`),
+    });
+    assert.equal(ergebnis.status, HTTP_FORBIDDEN);
+    assert.equal(ergebnis.body.error, "frozen");
+    assert.deepEqual(zeilen, [`place_call_denied to=${VALID_TO} grund=frozen quelle=anrufpause`]);
+    assert.equal(ergebnis.wahlversuche, 0, "trotz nicht lesbarer Anrufpause wurde gewaehlt");
+    assert.equal(aufrufe.get("createCall") || 0, 0, "ein Anruf-Datensatz entstand");
+  });
+}
