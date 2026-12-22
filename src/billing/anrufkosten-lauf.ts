@@ -1,4 +1,4 @@
-import { elBelegBetrag } from "../elevenlabs/kosten-beleg.ts";
+import { elBelegBetrag } from "./kosten-beleg.ts";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
