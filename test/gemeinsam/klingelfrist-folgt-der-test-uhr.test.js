@@ -33,7 +33,7 @@ const klingelTreffer = async (callId) =>
   (await speicher.faelligeFristen(ANFRAGE)).filter((treffer) => treffer.callId === callId && treffer.frist === "klingel");
 
 const leaseEnde = async (callId) => {
-  const { rows } = await db.query("SELECT frist_klingel_lease_bis AS lease_bis FROM vorspann_zustand WHERE call_id = $1", [callId]);
+  const { rows } = await db.query("SELECT lease_bis FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'", [callId]);
   return new Date(rows[0].lease_bis).getTime();
 };
 

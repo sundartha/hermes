@@ -19,7 +19,7 @@ const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
   await import("../../src/elevenlabs/convai.ts");
-const { GET_CONSULT_TOOL_NAME } = await import("../../src/consult/in-call.ts");
+const { GET_CONSULT_TOOL_NAME } = await import("../../src/begriffe/rueckfrage.ts");
 
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";

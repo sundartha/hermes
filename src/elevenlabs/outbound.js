@@ -1,5 +1,5 @@
 import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
-import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../anrufe/start/anrufstart.ts";
+import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
 import { PLACEHOLDER_OPENER, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
 import { LOCALES, afterGreeting } from "../i18n/locales.ts";

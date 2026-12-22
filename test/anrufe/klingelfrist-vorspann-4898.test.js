@@ -47,7 +47,7 @@ const legeSchranke = () => legeAnruf(umgebung.srv, neueAnrufNummer(SCHRANKEN_ANR
 async function fristenStehen(t, callIds) {
   await umgebung.srv.warteBis(t, async () => {
     const { rows } = await umgebung.srv.sql(
-      "SELECT call_id FROM vorspann_zustand WHERE call_id = ANY($1) AND frist_klingel_at IS NOT NULL",
+      "SELECT call_id FROM anruf_frist WHERE call_id = ANY($1) AND art = 'klingel'",
       [callIds],
     );
     return rows.length === callIds.length;

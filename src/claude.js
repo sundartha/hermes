@@ -5,14 +5,15 @@ import { speicherBereiche } from "./store.js";
 import { MANDATE_OUT_OF_SCOPE_DEFAULT } from "./begriffe/anrufe.ts";
 import { resolveTimezone } from "./begriffe/sprache-zeit.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "./billing/eingang.ts";
-import { offenlegungssatz } from "./anrufe/start/anrufstart.ts";
+import { offenlegungssatz } from "./begriffe/anrufstart.ts";
 import { spracheVon } from "./i18n/sprache.ts";
 import { kundentext } from "./i18n/kundentext.ts";
 import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "./begriffe/call-result.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./telephony/ergebnis-zustand.ts";
 import { budgetedMemoryLines } from "./begriffe/call-memory.ts";
-import { GET_CONSULT_TOOL_NAME, consultAvailableFor } from "./consult/in-call.ts";
+import { GET_CONSULT_TOOL_NAME } from "./begriffe/rueckfrage.ts";
+import { consultAvailableFor } from "./consult/in-call.ts";
 import { LOOK_UP_TOOL_NAME, lookupAvailableFor } from "./research/in-call.ts";
 import { jetztDatum } from "./utils/zeitquelle.ts";
 
