@@ -360,6 +360,7 @@ export function speicherBereiche(speicher) {
       ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
       registrierungAnhaengen: async (numberId, phoneNumberId) =>
         speicher.registrierungAnhaengen(numberId, phoneNumberId),
+      aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
       aktiveNummern: async () =>
         speicher.load().numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
     },

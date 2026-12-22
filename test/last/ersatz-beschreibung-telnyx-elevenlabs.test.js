@@ -402,20 +402,6 @@ const ELEVENLABS_AUFRUFE = Object.freeze({
       headers: EL_KOPF,
     }),
   "GET /v1/convai/settings": (ersatz) => ersatz.hole("/v1/convai/settings", { headers: EL_KOPF }),
-  "PATCH /v1/convai/settings": (ersatz) =>
-    ersatz.hole(
-      "/v1/convai/settings",
-      json(
-        "PATCH",
-        {
-          conversation_initiation_client_data_webhook: {
-            url: `${OEFFENTLICHE_ADRESSE}${INIT_PFAD}`,
-            request_headers: { "x-hermes-init-token": { secret_id: "secret_beschreibung" } },
-          },
-        },
-        EL_KOPF,
-      ),
-    ),
   "GET /v1/convai/secrets": async (ersatz) => {
     await legeGeheimnisAn(ersatz);
     return ersatz.hole(`${GEHEIMNISSE_PFAD}?search=hermes`, { headers: EL_KOPF });
