@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import express from "express";
 
+import { OUTBOUND_WEG, WEG_GRUND, outboundWegFuer } from "../../src/elevenlabs/outbound-weg.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
@@ -29,7 +30,7 @@ function runnerFuer(db, vorQuery = async () => {}) {
     withClient: (arbeit) =>
       arbeit({
         query: async (text, werte) => {
-          await vorQuery(text);
+          await vorQuery(text, werte);
           return db.query(text, werte);
         },
         exec: (sql) => db.exec(sql),
@@ -370,4 +371,176 @@ test("Kriterium 7: die Suche einer Nummer liest die Datenbank und braucht bei 1 
   const beiVielen = await abfragenFuerSucheBei(25);
   assert.ok(beiEinem > 0, `die Suche muss die Datenbank lesen, auch wenn die Nummer seit dem Start bekannt ist (Abfragen: ${beiEinem})`);
   assert.equal(beiVielen, beiEinem);
+});
+
+const WAHL_CONFIG = {
+  voice: {
+    elevenLabsInbound: {
+      sipUser: "u",
+      sipPassword: "p".repeat(32),
+      initWebhookToken: "t".repeat(32),
+    },
+  },
+  telephony: { telnyxCallControlAppId: "app_eingang" },
+};
+const ZWEITE = "+12025550193";
+
+function schreibsperre() {
+  let gesperrt = false;
+  const vorQuery = async (text) => {
+    if (gesperrt && /^\s*(INSERT INTO|UPDATE) number\b/.test(text))
+      throw new Error("Schreibausfall");
+  };
+  const sichernScheitert = async (store, mandant = MANDANT) => {
+    gesperrt = true;
+    await ohneLog(async () => {
+      await store.nummernSichern(mandant).catch(() => {});
+    });
+    gesperrt = false;
+  };
+  return { sichernScheitert, vorQuery };
+}
+
+const nummerAuf = (store, id) => store.load().numbers.find((nummer) => nummer.id === id);
+function aktiveIds(store) {
+  const aktive = store.load().numbers.filter((nummer) => nummer.status === "active");
+  return aktive.map((nummer) => nummer.id);
+}
+
+async function zeileInDb(db, id, mandant = MANDANT) {
+  await kontext(db, mandant);
+  return (
+    (
+      await db.query(
+        "SELECT status, e164, provider_agent_phone_number_id FROM number WHERE id = $1",
+        [id],
+      )
+    ).rows[0] ?? null
+  );
+}
+
+test("28a: scheitert auf B das Sichern einer neu aktivierten Nummer, nimmt B den Anruf darauf trotzdem an", async () => {
+  const db = await aufbau();
+  const { sichernScheitert, vorQuery } = schreibsperre();
+  const b = await instanz(db, {}, vorQuery);
+  const kopie = b.load().numbers;
+  kopie.push({
+    id: "num_nur_b",
+    tenantId: MANDANT,
+    e164: E164,
+    provider: "telnyx",
+    status: "active",
+    country: "US",
+    language: "en",
+  });
+  await sichernScheitert(b);
+  assert.equal(await zeileInDb(db, "num_nur_b"), null);
+  const ergebnis = await anrufAn(b, E164);
+  assert.equal(angenommen(ergebnis), true, ergebnis.text);
+});
+
+test("28a: hat B die Registrierung der Nummer gesetzt, aber noch nicht geschrieben, waehlt place_call trotzdem ueber die eigene Registrierung", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const { sichernScheitert, vorQuery } = schreibsperre();
+  const b = await instanz(db, {}, vorQuery);
+  nummerAuf(b, "num_eingang").providerAgentPhoneNumberId = "phnum_eigen";
+  await sichernScheitert(b);
+  assert.equal((await zeileInDb(db, "num_eingang")).provider_agent_phone_number_id, null);
+  const wahl = await outboundWegFuer({
+    config: WAHL_CONFIG,
+    store: b,
+    call: { tenantId: MANDANT, from: E164 },
+  });
+  assert.deepEqual(wahl, { weg: OUTBOUND_WEG.TELNYX_VORSPANN, grund: null });
+  assert.equal(angenommen(await anrufAn(b, E164)), true);
+});
+
+test("28a: ohne Registrierung in Datenbank und Kopie bricht place_call mit keine_eigene_registrierung ab", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const b = await instanz(db);
+  const wahl = await outboundWegFuer({
+    config: WAHL_CONFIG,
+    store: b,
+    call: { tenantId: MANDANT, from: E164 },
+  });
+  assert.deepEqual(wahl, { weg: null, grund: WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG });
+});
+
+test("28a: gibt A eine Nummer frei, bekommt der Anruf auf B die Ansage, auch wenn B fuer eine andere Nummer desselben Mandanten noch ungeschriebene Aenderungen hat", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  await nummerKaufenAufA(db, { id: "num_zweite", e164: ZWEITE });
+  const { sichernScheitert, vorQuery } = schreibsperre();
+  const b = await instanz(db, {}, vorQuery);
+  nummerAuf(b, "num_zweite").providerAgentPhoneNumberId = "phnum_zweite";
+  await sichernScheitert(b);
+  assert.deepEqual(aktiveIds(b).sort(), ["num_eingang", "num_zweite"]);
+  await nummerFreigebenAufA(db);
+  const ergebnis = await anrufAn(b, E164);
+  assert.ok(
+    istUnerreichbar(ergebnis.text),
+    `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`,
+  );
+  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
+});
+
+test("28a: gibt A eine Nummer frei, an der B eine ungeschriebene eigene Aenderung hat, bekommt der Anruf auf B trotzdem die Ansage", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const { sichernScheitert, vorQuery } = schreibsperre();
+  const b = await instanz(db, {}, vorQuery);
+  nummerAuf(b, "num_eingang").providerAgentPhoneNumberId = "phnum_eigen";
+  await sichernScheitert(b);
+  await nummerFreigebenAufA(db);
+  assert.equal((await zeileInDb(db, "num_eingang")).status, "released");
+  const ergebnis = await anrufAn(b, E164);
+  assert.ok(
+    istUnerreichbar(ergebnis.text),
+    `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`,
+  );
+  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
+});
+
+test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer einen Anruf die Nummer sucht", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const b = await instanz(db);
+  const mandantAufB = () => b.load().tenants.find((mandant) => mandant.id === MANDANT);
+  assert.equal(mandantAufB().status, "active");
+  await kontext(db, MANDANT);
+  await db.query("UPDATE tenant SET status = 'suspended' WHERE id = $1", [MANDANT]);
+  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  assert.equal(treffer?.tenantId, MANDANT);
+  assert.equal(mandantAufB().status, "suspended");
+});
+
+test("28c: die Nummernsuche begrenzt ihre Abfragen in der Datenbank auf die Frist und laesst die Grenze der Verbindung danach unveraendert", async () => {
+  const db = await aufbau();
+  await nummerKaufenAufA(db);
+  const befehle = [];
+  const mitschreiben = { an: false };
+  const b = await instanz(db, { einstellungenFristMs: KURZE_FRIST_MS }, async (text, werte) => {
+    if (mitschreiben.an) befehle.push({ text, werte: werte ?? [] });
+  });
+  const grenzeDerVerbindung = async () => {
+    const { rows } = await db.query("SHOW statement_timeout");
+    return rows[0].statement_timeout;
+  };
+  const vorher = await grenzeDerVerbindung();
+  mitschreiben.an = true;
+  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  mitschreiben.an = false;
+  assert.equal(treffer?.tenantId, MANDANT);
+  const begonnen = befehle.findIndex((befehl) => befehl.text === "BEGIN");
+  const grenze = befehle.findIndex((befehl) => /statement_timeout/.test(befehl.text));
+  const schluesselGelesen = befehle.findIndex((befehl) => /nummer_schluessel/.test(befehl.text));
+  assert.ok(
+    begonnen >= 0 && grenze > begonnen && schluesselGelesen > grenze,
+    befehle.map((befehl) => befehl.text).join(" | "),
+  );
+  const gesetzt = `${befehle[grenze].text} ${befehle[grenze].werte.join(" ")}`;
+  assert.match(gesetzt, new RegExp(`\\b${KURZE_FRIST_MS}\\b`));
+  assert.equal(await grenzeDerVerbindung(), vorher);
 });
