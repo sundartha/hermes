@@ -366,16 +366,6 @@ export function fetchConvaiSettings({ fetchImpl, account, timeoutMs = REQUEST_TI
   });
 }
 
-export function patchConvaiSettings({ fetchImpl, account, body }: Verbindung & { body: unknown }): Promise<ConvaiDaten | null> {
-  return convaiFetch({
-    fetchImpl,
-    account,
-    path: CONVAI_SETTINGS_PATH,
-    op: "Workspace-Settings-Schreiben",
-    init: { method: "PATCH", body: JSON.stringify(body) },
-  });
-}
-
 export function listConvaiSecrets({
   fetchImpl,
   account,
