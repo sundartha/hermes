@@ -27,6 +27,7 @@ function speicher({ spaet }) {
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
     kundeOderRueckfall: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
     exportTenantData: () => antwort(auszug()),

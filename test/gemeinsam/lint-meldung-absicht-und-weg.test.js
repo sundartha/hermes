@@ -26,7 +26,7 @@ const PFAD_ENDUNGEN = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".json", ".
 const PFAD_RAND = /^[`()"'„“.,;:]+|[`()"'„“.,;:]+$/g;
 const GESPERRTE_WOERTER = ["process.env", "Date.now", "setTimeout", "setInterval", "typeof", " as ", "eslint-disable"];
 const JS_PROBE = "src/probe-meldung.js";
-const TS_PROBE = "src/anrufe/start/anrufstart.ts";
+const TS_PROBE = "src/begriffe/anrufstart.ts";
 
 const KOPIE_OHNE_TABELLE = ["src", "tools", "eslint.config.js", "eslint-suppressions.json", "package.json", "tsconfig.json", ".dependency-cruiser.cjs"];
 const KOPIE_PROBE = "src/probe-kopie.js";

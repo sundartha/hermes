@@ -360,10 +360,7 @@
       ],
       "eingaenge": [
         "src/anrufe/eingang.ts",
-        "src/anrufe/start/anrufstart.ts",
         "src/conversation/agent-stimme.ts",
-        "src/elevenlabs/inbound-rueckfall.ts",
-        "src/routes/webhooks-elevenlabs-init.ts",
         "src/telephony/anruf-abschluss.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
@@ -371,7 +368,6 @@
         "^src/(call-duration|callee-is-owner|diagnostic-retention|turn-budget)\\.[jt]s$",
         "^src/anrufe/vorfall-koerper\\.[jt]s$",
         "^src/conversation/agent-stimme\\.[jt]s$",
-        "^src/anrufe/start/anrufstart\\.[jt]s$",
         "^src/telephony/(anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$",
         "^src/llm/(messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/research/(lookup-guard|sanitize)\\.[jt]s$"

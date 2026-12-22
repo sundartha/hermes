@@ -376,6 +376,8 @@ export const {
   ensureTenant,
   recordUsageEvent,
   nutzungsereignisseNachladen,
+  gebuchteSprachminuten,
+  gebuchteNummernmonate,
   offeneSprachminuten,
   setKycLevel,
   kycReached,

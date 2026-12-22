@@ -17,7 +17,7 @@ const KLINGEL_FRIST_MS = 1637;
 const TAKT_MS = 200;
 const STANDARD_KLINGEL_MS = 75_000;
 const HTTP_OK = 200;
-const KLINGEL_LEER_SQL = "SELECT frist_klingel_at FROM vorspann_zustand WHERE call_id = $1";
+const KLINGEL_STEHT_SQL = "SELECT call_id FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'";
 const ZEITGEBER = [
   "const echt = globalThis.setTimeout;",
   "globalThis.setTimeout = (fn, ms, ...rest) => {",
@@ -108,8 +108,8 @@ for (const [name, env, erwartet] of KONFIGURATION) {
 }
 
 const STATUS_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
-const KLINGEL_SQL = `SELECT frist_klingel_at > now() + interval '70 seconds' AS weit,
-  frist_klingel_at < now() + interval '80 seconds' AS nah FROM vorspann_zustand WHERE call_id = $1`;
+const KLINGEL_SQL = `SELECT faellig_um > now() + interval '70 seconds' AS weit,
+  faellig_um < now() + interval '80 seconds' AS nah FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'`;
 const ZIEL = "+4915112399021";
 
 async function mitAnbieter(t, zusatz, lauf) {
@@ -169,9 +169,10 @@ test("5928-4c K7: hebt der Angerufene vor der Klingelfrist ab, bleibt der Anruf 
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { VORSPANN_KLINGEL_FRIST_MS: "2500", FRISTEN_TAKT_MS: String(TAKT_MS) }, async ({ a, b, sql, signer, aufrufe, warteBis }) => {
     const callId = await platziere(a, sql);
+    assert.equal((await sql(KLINGEL_STEHT_SQL, [callId])).rows.length, 1, "nach dem Waehlen muss die Klingelfrist stehen");
     assert.equal((await meldeEreignis(signer, b, { callId, art: "call.answered", kennung: "k" })).status, HTTP_OK);
     await warteBis(t, () => aufrufe.wiedergaben.length === 1);
-    await warteBis(t, async () => (await sql(KLINGEL_LEER_SQL, [callId])).rows[0]?.frist_klingel_at === null);
+    await warteBis(t, async () => (await sql(KLINGEL_STEHT_SQL, [callId])).rows.length === 0);
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }]);
     assert.deepEqual(aufrufe.auflegen, []);
   });

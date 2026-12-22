@@ -12,7 +12,7 @@ import {
 import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { KUNDENZUSTAND, USAGE_EVENT_KIND } from "../../begriffe/abrechnung.ts";
+import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { hatKaufbareVorwahl, kauflandFuer, normNum } from "../../begriffe/rufnummern.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
@@ -83,10 +83,9 @@ interface NummernAnruf {
   to?: string | null;
 }
 
-interface Nutzungsereignis {
-  kind: string;
-  numberId?: string | null;
-  occurredAt?: string;
+interface GebuchterMonat {
+  numberId: string;
+  occurredAt: string;
 }
 
 interface MitNummern { numbers: Nummernsatz[] }
@@ -94,15 +93,13 @@ interface MitJobs { provisioningJobs: Bereitstellung[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
 interface MitZuweisungen { numberAssignments: Zuweisung[] }
-interface MitNutzung { usageEvents: Nutzungsereignis[] }
 type MandantUndNummern = Omit<MandantZustand, "numbers"> & MitNummern;
 type Uebergang = MitNummern & MitBindungen & MitAnrufen;
 export type NummernZustand = MandantUndNummern &
   MitJobs &
   MitBindungen &
   MitAnrufen &
-  MitZuweisungen &
-  MitNutzung;
+  MitZuweisungen;
 
 type Kennung = string | null | undefined;
 interface Tauschergebnis {
@@ -702,19 +699,17 @@ export function provisioningJobMarkieren(
 }
 
 export function numbersDueForMonthMeter(
-  state: MitNummern & MitJobs & MitNutzung,
-  { nowIso, tenantId = null }: { nowIso: string; tenantId?: string | null },
+  state: MitNummern & MitJobs,
+  { nowIso, tenantId = null, belege }: { nowIso: string; tenantId?: string | null; belege: readonly GebuchterMonat[] },
 ): Nummernsatz[] {
   const monthKey = spendMonthKeyOf(nowIso);
   if (!monthKey) return [];
   const ersatzZuAlt = ersatzZuAlterNummer(state);
   const platzOf = (numberId: string): string => ersatzZuAlt.get(numberId) ?? numberId;
   const gebucht = new Set<string>();
-  for (const usageEvent of state.usageEvents) {
-    if (usageEvent.kind !== USAGE_EVENT_KIND.NUMBER_MONTH) continue;
-    if (!usageEvent.numberId) continue;
-    if (spendMonthKeyOf(usageEvent.occurredAt) !== monthKey) continue;
-    gebucht.add(platzOf(usageEvent.numberId));
+  for (const beleg of belege) {
+    if (spendMonthKeyOf(beleg.occurredAt) !== monthKey) continue;
+    gebucht.add(platzOf(beleg.numberId));
   }
   const aktiv = state.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE);
   const ersetzteMitAktivemErsatz = new Set(
