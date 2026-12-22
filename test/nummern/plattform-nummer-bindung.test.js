@@ -248,18 +248,18 @@ test("T11: laufender Anruf auf der Nummer haelt (HOLD active_call_on_number); na
 
 test("T12: Boot leitet ZWEI Bindungen ab (Alarm-Absender, Bootstrap-Halt), idempotent - zweimal ableiten liefert dieselben zwei offenen Bindungen", () => {
   const state = makeDefaultState();
-  state.numbers.push({
+  const alertSender = {
     id: "owner_n",
     tenantId: BOOTSTRAP_TENANT_ID,
     e164: ALERT_SENDER,
     provider: PROVIDER.TELNYX,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: "ext_owner",
-  });
+  };
   const store = { load: () => state, save: () => {} };
-  const first = derivePlatformNumberBindings({ store });
+  const first = derivePlatformNumberBindings({ store, alertSender });
   assert.equal(first.length, TWO_DERIVED_BINDINGS);
-  const second = derivePlatformNumberBindings({ store });
+  const second = derivePlatformNumberBindings({ store, alertSender });
   assert.equal(second.length, TWO_DERIVED_BINDINGS);
   assert.deepEqual(
     first.map((binding) => binding.id).sort(),
@@ -500,14 +500,14 @@ test("syncPlatformBindings gibt nur die offenen Bindungen zurueck", () => {
 test("T21: Bootstrap-Nummer ohne Anbieter - die Halt-Bindung nimmt den Standardanbieter und der Postgres-Flush bleibt grün", async () => {
   const { store } = await makePgTestStore();
   const zustand = store.load();
-  zustand.numbers.push({
+  const alertSender = {
     id: "num_ohne_anbieter",
     e164: ALERT_SENDER,
     tenantId: BOOTSTRAP_TENANT_ID,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: "ext_ohne_anbieter",
-  });
-  derivePlatformNumberBindings({ store });
+  };
+  derivePlatformNumberBindings({ store, alertSender });
   await store.drainFlushes();
   const halt = zustand.platformNumberUse.find(
     (binding) => binding.purpose === "bootstrap_number_hold" && binding.releasedAt === null,

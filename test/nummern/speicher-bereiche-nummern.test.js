@@ -13,6 +13,7 @@ const NUMMERN = [
   ["nummerntauschKandidaten", [], [{ id: "num_1" }]],
   ["ersatzNummerAnfordern", [{ oldNumberId: "num_1", maxNumbers: 3 }], { ok: true, purchase: false }],
   ["registrierungAnhaengen", ["num_1", "phn_1"], { id: "num_1" }],
+  ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
 ];
 
 function attrappe(tabelle) {
