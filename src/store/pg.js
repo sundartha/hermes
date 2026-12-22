@@ -55,6 +55,7 @@ import {
   macheEinstellungenSchreiber,
   rowToSettings,
 } from "./einstellungen-sql.js";
+import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { jetztDatum, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export { BOOTSTRAP_TENANT_ID };
@@ -474,8 +475,14 @@ function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
     async numberRecordByE164(e164) {
       if (!e164) return null;
       const nummer = await nummernSql.nummerZurRufnummer(e164);
-      if (!nummer || !(await ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId))) return null;
-      return nummer;
+      if (!nummer) return null;
+      if (ops.findTenant(requireState(), nummer.tenantId)) return nummer;
+      const geladen = await innerhalbFrist(
+        ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId),
+        EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+        () => console.error("[pg] ensureTenant fehlgeschlagen: Frist abgelaufen"),
+      );
+      return geladen ? nummer : null;
     },
   };
 }
