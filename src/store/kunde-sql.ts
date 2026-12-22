@@ -1,6 +1,8 @@
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
-import { innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
+import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
+import { einstellungenPatch } from "./zustand/einstellungen.ts";
+import { sanitizeProfile } from "../begriffe/profil.ts";
 import { defaultSettings } from "./leerzustaende.js";
 import { TENANT_STATUS } from "../begriffe/mandant.ts";
 import { applyOwnerIdentity, normalizePrivateNumber, type Mandant } from "./zustand/mandant.ts";
@@ -17,6 +19,11 @@ const ZUSTIMMUNG_SQL =
   "UPDATE tenant SET newsletter_consent = $2, newsletter_consent_at = $3 WHERE id = $1 RETURNING id";
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
+
+const EINSTELLUNGEN_SPERREN_SQL = "SELECT * FROM settings WHERE tenant_id = $1 FOR UPDATE";
+const PROFIL_AENDERN_SQL = `INSERT INTO profile (tenant_id, data) VALUES ($1, $2)
+  ON CONFLICT (tenant_id) DO UPDATE SET data = profile.data || EXCLUDED.data RETURNING data`;
+const PROFIL_LOESCHEN_SQL = "DELETE FROM profile WHERE tenant_id = $1 RETURNING tenant_id";
 
 const ONBOARDING_SQL = `UPDATE tenant SET
   owner_name = CASE WHEN COALESCE(owner_name, '') = '' THEN $2 ELSE owner_name END,
@@ -254,6 +261,39 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   };
 }
 
+function macheEinstellungsSchreiber(schreiben: Schreiben): {
+  einstellungenAendern: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Zeile; changed: string[] }>;
+  profilAendern: (tenantId: string, patch: Zeile) => Promise<{ profile: Zeile; changed: string[] }>;
+  profilLoeschen: (tenantId: string) => Promise<boolean>;
+} {
+  function einstellungenAendern(tenantId: string, patch: Zeile | null | undefined) {
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(EINSTELLUNGEN_SPERREN_SQL, [tenantId]);
+      const zeile = rows[0];
+      const aktuell: Zeile = zeile === undefined ? defaultSettings() : rowToSettings(zeile);
+      const { settings, changed } = einstellungenPatch(aktuell, patch);
+      if (changed.length === 0) return { settings: aktuell, changed };
+      const gespeichert: unknown = await einstellungenUpsert(client, tenantId, { settings, schluessel: changed });
+      return { settings: rowToSettings(alsZeile(gespeichert)), changed };
+    });
+  }
+
+  function profilAendern(tenantId: string, patch: Zeile) {
+    const sauber = alsZeile(sanitizeProfile(patch)) ?? {};
+    return schreiben(tenantId, async (client) => {
+      const { rows } = await client.query(PROFIL_AENDERN_SQL, [tenantId, JSON.stringify(sauber)]);
+      return { profile: alsZeile(rows[0]?.["data"]) ?? {}, changed: Object.keys(sauber) };
+    });
+  }
+
+  async function profilLoeschen(tenantId: string): Promise<boolean> {
+    const { rows } = await schreiben(tenantId, (client) => client.query(PROFIL_LOESCHEN_SQL, [tenantId]));
+    return rows.length > 0;
+  }
+
+  return { einstellungenAendern, profilAendern, profilLoeschen };
+}
+
 export function macheKundeSql({
   runner,
   spalteJeFeld,
@@ -264,11 +304,12 @@ export function macheKundeSql({
   spalteJeFeld: Record<string, string>;
   fristMs?: number;
   protokoll?: Pick<Console, "error">;
-}): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> {
+}): ReturnType<typeof macheLeser> & ReturnType<typeof macheSchreiber> & ReturnType<typeof macheEinstellungsSchreiber> {
   const schreiben: Schreiben = (tenantId, arbeit) =>
     runner.withClient((client) => inTransaktion(client, tenantId, () => arbeit(client)));
   return {
     ...macheLeser({ runner, spalteJeFeld, fristMs, protokoll }),
+    ...macheEinstellungsSchreiber(schreiben),
     ...macheSchreiber(schreiben, (arbeit) => runner.withClient(arbeit), spalteJeFeld),
   };
 }

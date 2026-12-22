@@ -20,8 +20,8 @@ export function selfServicePatch(patch, current) {
       if (ALL_GREETING_TEMPLATES.includes(value)) clean[key] = value;
       else rejected.push(key);
     } else if (SELF_SERVICE_RESTRICT_ONLY_FIELDS.includes(key)) {
-      if (value === false || current[key] === true) clean[key] = value;
-      else rejected.push(key);
+      if (value === false) clean[key] = value;
+      else if (current[key] !== true || value !== true) rejected.push(key);
     } else {
       rejected.push(key);
     }

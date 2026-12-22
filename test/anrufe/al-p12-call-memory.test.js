@@ -49,11 +49,11 @@ test("AL-P12-1 defaultSettings().allowCallMemory === false", () => {
 test("AL-P12-2 updateSettings: Admin-Pfad schreibt true, Nicht-Boolean wird verworfen", async () => {
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store } = await makePgTestStore();
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   assert.ok(changed.includes("allowCallMemory"), "Key ist in der updateSettings-Whitelist");
   assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].allowCallMemory, true);
 
-  const { changed: changedGarbage } = store.updateSettings(BOOTSTRAP_TENANT_ID, {
+  const { changed: changedGarbage } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     allowCallMemory: "ja",
   });
   assert.ok(!changedGarbage.includes("allowCallMemory"), "Nicht-Boolean wird abgelehnt (Typcheck)");
@@ -79,7 +79,7 @@ test("AL-P12-4 pg: allowCallMemory ueberlebt Flush + Hydrierung (Reopen)", async
     false,
     "frischer Owner-Bucket traegt den Default false",
   );
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   assert.ok(changed.includes("allowCallMemory"));
   await store.save();
 
@@ -211,7 +211,7 @@ async function seedPriorCall(outcome, facts) {
 }
 
 test("AL-P12-13 Byte-Identitaet: Setting AUS -> Prompt identisch zur Baseline ohne Vor-Anrufe", async () => {
-  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
+  await fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   const callFields = { tenantId: BOOTSTRAP_TENANT_ID, direction: "outbound", to: TARGET, language: "de" };
   const baseline = freezeNow(systemPrompt(seedCall(callFields), await gedaechtnisAnDasZiel()));
 
@@ -223,7 +223,7 @@ test("AL-P12-13 Byte-Identitaet: Setting AUS -> Prompt identisch zur Baseline oh
 });
 
 test("AL-P12-14 Setting AN: Block mit heading/Fakt/guardrail zwischen AUFTRAG und SO SPRICHST DU", async () => {
-  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  await fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   const call = seedCall({ tenantId: BOOTSTRAP_TENANT_ID, direction: "outbound", to: TARGET, language: "de" });
   const prompt = systemPrompt(call, await gedaechtnisAnDasZiel());
   const HEADING = "WAS BISHER GESCHAH (aus deinen früheren Anrufen bei dieser Nummer):";
@@ -240,7 +240,7 @@ test("AL-P12-14 Setting AN: Block mit heading/Fakt/guardrail zwischen AUFTRAG un
 });
 
 test("AL-P12-15 Inbound: kein Block, auch bei Setting AN", async () => {
-  fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  await fassade.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   const call = seedCall({
     tenantId: BOOTSTRAP_TENANT_ID,
     direction: "inbound",
@@ -255,7 +255,7 @@ test("AL-P12-15 Inbound: kein Block, auch bei Setting AN", async () => {
 test("AL-P12-16 Backend-Paritaet: pg-Store liefert fuer denselben Seed dieselbe Projektion wie json", async () => {
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore } = await makePgTestStore();
-  pgStore.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  await pgStore.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   const pgCall = pgStore.createCall({
     direction: "outbound",
     from: "+4915100000099",

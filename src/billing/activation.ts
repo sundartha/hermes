@@ -11,7 +11,7 @@ interface Subscription {
 
 interface Store {
   tenantSubscription: (tenant: string) => Subscription;
-  setProfile: (tenant: string, tier: unknown) => { changed: string[] };
+  setProfile: (tenant: string, tier: unknown) => Promise<{ changed: string[] }>;
   setKycLevel: (tenant: string, level: string) => unknown;
   clearSuspendedAt: (tenant: string) => Promise<unknown>;
   ensureTenant: (tenant: string) => Promise<unknown>;
@@ -31,10 +31,10 @@ interface ProfileResult {
   keys: number;
 }
 
-function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): ProfileResult {
+async function provisionPlanProfile({ store, tenant }: { store: Store; tenant: string }): Promise<ProfileResult> {
   const { tier, skip } = resolveTierForTenant({ store, tenant });
   if (skip) return { provisioned: false, reason: skip, keys: 0 };
-  const { changed } = store.setProfile(tenant, tier);
+  const { changed } = await store.setProfile(tenant, tier);
   return { provisioned: true, reason: null, keys: changed.length };
 }
 
@@ -74,7 +74,7 @@ export async function activatePaidTenant({
   store.setKycLevel(tenant, KYC_LEVEL.CARD);
   await store.clearSuspendedAt(tenant);
   const provisioned = await provision(tenant);
-  const profile = provisionPlanProfile({ store, tenant });
+  const profile = await provisionPlanProfile({ store, tenant });
   if (!provisionCleared(provisioned))
     return { profile, activated: false, provisioned };
   await activateAccountAndRefreshMirror({ store, accounts, tenant });

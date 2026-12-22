@@ -33,7 +33,7 @@ async function mitKunden(db, runner) {
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
   }
   const a = await neueInstanz(runner);
-  a.updateSettings(KUNDE, { allowCallMemory: true });
+  await a.updateSettings(KUNDE, { allowCallMemory: true });
   await a.save();
   return a;
 }
@@ -83,7 +83,7 @@ test("Gespraechsgedaechtnis: filtert ausdruecklich nach dem Mandanten, auch wenn
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
   }
   const a = await neueInstanz(runner);
-  a.updateSettings(KUNDE, { allowCallMemory: true });
+  await a.updateSettings(KUNDE, { allowCallMemory: true });
   await a.save();
   const b = await neueInstanz(runner);
   await legeBeendetenAnrufAn(a, KUNDE, { outcome: SELBST_GELESEN, minute: 1 });
@@ -96,7 +96,7 @@ test("Gespraechsgedaechtnis: ohne Freigabe des Mandanten bleibt es leer, auch we
   const runner = runnerFuer(db);
   const a = await mitKunden(db, runner);
   await legeBeendetenAnrufAn(a, KUNDE, { outcome: SELBST_GELESEN });
-  a.updateSettings(KUNDE, { allowCallMemory: false });
+  await a.updateSettings(KUNDE, { allowCallMemory: false });
   await a.save();
   const b = await neueInstanz(runner);
   assert.deepEqual(await b.counterpartyMemoryGelesen(KUNDE, ZIEL), []);

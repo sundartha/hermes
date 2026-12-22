@@ -51,7 +51,7 @@ async function instanzMitMandant(t) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const store = await gestarteteInstanz(runner);
-  store.updateSettings(MANDANT, { allowCallMemory: true });
+  await store.updateSettings(MANDANT, { allowCallMemory: true });
   await store.save();
   const gemeldet = () => fehler.mock.calls.map((aufruf) => aufruf.arguments[0]);
   return { db, runner, store, gemeldet };

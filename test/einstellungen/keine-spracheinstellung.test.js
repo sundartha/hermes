@@ -59,7 +59,7 @@ test("Einstellungen kennen kein language: die Standardwerte enthalten es nicht",
 test("Einstellungen kennen kein language: updateSettings uebernimmt es nicht", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitMandant(db, runnerFuer(db));
-  const { settings, changed } = store.updateSettings(TENANT_ID, { language: "en", agentName: "Frieda" });
+  const { settings, changed } = await store.updateSettings(TENANT_ID, { language: "en", agentName: "Frieda" });
   assert.deepEqual(changed, ["agentName"]);
   assert.equal("language" in settings, false);
 });

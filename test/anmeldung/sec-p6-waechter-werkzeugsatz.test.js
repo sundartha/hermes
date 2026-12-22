@@ -24,7 +24,7 @@ before(async () => {
   let db;
   ({ speicher: store, db } = await oeffneFassadeAufPglite());
   await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, OWNER]);
-  store.setProfile(BOOTSTRAP_TENANT_ID, { allowLookup: true, allowConsult: true, maxCallsPerHour: null });
+  await store.setProfile(BOOTSTRAP_TENANT_ID, { allowLookup: true, allowConsult: true, maxCallsPerHour: null });
   claude = await import("../../src/claude.js");
   offenerCall = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
   offenerCall.answeredAt = new Date().toISOString();
