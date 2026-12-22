@@ -1,10 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import {
-  customerMatches,
-  ensureCustomer,
-  startCheckoutWithStaleCustomerHeal,
-} from "../../src/billing/eingang.ts";
+import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 
 const TENANT = "t_x";
@@ -18,32 +14,31 @@ function fakeStore({ customerId = null, paymentMethodId = null, paymentMethodTyp
   };
 }
 
-test("customerMatches: kein gespeicherter Customer -> false (T5-Grenzfall, nie raten)", () => {
-  assert.equal(customerMatches(fakeStore(), TENANT, "cus_x"), false);
-});
-
-test("customerMatches: gespeicherter Customer weicht ab -> false (fremde session_id)", () => {
-  const store = fakeStore({ customerId: "cus_owner" });
-  assert.equal(customerMatches(store, TENANT, "cus_fremd"), false);
-});
-
-test("customerMatches: gespeicherter Customer == Session-Customer -> true", () => {
-  const store = fakeStore({ customerId: "cus_x" });
-  assert.equal(customerMatches(store, TENANT, "cus_x"), true);
-});
-
-test("ensureCustomer: existierender Customer wird wiederverwendet, kein zweiter Stripe-Call", async () => {
+test("Checkout: existierender Customer wird wiederverwendet, kein zweiter Stripe-Call", async () => {
   const store = fakeStore({ customerId: "cus_x" });
   const billing = { createCustomer: async () => assert.fail("kein zweiter createCustomer-Call erwartet") };
-  const customerId = await ensureCustomer({ store, billing, tenant: TENANT });
-  assert.equal(customerId, "cus_x");
+  const checkoutKunden = [];
+  await startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 0 }, async (customerId) =>
+    checkoutKunden.push(customerId),
+  );
+  assert.deepEqual(checkoutKunden, ["cus_x"]);
 });
 
-test("ensureCustomer: kein Customer -> legt ihn an und persistiert", async () => {
+test("Checkout: kein Customer -> legt ihn an und persistiert", async () => {
   const store = fakeStore();
-  const billing = { createCustomer: async () => ({ customerId: "cus_new" }) };
-  const customerId = await ensureCustomer({ store, billing, tenant: TENANT });
-  assert.equal(customerId, "cus_new");
+  const angelegt = [];
+  const billing = {
+    createCustomer: async ({ tenantRef }) => {
+      angelegt.push(tenantRef);
+      return { customerId: "cus_new" };
+    },
+  };
+  const checkoutKunden = [];
+  await startCheckoutWithStaleCustomerHeal({ store, billing, tenant: TENANT, retryDelayMs: 0 }, async (customerId) =>
+    checkoutKunden.push(customerId),
+  );
+  assert.deepEqual(angelegt, [TENANT], "genau ein Stripe-Customer für den Mandanten angelegt");
+  assert.deepEqual(checkoutKunden, ["cus_new"]);
   assert.equal(store.state.stripe.customerId, "cus_new");
 });
 

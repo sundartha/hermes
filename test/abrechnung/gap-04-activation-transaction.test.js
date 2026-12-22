@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activatePaidTenant } from "../../src/billing/eingang.ts";
 import {
   makeDefaultState,
   registerTenant,
@@ -12,6 +11,7 @@ import {
   clearSuspendedAt,
 } from "../../src/store/state-ops.js";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
+import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 
 function storeOn(s) {
   return {
@@ -32,17 +32,16 @@ function fakeAccounts() {
   return { calls, setStatus: async (t, st) => calls.setStatus.push([t, st]) };
 }
 
-test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async () => {
+test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_gap04", {});
   setTenantSubscription(s, "t_gap04", { planSlug: "starter" });
   const accounts = fakeAccounts();
 
-  await activatePaidTenant({
+  await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts,
     provision: async () => ({ ok: false, fehler: "global_cap" }),
-    billing: undefined,
     tenant: "t_gap04",
   });
 
