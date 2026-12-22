@@ -3,7 +3,7 @@ import { fristenEinstellungen } from "../config.ts";
 import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { callFailureReason } from "../telephony/failure-reason.ts";
+import { callFailureReason } from "../begriffe/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";

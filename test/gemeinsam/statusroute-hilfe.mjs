@@ -96,7 +96,8 @@ export async function mitApp({ config, speicher, buildApp }, aufruf) {
     audit: () => {},
   };
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
-  const { app } = await buildApp(mitTexterzeugung(abhaengigkeiten));
+  const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
+  const { app } = await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)));
   return mitRoutenServer(app, aufruf);
 }
 

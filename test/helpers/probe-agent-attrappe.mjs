@@ -3,12 +3,14 @@ import { after } from "node:test";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 
-const VORLAGE = new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url);
+const agentDatei = (name) => new URL(`../../elevenlabs/agent_configs/${name}`, import.meta.url);
 const AGENTEN_PFAD = "/v1/convai/agents/";
 const HTTP_OK = 200;
 const HTTP_FEHLT = 404;
 
-export const vorlagenKonfiguration = () => JSON.parse(readFileSync(VORLAGE, "utf8")).agent.conversation_config;
+export const agentDateiKonfiguration = (name) => JSON.parse(readFileSync(agentDatei(name), "utf8")).conversation_config;
+
+export const vorlagenKonfiguration = () => agentDateiKonfiguration("staging.json");
 
 export const agentAntwort = (konfiguration = vorlagenKonfiguration()) => ({
   status: HTTP_OK,

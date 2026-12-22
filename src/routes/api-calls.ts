@@ -26,16 +26,16 @@ import {
   runOutboundGates,
 } from "../telephony/outbound-gates.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
-import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../telephony/failure-reason.ts";
+import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../begriffe/failure-reason.ts";
 import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
-import { mapStatus } from "../call-result.ts";
+import { mapStatus } from "../begriffe/call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
 import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../telephony/call-termination.ts";
-import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
+import type { BeendeUndRechneAb, billThunk } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
@@ -194,7 +194,6 @@ interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
   save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
-  anrufpauseAktiv?: () => unknown;
   numberRecordByE164: WegAufruf["store"]["numberRecordByE164"];
 }
 
@@ -270,7 +269,7 @@ interface Abhaengigkeiten {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
-  terminateAndBillCall: typeof terminateAndBillCall;
+  terminateAndBillCall: BeendeUndRechneAb;
   hangUpAction: (voiceControl: (provider: string | undefined) => VoiceControl, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;

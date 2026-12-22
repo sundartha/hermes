@@ -29,8 +29,6 @@ async function createPgBackend() {
     einstellungenNachladenVon,
     nutzungAuffrischenVon,
     pflichtSchreibwegeVon,
-    anrufpauseGelesenVon,
-    anrufpauseSetzen,
     mandantSperreGelesenVon,
     macheRueckfrageSql,
   } = await import("./store/pg.js");
@@ -110,10 +108,8 @@ async function createPgBackend() {
     einstellungenNachladen,
     nutzungAuffrischen,
     ...pflichtSchreibwegeVon(store),
-    anrufpauseGelesen: () => anrufpauseGelesenVon(store.load()),
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(store.load(), tenantId),
     ...rueckfrageLeser(macheRueckfrageSql({ runner })),
-    anrufpauseSetzen: (an) => anrufpauseSetzen(store, an),
   };
 }
 
@@ -353,6 +349,7 @@ export const {
   activeCallsFor,
   activeCallsForSql,
   aktiveAnrufeAlle,
+  aktiveAnrufeMitSchluessel,
   anderesAnrufMitKonversation,
   anrufeDesMandanten,
   numberHasActiveCall,
@@ -418,7 +415,7 @@ export const {
   removeNewsletterRecipient,
   confirmNewsletterRecipientByToken,
   unsubscribeNewsletterRecipientByToken,
-  anrufpauseAktiv,
+  anrufpauseSetzen,
   registrierungAnhaengen,
   nummerntauschKandidaten,
   ersatzNummerAnfordern,
@@ -440,7 +437,7 @@ export function starteKennzahlenLauf() {
 export { kennzahlenTakt, kennzahlenMomentaufnahme } from "./store/kennzahlen.js";
 
 export function setzeAnrufpause(an) {
-  return backend.anrufpauseSetzen(an);
+  return anrufpauseSetzen(an);
 }
 
 export function setzeZusammenfassung(callId, summary) {

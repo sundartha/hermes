@@ -7,6 +7,7 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 const KUNDE = "t_schl_kunde";
 const FREMD = "t_schl_fremd";
 const ZIEL = "+4915112349933";
+const ABSENDER = "+4930555000301";
 const SID = "CA_schluessel_0001";
 const NEUE_SID = "CA_schluessel_0002";
 const NACH_TOKEN = { schluessel: "streamToken" };
@@ -43,7 +44,7 @@ async function mitMandanten(db) {
 }
 
 async function legeAn(store, tenantId, extra = {}) {
-  const call = store.createCall({ direction: "outbound", from: "+4930555000301", to: ZIEL, goal: "Test", tenantId, ...extra });
+  const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId, ...extra });
   await store.persistCall(call.id);
   return call;
 }
@@ -51,6 +52,12 @@ async function legeAn(store, tenantId, extra = {}) {
 async function setzeAnbieterKennungAufZeile(db, { id, tenantId }, sid) {
   await setzeKontext(db, tenantId);
   await db.query(`UPDATE call SET twilio_sid = $2 WHERE id = $1`, [id, sid]);
+}
+
+const ANRUF_KENNUNGEN = new Set(["stream_token", "twilio_sid"]);
+
+async function kennungsZeilen(db, tenantId) {
+  return (await schluesselZeilen(db, tenantId)).filter((zeile) => ANRUF_KENNUNGEN.has(zeile.art));
 }
 
 async function schluesselZeilen(db, tenantId) {
@@ -92,12 +99,16 @@ test("SCHLUESSEL-3: die Schluesseltabelle haelt nur Pruefsummen und nennt Token 
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
   const zeilen = await schluesselZeilen(db, KUNDE);
   assert.deepEqual(zeilen, [
+    { art: "nummer_an", wert_hash: sha256(ZIEL), call_id: call.id, tenant_id: KUNDE },
+    { art: "nummer_von", wert_hash: sha256(ABSENDER), call_id: call.id, tenant_id: KUNDE },
     { art: "stream_token", wert_hash: sha256(call.streamToken), call_id: call.id, tenant_id: KUNDE },
     { art: "twilio_sid", wert_hash: sha256(SID), call_id: call.id, tenant_id: KUNDE },
   ]);
   const text = JSON.stringify(zeilen);
   assert.equal(text.includes(call.streamToken), false);
   assert.equal(text.includes(SID), false);
+  assert.equal(text.includes(ZIEL), false);
+  assert.equal(text.includes(ABSENDER), false);
 });
 
 test("SCHLUESSEL-4: ein Schluesseleintrag, der auf einen fremden Mandanten zeigt, findet den Anruf nicht", async () => {
@@ -143,7 +154,7 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   const [anlegen, vorher, danach, spaeter, jetzt] = await Promise.all([a, ohne, neu, alt, aktuell]);
   const call = await legeAn(anlegen, KUNDE);
   assert.equal(await vorher.attachActiveCall(SID, NACH_SID), null);
-  assert.equal((await schluesselZeilen(db, KUNDE)).length, 1);
+  assert.equal((await kennungsZeilen(db, KUNDE)).length, 1);
   await setzeAnbieterKennungAufZeile(db, call, SID);
   call.twilioSid = SID;
   assert.equal((await danach.attachActiveCall(SID, NACH_SID)).id, call.id);
@@ -151,7 +162,7 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   call.twilioSid = NEUE_SID;
   assert.equal(await spaeter.attachActiveCall(SID, NACH_SID), null);
   assert.equal((await jetzt.attachActiveCall(NEUE_SID, NACH_SID)).id, call.id);
-  assert.equal((await schluesselZeilen(db, KUNDE)).length, 2);
+  assert.equal((await kennungsZeilen(db, KUNDE)).length, 2);
 });
 
 test("SCHLUESSEL-8: mit dem Anruf verschwinden seine Schluessel", async () => {
@@ -159,7 +170,7 @@ test("SCHLUESSEL-8: mit dem Anruf verschwinden seine Schluessel", async () => {
   await mitMandanten(db);
   const a = await neueInstanz(db);
   const call = await legeAn(a, KUNDE, { twilioSid: SID });
-  assert.equal((await schluesselZeilen(db, KUNDE)).length, 2);
+  assert.equal((await schluesselZeilen(db, KUNDE)).length, 4);
   await db.query(`DELETE FROM call WHERE id = $1`, [call.id]);
   assert.deepEqual(await schluesselZeilen(db, KUNDE), []);
 });

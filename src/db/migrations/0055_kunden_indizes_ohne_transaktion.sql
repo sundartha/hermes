@@ -1,0 +1,14 @@
+SET lock_timeout = '10s';
+SET statement_timeout = '12s';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_seq_idx ON call (tenant_id, seq DESC);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_aktiv_idx ON call (tenant_id) WHERE status = 'active';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS call_tenant_started_at_idx ON call (tenant_id, started_at COLLATE "C");
+CREATE INDEX CONCURRENTLY IF NOT EXISTS transcript_segment_call_idx ON transcript_segment (call_id, id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS transcript_segment_tenant_idx ON transcript_segment (tenant_id, id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS usage_event_tenant_idx ON usage_event (tenant_id, id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS usage_event_call_idx ON usage_event (call_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS action_item_tenant_seq_idx ON action_item (tenant_id, seq DESC);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS action_item_call_idx ON action_item (call_id, seq);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS notification_tenant_seq_idx ON notification (tenant_id, seq DESC);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS number_tenant_idx ON number (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS call_cost_evidence_tenant_idx ON call_cost_evidence (tenant_id, id);

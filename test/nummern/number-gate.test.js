@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { EMERGENCY_SHORT_CODES } from "../../src/telephony/number-denylist.ts";
+import { EMERGENCY_SHORT_CODES } from "../../src/begriffe/number-denylist.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe, starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";

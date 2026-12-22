@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import express from "express";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/elevenlabs/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "../../src/elevenlabs/inbound-bridges.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
@@ -23,7 +23,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { makeCallFinish } from "../../src/telephony/call-finish.ts";
-import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { storeOpsFacade } from "../helpers.js";
@@ -224,7 +225,7 @@ function baueRouter({ store, spione, ersetzt = {} }) {
     webhookEvents: () => telnyxWebhookEvents,
     providerFromHeaders: () => null,
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     startInboundNachlauf: nieErwartet("startInboundNachlauf"),
     inboundBridges: { clearDeadlines: (callId) => spione.fristenGeloescht.push(callId) },

@@ -42,7 +42,7 @@ test("ci-issues-modi: das Werkzeug der bleibenden Modi exportiert genau deren Fu
 });
 
 test("ci-issues-modi: tools/github.mjs exportiert genau die Helfer, die übrige Werkzeuge lesen", () => {
-  assert.deepEqual(Object.keys(github).toSorted(), ["APPROVERS", "AUTOMATION_LOGIN", "alleSeiten", "api", "apiSenden", "ereignis", "geaenderteDateien", "jobLog"].toSorted(), "tools/github.mjs exportiert nur noch die Helfer für src-Herkunft, Freigabe und die CI-Issues");
+  assert.deepEqual(Object.keys(github).toSorted(), ["APPROVERS", "AUTOMATION_LOGIN", "alleSeiten", "api", "apiSenden", "jobLog"].toSorted(), "tools/github.mjs exportiert nur noch die Helfer für Deploy-Weg und die CI-Issues");
 });
 
 test("ci-issues-modi: das Werkzeug heißt tools/ci-issues.mjs, den alten Namen gibt es nicht mehr", () => {

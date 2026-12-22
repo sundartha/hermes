@@ -7,7 +7,8 @@ import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { DEFAULT_GREETING } from "../i18n/locales.ts";
 import { periodStartFromEnd } from "../begriffe/period.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { POOL_GRENZEN } from "../utils/pg-pool.ts";
+import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUSGANG_NAME = "0001_ausgang.sql";
@@ -63,7 +64,10 @@ const HALT_IN_ABO_ZUSTAND_NAME = "0050_halt_in_abo_zustand.sql";
 const NUMMERNKAUF_ANSPRUCH_NAME = "0051_nummernkauf_anspruch.sql";
 const NUMMERNKAUF_AUFGEGEBEN_NAME = "0052_nummernkauf_aufgegeben.sql";
 const NUMMERNZUSTAND_VIER_WERTE_NAME = "0053_nummernzustand_vier_werte.sql";
-const NUMMER_SCHLUESSEL_NACHBAR_NAME = "0054_nummer_schluessel_behaelt_nachbar.sql";
+const ANRUF_SCHLUESSEL_SUCHE_NAME = "0054_anruf_schluessel_suche.sql";
+const KUNDEN_INDIZES_NAME = "0055_kunden_indizes_ohne_transaktion.sql";
+const NUMMER_SCHLUESSEL_NACHBAR_NAME = "0056_nummer_schluessel_behaelt_nachbar.sql";
+const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
@@ -299,10 +303,48 @@ const MIGRATION_READERS = [
     read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMERNZUSTAND_VIER_WERTE_NAME), "utf8"),
   },
   {
+    name: ANRUF_SCHLUESSEL_SUCHE_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_SCHLUESSEL_SUCHE_NAME), "utf8"),
+  },
+  {
+    name: KUNDEN_INDIZES_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", KUNDEN_INDIZES_NAME), "utf8"),
+  },
+  {
     name: NUMMER_SCHLUESSEL_NACHBAR_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", NUMMER_SCHLUESSEL_NACHBAR_NAME), "utf8"),
   },
 ];
+
+const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
+const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;
+const UNGUELTIGER_INDEX_SQL = `SELECT 1 FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
+  WHERE c.relname = $1 AND c.relnamespace = ANY (current_schemas(false)::regnamespace[]) AND NOT x.indisvalid`;
+const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout, coalesce(current_setting('app.current_tenant', true), '') AS current_tenant";
+const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false), set_config('app.current_tenant', $3, false)";
+
+async function ungueltigenIndexEntfernen(db, anweisung) {
+  const treffer = INDEX_ANWEISUNG.exec(anweisung);
+  if (!treffer) return;
+  const name = treffer[1];
+  const { rows } = await db.query(UNGUELTIGER_INDEX_SQL, [name]);
+  if (rows.length > 0) await db.query(`DROP INDEX CONCURRENTLY IF EXISTS "${name}"`);
+}
+
+async function runWithoutTransaction(db, entry) {
+  const zeilen = entry.read().split("\n");
+  const anweisungen = zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile !== "");
+  const { rows } = await db.query(FRISTEN_LESEN_SQL);
+  try {
+    await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
+    for (const anweisung of anweisungen) {
+      await ungueltigenIndexEntfernen(db, anweisung);
+      await db.query(anweisung);
+    }
+  } finally {
+    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout, rows[0].current_tenant]);
+  }
+}
 
 function migrationTexts() {
   return MIGRATION_READERS.map((entry) => entry.read());
@@ -313,7 +355,10 @@ export function schemaDdl() {
 }
 
 export async function applySchema(db) {
-  for (const text of migrationTexts()) await db.exec(text);
+  for (const entry of MIGRATION_READERS) {
+    if (ohneTransaktion(entry)) await runWithoutTransaction(db, entry);
+    else await db.exec(entry.read());
+  }
 }
 
 function checksumOf(entry) {
@@ -363,7 +408,17 @@ async function execInPlatformScope(db, entry) {
   await db.exec(entry.read());
 }
 
+async function applyOneWithoutTransaction(db, index, entry) {
+  try {
+    await runWithoutTransaction(db, entry);
+  } catch (err) {
+    throw new Error(`Migration fehlgeschlagen (${entry.name}): ${err.message}`, { cause: err });
+  }
+  await recordMigration(db, index, entry);
+}
+
 async function applyOne(db, index, entry) {
+  if (ohneTransaktion(entry)) return applyOneWithoutTransaction(db, index, entry);
   await db.query("BEGIN");
   try {
     await execInPlatformScope(db, entry);
@@ -386,21 +441,28 @@ async function applyPendingMigrations(db) {
 
 const MIGRATIONSNAMEN_TRENNER = ", ";
 
-async function applyMigrations(db) {
-  if (await versionsTableExists(db)) return applyPendingMigrations(db);
+async function applyFirstRun(db, entries) {
   await db.query("BEGIN");
   try {
     await db.query("SELECT set_config('lock_timeout', $1, true)", [TAKEOVER_LOCK_TIMEOUT]);
-    for (const entry of MIGRATION_READERS) await execInPlatformScope(db, entry);
-    for (const [index, entry] of MIGRATION_READERS.entries()) {
+    for (const entry of entries) await execInPlatformScope(db, entry);
+    for (const [index, entry] of entries.entries()) {
       await recordMigration(db, index, entry);
     }
     await db.query("COMMIT");
   } catch (err) {
     await db.query("ROLLBACK");
-    const names = MIGRATION_READERS.map((entry) => entry.name).join(MIGRATIONSNAMEN_TRENNER);
+    const names = entries.map((entry) => entry.name).join(MIGRATIONSNAMEN_TRENNER);
     throw new Error(`Migration fehlgeschlagen (${names}): ${err.message}`, { cause: err });
   }
+}
+
+async function applyMigrations(db) {
+  if (await versionsTableExists(db)) return applyPendingMigrations(db);
+  const firstOutside = MIGRATION_READERS.findIndex(ohneTransaktion);
+  const inTransaction = firstOutside === -1 ? MIGRATION_READERS : MIGRATION_READERS.slice(0, firstOutside);
+  await applyFirstRun(db, inTransaction);
+  if (firstOutside !== -1) await applyPendingMigrations(db);
 }
 
 export const KENNZAHLEN_LESER_ROLLE = "kennzahlen_leser";
@@ -598,12 +660,21 @@ async function seedDefaultsInTenantScope(db, tenantId) {
 const MIGRATION_LOCK_CLASS = 72;
 const MIGRATION_LOCK_OBJECT = 1;
 const MIGRATION_LOCK_KEY = [MIGRATION_LOCK_CLASS, MIGRATION_LOCK_OBJECT];
+const MIGRATION_LOCK_RETRY_MS = 500;
+
+async function tryMigrationLock(db) {
+  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
+  return rows[0].got;
+}
 
 async function acquireMigrationLock(db) {
-  const { rows } = await db.query("SELECT pg_try_advisory_lock($1, $2) AS got", MIGRATION_LOCK_KEY);
-  if (rows[0].got) return;
+  if (await tryMigrationLock(db)) return;
   console.log("[migrate] Migrationssperre belegt, warte auf die andere Instanz");
-  await db.query("SELECT pg_advisory_lock($1, $2)", MIGRATION_LOCK_KEY);
+  const frist = jetztMs() + POOL_GRENZEN.startStatementTimeoutMs;
+  do {
+    if (jetztMs() >= frist) throw new Error("Migrationssperre nach der Startfrist nicht frei geworden");
+    await schlafe(MIGRATION_LOCK_RETRY_MS);
+  } while (!(await tryMigrationLock(db)));
 }
 
 async function releaseMigrationLock(db) {

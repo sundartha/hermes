@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { leseWav } from "../../scripts/iel-mess-audio.mjs";
-import { EL_BEGRUESSUNGSLAUT_PFAD } from "../../src/elevenlabs/inbound-rueckfall.ts";
+import { EL_BEGRUESSUNGSLAUT_PFAD } from "../../src/begriffe/anrufe.ts";
 import { config } from "../../src/config.ts";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

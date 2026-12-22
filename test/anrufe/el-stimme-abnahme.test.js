@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { providerVoicemailMessage } from "../../src/anrufe/start/anrufstart.ts";
+import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
-const TEMPLATE_REL = "elevenlabs/agent_configs/outbound-agent.template.json";
 const BEFUNDE_REL = "test/fixtures/el-stimme-befunde.md";
 const LANGS = Object.keys(LOCALES);
 
@@ -39,23 +39,17 @@ const VOICEMAIL_GRUNDZEILE = "Ich rufe wegen einer Terminfrage an.";
 
 const BASE_LANGUAGE = "en";
 
-const AENDERUNGSWEG_MARKER = "SOLL aendern NUR in dieser Vorlage";
-
-const template = () =>
-  JSON.parse(readFileSync(new URL(`../../${TEMPLATE_REL}`, import.meta.url), "utf8"));
 
 const masterPromptOf = (vorlage) => {
-  const agentSection = vorlage.agent?.conversation_config?.agent ?? {};
+  const agentSection = vorlage.conversation_config?.agent ?? {};
   return agentSection.prompt?.prompt ?? "";
 };
 const softTimeoutConfig = (vorlage) => {
-  const turn = vorlage.agent?.conversation_config?.turn ?? {};
+  const turn = vorlage.conversation_config?.turn ?? {};
   return turn.soft_timeout_config ?? {};
 };
 const softTimeoutOverrideOf = (vorlage) =>
   softTimeoutConfig(vorlage).llm_generated_message_prompt_override ?? null;
-const besitzEintrag = (vorlage, feld) =>
-  vorlage._besitz.felder.find((eintrag) => eintrag.feld === feld) ?? null;
 const overrideKarte = (vorlage) =>
   vorlage.platform_settings?.overrides?.conversation_config_override ?? {};
 
@@ -76,7 +70,7 @@ const voicemailMessageOf = (agentSection) => {
 };
 
 const assertArt50FelderUnberuehrt = (vorlage) => {
-  const conversationConfig = vorlage.agent.conversation_config;
+  const conversationConfig = vorlage.conversation_config;
   const agentSection = conversationConfig.agent;
   assert.equal(
     agentSection.first_message,
@@ -125,31 +119,6 @@ const allNewRuleTexts = () => [
   ...LANGS.flatMap((lang) => [SPEECH_B1[lang], SPEECH_B2[lang]]),
 ];
 
-const assertBesitzWertPin = (vorlage, feld, blatt) => {
-  const eintrag = besitzEintrag(vorlage, feld);
-  assert.ok(eintrag, `der Besitz-Eintrag "${feld}" fehlt in _besitz.felder`);
-  assert.equal(eintrag.art, "wert", `"${feld}" muss art "wert" tragen (exakter Wertvergleich)`);
-  assert.deepEqual(
-    eintrag.vorlage,
-    [`agent.conversation_config.turn.soft_timeout_config.${blatt}`],
-    `"${feld}" muss genau den Vorlagen-Pfad auf ${blatt} vergleichen`,
-  );
-  assert.deepEqual(
-    eintrag.live,
-    [`conversation_config.turn.soft_timeout_config.${blatt}`],
-    `"${feld}" muss genau den Live-Pfad auf ${blatt} vergleichen`,
-  );
-  assert.equal(
-    eintrag.ausgenommen,
-    undefined,
-    `"${feld}" darf keine Ausnahme tragen - sonst waere die Bewachung stumm`,
-  );
-  assert.ok(
-    eintrag._hinweis?.includes(AENDERUNGSWEG_MARKER),
-    `"${feld}" muss den Aenderungsweg nennen (${AENDERUNGSWEG_MARKER})`,
-  );
-};
-
 test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungsfelder und [el-tags]-Trefferzahl stehen als Zahlen", () => {
   const befunde = readFileSync(new URL(`../../${BEFUNDE_REL}`, import.meta.url), "utf8");
 
@@ -174,25 +143,27 @@ test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungs
   );
 });
 
-test("[abgenommen AS2] Vorlage traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
-  const vorlage = template();
+test("[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
+  for (const datei of AGENT_DATEIEN) {
+    const vorlage = ladeAgentDatei(datei);
 
-  assert.ok(
-    masterPromptOf(vorlage).includes(B1_RULE),
-    "der Master-Prompt der Vorlage traegt die B1-Regel (Deliver content exactly once ...)",
-  );
-  assert.ok(
-    masterPromptOf(vorlage).includes(B2_RULE),
-    "der Master-Prompt der Vorlage traegt die B2-Ergaenzung (Convey mood through word choice ...)",
-  );
+    assert.ok(
+      masterPromptOf(vorlage).includes(B1_RULE),
+      `${datei}: der Master-Prompt traegt die B1-Regel (Deliver content exactly once ...)`,
+    );
+    assert.ok(
+      masterPromptOf(vorlage).includes(B2_RULE),
+      `${datei}: der Master-Prompt traegt die B2-Ergaenzung (Convey mood through word choice ...)`,
+    );
 
-  assert.equal(
-    softTimeoutOverrideOf(vorlage),
-    OVERRIDE_NEU,
-    "llm_generated_message_prompt_override muss exakt den neuen Wortlaut tragen (kein Ankündigen, kein Floskel-Verbot mehr)",
-  );
+    assert.equal(
+      softTimeoutOverrideOf(vorlage),
+      OVERRIDE_NEU,
+      `${datei}: llm_generated_message_prompt_override muss exakt den neuen Wortlaut tragen (kein Ankündigen, kein Floskel-Verbot mehr)`,
+    );
 
-  assertArt50FelderUnberuehrt(vorlage);
+    assertArt50FelderUnberuehrt(vorlage);
+  }
 });
 
 test("[abgenommen AS3] alle drei i18n-speechRules (de/en/fr) tragen die B1-Zeile UND die B2-Zeile", () => {
@@ -229,39 +200,40 @@ test("[abgenommen AS4] keiner der neuen Regeltexte enthaelt ein eckiges Klammer-
       `der gerenderte speechRules-Block (${lang}) enthaelt ein eckiges Klammer-Zeichen`,
     );
   }
-  assert.ok(
-    bracketFree(softTimeoutOverrideOf(template())),
-    "der soft_timeout-Override enthaelt ein eckiges Klammer-Zeichen",
-  );
+  for (const datei of AGENT_DATEIEN) {
+    assert.ok(
+      bracketFree(softTimeoutOverrideOf(ladeAgentDatei(datei))),
+      `${datei}: der soft_timeout-Override enthaelt ein eckiges Klammer-Zeichen`,
+    );
+  }
 });
 
-test("[abgenommen AS5] Vorlage pinnt die zwei Filler-Stellschrauben als Besitz (Feldname, beide Pfade, SOLL-Wert, Aenderungsweg) und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false", () => {
-  const vorlage = template();
+test("[abgenommen AS5] jede Agent-Datei traegt die zwei Filler-Stellschrauben und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false", () => {
+  for (const datei of AGENT_DATEIEN) {
+    const vorlage = ladeAgentDatei(datei);
 
-  assertBesitzWertPin(vorlage, "soft_timeout_llm_filler", "use_llm_generated_message");
-  assertBesitzWertPin(vorlage, "soft_timeout_filler_limit", "max_soft_timeouts_per_generation");
+    assert.equal(
+      softTimeoutConfig(vorlage).use_llm_generated_message,
+      true,
+      `${datei}: use_llm_generated_message muss SOLL true tragen (LIVE-Messwert ST0/ST2)`,
+    );
+    assert.equal(
+      softTimeoutConfig(vorlage).max_soft_timeouts_per_generation,
+      1,
+      `${datei}: max_soft_timeouts_per_generation muss SOLL 1 tragen (LIVE-Messwert ST2)`,
+    );
 
-  assert.equal(
-    softTimeoutConfig(vorlage).use_llm_generated_message,
-    true,
-    "use_llm_generated_message muss SOLL true tragen (LIVE-Messwert ST0/ST2)",
-  );
-  assert.equal(
-    softTimeoutConfig(vorlage).max_soft_timeouts_per_generation,
-    1,
-    "max_soft_timeouts_per_generation muss SOLL 1 tragen (LIVE-Messwert ST2)",
-  );
-
-  assert.equal(
-    overrideKarte(vorlage).tts.supported_voices,
-    false,
-    "tts.supported_voices muss false in der Erlaubnis-Karte stehen (keine Erweiterung)",
-  );
-  assert.equal(
-    overrideKarte(vorlage).turn.soft_timeout_config.additional_soft_timeout_messages,
-    false,
-    "turn.soft_timeout_config.additional_soft_timeout_messages muss false in der Erlaubnis-Karte stehen (keine Erweiterung)",
-  );
+    assert.equal(
+      overrideKarte(vorlage).tts.supported_voices,
+      false,
+      `${datei}: tts.supported_voices muss false in der Erlaubnis-Karte stehen (keine Erweiterung)`,
+    );
+    assert.equal(
+      overrideKarte(vorlage).turn.soft_timeout_config.additional_soft_timeout_messages,
+      false,
+      `${datei}: turn.soft_timeout_config.additional_soft_timeout_messages muss false in der Erlaubnis-Karte stehen (keine Erweiterung)`,
+    );
+  }
 });
 
 test("[abgenommen AS6] Drift-Lauf Exit-Code 0 nach dem Push als 'ST2 Push-Protokoll' im Befund-Doc dokumentiert", () => {

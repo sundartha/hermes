@@ -16,7 +16,7 @@ import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { sendBootstrapAlertSms } from "./telephony/alert-sms.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
-import { terminateAndBillCall, hangUpAction, billThunk } from "./telephony/call-termination.ts";
+import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./telephony/call-termination.ts";
 import { makeCallFinish } from "./telephony/call-finish.ts";
 import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./telephony/outage-report.ts";
@@ -146,6 +146,8 @@ const callFinishOhneUrteil = makeCallFinish({
 });
 
 const abschluesse = zaehleAbschluesse();
+export const abrechnungsverfolgung = erzeugeAbrechnungsverfolgung();
+const { terminateAndBillCall } = abrechnungsverfolgung;
 const callFinish = {
   ...callFinishOhneUrteil,
   finishCall: abschluesse.umhuelle(
@@ -270,6 +272,7 @@ const telemetrie = await starteTelemetrie({
 const deps = {
   config,
   texte: erzeugeTexte(),
+  abrechnungsverfolgung,
   abschluesse,
   store,
   audit,
