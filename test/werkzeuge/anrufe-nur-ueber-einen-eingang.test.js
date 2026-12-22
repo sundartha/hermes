@@ -329,14 +329,13 @@ test("Anrufe-Eingang: INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER und 
   assert.equal(begriffe.ELEVENLABS_INIT_PATH, "/webhooks/elevenlabs/init", "der Pfad des Init-Webhooks bleibt gleich");
 });
 
-test("Anrufe-Eingang: die Init-Route liefert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER mit denselben Werten wie src/begriffe/anrufe.ts", async () => {
+test("Anrufe-Eingang: die Init-Route exportiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht, nur src/begriffe/anrufe.ts liefert sie", async () => {
   const route = await import("../../src/routes/webhooks-elevenlabs-init.ts");
-  const begriffe = await import("../../src/begriffe/anrufe.ts");
-  const abweichend = KONSTANTEN_DER_ROUTE.filter((name) => begriffe[name] === undefined || route[name] !== begriffe[name]);
+  const nochExportiert = KONSTANTEN_DER_ROUTE.filter((name) => route[name] !== undefined);
   assert.deepEqual(
-    abweichend,
+    nochExportiert,
     [],
-    `src/routes/webhooks-elevenlabs-init.ts reicht diese Konstanten nicht mit dem Wert aus ${BEGRIFFE_ANRUFE} weiter: ${abweichend.join(", ")}`,
+    `src/routes/webhooks-elevenlabs-init.ts exportiert diese Konstanten noch, sie kommen nur aus ${BEGRIFFE_ANRUFE}: ${nochExportiert.join(", ")}`,
   );
   assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", "die Route selbst bleibt am alten Ort");
 });
@@ -352,6 +351,7 @@ const DEFINIERT = "definiert";
 const WEITERGEREICHT = "weitergereicht";
 const WEITERGEREICHT_AUS_BEGRIFFEN = "weitergereicht aus src/begriffe/anrufe.ts";
 const ALLES_WEITERGEREICHT = "export * weitergereicht";
+const IMPORTIERT_AUS_BEGRIFFEN = "importiert aus src/begriffe/anrufe.ts";
 
 async function stellenDerKonstanten() {
   const eslint = new ESLint({
@@ -374,6 +374,10 @@ async function stellenDerKonstanten() {
             message: WEITERGEREICHT_AUS_BEGRIFFEN,
           },
           { selector: "ExportAllDeclaration", message: ALLES_WEITERGEREICHT },
+          {
+            selector: `ImportDeclaration[source.value='${QUELLE_DER_WEITERLEITUNG}'] > ImportSpecifier[imported.name=${NAMEN_DER_KONSTANTEN}]`,
+            message: IMPORTIERT_AUS_BEGRIFFEN,
+          },
         ],
       },
     },
@@ -394,7 +398,9 @@ async function stellenDerKonstanten() {
 test("Anrufe-Eingang: INBOUND_PATH und EL_BEGRUESSUNGSLAUT_PFAD werden am früheren Ort weder definiert noch weitergereicht", async () => {
   const stellen = await stellenDerKonstanten();
   const funde = FRUEHERE_ORTE_DER_KONSTANTEN.flatMap((pfad) =>
-    (stellen.get(pfad) ?? []).map(({ art, zeile }) => `${pfad}:${String(zeile)} ${art}`),
+    (stellen.get(pfad) ?? [])
+      .filter(({ art }) => art !== IMPORTIERT_AUS_BEGRIFFEN)
+      .map(({ art, zeile }) => `${pfad}:${String(zeile)} ${art}`),
   );
   assert.deepEqual(
     funde,
@@ -403,32 +409,21 @@ test("Anrufe-Eingang: INBOUND_PATH und EL_BEGRUESSUNGSLAUT_PFAD werden am frühe
   );
 });
 
-test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht selbst und reicht sie nur mit der einen Zeile aus src/begriffe/anrufe.ts weiter", async () => {
+test("Anrufe-Eingang: die Init-Route definiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht selbst, reicht sie nicht weiter und importiert beide aus src/begriffe/anrufe.ts", async () => {
   const stellen = (await stellenDerKonstanten()).get(INIT_ROUTE) ?? [];
   const verboten = stellen
-    .filter(({ art }) => art === DEFINIERT || art === ALLES_WEITERGEREICHT)
+    .filter(({ art }) => art !== IMPORTIERT_AUS_BEGRIFFEN && art !== WEITERGEREICHT_AUS_BEGRIFFEN)
     .map(({ art, zeile }) => `${INIT_ROUTE}:${String(zeile)} ${art}`);
   assert.deepEqual(
     verboten,
     [],
-    `${INIT_ROUTE} definiert die Konstanten nicht selbst und reicht nichts mit export * weiter; gefunden: ${verboten.join(", ")}`,
+    `${INIT_ROUTE} definiert die Konstanten nicht selbst und reicht sie nicht weiter, auch nicht mit export *; gefunden: ${verboten.join(", ")}`,
   );
-  const weitergereicht = stellen.filter(({ art }) => art === WEITERGEREICHT);
-  const ausBegriffen = stellen.filter(({ art }) => art === WEITERGEREICHT_AUS_BEGRIFFEN);
+  const importiert = stellen.filter(({ art }) => art === IMPORTIERT_AUS_BEGRIFFEN);
   assert.equal(
-    weitergereicht.length,
+    importiert.length,
     KONSTANTEN_DER_ROUTE.length,
-    `${INIT_ROUTE} reicht genau ${KONSTANTEN_DER_ROUTE.join(" und ")} weiter`,
-  );
-  assert.equal(
-    ausBegriffen.length,
-    weitergereicht.length,
-    `${INIT_ROUTE} reicht die Konstanten nur aus ${BEGRIFFE_ANRUFE} weiter`,
-  );
-  assert.equal(
-    new Set(weitergereicht.map(({ zeile }) => zeile)).size,
-    1,
-    `${INIT_ROUTE} reicht beide Konstanten mit genau einer Zeile weiter`,
+    `${INIT_ROUTE} importiert ${KONSTANTEN_DER_ROUTE.join(" und ")} aus ${BEGRIFFE_ANRUFE}`,
   );
 });
 
