@@ -62,7 +62,7 @@ export interface AnspruchAnfrage<A = unknown, V = object> {
   platz: Platzanfrage;
   wartet: boolean;
   pruefe: (leser: Leser<A>) => Promise<V | null | undefined>;
-  messung?: Messung | undefined;
+  messung: Messung;
 }
 
 export type AnspruchErgebnis<A = Anruf, V = object> =
