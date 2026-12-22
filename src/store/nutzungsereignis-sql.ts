@@ -109,16 +109,17 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
     protokoll.error(FEHLER, grund);
   };
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden = fehlerMelden): Promise<T | null> {
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden = fehlerMelden, direkt = false): Promise<T | null> {
     try {
-      return await einreihen((client) => inTransaktion(client, tenantId, arbeit));
+      const lauf = (client: Client) => inTransaktion(client, tenantId, arbeit);
+      return await (direkt && runner ? runner.withClient(lauf) : einreihen(lauf));
     } catch (fehler) {
       melden(fehlerText(fehler));
       return null;
     }
   }
 
-  async function jetztSchreiben(ereignisse: Nutzungsereignis[]): Promise<Set<string>> {
+  async function jetztSchreiben(ereignisse: Nutzungsereignis[], direkt = false): Promise<Set<string>> {
     const gescheitert = new Set<string>();
     const offene = ereignisse.filter((ereignis) => !(ereignis.stripeMeterSent && inTabelleGesendet.has(ereignis.id)));
     const jeMandant = Map.groupBy(offene, (ereignis) => ereignis.tenantId);
@@ -128,7 +129,7 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
         const geschrieben = await ausfuehren(tenantId, async (client) => {
           for (const zeile of zeilen) await client.query(SCHREIBEN_SQL, zeile);
           return true;
-        });
+        }, fehlerMelden, direkt);
         if (geschrieben === null) {
           gescheitert.add(tenantId);
           return;
@@ -151,14 +152,14 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
     },
     schreiben: (ereignisse) => jetztSchreiben(ereignisse),
     schreibenPflicht: async (ereignis) => {
-      if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
+      if ((await jetztSchreiben([ereignis], true)).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
     },
     schreibenEinmal: async (ereignis) => {
       const { tenantId, callId, quantity, costCents } = ereignis;
       const verlustMelden = (grund: string): void => {
         protokoll.error(VERLOREN, `mandant=${tenantId} anruf=${String(callId)} menge=${String(quantity)} cost_cents=${String(costCents)}`, grund);
       };
-      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden);
+      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden, true);
       return geschrieben !== null;
     },
     nachladen: async (tenantId, abIso) => {
