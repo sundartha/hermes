@@ -140,7 +140,6 @@ const leitungsplaetzeMit = (entscheidung, aufrufe) => ({
     aufrufe.belegen.push(anfrage);
     return { entscheidung };
   },
-  belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
   freigeben: () => {},
 });
 

@@ -105,14 +105,6 @@ export function makePostgresLeitungsplaetze(runner) {
 
   const unterSperre = (callId, belegen) => inTransaktion((client) => belegen(client), callId);
 
-  async function belegenWartend({ callId, tenantId }) {
-    try {
-      return await unterSperre(callId, (client) => belegeAufVerbindung({ client, art: PLATZART.WARTEND, anfrage: { callId, tenantId } }));
-    } catch (fehler) {
-      return imZweifelVoll(fehler).entscheidung;
-    }
-  }
-
   async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
     try {
       const grenzen = await ladeGrenzen();
@@ -151,5 +143,5 @@ export function makePostgresLeitungsplaetze(runner) {
     return new Set(rows.map((zeile) => zeile.callId));
   }
 
-  return { pruefenAusgehend, belegenAusgehend, belegenWartend, belegenEingehend, freigeben, belegung, belegteAnrufe };
+  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, freigeben, belegung, belegteAnrufe };
 }

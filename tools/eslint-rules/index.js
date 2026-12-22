@@ -37,6 +37,7 @@ const WOERTER = new Map([
   ["tts-anbieterpfad", /v1\/text-to-speech/],
   ["el-override-schreiben", /^conversation_config_override$/],
   ["zustand-aktiv", /^active$/],
+  ["sitzungssperre", /pg_advisory_(lock\(|unlock)/],
   ["anbieter-auflegen", /^(endCallViaCallControl|endCall)$/],
 ]);
 
