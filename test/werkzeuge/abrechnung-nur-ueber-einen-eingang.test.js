@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -206,6 +206,47 @@ test("Abrechnung-Eingang: der Eingang src/billing/eingang.ts gehört zum Baustei
   );
 });
 
+const UMZUG = [
+  { frueher: "src/llm-usage.js", jetzt: "src/billing/llm-usage.js" },
+  { frueher: "src/elevenlabs/kosten-beleg.ts", jetzt: "src/billing/kosten-beleg.ts" },
+];
+const QUELLEN_NACH_UMZUG = ["src/billing/", ...ROUTEN_DES_BEREICHS];
+const JAVASCRIPT_BESTAND_EINTRAEGE = 106;
+
+test("Abrechnung-Eingang: llm-usage.js und kosten-beleg.ts liegen mit unverändertem Namen unter src/billing/ und nicht mehr am früheren Ort", () => {
+  const vorhanden = (pfad) => existsSync(join(WURZEL, pfad));
+  const fehlen = UMZUG.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
+  assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter src/billing/: ${fehlen.join(", ")}`);
+  const frueher = UMZUG.map(({ frueher }) => frueher).filter(vorhanden);
+  assert.deepEqual(frueher, [], `diese Dateien liegen noch am früheren Ort: ${frueher.join(", ")}`);
+});
+
+test("Abrechnung-Eingang: der Baustein abrechnung besteht genau aus src/billing/ und den zwei Routen der Abrechnung", () => {
+  assert.deepEqual(
+    abrechnung.quellen,
+    QUELLEN_NACH_UMZUG,
+    `quellen von abrechnung nennt nur ${QUELLEN_NACH_UMZUG.join(", ")}, bekommen: ${JSON.stringify(abrechnung.quellen)}`,
+  );
+});
+
+test("Abrechnung-Eingang: javascriptBestand nennt src/billing/llm-usage.js statt src/llm-usage.js, und die Liste behält 106 Einträge", () => {
+  const [llmUsage] = UMZUG;
+  assert.ok(
+    roh.javascriptBestand.includes(llmUsage.jetzt),
+    `javascriptBestand nennt ${llmUsage.jetzt}`,
+  );
+  assert.equal(
+    roh.javascriptBestand.includes(llmUsage.frueher),
+    false,
+    `javascriptBestand nennt ${llmUsage.frueher} nicht mehr`,
+  );
+  assert.equal(
+    roh.javascriptBestand.length,
+    JAVASCRIPT_BESTAND_EINTRAEGE,
+    `javascriptBestand behält ${JAVASCRIPT_BESTAND_EINTRAEGE} Einträge`,
+  );
+});
+
 test("Abrechnung-Eingang: importiert die Selbstbedienung src/billing/metering.ts direkt, meldet die Prüfung genau einmal „ist kein Eingang von abrechnung“", () => {
   const zeilen = keinEingangZeilen(befunde([{ von: SELBSTBEDIENUNG, nach: INNERE_DATEI }]));
   assert.equal(
@@ -307,7 +348,7 @@ const VORHANDEN = new Set([
   EINGANG,
   "src/billing/metering.ts",
   "src/billing/stripe.ts",
-  "src/llm-usage.js",
+  "src/billing/llm-usage.js",
   "src/billing/webhook.ts",
 ]);
 
@@ -319,12 +360,12 @@ test("Abrechnung-Eingang: ein mit join aus Teilen zusammengesetzter Pfad auf ein
   ]);
 });
 
-test("Abrechnung-Eingang: ein Kindskript mit Platzhalter-Pfad auf src/llm-usage.js zählt als Ladung am Eingang vorbei", () => {
+test("Abrechnung-Eingang: ein Kindskript mit Platzhalter-Pfad auf src/billing/llm-usage.js zählt als Ladung am Eingang vorbei", () => {
   const kindskript =
-    'const skript = `import { bookTokenUsage } from "${WURZEL}/src/llm-usage.js";`;';
+    'const skript = `import { bookTokenUsage } from "${WURZEL}/src/billing/llm-usage.js";`;';
   assert.deepEqual(
     amEingangVorbei("test/probe/kind.test.js", geladenePfade(kindskript, VORHANDEN)),
-    ["src/llm-usage.js"],
+    ["src/billing/llm-usage.js"],
   );
 });
 
