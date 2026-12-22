@@ -46,6 +46,7 @@ function erwartet(bleibt) {
 async function hochfahren({ store, runner }) {
   const app = express();
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: webLoginBasisKonfiguration("https://api.workos.test"),
     store,

@@ -89,6 +89,7 @@ async function eigenerLaufenderAnruf(store, { tenantId, from = NUMMER }) {
 async function zeitplaeneAnmelden({ store, runner }) {
   const laeufe = new Map();
   const { zeitplaeneAnmelden: anmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: webLoginBasisKonfiguration("https://api.workos.test"),
     store,

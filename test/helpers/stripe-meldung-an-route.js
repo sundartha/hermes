@@ -44,6 +44,7 @@ export function speicherMitStripeKunde(store, { tenant, kunde = `cus_${tenant}` 
 
 export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abhaengigkeiten }) {
   const route = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: ROUTEN_KONFIG,
     messaging: null,
     accounts: { setStatus: async () => {} },
