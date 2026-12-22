@@ -151,12 +151,14 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
   });
 });
 
-const START_MS = 1_800_000_000_000;
-const SEKUNDE_MS = 1000;
 const EL_ABLAUF_S = 600;
 const PUFFER_S = 120;
 const LANGE_DAUER_S = 1800;
-const ABLAUF_MS = (EL_ABLAUF_S + PUFFER_S) * SEKUNDE_MS;
+const ABLAUF_S = EL_ABLAUF_S + PUFFER_S;
+const SPIELRAUM_S = 60;
+const EL_PLAETZE_SQL = `SELECT extract(epoch FROM ablauf_um - now())::float AS rest_s FROM leitungsplatz
+  WHERE anbieter = 'elevenlabs' AND richtung = 'ausgehend'`;
+const ZEIT_VERGEHT_SQL = "UPDATE leitungsplatz SET ablauf_um = ablauf_um - make_interval(secs => $1)";
 
 const S19_MANDANTEN = 100;
 
@@ -181,7 +183,7 @@ const routenConfig = withConfigNamespaces({
 });
 
 async function starteElRoute(leitungsplaetze) {
-  const { store: pgStore } = await makePgTestStore();
+  const { store: pgStore, db } = await makePgTestStore();
   const nummern = [];
   const store = {
     ...pgStore,
@@ -242,7 +244,8 @@ async function starteElRoute(leitungsplaetze) {
     });
     return res.status;
   };
-  return { post, stop: () => new Promise((resolve) => server.close(resolve)) };
+  const sql = (text, werte) => db.query(text, werte);
+  return { post, sql, stop: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 test("S19: der ElevenLabs-Platz eines Anrufs mit max_duration_s 1800 wird nach 600 s plus 120 s frei, nicht erst nach der Hoechstdauer", async () => {
@@ -253,16 +256,18 @@ test("S19: der ElevenLabs-Platz eines Anrufs mit max_duration_s 1800 wird nach 6
     CONSULT_ENABLED: "false",
     METRICS_ENABLED: "false",
   });
-  let jetzt = START_MS;
-  const leitungsplaetze = makeLeitungsplaetze({ jetztMs: () => jetzt });
-  const route = await starteElRoute(leitungsplaetze);
+  const route = await starteElRoute(makeLeitungsplaetze());
   try {
     for (let nummer = 1; nummer <= EL_PLAETZE_NUTZBAR; nummer += 1)
       assert.equal(await route.post(nummer), HTTP_OK, `Anruf ${nummer} belegt einen Platz`);
     assert.equal(await route.post(EL_PLAETZE_NUTZBAR + 1), HTTP_UNAVAILABLE, "der fuenfte Anruf findet keinen Platz");
-    jetzt = START_MS + ABLAUF_MS - 1;
-    assert.equal(await route.post(EL_PLAETZE_NUTZBAR + 2), HTTP_UNAVAILABLE, "eine Millisekunde vor dem Ablauf sind alle Plaetze belegt");
-    jetzt = START_MS + ABLAUF_MS;
+    const { rows } = await route.sql(EL_PLAETZE_SQL);
+    assert.equal(rows.length, EL_PLAETZE_NUTZBAR, "jeder angenommene Anruf haelt einen ElevenLabs-Platz in der Tabelle");
+    for (const { rest_s: restS } of rows)
+      assert.ok(restS > ABLAUF_S - SPIELRAUM_S && restS <= ABLAUF_S, `Platz laeuft nach ${ABLAUF_S} s ab, nicht nach ${LANGE_DAUER_S} s (Rest ${restS} s)`);
+    await route.sql(ZEIT_VERGEHT_SQL, [ABLAUF_S - SPIELRAUM_S]);
+    assert.equal(await route.post(EL_PLAETZE_NUTZBAR + 2), HTTP_UNAVAILABLE, "kurz vor dem Ablauf sind alle Plaetze belegt");
+    await route.sql(ZEIT_VERGEHT_SQL, [SPIELRAUM_S]);
     for (let nummer = 1; nummer <= EL_PLAETZE_NUTZBAR; nummer += 1)
       assert.equal(await route.post(10 + nummer), HTTP_OK, `zur Ablaufzeit ist Platz ${nummer} frei`);
     assert.equal(await route.post(20), HTTP_UNAVAILABLE, "und genau viermal belegt");

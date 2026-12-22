@@ -1,10 +1,10 @@
-import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT } from "../../src/store.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -14,6 +14,9 @@ import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemei
 const TENANT = "T";
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const FROM = "+491700000000";
+const ANRUFE_SQL = "SELECT id FROM call ORDER BY started_at, id";
+const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
+  VALUES ($1, 'warteschlange', $2, now() + interval '1 hour', 'wartend')`;
 
 let makeCallRoutes;
 
@@ -27,7 +30,8 @@ before(async () => {
 });
 
 async function baueStore(protokoll) {
-  const { store: echt } = await makePgTestStore();
+  const { store: echt, db: datenbank } = await makePgTestStore();
+  await legeMandantAn(echt, TENANT);
   const nummer = (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" });
   const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false };
   const basis = {
@@ -52,11 +56,6 @@ async function baueStore(protokoll) {
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     releaseOutboundReserveCents: () => true,
-    persistCall: async () => {},
-    createCall: (felder) => {
-      protokoll.angelegt.push({ ...felder });
-      return protokoll.angelegt.at(-1);
-    },
     recordCostProfile: () => {},
     leseCall: async (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
     getCall: (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
@@ -65,23 +64,35 @@ async function baueStore(protokoll) {
     endCallRecord: () => {},
     save: () => {},
   };
-  return mitSperreGelesen(Object.assign(echt, basis));
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
+}
+
+async function belegeWarteplaetze(datenbank, warteplatz) {
+  if (warteplatz !== LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL) return;
+  for (let index = 0; index < WARTENDE_GESAMT; index += 1) await datenbank.query(WARTEPLATZ_SQL, [`wartet_${index}`, `t_wartet_${index}`]);
+}
+
+async function angelegteAnrufe(store, datenbank) {
+  const { rows } = await datenbank.query(ANRUFE_SQL);
+  return Promise.all(rows.map((zeile) => store.leseCallUngebunden(zeile.id)));
 }
 
 async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
   const protokoll = { angelegt: [], gruende: [], eingereiht: 0 };
   const attrappe = vorspannDiAttrappe();
   const voll = LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
+  const { store, datenbank } = await baueStore(protokoll);
+  await belegeWarteplaetze(datenbank, warteplatz);
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...attrappe,
-      store: await baueStore(protokoll),
+      store,
       leitungsplaetze: {
         pruefenAusgehend: async () => voll,
         belegenAusgehend: async () => ({ entscheidung: voll }),
-        belegenWartend: async () => warteplatz,
+        belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
         freigeben: () => {},
       },
       config: withConfigNamespaces({
@@ -151,7 +162,9 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEI
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: "+491711234567", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
     });
-    return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, protokoll };
+    const body = await res.json();
+    protokoll.angelegt.push(...(await angelegteAnrufe(store, datenbank)));
+    return { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, protokoll };
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

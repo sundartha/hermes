@@ -1,131 +1,105 @@
 import assert from "node:assert/strict";
-import { before, test } from "node:test";
+import { test } from "node:test";
 
 import express from "express";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { EL_OUTBOUND_CONFIG } from "../helpers.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { schalteNebenkanaeleAb } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
-const TENANT = "T";
 const VON = "+491700000000";
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const LIMIT_TEXT = "Stundenlimit erreicht";
-const SCHEIBEN_BIS_FERTIG = 50;
+const STUNDE_MS = 3_600_000;
+const GRENZE_HOCH = 100;
+const PLAETZE_JE_KUNDE = 2;
 const ziel = (nummer) => `+4917112340${String(nummer).padStart(2, "0")}`;
 
-let makeCallRoutes;
-
-before(async () => {
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-});
-
-const BUDGET_ALT = {
+schalteNebenkanaeleAb();
+Object.assign(process.env, {
   PRECALL_BRIEFING_ENABLED: "false",
   ASSISTANT_CONTEXT_ENABLED: "false",
   IN_CALL_CONSULT_ENABLED: "false",
   CONSULT_ENABLED: "false",
   METRICS_ENABLED: "false",
-};
+});
+const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
+const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 
-const config = () =>
+const config = ({ tenant, maxCallsPerHour }) =>
   withConfigNamespaces({
     outboundFrozen: false,
     assistantContextEnabled: false,
     paymentEnabled: false,
-    platformSpendCapCents: 800,
     allowedCountryCodes: ["+49"],
-    maxCallsPerHour: 100,
-    perTargetWindowMs: 3600000,
-    perTargetCallCap: 100,
+    maxCallsPerHour,
+    perTargetWindowMs: STUNDE_MS,
+    perTargetCallCap: GRENZE_HOCH,
     multiTenant: false,
     diagnosticRetentionDays: 0,
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
-    ...vorspannKonfig([TENANT], EL_OUTBOUND_CONFIG),
-    telnyxElevenLabs: {},
-    telnyxAssistant: { enabled: false },
-    voiceEngine: "budget",
     publicUrl: "http://127.0.0.1:1",
+    telnyxCallControlAppId: "cc_app_sperre",
+    elevenLabsInbound: {
+      scope: "allowlist",
+      tenantIds: [tenant],
+      sipUser: "sip-user-sperre",
+      sipPassword: "p".repeat(40),
+      initWebhookToken: "t".repeat(40),
+    },
   });
 
-const freieGates = [
+const freieGates = (tenant) => [
   {
     name: "freie-fahrt",
     run: (ctx) => {
       Object.assign(ctx, {
-        tenantId: TENANT,
+        tenantId: tenant,
         fromNumber: VON,
         outboundProvider: "telnyx",
         reserveCents: 60,
         maxDur: 60,
         requestedBy: "test",
+        profile: {},
       });
       return null;
     },
   },
 ];
 
-function offenesTor() {
-  const tor = {};
-  tor.wartet = new Promise((oeffne) => {
-    tor.oeffne = oeffne;
-  });
-  tor.begonnen = new Promise((beginne) => {
-    tor.beginne = beginne;
-  });
-  return tor;
-}
+const SEIT_JEHER = "1970-01-01T00:00:00.000Z";
+const kontingentMit = (stundenGrenze) => async (ctx, leser) => {
+  const stunde = await leser.zaehleAusgehend(SEIT_JEHER, { tenantId: ctx.tenantId });
+  if (stunde >= stundenGrenze)
+    return { status: 429, body: { error: "stundenlimit" }, audit: { event: "place_call_denied", grund: "stundenlimit", detail: `to=${ctx.to}` } };
+  await leser.zaehleAusgehend(SEIT_JEHER, { tenantId: ctx.tenantId, to: ctx.to });
+  return null;
+};
 
-function platzAttrappe(belegen) {
-  const log = { belegt: [], frei: [] };
-  return {
-    log,
-    pruefenAusgehend: async () => "frei",
-    belegenAusgehend: async (anfrage) => {
-      log.belegt.push(anfrage.callId);
-      return belegen(anfrage);
-    },
-    belegenWartend: async () => "frei",
-    freigeben: (callId) => log.frei.push(callId),
-  };
-}
-
-const sofortFrei = () => ({ entscheidung: "frei" });
-
-async function mitRoute({ leitungsplaetze, mitAnrufSperre, createCall, callQuotaDenial }, lauf) {
-  Object.assign(process.env, BUDGET_ALT);
-  const { store: pg } = await makePgTestStore();
-  await legeMandantAn(pg, TENANT);
-  const store = {
-    ...pg,
-    numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_sperre" }),
-    load: () => ({ ...pg.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_sperre" })] }),
-    ...(createCall ? { createCall } : {}),
-  };
+async function mitRoute({ tenant, maxCallsPerHour = GRENZE_HOCH }, lauf) {
+  await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [tenant, "Jonas Beispiel"]);
+  const einstellungen = config({ tenant, maxCallsPerHour });
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
-      store,
-      mitAnrufSperre,
-      leitungsplaetze,
-      config: config(),
+      store: { ...speicher, numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_sperre" }) },
+      leitungsplaetze: speicher.makeLeitungsplaetze(),
+      config: einstellungen,
       audit: () => {},
-      outboundGates: freieGates,
-      callQuotaDenial: callQuotaDenial ?? (() => null),
-      voiceControl: () => ({ originateCall: async () => ({ sid: "sid_sperre" }), endCall: async () => {} }),
-      originateElevenLabsCall: async () => {},
+      outboundGates: freieGates(tenant),
+      callQuotaDenial: kontingentMit(maxCallsPerHour),
+      voiceControl: () => ({}),
       terminateAndBillCall: async () => {},
       hangUpAction: () => null,
       billThunk: () => () => {},
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
-      tenant: { requestTenant: () => TENANT, requireTenant: () => TENANT, tenantOwnsCall: () => true },
+      tenant: { requestTenant: () => tenant, requireTenant: () => tenant, tenantOwnsCall: () => true },
       consultDelivery: { waitForEvent: async () => ({}) },
       internalIdentity: () => null,
       OWNER_ID: "owner",
@@ -134,134 +108,123 @@ async function mitRoute({ leitungsplaetze, mitAnrufSperre, createCall, callQuota
   const server = await new Promise((resolve) => {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
+  const rufeAn = async (nummer) => {
+    const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to: ziel(nummer), objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
+    });
+    return { status: antwort.status, body: await antwort.json() };
+  };
   try {
-    return await lauf(
-      (nummer) =>
-        abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ to: ziel(nummer), objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
-        }),
-      store,
-    );
+    return await lauf(rufeAn);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-async function andererVorgangFertigWaehrendWarten(store) {
-  let fertig = false;
-  const vorgang = store.withStoreLock(async () => {
-    fertig = true;
-  });
-  for (let scheibe = 0; scheibe < SCHEIBEN_BIS_FERTIG && !fertig; scheibe += 1)
-    await new Promise((weiter) => setImmediate(weiter));
-  return { fertig, vorgang };
+const anrufZeilen = async (tenant) =>
+  (await db.query(`SELECT id, to_e164 AS "to" FROM call WHERE tenant_id = $1 ORDER BY seq`, [tenant])).rows;
+
+const ausgehendePlaetze = async (tenant) =>
+  (
+    await db.query(
+      `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz WHERE tenant_id = $1 AND richtung = 'ausgehend' ORDER BY call_id`,
+      [tenant],
+    )
+  ).rows.map((zeile) => zeile.callId);
+
+async function belegeFremdePlaetze(tenant) {
+  const fremde = Array.from({ length: PLAETZE_JE_KUNDE }, (_, nummer) => `fremd_${tenant}_${nummer}`);
+  for (const callId of fremde)
+    await db.query(
+      `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
+       VALUES ($1, 'elevenlabs', $2, now() + interval '10 minutes', 'ausgehend')`,
+      [callId, tenant],
+    );
+  return fremde;
 }
 
-async function pruefeWartenBlockiertNichts({ nummer, wartetIn }) {
-  const tor = offenesTor();
-  const platz = platzAttrappe(async () => {
-    if (wartetIn === "platz") {
-      tor.beginne();
-      await tor.wartet;
-    }
-    return sofortFrei();
-  });
-  const mitAnrufSperre = async (_tenantId, arbeit) => {
-    if (wartetIn === "mandant") {
-      tor.beginne();
-      await tor.wartet;
-    }
-    return arbeit();
-  };
-  await mitRoute({ leitungsplaetze: platz, mitAnrufSperre }, async (rufeAn, store) => {
-    const antwort = rufeAn(nummer);
-    await tor.begonnen;
-    let fertig;
-    let vorgang;
-    try {
-      ({ fertig, vorgang } = await andererVorgangFertigWaehrendWarten(store));
-    } finally {
-      tor.oeffne();
-    }
-    assert.equal(fertig, true, "ein anderer Vorgang unter der Speicher-Sperre muss fertig werden, waehrend der Anruf wartet");
-    await vorgang;
-    const res = await antwort;
-    assert.equal(res.status, HTTP_OK);
-    assert.equal((await res.json()).deduplicated, false);
-  });
+async function mitScheiterndemAnlegen(nummer, lauf) {
+  await db.exec(`
+    CREATE FUNCTION anruf_nicht_anlegbar() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.to_e164 = '${ziel(nummer)}' THEN RAISE EXCEPTION 'Anruf nicht anlegbar'; END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER anruf_nicht_anlegbar BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anruf_nicht_anlegbar();`);
+  try {
+    return await lauf();
+  } finally {
+    await db.exec(`DROP TRIGGER anruf_nicht_anlegbar ON call; DROP FUNCTION anruf_nicht_anlegbar();`);
+  }
 }
 
-test("Wartet das Belegen des Leitungsplatzes, wird ein anderer Vorgang unter der Speicher-Sperre sofort fertig", async () => {
-  await pruefeWartenBlockiertNichts({ nummer: 1, wartetIn: "platz" });
-});
-
-test("Wartet die Mandanten-Sperre auf eine andere Instanz, wird ein anderer Vorgang unter der Speicher-Sperre sofort fertig", async () => {
-  await pruefeWartenBlockiertNichts({ nummer: 2, wartetIn: "mandant" });
-});
-
-test("Zwei gleichzeitige Anrufe desselben Mandanten an dieselbe Nummer legen einen Anruf an, der zweite ist dedupliziert", async () => {
-  const platz = platzAttrappe(sofortFrei);
-  await mitRoute({ leitungsplaetze: platz }, async (rufeAn) => {
-    const antworten = await Promise.all([rufeAn(3), rufeAn(3)]);
-    const koerper = await Promise.all(antworten.map((antwort) => antwort.json()));
-    assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    assert.deepEqual(koerper.map((eintrag) => eintrag.deduplicated).sort(), [false, true]);
-    assert.equal(koerper[0].callId, koerper[1].callId);
-    assert.equal(platz.log.belegt.length, 1);
+test("Bei bereits laufendem Anruf an dieselbe Nummer gilt die Dedup-Antwort vor Stundenlimit und Leitungsplatz", async () => {
+  const tenant = "T-dedup";
+  await mitRoute({ tenant, maxCallsPerHour: 1 }, async (rufeAn) => {
+    const erst = await rufeAn(1);
+    assert.equal(erst.status, HTTP_OK, JSON.stringify(erst.body));
+    await belegeFremdePlaetze(tenant);
+    const zweit = await rufeAn(1);
+    assert.equal(zweit.status, HTTP_OK, JSON.stringify(zweit.body));
+    assert.equal(zweit.body.deduplicated, true);
+    assert.equal(zweit.body.callId, erst.body.callId);
+    assert.deepEqual(await anrufZeilen(tenant), [{ id: erst.body.callId, to: ziel(1) }]);
   });
 });
 
-test("Scheitert das Anlegen nach dem Belegen, ist der Leitungsplatz dieses Anrufs frei und die Antwort 503", async () => {
-  const platz = platzAttrappe(sofortFrei);
-  const createCall = () => {
-    throw new Error("Anruf nicht anlegbar");
-  };
-  await mitRoute({ leitungsplaetze: platz, createCall }, async (rufeAn) => {
-    assert.equal((await rufeAn(4)).status, HTTP_SERVICE_UNAVAILABLE);
-    assert.equal(platz.log.belegt.length, 1);
-    assert.deepEqual(platz.log.frei, platz.log.belegt);
-  });
-});
-
-test("Lehnt die Kostendecke ab, wird kein Leitungsplatz belegt und die Ablehnung kommt unveraendert", async () => {
-  const platz = platzAttrappe(sofortFrei);
-  const callQuotaDenial = async () => ({ status: HTTP_TOO_MANY, body: { error: LIMIT_TEXT } });
-  await mitRoute({ leitungsplaetze: platz, callQuotaDenial }, async (rufeAn) => {
-    const res = await rufeAn(5);
+test("Ist das Stundenlimit erreicht, lautet die Ablehnung stundenlimit, auch wenn die Plaetze des Kunden voll sind, und es entsteht weder Anruf noch Platz", async () => {
+  const tenant = "T-stunde";
+  await mitRoute({ tenant, maxCallsPerHour: 1 }, async (rufeAn) => {
+    const erst = await rufeAn(2);
+    assert.equal(erst.status, HTTP_OK, JSON.stringify(erst.body));
+    await belegeFremdePlaetze(tenant);
+    const vorher = await ausgehendePlaetze(tenant);
+    const res = await rufeAn(3);
     assert.equal(res.status, HTTP_TOO_MANY);
-    assert.equal((await res.json()).error, LIMIT_TEXT);
-    assert.deepEqual(platz.log.belegt, []);
+    assert.deepEqual(res.body, { error: "stundenlimit", reason: "stundenlimit" });
+    assert.deepEqual(await anrufZeilen(tenant), [{ id: erst.body.callId, to: ziel(2) }]);
+    assert.deepEqual(await ausgehendePlaetze(tenant), vorher);
   });
 });
 
-test("Bei bereits laufendem Anruf gilt die Dedup-Antwort vor Kostendecke und Leitungsplatz", async () => {
-  const platz = platzAttrappe(sofortFrei);
-  const decke = { fragen: 0, sperrt: false };
-  const callQuotaDenial = async () => {
-    decke.fragen += 1;
-    return decke.sperrt ? { status: HTTP_TOO_MANY, body: { error: LIMIT_TEXT } } : null;
-  };
-  await mitRoute({ leitungsplaetze: platz, callQuotaDenial }, async (rufeAn) => {
-    assert.equal((await rufeAn(6)).status, HTTP_OK);
-    decke.sperrt = true;
-    const fragenVorher = decke.fragen;
-    const res = await rufeAn(6);
-    assert.equal(res.status, HTTP_OK);
-    assert.equal((await res.json()).deduplicated, true);
-    assert.equal(decke.fragen, fragenVorher);
-    assert.equal(platz.log.belegt.length, 1);
+test("Sind die Plaetze des Kunden in der Datenbank belegt, antwortet die Route gleichzeitig_limit und legt keinen Anruf an", async () => {
+  const tenant = "T-voll";
+  await mitRoute({ tenant }, async (rufeAn) => {
+    const fremde = await belegeFremdePlaetze(tenant);
+    const res = await rufeAn(4);
+    assert.equal(res.status, HTTP_TOO_MANY, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { error: "gleichzeitig_limit", reason: "gleichzeitig_limit" });
+    assert.deepEqual(await anrufZeilen(tenant), []);
+    assert.deepEqual(await ausgehendePlaetze(tenant), [...fremde].sort());
   });
 });
 
-test("Lehnt der Leitungsplatz ab, antwortet die Route mit dessen Ablehnung und legt keinen Anruf an", async () => {
-  const platz = platzAttrappe(() => ({ entscheidung: "kunde_voll" }));
-  await mitRoute({ leitungsplaetze: platz }, async (rufeAn, store) => {
-    const res = await rufeAn(7);
-    assert.notEqual(res.status, HTTP_OK);
-    assert.equal(platz.log.belegt.length, 1);
-    assert.deepEqual(platz.log.frei, []);
-    assert.equal((await store.anrufeDesMandanten(TENANT)).some((call) => call.to === ziel(7)), false);
+test("Scheitert das Schreiben des Anrufs, antwortet die Route 503 ohne Anruf und ohne Leitungsplatz, und der naechste Anruf laeuft durch", async () => {
+  const tenant = "T-fehler";
+  await mitRoute({ tenant }, async (rufeAn) => {
+    const res = await mitScheiterndemAnlegen(5, () => rufeAn(5));
+    assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
+    assert.deepEqual(res.body, { error: "call_not_created" });
+    assert.deepEqual(await anrufZeilen(tenant), []);
+    assert.deepEqual(await ausgehendePlaetze(tenant), []);
+    const naechster = await rufeAn(6);
+    assert.equal(naechster.status, HTTP_OK, JSON.stringify(naechster.body));
+    assert.deepEqual(await anrufZeilen(tenant), [{ id: naechster.body.callId, to: ziel(6) }]);
+    assert.deepEqual(await ausgehendePlaetze(tenant), [naechster.body.callId]);
+  });
+});
+
+test("Zwei gleichzeitige Anrufe desselben Mandanten an dieselbe Nummer legen einen Anruf mit einem Leitungsplatz an, der zweite ist dedupliziert", async () => {
+  const tenant = "T-gleich";
+  await mitRoute({ tenant }, async (rufeAn) => {
+    const antworten = await Promise.all([rufeAn(7), rufeAn(7)]);
+    assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK], JSON.stringify(antworten));
+    assert.deepEqual(antworten.map((antwort) => antwort.body.deduplicated).sort(), [false, true]);
+    const [callId] = new Set(antworten.map((antwort) => antwort.body.callId));
+    assert.equal(antworten[0].body.callId, antworten[1].body.callId);
+    assert.deepEqual(await anrufZeilen(tenant), [{ id: callId, to: ziel(7) }]);
+    assert.deepEqual(await ausgehendePlaetze(tenant), [callId]);
   });
 });

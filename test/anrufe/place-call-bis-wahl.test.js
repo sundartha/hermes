@@ -28,8 +28,11 @@ const DAUER = Object.freeze({
   waehle: 30,
   einreihen: 15,
 });
-const BIS_ANGELEGT = DAUER.tore + DAUER.briefing + DAUER.sperre + DAUER.kontingent + DAUER.platz + DAUER.speichern;
-const SPERRE_GESAMT = DAUER.sperre + DAUER.kontingent;
+const ZAEHLUNGEN_JE_ANLAGE = 2;
+const SPERRE_GESAMT = DAUER.sperre + ZAEHLUNGEN_JE_ANLAGE * DAUER.kontingent;
+const BIS_ANGELEGT = DAUER.tore + DAUER.briefing + SPERRE_GESAMT + DAUER.platz + DAUER.speichern;
+const MANDANTEN_SPERRE = 2667;
+const PLATZ_SPERRE = 2665;
 
 let jetzt = 0;
 const vor = (ms) => {
@@ -83,6 +86,25 @@ await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active'
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
 
+const platzDauer = { jetzt: DAUER.platz };
+const nenntSperre = (sql, werte, namensraum) =>
+  sql.includes("pg_advisory_xact_lock") && (sql.includes(String(namensraum)) || (werte ?? []).map(String).includes(String(namensraum)));
+function dauerDerAbfrage(text, werte) {
+  const sql = String(text);
+  if (nenntSperre(sql, werte, PLATZ_SPERRE)) return platzDauer.jetzt;
+  if (nenntSperre(sql, werte, MANDANTEN_SPERRE)) return DAUER.sperre;
+  if (/count\(\*\)::int AS anzahl FROM call\b/.test(sql)) return DAUER.kontingent;
+  if (/INSERT INTO call\s*\(/.test(sql)) return DAUER.speichern;
+  return 0;
+}
+for (const weg of ["query", "exec"]) {
+  const echt = Object.getPrototypeOf(db)[weg];
+  db[weg] = function gemesseneAbfrage(text, werte) {
+    vor(dauerDerAbfrage(text, werte));
+    return echt.call(this, text, werte);
+  };
+}
+
 after(() => {
   llm.closeAllConnections();
   return new Promise((resolve) => llm.close(resolve));
@@ -96,6 +118,9 @@ const config = () =>
     ownerSelfCallEnabled: false,
     ownerSelfCallTenantIds: [],
     publicUrl: "http://127.0.0.1:1",
+    maxCallsPerHour: 100,
+    perTargetWindowMs: 3_600_000,
+    perTargetCallCap: 100,
     telnyxCallControlAppId: "cc_app_7028",
     elevenLabsInbound: {
       scope: "allowlist",
@@ -117,6 +142,7 @@ const tor = (zusatz) => ({
       requestedBy: "test",
       maxDur: 60,
       reserveCents: 60,
+      profile: {},
       ...zusatz,
     });
     return null;
@@ -126,18 +152,18 @@ const tor = (zusatz) => ({
 const gemesseneSpeicher = () => ({
   ...speicher,
   numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_7028" }),
-  persistCall: nachDauer(DAUER.speichern, (callId) => speicher.persistCall(callId)),
 });
 
-function gemesseneLeitungsplaetze(zusatz) {
-  const echt = speicher.makeLeitungsplaetze();
-  return {
-    ...echt,
-    belegenAusgehend: nachDauer(DAUER.platz, (anfrage) => echt.belegenAusgehend(anfrage)),
-    belegenWartend: nachDauer(DAUER.wartePlatz, (anfrage) => echt.belegenWartend(anfrage)),
-    ...zusatz,
-  };
-}
+const leitungsplaetzeMit = (zusatz) => ({ ...speicher.makeLeitungsplaetze(), ...zusatz });
+
+const SEIT_JEHER = "1970-01-01T00:00:00.000Z";
+const kontingentMit = (stundenGrenze) => async (ctx, leser) => {
+  const stunde = await leser.zaehleAusgehend(SEIT_JEHER, { tenantId: ctx.tenantId });
+  if (stunde >= stundenGrenze)
+    return { status: 429, body: { error: "stundenlimit" }, audit: { event: "place_call_denied", grund: "stundenlimit", detail: `to=${ctx.to}` } };
+  await leser.zaehleAusgehend(SEIT_JEHER, { tenantId: ctx.tenantId, to: ctx.to });
+  return null;
+};
 
 function gemessenerVorspann({ vorspann = {}, waehleFehler } = {}) {
   const attrappe = vorspannDiAttrappe();
@@ -157,16 +183,17 @@ function gemessenerVorspann({ vorspann = {}, waehleFehler } = {}) {
 let nummer = NUMMERN_AB;
 const naechsteNummer = () => `+4915${String((nummer += 1))}`;
 
-async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
+async function mitRoute({ ctx, plaetze, vorspann, platz = DAUER.platz } = {}, run) {
+  platzDauer.jetzt = platz;
+  await db.query("DELETE FROM leitungsplatz");
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...gemessenerVorspann(vorspann),
       store: gemesseneSpeicher(),
-      leitungsplaetze: gemesseneLeitungsplaetze(plaetze),
-      mitAnrufSperre: nachDauer(DAUER.sperre, (_mandant, arbeit) => arbeit()),
-      callQuotaDenial: nachDauer(DAUER.kontingent, async () => null),
+      leitungsplaetze: leitungsplaetzeMit(plaetze),
+      callQuotaDenial: kontingentMit(100),
       config: config(),
       audit: () => {},
       outboundGates: [tor(ctx)],
@@ -192,7 +219,7 @@ async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
   const zeilen = [];
   const { log, error } = console;
   console.log = (...teile) => zeilen.push(teile.join(" "));
-  console.error = () => {};
+  console.error = (...teile) => zeilen.push(teile.join(" "));
   const anlegen = async (to = naechsteNummer()) => {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
@@ -206,6 +233,7 @@ async function mitRoute({ ctx, plaetze, vorspann } = {}, run) {
     return await run({ anlegen, messzeilen, zeilen });
   } finally {
     Object.assign(console, { log, error });
+    platzDauer.jetzt = DAUER.platz;
     await new Promise((resolve) => server.close(resolve));
   }
 }
@@ -225,7 +253,7 @@ const GEWAEHLT_MS = BIS_ANGELEGT + DAUER.tts + DAUER.pruefe + DAUER.waehle;
 test("7028-A1: ein angelegter Anruf schreibt genau eine Zeile ab Eingang mit allen Teilzeiten", async () => {
   await mitRoute({}, async ({ anlegen, messzeilen, zeilen }) => {
     const { status, body } = await anlegen();
-    assert.equal(status, HTTP_OK);
+    assert.equal(status, HTTP_OK, JSON.stringify(zeilen));
     assert.deepEqual(messzeilen(), [erwarteteZeile({ ms: GEWAEHLT_MS, callId: body.callId })]);
     const [auftrag] = zeilen.filter((zeile) => zeile.includes("auftrag_bis_wahl"));
     assert.ok(
@@ -269,7 +297,7 @@ test("7028-A1: scheitert das Waehlen, steht trotzdem genau eine Zeile da", async
 
 test("7028-A1: ein wartender Anruf schreibt die Zeile mit der Zeit bis zum Einreihen und ms_tts=0", async () => {
   const plaetze = { pruefenAusgehend: async () => "anbieter_voll" };
-  await mitRoute({ plaetze }, async ({ anlegen, messzeilen }) => {
+  await mitRoute({ plaetze, platz: DAUER.wartePlatz }, async ({ anlegen, messzeilen }) => {
     const { status, body } = await anlegen();
     assert.equal(status, HTTP_OK);
     const ms = BIS_ANGELEGT - DAUER.platz + DAUER.wartePlatz + DAUER.einreihen;

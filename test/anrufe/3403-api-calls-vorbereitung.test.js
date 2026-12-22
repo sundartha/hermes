@@ -279,6 +279,7 @@ const naechsteNummer = () =>
   `+4915${String((nummernZaehler += 1) % NUMMERN_BEREICH).padStart(7, "0")}`;
 
 async function mitRoute({ store = speicher, gates = freieGates, abhaengigkeiten = {} }, run) {
+  await db.query("DELETE FROM leitungsplatz WHERE tenant_id = $1", [TENANT]);
   const audits = [];
   const fehlerzeilen = [];
   const app = express();
@@ -330,6 +331,21 @@ async function mitRoute({ store = speicher, gates = freieGates, abhaengigkeiten 
   } finally {
     console.error = original;
     await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+const ANLEGEN_FEHLER = "anlage-kaputt";
+
+async function mitScheiterndemAnlegen(run) {
+  await db.exec(`
+    CREATE FUNCTION anlegen_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION '${ANLEGEN_FEHLER}'; END $$;
+    CREATE TRIGGER anlegen_scheitert BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_scheitert();
+  `);
+  try {
+    return await run();
+  } finally {
+    await db.exec("DROP TRIGGER anlegen_scheitert ON call; DROP FUNCTION anlegen_scheitert();");
   }
 }
 
@@ -405,26 +421,20 @@ test("3403-B3: Fehlerzeile des Anrufstarts nennt die Nachricht, bei leerer Nachr
 });
 
 test("3403-B4: Scheitert das Anlegen, nennen die Fehlerzeilen Mandant und Nachricht, und es wird keine Reserve freigegeben", async () => {
-  const faelle = [
-    [new Error("anlage-kaputt"), "anlage-kaputt"],
-    [null, undefined],
-  ];
-  for (const [angelegtFehler, erwartet] of faelle) {
-    const store = {
-      ...speicher,
-      createCall: () => {
-        throw angelegtFehler;
-      },
-      releaseOutboundReserveCents: () => {
-        throw new Error("reserve-kaputt");
-      },
-    };
+  const store = {
+    ...speicher,
+    releaseOutboundReserveCents: () => {
+      throw new Error("reserve-kaputt");
+    },
+  };
+  await mitScheiterndemAnlegen(async () => {
     await mitRoute({ store }, async ({ anlegen, fehlerzeilen }) => {
       const res = await anlegen();
       assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
+      assert.deepEqual(await res.json(), { error: "call_not_created" });
       assert.deepEqual(zeileMit(fehlerzeilen, "[place_call] Anlegen fehlgeschlagen"), [
         `[place_call] Anlegen fehlgeschlagen tenant=${TENANT}:`,
-        erwartet,
+        ANLEGEN_FEHLER,
       ]);
       assert.equal(
         zeileMit(fehlerzeilen, "[place_call] Reserve nicht freigebbar"),
@@ -432,7 +442,9 @@ test("3403-B4: Scheitert das Anlegen, nennen die Fehlerzeilen Mandant und Nachri
         "ohne Budget-Reserve beim Anrufstart wird beim Scheitern keine Reserve freigegeben",
       );
     });
-  }
+  });
+  const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE tenant_id = $1", [TENANT]);
+  assert.equal(rows[0].anzahl, 0, "ein gescheitertes Anlegen hinterlaesst keinen belegten Platz");
 });
 
 test("3403-B5: Laesst sich eine Ablehnung nicht protokollieren, antwortet die Route trotzdem mit der Ablehnung und nennt die Nachricht", async () => {

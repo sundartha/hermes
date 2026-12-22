@@ -1,9 +1,9 @@
-import { makeLeitungsplaetze } from "../../src/store.js";
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
+import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
@@ -12,7 +12,6 @@ import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = "T";
-const VALID_TO = "+491711234567";
 const OBJECTIVE = "Termin vereinbaren";
 const OPENING_SENTENCE = "Es geht um Folgendes: Termin vereinbaren.";
 const HTTP_OK = 200;
@@ -21,18 +20,17 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_FORBIDDEN = 403;
 const WURF_MARKER = "interner-datenquellen-defekt";
 
-let makeCallRoutes;
-let makeOutboundGates;
-let GATE_ERROR_GRUND;
+const NUMMERN_BEREICH = 10_000_000;
 
-before(async () => {
-  schalteNebenkanaeleAb();
-  await oeffneFassadeAufPglite();
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
-  ({ makeOutboundGates, GATE_ERROR_GRUND } = await import(
-    "../../src/telephony/outbound-gates.ts"
-  ));
-});
+schalteNebenkanaeleAb();
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(db, seedState({ tenants: [{ id: TENANT, status: "active" }] }));
+await speicher.zustandNachladen();
+const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+const { makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/telephony/outbound-gates.ts");
+
+let nummernZaehler = 0;
+const naechstesZiel = () => `+49171${String((nummernZaehler += 1) % NUMMERN_BEREICH).padStart(7, "0")}`;
 
 function kettenStore(overrides = {}) {
   return {
@@ -59,11 +57,9 @@ function kettenStore(overrides = {}) {
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
-    withStoreLock: (fn) => fn(),
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
-    persistCall: async () => {},
-    createCall: (felder) => ({ id: "call_secp6", ...felder }),
+    beanspruecheAnruf: (...argumente) => speicher.beanspruecheAnruf(...argumente),
     recordCostProfile: () => {},
     recordCallControlId: async () => {},
     save: () => {},
@@ -108,7 +104,14 @@ function testConfig(overrides = {}) {
   });
 }
 
+async function anrufeAn(to) {
+  const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM call WHERE to_e164 = $1", [to]);
+  return rows[0].anzahl;
+}
+
 async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl = () => ({}) }) {
+  await db.query("DELETE FROM leitungsplatz");
+  const to = naechstesZiel();
   const attrappe = vorspannDiAttrappe();
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
@@ -125,7 +128,7 @@ async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl
     makeCallRoutes({
       ...attrappe,
       store,
-      leitungsplaetze: makeLeitungsplaetze(),
+      leitungsplaetze: speicher.leitungsplaetze,
       config,
       audit,
       outboundGates,
@@ -153,9 +156,9 @@ async function postCall({ store, aufrufe, config, audit = () => {}, voiceControl
     const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/calls`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: VALID_TO, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE }),
     });
-    return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, aufrufe };
+    return { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, aufrufe, to };
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -196,17 +199,15 @@ const KETTEN_QUELLEN = Object.freeze({
   tenantInactive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
   nutzungsereignisseNachladen: VARIANTE.STANDARD,
-  withStoreLock: VARIANTE.STANDARD,
   tenantActiveSubscriber: VARIANTE.EINGESCHRAENKT,
   activeCallsForSql: VARIANTE.STANDARD,
+  beanspruecheAnruf: VARIANTE.STANDARD,
 });
 
 const NICHT_KETTEN_QUELLEN = Object.freeze([
   "billingHoldActive",
   "numberRecordByE164",
   "activeCallsFor",
-  "createCall",
-  "persistCall",
   "recordCostProfile",
   "recordCallControlId",
   "save",
@@ -232,7 +233,7 @@ test("SEC-P6-1: Kontrolle - saubere Kette waehlt GENAU EINMAL und antwortet 200"
 
 test("SEC-P6-2: JEDE werfende Datenquelle der Kette -> Status >= 400 UND null Wahlversuche", async () => {
   for (const [quelle, variante] of Object.entries(KETTEN_QUELLEN)) {
-    const { status, body, wahlversuche, aufrufe } = await postMitWerfenderQuelle(
+    const { status, body, wahlversuche, aufrufe, to } = await postMitWerfenderQuelle(
       quelle,
       variante,
     );
@@ -242,7 +243,7 @@ test("SEC-P6-2: JEDE werfende Datenquelle der Kette -> Status >= 400 UND null Wa
     );
     assert.ok(status >= HTTP_CLIENT_ERROR, `${quelle}: geantwortet wurde mit ${status}`);
     assert.equal(wahlversuche, 0, `${quelle}: es wurde gewaehlt`);
-    assert.equal((aufrufe.get("createCall") || 0), 0, `${quelle}: ein Anruf-Datensatz entstand`);
+    assert.equal(await anrufeAn(to), 0, `${quelle}: ein Anruf-Datensatz entstand`);
     assert.ok(body.error, `${quelle}: die Antwort nennt keinen Grund`);
   }
 });
