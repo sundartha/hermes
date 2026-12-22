@@ -126,7 +126,7 @@ function gatesOhneAnrufzeile(echt) {
       load: () => ({
         numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: ABSENDER, registrierung: "phnum_ende_grund" })],
       }),
-      numberRecordByE164: (e164) => ({ e164, tenantId: KUNDE, providerAgentPhoneNumberId: "phnum_ende_grund" }),
+      numberRecordByE164: async (e164) => ({ e164, tenantId: KUNDE, providerAgentPhoneNumberId: "phnum_ende_grund" }),
       kycReached: () => true,
       tenantContext: () => ({ ownerName: "Alice", settings: { allowResearch: false } }),
       resolveProfile: () => ({

@@ -147,7 +147,7 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
       numbers: [vorspannSeedNummer({ tenantId: tenant, nummer: "+491700000000", registrierung: "phnum_s3" })],
       usageEvents: [],
     }),
-    numberRecordByE164: (e164) => ({ e164, tenantId: tenant, providerAgentPhoneNumberId: "phnum_s3" }),
+    numberRecordByE164: async (e164) => ({ e164, tenantId: tenant, providerAgentPhoneNumberId: "phnum_s3" }),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice", settings: { allowResearch: false } }),
     resolveProfile: () => ({

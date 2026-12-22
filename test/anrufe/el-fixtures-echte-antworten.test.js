@@ -462,7 +462,7 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
     answeredAt: new Date().toISOString(),
   });
   Object.assign(call, { direction: "outbound", from: "+15005550006", to: "+4915112345678", language: "de" });
-  store.numberRecordByE164 = () => null;
+  store.numberRecordByE164 = async () => null;
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({

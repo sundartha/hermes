@@ -125,7 +125,7 @@ const tor = (zusatz) => ({
 
 const gemesseneSpeicher = () => ({
   ...speicher,
-  numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_7028" }),
+  numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_7028" }),
   persistCall: nachDauer(DAUER.speichern, (callId) => speicher.persistCall(callId)),
 });
 
