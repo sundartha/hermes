@@ -85,20 +85,28 @@ const FREMDSCHLUESSEL_SPALTEN_SQL = `SELECT child.relname AS tabelle, array_agg(
   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.nr
   WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace GROUP BY c.oid, child.relname`;
 
+const VORHANDENE_INDIZES_SQL = `SELECT t.relname AS tabelle,
+  (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(nr, ord)
+    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.nr) AS spalten
+  FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+  WHERE t.relnamespace = 'public'::regnamespace AND i.indisvalid AND i.indpred IS NULL AND i.indexprs IS NULL`;
+
 const HILFSINDEX_VORSATZ = "bestand_loeschen_hilfe_";
 
 async function hilfsindizes(verbindung, tabellen) {
   const { rows } = await verbindung.query(FREMDSCHLUESSEL_SPALTEN_SQL);
   const ziele = new Map(tabellen.map((tabelle) => [`${tabelle}|tenant_id`, { tabelle, spalten: ["tenant_id"] }]));
   for (const { tabelle, spalten } of rows) ziele.set(`${tabelle}|${spalten.join(",")}`, { tabelle, spalten });
-  return [...ziele.values()].map((ziel, nr) => ({ ...ziel, name: `${HILFSINDEX_VORSATZ}${nr}` }));
+  const { rows: vorhanden } = await verbindung.query(VORHANDENE_INDIZES_SQL);
+  const abgedeckt = ({ tabelle, spalten }) => vorhanden.some((index) => index.tabelle === tabelle && (index.spalten ?? []).length >= spalten.length && spalten.every((spalte, nr) => index.spalten[nr] === spalte));
+  return [...ziele.values()].filter((ziel) => !abgedeckt(ziel)).map((ziel, nr) => ({ ...ziel, name: `${HILFSINDEX_VORSATZ}${nr}` }));
 }
 
 async function legeHilfsindizesAn(verbindung, indizes) {
   for (const { tabelle, spalten, name } of indizes) {
     const spaltenListe = spalten.map((spalte) => verbindung.escapeIdentifier(spalte)).join(", ");
     await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`).catch(() => undefined);
-    await verbindung.query(`CREATE INDEX ${verbindung.escapeIdentifier(name)} ON ${verbindung.escapeIdentifier(tabelle)} (${spaltenListe})`).catch(() => undefined);
+    await verbindung.query(`CREATE INDEX ${verbindung.escapeIdentifier(name)} ON ${verbindung.escapeIdentifier(tabelle)} (${spaltenListe})`);
   }
 }
 
