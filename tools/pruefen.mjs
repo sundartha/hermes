@@ -73,8 +73,8 @@ const ZERSTOERENDE_MUSTER = [
 const SQUAWK_ENDUNG = /\.sql$/i;
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 const OHNE_TRANSAKTION_FORMEN = [
-  /^SET lock_timeout = '[1-9]\d{0,2}s';$/,
-  /^SET statement_timeout = '[1-9]\d{0,2}s';$/,
+  /^SET lock_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
+  /^SET statement_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
   /^CREATE INDEX CONCURRENTLY IF NOT EXISTS [a-z0-9_]+ ON [a-z_]+ \([a-z_]+( COLLATE "C")?( (ASC|DESC))?(, [a-z_]+( COLLATE "C")?( (ASC|DESC))?)*\)( WHERE [a-z_0-9 ='<>.]+)?;$/,
 ];
 const ohneTransaktion = (pfad) => pfad.endsWith(OHNE_TRANSAKTION_ENDUNG);
