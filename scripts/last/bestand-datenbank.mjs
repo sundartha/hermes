@@ -1,4 +1,5 @@
 import pg from "pg";
+import { GROESSE_GRENZE_BYTES } from "./bestand-stufen.mjs";
 
 const VERBINDUNG_FRIST_MS = 10_000;
 const ABFRAGE_FRIST_MS = 60_000;
@@ -7,6 +8,8 @@ export const LOESCHEN_GRUPPE = 100;
 const LOESCHEN_ABFRAGE_FRIST_MS = 1_800_000;
 const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
 const GRUND_FRIST = "loeschfrist_abgelaufen";
+const GRUND_PLATZ = "zu_wenig_platz_fuer_hilfsindizes";
+const INDEX_ANTEIL_DER_TABELLE = 2;
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
 const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
@@ -109,6 +112,16 @@ async function raeumeAlteHilfsindizesAuf(verbindung) {
   for (const { name } of rows) await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`);
 }
 
+async function pruefePlatz(verbindung, indizes) {
+  const { rows } = await verbindung.query("SELECT pg_database_size(current_database())::bigint AS groesse");
+  let erwartet = Number(rows[0].groesse);
+  for (const { tabelle } of indizes) {
+    const { rows: tabellenGroesse } = await verbindung.query("SELECT pg_relation_size($1::regclass)::bigint AS groesse", [verbindung.escapeIdentifier(tabelle)]);
+    erwartet += Number(tabellenGroesse[0].groesse) / INDEX_ANTEIL_DER_TABELLE;
+  }
+  if (erwartet >= GROESSE_GRENZE_BYTES) throw new BestandDatenbankFehler(GRUND_PLATZ);
+}
+
 async function legeHilfsindizesAn(verbindung, indizes, weiter) {
   for (const { tabelle, spalten, name } of indizes) {
     if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
@@ -174,6 +187,7 @@ export function loescheBestand(verbindung, { vorCommit, weiter = () => true }) {
     await raeumeAlteHilfsindizesAuf(verbindung);
     const indizes = await hilfsindizes(verbindung, tabellen);
     try {
+      await pruefePlatz(verbindung, indizes);
       await legeHilfsindizesAn(verbindung, indizes, weiter);
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
         if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);

@@ -143,6 +143,15 @@ jobs:
             echo "::error::Ein Anlegen läuft oder wartet noch; loeschen erst danach starten."
             exit 1
           fi
+          wartende=$(
+            for status in queued waiting pending; do
+              gh run list --workflow staging.yml --status "$status" --limit 100 --json databaseId
+            done | jq -s '[.[][]] | length'
+          )
+          if [ "$wartende" != "0" ]; then
+            echo "::error::Ein Staging-Deploy wartet noch; loeschen würde ihn verdrängen. Erst danach starten."
+            exit 1
+          fi
 
   loeschen:
     name: Bestand löschen
@@ -166,7 +175,7 @@ jobs:
 
       - name: Testkunden löschen
         id: loeschen
-        timeout-minutes: 280
+        timeout-minutes: 240
         env:
           BESTAND: ${{ inputs.bestand }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
