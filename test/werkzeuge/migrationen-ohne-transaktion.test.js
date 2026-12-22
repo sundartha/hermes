@@ -10,7 +10,7 @@ const ORDNER = "src/db/migrations";
 const ROT = 1;
 const NAME = "0010_x_ohne_transaktion.sql";
 const LOCK = "SET lock_timeout = '120s';\n";
-const STATEMENT = "SET statement_timeout = '300s';\n";
+const STATEMENT = "SET statement_timeout = '60s';\n";
 const FRISTEN = `${LOCK}${STATEMENT}`;
 const INDEX = "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x);\n";
 const TEILINDEX = "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_y_idx ON t (x, y DESC) WHERE y = 1;\n";
@@ -116,4 +116,45 @@ test("Neben einer Migration ohne Transaktion prüft Squawk die übrigen Migratio
   assert.equal(mitIndex.status, ROT, mitIndex.ausgabe);
   assert.match(mitIndex.ausgabe, /ban-concurrent-index-creation-in-transaction/);
   assert.match(mitIndex.ausgabe, /0011_y\.sql/);
+});
+
+function startfristGemeldet(name) {
+  return new RegExp(`${name.replaceAll(".", "\\.")}: [^\\n]*Startfrist`);
+}
+
+function mitStatementFrist(frist, indizes) {
+  return `${LOCK}SET statement_timeout = '${frist}';\n${indizes.join("")}`;
+}
+
+test("Eine Migration ohne Transaktion, deren schlimmster Fall über der Startfrist von 300 s liegt, ist rot", (context) => {
+  const ergebnis = mitNeuen(context, migration(NAME, mitStatementFrist("76s", [INDEX, TEILINDEX])));
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, startfristGemeldet(NAME));
+});
+
+test("Eine Migration ohne Transaktion, deren schlimmster Fall genau die Startfrist von 300 s erreicht, ist grün", (context) => {
+  const ergebnis = mitNeuen(context, migration(NAME, mitStatementFrist("75s", [INDEX, TEILINDEX])));
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+  assert.doesNotMatch(ergebnis.ausgabe, /Startfrist/);
+});
+
+test("Eine spätere, höhere statement_timeout zählt für den schlimmsten Fall der Startfrist", (context) => {
+  const zeilen = [
+    "SET lock_timeout = '10s';",
+    "SET statement_timeout = '12s';",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_a_idx ON t (x);",
+    "SET statement_timeout = '300s';",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_b_idx ON t (y);",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_c_idx ON t (x, y);",
+  ];
+  const ergebnis = mitNeuen(context, migration(NAME, `${zeilen.join("\n")}\n`));
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, startfristGemeldet(NAME));
+});
+
+test("Ohne statement_timeout meldet nur Squawk die fehlende Frist, nicht die Startfrist", (context) => {
+  const ergebnis = mitNeuen(context, migration(NAME, `${LOCK}${INDEX}${TEILINDEX}`));
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, /require-statement-timeout/);
+  assert.doesNotMatch(ergebnis.ausgabe, /Startfrist/);
 });

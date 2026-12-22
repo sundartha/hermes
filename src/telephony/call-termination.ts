@@ -1,5 +1,5 @@
 import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
   id: string;

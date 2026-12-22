@@ -1,8 +1,8 @@
 import { MANDATE_OUT_OF_SCOPE_VALUES, KEY_FACTS_LIMITS } from "./begriffe/anrufe.ts";
 import { CONSULT_ANSWER_MODE } from "./begriffe/rueckfrage.ts";
-import "./call-result.ts";
+import "./begriffe/call-result.ts";
 import "./restricted-data.ts";
-import "./telephony/failure-reason.ts";
+import "./begriffe/failure-reason.ts";
 import { toolErrorText } from "./mcp/fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./mcp/gateway.ts";
 import { createToolContext } from "./mcp/kontext.ts";

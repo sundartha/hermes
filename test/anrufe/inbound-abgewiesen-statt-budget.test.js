@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inboundPfadEntscheidung } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { inboundPfadEntscheidung } from "../../src/begriffe/inbound-path-decision.ts";
 
 const GEPINNT = "tenant_h4a_gepinnt";
 const FREMD = "tenant_h4a_fremd";

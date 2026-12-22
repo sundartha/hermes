@@ -3,7 +3,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
-import { WARTEFRIST_REASON } from "../../src/telephony/failure-reason.ts";
+import { WARTEFRIST_REASON } from "../../src/begriffe/failure-reason.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";

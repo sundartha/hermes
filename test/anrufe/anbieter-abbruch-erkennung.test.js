@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as fehlergrund from "../../src/telephony/failure-reason.ts";
+import * as fehlergrund from "../../src/begriffe/failure-reason.ts";
 import { ergebnisZustand } from "../../src/telephony/ergebnis-zustand.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 

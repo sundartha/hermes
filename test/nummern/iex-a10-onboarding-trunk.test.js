@@ -14,7 +14,7 @@ import {
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
   SIP_PASSWORD_MIN_LENGTH,
   zugangsFingerabdruck,
-} from "../../src/elevenlabs/inbound-path-decision.ts";
+} from "../../src/begriffe/inbound-path-decision.ts";
 import {
   clearNumberElInboundTrunkBeleg,
   findNumber,
