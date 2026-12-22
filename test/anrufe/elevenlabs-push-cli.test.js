@@ -43,7 +43,13 @@ function lesKoerper(anfrage) {
   });
 }
 
-async function elevenLabsAttrappe(t, { patchStatus = HTTP_OK } = {}) {
+function ohneSpeed(koerper) {
+  const kopie = structuredClone(koerper);
+  delete kopie?.conversation_config?.tts?.speed;
+  return kopie;
+}
+
+async function elevenLabsAttrappe(t, { patchStatus = HTTP_OK, rueckleseOhneSpeed = false } = {}) {
   const anfragen = [];
   const stand = new Map();
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
@@ -54,8 +60,10 @@ async function elevenLabsAttrappe(t, { patchStatus = HTTP_OK } = {}) {
     anfragen.push({ methode: anfrage.method, pfad, schluessel: anfrage.headers["xi-api-key"], koerper });
     const status = anfrage.method === "PATCH" ? patchStatus : HTTP_OK;
     if (anfrage.method === "PATCH" && status === HTTP_OK) stand.set(agentId, { ...koerper, agent_id: agentId });
+    const gespeichert = stand.get(agentId) ?? { agent_id: agentId, name: "", conversation_config: {} };
+    const rueckgabe = rueckleseOhneSpeed && anfrage.method === "GET" ? ohneSpeed(gespeichert) : gespeichert;
     antwort.writeHead(status, { "content-type": "application/json" });
-    antwort.end(JSON.stringify(status === HTTP_OK ? (stand.get(agentId) ?? { agent_id: agentId, name: "", conversation_config: {} }) : { detail: "Attrappe: Fehler" }));
+    antwort.end(JSON.stringify(status === HTTP_OK ? rueckgabe : { detail: "Attrappe: Fehler" }));
   });
   t.after(() => attrappe.close());
   return { url: attrappe.url, anfragen };
@@ -130,6 +138,18 @@ test("elevenlabs:push endet mit Exit ungleich 0, wenn ElevenLabs das PATCH mit H
   const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url });
   assert.equal(attrappe.anfragen.filter((anfrage) => anfrage.methode === "PATCH").length, 1, "das PATCH wurde gesendet");
   assert.notEqual(lauf.code, 0, `Exit ungleich 0 erwartet, Ausgabe:\n${lauf.ausgabe}`);
+  assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
+});
+
+test("elevenlabs:push endet mit Exit 0 und nennt conversation_config.tts.speed, wenn ElevenLabs das PATCH annimmt, das Feld beim Ruecklesen aber fehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await elevenLabsAttrappe(t, { rueckleseOhneSpeed: true });
+  const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url });
+  const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
+  const tts = patch?.koerper?.conversation_config?.tts;
+  assert.equal(tts?.speed, 1.2, "das PATCH traegt speed aus der Staging-Datei");
+  assert.ok(attrappe.anfragen.some((anfrage) => anfrage.methode === "GET" && anfrage.pfad === `${AGENT_PFAD}${STAGING_ID}`), "nach dem PATCH wird der Agent zurueckgelesen");
+  assert.equal(lauf.code, 0, `Exit 0 erwartet, ein fehlendes Feld bricht den Deploy nicht ab, Ausgabe:\n${lauf.ausgabe}`);
+  assert.ok(lauf.ausgabe.includes("conversation_config.tts.speed"), `die Ausgabe nennt das nicht uebernommene Feld, bekam:\n${lauf.ausgabe}`);
   assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
 });
 
