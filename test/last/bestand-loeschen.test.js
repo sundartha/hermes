@@ -11,6 +11,7 @@ import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { EREIGNISSE, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -622,6 +623,66 @@ test("Bestand H3 Workflow: der Fortsetzen-Schritt haengt an der Ausgabe ausgeset
   assert.match(String(fortsetzen?.if), new RegExp(`steps\\.${loeschen.id}\\.outputs\\.ausgesetzt == 'true'`), "fortgesetzt wird nur, wenn der Loeschschritt ausgesetzt=true gemeldet hat");
 });
 
+const HANDSTART = { event_name: "workflow_dispatch", ref: "refs/heads/master", repository: "sundartha/hermes" };
+const STUFEN = ["S1", "S2", "S3"];
+
+function abbrechendeGruppen(datei) {
+  const gruppen = [datei.concurrency, ...Object.values(datei.jobs).map((job) => job.concurrency)];
+  return gruppen.filter((gruppe) => gruppe?.["cancel-in-progress"] === true).length;
+}
+
+function gruppeVon(concurrency, kontext) {
+  return textMitAusdruecken(concurrency?.group, kontext);
+}
+
+function stagingGruppen() {
+  const staging = workflow("staging.yml");
+  return {
+    nachtlauf: gruppeVon(staging.concurrency, { github: EREIGNISSE.schedule }),
+    push: gruppeVon(staging.concurrency, { github: EREIGNISSE.push }),
+    handstart: gruppeVon(staging.concurrency, { github: HANDSTART, inputs: { lastlauf: true } }),
+    lastlauf: gruppeVon(staging.jobs.lastlauf?.concurrency, { github: HANDSTART, inputs: { lastlauf: true, art: "last" } }),
+    abbrechend: abbrechendeGruppen(staging),
+  };
+}
+
+function bestandGruppen(bestand) {
+  const bestandWorkflow = workflow("bestand.yml");
+  const kontext = { github: HANDSTART, inputs: { bestand } };
+  return {
+    workflow: gruppeVon(bestandWorkflow.concurrency, kontext),
+    loeschen: gruppeVon(bestandWorkflow.jobs.loeschen?.concurrency, kontext),
+    abbrechend: abbrechendeGruppen(bestandWorkflow),
+  };
+}
+
+test("Bestand H3 Workflow: bei bestand loeschen liegt der Lauf in der Gruppe des Nachtlaufs von staging.yml, der Nachtlauf wartet also", () => {
+  const { nachtlauf } = stagingGruppen();
+  assert.equal(bestandGruppen("loeschen").workflow, nachtlauf, `die Workflow-Gruppe von bestand.yml bei loeschen ist die Gruppe des Nachtlaufs ${nachtlauf}`);
+});
+
+test("Bestand H3 Workflow: der Job loeschen liegt in der Gruppe der Push-Laeufe und des Lastlaufs von staging.yml, beide warten also", () => {
+  const { push, lastlauf } = stagingGruppen();
+  assert.equal(lastlauf, push, "in staging.yml teilen Push-Lauf und Lastlauf eine Gruppe");
+  assert.equal(bestandGruppen("loeschen").loeschen, push, `der Job loeschen liegt in der Push-Gruppe ${push}`);
+});
+
+test("Bestand H3 Workflow: keine Gruppe in bestand.yml und staging.yml bricht einen laufenden oder wartenden Lauf ab", () => {
+  assert.equal(stagingGruppen().abbrechend, 0, "staging.yml hat keine Gruppe mit cancel-in-progress wahr");
+  for (const bestand of [...STUFEN, "loeschen"]) {
+    assert.equal(bestandGruppen(bestand).abbrechend, 0, `bestand.yml hat bei ${bestand} keine Gruppe mit cancel-in-progress wahr`);
+  }
+});
+
+test("Bestand H3 Workflow: bei S1, S2 und S3 bleibt die Gruppe staging-bestand und haelt weder Nachtlauf noch Push noch Lastlauf auf", () => {
+  const { nachtlauf, push, handstart, lastlauf } = stagingGruppen();
+  for (const stufe of STUFEN) {
+    const gruppe = bestandGruppen(stufe).workflow;
+    assert.equal(gruppe, "staging-bestand", `bei ${stufe} ist die Workflow-Gruppe staging-bestand`);
+    assert.ok(![nachtlauf, push, handstart, lastlauf].includes(gruppe), `bei ${stufe} teilt bestand.yml keine Gruppe mit staging.yml`);
+  }
+});
+
 const MANDANT_SQL =`INSERT INTO tenant (id, status, idp_subject, country, stripe_subscription_id, stripe_plan_slug)
   VALUES ($1, 'active', $1, 'DE', $1 || '-abo', 'starter')`;
 const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)";
@@ -843,4 +904,44 @@ test("Bestand H3 Datenbank: mehr Testmandanten als eine Gruppe, meldet vorCommit
   const geloescht = await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: immerAusgesetzt }));
   assert.equal(geloescht, testmandantenGesamt - gruppe, "der zweite Lauf loescht genau den Rest");
   assert.deepEqual(await massenStand(verwaltungsadresse, anzahl), { vollstaendig: 0, weg: anzahl, halb: 0 }, "nach dem zweiten Lauf ist kein Testmandant mehr da");
+});
+
+const AUDIT_SQL = "INSERT INTO audit_log (actor_sub, tenant_id, action, detail) VALUES ($1, $2, $3, $4) RETURNING id";
+const AUDIT_ZEILE_SQL = "SELECT to_jsonb(zeile)::text AS inhalt FROM audit_log zeile WHERE id = $1";
+const FREMDER_BETREIBER = "betreiber-sub-fremd";
+const TESTKONTO_SUB = "testmandant-a-sub-0";
+const DETAIL_MIT_TESTKENNUNG = "betrifft testmandant-a, testmandant-a-sub-0, k6-bestand-0@last.invalid und c-kunde";
+
+async function auditZeilenAnlegen(verwaltungsadresse) {
+  return mitVerbindung(verwaltungsadresse, async (verwaltung) => {
+    const anlegen = async (werte) => {
+      const { rows } = await verwaltung.query(AUDIT_SQL, werte);
+      return rows[0].id;
+    };
+    return {
+      fremdMitTestkennung: await anlegen([FREMDER_BETREIBER, null, "betreiber.notiz", DETAIL_MIT_TESTKENNUNG]),
+      testkontoOhneMandant: await anlegen([TESTKONTO_SUB, null, "konto.anmeldung", "ohne Mandant"]),
+      testmandant: await anlegen([FREMDER_BETREIBER, "testmandant-a", "betreiber.aenderung", "am Testmandanten"]),
+      fremderMandant: await anlegen([FREMDER_BETREIBER, "c-kunde", "betreiber.aenderung", "testmandant-a k6-bestand-0@last.invalid"]),
+    };
+  });
+}
+
+async function auditZeile(verwaltungsadresse, id) {
+  const { rows } = await mitVerbindung(verwaltungsadresse, (verwaltung) => verwaltung.query(AUDIT_ZEILE_SQL, [id]));
+  return rows[0]?.inhalt ?? null;
+}
+
+test("Bestand H3 Datenbank: in audit_log gehen nur Zeilen mit der tenant_id eines Testmandanten oder dem actor_sub eines Testkontos, nie nach dem Inhalt von detail", async (t) => {
+  const db = await befuellteDatenbank(t);
+  if (!db) return;
+  const verwaltungsadresse = verwaltungsAdresse(db);
+  const zeilen = await auditZeilenAnlegen(verwaltungsadresse);
+  const fremdVorher = await auditZeile(verwaltungsadresse, zeilen.fremdMitTestkennung);
+  const fremderMandantVorher = await auditZeile(verwaltungsadresse, zeilen.fremderMandant);
+  await mitVerbindung(db.adresse, (verbindung) => loescheBestand(verbindung, { vorCommit: immerAusgesetzt }));
+  assert.equal(await auditZeile(verwaltungsadresse, zeilen.fremdMitTestkennung), fremdVorher, "die Betreiberzeile ohne tenant_id eines fremden Akteurs bleibt unveraendert, auch wenn detail Kennung, sub und E-Mail eines Testmandanten nennt");
+  assert.equal(await auditZeile(verwaltungsadresse, zeilen.testkontoOhneMandant), null, "die Zeile ohne tenant_id mit dem actor_sub eines Testkontos ist weg");
+  assert.equal(await auditZeile(verwaltungsadresse, zeilen.testmandant), null, "die Zeile mit der tenant_id eines Testmandanten ist weg");
+  assert.equal(await auditZeile(verwaltungsadresse, zeilen.fremderMandant), fremderMandantVorher, "die Zeile mit der tenant_id eines fremden Mandanten bleibt unveraendert");
 });

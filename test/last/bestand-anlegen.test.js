@@ -8,6 +8,7 @@ import { ANTEILE } from "../../scripts/last/arten.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -532,7 +533,10 @@ test("Bestand H2 Workflow: manuell mit der Eingabe bestand S1, S2, S3 oder loesc
   assert.equal(eingabe.type, "choice");
   assert.deepEqual(eingabe.options, ["S1", "S2", "S3", "loeschen"]);
   assert.deepEqual(WORKFLOW.permissions, { contents: "read" });
-  assert.deepEqual(WORKFLOW.concurrency, { group: "staging-bestand", "cancel-in-progress": false });
+  for (const stufe of ["S1", "S2", "S3"]) {
+    assert.equal(textMitAusdruecken(WORKFLOW.concurrency?.group, { inputs: { bestand: stufe } }), "staging-bestand", `bei ${stufe} ist die Workflow-Gruppe staging-bestand`);
+  }
+  assert.notEqual(WORKFLOW.concurrency?.["cancel-in-progress"], true, "die Workflow-Gruppe bricht keinen laufenden Lauf ab");
   assert.ok(!/https?:\/\//.test(WORKFLOW_TEXT), "der Workflow nennt keine Adresse im Klartext");
 });
 
