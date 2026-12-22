@@ -55,6 +55,7 @@ CREATE OR REPLACE FUNCTION anruf_frist_leben() RETURNS trigger SECURITY DEFINER 
 BEGIN
   IF TG_OP = 'DELETE' THEN
     DELETE FROM anruf_frist WHERE call_id = OLD.id;
+    DELETE FROM vorspann_zustand WHERE call_id = OLD.id;
     RETURN NULL;
   END IF;
   IF NEW.status <> 'active' THEN
@@ -182,8 +183,8 @@ CREATE TRIGGER anruf_frist_vorspann_ende AFTER DELETE ON vorspann_zustand
 REVOKE EXECUTE ON FUNCTION anruf_frist_uebernehmen(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BOOLEAN, TIMESTAMPTZ) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION anruf_frist_vorspann_uebernehmen(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT) FROM PUBLIC;
 
-ALTER TABLE call NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE vorspann_zustand NO FORCE ROW LEVEL SECURITY;
+CREATE POLICY anruf_frist_rueckfuellen ON call FOR SELECT USING (true);
+CREATE POLICY anruf_frist_rueckfuellen ON vorspann_zustand FOR SELECT USING (true);
 
 INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
   SELECT c.id, a.art, c.tenant_id, a.at, a.lease, COALESCE(a.versuche, 0), c.instanz
@@ -216,5 +217,5 @@ INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuch
     ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
       versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
 
-ALTER TABLE call FORCE ROW LEVEL SECURITY;
-ALTER TABLE vorspann_zustand FORCE ROW LEVEL SECURITY;
+DROP POLICY anruf_frist_rueckfuellen ON call;
+DROP POLICY anruf_frist_rueckfuellen ON vorspann_zustand;
