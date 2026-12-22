@@ -17,10 +17,9 @@ const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenan
 const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2`;
 
 const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl FROM transcript_segment WHERE tenant_id = $1),
-  punkte AS (SELECT count(*)::int AS anzahl FROM action_item WHERE tenant_id = $1),
   weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
-  SELECT (SELECT count(*)::int FROM weg) AS calls, (SELECT anzahl FROM segmente) AS "transcriptSegments",
-  (SELECT anzahl FROM punkte) AS "actionItems"`;
+  SELECT (SELECT count(*)::int FROM weg) AS calls, (SELECT anzahl FROM segmente) AS "transcriptSegments"`;
+const MANDANT_PUNKTE_ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM action_item WHERE tenant_id = $1`;
 
 const MANDANT_REST_SQL = [
   `DELETE FROM action_item WHERE tenant_id = $1`,
@@ -276,7 +275,9 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
       einreihen(async (client, verwerfen) => {
         await client.query(KONTEXT_SQL, [tenantId]);
         return ohneFrist(client, async (verbindung) => {
+          const { rows: punkte } = await verbindung.query(MANDANT_PUNKTE_ZAEHLEN_SQL, [tenantId]);
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
+          zaehlung.actionItems = punkte[0].anzahl;
           for (const sql of MANDANT_REST_SQL) await verbindung.query(sql, [tenantId]);
           return zaehlung;
         }, verwerfen);
