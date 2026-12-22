@@ -1,12 +1,22 @@
 import { createRequire } from "node:module";
+import type { config as Konfiguration } from "../config.ts";
 
-const VORLAGE_PFAD = "../../elevenlabs/agent_configs/outbound-agent.template.json";
+const ELEVENLABS_ORDNER = "../../elevenlabs/";
+const ZUORDNUNG_PFAD = `${ELEVENLABS_ORDNER}agents.json`;
+const STANDARD_DATEI = "agent_configs/staging.json";
 
-interface VorlagenDatei {
-  agent: { conversation_config: Record<string, unknown> & { tts?: VorlagenTts } };
+type Konfiguration = Record<string, unknown> & { tts?: VorlagenTts; agent?: { prompt?: { prompt?: string } } };
+
+interface AgentDatei {
+  conversation_config: Konfiguration;
 }
 
-const ladeBeiBedarf: (pfad: string) => VorlagenDatei = createRequire(import.meta.url);
+export interface AgentZuordnung {
+  agents: readonly { config: string; id: string }[];
+}
+
+const ladeBeiBedarf: (pfad: string) => AgentDatei & AgentZuordnung = createRequire(import.meta.url);
+const ladeKonfiguration: (pfad: string) => { config: typeof Konfiguration } = createRequire(import.meta.url);
 
 export interface VorlagenTts {
   model_id?: string;
@@ -22,12 +32,30 @@ export type StimmEinstellungen = Readonly<{
 }>;
 export type AgentStimme = Readonly<{ model?: string; voiceSettings?: StimmEinstellungen }>;
 
-export function vorlagenKonfiguration(): VorlagenDatei["agent"]["conversation_config"] {
-  return ladeBeiBedarf(VORLAGE_PFAD).agent.conversation_config;
+export function agentDateiFuer(agentId: string, zuordnung: AgentZuordnung): string {
+  return zuordnung.agents.find((eintrag) => eintrag.id === agentId)?.config ?? STANDARD_DATEI;
+}
+
+export function alleAgentDateien(): readonly string[] {
+  return ladeBeiBedarf(ZUORDNUNG_PFAD).agents.map((eintrag) => eintrag.config);
+}
+
+export function agentKonfiguration(datei: string): Konfiguration {
+  return ladeBeiBedarf(`${ELEVENLABS_ORDNER}${datei}`).conversation_config;
+}
+
+export function vorlagenKonfiguration(): Konfiguration {
+  const { agentId } = ladeKonfiguration("../config.ts").config.voice.elevenLabsOutbound;
+  const datei = agentDateiFuer(agentId, ladeBeiBedarf(ZUORDNUNG_PFAD));
+  return agentKonfiguration(datei);
 }
 
 export function agentTtsModell(): string | undefined {
   return stimmeAusVorlage(vorlagenKonfiguration().tts).model;
+}
+
+export function agentStimme(): AgentStimme {
+  return stimmeAusVorlage(vorlagenKonfiguration().tts);
 }
 
 export function stimmeAusVorlage(tts: VorlagenTts | undefined): AgentStimme {

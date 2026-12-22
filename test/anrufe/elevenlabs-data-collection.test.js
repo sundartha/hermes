@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { collectedFieldsOf, makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
-import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   createCall,
@@ -230,7 +230,7 @@ async function pollFixtureConversation(t, fixture) {
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung");

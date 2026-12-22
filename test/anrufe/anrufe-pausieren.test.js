@@ -73,7 +73,7 @@ async function pauseSetzen(srv, an) {
   assert.equal(res.status, HTTP_OK);
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.deepEqual(await res.json(), { an });
-  assert.equal((await srv.leseSpeicher()).anrufpause, an, "die Antwort kommt erst nach dem Schreiben");
+  assert.equal(await anrufpauseInDb(srv.sql), an, "die Antwort kommt erst nach dem Schreiben");
 }
 
 async function placeCallUeberMcp(srv) {
@@ -274,31 +274,28 @@ test("V6 Anrufpause: scheitert das Schreiben, 503 und der alte Wert gilt weiter"
     assert.deepEqual(await res.json(), { error: "persist_failed" });
     await srv.warteBis(t, () => /\[audit\] anrufpause_fehlgeschlagen ip=system an=false\n/.test(srv.stdout));
     assert.doesNotMatch(srv.stdout, /anrufpause_gesetzt ip=system an=false/);
-    assert.equal(await pauseLesen(srv), true, "der Wert im Speicher ist zurueckgesetzt");
-    assert.equal((await srv.leseSpeicher()).anrufpause, true);
+    assert.equal(await pauseLesen(srv), true, "der alte Wert gilt weiter");
+    assert.equal(await anrufpauseInDb(srv.sql), true);
     assertPausiert(await placeCallUeberMcp(srv));
     assert.equal(attrappe.starts(), 0, "place_call folgt dem alten Wert");
   });
 });
 
-test("V6 Anrufpause: pg-Store - ein Flush schreibt die Pause nicht, setzeAnrufpause schon", async () => {
-  const { store } = await makePgTestStore();
-  assert.equal(store.load().anrufpause, false);
-  store.load().anrufpause = true;
-  await store.save();
-  await store.init();
-  assert.equal(store.load().anrufpause, false, "der Flush hat die Kopie nicht geschrieben");
+test("V6 Anrufpause: pg-Store - die Pause steht nicht in der Kopie, und ein Flush setzt sie nicht zurueck", async () => {
+  const { store, db } = await makePgTestStore();
+  assert.equal(store.load().anrufpause, undefined, "die Kopie fuehrt keine Anrufpause");
+  assert.equal(await store.anrufpauseGelesen(), false);
   await store.setzeAnrufpause(true);
-  await store.init();
-  assert.equal(store.load().anrufpause, true, "setzeAnrufpause hat in die DB geschrieben");
-  store.load().anrufpause = false;
   await store.save();
+  await store.drainFlushes();
   await store.init();
-  assert.equal(store.load().anrufpause, true, "der Flush setzt die Pause nicht zurueck");
+  assert.equal(store.load().anrufpause, undefined, "auch nach dem Neuladen nicht");
+  assert.equal(await store.anrufpauseGelesen(), true, "der Flush setzt die Pause nicht zurueck");
+  assert.equal(await anrufpauseInDb((text) => db.query(text)), true);
 });
 
-async function anrufpauseInDb(db) {
-  const { rows } = await db.query("SELECT an FROM platform_anrufpause WHERE id = 1");
+async function anrufpauseInDb(abfrage) {
+  const { rows } = await abfrage("SELECT an FROM platform_anrufpause WHERE id = 1");
   return rows[0]?.an;
 }
 
@@ -306,7 +303,8 @@ test("V6 Anrufpause: pg-Store - setzeAnrufpause kehrt erst nach dem Schreiben in
   const { store, db } = await makePgTestStore();
   for (const an of [true, false, true]) {
     assert.equal(await store.setzeAnrufpause(an), an);
-    assert.equal(await anrufpauseInDb(db), an, `an=${an} steht ohne weiteres Warten in der DB`);
+    assert.equal(await anrufpauseInDb((text) => db.query(text)), an, `an=${an} steht ohne weiteres Warten in der DB`);
+    assert.equal(await store.anrufpauseGelesen(), an);
   }
 });
 
@@ -314,8 +312,7 @@ test("V6 Anrufpause: pg-Store - scheitert das Schreiben, wirft setzeAnrufpause u
   const { store, db } = await makePgTestStore();
   await db.exec("ALTER TABLE platform_anrufpause RENAME TO platform_anrufpause_weg");
   await assert.rejects(store.setzeAnrufpause(true), /platform_anrufpause/);
-  assert.equal(store.load().anrufpause, false, "der Wert im Speicher ist zurueckgesetzt");
   await db.exec("ALTER TABLE platform_anrufpause_weg RENAME TO platform_anrufpause");
-  await store.init();
-  assert.equal(store.load().anrufpause, false, "der gescheiterte Flush hat nichts geschrieben");
+  assert.equal(await store.anrufpauseGelesen(), false, "der gescheiterte Schreibversuch hat nichts geschrieben");
+  assert.notEqual(await anrufpauseInDb((text) => db.query(text)), true);
 });

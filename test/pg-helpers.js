@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as pgSpeicher from "../src/store/pg.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID, anrufpauseSetzen } from "../src/store/pg.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
@@ -95,7 +95,7 @@ export async function makePgTestStore() {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
   };
   store = makePgStore(runner);
-  store.setzeAnrufpause = (an) => anrufpauseSetzen(store, an);
+  store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   store.withStoreLock = macheSpeicherSperre();
   const { zustandsFunktionen } = await import("../src/store.js");
   Object.assign(store, zustandsFunktionen(store));
@@ -275,7 +275,10 @@ function laufendesKind({ child, port, vorbereitet, ausgabe, ereignisse }) {
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
-    abschlussAbwarten: () => frageKind(child, { art: "abschlussAbwarten" }),
+    abschlussAbwarten: async () => {
+      const { gewartet } = await frageKind(child, { art: "abschlussAbwarten" });
+      assert.equal(gewartet, true, "src/server.js stellt die Abrechnungsverfolgung des laufenden Dienstes als Export abrechnungsverfolgung bereit, und abschlussAbwarten wartet auf deren laufende Abrechnungen");
+    },
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: Object.freeze({

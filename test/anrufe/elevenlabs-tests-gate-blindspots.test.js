@@ -97,6 +97,23 @@ describe("check-elevenlabs-tests Vokabular-Gate: Deckung pro Testdefinition", ()
       `Fund zu a4.json/unknown_variable fehlt: ${joined(findings)}`,
     );
   });
+
+  it("die Agentenkonfiguration ist staging.json, und die Befundzeile nennt sie", () => {
+    const root = makeRoot(TMP_PREFIX);
+    writeAgentConfig(root, ["owner_name"]);
+    writeRegisteredDefinition(root, "a5.json", {
+      name: "A5",
+      type: "simulation",
+      dynamic_variables: { owner_name: "Miles Ashbury", fremde_variable: "befuellt nichts" },
+    });
+
+    const { findings } = checkElevenlabsTests({ rootDir: root });
+    assert.ok(
+      hasFinding(findings, "a5.json", "fremde_variable", "elevenlabs/agent_configs/staging.json"),
+      `Fund mit staging.json fehlt: ${joined(findings)}`,
+    );
+    assert.equal(hasFinding(findings, "Datei fehlt"), false, joined(findings));
+  });
 });
 
 describe("check-elevenlabs-tests Platzhalter-Gate: Doku-Schluessel gegen Schema-Feld", () => {

@@ -7,7 +7,8 @@ import { DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG } from "
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeOutboundGates } from "../../src/telephony/outbound-gates.ts";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
-import { terminateAndBillCall, billThunk } from "../../src/telephony/call-termination.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -221,7 +222,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     load: () => ({
       numbers: numbers.map((number) => ({ ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" })),
     }),
-    numberRecordByE164: (e164) => {
+    numberRecordByE164: async (e164) => {
       const number = numbers.find((eintrag) => eintrag.e164 === e164);
       return number ? { ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" } : null;
     },
@@ -246,6 +247,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),
     reserveExceedsBudget: () => false,
     claimPlatformSpendWarning: () => null,
+    anrufpauseGelesen: async () => false,
     countOutboundCallsSince: (_iso, { tenantId, to } = {}) =>
       calls.filter((call) => call.tenantId === tenantId && (to === undefined || call.to === to)).length,
     activeCallsFor: (tenantId) => calls.filter((call) => call.tenantId === tenantId && !call.ended),
@@ -298,7 +300,7 @@ async function startTestApp({ store, config, waehleWirft = null }) {
       outboundGates,
       callQuotaDenial,
       voiceControl: () => ({}),
-      terminateAndBillCall,
+      terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       hangUpAction: () => null,
       billThunk,
       finishCall: () => {},

@@ -8,7 +8,7 @@ import { INBOUND_NACHLAUF_FRIST_MS, PERMANENT_ERROR_STREAK_LIMIT } from "../../s
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { POLL_TIMEOUT_REASON } from "../../src/telephony/failure-reason.ts";
+import { POLL_TIMEOUT_REASON } from "../../src/begriffe/failure-reason.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
@@ -126,7 +126,7 @@ test("IEL-B4-2: Inbound done -> summarizeCall laeuft auf dem EL-Transkript, kein
   });
 
   assert.deepEqual(harness.zusammenfassungen, [{ summary: null, rollen: ["agent", "caller"] }]);
-  assert.deepEqual(ops.callActionItems(state, call.id), []);
+  assert.deepEqual(await harness.store.callActionItems(call.id), []);
   assert.equal(harness.gebucht.length, 1);
   assert.ok(call.billedAt);
   assert.equal(call.answeredAt, ankerVorher);
@@ -147,7 +147,7 @@ test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schre
   });
 
   assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
-  assert.deepEqual(ops.callActionItems(state, call.id).map((item) => item.text), [NEXT_STEP_TEXT]);
+  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), [NEXT_STEP_TEXT]);
 });
 
 const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";

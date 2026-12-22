@@ -12,7 +12,7 @@ import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
 import { liesRestminuten } from "../billing/eingang.ts";
-import { deniedPrefix, isDenied } from "./number-denylist.ts";
+import { deniedPrefix, isDenied } from "../begriffe/number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import { HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";

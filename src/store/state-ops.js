@@ -16,10 +16,10 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
-import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
-import { stripResultEvidence, resultCardView } from "../call-result.ts";
-import { MEMORY_MAX_CALLS } from "../call-memory.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
+import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
+import { stripResultEvidence, resultCardView } from "../begriffe/call-result.ts";
+import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
 import { MS_PER_DAY } from "../utils/timer.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
@@ -37,8 +37,6 @@ export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
 import { findTenant, seedBootstrapKyc } from "./zustand/mandant.ts";
 export { tenantContext, registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
-  numberRecordByE164,
-  findTenantByNumber,
   seedBootstrapIdpSubject,
   canTransitionNumber,
   findNumber,
@@ -169,7 +167,6 @@ export function makeDefaultState() {
   return {
     settings: defaultSettingsMap(),
     calls: [],
-    actionItems: [],
     calendar: calendarMap(),
     usage: emptyUsageMap(),
     notifications: [],
@@ -184,27 +181,8 @@ export function makeDefaultState() {
     callCostEvidence: [],
     reservations: {},
     platformTtsUsage: emptyPlatformTtsUsage(),
-    anrufpause: false,
     subIndex: {},
   };
-}
-
-async function alsGesamtFlush(_an, speicher) {
-  speicher.save();
-  await speicher.drainFlushes();
-}
-
-export async function anrufpauseSetzen(speicher, an, schreiben = alsGesamtFlush) {
-  const zustand = speicher.load();
-  const vorher = zustand.anrufpause;
-  zustand.anrufpause = an;
-  try {
-    await schreiben(an, speicher);
-  } catch (err) {
-    zustand.anrufpause = vorher;
-    throw err;
-  }
-  return an;
 }
 
 function requireTenantId(tenantId) {
@@ -340,12 +318,9 @@ export function eraseTenantData(s, tenantId) {
     notifications: 0,
     privateNumber: 0,
   };
-  const itemsBefore = s.actionItems.length;
   const notifsBefore = s.notifications.length;
   s.calls = s.calls.filter((c) => !callIds.has(c.id));
-  s.actionItems = s.actionItems.filter((a) => !callIds.has(a.callId));
   s.notifications = s.notifications.filter((n) => !callIds.has(n.callId));
-  removed.actionItems = itemsBefore - s.actionItems.length;
   removed.notifications = notifsBefore - s.notifications.length;
   const tenant = findTenant(s, tenantId);
   if (tenant && tenant.privateNumber != null) {
@@ -362,7 +337,6 @@ export function exportTenantData(state, tenantId, calls = tenantCallScope(state,
     exportedAt: jetztDatum().toISOString(),
     privateNumber: findTenant(state, tenantId)?.privateNumber ?? null,
     calls,
-    actionItems: state.actionItems.filter((actionItem) => callIds.has(actionItem.callId)),
     notifications: state.notifications.filter((notification) => callIds.has(notification.callId)),
   };
 }
@@ -478,13 +452,7 @@ export function inboxEntryView(call, actionItemTexts) {
   };
 }
 
-function openActionItemTexts(state, callId) {
-  return callActionItems(state, callId)
-    .filter((item) => !item.done)
-    .map((item) => item.text);
-}
-
-export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTexte = (callId) => openActionItemTexts(state, callId) }) {
+export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTexte }) {
   const { calls } = tenantCallScope(state, tenantId);
   const candidates = calls
     .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
@@ -1001,37 +969,6 @@ export function actionItemKey(text) {
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
 }
 
-function existingActionItem(state, callId, key) {
-  return state.actionItems.find((actionItem) => actionItem.callId === callId && actionItemKey(actionItem.text) === key) || null;
-}
-
-export function addActionItem(s, callId, text, type = "todo") {
-  const existing = existingActionItem(s, callId, actionItemKey(text));
-  if (existing) return { item: existing, duplicate: true };
-  const item = {
-    id: newId("ai"),
-    callId,
-    text,
-    type,
-    done: false,
-    createdAt: jetztDatum().toISOString(),
-  };
-  s.actionItems.unshift(item);
-  const call = getCall(s, callId);
-  if (call) call.actionItemIds.push(item.id);
-  return { item, duplicate: false };
-}
-
-export function callActionItems(state, callId) {
-  return state.actionItems.filter((item) => item.callId === callId).reverse();
-}
-
-export function toggleActionItem(state, id) {
-  const item = state.actionItems.find((actionItem) => actionItem.id === id);
-  if (item) item.done = !item.done;
-  return item;
-}
-
 export function getCalendar(state, tenantId) {
   return calendarFor(state, tenantId).sort((entryA, entryB) => entryA.start.localeCompare(entryB.start));
 }
@@ -1083,25 +1020,21 @@ export function addNotification(s, title, body, callId, reason = null) {
 }
 
 function pruneExpiredRecords(s, days) {
-  const removed = { calls: 0, notifications: 0, actionItems: 0 };
+  const removed = { calls: 0, notifications: 0 };
   if (!days || days <= 0) return removed;
   const cutoff = new Date(jetztMs() - days * MS_PER_DAY).toISOString();
 
   const keepCall = (c) => c.status === ANRUF_AKTIV || !c.endedAt || c.endedAt >= cutoff;
   const keepNotification = (n) => n.at >= cutoff;
-  const keepActionItem = (a) => !a.done || a.createdAt >= cutoff;
 
   const before = {
     calls: s.calls.length,
     notifications: s.notifications.length,
-    actionItems: s.actionItems.length,
   };
   s.calls = s.calls.filter(keepCall);
   s.notifications = s.notifications.filter(keepNotification);
-  s.actionItems = s.actionItems.filter(keepActionItem);
   removed.calls = before.calls - s.calls.length;
   removed.notifications = before.notifications - s.notifications.length;
-  removed.actionItems = before.actionItems - s.actionItems.length;
   return removed;
 }
 

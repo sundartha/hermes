@@ -70,7 +70,7 @@ function routen({ store, attrappe, plaetze, protokoll, anrufstart }) {
   return makeCallRoutes({
     ...attrappe,
     store: Object.assign(Object.create(store), {
-      numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
+      numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
       load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_6303" })] }),
     }),
     mitAnrufSperre: undefined,

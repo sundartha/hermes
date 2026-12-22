@@ -93,7 +93,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.deepEqual(await r.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
   assert.equal(rs.usage[TENANT_B].inputTokens, 1_000_000);
   assert.equal(rs.usage[BOOTSTRAP_TENANT_ID].inputTokens, 0);
-  assert.equal(r.findTenantByNumber("+49999000111"), TENANT_B);
+  assert.equal((await r.numberRecordByE164("+49999000111"))?.tenantId ?? null, TENANT_B);
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).ownerName, "Maria");
   assert.equal(rs.tenants.find((t) => t.id === TENANT_B).idpSubject, "sub-maria");
   assert.equal(
@@ -116,8 +116,9 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.leseCall(cb.id)).tenantId, TENANT_B);
   assert.ok(await r.leseCall(co.id), "Owner-Call separat vorhanden");
   assert.equal((await r.leseCall(co.id)).tenantId, BOOTSTRAP_TENANT_ID);
-  assert.ok(rs.actionItems.some((a) => a.callId === cb.id && a.text === "B-Item"));
-  assert.ok(rs.actionItems.some((a) => a.callId === co.id && a.text === "Owner-Item"));
+  assert.deepEqual((await r.callActionItems(cb.id)).map((a) => a.text), ["B-Item"]);
+  assert.deepEqual((await r.callActionItems(co.id)).map((a) => a.text), ["Owner-Item"]);
+  assert.deepEqual((await r.exportTenantDataGelesen(TENANT_B)).actionItems.map((a) => a.text), ["B-Item"]);
   assert.ok(rs.notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
 
   assert.equal("undefined" in rs.settings, false);

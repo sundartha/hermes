@@ -8,7 +8,7 @@ Jede Zeile nennt Tabelle oder Archiv, was gelöscht wird und wo Frist und Aufrä
 | --- | --- | --- |
 | `RETENTION_DAYS` | Aufbewahrung aus: nichts wird gelöscht, beendete Anrufe, Benachrichtigungen und erledigte Action Items bleiben unbegrenzt liegen. | `.env.example`, `src/store/state-ops.js` (`pruneExpiredRecords`) |
 | `DIAGNOSTIC_RETENTION_DAYS` | Diagnosemodus aus: kein Anruf wird neu markiert, bereits markierte Roh-Transkripte werden beim nächsten Lauf gelöscht. | `.env.example`, `src/diagnostic-retention.ts`, `src/store/state-ops.js` (`purgeExpiredDiagnosticTranscripts`) |
-| `EVIDENCE_RETENTION_DAYS` | Zitate aus: es werden keine Zitate erhoben, vorhandene werden beim nächsten Lauf entfernt. | `.env.example`, `src/call-result.ts`, `src/store/state-ops.js` (`purgeExpiredResultEvidence`) |
+| `EVIDENCE_RETENTION_DAYS` | Zitate aus: es werden keine Zitate erhoben, vorhandene werden beim nächsten Lauf entfernt. | `.env.example`, `src/begriffe/call-result.ts`, `src/store/state-ops.js` (`purgeExpiredResultEvidence`) |
 
 Die drei Läufe starten beim Boot und danach im Takt `RETENTION_SWEEP_INTERVAL_MS` über `starteAufbewahrung` (`src/zeitsteuerung.js`, Aufruf in `src/boot.js`). Mit `QUEUE_BACKEND=pgboss` ist der Takt ein pg-boss-Zeitplan (`plane` in `src/nummern/queue/adapters/pgboss/queue.ts`) und läuft bei mehreren Instanzen je Takt einmal; mit `memory` läuft er im Prozess.
 
@@ -26,7 +26,7 @@ Die Teilläufe des Sweep-Takts (`TEILLAEUFE` in `src/zeitsteuerung.js`, Aufruf `
 | `session` | `SESSION_AUFBEWAHRUNG_TAGE` nach Ungültigmachen, ohne Ungültigmachen nach Ablauf; Lauf beim Start und alle 6 Stunden | `src/wiring/session-aufbewahrung.js` |
 | `cookie_consent_log` | `COOKIE_CONSENT_RETENTION_DAYS`, täglicher Lauf | `src/cookie-consent-log.js` |
 | `leitungsplatz`, `budget_reservierung`, `konsult_platz`, `webhook_zustellung`, `login_bremse`, `instanz_lebenszeichen` | eigener Ablauf je Zeile, Löschen im jeweiligen Store | `src/store/leitungsplaetze-pg.js`, `src/store/budget-reserve-pg.js`, `src/store/konsult-plaetze-pg.js`, `src/store/webhook-zustellung.js`, `src/store/login-bremse.js`, `src/store/instanz-besitz.js` |
-| `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql` |
+| `anruf_schluessel` | mit dem Anruf (`ON DELETE CASCADE`), nur Prüfsummen | `src/db/migrations/0019_anruf_schluessel.sql`, `src/db/migrations/0054_anruf_schluessel_suche.sql` |
 | `zusammenfassung_uebersetzt` | mit dem Anruf (`ON DELETE CASCADE`), übersetzte Zusammenfassung je Sprache | `src/db/migrations/0045_zusammenfassung_uebersetzt.sql` |
 | `anruf_kosten` | mit dem Anruf (`ON DELETE CASCADE`), nur Beträge, Minuten und Zeitpunkte | `src/db/migrations/0046_anruf_kosten.sql` |
 | `anruf_ki_kosten`, `anruf_ki_offen` | mit dem Kunden (`ON DELETE CASCADE`), nur Modell, Tokens, Beträge und Grund | `src/db/migrations/0047_anruf_ki_kosten.sql` |

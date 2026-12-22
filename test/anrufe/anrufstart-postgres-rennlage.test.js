@@ -8,6 +8,8 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import {
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
+} from "../../src/begriffe/anrufe.ts";
+import {
   makeElevenLabsInitWebhookRoutes,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -117,7 +119,7 @@ function anrufApp({ store, gehalten }) {
     makeCallRoutes({
       ...diAttrappe,
       store: Object.assign(Object.create(store), {
-        numberRecordByE164: (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
+        numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_6303" }),
         load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_6303" })] }),
       }),
       mitAnrufSperre: undefined,
@@ -183,7 +185,8 @@ test("POST /api/calls: Ein Flush nach dem Start loescht die vom Init gebundene K
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
-    await gehalten.begonnen;
+    const zuerst = await Promise.race([gehalten.begonnen.then(() => "wahl"), antwortOffen.then((antwort) => `antwort ${antwort.status} vor der Wahl`)]);
+    assert.equal(zuerst, "wahl");
     const [{ id: callId }] = await instanzA.anrufeDesMandanten(TENANT);
     const gelesenB = await instanzB.leseCall(callId);
     assert.ok(gelesenB);

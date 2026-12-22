@@ -14,14 +14,16 @@ import {
   sipHeadersFormOf,
 } from "../../src/elevenlabs/inbound-initiation.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/elevenlabs/inbound-path-decision.ts";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
 import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
 import {
   ELEVENLABS_INIT_PATH,
+  INIT_TOKEN_HEADER,
+} from "../../src/begriffe/anrufe.ts";
+import {
   EL_INIT_WIEDERHOLUNG_FRIST_MS,
   INIT_ANTWORT,
-  INIT_TOKEN_HEADER,
   makeElevenLabsInitWebhookRoutes,
 } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -46,6 +48,7 @@ import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
@@ -93,10 +96,11 @@ function baueConfig({
 function baueInitStore(state) {
   return {
     ...storeOpsFacade(state),
-    aktiveAnrufeAlle: async () => state.calls.filter((call) => call.status === "active"),
+    aktiveAnrufeMitSchluessel: async (schluessel, wert) =>
+      state.calls.filter((call) => call.status === "active" && call[FELD_JE_SCHLUESSEL[schluessel]] === wert),
     attachActiveCall: async (id) => state.calls.find((call) => call.id === id && call.status === "active") ?? null,
     bindInboundElConversation: (id, bindung) => ops.bindInboundElConversation(state, id, bindung),
-    numberRecordByE164: (e164) => ops.numberRecordByE164(state, e164),
+    numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
     tenantTimezone: (id) => ops.tenantTimezone(state, id),
     tenantContext: (id) => ops.tenantContext(state, "", id),
   };

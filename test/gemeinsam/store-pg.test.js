@@ -33,7 +33,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   const s = store.load();
   assert.deepEqual(s.settings[BOOTSTRAP_TENANT_ID], defaultSettings());
   assert.equal(s.calls.length, 0);
-  assert.equal(s.actionItems.length, 0);
+  assert.equal(s.actionItems, undefined);
   assert.equal(s.notifications.length, 0);
   assert.deepEqual(s.profiles, {});
   assert.deepEqual(s.usage[BOOTSTRAP_TENANT_ID], {
@@ -121,23 +121,24 @@ test("addTranscript rekonstruiert transcript[] in Reihenfolge", async () => {
 test("addActionItem haengt id an call.actionItemIds + persistiert", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
   assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
   await store.save();
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
-  assert.equal(reopened.load().actionItems[0].id, item.id);
+  assert.equal((await reopened.callActionItems(call.id))[0].id, item.id);
 });
 
 test("toggleActionItem kippt done und persistiert", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "x");
   assert.equal(item.done, false);
-  store.toggleActionItem(item.id);
-  await store.save();
+  assert.equal((await store.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id)).done, true);
   const reopened = await reopen(db);
-  assert.equal(reopened.load().actionItems[0].done, true);
+  assert.equal((await reopened.callActionItems(call.id))[0].done, true);
 });
 
 test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {
@@ -258,10 +259,11 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   const active = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const doneOld = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.setCallEndedAt(doneOld.id, "completed", old);
+  await store.persistCall(doneOld.id);
   const { item: openItem } = await store.addActionItem(doneOld.id, "offen");
   const { item: doneItem } = await store.addActionItem(doneOld.id, "erledigt");
-  store.toggleActionItem(doneItem.id);
-  store.load().actionItems.find((a) => a.id === doneItem.id).createdAt = old;
+  await store.toggleActionItem(BOOTSTRAP_TENANT_ID, doneItem.id);
+  await db.query("UPDATE action_item SET created_at = $1 WHERE id = $2", [old, doneItem.id]);
   store.addNotification("alt", "", null);
   store.load().notifications[0].at = old;
   await store.save();
@@ -276,8 +278,9 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   });
   assert.ok(await store.leseCall(active.id), "aktiver Call bleibt");
   assert.equal(await store.leseCall(doneOld.id), null, "alter beendeter Call weg");
-  assert.ok(
-    store.load().actionItems.some((a) => a.id === openItem.id),
+  assert.deepEqual(
+    (await db.query("SELECT id FROM action_item ORDER BY seq")).rows.map((a) => a.id),
+    [openItem.id],
     "offenes Item bleibt",
   );
   await store.save();
@@ -329,7 +332,7 @@ test("Re-init ist idempotent: keine Default-Duplikate (Kalender bleibt 3)", asyn
   assert.equal((await second.getCalendar(BOOTSTRAP_TENANT_ID)).length, demoCalendar().length);
 });
 
-test("findTenantByNumber: number ueberlebt Re-Hydrierung, unbekannte To -> null", async () => {
+test("numberRecordByE164: number ueberlebt Re-Hydrierung, unbekannte To -> null", async () => {
   const { db } = await makePgTestStore();
   const seededE164 = "+15005550006";
   await db.query(
@@ -337,9 +340,9 @@ test("findTenantByNumber: number ueberlebt Re-Hydrierung, unbekannte To -> null"
     [seededE164, BOOTSTRAP_TENANT_ID],
   );
   const reopened = await reopen(db);
-  assert.equal(reopened.findTenantByNumber(seededE164), BOOTSTRAP_TENANT_ID);
+  assert.equal((await reopened.numberRecordByE164(seededE164))?.tenantId ?? null, BOOTSTRAP_TENANT_ID);
   assert.equal(
-    reopened.findTenantByNumber("+490000"),
+    (await reopened.numberRecordByE164("+490000"))?.tenantId ?? null,
     null,
     "unbekannte Nummer -> null (kein Default-Tenant)",
   );
@@ -378,14 +381,14 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Flush+Re-
     assert.equal(act.status, "active");
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
     assert.equal(act.paymentIntentId, "pi_test_1", "payment_intent_id ueberlebt Flush+Hydrate");
-    assert.equal(r1.findTenantByNumber("+4915700000001"), BOOTSTRAP_TENANT_ID, "active routet");
+    assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
     transitionNumber(r1.load(), "num_act", NUMBER_STATUS.RELEASED);
     await r1.save();
     const r2 = await reopen(db);
     assert.equal(r2.load().numbers.find((n) => n.id === "num_act").status, "released");
     assert.equal(
-      r2.findTenantByNumber("+4915700000001"),
+      (await r2.numberRecordByE164("+4915700000001"))?.tenantId ?? null,
       null,
       "released -> fail-closed, kein Routing",
     );

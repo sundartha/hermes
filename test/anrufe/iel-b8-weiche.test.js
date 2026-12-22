@@ -21,15 +21,15 @@ import {
 import { INBOUND_EL_GRUND } from "../../src/elevenlabs/inbound-uebergabe-gescheitert.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/routes/webhooks-elevenlabs-init.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_INIT_PATH, INBOUND_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/telephony/directives.ts";
-import { INBOUND_PATH, logInboundPath } from "../../src/telephony/inbound-path.ts";
-import { billThunk, terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { logInboundPath } from "../../src/telephony/inbound-path.ts";
+import { billThunk } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { elBeinAnchors, elRueckfallAnchors } from "../../src/telephony/webhook-idempotenz.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
@@ -144,8 +144,8 @@ test("IEL-B8-9: der SIP-Zugang hat in src/routes/voice.ts und im Inbound-Trunk-S
     .filter(([, anzahl]) => anzahl > 0);
   const dateien = Object.fromEntries(vorkommen);
   assert.deepEqual(Object.keys(dateien).sort(), [
+    "src/begriffe/inbound-path-decision.ts",
     "src/config.ts",
-    "src/elevenlabs/inbound-path-decision.ts",
     "src/elevenlabs/inbound-trunk-beleg.ts",
     "src/elevenlabs/nummern-registrierung.ts",
     "src/routes/voice.ts",
@@ -185,7 +185,7 @@ function baueBeinRouter({ state, armiert }) {
     webhookEvents: () => telnyxWebhookEvents,
     providerFromHeaders: () => null,
     inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     startInboundNachlauf: () => {},
     inboundBridges: { armBindingDeadline: (callId) => armiert.push(callId) },

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/elevenlabs/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
 import { AUSFALL_KLASSE } from "../../src/telephony/outage-classes.ts";
 import { outageWindow } from "../../src/telephony/outage-detection.ts";
 

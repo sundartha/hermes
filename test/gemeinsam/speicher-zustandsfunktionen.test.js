@@ -14,9 +14,9 @@ test("jede Zustandsfunktion der Fassade gibt es auch im Postgres-Teststore", asy
   }
 });
 
-test("anrufpauseAktiv liest im Postgres-Teststore den zuletzt gesetzten Wert", async () => {
+test("anrufpauseGelesen liest im Postgres-Teststore den zuletzt gesetzten Wert", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.anrufpauseAktiv(), false);
+  assert.equal(await store.anrufpauseGelesen(), false);
   await store.setzeAnrufpause(true);
-  assert.equal(store.anrufpauseAktiv(), true);
+  assert.equal(await store.anrufpauseGelesen(), true);
 });

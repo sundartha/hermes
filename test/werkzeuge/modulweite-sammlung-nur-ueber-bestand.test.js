@@ -23,13 +23,8 @@ const HEUTIGE_STELLEN_JE_DATEI = {
   "src/elevenlabs/nanp-area-codes.ts": 2,
   "src/elevenlabs/nicht-erreicht-frist.ts": 1,
   "src/elevenlabs/outbound.js": 2,
-  "src/elevenlabs/vorspann-bruecke.ts": 1,
-  "src/telephony/call-finish.ts": 2,
-  "src/telephony/call-termination.ts": 1,
-  "src/telephony/failure-reason.ts": 2,
-  "src/telephony/outage-report.ts": 1,
 };
-const HEUTIGE_STELLEN = 15;
+const HEUTIGE_STELLEN = 8;
 
 const NEUE_SAMMLUNGEN = [
   "const gesehen = new Map();\nexport const merke = (schluessel) => gesehen.set(schluessel, 1);\n",
@@ -91,7 +86,7 @@ test("modulweite-sammlung: außerhalb von elevenlabs, telephony und routes melde
   }
 });
 
-test("modulweite-sammlung: die Bestandsliste nennt genau die heutigen 15 Stellen", () => {
+test("modulweite-sammlung: die Bestandsliste nennt genau die heutigen 8 Stellen", () => {
   assert.ok(existsSync(resolve(WURZEL, BESTAND)), `${BESTAND} soll die heutigen Stellen nennen`);
   const { befunde } = JSON.parse(readFileSync(resolve(WURZEL, BESTAND), "utf8"));
   assert.equal(befunde.length, HEUTIGE_STELLEN);
@@ -114,6 +109,15 @@ test("modulweite-sammlung: ein überholter Eintrag der Bestandsliste wird gemeld
   const gefunden = await regelMeldungen("src/elevenlabs/outbound.js", "export const a = 1;\n");
   assert.ok(gefunden.length > 0, "zwei Einträge für src/elevenlabs/outbound.js ohne Stelle sollen als überholt gemeldet werden");
   for (const meldung of gefunden) assert.match(meldung.message, /überholt/);
+});
+
+test("modulweite-sammlung: unter src/anrufe und src/begriffe ist eine neue Map oder ein neues Set auf Modulebene rot", async () => {
+  for (const datei of ["src/anrufe/neu.js", "src/begriffe/neu.js", "src/utils/ergebnis-oder-null.js"]) {
+    for (const quelltext of NEUE_SAMMLUNGEN.slice(0, 2)) {
+      const gefunden = await regelMeldungen(datei, quelltext);
+      assert.equal(gefunden.length, 1, `${datei} soll die modulweite Sammlung melden wie unter telephony:\n${quelltext}`);
+    }
+  }
 });
 
 test("modulweite-sammlung: die Regel gilt unter elevenlabs, telephony und routes auch für .mts, .cts, .mjs und .cjs", async () => {

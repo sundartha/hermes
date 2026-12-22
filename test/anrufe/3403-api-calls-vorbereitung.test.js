@@ -249,7 +249,7 @@ const configMitFreiemWeg = () =>
 
 const speicherMitStartFehler = (fehler) => ({
   ...speicher,
-  numberRecordByE164: () => ({ providerAgentPhoneNumberId: "phnum_3403" }),
+  numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_3403" }),
   recordCostProfile: async () => {
     throw fehler;
   },

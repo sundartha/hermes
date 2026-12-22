@@ -12,11 +12,12 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_FOUND = 302;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
-const GLEICHZEITIG = 60;
-const WARTEND = 32;
+const GLEICHZEITIG = 500;
+const WARTEND = 480;
 const ZAEHLER_MAX = 4;
 const SOFORT_ABGEWIESEN = GLEICHZEITIG - ZAEHLER_MAX - WARTEND;
 const GRENZE = 10;
+const ABLAUF_ANFRAGEN = 36;
 const LOGIN_PFAD = "/auth/login";
 const ABSENDER = "198.51.100.1";
 const GEHEIMNIS = "login-bremse-ausfall-geheimnis-mind-32-zeichen";
@@ -123,26 +124,25 @@ test(
 );
 
 test(
-  "Login-Bremse: bei gesperrter Tabelle zählen 4 von 60 gleichzeitigen Anfragen auf Verbindungen, 32 warten und 24 bekommen sofort 503",
+  "Login-Bremse: bei gesperrter Tabelle nimmt die Bremse von 500 gleichzeitigen Anfragen 484 an und 16 bekommen sofort 503",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
+    mitSitzung(t, async ({ adresse, a, meldungen }) => {
       const sperre = await sperreSetzen(adresse);
       const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
       const abgewiesen = await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
+      await sperre.aufheben();
       abgewiesen.forEach(pruefeAbweisung);
       assert.match(meldungen.text, /\[login-bremse\] login-bremse: Warteschlange voll/);
-      assert.equal(await wartendeBis(adresse, ZAEHLER_MAX), ZAEHLER_MAX, "genau 4 belegen Verbindungen");
-      await sperre.aufheben();
       const rest = (await Promise.all(anfragen)).filter(
         (antwort) => antwort.status !== HTTP_UNAVAILABLE,
       );
-      assert.equal(rest.length, ZAEHLER_MAX + WARTEND, "36 angenommen");
+      assert.equal(rest.length, ZAEHLER_MAX + WARTEND, "484 angenommen");
     }),
 );
 
 test(
-  "Login-Bremse: nach Aufheben der Sperre bekommen die 36 angenommenen Anfragen 10 mal 302 und sonst 429, keinen Status ab 500",
+  "Login-Bremse: nach Aufheben der Sperre bekommen die 484 angenommenen Anfragen 10 mal 302 und sonst 429, keinen Status ab 500",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitSitzung(t, async ({ adresse, a }) => {
@@ -177,13 +177,14 @@ test(
 );
 
 test(
-  "Login-Bremse: während 4 Zählungen hängen, belegt die Bremse höchstens 4 der Portal-Verbindungen",
+  "Login-Bremse: bei gesperrter Tabelle und voller Warteschlange zählen genau 4 Anfragen auf Verbindungen, und die Bremse belegt höchstens 4 der Portal-Verbindungen",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a }) => {
+    mitSitzung(t, async ({ adresse, a, wartendeBis }) => {
       const sperre = await sperreSetzen(adresse);
       const anfragen = Array.from({ length: GLEICHZEITIG }, () => abruf(a, ABSENDER));
       await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
+      assert.equal(await wartendeBis(adresse, ZAEHLER_MAX), ZAEHLER_MAX, "genau 4 belegen Verbindungen");
       const belegt = await mitVerbindung(adresse, async (verbindung) => {
         const { rows } = await verbindung.query(
           "SELECT count(*)::int AS n FROM pg_stat_activity WHERE state <> 'idle' AND pid <> pg_backend_pid() AND datname = current_database()",
@@ -202,7 +203,7 @@ test(
   (t) =>
     mitSitzung(t, async ({ adresse, a }) => {
       const sperre = await sperreSetzen(adresse);
-      const anfragen = Array.from({ length: ZAEHLER_MAX + WARTEND }, () => abruf(a, ABSENDER));
+      const anfragen = Array.from({ length: ABLAUF_ANFRAGEN }, () => abruf(a, ABSENDER));
       const abgelaufen = await Promise.all(anfragen);
       abgelaufen.forEach(pruefeAbweisung);
       await sperre.aufheben();

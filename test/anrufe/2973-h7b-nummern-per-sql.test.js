@@ -11,7 +11,7 @@ const FREMD = "t_h7b_fremd";
 const NUMMER = "+4930555000771";
 const ANDERE_NUMMER = "+4930555000772";
 const GEGENSTELLE = "+4915112349971";
-const LESEFEHLER = /call/;
+const LESEFEHLER = /anruf_schluessel/;
 
 async function zweiInstanzen() {
   const { store: b, runner, db } = await makePgTestStore();
@@ -40,11 +40,11 @@ async function ohneLogs(lauf) {
 }
 
 async function ohneLesenDerAnrufe(db, lauf) {
-  await db.exec("ALTER TABLE call RENAME TO call_weg");
+  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
   try {
     return await ohneLogs(lauf);
   } finally {
-    await db.exec("ALTER TABLE call_weg RENAME TO call");
+    await db.exec("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
   }
 }
 
@@ -112,14 +112,14 @@ test("H7b-8: ein Lesefehler wirft und gilt nie als frei", async () => {
 test("H7b-8b: der Lesefehler wird mit seinem Text ins Log geschrieben", async () => {
   const { b, db } = await zweiInstanzen();
   const zeilen = [];
-  await db.exec("ALTER TABLE call RENAME TO call_weg");
+  await db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
   const geloggt = console.error;
   console.error = (...teile) => zeilen.push(teile[0]);
   try {
     await assert.rejects(() => b.numberHasActiveCall(NUMMER), LESEFEHLER);
   } finally {
     console.error = geloggt;
-    await db.exec("ALTER TABLE call_weg RENAME TO call");
+    await db.exec("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
   }
   assert.deepEqual(zeilen, ["[pg] anruf-nummern lesen fehlgeschlagen:"]);
 });
@@ -189,7 +189,7 @@ test("H7b-9: der Tausch gibt die alte Nummer nicht frei, solange A einen Anruf a
 test("H7b-10: ein Lesefehler vor der Freigabe laesst die alte Nummer beim Anbieter", async () => {
   const { b, db } = await zweiInstanzen();
   const { lauf, freigaben, ergebnis } = tauschFuer(b, {
-    vorRegistrierung: () => db.exec("ALTER TABLE call RENAME TO call_weg"),
+    vorRegistrierung: () => db.exec("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg"),
   });
   await ohneLogs(() => lauf);
   assert.deepEqual(freigaben, []);

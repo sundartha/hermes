@@ -167,3 +167,8 @@ export const RENDER_ABGLEICH_ADRESSE_MIT_ZUGANG = `postgres://hermes:${KENNZAHLE
 export const SLACK_WEBHOOK_GEHEIMER_TEIL = "slackgeheimnisErfunden4711q7x9";
 export const SLACK_WEBHOOK_PFAD = `T0ERFUNDEN/B0ERFUNDEN/${SLACK_WEBHOOK_GEHEIMER_TEIL}`;
 export const SLACK_WEBHOOK_ADRESSE = `https://hooks.slack.com/services/${SLACK_WEBHOOK_PFAD}`;
+
+export const SCHLUESSELSUCHE_WERKZEUG_TOKEN = "schluesselsuche-werkzeug-token-testgeheim";
+export const SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN = "schluesselsuche-bindungs-token-das-keiner-hat";
+
+export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";

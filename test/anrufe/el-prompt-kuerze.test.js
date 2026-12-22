@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const TEMPLATE_REL = "elevenlabs/agent_configs/outbound-agent.template.json";
-const TEMPLATE = JSON.parse(readFileSync(new URL(`../../${TEMPLATE_REL}`, import.meta.url), "utf8"));
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const conversationConfig = TEMPLATE.agent?.conversation_config ?? {};
-const agentSection = conversationConfig.agent ?? {};
-const PROMPT = agentSection.prompt?.prompt ?? "";
+const promptVon = (datei) => agentKonfig(datei).agent?.prompt?.prompt ?? "";
 
 const SECTION_SEPARATOR = "\n\n";
 
@@ -73,6 +69,7 @@ const CONTROL_ALT = [
   "At the end, say goodbye in one sentence and then call end_call.",
 ].join("\n");
 const ALTE_REGEL = "(f) Ziel erreicht -> verabschieden und end_call ziehen";
+const ABSCHLUSS_REGEL = REQUIRED_BREVITY_RULES.find((rule) => rule.label === ALTE_REGEL);
 
 test("Kuerze im ElevenLabs-Prompt: das Messwerkzeug greift - Paraphrase besteht alles, der Stand von vorher nur die alte Regel", () => {
   for (const rule of REQUIRED_BREVITY_RULES) {
@@ -95,34 +92,38 @@ test("Kuerze im ElevenLabs-Prompt: das Messwerkzeug greift - Paraphrase besteht 
   }
 });
 
-test("Kuerze im ElevenLabs-Prompt: der Agent sagt nur das Noetigste, erledigt das Ziel und legt auf", () => {
-  assert.ok(PROMPT.length > 0, `${TEMPLATE_REL}: der Prompt ist leer - dann prueft nichts etwas`);
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: Kuerze im ElevenLabs-Prompt: der Agent sagt nur das Noetigste, erledigt das Ziel und legt auf`, () => {
+    const PROMPT = promptVon(datei);
+    assert.ok(PROMPT.length > 0, `${datei}: der Prompt ist leer - dann prueft nichts etwas`);
 
-  for (const rule of REQUIRED_BREVITY_RULES) {
-    assert.ok(
-      anySentenceMatchesAll(PROMPT, rule.concepts),
-      `${TEMPLATE_REL}: der Prompt sagt nicht ${rule.label}. Verlangt ist der Sinn, nicht der ` +
-        `Wortlaut - aber in EINEM zusammenhaengenden Satz. Warum die Regel da ist: ${rule.why}.`,
+    for (const rule of REQUIRED_BREVITY_RULES) {
+      assert.ok(
+        anySentenceMatchesAll(PROMPT, rule.concepts),
+        `${datei}: der Prompt sagt nicht ${rule.label}. Verlangt ist der Sinn, nicht der ` +
+          `Wortlaut - aber in EINEM zusammenhaengenden Satz. Warum die Regel da ist: ${rule.why}.`,
+      );
+    }
+  });
+
+  test(`${datei}: Kuerze im ElevenLabs-Prompt: die Abschluss-Anweisung steht genau einmal, und der Prompt macht nicht vor, was er verbietet`, () => {
+    const PROMPT = promptVon(datei);
+    const abschnitteMitEndCall = PROMPT.split(SECTION_SEPARATOR).filter((abschnitt) =>
+      anySentenceMatchesAll(abschnitt, ABSCHLUSS_REGEL.concepts),
     );
-  }
-});
+    assert.equal(
+      abschnitteMitEndCall.length,
+      1,
+      `${datei}: end_call wird in ${abschnitteMitEndCall.length} Abschnitten verlangt. Eine ` +
+        "Anweisung, die zweimal dasteht, ist selbst die Wiederholung, die dieser Auftrag " +
+        "abstellt - und bei zwei Abschieds-Anweisungen verabschiedet sich der Agent zweimal.",
+    );
 
-test("Kuerze im ElevenLabs-Prompt: die Abschluss-Anweisung steht genau einmal, und der Prompt macht nicht vor, was er verbietet", () => {
-  const abschnitteMitEndCall = PROMPT.split(SECTION_SEPARATOR).filter((abschnitt) =>
-    END_CALL.test(abschnitt),
-  );
-  assert.equal(
-    abschnitteMitEndCall.length,
-    1,
-    `${TEMPLATE_REL}: end_call wird in ${abschnitteMitEndCall.length} Abschnitten verlangt. Eine ` +
-      "Anweisung, die zweimal dasteht, ist selbst die Wiederholung, die dieser Auftrag " +
-      "abstellt - und bei zwei Abschieds-Anweisungen verabschiedet sich der Agent zweimal.",
-  );
-
-  const klammerFunde = PROMPT.match(/\[[^\]\n]*\]/g) ?? [];
-  assert.deepEqual(
-    klammerFunde,
-    [],
-    `${TEMPLATE_REL}: der Prompt enthaelt selbst Ausdruecke in eckigen Klammern (${klammerFunde.join(", ")}), verbietet sie dem Modell aber. Im Zweifel gewinnt das Beispiel gegen die Regel.`,
-  );
-});
+    const klammerFunde = PROMPT.match(/\[[^\]\n]*\]/g) ?? [];
+    assert.deepEqual(
+      klammerFunde,
+      [],
+      `${datei}: der Prompt enthaelt selbst Ausdruecke in eckigen Klammern (${klammerFunde.join(", ")}), verbietet sie dem Modell aber. Im Zweifel gewinnt das Beispiel gegen die Regel.`,
+    );
+  });
+}

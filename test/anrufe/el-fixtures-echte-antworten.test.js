@@ -13,7 +13,7 @@ import {
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
-import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -92,7 +92,7 @@ async function pollFixtureConversation(t, fixture) {
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung");
@@ -366,7 +366,7 @@ async function pollMitAgent(t, { agentAntwort, richtung = "outbound", sprache = 
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },
       telnyxElevenLabs: { voiceId: "standard" },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung");
@@ -462,14 +462,14 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
     answeredAt: new Date().toISOString(),
   });
   Object.assign(call, { direction: "outbound", from: "+15005550006", to: "+4915112345678", language: "de" });
-  store.numberRecordByE164 = () => null;
+  store.numberRecordByE164 = async () => null;
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },
       telnyxElevenLabs: { voiceId: "standard" },
     }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},
   });

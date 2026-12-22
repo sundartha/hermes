@@ -81,6 +81,9 @@ export function erzeugeConvaiPfade() {
   const agentLesen = ({ antwort, treffer }) =>
     ok(antwort, { agent_id: treffer[1], name: AGENT_NAME, conversation_config: {}, metadata: { created_at_unix_secs: angelegt, updated_at_unix_secs: angelegt } });
 
+  const agentAendern = ({ antwort, treffer, koerper }) =>
+    ok(antwort, { ...koerper, agent_id: treffer[1], name: koerper.name ?? AGENT_NAME, conversation_config: koerper.conversation_config ?? {}, metadata: { created_at_unix_secs: angelegt, updated_at_unix_secs: angelegt } });
+
   const ROUTEN = [
     [weg("GET", NUMMERN_VORLAGE), ({ antwort }) => ok(antwort, [...nummern.values()])],
     [weg("POST", NUMMERN_VORLAGE), nummerAnlegen],
@@ -93,6 +96,7 @@ export function erzeugeConvaiPfade() {
     [weg("POST", GEHEIMNISSE_VORLAGE), geheimnisAnlegen],
     [weg("PATCH", GEHEIMNIS_VORLAGE), geheimnisAendern],
     [weg("GET", AGENT_VORLAGE), agentLesen],
+    [weg("PATCH", AGENT_VORLAGE), agentAendern],
   ];
   const finde = findeInRouten(ROUTEN);
 

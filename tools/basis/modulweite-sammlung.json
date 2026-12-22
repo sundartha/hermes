@@ -7,13 +7,6 @@
     "src/elevenlabs/nanp-area-codes.ts|c56ba6695246207c",
     "src/elevenlabs/nicht-erreicht-frist.ts|18a6908bbb3e149b",
     "src/elevenlabs/outbound.js|c0a290378045d05a",
-    "src/elevenlabs/outbound.js|6318b116432673e5",
-    "src/elevenlabs/vorspann-bruecke.ts|f150277066817b95",
-    "src/telephony/call-finish.ts|528e6a0083ae656d",
-    "src/telephony/call-finish.ts|410a681b43c0dee3",
-    "src/telephony/call-termination.ts|f713ff49fbaa6c5e",
-    "src/telephony/failure-reason.ts|669334f26277857c",
-    "src/telephony/failure-reason.ts|f0bafefd744fd7a4",
-    "src/telephony/outage-report.ts|d3c9439512de9133"
+    "src/elevenlabs/outbound.js|6318b116432673e5"
   ]
 }

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
-import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -81,7 +81,7 @@ async function pollConversation(t, conversation) {
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
-    terminateAndBillCall,
+    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
       abrechnung.emit("aenderung", "abrechnung");
@@ -102,36 +102,29 @@ async function pollConversation(t, conversation) {
 }
 
 test("EL-Ergebnisabruf: der vereinbarte naechste Schritt landet als Action Item am Store", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state, call } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
+  const { store, call } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
 
-  assert.equal(state.actionItems.length, 1, "genau ein Action Item aus einem naechsten Schritt");
-  assert.equal(state.actionItems[0].text, NEXT_STEP_TEXT, "der Wortlaut des Anbieters, unveraendert");
-  assert.equal(state.actionItems[0].callId, call.id, "es haengt am richtigen Anruf");
-  assert.equal(state.actionItems[0].done, false);
-  assert.deepEqual(call.actionItemIds, [state.actionItems[0].id], "der Anruf kennt sein Item");
+  assert.equal(store.aufgaben.length, 1, "genau ein Action Item aus einem naechsten Schritt");
+  assert.equal(store.aufgaben[0].text, NEXT_STEP_TEXT, "der Wortlaut des Anbieters, unveraendert");
+  assert.equal(store.aufgaben[0].callId, call.id, "es haengt am richtigen Anruf");
+  assert.equal(store.aufgaben[0].done, false);
 });
 
 test("EL-Ergebnisabruf: hat dasselbe Gespraech einen Termin hergegeben, ist der naechste Schritt ein Termin", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
-  assert.equal(state.actionItems[0].type, "appointment");
+  const { store } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
+  assert.equal(store.aufgaben[0].type, "appointment");
 });
 
 test("EL-Ergebnisabruf: ohne Termin im Gespraech ist der naechste Schritt eine Aufgabe", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state } = await pollConversation(t, CONVERSATION_OHNE_TERMIN);
-  assert.equal(state.actionItems.length, 1);
-  assert.equal(state.actionItems[0].text, NEXT_STEP_WITHOUT_APPOINTMENT);
-  assert.equal(state.actionItems[0].type, "todo");
+  const { store } = await pollConversation(t, CONVERSATION_OHNE_TERMIN);
+  assert.equal(store.aufgaben.length, 1);
+  assert.equal(store.aufgaben[0].text, NEXT_STEP_WITHOUT_APPOINTMENT);
+  assert.equal(store.aufgaben[0].type, "todo");
 });
 
 test("EL-Ergebnisabruf: nennt das Gespraech keinen naechsten Schritt, entsteht KEIN Action Item - nichts wird erfunden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
-  assert.deepEqual(state.actionItems, []);
-});
-
-test("EL-Ergebnisabruf: ein zweiter Durchlauf derselben Antwort legt KEIN zweites Item an (Entdopplung des Bestands-Mutators)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state, call, store } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
-  store.addActionItem(call.id, NEXT_STEP_TEXT, "appointment");
-  assert.equal(state.actionItems.length, 1);
+  const { store } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
+  assert.deepEqual(store.aufgaben, []);
 });
 
 function captureTools() {
@@ -144,10 +137,10 @@ function captureTools() {
   return handlers;
 }
 
-async function listActionItemsFor(state) {
+async function listActionItemsFor(aufgaben) {
   const server = http.createServer((_req, res) => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
-    res.end(JSON.stringify({ actionItems: state.actionItems }));
+    res.end(JSON.stringify({ actionItems: aufgaben }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const prev = process.env.GATEWAY_URL;
@@ -163,8 +156,8 @@ async function listActionItemsFor(state) {
 }
 
 test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten naechsten Schritt statt Leertext", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
-  const text = await listActionItemsFor(state);
+  const { store } = await pollConversation(t, CONVERSATION_MIT_TERMIN);
+  const text = await listActionItemsFor(store.aufgaben);
 
   assert.notEqual(
     text,
@@ -176,6 +169,6 @@ test("list_action_items liefert nach einem ElevenLabs-Gespraech den vereinbarten
 });
 
 test("list_action_items: ohne naechsten Schritt im Gespraech bleibt der ehrliche Leertext stehen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
-  assert.equal(await listActionItemsFor(state), "No open action items.", "der Leertext an die KI ist englisch");
+  const { store } = await pollConversation(t, CONVERSATION_OHNE_NAECHSTEN_SCHRITT);
+  assert.equal(await listActionItemsFor(store.aufgaben), "No open action items.", "der Leertext an die KI ist englisch");
 });

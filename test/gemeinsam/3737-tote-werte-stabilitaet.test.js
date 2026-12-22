@@ -1,29 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ladeVorlage } from "../../scripts/lib/elevenlabs-agent-lesen.mjs";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const TOTE_FELDER = ["speed", "optimize_streaming_latency"];
+const STIMMWERTE = Object.freeze({ stability: 0.65, speed: 1.2, optimize_streaming_latency: 3 });
 
-describe("Vorlage ohne wirkungslose Stimmwerte, ruhigere Stabilitaet", () => {
-  const vorlage = ladeVorlage();
-  const tts = vorlage.agent.conversation_config.tts;
-  const besitz = vorlage._besitz.felder.map((feld) => feld.feld);
-
-  it("stability steht auf 0.65", () => {
-    assert.equal(tts.stability, 0.65);
+for (const datei of AGENT_DATEIEN) {
+  describe(`${datei}: Stimmwerte wie bei den Agenten seit dem 12.12.`, () => {
+    for (const [feld, wert] of Object.entries(STIMMWERTE)) {
+      it(`${feld} steht auf ${wert}`, () => {
+        assert.equal(agentKonfig(datei).tts[feld], wert);
+      });
+    }
   });
-
-  for (const feld of TOTE_FELDER) {
-    it(`${feld} fehlt als Wert, Begruendung und Besitz-Eintrag`, () => {
-      assert.equal(Object.hasOwn(tts, feld), false);
-      assert.equal(Object.hasOwn(tts, `_${feld}_begruendung`), false);
-      assert.equal(besitz.includes(`tts_${feld}`), false);
-      assert.equal(JSON.stringify(vorlage._besitz).includes(`tts.${feld}`), false);
-    });
-  }
-
-  it("stability bleibt besessen", () => {
-    assert.ok(besitz.includes("tts_stability"));
-  });
-});
+}

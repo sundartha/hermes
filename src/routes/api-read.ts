@@ -5,7 +5,7 @@ import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../billi
 import { internalOnly } from "../utils/vertrauter-aufruf.ts";
 import { antworteFehler, HTTP_NOT_FOUND } from "../utils/http.ts";
 import { monthStart } from "../utils/month.ts";
-import { anrufAusgewertet } from "../call-result.ts";
+import { anrufAusgewertet } from "../begriffe/call-result.ts";
 import { pruefeAbfrage } from "../utils/eingabe-pruefen.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../i18n/nummer-status-text.ts";

@@ -7,6 +7,8 @@ const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MIN_MS = 1000;
 const WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS = 10_000;
 const ELEVENLABS_PLAETZE_STANDARD = 6;
 const ELEVENLABS_PLAETZE_RESERVE_STANDARD = 2;
+const TELNYX_PLAETZE_STANDARD = 100;
+const TELNYX_PLAETZE_RESERVE_STANDARD = 10;
 
 export function rohwerteStore(
   env: {
@@ -15,10 +17,16 @@ export function rohwerteStore(
     ELEVENLABS_PLAETZE_RESERVE?: string | undefined;
     KENNZAHLEN_DATABASE_URL?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
+    TELNYX_PLAETZE?: string | undefined;
+    TELNYX_PLAETZE_RESERVE?: string | undefined;
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS?: string | undefined;
     WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS?: string | undefined;
   },
-  { numEnv, textEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "textEnv">,
+  {
+    numEnv,
+    textEnv,
+    plaetzeEnv,
+  }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "textEnv" | "plaetzeEnv">,
 ): {
   databaseUrl: string;
   kennzahlenDatabaseUrl: string;
@@ -27,7 +35,25 @@ export function rohwerteStore(
   webhookZustellungZugriffFristMs: number;
   elevenLabsPlaetze: number;
   elevenLabsPlaetzeReserve: number;
+  telnyxPlaetze: number;
+  telnyxPlaetzeReserve: number;
 } {
+  const elevenLabs = plaetzeEnv({
+    plaetzeName: "ELEVENLABS_PLAETZE",
+    plaetzeRaw: env.ELEVENLABS_PLAETZE,
+    plaetzeStandard: ELEVENLABS_PLAETZE_STANDARD,
+    reserveName: "ELEVENLABS_PLAETZE_RESERVE",
+    reserveRaw: env.ELEVENLABS_PLAETZE_RESERVE,
+    reserveStandard: ELEVENLABS_PLAETZE_RESERVE_STANDARD,
+  });
+  const telnyx = plaetzeEnv({
+    plaetzeName: "TELNYX_PLAETZE",
+    plaetzeRaw: env.TELNYX_PLAETZE,
+    plaetzeStandard: TELNYX_PLAETZE_STANDARD,
+    reserveName: "TELNYX_PLAETZE_RESERVE",
+    reserveRaw: env.TELNYX_PLAETZE_RESERVE,
+    reserveStandard: TELNYX_PLAETZE_RESERVE_STANDARD,
+  });
   return {
     databaseUrl: env.DATABASE_URL ?? "",
     kennzahlenDatabaseUrl: env.KENNZAHLEN_DATABASE_URL ?? "",
@@ -50,13 +76,9 @@ export function rohwerteStore(
         max: WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MAX_MS,
       },
     ),
-    elevenLabsPlaetze: numEnv("ELEVENLABS_PLAETZE", env.ELEVENLABS_PLAETZE, {
-      fallback: ELEVENLABS_PLAETZE_STANDARD,
-      min: 1,
-    }),
-    elevenLabsPlaetzeReserve: numEnv("ELEVENLABS_PLAETZE_RESERVE", env.ELEVENLABS_PLAETZE_RESERVE, {
-      fallback: ELEVENLABS_PLAETZE_RESERVE_STANDARD,
-      min: 0,
-    }),
+    elevenLabsPlaetze: elevenLabs.plaetze,
+    elevenLabsPlaetzeReserve: elevenLabs.reserve,
+    telnyxPlaetze: telnyx.plaetze,
+    telnyxPlaetzeReserve: telnyx.reserve,
   };
 }

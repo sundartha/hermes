@@ -95,8 +95,10 @@ const AUFTRAEGE = Object.freeze({
     return datei;
   },
   async abschlussAbwarten() {
-    const { warteAufOffeneAbrechnungen } = await import("../../src/telephony/call-finish.ts");
-    await warteAufOffeneAbrechnungen();
+    const { abrechnungsverfolgung } = await import("../../src/server.js");
+    if (!abrechnungsverfolgung) return { gewartet: false };
+    await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
+    return { gewartet: true };
   },
   async leseSpeicher({ db, pool }) {
     const { drainFlushes } = await import("../../src/store.js");
