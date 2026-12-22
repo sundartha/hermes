@@ -18,7 +18,8 @@ const auszug = () => ({ calls: [], actionItems: [], notifications: [] });
 
 function speicher(abgefragt) {
   return {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => auszug(),
     exportTenantDataGelesen: () => auszug(),

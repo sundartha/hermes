@@ -13,7 +13,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
 const STUNDENLIMIT_KENNUNG = "stundenlimit";
 const ZIEL_LIMIT_KENNUNG = "ziel_limit";
@@ -220,7 +220,6 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: numbers.map((number) => ({ ...number, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" })),
-      usageEvents: [],
     }),
     numberRecordByE164: (e164) => {
       const number = numbers.find((eintrag) => eintrag.e164 === e164);
@@ -240,7 +239,7 @@ function makeMemoryStore({ numbers, throwOnCreateCall = { value: false } } = {})
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
-    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    gebuchteSprachminuten: keineGebuchtenMinuten,
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
     tryReserveOutboundBudget: () => true,

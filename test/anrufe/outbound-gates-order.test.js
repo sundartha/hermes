@@ -5,7 +5,7 @@ import { GatesBestanden } from "../../src/telephony/gates-bestanden.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
 const EXPECTED_ORDER = [
   "outbound_frozen",
@@ -35,7 +35,6 @@ function defaultStore() {
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: "+491700000000" }],
-      usageEvents: [],
     }),
     kycReached: () => true,
     tenantContext: () => ({ ownerName: "Alice" }),
@@ -49,7 +48,7 @@ function defaultStore() {
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
-    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    gebuchteSprachminuten: keineGebuchtenMinuten,
     activeCallsForSql: async () => [],
     budgetExceeded: () => false,
     withStoreLock: (fn) => fn(),
@@ -562,11 +561,17 @@ async function minutenUrteil(gates, ctx) {
 }
 
 function minutenTor({ usageEvents = [], store = {}, minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
-  const zustand = { numbers: [], usageEvents };
+  const gefragt = [];
+  const gebuchteSprachminuten = async (tenantId, abIso) => {
+    gefragt.push([tenantId, abIso]);
+    return usageEvents
+      .filter((ereignis) => ereignis.tenantId === tenantId && ereignis.occurredAt >= abIso)
+      .reduce((summe, ereignis) => summe + ereignis.quantity, 0);
+  };
   const gates = makeOutboundGates(
-    makeDeps({ store: { load: () => zustand, ...store }, config: { minutenJeTarif } }),
+    makeDeps({ store: { load: () => ({ numbers: [] }), gebuchteSprachminuten, ...store }, config: { minutenJeTarif } }),
   ).gates.filter((g) => g.name === "minutes");
-  return { zustand, urteil: () => minutenUrteil(gates, baseCtx()) };
+  return { gefragt, urteil: () => minutenUrteil(gates, baseCtx()) };
 }
 
 test("minutes: 30 von 30 Minuten der Periode gebucht -> 402 grund=minutes tenant=..., kein requestedBy", async () => {
@@ -581,8 +586,10 @@ test("minutes: 29 von 30 Minuten gebucht, kein laufender Anruf -> 1 Restminute, 
   assert.equal(denial, null, `1 Restminute -> durch, bekommen ${JSON.stringify(denial)}`);
 });
 
-test("minutes: Minuten vor dem Periodenbeginn zaehlen nicht", async () => {
-  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30, VOR_DER_PERIODE_ISO)] }).urteil();
+test("minutes: Minuten vor dem Periodenbeginn zaehlen nicht - gelesen wird ab dem Periodenbeginn des Abos", async () => {
+  const tor = minutenTor({ usageEvents: [gebuchteMinuten(30, VOR_DER_PERIODE_ISO)] });
+  const denial = await tor.urteil();
+  assert.deepEqual(tor.gefragt, [["T", PERIODENBEGINN_ISO]], "die gebuchten Minuten werden ab dem Periodenbeginn gelesen");
   assert.equal(denial, null, `30 Minuten der vorigen Periode -> volles Kontingent, bekommen ${JSON.stringify(denial)}`);
 });
 
@@ -619,26 +626,20 @@ test("minutes: ohne Periodenbeginn gibt es 0 Restminuten -> 402 grund=minutes", 
   assert.equal(denial.body.error, "minutes");
 });
 
-test("minutes: laedt die Nutzungsereignisse ab Periodenbeginn nach, bevor es entscheidet - Minuten aus einem anderen Prozess zaehlen", async () => {
-  const nachgeladen = [];
-  const tor = minutenTor({
-    store: {
-      nutzungsereignisseNachladen: async (tenantId, optionen) => {
-        nachgeladen.push([tenantId, optionen]);
-        tor.zustand.usageEvents.push(gebuchteMinuten(30));
-        return true;
-      },
-    },
-  });
+test("minutes: liest die gebuchten Minuten bei jedem Urteil frisch aus dem Speicher - Minuten aus einem anderen Prozess zaehlen", async () => {
+  const gebucht = [];
+  const tor = minutenTor({ usageEvents: gebucht });
+  assert.equal(await tor.urteil(), null, "Vorbedingung: ohne gebuchte Minuten laesst das Tor durch");
+  gebucht.push(gebuchteMinuten(30));
   const denial = await tor.urteil();
-  assert.deepEqual(nachgeladen, [["T", { abIso: PERIODENBEGINN_ISO }]], "nachgeladen wird ab dem Periodenbeginn des Abos");
-  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `die nachgeladenen 30 Minuten sperren, bekommen ${JSON.stringify(denial)}`);
+  assert.deepEqual(tor.gefragt, [["T", PERIODENBEGINN_ISO], ["T", PERIODENBEGINN_ISO]], "jedes Urteil liest ab dem Periodenbeginn des Abos");
+  assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `die inzwischen gebuchten 30 Minuten sperren, bekommen ${JSON.stringify(denial)}`);
 });
 
-test("minutes: scheitert das Nachladen der gebuchten Minuten, lehnt das Tor ab und laesst nie durch", async () => {
+test("minutes: scheitert das Lesen der gebuchten Minuten, lehnt das Tor ab und laesst nie durch", async () => {
   const denial = await minutenTor({
     store: {
-      nutzungsereignisseNachladen: async () => {
+      gebuchteSprachminuten: async () => {
         throw new Error("db weg");
       },
     },

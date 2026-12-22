@@ -10,7 +10,8 @@ const PLATFORM_CAP_EUR_TEXT = "7.79";
 
 function makeMockStore(bucket = { inputTokens: 5, outputTokens: 7, costCents: 350, calls: 3 }) {
   return {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
     zaehleAnrufeSeit: () => 0,

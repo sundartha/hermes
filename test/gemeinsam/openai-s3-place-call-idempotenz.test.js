@@ -11,7 +11,7 @@ import { saeeBestand } from "./pglite-bestand.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, nutzungsereignisseNachgeladen } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
 const TARGET_A = "+4915112340001";
 const TARGET_B = "+4915112340002";
@@ -145,7 +145,6 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({
       numbers: [vorspannSeedNummer({ tenantId: tenant, nummer: "+491700000000", registrierung: "phnum_s3" })],
-      usageEvents: [],
     }),
     numberRecordByE164: (e164) => ({ e164, tenantId: tenant, providerAgentPhoneNumberId: "phnum_s3" }),
     kycReached: () => true,
@@ -162,7 +161,7 @@ function kettenStoreTeilB(speicher, tenant, overrides = {}) {
     billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
-    nutzungsereignisseNachladen: nutzungsereignisseNachgeladen,
+    gebuchteSprachminuten: keineGebuchtenMinuten,
     budgetExceeded: () => false,
     tenantBudgetSnapshot: () => ({ capCents: 1000000, spentCents: 0, remainingCents: 1000000 }),
     reserveExceedsBudget: () => false,

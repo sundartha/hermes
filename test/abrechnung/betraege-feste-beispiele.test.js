@@ -25,7 +25,6 @@ const STARTER_MINUTEN = 30;
 const PRO_MINUTEN = 120;
 const EINRICHTUNG_CENT = 200;
 const TARIFE = { starter: STARTER_MINUTEN, business: PRO_MINUTEN };
-const MANDANT = "t_beispiel";
 const JETZT_MS = Date.parse("2026-07-01T12:10:00.000Z");
 const ABGEHOBEN_VOR_90_SEKUNDEN = "2026-07-01T12:08:30.000Z";
 const ABGEHOBEN_VOR_59_SEKUNDEN = "2026-07-01T12:09:01.000Z";
@@ -264,20 +263,7 @@ for (const { name, eingabe, erwartet } of ZEITRAUM_FAELLE) {
   });
 }
 
-const sprachminute = (occurredAt, quantity, tenantId = MANDANT) => ({
-  kind: "voice_minute",
-  tenantId,
-  occurredAt,
-  quantity,
-});
-const NUTZUNG = {
-  usageEvents: [
-    sprachminute("2026-06-14T23:59:59.000Z", 50),
-    sprachminute("2026-06-15T00:00:00.000Z", 7),
-    sprachminute("2026-06-20T10:00:00.000Z", 5),
-    sprachminute("2026-06-20T10:00:00.000Z", 40, "t_fremd"),
-  ],
-};
+const GEBUCHT_IM_ZEITRAUM = 12;
 
 const KONTINGENT_ANZEIGE_FAELLE = [
   {
@@ -322,8 +308,8 @@ for (const { name, planSlug, ohneZeitraum, erwartet, prozent } of KONTINGENT_ANZ
     const quotaView = await rechenfunktion("quotaView");
     const planUsagePercent = await rechenfunktion("planUsagePercent");
     const zeitraum = ohneZeitraum ? {} : { currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN };
-    const anzeige = quotaView(NUTZUNG, {
-      tenantId: MANDANT,
+    const anzeige = quotaView({
+      usedMinutes: GEBUCHT_IM_ZEITRAUM,
       planSlug,
       ...zeitraum,
       minutenJeTarif: TARIFE,

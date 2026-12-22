@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import express from "express";
+
+import request from "../gemeinsam/testserver-anfrage.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { liesRestminuten, liesRestsekunden } from "../../src/billing/eingang.ts";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
+import { zustandsFunktionen } from "../../src/store.js";
+import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/web-auth.js";
+
+const ZEITGRENZE_MS = 20_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
+const SITZUNGS_GEHEIMNIS = "restminuten-db-sitzung-0123456789";
+const ANMELDUNG = "restminuten-db";
+const KUNDE = `t_${ANMELDUNG}`;
+const KONTINGENT = KONTINGENT_JE_TARIF.starter;
+const SEKUNDEN_JE_MINUTE = 60;
+const MS_JE_SEKUNDE = 1000;
+const HTTP_OK = 200;
+const SITZUNG_SEKUNDEN = 3600;
+const VIELE_KUNDEN = 20;
+const VIELE_ALTE_EREIGNISSE = 200;
+const LESEFEHLER = "summe der gebuchten minuten gestoert";
+const LESEN_AUS_NUTZUNGSEREIGNISSEN = /\bFROM\s+usage_event\b/i;
+
+const PERIODENBEGINN_ISO = "2026-01-01T00:00:00.000Z";
+const periodenbeginnSekunden = Date.parse(PERIODENBEGINN_ISO) / MS_JE_SEKUNDE;
+const IN_DER_PERIODE_ISO = "2026-01-02T10:00:00.000Z";
+const VOR_DER_PERIODE_ISO = "2025-12-20T10:00:00.000Z";
+const B_BUCHT_ISO = "2026-01-03T10:00:00.000Z";
+const JETZT_MS = Date.parse("2026-01-04T10:00:00.000Z");
+
+const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
+const ABO_SETZEN = `UPDATE tenant SET stripe_plan_slug = 'starter', stripe_current_period_start = $2, abo_zustand = 'aktiv'
+  WHERE id = $1`;
+const EREIGNIS_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
+  VALUES ($1, $2, NULL, $3, $4, 0, $5)`;
+const ALTE_EREIGNISSE_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
+  SELECT 'ue_alt_' || g, $1, NULL, $2, 1, 0, $3 FROM generate_series(1, $4::int) AS g`;
+const FREMDER_KUNDE = "t_restminuten_fremd";
+const FREMDEN_ANLEGEN = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
+const BELIEBIGES_EREIGNIS_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
+  VALUES ($1, $2, NULL, $3, $4, 0, $5, $6)`;
+const KUNDEN_ANLEGEN = `INSERT INTO tenant (id, status)
+  SELECT 't_restminuten_weitere_' || g, 'active' FROM generate_series(1, $1::int) AS g`;
+
+function macheLaeufer(runner) {
+  const protokoll = [];
+  const zustand = { halt: null, stoerung: null };
+  const mitProtokoll = (client) => ({
+    ...client,
+    query: (text, werte) => {
+      protokoll.push(text);
+      if (zustand.stoerung?.test(text)) return Promise.reject(new Error(LESEFEHLER));
+      return client.query(text, werte);
+    },
+  });
+  const laeufer = {
+    withClient: (arbeit) => {
+      const halt = zustand.halt;
+      zustand.halt = null;
+      if (!halt) return runner.withClient((client) => arbeit(mitProtokoll(client)));
+      halt.erreicht();
+      return halt.frei.then(() => runner.withClient((client) => arbeit(mitProtokoll(client))));
+    },
+  };
+  function halteNaechsteVerbindung() {
+    const halt = {};
+    halt.erreichtVersprechen = new Promise((resolve) => {
+      halt.erreicht = resolve;
+    });
+    halt.frei = new Promise((resolve) => {
+      halt.freigeben = resolve;
+    });
+    zustand.halt = halt;
+    return halt;
+  }
+  const stoeren = (muster) => {
+    zustand.stoerung = muster;
+  };
+  return { laeufer, protokoll, halteNaechsteVerbindung, stoeren };
+}
+
+async function oeffneSpeicher(runner) {
+  const store = makePgStore(runner);
+  Object.assign(store, zustandsFunktionen(store), pflichtSchreibwegeVon(store));
+  await store.init();
+  return store;
+}
+
+async function inMandant(db, { sql, werte }) {
+  await db.query(MANDANT_SETZEN, [KUNDE]);
+  return db.query(sql, werte);
+}
+
+async function sprachminutenGebucht(db, { id, menge, occurredAt = IN_DER_PERIODE_ISO }) {
+  await inMandant(db, { sql: EREIGNIS_ANLEGEN, werte: [id, KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE, menge, occurredAt] });
+}
+
+async function kundeMitAbo(runner, db) {
+  const accounts = makeAccounts(runner);
+  const sessions = makeSessions(runner);
+  await accounts.upsertOnFirstLogin({ sub: ANMELDUNG, email: "kunde@restminuten.invalid" });
+  await accounts.setStatus(KUNDE, "active");
+  await inMandant(db, { sql: ABO_SETZEN, werte: [KUNDE, periodenbeginnSekunden] });
+  const { id: sitzung } = await sessions.create({ sub: ANMELDUNG, tenantId: KUNDE, ttlSeconds: SITZUNG_SEKUNDEN });
+  return { accounts, sessions, cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sitzung, SITZUNGS_GEHEIMNIS))}` };
+}
+
+async function zweiInstanzen({ gebuchtInPeriode = 0, gebuchtDavor = 0 } = {}) {
+  const { db, runner } = await makePgTestStore();
+  const anmeldung = await kundeMitAbo(runner, db);
+  if (gebuchtInPeriode) await sprachminutenGebucht(db, { id: "ue_restminuten_periode", menge: gebuchtInPeriode });
+  if (gebuchtDavor)
+    await sprachminutenGebucht(db, {
+      id: "ue_restminuten_davor",
+      menge: gebuchtDavor,
+      occurredAt: VOR_DER_PERIODE_ISO,
+    });
+  const a = macheLaeufer(runner);
+  const storeA = await oeffneSpeicher(a.laeufer);
+  const storeB = await oeffneSpeicher(runner);
+  return { db, runner, a: { ...a, store: storeA }, storeB, anmeldung };
+}
+
+async function bBucht(storeB, menge, kennung) {
+  await storeB.recordUsageEventBestaetigt({
+    id: `ue_restminuten_b_${kennung}`,
+    tenantId: KUNDE,
+    callId: null,
+    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+    quantity: menge,
+    costCents: 0,
+    occurredAt: B_BUCHT_ISO,
+  });
+}
+
+const restminutenVon = (store) =>
+  liesRestminuten({ store, minutenJeTarif: KONTINGENT_JE_TARIF, tenantId: KUNDE, jetztMs: JETZT_MS });
+
+const restsekundenVon = (store) =>
+  liesRestsekunden({ store, minutenJeTarif: KONTINGENT_JE_TARIF, tenantId: KUNDE, jetztMs: JETZT_MS });
+
+async function speichernHaengt(t, instanz) {
+  const halt = instanz.halteNaechsteVerbindung();
+  const gespeichert = instanz.store.save();
+  await halt.erreichtVersprechen;
+  t.after(async () => {
+    halt.freigeben();
+    await gespeichert;
+  });
+  return halt;
+}
+
+function vorDerFreigabe(t, lesen, was) {
+  return new Promise((resolve, reject) => {
+    const abbruch = () => reject(new Error(`${was}: kein Ergebnis, solange das Speichern haengt`));
+    if (t.signal.aborted) return abbruch();
+    t.signal.addEventListener("abort", abbruch, { once: true });
+    Promise.resolve(lesen)
+      .then(resolve, reject)
+      .finally(() => t.signal.removeEventListener("abort", abbruch));
+  });
+}
+
+test("Haengt das Speichern, liest das Minuten-Tor vor dem Anruf die Restminuten trotzdem aus der Datenbank und laesst den Kunden mit 20 Restminuten zu", GRENZE, async (t) => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
+  await speichernHaengt(t, a);
+
+  const rest = await vorDerFreigabe(t, restminutenVon(a.store), "Restminuten fuer Tor und eingehenden Anruf");
+
+  assert.equal(rest, KONTINGENT - 10, "30 Minuten Kontingent, 10 gebucht: 20 Restminuten, der Anruf wird zugelassen bzw. angenommen");
+});
+
+test("Haengt das Speichern, meldet die Minuten-Wache den laufenden Anruf eines Kunden mit Restminuten nicht als erschoepft", GRENZE, async (t) => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
+  await speichernHaengt(t, a);
+
+  const sekunden = await vorDerFreigabe(t, restsekundenVon(a.store), "Restsekunden der Minuten-Wache");
+
+  assert.equal(sekunden, (KONTINGENT - 10) * SEKUNDEN_JE_MINUTE, "20 Restminuten sind 1200 Restsekunden, der Anruf laeuft weiter");
+});
+
+test("Haengt das Speichern, liefert gebuchteSprachminuten die gebuchten Minuten der Periode aus der Datenbank", GRENZE, async (t) => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10, gebuchtDavor: 5 });
+  await speichernHaengt(t, a);
+
+  const gebucht = await vorDerFreigabe(t, a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), "gebuchteSprachminuten");
+
+  assert.equal(gebucht, 10, "nur die 10 Minuten ab Periodenbeginn zaehlen, die 5 davor nicht");
+});
+
+test("Bucht Instanz B 30 Minuten, hat der Kunde auf Instanz A ohne Neustart 0 Restminuten und 0 Restsekunden; bei 29 bleibt 1 Restminute", GRENZE, async () => {
+  const { a, storeB } = await zweiInstanzen();
+  await bBucht(storeB, KONTINGENT - 1, "29");
+  assert.equal(await restminutenVon(a.store), 1, "29 von 30 Minuten gebucht: das Tor auf A laesst zu");
+  assert.ok((await restsekundenVon(a.store)) > 0, "29 von 30 Minuten gebucht: die Wache auf A beendet nicht");
+
+  await bBucht(storeB, 1, "30");
+
+  assert.equal(await restminutenVon(a.store), 0, "30 von 30 Minuten gebucht: das Tor auf A lehnt ab (402 minutes)");
+  assert.equal(await restsekundenVon(a.store), 0, "30 von 30 Minuten gebucht: die Wache auf A meldet erschoepft");
+});
+
+test("Scheitert das Lesen der gebuchten Minuten in der Datenbank, gelten 0 Restminuten und 0 Restsekunden, nie mehr", GRENZE, async () => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
+  a.stoeren(LESEN_AUS_NUTZUNGSEREIGNISSEN);
+
+  assert.equal(await restminutenVon(a.store), 0, "Lesefehler: das Tor lehnt ab, der eingehende Anruf wird abgewiesen");
+  assert.equal(await restsekundenVon(a.store), 0, "Lesefehler: die Wache meldet erschoepft");
+});
+
+async function ereignisAnlegen(db, { id, tenantId = KUNDE, kind = USAGE_EVENT_KIND.VOICE_MINUTE, menge, occurredAt, gemeldet = false }) {
+  await db.query(MANDANT_SETZEN, [tenantId]);
+  await db.query(BELIEBIGES_EREIGNIS_ANLEGEN, [id, tenantId, kind, menge, occurredAt, gemeldet]);
+}
+
+test("gebuchteSprachminuten zaehlt nur Sprachminuten des Kunden ab Periodenbeginn, auch schon an Stripe gemeldete", GRENZE, async () => {
+  const { db, a } = await zweiInstanzen();
+  await db.query(MANDANT_SETZEN, [FREMDER_KUNDE]);
+  await db.query(FREMDEN_ANLEGEN, [FREMDER_KUNDE]);
+  await ereignisAnlegen(db, { id: "ue_grenze_davor", menge: 50, occurredAt: "2025-12-31T23:59:59.000Z" });
+  await ereignisAnlegen(db, { id: "ue_grenze_genau", menge: 7, occurredAt: PERIODENBEGINN_ISO });
+  await ereignisAnlegen(db, { id: "ue_gemeldet", menge: 5, occurredAt: IN_DER_PERIODE_ISO, gemeldet: true });
+  await ereignisAnlegen(db, { id: "ue_fremd", tenantId: FREMDER_KUNDE, menge: 40, occurredAt: IN_DER_PERIODE_ISO });
+  await ereignisAnlegen(db, { id: "ue_ki", kind: USAGE_EVENT_KIND.AI_TOKEN, menge: 100, occurredAt: IN_DER_PERIODE_ISO });
+  await ereignisAnlegen(db, { id: "ue_sms", kind: USAGE_EVENT_KIND.SMS, menge: 7, occurredAt: IN_DER_PERIODE_ISO });
+  await ereignisAnlegen(db, { id: "ue_miete", kind: USAGE_EVENT_KIND.NUMBER_MONTH, menge: 1, occurredAt: IN_DER_PERIODE_ISO });
+
+  const gebucht = await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO);
+
+  assert.equal(gebucht, 12, "7 genau ab Periodenbeginn und 5 gemeldete; nicht die Sekunde davor, nicht der fremde Kunde, keine andere Art");
+  assert.equal(await restminutenVon(a.store), KONTINGENT - 12);
+});
+
+async function anzeigeServer(t, { store, anmeldung }) {
+  const config = withConfigNamespaces({ paymentEnabled: true, publicUrl: "https://restminuten.invalid", minutenJeTarif: KONTINGENT_JE_TARIF });
+  const app = express();
+  app.use(express.json());
+  app.use(
+    makeSelfServiceRoutes({
+      store,
+      webAuthMw: webAuth({ secret: SITZUNGS_GEHEIMNIS, sessions: anmeldung.sessions, accounts: anmeldung.accounts }),
+      webAuthPendingMw: webAuthAllowPending({ secret: SITZUNGS_GEHEIMNIS, sessions: anmeldung.sessions, accounts: anmeldung.accounts }),
+      audit: () => {},
+      config,
+      billing: {},
+      accounts: anmeldung.accounts,
+      provision: async () => {},
+    }),
+  );
+  const tenant = { requestTenant: () => KUNDE, requireTenant: () => KUNDE, tenantOwnsCall: () => true };
+  app.use(makeReadRoutes({ store, config, audit: () => {}, tenant }));
+  const server = await new Promise((resolve) => {
+    const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function anzeigeAuf(basis, cookie) {
+  const selbst = await request("GET", `${basis}/api/self-service/state`, { cookie });
+  assert.equal(selbst.status, HTTP_OK, selbst.body);
+  const zustand = await abrufMitFrist(`${basis}/api/state`);
+  assert.equal(zustand.status, HTTP_OK);
+  return { quota: JSON.parse(selbst.body).quota, prozent: (await zustand.json()).usage.planUsagePercent };
+}
+
+test("Fester Bestand: 12 Minuten in der Periode, 5 davor - Selbstbedienung und /api/state zeigen dieselben Minutenwerte wie heute", GRENZE, async (t) => {
+  const { a, anmeldung } = await zweiInstanzen({ gebuchtInPeriode: 12, gebuchtDavor: 5 });
+  const basis = await anzeigeServer(t, { store: a.store, anmeldung });
+
+  const { quota, prozent } = await anzeigeAuf(basis, anmeldung.cookie);
+
+  assert.deepEqual(quota, { includedMinutes: KONTINGENT, usedMinutes: 12, remainingMinutes: 18, exhausted: false });
+  assert.equal(prozent, 40, "12 von 30 Minuten sind 40 %");
+});
+
+test("Bucht Instanz B 5 Minuten, zeigen Selbstbedienung und /api/state auf Instanz A ohne Neustart 17 gebuchte und 13 Restminuten", GRENZE, async (t) => {
+  const { a, storeB, anmeldung } = await zweiInstanzen({ gebuchtInPeriode: 12, gebuchtDavor: 5 });
+  const basis = await anzeigeServer(t, { store: a.store, anmeldung });
+  await anzeigeAuf(basis, anmeldung.cookie);
+
+  await bBucht(storeB, 5, "anzeige");
+  const { quota, prozent } = await anzeigeAuf(basis, anmeldung.cookie);
+
+  assert.deepEqual(quota, { includedMinutes: KONTINGENT, usedMinutes: 17, remainingMinutes: 13, exhausted: false }, "A zeigt die Buchung von B");
+  assert.equal(prozent, 56, "17 von 30 Minuten sind 56 %");
+});
+
+async function abfragenFuerRestminuten(instanz) {
+  const vorher = instanz.protokoll.length;
+  await restminutenVon(instanz.store);
+  return instanz.protokoll.length - vorher;
+}
+
+test("Das Lesen der Restminuten braucht mit 1 und 20 Kunden und mit 0 und 200 alten Ereignissen gleich viele Abfragen", GRENZE, async () => {
+  const { db, a } = await zweiInstanzen({ gebuchtInPeriode: 3 });
+  const kleinerBestand = await abfragenFuerRestminuten(a);
+
+  await db.query(KUNDEN_ANLEGEN, [VIELE_KUNDEN - 1]);
+  const vieleKunden = await abfragenFuerRestminuten(a);
+  await inMandant(db, {
+    sql: ALTE_EREIGNISSE_ANLEGEN,
+    werte: [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE, VOR_DER_PERIODE_ISO, VIELE_ALTE_EREIGNISSE],
+  });
+  const vieleEreignisse = await abfragenFuerRestminuten(a);
+
+  assert.ok(kleinerBestand > 0, "Vorbedingung: das Lesen fragt die Datenbank");
+  assert.equal(vieleKunden, kleinerBestand, "20 statt 1 Kunde: gleich viele Abfragen");
+  assert.equal(vieleEreignisse, kleinerBestand, "200 alte Ereignisse: gleich viele Abfragen");
+  assert.equal(await restminutenVon(a.store), KONTINGENT - 3, "alte Ereignisse vor der Periode zaehlen nicht");
+});

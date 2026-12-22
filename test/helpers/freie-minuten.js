@@ -6,4 +6,4 @@ export function aboMitFreienMinuten() {
   return { planSlug: "starter", currentPeriodStart: PERIODENBEGINN_2026_01_01_SEKUNDEN, zustand: "aktiv" };
 }
 
-export const nutzungsereignisseNachgeladen = async () => true;
+export const keineGebuchtenMinuten = async () => 0;

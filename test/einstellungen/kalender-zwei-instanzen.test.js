@@ -134,7 +134,8 @@ const JETZT = "2030-03-01T12:00:00.000Z";
 
 async function kalenderAmZustand(t, termine) {
   const store = {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => ({ calls: [], actionItems: [], notifications: [] }),
     exportTenantDataGelesen: () => ({ calls: [], actionItems: [], notifications: [] }),

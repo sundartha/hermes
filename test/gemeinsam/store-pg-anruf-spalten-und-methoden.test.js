@@ -135,6 +135,7 @@ const ERWARTETE_SPEICHER_METHODEN = [
 ERWARTETE_SPEICHER_METHODEN.push("mitPlattformBindungen", "plattformBindungenNachladen", "plattformBindungenSchreiben");
 ERWARTETE_SPEICHER_METHODEN.push("callCostEvidenceNachladen");
 ERWARTETE_SPEICHER_METHODEN.push("nutzungsereignisseNachladen");
+ERWARTETE_SPEICHER_METHODEN.push("gebuchteSprachminuten");
 ERWARTETE_SPEICHER_METHODEN.push("nummerAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("auftragAlsGelesen");
 ERWARTETE_SPEICHER_METHODEN.push("beendeAnrufEinmal");

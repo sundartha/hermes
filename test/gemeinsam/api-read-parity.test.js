@@ -47,8 +47,8 @@ function makeMockStore({ listSize = 1 } = {}) {
       numbers: [
         { tenantId: BOOTSTRAP_TENANT_ID, e164: "+4915200000001", status: NUMBER_STATUS.ACTIVE },
       ],
-      usageEvents: [],
     }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     tenantSubscription: () => ({
       planSlug: null,

@@ -25,7 +25,8 @@ const auszug = () => ({
 function speicher({ spaet }) {
   const antwort = (wert) => (spaet ? Promise.resolve(wert) : wert);
   return {
-    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [] }),
+    gebuchteSprachminuten: async () => 0,
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
     exportTenantData: () => antwort(auszug()),
     exportTenantDataGelesen: () => antwort(auszug()),
