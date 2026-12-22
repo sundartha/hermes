@@ -16,6 +16,12 @@ const CLI_PAKET = "@elevenlabs/cli/package.json";
 const CLI_START = join("bin", "cli.js");
 const EXIT_FEHLER = 1;
 const LOG_PREFIX = "[push-elevenlabs]";
+const KIND_UMGEBUNG = ["PATH", "HOME", "TMPDIR", "LANG", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"];
+
+function kindUmgebung(schluessel) {
+  const aus = Object.fromEntries(KIND_UMGEBUNG.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]));
+  return { ...aus, ELEVENLABS_API_KEY: schluessel };
+}
 
 function scheitere(text) {
   console.error(`${LOG_PREFIX} ${text}`);
@@ -34,7 +40,7 @@ if (!bekannt.includes(agentId)) scheitere("ELEVENLABS_AGENT_ID ist leer oder ste
 const cliStart = join(dirname(createRequire(import.meta.url).resolve(CLI_PAKET)), CLI_START);
 const lauf = spawnSync(process.execPath, [cliStart, "agents", "push", "--agent", agentId, "--base-url", apiBase], {
   cwd: ARBEITSORDNER,
-  env: { ...env, ELEVENLABS_API_KEY: apiKey },
+  env: kindUmgebung(apiKey),
   stdio: "inherit",
 });
 if (lauf.error) scheitere(`ElevenLabs-CLI nicht gestartet: ${lauf.error.message}`);
