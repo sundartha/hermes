@@ -27,7 +27,7 @@ const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
-const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}'`;
+const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const AKTIVE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND status = '${NUMBER_STATUS.ACTIVE}'`;
 const TAUSCH_SPUREN_SQL = `SELECT number_id, kind, idempotency_key FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}'`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;

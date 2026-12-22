@@ -28,7 +28,7 @@ import {
   instanzZahlFindings,
 } from "./boot-guard.ts";
 import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder, findActiveNumber, hasActiveNumber, speicherBereiche } from "./store.js";
+import { arbeitGehoertLebenderFremder, hasActiveNumber, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./telephony/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./telephony/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
@@ -535,7 +535,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
   return decision;
 }
 
-export function derivePlatformNumberBindings({ store, alertSender = findActiveNumber(store.load(), BOOTSTRAP_TENANT_ID) }) {
+export function derivePlatformNumberBindings({ store, alertSender }) {
   const open = syncPlatformBindings(store.load(), [
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,

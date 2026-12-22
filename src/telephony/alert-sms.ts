@@ -14,15 +14,6 @@ interface StoreMitNummer {
   aktiveNummerVon: (tenantId: string) => Promise<unknown>;
 }
 
-async function nummerLesen(store: StoreMitNummer): Promise<unknown> {
-  try {
-    return await store.aktiveNummerVon(BOOTSTRAP_TENANT_ID);
-  } catch (fehler) {
-    console.error("[alert-sms] Bootstrap-Nummer nicht lesbar:", fehler instanceof Error ? fehler.message : String(fehler));
-    return null;
-  }
-}
-
 interface AlarmAbsender {
   provider: string | null | undefined;
   e164: string;
@@ -41,7 +32,7 @@ interface VorfallMeldung {
 }
 
 export async function resolveBootstrapAlertSender(store: StoreMitNummer): Promise<NonNullable<z.infer<typeof NUMMER>> | null> {
-  const sender = NUMMER.parse(await nummerLesen(store));
+  const sender = NUMMER.parse(await store.aktiveNummerVon(BOOTSTRAP_TENANT_ID));
   if (sender) return sender;
   console.warn("[alert-sms] Plattform-Alarm: keine aktive Bootstrap-Nummer, KEINE SMS");
   return null;
