@@ -65,7 +65,6 @@ export async function starteAnrufRoute({ makeCallRoutes, speicher, jetztMs, tor 
       ...vorspannDiAttrappe(),
       store: { ...speicher, numberRecordByE164: async () => ({ providerAgentPhoneNumberId: "phnum_7028" }) },
       leitungsplaetze: speicher.makeLeitungsplaetze(),
-      mitAnrufSperre: (_mandant, arbeit) => arbeit(),
       callQuotaDenial: async () => null,
       config: routenKonfiguration(withConfigNamespaces),
       audit: () => {},

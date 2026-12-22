@@ -72,7 +72,7 @@ function abschlussAuf(store) {
   return { zaehler, finishCall, abschluss };
 }
 
-const meldungenZu = (store, callId) => store.load().notifications.filter((meldung) => meldung.callId === callId);
+const meldungenZu = async (db, callId) => (await db.query(`SELECT id FROM notification WHERE call_id = $1`, [callId])).rows;
 
 test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils frisch gelesenem Anruf: eine Buchung, eine Zusammenfassung, eine Bewertung, eine Meldung", async () => {
   const { db, callId } = await beendeterElAnrufVonA();
@@ -85,7 +85,7 @@ test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils fris
   assert.equal(zaehler.buchungen, 1);
   assert.equal(zaehler.zusammenfassungen, 1);
   assert.equal(zaehler.bewertungen, 1, "der zweite Ausloeser desselben ausgehenden EL-Anrufs darf keine zweite Bewertung ausloesen");
-  assert.equal(meldungenZu(b, callId).length, 1, "der zweite Ausloeser desselben Anrufs darf keine zweite Meldung schicken");
+  assert.equal((await meldungenZu(db, callId)).length, 1, "der zweite Ausloeser desselben Anrufs darf keine zweite Meldung schicken");
 });
 
 const ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN = 10_000;
@@ -102,7 +102,7 @@ async function abschlussNachWeiterenAnrufen(t, weitereAnrufe) {
     await abschluss.finishCall({ id: `weiterer-anruf-${nummer}`, status: UNBEKANNTER_ZUSTAND });
   }
   await abschluss.finishCall(anrufA);
-  return { zaehler, meldungen: meldungenZu(b, callId).length };
+  return { zaehler, meldungen: (await meldungenZu(db, callId)).length };
 }
 
 test("Dedup-Obergrenze: nach 10 000 weiteren abgeschlossenen Kennungen ist der aelteste Anruf verdraengt und wird erneut abgeschlossen", async (t) => {
