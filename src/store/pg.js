@@ -36,7 +36,7 @@ import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
-import { macheKundeSql } from "./kunde-sql.ts";
+import { macheKundeSql, identitaetJeZustand } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
@@ -162,12 +162,6 @@ const nummernSchreiber = macheNummernSchreiber({
 const auftraegeSchreiber = macheAuftraegeSchreiber();
 
 const mandantJeZustand = new WeakMap();
-
-const identitaetJeZustand = new WeakMap();
-
-export async function identitaetSetzenFallsLeerVon(zustand, tenantId, identitaet) {
-  await identitaetJeZustand.get(zustand)(tenantId, identitaet);
-}
 
 const STAMMDATEN_SPALTEN = Object.freeze({
   ownerName: "owner_name",

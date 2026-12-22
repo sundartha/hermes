@@ -6,8 +6,7 @@ import {
   tenantsForPaymentMethodTypeReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
-import { kontextAusKunde } from "./kunde-sql.ts";
-import { identitaetSetzenFallsLeerVon } from "./pg.js";
+import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   claimOutageAlert,
