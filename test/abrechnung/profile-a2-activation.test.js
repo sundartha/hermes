@@ -102,7 +102,7 @@ test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung fals
   assert.equal(s.profiles["t_a"].maxCallsPerHour, null);
 });
 
-test("kein/unbekannter planSlug -> kein Profil, keine Freischaltung, kein undefined-Profil", async (t) => {
+test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, keine Aktivierung, kein Profil", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   const acc = fakeAccounts();
@@ -119,6 +119,7 @@ test("kein/unbekannter planSlug -> kein Profil, keine Freischaltung, kein undefi
   assert.deepEqual(antwort.body, { received: true });
   assert.deepEqual(auditZeilen.filter((aktion) => aktion === "stripe_webhook_activate"), [], "ohne Tarif keine Freischaltung");
   assert.deepEqual(acc.calls.setStatus, []);
+  assert.equal(kycReached(s, "t_a", KYC_OUTBOUND_MIN), false, "ohne Tarif laeuft die Aktivierung nicht (kein KYC)");
   assert.equal(Object.keys(s.profiles).length, 0);
 });
 

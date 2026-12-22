@@ -13,6 +13,8 @@ import {
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 
+const HTTP_OK = 200;
+
 function storeOn(s) {
   return {
     setKycLevel: (t, l) => setKycLevel(s, t, l),
@@ -38,13 +40,15 @@ test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenan
   setTenantSubscription(s, "t_gap04", { planSlug: "starter" });
   const accounts = fakeAccounts();
 
-  await bezahltMitTarif(t, {
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts,
     provision: async () => ({ ok: false, fehler: "global_cap" }),
     tenant: "t_gap04",
   });
 
+  assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning scheitert");
+  assert.deepEqual(antwort.body, { received: true });
   assert.ok(
     kycReached(s, "t_gap04", KYC_OUTBOUND_MIN),
     "Vorbedingung: KYC wurde angehoben (activation.js setzt es unbedingt, vor dem geklaerten Ergebnis)",

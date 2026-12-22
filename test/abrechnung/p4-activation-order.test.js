@@ -14,6 +14,8 @@ import {
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 
+const HTTP_OK = 200;
+
 function storeOn(s, { ensureTenantCalls = [] } = {}) {
   return {
     setKycLevel: (t, l) => setKycLevel(s, t, l),
@@ -42,12 +44,15 @@ async function runActivation(t, reason) {
   setTenantSubscription(s, "t_order", { planSlug: "starter" });
   const accounts = fakeAccounts();
   const ensureTenantCalls = [];
-  await bezahltMitTarif(t, {
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s, { ensureTenantCalls }),
     accounts,
     provision: async () => (reason == null ? { ok: false, fehler: reason } : { ok: true, wert: { reason } }),
     tenant: "t_order",
   });
+  assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning nicht geklaert ist");
+  assert.deepEqual(antwort.body, { received: true });
+  assert.ok(kycReached(s, "t_order", KYC_OUTBOUND_MIN), "die Aktivierung lief (KYC gesetzt), bevor ueber die Freischaltung entschieden wurde");
   const r = { activated: ensureTenantCalls.includes("t_order") };
   return { s, accounts, ensureTenantCalls, r };
 }
@@ -77,12 +82,14 @@ test("KYC wird in JEDEM Fall gesetzt (Erfolg und Fehlschlag)", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_kyc_fail", {});
   setTenantSubscription(s, "t_kyc_fail", { planSlug: "starter" });
-  await bezahltMitTarif(t, {
+  const antwort = await bezahltMitTarif(t, {
     store: storeOn(s),
     accounts: fakeAccounts(),
     provision: async () => ({ ok: false, fehler: PROVISION_REASON.PERSIST_ERROR }),
     tenant: "t_kyc_fail",
   });
+  assert.equal(antwort.statusCode, HTTP_OK);
+  assert.deepEqual(antwort.body, { received: true });
   assert.ok(kycReached(s, "t_kyc_fail", KYC_OUTBOUND_MIN));
 });
 
