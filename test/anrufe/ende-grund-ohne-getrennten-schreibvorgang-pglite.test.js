@@ -53,7 +53,7 @@ test("Ende-Grund: steht der Grund auch ohne getrennten Schreibvorgang beim beend
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = await legeAn(store);
-  store.recordFailureReason(call.id, "budget-exhausted");
+  await store.recordFailureReason(call.id, "budget-exhausted");
   await store.setCallEndedAt(call.id, "completed", ENDE);
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: "budget-exhausted" });
 });
@@ -62,7 +62,7 @@ test("Ende-Grund: endCallRecord schreibt den Grund ebenso ohne getrennten Schrei
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const mit = await legeAn(store);
-  store.recordFailureReason(mit.id, "max-duration");
+  await store.recordFailureReason(mit.id, "max-duration");
   await store.endCallRecord(mit.id, "failed");
   assert.deepEqual(await zeile(db, mit.id), { status: "failed", failure_reason: "max-duration" });
   const ohne = await legeAn(store);

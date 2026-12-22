@@ -105,14 +105,29 @@ async function speichern(store) {
   await store.drainFlushes();
 }
 
-async function abfragenFuerEineNummer(anzahl) {
-  const { store, protokoll } = await bestand(anzahl);
-  protokoll.length = 0;
+async function ueberFassade(store) {
   const gesetzt = store.markNumberElInboundTrunkBelegt(nummerVon(KUNDE_A), TRUNK_BELEG);
   assert.equal(gesetzt.changed, true, "die Nummer von Kunde A bekommt den Trunk-Beleg");
   await gesetzt.geschrieben;
+}
+
+function imZustand(store) {
+  nummerIm(store, KUNDE_A).status = NEUER_STATUS;
+}
+
+async function abfragenFuerEineNummer(anzahl, aendern = ueberFassade) {
+  const { store, protokoll } = await bestand(anzahl);
+  protokoll.length = 0;
+  await aendern(store);
   await speichern(store);
   return { protokoll: [...protokoll], kunden: store.load().tenants.map(({ id }) => id) };
+}
+
+function nurKundeA({ protokoll, kunden }) {
+  const andere = new Set(kunden.filter((kennung) => kennung !== KUNDE_A && kennung !== BOOTSTRAP_TENANT_ID));
+  return protokoll
+    .filter(({ werte }) => werte.some((wert) => andere.has(wert)))
+    .map(({ text, werte }) => `${text.trim().slice(0, 60)} ${JSON.stringify(werte)}`);
 }
 
 test("Kriterium 1: ein Speichervorgang fuer eine Nummer eines Kunden braucht bei 10 und bei 500 Kunden gleich viele Abfragen", async () => {
@@ -127,16 +142,28 @@ test("Kriterium 1: ein Speichervorgang fuer eine Nummer eines Kunden braucht bei
 });
 
 test("Kriterium 1: bei 500 Kunden traegt keine Abfrage des Speichervorgangs die Kennung eines anderen Kunden als des geaenderten (ausser der Nutzung des Betreiber-Mandanten, die jedes Speichern unveraendert schreibt)", async () => {
-  const { protokoll, kunden } = await abfragenFuerEineNummer(GROSSER_BESTAND);
-  const andere = new Set(kunden.filter((kennung) => kennung !== KUNDE_A && kennung !== BOOTSTRAP_TENANT_ID));
+  const fremde = nurKundeA(await abfragenFuerEineNummer(GROSSER_BESTAND));
 
-  const fremde = protokoll.filter(({ werte }) => werte.some((wert) => andere.has(wert)));
+  assert.deepEqual(fremde.slice(0, 3), [], `keine Abfrage nennt einen anderen Kunden als ${KUNDE_A} (gefunden: ${fremde.length})`);
+});
 
-  assert.deepEqual(
-    fremde.map(({ text, werte }) => `${text.trim().slice(0, 60)} ${JSON.stringify(werte)}`).slice(0, 3),
-    [],
-    `keine Abfrage nennt einen anderen Kunden als ${KUNDE_A} (gefunden: ${fremde.length})`,
+test("Kriterium 1: schreibt das Speichern selbst die offene Nummer eines Kunden, braucht es bei 10 und bei 500 Kunden gleich viele Abfragen", async () => {
+  const klein = await abfragenFuerEineNummer(KLEINER_BESTAND, imZustand);
+  const gross = await abfragenFuerEineNummer(GROSSER_BESTAND, imZustand);
+
+  assert.equal(schreibtFuer(erstesSpeichern(klein.protokoll), KUNDE_A).length, 1, "bei 10 Kunden schreibt das Speichern die Nummer von A");
+  assert.equal(schreibtFuer(erstesSpeichern(gross.protokoll), KUNDE_A).length, 1, "bei 500 Kunden schreibt das Speichern die Nummer von A");
+  assert.equal(
+    gross.protokoll.length,
+    klein.protokoll.length,
+    `die Zahl der Abfragen haengt nicht von der Zahl der Kunden ab (bei 10 Kunden ${klein.protokoll.length}, bei 500 Kunden ${gross.protokoll.length})`,
   );
+});
+
+test("Kriterium 1: schreibt das Speichern selbst die offene Nummer eines von 500 Kunden, traegt keine Abfrage die Kennung eines anderen Kunden (ausser der Nutzung des Betreiber-Mandanten)", async () => {
+  const fremde = nurKundeA(await abfragenFuerEineNummer(GROSSER_BESTAND, imZustand));
+
+  assert.deepEqual(fremde.slice(0, 3), [], `keine Abfrage nennt einen anderen Kunden als ${KUNDE_A} (gefunden: ${fremde.length})`);
 });
 
 test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer Kunde, Verbrauch und Posteingang in der Datenbank und eine zweite Instanz liest sie", async () => {

@@ -42,7 +42,7 @@ test("Ende-Grund: steht der Status beendet, steht der Grund im selben Schreibvor
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = await legeAn(store);
-  store.recordFailureReason(call.id, "budget-exhausted");
+  await store.recordFailureReason(call.id, "budget-exhausted");
   await store.setCallEndedAt(call.id, "completed", ENDE);
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: "budget-exhausted" });
 });
@@ -51,7 +51,7 @@ test("Ende-Grund: endCallRecord schreibt den Grund ebenso, und ohne Grund bleibt
   const db = await pgliteAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const mit = await legeAn(store);
-  store.recordFailureReason(mit.id, "max-duration");
+  await store.recordFailureReason(mit.id, "max-duration");
   await store.endCallRecord(mit.id, "failed");
   assert.deepEqual(await zeile(db, mit.id), { status: "failed", failure_reason: "max-duration" });
   const ohne = await legeAn(store);
