@@ -117,8 +117,21 @@ jobs:
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs abschliessen
 
+  sperre:
+    name: Auf laufendes Anlegen warten
+    if: ${{ inputs.bestand == 'loeschen' }}
+    concurrency:
+      group: staging-bestand
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Anlegen ist nicht mehr aktiv
+        run: echo "Kein Anlegen läuft mehr."
+
   loeschen:
     name: Bestand löschen
+    needs: sperre
     if: ${{ inputs.bestand == 'loeschen' }}
     concurrency:
       group: staging-push

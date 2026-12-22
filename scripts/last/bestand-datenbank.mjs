@@ -79,6 +79,33 @@ const FREMDSCHLUESSEL_SQL = `SELECT child.relname AS kind, parent.relname AS elt
   JOIN pg_class child ON child.oid = c.conrelid JOIN pg_class parent ON parent.oid = c.confrelid
   WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace AND parent.relnamespace = 'public'::regnamespace AND child.oid <> parent.oid`;
 
+const FREMDSCHLUESSEL_SPALTEN_SQL = `SELECT child.relname AS tabelle, array_agg(a.attname::text ORDER BY k.ord) AS spalten
+  FROM pg_constraint c JOIN pg_class child ON child.oid = c.conrelid
+  CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(nr, ord)
+  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.nr
+  WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace GROUP BY c.oid, child.relname`;
+
+const HILFSINDEX_VORSATZ = "bestand_loeschen_hilfe_";
+
+async function hilfsindizes(verbindung, tabellen) {
+  const { rows } = await verbindung.query(FREMDSCHLUESSEL_SPALTEN_SQL);
+  const ziele = new Map(tabellen.map((tabelle) => [`${tabelle}|tenant_id`, { tabelle, spalten: ["tenant_id"] }]));
+  for (const { tabelle, spalten } of rows) ziele.set(`${tabelle}|${spalten.join(",")}`, { tabelle, spalten });
+  return [...ziele.values()].map((ziel, nr) => ({ ...ziel, name: `${HILFSINDEX_VORSATZ}${nr}` }));
+}
+
+async function legeHilfsindizesAn(verbindung, indizes) {
+  for (const { tabelle, spalten, name } of indizes) {
+    const spaltenListe = spalten.map((spalte) => verbindung.escapeIdentifier(spalte)).join(", ");
+    await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`).catch(() => undefined);
+    await verbindung.query(`CREATE INDEX ${verbindung.escapeIdentifier(name)} ON ${verbindung.escapeIdentifier(tabelle)} (${spaltenListe})`).catch(() => undefined);
+  }
+}
+
+async function entferneHilfsindizes(verbindung, indizes) {
+  for (const { name } of indizes) await verbindung.query(`DROP INDEX IF EXISTS ${verbindung.escapeIdentifier(name)}`).catch(() => undefined);
+}
+
 export function kinderZuerst(tabellen, kanten) {
   const offen = new Map(tabellen.map((tabelle) => [tabelle, new Set()]));
   for (const { kind, eltern } of kanten) if (offen.has(kind) && offen.has(eltern)) offen.get(eltern).add(kind);
@@ -125,12 +152,15 @@ export function loescheBestand(verbindung, { vorCommit, weiter = () => true }) {
     const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
     const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
     await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
+    const indizes = await hilfsindizes(verbindung, tabellen);
     try {
+      await legeHilfsindizesAn(verbindung, indizes);
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
         if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
         await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
       }
     } finally {
+      await entferneHilfsindizes(verbindung, indizes);
       await verbindung.query("RESET statement_timeout").catch(() => undefined);
     }
     return mandanten.length;
