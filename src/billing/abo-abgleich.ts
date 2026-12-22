@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
-import { bindPaymentMethodOnTenant, customerMatches } from "./card-setup.ts";
+import { bindPaymentMethodOnTenant } from "./card-setup.ts";
 import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
@@ -15,7 +15,7 @@ import { zaehleAboKonflikt } from "../utils/betriebsmessung.ts";
 type ActivationArgs = Parameters<typeof activatePaidTenant>[0];
 type CleanupArgs = Parameters<typeof attemptContractEndCleanup>[0];
 type MailStore = Parameters<typeof attemptCancellationMailConfirm>[0]["store"];
-type CardStore = Parameters<typeof customerMatches>[0];
+type CardStore = Parameters<typeof bindPaymentMethodOnTenant>[0];
 type Aktivierung = Awaited<ReturnType<typeof activatePaidTenant>>;
 
 interface Register {
@@ -23,7 +23,6 @@ interface Register {
 }
 
 interface AboPatch {
-  dauerhaft?: boolean;
   zustand: string;
   subscriptionId: string | null;
   planSlug?: string;
@@ -33,15 +32,20 @@ interface AboPatch {
   cancelAtPeriodEnd?: boolean;
 }
 
-type Store = {
-  tenantSubscription: (tenant: string) => {
+interface Gelesen {
+  abo: {
     subscriptionId?: string | null | undefined;
     zustand?: string | null | undefined;
     endetAm?: number | null | undefined;
     cancelAtPeriodEnd?: boolean | undefined;
   };
+  stripe: { customerId?: string | null | undefined; paymentMethodId?: string | null | undefined };
+}
+
+type Store = {
+  aboGelesen: (tenant: string) => Promise<Gelesen>;
+  ensureTenant: (tenant: string) => Promise<boolean>;
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
-  tenantStripe: (tenant: string) => { customerId?: string | null | undefined; paymentMethodId?: string | null | undefined };
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   drainFlushes?: (() => Promise<unknown>) | undefined;
   stripeEreignisRegister?: Register | null | undefined;
@@ -106,19 +110,18 @@ async function typDerZahlungsart(billing: NonNullable<Billing>, zustand: Kundenz
 async function zahlungsartBinden(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
+  { stripe }: Gelesen,
 ): Promise<void> {
   const { store, billing } = deps;
   const id = zustand.paymentMethodId;
-  const kunde = store.tenantStripe(tenant).customerId;
-  if (!id || !kunde) return;
-  if (hasCardOnFile(store.tenantStripe(tenant))) return;
-  if (!customerMatches(store, tenant, kunde)) return;
+  if (!id || !stripe.customerId) return;
+  if (hasCardOnFile(stripe)) return;
   const typ = await typDerZahlungsart(billing, zustand, id);
-  bindPaymentMethodOnTenant(store, tenant, { paymentMethodId: id, paymentMethodType: typ });
+  await bindPaymentMethodOnTenant(store, tenant, { paymentMethodId: id, paymentMethodType: typ });
 }
 
 async function kopieSchreiben({ tenant, deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
-  const patch: AboPatch = { dauerhaft: true, zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
+  const patch: AboPatch = { zustand: zustand.ergebnis, subscriptionId: zustand.aboKennung };
   if (zustand.ergebnis !== KUNDENZUSTAND.BEENDET) {
     if (zustand.planSlug) patch.planSlug = zustand.planSlug;
     if (zustand.currentPeriodStart != null) patch.currentPeriodStart = zustand.currentPeriodStart;
@@ -158,9 +161,9 @@ async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Ak
   return aktivierung;
 }
 
-async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
+async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
-  const vorher = deps.store.tenantSubscription(tenant);
+  const vorher = gelesen.abo;
   if (zustand.aboKennung !== vorher.subscriptionId) {
     console.error(`[abo-abgleich] ${ABGLEICH_ERGEBNIS.WEISS_NICHT} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
     return { ergebnis: ABGLEICH_ERGEBNIS.WEISS_NICHT, stripeFehler: false, aktivierung: null };
@@ -183,9 +186,9 @@ async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten, 
   }
 }
 
-async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
+async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
-  const davor = deps.store.tenantSubscription(tenant);
+  const davor = gelesen.abo;
   const { zustand: vorher } = davor;
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
   await kopieSchreiben(auftrag, zustand);
@@ -193,7 +196,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
     await kuendigungBestaetigen(auftrag, zustand.sprache);
   }
   if (vorher === KUNDENZUSTAND.BEENDET) await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
-  await zahlungsartBinden(auftrag, zustand);
+  await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
   return {
@@ -203,14 +206,18 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   };
 }
 
-function anwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<AbgleichErgebnis> {
-  return zustand.ergebnis === KUNDENZUSTAND.BEENDET ? beendetAnwenden(auftrag, zustand) : laufendAnwenden(auftrag, zustand);
+function anwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
+  return zustand.ergebnis === KUNDENZUSTAND.BEENDET
+    ? beendetAnwenden(auftrag, zustand, gelesen)
+    : laufendAnwenden(auftrag, zustand, gelesen);
 }
 
 async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {
   const { tenant, deps } = auftrag;
   const { store, billing, config } = deps;
-  const kunde = store.tenantStripe(tenant).customerId;
+  if (!(await store.ensureTenant(tenant))) throw new Error(`Kunde ${tenant} nicht in der Datenbank lesbar`);
+  const gelesen = await store.aboGelesen(tenant);
+  const kunde = gelesen.stripe.customerId;
   if (!kunde) return { ergebnis: null, stripeFehler: false, aktivierung: null };
   let abos: unknown[];
   try {
@@ -222,14 +229,14 @@ async function abgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErg
   }
   const zustand = kundenzustandAus(abos, {
     tarifZuPreis: tarifZuPreis(config),
-    kennungInKopie: store.tenantSubscription(tenant).subscriptionId,
+    kennungInKopie: gelesen.abo.subscriptionId,
   });
   if (zustand.ergebnis === ABGLEICH_ERGEBNIS.WEISS_NICHT || zustand.ergebnis === ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE) {
     if (zustand.ergebnis === ABGLEICH_ERGEBNIS.ZWEI_LAUFENDE) zaehleAboKonflikt();
     console.error(`[abo-abgleich] ${zustand.ergebnis} tenant=${tenant} abos=${zustand.kennungen.join(",")}`);
     return { ergebnis: zustand.ergebnis, stripeFehler: false, aktivierung: null };
   }
-  return anwenden(auftrag, zustand);
+  return anwenden(auftrag, zustand, gelesen);
 }
 
 export function aboAbgleichen(auftrag: AbgleichAbhaengigkeiten): Promise<AbgleichErgebnis> {

@@ -68,6 +68,7 @@ const ANRUF_SCHLUESSEL_SUCHE_NAME = "0054_anruf_schluessel_suche.sql";
 const KUNDEN_INDIZES_NAME = "0055_kunden_indizes_ohne_transaktion.sql";
 const NUMMER_SCHLUESSEL_NACHBAR_NAME = "0056_nummer_schluessel_behaelt_nachbar.sql";
 const ANRUF_FRIST_NAME = "0057_anruf_frist.sql";
+const TENANT_STRIPE_KUNDE_NAME = "0058_tenant_stripe_kunde_ohne_transaktion.sql";
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 
 const TAKEOVER_LOCK_TIMEOUT = "2s";
@@ -318,6 +319,10 @@ const MIGRATION_READERS = [
   {
     name: ANRUF_FRIST_NAME,
     read: () => fs.readFileSync(path.join(__dirname, "migrations", ANRUF_FRIST_NAME), "utf8"),
+  },
+  {
+    name: TENANT_STRIPE_KUNDE_NAME,
+    read: () => fs.readFileSync(path.join(__dirname, "migrations", TENANT_STRIPE_KUNDE_NAME), "utf8"),
   },
 ];
 

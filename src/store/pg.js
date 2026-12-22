@@ -37,7 +37,8 @@ import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken }
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
-import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
+import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
+import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, onboardingJeZustand } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
@@ -895,30 +896,36 @@ const KUENDIGUNGSMAIL_SCHLUESSEL = [
   ["sprache", "cancellationMailLanguage"],
 ];
 
+const direktInKopie = ({ mandant, requireState }, schluesselListe) => async (tenantId, patch) => {
+  const werte = {};
+  for (const [feld, key] of schluesselListe) {
+    if (patch[feld] !== undefined) werte[key] = patch[feld];
+  }
+  const zeile = await mandant.direktSchreiben(tenantId, werte);
+  if (!zeile) return null;
+  const felder = aboAusZeile(zeile);
+  inKopieUebertragen(requireState, tenantId, felder);
+  return felder;
+};
+
 function aboAbrechnungMethoden({ requireState, save, mandant }) {
+  const schreibeStripe = direktInKopie({ mandant, requireState }, STRIPE_SCHLUESSEL);
+  const schreibeAbo = direktInKopie({ mandant, requireState }, ABO_SCHLUESSEL);
   return {
-    setTenantStripe(tenantId, patch = {}) {
-      const tenant = ops.setTenantStripe(requireState(), tenantId, patch);
-      const schluessel = STRIPE_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
-      return tenant;
-    },
+    setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
     tenantStripe: (tenantId) => ops.tenantStripe(requireState(), tenantId),
 
-    setTenantSubscription(tenantId, patch) {
-      const tenant = ops.setTenantSubscription(requireState(), tenantId, patch);
-      save();
-      const schluessel = ABO_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      const keys = schluessel.map(([, key]) => key);
-      if (patch.dauerhaft === true && keys.length > 0) return mandant.schreibenPflicht(tenantId, keys).then(() => tenant);
-      if (keys.length > 0) mandant.schreiben(tenantId, keys);
-      return tenant;
+    async setTenantSubscription(tenantId, patch) {
+      assertKnownPlanSlugIfSet(patch?.planSlug);
+      return schreibeAbo(tenantId, patch);
     },
+    aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
     tenantSubscription: (tenantId) => ops.tenantSubscription(requireState(), tenantId),
     findTenantBySubscription: (subscriptionId) =>
       ops.findTenantBySubscription(requireState(), subscriptionId),
 
-    findTenantByCustomer: (customerId) => ops.findTenantByCustomer(requireState(), customerId),
+    findTenantByCustomer: async (customerId) =>
+      customerId ? mandant.mandantZuStripeKunde(customerId) : null,
     tenantExists: (tenantId) => ops.tenantExists(requireState(), tenantId),
 
     setContractEndCleanupPending(tenantId, patch) {
