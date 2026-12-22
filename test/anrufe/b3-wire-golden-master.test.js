@@ -110,7 +110,7 @@ test("B3-WIRE-6 (G6): summarizeCall", async () => {
 });
 
 test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () => {
-  await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false });
+  await (await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: false })).geschrieben;
   await wire("G7", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
     briefing.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",
@@ -123,7 +123,7 @@ test("B3-WIRE-7 (G7): fetchPrecallBriefing ohne Recherche-Anbieter", async () =>
 });
 
 test("B3-WIRE-8 (G8): fetchPrecallBriefing mit Recherche-Anbieter", async () => {
-  await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+  await (await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true })).geschrieben;
   await wire("G8", [[toolUse("hintergrund", { summary: "Terminanfrage" })]], () =>
     briefing.fetchPrecallBriefing({
       objective: "Termin beim Friseur vereinbaren",

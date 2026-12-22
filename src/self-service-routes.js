@@ -69,7 +69,7 @@ async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
     sprache,
     abo: await bereiche.konto.tenantSubscription(tenant),
     agent: await bereiche.nummern.nummernsicht(tenant),
-    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   });
 }
 
@@ -79,7 +79,7 @@ async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
     statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
-    quota: tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
   };
 }
 
@@ -242,6 +242,14 @@ export function makeSelfServiceRoutes({
     } catch (err) {
       return next(err);
     }
+    try {
+      await zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  async function zustandAntworten({ res, tenant, abfrage, data, kunde, nummernsicht }) {
     const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
     const language = localeFor(abfrage.sprache).language;
     let accountEmail = null;
@@ -275,7 +283,7 @@ export function makeSelfServiceRoutes({
         sprache: language,
       }),
     });
-  });
+  }
 
   router.post("/api/self-service/settings", webAuthMw, async (req, res) => {
     const tenant = req.tenant.tenantId;

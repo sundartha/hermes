@@ -45,6 +45,7 @@ interface Monatsbilanz {
 }
 
 interface Speicher {
+  gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<{ numberId: string; occurredAt: string }[]>;
   recordUsageEvent: (ereignis: Verbrauchsereignis) => unknown;
   recordUsageEventBestaetigt?: ((ereignis: Verbrauchsereignis) => Promise<void>) | null | undefined;
 }
@@ -59,10 +60,12 @@ interface Messung {
   voiceMinutesOf: typeof voiceMinutesOf;
   recordVoiceMinuteMeter: (call: Anruf, occurredAt?: string) => unknown;
   recordNumberMonthMeter: (number: Nummer | null | undefined, nowIso: string, bestaetigungen: Bestaetigungen) => boolean;
-  recordDueNumberMonthMeters: (
-    s: Parameters<typeof numbersDueForMonthMeter>[0],
-    auswahl: { nowIso: string; tenantId?: string | null },
-  ) => Monatsbilanz & { bestaetigt: Promise<Monatsbilanz & { abgelehnt: PromiseRejectedResult | undefined }> };
+  recordDueNumberMonthMeters: (auswahl: {
+    nowIso: string;
+    tenantId: string;
+    unterSperre: <T>(arbeit: (s: Parameters<typeof numbersDueForMonthMeter>[0]) => T) => Promise<T>;
+  }) => Promise<Monatsbilanz & { abgelehnt: PromiseRejectedResult | undefined }>;
+  nachzuholendeMandanten: () => string[];
 }
 
 type Bestaetigungen = Promise<void>[];
@@ -89,13 +92,20 @@ function makeMonatsbelege(store: Speicher) {
     );
   }
 
-  function nachholen(bestaetigungen: Bestaetigungen, tenantId: string | null): void {
+  function nachholen(bestaetigungen: Bestaetigungen, tenantId: string): void {
     for (const beleg of unbestaetigt.values()) {
-      if (tenantId === null || beleg.tenantId === tenantId) schreiben(beleg, bestaetigungen);
+      if (beleg.tenantId === tenantId) schreiben(beleg, bestaetigungen);
     }
   }
 
-  return { schreiben, nachholen };
+  const offene = (tenantId: string): { numberId: string; occurredAt: string }[] =>
+    [...unbestaetigt.values()].flatMap((beleg) =>
+      beleg.tenantId === tenantId && beleg.numberId && beleg.occurredAt ? [{ numberId: beleg.numberId, occurredAt: beleg.occurredAt }] : [],
+    );
+
+  const mandanten = (): string[] => [...new Set([...unbestaetigt.values()].map((beleg) => beleg.tenantId))];
+
+  return { schreiben, nachholen, offene, mandanten };
 }
 
 async function bestaetigteBilanz(bilanz: Monatsbilanz, bestaetigungen: Bestaetigungen) {
@@ -148,28 +158,33 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
     return true;
   }
 
-  function recordDueNumberMonthMeters(
-    s: Parameters<typeof numbersDueForMonthMeter>[0],
-    { nowIso, tenantId = null }: { nowIso: string; tenantId?: string | null },
-  ) {
-    const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId });
+  async function recordDueNumberMonthMeters({
+    nowIso,
+    tenantId,
+    unterSperre,
+  }: Parameters<Messung["recordDueNumberMonthMeters"]>[0]) {
+    const monatsKey = Number.isNaN(Date.parse(nowIso)) ? null : yearMonthKey(new Date(nowIso));
+    const belege = monatsKey === null ? [] : await store.gebuchteNummernmonate(tenantId, monatsKey);
     const bestaetigungen: Bestaetigungen = [];
-    monatsbelege.nachholen(bestaetigungen, tenantId);
-    const nachzuholen = bestaetigungen.length;
-    let gebucht = 0;
-    let ohnePreis = 0;
-    let fehler = 0;
-    for (const number of faellige) {
-      try {
-        if (!recordNumberMonthMeter(number, nowIso, bestaetigungen)) ohnePreis++;
-        else if (!store.recordUsageEventBestaetigt) gebucht++;
-      } catch (err) {
-        fehler++;
-        console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
+    const bilanz = await unterSperre((s) => {
+      const faellige = numbersDueForMonthMeter(s, { nowIso, tenantId, belege: [...belege, ...monatsbelege.offene(tenantId)] });
+      monatsbelege.nachholen(bestaetigungen, tenantId);
+      const nachzuholen = bestaetigungen.length;
+      let gebucht = 0;
+      let ohnePreis = 0;
+      let fehler = 0;
+      for (const number of faellige) {
+        try {
+          if (!recordNumberMonthMeter(number, nowIso, bestaetigungen)) ohnePreis++;
+          else if (!store.recordUsageEventBestaetigt) gebucht++;
+        } catch (err) {
+          fehler++;
+          console.error(`[number-month] Beleg fehlgeschlagen number=${number.id}:`, fehlerText(err));
+        }
       }
-    }
-    const bilanz = { faellig: faellige.length + nachzuholen, gebucht, ohnePreis, fehler };
-    return { ...bilanz, bestaetigt: bestaetigteBilanz(bilanz, bestaetigungen) };
+      return { faellig: faellige.length + nachzuholen, gebucht, ohnePreis, fehler };
+    });
+    return bestaetigteBilanz(bilanz, bestaetigungen);
   }
 
   return {
@@ -177,5 +192,6 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
     recordVoiceMinuteMeter,
     recordNumberMonthMeter,
     recordDueNumberMonthMeters,
+    nachzuholendeMandanten: monatsbelege.mandanten,
   };
 }
