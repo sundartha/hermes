@@ -109,7 +109,7 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
     protokoll.error(FEHLER, grund);
   };
 
-  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, melden = fehlerMelden, direkt = false): Promise<T | null> {
+  async function ausfuehren<T>(tenantId: string, arbeit: (client: Client) => Promise<T>, { melden = fehlerMelden, direkt = false }: { melden?: (grund: string) => void; direkt?: boolean } = {}): Promise<T | null> {
     try {
       const lauf = (client: Client) => inTransaktion(client, tenantId, arbeit);
       return await (direkt && runner ? runner.withClient(lauf) : einreihen(lauf));
@@ -129,7 +129,7 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
         const geschrieben = await ausfuehren(tenantId, async (client) => {
           for (const zeile of zeilen) await client.query(SCHREIBEN_SQL, zeile);
           return true;
-        }, fehlerMelden, direkt);
+        }, { direkt });
         if (geschrieben === null) {
           gescheitert.add(tenantId);
           return;
@@ -159,7 +159,7 @@ export function macheNutzungsereignisSql({ einreihen, runner, protokoll = consol
       const verlustMelden = (grund: string): void => {
         protokoll.error(VERLOREN, `mandant=${tenantId} anruf=${String(callId)} menge=${String(quantity)} cost_cents=${String(costCents)}`, grund);
       };
-      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), verlustMelden, true);
+      const geschrieben = await ausfuehren(tenantId, (client) => client.query(SCHREIBEN_SQL, werte(ereignis)), { melden: verlustMelden, direkt: true });
       return geschrieben !== null;
     },
     nachladen: async (tenantId, abIso) => {
