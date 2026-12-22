@@ -19,6 +19,7 @@ const RENDER_ADRESSE = "https://api.render.com/v1";
 const STAGING_DIENST = "hermes-staging";
 const WARTE_TAKT_MS = 5000;
 const WARTE_FRIST_MS = 600_000;
+const NACHLAUF_MS = 60_000;
 const HEALTHZ_FRIST_MS = 15_000;
 const HTTP_OK = 200;
 const HTTP_KLASSE = 100;
@@ -204,6 +205,7 @@ async function setzeAus(kontext, render, basis) {
   await render.aussetzen();
   const ausgesetzt = await warteBis(kontext, async () => (await render.istAusgesetzt()) && !(await healthzAntwort(kontext, basis)).oben);
   if (!ausgesetzt) abbruch("aussetzen_nicht_bestaetigt");
+  await kontext.warten(NACHLAUF_MS);
 }
 
 async function versucheFortsetzen(render, gesendet) {

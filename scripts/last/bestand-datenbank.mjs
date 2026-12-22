@@ -4,6 +4,10 @@ const VERBINDUNG_FRIST_MS = 10_000;
 const ABFRAGE_FRIST_MS = 60_000;
 const GRUPPE_GROESSE = 200;
 export const LOESCHEN_GRUPPE = 100;
+const LOESCHEN_ABFRAGE_FRIST_MS = 1_800_000;
+const INDEX_VORSATZ = "bestand_loeschen_";
+const INDEX_NAME_LAENGE = 40;
+const NUR_GESCHLOSSENE_BINDUNGEN = Object.freeze({ platform_number_use: " AND released_at IS NOT NULL" });
 const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
@@ -91,10 +95,32 @@ export function kinderZuerst(tabellen, kanten) {
   return folge;
 }
 
+const OHNE_INDEX_SQL = `SELECT t.relname AS tabelle FROM pg_class t
+  JOIN pg_attribute a ON a.attrelid = t.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+  WHERE t.relnamespace = 'public'::regnamespace AND t.relkind = 'r'
+  AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = t.oid AND i.indkey[0] = a.attnum)`;
+
+function indexName(verbindung, tabelle) {
+  return verbindung.escapeIdentifier(`${INDEX_VORSATZ}${tabelle.slice(0, INDEX_NAME_LAENGE)}`);
+}
+
+async function legeIndizesAn(verbindung, tabellen) {
+  const { rows } = await verbindung.query(OHNE_INDEX_SQL);
+  const betroffen = rows.map((zeile) => zeile.tabelle).filter((tabelle) => tabellen.includes(tabelle));
+  for (const tabelle of betroffen) {
+    await verbindung.query(`CREATE INDEX IF NOT EXISTS ${indexName(verbindung, tabelle)} ON ${verbindung.escapeIdentifier(tabelle)} (tenant_id)`);
+  }
+  return betroffen;
+}
+
+async function entferneIndizes(verbindung, tabellen) {
+  for (const tabelle of tabellen) await verbindung.query(`DROP INDEX IF EXISTS ${indexName(verbindung, tabelle)}`).catch(() => undefined);
+}
+
 async function loescheMandant(verbindung, tabellen, mandant) {
   const anweisungen = [
     `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
-    ...tabellen.map((tabelle) => `DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = ${verbindung.escapeLiteral(String(mandant))}`),
+    ...tabellen.map((tabelle) => `DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = ${verbindung.escapeLiteral(String(mandant))}${NUR_GESCHLOSSENE_BINDUNGEN[tabelle] ?? ""}`),
     `DELETE FROM tenant WHERE id = ${verbindung.escapeLiteral(String(mandant))}`,
   ];
   await verbindung.query(anweisungen.join("; "));
@@ -118,8 +144,15 @@ export function loescheBestand(verbindung, { vorCommit }) {
     const { rows } = await verbindung.query(TABELLEN_SQL);
     const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
     const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
-    for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
-      await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+    await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
+    try {
+      await legeIndizesAn(verbindung, tabellen);
+      for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
+        await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
+      }
+    } finally {
+      await entferneIndizes(verbindung, tabellen);
+      await verbindung.query("RESET statement_timeout").catch(() => undefined);
     }
     return mandanten.length;
   });
