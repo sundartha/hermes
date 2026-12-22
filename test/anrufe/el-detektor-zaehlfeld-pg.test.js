@@ -53,7 +53,7 @@ test("ST3-pg: elDetectorCounts ueberlebt flush + Reopen, ist set-once und faellt
     "das Zaehlfeld MUSS hydriert werden UND im ON CONFLICT DO UPDATE SET stehen - sonst ist es nach dem Restart weg",
   );
 
-  reopened.recordFailureReason(call.id, "unreachable:probe");
+  await reopened.recordFailureReason(call.id, "unreachable:probe");
   await reopened.save();
   const dritter = makePgStore(runner);
   await dritter.init();

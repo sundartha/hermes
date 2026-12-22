@@ -118,7 +118,7 @@ test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der c
   const gefunden = await mitAttrappe(
     { gespraech: GESPRAECH_ANRUF_2 },
     async () => {
-      pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
+      await pgStore.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
       await pgStore.markAnswered(call.id);
       await outbound.abfrageDurchLauf(call.id);
       return warteBis(t, { quellen: [schreibmeldung] }, async () => Boolean((await pgStore.leseCall(call.id))?.sipCallId));
@@ -205,7 +205,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
     `die Meldung muss den abgewiesenen Wert nennen, sonst ist sie nicht diagnostizierbar: ${zeilen[0]}`,
   );
 
-  pgStore.recordSipCallId(call.id, OTB_JOINT);
+  await pgStore.recordSipCallId(call.id, OTB_JOINT);
   assert.equal(
     (await pgStore.leseCall(call.id)).sipCallId,
     OTB_JOINT,
@@ -230,8 +230,8 @@ test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", asy
   });
   assert.equal(call.sipCallId, null, "pg-Call-Default: null, nie undefined");
 
-  store.recordSipCallId(call.id, OTB_JOINT);
-  store.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
+  await store.recordSipCallId(call.id, OTB_JOINT);
+  await store.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
   await store.save();
 
   const wiedergeoeffnet = makePgStore(runner);

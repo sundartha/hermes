@@ -79,7 +79,7 @@ test("Eine im Speicher gesetzte Konversation kommt beim naechsten Flush in die l
   const store = makePgStore(runner);
   await store.init();
   assert.ok(await store.attachActiveCall(callId));
-  store.recordElevenlabsConversationId(callId, KONVERSATION);
+  await store.recordElevenlabsConversationId(callId, KONVERSATION);
   await store.drainFlushes();
   assert.equal((await zeileLesen(runner, callId)).konversation, KONVERSATION);
 });
@@ -94,7 +94,7 @@ test("Ein Flush mit veraltetem Spiegel ersetzt eine gebundene Konversation und i
   const stand = await bindende.attachActiveCall(callId);
   assert.ok(stand);
   assert.equal(await bindende.bindInboundElConversation(callId, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand }).dauerhaft, true);
-  veraltet.recordElevenlabsConversationId(callId, "conv_6303_fremde");
+  await veraltet.recordElevenlabsConversationId(callId, "conv_6303_fremde");
   await veraltet.drainFlushes();
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
