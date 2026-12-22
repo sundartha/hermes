@@ -7,6 +7,7 @@ import { makeLeitungsplaetze } from "../../src/store.js";
 import { makeCallRoutes } from "../../src/routes/api-calls.ts";
 import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { initInhaltFuer, vorspannDiAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
@@ -47,9 +48,9 @@ test("Fahrzeug Server: mit allen drei Schaltern waehlt POST /api/calls ueber die
 
 test("Fahrzeug Routen: makeCallRoutes mit der Vorspann-Attrappe waehlt nur ueber die Attrappe und speichert die callControlId", async () => {
   const attrappe = vorspannDiAttrappe();
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   await legeMandantAn(store, TENANT);
-  store.load().numbers.push(vorspannSeedNummer({ tenantId: TENANT, nummer: ABSENDER }));
+  await saeeBestand(db, { numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: ABSENDER })] });
   const versuche = [];
   const app = express();
   app.use(express.json());

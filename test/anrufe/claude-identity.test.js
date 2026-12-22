@@ -10,6 +10,8 @@ const B_OWNER = "Maria";
 const B_NUMBER = "+4915255555555";
 const OWNER_NAME = "Jonas Beispiel";
 
+const { speicher, db } = await oeffneFassadeAufPglite();
+
 let store, systemPrompt, disclosureSentence;
 before(async () => {
   const seed = seedState({
@@ -29,7 +31,6 @@ before(async () => {
       },
     ],
   });
-  const { speicher, db } = await oeffneFassadeAufPglite();
   await saeeBestand(db, seed);
   await speicher.zustandNachladen();
   store = speicher;
