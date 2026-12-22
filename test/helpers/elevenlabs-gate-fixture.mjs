@@ -18,6 +18,7 @@ export const TEMPLATES_DIR_NAME = "templates";
 const REGISTRY_REL = `${PROJECT_ROOT_REL}/tests.json`;
 const AGENT_CONFIG_REL = `${PROJECT_ROOT_REL}/agent_configs/staging.json`;
 const REGISTRY_KEY = "tests";
+const GUELTIGES_TTS = { model_id: "eleven_v4_turbo" };
 const JSON_INDENT = 2;
 
 const createdRoots = [];
@@ -63,6 +64,7 @@ export function writeAgentConfig(root, names) {
   writeJson(root, AGENT_CONFIG_REL, {
     conversation_config: {
       agent: { prompt: { prompt: text }, first_message: text },
+      tts: GUELTIGES_TTS,
     },
   });
 }
