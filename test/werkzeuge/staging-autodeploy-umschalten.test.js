@@ -3,44 +3,12 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
-import {
-  ANTHROPIC_SCHLUESSEL_BEISPIEL,
-  KEINE_SPRACHE_SITZUNGS_GEHEIMNIS,
-  KENNZAHLEN_PASSWORT,
-  NACHKONTROLLE_LAUF_TOKEN,
-  SMOKE_SITZUNGS_GEHEIMNIS,
-  STRIPE_SIGNATUR_GEHEIMNIS,
-  STRIPE_START_TEST_SCHLUESSEL,
-  TELNYX_RESERVIERUNG_SCHLUESSEL,
-  VERGLEICH_ELEVENLABS_SCHLUESSEL,
-  WEB_SITZUNGS_GEHEIMNIS,
-} from "../gemeinsam/erfundene-geheimnisse.js";
-
-
 const SCHLUESSEL = "rnd_" + "k".repeat(30);
 const COMMIT = "d".repeat(40);
 const STAGING = { id: "srv-staging1", name: "hermes-staging" };
 const WEB = { id: "srv-webstaging2", name: "hermes-web-staging" };
 const LIVE = { id: "srv-live3", name: "vodafone-agent" };
 const AEHNLICH = { id: "srv-aehnlich4", name: "hermes-staging-alt" };
-const STAGING_PFLICHTWERTE = new Map([
-  ["ANTHROPIC_API_KEY", ANTHROPIC_SCHLUESSEL_BEISPIEL],
-  ["DATABASE_URL", KENNZAHLEN_PASSWORT],
-  ["STRIPE_SECRET_KEY", STRIPE_START_TEST_SCHLUESSEL],
-  ["STRIPE_WEBHOOK_SECRET", STRIPE_SIGNATUR_GEHEIMNIS],
-  ["TELNYX_API_KEY", TELNYX_RESERVIERUNG_SCHLUESSEL],
-  ["TELNYX_PUBLIC_KEY", NACHKONTROLLE_LAUF_TOKEN],
-  ["TELNYX_CONNECTION_ID", KEINE_SPRACHE_SITZUNGS_GEHEIMNIS],
-  ["ELEVENLABS_API_KEY", VERGLEICH_ELEVENLABS_SCHLUESSEL],
-  ["ELEVENLABS_AGENT_ID", SMOKE_SITZUNGS_GEHEIMNIS],
-  ["SESSION_SECRET", WEB_SITZUNGS_GEHEIMNIS],
-  ["MINUTEN_STARTER", "30"],
-  ["MINUTEN_PRO", "120"],
-]);
-const FUELLWERTE_VOR_DEN_PFLICHTWERTEN = 230;
-const RENDER_SEITE_STANDARD = 20;
-const RENDER_SEITE_HOECHSTENS = 100;
-const KUERZESTER_VERRATENER_TEIL = 8;
 const server = [];
 
 
@@ -50,34 +18,6 @@ after(() => {
 
 function dienste(trigger = "commit") {
   return [LIVE, AEHNLICH, STAGING, WEB].map((dienst) => ({ ...dienst, autoDeployTrigger: trigger }));
-}
-
-function stagingEinstellungen(abweichend = {}) {
-  const fuellwerte = Array.from({ length: FUELLWERTE_VOR_DEN_PFLICHTWERTEN }, (_leer, nummer) => ({
-    key: `FUELLWERT_${nummer}`,
-    value: "fuellwert",
-  }));
-  const pflicht = [...STAGING_PFLICHTWERTE]
-    .filter(([name]) => abweichend[name] !== null)
-    .map(([name, wert]) => ({ key: name, value: abweichend[name] ?? wert }));
-  return [...fuellwerte, ...pflicht];
-}
-
-function einstellungsSeite(dienstId, einstellungen, url) {
-  const eintraege = dienstId === STAGING.id ? einstellungen : [];
-  const gewuenscht = Number(url.searchParams.get("limit")) || RENDER_SEITE_STANDARD;
-  const groesse = Math.min(gewuenscht, RENDER_SEITE_HOECHSTENS);
-  const cursor = url.searchParams.get("cursor");
-  const ab = cursor === null ? 0 : Number(cursor.replace("cur", "")) + 1;
-  return eintraege.slice(ab, ab + groesse).map((envVar, stelle) => ({ envVar, cursor: `cur${ab + stelle}` }));
-}
-
-function teileAbAchtZeichen(wert) {
-  const teile = [];
-  for (let start = 0; start + KUERZESTER_VERRATENER_TEIL <= wert.length; start += 1) {
-    teile.push(wert.slice(start, start + KUERZESTER_VERRATENER_TEIL));
-  }
-  return teile;
 }
 
 async function lesen(anfrage) {
@@ -92,10 +32,9 @@ async function render({
   deployStatus = 201,
   patchStatus = 200,
   leseStatus = 200,
-  einstellungen = stagingEinstellungen(),
-  einstellungsStatus = 200,
 } = {}) {
   const aufrufe = [];
+  const einstellungsAnfragen = [];
   const antwort = createServer(async (anfrage, rueckgabe) => {
     const koerper = await lesen(anfrage);
     const url = new URL(anfrage.url, "http://x");
@@ -105,7 +44,10 @@ async function render({
     };
     if (anfrage.headers.authorization !== "Bearer " + SCHLUESSEL) return antworten(401, {});
     const einstellungsPfad = url.pathname.match(/^\/services\/(srv-[a-z0-9]+)\/env-vars$/);
-    if (einstellungsPfad !== null) return antworten(einstellungsStatus, einstellungsSeite(einstellungsPfad[1], einstellungen, url));
+    if (einstellungsPfad !== null) {
+      einstellungsAnfragen.push(einstellungsPfad[1]);
+      return antworten(403, {});
+    }
     const einzeln = url.pathname.match(/^\/services\/(srv-[a-z0-9]+)(\/deploys)?$/);
     const dienst = liste.find((eintrag) => eintrag.id === einzeln?.[1]);
     if (url.pathname === "/services" && anfrage.method === "GET") {
@@ -126,7 +68,7 @@ async function render({
   });
   await new Promise((fertig) => antwort.listen(0, "127.0.0.1", fertig));
   server.push(antwort);
-  return { adresse: `http://127.0.0.1:${antwort.address().port}`, aufrufe };
+  return { adresse: `http://127.0.0.1:${antwort.address().port}`, aufrufe, einstellungsAnfragen };
 }
 
 async function befehl(adresse, argumente, schluessel = SCHLUESSEL) {
@@ -268,91 +210,23 @@ test("staging-bauen nimmt nur 201 und 202 als ausgeloest", async () => {
   assert.equal(exit, 1);
 });
 
-for (const name of STAGING_PFLICHTWERTE.keys()) {
-  test(`staging-bauen baut keinen Staging-Dienst, wenn auf hermes-staging ${name} leer ist`, async () => {
-    const { adresse, aufrufe } = await render({
-      einstellungen: stagingEinstellungen({ [name]: "" }),
-    });
-    const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT]);
-    assert.notEqual(exit, 0, `staging-bauen ist rot, wenn ${name} auf hermes-staging leer ist`);
-    assert.deepEqual(aufrufe, [], `ohne ${name} wird kein Staging-Dienst gebaut`);
-    assert.ok(
-      zeilen.some((zeile) => zeile.includes(name)),
-      `die Ausgabe nennt den fehlenden Namen ${name}`,
-    );
-  });
-}
-
-test("staging-bauen nennt jeden Namen, der auf hermes-staging ganz fehlt, und baut nichts", async () => {
-  const einstellungen = stagingEinstellungen({ TELNYX_CONNECTION_ID: null, SESSION_SECRET: null });
-  const { adresse, aufrufe } = await render({ einstellungen });
+test("staging-bauen baut beide Staging-Dienste, auch wenn am Dienst hermes-staging keine Einstellung steht, und fragt die Einstellungen nicht ab", async () => {
+  const { adresse, aufrufe, einstellungsAnfragen } = await render();
   const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT]);
-  assert.notEqual(exit, 0, "staging-bauen ist rot, wenn Pflichtwerte auf hermes-staging fehlen");
-  assert.deepEqual(aufrufe, [], "ohne alle Pflichtwerte wird kein Staging-Dienst gebaut");
+  assert.equal(exit, 0, "staging-bauen läuft durch, obwohl am Dienst hermes-staging keine Einstellung steht");
+  assert.deepEqual(
+    aufrufe,
+    [
+      { methode: "POST", id: STAGING.id, koerper: { commitId: COMMIT } },
+      { methode: "POST", id: WEB.id, koerper: { commitId: COMMIT } },
+    ],
+    "beide Staging-Dienste werden genau einmal für den Commit gebaut",
+  );
+  assert.deepEqual(einstellungsAnfragen, [], "staging-bauen fragt die Einstellungen eines Dienstes nicht ab");
+  assert.ok(zeilen.includes(`Staging-Dienst hermes-staging: Bau für ${COMMIT} ausgelöst (HTTP 201)`));
+  assert.ok(zeilen.includes(`Staging-Dienst hermes-web-staging: Bau für ${COMMIT} ausgelöst (HTTP 201)`));
   assert.ok(
-    zeilen.some((zeile) => zeile.includes("TELNYX_CONNECTION_ID")),
-    "die Ausgabe nennt TELNYX_CONNECTION_ID",
+    zeilen.every((zeile) => !zeile.includes("Pflichtwert") && !zeile.includes("staging_pflichtwerte")),
+    "die Ausgabe nennt keine Vorabprüfung der Pflichtwerte",
   );
-  assert.ok(
-    zeilen.some((zeile) => zeile.includes("SESSION_SECRET")),
-    "die Ausgabe nennt SESSION_SECRET",
-  );
-});
-
-test("der Abbruch wegen eines fehlenden Pflichtwerts nennt nur Namen, keinen Wert und keinen Teil davon", async () => {
-  const { adresse, aufrufe } = await render({
-    einstellungen: stagingEinstellungen({ ELEVENLABS_API_KEY: "" }),
-  });
-  const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT]);
-  const text = zeilen.join("\n");
-  assert.notEqual(
-    exit,
-    0,
-    "staging-bauen ist rot, wenn ELEVENLABS_API_KEY auf hermes-staging leer ist",
-  );
-  assert.deepEqual(aufrufe, []);
-  assert.ok(text.includes("ELEVENLABS_API_KEY"), "die Ausgabe nennt ELEVENLABS_API_KEY");
-  for (const [name, wert] of STAGING_PFLICHTWERTE) {
-    for (const teil of teileAbAchtZeichen(wert)) {
-      assert.ok(!text.includes(teil), `die Ausgabe enthält keinen Teil des Werts von ${name}`);
-    }
-  }
-});
-
-for (const code of [403, 500]) {
-  test(`staging-bauen baut nichts, wenn Render die Einstellungen von hermes-staging nicht liefert (HTTP ${code})`, async () => {
-    const { adresse, aufrufe } = await render({ einstellungsStatus: code });
-    const { exit } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT]);
-    assert.notEqual(
-      exit,
-      0,
-      `staging-bauen ist rot, wenn Render die Einstellungen mit HTTP ${code} verweigert`,
-    );
-    assert.deepEqual(aufrufe, [], "ohne gelesene Einstellungen wird kein Staging-Dienst gebaut");
-  });
-}
-
-test("staging-bauen liest die Einstellungen von hermes-staging über alle Seiten und nennt nur den leeren Namen", async () => {
-  const { adresse, aufrufe } = await render({
-    einstellungen: stagingEinstellungen({ TELNYX_PUBLIC_KEY: "" }),
-  });
-  const { exit, zeilen } = await befehl(adresse, ["staging-bauen", "--commit", COMMIT]);
-  assert.notEqual(
-    exit,
-    0,
-    "staging-bauen ist rot, wenn TELNYX_PUBLIC_KEY auf der letzten Seite leer ist",
-  );
-  assert.deepEqual(aufrufe, []);
-  assert.ok(
-    zeilen.some((zeile) => zeile.includes("TELNYX_PUBLIC_KEY")),
-    "die Ausgabe nennt TELNYX_PUBLIC_KEY",
-  );
-  for (const name of [...STAGING_PFLICHTWERTE.keys()].filter(
-    (eintrag) => eintrag !== "TELNYX_PUBLIC_KEY",
-  )) {
-    assert.ok(
-      !zeilen.some((zeile) => zeile.includes(name)),
-      `${name} ist auf einer späteren Seite gesetzt und wird nicht genannt`,
-    );
-  }
 });

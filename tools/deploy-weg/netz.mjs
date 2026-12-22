@@ -121,11 +121,6 @@ function ereignisFilter(seit) {
   return "/events?" + filter.toString();
 }
 
-function gesetzterName(eintrag) {
-  const { key, value } = eintrag?.envVar ?? {};
-  return typeof key === "string" && typeof value === "string" && value.trim() !== "" ? key : null;
-}
-
 async function einstellungsSeite(adresse, kopf, cursor) {
   const ziel = new URL(adresse);
   ziel.searchParams.set("limit", String(EINSTELLUNGEN_SEITE));
@@ -133,21 +128,6 @@ async function einstellungsSeite(adresse, kopf, cursor) {
   const { status, daten } = await anfrage(ziel.toString(), { kopf });
   if (status !== HTTP_OK) return { status };
   return Array.isArray(daten) ? { status, daten } : { status: KEINE_ANTWORT };
-}
-
-async function gesetzteNamen(adresse, kopf) {
-  const namen = new Set();
-  let cursor = null;
-  for (let seite = 0; seite < EINSTELLUNGEN_SEITEN_HOECHSTENS; seite += 1) {
-    const { status, daten } = await einstellungsSeite(adresse, kopf, cursor);
-    if (daten === undefined) return { status, namen };
-    for (const eintrag of daten) namen.add(gesetzterName(eintrag));
-    namen.delete(null);
-    if (daten.length < EINSTELLUNGEN_SEITE) return { status, namen };
-    cursor = daten.at(-1)?.cursor;
-    if (typeof cursor !== "string" || cursor === "") break;
-  }
-  return { status: KEINE_ANTWORT, namen };
 }
 
 export async function renderListe(adresse, kopf, huelle) {
@@ -177,7 +157,6 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
-    einstellungen: () => gesetzteNamen(dienst + "/env-vars", kopf),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
