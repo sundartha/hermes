@@ -1063,9 +1063,9 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
     async eraseTenantData(tenantId) {
       const state = requireState();
       await anrufAnlegen.schreibendeAbwarten();
+      const nummern = await kunde.privateNummerLoeschen(tenantId);
       const geloescht = await anrufe.mandantLoeschen(tenantId);
-      await kunde.privateNummerLoeschen(tenantId);
-      const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht };
+      const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht, privateNumber: nummern };
       for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
       if (removed.calls || removed.actionItems || removed.notifications) save();
       return removed;

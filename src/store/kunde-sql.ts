@@ -59,6 +59,9 @@ export function rueckfallVon(spalteJeFeld: Record<string, string>): Kunde {
   const kunde = kundeAusZeile(spalteJeFeld, undefined);
   const settings = {
     ...defaultSettings(),
+    allowCalendar: false,
+    allowBooking: false,
+    allowSummaries: false,
     allowCallMemory: false,
     allowBankData: false,
     allowPersonalData: false,
