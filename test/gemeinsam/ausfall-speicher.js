@@ -47,7 +47,7 @@ export async function markenLesen(db) {
   return rows.map(alsMarke);
 }
 
-function eineVerbindungNacheinander(db) {
+export function eineVerbindungNacheinander(db) {
   let schlange = Promise.resolve();
   const client = { query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) };
   return {
