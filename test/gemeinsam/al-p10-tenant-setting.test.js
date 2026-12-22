@@ -12,11 +12,11 @@ test("AL-P10-13 defaultSettings().allowResearch === false", () => {
 
 test("AL-P10-14 updateSettings: Admin-Pfad schreibt true, Nicht-Boolean wird verworfen", async () => {
   const { store } = await makePgTestStore();
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   assert.ok(changed.includes("allowResearch"), "Key ist in der updateSettings-Whitelist");
   assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].allowResearch, true);
 
-  const { changed: changedGarbage } = store.updateSettings(BOOTSTRAP_TENANT_ID, {
+  const { changed: changedGarbage } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     allowResearch: "ja",
   });
   assert.ok(!changedGarbage.includes("allowResearch"), "Nicht-Boolean wird abgelehnt (Typcheck)");
@@ -40,7 +40,7 @@ test("AL-P10-16 pg: allowResearch ueberlebt Flush + Hydrierung (Reopen)", async 
     false,
     "frischer Owner-Bucket traegt den Default false",
   );
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   assert.ok(changed.includes("allowResearch"));
   await store.save();
 

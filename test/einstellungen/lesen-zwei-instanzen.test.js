@@ -127,10 +127,10 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { agentName: "Alt" });
+  await a.updateSettings(TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(TENANT_ID, { agentName: "Neu" });
+  await a.updateSettings(TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
   assert.equal(einstellungen(b).agentName, "Alt", "B ist veraltet");
 
@@ -148,10 +148,10 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { agentName: "Alt" });
+  await a.updateSettings(TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(TENANT_ID, { agentName: "Neu" });
+  await a.updateSettings(TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
 
   const tenant = { requestTenant: () => TENANT_ID, requireTenant: () => TENANT_ID, tenantOwnsCall: () => true };
@@ -176,10 +176,10 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
   assert.equal(sprache(b), "Alt", "B ist veraltet");
 
@@ -192,7 +192,7 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
@@ -201,7 +201,7 @@ test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten
   await b.save();
   assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
 
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
   await a.drainFlushes();
   await b.einstellungenNachladen(BOOTSTRAP_TENANT_ID);
 
@@ -215,7 +215,7 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
     if (lesenKaputt && /FROM settings WHERE/.test(text)) throw new Error("Datenbank weg");
   });
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, {
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, {
     agentName: "Alt",
     allowCallMemory: true,
     allowBankData: true,
@@ -224,7 +224,7 @@ test("Kriterium 9: scheitert das Lesen, bleibt die Sprache des alten Stands, die
   });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
   const log = fehlerSammeln();
   try {
@@ -252,7 +252,7 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Eingang
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const log = fehlerSammeln();
@@ -304,10 +304,10 @@ test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Fe
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { allowBankData: true });
+  await a.updateSettings(TENANT_ID, { allowBankData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
-  a.updateSettings(TENANT_ID, { allowBankData: false });
+  await a.updateSettings(TENANT_ID, { allowBankData: false });
   await a.drainFlushes();
   assert.equal(einstellungen(b).allowBankData, true, "B haelt die Kopie noch offen");
   const audits = [];
@@ -331,7 +331,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Absch
     if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
+  await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const audits = [];
@@ -361,7 +361,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer e
     if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
+  await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const app = await startApp(b, runner);

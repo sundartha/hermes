@@ -16,9 +16,9 @@ const PAUSE_PFAD = "/intern/anrufpause";
 const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour')`;
 const PLAETZE_LEEREN_SQL = "DELETE FROM leitungsplatz";
-const ANRUF_SQL = `SELECT id, status, failure_reason, call_control_id, max_duration_s,
-  extract(epoch FROM (frist_hoechstdauer_at - now()))::float8 AS frist_rest_s
-  FROM call`;
+const ANRUF_SQL = `SELECT c.id, c.status, c.failure_reason, c.call_control_id, c.max_duration_s,
+  extract(epoch FROM (f.faellig_um - now()))::float8 AS frist_rest_s
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer'`;
 const PLATZ_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
 const WARTEFRIST_KURZ_MS = "1500";
 const WAHL_ABGELEHNT = 422;

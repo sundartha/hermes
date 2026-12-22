@@ -288,14 +288,16 @@ export function makeSelfServiceRoutes({
       audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
       return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
     }
-    await store.einstellungenNachladen?.(tenant);
     const current = (await bereiche.mandant.tenantContext(tenant)).settings;
     const { clean, rejected } = selfServicePatch(req.body || {}, current);
-    const ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
-    const { settings, changed } = ergebnis;
-    if ((await ergebnis.geschrieben) === false) {
+    let ergebnis;
+    try {
+      ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
+    } catch (err) {
+      console.error("[self-service] Einstellungen nicht gespeichert:", err?.message);
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
     }
+    const { settings, changed } = ergebnis;
     audit(
       "self_service_settings",
       req,

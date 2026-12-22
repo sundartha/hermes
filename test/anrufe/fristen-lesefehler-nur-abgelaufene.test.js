@@ -22,8 +22,8 @@ const { store, aufgelegt, zeile } = await fristBootPgStarten({
   mandant: MANDANT,
   vorDemServer: (db) =>
     db.exec(`CREATE FUNCTION frist_unlesbar() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'frist nicht lesbar'; END $$ LANGUAGE plpgsql;
-      CREATE TRIGGER frist_unlesbar BEFORE UPDATE OF frist_lease_bis ON call FOR EACH ROW
-      WHEN (NEW.frist_lease_bis IS DISTINCT FROM OLD.frist_lease_bis) EXECUTE FUNCTION frist_unlesbar()`),
+      CREATE TRIGGER frist_unlesbar BEFORE UPDATE OF lease_bis ON anruf_frist FOR EACH ROW
+      WHEN (NEW.art = 'hoechstdauer' AND NEW.lease_bis IS DISTINCT FROM OLD.lease_bis) EXECUTE FUNCTION frist_unlesbar()`),
 });
 const { warteBis } = await import("../pg-helpers.js");
 

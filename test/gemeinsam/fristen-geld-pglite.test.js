@@ -39,11 +39,13 @@ async function anruf(tenantId, id, { status = "active", geld = null, abgehobenVo
 const zeile = async (tenantId, id) => {
   await kontext(tenantId);
   const { rows } = await db.query(
-    `SELECT frist_geld_at AS geld, frist_geld_versuche::int AS versuche,
-       frist_geld_lease_bis > now() + interval '50 seconds' AS lease_lang,
-       frist_geld_lease_bis < now() + interval '70 seconds' AS lease_kurz,
-       frist_lease_bis, frist_versuche::int AS hoechstdauer_versuche
-     FROM call WHERE id = $1`,
+    `SELECT g.faellig_um AS geld, g.versuche::int AS versuche,
+       g.lease_bis > now() + interval '50 seconds' AS lease_lang,
+       g.lease_bis < now() + interval '70 seconds' AS lease_kurz,
+       h.lease_bis AS hoechstdauer_lease_bis, COALESCE(h.versuche, 0)::int AS hoechstdauer_versuche
+     FROM (SELECT $1::text AS call_id) anruf
+     LEFT JOIN anruf_frist g ON g.call_id = anruf.call_id AND g.art = 'geld'
+     LEFT JOIN anruf_frist h ON h.call_id = anruf.call_id AND h.art = 'hoechstdauer'`,
     [id],
   );
   return rows[0];
@@ -85,11 +87,12 @@ test("Geld-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch, di
   assert.equal(nach.versuche, 1);
   assert.equal(nach.lease_lang, true);
   assert.equal(nach.lease_kurz, true);
-  assert.equal(nach.frist_lease_bis, null);
+  assert.equal(nach.hoechstdauer_lease_bis, null);
   assert.equal(nach.hoechstdauer_versuche, 0);
   await kontext(A);
-  await db.query("UPDATE call SET frist_geld_lease_bis = now() - interval '1 second' WHERE id = 'g_lease'");
+  await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = 'g_lease' AND art = 'geld'");
   const wieder = (await speicher.faelligeFristen(ANFRAGE)).find((eintrag) => eintrag.callId === "g_lease");
+  assert.ok(wieder, "nach abgelaufener Lease in anruf_frist (geld) muss die Frist wieder faellig sein");
   assert.equal(wieder.versuche, 2);
 });
 
