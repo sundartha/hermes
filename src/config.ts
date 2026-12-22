@@ -45,8 +45,8 @@ import {
   stripeSchluesselModusFindings,
 } from "./boot-guard.ts";
 import { DEFAULT_STT_PROFILE } from "./telephony/stt-profile.ts";
-import { EL_BEGRUESSUNGSLAUT_PFAD } from "./elevenlabs/inbound-rueckfall.ts";
-import { LLM_PROVIDER } from "./llm/provider.ts";
+import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
+import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
 import { MS_PER_MINUTE } from "./utils/timer.ts";
 import { merkeLogGeheimnisse } from "./log-maske.ts";
 

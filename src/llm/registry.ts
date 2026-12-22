@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { LLM_PROVIDER, LLM_PROVIDER_VALUES, usableFallbackProvider } from "./provider.ts";
+import { LLM_PROVIDER, LLM_PROVIDER_VALUES, usableFallbackProvider } from "../begriffe/llm-provider.ts";
 import { anthropicErrors, createAnthropicProvider } from "./adapters/anthropic.ts";
 import { createDeepseekProvider, deepseekErrors } from "./adapters/deepseek.ts";
 import { billingBlocked, markBillingBlocked } from "./billing-latch.ts";

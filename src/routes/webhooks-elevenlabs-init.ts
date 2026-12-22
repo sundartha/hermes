@@ -2,8 +2,8 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../elevenlabs/inbound-bridge-state.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, inboundElPathFor } from "../elevenlabs/inbound-path-decision.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, inboundElPathFor } from "../begriffe/inbound-path-decision.ts";
 import {
   INITIATION_RESPONSE_TYPE,
   buildInitiationResponse,
@@ -15,6 +15,7 @@ import {
 } from "../elevenlabs/inbound-initiation.ts";
 import { eroeffnungsFelder, meldeFirstMessageErgebnis } from "../elevenlabs/anrufstart-messung.ts";
 import { msSeitAnnahme } from "../elevenlabs/inbound-rueckfall.ts";
+import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../begriffe/anrufe.ts";
 import { RATE_WINDOW_MS, respondTooManyRequests } from "../middleware.ts";
 import { normNum } from "../begriffe/rufnummern.ts";
 import { safeEqual } from "../util.ts";
@@ -92,9 +93,6 @@ interface Dienste {
   config: Konfiguration;
   call: Anruf;
 }
-
-export const ELEVENLABS_INIT_PATH = "/webhooks/elevenlabs/init";
-export const INIT_TOKEN_HEADER = "x-hermes-init-token";
 
 export const EL_INIT_WIEDERHOLUNG_FRIST_MS = 10000;
 export const EL_INIT_SPEICHERN_FRIST_MS = 1000;

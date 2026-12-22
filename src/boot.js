@@ -49,7 +49,7 @@ import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./turn-budget.ts";
-import { evidenceRetentionEnabled } from "./call-result.ts";
+import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
 import { diagnosticRetentionEnabled } from "./diagnostic-retention.ts";
 import { probeMailBoot } from "./mail-boot-probe.js";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";

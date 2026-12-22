@@ -1,4 +1,4 @@
-import { DEFAULT_LLM_PROVIDER, LLM_PROVIDER_VALUES } from "../llm/provider.ts";
+import { DEFAULT_LLM_PROVIDER, LLM_PROVIDER_VALUES } from "../begriffe/llm-provider.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
