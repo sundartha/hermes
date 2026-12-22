@@ -7,7 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { liesRestminuten, liesRestsekunden } from "../../src/billing/eingang.ts";
+import { liesRestminuten, liesRestsekunden, makeMetering } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
@@ -194,6 +194,28 @@ test("Haengt das Speichern, liefert gebuchteSprachminuten die gebuchten Minuten 
   const gebucht = await vorDerFreigabe(t, a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), "gebuchteSprachminuten");
 
   assert.equal(gebucht, 10, "nur die 10 Minuten ab Periodenbeginn zaehlen, die 5 davor nicht");
+});
+
+const ANRUF_ABGEHOBEN_ISO = "2026-01-03T11:00:00.000Z";
+const ANRUF_BEENDET_ISO = "2026-01-03T11:10:00.000Z";
+
+test("Haengt das Speichern, ist eine Sprachminute aus dem Rueckfallweg der Abrechnung sofort gebucht und das Minuten-Tor lehnt bei 25 + 10 von 30 Minuten ab", GRENZE, async (t) => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: KONTINGENT - 5 });
+  await speichernHaengt(t, a);
+  const anruf = { id: "call_restminuten_rueckfall", tenantId: KUNDE, answeredAt: ANRUF_ABGEHOBEN_ISO, endedAt: ANRUF_BEENDET_ISO };
+
+  await vorDerFreigabe(t, makeMetering({ store: a.store }).recordVoiceMinuteMeter(anruf), "Buchung der 10 Sprachminuten ohne ue_voice-Zeile");
+
+  assert.equal(
+    await vorDerFreigabe(t, a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), "gebuchteSprachminuten"),
+    KONTINGENT + 5,
+    "25 gebuchte und 10 nachgebuchte Minuten stehen in der Datenbank, waehrend das Speichern noch haengt",
+  );
+  assert.equal(
+    await vorDerFreigabe(t, restminutenVon(a.store), "Restminuten fuer das Minuten-Tor"),
+    0,
+    "35 von 30 Minuten gebucht: das Tor lehnt ab (402 minutes), es liest nicht die 25 Minuten von vor der Buchung",
+  );
 });
 
 test("Bucht Instanz B 30 Minuten, hat der Kunde auf Instanz A ohne Neustart 0 Restminuten und 0 Restsekunden; bei 29 bleibt 1 Restminute", GRENZE, async () => {
