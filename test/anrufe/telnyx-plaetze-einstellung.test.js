@@ -126,9 +126,33 @@ for (const { name, einstellung, erwartet, belegung } of RESERVE_TABELLE) {
   });
 }
 
-test("Telnyx-Reserve fuer eingehende: TELNYX_PLAETZE=3 und Reserve 3, schon der erste ausgehende bekommt keinen Platz", async () => {
-  await mitEinstellung({ plaetze: 3, reserve: 3 }, async () => {
-    const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
-    assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1, "telnyx"), [VOLL]);
+async function eingehendeBelegen(plaetze, anzahl) {
+  for (let nummer = 1; nummer <= anzahl; nummer += 1) await plaetze.belegenEingehend(anruf("ein", nummer, "telnyx"));
+}
+
+const EINGEHEND_ZUERST_TABELLE = [
+  {
+    name: "TELNYX_PLAETZE=3 und Reserve 1: sind 3 eingehende belegt, bekommt kein ausgehender einen Platz",
+    einstellung: { plaetze: 3, reserve: 1 },
+    eingehend: 3,
+    belegung: { anbieter: "telnyx", belegt: 3, kapazitaet: 3 },
+  },
+  {
+    name: "TELNYX_PLAETZE=2 und Reserve 2: kein ausgehender bekommt einen Platz, der eingehende wird gezaehlt und nicht abgewiesen",
+    einstellung: { plaetze: 2, reserve: 2 },
+    eingehend: 1,
+    belegung: { anbieter: "telnyx", belegt: 1, kapazitaet: 2 },
+  },
+];
+
+for (const { name, einstellung, eingehend, belegung } of EINGEHEND_ZUERST_TABELLE) {
+  test(`Telnyx-Reserve fuer eingehende: ${name}`, async () => {
+    await mitEinstellung(einstellung, async () => {
+      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+      await eingehendeBelegen(plaetze, eingehend);
+      assert.deepEqual(await telnyxBelegung(plaetze), belegung, `eingehende gezaehlt fuer ${name}`);
+      assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1, "telnyx"), [VOLL], `ausgehend fuer ${name}`);
+      assert.deepEqual(await telnyxBelegung(plaetze), belegung, `der abgewiesene ausgehende belegt nichts fuer ${name}`);
+    });
   });
-});
+}
