@@ -51,6 +51,7 @@ function fakeRes() {
 
 async function stripeAntwort(headers) {
   const handler = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: SECRET }),
     store: {},
     audit: () => {},

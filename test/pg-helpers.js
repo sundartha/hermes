@@ -140,6 +140,9 @@ export const schemaErneutAnwenden = (db) =>
 export const schemaMitStartdatenAnlegen = (db) =>
   migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID);
 
+export const migrationenStarten = (db, ordner) =>
+  migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID, ordner);
+
 const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
 
 export async function oeffneFassadeAufPglite() {

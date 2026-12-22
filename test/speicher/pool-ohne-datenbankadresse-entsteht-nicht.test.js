@@ -60,6 +60,7 @@ async function fehlerVon(aufgabe) {
 
 function webLoginVerdrahten() {
   return wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config,
     store: {},

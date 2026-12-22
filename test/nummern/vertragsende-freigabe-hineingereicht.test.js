@@ -46,6 +46,7 @@ async function hermesStarten(t, nummern, zustand = KUNDENZUSTAND.BEENDET) {
   await store.init();
   const plaene = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: { ...config, ...webLoginBasisKonfiguration("https://api.workos.test"), telephony: config.telephony },
     store,
