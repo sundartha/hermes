@@ -68,7 +68,6 @@ function baumOhneOrdnerHinweise(dateien = {}) {
     "eslint.config.js": `export { default } from "${PROJEKTKONFIGURATION}";\n`,
     ".dependency-cruiser.cjs": readFileSync(join(WURZEL, ".dependency-cruiser.cjs")),
     [KARTE]: JSON.stringify(KARTE_PROBE),
-    "tools/katalog-pruefen.mjs": "process.exitCode = 0;\n",
     "test/leer.js": "export const LEER = 1;\n",
     ...QUELLEN,
     ...dateien,
