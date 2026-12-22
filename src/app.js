@@ -140,11 +140,11 @@ export function installGlobalMiddleware({
   return { mcpDrosseln, limitJeInstanz, mcpBodyParsers: [urlencodedParser, jsonParser] };
 }
 
-function registerInternRoutes({ app, config, store, healthzOptionen = {} }) {
+function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} }) {
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
   app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
-  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }));
 }
 
 export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
@@ -337,7 +337,7 @@ export async function buildApp(deps) {
   });
   registerPublicRoutes({ app, config, store, healthzOptionen });
   registerPathRedirects({ app });
-  registerInternRoutes({ app, config, store, healthzOptionen });
+  registerInternRoutes({ app, config, store, texte: deps.texte, healthzOptionen });
 
   let operatorAuth = null;
   if (config.auth.sessionSecret) {
