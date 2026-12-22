@@ -153,6 +153,10 @@ async function mitSelbstbedienung({ store, zahlung }, lauf) {
 function routenSpeicher(state, ueberschreibung = {}) {
   return {
     load: () => state,
+    nummernbildVon: async (tenantId) => ({
+      numbers: state.numbers.filter((nummer) => nummer.tenantId === tenantId),
+      provisioningJobs: [],
+    }),
     tenantStripe: () => ({ customerId: "cus_1", paymentMethodId: "pm_1" }),
     tenantSubscription: () => ({ planSlug: "business" }),
     ...ueberschreibung,

@@ -20,6 +20,7 @@ const auszug = () => ({ calls: [], actionItems: [], notifications: [] });
 function speicher(abgefragt) {
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => auszug(),
