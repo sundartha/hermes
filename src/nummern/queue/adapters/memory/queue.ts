@@ -20,10 +20,14 @@ interface Auftrag {
 
 interface MemoryQueue {
   enqueue: (auftrag: Auftrag) => string;
-  drain: (handler: (job: Job) => unknown, art?: string) => Promise<number>;
+  drain: (handler: (job: Job) => unknown, art?: string, optionen?: DrainOptionen) => Promise<number>;
   jobStatus: (id: string) => Job["status"] | null;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
+}
+
+interface DrainOptionen {
+  gleichzeitig?: boolean;
 }
 
 interface Zeitplan {
@@ -51,17 +55,40 @@ export function makeMemoryQueue(): MemoryQueue {
     return id;
   }
 
-  async function drain(handler: (job: Job) => unknown, art?: string): Promise<number> {
+  const laufend = new Set<string>();
+
+  async function arbeite(job: Job, handler: (job: Job) => unknown): Promise<Job["status"]> {
+    laufend.add(job.id);
+    try {
+      await Promise.resolve().then(() => handler(job));
+      return PROVISIONING_JOB_STATUS.DONE;
+    } catch {
+      return PROVISIONING_JOB_STATUS.FAILED;
+    } finally {
+      laufend.delete(job.id);
+    }
+  }
+
+  async function drain(handler: (job: Job) => unknown, art?: string, optionen: DrainOptionen = {}): Promise<number> {
+    const passend = (job: Job) =>
+      job.status === PROVISIONING_JOB_STATUS.QUEUED && (art === undefined || job.kind === art);
+    if (optionen.gleichzeitig === true) {
+      const gestartet = jobs.filter((job) => passend(job) && !laufend.has(job.id));
+      for (const job of gestartet) laufend.add(job.id);
+      const fertig: Promise<void>[] = [];
+      for (const job of gestartet)
+        fertig.push(
+          arbeite(job, handler).then((status) => {
+            job.status = status;
+          }),
+        );
+      await Promise.all(fertig);
+      return gestartet.length;
+    }
     let processed = 0;
     for (const job of jobs) {
-      if (job.status !== PROVISIONING_JOB_STATUS.QUEUED) continue;
-      if (art !== undefined && job.kind !== art) continue;
-      try {
-        await handler(job);
-        job.status = PROVISIONING_JOB_STATUS.DONE;
-      } catch {
-        job.status = PROVISIONING_JOB_STATUS.FAILED;
-      }
+      if (!passend(job)) continue;
+      job.status = await arbeite(job, handler);
       processed++;
     }
     return processed;

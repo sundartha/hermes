@@ -6,7 +6,7 @@ import { kundentext } from "../i18n/kundentext.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
-import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
+import { CONSULT_WAIT, GET_CONSULT_TOOL_NAME } from "../begriffe/rueckfrage.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { callStartAnchorMs } from "../begriffe/anrufdauer.ts";
 import {
@@ -65,8 +65,6 @@ interface Bereiche {
 
 const speicher: Speicher = store;
 const bereiche: Bereiche = speicherBereiche(store);
-
-export const GET_CONSULT_TOOL_NAME = "get_consult";
 
 export const CONSULT_WAIT_MS = config.tenancy.consultWaitMs;
 

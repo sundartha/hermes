@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { z } from "zod";
 import { alleAgentDateien, agentKonfiguration, agentStimme, vorlagenKonfiguration } from "./agent-stimme.ts";
 import { pruefeVorlageTts } from "../begriffe/tts-modelle.ts";
-import { GET_CONSULT_TOOL_NAME } from "../consult/in-call.ts";
+import { GET_CONSULT_TOOL_NAME } from "../begriffe/rueckfrage.ts";
 
 type AgentConfig = Readonly<{ prompt: string; toolNames: readonly string[] }>;
 

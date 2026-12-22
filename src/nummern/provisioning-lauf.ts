@@ -1,4 +1,3 @@
-import { makeSingleFlight } from "../single-flight.ts";
 import type { handleProvisionJob as HandleProvisionJob } from "./provisioning.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
@@ -43,7 +42,7 @@ export interface WarteschlangenJob {
 export interface LaufAbhaengigkeiten {
   store: { load: () => Zustand; save: () => void; nummernSichern?: (tenantId: string) => Promise<unknown> };
   config: ElevenlabsKonfig;
-  queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string) => Promise<unknown> };
+  queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean }) => Promise<unknown> };
   metering: { recordNumberMonthMeter: (nummer: Nummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
   numberProvisioning: (anbieter: string) => JobDeps["provisioner"];
   handleProvisionJob: (zustand: Zustand, job: WarteschlangenJob, deps: LaufDeps & { opts: JobOptionen }) => Promise<JobErgebnis>;
@@ -176,12 +175,20 @@ export function makeProvisioningTakt({
 }: TaktAbhaengigkeiten): { startQueue: () => Promise<void>; stopQueue: () => Promise<boolean> } {
   let anrufstartGestoppt = false;
 
-  async function runAnrufstartDrain() {
-    if (anrufstartGestoppt) return;
-    await queue.drain(anrufstartHandler, ANRUFSTART_JOB);
+  const laufendeAnrufstarts = new Set<Promise<void>>();
+
+  function meldeAnrufstartFehler(fehler: unknown) {
+    console.error("[anrufstart-takt]", Reflect.get(Object(fehler), "message"));
   }
 
-  const runAnrufstartDrainExclusive = makeSingleFlight(runAnrufstartDrain);
+  function beginneAnrufstartTakt() {
+    if (anrufstartGestoppt) return;
+    const drain = Promise.resolve().then(() => queue.drain(anrufstartHandler, ANRUFSTART_JOB, { gleichzeitig: true }));
+    const abruf: Promise<void> = drain.then(() => undefined, meldeAnrufstartFehler).finally(() => {
+      laufendeAnrufstarts.delete(abruf);
+    });
+    laufendeAnrufstarts.add(abruf);
+  }
 
   function macheTakt(abruf: () => Promise<void>, praefix: string) {
     let laeuft = false;
@@ -203,10 +210,7 @@ export function makeProvisioningTakt({
 
   async function startQueue() {
     if (anrufstartHandler)
-      anrufstartTakt = starteTakt(
-        macheTakt(runAnrufstartDrainExclusive, "[anrufstart-takt]"),
-        ANRUFSTART_TAKT_MS,
-      ).unref();
+      anrufstartTakt = starteTakt(beginneAnrufstartTakt, ANRUFSTART_TAKT_MS).unref();
     if (typeof queue.start !== "function") return;
     await queue.start();
     if (config.provisioning.provisioningEnabled)
@@ -219,7 +223,7 @@ export function makeProvisioningTakt({
   async function stopQueue() {
     loescheTakt(anrufstartTakt);
     anrufstartGestoppt = true;
-    await runAnrufstartDrainExclusive();
+    await Promise.allSettled([...laufendeAnrufstarts]);
     if (typeof queue.stop !== "function") return false;
     loescheTakt(takt);
     merkeStopp();

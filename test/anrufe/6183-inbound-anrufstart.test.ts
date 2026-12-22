@@ -8,7 +8,7 @@ const EINGEHEND = { sprachen: DE, dritt: FREMD, ownerEroeffnung: "", eroeffnungG
 
 describe("anrufStart fuer eingehende Anrufe", () => {
   it("Anrufer ist ein Dritter: die Begruessung ist immer die erste Nachricht, auch in gleicher Sprache", async () => {
-    const { anrufStart } = await import("../../src/anrufe/start/anrufstart.ts");
+    const { anrufStart } = await import("../../src/begriffe/anrufstart.ts");
     const start = anrufStart(EINGEHEND);
     assert.equal(start.sprecher, "agent");
     assert.equal(start.firstMessage, FREMD);
@@ -16,14 +16,14 @@ describe("anrufStart fuer eingehende Anrufe", () => {
   });
 
   it("Anrufer ist der Auftraggeber: dessen Begruessung ersetzt die fremde", async () => {
-    const { anrufStart } = await import("../../src/anrufe/start/anrufstart.ts");
+    const { anrufStart } = await import("../../src/begriffe/anrufstart.ts");
     const start = anrufStart({ ...EINGEHEND, ownerEroeffnung: BESITZER });
     assert.equal(start.firstMessage, BESITZER);
     assert.equal(start.override.agent.first_message, BESITZER);
   });
 
   it("ausgehend in gleicher Sprache bleibt ohne erste Nachricht", async () => {
-    const { anrufStart } = await import("../../src/anrufe/start/anrufstart.ts");
+    const { anrufStart } = await import("../../src/begriffe/anrufstart.ts");
     const start = anrufStart({ ...EINGEHEND, eingehend: false });
     assert.equal(start.firstMessage, null);
   });

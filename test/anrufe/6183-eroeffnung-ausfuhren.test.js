@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { eroeffnungsVariablen, offenlegungssatz } from "../../src/anrufe/start/anrufstart.ts";
+import { eroeffnungsVariablen, offenlegungssatz } from "../../src/begriffe/anrufstart.ts";
 import { localeFor } from "../../src/i18n/locales.ts";
 
 test("eroeffnungsVariablen: opening_line und eroeffnung tragen genau die übergebenen Texte", () => {

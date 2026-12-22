@@ -21,22 +21,34 @@ const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
 DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
 const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
-export const MANDANTEN_SQL = "SELECT id FROM tenant ORDER BY id";
 
+const JETZT = "COALESCE($4::timestamptz, now())";
 const holenSql = (mitFremden) => `WITH kandidaten AS (
   SELECT call_id, art, row_number() OVER (PARTITION BY tenant_id, art ORDER BY faellig_um, call_id) AS platz
   FROM anruf_frist
-  WHERE art = ANY($1::text[]) AND faellig_um <= now() AND (lease_bis IS NULL OR lease_bis <= now())${
-    mitFremden ? " AND NOT COALESCE(instanz = ANY($4::text[]), false)" : ""
+  WHERE art = ANY($1::text[]) AND faellig_um <= ${JETZT} AND (lease_bis IS NULL OR lease_bis <= ${JETZT})${
+    mitFremden ? " AND NOT COALESCE(instanz = ANY($5::text[]), false)" : ""
   }),
 gesperrt AS (
   SELECT f.call_id, f.art FROM anruf_frist f JOIN kandidaten k USING (call_id, art)
   WHERE k.platz <= $2 FOR UPDATE OF f SKIP LOCKED)
 UPDATE anruf_frist f
-SET lease_bis = now() + $3::double precision * interval '1 millisecond', versuche = f.versuche + 1
+SET lease_bis = ${JETZT} + $3::double precision * interval '1 millisecond', versuche = f.versuche + 1
 FROM gesperrt g
-WHERE f.call_id = g.call_id AND f.art = g.art AND f.faellig_um <= now() AND (f.lease_bis IS NULL OR f.lease_bis <= now())
-RETURNING f.call_id, f.tenant_id, f.art, f.faellig_um, f.versuche::int AS versuche`;
+WHERE f.call_id = g.call_id AND f.art = g.art AND f.faellig_um <= ${JETZT} AND (f.lease_bis IS NULL OR f.lease_bis <= ${JETZT})
+RETURNING f.call_id, f.art, f.tenant_id, f.faellig_um, f.versuche::int AS versuche`;
+
+export async function holeFaellige(client, { arten, limitJeMandant, leaseMs, jetzt = null, fremde }) {
+  const parameter = [arten, limitJeMandant, leaseMs, jetzt, ...(fremde ? [fremde] : [])];
+  const { rows } = await client.query(holenSql(Boolean(fremde)), parameter);
+  return rows.map((zeile) => ({
+    art: zeile.art,
+    callId: zeile.call_id,
+    tenantId: zeile.tenant_id,
+    faelligAt: new Date(zeile.faellig_um).toISOString(),
+    versuche: zeile.versuche,
+  }));
+}
 
 async function fremdeLebende(besitzLage) {
   const { eigene, lebende } = await besitzLage();
@@ -47,18 +59,8 @@ function pruefeArt(art) {
   if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
-const treffer = ({ callId, tenantId, faelligUm, versuche }) => ({
-  callId,
-  tenantId,
-  faelligAt: new Date(faelligUm).toISOString(),
-  versuche,
-});
-
 export const imMandanten = (client, tenantId, anweisung) =>
   imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
-
-const alsTreffer = (zeile) =>
-  treffer({ callId: zeile.call_id, tenantId: zeile.tenant_id, faelligUm: zeile.faelligUm ?? zeile.faellig_um, versuche: zeile.versuche });
 
 export function macheFristenSql({ runner, einreihen, besitzLage }) {
   return {
@@ -87,11 +89,10 @@ export function macheFristenSql({ runner, einreihen, besitzLage }) {
       ),
     faellige: async ({ art, limitJeMandant, leaseMs }) => {
       pruefeArt(art);
-      const mitFremden = NUR_OHNE_LEBENDEN_BESITZER.has(art);
-      const parameter = [[art], limitJeMandant, leaseMs, ...(mitFremden ? [await fremdeLebende(besitzLage)] : [])];
+      const fremde = NUR_OHNE_LEBENDEN_BESITZER.has(art) ? await fremdeLebende(besitzLage) : undefined;
       try {
-        const { rows } = await runner.withClient((client) => client.query(holenSql(mitFremden), parameter));
-        return rows.map(alsTreffer);
+        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: [art], limitJeMandant, leaseMs, fremde }));
+        return gefunden.map(({ callId, tenantId, faelligAt, versuche }) => ({ callId, tenantId, faelligAt, versuche }));
       } catch (fehler) {
         console.error(FEHLER, fehler.message);
         throw fehler;

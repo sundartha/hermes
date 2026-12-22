@@ -4,9 +4,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
+import tseslint from "typescript-eslint";
+
+import hermesRegeln from "../../tools/eslint-rules/index.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
+const FRUEHERER_ORT = "src/anrufe/start/anrufstart.ts";
+const WORT_NUR_IN = "hermes/wort-nur-in";
 
 const NAMEN = ["eroeffnung-platzhalter", "eroeffnung-schreiben", "offenlegung-lesen"];
 
@@ -16,6 +21,24 @@ function dieseRegeln(ergebnis) {
 
 async function meldungen(datei, quelltext) {
   const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
+  return dieseRegeln(ergebnis);
+}
+
+async function meldungenOhneDatei(datei, quelltext) {
+  const { rules } = await eslint.calculateConfigForFile(resolve(WURZEL, datei));
+  const nurDieseRegel = new ESLint({
+    cwd: WURZEL,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.ts"],
+        plugins: { hermes: hermesRegeln },
+        languageOptions: { parser: tseslint.parser },
+        rules: { [WORT_NUR_IN]: rules[WORT_NUR_IN] },
+      },
+    ],
+  });
+  const [ergebnis] = await nurDieseRegel.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
   return dieseRegeln(ergebnis);
 }
 
@@ -32,11 +55,16 @@ for (const [name, quelltext] of VERSTOESSE) {
   test(`${name}: außerhalb von anrufstart.ts und src/i18n rot (${quelltext.trim()})`, async () => {
     const gefunden = await meldungen("src/probe-eroeffnung.js", quelltext);
     assert.equal(gefunden.length, 1);
-    assert.match(gefunden[0].message, new RegExp(`^${name}: .*anrufstart\\.ts`));
+    assert.match(gefunden[0].message, new RegExp(`^${name}: .*src/begriffe/anrufstart\\.ts`));
   });
 
-  test(`${name}: in src/anrufe/start/anrufstart.ts grün (${quelltext.trim()})`, async () => {
-    assert.deepEqual(await meldungen("src/anrufe/start/anrufstart.ts", quelltext), []);
+  test(`${name}: in src/begriffe/anrufstart.ts grün (${quelltext.trim()})`, async () => {
+    assert.deepEqual(await meldungen("src/begriffe/anrufstart.ts", quelltext), []);
+  });
+
+  test(`${name}: am früheren Ort ${FRUEHERER_ORT} rot (${quelltext.trim()})`, async () => {
+    const gefunden = await meldungenOhneDatei(FRUEHERER_ORT, quelltext);
+    assert.equal(gefunden.length, 1, `${FRUEHERER_ORT} ist keine erlaubte Stelle für die Eröffnung mehr, ESLint meldet dort ${name}`);
   });
 
   test(`${name}: unter src/i18n grün (${quelltext.trim()})`, async () => {

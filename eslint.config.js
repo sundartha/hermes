@@ -45,7 +45,7 @@ function vorhandenerPfad(datei) {
   const zwilling = datei.replace(/\.js$/, ".ts");
   return !vorhanden(datei) && vorhanden(zwilling) ? zwilling : datei;
 }
-const ANRUFSTART = "src/anrufe/start/anrufstart.ts";
+const ANRUFSTART = "src/begriffe/anrufstart.ts";
 const quellDateienIn = (ordner) =>
   readdirSync(new URL(ordner, WURZEL), { recursive: true })
     .filter((datei) => ENDUNGEN_LISTE.includes(datei.split(".").pop()))
@@ -58,21 +58,21 @@ const WORT_NUR_IN_EINTRAEGE = [
     name: "eroeffnung-platzhalter",
     nurIn: EROEFFNUNG_NUR_IN,
     meldung:
-      "Die Platzhalter {{eroeffnung}} und {{opening_line}} der ersten Äußerung kommen nur aus src/anrufe/start/anrufstart.ts (anrufStart) und src/i18n; andere Stellen beziehen die Eröffnung von dort.",
+      "Die Platzhalter {{eroeffnung}} und {{opening_line}} der ersten Äußerung kommen nur aus src/begriffe/anrufstart.ts (anrufStart) und src/i18n; andere Stellen beziehen die Eröffnung von dort.",
   },
   {
     name: "eroeffnung-schreiben",
     art: "schluessel",
     nurIn: EROEFFNUNG_NUR_IN,
     meldung:
-      "first_message und opening_line schreibt nur src/anrufe/start/anrufstart.ts (anrufStart) und src/i18n; Lesen bleibt überall erlaubt, geschrieben wird an keiner zweiten Stelle.",
+      "first_message und opening_line schreibt nur src/begriffe/anrufstart.ts (anrufStart) und src/i18n; Lesen bleibt überall erlaubt, geschrieben wird an keiner zweiten Stelle.",
   },
   {
     name: "offenlegung-lesen",
     art: "aufruf",
     nurIn: EROEFFNUNG_NUR_IN,
     meldung:
-      "Den Offenlegungssatz liest nur src/anrufe/start/anrufstart.ts oder src/i18n über LOCALES.<lang>.disclosure; andere Stellen beziehen ihn als Ausfuhr von dort (CLAUDE.md Regel 2: keine zweite Stelle).",
+      "Den Offenlegungssatz liest nur src/begriffe/anrufstart.ts oder src/i18n über LOCALES.<lang>.disclosure; andere Stellen beziehen ihn als Ausfuhr von dort (CLAUDE.md Regel 2: keine zweite Stelle).",
   },
   {
     name: "anrufsprache",
@@ -86,7 +86,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/telephony/outbound-gates.ts",
     ],
     meldung:
-      "Die Sprache eines Anrufs kommt nur aus src/anrufe/start/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
+      "Die Sprache eines Anrufs kommt nur aus src/begriffe/anrufstart.ts oder kundentext(call.language, …) aus src/i18n/kundentext.ts; die Dateien dieser Liste lesen nur die Mandantensprache oder eine feste Sprache, die Liste schrumpft nur.",
   },
   ...anrufendeEintraege(SPEICHER_DATEIEN),
   {
