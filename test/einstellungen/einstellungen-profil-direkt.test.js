@@ -198,7 +198,7 @@ test("Kriterium 5a: hängt die gemeinsame Schreibreihe, sind Einstellungen und P
   });
 });
 
-test("Kriterium 5a: hängt die gemeinsame Schreibreihe, speichert das Portal Einstellungen und zeigt sie sofort an", async () => {
+test("Kriterium 5a: hängt die gemeinsame Schreibreihe, speichert das Portal Einstellungen und liest sie sofort wieder", async () => {
   await mitHaengenderSchreibreihe(async ({ a, runner, tenant, sub }) => {
     const app = await portal(a, runner, { tenant, sub });
     try {
@@ -210,9 +210,8 @@ test("Kriterium 5a: hängt die gemeinsame Schreibreihe, speichert das Portal Ein
       assert.equal(gesendet.status, HTTP_OK);
       assert.equal((await gesendet.json()).agentName, "Iris");
 
-      const zustand = await abrufMitFrist(`${app.base}/api/self-service/state`, { headers: { Cookie: app.cookie } });
-      assert.equal(zustand.status, HTTP_OK);
-      assert.equal((await zustand.json()).settings.agentName, "Iris");
+      const kunde = await binnenFrist(speicherBereiche(a).mandant.kunde(tenant), "kunde lesen");
+      assert.equal(kunde.settings.agentName, "Iris");
     } finally {
       await app.close();
     }

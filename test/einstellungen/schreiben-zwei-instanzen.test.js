@@ -74,6 +74,12 @@ async function speichern(app, body) {
   });
 }
 
+async function geladenesFormular(app) {
+  const res = await abrufMitFrist(`${app.base}/api/self-service/state`, { headers: { Cookie: app.cookie } });
+  assert.equal(res.status, 200);
+  return (await res.json()).settings;
+}
+
 async function startApp(store, runner) {
   return starteSelfServiceApp({
     store,
@@ -117,10 +123,10 @@ test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderunge
   const appA = await startApp(a, runner);
   const appB = await startApp(b, runner);
   try {
-    const ausgangA = a.tenantContext(TENANT_ID).settings;
+    const ausgangA = await geladenesFormular(appA);
     const resA = await speichern(appA, formular(ausgangA, { agentName: "Frieda" }));
     assert.equal(resA.status, 200);
-    const ausgangB = b.tenantContext(TENANT_ID).settings;
+    const ausgangB = await geladenesFormular(appB);
     const resB = await speichern(appB, formular(ausgangB, { allowBankData: false }));
     assert.equal(resB.status, 200);
 
