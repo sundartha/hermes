@@ -62,3 +62,14 @@ export const PROBE_AGENT_MAENGEL = Object.freeze([
   ...PROBE_AGENT_FELDER.map(probeAgentWeichtAb),
   PROBE_AGENT_NICHT_LESBAR,
 ]);
+
+export const INBOUND_PATH = Object.freeze({
+  ELEVENLABS: "elevenlabs",
+  ABGEWIESEN: "abgewiesen",
+});
+
+export const ELEVENLABS_INIT_PATH = "/webhooks/elevenlabs/init";
+
+export const INIT_TOKEN_HEADER = "x-hermes-init-token";
+
+export const EL_BEGRUESSUNGSLAUT_PFAD = "/brand/hermes-begruessungslaut.wav";

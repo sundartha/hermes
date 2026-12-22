@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { inboundAbgewiesen } from "../../src/elevenlabs/inbound-bridge-state.ts";
-import * as pfad from "../../src/elevenlabs/inbound-path-decision.ts";
+import { inboundAbgewiesen } from "../../src/begriffe/inbound-bridge-state.ts";
+import * as pfad from "../../src/begriffe/inbound-path-decision.ts";
 import * as beleg from "../../src/elevenlabs/inbound-trunk-beleg.ts";
-import { INBOUND_PATH } from "../../src/telephony/inbound-path.ts";
+import { INBOUND_PATH } from "../../src/begriffe/anrufe.ts";
 
 const SIP_USER = "iex-a9-sip-benutzer";
 const ALTER_SIP_USER = "iex-a9-alter-benutzer";

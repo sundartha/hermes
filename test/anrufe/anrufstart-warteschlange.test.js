@@ -11,7 +11,7 @@ import { makePostgresAnrufstartMarker } from "../../src/store.js";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
-import { WARTEFRIST_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/telephony/failure-reason.ts";
+import { WARTEFRIST_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/begriffe/failure-reason.ts";
 
 const MS_JE_SEKUNDE = 1000;
 const ANGELEGT_MS = Date.parse("2026-11-17T10:00:00.000Z");

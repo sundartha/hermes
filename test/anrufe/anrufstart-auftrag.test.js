@@ -5,7 +5,7 @@ import { ANRUFSTART_JOB } from "../../src/begriffe/anrufe.ts";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import * as speicher from "../../src/store.js";
-import { START_UNKLAR_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/telephony/failure-reason.ts";
+import { START_UNKLAR_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/begriffe/failure-reason.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_anrufstart_kunde";

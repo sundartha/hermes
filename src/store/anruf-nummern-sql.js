@@ -1,24 +1,22 @@
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
-const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
-const BELEGT_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND status = 'active'
-  AND (from_e164 = $2 OR to_e164 = $2) LIMIT 1`;
+import { SCHLUESSEL_ARTEN, schluesselHash } from "./anruf-schluessel.ts";
+
+const BELEGT_SQL = `SELECT 1 FROM anruf_schluessel WHERE art IN ('${SCHLUESSEL_ARTEN.nummerVon}', '${SCHLUESSEL_ARTEN.nummerAn}')
+  AND wert_hash = $1 LIMIT 1`;
 const FEHLER = "[pg] anruf-nummern lesen fehlgeschlagen:";
 
 export function macheAnrufNummernSql({ runner }) {
   return {
-    aktivBelegt: (e164) =>
-      runner
+    aktivBelegt: (e164) => {
+      if (!e164) return Promise.resolve(false);
+      return runner
         .withClient(async (client) => {
-          for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-            await client.query(KONTEXT_SQL, [id]);
-            const { rows } = await client.query(BELEGT_SQL, [id, e164]);
-            if (rows.length > 0) return true;
-          }
-          return false;
+          const { rows } = await client.query(BELEGT_SQL, [schluesselHash(e164)]);
+          return rows.length > 0;
         })
         .catch((err) => {
           console.error(FEHLER, err.message);
           throw err;
-        }),
+        });
+    },
   };
 }

@@ -77,6 +77,10 @@ const OHNE_TRANSAKTION_FORMEN = [
   /^SET statement_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
   /^CREATE INDEX CONCURRENTLY IF NOT EXISTS [a-z0-9_]+ ON [a-z_]+ \([a-z_]+( COLLATE "C")?( (ASC|DESC))?(, [a-z_]+( COLLATE "C")?( (ASC|DESC))?)*\)( WHERE [a-z_0-9 ='<>.]+)?;$/,
 ];
+const STARTFRIST_SEKUNDEN = 300;
+const FRIST_ZEILE = /^SET statement_timeout = '(\d+)s';$/;
+const INDEX_ZEILE = /^CREATE INDEX CONCURRENTLY/;
+const ANWEISUNGEN_JE_INDEX = 2;
 const ohneTransaktion = (pfad) => pfad.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const WERKZEUGE = dirname(dirname(fileURLToPath(import.meta.url)));
 const DEPCRUISE = "node_modules/.bin/depcruise";
@@ -210,11 +214,22 @@ function unerlaubteZeilen(pfad) {
     .map(({ zeile, nummer }) => `${pfad}:${nummer}: Anweisung ist in einer Migration ohne Transaktion nicht erlaubt: ${zeile}`);
 }
 
+function startfristBefund(pfad) {
+  const zeilen = readFileSync(pfad, "utf8").split("\n");
+  const fristen = zeilen.filter((zeile) => OHNE_TRANSAKTION_FORMEN[1].test(zeile)).map((zeile) => Number(FRIST_ZEILE.exec(zeile)[1]));
+  const indizes = zeilen.filter((zeile) => INDEX_ZEILE.test(zeile)).length;
+  const schlimmster = Math.max(0, ...fristen) * ANWEISUNGEN_JE_INDEX * indizes;
+  return schlimmster > STARTFRIST_SEKUNDEN
+    ? [`${pfad}: schlimmster Fall ${schlimmster} s (statement_timeout × 2 × Indizes) liegt über der Startfrist der wartenden Instanz von ${STARTFRIST_SEKUNDEN} s`]
+    : [];
+}
+
 function migrationsBefunde(dateien) {
   const falscheEndung = dateien.filter((pfad) => !SQUAWK_ENDUNG.test(pfad)).map((pfad) => `${pfad}: keine .sql-Datei, Squawk würde sie nie prüfen`);
   const ausschluss = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && unerlaubterAusschluss(pfad));
   const zeilen = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && ohneTransaktion(pfad)).flatMap(unerlaubteZeilen);
-  return [...falscheEndung, ...zeilen, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
+  const startfrist = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && ohneTransaktion(pfad)).flatMap(startfristBefund);
+  return [...falscheEndung, ...zeilen, ...startfrist, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
 }
 
 function squawkLaeuft(dateien) {

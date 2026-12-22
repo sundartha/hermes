@@ -25,7 +25,7 @@ const EIGENE = [
 
 for (const [name, quelltext] of EIGENE) {
   test(`HTTP-Konstanten: eine eigene HTTP_*-Zahl (${name}) in src/ ist ein Fehler`, async () => {
-    const gefunden = await befunde(name.includes("typisiert") ? "src/telephony/failure-reason.ts" : "src/probe-http.js", quelltext);
+    const gefunden = await befunde(name.includes("typisiert") ? "src/begriffe/failure-reason.ts" : "src/probe-http.js", quelltext);
     assert.equal(gefunden.length, 1);
     assert.match(gefunden[0].message, /src\/utils\/http\.ts/);
   });

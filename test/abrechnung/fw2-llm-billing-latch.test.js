@@ -4,7 +4,7 @@ import { config } from "../../src/config.ts";
 import { activeLlmErrors, createLlmProvider } from "../../src/llm/registry.ts";
 import { anthropicErrors } from "../../src/llm/adapters/anthropic.ts";
 import { deepseekErrors } from "../../src/llm/adapters/deepseek.ts";
-import { usableFallbackProvider } from "../../src/llm/provider.ts";
+import { usableFallbackProvider } from "../../src/begriffe/llm-provider.ts";
 import { markBillingBlocked } from "../../src/llm/billing-latch.ts";
 import { llmFallbackFindings, LLM_FALLBACK_FINDING } from "../../src/boot-guard.ts";
 import { makeConfigOverrides } from "../helpers.js";

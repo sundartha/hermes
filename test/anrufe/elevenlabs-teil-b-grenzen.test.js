@@ -6,7 +6,7 @@ import {
   inboundAbgewiesen,
   istOutboundElProfil,
   uebergabeGescheitert,
-} from "../../src/elevenlabs/inbound-bridge-state.ts";
+} from "../../src/begriffe/inbound-bridge-state.ts";
 import { EL_CALL_BINDING_SIP_HEADER, elSipUri, elSipZiel } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import {
   DID_ENDUNG_ZIFFERN,
@@ -20,7 +20,7 @@ import {
   inboundPfadEntscheidung,
   istNichtLeererString,
   zugangsFingerabdruck,
-} from "../../src/elevenlabs/inbound-path-decision.ts";
+} from "../../src/begriffe/inbound-path-decision.ts";
 
 const IN_EL = "telnyx_inbound_el_convai";
 const OUT_EL = "telnyx_outbound_el_convai";

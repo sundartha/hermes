@@ -32,7 +32,7 @@ import * as stateOps from "../src/store/state-ops.js";
 import {
   SIP_PASSWORD_MIN_LENGTH,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
-} from "../src/elevenlabs/inbound-path-decision.ts";
+} from "../src/begriffe/inbound-path-decision.ts";
 
 const DEFAULT_GREETING = makeDefaultState().settings[BOOTSTRAP_TENANT_ID].greeting;
 
