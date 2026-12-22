@@ -75,7 +75,7 @@ test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den gepruefte
 });
 
 const ERWARTETE_SPEICHER_METHODEN = [
-  "ackConsult", "activeCallsFor",
+  "aboGelesen", "ackConsult", "activeCallsFor",
   "activeCallsForSql",
   "addActionItem", "addCalendarEvent", "addLookupFacts",
   "addNewsletterRecipient", "addNotification", "addResearchFeeCostCents", "addTranscript",

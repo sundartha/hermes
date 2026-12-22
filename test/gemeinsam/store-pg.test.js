@@ -584,7 +584,7 @@ test("ensureTenant: vorhandener Spiegel-Tenant -> NUR status-Refresh (suspended 
   const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'suspended')`, ["t_refresh"]);
   await store.ensureTenant("t_refresh");
-  store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
+  await store.setTenantStripe("t_refresh", { customerId: "cus_keep" });
   assert.equal(
     store.load().tenants.find((t) => t.id === "t_refresh").status,
     TENANT_STATUS.SUSPENDED,

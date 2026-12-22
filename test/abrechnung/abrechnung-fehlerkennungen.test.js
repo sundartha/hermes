@@ -96,9 +96,11 @@ const STRIPE_SCHEITERT = {
   },
 };
 
-function kundeAnlegen(store) {
+async function kundeAnlegen(store) {
   store.load().tenants.push({ id: MANDANT, status: "active" });
-  store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE });
 }
 
 const WEBHOOK_FAELLE = [
@@ -112,7 +114,7 @@ for (const fall of WEBHOOK_FAELLE) {
     const { store } = await makePgTestStore();
     t.mock.method(console, "error", () => {});
     t.mock.timers.enable({ apis: ["Date"], now: FESTE_ZEIT_MS });
-    kundeAnlegen(store);
+    await kundeAnlegen(store);
     const route = makeStripeWebhookRoute({
       config: withConfigNamespaces(fall.konfig),
       store,

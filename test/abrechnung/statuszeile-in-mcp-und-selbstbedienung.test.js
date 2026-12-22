@@ -132,11 +132,13 @@ const FAELLE = [
   },
 ];
 
-function bestandAnlegen(store, { abo, nummer, verbraucht }) {
+async function bestandAnlegen(store, { abo, nummer, verbraucht }) {
   const zustand = store.load();
   zustand.tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
-  store.setTenantSubscription(TENANT, abo);
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
+  await store.setTenantSubscription(TENANT, abo);
   if (nummer) zustand.numbers.push({ id: "num_statuszeile", e164: NUMMER, tenantId: TENANT, provider: "telnyx", status: nummer });
   if (verbraucht > 0) {
     store.recordUsageEvent({
@@ -157,7 +159,7 @@ const NUR_DIESER_MANDANT = {
 
 async function setup(fall) {
   const { store, runner } = await makePgTestStore();
-  bestandAnlegen(store, fall);
+  await bestandAnlegen(store, fall);
   const app = express();
   app.use(express.json());
   app.use(makeReadRoutes({ store, config: konfiguration(), audit: () => {}, tenant: NUR_DIESER_MANDANT }));

@@ -24,7 +24,9 @@ const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 async function mandantMitDeutscherNummer() {
   store.load().tenants.push({ id: TENANT, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
   store.load().numbers.push({
     id: "num_tausch_wege",
     tenantId: TENANT,

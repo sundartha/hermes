@@ -119,7 +119,7 @@ async function meldeAn(s, store, { stripe }) {
   });
   const [gesetzt] = login.headers.getSetCookie();
   const cookie = gesetzt.split(";")[0];
-  if (stripe) store.setTenantStripe(TENANT, stripe);
+  if (stripe) await store.setTenantStripe(TENANT, stripe);
   return cookie;
 }
 

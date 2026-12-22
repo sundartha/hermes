@@ -34,11 +34,16 @@ export function checkoutAbgeschlossen(kunde) {
 }
 
 export function speicherMitStripeKunde(store, { tenant, kunde = `cus_${tenant}` }) {
-  return {
+  const speicher = {
     tenantStripe: () => ({ customerId: kunde, paymentMethodId: null }),
     findTenantByCustomer: (gesucht) => (gesucht === kunde ? { id: tenant } : null),
     setSuspendedAtIfAbsent: async () => {},
+    ensureTenant: async () => true,
     ...store,
+  };
+  return {
+    aboGelesen: async (id) => ({ abo: speicher.tenantSubscription(id), stripe: speicher.tenantStripe(id) }),
+    ...speicher,
   };
 }
 

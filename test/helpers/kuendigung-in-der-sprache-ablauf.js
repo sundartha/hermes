@@ -176,10 +176,10 @@ export async function mitHermes(t, lauf) {
     const aenderungen = new EventEmitter();
     const { base, accounts, zeitplaeneAnmelden } = await starte(t, { store, runner, aenderungen });
     const cookie = await anmelden(base, accounts);
-    store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
+    await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
     const kopieMitAbo = () =>
       store.setTenantSubscription(TENANT, { subscriptionId: ABO, planSlug: PLAN_SLUG, currentPeriodEnd: ALTES_PERIODENENDE });
-    kopieMitAbo();
+    await kopieMitAbo();
     const nachversandMit = (anmeldenVon) => async () => {
       await anmeldenVon();
       await warteBis(t, { quellen: [aenderungen] }, async () => (await db.query(VERSANDT_SQL, [TENANT])).rows.length > 0);
@@ -192,11 +192,11 @@ export async function mitHermes(t, lauf) {
         return signiertMelden(base);
       },
       abschliessen: async (koerper) => {
-        store.setTenantSubscription(TENANT, { subscriptionId: null, planSlug: null, currentPeriodEnd: null });
+        await store.setTenantSubscription(TENANT, { subscriptionId: null, planSlug: null, currentPeriodEnd: null });
         const antwort = await request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: koerper });
         assert.equal(antwort.status, HTTP_OK, `Testaufbau: Checkout gescheitert (${antwort.status} ${antwort.body})`);
         assert.equal(stripe.checkouts.length, 1, "genau eine Checkout-Session bei Stripe");
-        kopieMitAbo();
+        await kopieMitAbo();
         return metadatenDesCheckouts(stripe.checkouts[0]);
       },
       nachversand: nachversandMit(zeitplaeneAnmelden),

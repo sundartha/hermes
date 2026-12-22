@@ -52,7 +52,7 @@ test("Ein Anruf ueber verbrauchten Plan-Minuten wird abgelehnt, ohne Verbrauch f
   const hermes = laufendesHermes();
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
-  store.setTenantSubscription(tenantId, {
+  await store.setTenantSubscription(tenantId, {
     planSlug: "starter",
     currentPeriodStart: Date.parse(PERIODENBEGINN) / MS_JE_SEKUNDE,
   });

@@ -117,9 +117,9 @@ async function loginTenantSpiegelnUndStripeKundeHinterlegen({ accounts, store })
   assert.equal(await store.ensureTenant(login.tenantId), true, "Build: Store spiegelt den Tenant aus der DB");
   const s = store.load();
   ops.registerTenant(s, login.tenantId, { firstName: "Kunde", lastName: "BK5", idpSubject: SUB });
-  ops.setTenantStripe(s, login.tenantId, { customerId: CUSTOMER });
   store.save();
   await store.drainFlushes();
+  await store.setTenantStripe(login.tenantId, { customerId: CUSTOMER });
 }
 
 async function setup({ activated = false } = {}) {

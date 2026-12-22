@@ -110,9 +110,9 @@ async function meldeMandantAn(s, abo) {
   });
   const cookie = await devLoginCookie(login);
   assert.ok(cookie.startsWith(`${SESSION_COOKIE_NAME}=`), "Dev-Login setzt das Sitzungs-Cookie");
-  s.store.setTenantStripe(TENANT, { customerId: KUNDE, paymentMethodId: KARTE });
+  await s.store.setTenantStripe(TENANT, { customerId: KUNDE, paymentMethodId: KARTE });
   if (abo) {
-    s.store.setTenantSubscription(TENANT, abo);
+    await s.store.setTenantSubscription(TENANT, abo);
     await s.verdrahtung.accounts.setStatus(TENANT, "active");
   }
   return cookie;

@@ -230,12 +230,12 @@ async function kundeAnlegen(store, runner, { status, zahlungsart, kopie }) {
     ownerName: "Kunde Abgleich",
     idpSubject: KUNDE_SUB,
   });
-  store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE, paymentMethodId: zahlungsart });
   const accounts = webAuth.makeAccounts(runner);
   const { tenantId } = await accounts.upsertOnFirstLogin({ sub: KUNDE_SUB, email: KUNDE_MAIL });
   if (tenantId !== MANDANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${MANDANT}`);
+  await store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE, paymentMethodId: zahlungsart });
   if (status !== "suspended") await accounts.setStatus(MANDANT, status);
-  if (kopie) store.setTenantSubscription(MANDANT, kopie);
+  if (kopie) await store.setTenantSubscription(MANDANT, kopie);
   const sitzung = await webAuth.makeSessions(runner).create({ sub: KUNDE_SUB, tenantId: MANDANT, ttlSeconds: SITZUNG_DAUER_S });
   return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(sitzung.id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }

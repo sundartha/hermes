@@ -79,7 +79,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   await speicher.ensureTenant(tenantId);
   const zustand = speicher.load();
   if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
-  if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
   const nummer = {
     id: `num_${tenantId}`,
     tenantId,

@@ -84,8 +84,10 @@ async function anmelden(runner) {
 async function setup(zustand, abrechnungAenderung) {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
-  store.setTenantSubscription(TENANT, abo(zustand));
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId: CUSTOMER, paymentMethodId: null });
+  await store.setTenantSubscription(TENANT, abo(zustand));
   const app = express();
   app.use(express.json());
   await wireWebLogin({

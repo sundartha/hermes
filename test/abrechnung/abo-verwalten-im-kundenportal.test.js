@@ -84,8 +84,10 @@ async function anmelden(runner, kontoStatus) {
 async function setup({ customerId = CUSTOMER, zustand = "aktiv", cancelAtPeriodEnd = false, subscriptionId = ABO, publicUrl = PUBLIC_URL } = {}) {
   const { store, runner } = await makePgTestStore();
   store.load().tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
-  store.setTenantStripe(TENANT, { customerId, paymentMethodId: "pm_kundenportal" });
-  store.setTenantSubscription(TENANT, abo(zustand, cancelAtPeriodEnd, subscriptionId));
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(TENANT, { customerId, paymentMethodId: "pm_kundenportal" });
+  await store.setTenantSubscription(TENANT, abo(zustand, cancelAtPeriodEnd, subscriptionId));
   const app = express();
   app.use(express.json());
   await wireWebLogin({

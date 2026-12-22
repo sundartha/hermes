@@ -29,8 +29,10 @@ async function startePortal({ aktiv }) {
       ownerName: "Kunde",
       idpSubject: IDENTITAET,
     });
-  store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
-  store.setTenantSubscription(MANDANT, {
+  store.save();
+  await store.drainFlushes();
+  await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
+  await store.setTenantSubscription(MANDANT, {
     subscriptionId: "sub_portal_ohne_schalter",
     planSlug: "starter",
     currentPeriodEnd: PERIODENENDE_S,
