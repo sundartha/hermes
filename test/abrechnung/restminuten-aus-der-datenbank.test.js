@@ -196,6 +196,19 @@ test("Haengt das Speichern, liefert gebuchteSprachminuten die gebuchten Minuten 
   assert.equal(gebucht, 10, "nur die 10 Minuten ab Periodenbeginn zaehlen, die 5 davor nicht");
 });
 
+const MONATSBELEG_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, number_id, kind, quantity, cost_cents, occurred_at)
+  VALUES ($1, $2, NULL, $3, $4, 1, 92, $5)`;
+
+test("Haengt das Speichern, liefert gebuchteNummernmonate die Monatsbelege des Kunden aus der Datenbank", GRENZE, async (t) => {
+  const { db, a } = await zweiInstanzen();
+  await inMandant(db, { sql: MONATSBELEG_ANLEGEN, werte: ["ue_numbermonth_num_rest_2026-01", KUNDE, "num_rest", USAGE_EVENT_KIND.NUMBER_MONTH, IN_DER_PERIODE_ISO] });
+  await speichernHaengt(t, a);
+
+  const belege = await vorDerFreigabe(t, a.store.gebuchteNummernmonate(KUNDE, "2026-01"), "gebuchteNummernmonate");
+
+  assert.deepEqual(belege, [{ numberId: "num_rest", occurredAt: IN_DER_PERIODE_ISO }]);
+});
+
 const ANRUF_ABGEHOBEN_ISO = "2026-01-03T11:00:00.000Z";
 const ANRUF_BEENDET_ISO = "2026-01-03T11:10:00.000Z";
 
@@ -216,6 +229,63 @@ test("Haengt das Speichern, ist eine Sprachminute aus dem Rueckfallweg der Abrec
     0,
     "35 von 30 Minuten gebucht: das Tor lehnt ab (402 minutes), es liest nicht die 25 Minuten von vor der Buchung",
   );
+});
+
+const BEENDETER_ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, billed_at)
+  VALUES ($1, $2, $3, 'outbound', 'completed', $4, $4, $5, $6)`;
+const BEENDETE_ANRUFE_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, billed_at)
+  SELECT 'call_restminuten_alt_' || g, $1, 'token_alt_' || g, 'outbound', 'completed', $2, $2, $3, $3 FROM generate_series(1, $4::int) AS g`;
+const VIELE_BEENDETE_ANRUFE = 50;
+
+async function beendeterAnruf(db, { id, abgerechnetAt = null }) {
+  await inMandant(db, { sql: BEENDETER_ANRUF_ANLEGEN, werte: [id, KUNDE, `token_${id}`, ANRUF_ABGEHOBEN_ISO, ANRUF_BEENDET_ISO, abgerechnetAt] });
+}
+
+test("Ein beendeter, nicht abgerechneter Anruf ohne Minutenbuchung zaehlt auf beiden Instanzen; nach dem Schreiben seiner Buchung genau einmal", GRENZE, async () => {
+  const { db, a, storeB } = await zweiInstanzen();
+  await bBucht(storeB, KONTINGENT - 10, "zwanzig");
+  await beendeterAnruf(db, { id: "call_restminuten_offen" });
+
+  assert.equal(await restminutenVon(a.store), 0, "20 gebuchte und 10 geschuldete Minuten: das Tor auf A lehnt ab (402 minutes)");
+  assert.equal(await restminutenVon(storeB), 0, "auch B zaehlt den Anruf, dessen Buchung auf A gescheitert ist");
+  assert.equal(await restsekundenVon(a.store), 0, "die Minuten-Wache auf A meldet erschoepft");
+
+  await makeMetering({ store: storeB }).recordVoiceMinuteMeter({
+    id: "call_restminuten_offen",
+    tenantId: KUNDE,
+    answeredAt: ANRUF_ABGEHOBEN_ISO,
+    endedAt: ANRUF_BEENDET_ISO,
+  });
+
+  assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT, "20 + 10 Minuten, der Anruf zaehlt mit seiner Buchung genau einmal, nicht 40");
+  assert.equal(await storeB.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT);
+});
+
+test("Ein abgerechneter Anruf ohne Minutenbuchung zaehlt nicht noch einmal", GRENZE, async () => {
+  const { db, a, storeB } = await zweiInstanzen();
+  await bBucht(storeB, KONTINGENT - 10, "zwanzig");
+  await beendeterAnruf(db, { id: "call_restminuten_abgerechnet", abgerechnetAt: ANRUF_BEENDET_ISO });
+
+  assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), KONTINGENT - 10);
+  assert.equal(await restminutenVon(a.store), 10, "billed_at gesetzt: der Anruf ist erledigt und zaehlt nicht");
+});
+
+test("Ein Sprachminuten-Ereignis, das nur im Zustand der Instanz steht, aendert die Restminuten nicht", GRENZE, async () => {
+  const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
+  const { usageEvents } = a.store.load();
+  usageEvents.push({
+    id: "ue_restminuten_nur_im_spiegel",
+    tenantId: KUNDE,
+    callId: null,
+    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+    quantity: 15,
+    costCents: 0,
+    occurredAt: IN_DER_PERIODE_ISO,
+    stripeMeterSent: false,
+  });
+
+  assert.equal(await restminutenVon(a.store), KONTINGENT - 10, "es zaehlt nur, was in der Datenbank steht");
+  assert.equal(await a.store.gebuchteSprachminuten(KUNDE, PERIODENBEGINN_ISO), 10);
 });
 
 test("Bucht Instanz B 30 Minuten, hat der Kunde auf Instanz A ohne Neustart 0 Restminuten und 0 Restsekunden; bei 29 bleibt 1 Restminute", GRENZE, async () => {
@@ -356,4 +426,16 @@ test("Das Lesen der Restminuten braucht mit 1 und 20 Kunden und mit 0 und 200 al
   assert.equal(vieleKunden, kleinerBestand, "20 statt 1 Kunde: gleich viele Abfragen");
   assert.equal(vieleEreignisse, kleinerBestand, "200 alte Ereignisse: gleich viele Abfragen");
   assert.equal(await restminutenVon(a.store), KONTINGENT - 3, "alte Ereignisse vor der Periode zaehlen nicht");
+});
+
+test("Das Lesen der Restminuten braucht mit 0 und mit 50 beendeten Anrufen des Kunden gleich viele Abfragen", GRENZE, async () => {
+  const { db, a } = await zweiInstanzen({ gebuchtInPeriode: 3 });
+  const ohneAnrufe = await abfragenFuerRestminuten(a);
+
+  await inMandant(db, { sql: BEENDETE_ANRUFE_ANLEGEN, werte: [KUNDE, ANRUF_ABGEHOBEN_ISO, ANRUF_BEENDET_ISO, VIELE_BEENDETE_ANRUFE] });
+  const mitAnrufen = await abfragenFuerRestminuten(a);
+
+  assert.ok(ohneAnrufe > 0, "Vorbedingung: das Lesen fragt die Datenbank");
+  assert.equal(mitAnrufen, ohneAnrufe, "50 beendete Anrufe: gleich viele Abfragen");
+  assert.equal(await restminutenVon(a.store), KONTINGENT - 3, "abgerechnete Anrufe zaehlen nicht noch einmal");
 });

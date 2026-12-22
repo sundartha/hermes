@@ -99,8 +99,8 @@ function seedNumber(s, { id, tenantId = TENANT_A, status = NUMBER_STATUS.ACTIVE 
   return id;
 }
 
-function faelligeIds(s, opts) {
-  return numbersDueForMonthMeter(s, opts).map((n) => n.id);
+function faelligeIds(s, { belege = [], ...opts }) {
+  return numbersDueForMonthMeter(s, { ...opts, belege }).map((n) => n.id);
 }
 
 test("numbersDueForMonthMeter: nur ACTIVE (provisioning/failed/released nicht faellig)", () => {
@@ -124,17 +124,10 @@ test("numbersDueForMonthMeter: tenantId filtert; null liefert alle", () => {
 test("numbersDueForMonthMeter: Beleg im VORmonat -> wieder faellig; Beleg im selben Monat -> nicht", () => {
   const s = makeDefaultState();
   seedNumber(s, { id: NUMBER_ID_A });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    numberId: NUMBER_ID_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-    occurredAt: JANUAR,
-  });
+  const belege = [{ numberId: NUMBER_ID_A, occurredAt: JANUAR }];
 
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [], "im Januar bereits gebucht");
-  assert.deepEqual(faelligeIds(s, { nowIso: FEBRUAR }), [NUMBER_ID_A], "im Februar wieder faellig");
+  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR, belege }), [], "im Januar bereits gebucht");
+  assert.deepEqual(faelligeIds(s, { nowIso: FEBRUAR, belege }), [NUMBER_ID_A], "im Februar wieder faellig");
 });
 
 test("numbersDueForMonthMeter: unlesbare Uhr -> leer (fail-closed, bucht nichts)", () => {
@@ -142,48 +135,4 @@ test("numbersDueForMonthMeter: unlesbare Uhr -> leer (fail-closed, bucht nichts)
   seedNumber(s, { id: NUMBER_ID_A });
 
   assert.deepEqual(faelligeIds(s, { nowIso: "kein-datum" }), []);
-});
-
-test("numbersDueForMonthMeter: Beleg OHNE numberId sperrt keine Nummer (Bestands-Beleg)", () => {
-  const s = makeDefaultState();
-  seedNumber(s, { id: NUMBER_ID_A });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-    occurredAt: JANUAR,
-  });
-
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A]);
-});
-
-test("numbersDueForMonthMeter: ein Beleg anderer Art mit numberId sperrt die Nummer nicht", () => {
-  const s = makeDefaultState();
-  seedNumber(s, { id: NUMBER_ID_A });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    numberId: NUMBER_ID_A,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-    occurredAt: JANUAR,
-  });
-
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A]);
-});
-
-test("numbersDueForMonthMeter: ein Beleg ohne numberId sperrt keine Nummer ohne Id", () => {
-  const s = makeDefaultState();
-  seedNumber(s, { id: null });
-  seedNumber(s, { id: undefined });
-  recordUsageEvent(s, {
-    tenantId: TENANT_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-    occurredAt: JANUAR,
-  });
-
-  assert.equal(numbersDueForMonthMeter(s, { nowIso: JANUAR }).length, 2);
 });

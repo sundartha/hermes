@@ -6,6 +6,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
+import { makePgStore, makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
+import { zustandsFunktionen } from "../../src/store.js";
 
 const EXPECTED_ORDER = [
   "outbound_frozen",
@@ -665,3 +667,103 @@ test("minutes: der Betreiber-Mandant ist ausgenommen", async () => {
   const denial = await minutenUrteil(gates, baseCtx({ tenantId: BOOTSTRAP_TENANT_ID }));
   assert.equal(denial, null, "Betreiber ohne Abo und ohne Kontingent wird nicht minuten-gesperrt");
 });
+
+const PG_KUNDE = "t_minutentor_pg";
+const PG_PERIODENBEGINN_SEKUNDEN = Date.parse("2026-01-01T00:00:00.000Z") / 1000;
+const PG_GEBUCHT_ISO = "2026-01-03T10:00:00.000Z";
+const PG_ABGEHOBEN_ISO = "2026-01-03T11:00:00.000Z";
+const PG_BEENDET_ISO = "2026-01-03T11:10:00.000Z";
+const PG_ZEITGRENZE = { timeout: 20_000 };
+const PG_MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
+const PG_KUNDE_ANLEGEN = `INSERT INTO tenant (id, status, stripe_plan_slug, stripe_current_period_start, abo_zustand)
+  VALUES ($1, 'active', 'starter', $2, 'aktiv')`;
+const PG_BEENDETER_ANRUF = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, billed_at)
+  VALUES ($1, $2, $3, 'outbound', 'completed', $4, $4, $5, NULL)`;
+const PG_ABGELEHNT = { status: HTTP_PAYMENT_REQUIRED, body: { error: "minutes" } };
+
+function haltbareVerbindung(runner) {
+  const zustand = { halt: null };
+  const laeufer = {
+    withClient: (arbeit) => {
+      const { halt } = zustand;
+      zustand.halt = null;
+      if (!halt) return runner.withClient(arbeit);
+      halt.erreicht();
+      return halt.frei.then(() => runner.withClient(arbeit));
+    },
+  };
+  function halteNaechste() {
+    const halt = {};
+    halt.erreichtVersprechen = new Promise((resolve) => {
+      halt.erreicht = resolve;
+    });
+    halt.frei = new Promise((resolve) => {
+      halt.freigeben = resolve;
+    });
+    zustand.halt = halt;
+    return halt;
+  }
+  return { laeufer, halteNaechste };
+}
+
+async function pgSpeicher(runner) {
+  const store = makePgStore(runner);
+  Object.assign(store, zustandsFunktionen(store), pflichtSchreibwegeVon(store));
+  await store.init();
+  return store;
+}
+
+async function pgMinutenTore() {
+  const { db, runner } = await makePgTestStore();
+  await db.query(PG_MANDANT_SETZEN, [PG_KUNDE]);
+  await db.query(PG_KUNDE_ANLEGEN, [PG_KUNDE, PG_PERIODENBEGINN_SEKUNDEN]);
+  const verbindung = haltbareVerbindung(runner);
+  const a = await pgSpeicher(verbindung.laeufer);
+  const b = await pgSpeicher(runner);
+  const torVon = (store) => {
+    const [minuten] = makeOutboundGates({ ...makeDeps({ config: { minutenJeTarif: KONTINGENT_JE_TARIF } }), store }).gates.filter((g) => g.name === "minutes");
+    return () => minuten.run(baseCtx({ tenantId: PG_KUNDE }));
+  };
+  const bucht = (menge, kennung) =>
+    b.recordUsageEventBestaetigt({ ...gebuchteMinuten(menge, PG_GEBUCHT_ISO), id: `ue_minutentor_pg_${kennung}`, tenantId: PG_KUNDE });
+  return { db, a, b, torA: torVon(a), torB: torVon(b), bucht, halteNaechste: verbindung.halteNaechste };
+}
+
+function urteilVorFreigabe(t, urteil) {
+  return new Promise((resolve, reject) => {
+    const abbruch = () => reject(new Error("minutes: kein Urteil, solange das Speichern haengt"));
+    if (t.signal.aborted) return abbruch();
+    t.signal.addEventListener("abort", abbruch, { once: true });
+    Promise.resolve(urteil)
+      .then(resolve, reject)
+      .finally(() => t.signal.removeEventListener("abort", abbruch));
+  });
+}
+
+test("minutes mit echtem pg-Speicher: haengt das Speichern, laesst das Tor bei 10 von 30 gebuchten Minuten vor der Freigabe zu", PG_ZEITGRENZE, async (t) => {
+  const { a, torA, bucht, halteNaechste } = await pgMinutenTore();
+  await bucht(10, "zehn");
+  const halt = halteNaechste();
+  const gespeichert = a.save();
+  await halt.erreichtVersprechen;
+  t.after(async () => {
+    halt.freigeben();
+    await gespeichert;
+  });
+
+  assert.equal(await urteilVorFreigabe(t, torA()), null, "20 Restminuten: zugelassen, ohne auf das Speichern zu warten");
+});
+
+test("minutes mit echtem pg-Speicher: 20 gebuchte Minuten und ein beendeter, nicht abgerechneter 10-Minuten-Anruf ohne Buchung -> 402 minutes auf beiden Instanzen", PG_ZEITGRENZE, async () => {
+  const { db, torA, torB, bucht } = await pgMinutenTore();
+  await bucht(20, "zwanzig");
+  await db.query(PG_MANDANT_SETZEN, [PG_KUNDE]);
+  await db.query(PG_BEENDETER_ANRUF, ["call_minutentor_pg_offen", PG_KUNDE, "token_minutentor_pg", PG_ABGEHOBEN_ISO, PG_BEENDET_ISO]);
+
+  assert.deepEqual(urteilKern(await torA()), PG_ABGELEHNT, "Instanz A zaehlt die geschuldeten 10 Minuten");
+  assert.deepEqual(urteilKern(await torB()), PG_ABGELEHNT, "Instanz B zaehlt sie ebenso, nicht nur die Instanz, auf der die Buchung scheiterte");
+});
+
+function urteilKern(urteil) {
+  return urteil && { status: urteil.status, body: urteil.body };
+}
