@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename } from "node:path";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, WERKZEUG_NAMEN, ZUORDNUNG_PFAD, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, WERKZEUG_NAMEN, ZUORDNUNG_PFAD, agentDateiPfad, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
 const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
 const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
@@ -45,6 +46,8 @@ const INIT_WEBHOOK = {
   url: "https://hermes-staging-erpv.onrender.com/webhooks/elevenlabs/init",
   request_headers: { "x-hermes-init-token": { env_var_label: "hermes_init_webhook_token" } },
 };
+const SCHUTZ_AN = ["sexual", "violence", "harassment", "self_harm", "profanity"];
+const SCHUTZ_AUS = ["religion_or_politics", "medical_and_legal_information"];
 const WERKZEUG_IDS = ["tool_8801m00mvv3zfxhbcwbszpvfg9ae", "tool_6601m0bpfeqme9ssbpw9z8qhreyy"];
 
 function schluesselMitUnterstrich(wert, pfad = "") {
@@ -58,6 +61,13 @@ function schluesselMitUnterstrich(wert, pfad = "") {
 test("agents.json ordnet die Staging-ID staging.json und die Produktions-ID produktion.json zu, in der Form des CLI", () => {
   const text = readFileSync(ZUORDNUNG_PFAD, "utf8");
   assert.equal(text, JSON.stringify(ERWARTETE_ZUORDNUNG, null, CLI_EINRUECKUNG));
+});
+
+test("Im Agent-Ordner liegen genau die Dateien, die agents.json nennt, keine weitere Vorlage", () => {
+  const ordner = agentDateiPfad("");
+  const genannt = JSON.parse(readFileSync(ZUORDNUNG_PFAD, "utf8")).agents.map((eintrag) => basename(eintrag.config));
+  const vorhanden = readdirSync(ordner);
+  assert.deepEqual(vorhanden.sort(), genannt.sort());
 });
 
 for (const datei of AGENT_DATEIEN) {
@@ -126,6 +136,35 @@ for (const datei of AGENT_DATEIEN) {
     const kategorien = Object.entries(inhalt.config);
     assert.ok(kategorien.length > 0);
     for (const [name, regel] of kategorien) assert.equal(regel.threshold, "medium", name);
+  });
+
+  test(`${datei}: Themen-Fokus und Schutz gegen Prompt-Injection sind an`, () => {
+    const schutz = ladeAgentDatei(datei).platform_settings.guardrails;
+    assert.equal(schutz.focus?.is_enabled, true);
+    assert.equal(schutz.prompt_injection?.is_enabled, true);
+  });
+
+  test(`${datei}: Inhalts-Schutzregeln fuer Sexuelles, Gewalt, Belaestigung, Selbstverletzung und Beleidigung sind an, Religion/Politik und Medizin/Recht aus`, () => {
+    const { content } = ladeAgentDatei(datei).platform_settings.guardrails;
+    const kategorien = content.config;
+    for (const name of SCHUTZ_AN) assert.equal(kategorien[name]?.is_enabled, true, name);
+    for (const name of SCHUTZ_AUS) assert.equal(kategorien[name]?.is_enabled, false, name);
+  });
+
+  test(`${datei}: der Agent nimmt die Gespraechsdaten vom Init-Webhook an, sonst fehlen Eroeffnung und Auftrag`, () => {
+    assert.equal(ladeAgentDatei(datei).platform_settings.overrides?.enable_conversation_initiation_client_data_from_webhook, true);
+  });
+
+  test(`${datei}: keine Sprache ersetzt den ersten Satz durch eine Uebersetzung, sonst fehlt die Offenlegung nach Art. 50 EU AI Act`, () => {
+    for (const [sprache, preset] of Object.entries(agentKonfig(datei).language_presets)) {
+      assert.equal(preset.first_message_translation ?? null, null, sprache);
+    }
+  });
+
+  test(`${datei}: keine Sprache traegt eine eigene Stimme, sonst hoert der Angerufene beim Sprachwechsel eine andere Stimme`, () => {
+    for (const [sprache, preset] of Object.entries(agentKonfig(datei).language_presets)) {
+      assert.equal(preset.overrides?.tts?.voice_id ?? null, null, sprache);
+    }
   });
 
   test(`${datei}: kein Geheimnis per Kennung und keine Werkzeugbeschreibung, nur die Werkzeug-IDs`, () => {
