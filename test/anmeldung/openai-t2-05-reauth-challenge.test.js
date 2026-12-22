@@ -14,6 +14,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { registerNoTenantStubs, buildNoTenantResult, _noTenantFacade } from "../../src/mcp-no-tenant.js";
 import { TOOL_SECURITY_SCHEMES } from "../../src/mcp-security-schemes.js";
 
@@ -111,9 +112,9 @@ test("Unit S3 (ii+iii): registerNoTenantStubs registriert dieselbe Namensmenge, 
     language: "de",
   };
   const real = makeFakeServer();
-  registerTools(real, ctx);
+  registerTools(real, mitTexterzeugung(ctx));
   const stub = makeFakeServer();
-  registerNoTenantStubs(stub, ctx);
+  registerNoTenantStubs(stub, mitTexterzeugung(ctx));
 
   assert.deepEqual(
     [...stub.tools.keys()].sort(),

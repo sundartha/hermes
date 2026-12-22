@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 
 import { createGeteilterRateLimiter, createRateLimiter, sende429WennGesperrt } from "../../src/middleware.ts";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
@@ -191,7 +192,7 @@ function werkzeuge() {
       },
       registerResource() {},
     },
-    { identity: null, scopedTenant: null, consultAllowed: true, language: "de" },
+    mitTexterzeugung({ identity: null, scopedTenant: null, consultAllowed: true, language: "de" }),
   );
   return handlers;
 }

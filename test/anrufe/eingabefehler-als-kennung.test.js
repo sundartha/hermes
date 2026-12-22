@@ -3,6 +3,7 @@ import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -193,7 +194,7 @@ function werkzeuge() {
       },
       registerResource() {},
     },
-    { identity: null, scopedTenant: null, consultAllowed: true, language: "de" },
+    mitTexterzeugung({ identity: null, scopedTenant: null, consultAllowed: true, language: "de" }),
   );
   return handlers;
 }

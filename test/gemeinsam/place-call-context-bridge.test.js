@@ -16,7 +16,7 @@ function captureSchemas() {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, {});
+  registerTools(fakeServer, mitTexterzeugung({}));
   return schemas;
 }
 

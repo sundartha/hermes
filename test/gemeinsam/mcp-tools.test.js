@@ -418,7 +418,7 @@ function captureRegistrationOrder(ctx) {
       order.push(`resource ${name}`);
     },
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return order;
 }
 
@@ -558,7 +558,7 @@ async function listedOverRealSdk(ctx) {
     lastResource = null;
     return realRegisterTool(name, ...rest);
   };
-  registerTools(mcpServer, ctx);
+  registerTools(mcpServer, mitTexterzeugung(ctx));
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-reihenfolge-client", version: "0.0.0" });
   await Promise.all([mcpServer.connect(serverSide), client.connect(clientSide)]);

@@ -7,7 +7,7 @@ import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "zeitplan-app-uebergabe-"));
 
-const [{ config }, { buildApp }] = await importNachKonfiguration(
+const [{ config }, { buildApp }, { mitTexterzeugung }] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: "zeitplan-app-uebergabe-secret" },
@@ -16,6 +16,7 @@ const [{ config }, { buildApp }] = await importNachKonfiguration(
   },
   () => import("../../src/config.ts"),
   () => import("../../src/app.js"),
+  () => import("../helpers/texterzeugung.js"),
 );
 
 after(() => fs.rmSync(TEMP_DATA_DIR, { recursive: true, force: true }));
@@ -55,7 +56,7 @@ async function baue(provisioning) {
   console.log = noop;
   console.error = noop;
   try {
-    return await buildApp(abhaengigkeiten(provisioning));
+    return await buildApp(mitTexterzeugung(abhaengigkeiten(provisioning)));
   } finally {
     console.log = log;
     console.error = error;

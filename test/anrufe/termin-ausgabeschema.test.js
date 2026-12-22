@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { z } from "zod";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const WERKZEUGE_MIT_TERMIN = ["get_call_result", "await_call_event"];
 const TERMIN = { confirmed: true, at: "2026-12-16T10:00:00.000Z", confirmed_by: "Frau Berger" };
@@ -15,7 +16,7 @@ function terminSchema(werkzeug) {
     },
     registerResource() {},
   };
-  registerTools(scheinServer, { identity: null, scopedTenant: "tenant_termin", consultAllowed: true, language: "de" });
+  registerTools(scheinServer, mitTexterzeugung({ identity: null, scopedTenant: "tenant_termin", consultAllowed: true, language: "de" }));
   return z.object({ appointment: configs.get(werkzeug).outputSchema.appointment });
 }
 

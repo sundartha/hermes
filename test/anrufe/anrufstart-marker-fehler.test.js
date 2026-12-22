@@ -85,10 +85,13 @@ const leererDienst = new Proxy(function leererDienst() {}, {
 
 async function appAufPglite(t, abhaengigkeiten) {
   const { buildApp } = await import("../../src/app.js");
-  const { app } = await buildApp({
-    ...Object.fromEntries(DIENSTE_OHNE_BELANG.map((name) => [name, leererDienst])),
-    ...abhaengigkeiten,
-  });
+  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
+  const { app } = await buildApp(
+    mitTexterzeugung({
+      ...Object.fromEntries(DIENSTE_OHNE_BELANG.map((name) => [name, leererDienst])),
+      ...abhaengigkeiten,
+    }),
+  );
   const server = await new Promise((fertig) => {
     const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
   });

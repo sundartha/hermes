@@ -239,7 +239,8 @@ async function hermesMitAbgleich(t) {
   const elevenlabs = elevenlabsAttrappe();
   const plaene = [];
   const { buildApp } = await import("../../src/app.js");
-  const { zeitplaeneAnmelden } = await buildApp(abhaengigkeitenFuerApp({ ...pg, elevenlabs, plaene }));
+  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
+  const { zeitplaeneAnmelden } = await buildApp(mitTexterzeugung(abhaengigkeitenFuerApp({ ...pg, elevenlabs, plaene })));
   await zeitplaeneAnmelden();
   const plan = plaene.find((eintrag) => eintrag.name === "abgleich");
   assert.ok(plan, "buildApp meldet den Zeitplan abgleich an");

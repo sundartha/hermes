@@ -200,7 +200,7 @@ async function ausgelieferteWidgets() {
       leser.push(readCallback);
     },
   };
-  registerTools(fakeServer, { uiHost: { enabled: true }, language: "en" });
+  registerTools(fakeServer, mitTexterzeugung({ uiHost: { enabled: true }, language: "en" }));
   return Promise.all(leser.map(async (readCallback) => (await readCallback()).contents[0].text));
 }
 

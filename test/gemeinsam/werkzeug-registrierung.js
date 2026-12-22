@@ -1,4 +1,5 @@
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 function subfieldsOf(node) {
   const inner = typeof node?.unwrap === "function" ? node.unwrap() : null;
@@ -20,7 +21,7 @@ export function captureToolDescriptions(ctx) {
     registerTool: (name, config) => collectInto(descriptions, { name, description: config.description, schema: config.inputSchema }),
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return descriptions;
 }
 
@@ -30,6 +31,6 @@ export function captureToolHandlers(ctx) {
     registerTool: (name, _config, handler) => handlers.set(name, handler),
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }

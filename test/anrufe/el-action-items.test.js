@@ -4,6 +4,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { terminateAndBillCall } from "../../src/telephony/call-termination.ts";
 import * as ops from "../../src/store/state-ops.js";
@@ -138,7 +139,7 @@ function captureTools() {
   const remember = (...args) => handlers.set(args[0], args.at(-1));
   registerTools(
     { tool: remember, registerTool: remember, registerResource: () => {} },
-    { identity: null },
+    mitTexterzeugung({ identity: null }),
   );
   return handlers;
 }
