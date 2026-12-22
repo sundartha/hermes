@@ -143,28 +143,28 @@ test("[abgenommen AS1] ST0-Forensik im Befund-Doc - Drift-Exit-Code, Abweichungs
   );
 });
 
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: [abgenommen AS2] die Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt`, () => {
+test("[abgenommen AS2] jede Agent-Datei traegt B1-Regel, B2-Ergaenzung und neuen soft_timeout-Override - und die Art-50-Felder bleiben unberuehrt", () => {
+  for (const datei of AGENT_DATEIEN) {
     const vorlage = ladeAgentDatei(datei);
 
     assert.ok(
       masterPromptOf(vorlage).includes(B1_RULE),
-      "der Master-Prompt traegt die B1-Regel (Deliver content exactly once ...)",
+      `${datei}: der Master-Prompt traegt die B1-Regel (Deliver content exactly once ...)`,
     );
     assert.ok(
       masterPromptOf(vorlage).includes(B2_RULE),
-      "der Master-Prompt traegt die B2-Ergaenzung (Convey mood through word choice ...)",
+      `${datei}: der Master-Prompt traegt die B2-Ergaenzung (Convey mood through word choice ...)`,
     );
 
     assert.equal(
       softTimeoutOverrideOf(vorlage),
       OVERRIDE_NEU,
-      "llm_generated_message_prompt_override muss exakt den neuen Wortlaut tragen (kein Ankündigen, kein Floskel-Verbot mehr)",
+      `${datei}: llm_generated_message_prompt_override muss exakt den neuen Wortlaut tragen (kein Ankündigen, kein Floskel-Verbot mehr)`,
     );
 
     assertArt50FelderUnberuehrt(vorlage);
-  });
-}
+  }
+});
 
 test("[abgenommen AS3] alle drei i18n-speechRules (de/en/fr) tragen die B1-Zeile UND die B2-Zeile", () => {
   for (const lang of LANGS) {
@@ -208,33 +208,33 @@ test("[abgenommen AS4] keiner der neuen Regeltexte enthaelt ein eckiges Klammer-
   }
 });
 
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: [abgenommen AS5] die Agent-Datei traegt die zwei Filler-Stellschrauben und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false`, () => {
+test("[abgenommen AS5] jede Agent-Datei traegt die zwei Filler-Stellschrauben und fuehrt die zwei LIVE-only Erlaubnis-Schluessel mit false", () => {
+  for (const datei of AGENT_DATEIEN) {
     const vorlage = ladeAgentDatei(datei);
 
     assert.equal(
       softTimeoutConfig(vorlage).use_llm_generated_message,
       true,
-      "use_llm_generated_message muss SOLL true tragen (LIVE-Messwert ST0/ST2)",
+      `${datei}: use_llm_generated_message muss SOLL true tragen (LIVE-Messwert ST0/ST2)`,
     );
     assert.equal(
       softTimeoutConfig(vorlage).max_soft_timeouts_per_generation,
       1,
-      "max_soft_timeouts_per_generation muss SOLL 1 tragen (LIVE-Messwert ST2)",
+      `${datei}: max_soft_timeouts_per_generation muss SOLL 1 tragen (LIVE-Messwert ST2)`,
     );
 
     assert.equal(
       overrideKarte(vorlage).tts.supported_voices,
       false,
-      "tts.supported_voices muss false in der Erlaubnis-Karte stehen (keine Erweiterung)",
+      `${datei}: tts.supported_voices muss false in der Erlaubnis-Karte stehen (keine Erweiterung)`,
     );
     assert.equal(
       overrideKarte(vorlage).turn.soft_timeout_config.additional_soft_timeout_messages,
       false,
-      "turn.soft_timeout_config.additional_soft_timeout_messages muss false in der Erlaubnis-Karte stehen (keine Erweiterung)",
+      `${datei}: turn.soft_timeout_config.additional_soft_timeout_messages muss false in der Erlaubnis-Karte stehen (keine Erweiterung)`,
     );
-  });
-}
+  }
+});
 
 test("[abgenommen AS6] Drift-Lauf Exit-Code 0 nach dem Push als 'ST2 Push-Protokoll' im Befund-Doc dokumentiert", () => {
   const befunde = readFileSync(new URL(`../../${BEFUNDE_REL}`, import.meta.url), "utf8");
