@@ -41,6 +41,7 @@ test("Aufbau der App mit der Texterzeugung aus dem Start gelingt", async () => {
 test("Aufbau der App ohne Texterzeugung bricht ab, statt übersetzte Zusammenfassungen still abzuschalten", async () => {
   await assert.rejects(
     stumm(() => buildApp(abhaengigkeitenOhneTexterzeugung())),
+    /texte/i,
     "buildApp ohne deps.texte muss beim Aufbau abbrechen, sonst liefert /api/calls/:id?language=… die Zusammenfassung unübersetzt",
   );
 });
