@@ -43,7 +43,6 @@ const AUSWAHL = Object.freeze({
       ["patch", "/v1/convai/phone-numbers/{phone_number_id}"],
       ["delete", "/v1/convai/phone-numbers/{phone_number_id}"],
       ["get", "/v1/convai/settings"],
-      ["patch", "/v1/convai/settings"],
       ["get", "/v1/convai/secrets"],
       ["post", "/v1/convai/secrets"],
       ["patch", "/v1/convai/secrets/{secret_id}"],
