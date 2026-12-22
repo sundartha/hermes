@@ -315,8 +315,8 @@ const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;
 const UNGUELTIGER_INDEX_SQL = `SELECT 1 FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
   WHERE c.relname = $1 AND c.relnamespace = ANY (current_schemas(false)::regnamespace[]) AND NOT x.indisvalid`;
-const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout";
-const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false)";
+const FRISTEN_LESEN_SQL = "SELECT current_setting('statement_timeout') AS statement_timeout, current_setting('lock_timeout') AS lock_timeout, coalesce(current_setting('app.current_tenant', true), '') AS current_tenant";
+const FRISTEN_SETZEN_SQL = "SELECT set_config('statement_timeout', $1, false), set_config('lock_timeout', $2, false), set_config('app.current_tenant', $3, false)";
 
 async function ungueltigenIndexEntfernen(db, anweisung) {
   const treffer = INDEX_ANWEISUNG.exec(anweisung);
@@ -329,15 +329,15 @@ async function ungueltigenIndexEntfernen(db, anweisung) {
 async function runWithoutTransaction(db, entry) {
   const zeilen = entry.read().split("\n");
   const anweisungen = zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile !== "");
-  await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
   const { rows } = await db.query(FRISTEN_LESEN_SQL);
   try {
+    await setCurrentTenant(db, BOOTSTRAP_TENANT_ID);
     for (const anweisung of anweisungen) {
       await ungueltigenIndexEntfernen(db, anweisung);
       await db.query(anweisung);
     }
   } finally {
-    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout]);
+    await db.query(FRISTEN_SETZEN_SQL, [rows[0].statement_timeout, rows[0].lock_timeout, rows[0].current_tenant]);
   }
 }
 
