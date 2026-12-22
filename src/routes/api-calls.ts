@@ -27,7 +27,7 @@ import {
 } from "../telephony/outbound-gates.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
 import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../telephony/failure-reason.ts";
-import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../store/anruf-anspruch-sql.ts";
+import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../begriffe/speicher.ts";
 import { findDuplicateOutboundCall } from "../telephony/call-dedup.ts";
 import { mapStatus } from "../call-result.ts";
 import { diagnosticRetentionGranted } from "../diagnostic-retention.ts";

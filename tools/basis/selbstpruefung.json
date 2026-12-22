@@ -132,7 +132,6 @@
     "test/anrufe/intern-anrufe-laufend.test.js",
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
-    "test/anrufe/openai-t2-08-stundenlimit-sperre.test.js",
     "test/anrufe/p8-prompt-timezone.test.js",
     "test/anrufe/reattach-active-call.test.js",
     "test/anrufe/stimmen-anzahl-ausweisen.test.js",

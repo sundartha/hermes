@@ -1,3 +1,4 @@
+import type { Anruf, AnspruchAnfrage, AnspruchErgebnis, Leser, Messung, Platzanfrage } from "../begriffe/speicher.ts";
 import { ANRUF_SPERRE_FRIST_MS, ANRUF_SPERRE_NAMENSRAUM, LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
@@ -18,46 +19,10 @@ interface Verbindung {
   query: (text: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 }
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-}
-
 interface Lesen {
   gelungen: (gelesen: unknown[]) => void;
   gescheitert: () => void;
 }
-
-export interface Leser<A = unknown> {
-  aktiveAnrufe: () => Promise<A[]>;
-  zaehleAusgehend: (sinceIso: string, filter: { tenantId: string; requestedBy?: string | null; to?: string | null }) => Promise<number>;
-}
-
-export interface Messung {
-  stoppeSperre: () => void;
-  teil: <T>(name: string, lauf: () => Promise<T>) => Promise<T>;
-}
-
-export interface Platzanfrage {
-  tenantId: string;
-  weg: string;
-  hoechstzahlKunde: number;
-  maxDauerS: number | undefined;
-}
-
-export interface AnspruchAnfrage<A = unknown, V = object> {
-  felder: object;
-  tenantId: string;
-  platz: Platzanfrage;
-  wartet: boolean;
-  pruefe: (leser: Leser<A>) => Promise<V | null | undefined>;
-  messung?: Messung | undefined;
-}
-
-export type AnspruchErgebnis<A = Anruf, V = object> =
-  | { vorab: V }
-  | { abgelehnt: string }
-  | { call: A; wartet: boolean };
 
 interface Abhaengigkeiten {
   runner: { withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T> };
