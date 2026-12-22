@@ -1,6 +1,6 @@
 import { CONSULT_EVENT, CONSULT_POLL_ABORT_MS } from "../consult/delivery.ts";
 import { resolveGatewayUrl, config } from "../config.ts";
-import { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";
+import { placeCallHopFristMs } from "../anrufe/eingang.ts";
 import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
 import { ToolError, feld } from "./fehler.ts";
 import { CALL_ARGS_EXEMPT_KEYS, rejectRestrictedData } from "./eingabe.ts";
