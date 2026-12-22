@@ -24,7 +24,9 @@ import {
   klammerImSprechtextAblehnung,
   leitungsplatzAblehnung,
   runOutboundGates,
+  type KundeLesung,
 } from "../telephony/outbound-gates.ts";
+import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { GatesBestanden, fuehreToreAus, type Ablehnung as TorAblehnung, type OffeneAblehnung, type Tor } from "../telephony/gates-bestanden.ts";
 import { NOT_PLACED, WARTEFRIST_REASON, startRejectionReason } from "../begriffe/failure-reason.ts";
 import type { AnspruchAnfrage, AnspruchErgebnis, Leser } from "../begriffe/speicher.ts";
@@ -146,6 +148,7 @@ interface Kontext {
   fromNumber?: string | undefined;
   requestedBy?: string | undefined;
   outboundProvider?: string | undefined;
+  kunde?: KundeLesung | undefined;
 }
 
 interface AnrufKontext {
@@ -182,14 +185,11 @@ interface Konfiguration {
 }
 
 interface Speicher extends Endespeicher, Partial<Anspruchsspeicher> {
-  tenantGeo: (tenantId: string | undefined) => { country: string };
   activeCallsForSql: (tenantId: string | undefined) => Promise<Anruf[]>;
   beanspruecheAnruf: (anfrage: AnspruchAnfrage<Anruf, Anspruch>) => Promise<AnspruchErgebnis<Anruf, Anspruch>>;
   rueckfrageGelesen: (callId: string, tenantId: string, nach: null) => Promise<{ status: string | null }>;
   leseCall?: (callId: string) => Promise<Anruf | null | undefined>;
   getCall: (callId: string) => Anruf | null | undefined;
-  resolveProfile: (tenantId: string | undefined) => unknown;
-  einstellungenNachladen?: (tenantId: string | undefined) => Promise<unknown>;
   save: () => unknown;
   recordCallControlId: (callId: string, callControlId: string) => Promise<unknown>;
   anrufpauseGelesen?: () => Promise<unknown>;
@@ -210,7 +210,6 @@ interface Bereiche {
   rueckfrageAbschluss: {
     zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
   };
-  konto: { tenantPrivateNumberLesen: (tenantId: string | undefined) => Promise<string | null | undefined> };
   mandant: { tenantContext: (tenantId: string | undefined) => Promise<{ ownerName: string | null }> };
   einstellungen: {
     recordCostProfile: (callId: string, profil: string) => Promise<unknown>;
@@ -423,18 +422,8 @@ async function answerConsultFinal({ bereiche, audit, req, res, call, eventId, an
   return res.json({ accepted: true, merged_facts: mergedFacts });
 }
 
-async function eigeneNummerLesen({ bereiche, audit, ctx }: { bereiche: Bereiche; audit: Protokoll; ctx: Kontext }) {
-  try {
-    return await bereiche.konto.tenantPrivateNumberLesen(ctx.tenantId);
-  } catch (fehler) {
-    console.error("[place_call] eigene Nummer nicht lesbar:", nachrichtOf(fehler));
-    audit("place_call_eigene_nummer", ctx.req, `grund=eigene_nummer_nicht_lesbar tenant=${String(ctx.tenantId)}`);
-    return null;
-  }
-}
-
-async function resolveCallPrivacyFlags({ bereiche, audit, config, ctx }: { bereiche: Bereiche; audit: Protokoll; config: Konfiguration; ctx: Kontext }) {
-  const ownNumber = await eigeneNummerLesen({ bereiche, audit, ctx });
+function resolveCallPrivacyFlags({ config, ctx }: { config: Konfiguration; ctx: Kontext }) {
+  const ownNumber = ctx.kunde?.privateNumber ?? null;
   const diagnostic = diagnosticRetentionGranted({
     requested: ctx.b.diagnostic,
     to: ctx.to,
@@ -451,17 +440,16 @@ async function resolveCallPrivacyFlags({ bereiche, audit, config, ctx }: { berei
   return { diagnostic, calleeIsOwnerOfThisCall };
 }
 
-function denialDimensions({ store, grund, tenantId, language }: { store: Speicher; grund: string; tenantId: string | undefined; language: string | undefined }) {
-  const { country } = store.tenantGeo(tenantId);
+function denialDimensions({ grund, country, language }: { grund: string; country: string | null; language: string | undefined }) {
   return { grund, country, language };
 }
 
-function beobachteAblehnung({ store, audit, denial, req, tenantId, language }: { store: Speicher; audit: Protokoll; denial: Ablehnung; req: Request; tenantId: string | undefined; language: string | undefined }) {
+function beobachteAblehnung({ audit, denial, req, country, language }: { audit: Protokoll; denial: Ablehnung; req: Request; country: string | null; language: string | undefined }) {
   if (!denial.audit) return;
   zaehleAnrufAbgelehnt(denial.audit.grund);
   try {
     audit(denial.audit.event, req, denial.audit.detail);
-    metrics.logCallDenied(denialDimensions({ store, grund: denial.audit.grund, tenantId, language }));
+    metrics.logCallDenied(denialDimensions({ grund: denial.audit.grund, country, language }));
   } catch (fehler) {
     console.error("[place_call] Ablehnung nicht protokollierbar:", nachrichtOf(fehler));
   }
@@ -558,7 +546,7 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
 
 function antwortOhneNeuenAnruf({ claim, ctx, req, store, audit, config }: { claim: Anspruch; ctx: Kontext; req: Request; store: Speicher; audit: Protokoll; config: Konfiguration }) {
   if (claim.denial) {
-    beobachteAblehnung({ store, audit, denial: claim.denial, req, tenantId: ctx.tenantId, language: ctx.language });
+    beobachteAblehnung({ audit, denial: claim.denial, req, country: ctx.kunde?.country ?? null, language: ctx.language });
     return { status: claim.denial.status, body: denialResponseBody(claim.denial) };
   }
   const { call } = claim;
@@ -769,16 +757,16 @@ export function makeCallRoutes({
     return res.json(placeCallResponseBody({ call, ctx, config, deduplicated: false }));
   }
 
-  async function emitOpeningConsult({ req, call, context, tenantId }: { req: Request; call: Anruf; context: AnrufKontext | undefined; tenantId: string | undefined }) {
-    if (!consultAllowedFor(store.resolveProfile(tenantId))) return;
+  async function emitOpeningConsult({ req, call, context, tenantId, kunde }: { req: Request; call: Anruf; context: AnrufKontext | undefined; tenantId: string | undefined; kunde: KundeLesung | undefined }) {
+    if (!consultAllowedFor(resolveProfileFrom(tenantId, kunde?.profile))) return;
     const questions = Array.isArray(context?.open_questions) ? context.open_questions : [];
     if (!questions.length) return;
     await bereiche.rueckfrage.emitConsult(call.id, questions);
     audit("consult_emitted", req, `call=${call.id} fragen=${String(questions.length)}`);
   }
 
-  function lehneAb({ denial, tenantId, language, req, res }: { denial: Ablehnung; tenantId: string | undefined; language: string; req: Request; res: Response }) {
-    beobachteAblehnung({ store, audit, denial, req, tenantId, language });
+  function lehneAb({ denial, country, language, req, res }: { denial: Ablehnung; country: string | null; language: string; req: Request; res: Response }) {
+    beobachteAblehnung({ audit, denial, req, country, language });
     return res.status(denial.status).json(denialResponseBody(denial));
   }
 
@@ -805,9 +793,9 @@ export function makeCallRoutes({
     const ctx: Kontext = { req, to, objective, b, callId, language: requestedLanguage ?? RUECKFALL_SPRACHE };
     const tenantId = requestTenant(req);
     const klammer = sprechtextAblehnung({ store, ctx, tenantId, language: requestedLanguage });
-    if (klammer) return lehneAb({ denial: klammer, tenantId, language: ctx.language, req, res });
+    if (klammer) return lehneAb({ denial: klammer, country: null, language: ctx.language, req, res });
     const ergebnis = await torePruefen({ gates: outboundGates, ctx });
-    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, tenantId: ctx.tenantId, language: ctx.language, req, res });
+    if (!(ergebnis instanceof GatesBestanden)) return lehneAb({ denial: ergebnis, country: ctx.kunde?.country ?? null, language: ctx.language, req, res });
 
     let call: Anruf;
     let wartet = false;
@@ -815,13 +803,7 @@ export function makeCallRoutes({
       const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
       if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, store, audit, config });
       wartet = vorab?.wartet === true;
-      await store.einstellungenNachladen?.(ctx.tenantId);
-      const { diagnostic, calleeIsOwnerOfThisCall } = await resolveCallPrivacyFlags({
-        bereiche,
-        audit,
-        config,
-        ctx,
-      });
+      const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
 
       const briefed = ctx.context
         ? null
@@ -878,7 +860,7 @@ export function makeCallRoutes({
       return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: CLAIM_ERROR_MESSAGE });
     }
 
-    await emitOpeningConsult({ req, call, context: ctx.context, tenantId: ctx.tenantId });
+    await emitOpeningConsult({ req, call, context: ctx.context, tenantId: ctx.tenantId, kunde: ctx.kunde });
     if (wartet) return await vorlauf.bisWahl(call.id, () => reiheWartendenAnrufEin({ call, ctx, res }));
 
     try {
