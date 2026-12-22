@@ -108,7 +108,11 @@ async function legeIndizesAn(verbindung, tabellen) {
   const { rows } = await verbindung.query(OHNE_INDEX_SQL);
   const betroffen = rows.map((zeile) => zeile.tabelle).filter((tabelle) => tabellen.includes(tabelle));
   for (const tabelle of betroffen) {
-    await verbindung.query(`CREATE INDEX IF NOT EXISTS ${indexName(verbindung, tabelle)} ON ${verbindung.escapeIdentifier(tabelle)} (tenant_id)`);
+    const { rows: anweisung } = await verbindung.query(
+      "SELECT format('CREATE INDEX IF NOT EXISTS %I ON public.%I (tenant_id)', $1::text, $2::text) AS sql",
+      [`${INDEX_VORSATZ}${tabelle.slice(0, INDEX_NAME_LAENGE)}`, tabelle],
+    );
+    await verbindung.query(anweisung[0].sql);
   }
   return betroffen;
 }
