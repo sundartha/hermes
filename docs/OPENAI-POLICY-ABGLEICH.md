@@ -200,8 +200,8 @@ nie gemessen.
   `src/i18n/locales.ts#LOCALES.en.disclosure`). Er nennt die KI-Eigenschaft und den Auftraggeber (den beim
   Mandanten hinterlegten Namen) und sagt, dass das Gespraech fuer den Auftraggeber
   zusammengefasst wird.
-- Mechanismus, Sprach-Agenten-Weg: `first_message` der Agenten-Vorlage
-  (`elevenlabs/agent_configs/outbound-agent.template.json#agent.conversation_config.agent.first_message`) ist nur der
+- Mechanismus, Sprach-Agenten-Weg: `first_message` der Agent-Dateien
+  (`elevenlabs/agent_configs/staging.json` und `produktion.json`, je `#conversation_config.agent.first_message`) ist nur der
   Platzhalter der Variable `eroeffnung`; den Satz bildet `src/i18n/eroeffnung.ts#drittEroeffnung`, ihn sendet
   `src/elevenlabs/outbound.js#dynamicVariables`, und `src/elevenlabs/convai.ts` bricht den Anrufstart ab, wenn der
   KI-Hinweis darin fehlt.
@@ -874,7 +874,7 @@ src/claude.js#firstSpokenSentence | ownerOpeningFor(call) || disclosureSentence(
 src/claude.js#disclosureSentence | export function disclosureSentence(call)
 src/i18n/locales.ts#LOCALES.en.disclosure | this is an AI assistant calling on behalf of
 src/i18n/eroeffnung.ts#drittEroeffnung | export function drittEroeffnung
-elevenlabs/agent_configs/outbound-agent.template.json#agent.conversation_config.agent.first_message | "first_message": "{{eroeffnung}}"
+elevenlabs/agent_configs/staging.json#conversation_config.agent.first_message (ebenso produktion.json) | "first_message": "{{eroeffnung}}"
 src/elevenlabs/outbound.js#dynamicVariables | eroeffnung
 src/callee-is-owner.ts#calleeIsOwner | to === ownNumber
 src/callee-is-owner.ts#ownerSelfCallGranted | export function ownerSelfCallGranted

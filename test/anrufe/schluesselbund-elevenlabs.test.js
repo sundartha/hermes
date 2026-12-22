@@ -99,7 +99,7 @@ test("Treffer: der Hinweis nennt Quelle, Dienstnamen und Uebernahme-Befehl, kein
   assert.equal(SCHLUESSELBUND_HINWEIS.includes(WERT), false);
 });
 
-for (const skript of ["scripts/el-nummern-registrierung.mjs", "scripts/push-elevenlabs.mjs", "scripts/check-elevenlabs-drift.mjs"]) {
+for (const skript of ["scripts/el-nummern-registrierung.mjs", "scripts/push-elevenlabs.mjs"]) {
   test(`${skript}: ohne Schluessel nennt die Fehlermeldung Quelle, Dienstnamen und Uebernahme-Befehl`, () => {
     const lauf = skriptLauf(skript, { ELEVENLABS_AGENT_ID: "agent_x" });
     assert.notEqual(lauf.status, 0);
