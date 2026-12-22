@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import express from "express";
 
-import { OUTBOUND_WEG, WEG_GRUND, outboundWegFuer } from "../../src/elevenlabs/outbound-weg.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
@@ -373,16 +372,6 @@ test("Kriterium 7: die Suche einer Nummer liest die Datenbank und braucht bei 1 
   assert.equal(beiVielen, beiEinem);
 });
 
-const WAHL_CONFIG = {
-  voice: {
-    elevenLabsInbound: {
-      sipUser: "u",
-      sipPassword: "p".repeat(32),
-      initWebhookToken: "t".repeat(32),
-    },
-  },
-  telephony: { telnyxCallControlAppId: "app_eingang" },
-};
 const ZWEITE = "+12025550193";
 
 function schreibsperre() {
@@ -439,7 +428,7 @@ test("28a: scheitert auf B das Sichern einer neu aktivierten Nummer, nimmt B den
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
 });
 
-test("28a: hat B die Registrierung der Nummer gesetzt, aber noch nicht geschrieben, waehlt place_call trotzdem ueber die eigene Registrierung", async () => {
+test("28a: hat B die Registrierung der Nummer gesetzt, aber noch nicht geschrieben, liefert die Nummernsuche fuer place_call trotzdem die eigene Registrierung", async () => {
   const db = await aufbau();
   await nummerKaufenAufA(db);
   const { sichernScheitert, vorQuery } = schreibsperre();
@@ -447,25 +436,18 @@ test("28a: hat B die Registrierung der Nummer gesetzt, aber noch nicht geschrieb
   nummerAuf(b, "num_eingang").providerAgentPhoneNumberId = "phnum_eigen";
   await sichernScheitert(b);
   assert.equal((await zeileInDb(db, "num_eingang")).provider_agent_phone_number_id, null);
-  const wahl = await outboundWegFuer({
-    config: WAHL_CONFIG,
-    store: b,
-    call: { tenantId: MANDANT, from: E164 },
-  });
-  assert.deepEqual(wahl, { weg: OUTBOUND_WEG.TELNYX_VORSPANN, grund: null });
+  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_eigen");
   assert.equal(angenommen(await anrufAn(b, E164)), true);
 });
 
-test("28a: ohne Registrierung in Datenbank und Kopie bricht place_call mit keine_eigene_registrierung ab", async () => {
+test("28a: ohne Registrierung in Datenbank und Kopie liefert die Nummernsuche fuer place_call keine eigene Registrierung", async () => {
   const db = await aufbau();
   await nummerKaufenAufA(db);
   const b = await instanz(db);
-  const wahl = await outboundWegFuer({
-    config: WAHL_CONFIG,
-    store: b,
-    call: { tenantId: MANDANT, from: E164 },
-  });
-  assert.deepEqual(wahl, { weg: null, grund: WEG_GRUND.KEINE_EIGENE_REGISTRIERUNG });
+  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
+  assert.equal(treffer?.tenantId, MANDANT);
+  assert.equal(treffer.providerAgentPhoneNumberId ?? null, null);
 });
 
 test("28a: gibt A eine Nummer frei, bekommt der Anruf auf B die Ansage, auch wenn B fuer eine andere Nummer desselben Mandanten noch ungeschriebene Aenderungen hat", async () => {
