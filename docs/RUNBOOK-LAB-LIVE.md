@@ -214,7 +214,7 @@ nennt je Zeile oben die Tests, die sie belegen.
 
 `npm run staging-live-vergleich < <Eingabedatei>` (`scripts/staging-live-vergleich.mjs`) fragt beide Seiten nur lesend ab und nennt je Abweichung eine Zeile mit dem Wert links und rechts. Die Eingabe ist JSON auf der Standardeingabe; welche Angaben je Seite noetig sind und welche freiwillig, steht in `einstellung` und `vergleicheUmgebungen` im Skript. Der Befehl vergleicht nur die Statusseiten und braucht keinen ElevenLabs-Schluessel. Die Bedeutung der Exit-Codes steht in den `EXIT_`-Konstanten des Skripts. Die Eingabedatei enthaelt Zugangsdaten: ausserhalb des Repos ablegen und nach dem Lauf loeschen.
 
-Die Begruessung ist kein Wert je Umgebung: ihr gesprochener Text kommt auf beiden Seiten aus `src/i18n/eroeffnung.ts` und `src/i18n/locales.ts`. Die Begruessungsversion, die der Befehl je Seite in einer eigenen Zeile ausgibt, ist die Konfigurationsversion des ElevenLabs-Agenten der jeweiligen Seite (`version` in `agentBild` im Skript). Sie wird nur angezeigt und geht nicht in den Exit-Code ein, weil Staging und Live verschiedene Agenten mit verschiedenen Kennungen sind.
+Die Begruessung ist kein Wert je Umgebung: ihr gesprochener Text kommt auf beiden Seiten aus `src/i18n/eroeffnung.ts` und `src/i18n/locales.ts`.
 
 ## Render-Bauminuten aufgebraucht
 
