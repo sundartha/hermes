@@ -214,8 +214,9 @@ async function versucheFortsetzen(render, { gesendet, versucht }) {
   try {
     status = await render.ausgesetztStatus();
     if (status === true) await render.fortsetzen();
-  } catch {
-    return { gesendet, versucht: versucht || status === true };
+  } catch (fehler) {
+    const abgelehnt = String(fehler?.message ?? "").endsWith("render_antwort_unerwartet");
+    return { gesendet, versucht: versucht || (status === true && abgelehnt) };
   }
   return { gesendet: status === true || gesendet || (status === false && !versucht), versucht: versucht || status === true };
 }
@@ -262,7 +263,6 @@ async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }
-  if (ergebnis.grund !== "") await render.fortsetzen().catch(() => undefined);
   ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: vorher.commit });
   return ergebnis;
 }
