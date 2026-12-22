@@ -8,13 +8,11 @@ import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Profil = Record<string, unknown>;
-type Termin = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
 
 export interface EinstellungenZustand {
   settings: Record<string, Einstellungen>;
   profiles: Record<string, Profil>;
-  calendar: Record<string, Termin[]>;
   subIndex?: Record<string, string>;
   tenants?: MandantRef[];
 }
@@ -105,10 +103,6 @@ export function deleteProfile(state: EinstellungenZustand, tenantId: string): bo
   if (!(tenantId in state.profiles)) return false;
   Reflect.deleteProperty(state.profiles, tenantId);
   return true;
-}
-
-export function calendarFor(state: EinstellungenZustand, tenantId: string): Termin[] {
-  return (state.calendar[tenantId] ??= []);
 }
 
 export function neueBenachrichtigung({

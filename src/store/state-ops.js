@@ -2,7 +2,6 @@ import crypto from "crypto";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import {
   defaultSettingsMap,
-  calendarMap,
   emptyUsageMap,
   emptyPlatformTtsUsage,
 } from "./leerzustaende.js";
@@ -94,7 +93,7 @@ export {
   recordRelayTtsCharacters,
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
-import { settingsFor, calendarFor } from "./zustand/einstellungen.ts";
+import { settingsFor } from "./zustand/einstellungen.ts";
 import {
   bootstrapNummerAnlegen,
   bootstrapNummerAusKonfigAnlegen,
@@ -102,7 +101,6 @@ import {
 } from "./zustand/nummern.ts";
 export {
   settingsFor,
-  calendarFor,
   updateSettings,
   resolveProfile,
   bindSubToTenant,
@@ -167,7 +165,6 @@ export function makeDefaultState() {
   return {
     settings: defaultSettingsMap(),
     calls: [],
-    calendar: calendarMap(),
     usage: emptyUsageMap(),
     profiles: {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
@@ -960,20 +957,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-export function getCalendar(state, tenantId) {
-  return calendarFor(state, tenantId).sort((entryA, entryB) => entryA.start.localeCompare(entryB.start));
-}
-
-export function addCalendarEvent(state, { tenantId, title, startIso, endIso }) {
-  const ev = { id: newId("ev"), title, start: startIso, end: endIso };
-  calendarFor(state, tenantId).push(ev);
-  return ev;
-}
-
-export function findConflict(s, tenantId, startIso, endIso) {
-  return getCalendar(s, tenantId).find((ev) => ev.start < endIso && startIso < ev.end) || null;
 }
 
 export function seedBootstrapNumber(state, e164, tenantId, provider, country) {

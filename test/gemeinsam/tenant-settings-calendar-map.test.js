@@ -6,11 +6,7 @@ import {
   bindSubToTenant,
   resolveTenant,
   setProfile,
-  calendarFor,
   updateSettings,
-  addCalendarEvent,
-  getCalendar,
-  findConflict,
   tenantContext,
 } from "../../src/store/state-ops.js";
 import {
@@ -18,7 +14,6 @@ import {
 } from "../../src/begriffe/mandant.ts";
 import {
   DEFAULT_GREETING,
-  calendarMap,
   defaultSettings,
   defaultSettingsMap,
   demoCalendar,
@@ -41,38 +36,24 @@ test("settingsFor liefert verschiedene Buckets pro Tenant; updateSettings(B) lae
   assert.equal(settingsFor(s, TENANT_A).agentName, defaultSettings().agentName, "A bleibt Default");
 });
 
-test("addCalendarEvent(B) erscheint nur in calendarFor(B), nicht in calendarFor(A)", () => {
-  const s = makeDefaultState();
-  addCalendarEvent(s, {
-    tenantId: TENANT_B,
-    title: "Termin B",
-    startIso: "2030-01-01T10:00:00.000Z",
-    endIso: "2030-01-01T11:00:00.000Z",
-  });
-  assert.equal(calendarFor(s, TENANT_B).length, 1);
-  assert.equal(calendarFor(s, TENANT_B)[0].title, "Termin B");
-  assert.equal(calendarFor(s, TENANT_A).length, 0, "A-Bucket bleibt leer");
-});
-
-test("neuer Tenant ohne Bucket: settingsFor liefert frische Defaults, calendarFor eine leere Liste", () => {
+test("neuer Tenant ohne Bucket: settingsFor liefert frische Defaults", () => {
   const s = makeDefaultState();
   assert.deepEqual(settingsFor(s, TENANT_B), defaultSettings(), "frische Default-Settings");
-  assert.deepEqual(calendarFor(s, TENANT_B), [], "leere Liste (kein Owner-Demo-Kalender)");
 });
 
-test("tenantContext(owner).settings/.calendar sind die Owner-Bucket-Referenzen", () => {
+test("tenantContext(owner).settings ist die Owner-Bucket-Referenz; der Kontext fuehrt keinen Kalender", () => {
   const s = makeDefaultState();
   const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
   assert.equal(ctx.settings, settingsFor(s, BOOTSTRAP_TENANT_ID));
   assert.equal(ctx.settings, s.settings[BOOTSTRAP_TENANT_ID], "Owner-Bucket-Referenz, nicht die Map");
-  assert.equal(ctx.calendar, calendarFor(s, BOOTSTRAP_TENANT_ID));
+  assert.equal(Object.hasOwn(ctx, "calendar"), false, "der Kalender kommt nur aus der Datenbank");
 });
 
-test("tenantContext(owner) bei frischem State: settings == defaults, calendar == demoCalendar", () => {
+test("tenantContext(owner) bei frischem State: settings == defaults; der Zustand hat keinen Kalender", () => {
   const s = makeDefaultState();
   const ctx = tenantContext(s, "", BOOTSTRAP_TENANT_ID);
   assert.deepEqual(ctx.settings, defaultSettings());
-  assert.deepEqual(ctx.calendar, demoCalendar());
+  assert.equal(Object.hasOwn(s, "calendar"), false);
 });
 
 const JAHR = 2027;
@@ -106,7 +87,7 @@ test("[NIE2] defaultSettings: Rechte aus, kein language, agentStyle null, frisch
   assert.match(DEFAULT_GREETING, /transkribiert/);
 });
 
-test("[NIE3] defaultSettingsMap, calendarMap, emptyUsageMap führen nur owner und liefern neue Objekte", () => {
+test("[NIE3] defaultSettingsMap, emptyUsageMap führen nur owner und liefern neue Objekte", () => {
   const erwarteteWerte = [
     [defaultSettingsMap, defaultSettings()],
     [emptyUsageMap, emptyUsage()],
@@ -118,11 +99,6 @@ test("[NIE3] defaultSettingsMap, calendarMap, emptyUsageMap führen nur owner un
     assert.notEqual(fabrik(), karte);
     assert.notEqual(fabrik()[BOOTSTRAP_TENANT_ID], karte[BOOTSTRAP_TENANT_ID]);
   }
-  const kalender = calendarMap();
-  assert.deepEqual(Object.keys(kalender), [BOOTSTRAP_TENANT_ID]);
-  assert.equal(kalender[BOOTSTRAP_TENANT_ID].length, demoCalendar().length);
-  assert.notEqual(calendarMap(), kalender);
-  assert.notEqual(calendarMap()[BOOTSTRAP_TENANT_ID], kalender[BOOTSTRAP_TENANT_ID]);
 });
 
 const STIL_WARM = "warm-persoenlich";
