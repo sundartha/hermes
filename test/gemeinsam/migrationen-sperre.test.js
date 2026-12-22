@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { makePgStore, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
+import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { nebenherBis, starteHermesAufEchtemPostgres, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 
@@ -179,5 +181,82 @@ test(
     assert.equal(await instanz.bereit, true, instanz.ausgabe());
     await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
     assert.equal(await healthzStatus(instanz), HTTP_OK);
+  },
+);
+
+const FRISTMELDUNG = /Migrationssperre nach der Startfrist nicht frei geworden/;
+const VERSUCHE_NACH_UHRSPRUNG = 2;
+
+function zaehlenderRunner(verbindung) {
+  const versuche = { anzahl: 0, quelle: new EventEmitter() };
+  const runner = {
+    withClient: (fn) =>
+      fn({
+        query: (sql, werte) => {
+          if (sql.includes("pg_try_advisory_lock")) {
+            versuche.anzahl += 1;
+            queueMicrotask(() => versuche.quelle.emit("aenderung"));
+          }
+          return verbindung.query(sql, werte);
+        },
+        exec: (sql) => verbindung.query(sql),
+      }),
+  };
+  return { runner, versuche };
+}
+
+function verfolge(lauf, versuche) {
+  const stand = { fehler: null, fertig: false };
+  lauf.then(
+    () => {
+      stand.fertig = true;
+    },
+    (fehler) => {
+      stand.fertig = true;
+      stand.fehler = fehler;
+    },
+  ).finally(() => versuche.quelle.emit("aenderung"));
+  return stand;
+}
+
+test(
+  "Startfrist: bleibt die Migrationssperre belegt, wartet der Start bis knapp vor der Startfrist weiter und bricht ab der Startfrist mit Fehler ab",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const db = await echteDatenbank(t);
+    if (!db) return;
+    const halter = await db.verbinden();
+    await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
+    const { runner, versuche } = zaehlenderRunner(await db.verbinden());
+    const store = makePgStore(runner);
+    const log = t.mock.method(console, "log", () => queueMicrotask(() => versuche.quelle.emit("aenderung")));
+    steuereTestUhr({ art: "anhalten" });
+
+    const lauf = store.init();
+    const stand = verfolge(lauf, versuche);
+    const gemeldet = () => log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
+    await warteBis(t, { quellen: [versuche.quelle] }, () => gemeldet() || stand.fertig);
+    assert.ok(gemeldet(), "bei belegter Sperre meldet der Start die Wartezeile");
+
+    steuereTestUhr({ art: "vorstellen", ms: POOL_GRENZEN.startStatementTimeoutMs - 1 });
+    const vorKurzVorFrist = versuche.anzahl;
+    await warteBis(
+      t,
+      { quellen: [versuche.quelle] },
+      () => stand.fertig || versuche.anzahl >= vorKurzVorFrist + VERSUCHE_NACH_UHRSPRUNG,
+    );
+    assert.equal(stand.fehler, null, `eine Millisekunde vor der Startfrist bricht der Start nicht ab: ${stand.fehler}`);
+    assert.equal(stand.fertig, false, "solange die Sperre belegt ist, wird der Start nicht fertig");
+
+    steuereTestUhr({ art: "vorstellen", ms: 1 });
+    const vorFrist = versuche.anzahl;
+    await warteBis(
+      t,
+      { quellen: [versuche.quelle] },
+      () => stand.fertig || versuche.anzahl >= vorFrist + VERSUCHE_NACH_UHRSPRUNG,
+    );
+    assert.equal(stand.fertig, true, "ab der Startfrist fragt der Start die Sperre nicht weiter ab, sondern bricht ab");
+    assert.match(String(stand.fehler?.message), FRISTMELDUNG);
+    await assert.rejects(lauf, FRISTMELDUNG);
   },
 );
