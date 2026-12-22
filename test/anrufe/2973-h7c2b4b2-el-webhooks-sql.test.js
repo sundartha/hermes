@@ -442,7 +442,8 @@ test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon b
 test("H7c2b4b2-16: schlägt die Abfrage nach den laufenden Anrufen fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
-  const { runner } = await zweiInstanzen();
+  const { a, runner } = await zweiInstanzen();
+  await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   const kaputt = {
     withClient: (fn) =>
       runner.withClient((client) =>
@@ -454,12 +455,11 @@ test("H7c2b4b2-16: schlägt die Abfrage nach den laufenden Anrufen fehl, lehnt a
   };
   const b = makePgStore(kaputt);
   await b.init();
-  nurImSpeicher(b, { elevenlabsConversationId: KONVERSATION });
   await assert.rejects(b.aktiveAnrufeAlle(), { message: "vorhanden-abfrage-kaputt" });
   assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "vorhanden-abfrage-kaputt"]]);
 });
 
-test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
+test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten mit laufendem Anruf fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
   const fehlerLog = [];
   t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
   const { runner } = await zweiInstanzen();
@@ -468,7 +468,7 @@ test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten fehl, lehnt aktiveAnr
       runner.withClient((client) =>
         fn({
           query: (sql, werte) =>
-            sql.includes("FROM tenant ORDER BY id") ? Promise.reject(new Error("mandanten-abfrage-kaputt")) : client.query(sql, werte),
+            sql.includes("FROM anruf_frist WHERE art = 'beginn'") ? Promise.reject(new Error("mandanten-abfrage-kaputt")) : client.query(sql, werte),
         }),
       ),
   };

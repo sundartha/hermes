@@ -195,6 +195,12 @@ const WORT_NUR_IN_EINTRAEGE = [
       "conversation_config_override schreiben nur der Anrufstart (src/elevenlabs/outbound.js), die Init-Antwort (src/elevenlabs/inbound-initiation.ts) und das Schema in src/elevenlabs/wirksame-stimme.ts; seine Sprechtexte prüft src/elevenlabs/sprechtext.ts. Lesen bleibt überall erlaubt.",
   },
   {
+    name: "sitzungssperre",
+    nurIn: ["src/db/migrate.js", "src/store/start-sperre.js"],
+    meldung:
+      "Sperren, die an der Verbindung hängen, gibt es nur beim Start (src/store/start-sperre.js) und bei der Migration (src/db/migrate.js); im Anrufstart gilt pg_advisory_xact_lock, das mit der Transaktion endet, auch hinter PgBouncer.",
+  },
+  {
     name: "anbieter-auflegen",
     art: "eigenschaft",
     nurIn: ["src/telephony/call-termination.ts", "src/telephony/adapters/telnyx/voice.js"],

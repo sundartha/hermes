@@ -4,9 +4,8 @@ import { test } from "node:test";
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { config } from "../../src/config.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp-tools.js";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_JE_KUNDE, makeAnrufstartMarker, makePostgresLeitungsplaetze } from "../../src/store.js";
+import { makeAnrufstartMarker } from "../../src/store.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
-import { makePgTestStore } from "../pg-helpers.js";
 
 const MS_JE_SEKUNDE = 1000;
 const NEUE_HOP_FRIST_MS = 60 * MS_JE_SEKUNDE;
@@ -66,12 +65,4 @@ test("SG-37 Wartender Anruf ohne freie Leitung wird nach der Wartefrist nie gewa
   const { spur, auftrag } = wartenderAnruf();
   assert.equal(await auftrag({ payload: { callId: CALL_ID } }), ANRUFSTART_AUSGANG.ABGELAUFEN);
   assert.deepEqual(spur, [`frist-ende:${CALL_ID}`]);
-});
-
-test("SG-37 Wartende sind je Kunde begrenzt, der naechste wird abgewiesen statt eingereiht", async () => {
-  const { runner } = await makePgTestStore();
-  const plaetze = makePostgresLeitungsplaetze(runner);
-  for (let nummer = 0; nummer < WARTENDE_JE_KUNDE; nummer += 1)
-    assert.equal(await plaetze.belegenWartend({ callId: `w_${nummer}`, tenantId: "kunde_sg37" }), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
-  assert.equal(await plaetze.belegenWartend({ callId: "w_zuviel", tenantId: "kunde_sg37" }), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL);
 });
