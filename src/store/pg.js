@@ -473,13 +473,26 @@ function offeneNummer(zustand, e164) {
   return zustand.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === NUMBER_STATUS.ACTIVE && (nummernSchreiber.istNeu(nummer) || nummernSchreiber.istOffen(nummer))) ?? null;
 }
 
+async function offeneNummerLesbar(zustand, e164, nummernSql) {
+  const kopie = offeneNummer(zustand, e164);
+  if (!kopie) return null;
+  if (nummernSchreiber.istNeu(kopie)) return kopie;
+  try {
+    const status = await nummernSql.nummerStatus({ tenantId: kopie.tenantId, numberId: kopie.id });
+    return status === null || status === NUMBER_STATUS.ACTIVE ? kopie : null;
+  } catch (fehler) {
+    console.error("[pg] nummer nachladen fehlgeschlagen:", fehler.message);
+    return null;
+  }
+}
+
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
       if (!e164) return null;
-      const nummer = offeneNummer(requireState(), e164) ?? (await nummernSql.nummerZurRufnummer(e164));
+      const nummer = (await offeneNummerLesbar(requireState(), e164, nummernSql)) ?? (await nummernSql.nummerZurRufnummer(e164));
       if (!nummer) return null;
       const geladen = await innerhalbFrist(
         ensureTenantLaden({ requireState, runner, anleger }, nummer.tenantId),
