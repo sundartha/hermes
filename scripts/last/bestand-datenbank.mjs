@@ -73,11 +73,12 @@ export function zaehleBestand(verbindung) {
 const TABELLEN_SQL = "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name";
 
 async function loescheMandant(verbindung, tabellen, mandant) {
-  await verbindung.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
-  for (const tabelle of tabellen) {
-    await verbindung.query(`DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = $1`, [mandant]);
-  }
-  await verbindung.query("DELETE FROM tenant WHERE id = $1", [mandant]);
+  const anweisungen = [
+    `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
+    ...tabellen.map((tabelle) => `DELETE FROM ${verbindung.escapeIdentifier(tabelle)} WHERE tenant_id = ${verbindung.escapeLiteral(String(mandant))}`),
+    `DELETE FROM tenant WHERE id = ${verbindung.escapeLiteral(String(mandant))}`,
+  ];
+  await verbindung.query(anweisungen.join("; "));
 }
 
 async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {

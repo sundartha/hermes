@@ -266,7 +266,16 @@ function loeschen(_stufe, kontext) {
   );
 }
 
-const MODI = Object.freeze({ loeschen, vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
+function fortsetzenFallsAusgesetzt(_stufe, kontext) {
+  const { renderSchluessel } = leseWerte(kontext.umgebung, { renderSchluessel: LOESCHEN_GEHEIMNISSE.renderSchluessel });
+  return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async () => {
+    const render = await kontext.oeffneRender(renderSchluessel);
+    if (await render.istAusgesetzt()) await render.fortsetzen();
+    return EXIT_GRUEN;
+  });
+}
+
+const MODI = Object.freeze({ loeschen, fortsetzen: fortsetzenFallsAusgesetzt, vorbereiten, teil: (stufe, kontext) => meldeGrund(kontext, () => teil(stufe, kontext)), abschliessen });
 
 function standardWerkzeuge() {
   return {
@@ -287,7 +296,7 @@ function standardWerkzeuge() {
 export function fuehreBestandAus(modus, optionen = {}) {
   if (!Object.hasOwn(MODI, modus)) return Promise.reject(new Error("Staging-Lastlauf abgebrochen: modus_unbekannt"));
   const kontext = { ...standardWerkzeuge(), ...optionen };
-  return Promise.resolve().then(() => MODI[modus](modus === "loeschen" ? "" : leseStufe(kontext.umgebung), kontext));
+  return Promise.resolve().then(() => MODI[modus](["loeschen", "fortsetzen"].includes(modus) ? "" : leseStufe(kontext.umgebung), kontext));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

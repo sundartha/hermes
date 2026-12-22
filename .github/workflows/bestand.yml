@@ -139,3 +139,10 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs loeschen
+
+      - name: Staging fortsetzen, falls noch ausgesetzt
+        if: ${{ always() }}
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/bestand.mjs fortsetzen
