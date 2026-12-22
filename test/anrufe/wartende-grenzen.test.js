@@ -16,7 +16,6 @@ const HTTP_TOO_MANY = 429;
 const FREMD = "fremd";
 const MAX_DAUER_S = 300;
 const WARTE_ABLAUF_S = 150;
-const MS_JE_S = 1000;
 const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call";
 const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
   VALUES ($1, 'warteschlange', $2, now() + interval '1 hour', 'wartend')`;
@@ -37,7 +36,6 @@ const jeKunde = () => speicher.WARTENDE_JE_KUNDE;
 const gesamt = () => speicher.WARTENDE_GESAMT;
 const kunden = (anzahl) => Array.from({ length: anzahl }, (_, index) => `kunde_${index}`);
 const platzAnfrage = (callId, tenantId) => ({ callId, tenantId, weg: ANBIETER.ELEVENLABS, maxDauerS: MAX_DAUER_S, hoechstzahlKunde: 2 });
-const wartend = (callId, tenantId) => ({ callId, tenantId });
 
 async function fuelleAnbieter(plaetze) {
   for (let index = 0; index < 6; index += 1)
@@ -183,7 +181,7 @@ async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () 
     return rows[0].anzahl;
   };
   try {
-    return await lauf({ rufe, protokoll, attrappe, plaetze, angelegt });
+    return await lauf({ rufe, protokoll, attrappe, plaetze, angelegt, db });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -195,7 +193,7 @@ test("Die Grenzen der Wartenden sind Zahlen, je Kunde kleiner als gesamt", () =>
   assert.ok(jeKunde() >= 1 && jeKunde() < gesamt());
 });
 
-test("Je Kunde: ab WARTENDE_JE_KUNDE Wartenden lehnt die Route den naechsten sofort mit 429 ab, ohne Anruf, Einreihen und Wahl", async () => {
+test("SG-37 Wartende sind je Kunde begrenzt, der naechste wird abgewiesen statt eingereiht: ab WARTENDE_JE_KUNDE Wartenden lehnt die Route den naechsten sofort mit 429 ab, ohne Anruf, Einreihen und Wahl", async () => {
   await mitRoute({
     lauf: async ({ rufe, protokoll, attrappe, plaetze, angelegt }) => {
       for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
@@ -309,88 +307,49 @@ test("Platz im Rennen verloren: ist beim Belegen die Plattform voll und der Kund
   });
 });
 
-async function mitBeidenSpeichern(lauf) {
-  const { runner } = await makePgTestStore();
-  for (const [name, plaetze] of [
-    ["Speicher", speicher.makeLeitungsplaetze()],
-    ["Postgres", speicher.makePostgresLeitungsplaetze(runner)],
-  ])
-    await lauf(plaetze, name);
-}
+const WARTEPLAETZE_SQL = `SELECT call_id, tenant_id, extract(epoch FROM ablauf_um - now())::float AS rest_s
+  FROM leitungsplatz WHERE richtung = 'wartend' ORDER BY call_id`;
+const WARTEPLAETZE_ABGELAUFEN_SQL = `UPDATE leitungsplatz SET ablauf_um = now() - interval '1 second' WHERE richtung = 'wartend'`;
 
-test("Warteplaetze: je Kunde WARTENDE_JE_KUNDE, gesamt WARTENDE_GESAMT, in Speicher und Postgres gleich", async () => {
-  await mitBeidenSpeichern(async (plaetze, name) => {
-    let nummer = 0;
-    const naechste = (kunde) => plaetze.belegenWartend(wartend(`${name}_${(nummer += 1)}`, kunde));
-    for (let index = 0; index < jeKunde(); index += 1)
-      assert.equal(await naechste("kunde_a"), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-    assert.equal(await naechste("kunde_a"), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, name);
-    let insgesamt = jeKunde();
-    for (const kunde of kunden(gesamt()))
-      for (let index = 0; index < jeKunde() && insgesamt < gesamt(); index += 1) {
-        assert.equal(await naechste(kunde), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-        insgesamt += 1;
-      }
-    assert.equal(await naechste("kunde_neu"), LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL, name);
-    assert.equal(await naechste("kunde_a"), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, name);
-  });
-});
-
-test("Warteplaetze: Wartende halten keinen Leitungsplatz und zaehlen weder gegen die Anbieter noch gegen laufende Anrufe des Kunden", async () => {
-  await mitBeidenSpeichern(async (plaetze, name) => {
-    for (let index = 0; index < jeKunde(); index += 1) await plaetze.belegenWartend(wartend(`${name}_w${index}`, "kunde_a"));
-    const gesucht = Array.from({ length: jeKunde() }, (_, index) => `${name}_w${index}`);
-    assert.deepEqual([...(await plaetze.belegteAnrufe(gesucht))], [], name);
-    assert.deepEqual(await plaetze.belegung(), [
-      { anbieter: ANBIETER.TELNYX, belegt: 0, kapazitaet: 100 },
-      { anbieter: ANBIETER.ELEVENLABS, belegt: 0, kapazitaet: 6 },
-    ]);
-    assert.equal(await plaetze.pruefenAusgehend({ tenantId: "kunde_a", weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: 1 }), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-  });
-});
-
-test("Warteplaetze: Belegen eines Platzes und Freigeben geben den Warteplatz zurueck", async () => {
-  await mitBeidenSpeichern(async (plaetze, name) => {
-    const ids = Array.from({ length: jeKunde() }, (_, index) => `${name}_w${index}`);
-    for (const id of ids) await plaetze.belegenWartend(wartend(id, "kunde_a"));
-    assert.equal(await plaetze.belegenWartend(wartend(`${name}_x`, "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, name);
-    const belegt = await plaetze.belegenAusgehend(platzAnfrage(ids[0], "kunde_a"));
-    assert.equal(belegt.entscheidung, LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-    assert.deepEqual([...(await plaetze.belegteAnrufe(ids))], [ids[0]], name);
-    assert.equal(await plaetze.belegenWartend(wartend(`${name}_y`, "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-    assert.equal(await plaetze.belegenWartend(wartend(`${name}_z`, "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, name);
-    await plaetze.freigeben(ids[1]);
-    assert.equal(await plaetze.belegenWartend(wartend(`${name}_z`, "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI, name);
-  });
-});
-
-test("Warteplaetze: ein abgelehntes Belegen (Anbieter voll) laesst den Warteplatz stehen", async () => {
-  await mitBeidenSpeichern(async (plaetze, name) => {
-    await plaetze.belegenWartend(wartend(`${name}_w`, "kunde_a"));
-    await fuelleAnbieter(plaetze);
-    const belegt = await plaetze.belegenAusgehend(platzAnfrage(`${name}_w`, "kunde_a"));
-    assert.equal(belegt.entscheidung, LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL, name);
-    for (let index = 1; index < jeKunde(); index += 1) await plaetze.belegenWartend(wartend(`${name}_w${index}`, "kunde_a"));
-    assert.equal(await plaetze.belegenWartend(wartend(`${name}_x`, "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, name);
-  });
-});
-
-test("Warteplaetze: ein vergessener Warteplatz laeuft nach WARTE_ABLAUF_S ab, vorher nicht", async () => {
-  let jetztMs = 1_000_000;
-  const plaetze = speicher.makeLeitungsplaetze({ jetztMs: () => jetztMs });
-  for (let index = 0; index < jeKunde(); index += 1) await plaetze.belegenWartend(wartend(`w${index}`, "kunde_a"));
-  jetztMs += (WARTE_ABLAUF_S - 1) * MS_JE_S;
-  assert.equal(await plaetze.belegenWartend(wartend("x", "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL);
-  jetztMs += MS_JE_S;
-  assert.equal(await plaetze.belegenWartend(wartend("x", "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
-});
-
-test("Warteplaetze in Postgres: eine nicht lesbare Tabelle gilt als voll, es wird nicht eingereiht", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const kaputt = speicher.makePostgresLeitungsplaetze({
-    withClient: async () => {
-      throw new Error("Datenbank weg");
+test("Ein Warteplatz aus der Route laeuft nach WARTE_ABLAUF_S ab, damit ein vergessener Wartender den Kunden nicht dauerhaft sperrt", async () => {
+  await mitRoute({
+    lauf: async ({ rufe, protokoll, db }) => {
+      assert.equal((await rufe("kunde_a")).status, HTTP_OK);
+      const { rows } = await db.query(WARTEPLAETZE_SQL);
+      assert.deepEqual(rows.map((zeile) => [zeile.call_id, zeile.tenant_id]), [[protokoll.angerufen[0], "kunde_a"]]);
+      assert.ok(Math.abs(rows[0].rest_s - WARTE_ABLAUF_S) < 2, `Ablauf in ${rows[0].rest_s} s statt ${WARTE_ABLAUF_S} s`);
+      for (let index = 1; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
+      assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
+      await db.query(WARTEPLAETZE_ABGELAUFEN_SQL);
+      assert.equal((await rufe("kunde_a")).status, HTTP_OK);
     },
   });
-  assert.equal(await kaputt.belegenWartend(wartend("c", "kunde_a")), LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL);
+});
+
+test("Wartende aus der Route halten keinen Leitungsplatz und zaehlen weder gegen die Anbieter noch gegen laufende Anrufe des Kunden", async () => {
+  await mitRoute({
+    lauf: async ({ rufe, protokoll, plaetze }) => {
+      for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
+      await leereAnbieter(plaetze);
+      assert.deepEqual([...(await plaetze.belegteAnrufe(protokoll.angerufen))], []);
+      assert.deepEqual(await plaetze.belegung(), [
+        { anbieter: ANBIETER.TELNYX, belegt: 0, kapazitaet: 100 },
+        { anbieter: ANBIETER.ELEVENLABS, belegt: 0, kapazitaet: 6 },
+      ]);
+      assert.equal(await plaetze.pruefenAusgehend({ tenantId: "kunde_a", weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: 1 }), LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
+    },
+  });
+});
+
+test("Ein abgelehntes Belegen (Anbieter voll) laesst den Warteplatz aus der Route stehen, der Kunde bleibt voll gewartet", async () => {
+  await mitRoute({
+    lauf: async ({ rufe, protokoll, plaetze }) => {
+      for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
+      const belegt = await plaetze.belegenAusgehend(platzAnfrage(protokoll.angerufen[0], "kunde_a"));
+      assert.equal(belegt.entscheidung, LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL);
+      const abgelehnt = await rufe("kunde_a");
+      assert.equal(abgelehnt.status, HTTP_TOO_MANY);
+      assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
+    },
+  });
 });

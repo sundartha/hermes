@@ -92,7 +92,6 @@ async function postBeiVollerPlattformOhneWarteschlange(sprache, warteplatz = LEI
       leitungsplaetze: {
         pruefenAusgehend: async () => voll,
         belegenAusgehend: async () => ({ entscheidung: voll }),
-        belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
         freigeben: () => {},
       },
       config: withConfigNamespaces({
