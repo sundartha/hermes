@@ -127,18 +127,9 @@ async function ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe) {
   if (await nutzungsereignisse.schreibenEinmal(ereignis)) ereignisseUebernehmen(state.usageEvents, [ereignis]);
 }
 
-const anrufpauseJeZustand = new WeakMap();
-
 export { macheRueckfrageSql };
 
-export function anrufpauseGelesenVon(zustand) {
-  return anrufpauseJeZustand.get(zustand).lesen();
-}
-
-export function anrufpauseSetzen(speicher, an) {
-  const { schreiben } = anrufpauseJeZustand.get(speicher.load());
-  return ops.anrufpauseSetzen(speicher, an, schreiben);
-}
+export const anrufpauseWegeVon = ({ anrufpauseGelesen, anrufpauseSetzen }) => ({ anrufpauseGelesen, anrufpauseSetzen });
 
 const nummernSchreiber = macheNummernSchreiber({
   e164: "e164",
@@ -168,7 +159,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
+function anbinden(zustand, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
   nutzungJeZustand.set(zustand, nutzung);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
@@ -178,7 +169,6 @@ function anbinden(zustand, { einstellungen, profil, anrufpause, mandant, nutzung
       return lesbar;
     },
   });
-  anrufpauseJeZustand.set(zustand, anrufpause);
   mandantJeZustand.set(zustand, mandant);
 }
 
@@ -226,7 +216,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, anrufpause: macheAnrufpauseSql(optionen), mandant, nutzung, ereignisPflicht, ereignisEinmal });
+    anbinden(state, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal });
     return state;
   }
 
@@ -256,6 +246,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   }
 
   const optionen = { einreihen, runner, requireState, fristMs: einstellungenFristMs };
+  const anrufpause = macheAnrufpauseSql(optionen);
   const einstellungen = macheEinstellungenSchreiber(optionen);
   const mandant = macheMandantSql({ ...optionen, stammdatenSpalten: STAMMDATEN_SPALTEN });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
@@ -290,6 +281,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     load: () => requireState(),
     save,
     drainFlushes,
+    anrufpauseGelesen: anrufpause.lesen,
+    anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
@@ -1137,7 +1130,6 @@ async function hydrate(client) {
     await hydrateTenant(client, state, tenant.id);
   }
   state.profiles = await hydrateProfiles(client);
-  state.anrufpause = await hydrateAnrufpause(client);
   state.outageAlerts = await hydrateOutageAlerts(client);
   await hydrateSubIndex(client, state);
   return state;
@@ -1146,11 +1138,6 @@ async function hydrate(client) {
 async function hydrateProfiles(client) {
   const rows = (await client.query(`SELECT tenant_id, data FROM profile`)).rows;
   return Object.fromEntries(rows.map((r) => [r.tenant_id, r.data]));
-}
-
-async function hydrateAnrufpause(client) {
-  const { rows } = await client.query(`SELECT an FROM platform_anrufpause WHERE id = 1`);
-  return rows[0]?.an === true;
 }
 
 async function hydrateOutageAlerts(client) {

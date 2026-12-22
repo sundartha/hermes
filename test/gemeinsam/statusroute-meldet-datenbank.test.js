@@ -331,14 +331,14 @@ test("[NIE6] der Status-Schluessel oeffnet /intern/anrufpause weder lesend noch 
     mitApp(t, async (basis) => ({
       statusLesen: await abrufen(basis, { pfad: ANRUFPAUSE_PATH }),
       statusSchreiben: await abrufen(basis, { pfad: ANRUFPAUSE_PATH, koerper: { an: true } }),
-      pauseNachStatusSchluessel: speicher.anrufpauseAktiv(),
+      pauseNachStatusSchluessel: await speicher.anrufpauseGelesen(),
       deployLesen: await abrufen(basis, { pfad: ANRUFPAUSE_PATH, authorization: deploy }),
       deploySchreiben: await abrufen(basis, {
         pfad: ANRUFPAUSE_PATH,
         authorization: deploy,
         koerper: { an: true },
       }),
-      pauseNachDeployToken: speicher.anrufpauseAktiv(),
+      pauseNachDeployToken: await speicher.anrufpauseGelesen(),
       zurueck: await abrufen(basis, {
         pfad: ANRUFPAUSE_PATH,
         authorization: deploy,

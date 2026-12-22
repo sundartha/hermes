@@ -1,4 +1,3 @@
-import * as anrufpause from "./anrufpause.js";
 import * as nummern from "./nummern.ts";
 
 export function zustandsFunktionen(speicher) {
@@ -9,7 +8,6 @@ export function zustandsFunktionen(speicher) {
     return ergebnis;
   };
   return {
-    anrufpauseAktiv: lesend(anrufpause.anrufpauseAktiv),
     registrierungAnhaengen: schreibend(nummern.registrierungAnhaengen),
     nummerntauschKandidaten: lesend(nummern.nummerntauschKandidaten),
     ersatzNummerAnfordern: schreibend(nummern.ersatzNummerAnfordern),
