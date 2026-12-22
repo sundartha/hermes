@@ -14,6 +14,7 @@ process.env.TELNYX_ACCOUNT_SID = "acct_law21";
 process.env.FAKE_ORIGINATE = "false";
 
 const { registerTools } = await import("../../src/mcp-tools.js");
+const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 const { voiceControl } = await import("../../src/telephony/registry.ts");
 
 const AUDIO_NAME = /audio|recording|base64/i;
@@ -86,7 +87,7 @@ async function withGateway(fn) {
 
 async function withMcpClient(fn) {
   const server = new McpServer({ name: "hermes-law-21", version: "0.0.0" });
-  registerTools(server, { consultAllowed: true, uiHost: { enabled: true }, language: "en" });
+  registerTools(server, mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "en" }));
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-law-21-client", version: "0.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

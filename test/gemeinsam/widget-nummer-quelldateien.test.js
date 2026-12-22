@@ -5,6 +5,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { widgetSeite } from "../../src/ui/registry.ts";
 import { fluegelBrowser } from "../helpers/fluegel-browser.js";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
@@ -163,7 +164,7 @@ async function ausgelieferteRessource() {
       ressourcen.push({ name, uri, lesen });
     },
   };
-  registerTools(server, { uiHost: { enabled: true }, language: "en" });
+  registerTools(server, mitTexterzeugung({ uiHost: { enabled: true }, language: "en" }));
   const ressource = ressourcen.find(({ name }) => name === KARTE);
   assert.ok(ressource, "die Karte my-number ist als MCP-Ressource registriert");
   const { contents } = await ressource.lesen();

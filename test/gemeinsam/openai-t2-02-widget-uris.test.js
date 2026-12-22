@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import {
   WIDGET_AGENT_STATUS,
   WIDGET_MY_NUMBER,
@@ -55,7 +56,7 @@ async function angemeldeteWidgets() {
       ressourcen[name] = { uri, lesen };
     },
   };
-  registerTools(server, { uiHost: { enabled: true }, language: "en" });
+  registerTools(server, mitTexterzeugung({ uiHost: { enabled: true }, language: "en" }));
   for (const eintrag of Object.values(ressourcen)) eintrag.html = await gelesenerText(eintrag.lesen);
   return { ressourcen, werkzeuge };
 }

@@ -325,6 +325,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
 
 test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felder, NICHT facts/evidence", async () => {
   const { registerTools } = await import("../../src/mcp-tools.js");
+  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const RICH_TRANSCRIPT = {
     status: "completed",
     transcript: [{ role: "agent", text: "x" }],
@@ -358,7 +359,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
       },
       registerResource() {},
     };
-    registerTools(fakeServer, undefined);
+    registerTools(fakeServer, mitTexterzeugung(undefined));
     const { handler } = tools.get("get_call_result");
     const result = await handler({ call_id: "call_1", language: "en" });
 
@@ -416,6 +417,7 @@ test("unlesbare Modellantwort: ein Anbieter-Text bleibt erhalten", async () => {
 test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, keine Meldung mit dem Antworttext, MCP-Ergebnis ohne Antworttext", async () => {
   const { makeCallFinish } = await import("../../src/telephony/call-finish.ts");
   const { registerTools } = await import("../../src/mcp-tools.js");
+  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   mockDecision = ABGESCHNITTEN;
   const gemeldet = [];
   const finish = makeCallFinish({
@@ -447,7 +449,7 @@ test("unlesbare Modellantwort bei eingehendem Anruf: keine Zusammenfassung, kein
   process.env.GATEWAY_URL = `http://127.0.0.1:${gwServer.address().port}`;
   try {
     const tools = new Map();
-    registerTools({ registerTool: (name, config, handler) => tools.set(name, { handler }), registerResource() {} }, undefined);
+    registerTools({ registerTool: (name, config, handler) => tools.set(name, { handler }), registerResource() {} }, mitTexterzeugung(undefined));
     for (const name of ["get_call_result", "get_call_status"]) {
       const antwort = await tools.get(name).handler({ call_id: INBOUND_ID, language: "en" });
       assert.ok(!JSON.stringify(antwort).includes("Der Anrufer wollte"), `${name}: ${JSON.stringify(antwort)}`);

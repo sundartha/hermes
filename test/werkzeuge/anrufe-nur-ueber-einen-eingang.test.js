@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ESLint } from "eslint";
+
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
 
@@ -27,11 +29,24 @@ const SPAETER_NACH_BEGRIFFE = ["src/call-result.ts", "src/telephony/failure-reas
 
 const NAMEN_DES_EINGANGS = [
   "ergebnisZustand",
+  "erzeugeTexte",
   "isSubstantialCallerText",
   "placeCallHopFristMs",
   "terminLage",
-  "texteFuer",
 ];
+
+const MCP = "mcp";
+const TEXTERZEUGUNG = "src/anrufe/texte-erzeugen.ts";
+const REGEL_MODULWEITE_SAMMLUNG = "hermes/modulweite-sammlung";
+const BESTAND_MODULWEITE_SAMMLUNG = "tools/basis/modulweite-sammlung.json";
+const MCP_DATEIEN_MIT_WERTEN_AUS_ANRUFE = ["src/mcp/anruf-ergebnis.ts", "src/mcp/gateway.ts"];
+const NUTZER_DER_TEXTERZEUGUNG_IN_MCP = [
+  "src/mcp/status.ts",
+  "src/mcp/widget-beschriftungen.ts",
+  "src/mcp/anruf-lesen.ts",
+  "src/mcp/anruf-starten.ts",
+];
+const DIENSTE_DER_TEXTERZEUGUNG = ["texteFuer", "zusammenfassungIn"];
 
 const GESTRICHENE_EINGAENGE = [
   "src/anrufe/texte-erzeugen.ts",
@@ -87,11 +102,11 @@ function befunde(importe) {
 const keinEingangZeilen = (zeilen) =>
   zeilen.filter((zeile) => zeile.includes(`ist kein Eingang von ${ANRUFE}`));
 
-function importZiele() {
+function importZiele(dateien = NUTZER_DES_EINGANGS) {
   const ausgabe = execFileSync(
     join(WURZEL, "node_modules/.bin/depcruise"),
     [
-      ...NUTZER_DES_EINGANGS,
+      ...dateien,
       "--config",
       ".dependency-cruiser.cjs",
       "--output-type",
@@ -101,11 +116,17 @@ function importZiele() {
   );
   const { modules } = JSON.parse(ausgabe);
   return modules
-    .filter(({ source }) => NUTZER_DES_EINGANGS.includes(source))
+    .filter(({ source }) => dateien.some((pfad) => (pfad.endsWith("/") ? source.startsWith(pfad) : source === pfad)))
     .flatMap(({ source, dependencies }) =>
-      dependencies.map(({ resolved }) => ({ von: source, nach: resolved })),
+      dependencies.map(({ resolved, dependencyTypes }) => ({
+        von: source,
+        nach: resolved,
+        nurTyp: dependencyTypes.includes("type-only"),
+      })),
     );
 }
+
+const quellenVon = (name) => roh.bausteine.find((eintrag) => eintrag.baustein === name).quellen;
 
 test("Anrufe-Eingang: eingaenge von anrufe nennt src/anrufe/eingang.ts", () => {
   assert.ok(
@@ -181,5 +202,52 @@ test("Anrufe-Eingang: der Eingang reicht genau die Namen weiter, die MCP und Pos
     Object.keys(eingang).toSorted(),
     NAMEN_DES_EINGANGS,
     `${EINGANG} reicht genau ${NAMEN_DES_EINGANGS.join(", ")} weiter`,
+  );
+});
+
+test("Anrufe-Eingang: erzeugeTexte aus dem Eingang baut je Aufruf ein eigenes Objekt mit texteFuer und zusammenfassungIn", async () => {
+  const { erzeugeTexte } = await import("../../src/anrufe/eingang.ts").catch(() => ({}));
+  assert.equal(typeof erzeugeTexte, "function", `${EINGANG} reicht die Erzeugerfunktion erzeugeTexte weiter`);
+  const erstes = erzeugeTexte();
+  const zweites = erzeugeTexte();
+  for (const name of DIENSTE_DER_TEXTERZEUGUNG) {
+    assert.equal(typeof erstes?.[name], "function", `das Objekt aus erzeugeTexte() hat die Funktion ${name}`);
+  }
+  assert.notEqual(erstes, zweites, "jeder Aufruf von erzeugeTexte() baut ein neues Objekt, kein geteiltes Modulobjekt");
+});
+
+test("Anrufe-Eingang: die MCP-Werkzeuge bekommen die Texterzeugung übergeben und laden den Eingang dafür höchstens als Typ", () => {
+  const mcpDateien = quellenVon(MCP);
+  const mitWert = importZiele(mcpDateien)
+    .filter(({ von, nach, nurTyp }) => bausteinVon(von) === MCP && nach === EINGANG && !nurTyp)
+    .map(({ von }) => von)
+    .filter((von) => !MCP_DATEIEN_MIT_WERTEN_AUS_ANRUFE.includes(von));
+  assert.deepEqual(
+    mitWert,
+    [],
+    `außer ${MCP_DATEIEN_MIT_WERTEN_AUS_ANRUFE.join(" und ")} lädt keine Datei von mcp ${EINGANG} als Wert, so erzeugt keine ein eigenes Objekt der Texterzeugung; gefunden: ${mitWert.join(", ")}`,
+  );
+  const ohneUebergabe = importZiele(NUTZER_DER_TEXTERZEUGUNG_IN_MCP)
+    .filter(({ nach, nurTyp }) => nach === EINGANG && !nurTyp)
+    .map(({ von }) => von);
+  assert.deepEqual(ohneUebergabe, [], `${NUTZER_DER_TEXTERZEUGUNG_IN_MCP.join(", ")} laden ${EINGANG} höchstens als Typ`);
+});
+
+test("Anrufe-Eingang: src/anrufe/texte-erzeugen.ts hat keine modulweite Map und kein modulweites Set, auch wenn die Regel für src/anrufe/** gilt", async () => {
+  const eslint = new ESLint({
+    cwd: WURZEL,
+    overrideConfig: {
+      files: ["src/anrufe/**/*.ts"],
+      rules: { [REGEL_MODULWEITE_SAMMLUNG]: ["error", { bestand: BESTAND_MODULWEITE_SAMMLUNG }] },
+    },
+  });
+  const [ergebnis] = await eslint.lintFiles([join(WURZEL, TEXTERZEUGUNG)]);
+  const meldungen = ergebnis.messages
+    .filter((meldung) => meldung.ruleId === REGEL_MODULWEITE_SAMMLUNG)
+    .map((meldung) => `${TEXTERZEUGUNG}:${String(meldung.line)}`);
+  assert.deepEqual(
+    meldungen,
+    [],
+    `die laufenden Übersetzungen, Zusammenfassungen und Sperrzeiten leben im Objekt aus erzeugeTexte(), nicht auf Modulebene; gefunden: ${meldungen.join(", ")}`,
   );
 });

@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
 import {
@@ -143,7 +144,7 @@ function captureRegisterToolHandlers(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 
@@ -191,7 +192,7 @@ test("P2 (Schritt 12): cancel_call und list_action_items arbeiten und liefern da
 
 test("P2 (Schritt 13): stdio-Pfad (echtes SDK, InMemoryTransport) traegt title + toolInvocation genau wie ueber HTTP", async () => {
   const server = new McpServer({ name: "hermes-p2-test", version: "0.0.0" });
-  registerTools(server, { uiHost: { enabled: true } });
+  registerTools(server, mitTexterzeugung({ uiHost: { enabled: true } }));
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-p2-test-client", version: "0.0.0" });
@@ -213,12 +214,15 @@ test("P2 (Schritt 13): stdio-Pfad (echtes SDK, InMemoryTransport) traegt title +
 
 test("P2 (Schritt 14): Skybridge-Caps im uiHost aendern nichts - place_call traegt _meta.ui.resourceUri + toolInvocation, KEIN openai/outputTemplate", async () => {
   const server = new McpServer({ name: "hermes-p2-test", version: "0.0.0" });
-  registerTools(server, {
-    uiHost: {
-      enabled: true,
-      capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [CHATGPT_UI_MIME] } } },
-    },
-  });
+  registerTools(
+    server,
+    mitTexterzeugung({
+      uiHost: {
+        enabled: true,
+        capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [CHATGPT_UI_MIME] } } },
+      },
+    }),
+  );
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-p2-test-client", version: "0.0.0" });

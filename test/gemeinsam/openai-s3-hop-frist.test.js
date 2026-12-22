@@ -4,6 +4,7 @@ import {
   registerTools,
   PLACE_CALL_HOP_TIMEOUT_MS,
 } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { config } from "../../src/config.ts";
@@ -22,7 +23,7 @@ function captureTools(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 

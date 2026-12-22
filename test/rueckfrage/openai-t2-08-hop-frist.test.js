@@ -12,6 +12,7 @@ import {
   EL_TERMINATION_RESULT_ATTEMPTS,
   EL_ABORT_PROVIDER_TIMEOUT_MS,
 } from "../../src/elevenlabs/outbound.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 const pendingAborts = new Set();
@@ -58,7 +59,7 @@ for (const { tool, args, spracheMitgeben } of HOP_CASES) {
   test(`${tool}: Zeitablauf wird zu HOP_TIMEOUT (isError, MCP_HOP_TIMEOUT_MS protokolliert), in jeder Sprache englisch`, async () => {
     for (const language of ["de", "en", "fr"]) {
       await withHangAbortSpy(async (requestedMsLog) => {
-        const handlers = captureToolHandlers({ identity: null, scopedTenant: `tenant_hop_${tool}`, language, consultAllowed: true });
+        const handlers = captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: `tenant_hop_${tool}`, language, consultAllowed: true }));
         const result = await handlers.get(tool)(spracheMitgeben ? { ...args, language } : args);
         assert.equal(result.isError, true, `${tool}/${language} muss isError sein`);
         assert.equal(
@@ -77,7 +78,7 @@ for (const { tool, args, spracheMitgeben } of HOP_CASES) {
 
 test("Gegenprobe: await_call_event protokolliert weiter CONSULT_POLL_ABORT_MS (eigene Frist, unveraendert)", async () => {
   await withHangAbortSpy(async (requestedMsLog) => {
-    const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_gegen1", language: "de", consultAllowed: true });
+    const handlers = captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: "tenant_hop_gegen1", language: "de", consultAllowed: true }));
     const result = await handlers.get("await_call_event")({ call_id: "c_hopfrist" });
     assert.notEqual(result.isError, true, "await_call_event darf bei Zeitablauf NICHT isError sein");
     assert.deepEqual(
@@ -90,7 +91,7 @@ test("Gegenprobe: await_call_event protokolliert weiter CONSULT_POLL_ABORT_MS (e
 
 test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eigene Frist, unveraendert)", async () => {
   await withHangAbortSpy(async (requestedMsLog) => {
-    const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_gegen2", language: "de" });
+    const handlers = captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: "tenant_hop_gegen2", language: "de" }));
     const result = await handlers.get("place_call")({ to: "+491511234", objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", language: "de" });
     assert.equal(result.isError, true, "place_call muss bei Zeitablauf weiterhin isError sein (CALL_START_UNCONFIRMED)");
     assert.equal(result.content[0].text, MCP_TEXTS.en.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], "der Fehlertext ist auch bei deutschem Auftrag englisch");
@@ -159,7 +160,7 @@ async function withScriptedGateway(respond, run) {
 const callStartAnswers = (reply) => () => reply;
 
 async function runTool(tool, args) {
-  const handlers = captureToolHandlers({ identity: null, scopedTenant: "tenant_hop_absicherung", language: "de", consultAllowed: true });
+  const handlers = captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: "tenant_hop_absicherung", language: "de", consultAllowed: true }));
   return handlers.get(tool)(args);
 }
 
@@ -315,7 +316,7 @@ test("[NIE2] jeder Gateway-Aufruf der elf Werkzeuge traegt X-Internal-Identity u
   const kopf = { identity: "kunde@example.test", tenant: "tenant_kopfzeilen" };
   const respond = (req) => ({ status: HTTP_OK, json: KOPF_ROUTES.get(`${req.method} ${req.url.split("?")[0]}`) ?? {} });
   await withScriptedGateway(respond, async (requests) => {
-    const handlers = captureToolHandlers({ identity: kopf.identity, scopedTenant: kopf.tenant, language: "de", consultAllowed: true });
+    const handlers = captureToolHandlers(mitTexterzeugung({ identity: kopf.identity, scopedTenant: kopf.tenant, language: "de", consultAllowed: true }));
     assert.equal(handlers.size, KOPF_TOOL_CALLS.length);
     for (const [tool, args, expectedHops] of KOPF_TOOL_CALLS) {
       const firstHop = requests.length;

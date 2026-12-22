@@ -29,7 +29,6 @@ import {
 } from "./routes/webhooks-elevenlabs-init.ts";
 import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
 import { makeReadRoutes } from "./routes/api-read.ts";
-import { zusammenfassungIn } from "./anrufe/texte-erzeugen.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./routes/api-calls.ts";
@@ -141,11 +140,11 @@ export function installGlobalMiddleware({
   return { mcpDrosseln, limitJeInstanz, mcpBodyParsers: [urlencodedParser, jsonParser] };
 }
 
-function registerInternRoutes({ app, config, store, healthzOptionen = {} }) {
+function registerInternRoutes({ app, config, store, texte, healthzOptionen = {} }) {
   app.use(makeInternAnrufeLaufendRoutes({ config, store }));
   app.use(makeInternAnrufpauseRoutes({ config, store }));
   app.use(makeInternStatusRoutes({ config, store, fruehwarnung: healthzOptionen.fruehwarnung }));
-  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }));
+  app.use(makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }));
 }
 
 export function registerPublicRoutes({ app, config, store, healthzOptionen = {} }) {
@@ -228,6 +227,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     mcpDrosseln,
     limitJeInstanz,
     mcpBodyParsers,
+    texte,
   } = deps;
 
 
@@ -273,7 +273,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       audit,
       neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
-      zusammenfassungUebersetzen: zusammenfassungIn,
+      zusammenfassungUebersetzen: texte.zusammenfassungIn,
     }),
   );
 
@@ -298,7 +298,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   app.use(makeDeployInfoRoutes({ config, operatorAuth }));
 
   app.use(
-    makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers: mcpBodyParsers }),
+    makeMcpRoutes({ config, store, requestTenant, mcpDrosseln, bodyParsers: mcpBodyParsers, texte }),
   );
 }
 
@@ -326,6 +326,8 @@ export async function buildApp(deps) {
     healthzOptionen,
   } = deps;
 
+  if (!deps.texte) throw new Error("buildApp: deps.texte (Texterzeugung aus start) fehlt");
+
   const app = express();
   app.set("trust proxy", 1);
 
@@ -337,7 +339,7 @@ export async function buildApp(deps) {
   });
   registerPublicRoutes({ app, config, store, healthzOptionen });
   registerPathRedirects({ app });
-  registerInternRoutes({ app, config, store, healthzOptionen });
+  registerInternRoutes({ app, config, store, texte: deps.texte, healthzOptionen });
 
   let operatorAuth = null;
   if (config.auth.sessionSecret) {

@@ -20,6 +20,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const CALL_ID = "call_p5b";
 const HTTP_OK = 200;
@@ -35,7 +36,7 @@ function captureTools(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 

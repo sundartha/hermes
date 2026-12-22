@@ -16,6 +16,7 @@ import { registerTools } from "../../src/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
 const SESSION_TTL_SECONDS = 3600;
@@ -288,6 +289,7 @@ const WERKZEUG_ARGUMENTE = {
 };
 
 test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs aus", async () => {
+  const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });
   const gateway = http.createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     const body = req.url.endsWith("/cancel")
@@ -299,7 +301,7 @@ test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs 
   const vorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = `http://127.0.0.1:${gateway.address().port}`;
   const server = new McpServer({ name: "hermes-gv", version: "0.0.0" });
-  registerTools(server, { consultAllowed: true, uiHost: { enabled: true }, language: "de" });
+  registerTools(server, optionen);
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-gv-client", version: "0.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -352,6 +354,7 @@ for (const [name, abweichung, erwartet] of ABWEICHUNGEN) {
 
 
 test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder transcript, hermes/locale und hermes/labels, der Gesprächsinhalt steht nur dort; kein anderes Werkzeug trägt ihn irgendwo im Ergebnis", async () => {
+  const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });
   const gateway = http.createServer((req, res) => {
     res.setHeader("content-type", "application/json");
     const body = req.url.endsWith("/cancel")
@@ -363,7 +366,7 @@ test("Kriterium 5: nur get_call_result trägt im _meta höchstens die Felder tra
   const vorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = `http://127.0.0.1:${gateway.address().port}`;
   const server = new McpServer({ name: "hermes-gv-meta", version: "0.0.0" });
-  registerTools(server, { consultAllowed: true, uiHost: { enabled: true }, language: "de" });
+  registerTools(server, optionen);
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-gv-meta-client", version: "0.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

@@ -63,7 +63,7 @@ async function vorabBeantworten({ store, config }, req, res) {
   return res.json({ jsonrpc: "2.0", id: anfrage.id, result: { maengel } });
 }
 
-export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
+export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }) {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
   const schluessel = () => ({
@@ -75,6 +75,7 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen }) {
   async function bediene(req, res) {
     const server = new McpServer(HERMES_SERVER_INFO, { instructions: MCP_BASE_INSTRUCTIONS });
     registerTools(nurProbeWerkzeuge(server), {
+      texte,
       identity: PROBE_IDENTITAET,
       scopedTenant: BOOTSTRAP_TENANT_ID,
       consultAllowed: false,

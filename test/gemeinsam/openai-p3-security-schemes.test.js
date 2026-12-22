@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { applyToolSecuritySchemes } from "../../src/mcp-security-schemes.js";
 import { uiResourceUri } from "../../src/ui/contract.ts";
 import { WIDGET_CALL } from "../../src/ui/widget-catalog.ts";
@@ -230,7 +231,7 @@ test("P3 (Schritt 5d, T2-23-Nachtrag): tools/list im off-Modus (MCP_AUTH=off) tr
 
 test("P3 (Schritt 6a): stdio-Pfad (echtes SDK, InMemoryTransport) traegt securitySchemes NICHT - keine Client-Auth ueber stdio", async () => {
   const server = new McpServer({ name: "hermes-p3-stdio", version: "0.0.0" });
-  registerTools(server, { uiHost: { enabled: true } });
+  registerTools(server, mitTexterzeugung({ uiHost: { enabled: true } }));
 
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-p3-stdio-client", version: "0.0.0" });

@@ -13,6 +13,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -120,6 +121,7 @@ test("queued: cancel_call eines wartenden Anrufs beendet ihn als cancelled, ohne
 });
 
 async function mitGateway(antworten, lauf) {
+  const optionen = mitTexterzeugung({ identity: null, scopedTenant: "tenant_queued", consultAllowed: true, language: "de" });
   const server = http.createServer((req, res) => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end(JSON.stringify(antworten[req.url]));
@@ -130,7 +132,7 @@ async function mitGateway(antworten, lauf) {
   const handlers = new Map();
   registerTools(
     { registerTool: (name, _c, handler) => handlers.set(name, handler), registerResource() {} },
-    { identity: null, scopedTenant: "tenant_queued", consultAllowed: true, language: "de" },
+    optionen,
   );
   try {
     return await lauf(handlers);

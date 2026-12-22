@@ -8,7 +8,7 @@ import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { spracheVon } from "../i18n/sprache.ts";
-import { texteFuer, type Bestand } from "../anrufe/eingang.ts";
+import type { Bestand, Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
 interface Einstellungen {
@@ -44,6 +44,7 @@ interface BerechtigungsNamen {
 }
 
 interface Ablage {
+  texte: Texterzeugung;
   call: (method: string, path: string) => Promise<Zustand>;
   enableWidgetUi: (widget: WidgetId) => Record<string, unknown>;
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: { language: string }) => Promise<unknown>) => void;
@@ -78,15 +79,15 @@ const BERECHTIGUNGS_BESTAND: Bestand = {
   ),
 };
 
-function berechtigungsSatz(settings: Einstellungen, language: string): Promise<string> {
+function berechtigungsSatz(texte: Texterzeugung, settings: Einstellungen, language: string): Promise<string> {
   return kundentext(spracheVon(language), (paket) => permissionsSentence(settings, paket.statusAnsicht), {
     bestand: BERECHTIGUNGS_BESTAND,
-    fremdeTexte: texteFuer,
+    fremdeTexte: texte.texteFuer,
   });
 }
 
-async function widgetMeta(widget: Record<string, unknown>, language: string) {
-  return widget["_meta"] ? { _meta: await anzeigeSpracheMeta(language) } : {};
+async function widgetMeta(texte: Texterzeugung, widget: Record<string, unknown>, language: string) {
+  return widget["_meta"] ? { _meta: await anzeigeSpracheMeta(texte, language) } : {};
 }
 
 function pickAgentStatus(state: Zustand, permissions: string) {
@@ -107,7 +108,7 @@ function pickMyNumber(state: Zustand) {
   return { number: state.agent.number ?? null, numberStatusText: state.agent.numberStatusText ?? "" };
 }
 
-export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }: Ablage): void {
+export function registerGetAgentNumber({ texte, call, enableWidgetUi, uiTool }: Ablage): void {
   const widget = enableWidgetUi(WIDGET_MY_NUMBER);
   uiTool(
     "get_agent_number",
@@ -125,7 +126,7 @@ export function registerGetAgentNumber({ call, enableWidgetUi, uiTool }: Ablage)
       return {
         content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,
-        ...(await widgetMeta(widget, language)),
+        ...(await widgetMeta(texte, widget, language)),
       };
     },
   );
@@ -135,7 +136,7 @@ function planUsageLine(percent: number | null, agentStatusTexts: StatusTexte): s
   return percent === null ? agentStatusTexts.planUsageUnknown : agentStatusTexts.planUsage(percent);
 }
 
-export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage): void {
+export function registerGetAgentStatus({ texte, call, enableWidgetUi, uiTool }: Ablage): void {
   const widget = enableWidgetUi(WIDGET_AGENT_STATUS);
   uiTool(
     "get_agent_status",
@@ -149,7 +150,7 @@ export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage)
     async ({ language }) => {
       const state = await call("GET", `/api/state?language=${encodeURIComponent(language)}`);
       requireFields(state, { agent: "object", usage: "object", settings: "object", statusLine: "string", portalUrl: "string" });
-      const data = pickAgentStatus(state, await berechtigungsSatz(state.settings, language));
+      const data = pickAgentStatus(state, await berechtigungsSatz(texte, state.settings, language));
       const agentStatusTexts = MCP_TEXTS.en.agentStatus;
       return {
         content: [
@@ -164,7 +165,7 @@ export function registerGetAgentStatus({ call, enableWidgetUi, uiTool }: Ablage)
           },
         ],
         structuredContent: data,
-        ...(await widgetMeta(widget, language)),
+        ...(await widgetMeta(texte, widget, language)),
       };
     },
   );

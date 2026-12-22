@@ -27,6 +27,7 @@ let makeGracefulShutdown;
 let registerTools;
 let captureToolHandlers;
 let captureToolDescriptions;
+let mitTexterzeugung;
 let mcpServerInfo;
 let mcpRoutes;
 let validateAssistantContext;
@@ -67,6 +68,7 @@ before(async () => {
   const mcpTools = await import("../../src/mcp-tools.js");
   registerTools = mcpTools.registerTools;
   ({ captureToolHandlers, captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
+  ({ mitTexterzeugung } = await import("../helpers/texterzeugung.js"));
 });
 
 function stateWithCall(overrides = {}) {
@@ -832,7 +834,7 @@ function captureRegistrations(ctx) {
       registrations.set(name, { description: config.description, handler }),
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return registrations;
 }
 
@@ -866,7 +868,7 @@ test("AL-P13-39: await_call_event reicht consult/none unveraendert durch", async
   await withGateway(
     [{ path: "/api/calls/", status: HTTP_OK, body: { event: "consult", eventId: "c0", questions: QUESTIONS } }],
     async () => {
-      const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
       const r = await handler({ call_id: CALL_ID });
       assert.equal(r.structuredContent.event, "consult");
       assert.equal(r.structuredContent.event_id, "c0");
@@ -892,7 +894,7 @@ test("AL-P13-40: bei done kommt der Payoff aus pickTranscript - OHNE Roh-Transkr
       { path: `/api/calls/${CALL_ID}`, status: HTTP_OK, body: callRecord },
     ],
     async () => {
-      const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
       const r = await handler({ call_id: CALL_ID });
       assert.equal(r.structuredContent.event, "done");
       assert.equal(r.structuredContent.result_summary, "Termin steht");
@@ -915,7 +917,7 @@ test("AL-P13-41: ein Zeitablauf wird zu event=none, NICHT zu einem Werkzeugfehle
     throw err;
   };
   try {
-    const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+    const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
     const r = await handler({ call_id: CALL_ID });
     assert.equal(r.structuredContent.event, "none");
     assert.ok(!r.isError, "ein Zeitablauf ist das normale Ergebnis, kein Fehler");
@@ -934,7 +936,7 @@ test("AL-P13-42: answer_consult mappt 200/400/409 auf die drei Locale-Texte", as
   ];
   for (const c of cases) {
     await withGateway([{ path: "/api/calls/", status: c.status, body: c.body }], async () => {
-      const handler = captureToolHandlers({ consultAllowed: true, language: "en" }).get("answer_consult");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true, language: "en" })).get("answer_consult");
       const r = await handler({ call_id: CALL_ID, event_id: "c0", answers: ["Bello"] });
       assert.equal(r.content[0].text, c.expect, `HTTP ${c.status}`);
       assert.equal(r.structuredContent.accepted, c.accepted);
@@ -947,7 +949,7 @@ test("AL-P13-50: answer_consult mit status=working gibt die feste Quittung zurue
   await withGateway(
     [{ path: "/api/calls/", status: HTTP_OK, body: { accepted: true, merged_facts: 7 } }],
     async () => {
-      const handler = captureToolHandlers({ consultAllowed: true, language: "en" }).get("answer_consult");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true, language: "en" })).get("answer_consult");
       const result = await handler({ call_id: CALL_ID, event_id: "c0", status: "working" });
       assert.equal(result.content[0].text, "Consult acknowledged - the answer is expected next.");
       assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 0 });
@@ -1057,7 +1059,7 @@ test("AL-P13-54: eine Rueckfrage ohne Fragenliste kommt als leere Liste an, nie 
   await withGateway(
     [{ path: `/api/calls/${CALL_ID}/consult`, status: HTTP_OK, body: { event: "consult", eventId: "c1" } }],
     async () => {
-      const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
       const ohneFragen = await handler({ call_id: CALL_ID });
       assert.equal(ohneFragen.structuredContent.event, "consult");
       assert.equal(ohneFragen.structuredContent.event_id, "c1");
@@ -1073,7 +1075,7 @@ test("AL-P13-54: eine Rueckfrage ohne Fragenliste kommt als leere Liste an, nie 
       },
     ],
     async () => {
-      const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+      const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
       const fragenKeineListe = await handler({ call_id: CALL_ID });
       assert.deepEqual(fragenKeineListe.structuredContent.questions, [], "Fragen ohne Liste ergeben eine leere Liste");
     },
@@ -1089,7 +1091,7 @@ test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none
     throw fristAbgelaufen;
   };
   await withFetch(fristAblauf, async () => {
-    const handler = captureToolHandlers({ consultAllowed: true }).get("await_call_event");
+    const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
     const ergebnis = await handler({ call_id: CALL_ID, after_event_id: "c0" });
     assert.ok(!ergebnis.isError, "der Fristablauf ist kein Werkzeugfehler");
     const { event, event_id, questions, status, result_summary, objective_achieved } = ergebnis.structuredContent;

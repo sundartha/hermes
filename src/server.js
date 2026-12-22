@@ -1,5 +1,6 @@
 import "./process-guards.js";
 import { config } from "./config.ts";
+import { erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { summarizeCall } from "./claude.js";
@@ -268,6 +269,7 @@ const telemetrie = await starteTelemetrie({
 
 const deps = {
   config,
+  texte: erzeugeTexte(),
   abschluesse,
   store,
   audit,

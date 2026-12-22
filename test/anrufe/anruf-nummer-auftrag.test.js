@@ -15,6 +15,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { starteJsonAttrappe } from "./attrappen-server.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const TENANT = "t_na_eins";
 const FREMD = "t_na_zwei";
@@ -99,7 +100,7 @@ test("anruf-nummer-auftrag K1: ein fremder Mandant bekommt weder Nummer noch Auf
 
 function werkzeugeOhneServer() {
   const handlers = new Map();
-  registerTools({ registerTool: (name, config, handler) => handlers.set(name, handler), registerResource() {} }, { identity: null });
+  registerTools({ registerTool: (name, config, handler) => handlers.set(name, handler), registerResource() {} }, mitTexterzeugung({ identity: null }));
   return handlers;
 }
 

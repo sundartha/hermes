@@ -11,6 +11,7 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeReadRoutes } from "../../src/routes/api-read.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const SESSION_GEHEIMNIS = webLoginBasisKonfiguration("").auth.sessionSecret;
 const SUB = "sub-statuszeile";
@@ -198,7 +199,7 @@ async function mitGateway(base, fn) {
 }
 
 async function agentStatus(base, language) {
-  return mitGateway(base, () => captureToolHandlers({ language }).get("get_agent_status")({ language }));
+  return mitGateway(base, () => captureToolHandlers(mitTexterzeugung({ language })).get("get_agent_status")({ language }));
 }
 
 async function selbstbedienung(app, pfad, sprache) {

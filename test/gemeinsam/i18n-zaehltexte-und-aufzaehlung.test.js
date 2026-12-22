@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 
 import { localeFor } from "../../src/i18n/locales.ts";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 
 let gateway;
@@ -27,7 +28,7 @@ after(async () => {
 });
 
 async function werkzeugText(name, args) {
-  const werkzeuge = captureToolHandlers({ identity: null, scopedTenant: "tenant_zaehltexte", language: "de", consultAllowed: true });
+  const werkzeuge = captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: "tenant_zaehltexte", language: "de", consultAllowed: true }));
   const ergebnis = await werkzeuge.get(name)(args);
   return ergebnis.content[0].text;
 }

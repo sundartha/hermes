@@ -3,6 +3,7 @@ import http from "node:http";
 import { test, before, after, beforeEach } from "node:test";
 
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const MCP_ERROR_CODE = {
   UPSTREAM_INVALID: "upstream_invalid",
@@ -72,7 +73,7 @@ beforeEach(() => {
 });
 
 function werkzeug(name) {
-  return captureToolHandlers({ identity: null, scopedTenant: "tenant_gateway_vorlauf", language: "en", consultAllowed: true }).get(name);
+  return captureToolHandlers(mitTexterzeugung({ identity: null, scopedTenant: "tenant_gateway_vorlauf", language: "en", consultAllowed: true })).get(name);
 }
 
 async function platziere(args = PLACE_ARGS) {

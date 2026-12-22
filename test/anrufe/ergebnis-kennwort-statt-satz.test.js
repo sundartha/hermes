@@ -3,6 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 const CALL_ID = "call_7882_h1";
@@ -13,7 +14,7 @@ const DONE_CONSULT = { event: "done", eventId: null, questions: [] };
 
 function captureTools(ctx) {
   const handlers = new Map();
-  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, ctx);
+  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, mitTexterzeugung(ctx));
   return handlers;
 }
 

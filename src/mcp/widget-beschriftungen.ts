@@ -1,4 +1,4 @@
-import { texteFuer, type Bestand } from "../anrufe/eingang.ts";
+import type { Bestand, Texterzeugung } from "../anrufe/eingang.ts";
 import { ergebnisVorbefuellung } from "../i18n/ergebnis-zustand-texte.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 import {
@@ -16,9 +16,12 @@ const ERGEBNIS_BESTAND: Bestand = {
   vorbefuellt: ergebnisVorbefuellung(ERGEBNIS_SAETZE),
 };
 
-export async function anzeigeSpracheMeta(angabe: unknown): Promise<Record<string, unknown>> {
+export async function anzeigeSpracheMeta(texte: Texterzeugung, angabe: unknown): Promise<Record<string, unknown>> {
   const sprache = spracheVon(angabe);
-  const [widget, ergebnis] = await Promise.all([texteFuer(WIDGET_BESTAND, sprache), texteFuer(ERGEBNIS_BESTAND, sprache)]);
-  const texte = { ...widget, ...ergebnis };
-  return { [WIDGET_LOCALE_META_KEY]: sprache, ...(widget || ergebnis ? { [WIDGET_LABELS_META_KEY]: texte } : {}) };
+  const [widget, ergebnis] = await Promise.all([
+    texte.texteFuer(WIDGET_BESTAND, sprache),
+    texte.texteFuer(ERGEBNIS_BESTAND, sprache),
+  ]);
+  const beschriftungen = { ...widget, ...ergebnis };
+  return { [WIDGET_LOCALE_META_KEY]: sprache, ...(widget || ergebnis ? { [WIDGET_LABELS_META_KEY]: beschriftungen } : {}) };
 }

@@ -4,6 +4,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { registerTools } from "../../src/mcp-tools.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 
@@ -18,7 +19,7 @@ function werkzeugeOhneServer() {
       },
       registerResource() {},
     },
-    { identity: null },
+    mitTexterzeugung({ identity: null }),
   );
   return { handlers, konfig };
 }

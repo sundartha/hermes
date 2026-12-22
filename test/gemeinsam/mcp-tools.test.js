@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp-tools.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 
@@ -14,7 +15,7 @@ function captureTools(ctx) {
     },
     registerResource() {},
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return handlers;
 }
 
@@ -417,7 +418,7 @@ function captureRegistrationOrder(ctx) {
       order.push(`resource ${name}`);
     },
   };
-  registerTools(fakeServer, ctx);
+  registerTools(fakeServer, mitTexterzeugung(ctx));
   return order;
 }
 
@@ -557,7 +558,7 @@ async function listedOverRealSdk(ctx) {
     lastResource = null;
     return realRegisterTool(name, ...rest);
   };
-  registerTools(mcpServer, ctx);
+  registerTools(mcpServer, mitTexterzeugung(ctx));
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "hermes-reihenfolge-client", version: "0.0.0" });
   await Promise.all([mcpServer.connect(serverSide), client.connect(clientSide)]);

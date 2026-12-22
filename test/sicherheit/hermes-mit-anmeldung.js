@@ -50,6 +50,7 @@ export async function startHermesMitAnmeldung(context) {
   const config = await configured(dataDir);
   const { store, runner } = await makePgTestStore();
   const { buildApp } = await import("../../src/app.js");
+  const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   Object.assign(config.store, pgSpeicherKonfiguration(config.store.databaseUrl));
   const dependencies = {
     ...Object.fromEntries(STANDIN_DEPENDENCIES.map((name) => [name, standIn])),
@@ -58,7 +59,7 @@ export async function startHermesMitAnmeldung(context) {
     audit: () => {},
     createPortalRunner: async () => runner,
   };
-  const { app } = await silently(() => buildApp(dependencies));
+  const { app } = await silently(() => buildApp(mitTexterzeugung(dependencies)));
   const server = await new Promise((done) => {
     const listening = app.listen(0, "127.0.0.1", () => done(listening));
   });

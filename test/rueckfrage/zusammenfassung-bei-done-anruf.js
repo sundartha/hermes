@@ -4,6 +4,7 @@ import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 
 export const ENV = Object.freeze({
@@ -132,7 +133,7 @@ export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
   const handlers = new Map();
   registerTools(
     { registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} },
-    { identity: null, scopedTenant: MCP_TENANT, consultAllowed: true, language: "de" },
+    mitTexterzeugung({ identity: null, scopedTenant: MCP_TENANT, consultAllowed: true, language: "de" }),
   );
   const abfrage = async () => {
     const ergebnis = await handlers.get("await_call_event")({ call_id: MCP_ANRUF, after_event_id: undefined });

@@ -1,4 +1,5 @@
 import { registerTools } from "../../src/mcp-tools.js";
+import { mitTexterzeugung } from "./texterzeugung.js";
 
 const SITZUNGEN = JSON.parse(process.env.WIDGET_SITZUNGEN ?? "[]");
 
@@ -9,7 +10,7 @@ function werkzeugeDerSitzung(language) {
       registerTool: (name, _konfig, handler) => handlers.set(name, handler),
       registerResource() {},
     },
-    { identity: null, scopedTenant: "t_beschriftung", uiHost: { enabled: true }, language },
+    mitTexterzeugung({ identity: null, scopedTenant: "t_beschriftung", uiHost: { enabled: true }, language }),
   );
   return handlers;
 }

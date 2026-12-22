@@ -1,4 +1,5 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
+import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 import { toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
@@ -40,6 +41,7 @@ interface Platziert {
 }
 
 interface PlaceCallKontext {
+  texte: Texterzeugung;
   consultAllowed: boolean;
   consultTore: Readonly<Record<string, boolean>>;
   placeCallHopCall: (body: PlaceCallArgumente) => Promise<Platziert>;
@@ -77,6 +79,7 @@ function bereinigterName(name: string | undefined): string | null {
 }
 
 export function registerPlaceCall({
+  texte,
   consultAllowed,
   consultTore,
   placeCallHopCall,
@@ -128,7 +131,7 @@ export function registerPlaceCall({
       return {
         content: [{ type: "text", text: [started, ...hinweise].join("\n") }],
         structuredContent: data,
-        _meta: await anzeigeSpracheMeta(args.language),
+        _meta: await anzeigeSpracheMeta(texte, args.language),
       };
     },
   );

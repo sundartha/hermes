@@ -39,7 +39,7 @@ const SITZUNG_DAUER_S = 3600;
 const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 
-const [{ config }, { buildApp }, { makePgTestStore }, webAuth] = await importNachKonfiguration(
+const [{ config }, { buildApp }, { makePgTestStore }, webAuth, { mitTexterzeugung }] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: WEB_SITZUNGS_GEHEIMNIS },
@@ -58,6 +58,7 @@ const [{ config }, { buildApp }, { makePgTestStore }, webAuth] = await importNac
   () => import("../../src/app.js"),
   () => import("../pg-helpers.js"),
   () => import("../../src/web-auth.js"),
+  () => import("../helpers/texterzeugung.js"),
 );
 
 after(() => fs.rmSync(TEMP_DATA_DIR, { recursive: true, force: true }));
@@ -134,7 +135,7 @@ async function hermesStarten(t) {
   const { log, error, warn } = console;
   Object.assign(console, { log: noop, error: noop, warn: noop });
   t.after(() => Object.assign(console, { log, error, warn }));
-  const { app, zeitplaeneAnmelden } = await buildApp(abhaengigkeiten(pg, laeufe));
+  const { app, zeitplaeneAnmelden } = await buildApp(mitTexterzeugung(abhaengigkeiten(pg, laeufe)));
   await zeitplaeneAnmelden();
   return { ...pg, app, telnyx: anbieter, anbieter, laeufe };
 }

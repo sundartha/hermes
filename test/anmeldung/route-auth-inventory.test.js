@@ -25,7 +25,7 @@ const MAX_DAUER_S = 600;
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "route-auth-inventory-"));
 
-const [{ config }, { buildApp }] = await importNachKonfiguration(
+const [{ config }, { buildApp }, { mitTexterzeugung }] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: "route-inventory-test-secret" },
@@ -34,6 +34,7 @@ const [{ config }, { buildApp }] = await importNachKonfiguration(
   },
   () => import("../../src/config.ts"),
   () => import("../../src/app.js"),
+  () => import("../helpers/texterzeugung.js"),
 );
 
 after(() => fs.rmSync(TEMP_DATA_DIR, { recursive: true, force: true }));
@@ -110,7 +111,7 @@ function collectRoutes(app) {
 }
 
 async function buildAppFor(deps) {
-  const { app } = await withSilencedConsole(() => buildApp(deps));
+  const { app } = await withSilencedConsole(() => buildApp(mitTexterzeugung(deps)));
   return app;
 }
 

@@ -19,10 +19,11 @@ const laufendesHermes = await starteHermesMitPglite({
 });
 
 const { registerTools } = await import("../../src/mcp-tools.js");
+const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 
 function werkzeuge() {
   const handlers = new Map();
-  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, { identity: null });
+  registerTools({ registerTool: (name, _config, handler) => handlers.set(name, handler), registerResource() {} }, mitTexterzeugung({ identity: null }));
   return handlers;
 }
 
