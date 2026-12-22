@@ -265,9 +265,10 @@ async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   const frist = kontext.jetztMs() + LOESCHEN_FRIST_MS;
   if (!vorher.oben || typeof vorher.commit !== "string" || vorher.commit === "") abbruch("stand_unbekannt");
   try {
+    const vorbereitet = await datenbank.bereiteLoeschenVor();
     if (kontext.umgebung.GITHUB_OUTPUT) kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, "ausgesetzt=true\n");
     await setzeAus(kontext, render, basis);
-    ergebnis.geloescht = await datenbank.loescheBestand({ vorCommit: () => render.istAusgesetzt(), weiter: () => kontext.jetztMs() < frist });
+    ergebnis.geloescht = await datenbank.loescheBestand({ vorbereitet, vorCommit: () => render.istAusgesetzt(), weiter: () => kontext.jetztMs() < frist });
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }

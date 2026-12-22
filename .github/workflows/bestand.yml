@@ -1,7 +1,5 @@
 name: Bestand
 
-run-name: Bestand ${{ inputs.bestand }}
-
 on:
   workflow_dispatch:
     inputs:
@@ -119,43 +117,8 @@ jobs:
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
         run: node scripts/last/bestand.mjs abschliessen
 
-  sperre:
-    name: Laufendes Anlegen ausschließen
-    if: ${{ inputs.bestand == 'loeschen' }}
-    permissions:
-      actions: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Abbrechen, wenn ein Anlegen läuft oder wartet
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          LAUF: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          laufende=$(
-            for status in in_progress queued waiting pending; do
-              gh run list --workflow bestand.yml --status "$status" --limit 100 --json databaseId,displayTitle
-            done | jq -s --arg lauf "$LAUF" '[.[][] | select((.databaseId | tostring) != $lauf and .displayTitle != "Bestand loeschen")] | length'
-          )
-          if [ "$laufende" != "0" ]; then
-            echo "::error::Ein Anlegen läuft oder wartet noch; loeschen erst danach starten."
-            exit 1
-          fi
-          wartende=$(
-            for status in queued waiting pending; do
-              gh run list --workflow staging.yml --status "$status" --limit 100 --json databaseId
-            done | jq -s '[.[][]] | length'
-          )
-          if [ "$wartende" != "0" ]; then
-            echo "::error::Ein Staging-Deploy wartet noch; loeschen würde ihn verdrängen. Erst danach starten."
-            exit 1
-          fi
-
   loeschen:
     name: Bestand löschen
-    needs: sperre
     if: ${{ inputs.bestand == 'loeschen' }}
     concurrency:
       group: staging-push

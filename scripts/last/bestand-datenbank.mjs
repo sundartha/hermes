@@ -8,7 +8,6 @@ export const LOESCHEN_GRUPPE = 100;
 const LOESCHEN_ABFRAGE_FRIST_MS = 1_800_000;
 const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
 const GRUND_FRIST = "loeschfrist_abgelaufen";
-const GRUND_PLATZ = "zu_wenig_platz_fuer_hilfsindizes";
 const INDEX_ANTEIL_DER_TABELLE = 2;
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
@@ -119,7 +118,7 @@ async function pruefePlatz(verbindung, indizes) {
     const { rows: tabellenGroesse } = await verbindung.query("SELECT pg_relation_size($1::regclass)::bigint AS groesse", [verbindung.escapeIdentifier(tabelle)]);
     erwartet += Number(tabellenGroesse[0].groesse) / INDEX_ANTEIL_DER_TABELLE;
   }
-  if (erwartet >= GROESSE_GRENZE_BYTES) throw new BestandDatenbankFehler(GRUND_PLATZ);
+  return erwartet < GROESSE_GRENZE_BYTES;
 }
 
 async function legeHilfsindizesAn(verbindung, indizes, weiter) {
@@ -177,17 +176,24 @@ async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit, weite
   }
 }
 
-export function loescheBestand(verbindung, { vorCommit, weiter = () => true }) {
+export function bereiteLoeschenVor(verbindung) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
     const { rows } = await verbindung.query(TABELLEN_SQL);
     const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
     const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
+    const geplant = await hilfsindizes(verbindung, tabellen);
+    const indizes = (await pruefePlatz(verbindung, geplant)) ? geplant : [];
+    return { mandanten, tabellen, indizes };
+  });
+}
+
+export function loescheBestand(verbindung, { vorCommit, weiter = () => true, vorbereitet = null }) {
+  return fest(async () => {
+    const { mandanten, tabellen, indizes } = vorbereitet ?? (await bereiteLoeschenVor(verbindung));
     await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
     await raeumeAlteHilfsindizesAuf(verbindung);
-    const indizes = await hilfsindizes(verbindung, tabellen);
     try {
-      await pruefePlatz(verbindung, indizes);
       await legeHilfsindizesAn(verbindung, indizes, weiter);
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
         if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
@@ -232,6 +238,7 @@ export async function oeffneBestandDatenbank(adresse) {
   return {
     groesse: () => groesse(verbindung),
     zaehleBestand: (optionen) => zaehleBestand(verbindung, optionen),
+    bereiteLoeschenVor: () => bereiteLoeschenVor(verbindung),
     loescheBestand: (optionen) => loescheBestand(verbindung, optionen),
     schliessen: () => verbindung.end().catch(() => undefined),
   };
