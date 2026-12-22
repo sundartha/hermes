@@ -1108,16 +1108,9 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
       };
     },
 
-    updateSettings(tenantId, patch) {
-      const state = requireState();
-      const vorher = { ...ops.settingsFor(state, tenantId) };
-      const result = ops.updateSettings(state, tenantId, patch);
-      const ohneStand = einstellungen.abschaltungenOhneStand(tenantId, patch);
-      result.changed.push(...ohneStand.filter((schluessel) => !result.changed.includes(schluessel)));
-      if (result.changed.length) {
-        const geschrieben = einstellungen.schreiben(tenantId, { schluessel: result.changed, vorher });
-        Object.defineProperty(result, "geschrieben", { value: geschrieben });
-      }
+    async updateSettings(tenantId, patch) {
+      const result = await kunde.einstellungenAendern(tenantId, patch);
+      Object.assign(ops.settingsFor(requireState(), tenantId), result.settings);
       return result;
     },
 
@@ -1127,14 +1120,15 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
 
     ensureTenant: (tenantId) => ensureTenantLaden({ requireState, runner, anleger }, tenantId),
     listProfiles: () => ops.listProfiles(requireState()),
-    setProfile(tenantId, patch) {
-      const result = ops.setProfile(requireState(), tenantId, patch);
-      profil.schreiben(tenantId, Object.fromEntries(result.changed.map((key) => [key, result.profile[key]])));
+    async setProfile(tenantId, patch) {
+      const result = await kunde.profilAendern(tenantId, patch);
+      const profile = requireState().profiles;
+      profile[tenantId] = { ...(profile[tenantId] ?? {}), ...result.profile };
       return result;
     },
-    deleteProfile(tenantId) {
-      const ok = ops.deleteProfile(requireState(), tenantId);
-      if (ok) profil.loeschen(tenantId);
+    async deleteProfile(tenantId) {
+      const ok = await kunde.profilLoeschen(tenantId);
+      Reflect.deleteProperty(requireState().profiles, tenantId);
       return ok;
     },
   };
