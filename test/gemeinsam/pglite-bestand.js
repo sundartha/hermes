@@ -170,8 +170,15 @@ async function leseKalender(speicher, mandanten) {
 
 const AUFGABEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at AS "createdAt" FROM action_item ORDER BY seq DESC`;
 
+const MELDUNGEN_SQL = `SELECT id, title, body, call_id AS "callId", reason, at FROM notification ORDER BY seq DESC`;
+
 async function leseAufgaben(abzug) {
   const { rows } = await abzug.query(AUFGABEN_SQL);
+  return rows;
+}
+
+async function leseMeldungen(abzug) {
+  const { rows } = await abzug.query(MELDUNGEN_SQL);
   return rows;
 }
 
@@ -184,8 +191,9 @@ export async function leseBestand(abzug) {
     for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
     await speicher.drainFlushes();
     const actionItems = await leseAufgaben(abzug);
+    const notifications = await leseMeldungen(abzug);
     await ergaenzeFristAbfrage(abzug, calls);
-    const gelesen = Object.entries({ ...zustand, calls, actionItems }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const gelesen = Object.entries({ ...zustand, calls, actionItems, notifications }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {

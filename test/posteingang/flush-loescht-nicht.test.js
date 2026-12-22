@@ -4,7 +4,6 @@ import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers
 
 const FRIST_TAGE = 30;
 const MS_JE_TAG = 86_400_000;
-const MAX_MELDUNGEN = 50;
 
 const runnerFuer = (db) => ({ withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) });
 
@@ -19,9 +18,6 @@ async function erfassterAnruf(store) {
   await store.persistCall(call.id);
   return call;
 }
-
-const neueMeldung = (zustand, { callId, id, title }) =>
-  zustand.notifications.unshift({ id, title, body: "x", callId, at: "2026-01-01T00:00:00Z" });
 
 const punkte = async (db) => (await db.query(`SELECT id, text, done FROM action_item ORDER BY seq`)).rows;
 const meldungen = async (db) => (await db.query(`SELECT title, call_id FROM notification ORDER BY seq`)).rows;
@@ -70,30 +66,14 @@ test("Ein geschriebener Aktionspunkt wird beim naechsten Speichern nicht noch ei
   assert.deepEqual(await punkte(db), []);
 });
 
-test("Eine Benachrichtigung zu einem Anruf, der noch nicht in der Datenbank steht, wird beim Speichern geschrieben und danach nicht erneut", async () => {
+test("Eine Benachrichtigung zu einem gespeicherten Anruf steht ohne Speichern in der Tabelle und wird beim Speichern nicht erneut geschrieben", async () => {
   const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  const call = await erfassterAnruf(store);
   await store.addNotification("Zusammenfassung", "Text", call.id);
-  await store.save();
   assert.deepEqual(await meldungen(db), [{ title: "Zusammenfassung", call_id: call.id }]);
   await db.query(`DELETE FROM notification`);
   await store.save();
   assert.deepEqual(await meldungen(db), []);
-});
-
-test("Eine Benachrichtigung ohne Anruf wird beim Speichern geschrieben und auf 50 je Mandant gekuerzt", async () => {
-  const { store, db } = await makePgTestStore();
-  for (let i = 0; i < MAX_MELDUNGEN; i++) {
-    await db.query(
-      `INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ($1,$2,'alt','b',NULL,'2026-01-01T00:00:00Z')`,
-      [`nt_alt_${i}`, BOOTSTRAP_TENANT_ID],
-    );
-  }
-  store.addNotification("Neu", "ohne Anruf");
-  await store.save();
-  const titel = (await meldungen(db)).map((zeile) => zeile.title);
-  assert.equal(titel.length, MAX_MELDUNGEN);
-  assert.equal(titel.at(-1), "Neu");
 });
 
 test("Ein Punkt eines Anrufs, dessen Mandant auf dieser Instanz geloescht wurde, wird beim Speichern nicht geschrieben", async () => {
@@ -131,15 +111,6 @@ test("Eine Instanz schreibt einen Aktionspunkt und eine Benachrichtigung, die sc
   await b.save();
   assert.deepEqual(await punkte(db), []);
   assert.deepEqual(await meldungen(db), []);
-});
-
-test("Nachzuschreibende Benachrichtigungen werden in der Reihenfolge ihres Anlegens geschrieben", async () => {
-  const { store, db } = await makePgTestStore();
-  const zustand = store.load();
-  neueMeldung(zustand, { callId: null, id: "nt_1", title: "Erste" });
-  neueMeldung(zustand, { callId: null, id: "nt_2", title: "Zweite" });
-  await store.save();
-  assert.deepEqual((await meldungen(db)).map((zeile) => zeile.title), ["Erste", "Zweite"]);
 });
 
 test("Schlaegt das Umschalten eines Aktionspunkts in der Datenbank fehl, bekommt der Aufrufer den Fehler", async () => {
