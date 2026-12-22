@@ -29,6 +29,7 @@ import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
+import { imMandantenArbeit } from "./fristen-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.ts";
@@ -276,7 +277,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     if (lastFlushError) throw lastFlushError;
   }
 
-  const suche = macheAnrufSuche({ runner, requireState, wache, anrufAnlegen });
+  const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
   const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
@@ -326,23 +327,24 @@ async function aufAnlegenWarten(anrufAnlegen, id) {
   }
 }
 
-function macheAnrufSuche({ runner, requireState, wache, anrufAnlegen }) {
+function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
   async function uebernehmen(client, row) {
     const call = await anrufAusZeile(client, row);
     wache.eintragen(call, true);
     return call;
   }
 
-  async function attachActiveCallRow(sql, lookupValue) {
+  const aktivenAnrufUebernehmen = (client, tenantId, callId) =>
+    imMandantenArbeit(client, tenantId, async () => {
+      const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [callId, ANRUF_AKTIV])).rows;
+      return rows.length > 0 ? await uebernehmen(client, rows[0]) : null;
+    });
+
+  async function attachActiveCallRow(callId) {
     try {
-      const state = requireState();
       return await runner.withClient(async (client) => {
-        for (const tenant of state.tenants) {
-          await setTenant(client, tenant.id);
-          const rows = (await client.query(sql, [lookupValue, ANRUF_AKTIV])).rows;
-          if (rows.length > 0) return await uebernehmen(client, rows[0]);
-        }
-        return null;
+        const [schluessel] = (await client.query(SCHLUESSEL_MANDANT_SQL, [callId])).rows;
+        return schluessel ? await aktivenAnrufUebernehmen(client, schluessel.tenant_id, callId) : null;
       });
     } catch (err) {
       console.error("[pg] attachActiveCall fehlgeschlagen:", err.message);
@@ -371,9 +373,8 @@ function macheAnrufSuche({ runner, requireState, wache, anrufAnlegen }) {
       return await runner.withClient(async (client) => {
         const keys = (await client.query(SCHLUESSEL_SUCHEN_SQL, [art, schluesselHash(wert)])).rows;
         for (const key of keys) {
-          await setTenant(client, key.tenant_id);
-          const rows = (await client.query(ACTIVE_CALL_BY_ID_SQL, [key.call_id, ANRUF_AKTIV])).rows;
-          if (rows.length > 0) return await uebernehmen(client, rows[0]);
+          const call = await aktivenAnrufUebernehmen(client, key.tenant_id, key.call_id);
+          if (call) return call;
         }
         return null;
       });
@@ -525,7 +526,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
     leseCallUngebunden: leseAnrufUngebunden,
     attachActiveCall(wert, { schluessel, mandant } = {}) {
       if (schluessel) return attachActiveCallByKey(SCHLUESSEL_ARTEN[schluessel], wert);
-      return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(ACTIVE_CALL_BY_ID_SQL, wert);
+      return mandant ? attachActiveCallImMandanten(wert, mandant) : attachActiveCallRow(wert);
     },
     addTranscript: (callId, role, text) => anrufAnlegen.schreibend(anrufe.transkriptAnhaengen(requireState(), callId, { role, text })),
     purgeTranscript: (callId) => anrufe.transkriptLoeschen(requireState(), callId),
