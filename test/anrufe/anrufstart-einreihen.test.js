@@ -155,7 +155,7 @@ async function postBeiVollerPlattform({
   ohneLeseweg = false,
 }) {
   const aufrufe = { pruefen: [], belegen: [] };
-  const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false, gespeichert: [], aufrufe };
+  const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false, ohneLeseweg, gespeichert: [], aufrufe };
   const { store, datenbank } = await baueStore(protokoll);
   await belegeTabelle(datenbank, belegenEntscheidung);
   const config = konfig();

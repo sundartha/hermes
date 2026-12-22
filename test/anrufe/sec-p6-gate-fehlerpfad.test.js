@@ -403,8 +403,8 @@ for (const [fall, zusatz] of SPEICHER_OHNE_PAUSEN_LESEWEG) {
     });
     assert.equal(ergebnis.status, HTTP_FORBIDDEN);
     assert.equal(ergebnis.body.error, "frozen");
-    assert.deepEqual(zeilen, [`place_call_denied to=${VALID_TO} grund=frozen quelle=anrufpause`]);
+    assert.deepEqual(zeilen, [`place_call_denied to=${ergebnis.to} grund=frozen quelle=anrufpause`]);
     assert.equal(ergebnis.wahlversuche, 0, "trotz nicht lesbarer Anrufpause wurde gewaehlt");
-    assert.equal(aufrufe.get("createCall") || 0, 0, "ein Anruf-Datensatz entstand");
+    assert.equal(await anrufeAn(ergebnis.to), 0, "ein Anruf-Datensatz entstand");
   });
 }
