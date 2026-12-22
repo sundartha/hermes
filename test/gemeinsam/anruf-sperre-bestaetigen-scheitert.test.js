@@ -27,6 +27,12 @@ const ZURUECKSETZEN_SPERREN_SQL = `CREATE FUNCTION zuruecksetzen_sperren() RETUR
 const SPERRE_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 const SPERRE = [ANRUF_SPERRE_NAMENSRAUM, KUNDE.id];
+const PLAETZE_SQL = "SELECT call_id FROM leitungsplatz WHERE tenant_id = $1";
+const ANLEGEN_SPERREN_SQL = `CREATE FUNCTION anlegen_sperren() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN RAISE EXCEPTION 'anlegen gesperrt'; END $$;
+  CREATE TRIGGER anlegen_sperren BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_sperren()`;
+const ANLEGEN_FREIGEBEN_SQL = "DROP TRIGGER anlegen_sperren ON call";
+const ANLEGEN_FEHLER = "[place_call] Anlegen fehlgeschlagen";
 const ZURUECKNEHMEN_FEHLER = "[pg] Anruf nach gescheitertem Anlegen nicht auf failed gesetzt:";
 
 const RELAIS_HOST = "127.0.0.1";
@@ -132,6 +138,7 @@ const antwort = async (aufruf) => {
 };
 
 const anrufe = async (sql) => (await sql(ANRUFE_SQL, [ZIEL])).rows;
+const plaetze = async (sql) => (await sql(PLAETZE_SQL, [KUNDE.id])).rows;
 
 async function scheitertNichtGewaehlt(kunde) {
   const erste = await antwort(kunde.rufeAn(ZIEL));
@@ -146,6 +153,7 @@ test(
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
       relais.brichtBestaetigung();
       await scheitertNichtGewaehlt(kunde);
+      assert.deepEqual(await plaetze(sql), [], "nach dem gescheiterten Anlegen ist kein Leitungsplatz belegt");
       relais.normal();
       const [gescheitert] = await anrufe(sql);
       assert.equal(gescheitert.status, "failed");
@@ -215,11 +223,35 @@ test(
       assert.deepEqual([(await erste).status, (await erste).body.error], [HTTP_UNAVAILABLE, NICHT_GEWAEHLT]);
       relais.normal();
       assert.deepEqual(await anrufe(sql), []);
+      assert.deepEqual(await plaetze(sql), [], "nach der gescheiterten Zaehlung ist kein Leitungsplatz belegt");
       assert.equal(anbieter.starts().length, 0);
       const zweite = await antwort(kunde.rufeAn(ZIEL));
       assert.equal(zweite.status, HTTP_OK);
       assert.equal(zweite.body.deduplicated, false);
       assert.deepEqual(await anrufe(sql), [{ id: zweite.body.callId, status: "active" }]);
+      assert.equal(anbieter.starts().length, 1);
+    });
+  },
+);
+
+test(
+  "Schreiben der call-Zeile scheitert: 503 ohne Zeile, ohne Leitungsplatz und ohne Wahl, der naechste Anruf laeuft sofort",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitKundeHinterRelais(t, async ({ srv, kunde, anbieter, sql }) => {
+      await sql(ANLEGEN_SPERREN_SQL);
+      await scheitertNichtGewaehlt(kunde);
+      assert.deepEqual(await plaetze(sql), [], "kein Leitungsplatz ohne Anruf");
+      assert.deepEqual(await anrufe(sql), []);
+      assert.equal(anbieter.starts().length, 0);
+      assert.ok(srv.stdout.includes(ANLEGEN_FEHLER), srv.stdout);
+      await sql(ANLEGEN_FREIGEBEN_SQL);
+      const zweite = await antwort(kunde.rufeAn(ZIEL));
+      assert.equal(zweite.status, HTTP_OK);
+      assert.equal(zweite.body.deduplicated, false);
+      assert.deepEqual(await anrufe(sql), [{ id: zweite.body.callId, status: "active" }]);
+      assert.deepEqual([...new Set((await plaetze(sql)).map((zeile) => zeile.call_id))], [zweite.body.callId]);
       assert.equal(anbieter.starts().length, 1);
     });
   },

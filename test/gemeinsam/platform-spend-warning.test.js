@@ -35,11 +35,10 @@ function makeGateDeps(o = {}) {
 
 test("T19: erreicht der Kunde das Stundenlimit, nennt der Audit-Zusatz den Anfragenden", async () => {
   const deps = makeGateDeps({
-    store: { countOutboundCallsSince: () => 5 },
     config: { maxCallsPerHour: 3 },
   });
   const { callQuotaDenial } = makeOutboundGates(deps);
-  const ergebnis = await callQuotaDenial(baseCtx({ profile: { maxCallsPerHour: 1 } }));
+  const ergebnis = await callQuotaDenial(baseCtx({ profile: { maxCallsPerHour: 1 } }), { zaehleAusgehend: async () => 5 });
   assert.equal(ergebnis.status, 429);
   assert.equal(ergebnis.audit.grund, "stundenlimit");
   assert.equal(ergebnis.audit.detail, `to=${VALID_TO} grund=stundenlimit requestedBy=owner`);
