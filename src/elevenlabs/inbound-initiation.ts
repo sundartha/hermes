@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LOCALES } from "../i18n/locales.ts";
 import { EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../i18n/inbound-opening.ts";
-import { anrufStart, type AnrufStart } from "../anrufe/start/anrufstart.ts";
+import { anrufStart, type AnrufStart } from "../begriffe/anrufstart.ts";
 import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
 import {
