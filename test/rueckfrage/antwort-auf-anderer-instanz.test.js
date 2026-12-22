@@ -58,7 +58,10 @@ function routen(store, mandant) {
   app.use(express.json());
   app.use(
     makeCallRoutes({
-      store: Object.assign(Object.create(store), { resolveProfile: () => ({ allowConsult: true }) }),
+      store: Object.assign(Object.create(store), {
+        resolveProfile: () => ({ allowConsult: true }),
+        kundeOderRueckfall: async (tenantId) => ({ ...(await store.kundeOderRueckfall(tenantId)), profile: { allowConsult: true } }),
+      }),
       config,
       audit: () => {},
       terminateAndBillCall: async ({ persistEnd }) => {

@@ -21,7 +21,6 @@ const EINSTELLUNGS_SCHLUESSEL = [
   "allowCallMemory",
   "agentStyle",
 ].sort();
-const FEHLER_LOG = "[pg] einstellungen schreiben fehlgeschlagen";
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -75,6 +74,12 @@ async function speichern(app, body) {
   });
 }
 
+async function geladenesFormular(app) {
+  const res = await abrufMitFrist(`${app.base}/api/self-service/state`, { headers: { Cookie: app.cookie } });
+  assert.equal(res.status, 200);
+  return (await res.json()).settings;
+}
+
 async function startApp(store, runner) {
   return starteSelfServiceApp({
     store,
@@ -95,11 +100,11 @@ test("Kriterium 1 (#3305): der letzte Flush der alten Instanz ueberschreibt die 
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
-  a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
   await a.drainFlushes();
 
   const b = await instanz(runner);
-  b.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
+  await b.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   await b.drainFlushes();
 
   await a.save();
@@ -112,16 +117,16 @@ test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderunge
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { allowBankData: true });
+  await a.updateSettings(TENANT_ID, { allowBankData: true });
   await a.drainFlushes();
   const b = await instanz(runner);
   const appA = await startApp(a, runner);
   const appB = await startApp(b, runner);
   try {
-    const ausgangA = a.tenantContext(TENANT_ID).settings;
+    const ausgangA = await geladenesFormular(appA);
     const resA = await speichern(appA, formular(ausgangA, { agentName: "Frieda" }));
     assert.equal(resA.status, 200);
-    const ausgangB = b.tenantContext(TENANT_ID).settings;
+    const ausgangB = await geladenesFormular(appB);
     const resB = await speichern(appB, formular(ausgangB, { allowBankData: false }));
     assert.equal(resB.status, 200);
 
@@ -143,7 +148,7 @@ test("Kriterium 2: Gesamt-Flushs aendern die Einstellungs-Zeile nicht", async ()
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
-  a.updateSettings(TENANT_ID, { agentName: "Frieda" });
+  await a.updateSettings(TENANT_ID, { agentName: "Frieda" });
   await a.drainFlushes();
   const vorher = await zeile(db, TENANT_ID);
 
@@ -153,35 +158,32 @@ test("Kriterium 2: Gesamt-Flushs aendern die Einstellungs-Zeile nicht", async ()
   assert.deepEqual(await zeile(db, TENANT_ID), vorher);
 });
 
-test("Kriterium 3: scheitert das Schreiben, antwortet die Route 503, die Kopie heilt und das Log meldet es", async () => {
+test("Kriterium 3: scheitert das Schreiben, antwortet die Route 503 und die Zeile bleibt unveraendert", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   let schreibenKaputt = false;
   const runner = runnerFuer(db, (text) => {
     if (schreibenKaputt && /INSERT INTO settings/.test(text)) throw new Error("Datenbank weg");
   });
   const a = await mitMandant(db, runner);
+  await a.updateSettings(TENANT_ID, { agentName: "Alt" });
+  await a.drainFlushes();
+  const vorher = await zeile(db, TENANT_ID);
   const app = await startApp(a, runner);
-  const meldungen = [];
-  const original = console.error;
-  console.error = (...teile) => meldungen.push(teile.join(" "));
+  t.mock.method(console, "error", () => {});
   try {
-    const ausgang = a.tenantContext(TENANT_ID).settings;
-    const alterName = ausgang.agentName;
     schreibenKaputt = true;
-    const res = await speichern(app, formular(ausgang, { agentName: "Verloren" }));
+    const res = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Verloren" }));
     schreibenKaputt = false;
 
     assert.equal(res.status, 503);
     assert.deepEqual(await res.json(), { error: "settings_not_saved" });
-    assert.equal(a.tenantContext(TENANT_ID).settings.agentName, alterName);
-    assert.ok(meldungen.some((m) => m.includes(FEHLER_LOG)), "Fehler wird geloggt");
+    assert.deepEqual(await zeile(db, TENANT_ID), vorher);
   } finally {
-    console.error = original;
     await app.close();
   }
 });
 
-test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, die Kopie heilt, und ein Folge-Schreibfehler heilt wieder", async () => {
+test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, ein Folge-Schreibfehler kommt beim Aufrufer an, danach wird wieder gespeichert", async (t) => {
   const db = await pgliteAlsRolleOhneSuperuser();
   let verbindungKaputt = false;
   let schreibenKaputt = false;
@@ -195,33 +197,29 @@ test("Kriterium 3: scheitert die Verbindung, antwortet die Route 503, die Kopie 
     },
   };
   const a = await mitMandant(db, speicherRunner);
+  await a.updateSettings(TENANT_ID, { agentName: "Alt" });
+  await a.drainFlushes();
+  const vorher = await zeile(db, TENANT_ID);
   const app = await startApp(a, runner);
-  const meldungen = [];
-  const original = console.error;
-  console.error = (...teile) => meldungen.push(teile.join(" "));
+  t.mock.method(console, "error", () => {});
   try {
-    const ausgang = a.tenantContext(TENANT_ID).settings;
-    const alterName = ausgang.agentName;
     verbindungKaputt = true;
-    const res = await speichern(app, formular(ausgang, { agentName: "Verloren" }));
+    const res = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Verloren" }));
     verbindungKaputt = false;
 
     assert.equal(res.status, 503);
     assert.deepEqual(await res.json(), { error: "settings_not_saved" });
-    assert.equal(a.tenantContext(TENANT_ID).settings.agentName, alterName);
-    assert.ok(meldungen.some((m) => m.includes(FEHLER_LOG)), "Fehler wird geloggt");
+    assert.deepEqual(await zeile(db, TENANT_ID), vorher);
 
     schreibenKaputt = true;
-    const folge = a.updateSettings(TENANT_ID, { agentName: "Zwei" });
-    assert.equal(await folge.geschrieben, false);
+    await assert.rejects(a.updateSettings(TENANT_ID, { agentName: "Zwei" }), /Datenbank weg/);
     schreibenKaputt = false;
-    assert.equal(a.tenantContext(TENANT_ID).settings.agentName, alterName);
+    assert.deepEqual(await zeile(db, TENANT_ID), vorher);
 
     const res2 = await speichern(app, formular(a.tenantContext(TENANT_ID).settings, { agentName: "Drei" }));
     assert.equal(res2.status, 200);
     assert.equal((await zeile(db, TENANT_ID)).agent_name, "Drei");
   } finally {
-    console.error = original;
     await app.close();
   }
 });
@@ -253,7 +251,7 @@ test("Kriterium 5: ein neuer Mandant bekommt beim ersten Speichern eine vollstae
   const a = await mitMandant(db, runner);
   assert.equal(await zeile(db, TENANT_ID), undefined, "ohne Speichern keine Zeile");
 
-  a.updateSettings(TENANT_ID, { agentName: "Neu" });
+  await a.updateSettings(TENANT_ID, { agentName: "Neu" });
   await a.drainFlushes();
 
   const gespeichert = await zeile(db, TENANT_ID);

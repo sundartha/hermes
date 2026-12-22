@@ -29,7 +29,7 @@ before(async () => {
   await speicher.zustandNachladen();
   store = await import("../../src/store.js");
   ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
-  store.updateSettings(T_PERMISSIVE, { allowPersonalData: true, allowBankData: true });
+  await store.updateSettings(T_PERMISSIVE, { allowPersonalData: true, allowBankData: true });
 });
 
 const EXPECTED_SP_DE_DEFAULT_OUT = `Du bist "Hermes", der persönliche KI-Telefonassistent von Jonas.
