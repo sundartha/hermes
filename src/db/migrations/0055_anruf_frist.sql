@@ -136,7 +136,7 @@ BEGIN
     DELETE FROM anruf_frist WHERE call_id = p_call_id AND art = p_art;
     RETURN;
   END IF;
-  SELECT status, instanz INTO anruf_status, anruf_instanz FROM call WHERE id = p_call_id FOR SHARE;
+  SELECT status, instanz INTO anruf_status, anruf_instanz FROM call WHERE id = p_call_id;
   IF FOUND AND anruf_status <> 'active' THEN
     RETURN;
   END IF;
@@ -183,39 +183,41 @@ CREATE TRIGGER anruf_frist_vorspann_ende AFTER DELETE ON vorspann_zustand
 REVOKE EXECUTE ON FUNCTION anruf_frist_uebernehmen(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT, BOOLEAN, TIMESTAMPTZ) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION anruf_frist_vorspann_uebernehmen(TEXT, TEXT, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, BIGINT) FROM PUBLIC;
 
-CREATE POLICY anruf_frist_rueckfuellen ON call FOR SELECT USING (true);
-CREATE POLICY anruf_frist_rueckfuellen ON vorspann_zustand FOR SELECT USING (true);
-
-INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-  SELECT c.id, a.art, c.tenant_id, a.at, a.lease, COALESCE(a.versuche, 0), c.instanz
-    FROM call c
-    CROSS JOIN LATERAL (VALUES
-      ('beginn', CASE WHEN c.answered_at IS NOT NULL THEN anruf_frist_lesbar(c.answered_at, 'epoch')
-                      ELSE anruf_frist_lesbar(c.started_at, 'epoch') END, NULL::timestamptz, 0::bigint),
-      ('hoechstdauer', COALESCE(c.frist_hoechstdauer_at, CASE WHEN c.answered_at IS NOT NULL
-                      THEN anruf_frist_hoechstdauer_um(c.answered_at, c.max_duration_s) END),
-                      c.frist_lease_bis, c.frist_versuche),
-      ('geld', COALESCE(c.frist_geld_at, CASE WHEN c.answered_at IS NOT NULL
-                      THEN anruf_frist_lesbar(c.answered_at, now()) END),
-                      c.frist_geld_lease_bis, c.frist_geld_versuche),
-      ('abfrage', c.frist_abfrage_at, c.frist_abfrage_lease_bis, c.frist_abfrage_versuche),
-      ('uebergabe', c.frist_uebergabe_at, c.frist_uebergabe_lease_bis, c.frist_uebergabe_versuche)
-    ) AS a(art, at, lease, versuche)
-    WHERE c.status = 'active' AND a.at IS NOT NULL
-    ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
-      versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
-  INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
-    SELECT v.call_id, a.art, v.tenant_id, a.at, a.lease, a.versuche, c.instanz
-    FROM vorspann_zustand v
-    LEFT JOIN call c ON c.id = v.call_id
-    CROSS JOIN LATERAL (VALUES
-      ('klingel', v.frist_klingel_at, v.frist_klingel_lease_bis, v.frist_klingel_versuche),
-      ('wiedergabe', v.frist_wiedergabe_at, v.frist_wiedergabe_lease_bis, v.frist_wiedergabe_versuche),
-      ('elBein', v.frist_el_bein_at, v.frist_el_bein_lease_bis, v.frist_el_bein_versuche)
-    ) AS a(art, at, lease, versuche)
-    WHERE a.at IS NOT NULL AND (c.id IS NULL OR c.status = 'active')
-    ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
-      versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
-
-DROP POLICY anruf_frist_rueckfuellen ON call;
-DROP POLICY anruf_frist_rueckfuellen ON vorspann_zustand;
+DO $$
+DECLARE
+  mandant TEXT;
+BEGIN
+  FOR mandant IN SELECT id FROM tenant LOOP
+    PERFORM set_config('app.current_tenant', mandant, true);
+    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
+      SELECT c.id, a.art, c.tenant_id, a.at, a.lease, COALESCE(a.versuche, 0), c.instanz
+        FROM call c
+        CROSS JOIN LATERAL (VALUES
+          ('beginn', CASE WHEN c.answered_at IS NOT NULL THEN anruf_frist_lesbar(c.answered_at, 'epoch')
+                          ELSE anruf_frist_lesbar(c.started_at, 'epoch') END, NULL::timestamptz, 0::bigint),
+          ('hoechstdauer', COALESCE(c.frist_hoechstdauer_at, CASE WHEN c.answered_at IS NOT NULL
+                          THEN anruf_frist_hoechstdauer_um(c.answered_at, c.max_duration_s) END),
+                          c.frist_lease_bis, c.frist_versuche),
+          ('geld', COALESCE(c.frist_geld_at, CASE WHEN c.answered_at IS NOT NULL
+                          THEN anruf_frist_lesbar(c.answered_at, now()) END),
+                          c.frist_geld_lease_bis, c.frist_geld_versuche),
+          ('abfrage', c.frist_abfrage_at, c.frist_abfrage_lease_bis, c.frist_abfrage_versuche),
+          ('uebergabe', c.frist_uebergabe_at, c.frist_uebergabe_lease_bis, c.frist_uebergabe_versuche)
+        ) AS a(art, at, lease, versuche)
+        WHERE c.tenant_id = mandant AND c.status = 'active' AND a.at IS NOT NULL
+        ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
+          versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
+    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, lease_bis, versuche, instanz)
+      SELECT v.call_id, a.art, v.tenant_id, a.at, a.lease, a.versuche, c.instanz
+      FROM vorspann_zustand v
+      LEFT JOIN call c ON c.id = v.call_id AND c.tenant_id = mandant
+      CROSS JOIN LATERAL (VALUES
+        ('klingel', v.frist_klingel_at, v.frist_klingel_lease_bis, v.frist_klingel_versuche),
+        ('wiedergabe', v.frist_wiedergabe_at, v.frist_wiedergabe_lease_bis, v.frist_wiedergabe_versuche),
+        ('elBein', v.frist_el_bein_at, v.frist_el_bein_lease_bis, v.frist_el_bein_versuche)
+      ) AS a(art, at, lease, versuche)
+      WHERE v.tenant_id = mandant AND a.at IS NOT NULL AND (c.id IS NULL OR c.status = 'active')
+      ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = EXCLUDED.lease_bis,
+        versuche = EXCLUDED.versuche, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz;
+  END LOOP;
+END $$;
