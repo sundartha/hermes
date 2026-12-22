@@ -329,10 +329,15 @@ test("Anrufe-Eingang: INBOUND_PATH, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER und 
   assert.equal(begriffe.ELEVENLABS_INIT_PATH, "/webhooks/elevenlabs/init", "der Pfad des Init-Webhooks bleibt gleich");
 });
 
-test("Anrufe-Eingang: die Init-Route exportiert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER nicht mehr, sie kommen nur aus src/begriffe/anrufe.ts", async () => {
+test("Anrufe-Eingang: die Init-Route liefert ELEVENLABS_INIT_PATH und INIT_TOKEN_HEADER mit denselben Werten wie src/begriffe/anrufe.ts", async () => {
   const route = await import("../../src/routes/webhooks-elevenlabs-init.ts");
-  const noch = KONSTANTEN_DER_ROUTE.filter((name) => route[name] !== undefined);
-  assert.deepEqual(noch, [], `src/routes/webhooks-elevenlabs-init.ts exportiert noch: ${noch.join(", ")}`);
+  const begriffe = await import("../../src/begriffe/anrufe.ts");
+  const abweichend = KONSTANTEN_DER_ROUTE.filter((name) => begriffe[name] === undefined || route[name] !== begriffe[name]);
+  assert.deepEqual(
+    abweichend,
+    [],
+    `src/routes/webhooks-elevenlabs-init.ts reicht diese Konstanten nicht mit dem Wert aus ${BEGRIFFE_ANRUFE} weiter: ${abweichend.join(", ")}`,
+  );
   assert.equal(typeof route.makeElevenLabsInitWebhookRoutes, "function", "die Route selbst bleibt am alten Ort");
 });
 
