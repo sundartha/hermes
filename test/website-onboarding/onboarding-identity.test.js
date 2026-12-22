@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -26,17 +25,28 @@ function onboardConfig(overrides = {}) {
   });
 }
 
-async function startOnboardApp({ state = makeDefaultState(), config = onboardConfig(), provisioning } = {}) {
+function zustandsSpeicher(state) {
+  return {
+    load: () => state,
+    save: () => {},
+    withStoreLock: (fn) => Promise.resolve().then(fn),
+    resolveTenant: (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
+  };
+}
+
+async function onboardSpeicher(state) {
+  if (state) return zustandsSpeicher(state);
+  const { store } = await makePgTestStore();
+  return store;
+}
+
+async function startOnboardApp({ state, config = onboardConfig(), provisioning } = {}) {
+  const store = await onboardSpeicher(state);
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: {
-        load: () => state,
-        save: () => {},
-        withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
-      },
+      store,
       config,
       audit: () => {},
       provisioning: provisioning ?? {
@@ -51,7 +61,7 @@ async function startOnboardApp({ state = makeDefaultState(), config = onboardCon
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state,
+    state: store.load(),
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -203,7 +213,9 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
   }
 
   const { tenants, numbers } = onboardApp.state;
-  const mitKontingent = tenants.map((tenant) => (tenant.id === "t_maria" ? { ...tenant, ...kontingentSaat() } : tenant));
+  const mitKontingent = tenants
+    .filter((tenant) => tenant.id === "t_maria")
+    .map(({ id, status, ownerName, firstName, country }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
   const srv = await starteHermesAufPglite({
     seed: seedState({ tenants: mitKontingent, numbers }),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: ["t_maria"] }],

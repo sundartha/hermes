@@ -25,6 +25,8 @@ const SECRET = "einstellungen-lesen-secret-0123456789";
 const SUB = "sub-einstellungen-lesen";
 const TENANT_ID = "t_sub-einstellungen-lesen";
 const NACHLADEN_LOG = "[pg] einstellungen nachladen fehlgeschlagen";
+const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
+const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HTTP_OK = 200;
 const GLEICHZEITIGE_ANRUFE = 5;
 const BOOT_NUMMER = "+15005550006";
@@ -326,7 +328,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Absch
   const db = await pgliteAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && /FROM settings WHERE/.test(text)) throw new Error("Datenbank weg");
+    if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const a = await mitMandant(db, runner);
   a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
@@ -345,7 +347,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Absch
     const gespeichert = await zeile(db, TENANT_ID);
     assert.equal(gespeichert.allow_bank_data, true, "die Datenbank behaelt ihren Wert");
     assert.equal(gespeichert.agent_name, "Frieda", "freie Felder werden weiter gespeichert");
-    assert.ok(log.meldungen.some((m) => m.includes(NACHLADEN_LOG)), "Fehler wird geloggt");
+    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
   } finally {
     log.wiederherstellen();
     await app.close();
@@ -356,7 +358,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer e
   const db = await pgliteAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && /FROM settings WHERE/.test(text)) throw new Error("Datenbank weg");
+    if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
   });
   const a = await mitMandant(db, runner);
   a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });

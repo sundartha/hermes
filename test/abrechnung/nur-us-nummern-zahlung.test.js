@@ -83,7 +83,9 @@ async function zahlungSenden(hermes, tenantId) {
 
 async function kundeAnlegen(tenantId, land) {
   store.load().tenants.push({ id: tenantId, status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
-  if (land) store.setTenantGeo(tenantId, { country: land });
+  store.save();
+  await store.drainFlushes();
+  if (land) await store.setTenantGeo(tenantId, { country: land });
   store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
   store.save();
   await store.drainFlushes();

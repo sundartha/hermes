@@ -38,6 +38,7 @@ import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben } from "./mandant-sql.js";
+import { macheKundeSql, identitaetJeZustand, onboardingJeZustand } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { belegeUebernehmen, kostenbelegeLesen, macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { ereignisseUebernehmen, macheNutzungsereignisSql, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
@@ -161,7 +162,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal }) {
+function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung, ereignisPflicht, ereignisEinmal }) {
   nutzungJeZustand.set(zustand, nutzung);
   ereignisPflichtJeZustand.set(zustand, ereignisPflicht);
   ereignisEinmalJeZustand.set(zustand, ereignisEinmal);
@@ -172,6 +173,8 @@ function anbinden(zustand, { einstellungen, profil, mandant, nutzung, ereignisPf
     },
   });
   mandantJeZustand.set(zustand, mandant);
+  identitaetJeZustand.set(zustand, identitaet);
+  onboardingJeZustand.set(zustand, onboarding);
 }
 
 export function mandantSperreGelesenVon(zustand, tenantId) {
@@ -213,12 +216,11 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
     inDatenbankMerken(state.notifications);
-    const { nutzungsereignisse } = kontext;
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
-    const ereignisPflicht = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
-    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse }, eingabe);
+    const ereignisPflicht = (eingabe) => kontext.nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
+    const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse: kontext.nutzungsereignisse }, eingabe);
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, mandant, nutzung, ereignisPflicht, ereignisEinmal });
+    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung, ereignisPflicht, ereignisEinmal });
     return state;
   }
 
@@ -251,6 +253,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anrufpause = macheAnrufpauseSql(optionen);
   const einstellungen = macheEinstellungenSchreiber(optionen);
   const mandant = macheMandantSql({ ...optionen, stammdatenSpalten: STAMMDATEN_SPALTEN });
+  const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, kennung });
@@ -271,7 +274,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -948,40 +951,58 @@ function aboAbrechnungMethoden({ requireState, save, mandant }) {
   };
 }
 
-const GEO_SCHLUESSEL = [
-  ["country", "country"],
-  ["timezone", "timezone"],
-];
+function inKopieUebertragen(requireState, tenantId, felder) {
+  try {
+    const tenant = ops.findTenant(requireState(), tenantId);
+    if (!tenant) return;
+    for (const [feld, wert] of Object.entries(felder)) {
+      if (wert === null) Reflect.deleteProperty(tenant, feld);
+      else tenant[feld] = wert;
+    }
+  } catch (err) {
+    console.error("[pg] kunde in kopie uebertragen fehlgeschlagen:", err.message);
+  }
+}
 
-function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant }) {
+const macheIdentitaetSetzen = (kunde, requireState) => async (tenantId, identitaet) => {
+  const geschrieben = await kunde.identitaetSetzenFallsLeer(tenantId, identitaet);
+  if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
+};
+
+const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte) => {
+  const geschrieben = await kunde.onboardingErgaenzen(tenantId, werte);
+  if (geschrieben) inKopieUebertragen(requireState, tenantId, geschrieben);
+};
+
+function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant, kunde }) {
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
 
-    setPrivateNumber(tenantId, raw) {
-      const tenant = ops.setPrivateNumber(requireState(), tenantId, raw);
-      save();
-      mandant.schreiben(tenantId, ["privateNumber"]);
-      return tenant;
+    kunde: (tenantId) => kunde.lesen(tenantId),
+    kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
+
+    async setPrivateNumber(tenantId, raw) {
+      const nummer = await kunde.privateNummerSetzen(tenantId, raw);
+      inKopieUebertragen(requireState, tenantId, { privateNumber: nummer });
+      return nummer;
     },
     tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(requireState(), tenantId),
-    tenantPrivateNumberLesen: (tenantId) => mandant.privateNumberLesen(tenantId),
+    tenantPrivateNumberLesen: async (tenantId) => (await kunde.lesen(tenantId)).privateNumber,
 
-    setTenantGeo(tenantId, patch) {
-      const tenant = ops.setTenantGeo(requireState(), tenantId, patch);
-      save();
-      const schluessel = GEO_SCHLUESSEL.filter(([feld]) => patch[feld] !== undefined);
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
-      return tenant;
+    async setTenantGeo(tenantId, patch) {
+      const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });
+      inKopieUebertragen(requireState, tenantId, geschrieben);
+      return geschrieben;
     },
     tenantGeo: (tenantId) => ops.tenantGeo(requireState(), tenantId),
     tenantTimezone: (tenantId) => ops.tenantTimezone(requireState(), tenantId),
 
-    setNewsletterConsent(tenantId, consent) {
-      const tenant = ops.setNewsletterConsent(requireState(), tenantId, consent);
-      save();
-      mandant.schreiben(tenantId, ["newsletterConsent", "newsletterConsentAt"]);
-      return tenant;
+    async setNewsletterConsent(tenantId, consent) {
+      const geschrieben = await kunde.newsletterZustimmungSetzen(tenantId, consent);
+      inKopieUebertragen(requireState, tenantId, geschrieben);
+      return geschrieben;
     },
+
     tenantNewsletterConsent: (tenantId) => ops.tenantNewsletterConsent(requireState(), tenantId),
 
     tenantNewsletterRecipients: (tenantId) => ops.tenantNewsletterRecipients(requireState(), tenantId),
@@ -1040,7 +1061,7 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
   };
 }
 
-function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, einstellungen, profil, anrufe, anrufExport, posteingang, mandant, anleger }) {
+function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, einstellungen, profil, anrufe, anrufExport, posteingang, kunde, anleger }) {
   return {
     offeneSprachminuten: macheOffeneSprachminutenSql({ runner, zeileZuAnruf: (zeile) => rowToCall(zeile, new Map(), new Map()) }),
     async pruneOldData(
@@ -1064,11 +1085,12 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
     async eraseTenantData(tenantId) {
       const state = requireState();
       await anrufAnlegen.schreibendeAbwarten();
+      const nummern = await kunde.privateNummerLoeschen(tenantId);
+      inKopieUebertragen(requireState, tenantId, { privateNumber: null });
       const geloescht = await anrufe.mandantLoeschen(tenantId);
-      const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht };
+      const removed = { ...ops.eraseTenantData(state, tenantId), ...geloescht, privateNumber: nummern };
       for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
-      if (removed.calls || removed.actionItems || removed.notifications || removed.privateNumber) save();
-      mandant.schreiben(tenantId, ["privateNumber"]);
+      if (removed.calls || removed.actionItems || removed.notifications) save();
       return removed;
     },
     exportTenantData: (tenantId) => ops.exportTenantData(requireState(), tenantId),
@@ -1081,6 +1103,7 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, e
       const auszug = ops.exportTenantData(requireState(), tenantId, gelesen);
       return {
         ...auszug,
+        privateNumber: (await kunde.lesen(tenantId)).privateNumber,
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };

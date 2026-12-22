@@ -4,7 +4,7 @@ import express from "express";
 
 import { STATE_CALLS, makeReadRoutes } from "../../src/routes/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { seedState } from "../helpers.js";
+import { kundeAttrappe, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,6 +27,7 @@ function speicher({ spaet }) {
   return {
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
+    kundeOderRueckfall: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
     exportTenantData: () => antwort(auszug()),
     exportTenantDataGelesen: () => antwort(auszug()),
     zaehleAnrufeSeit: () => 0,
@@ -126,7 +127,7 @@ for (const spaet of [false, true]) {
 }
 
 for (const [pfad, name] of [
-  ["/api/state", "tenantContext"],
+  ["/api/state", "kundeOderRueckfall"],
   ["/api/state", "exportTenantDataGelesen"],
   ["/api/tenant-data/export", "exportTenantDataGelesen"],
 ]) {
@@ -227,6 +228,7 @@ function lesespeicher(ueberschreibung = {}) {
       numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: LESE_E164 }],
     }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
+    kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => lesbarerAuszug(),
     exportTenantDataGelesen: () => lesbarerAuszug(),
     zaehleAnrufeSeit: () => 0,

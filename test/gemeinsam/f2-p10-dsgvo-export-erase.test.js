@@ -77,7 +77,7 @@ test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", () => {
 test("Erase persistiert ueber Restart, auch ohne Calls (pglite, save-Gate)", async () => {
   const db = await neuePglite();
   const store = await reopen(db);
-  store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
+  await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
   await store.save();
 
   assert.equal(
