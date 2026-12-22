@@ -497,7 +497,7 @@ const PREISQUELLE_FELD = "preisquelle:";
 const DOKU_FELDER = {
   "src/route-policy.js": REASON_FELD,
   "src/billing/cost-ledger-map.ts": PREISQUELLE_FELD,
-  "src/billing/kostenarten.ts": PREISQUELLE_FELD,
+  "src/begriffe/kostenarten.ts": PREISQUELLE_FELD,
 };
 const TEXTSTUECK = String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\$]|\\.|\$(?!\{))*\x60)`;
 

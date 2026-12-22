@@ -3,7 +3,7 @@ import {
   SKIP_VERMERK_SCHLUESSEL,
   shouldPersistProvisionResult,
 } from "../begriffe/nummern-vergabe.ts";
-import { PROVISION_REASON } from "../billing/eingang.ts";
+import { PROVISION_REASON } from "../billing/provision-outcome.ts";
 import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
 

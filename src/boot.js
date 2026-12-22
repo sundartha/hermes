@@ -31,7 +31,7 @@ import { sleep } from "./utils/uhr-warten.ts";
 import { arbeitGehoertLebenderFremder, hasActiveNumber, speicherBereiche } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./telephony/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./telephony/sprechpfad.ts";
-import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./billing/kostenarten.ts";
+import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
 import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
 import { normNum } from "./begriffe/rufnummern.ts";
@@ -45,7 +45,7 @@ import {
   syncPlatformBindings,
 } from "./store.js";
 import { CONSULT_OPEN_MS } from "./consult/in-call.ts";
-import { CATALOG_SLUGS } from "./plans.ts";
+import { CATALOG_SLUGS } from "./begriffe/plans.ts";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { audit } from "./util.ts";
 import { turnBudgetOverrun } from "./turn-budget.ts";

@@ -1,4 +1,4 @@
-import { KOSTENPROFIL, kostenprofilFuerAnruf } from "../billing/eingang.ts";
+import { KOSTENPROFIL, kostenprofilFuerAnruf } from "../begriffe/kostenarten.ts";
 import { NICHT_ERREICHT_FRIST_MS } from "../begriffe/anrufe.ts";
 
 export { NICHT_ERREICHT_FRIST_MS };

@@ -11,7 +11,7 @@ import {
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
-import { liesRestminuten } from "../billing/eingang.ts";
+import { liesRestminuten } from "../billing/restminuten-lesen.ts";
 import { deniedPrefix, isDenied } from "./number-denylist.ts";
 import { anrufpauseGilt } from "../utils/anrufpause.ts";
 import type { PausenSpeicher } from "../utils/anrufpause.ts";

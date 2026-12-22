@@ -1,4 +1,4 @@
-import { PLAN_CATALOG } from "../plans.ts";
+import { PLAN_CATALOG } from "../begriffe/plans.ts";
 import { speicherBereiche } from "../store.js";
 import { priceIdForPlan } from "./subscribe.ts";
 import { meldeBetreiberNotiz, meldeVollBefund, type AlarmConfig } from "../telephony/outage-report.ts";

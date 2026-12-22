@@ -15,7 +15,7 @@ import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { istBekanntesKostenprofil } from "../billing/eingang.ts";
+import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf } from "../elevenlabs/inbound-bridge-state.ts";
 import { isTelnyxSipCallId } from "../telephony/sip-call-id.ts";
 import { stripResultEvidence, resultCardView } from "../call-result.ts";

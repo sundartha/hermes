@@ -1,4 +1,4 @@
-import { CATALOG_SLUGS } from "../plans.ts";
+import { CATALOG_SLUGS } from "../begriffe/plans.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 

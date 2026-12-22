@@ -1,4 +1,4 @@
-import type { AbgleichAbhaengigkeiten } from "../billing/eingang.ts";
+import type { AbgleichAbhaengigkeiten } from "../billing/abo-abgleich.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
 export { provisionNumber } from "./onboarding.ts";

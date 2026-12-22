@@ -35,14 +35,14 @@ export const PLAN_CATALOG = Object.freeze([
 
 export const EINRICHTUNG_RUFNUMMER = Object.freeze({ amountCents: 200 });
 
-export const CATALOG_SLUGS: readonly string[] = Object.freeze(PLAN_CATALOG.map((p) => p.slug));
+export const CATALOG_SLUGS: readonly string[] = Object.freeze(PLAN_CATALOG.map((plan) => plan.slug));
 
 export function isKnownPlanSlug(slug: string): boolean {
   return CATALOG_SLUGS.includes(slug);
 }
 
 export function findPlan(slug: string): (typeof PLAN_CATALOG)[number] | null {
-  return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
+  return PLAN_CATALOG.find((plan) => plan.slug === slug) ?? null;
 }
 
 const PAID_PLAN_PROFILE = Object.freeze({

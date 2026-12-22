@@ -7,7 +7,7 @@ import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../consult/in-call.ts";
 import { CONSULT_RESULT } from "../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../elevenlabs/tenant-tool-token.ts";
 import { kundentext } from "../i18n/kundentext.ts";
-import { bookLookupSearchFee } from "../billing/eingang.ts";
+import { bookLookupSearchFee } from "../llm-usage.js";
 import { lookupFactsFrom, sanitizeLookupQuery } from "../research/lookup-guard.ts";
 import {
   LOOKUP_MAX_PER_CALL,

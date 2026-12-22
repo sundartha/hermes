@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { konfiguration } from "./konfiguration-bei-bedarf.ts";
+import { config } from "../config.ts";
 import { anrufkosten } from "../store.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
@@ -36,7 +36,7 @@ const zahlOderNull = (wert: unknown): number | null => (typeof wert === "number"
 const fehlercode = (err: unknown): unknown => (err !== null && typeof err === "object" ? Reflect.get(err, "code") : undefined);
 
 function eigenerPreis(modell: string): Preis | null {
-  const preise: Record<string, Preis> = konfiguration().llm.modelPricesUsd;
+  const preise: Record<string, Preis> = config.llm.modelPricesUsd;
   const preis = Object.hasOwn(preise, modell) ? preise[modell] : undefined;
   return preis ?? null;
 }

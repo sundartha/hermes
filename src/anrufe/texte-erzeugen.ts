@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { kiAntwortErfassen } from "../billing/eingang.ts";
+import { kiAntwortErfassen } from "../billing/ki-kosten.ts";
 import { config } from "../config.ts";
 import { createSecondaryLlmClient } from "../llm.js";
 import { metrics } from "../metrics.ts";

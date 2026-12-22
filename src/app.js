@@ -11,7 +11,7 @@ import {
 import { registerWellKnown } from "./auth.js";
 import { makeMcpDrosseln } from "./mcp-rate-limit.js";
 import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
-import { PLAN_CATALOG } from "./plans.ts";
+import { PLAN_CATALOG } from "./begriffe/plans.ts";
 import {
   voiceControl,
   webhookEvents,

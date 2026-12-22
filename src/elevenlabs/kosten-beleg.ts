@@ -1,6 +1,6 @@
 import { REIFE } from "../begriffe/abrechnung.ts";
 import { isBelegRef } from "../begriffe/abrechnung.ts";
-import { KOSTENART, KOSTENARTEN, kostenprofilFuerAnruf, pflichtTraegerFuerProfil } from "../billing/kostenarten.ts";
+import { KOSTENART, KOSTENARTEN, kostenprofilFuerAnruf, pflichtTraegerFuerProfil } from "../begriffe/kostenarten.ts";
 import { parseDecimalToMicroCents } from "../begriffe/kosten-umrechnung.ts";
 
 interface BelegSpeicher {
