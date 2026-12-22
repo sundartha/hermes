@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 import { SMOKE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   webAuth,
@@ -193,15 +193,13 @@ const nummernInEinrichtung = (store, tenantId) =>
     .numbers.filter((n) => n.tenantId === tenantId && n.status === NUMBER_STATUS.PROVISIONING);
 
 async function seedVoiceMinute(store, tenantId, quantity) {
-  const event = ops.recordUsageEvent(store.load(), {
+  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt({
     tenantId,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity,
     costCents: 0,
+    occurredAt: USAGE_OCCURRED_AT,
   });
-  event.occurredAt = USAGE_OCCURRED_AT;
-  store.save();
-  await store.drainFlushes();
 }
 
 test("(1) GET /api/plans (pre-Auth) liefert den Katalog ohne PII", async () => {
