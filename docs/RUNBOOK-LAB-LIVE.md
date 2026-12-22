@@ -173,7 +173,14 @@ nennt je Zeile oben die Tests, die sie belegen.
   nur den Agenten aus der `ELEVENLABS_AGENT_ID` des Dienstes, mit dessen
   `ELEVENLABS_API_KEY`. Fehlt eines von beiden oder steht die ID nicht in
   `elevenlabs/agents.json`, bricht der Befehl ab; Exit ungleich 0 bricht den
-  Deploy ab. Den `preDeployCommand` setzen Antonio oder Jonas im
+  Deploy ab (HTTP-Fehler, fehlende ID oder fehlender Schluessel). Nach dem
+  PATCH liest das CLI den Agenten zurueck. Fehlt ein Feld der Datei in der
+  Antwort, nennt es das Feld als Warnung (`were not persisted by the API`) und
+  endet trotzdem mit Exit 0; einen anderen zurueckgegebenen Wert meldet es
+  nicht. Nach einem Deploy mit geaenderter Agent-Datei das Protokoll des
+  `preDeployCommand` lesen. Wertabweichungen faengt nur die Staging-Probe, und
+  nur fuer die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`).
+  Den `preDeployCommand` setzen Antonio oder Jonas im
   Render-Dashboard (Staging zuerst). `tool_configs/` wird beim Deploy nicht
   uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
   bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
