@@ -38,7 +38,6 @@ interface Meldung {
   title: string;
   body: string;
   at: string;
-  callId?: string | null;
   reason?: string | null;
 }
 
@@ -109,7 +108,7 @@ export function macheAktionspunkteSql({ runner, schluesselZu }: Abhaengigkeiten)
   };
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
-      const meldung = neueBenachrichtigung({ title, body, callId, reason: reason ?? null });
+      const meldung = neueBenachrichtigung({ title, body, reason: reason ?? null });
       await runner.withClient((client) =>
         amAnruf(client, callId, (anruf) => inTransaktion(client, anruf.tenantId, () => meldungEinfuegen(client, anruf, meldung))));
     },

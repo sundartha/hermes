@@ -60,6 +60,8 @@ after(() => {
   server.close();
 });
 
+const UEBERGABE_FRIST_SQL = "SELECT faellig_um AS frist FROM anruf_frist WHERE call_id = $1 AND art = 'uebergabe'";
+
 test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme plus Bindungsfrist, ohne Zuschlag des Boot-Takts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await imMandanten(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
@@ -78,9 +80,9 @@ test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme 
   await warteBis(
     t,
     { quellen: [pgliteAenderungen] },
-    async () => (await imMandanten("SELECT frist_uebergabe_at FROM call WHERE id = $1", [ANRUF]))[0].frist_uebergabe_at !== null,
+    async () => (await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF])).length > 0,
   );
-  const [zeile] = await imMandanten("SELECT frist_uebergabe_at AS frist FROM call WHERE id = $1", [ANRUF]);
+  const [zeile] = await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF]);
   const fristMs = new Date(zeile.frist).getTime();
   const nachher = Date.now();
   assert.ok(fristMs >= vorher + EL_BINDING_AFTER_ANSWER_MS, `frist=${zeile.frist}`);

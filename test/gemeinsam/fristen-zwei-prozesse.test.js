@@ -84,7 +84,7 @@ test("Fristen auf echtem Postgres: eine von einem anderen Prozess gesperrte Zeil
   t.after(() => halter.end());
   await halter.query("BEGIN");
   await halter.query("SELECT set_config('app.current_tenant', $1, true)", [A]);
-  await halter.query("SELECT id FROM call WHERE id = 's_gesperrt' FOR UPDATE");
+  await halter.query("SELECT call_id FROM anruf_frist WHERE call_id = 's_gesperrt' AND art = 'hoechstdauer' FOR UPDATE");
   assert.deepEqual(await lauf(db.adresse), ["s_frei"]);
   await halter.query("ROLLBACK");
   assert.deepEqual(await lauf(db.adresse), ["s_gesperrt"]);
