@@ -33,6 +33,8 @@ const NAMEN_DES_EINGANGS = [
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
   "isSubstantialCallerText",
+  "meldeBetreiberNotiz",
+  "meldeVollBefund",
   "placeCallHopFristMs",
   "terminLage",
 ];
@@ -60,7 +62,11 @@ const GESTRICHENE_EINGAENGE = [
   "src/telephony/call-termination.ts",
   "src/telephony/fristen-lauf.ts",
   "src/telephony/outbound-gates.ts",
+  "src/telephony/outage-report.ts",
+  "src/telephony/anruf-abgleich.ts",
 ];
+
+const OHNE_IMPORT_AUS_ANRUFE = ["src/billing/price-drift-watch.ts", "src/wiring/web-login.js"];
 
 const ALTLAST_NACH_DEN_BEGRIFFEN = [
   { von: "abrechnung", nach: "anmeldung" },
@@ -78,6 +84,14 @@ const ALTLAST_NACH_DEN_BEGRIFFEN = [
   { von: "posteingang", nach: "anrufe" },
   { von: "selbstbedienung", nach: "betrieb" },
 ];
+
+const GESTRICHENE_ALTLAST = [
+  { von: "speicher", nach: "anrufe" },
+  { von: "texte", nach: "anrufe" },
+  { von: "konfiguration", nach: "anrufe" },
+  { von: "anmeldung", nach: "anrufe" },
+];
+const altlastSchluessel = ({ von, nach }) => `${von} → ${nach}`;
 
 const NUTZT_AUF_MASTER = {
   mcp: ["oberflaeche"],
@@ -177,11 +191,23 @@ test("Anrufe-Eingang: testEingaenge nennt src/anrufe/eingang.ts", () => {
   );
 });
 
-test("Anrufe-Eingang: die Altlast ist die von master ohne speicher → anrufe, texte → anrufe und konfiguration → anrufe", () => {
+test("Anrufe-Eingang: die Altlast bekommt kein neues Paar, und speicher → anrufe, texte → anrufe, konfiguration → anrufe und anmeldung → anrufe sind gestrichen", () => {
+  const erlaubt = ALTLAST_NACH_DEN_BEGRIFFEN.map(altlastSchluessel);
+  const paare = roh.altlast.map(altlastSchluessel);
+  const neu = paare.filter((paar) => !erlaubt.includes(paar));
+  assert.deepEqual(neu, [], `altlast enthält nur Paare aus der bisherigen Liste, neu: ${neu.join(", ")}`);
+  const noch = GESTRICHENE_ALTLAST.map(altlastSchluessel).filter((paar) => paare.includes(paar));
+  assert.deepEqual(noch, [], `diese Altlast-Paare sind gestrichen, stehen aber noch in altlast: ${noch.join(", ")}`);
+});
+
+test("Anrufe-Eingang: die Preisdrift-Wache und der Web-Login importieren nichts aus dem Baustein anrufe, auch keinen Typ", () => {
+  const kanten = importZiele(OHNE_IMPORT_AUS_ANRUFE)
+    .filter(({ nach }) => bausteinVon(nach) === ANRUFE)
+    .map(({ von, nach, nurTyp }) => `${von} → ${nach}${nurTyp ? " (nur Typ)" : ""}`);
   assert.deepEqual(
-    roh.altlast,
-    ALTLAST_NACH_DEN_BEGRIFFEN,
-    "die Altlast-Einträge speicher → anrufe, texte → anrufe und konfiguration → anrufe sind gestrichen, sonst bleibt die Liste wie auf master",
+    kanten,
+    [],
+    `Meldefunktionen und Anruf-Abgleich kommen übergeben aus start, nicht importiert; gefunden: ${kanten.join(", ")}`,
   );
 });
 
@@ -194,7 +220,7 @@ test("Anrufe-Eingang: kein Baustein bekommt einen neuen nutzt-Eintrag", () => {
   assert.deepEqual(neu, [], `erwartet keinen neuen nutzt-Eintrag, neu: ${neu.join(", ")}`);
 });
 
-test("Anrufe-Eingang: der Eingang reicht genau die Namen weiter, die MCP und Posteingang aus anrufe brauchen", async () => {
+test("Anrufe-Eingang: der Eingang reicht genau die Namen weiter, die MCP, Posteingang und Tests aus anrufe brauchen", async () => {
   const eingang = await import("../../src/anrufe/eingang.ts").catch(() => ({}));
   assert.deepEqual(
     Object.keys(eingang).toSorted(),
