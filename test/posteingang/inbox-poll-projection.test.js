@@ -8,7 +8,7 @@ const CALLER = "+4915112345678";
 const NOW = "2026-08-21T10:00:00.000Z";
 const POLL_LIMIT = 2;
 
-test("INBOX-P2 D1: action_items enthaelt nur die OFFENE Nachricht, action_required wird true", () => {
+test("INBOX-P2 D1: action_items enthaelt die offenen Nachrichten des Anrufs, action_required wird true", () => {
   const call = seedCall({
     id: "call_action_items",
     direction: "inbound",
@@ -19,13 +19,12 @@ test("INBOX-P2 D1: action_items enthaelt nur die OFFENE Nachricht, action_requir
     inboxSeenAt: null,
   });
   const state = seedState({ calls: [call] });
-  ops.addActionItem(state, call.id, "Ruecktruf bis Freitag");
-  const { item: erledigt } = ops.addActionItem(state, call.id, "Termin bestaetigt");
-  ops.toggleActionItem(state, erledigt.id);
+  const offen = { [call.id]: ["Ruecktruf bis Freitag"] };
 
   const { entries } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: 10,
     includeSeen: false,
+    offeneTexte: (callId) => offen[callId] ?? [],
   });
 
   assert.equal(entries.length, 1);
@@ -49,6 +48,7 @@ test("INBOX-P2 D2: Call ohne Zusammenfassung liefert summary_unavailable=true", 
   const { entries } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: 10,
     includeSeen: false,
+    offeneTexte: () => [],
   });
 
   assert.equal(entries.length, 1);
@@ -73,6 +73,7 @@ test("INBOX-P2 D3: limit deckelt die Auslieferung, remaining und marked zaehlen 
   const { entries, remaining, marked } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: POLL_LIMIT,
     includeSeen: false,
+    offeneTexte: () => [],
   });
 
   assert.equal(entries.length, POLL_LIMIT, "nur 'limit' Eintraege werden ausgeliefert");
@@ -115,6 +116,7 @@ test("INBOX-P2 D4: Eintraege kommen aufsteigend nach startedAt, unabhaengig von 
   const { entries } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: 10,
     includeSeen: false,
+    offeneTexte: () => [],
   });
 
   assert.deepEqual(
@@ -146,11 +148,11 @@ test("INBOX-P2 S1-1: die Projektion traegt EXAKT die Whitelist-Felder, caller/st
     inboxSeenAt: null,
   });
   const state = seedState({ calls: [call] });
-  ops.addActionItem(state, call.id, "Ruecktruf bis Freitag");
 
   const { entries } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
     limit: 10,
     includeSeen: false,
+    offeneTexte: (callId) => (callId === call.id ? ["Ruecktruf bis Freitag"] : []),
   });
 
   assert.equal(entries.length, 1);

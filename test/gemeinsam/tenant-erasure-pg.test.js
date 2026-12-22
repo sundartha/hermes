@@ -79,7 +79,7 @@ test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant 
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Owner", tenantId: BOOTSTRAP_TENANT_ID });
   store.addTranscript(c.id, "agent", "Hallo Owner");
   store.addTranscript(c.id, "caller", "Owner-Geheim");
-  store.addActionItem(c.id, "Owner-Rueckruf");
+  await store.addActionItem(c.id, "Owner-Rueckruf");
   store.addNotification("Owner-Notif", "", c.id);
   await store.save();
 

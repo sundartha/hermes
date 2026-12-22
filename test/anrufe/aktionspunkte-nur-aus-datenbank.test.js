@@ -9,7 +9,6 @@ const ABSENDER_NIE = "+4930555006784";
 const ZIEL = "+4915112346783";
 const GESCHRIEBEN = "geschrieben";
 const NIE_GESCHRIEBEN = "nie geschrieben";
-const VOR_ALLEM = "2000-01-01T00:00:00.000Z";
 const UMSCHALT_FEHLER = "[pg] Umschalten des Aktionspunkts fehlgeschlagen:";
 
 const SPERRE_SQL = `CREATE OR REPLACE FUNCTION anruf_gesperrt() RETURNS trigger AS $$ BEGIN
@@ -71,20 +70,10 @@ test("6759 H3d K3: zu einem nie geschriebenen Anruf entsteht kein Aktionspunkt, 
   assert.equal(await a.addActionItem(nie.id, "Rueckruf klaeren"), null);
   assert.deepEqual(await a.callActionItems(nie.id), []);
   assert.deepEqual(nie.actionItemIds, []);
-  assert.deepEqual(a.load().actionItems, []);
+  assert.equal(a.load().actionItems, undefined);
   await db.exec(SPERRE_WEG_SQL);
   await a.save();
   await a.drainFlushes();
-  assert.deepEqual(await zeilen(db, "SELECT id FROM action_item"), []);
-});
-
-test("6759 H3d K3: ein Aktionspunkt, der nur in der Kopie steht, wird nicht ergaenzt und nicht nachgeschrieben", async (t) => {
-  const { db, a } = await aufbau(t);
-  const call = await geschriebenerAnruf(a);
-  a.load().actionItems.unshift({ id: "ai_nur_kopie", callId: call.id, text: "Nur Kopie", type: "todo", done: false, createdAt: VOR_ALLEM });
-  await a.save();
-  await a.drainFlushes();
-  assert.deepEqual(await a.callActionItems(call.id), []);
   assert.deepEqual(await zeilen(db, "SELECT id FROM action_item"), []);
 });
 
@@ -103,11 +92,9 @@ test("6759 H3d K1: Instanz B schaltet einen Aktionspunkt um; ist der Anruf geloe
   const { item } = await a.addActionItem(call.id, "Rueckruf klaeren");
   const b = await neueInstanz(runner);
   await b.ensureTenant(KUNDE);
-  b.toggleActionItem(item.id);
-  await b.drainFlushes();
+  assert.equal((await b.toggleActionItem(KUNDE, item.id))?.done, true);
   assert.deepEqual(await zeilen(db, "SELECT done FROM action_item"), [{ done: true }]);
   await db.query("DELETE FROM call WHERE id = $1", [call.id]);
-  b.toggleActionItem(item.id);
-  await b.drainFlushes();
+  await b.toggleActionItem(KUNDE, item.id);
   assert.ok(!protokoll().includes(UMSCHALT_FEHLER));
 });

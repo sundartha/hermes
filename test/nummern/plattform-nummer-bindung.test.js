@@ -184,14 +184,12 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
 test("T9 (DSGVO): Loeschung entfernt ALLE personenbezogenen Daten, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {
   const state = seedTenantWithNumber({ bound: true });
   state.calls.push({ id: "c1", tenantId: "t1", status: "completed", transcript: [] });
-  state.actionItems.push({ id: "ai1", tenantId: "t1", callId: "c1" });
   state.notifications.push({ id: "no1", tenantId: "t1", title: "x", body: "y", at: "x", callId: "c1" });
   state.tenants.find((tenant) => tenant.id === "t1").privateNumber = CUSTOMER_DID;
 
   eraseTenantData(state, "t1");
 
   assert.equal(state.calls.filter((call) => call.tenantId === "t1").length, 0);
-  assert.equal(state.actionItems.filter((item) => item.tenantId === "t1").length, 0);
   assert.equal(state.notifications.filter((notif) => notif.tenantId === "t1").length, 0);
   assert.ok(!state.tenants.find((tenant) => tenant.id === "t1")?.privateNumber, "privateNumber ist weg");
   assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);

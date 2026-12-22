@@ -168,6 +168,13 @@ async function leseKalender(speicher, mandanten) {
   return Object.fromEntries(eintraege);
 }
 
+const AUFGABEN_SQL = `SELECT id, call_id AS "callId", text, type, done, created_at AS "createdAt" FROM action_item ORDER BY seq DESC`;
+
+async function leseAufgaben(abzug) {
+  const { rows } = await abzug.query(AUFGABEN_SQL);
+  return rows;
+}
+
 export async function leseBestand(abzug) {
   const runner = { withClient: (fn) => fn({ query: (text, werte) => abzug.query(text, werte), exec: (sql) => abzug.exec(sql) }) };
   const speicher = makePgStore(runner, { prepareSchema: async () => {} });
@@ -176,8 +183,9 @@ export async function leseBestand(abzug) {
     const calls = [];
     for (const mandant of zustand.tenants) calls.push(...(await speicher.exportTenantDataGelesen(mandant.id)).calls);
     await speicher.drainFlushes();
+    const actionItems = await leseAufgaben(abzug);
     await ergaenzeFristAbfrage(abzug, calls);
-    const gelesen = Object.entries({ ...zustand, calls }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
+    const gelesen = Object.entries({ ...zustand, calls, actionItems }).filter(([bereich]) => !NICHT_AUS_DER_DATENBANK.includes(bereich));
     gelesen.push(["calendar", await leseKalender(speicher, zustand.tenants)]);
     return JSON.parse(JSON.stringify(Object.fromEntries(gelesen)));
   } finally {
