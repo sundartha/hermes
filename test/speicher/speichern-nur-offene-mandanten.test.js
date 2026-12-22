@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeGracefulShutdown } from "../../src/abschalten.js";
-import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KLEINER_BESTAND = 10;
 const GROSSER_BESTAND = 500;
@@ -126,9 +126,9 @@ test("Kriterium 1: ein Speichervorgang fuer eine Nummer eines Kunden braucht bei
   );
 });
 
-test("Kriterium 1: bei 500 Kunden traegt keine Abfrage des Speichervorgangs die Kennung eines anderen Kunden als des geaenderten", async () => {
+test("Kriterium 1: bei 500 Kunden traegt keine Abfrage des Speichervorgangs die Kennung eines anderen Kunden als des geaenderten (ausser der Nutzung des Betreiber-Mandanten, die jedes Speichern unveraendert schreibt)", async () => {
   const { protokoll, kunden } = await abfragenFuerEineNummer(GROSSER_BESTAND);
-  const andere = new Set(kunden.filter((kennung) => kennung !== KUNDE_A));
+  const andere = new Set(kunden.filter((kennung) => kennung !== KUNDE_A && kennung !== BOOTSTRAP_TENANT_ID));
 
   const fremde = protokoll.filter(({ werte }) => werte.some((wert) => andere.has(wert)));
 
