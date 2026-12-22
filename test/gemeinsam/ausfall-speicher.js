@@ -1,0 +1,88 @@
+import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+
+const MARKE_SAEEN_SQL = `INSERT INTO outage_alert
+    (id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING code`;
+
+const ALLE_MARKEN_SQL = `SELECT id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at
+  FROM outage_alert ORDER BY first_seen_at, id`;
+
+let laufend = 0;
+
+const iso = (wert) => (wert instanceof Date ? wert.toISOString() : (wert ?? null));
+
+function alsMarke(zeile) {
+  return {
+    id: zeile.id,
+    code: zeile.code,
+    firstSeenAt: iso(zeile.first_seen_at),
+    lastSeenAt: iso(zeile.last_seen_at),
+    lastAttemptAt: iso(zeile.last_attempt_at),
+    reportedAt: iso(zeile.reported_at),
+    deliveredChannels: zeile.delivered_channels ?? null,
+    closedAt: iso(zeile.closed_at),
+  };
+}
+
+export async function markeSaeen(db, marke) {
+  laufend += 1;
+  const { id, code, firstSeenAt, lastSeenAt, lastAttemptAt, reportedAt, deliveredChannels, closedAt } = marke;
+  const erstmals = firstSeenAt ?? lastSeenAt ?? new Date(0).toISOString();
+  const werte = [
+    id ?? `otg_saat_${laufend}`,
+    code,
+    erstmals,
+    lastSeenAt ?? erstmals,
+    lastAttemptAt ?? null,
+    reportedAt ?? null,
+    deliveredChannels ?? null,
+    closedAt ?? null,
+  ];
+  const { rows } = await db.query(MARKE_SAEEN_SQL, werte);
+  if (rows.length !== 1) throw new Error(`Ausfallmarke ${code} nicht gesät`);
+}
+
+export async function markenLesen(db) {
+  const { rows } = await db.query(ALLE_MARKEN_SQL);
+  return rows.map(alsMarke);
+}
+
+function eineVerbindungNacheinander(db) {
+  let schlange = Promise.resolve();
+  const client = { query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) };
+  return {
+    withClient: (arbeit) => {
+      const lauf = schlange.then(() => arbeit(client));
+      schlange = lauf.then(() => {}, () => {});
+      return lauf;
+    },
+  };
+}
+
+export async function ausfallSpeicher({ calls = [], outageAlerts = [], zustand = {}, db: vorhandeneDb } = {}) {
+  const db = vorhandeneDb ?? (await makePgTestStore()).db;
+  for (const marke of outageAlerts) await markeSaeen(db, marke);
+  const echt = makePgStoreMitSperre(eineVerbindungNacheinander(db));
+  await echt.init();
+  const kopie = { calls, numbers: [], platformNumberUse: [], ...zustand };
+  const eigene = new Map();
+  const store = new Proxy(echt, {
+    set: (_ziel, name, wert) => {
+      eigene.set(name, wert);
+      return true;
+    },
+    get: (ziel, name) => {
+      if (eigene.has(name)) return eigene.get(name);
+      if (name === "load") return () => kopie;
+      if (name === "exportTenantDataGelesen") return async () => ({ calls: kopie.calls });
+      return Reflect.get(ziel, name);
+    },
+  });
+  return {
+    store,
+    db,
+    kopie,
+    marken: () => markenLesen(db),
+    markeSaeen: (marke) => markeSaeen(db, marke),
+  };
+}

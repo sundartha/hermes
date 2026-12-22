@@ -8,7 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 function fakeDeps() {
   return {
     store: {
-      load: () => ({ outageAlerts: [], calls: [], platformNumberUse: [] }),
+      load: () => ({ calls: [], platformNumberUse: [] }),
       save: () => {},
       withStoreLock: (fn) => fn(),
     },
