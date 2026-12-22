@@ -115,6 +115,10 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_WIE_HEUTE);
   });
 
+  test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {
+    assert.equal(ladeAgentDatei(datei).platform_settings?.privacy?.record_voice, false);
+  });
+
   test(`${datei}: jede Inhalts-Schutzregel traegt Schwelle, Ausfuehrung und Folge, damit ein PATCH sie nicht verliert`, () => {
     const inhalt = ladeAgentDatei(datei).platform_settings.guardrails.content;
     assert.equal(inhalt.execution_mode, "streaming");

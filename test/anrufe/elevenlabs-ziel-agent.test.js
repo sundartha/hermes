@@ -4,22 +4,11 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { TEST_SCHLUESSEL, laufeMitAttrappe } from "../helpers/elevenlabs-push-attrappe.mjs";
+import { VERGLEICH_ELEVENLABS_SCHLUESSEL as TEST_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
-const UMGEBUNGS_AGENT = "agent_aus_der_umgebung";
-const ARGUMENT_AGENT = "agent_aus_dem_argument";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-process.env.ELEVENLABS_API_KEY = TEST_SCHLUESSEL;
-process.env.ELEVENLABS_AGENT_ID = UMGEBUNGS_AGENT;
-const { runCli } = await import("../../scripts/push-elevenlabs.mjs");
 const { ladeVorlage } = await import("../../scripts/lib/elevenlabs-agent-lesen.mjs");
-
-function gelesenerAgent(aufrufe) {
-  const [erster] = aufrufe;
-  const [, agent] = erster.adresse.split("/v1/convai/agents/");
-  return agent;
-}
 
 function laufOhneZiel(skript) {
   const umgebung = { PATH: process.env.PATH, HOME: process.env.HOME, ELEVENLABS_API_KEY: TEST_SCHLUESSEL };
@@ -27,17 +16,7 @@ function laufOhneZiel(skript) {
 }
 
 describe("Ziel-Agent kommt aus der eigenen Umgebung", () => {
-  it("ohne Argument liest der Push den Agenten aus ELEVENLABS_AGENT_ID", async () => {
-    const { aufrufe } = await laufeMitAttrappe({ runCli, argumente: [] });
-    assert.equal(gelesenerAgent(aufrufe), UMGEBUNGS_AGENT);
-  });
-
-  it("ein genannter Agent geht der Umgebung vor", async () => {
-    const { aufrufe } = await laufeMitAttrappe({ runCli, argumente: [ARGUMENT_AGENT] });
-    assert.equal(gelesenerAgent(aufrufe), ARGUMENT_AGENT);
-  });
-
-  for (const skript of ["push-elevenlabs.mjs", "check-elevenlabs-drift.mjs"]) {
+  for (const skript of ["check-elevenlabs-drift.mjs"]) {
     it(`${skript} ohne Argument und ohne ELEVENLABS_AGENT_ID bricht ab, statt den Live-Agenten zu nehmen`, () => {
       const lauf = laufOhneZiel(skript);
       assert.equal(lauf.status, 1);

@@ -5,7 +5,6 @@ import * as ops from "../../src/store/state-ops.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import {
   REVIEWER_SEED_CALLS,
-  applyReviewerSeed,
   applyReviewerSeedAndPersist,
   reviewerSeedEndedAtIso,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
@@ -57,11 +56,10 @@ test("Reviewer-Seed pg: Zeilen ueberleben Flush + Neu-Hydrierung, Mandant unvera
   const { store, runner } = await seededStore();
   const rowBefore = tenantRow(store);
 
-  assert.deepEqual(applyReviewerSeed(store, REVIEWER_TENANT, ENDED_AT), {
+  assert.deepEqual(await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT), {
     callsCreated: SEED_CALL_COUNT,
     itemsCreated: SEED_ITEM_COUNT,
   });
-  await store.save();
 
   const fresh = await reopen(runner);
   const { calls, actionItems } = await fresh.exportTenantDataGelesen(REVIEWER_TENANT);
@@ -95,10 +93,10 @@ test("Reviewer-Seed pg: Betreiber-, unbekannter Mandant und fehlender Ende-Zeitp
     return jeMandant.flat().length;
   };
   const callsBefore = await anzahlAnrufe();
-  assert.throws(() => applyReviewerSeed(store, BOOTSTRAP_TENANT_ID, ENDED_AT), /Betreiber/);
-  assert.throws(() => applyReviewerSeed(store, "tenant_unbekannt", ENDED_AT), /unbekannt/);
-  assert.throws(() => applyReviewerSeed(store, "", ENDED_AT), /Mandanten-Kennung fehlt/);
-  assert.throws(() => applyReviewerSeed(store, REVIEWER_TENANT), /Ende-Zeitpunkt/);
+  await assert.rejects(applyReviewerSeedAndPersist(store, BOOTSTRAP_TENANT_ID, ENDED_AT), /Betreiber/);
+  await assert.rejects(applyReviewerSeedAndPersist(store, "tenant_unbekannt", ENDED_AT), /unbekannt/);
+  await assert.rejects(applyReviewerSeedAndPersist(store, "", ENDED_AT), /Mandanten-Kennung fehlt/);
+  await assert.rejects(applyReviewerSeedAndPersist(store, REVIEWER_TENANT), /Ende-Zeitpunkt/);
   assert.equal(await anzahlAnrufe(), callsBefore);
 });
 

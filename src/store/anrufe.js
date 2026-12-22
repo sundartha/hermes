@@ -20,10 +20,8 @@ const MANDANT_LOESCHEN_SQL = `WITH segmente AS (SELECT count(*)::int AS anzahl F
   weg AS (DELETE FROM call WHERE tenant_id = $1 RETURNING id)
   SELECT (SELECT count(*)::int FROM weg) AS calls, (SELECT anzahl FROM segmente) AS "transcriptSegments"`;
 
-const MANDANT_REST_SQL = [
-  `DELETE FROM action_item WHERE tenant_id = $1`,
-  `DELETE FROM notification WHERE tenant_id = $1`,
-];
+const MANDANT_AKTIONSPUNKTE_SQL = `WITH weg AS (DELETE FROM action_item WHERE tenant_id = $1 RETURNING id) SELECT count(*)::int AS anzahl FROM weg`;
+const MANDANT_REST_SQL = [`DELETE FROM notification WHERE tenant_id = $1`];
 
 const MANDANTEN_SQL = `SELECT id FROM tenant`;
 const ANZAHL = (cte) => `WITH weg AS (${cte}) SELECT count(*)::int AS anzahl FROM weg`;
@@ -35,7 +33,9 @@ const AUFBEWAHREN_DIAGNOSE_SQL = `WITH weg AS (DELETE FROM transcript_segment WH
 const AUFBEWAHREN_BELEGE_SQL = ANZAHL(
   `UPDATE call SET result = result - 'evidence' WHERE tenant_id = $1 AND ${ABGELAUFEN} AND result ? 'evidence' RETURNING id`,
 );
-const AUFBEWAHREN_AKTIONSPUNKTE_SQL = `DELETE FROM action_item WHERE tenant_id = $1 AND done = true AND created_at < $2 COLLATE "C"`;
+const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
+  `DELETE FROM action_item WHERE tenant_id = $1 AND done = true AND created_at < $2 COLLATE "C" RETURNING id`,
+);
 const AUFBEWAHREN_MELDUNGEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND at < $2 COLLATE "C"`;
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
@@ -156,7 +156,7 @@ const FELDER = {
 };
 
 async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetentionDays, evidenceRetentionDays }) {
-  const summe = { calls: 0, diagnosticTranscripts: 0, resultEvidence: 0, kennungen: [] };
+  const summe = { calls: 0, actionItems: 0, diagnosticTranscripts: 0, resultEvidence: 0, kennungen: [] };
   const grenzen = [GRENZE(retentionDays), GRENZE(diagnosticRetentionDays), GRENZE(evidenceRetentionDays)];
   const { rows: mandanten } = await client.query(MANDANTEN_SQL);
   for (const { id } of mandanten) {
@@ -165,12 +165,12 @@ async function aufbewahrenJeMandant(client, { retentionDays, diagnosticRetention
       const { rows } = await client.query(sql, [id, grenze]);
       return rows[0].anzahl;
     };
+    if (retentionDays > 0) summe.actionItems += await zaehle(AUFBEWAHREN_AKTIONSPUNKTE_SQL, grenzen[0]);
     if (retentionDays > 0) {
       const { rows } = await client.query(AUFBEWAHREN_ANRUFE_SQL, [id, grenzen[0]]);
       summe.calls += rows.length;
       summe.kennungen.push(...rows.map((zeile) => zeile.id));
     }
-    if (retentionDays > 0) await client.query(AUFBEWAHREN_AKTIONSPUNKTE_SQL, [id, grenzen[0]]);
     if (retentionDays > 0) await client.query(AUFBEWAHREN_MELDUNGEN_SQL, [id, grenzen[0]]);
     summe.diagnosticTranscripts += await zaehle(AUFBEWAHREN_DIAGNOSE_SQL, grenzen[1]);
     summe.resultEvidence += await zaehle(AUFBEWAHREN_BELEGE_SQL, grenzen[2]);
@@ -273,6 +273,8 @@ export function macheAnrufeSql({ runner, einreihen, lese, anhaengen, zeileFehlt,
         await client.query(KONTEXT_SQL, [tenantId]);
         return ohneFrist(client, async (verbindung) => {
           const zaehlung = (await verbindung.query(MANDANT_LOESCHEN_SQL, [tenantId])).rows[0];
+          const { rows: aktionspunkte } = await verbindung.query(MANDANT_AKTIONSPUNKTE_SQL, [tenantId]);
+          zaehlung.actionItems = aktionspunkte[0].anzahl;
           for (const sql of MANDANT_REST_SQL) await verbindung.query(sql, [tenantId]);
           return zaehlung;
         }, verwerfen);

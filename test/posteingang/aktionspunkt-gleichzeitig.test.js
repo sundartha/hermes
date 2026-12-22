@@ -2,20 +2,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
+function poolMitEinerVerbindung(verbindung) {
+  let frei = Promise.resolve();
+  return {
+    withClient: (arbeit) => {
+      const lauf = frei.then(() => arbeit(verbindung));
+      frei = lauf.catch(() => {});
+      return lauf;
+    },
+  };
+}
+
 async function speicherMit(protokoll, fehlerBei, anrufExtern = false) {
   const { store: anderer, db } = await makePgTestStore();
-  const runner = {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          protokoll.push(text);
-          if (fehlerBei() && /INSERT INTO action_item/.test(text)) throw new Error("Schreibfehler");
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-  const store = makePgStore(runner);
+  const store = makePgStore(
+    poolMitEinerVerbindung({
+      query: (text, params) => {
+        protokoll.push(text);
+        if (fehlerBei() && /INSERT INTO action_item/.test(text)) throw new Error("Schreibfehler");
+        return db.query(text, params);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
+  );
   await store.init();
   const erzeuger = anrufExtern ? anderer : store;
   const call = erzeuger.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
@@ -54,11 +63,11 @@ test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt
   assert.equal((await store.leseCall(callId)).actionItemIds.length, 1);
 });
 
-test("Scheitert das Schreiben des einzigen Punkts, ist der Spiegel danach leer", async () => {
+test("Scheitert das Schreiben des einzigen Punkts, entsteht kein Punkt", async () => {
   let kaputt = true;
   const { store, callId } = await speicherMit([], () => kaputt);
   await assert.rejects(store.addActionItem(callId, "Einziger", "todo"), /Schreibfehler/);
-  assert.deepEqual(store.load().actionItems, []);
+  assert.deepEqual(await store.callActionItems(callId), []);
   assert.deepEqual((await store.leseCall(callId)).actionItemIds, []);
   kaputt = false;
 });
@@ -66,5 +75,5 @@ test("Scheitert das Schreiben des einzigen Punkts, ist der Spiegel danach leer",
 test("Scheitert das Schreiben fuer einen Anruf, den die Instanz nicht gespiegelt hat, bleibt der Schreibfehler die gemeldete Ursache", async () => {
   const { store, callId } = await speicherMit([], () => true, true);
   await assert.rejects(store.addActionItem(callId, "Einziger", "todo"), /Schreibfehler/);
-  assert.deepEqual(store.load().actionItems, []);
+  assert.deepEqual(await store.callActionItems(callId), []);
 });

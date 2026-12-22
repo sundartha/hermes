@@ -111,11 +111,11 @@ test("Ein Schreibfehler wirft, laesst den Speicher unveraendert und rollt die Tr
   const kaputt = makePgStore(runnerFuer(db, protokoll, (text) => text.includes("INSERT INTO action_item") && text.includes("RETURNING")));
   await kaputt.init();
   await assert.rejects(() => kaputt.addActionItem(callId, "Geht nicht", "todo"), /Schreibfehler/);
-  assert.deepEqual(kaputt.load().actionItems, []);
   assert.equal(protokoll.includes("ROLLBACK"), true);
   assert.equal(protokoll.includes("COMMIT"), false);
   assert.equal(protokoll.includes("BEGIN"), true);
   assert.equal(protokoll.some((text) => text.includes("pg_advisory_xact_lock")), true);
+  assert.deepEqual(await kaputt.callActionItems(callId), []);
   assert.deepEqual((await kaputt.leseCall(callId)).actionItemIds, []);
   assert.deepEqual(await zeilen(db, callId), []);
   assert.equal((await a.addActionItem(callId, "Danach", "todo")).duplicate, false);
@@ -145,7 +145,6 @@ test("Eine unbekannte Anrufkennung legt keinen Eintrag an", async () => {
   const { store } = await makePgTestStore();
   assert.equal(await store.addActionItem("call_unbekannt", "Text", "todo"), null);
   assert.deepEqual(await store.callActionItems("call_unbekannt"), []);
-  assert.deepEqual(store.load().actionItems, []);
 });
 
 test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere Instanz kennt", async () => {

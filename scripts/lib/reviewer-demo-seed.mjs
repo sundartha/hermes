@@ -52,7 +52,7 @@ function findSeedCall(calls, entry) {
 
 export async function leseSeedAuszug(store, tenantId) {
   if (typeof store.exportTenantDataGelesen !== "function") {
-    return store.exportTenantData(tenantId);
+    throw new Error("Speicher ohne exportTenantDataGelesen: Beispieldaten brauchen den Datenbank-Auszug.");
   }
   return store.exportTenantDataGelesen(tenantId);
 }
@@ -61,7 +61,7 @@ export async function leseSeedAnrufe(store, tenantId) {
   return (await leseSeedAuszug(store, tenantId)).calls;
 }
 
-export function planReviewerSeed(store, tenantId, auszug = store.exportTenantData(tenantId)) {
+export function planReviewerSeed(store, tenantId, auszug) {
   assertSeedableTenant(store, tenantId);
   const { calls, actionItems } = auszug;
   const openTexts = new Set(actionItems.filter((item) => !item.done).map((item) => item.text));
@@ -86,24 +86,12 @@ function assertEndedAtIso(endedAtIso) {
   }
 }
 
-function createEndedInboundCall(store, { tenantId, entry, endedAtIso }) {
-  const call = store.createCall({ direction: INBOUND, from: entry.from, to: null, tenantId });
-  store.recordProviderCallResult(call.id, { summary: entry.summary, objectiveAchieved: null });
-  const ende = store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
-  return { callId: call.id, ende };
-}
-
 async function legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry, endedAtIso }) {
   const call = store.createCall({ direction: INBOUND, from: entry.from, to: null, tenantId });
   await store.persistCall(call.id);
   await store.recordProviderCallResult(call.id, { summary: entry.summary, objectiveAchieved: null });
   await store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
   return call.id;
-}
-
-function addMissingItems(store, callId, texts) {
-  return texts.filter((text) => !store.addActionItem(callId, text, ACTION_ITEM_TYPE).duplicate)
-    .length;
 }
 
 async function addMissingItemsAbwarten(store, callId, texts) {
@@ -115,29 +103,12 @@ async function addMissingItemsAbwarten(store, callId, texts) {
   return angelegt;
 }
 
-function seedCallId(store, tenantId, { step, endedAtIso }) {
-  return (
-    step.callId ?? createEndedInboundCall(store, { tenantId, entry: step.entry, endedAtIso }).callId
-  );
-}
-
 async function seedCallIdGespeichert(store, tenantId, schritt) {
   const { step, endedAtIso } = schritt;
   if (step.callId !== null) return step.callId;
   const callId = await legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry: step.entry, endedAtIso });
   await store.save();
   return callId;
-}
-
-export function applyReviewerSeedAusAuszug(store, tenantId, { endedAtIso, auszug }) {
-  assertEndedAtIso(endedAtIso);
-  const counts = { callsCreated: 0, itemsCreated: 0 };
-  for (const step of planReviewerSeed(store, tenantId, auszug)) {
-    const callId = seedCallId(store, tenantId, { step, endedAtIso });
-    if (step.callId === null) counts.callsCreated += 1;
-    counts.itemsCreated += addMissingItems(store, callId, step.missingItems);
-  }
-  return counts;
 }
 
 async function applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug }) {
@@ -151,26 +122,12 @@ async function applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug }
   return counts;
 }
 
-export function applyReviewerSeed(store, tenantId, endedAtIso) {
-  return applyReviewerSeedAusAuszug(store, tenantId, {
-    endedAtIso,
-    auszug: store.exportTenantData(tenantId),
-  });
-}
-
 export async function applyReviewerSeedAndPersist(store, tenantId, endedAtIso) {
   const auszug = await leseSeedAuszug(store, tenantId);
   const counts = await applyReviewerSeedAbwarten(store, tenantId, { endedAtIso, auszug });
   await store.save();
   await store.drainFlushes();
   return counts;
-}
-
-export function countSeedCallsInsideCostWindow(store, tenantId, endedAtIso) {
-  return zaehleSeedAnrufeImFenster(store, tenantId, {
-    endedAtIso,
-    calls: store.exportTenantData(tenantId).calls,
-  });
 }
 
 export function zaehleSeedAnrufeImFenster(store, tenantId, { endedAtIso, calls }) {

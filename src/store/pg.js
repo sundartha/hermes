@@ -753,18 +753,11 @@ function rueckfrageRechercheMethoden({ requireState, anrufe, anrufZeileAendern }
   };
 }
 
-function aktionKalenderMethoden({ requireState, save, posteingang, kalender }) {
+function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
   return {
-    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(requireState(), callId, { text, type }),
+    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
     callActionItems: (callId) => posteingang.lesen(callId),
-    toggleActionItem(id) {
-      const state = requireState();
-      const item = ops.toggleActionItem(state, id);
-      if (!item) return item;
-      posteingang.umschalten(item).catch((err) => console.error("[pg] Umschalten des Aktionspunkts fehlgeschlagen:", err.message));
-      save();
-      return item;
-    },
+    toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
 
     getCalendar: (tenantId) => kalender.liste(tenantId),
     addCalendarEvent: (event) => kalender.hinzufuegen(event),
@@ -1242,11 +1235,6 @@ async function loadTenantRows(client, tenantId) {
   const settingsRows = (
     await client.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])
   ).rows;
-  const itemRows = (
-    await client.query(`SELECT * FROM action_item WHERE tenant_id = $1 ORDER BY seq DESC`, [
-      tenantId,
-    ])
-  ).rows;
   const usageRows = (await client.query(`SELECT * FROM usage WHERE tenant_id = $1`, [tenantId]))
     .rows;
   const notifRows = (
@@ -1276,7 +1264,6 @@ async function loadTenantRows(client, tenantId) {
   ).rows;
   return {
     settingsRows,
-    itemRows,
     usageRows,
     notifRows,
     numberRows,
@@ -1305,7 +1292,6 @@ async function hydrateTenantInto(client, state, tenantId) {
     Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0], tenantId) });
   }
   nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
-  state.actionItems.push(...rows.itemRows.map(rowToActionItem));
   state.notifications.push(...rows.notifRows.map(rowToNotification));
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
@@ -1589,17 +1575,6 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...elDetektorFelder(zeile),
     ...brueckenZustandFelder(zeile),
     ...brueckenKennungFelder(zeile),
-  };
-}
-
-function rowToActionItem(r) {
-  return {
-    id: r.id,
-    callId: r.call_id,
-    text: r.text,
-    type: r.type,
-    done: r.done,
-    createdAt: r.created_at,
   };
 }
 
