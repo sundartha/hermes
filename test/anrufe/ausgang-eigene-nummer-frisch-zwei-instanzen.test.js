@@ -19,6 +19,11 @@ const ERSATZ_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, e164, provider, s
   VALUES ('num-frisch-ersatz', $1, $2, 'telnyx', 'active', 'phnum-frisch-ersatz')`;
 const TAUSCH_AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts)
   VALUES ('job-frisch-tausch', $1, 'num-frisch-ersatz', 'number_swap', 'done', $2, 1)`;
+const ANDERES_ZIEL = "+4915112345679";
+const AELTERE_NUMMER = "+4930555000443";
+const JUENGERE_NUMMER = "+4930555000444";
+const NUMMER_MIT_ZEIT_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id, created_at)
+  VALUES ($1, $2, $3, 'telnyx', 'active', $1, $4)`;
 const NUMMER_NICHT_LESBAR_SQL = "REVOKE SELECT ON number FROM hermes_dienst";
 
 const mitNummer = () => aufbau([{ name: NAME, tenant: kontingentSaat() }]);
@@ -64,6 +69,21 @@ test("Kriterium 3: nach einem Nummerntausch in der Datenbank geht der Anruf mit 
     const anrufe = await anrufeVon(srv, NAME);
     assert.equal(anrufe.length, 1);
     assert.equal(anrufe[0].from, ERSATZNUMMER, "die Ersatznummer hat Vorrang vor der alten Nummer");
+  });
+});
+
+test("Kriterium 3: hat der Mandant zwei aktive Nummern ohne Tausch, geht jeder Anruf mit der zuerst angelegten raus", async () => {
+  await mitServer({ seed: ohneNummer() }, async (srv) => {
+    await srv.sql(NUMMER_MIT_ZEIT_SQL, ["num-a-juenger", MANDANT, JUENGERE_NUMMER, "2026-06-02T00:00:00Z"]);
+    await srv.sql(NUMMER_MIT_ZEIT_SQL, ["num-b-aelter", MANDANT, AELTERE_NUMMER, "2026-06-01T00:00:00Z"]);
+
+    const erste = await rufe(srv, NAME);
+    const zweite = await rufe(srv, NAME, { to: ANDERES_ZIEL });
+
+    assert.equal(erste.status, HTTP_OK, JSON.stringify(erste.body));
+    assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.body));
+    const absender = (await anrufeVon(srv, NAME)).map((anruf) => anruf.from);
+    assert.deepEqual(absender, [AELTERE_NUMMER, AELTERE_NUMMER], "jeder Anruf geht mit der zuerst angelegten Nummer raus");
   });
 });
 
