@@ -85,14 +85,6 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
     return entscheide(anfrage, grenzen);
   }
 
-  async function belegenWartend({ callId, tenantId }) {
-    const entscheidung = entscheideWartendeAus(aktuelleZeilen(), { tenantId });
-    if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return entscheidung;
-    const ablaufMs = jetztMs() + WARTE_ABLAUF_S * MS_PER_SECOND;
-    zeilen.set(`${callId}|${WARTE_ANBIETER}`, { anbieter: WARTE_ANBIETER, callId, tenantId, ablaufMs, richtung: RICHTUNG.WARTEND });
-    return entscheidung;
-  }
-
   async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
     const grenzen = await ladeGrenzen();
     const entscheidung = entscheide({ tenantId, weg, hoechstzahlKunde }, grenzen);
@@ -129,7 +121,7 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
     );
   }
 
-  return { pruefenAusgehend, belegenAusgehend, belegenWartend, belegenEingehend, freigeben, belegung, belegteAnrufe };
+  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, freigeben, belegung, belegteAnrufe };
 }
 
 export const leitungsplaetze = makeLeitungsplaetze();

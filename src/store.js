@@ -34,7 +34,6 @@ async function createPgBackend() {
   } = await import("./store/pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./store/webhook-zustellung.js");
   const startSperre = await import("./store/start-sperre.js");
-  const anrufSperre = await import("./store/anruf-sperre-pg.js");
   const { rolleVorhanden: rolleImKatalog } = await import("./db/migrate.js");
   const { makeStripeEreignisRegister } = await import("./store/stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./store/tts-ablage.js");
@@ -53,7 +52,6 @@ async function createPgBackend() {
       mitAblage: Boolean(webhookZustellung),
     });
   const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
-  const mitAnrufSperre = (tenantId, arbeit) => anrufSperre.mitAnrufSperre(runner, tenantId, arbeit);
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(runner, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
@@ -98,7 +96,6 @@ async function createPgBackend() {
     },
     starteZustellungsLoeschtakt,
     mitStartSperre,
-    mitAnrufSperre,
     nummernVorhanden,
     besitzLage: () => besitzLageVon(runner, kennung),
     uebernimmAnruf,
@@ -125,7 +122,6 @@ const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 export const leitungsplaetze = {
   pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
   belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
-  belegenWartend: (anfrage) => aktiveLeitungsplaetze().belegenWartend(anfrage),
   belegenEingehend: (anfrage) => aktiveLeitungsplaetze().belegenEingehend(anfrage),
   freigeben: (callId) => aktiveLeitungsplaetze().freigeben(callId),
   belegung: () => aktiveLeitungsplaetze().belegung(),
@@ -250,7 +246,6 @@ export const {
   setzeVorspannFrist,
   leereVorspannFrist,
   mitStartSperre,
-  mitAnrufSperre,
   nummernVorhanden,
   besitzLage,
   uebernimmAnruf,
@@ -340,6 +335,7 @@ export const {
   countOutboundCallsSince,
   counterpartyMemoryGelesen,
   numberRecordByE164,
+  aktiveNummerVon,
   addActionItem,
   callActionItems,
   toggleActionItem,

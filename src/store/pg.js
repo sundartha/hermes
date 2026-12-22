@@ -33,7 +33,7 @@ import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
 import { imMandantenArbeit } from "./fristen-sql.js";
 import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
-import { macheAktionspunkteSql, offenesPosteingangSchreiben, inDatenbankMerken } from "./posteingang-sql.ts";
+import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { offeneMandanten } from "./offene-mandanten.ts";
@@ -189,8 +189,7 @@ async function flushMitEinzelschreibern(client, snapshot, optionen) {
     flushFehler = fehler;
   }
   const nutzungFehler = await offeneNutzungSchreiben(client, snapshot);
-  const posteingangFehler = await offenesPosteingangSchreiben(client, snapshot);
-  const fehler = flushFehler ?? nutzungFehler ?? posteingangFehler;
+  const fehler = flushFehler ?? nutzungFehler;
   if (fehler) throw fehler;
 }
 
@@ -215,7 +214,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
-    inDatenbankMerken(state.notifications);
     const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
     const ereignisPflicht = (eingabe) => kontext.nutzungsereignisse.schreibenPflicht(ops.recordUsageEvent(state, eingabe));
     const ereignisEinmal = (eingabe) => ereignisEinmalSchreiben({ state, nutzungsereignisse: kontext.nutzungsereignisse }, eingabe);
@@ -274,7 +272,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen, requireState });
 
-  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, einreihen, schluesselZu }) };
+  const kontext = { requireState, save, runner, wache, anleger, ttsZaehler: macheTtsZaehlerSql({ einreihen, runner }), plattformNutzung: machePlattformNutzungSql({ einreihen, runner }), kalender: macheKalenderSql({ einreihen }), kostenbelege: macheKostenbelegeSql({ einreihen }), nutzungsereignisse: macheNutzungsereignisSql({ einreihen }), ...suche, einstellungen, profil, mandant, kunde, einreihen, anrufe: macheAnrufeSql({ runner, einreihen, gebucht: (ereignis) => ereignisseUebernehmen(requireState().usageEvents, [ereignis]), merke: anrufAnlegen.merke, lese: suche.leseAnrufUngebunden, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: () => flushChain }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schluesselZu }) };
   Object.assign(kontext, { nummernSichern, anlegenGescheitert });
 
   return {
@@ -493,6 +491,7 @@ async function nummerAusDatenbankUndKopie(zustand, e164, nummernSql) {
 
 function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
+    aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
@@ -1040,10 +1039,8 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
 
     addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
-      const state = requireState();
-      if (callId) return posteingang.benachrichtigen(state, { title, body, callId, reason });
-      ops.addNotification(state, title, body, callId, reason);
-      save();
+      if (!callId) return Promise.reject(new Error("Meldung braucht eine Anrufkennung"));
+      return posteingang.benachrichtigen({ title, body, callId, reason });
     },
 
     async seedBootstrapNumber(e164, tenantId, provider) {
@@ -1277,11 +1274,6 @@ async function loadTenantRows(client, tenantId) {
   ).rows;
   const usageRows = (await client.query(`SELECT * FROM usage WHERE tenant_id = $1`, [tenantId]))
     .rows;
-  const notifRows = (
-    await client.query(`SELECT * FROM notification WHERE tenant_id = $1 ORDER BY seq DESC`, [
-      tenantId,
-    ])
-  ).rows;
   const numberRows = (
     await client.query(
       `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
@@ -1305,7 +1297,6 @@ async function loadTenantRows(client, tenantId) {
   return {
     settingsRows,
     usageRows,
-    notifRows,
     numberRows,
     jobRows,
     ueRows,
@@ -1332,7 +1323,6 @@ async function hydrateTenantInto(client, state, tenantId) {
     Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0], tenantId) });
   }
   nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
-  state.notifications.push(...rows.notifRows.map(rowToNotification));
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
   state.usageEvents.push(...rows.ueRows.map(zeileZuNutzungsereignis));
@@ -1631,10 +1621,6 @@ function rowToUsage(r, tenantId) {
     ttsCharacters: Number(r.tts_characters ?? 0),
     budgetPeriodBaselineCents: Number(r.budget_period_baseline_cents ?? 0),
   };
-}
-
-function rowToNotification(r) {
-  return { id: r.id, title: r.title, body: r.body, callId: r.call_id, reason: r.reason ?? null, at: r.at };
 }
 
 async function flush(client, state, { preFlush, anleger }) {

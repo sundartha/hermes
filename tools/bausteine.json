@@ -536,7 +536,6 @@
     "src/store.js",
     "src/store/aktive-anrufe-sql.js",
     "src/store/anruf-nummern-sql.js",
-    "src/store/anruf-sperre-pg.js",
     "src/store/anruf-suche-sql.js",
     "src/store/anrufe.js",
     "src/store/anrufpause-sql.js",

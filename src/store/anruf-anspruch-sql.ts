@@ -1,4 +1,4 @@
-import type { Anruf, AnspruchAnfrage, AnspruchErgebnis, Leser, Messung, Platzanfrage } from "../begriffe/speicher.ts";
+import type { Anruf, AnspruchAnfrage, AnspruchErgebnis, Leser, Platzanfrage } from "../begriffe/speicher.ts";
 import { ANRUF_SPERRE_FRIST_MS, ANRUF_SPERRE_NAMENSRAUM, LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
@@ -34,7 +34,6 @@ interface Abhaengigkeiten {
   zuruecknehmen: (call: Anruf) => Promise<void>;
 }
 
-const ohneMessung: Messung = { stoppeSperre: () => undefined, teil: (_name, lauf) => lauf() };
 
 function macheLeser({ client, tenantId, wache, zeilenZuAnrufen }: { client: Verbindung; tenantId: string } & Pick<Abhaengigkeiten, "wache" | "zeilenZuAnrufen">): Leser {
   return {
@@ -87,7 +86,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten) {
   const { runner, wache, zeilenZuAnrufen, schreibeAnrufZeile } = abh;
 
   async function inTransaktion({ client, call, anfrage, commitBegonnen }: { client: Verbindung; call: Anruf; anfrage: AnspruchAnfrage; commitBegonnen: () => void }): Promise<AnspruchErgebnis> {
-    const { tenantId, platz, wartet, pruefe, messung = ohneMessung } = anfrage;
+    const { tenantId, platz, wartet, pruefe, messung } = anfrage;
     await client.query("BEGIN");
     try {
       await client.query(FRIST_SQL, [String(ANRUF_SPERRE_FRIST_MS)]);
