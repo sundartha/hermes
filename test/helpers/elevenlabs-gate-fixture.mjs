@@ -16,7 +16,7 @@ export const LEGACY_DIR_NAME = "tests";
 export const LEGACY_DIR_REL = `${PROJECT_ROOT_REL}/${LEGACY_DIR_NAME}`;
 export const TEMPLATES_DIR_NAME = "templates";
 const REGISTRY_REL = `${PROJECT_ROOT_REL}/tests.json`;
-const AGENT_CONFIG_REL = `${PROJECT_ROOT_REL}/agent_configs/outbound-agent.template.json`;
+const AGENT_CONFIG_REL = `${PROJECT_ROOT_REL}/agent_configs/staging.json`;
 const REGISTRY_KEY = "tests";
 const JSON_INDENT = 2;
 
