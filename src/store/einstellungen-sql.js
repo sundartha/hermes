@@ -59,23 +59,25 @@ async function inEigenerTransaktion(client, tenantId, arbeit) {
   }
 }
 
-export function einstellungenSchreiben(client, tenantId, { settings, schluessel }) {
+export async function einstellungenUpsert(client, tenantId, { settings, schluessel }) {
   const vorgaben = defaultSettings();
   const werte = SCHLUESSEL_REIHE.map((key) => settings[key] ?? vorgaben[key]);
   const platzhalter = SPALTEN.map((spalte, index) => "$" + (index + ERSTER_WERT_PLATZHALTER));
   const setzen = schluessel.map(
     (key) => `${SPALTE_JE_SCHLUESSEL[key]} = EXCLUDED.${SPALTE_JE_SCHLUESSEL[key]}`,
   );
-  return inEigenerTransaktion(client, tenantId, async () => {
-    const { rows } = await client.query(
-      `INSERT INTO settings (tenant_id, ${SPALTEN.join(", ")})
-       VALUES ($1, ${platzhalter.join(", ")})
-       ON CONFLICT (tenant_id) DO UPDATE SET ${setzen.join(", ")}
-       RETURNING *`,
-      [tenantId, ...werte],
-    );
-    return rows[0];
-  });
+  const { rows } = await client.query(
+    `INSERT INTO settings (tenant_id, ${SPALTEN.join(", ")})
+     VALUES ($1, ${platzhalter.join(", ")})
+     ON CONFLICT (tenant_id) DO UPDATE SET ${setzen.join(", ")}
+     RETURNING *`,
+    [tenantId, ...werte],
+  );
+  return rows[0];
+}
+
+export function einstellungenSchreiben(client, tenantId, aenderung) {
+  return inEigenerTransaktion(client, tenantId, () => einstellungenUpsert(client, tenantId, aenderung));
 }
 
 export function einstellungenLesen(client, tenantId) {

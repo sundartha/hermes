@@ -1,6 +1,7 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOrphanedConsults } from "./state-ops.js";
+import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
@@ -229,7 +230,8 @@ async function verwaisteSchliessen(speicher, callId, eingabe) {
 export function speicherBereiche(speicher) {
   return {
     einstellungen: {
-      resolveProfile: async (tenantId) => speicher.resolveProfile(tenantId),
+      resolveProfile: async (tenantId) =>
+        resolveProfileFrom(tenantId, (await speicher.kundeOderRueckfall(tenantId)).profile),
       setProfile: async (tenantId, tier) => speicher.setProfile(tenantId, tier),
       updateSettings: async (tenantId, patch) => speicher.updateSettings(tenantId, patch),
       recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),

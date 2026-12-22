@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
+import { resolveProfileFrom } from "../../src/begriffe/profil.ts";
 
 const MANDANT = "tenant-bereiche-1";
 const ANRUF = "call_bereiche_1";
@@ -9,9 +10,9 @@ const ANRUF = "call_bereiche_1";
 function attrappe() {
   const aufrufe = [];
   const speicher = {
-    resolveProfile: (tenantId) => {
-      aufrufe.push(["resolveProfile", tenantId]);
-      return { allowLookup: true };
+    kundeOderRueckfall: (tenantId) => {
+      aufrufe.push(["kundeOderRueckfall", tenantId]);
+      return { profile: { allowLookup: true } };
     },
     setProfile: (tenantId, tier) => {
       aufrufe.push(["setProfile", tenantId, tier]);
@@ -19,7 +20,7 @@ function attrappe() {
     },
     updateSettings: (tenantId, patch) => {
       aufrufe.push(["updateSettings", tenantId, patch]);
-      return { settings: { x: 1 }, changed: ["x"], geschrieben: Promise.resolve(true) };
+      return { settings: { x: 1 }, changed: ["x"] };
     },
     recordCostProfile: (callId, profil) => {
       aufrufe.push(["recordCostProfile", callId, profil]);
@@ -33,15 +34,14 @@ test("Einstellungen/Profile: jede Bereichsfunktion liefert ein Promise mit dem E
   const bereiche = speicherBereiche(speicher);
   const profil = bereiche.einstellungen.resolveProfile(MANDANT);
   assert.ok(profil instanceof Promise);
-  assert.deepEqual(await profil, { allowLookup: true });
+  assert.deepEqual(await profil, resolveProfileFrom(MANDANT, { allowLookup: true }));
   assert.deepEqual(await bereiche.einstellungen.setProfile(MANDANT, "pro"), { changed: ["a", "b"] });
   const ergebnis = await bereiche.einstellungen.updateSettings(MANDANT, { k: "v" });
   assert.deepEqual(ergebnis.settings, { x: 1 });
   assert.deepEqual(ergebnis.changed, ["x"]);
-  assert.equal(await ergebnis.geschrieben, true);
   assert.equal(await bereiche.einstellungen.recordCostProfile(ANRUF, "el"), undefined);
   assert.deepEqual(aufrufe, [
-    ["resolveProfile", MANDANT],
+    ["kundeOderRueckfall", MANDANT],
     ["setProfile", MANDANT, "pro"],
     ["updateSettings", MANDANT, { k: "v" }],
     ["recordCostProfile", ANRUF, "el"],
@@ -51,8 +51,8 @@ test("Einstellungen/Profile: jede Bereichsfunktion liefert ein Promise mit dem E
 test("Einstellungen/Profile: Speicherfunktionen werden erst beim Aufruf gelesen", async () => {
   const { speicher } = attrappe();
   const bereiche = speicherBereiche(speicher);
-  speicher.resolveProfile = () => ({ spaet: true });
-  assert.deepEqual(await bereiche.einstellungen.resolveProfile(MANDANT), { spaet: true });
+  speicher.kundeOderRueckfall = () => ({ profile: { allowConsult: true } });
+  assert.equal((await bereiche.einstellungen.resolveProfile(MANDANT)).allowConsult, true);
 });
 
 test("Einstellungen/Profile: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {

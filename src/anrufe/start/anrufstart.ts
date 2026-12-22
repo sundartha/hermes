@@ -6,19 +6,8 @@ export interface Sprachwahl {
   disclosureOwnerFallback: string;
 }
 
-const OPENING_LINE_PLACEHOLDER = "{{opening_line}}";
-
-const EROEFFNUNG_PLATZHALTER = "{{eroeffnung}}";
-
-const providerDisclosureFirst = (locale: Sprachwahl, ownerName: string | null): string =>
-  [locale.disclosure(ownerName), OPENING_LINE_PLACEHOLDER].join(" ");
-
 export function providerVoicemailMessage({ locale, ownerName, openingLine }: { locale: Sprachwahl; ownerName: string; openingLine: string }): string {
   return [locale.disclosure(ownerName), locale.voicemailBody(openingLine)].join(" ");
-}
-
-export function ersteAeusserung({ providerLanguage, offenlegung, ownerName }: { providerLanguage: string; offenlegung: Sprachwahl; ownerName: string | null }): string {
-  return providerLanguage === offenlegung.language ? EROEFFNUNG_PLATZHALTER : providerDisclosureFirst(offenlegung, ownerName);
 }
 
 export function offenlegungssatz(locale: Sprachwahl, ownerName: string | null): string {
