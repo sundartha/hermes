@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { config } from "../config.ts";
+import type { config as Konfiguration } from "../config.ts";
 
 const ELEVENLABS_ORDNER = "../../elevenlabs/";
 const ZUORDNUNG_PFAD = `${ELEVENLABS_ORDNER}agents.json`;
@@ -16,6 +16,7 @@ export interface AgentZuordnung {
 }
 
 const ladeBeiBedarf: (pfad: string) => AgentDatei & AgentZuordnung = createRequire(import.meta.url);
+const ladeKonfiguration: (pfad: string) => { config: typeof Konfiguration } = createRequire(import.meta.url);
 
 export interface VorlagenTts {
   model_id?: string;
@@ -44,7 +45,8 @@ export function agentKonfiguration(datei: string): Konfiguration {
 }
 
 export function vorlagenKonfiguration(): Konfiguration {
-  const datei = agentDateiFuer(config.voice.elevenLabsOutbound.agentId, ladeBeiBedarf(ZUORDNUNG_PFAD));
+  const { agentId } = ladeKonfiguration("../config.ts").config.voice.elevenLabsOutbound;
+  const datei = agentDateiFuer(agentId, ladeBeiBedarf(ZUORDNUNG_PFAD));
   return agentKonfiguration(datei);
 }
 
