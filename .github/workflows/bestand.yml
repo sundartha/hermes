@@ -134,6 +134,7 @@ jobs:
           web: "false"
 
       - name: Testkunden löschen
+        id: loeschen
         env:
           BESTAND: ${{ inputs.bestand }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -141,7 +142,7 @@ jobs:
         run: node scripts/last/bestand.mjs loeschen
 
       - name: Staging fortsetzen, falls noch ausgesetzt
-        if: ${{ always() }}
+        if: ${{ always() && steps.loeschen.outputs.ausgesetzt == 'true' }}
         env:
           BESTAND: ${{ inputs.bestand }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}

@@ -163,7 +163,6 @@ async function abschliessen(stufe, kontext) {
 const LOESCHEN_GEHEIMNISSE = Object.freeze({
   renderSchluessel: "RENDER_API_KEY",
   datenbank: GEHEIMNISSE.datenbank,
-  commit: GEHEIMNISSE.commit,
 });
 
 async function oeffneRenderStandard(schluessel) {
@@ -241,14 +240,16 @@ function meldeLoeschen(kontext, ergebnis) {
 async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   const render = await kontext.oeffneRender(werte.renderSchluessel);
   const ergebnis = { geloescht: 0, grund: "", hermesZurueck: false };
-  await pruefeStand({ abfrage: kontext.abfrage, basis, commit: werte.commit });
+  const vorher = await healthzAntwort(kontext, basis);
+  if (!vorher.oben || typeof vorher.commit !== "string" || vorher.commit === "") abbruch("stand_unbekannt");
   try {
+    if (kontext.umgebung.GITHUB_OUTPUT) kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, "ausgesetzt=true\n");
     await setzeAus(kontext, render, basis);
     ergebnis.geloescht = await datenbank.loescheBestand({ vorCommit: () => render.istAusgesetzt() });
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }
-  ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: werte.commit });
+  ergebnis.hermesZurueck = await setzeFort(kontext, { render, basis, commit: vorher.commit });
   return ergebnis;
 }
 
@@ -270,7 +271,9 @@ function fortsetzenFallsAusgesetzt(_stufe, kontext) {
   const { renderSchluessel } = leseWerte(kontext.umgebung, { renderSchluessel: LOESCHEN_GEHEIMNISSE.renderSchluessel });
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async () => {
     const render = await kontext.oeffneRender(renderSchluessel);
-    if (await render.istAusgesetzt()) await render.fortsetzen();
+    const status = await (render.ausgesetztStatus ?? render.istAusgesetzt).call(render);
+    if (status === null) abbruch("ausgesetzt_unbekannt");
+    if (status) await render.fortsetzen();
     return EXIT_GRUEN;
   });
 }

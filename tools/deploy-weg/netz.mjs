@@ -179,9 +179,12 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     dienst: () => anfrage(dienst, { kopf }),
     aussetzen: () => anfrage(dienst + "/suspend", { methode: "POST", kopf }),
     fortsetzen: () => anfrage(dienst + "/resume", { methode: "POST", kopf }),
-    async istAusgesetzt() {
+    async ausgesetztStatus() {
       const { status, daten } = await anfrage(dienst, { kopf });
-      return status === HTTP_OK && daten?.suspended === "suspended";
+      return status === HTTP_OK ? daten?.suspended === "suspended" : null;
+    },
+    async istAusgesetzt() {
+      return (await this.ausgesetztStatus()) === true;
     },
     einstellungen: () => gesetzteNamen(dienst + "/env-vars", kopf),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),

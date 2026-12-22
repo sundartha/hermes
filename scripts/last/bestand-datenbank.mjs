@@ -72,6 +72,25 @@ export function zaehleBestand(verbindung) {
 
 const TABELLEN_SQL = "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name";
 
+const FREMDSCHLUESSEL_SQL = `SELECT child.relname AS kind, parent.relname AS eltern FROM pg_constraint c
+  JOIN pg_class child ON child.oid = c.conrelid JOIN pg_class parent ON parent.oid = c.confrelid
+  WHERE c.contype = 'f' AND child.relnamespace = 'public'::regnamespace AND parent.relnamespace = 'public'::regnamespace AND child.oid <> parent.oid`;
+
+export function kinderZuerst(tabellen, kanten) {
+  const offen = new Map(tabellen.map((tabelle) => [tabelle, new Set()]));
+  for (const { kind, eltern } of kanten) if (offen.has(kind) && offen.has(eltern)) offen.get(eltern).add(kind);
+  const folge = [];
+  while (offen.size > 0) {
+    const bereit = [...offen.keys()].filter((tabelle) => [...offen.get(tabelle)].every((kind) => !offen.has(kind)));
+    const naechste = bereit.length > 0 ? bereit : [...offen.keys()].slice(0, 1);
+    for (const tabelle of naechste) {
+      folge.push(tabelle);
+      offen.delete(tabelle);
+    }
+  }
+  return folge;
+}
+
 async function loescheMandant(verbindung, tabellen, mandant) {
   const anweisungen = [
     `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
@@ -97,7 +116,8 @@ export function loescheBestand(verbindung, { vorCommit }) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
     const { rows } = await verbindung.query(TABELLEN_SQL);
-    const tabellen = rows.map((zeile) => zeile.table_name);
+    const { rows: kanten } = await verbindung.query(FREMDSCHLUESSEL_SQL);
+    const tabellen = kinderZuerst(rows.map((zeile) => zeile.table_name), kanten);
     for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
       await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
     }
