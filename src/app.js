@@ -18,7 +18,7 @@ import {
   inboundSignatureVerifier,
   providerFromHeaders,
 } from "./telephony/registry.ts";
-import { terminateAndBillCall, hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
+import { hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
 import { makeVoiceRoutes } from "./routes/voice.ts";
 import { makeElevenLabsWebhookRoutes } from "./routes/webhooks-elevenlabs.ts";
 import {
@@ -228,7 +228,9 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
     limitJeInstanz,
     mcpBodyParsers,
     texte,
+    abrechnungsverfolgung,
   } = deps;
+  const { terminateAndBillCall } = abrechnungsverfolgung;
 
 
   app.use(
@@ -302,6 +304,12 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
   );
 }
 
+function pruefePflichtabhaengigkeiten(deps) {
+  if (!deps.texte) throw new Error("buildApp: deps.texte (Texterzeugung aus start) fehlt");
+  if (!deps.abrechnungsverfolgung) throw new Error("buildApp: deps.abrechnungsverfolgung (aus start) fehlt");
+  return deps.abrechnungsverfolgung;
+}
+
 export async function buildApp(deps) {
   const {
     config,
@@ -326,7 +334,7 @@ export async function buildApp(deps) {
     healthzOptionen,
   } = deps;
 
-  if (!deps.texte) throw new Error("buildApp: deps.texte (Texterzeugung aus start) fehlt");
+  const { terminateAndBillCall } = pruefePflichtabhaengigkeiten(deps);
 
   const app = express();
   app.set("trust proxy", 1);

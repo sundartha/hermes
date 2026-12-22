@@ -19,7 +19,7 @@ const DEPENDENCY_NAMES = [
   ...["store", "audit", "callFinish", "lifecycle", "provisioning", "outboundGates"],
   ...["callQuotaDenial", "requestTenant", "requireTenant", "conversationWatchdog", "ttsStore"],
   ...["directiveSynth", "voiceRender", "costTruing", "messaging", "consultDelivery"],
-  ...["elevenLabsOutbound", "inboundBridges", "durableAuditFor", "texte"],
+  ...["elevenLabsOutbound", "inboundBridges", "durableAuditFor", "texte", "abrechnungsverfolgung"],
 ];
 
 const standIn = new Proxy(function standIn() {}, {

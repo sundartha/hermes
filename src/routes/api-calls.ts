@@ -35,7 +35,7 @@ import { beendeAnruf } from "../telephony/anruf-abschluss.ts";
 import type { Endespeicher } from "../telephony/anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../telephony/ende-anspruch.ts";
 import { hangUpForCall, legeAnrufAuf, wirfAuflegefehler } from "../telephony/call-termination.ts";
-import type { billThunk, terminateAndBillCall } from "../telephony/call-termination.ts";
+import type { BeendeUndRechneAb, billThunk } from "../telephony/call-termination.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { nachlaufPolitikFuer } from "../elevenlabs/nachlauf-politik.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../elevenlabs/outbound-weg.ts";
@@ -270,7 +270,7 @@ interface Abhaengigkeiten {
     pruefe: (anfrage: { call: Anruf }) => Promise<{ grund?: string | null }>;
     waehle: (anfrage: { call: Anruf; vorspann: Vorspann }) => Promise<{ callControlId: string }>;
   };
-  terminateAndBillCall: typeof terminateAndBillCall;
+  terminateAndBillCall: BeendeUndRechneAb;
   hangUpAction: (voiceControl: (provider: string | undefined) => VoiceControl, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
