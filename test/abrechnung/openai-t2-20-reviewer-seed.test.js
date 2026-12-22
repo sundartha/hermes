@@ -9,7 +9,6 @@ import pg from "pg";
 import {
   BASE_ENV,
   ROOT,
-  OWNER_TEST_NUMBER,
   externalIp,
   mcpPost,
   readToolResult,
@@ -23,10 +22,11 @@ import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   REVIEWER_SEED_CALLS,
-  applyReviewerSeed,
-  countSeedCallsInsideCostWindow,
+  applyReviewerSeedAndPersist,
   reviewerSeedEndedAtIso,
+  zaehleSeedAnrufeImFenster,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
+import { makePgTestStore } from "../pg-helpers.js";
 import { MS_PER_HOUR } from "../../src/utils/timer.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -53,22 +53,6 @@ const SEED_ITEM_TEXTS = REVIEWER_SEED_CALLS.flatMap((entry) => entry.actionItems
 const SEED_SUMMARIES = new Set(REVIEWER_SEED_CALLS.map((entry) => entry.summary));
 const ANRUF_SCHLUESSEL = "anruf_schluessel";
 const CHANGEABLE_KEYS = new Set(["call", "action_item", ANRUF_SCHLUESSEL]);
-
-function reviewerStoreState() {
-  const state = ops.makeDefaultState();
-  ops.registerTenant(state, BOOTSTRAP_TENANT_ID, { firstName: "Owner" });
-  ops.seedBootstrapNumber(
-    state,
-    OWNER_TEST_NUMBER.e164,
-    BOOTSTRAP_TENANT_ID,
-    OWNER_TEST_NUMBER.provider,
-  );
-  ops.registerTenant(state, REVIEWER_TENANT, { firstName: "Reviewer", idpSubject: REVIEWER_SUB });
-  ops.setKycLevel(state, REVIEWER_TENANT, "card");
-  ops.seedBootstrapNumber(state, REVIEWER_DID, REVIEWER_TENANT, OWNER_TEST_NUMBER.provider);
-  ops.usageFor(state, REVIEWER_TENANT);
-  return state;
-}
 
 function verwaltungsAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -487,21 +471,11 @@ const HERZSCHLAG_SECHS_STUNDEN_H = 6;
 const HERZSCHLAG_TAGE = 10;
 const HERZSCHLAG_ZEHN_TAGE_H = HERZSCHLAG_TAGE * HOURS_PER_DAY;
 
-function opsFassade(state) {
-  return {
-    tenantExists: (tenantId) => ops.tenantExists(state, tenantId),
-    exportTenantData: (tenantId) => ops.exportTenantData(state, tenantId),
-    createCall: (input) => ops.createCall(state, input),
-    recordProviderCallResult: (callId, result) =>
-      ops.recordProviderCallResult(state, callId, result).call,
-    setCallEndedAt: (callId, status, endedAtIso) =>
-      ops.setCallEndedAt(state, callId, status, endedAtIso).call,
-    addActionItem: (callId, text, type) => ops.addActionItem(state, callId, text, type),
-  };
-}
-
-function geseedeterZustand({ seedMs, endedAtIso }) {
-  const state = reviewerStoreState();
+async function geseedeterSpeicher({ seedMs, endedAtIso }) {
+  const { store } = await makePgTestStore();
+  const state = store.load();
+  ops.registerTenant(state, REVIEWER_TENANT, { firstName: "Reviewer", idpSubject: REVIEWER_SUB });
+  await store.save();
   const ende =
     endedAtIso ??
     reviewerSeedEndedAtIso({
@@ -509,46 +483,38 @@ function geseedeterZustand({ seedMs, endedAtIso }) {
       belegFensterMs: BELEG_FENSTER_MS,
       heartbeatFensterH: HERZSCHLAG_SECHS_STUNDEN_H,
     });
-  applyReviewerSeed(opsFassade(state), REVIEWER_TENANT, ende);
-  return state;
+  await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ende);
+  return store;
 }
 
-test("Reviewer-Seed: erneuter Lauf datiert nicht um, Zaehlung meldet vorhandene Anrufe im vergroesserten Fenster", () => {
+const seedAnrufe = async (store) => (await store.exportTenantDataGelesen(REVIEWER_TENANT)).calls;
+
+async function zaehleImFenster(store, endedAtIso) {
+  return zaehleSeedAnrufeImFenster(store, REVIEWER_TENANT, { endedAtIso, calls: await seedAnrufe(store) });
+}
+
+test("Reviewer-Seed: erneuter Lauf datiert nicht um, Zaehlung meldet vorhandene Anrufe im vergroesserten Fenster", async () => {
   const seedMs = Date.now();
-  const state = geseedeterZustand({ seedMs });
-  const fassade = opsFassade(state);
+  const store = await geseedeterSpeicher({ seedMs });
   const endeHeute = (heartbeatFensterH) =>
     reviewerSeedEndedAtIso({
       nowMs: seedMs,
       belegFensterMs: BELEG_FENSTER_MS,
       heartbeatFensterH,
     });
-  const endenVorher = state.calls.map((call) => call.endedAt);
+  const endenVorher = (await seedAnrufe(store)).map((call) => call.endedAt).sort();
   const endeGross = endeHeute(HERZSCHLAG_ZEHN_TAGE_H);
 
-  assert.equal(
-    countSeedCallsInsideCostWindow(
-      fassade,
-      REVIEWER_TENANT,
-      endeHeute(HERZSCHLAG_SECHS_STUNDEN_H),
-    ),
-    0,
-  );
-  assert.equal(
-    countSeedCallsInsideCostWindow(fassade, REVIEWER_TENANT, endeGross),
-    SEED_CALL_COUNT,
-  );
-  assert.deepEqual(applyReviewerSeed(fassade, REVIEWER_TENANT, endeGross), {
+  assert.equal(await zaehleImFenster(store, endeHeute(HERZSCHLAG_SECHS_STUNDEN_H)), 0);
+  assert.equal(await zaehleImFenster(store, endeGross), SEED_CALL_COUNT);
+  assert.deepEqual(await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, endeGross), {
     callsCreated: 0,
     itemsCreated: 0,
   });
   assert.deepEqual(
-    state.calls.map((call) => call.endedAt),
+    (await seedAnrufe(store)).map((call) => call.endedAt).sort(),
     endenVorher,
     "endedAt unveraendert",
   );
-  assert.equal(
-    countSeedCallsInsideCostWindow(fassade, REVIEWER_TENANT, endeGross),
-    SEED_CALL_COUNT,
-  );
+  assert.equal(await zaehleImFenster(store, endeGross), SEED_CALL_COUNT);
 });

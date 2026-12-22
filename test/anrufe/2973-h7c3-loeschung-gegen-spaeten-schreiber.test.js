@@ -199,12 +199,12 @@ test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs 
 });
 
 test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein Speicherlauf ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
-  const { store, db, anruf, id } = await gespeicherterAnruf();
+  const { store, db, id } = await gespeicherterAnruf();
   const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
   await store.save();
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.endCallRecord(id, "completed");
-  store.load().actionItems.push({ id: "ai_verworfen", callId: id, text: "Rueckruf", type: "todo", done: false, createdAt: anruf.startedAt });
+  assert.equal(await store.addActionItem(id, "Rueckruf", "todo"), null);
   await store.setzeZusammenfassung(anderer.id, "Bleibt");
   await store.save();
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);

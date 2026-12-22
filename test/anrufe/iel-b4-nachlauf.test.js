@@ -126,7 +126,7 @@ test("IEL-B4-2: Inbound done -> summarizeCall laeuft auf dem EL-Transkript, kein
   });
 
   assert.deepEqual(harness.zusammenfassungen, [{ summary: null, rollen: ["agent", "caller"] }]);
-  assert.deepEqual(ops.callActionItems(state, call.id), []);
+  assert.deepEqual(await harness.store.callActionItems(call.id), []);
   assert.equal(harness.gebucht.length, 1);
   assert.ok(call.billedAt);
   assert.equal(call.answeredAt, ankerVorher);
@@ -147,7 +147,7 @@ test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schre
   });
 
   assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
-  assert.deepEqual(ops.callActionItems(state, call.id).map((item) => item.text), [NEXT_STEP_TEXT]);
+  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), [NEXT_STEP_TEXT]);
 });
 
 const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";

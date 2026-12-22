@@ -33,7 +33,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   const s = store.load();
   assert.deepEqual(s.settings[BOOTSTRAP_TENANT_ID], defaultSettings());
   assert.equal(s.calls.length, 0);
-  assert.equal(s.actionItems.length, 0);
+  assert.equal(s.actionItems, undefined);
   assert.equal(s.notifications.length, 0);
   assert.deepEqual(s.profiles, {});
   assert.deepEqual(s.usage[BOOTSTRAP_TENANT_ID], {
@@ -121,23 +121,24 @@ test("addTranscript rekonstruiert transcript[] in Reihenfolge", async () => {
 test("addActionItem haengt id an call.actionItemIds + persistiert", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
   assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
   await store.save();
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
-  assert.equal(reopened.load().actionItems[0].id, item.id);
+  assert.equal((await reopened.callActionItems(call.id))[0].id, item.id);
 });
 
 test("toggleActionItem kippt done und persistiert", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "x");
   assert.equal(item.done, false);
-  store.toggleActionItem(item.id);
-  await store.save();
+  assert.equal((await store.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id)).done, true);
   const reopened = await reopen(db);
-  assert.equal(reopened.load().actionItems[0].done, true);
+  assert.equal((await reopened.callActionItems(call.id))[0].done, true);
 });
 
 test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {
@@ -258,10 +259,11 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   const active = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const doneOld = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.setCallEndedAt(doneOld.id, "completed", old);
+  await store.persistCall(doneOld.id);
   const { item: openItem } = await store.addActionItem(doneOld.id, "offen");
   const { item: doneItem } = await store.addActionItem(doneOld.id, "erledigt");
-  store.toggleActionItem(doneItem.id);
-  store.load().actionItems.find((a) => a.id === doneItem.id).createdAt = old;
+  await store.toggleActionItem(BOOTSTRAP_TENANT_ID, doneItem.id);
+  await db.query("UPDATE action_item SET created_at = $1 WHERE id = $2", [old, doneItem.id]);
   store.addNotification("alt", "", null);
   store.load().notifications[0].at = old;
   await store.save();
@@ -276,8 +278,9 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   });
   assert.ok(await store.leseCall(active.id), "aktiver Call bleibt");
   assert.equal(await store.leseCall(doneOld.id), null, "alter beendeter Call weg");
-  assert.ok(
-    store.load().actionItems.some((a) => a.id === openItem.id),
+  assert.deepEqual(
+    (await db.query("SELECT id FROM action_item ORDER BY seq")).rows.map((a) => a.id),
+    [openItem.id],
     "offenes Item bleibt",
   );
   await store.save();

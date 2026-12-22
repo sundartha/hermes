@@ -442,8 +442,28 @@ export async function withFetch(fetchImpl, run) {
   }
 }
 
+const FACADE_AUFGABE_ANGELEGT = "2026-01-01T00:00:00.000Z";
+
+function facadeAufgaben() {
+  const aufgaben = [];
+  const gleich = (callId, text) => (aufgabe) =>
+    aufgabe.callId === callId && stateOps.actionItemKey(aufgabe.text) === stateOps.actionItemKey(text);
+  return {
+    aufgaben,
+    addActionItem: async (callId, text, type = "todo") => {
+      const vorhanden = aufgaben.find(gleich(callId, text));
+      if (vorhanden) return { item: vorhanden, duplicate: true };
+      const item = { id: `ai_facade_${aufgaben.length + 1}`, callId, text, type, done: false, createdAt: FACADE_AUFGABE_ANGELEGT };
+      aufgaben.push(item);
+      return { item, duplicate: false };
+    },
+    callActionItems: async (callId) => aufgaben.filter((aufgabe) => aufgabe.callId === callId),
+  };
+}
+
 export function storeOpsFacade(state) {
   return {
+    ...facadeAufgaben(),
     load: () => state,
     getCall: (id) => stateOps.getCall(state, id),
     leseCall: async (id) => stateOps.getCall(state, id),
@@ -467,8 +487,6 @@ export function storeOpsFacade(state) {
     recordFailureReason: (id, grund) => stateOps.recordFailureReason(state, id, grund),
     setCallEndedAt: (id, status, iso) => stateOps.setCallEndedAt(state, id, status, iso),
     endCallRecord: (id, status) => stateOps.endCallRecord(state, id, status).call,
-    addActionItem: (id, text, typ) => stateOps.addActionItem(state, id, text, typ),
-    callActionItems: (id) => stateOps.callActionItems(state, id),
     save: () => {},
   };
 }
