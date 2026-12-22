@@ -82,6 +82,7 @@ CREATE TRIGGER anruf_frist_leben AFTER INSERT OR UPDATE OF status, answered_at, 
 
 CREATE OR REPLACE FUNCTION anruf_frist_spiegel() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
+  BEGIN
   IF NEW.status <> 'active' THEN
     RETURN NULL;
   END IF;
@@ -105,6 +106,9 @@ BEGIN
     PERFORM anruf_frist_uebernehmen(NEW.id, 'uebergabe', NEW.tenant_id, NEW.instanz,
       NEW.frist_uebergabe_at, NEW.frist_uebergabe_lease_bis, NEW.frist_uebergabe_versuche, true);
   END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'anruf_frist_spiegel: %', SQLERRM;
+  END;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
@@ -138,6 +142,7 @@ $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION anruf_frist_vorspann_spiegel() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
+  BEGIN
   IF TG_OP = 'INSERT' OR (OLD.frist_klingel_at, OLD.frist_klingel_lease_bis, OLD.frist_klingel_versuche)
       IS DISTINCT FROM (NEW.frist_klingel_at, NEW.frist_klingel_lease_bis, NEW.frist_klingel_versuche) THEN
     PERFORM anruf_frist_vorspann_uebernehmen(NEW.call_id, 'klingel', NEW.tenant_id,
@@ -153,20 +158,24 @@ BEGIN
     PERFORM anruf_frist_vorspann_uebernehmen(NEW.call_id, 'elBein', NEW.tenant_id,
       NEW.frist_el_bein_at, NEW.frist_el_bein_lease_bis, NEW.frist_el_bein_versuche);
   END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'anruf_frist_vorspann_spiegel: %', SQLERRM;
+  END;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS anruf_frist_vorspann_spiegel ON vorspann_zustand;
-CREATE TRIGGER anruf_frist_vorspann_spiegel AFTER INSERT OR UPDATE OF
-    frist_klingel_at, frist_klingel_lease_bis, frist_klingel_versuche,
-    frist_wiedergabe_at, frist_wiedergabe_lease_bis, frist_wiedergabe_versuche,
-    frist_el_bein_at, frist_el_bein_lease_bis, frist_el_bein_versuche ON vorspann_zustand
+CREATE TRIGGER anruf_frist_vorspann_spiegel AFTER INSERT OR UPDATE ON vorspann_zustand
   FOR EACH ROW EXECUTE FUNCTION anruf_frist_vorspann_spiegel();
 
 CREATE OR REPLACE FUNCTION anruf_frist_vorspann_ende() RETURNS trigger SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  DELETE FROM anruf_frist WHERE call_id = OLD.call_id AND art IN ('klingel', 'wiedergabe', 'elBein');
+  BEGIN
+    DELETE FROM anruf_frist WHERE call_id = OLD.call_id AND art IN ('klingel', 'wiedergabe', 'elBein');
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'anruf_frist_vorspann_ende: %', SQLERRM;
+  END;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
