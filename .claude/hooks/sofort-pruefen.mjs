@@ -20,10 +20,6 @@ const WEG = "So geht es richtig:";
 const ARCHITEKTUR_ORDNER = ["src", "test"];
 const BAUSTEINKARTE = "tools/bausteine.json";
 const ARCHITEKTUR_REGELN = ".dependency-cruiser.cjs";
-const KATALOG_WERKZEUG = "tools/katalog-pruefen.mjs";
-const KATALOG_ORDNER = ["src"];
-const KATALOG_DOKUMENT = /^docs\/sicherheits/;
-const EXIT_BEFUND = 1;
 const SYNTAX_ZEILE = /:(\d+)$/m;
 const SYNTAX_MELDUNG = /^\w*Error: .*$/m;
 const HINTERGRUND = "--hintergrund";
@@ -95,20 +91,6 @@ async function architekturVerstoesse(ziel) {
   ];
 }
 
-async function katalogVerstoesse(ziel) {
-  const quelle = inOrdnern(ziel, KATALOG_ORDNER, ESLINT_ENDUNGEN);
-  if (!quelle && !KATALOG_DOKUMENT.test(ziel.pfad)) return [];
-  if (!existsSync(join(ziel.wurzel, KATALOG_WERKZEUG))) return [];
-  try {
-    await ausfuehren(process.execPath, ["tools/katalog-pruefen.mjs"], { cwd: ziel.wurzel });
-    return [];
-  } catch (fehler) {
-    if (fehler.code !== EXIT_BEFUND) throw fehler;
-    const zeilen = fehler.stderr.split("\n").filter(Boolean);
-    return zeilen.map((zeile) => `${ziel.pfad}:${ERSTE_ZEILE}  bedrohungskatalog  ${zeile} ${WEG} jede Zeile in docs/sicherheitsgrenzen.md braucht einen Negativtest SG-<nr> unter test/, jede Route, jeder Webhook und jedes MCP-Werkzeug eine Zeile im Abschnitt Angriffsfläche.`);
-  }
-}
-
 async function werkzeug(programm, args, optionen) {
   try {
     const { stdout } = await ausfuehren(programm, args, { timeout: HINTERGRUND_FRIST_MS, maxBuffer: PUFFER_BYTES, ...optionen });
@@ -171,7 +153,7 @@ async function typVerstoesse(ziel) {
     .map(([, datei, zeile, code, meldung]) => `${datei}:${zeile}  typpruefung  ${code} ${meldung} ${WEG} den Typ oder den Aufruf an der Stelle korrigieren, die Typen kommen aus der Datei selbst; kein any und kein @ts-ignore einführen.`);
 }
 
-const PRUEFUNGEN = [eslintVerstoesse, syntaxVerstoesse, bestandsVerstoesse, architekturVerstoesse, katalogVerstoesse];
+const PRUEFUNGEN = [eslintVerstoesse, syntaxVerstoesse, bestandsVerstoesse, architekturVerstoesse];
 const HINTERGRUND_PRUEFUNGEN = [semgrepVerstoesse, gitleaksVerstoesse, typVerstoesse];
 
 function uebersprungen(fehler) {

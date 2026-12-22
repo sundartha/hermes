@@ -109,6 +109,23 @@ for (const { agentId, name, fremd } of UEBERTRAGUNGEN) {
   });
 }
 
+const EINGEBAUTE_WERKZEUGE = ["end_call", "language_detection", "play_keypad_touch_tone", "voicemail_detection"];
+
+for (const { agentId, name } of UEBERTRAGUNGEN) {
+  test(`elevenlabs:push fuer "${name}" nennt ElevenLabs bei jedem eingebauten Werkzeug params.system_tool_type, sonst lehnt ElevenLabs die Uebertragung mit HTTP 400 ab, und behaelt den Mailbox-Text`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const attrappe = await elevenLabsAttrappe(t);
+    const lauf = await push({ agentId, schluessel: SCHLUESSEL, basis: attrappe.url });
+    const patch = attrappe.anfragen.find((anfrage) => anfrage.methode === "PATCH");
+    assert.ok(patch, `ein PATCH erwartet, Ausgabe:\n${lauf.ausgabe}`);
+    const agent = patch.koerper?.conversation_config?.agent;
+    const werkzeuge = agent?.prompt?.built_in_tools ?? {};
+    assert.equal(werkzeuge.voicemail_detection?.params?.voicemail_message, "{{voicemail_line}}", "auf der Mailbox spricht der Agent weiter den Text, den der Server je Anruf setzt");
+    const typen = Object.fromEntries(Object.entries(werkzeuge).map(([schluessel, werkzeug]) => [schluessel, werkzeug?.params?.system_tool_type]));
+    const erwartet = Object.fromEntries(EINGEBAUTE_WERKZEUGE.map((werkzeug) => [werkzeug, werkzeug]));
+    assert.deepEqual(typen, erwartet, "params.system_tool_type ist bei jedem eingebauten Werkzeug gleich seinem Schluessel");
+  });
+}
+
 test("elevenlabs:push wertet Argumente auf der Befehlszeile nicht aus: mit --pruefen uebertraegt er trotzdem genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const attrappe = await elevenLabsAttrappe(t);
   const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url, argumente: ["--pruefen"] });
