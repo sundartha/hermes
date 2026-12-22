@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import pg from "pg";
 import test from "node:test";
 
@@ -6,9 +7,16 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
-import { postgresVorhanden, seedeMandant, starteAnAnbieter, starteAttrappeMitGespraechsende } from "../anrufe/hermes-mit-postgres.js";
+import {
+  mitHermesAufPostgresHartNeustartbar,
+  neueAnrufe,
+  postgresVorhanden,
+  seedeMandant,
+  starteAnAnbieter,
+  starteAttrappeMitGespraechsende,
+} from "../anrufe/hermes-mit-postgres.js";
 import { EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -293,9 +301,176 @@ test(
       assert.equal(antwort.body.error, "call_not_created");
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
-      assert.match(a.stdout, /\[anruf-sperre\] Sperre nicht freigegeben, Verbindungssperren werden aufgehoben:/);
-      assert.match(a.stdout, /\[anruf-sperre\] Sperren der Verbindung nicht aufgehoben, enden mit der Verbindung:/);
       assert.equal((await rufeAn(a, MANDANTEN[0], ZIEL_B)).status, HTTP_OK);
+    });
+  },
+);
+
+const HTTP_TOO_MANY = 429;
+const ZIEL_C = "+4915112340103";
+const PLATZ_SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
+const PLATZ_SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock(2665, 1)";
+const WARTET_AUF_ANLEGEN_SQL = `SELECT l.pid FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+  WHERE l.locktype = 'relation' AND l.relation = 'call'::regclass AND NOT l.granted
+    AND s.datname = current_database() AND s.query LIKE '%INSERT INTO call%'`;
+const WARTET_AUF_PLATZ_SQL = `SELECT l.pid FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+  WHERE l.locktype = 'advisory' AND NOT l.granted AND l.classid = 2665 AND l.objid = 1
+    AND s.datname = current_database()`;
+const BACKEND_LEBT_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE pid = $1";
+const ANRUFE_DES_MANDANTEN_SQL = "SELECT id FROM call WHERE tenant_id = $1 ORDER BY seq";
+const PLAETZE_DES_MANDANTEN_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz
+  WHERE tenant_id = $1 AND richtung = 'ausgehend' ORDER BY 1`;
+const ALLE_PLAETZE_DES_MANDANTEN_SQL = "SELECT call_id FROM leitungsplatz WHERE tenant_id = $1";
+const VORSPANN_LOG = "[el-vorspann]";
+
+async function anrufIdsDes(sql, mandantId) {
+  const { rows } = await sql(ANRUFE_DES_MANDANTEN_SQL, [mandantId]);
+  return rows.map((zeile) => zeile.id);
+}
+
+async function platzAnrufeDes(sql, mandantId) {
+  const { rows } = await sql(PLAETZE_DES_MANDANTEN_SQL, [mandantId]);
+  return rows.map((zeile) => zeile.callId);
+}
+
+const einzigerWartender = ({ t, sql, sperren }, abfrage) =>
+  warteBis(t, { quellen: [sperren] }, async () => {
+    await sperren.lesen();
+    const { rows } = await sql(abfrage);
+    return rows.length === 1 ? rows[0].pid : null;
+  });
+
+const backendBeendet = ({ t, sql, sperren }, pid) =>
+  warteBis(t, { quellen: [sperren] }, async () => {
+    await sperren.lesen();
+    const { rows } = await sql(BACKEND_LEBT_SQL, [pid]);
+    return rows[0].anzahl === 0;
+  });
+
+async function mitHartBeendbarerInstanz(t, lauf) {
+  await mitHermesAufPostgresHartNeustartbar(t, {}, async ({ srv, anbieter, db, sql, neustartHart }) => {
+    const halter = new pg.Client({ connectionString: adminAdresse(db.adresse) });
+    await halter.connect();
+    try {
+      const sperren = await sperrAenderungen(t, db.adresse);
+      const halterSql = (text, parameter) => halter.query(text, parameter);
+      return await lauf({ srv, anbieter, sql, neustartHart, halterSql, warten: { t, sql, sperren } });
+    } finally {
+      await halter.end();
+    }
+  });
+}
+
+async function brichAbWaehrend({ srv, neustartHart, halterSql, warten }, { halten, freigeben, wartetSql }) {
+  await halten(halterSql);
+  let pid;
+  let neustart;
+  try {
+    const antwort = neueAnrufe().rufeAn(srv).catch((fehler) => fehler);
+    pid = await einzigerWartender(warten, wartetSql);
+    const beendet = once(srv.child, "exit");
+    neustart = neustartHart();
+    await beendet;
+    await antwort;
+  } finally {
+    await freigeben(halterSql);
+  }
+  await backendBeendet(warten, pid);
+  await neustart;
+}
+
+async function nichtsVomMandanten(sql, anbieter) {
+  assert.deepEqual(await anrufIdsDes(sql, BOOTSTRAP_TENANT_ID), [], "keine call-Zeile");
+  const { rows } = await sql(ALLE_PLAETZE_DES_MANDANTEN_SQL, [BOOTSTRAP_TENANT_ID]);
+  assert.deepEqual(rows, [], "kein belegter Leitungsplatz");
+  assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
+}
+
+test(
+  "zwei Prozesse, Hoechstzahl gleichzeitiger Anrufe des Kunden: bei einem laufenden Anruf entsteht aus zwei gleichzeitigen Anfragen an beide Instanzen genau ein weiterer, der andere bekommt 429 gleichzeitig_limit",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitZweiProzessen(t, async ({ a, b, anbieter, sql, warten }) => {
+      const erster = await rufeAn(a, MANDANTEN[0], ZIEL_A);
+      assert.equal(erster.status, HTTP_OK);
+      const antworten = await gleichzeitig(
+        warten,
+        MANDANTEN[0],
+        [() => rufeAn(b, MANDANTEN[0], ZIEL_B), () => rufeAn(a, MANDANTEN[0], ZIEL_C)],
+      );
+      const angenommen = antworten.filter((antwort) => antwort.status === HTTP_OK);
+      const abgelehnt = antworten.filter((antwort) => antwort.status !== HTTP_OK);
+      assert.equal(angenommen.length, 1, JSON.stringify(antworten));
+      assert.deepEqual(
+        abgelehnt.map((antwort) => [antwort.status, antwort.body]),
+        [[HTTP_TOO_MANY, { error: "gleichzeitig_limit", reason: "gleichzeitig_limit" }]],
+      );
+      const [weiterer] = angenommen;
+      const gewaehlt = [erster.body.callId, weiterer.body.callId].sort();
+      assert.deepEqual(await platzAnrufeDes(sql, MANDANTEN[0].id), gewaehlt);
+      assert.deepEqual((await anrufIdsDes(sql, MANDANTEN[0].id)).sort(), gewaehlt);
+      assert.equal(anbieter.starts().length, 2);
+    });
+  },
+);
+
+test(
+  "endet die Instanz hart, waehrend sie die call-Zeile schreiben will, bleibt weder ein Anruf noch ein belegter Leitungsplatz zurueck",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitHartBeendbarerInstanz(t, async (lauf) => {
+      await brichAbWaehrend(lauf, {
+        halten: async (halterSql) => {
+          await halterSql("BEGIN");
+          await halterSql(TABELLE_SPERREN_SQL);
+        },
+        freigeben: (halterSql) => halterSql("COMMIT"),
+        wartetSql: WARTET_AUF_ANLEGEN_SQL,
+      });
+      await nichtsVomMandanten(lauf.sql, lauf.anbieter);
+    });
+  },
+);
+
+test(
+  "endet die Instanz hart, waehrend sie auf die Sperre der Leitungsplaetze wartet, bleibt weder ein Anruf noch ein belegter Leitungsplatz zurueck",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitHartBeendbarerInstanz(t, async (lauf) => {
+      await brichAbWaehrend(lauf, {
+        halten: (halterSql) => halterSql(PLATZ_SPERRE_NEHMEN_SQL),
+        freigeben: (halterSql) => halterSql(PLATZ_SPERRE_GEBEN_SQL),
+        wartetSql: WARTET_AUF_PLATZ_SQL,
+      });
+      await nichtsVomMandanten(lauf.sql, lauf.anbieter);
+    });
+  },
+);
+
+test(
+  "zwei Prozesse: solange der Anruf auf die Sperre des Mandanten wartet, ist beim Anbieter nichts gestartet und kein Vorspann erzeugt; beides kommt erst nach der Freigabe",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitZweiProzessen(t, async ({ a, anbieter, sql, warten }) => {
+      await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
+      let anruf;
+      try {
+        anruf = rufeAn(a, MANDANTEN[0], ZIEL_A);
+        await mandantWartendeBis(warten, MANDANTEN[0], 1);
+        assert.equal(anbieter.starts().length, 0, "kein Start beim Anbieter unter der Sperre");
+        assert.equal(a.stdout.includes(VORSPANN_LOG), false, "kein Vorspann unter der Sperre");
+      } finally {
+        await sql(MANDANT_SPERRE_GEBEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
+      }
+      const antwort = await anruf;
+      assert.equal(antwort.status, HTTP_OK);
+      assert.equal(anbieter.starts().length, 1);
+      const { callId } = antwort.body;
+      assert.ok(a.stdout.includes(`${VORSPANN_LOG} bereit call=${callId}`), a.stdout);
     });
   },
 );

@@ -5,7 +5,7 @@ import express from "express";
 import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { WARTEFRIST_REASON } from "../../src/begriffe/failure-reason.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -18,6 +18,10 @@ const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_TOO_MANY = 429;
 const UHR_TOLERANZ_MS = 5000;
+const FREMD = "t_fremd";
+const ANRUFE_SQL = "SELECT id FROM call ORDER BY started_at, id";
+const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
+  VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour', 'ausgehend')`;
 
 let makeCallRoutes;
 
@@ -31,7 +35,8 @@ before(async () => {
 });
 
 async function baueStore(protokoll) {
-  const { store: echt } = await makePgTestStore();
+  const { store: echt, db: datenbank } = await makePgTestStore();
+  await legeMandantAn(echt, TENANT);
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -63,12 +68,6 @@ async function baueStore(protokoll) {
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     releaseOutboundReserveCents: () => true,
-    persistCall: async () => {},
-    createCall: (felder) => {
-      const angelegt = { ...felder };
-      protokoll.angelegt.push(angelegt);
-      return angelegt;
-    },
     recordCostProfile: () => {},
     recordCallControlId: (callId, callControlId) => {
       const call = protokoll.angelegt.find((eintrag) => eintrag.id === callId);
@@ -81,7 +80,22 @@ async function baueStore(protokoll) {
     endCallRecord: (callId, status) => protokoll.enden.push([callId, status]),
     save: () => protokoll.gespeichert.push(true),
   };
-  return mitSperreGelesen(Object.assign(echt, basis));
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
+}
+
+const TABELLE_BEI = {
+  [LEITUNGSPLATZ_ENTSCHEIDUNG.FREI]: [],
+  [LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL]: Array.from({ length: 6 }, (_, index) => [`${FREMD}_${index}`, FREMD]),
+  [LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL]: Array.from({ length: AUSGEHEND_JE_KUNDE }, (_, index) => [`laufend_${index}`, TENANT]),
+};
+
+async function belegeTabelle(datenbank, entscheidung) {
+  for (const zeile of TABELLE_BEI[entscheidung]) await datenbank.query(PLATZ_SQL, zeile);
+}
+
+async function angelegteAnrufe(store, datenbank) {
+  const { rows } = await datenbank.query(ANRUFE_SQL);
+  return Promise.all(rows.map((zeile) => store.leseCallUngebunden(zeile.id)));
 }
 
 function konfig() {
@@ -117,14 +131,14 @@ const KONTEXT = Object.freeze({
   context: null,
 });
 
-const leitungsplaetzeMit = (entscheidung, aufrufe, belegenEntscheidung = entscheidung) => ({
+const leitungsplaetzeMit = (entscheidung, aufrufe) => ({
   pruefenAusgehend: async (anfrage) => {
     aufrufe.pruefen.push(anfrage);
     return entscheidung;
   },
   belegenAusgehend: async (anfrage) => {
     aufrufe.belegen.push(anfrage);
-    return { entscheidung: belegenEntscheidung };
+    return { entscheidung };
   },
   belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
   freigeben: () => {},
@@ -142,7 +156,8 @@ async function postBeiVollerPlattform({
 }) {
   const aufrufe = { pruefen: [], belegen: [] };
   const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false, ohneLeseweg, gespeichert: [], aufrufe };
-  const store = await baueStore(protokoll);
+  const { store, datenbank } = await baueStore(protokoll);
+  await belegeTabelle(datenbank, belegenEntscheidung);
   const config = konfig();
   const app = express();
   app.use(express.json());
@@ -150,7 +165,7 @@ async function postBeiVollerPlattform({
     makeCallRoutes({
       ...attrappe,
       store,
-      leitungsplaetze: leitungsplaetzeMit(entscheidung, aufrufe, belegenEntscheidung),
+      leitungsplaetze: leitungsplaetzeMit(entscheidung, aufrufe),
       config,
       audit: () => {},
       outboundGates: [{ name: "kontext", run: (ctx) => Object.assign(ctx, KONTEXT) && null }, ...gates],
@@ -180,7 +195,9 @@ async function postBeiVollerPlattform({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: VALID_TO, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }),
     });
-    const ergebnis = { status: res.status, body: await res.json(), wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config };
+    const body = await res.json();
+    protokoll.angelegt.push(...(await angelegteAnrufe(store, datenbank)));
+    const ergebnis = { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config };
     await vorbereitung(ergebnis);
     return ergebnis;
   } finally {
@@ -373,7 +390,7 @@ test("Wartender Anruf: ist der Anruf nach der Wahl nicht mehr gespeichert, endet
   ergebnis.protokoll.angelegt.splice(0);
   await verbindung.starte(anruf);
   assert.deepEqual(ergebnis.gewaehlt, [anruf.id]);
-  assert.equal(anruf.callControlId, undefined);
+  assert.equal(anruf.callControlId, null);
 });
 
 test("Wartender Anruf: ein Wahlfehler beendet den Anruf als gescheitert, rechnet ab und wird weitergereicht", async (t) => {
@@ -387,7 +404,7 @@ test("Wartender Anruf: ein Wahlfehler beendet den Anruf als gescheitert, rechnet
   await assert.rejects(verbindung.starte(anruf), /Wahl kaputt/);
   assert.deepEqual(ergebnis.protokoll.enden, [[anruf.id, "failed"]]);
   assert.deepEqual(ergebnis.protokoll.abgerechnet, [anruf.id]);
-  assert.equal(anruf.callControlId, undefined);
+  assert.equal(anruf.callControlId, null);
 });
 
 test("Wartender Anruf: sperrt die Vorwahl-Pruefung, endet er ohne Grund-Eintrag und der Auftrag meldet den Abbruch", async (t) => {

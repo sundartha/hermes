@@ -69,6 +69,7 @@ const ERWARTETE_MIGRATIONEN = [
   { version: "54", name: "0054_anruf_schluessel_suche" },
   { version: "55", name: "0055_kunden_indizes_ohne_transaktion" },
   { version: "56", name: "0056_nummer_schluessel_behaelt_nachbar" },
+  { version: "57", name: "0057_anruf_frist" },
 ];
 
 async function kontenZaehlen(verbindung) {
@@ -212,6 +213,7 @@ test(
         "0054_anruf_schluessel_suche",
         "0055_kunden_indizes_ohne_transaktion",
         "0056_nummer_schluessel_behaelt_nachbar",
+        "0057_anruf_frist",
       ],
       "ein Name je Datei: 0001_ausgang",
     );

@@ -72,7 +72,7 @@ END $$`;
 const SPERRE_ALLES_ANHAENGEN = `DO $$
 DECLARE tabelle text;
 BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'vorspann_zustand' LOOP
+  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('vorspann_zustand', 'anruf_frist') LOOP
     EXECUTE format('CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()', tabelle);
   END LOOP;
 END $$`;

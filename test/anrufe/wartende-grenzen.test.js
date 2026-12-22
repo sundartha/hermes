@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -17,6 +17,13 @@ const FREMD = "fremd";
 const MAX_DAUER_S = 300;
 const WARTE_ABLAUF_S = 150;
 const MS_JE_S = 1000;
+const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call";
+const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
+  VALUES ($1, 'warteschlange', $2, now() + interval '1 hour', 'wartend')`;
+const WARTEPLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION warteplatz_defekt() RETURNS trigger AS $$ BEGIN
+  IF NEW.richtung = 'wartend' THEN RAISE EXCEPTION 'Zaehlung nicht lesbar'; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER warteplatz_defekt BEFORE INSERT ON leitungsplatz FOR EACH ROW EXECUTE FUNCTION warteplatz_defekt()`;
 
 let makeCallRoutes;
 
@@ -41,8 +48,9 @@ async function leereAnbieter(plaetze) {
   for (let index = 0; index < 6; index += 1) await plaetze.freigeben(`${FREMD}_${index}`);
 }
 
-async function baueStore(protokoll) {
-  const { store: echt } = await makePgTestStore();
+async function baueStore() {
+  const { store: echt, runner, db } = await makePgTestStore();
+  for (const kunde of ["kunde_a", "kunde_b", "kunde_neu", ...kunden(gesamt())]) await legeMandantAn(echt, kunde);
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -72,21 +80,13 @@ async function baueStore(protokoll) {
     activeCallsFor: () => [],
     activeCallsForSql: async () => [],
     releaseOutboundReserveCents: () => true,
-    persistCall: async () => {},
-    createCall: (felder) => {
-      const angelegt = { ...felder };
-      protokoll.angelegt.push(angelegt);
-      return angelegt;
-    },
     recordCostProfile: () => {},
-    leseCall: async (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
-    getCall: (callId) => protokoll.angelegt.find((call) => call.id === callId) ?? null,
-    anrufpauseGelesen: async () => false,
+    anrufpauseAktiv: () => false,
     recordFailureReason: () => {},
     endCallRecord: () => {},
     save: () => {},
   };
-  return mitSperreGelesen(Object.assign(echt, basis));
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), runner, db };
 }
 
 function konfig() {
@@ -111,10 +111,14 @@ function konfig() {
   });
 }
 
-async function mitRoute({ leitungsplaetze, lauf }) {
-  const protokoll = { angelegt: [], eingereiht: [] };
+async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () => {}, lauf }) {
+  const protokoll = { angerufen: [], eingereiht: [] };
   const attrappe = vorspannDiAttrappe();
-  const store = await baueStore(protokoll);
+  const { store, runner, db } = await baueStore();
+  const plaetze = speicher.makePostgresLeitungsplaetze(runner);
+  await fuelleAnbieter(plaetze);
+  await vorbereiten(db);
+  const leitungsplaetze = wandle(plaetze);
   const app = express();
   app.use(express.json());
   app.use(
@@ -170,19 +174,19 @@ async function mitRoute({ leitungsplaetze, lauf }) {
       headers: { "content-type": "application/json", "x-kunde": kunde },
       body: JSON.stringify({ to: `+4917112345${String(nummer).padStart(2, "0")}`, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
-    return { status: res.status, body: await res.json() };
+    const antwort = { status: res.status, body: await res.json() };
+    if (antwort.body.callId) protokoll.angerufen.push(antwort.body.callId);
+    return antwort;
+  };
+  const angelegt = async () => {
+    const { rows } = await db.query(ANRUFE_SQL);
+    return rows[0].anzahl;
   };
   try {
-    return await lauf({ rufe, protokoll, attrappe });
+    return await lauf({ rufe, protokoll, attrappe, plaetze, angelegt });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
-}
-
-async function vollePlattform() {
-  const plaetze = speicher.makeLeitungsplaetze();
-  await fuelleAnbieter(plaetze);
-  return plaetze;
 }
 
 test("Die Grenzen der Wartenden sind Zahlen, je Kunde kleiner als gesamt", () => {
@@ -192,26 +196,22 @@ test("Die Grenzen der Wartenden sind Zahlen, je Kunde kleiner als gesamt", () =>
 });
 
 test("Je Kunde: ab WARTENDE_JE_KUNDE Wartenden lehnt die Route den naechsten sofort mit 429 ab, ohne Anruf, Einreihen und Wahl", async () => {
-  const plaetze = await vollePlattform();
   await mitRoute({
-    leitungsplaetze: plaetze,
-    lauf: async ({ rufe, protokoll, attrappe }) => {
+    lauf: async ({ rufe, protokoll, attrappe, plaetze, angelegt }) => {
       for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
       const abgelehnt = await rufe("kunde_a");
       assert.equal(abgelehnt.status, HTTP_TOO_MANY);
       assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
-      assert.equal(protokoll.angelegt.length, jeKunde());
+      assert.equal(await angelegt(), jeKunde());
       assert.equal(protokoll.eingereiht.length, jeKunde());
       assert.deepEqual(attrappe.gewaehlt, []);
-      assert.deepEqual([...(await plaetze.belegteAnrufe(protokoll.angelegt.map((call) => call.id)))], []);
+      assert.deepEqual([...(await plaetze.belegteAnrufe(protokoll.angerufen))], []);
     },
   });
 });
 
 test("Je Kunde: ein anderer Kunde wartet weiter, auch wenn der erste voll ist", async () => {
-  const plaetze = await vollePlattform();
   await mitRoute({
-    leitungsplaetze: plaetze,
     lauf: async ({ rufe, protokoll }) => {
       for (let index = 0; index < jeKunde(); index += 1) await rufe("kunde_a");
       const anderer = await rufe("kunde_b");
@@ -222,10 +222,8 @@ test("Je Kunde: ein anderer Kunde wartet weiter, auch wenn der erste voll ist", 
 });
 
 test("Gesamt: sind WARTENDE_GESAMT Anrufe eingereiht, lehnt die Route den naechsten Kunden sofort mit 503 ab, ohne Anruf und Einreihen", async () => {
-  const plaetze = await vollePlattform();
   await mitRoute({
-    leitungsplaetze: plaetze,
-    lauf: async ({ rufe, protokoll, attrappe }) => {
+    lauf: async ({ rufe, protokoll, attrappe, angelegt }) => {
       const fuellung = kunden(Math.ceil(gesamt() / jeKunde()));
       let angenommen = 0;
       for (const kunde of fuellung)
@@ -237,7 +235,7 @@ test("Gesamt: sind WARTENDE_GESAMT Anrufe eingereiht, lehnt die Route den naechs
       const abgelehnt = await rufe("kunde_neu");
       assert.equal(abgelehnt.status, HTTP_SERVICE_UNAVAILABLE);
       assert.equal(abgelehnt.body.reason, "ausgelastet");
-      assert.equal(protokoll.angelegt.length, gesamt());
+      assert.equal(await angelegt(), gesamt());
       assert.equal(protokoll.eingereiht.length, gesamt());
       assert.deepEqual(attrappe.gewaehlt, []);
     },
@@ -245,28 +243,24 @@ test("Gesamt: sind WARTENDE_GESAMT Anrufe eingereiht, lehnt die Route den naechs
 });
 
 test("Ein beendeter Wartender gibt seinen Warteplatz frei, der naechste Anruf desselben Kunden wird wieder eingereiht", async () => {
-  const plaetze = await vollePlattform();
   await mitRoute({
-    leitungsplaetze: plaetze,
-    lauf: async ({ rufe, protokoll }) => {
+    lauf: async ({ rufe, protokoll, plaetze }) => {
       for (let index = 0; index < jeKunde(); index += 1) await rufe("kunde_a");
       assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
-      await plaetze.freigeben(protokoll.angelegt[0].id);
+      await plaetze.freigeben(protokoll.angerufen[0]);
       assert.equal((await rufe("kunde_a")).status, HTTP_OK);
     },
   });
 });
 
 test("Ein Wartender, der einen Platz bekommt, zaehlt nicht mehr als wartend", async () => {
-  const plaetze = await vollePlattform();
   await mitRoute({
-    leitungsplaetze: plaetze,
-    lauf: async ({ rufe, protokoll }) => {
+    lauf: async ({ rufe, protokoll, plaetze }) => {
       for (let index = 0; index < jeKunde(); index += 1) await rufe("kunde_a");
       assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
       await leereAnbieter(plaetze);
-      const [erster] = protokoll.angelegt;
-      const belegt = await plaetze.belegenAusgehend(platzAnfrage(erster.id, "kunde_a"));
+      const [erster] = protokoll.angerufen;
+      const belegt = await plaetze.belegenAusgehend(platzAnfrage(erster, "kunde_a"));
       assert.equal(belegt.entscheidung, LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
       await fuelleAnbieter(plaetze);
       assert.equal((await rufe("kunde_a")).status, HTTP_OK);
@@ -274,22 +268,25 @@ test("Ein Wartender, der einen Platz bekommt, zaehlt nicht mehr als wartend", as
   });
 });
 
+async function fremdeWartende(db, anzahl, kunde = (index) => `${FREMD}_kunde_${index}`) {
+  for (let index = 0; index < anzahl; index += 1) await db.query(WARTEPLATZ_SQL, [`${FREMD}_wartet_${index}`, kunde(index)]);
+}
+
 const ZAEHLUNG_AUSFAELLE = [
-  { name: "nicht lesbar", belegenWartend: async () => Promise.reject(new Error("Zaehlung nicht lesbar")), status: HTTP_SERVICE_UNAVAILABLE },
-  { name: "beim Anbieter voll", belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL, status: HTTP_SERVICE_UNAVAILABLE },
-  { name: "beim Kunden voll", belegenWartend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL, status: HTTP_TOO_MANY },
+  { name: "nicht lesbar", vorbereiten: (db) => db.exec(WARTEPLATZ_DEFEKT_SQL), status: HTTP_SERVICE_UNAVAILABLE },
+  { name: "beim Anbieter voll", vorbereiten: (db) => fremdeWartende(db, gesamt()), status: HTTP_SERVICE_UNAVAILABLE },
+  { name: "beim Kunden voll", vorbereiten: (db) => fremdeWartende(db, jeKunde(), () => "kunde_a"), status: HTTP_TOO_MANY },
 ];
 
 for (const fall of ZAEHLUNG_AUSFAELLE)
   test(`Warteplatz ${fall.name}: die Route legt keinen Anruf an, reiht nichts ein und waehlt nicht`, async (t) => {
     t.mock.method(console, "error", () => {});
-    const plaetze = await vollePlattform();
     await mitRoute({
-      leitungsplaetze: Object.assign(Object.create(plaetze), { belegenWartend: fall.belegenWartend }),
-      lauf: async ({ rufe, protokoll, attrappe }) => {
+      vorbereiten: fall.vorbereiten,
+      lauf: async ({ rufe, protokoll, attrappe, angelegt }) => {
         const antwort = await rufe("kunde_a");
         assert.equal(antwort.status, fall.status);
-        assert.deepEqual(protokoll.angelegt, []);
+        assert.equal(await angelegt(), 0);
         assert.deepEqual(protokoll.eingereiht, []);
         assert.deepEqual(attrappe.gewaehlt, []);
       },
@@ -297,19 +294,17 @@ for (const fall of ZAEHLUNG_AUSFAELLE)
   });
 
 test("Platz im Rennen verloren: ist beim Belegen die Plattform voll und der Kunde voll gewartet, lehnt die Route mit 429 ab", async () => {
-  const plaetze = speicher.makeLeitungsplaetze();
-  const rennen = {
-    pruefenAusgehend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
-    belegenAusgehend: async () => ({ entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL }),
-    belegenWartend: plaetze.belegenWartend,
-    freigeben: plaetze.freigeben,
-  };
   await mitRoute({
-    leitungsplaetze: rennen,
-    lauf: async ({ rufe, protokoll }) => {
+    wandle: (plaetze) => ({
+      ...plaetze,
+      pruefenAusgehend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.FREI,
+      belegenAusgehend: async () => ({ entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.FREI }),
+    }),
+    lauf: async ({ rufe, angelegt, attrappe }) => {
       for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
       assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
-      assert.equal(protokoll.angelegt.length, jeKunde());
+      assert.equal(await angelegt(), jeKunde());
+      assert.deepEqual(attrappe.gewaehlt, []);
     },
   });
 });
