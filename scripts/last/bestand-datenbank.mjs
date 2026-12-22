@@ -103,8 +103,7 @@ async function loescheMandant(verbindung, tabellen, mandant) {
   await verbindung.query(anweisungen.join("; "));
 }
 
-const WAISEN_AUDIT_SQL = `DELETE FROM audit_log WHERE tenant_id IS NULL AND (actor_sub = ANY(SELECT sub FROM account WHERE tenant_id = ANY($1::text[]))
-  OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS kennung WHERE strpos(coalesce(detail, ''), kennung) > 0))`;
+const WAISEN_AUDIT_SQL = `DELETE FROM audit_log WHERE tenant_id IS NULL AND actor_sub = ANY(SELECT sub FROM account WHERE tenant_id = ANY($1::text[]))`;
 
 async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {
   await verbindung.query("BEGIN");
