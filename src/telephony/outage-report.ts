@@ -118,6 +118,7 @@ interface Sweep {
   messaging?: unknown;
   mailer?: unknown;
   nowMs?: number;
+  holdInZustellung?: Set<string>;
 }
 
 async function bereicheVon(store: Speicher): Promise<Bereiche> {
@@ -405,10 +406,8 @@ function holdMeldungFrei({ marker, nowMs, retryMs }: {
   return !marker.reportedAt && nowMs - Date.parse(marker.lastAttemptAt) >= retryMs;
 }
 
-const holdInZustellung = new Set<string>();
-
-async function meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId, zahlen, nowMs }: Required<Pick<Sweep, "nowMs">> &
-  Omit<Sweep, "nowMs"> & {
+async function meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId, zahlen, nowMs, holdInZustellung }: Required<Pick<Sweep, "nowMs" | "holdInZustellung">> &
+  Omit<Sweep, "nowMs" | "holdInZustellung"> & {
     numberId: string;
     zahlen: { kuendigungen: number; nummern: number };
   }): Promise<void> {
@@ -439,7 +438,8 @@ async function claimeUndMelde({ store, config, audit, messaging, mailer, bucket,
   });
 }
 
-export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs() }: Sweep): Promise<void> {
+export async function runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, nowMs = jetztMs(), holdInZustellung }: Sweep): Promise<void> {
+  if (!holdInZustellung) throw new Error("runPlatformHoldEscalationSweep braucht holdInZustellung");
   try {
     const maxAgeMs = config.billing.platformHoldEscalationMaxAgeMs;
     if (maxAgeMs <= 0) return;
@@ -447,20 +447,21 @@ export async function runPlatformHoldEscalationSweep({ store, config, audit, mes
     const candidates = await bereiche.ausfall.holdKandidaten({ nowMs, maxAgeMs });
     const zahlen = holdEskalationsZahlen(candidates);
     for (const number of candidates)
-      await meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId: number.id, zahlen, nowMs });
+      await meldeHoldEskalation({ store, config, audit, messaging, mailer, numberId: number.id, zahlen, nowMs, holdInZustellung });
   } catch (err) {
     console.error("[outage] HOLD-Eskalation fehlgeschlagen:", err instanceof Error ? err.message : String(err));
   }
 }
 
-export function makeOutageWatch({ store, config, audit, messaging, mailer }: Omit<Sweep, "nowMs">): {
+export function makeOutageWatch({ store, config, audit, messaging, mailer }: Omit<Sweep, "nowMs" | "holdInZustellung">): {
   runRecoverySweep: () => Promise<void>;
   runAlertChannelSelfTest: () => Promise<void>;
   runHoldEscalationSweep: () => Promise<void>;
 } {
+  const holdInZustellung = new Set<string>();
   return {
     runRecoverySweep: () => runOutageRecoverySweep({ store, config, audit }),
     runAlertChannelSelfTest: () => runAlertChannelSelfTest({ store, config, audit, messaging, mailer }),
-    runHoldEscalationSweep: () => runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer }),
+    runHoldEscalationSweep: () => runPlatformHoldEscalationSweep({ store, config, audit, messaging, mailer, holdInZustellung }),
   };
 }

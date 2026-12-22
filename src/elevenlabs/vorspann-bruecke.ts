@@ -81,14 +81,14 @@ export const STAND: StandMarken = Object.freeze({
   ABGEBROCHEN: Symbol(),
 });
 
-const STAND_NAMEN = new Map<symbol | undefined, string>(Object.entries(STAND).map(([name, marke]) => [marke, name]));
+const nameDerMarke = (marke: symbol | undefined): string | undefined => Object.entries(STAND).find(([, kandidat]) => kandidat === marke)?.[0];
 
-export const standNachObjekt = (stand: Stand): Record<string, number> => Object.fromEntries([...stand].map(([marke, ms]) => [String(STAND_NAMEN.get(marke)), ms]));
+export const standNachObjekt = (stand: Stand): Record<string, number> => Object.fromEntries([...stand].map(([marke, ms]) => [String(nameDerMarke(marke)), ms]));
 export const standAusObjekt = (objekt: Record<string, number>): Stand => new Map(Object.entries(objekt).map(([name, ms]) => [STAND[name], ms]));
 
 export const elBeinVon = (call: BrueckenAnruf, zustand: VorspannZustand): string | undefined => call.elCallControlId ?? zustand.elBeinId;
 
-const standName = (marke: symbol): string | undefined => STAND_NAMEN.get(marke);
+const standName = (marke: symbol): string | undefined => nameDerMarke(marke);
 
 export const messeSeit = ({
   callId,
