@@ -71,6 +71,13 @@ const ZERSTOERENDE_MUSTER = [
   /(?:^|;)\s*UPDATE\b/i,
 ];
 const SQUAWK_ENDUNG = /\.sql$/i;
+const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
+const OHNE_TRANSAKTION_FORMEN = [
+  /^SET lock_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
+  /^SET statement_timeout = '([1-9]\d?|[12]\d\d|300)s';$/,
+  /^CREATE INDEX CONCURRENTLY IF NOT EXISTS [a-z0-9_]+ ON [a-z_]+ \([a-z_]+( COLLATE "C")?( (ASC|DESC))?(, [a-z_]+( COLLATE "C")?( (ASC|DESC))?)*\)( WHERE [a-z_0-9 ='<>.]+)?;$/,
+];
+const ohneTransaktion = (pfad) => pfad.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const WERKZEUGE = dirname(dirname(fileURLToPath(import.meta.url)));
 const DEPCRUISE = "node_modules/.bin/depcruise";
 const ARCHITEKTUR_ORDNER = ["src", "test"];
@@ -196,10 +203,18 @@ function unerlaubterAusschluss(pfad) {
   return enthaeltAusschluss(sql) && !ausschlussFreigegeben(pfad, sql);
 }
 
+function unerlaubteZeilen(pfad) {
+  const zeilen = readFileSync(pfad, "utf8").split("\n").map((zeile, index) => ({ zeile, nummer: index + 1 }));
+  return zeilen
+    .filter(({ zeile }) => zeile.trim() !== "" && !OHNE_TRANSAKTION_FORMEN.some((form) => form.test(zeile)))
+    .map(({ zeile, nummer }) => `${pfad}:${nummer}: Anweisung ist in einer Migration ohne Transaktion nicht erlaubt: ${zeile}`);
+}
+
 function migrationsBefunde(dateien) {
   const falscheEndung = dateien.filter((pfad) => !SQUAWK_ENDUNG.test(pfad)).map((pfad) => `${pfad}: keine .sql-Datei, Squawk würde sie nie prüfen`);
   const ausschluss = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && unerlaubterAusschluss(pfad));
-  return [...falscheEndung, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
+  const zeilen = dateien.filter((pfad) => SQUAWK_ENDUNG.test(pfad) && ohneTransaktion(pfad)).flatMap(unerlaubteZeilen);
+  return [...falscheEndung, ...zeilen, ...ausschluss.map((pfad) => `${pfad}: squawk-ignore schaltet eine Squawk-Regel ab; das ist eine Lockerung und braucht die Freigabe von Antonio`)];
 }
 
 function squawkLaeuft(dateien) {
@@ -208,7 +223,12 @@ function squawkLaeuft(dateien) {
     console.log("Squawk fehlt: erst npm ci ausführen.");
     return false;
   }
-  return lauf(programm, ["-c", join(WERKZEUGE, "tools/basis/squawk.toml"), "--reporter", "gcc", ...dateien]);
+  const grundArgs = ["-c", join(WERKZEUGE, "tools/basis/squawk.toml"), "--reporter", "gcc"];
+  const ohne = dateien.filter(ohneTransaktion);
+  const mit = dateien.filter((pfad) => !ohneTransaktion(pfad));
+  const mitGruen = mit.length === 0 || lauf(programm, [...grundArgs, ...mit]);
+  const ohneGruen = ohne.length === 0 || lauf(programm, [...grundArgs, "--no-assume-in-transaction", ...ohne]);
+  return mitGruen && ohneGruen;
 }
 
 function migrationsNamenAusListe(text) {
