@@ -274,7 +274,21 @@ async function postCallTeilB({ store, config, tenant = TENANT, audit = () => {} 
   }
 }
 
-test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, kein Wahlversuch, kein Leak", async () => {
+async function mitWurfBeimAnlegen(tenant, run) {
+  await datenbankTeilB.exec(`
+    CREATE FUNCTION anlegen_wirft() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION '${WURF_MARKER} quelle=call'; END $$;
+    CREATE TRIGGER anlegen_wirft BEFORE INSERT ON call FOR EACH ROW
+      WHEN (NEW.tenant_id = '${tenant}') EXECUTE FUNCTION anlegen_wirft();
+  `);
+  try {
+    return await run();
+  } finally {
+    await datenbankTeilB.exec("DROP TRIGGER anlegen_wirft ON call; DROP FUNCTION anlegen_wirft();");
+  }
+}
+
+test("B2: das Schreiben des Anrufs wirft (Wurf NACH der Gate-Kette) -> 503, kein Wahlversuch, kein Leak", async () => {
   process.env.PRECALL_BRIEFING_ENABLED = "false";
   process.env.ASSISTANT_CONTEXT_ENABLED = "false";
   process.env.IN_CALL_CONSULT_ENABLED = "false";
@@ -286,18 +300,20 @@ test("B2: createCall wirft (Wurf NACH der Gate-Kette) -> 503, kein Wahlversuch, 
   };
   process.on("unhandledRejection", rejectionListener);
   try {
-    const speicher = speicherTeilB;
-    const basis = kettenStoreTeilB(speicher, MANDANT_WURF_BEIM_ANLEGEN);
-    const { store } = zaehlenderStore(basis, "createCall");
-    const ergebnis = await postCallTeilB({ store, config: testConfig(), tenant: MANDANT_WURF_BEIM_ANLEGEN });
+    const store = kettenStoreTeilB(speicherTeilB, MANDANT_WURF_BEIM_ANLEGEN);
+    const ergebnis = await mitWurfBeimAnlegen(MANDANT_WURF_BEIM_ANLEGEN, () =>
+      postCallTeilB({ store, config: testConfig(), tenant: MANDANT_WURF_BEIM_ANLEGEN }),
+    );
 
     assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
-    assert.ok(ergebnis.body.error, "die Antwort ist JSON mit error");
+    assert.deepEqual(ergebnis.body, { error: "call_not_created" }, "die Antwort nennt das gescheiterte Anlegen");
     assert.equal(ergebnis.wahlversuche, 0, "es wurde nicht gewaehlt");
     assert.ok(
       !JSON.stringify(ergebnis.body).includes(WURF_MARKER),
       "die Antwort traegt kein Innenleben des Wurfs",
     );
+    const { rows } = await datenbankTeilB.query("SELECT count(*)::int AS anzahl FROM call WHERE tenant_id = $1", [MANDANT_WURF_BEIM_ANLEGEN]);
+    assert.equal(rows[0].anzahl, 0, "es blieb kein Anruf-Datensatz stehen");
   } finally {
     process.off("unhandledRejection", rejectionListener);
   }

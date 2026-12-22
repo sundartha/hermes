@@ -23,6 +23,7 @@ import { macheProfilSql } from "./profil-sql.js";
 import { macheAnrufeSql, uebernehmeGebuchtes, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
 import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
+import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
 import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
@@ -286,6 +287,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner) }),
+    beanspruecheAnruf: macheAnspruch({ runner, wache, requireState, save }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern }),
     ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
     ...aktionKalenderMethoden(kontext),
@@ -318,6 +320,22 @@ async function aufAnlegenWarten(anrufAnlegen, id) {
   } finally {
     loescheWecker(zeitgeber);
   }
+}
+
+function macheAnspruch({ runner, wache, requireState, save }) {
+  return macheAnrufAnspruch({
+    runner,
+    wache,
+    zeilenZuAnrufen,
+    schreibeAnrufZeile,
+    baueAnruf: (felder) => ops.createCall({ calls: [], usage: {} }, { ...felder, instanz: EIGENE_KENNUNG }),
+    uebernehme: (call) => {
+      ops.usageFor(requireState(), call.tenantId).calls++;
+      wache.eintragen(call, true);
+      save();
+    },
+    zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
+  });
 }
 
 function macheAnrufSuche({ runner, wache, anrufAnlegen, requireState }) {

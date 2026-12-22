@@ -2,7 +2,7 @@ import { SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { imMandanten } from "./fristen-sql.js";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
-const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
+export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
 const EINZELN_SQL = `SELECT * FROM call WHERE id = $1 AND tenant_id = $2 AND status = 'active'`;
 const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
