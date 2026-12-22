@@ -199,7 +199,7 @@ test("Kriterium 2: ein Patch mit nur der Zeitzone lässt das Land stehen, das ei
   assert.equal(stand.timezone, "Europe/Vienna");
 });
 
-test("Kriterium 2: das Löschen von Mandantendaten ohne eigene Nummer entfernt auch die Nummer einer anderen Instanz", async () => {
+test("Kriterium 2: das Löschen von Mandantendaten auf einer Instanz ohne die Nummer entfernt die Nummer einer anderen Instanz und zählt sie", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await b.setPrivateNumber(tenant, EIGENE_NUMMER);
   await b.drainFlushes();
@@ -207,7 +207,7 @@ test("Kriterium 2: das Löschen von Mandantendaten ohne eigene Nummer entfernt a
   const entfernt = await a.eraseTenantData(tenant);
   await a.drainFlushes();
 
-  assert.equal(entfernt.privateNumber, 0);
+  assert.equal(entfernt.privateNumber, 1);
   assert.equal((await zeile(tenant)).private_number, null);
 });
 
