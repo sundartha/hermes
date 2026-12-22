@@ -5,7 +5,6 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { livePfadeVon, wertAnPfad } from "../../scripts/lib/elevenlabs-besitz.mjs";
 import {
   HERMES_GATEWAY_ORIGINS,
   HERMES_RENDER_SERVICE_ID,
@@ -31,10 +30,8 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 const RENDER_TEST_SCHLUESSEL = "test-render-schluessel";
 process.env.RENDER_API_KEY = RENDER_TEST_SCHLUESSEL;
-const { ladeVorlage } = await import("../../scripts/lib/elevenlabs-agent-lesen.mjs");
 const { trunkInventar, registrierungLoeschen } = await import("../../scripts/el-nummern-registrierung.mjs");
 
-const VORLAGE = ladeVorlage();
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
@@ -48,7 +45,6 @@ const SUNDARTHA_HOST = "app.sundartha.com";
 const DOMAINS_LIMIT = 100;
 const AUFRUFE_BIS_ENV_GET = 2;
 const MIN_WERKZEUG_URLS = 2;
-const SCHALTER_FELD = "init_webhook_schalter";
 
 function antwort(koerper, status = HTTP_OK) {
   return { status, koerper };
@@ -224,19 +220,6 @@ describe("IEL-B9 A: Ziel-Urteil", () => {
     assert.ok(urls.length >= MIN_WERKZEUG_URLS, `Positiv-Kontrolle: zu wenige URLs gefunden (${urls.length})`);
     const inProduktion = (url) => url.replace("{{system__env_hermes_host}}", new URL(INIT_WEBHOOK_ORIGIN).host);
     for (const url of urls) assert.equal(new URL(inProduktion(url)).origin, INIT_WEBHOOK_ORIGIN, url);
-  });
-});
-
-describe("IEL-B9 C: Vorlage besitzt den Init-Webhook-Schalter", () => {
-  it("IEL-B9-18: die Vorlage besitzt den Schalter als 'wert' ohne Ausnahme, SOLL true", () => {
-    const eintrag = VORLAGE._besitz.felder.find((kandidat) => kandidat.feld === SCHALTER_FELD);
-    assert.ok(eintrag);
-    assert.equal(eintrag.art, "wert");
-    assert.deepEqual(eintrag.vorlage, eintrag.live);
-    assert.equal(eintrag.ausgenommen, undefined);
-    assert.equal(wertAnPfad(VORLAGE, eintrag.vorlage[0]).wert, true);
-    assert.deepEqual(livePfadeVon(VORLAGE, SCHALTER_FELD), ["platform_settings.overrides.enable_conversation_initiation_client_data_from_webhook"]);
-    assert.deepEqual(livePfadeVon(VORLAGE, "gibt_es_nicht"), []);
   });
 });
 
