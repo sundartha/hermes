@@ -26,7 +26,7 @@ const LAUFZEIT_S = 3600;
 const GLEICHZEITIGE_ABRUFE = 6;
 const MANDANT = "t_fruehwarnung_gebremst";
 const LESEFEHLER = "Lesefehler der Fruehwarnungsprobe";
-const AKTIVE_ANRUFE_SQL = "FROM call WHERE tenant_id = $1 AND status = 'active'";
+const AKTIVE_ANRUFE_SQL = "FROM anruf_frist WHERE art = 'beginn'";
 const START = new Date("2026-12-08T10:00:00.000Z");
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
   started_at, answered_at, max_duration_s, provider)
@@ -94,8 +94,6 @@ const server = await serverImportieren();
 mock.timers.reset();
 mock.timers.enable({ apis: ["Date"], now: START });
 const basis = `http://127.0.0.1:${server.address().port}`;
-const { rows: mandanten } = await echteAbfrage("SELECT count(*)::int AS zahl FROM tenant");
-const LESEABFRAGEN_JE_LESUNG = mandanten[0].zahl;
 
 test.after(() => {
   pgliteAenderungen.off("aenderung", datenbankGeaendert);
@@ -151,7 +149,7 @@ function logzeileErschienen(t, text, ab) {
 }
 
 function lesungenSeit(vorher) {
-  return (lesung.begonnen - vorher) / LESEABFRAGEN_JE_LESUNG;
+  return lesung.begonnen - vorher;
 }
 
 function haengendeLesung() {
