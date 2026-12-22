@@ -35,8 +35,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS anruf_schluessel_pflegen ON call;
-CREATE TRIGGER anruf_schluessel_pflegen
+CREATE OR REPLACE TRIGGER anruf_schluessel_pflegen
   AFTER INSERT OR UPDATE OF stream_token, twilio_sid, tenant_id, elevenlabs_conversation_id, from_e164, to_e164, status ON call
   FOR EACH ROW EXECUTE FUNCTION anruf_schluessel_pflegen();
 
