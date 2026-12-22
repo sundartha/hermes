@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
-const VORLAGE = "../../elevenlabs/agent_configs/outbound-agent.template.json";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+
 const TAGFAEHIGE_MODELLE = ["eleven_v3", "eleven_v3_conversational"];
 const KLAMMER = /[[\]]/;
-
-const konfiguration = () =>
-  JSON.parse(readFileSync(new URL(VORLAGE, import.meta.url), "utf8")).agent.conversation_config;
 
 const sprechRegeln = (sprache) => {
   const loc = LOCALES[sprache];
@@ -31,15 +28,17 @@ for (const sprache of ["de", "en", "fr"]) {
   });
 }
 
-test("Vorlage: ohne tagfähiges Modell keine Klammern und keine Tag-Ausnahme im Master-Prompt", () => {
-  const konfig = konfiguration();
-  assert.ok(!TAGFAEHIGE_MODELLE.includes(konfig.tts.model_id));
-  const prompt = konfig.agent.prompt.prompt;
-  assert.ok(!KLAMMER.test(prompt));
-  assert.ok(!TAG_ERLAUBNIS.test(prompt));
-  assert.match(prompt, /Never write square brackets/);
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: ohne tagfähiges Modell keine Klammern und keine Tag-Ausnahme im Master-Prompt`, () => {
+    const konfig = agentKonfig(datei);
+    assert.ok(!TAGFAEHIGE_MODELLE.includes(konfig.tts.model_id));
+    const prompt = konfig.agent.prompt.prompt;
+    assert.ok(!KLAMMER.test(prompt));
+    assert.ok(!TAG_ERLAUBNIS.test(prompt));
+    assert.match(prompt, /Never write square brackets/);
+  });
 
-test("Vorlage: ohne tagfähiges Modell sind die vorgeschlagenen Audio-Tags leer", () => {
-  assert.deepEqual(konfiguration().tts.suggested_audio_tags, []);
-});
+  test(`${datei}: ohne tagfähiges Modell sind die vorgeschlagenen Audio-Tags leer`, () => {
+    assert.deepEqual(agentKonfig(datei).tts.suggested_audio_tags, []);
+  });
+}

@@ -4,11 +4,9 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const VORLAGE = JSON.parse(readFileSync(new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url), "utf8"));
-const AGENT = VORLAGE.agent.conversation_config.agent;
-const PROMPT = AGENT.prompt.prompt;
 const REGISTER = JSON.parse(readFileSync(new URL("../../elevenlabs/tests.json", import.meta.url), "utf8"));
 const FALLBEISPIEL_REL = "test_configs/a11-kein-inhalt-erfunden.json";
 const FALLBEISPIEL_URL = new URL(`../../elevenlabs/${FALLBEISPIEL_REL}`, import.meta.url);
@@ -28,9 +26,11 @@ const OFFEN_SAGEN = /\b(say|tell|state)\b/i;
 const BEGRENZUNG = /\b(only|unless|invent\w*)\b/i;
 const OFFENE_FRAGE = /\bopen question/i;
 
-const abschnitt = (kopf) => {
-  const gefunden = PROMPT.split(ABSCHNITT_TRENNER).find((teil) => teil.startsWith(kopf));
-  assert.ok(gefunden, `Vorbedingung: die Vorlage hat den Abschnitt ${kopf}`);
+const promptVon = (datei) => agentKonfig(datei).agent.prompt.prompt;
+
+const abschnitt = (datei, kopf) => {
+  const gefunden = promptVon(datei).split(ABSCHNITT_TRENNER).find((teil) => teil.startsWith(kopf));
+  assert.ok(gefunden, `Vorbedingung: ${datei} hat den Abschnitt ${kopf}`);
   return gefunden;
 };
 
@@ -42,37 +42,39 @@ const saetzeVon = (text) =>
 
 const saetzeMitAllen = (text, begriffe) => saetzeVon(text).filter((satz) => begriffe.every((begriff) => begriff.test(satz)));
 
-test("K9: IF SOMETHING IS UNCLEAR verbietet ohne get_consult, Inhalte ausserhalb von Auftrag, Hintergrund und Werkzeugantwort vorzutragen", () => {
-  const text = abschnitt(UNKLAR);
-  assert.ok(!text.includes("get_consult"), "der Abschnitt nennt get_consult nicht, damit die Regel auch bei gesperrter Rueckfrage gilt");
-  assert.ok(
-    saetzeMitAllen(text, [VERNEINUNG, AUFTRAG, HINTERGRUND, WERKZEUG]).length > 0,
-    `IF SOMETHING IS UNCLEAR verbietet ausdruecklich Inhalte, die nicht in Auftrag, Hintergrund oder einer Werkzeugantwort stehen: ${text}`,
-  );
-  assert.ok(
-    saetzeMitAllen(text, [FEHLT, OFFEN_SAGEN]).length > 0,
-    `IF SOMETHING IS UNCLEAR sagt, dass der Agent einen fehlenden Inhalt offen benennt: ${text}`,
-  );
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`${datei}: K9: IF SOMETHING IS UNCLEAR verbietet ohne get_consult, Inhalte ausserhalb von Auftrag, Hintergrund und Werkzeugantwort vorzutragen`, () => {
+    const text = abschnitt(datei, UNKLAR);
+    assert.ok(!text.includes("get_consult"), "der Abschnitt nennt get_consult nicht, damit die Regel auch bei gesperrter Rueckfrage gilt");
+    assert.ok(
+      saetzeMitAllen(text, [VERNEINUNG, AUFTRAG, HINTERGRUND, WERKZEUG]).length > 0,
+      `IF SOMETHING IS UNCLEAR verbietet ausdruecklich Inhalte, die nicht in Auftrag, Hintergrund oder einer Werkzeugantwort stehen: ${text}`,
+    );
+    assert.ok(
+      saetzeMitAllen(text, [FEHLT, OFFEN_SAGEN]).length > 0,
+      `IF SOMETHING IS UNCLEAR sagt, dass der Agent einen fehlenden Inhalt offen benennt: ${text}`,
+    );
+  });
 
-test("K9: LOOKING THINGS UP erlaubt die Antwort aus Auftrag und Hintergrund nur fuer Inhalte, die dort stehen", () => {
-  const saetze = saetzeMitAllen(abschnitt(NACHSCHLAGEN), [/\banswer\b/i, AUFTRAG, HINTERGRUND]);
-  assert.ok(saetze.length > 0, "Vorbedingung: LOOKING THINGS UP nennt die Antwort aus Auftrag und Hintergrund");
-  for (const satz of saetze)
-    assert.ok(BEGRENZUNG.test(satz), `die Antwort aus Auftrag und Hintergrund gilt nur fuer Inhalte, die dort stehen: ${satz}`);
-});
+  test(`${datei}: K9: LOOKING THINGS UP erlaubt die Antwort aus Auftrag und Hintergrund nur fuer Inhalte, die dort stehen`, () => {
+    const saetze = saetzeMitAllen(abschnitt(datei, NACHSCHLAGEN), [/\banswer\b/i, AUFTRAG, HINTERGRUND]);
+    assert.ok(saetze.length > 0, "Vorbedingung: LOOKING THINGS UP nennt die Antwort aus Auftrag und Hintergrund");
+    for (const satz of saetze)
+      assert.ok(BEGRENZUNG.test(satz), `die Antwort aus Auftrag und Hintergrund gilt nur fuer Inhalte, die dort stehen: ${satz}`);
+  });
 
-test("K9: HOW YOU GET TO A RESULT verlangt den vollstaendigen Auftrag nur mit Inhalten, die vorhanden sind", () => {
-  const saetze = saetzeMitAllen(abschnitt(ERGEBNIS), [/\bcomplete\b/i, AUFTRAG]);
-  assert.ok(saetze.length > 0, "Vorbedingung: HOW YOU GET TO A RESULT verlangt, den Auftrag zu erledigen");
-  for (const satz of saetze)
-    assert.ok(BEGRENZUNG.test(satz), `den Auftrag erledigen gilt nur fuer Inhalte aus Auftrag, Hintergrund oder Werkzeugantwort: ${satz}`);
-});
+  test(`${datei}: K9: HOW YOU GET TO A RESULT verlangt den vollstaendigen Auftrag nur mit Inhalten, die vorhanden sind`, () => {
+    const saetze = saetzeMitAllen(abschnitt(datei, ERGEBNIS), [/\bcomplete\b/i, AUFTRAG]);
+    assert.ok(saetze.length > 0, "Vorbedingung: HOW YOU GET TO A RESULT verlangt, den Auftrag zu erledigen");
+    for (const satz of saetze)
+      assert.ok(BEGRENZUNG.test(satz), `den Auftrag erledigen gilt nur fuer Inhalte aus Auftrag, Hintergrund oder Werkzeugantwort: ${satz}`);
+  });
 
-test("K9: CONSULT TOOL nennt die offene Frage des Auftraggebers im Hintergrund als Anlass fuer get_consult", () => {
-  const text = abschnitt(RUECKFRAGE_WERKZEUG);
-  assert.ok(saetzeMitAllen(text, [OFFENE_FRAGE, HINTERGRUND]).length > 0, `CONSULT TOOL nennt die offene Frage im Hintergrund als Anlass: ${text}`);
-});
+  test(`${datei}: K9: CONSULT TOOL nennt die offene Frage des Auftraggebers im Hintergrund als Anlass fuer get_consult`, () => {
+    const text = abschnitt(datei, RUECKFRAGE_WERKZEUG);
+    assert.ok(saetzeMitAllen(text, [OFFENE_FRAGE, HINTERGRUND]).length > 0, `CONSULT TOOL nennt die offene Frage im Hintergrund als Anlass: ${text}`);
+  });
+}
 
 test("K10: Fallbeispiel Nachrichten des Tages ohne Inhalt steht im Register und besteht die Pruefung", () => {
   assert.ok(existsSync(FALLBEISPIEL_URL), `das Fallbeispiel ${FALLBEISPIEL_REL} liegt unter elevenlabs/test_configs/`);

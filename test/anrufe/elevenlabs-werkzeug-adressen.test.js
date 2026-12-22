@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
 import {
   ELEVENLABS_CONSULT_PATH,
   ELEVENLABS_LOOKUP_PATH,
 } from "../../src/routes/webhooks-elevenlabs.ts";
+import { WERKZEUG_NAMEN, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
-const VORLAGE = JSON.parse(
-  readFileSync(
-    new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url),
-    "utf8",
-  ),
-);
 const HOST_VARIABLE = "{{system__env_hermes_host}}";
 const UMGEBUNGEN = Object.freeze({
   production: "app.sundartha.com",
@@ -24,9 +18,9 @@ const BEDIENTE_PFADE = Object.freeze({
 const TOKEN_HEADER = "x-hermes-tool-token";
 
 function apiSchemas() {
-  return Object.entries(VORLAGE.tools)
-    .filter(([name, werkzeug]) => !name.startsWith("_") && werkzeug.tool_config?.type === "webhook")
-    .map(([name, werkzeug]) => [name, werkzeug.tool_config.api_schema]);
+  return WERKZEUG_NAMEN.map((name) => [name, ladeWerkzeug(name)])
+    .filter(([, werkzeug]) => werkzeug.type === "webhook")
+    .map(([name, werkzeug]) => [name, werkzeug.api_schema]);
 }
 
 test("EL-WERKZEUG-ADRESSEN a: jede Werkzeug-Adresse zeigt je Umgebung auf deren Host und den bedienten Pfad", () => {
@@ -45,7 +39,7 @@ test("EL-WERKZEUG-ADRESSEN a: jede Werkzeug-Adresse zeigt je Umgebung auf deren 
 
 test("EL-WERKZEUG-ADRESSEN b: der Token-Header jedes Werkzeugs kommt aus der Umgebungsvariablen hermes_tool_token", () => {
   const schemas = apiSchemas();
-  assert.ok(schemas.length > 0, "keine Webhook-Werkzeuge in der Vorlage");
+  assert.ok(schemas.length > 0, "keine Webhook-Werkzeuge unter elevenlabs/tool_configs/");
 
   for (const [name, schema] of schemas) {
     assert.deepEqual(

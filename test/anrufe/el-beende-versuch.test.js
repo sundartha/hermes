@@ -27,6 +27,7 @@ import { warteBis } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const CONV_ID = "conv_1";
@@ -521,19 +522,12 @@ test("S2: gueltiger endedAtIso + positive Dauer liefert weiterhin den echten Ank
   assert.equal(anchor.unclearReason, null);
 });
 
-test("EL-Hoechstwert: die Obergrenze fuer cancel_call ist an den besessenen Vorlagenwert gebunden", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const vorlage = JSON.parse(
-    await readFile(new URL("../../elevenlabs/agent_configs/outbound-agent.template.json", import.meta.url), "utf8"),
-  );
-  const gespraechsteil = vorlage.agent.conversation_config;
-  const sollWert = gespraechsteil.conversation.max_duration_seconds;
-  assert.equal(
-    ELEVENLABS_HOECHSTDAUER_S,
-    sollWert,
-    "cancel_call nennt eine andere Obergrenze als die, die am Anbieter besessen und bewacht ist",
-  );
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`EL-Hoechstwert ${datei}: die Obergrenze fuer cancel_call ist an die Hoechstdauer des Agenten gebunden`, () => {
+    const sollWert = agentKonfig(datei).conversation.max_duration_seconds;
+    assert.equal(ELEVENLABS_HOECHSTDAUER_S, sollWert, `cancel_call nennt eine andere Obergrenze als ${datei}`);
+  });
+}
 
 const WAIT_UNTIL_POLL_INTERVAL_MS = 5;
 const ZEITGRENZE_MS = 120_000;
