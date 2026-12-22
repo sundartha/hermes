@@ -822,7 +822,7 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
       void nutzungsereignisse.schreiben([event]);
       return event;
     },
-    gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
+    gebuchteSprachminuten: (tenantId, abIso, angenommen) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso, angenommen),
     async nutzungsereignisseNachladen(tenantId, { abIso } = {}) {
       const state = requireState();
       const mandanten = tenantId ? [tenantId] : state.tenants.map((tenant) => tenant.id);
