@@ -16,12 +16,12 @@ export function pruefeVorlageTts(tts: VorlagenTtsModell | undefined): void {
   const modell = String(modellId);
   if (!Object.hasOwn(TTS_MODELLE, modell)) {
     throw new Error(
-      `unbekanntes_tts_modell: tts.model_id "${modell}" der Agent-Vorlage steht nicht in TTS_MODELLE`,
+      `unbekanntes_tts_modell: tts.model_id "${modell}" der Agent-Datei steht nicht in TTS_MODELLE`,
     );
   }
   if (!modellHatTags(modell) && tagListe?.length) {
     throw new Error(
-      `Modell ohne Tags: tts.model_id "${modell}" der Agent-Vorlage traegt suggested_audio_tags`,
+      `Modell ohne Tags: tts.model_id "${modell}" der Agent-Datei traegt suggested_audio_tags`,
     );
   }
 }

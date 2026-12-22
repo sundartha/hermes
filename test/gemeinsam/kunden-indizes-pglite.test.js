@@ -210,7 +210,6 @@ test(
       ["number", "number_tenant_idx"],
       ["call_cost_evidence", "call_cost_evidence_tenant_idx"],
       ["usage_event", "usage_event_tenant_idx"],
-      ["notification", "notification_tenant_seq_idx"],
     ]) {
       liestUeber(await zugriffeDerAbfragen(db, laden.abfragen, tabelle), index, `Laden des Kunden aus ${tabelle}`);
     }
@@ -224,6 +223,12 @@ test(
     );
     assert.equal(ausfuhr.ergebnis.actionItems.length, ANRUFE_JE_KUNDE, "die Ausfuhr nennt jede Aufgabe des Kunden");
     liestUeber(await zugriffeDerAbfragen(db, ausfuhr.abfragen, "action_item"), "action_item_tenant_seq_idx", "Aufgaben eines Kunden");
+    assert.equal(ausfuhr.ergebnis.notifications.length, ANRUFE_JE_KUNDE, "die Ausfuhr nennt jede Meldung des Kunden");
+    liestUeber(
+      await zugriffeDerAbfragen(db, ausfuhr.abfragen, "notification"),
+      "notification_tenant_seq_idx",
+      "Meldungen eines Kunden",
+    );
 
     const punkte = await gesendeteAbfragen(() => store.callActionItems(LESER_ANRUF));
     assert.equal(punkte.ergebnis.length, 1, "die Aufgaben des Anrufs");

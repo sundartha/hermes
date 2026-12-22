@@ -68,9 +68,10 @@ function freshState() {
 
 const getCall = (s, id) => s.calls.find((c) => c.id === id);
 
-function ohneAufgabenZaehler(removed) {
+function ohneDatenbankZaehler(removed) {
   const zaehler = { ...removed };
   delete zaehler.actionItems;
+  delete zaehler.notifications;
   return zaehler;
 }
 
@@ -88,11 +89,10 @@ test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant + Config b
 
 test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
   const s = freshState();
-  const removed = ohneAufgabenZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
+  const removed = ohneDatenbankZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
   assert.deepEqual(removed, {
     calls: 2,
     transcriptSegments: 2,
-    notifications: 1,
     privateNumber: 0,
   });
 });
@@ -100,22 +100,12 @@ test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
 test("eraseTenantData ist idempotent: zweiter Lauf loescht nichts mehr", () => {
   const s = freshState();
   eraseTenantData(s, BOOTSTRAP_TENANT_ID);
-  const removed = ohneAufgabenZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
+  const removed = ohneDatenbankZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
   assert.deepEqual(removed, {
     calls: 0,
     transcriptSegments: 0,
-    notifications: 0,
     privateNumber: 0,
   });
-});
-
-test("allgemeine Notification (callId:null) bleibt - kein notification.tenantId-Scoping", () => {
-  const s = freshState();
-  eraseTenantData(s, BOOTSTRAP_TENANT_ID);
-  const ids = s.notifications.map((n) => n.id);
-  assert.ok(ids.includes("nt_general"), "allgemeine Notification ueberlebt");
-  assert.ok(!ids.includes("nt1"), "call-verknuepfte Owner-Notification geloescht");
-  assert.ok(ids.includes("nt_other"), "fremde call-verknuepfte Notification bleibt");
 });
 
 test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICHT", () => {
@@ -125,11 +115,6 @@ test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICH
   assert.equal(data.tenantId, BOOTSTRAP_TENANT_ID);
   assert.equal(typeof data.exportedAt, "string");
   assert.deepEqual(data.calls.map((c) => c.id).sort(), ["call_owner1", "call_owner2"]);
-  assert.deepEqual(
-    data.notifications.map((n) => n.id),
-    ["nt1"],
-    "nur call-verknuepfte Owner-Notification",
-  );
   assert.deepEqual(getCall(s, "call_other"), otherBefore, "Export mutiert den State nicht");
   assert.equal(s.calls.length, 3, "Export entfernt keine Calls");
 });
@@ -146,6 +131,8 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + C
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
   assert.equal(removed.actionItems, 1, "das Action Item des Owners zaehlt die Datenbank");
+  assert.equal(removed.notifications, 1, "die Meldung des Owners zaehlt die Datenbank");
+  assert.deepEqual((await db.query("SELECT id FROM notification ORDER BY id")).rows, [{ id: "nt_other" }], "die Meldung des fremden Kunden bleibt");
   assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
   assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
   assert.equal(

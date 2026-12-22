@@ -34,7 +34,7 @@ test("frischer pg-Zustand == frischer json-Zustand (Defaults)", async () => {
   assert.deepEqual(s.settings[BOOTSTRAP_TENANT_ID], defaultSettings());
   assert.equal(s.calls.length, 0);
   assert.equal(s.actionItems, undefined);
-  assert.equal(s.notifications.length, 0);
+  assert.equal(s.notifications, undefined);
   assert.deepEqual(s.profiles, {});
   assert.deepEqual(s.usage[BOOTSTRAP_TENANT_ID], {
     inputTokens: 0,
@@ -208,13 +208,13 @@ test("getCalendar sortiert + addCalendarEvent + findConflict (tenantId-Signatur,
 
 test("addNotification kappt auf 50 (neueste zuerst)", async () => {
   const { store, db } = await makePgTestStore();
-  for (let i = 0; i < 55; i++) store.addNotification(`t${i}`, `b${i}`, null);
-  assert.equal(store.load().notifications.length, 50);
-  assert.equal(store.load().notifications[0].title, "t54");
-  await store.save();
+  const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
+  for (let i = 0; i < 55; i++) await store.addNotification(`t${i}`, `b${i}`, call.id);
   const reopened = await reopen(db);
-  assert.equal(reopened.load().notifications.length, 50);
-  assert.equal(reopened.load().notifications[0].title, "t54");
+  const { notifications } = await reopened.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+  assert.equal(notifications.length, 50);
+  assert.equal(notifications[0].title, "t54");
 });
 
 test("updateSettings Whitelist (unbekannte Keys/Typen ignoriert) + persistiert (tenantId-Signatur, I2)", async () => {
@@ -264,9 +264,10 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   const { item: doneItem } = await store.addActionItem(doneOld.id, "erledigt");
   await store.toggleActionItem(BOOTSTRAP_TENANT_ID, doneItem.id);
   await db.query("UPDATE action_item SET created_at = $1 WHERE id = $2", [old, doneItem.id]);
-  store.addNotification("alt", "", null);
-  store.load().notifications[0].at = old;
-  await store.save();
+  await db.query("INSERT INTO notification (id, tenant_id, title, body, call_id, at) VALUES ('nt_alt', $1, 'alt', '', NULL, $2)", [
+    BOOTSTRAP_TENANT_ID,
+    old,
+  ]);
 
   const removed = await store.pruneOldData(30);
   assert.deepEqual(removed, {
