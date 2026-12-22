@@ -7,6 +7,7 @@ import { parse } from "yaml";
 
 import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -448,7 +449,7 @@ function renderAntwort(render, methode, pfad) {
 }
 
 async function renderServerFuerLauf({ dienste = RENDER_DIENSTE, suspendStatus = HTTP_OK, resumeStatus = HTTP_OK, ausgesetzt = false } = {}) {
-  const render = { dienste, suspendStatus, resumeStatus, ausgesetzt, anfragen: [] };
+  const render = { dienste, suspendStatus, resumeStatus, ausgesetzt, anfragen: [], fremd: [] };
   const server = createServer((anfrage, antwort) => {
     const url = new URL(anfrage.url, "http://127.0.0.1");
     render.anfragen.push({ methode: anfrage.method, pfad: url.pathname, name: url.searchParams.get("name"), autorisierung: anfrage.headers.authorization });
@@ -466,13 +467,27 @@ async function renderServerFuerLauf({ dienste = RENDER_DIENSTE, suspendStatus = 
   return render;
 }
 
-function laufGegenRenderServer(render, abweichung = {}) {
+const RENDER_API = "https://api.render.com/v1";
+
+function leiteRenderUm(t, render) {
+  const echterAbruf = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (adresse, init) => {
+    const ziel = String(adresse);
+    if (!ziel.startsWith(`${RENDER_API}/`)) {
+      render.fremd.push(ziel);
+      return Promise.reject(new Error("nur Render ist erreichbar"));
+    }
+    return echterAbruf(render.adresse + ziel.slice(RENDER_API.length), { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+  });
+}
+
+function laufGegenRenderServer(t, render, abweichung = {}) {
   const aufbau = loeschAufbau(abweichung);
   const { oeffneRender, ...ohneRenderAttrappe } = aufbau.optionen;
   assert.equal(typeof oeffneRender, "function");
+  leiteRenderUm(t, render);
   const optionen = {
     ...ohneRenderAttrappe,
-    renderAdresse: render.adresse,
     abfrage: async (url) => {
       aufbau.stand.urls.push(url);
       const antwort = render.ausgesetzt
@@ -487,51 +502,52 @@ function laufGegenRenderServer(render, abweichung = {}) {
 
 const renderZeilen = (render) => render.anfragen.filter(({ methode }) => methode === "POST").map(({ methode, pfad }) => `${methode} ${pfad}`);
 
-test("Bestand H3 Render-Weg: loeschen findet hermes-staging beim Render-Server, setzt genau diesen Dienst aus und wieder fort und ist gruen", async () => {
+test("Bestand H3 Render-Weg: loeschen findet hermes-staging beim Render-Server, setzt genau diesen Dienst aus und wieder fort und ist gruen", async (t) => {
   const render = await renderServerFuerLauf();
-  const { stand, optionen } = laufGegenRenderServer(render);
+  const { stand, optionen } = laufGegenRenderServer(t, render);
   const { code, fehler } = await ausgang(fuehreBestandAus("loeschen", optionen));
-  assert.equal(fehler, null, `loeschen ueber den Render-Server unter renderAdresse laeuft ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(fehler, null, `loeschen ueber den Render-Server laeuft ohne Fehler durch, war ${fehler?.message}`);
   assert.equal(code, 0, "nach Aussetzen, Loeschen und Fortsetzen ist der Lauf gruen");
   const suche = render.anfragen.find(({ methode, pfad }) => methode === "GET" && pfad === "/services");
   assert.equal(suche?.name, STAGING_DIENST, "der Dienst wird ueber den festen Namen hermes-staging gesucht");
   assert.deepEqual(renderZeilen(render), [`POST /services/${DIENST_ID}/suspend`, `POST /services/${DIENST_ID}/resume`], "ausgesetzt und fortgesetzt wird genau der gefundene Dienst");
   assert.ok(render.anfragen.every(({ autorisierung }) => autorisierung === `Bearer ${RENDER_SCHLUESSEL}`), "jede Anfrage an Render traegt den RENDER_API_KEY");
+  assert.deepEqual(render.fremd, [], "ueber fetch wird nur die Render-API angesprochen");
   assert.ok(stelle(stand, "db:loeschen") > stelle(stand, "db:zaehlen"), "geloescht wird erst nach bestaetigtem Aussetzen");
   assert.equal(ergebnisZeile(stand).geloescht, ZWEI_TESTKUNDEN);
 });
 
-test("Bestand H3 Render-Weg: antwortet Render auf suspend mit einem Fehler, wird nichts geloescht, Hermes fortgesetzt und der Lauf ist rot", async () => {
+test("Bestand H3 Render-Weg: antwortet Render auf suspend mit einem Fehler, wird nichts geloescht, Hermes fortgesetzt und der Lauf ist rot", async (t) => {
   const render = await renderServerFuerLauf({ suspendStatus: HTTP_FEHLER });
-  const { stand, optionen } = laufGegenRenderServer(render);
+  const { stand, optionen } = laufGegenRenderServer(t, render);
   const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
   assert.notEqual(code, 0, "eine Antwort ausserhalb 2xx auf suspend macht den Lauf rot");
   assert.equal(stelle(stand, "db:loeschen"), -1, "ohne bestaetigtes Aussetzen (Antwort ausserhalb 2xx) wird nicht geloescht");
   assert.deepEqual(renderZeilen(render).at(-1), `POST /services/${DIENST_ID}/resume`, "Hermes bleibt nicht ausgesetzt");
 });
 
-test("Bestand H3 Render-Weg: antwortet Render auf resume mit einem Fehler, ist der Lauf rot", async () => {
+test("Bestand H3 Render-Weg: antwortet Render auf resume mit einem Fehler, ist der Lauf rot", async (t) => {
   const render = await renderServerFuerLauf({ resumeStatus: HTTP_FEHLER });
-  const { optionen } = laufGegenRenderServer(render);
+  const { optionen } = laufGegenRenderServer(t, render);
   const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
   assert.notEqual(code, 0, "eine Antwort ausserhalb 2xx auf resume macht den Lauf rot");
 });
 
-test("Bestand H3 Render-Weg: kennt Render keinen Dienst hermes-staging, wird nichts ausgesetzt und nichts geloescht", async () => {
+test("Bestand H3 Render-Weg: kennt Render keinen Dienst hermes-staging, wird nichts ausgesetzt und nichts geloescht", async (t) => {
   const render = await renderServerFuerLauf({ dienste: [RENDER_DIENSTE[1]] });
-  const { stand, optionen } = laufGegenRenderServer(render);
+  const { stand, optionen } = laufGegenRenderServer(t, render);
   const { code } = await ausgang(fuehreBestandAus("loeschen", optionen));
   assert.notEqual(code, 0, "ohne Dienst hermes-staging ist der Lauf rot");
   assert.deepEqual(renderZeilen(render), [], "weder suspend noch resume, auch nicht fuer einen anderen Dienst");
   assert.equal(stelle(stand, "db:loeschen"), -1);
 });
 
-test("Bestand H3 Render-Weg: fortsetzen setzt einen bei Render ausgesetzten hermes-staging ueber seine gefundene Kennung fort", async () => {
+test("Bestand H3 Render-Weg: fortsetzen setzt einen bei Render ausgesetzten hermes-staging ueber seine gefundene Kennung fort", async (t) => {
   const render = await renderServerFuerLauf({ ausgesetzt: true });
-  const { stand, optionen } = laufGegenRenderServer(render);
+  const { stand, optionen } = laufGegenRenderServer(t, render);
   optionen.umgebung = { ...FORTSETZEN_UMGEBUNG };
   const { code, fehler } = await ausgang(fuehreBestandAus("fortsetzen", optionen));
-  assert.equal(fehler, null, `fortsetzen ueber den Render-Server unter renderAdresse laeuft ohne Fehler durch, war ${fehler?.message}`);
+  assert.equal(fehler, null, `fortsetzen ueber den Render-Server laeuft ohne Fehler durch, war ${fehler?.message}`);
   assert.equal(code, 0);
   assert.deepEqual(renderZeilen(render), [`POST /services/${DIENST_ID}/resume`]);
   assert.deepEqual(stand.datenbanken, []);
