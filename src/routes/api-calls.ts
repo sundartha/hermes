@@ -544,7 +544,7 @@ function placeCallResponseBody({ call, ctx, config, deduplicated }: { call: Anru
   };
 }
 
-function antwortOhneNeuenAnruf({ claim, ctx, req, store, audit, config }: { claim: Anspruch; ctx: Kontext; req: Request; store: Speicher; audit: Protokoll; config: Konfiguration }) {
+function antwortOhneNeuenAnruf({ claim, ctx, req, audit, config }: { claim: Anspruch; ctx: Kontext; req: Request; audit: Protokoll; config: Konfiguration }) {
   if (claim.denial) {
     beobachteAblehnung({ audit, denial: claim.denial, req, country: ctx.kunde?.country ?? null, language: ctx.language });
     return { status: claim.denial.status, body: denialResponseBody(claim.denial) };
@@ -562,13 +562,12 @@ interface AntwortOhneAnruf {
   ctx: Kontext;
   req: Request;
   res: Response;
-  store: Speicher;
   audit: Protokoll;
   config: Konfiguration;
 }
 
-function antwortOhneAnruf({ claim, ctx, req, res, store, audit, config }: AntwortOhneAnruf) {
-  const antwort = antwortOhneNeuenAnruf({ claim, ctx, req, store, audit, config });
+function antwortOhneAnruf({ claim, ctx, req, res, audit, config }: AntwortOhneAnruf) {
+  const antwort = antwortOhneNeuenAnruf({ claim, ctx, req, audit, config });
   return res.status(antwort.status).json(antwort.body);
 }
 
@@ -801,7 +800,7 @@ export function makeCallRoutes({
     let wartet = false;
     try {
       const vorab = await vorabAblehnung({ store, leitungsplaetze, ctx });
-      if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, store, audit, config });
+      if (vorab?.denial) return antwortOhneAnruf({ claim: vorab, ctx, req, res, audit, config });
       wartet = vorab?.wartet === true;
       const { diagnostic, calleeIsOwnerOfThisCall } = resolveCallPrivacyFlags({ config, ctx });
 
@@ -847,7 +846,7 @@ export function makeCallRoutes({
       const claim = await jeSchluessel(String(ctx.tenantId), () =>
         claimCallRecord({ store, ctx, felder, nowMs: jetztMs(), callQuotaDenial, wartet, vorlauf, stoppeSperre }),
       );
-      if (!claim.created) return antwortOhneAnruf({ claim, ctx, req, res, store, audit, config });
+      if (!claim.created) return antwortOhneAnruf({ claim, ctx, req, res, audit, config });
       call = claim.call;
       wartet = claim.wartet === true;
       audit(
