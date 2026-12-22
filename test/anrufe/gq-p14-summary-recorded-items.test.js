@@ -221,11 +221,11 @@ test("6028-3: das Datum wird in der Zeitzone des Mandanten berechnet", async () 
   const call = await store.leseCall("call_gqp14_de");
   const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z", undefined);
   assert.ok(berlin.includes("Anrufdatum: 2026-03-11 (Europe/Berlin)"));
-  store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });
+  await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });
   try {
     const newYork = await eingabeFuer(call, "2026-03-10T02:30:00Z", undefined);
     assert.ok(newYork.includes("Anrufdatum: 2026-03-09 (America/New_York)"));
   } finally {
-    store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
+    await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
   }
 });

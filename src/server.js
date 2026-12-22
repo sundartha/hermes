@@ -20,6 +20,7 @@ import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./telepho
 import { makeCallFinish } from "./telephony/call-finish.ts";
 import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./telephony/outage-report.ts";
+import { meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
 import { makeNachbuchlauf } from "./billing/sprachminute-nachbuchen.ts";
 import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
@@ -123,6 +124,8 @@ const priceDriftWatch = makePriceDriftWatch({
   messaging,
   mailer,
   lesePreis: (priceId) => stripeBilling.retrievePriceAmount(priceId),
+  meldeBetreiberNotiz,
+  meldeVollBefund,
 });
 
 const gebeFrei = async (call) => {

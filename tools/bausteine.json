@@ -364,10 +364,8 @@
         "src/conversation/agent-stimme.ts",
         "src/elevenlabs/inbound-rueckfall.ts",
         "src/routes/webhooks-elevenlabs-init.ts",
-        "src/telephony/anruf-abgleich.ts",
         "src/telephony/anruf-abschluss.ts",
-        "src/telephony/alert-sms.ts",
-        "src/telephony/outage-report.ts"
+        "src/telephony/alert-sms.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
@@ -454,7 +452,6 @@
     { "von": "abrechnung", "nach": "anrufe" },
     { "von": "abrechnung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "abrechnung" },
-    { "von": "anmeldung", "nach": "anrufe" },
     { "von": "anmeldung", "nach": "betrieb" },
     { "von": "anmeldung", "nach": "selbstbedienung" },
     { "von": "anmeldung", "nach": "start" },

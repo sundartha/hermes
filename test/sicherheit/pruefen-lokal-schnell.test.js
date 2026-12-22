@@ -13,7 +13,7 @@ const DIREKTE_TESTS = 22;
 const MEHR_ALS_FRUEHER_ABGESCHNITTEN = 25;
 const DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT = 3;
 const WEB_ADRESSE = "https://gateway.example";
-const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "katalog", "einstellungen", "tests"];
+const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "einstellungen", "tests"];
 
 const LEERER_STRYKER_BERICHT = `[ "$1" = stryker ] && node -e 'const fs = require("node:fs"); fs.writeFileSync(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).jsonReporter.fileName, JSON.stringify({ files: {} }))' "$3"`;
 
@@ -54,7 +54,7 @@ function probe(arbeit, { basisDateien = {}, aenderungen = {}, loeschen = [] } = 
   const ordner = join(arbeit, "probe");
   mkdirSync(ordner);
   git(ordner, "init", "-q");
-  schreibe(ordner, { "src/a.js": "export const a = 1;\n", "tools/katalog-pruefen.mjs": "", "tools/pflicht-einstellungen.mjs": "", ...basisDateien });
+  schreibe(ordner, { "src/a.js": "export const a = 1;\n", "tools/pflicht-einstellungen.mjs": "", ...basisDateien });
   git(ordner, "add", "--", ".");
   git(ordner, "commit", "-q", "-m", "basis");
   const basis = git(ordner, "rev-parse", "HEAD");

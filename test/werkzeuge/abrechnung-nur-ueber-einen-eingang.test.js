@@ -299,13 +299,12 @@ test("Abrechnung-Eingang: ein Test, der src/billing/stripe.ts direkt importiert,
   assert.equal(offen(EINGANG), true, `${EINGANG} ist für Tests offen`);
 });
 
-test("Abrechnung-Eingang: abrechnung nutzt nichts, und die Altlast ist dieselbe wie auf master", () => {
+test("Abrechnung-Eingang: abrechnung nutzt nichts, und die Altlast bekommt kein Paar außerhalb der Liste von master", () => {
   assert.deepEqual(abrechnung.nutzt, [], "abrechnung.nutzt bleibt leer");
-  assert.deepEqual(
-    roh.altlast,
-    ALTLAST_AUF_MASTER,
-    "die Altlast-Liste in tools/bausteine.json bleibt wie auf master",
-  );
+  const schluessel = ({ von, nach }) => `${von} → ${nach}`;
+  const erlaubt = ALTLAST_AUF_MASTER.map(schluessel);
+  const neu = roh.altlast.map(schluessel).filter((paar) => !erlaubt.includes(paar));
+  assert.deepEqual(neu, [], `die Altlast-Liste in tools/bausteine.json enthält nur Paare von master, neu: ${neu.join(", ")}`);
 });
 
 test("Abrechnung-Eingang: kein Baustein bekommt einen neuen nutzt-Eintrag", () => {

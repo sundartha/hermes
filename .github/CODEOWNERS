@@ -7,7 +7,6 @@ eslint-suppressions*.json @Antonio20045 @jonas986
 tsconfig*.json @Antonio20045 @jonas986
 /.dependency-cruiser.cjs @Antonio20045 @jonas986
 /gitleaks.toml @Antonio20045 @jonas986
-/docs/sicherheitsgrenzen.md @Antonio20045 @jonas986
 /test/testbaenke-run.mjs @Antonio20045 @jonas986
 /test/gemeinsam/erfundene-geheimnisse.js @Antonio20045 @jonas986
 /src/db/migrations/rueckbau/ @Antonio20045 @jonas986

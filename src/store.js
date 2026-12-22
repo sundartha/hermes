@@ -367,6 +367,8 @@ export const {
   setProfile,
   deleteProfile,
   tenantContext,
+  kunde,
+  kundeOderRueckfall,
   resolveTenant,
   bindSubToTenant,
   ensureTenant,
