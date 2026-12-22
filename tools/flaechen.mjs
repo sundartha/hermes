@@ -19,7 +19,7 @@ const DEPENDENCY_NAMES = [
   ...["store", "audit", "callFinish", "lifecycle", "provisioning", "outboundGates"],
   ...["callQuotaDenial", "requestTenant", "requireTenant", "conversationWatchdog", "ttsStore"],
   ...["directiveSynth", "voiceRender", "costTruing", "messaging", "consultDelivery"],
-  ...["elevenLabsOutbound", "inboundBridges", "durableAuditFor"],
+  ...["elevenLabsOutbound", "inboundBridges", "durableAuditFor", "texte"],
 ];
 
 const standIn = new Proxy(function standIn() {}, {
@@ -41,7 +41,8 @@ async function registeredTools(root) {
     names.push(name);
     return register(name, ...rest);
   };
-  registerTools(server, { consultAllowed: true });
+  const { erzeugeTexte } = await import(moduleUrl(root, "src/anrufe/eingang.ts"));
+  registerTools(server, { consultAllowed: true, texte: erzeugeTexte() });
   return names.map((name) => ({ art: TOOL_KIND, flaeche: name }));
 }
 
