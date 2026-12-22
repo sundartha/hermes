@@ -8,7 +8,7 @@ import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { spracheVon } from "../i18n/sprache.ts";
-import { texteFuer, type Bestand } from "../anrufe/texte-erzeugen.ts";
+import { texteFuer, type Bestand } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
 interface Einstellungen {

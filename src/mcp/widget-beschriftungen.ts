@@ -1,4 +1,4 @@
-import { texteFuer, type Bestand } from "../anrufe/texte-erzeugen.ts";
+import { texteFuer, type Bestand } from "../anrufe/eingang.ts";
 import { ergebnisVorbefuellung } from "../i18n/ergebnis-zustand-texte.ts";
 import { spracheVon } from "../i18n/sprache.ts";
 import {

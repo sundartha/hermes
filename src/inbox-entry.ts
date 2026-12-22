@@ -1,4 +1,4 @@
-import { isSubstantialCallerText } from "./claude.js";
+import { isSubstantialCallerText } from "./anrufe/eingang.ts";
 
 interface Zeile {
   role?: string;
