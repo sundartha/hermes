@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.105.0",
-    "@elevenlabs/cli": "1.20.0",
+    "@elevenlabs/cli": "1.18.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@opentelemetry/exporter-metrics-otlp-http": "0.223.0",
     "@opentelemetry/resources": "2.12.0",
