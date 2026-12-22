@@ -59,10 +59,10 @@ const NUMMER_ZURUECKGEHALTEN = { ok: false, fehler: "tenant_cap" };
 const ABO_KONFLIKT = "hermes.stripe.subscription_conflict";
 const EXPORT_INTERVALL_MS = 60_000;
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, starteTelemetrie;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, starteTelemetrie, sendBootstrapAlertSms;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { starteTelemetrie }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { starteTelemetrie }, { sendBootstrapAlertSms }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -71,6 +71,7 @@ before(async () => {
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
       () => import("../../src/utils/telemetrie.ts"),
+      () => import("../../src/anrufe/eingang.ts"),
     );
   Object.assign(config.billing, {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
@@ -244,7 +245,7 @@ async function hermesStarten({ store, runner, provision }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   await wireWebLogin({
-    sendeAlarm: () => {},
+    sendeAlarm: sendBootstrapAlertSms,
     app,
     config,
     store,

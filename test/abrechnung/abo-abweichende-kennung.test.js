@@ -22,10 +22,10 @@ const MS_PER_S = 1000;
 const ALARM_NUMMER = "+491700000099";
 const ALARM_ABSENDER = "+4930000000099";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, BOOTSTRAP_TENANT_ID, withStripeStub;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, BOOTSTRAP_TENANT_ID, withStripeStub, sendBootstrapAlertSms;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, BOOTSTRAP_TENANT_ID }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore, BOOTSTRAP_TENANT_ID }, { sendBootstrapAlertSms }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -33,6 +33,7 @@ before(async () => {
       () => import("../../src/app.js"),
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
+      () => import("../../src/anrufe/eingang.ts"),
     );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -71,7 +72,7 @@ async function hermesStarten({ store, runner, protokoll, messaging }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   await wireWebLogin({
-    sendeAlarm: () => {},
+    sendeAlarm: sendBootstrapAlertSms,
     app,
     config,
     store,
