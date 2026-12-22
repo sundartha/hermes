@@ -69,9 +69,6 @@ jobs:
     name: Staging abwarten und prüfen
     needs: entscheiden
     if: needs.entscheiden.outputs.bauen == 'ja'
-    concurrency:
-      group: ${{ github.event_name == 'schedule' && 'staging-push' || format('staging-job-{0}', github.run_id) }}
-      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
