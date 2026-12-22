@@ -120,8 +120,17 @@ async function besitzerVon(sql, id) {
 }
 
 async function leaseGenommen(sql, id, art) {
-  const { rows } = await sql.query(`SELECT frist_${art}_lease_bis AS lease FROM call WHERE id = $1`, [id]);
-  return rows[0].lease !== null;
+  const { rows } = await sql.query(`SELECT lease_bis AS lease FROM anruf_frist WHERE call_id = $1 AND art = $2`, [id, art]);
+  return (rows[0]?.lease ?? null) !== null;
+}
+
+async function abfrageJetztFaellig(sql, id) {
+  await sql.query(
+    `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
+       SELECT id, 'abfrage', tenant_id, now() - interval '1 second', instanz FROM call WHERE id = $1
+     ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um`,
+    [id],
+  );
 }
 
 test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech nicht ab, ein Anruf ohne Besitzer schon, nach dem Ausfall uebernimmt B die Abfrage", { timeout: ZEITGRENZE_MS }, (t) =>
@@ -141,7 +150,7 @@ test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech n
     await elAnrufAnlegen(sql, { id: "call_el_eigen", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_EIGEN, abfrageFaellig: true });
     await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_EIGEN) >= EINMAL);
     await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await sql.query(`UPDATE call SET frist_abfrage_at = now() - interval '1 second' WHERE id = 'call_el_fremd'`);
+    await abfrageJetztFaellig(sql, "call_el_fremd");
     await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_FREMD) >= EINMAL);
     await warteBis(t, beiB, async () => (await besitzerVon(sql, "call_el_fremd")) === b.kennung);
   }),
@@ -155,7 +164,7 @@ test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech 
     await elAnrufAnlegen(sql, { id: "call_el_unlesbar", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD_SPAETER });
     const b = await starteInstanz(t, { db, attrappe });
     await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
-    await sql.query(`UPDATE call SET frist_abfrage_at = now() - interval '1 second' WHERE id = 'call_el_unlesbar'`);
+    await abfrageJetztFaellig(sql, "call_el_unlesbar");
     await warteBis(t, beobachtung({ aenderungen, attrappe }, b), () => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL);
   }),
 );

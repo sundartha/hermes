@@ -387,11 +387,6 @@
       "count": 2
     }
   },
-  "src/routes/api-read.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/routes/voice.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -423,7 +418,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 9
+      "count": 8
     }
   },
   "src/store/portal.js": {
@@ -436,16 +431,16 @@
       "count": 1
     },
     "id-length": {
-      "count": 18
+      "count": 12
     },
     "max-params": {
-      "count": 11
+      "count": 9
     },
     "no-magic-numbers": {
       "count": 1
     },
     "no-param-reassign": {
-      "count": 6
+      "count": 4
     },
     "no-restricted-syntax": {
       "count": 6
@@ -491,7 +486,7 @@
   },
   "src/telephony/outbound-gates.ts": {
     "id-length": {
-      "count": 8
+      "count": 7
     },
     "max-lines-per-function": {
       "count": 1
@@ -780,7 +775,7 @@
   },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 13
+      "count": 10
     }
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {

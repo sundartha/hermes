@@ -91,6 +91,7 @@ async function setup(zustand, abrechnungAenderung) {
   const app = express();
   app.use(express.json());
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: konfiguration(abrechnungAenderung),
     store,

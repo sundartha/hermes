@@ -13,7 +13,7 @@ test("pg: frischer Owner-Bucket traegt agentStyle null (Default)", async () => {
 
 test("pg: agentStyle round-trippt (set -> save -> reopen)", async () => {
   const { store, runner } = await makePgTestStore();
-  const { changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, {
+  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     agentStyle: "formell-professionell",
   });
   assert.ok(changed.includes("agentStyle"), "Key in der updateSettings-Whitelist");
@@ -29,6 +29,6 @@ test("pg: agentStyle round-trippt (set -> save -> reopen)", async () => {
 
 test("pg: Freitext wird abgelehnt (Katalog-Check), agentStyle bleibt null", async () => {
   const { store } = await makePgTestStore();
-  store.updateSettings(BOOTSTRAP_TENANT_ID, { agentStyle: "DR. X VON BANK Y" });
+  await store.updateSettings(BOOTSTRAP_TENANT_ID, { agentStyle: "DR. X VON BANK Y" });
   assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].agentStyle, null);
 });

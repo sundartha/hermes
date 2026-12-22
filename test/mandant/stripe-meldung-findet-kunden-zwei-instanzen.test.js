@@ -114,6 +114,7 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://hermes.stripe-suche.invalid" } },
     store: speicher,
     messaging: null,
+    sendeAlarm: () => {},
     audit: (aktion, _req, detail) => audits.push(`${aktion} ${detail}`),
     billing: stripeAboAttrappe((kunde) => abos.filter((abo) => abo.customer === kunde)),
     accounts: { setStatus: async (tenant, status) => statusWechsel.push([tenant, status]) },

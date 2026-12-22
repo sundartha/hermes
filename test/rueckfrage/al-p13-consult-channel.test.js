@@ -219,6 +219,7 @@ function makeRouteStore({ allowConsult = true, tenantId = TENANT, status = "acti
     getCall: (id) => state.calls.find((c) => c.id === id) ?? null,
     leseCallUngebunden: async (id) => state.calls.find((c) => c.id === id) ?? null,
     resolveProfile: () => ({ allowConsult }),
+    kundeOderRueckfall: async () => ({ profile: { allowConsult } }),
     emitConsult: (id, q) => ops.emitConsult(state, id, q).call,
     answerConsult: (id, input) => ops.answerConsult(state, id, input),
     ackConsult: (id, input) => ops.ackConsult(state, id, input),

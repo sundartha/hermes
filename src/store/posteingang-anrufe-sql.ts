@@ -1,4 +1,5 @@
 import * as ops from "./state-ops.js";
+import { inMandantTransaktion as mandantTransaktion } from "./nutzung-pg.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 
 interface Zeile {
@@ -40,7 +41,9 @@ interface PosteingangAnrufe {
   abrufen: (tenantId: string, optionen: AbrufOptionen) => Promise<Abruf>;
 }
 
-const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, false)`;
+type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise<T>) => Promise<T>;
+
+const inMandantTransaktion: InTransaktion = mandantTransaktion;
 const OFFEN_BEDINGUNG = `tenant_id = $1 AND inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)`;
 const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY started_at COLLATE "C", seq LIMIT $3)
   SELECT wahl.*, (SELECT count(*)::int FROM call WHERE ${OFFEN_BEDINGUNG}) AS offen_anzahl
@@ -57,16 +60,15 @@ export function macheAnrufePosteingangSql({ runner, zeilenZuAnrufen }: Abhaengig
       throw err;
     });
   const lesen = (tenantId: string, { includeSeen, limit }: { includeSeen: boolean; limit: number }) =>
-    gemeldet(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      const { rows: alle } = await client.query(LESEN_SQL, [tenantId, includeSeen, limit]);
-      return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
-    });
+    gemeldet((client) =>
+      inMandantTransaktion(client, tenantId, async () => {
+        const { rows: alle } = await client.query(LESEN_SQL, [tenantId, includeSeen, limit]);
+        return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
+      }));
   const markieren = (tenantId: string, ids: string[], atIso: string) =>
-    gemeldet(async (client) => {
-      await client.query(KONTEXT_SQL, [tenantId]);
-      return (await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows.map((zeile) => zeile.id);
-    });
+    gemeldet((client) =>
+      inMandantTransaktion(client, tenantId, async () =>
+        (await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows.map((zeile) => zeile.id)));
   return {
     async abrufen(tenantId, { limit, includeSeen, offeneTexte, uhr }) {
       const gelesen = await lesen(tenantId, { includeSeen, limit });

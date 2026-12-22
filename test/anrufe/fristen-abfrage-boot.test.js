@@ -51,7 +51,7 @@ const imMandanten = (db, anweisung, parameter = []) =>
   });
 
 const fristVon = async (db, id) =>
-  (await imMandanten(db, "SELECT frist_abfrage_at AS frist, now() AS jetzt FROM call WHERE id = $1", [id]))[0];
+  (await imMandanten(db, "SELECT (SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage') AS frist, now() AS jetzt", [id]))[0];
 
 const fremderAnruf = (db, id) =>
   imMandanten(
@@ -122,11 +122,16 @@ store.load().numbers.push({
 store.save();
 await store.drainFlushes();
 await db.exec(`CREATE FUNCTION abfrage_fehler() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'schreiben verweigert'; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER abfrage_fehler BEFORE UPDATE OF frist_abfrage_at ON call FOR EACH ROW
-  WHEN (NEW.id = '${ANRUF_FEHLER}') EXECUTE FUNCTION abfrage_fehler();
-  CREATE FUNCTION abfrage_weg() RETURNS trigger AS $$ BEGIN DELETE FROM call WHERE id = NEW.id; RETURN NULL; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER abfrage_weg AFTER UPDATE OF frist_abfrage_lease_bis ON call FOR EACH ROW
-  WHEN (NEW.id = '${ANRUF_WEG}') EXECUTE FUNCTION abfrage_weg()`);
+  CREATE TRIGGER abfrage_fehler BEFORE UPDATE OF faellig_um ON anruf_frist FOR EACH ROW
+  WHEN (NEW.call_id = '${ANRUF_FEHLER}' AND NEW.art = 'abfrage' AND NEW.faellig_um IS DISTINCT FROM OLD.faellig_um)
+  EXECUTE FUNCTION abfrage_fehler();
+  CREATE FUNCTION abfrage_weg() RETURNS trigger AS $$ BEGIN
+    PERFORM set_config('app.current_tenant', NEW.tenant_id, true);
+    DELETE FROM call WHERE id = NEW.call_id;
+    RETURN NULL;
+  END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER abfrage_weg AFTER UPDATE OF lease_bis ON anruf_frist FOR EACH ROW
+  WHEN (NEW.call_id = '${ANRUF_WEG}' AND NEW.art = 'abfrage' AND NEW.lease_bis IS NOT NULL) EXECUTE FUNCTION abfrage_weg()`);
 const server = await serverImportieren();
 after(() => {
   server.closeAllConnections();
@@ -154,8 +159,16 @@ test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf
   assert.ok(fehlerzeilen.some((zeile) => zeile.startsWith(FEHLER_ZEILE)), fehlerzeilen.join("\n"));
 });
 
-const frischFaellig = (db, id) =>
-  imMandanten(db, "UPDATE call SET status = 'active', frist_abfrage_at = now() - interval '1 minute', frist_abfrage_lease_bis = NULL WHERE id = $1", [id]);
+const frischFaellig = async (db, id) => {
+  await imMandanten(db, "UPDATE call SET status = 'active' WHERE id = $1", [id]);
+  await imMandanten(
+    db,
+    `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
+       SELECT id, 'abfrage', tenant_id, now() - interval '1 minute', instanz FROM call WHERE id = $1
+     ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, lease_bis = NULL`,
+    [id],
+  );
+};
 
 test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, startet der Boot-Takt bei erneut faelliger Frist genau eine zweite Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_KETTE);

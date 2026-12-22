@@ -88,6 +88,7 @@ async function starteServer() {
   const app = express();
   app.use(express.json());
   const verdrahtung = await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: KONFIGURATION,
     store,

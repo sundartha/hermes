@@ -75,6 +75,7 @@ before(async () => {
 });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
+  await speicher.drainFlushes().catch(() => {});
   await abfrage("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
   await speicher.ensureTenant(tenantId);
   const zustand = speicher.load();

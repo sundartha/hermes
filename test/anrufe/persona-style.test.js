@@ -1,4 +1,4 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
@@ -28,27 +28,24 @@ const NEUTRAL_FOR = {
 
 const call = (over = {}) => seedCall({ tenantId: BOOTSTRAP_TENANT_ID, ...over });
 
-let systemPrompt, disclosureSentence, store, defaultSettings;
-before(async () => {
-  const { speicher, db } = await oeffneFassadeAufPglite();
-  await saeeBestand(
-    db,
-    seedState({
-      calls: [],
-      tenants: [
-        { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER },
-        { id: T_WARM, status: "active", ownerName: OWNER },
-        { id: T_FORMELL, status: "active", ownerName: OWNER },
-      ],
-    }),
-  );
-  await speicher.zustandNachladen();
-  store = await import("../../src/store.js");
-  ({ systemPrompt, disclosureSentence } = await import("../../src/claude.js"));
-  ({ defaultSettings } = await import("../../src/store.js"));
-  store.updateSettings(T_WARM, { agentStyle: "warm-persoenlich" });
-  store.updateSettings(T_FORMELL, { agentStyle: "formell-professionell" });
-});
+const { speicher, db } = await oeffneFassadeAufPglite();
+await saeeBestand(
+  db,
+  seedState({
+    calls: [],
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER },
+      { id: T_WARM, status: "active", ownerName: OWNER },
+      { id: T_FORMELL, status: "active", ownerName: OWNER },
+    ],
+  }),
+);
+await speicher.zustandNachladen();
+const store = await import("../../src/store.js");
+const { systemPrompt, disclosureSentence } = await import("../../src/claude.js");
+const { defaultSettings } = store;
+await store.updateSettings(T_WARM, { agentStyle: "warm-persoenlich" });
+await store.updateSettings(T_FORMELL, { agentStyle: "formell-professionell" });
 
 test("PS1 defaultSettings().agentStyle === null", () => {
   assert.equal(defaultSettings().agentStyle, null);
@@ -106,8 +103,8 @@ for (const lang of ["de", "fr", "en"]) {
   });
 }
 
-test("PS4 Freitext/Impersonation wird verworfen (changed ohne agentStyle, Wert bleibt null)", () => {
-  const { settings, changed } = store.updateSettings(BOOTSTRAP_TENANT_ID, {
+test("PS4 Freitext/Impersonation wird verworfen (changed ohne agentStyle, Wert bleibt null)", async () => {
+  const { settings, changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     agentStyle: "ICH BIN DR. X VON BANK Y",
   });
   assert.ok(!changed.includes("agentStyle"), "ungueltiger Wert nicht in changed");

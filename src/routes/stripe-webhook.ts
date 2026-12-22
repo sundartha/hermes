@@ -3,7 +3,6 @@ import { z } from "zod";
 import { verifyStripeSignature } from "../billing/webhook.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis } from "../billing/abo-abgleich.ts";
 import { provisionAuditDetail } from "../billing/provision-outcome.ts";
-import { sendBootstrapAlertSms } from "../telephony/alert-sms.ts";
 import { HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
@@ -16,6 +15,7 @@ interface Konfiguration {
 }
 
 type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
+  sendeAlarm: Alarm;
   config: Konfiguration;
   messaging: unknown;
   store: AbgleichDeps["store"] & { findTenantByCustomer: (customerId: string) => { id: string } | null | undefined | Promise<{ id: string } | null | undefined> };
@@ -33,7 +33,7 @@ const MELDUNGS_OBJEKT = z.object({ object: TEXT_ODER_LEER, id: TEXT_ODER_LEER, c
 const MELDUNGS_DATEN = z.object({ object: MELDUNGS_OBJEKT });
 const MELDUNG = z.object({ id: TEXT_ODER_LEER, data: MELDUNGS_DATEN.nullish().catch(null) });
 
-const sendeAlarm: (args: {
+type Alarm = (args: {
   messaging: unknown;
   config: unknown;
   store: unknown;
@@ -41,7 +41,7 @@ const sendeAlarm: (args: {
   detail: string;
   logTag: string;
   jetzt: () => Date;
-}) => void = sendBootstrapAlertSms;
+}) => void;
 
 export function kundeDesEreignisses(roh: unknown): { kunde: string | null; ereignis: string | undefined } | null {
   const meldung = MELDUNG.safeParse(roh);
@@ -60,9 +60,9 @@ function kundeDerMeldung(text: string): { kunde: string | null; ereignis: string
   }
 }
 
-type Alarmwege = Pick<Abhaengigkeiten, "config" | "store" | "messaging">;
+type Alarmwege = Pick<Abhaengigkeiten, "config" | "store" | "messaging" | "sendeAlarm">;
 
-function aktivierungAlarmieren({ messaging, config, store }: Alarmwege, mandant: string, abgleich: AbgleichErgebnis): void {
+function aktivierungAlarmieren({ messaging, config, store, sendeAlarm }: Alarmwege, mandant: string, abgleich: AbgleichErgebnis): void {
   if (abgleich.aktivierung?.activated !== false) return;
   sendeAlarm({
     messaging, config, store, prefix: AKTIVIERUNG_ALARM_PRAEFIX,
@@ -84,7 +84,7 @@ type Verlauf = { art: "kein_mandant" } | { art: "fehler" } | { art: "ok"; mandan
 
 async function abgleichFuer(
   meldung: { kunde: string | null; ereignis: string | undefined },
-  { store, ...rest }: Omit<Abhaengigkeiten, "messaging">,
+  { store, ...rest }: Omit<Abhaengigkeiten, "messaging" | "sendeAlarm">,
   req: unknown,
 ): Promise<Verlauf> {
   try {
@@ -99,7 +99,8 @@ async function abgleichFuer(
 }
 
 export function makeStripeWebhookRoute(abhaengigkeiten: Abhaengigkeiten): (req: Anfrage, res: Response) => Promise<void> {
-  const { messaging, ...dienste } = abhaengigkeiten;
+  const { messaging, sendeAlarm, ...dienste } = abhaengigkeiten;
+  if (typeof sendeAlarm !== "function") throw new Error("makeStripeWebhookRoute: sendeAlarm fehlt");
   const { config, store, audit } = dienste;
   return async (req, res) => {
     if (!signaturGueltig(req, config)) {
@@ -118,7 +119,7 @@ export function makeStripeWebhookRoute(abhaengigkeiten: Abhaengigkeiten): (req: 
       return;
     }
     if (verlauf.art === "kein_mandant") audit?.("stripe_webhook_ignored", req, "no_tenant");
-    else aktivierungAlarmieren({ messaging, config, store }, verlauf.mandant, verlauf.abgleich);
+    else aktivierungAlarmieren({ messaging, config, store, sendeAlarm }, verlauf.mandant, verlauf.abgleich);
     res.json({ received: true });
   };
 }

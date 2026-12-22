@@ -125,6 +125,7 @@ async function starte(t, { store, runner, aenderungen }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   const verdrahtet = await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: konfiguration(),
     store,

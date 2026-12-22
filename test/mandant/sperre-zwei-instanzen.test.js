@@ -239,6 +239,7 @@ async function webhookAntwort(speicher, ereignis, dienste = {}) {
     },
   };
   const route = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG } },
     store: speicher,
     audit: () => {},

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SCHREIBFEHLER_LOG = "[pg] profil schreiben fehlgeschlagen:";
 const ZEILE_SQL = `SELECT data FROM profile WHERE tenant_id = $1`;
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -51,7 +50,7 @@ async function letzteFlushs(...instanzen) {
 test("Kriterium 1: ein Profil von A bleibt nach den letzten Flushs beider Instanzen in der Datenbank", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await letzteFlushs(a, b);
 
   assert.deepEqual(await gespeichert(tenant), { allowConsult: true });
@@ -60,9 +59,9 @@ test("Kriterium 1: ein Profil von A bleibt nach den letzten Flushs beider Instan
 test("Kriterium 2: getrennt gesetzte Felder von A und B stehen beide in data", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
-  b.setProfile(tenant, { allowLookup: true });
+  await b.setProfile(tenant, { allowLookup: true });
   await letzteFlushs(a, b);
 
   assert.deepEqual(await gespeichert(tenant), { allowConsult: true, allowLookup: true });
@@ -71,72 +70,58 @@ test("Kriterium 2: getrennt gesetzte Felder von A und B stehen beide in data", a
 test("Kriterium 3: ein von A gelöschtes Profil bleibt nach dem letzten Flush von B weg", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  a.setProfile(tenant, { allowConsult: true });
+  await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
-  assert.equal(a.deleteProfile(tenant), true);
+  assert.equal(await a.deleteProfile(tenant), true);
   await letzteFlushs(a, b);
 
   assert.equal(await gespeichert(tenant), null);
 });
 
-test("Kriterium 4: scheitert das gezielte Schreiben, steht der Fehler im Log und der Aufrufer bekommt keinen", async (t) => {
+test("Kriterium 4: scheitert das Schreiben, bekommt der Aufrufer den Fehler und die Datenbank bleibt ohne Profil", async () => {
   const zustand = { kaputt: false };
   const { b, tenant } = await zweiInstanzen((text) => {
     if (zustand.kaputt && /INSERT INTO profile/.test(text)) throw new Error("Datenbank weg");
   });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
 
   zustand.kaputt = true;
-  const ergebnis = b.setProfile(tenant, { allowConsult: true });
-  await b.drainFlushes();
+  await assert.rejects(b.setProfile(tenant, { allowConsult: true }), /Datenbank weg/);
+  zustand.kaputt = false;
 
-  assert.deepEqual(ergebnis.changed, ["allowConsult"]);
-  assert.ok(
-    fehlerausgabe.mock.calls.some(
-      (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-    ),
-  );
   assert.equal(await gespeichert(tenant), null);
 });
 
-test("Kriterium 4: scheitert das Löschen, steht der Fehler im Log und der Aufrufer bekommt true", async (t) => {
+test("Kriterium 4: scheitert das Löschen, bekommt der Aufrufer den Fehler und das Profil bleibt", async () => {
   const zustand = { kaputt: false };
   const { b, tenant } = await zweiInstanzen((text) => {
     if (zustand.kaputt && /DELETE FROM profile/.test(text)) throw new Error("Datenbank weg");
   });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  b.setProfile(tenant, { allowConsult: true });
+  await b.setProfile(tenant, { allowConsult: true });
   await b.drainFlushes();
 
   zustand.kaputt = true;
-  const ok = b.deleteProfile(tenant);
-  await b.drainFlushes();
+  await assert.rejects(b.deleteProfile(tenant), /Datenbank weg/);
+  zustand.kaputt = false;
 
-  assert.equal(ok, true);
-  assert.ok(
-    fehlerausgabe.mock.calls.some(
-      (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-    ),
-  );
   assert.deepEqual(await gespeichert(tenant), { allowConsult: true });
 });
 
-test("Kriterium 5: das Löschen eines unbekannten Profils schreibt nichts", async () => {
-  const abfragen = [];
-  const { b, tenant } = await zweiInstanzen((text) => abfragen.push(text));
-  abfragen.length = 0;
+test("Kriterium 5: das Löschen eines unbekannten Profils meldet false und lässt andere Profile stehen", async () => {
+  const { a, b, tenant } = await zweiInstanzen();
+  const anderer = `${tenant}-anderer`;
+  await a.setProfile(anderer, { allowConsult: true });
 
-  const ok = b.deleteProfile(tenant);
-  await b.drainFlushes();
+  const ok = await b.deleteProfile(tenant);
 
   assert.equal(ok, false);
-  assert.equal(abfragen.filter((text) => /DELETE FROM profile/.test(text)).length, 0);
+  assert.equal(await gespeichert(tenant), null);
+  assert.deepEqual(await gespeichert(anderer), { allowConsult: true });
 });
 
 test("Kriterium 5: ein Patch ohne erlaubte Schlüssel legt wie bisher ein leeres Profil an", async () => {
   const { b, tenant } = await zweiInstanzen();
 
-  const ergebnis = b.setProfile(tenant, { unbekannt: 1 });
+  const ergebnis = await b.setProfile(tenant, { unbekannt: 1 });
   await letzteFlushs(b);
 
   assert.deepEqual(ergebnis.changed, []);

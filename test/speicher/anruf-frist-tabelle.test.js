@@ -246,19 +246,38 @@ test("Kriterium 6: wechselt der Besitz des Anrufs, tragen alle seine Fristen die
   assert.deepEqual([...new Set((await fristen(callId)).map((zeile) => zeile.instanz))], [neu]);
 });
 
+const ALTE_FASSUNG_SETZT = {
+  hoechstdauer: "UPDATE call SET frist_hoechstdauer_at = $2 WHERE id = $1 AND status = 'active'",
+  geld: "UPDATE call SET frist_geld_at = $2, frist_geld_versuche = 0, frist_geld_lease_bis = NULL WHERE id = $1 AND status = 'active'",
+  abfrage: "UPDATE call SET frist_abfrage_at = $2, frist_abfrage_versuche = 0 WHERE id = $1 AND status = 'active'",
+  uebergabe: `UPDATE call SET frist_uebergabe_versuche = 0,
+    frist_uebergabe_at = CASE WHEN $2::timestamptz IS NULL THEN NULL ELSE LEAST(COALESCE(frist_uebergabe_at, $2::timestamptz), $2::timestamptz) END
+    WHERE id = $1 AND status = 'active'`,
+};
+const ALTE_FASSUNG_HOLT = {
+  hoechstdauer: "UPDATE call SET frist_lease_bis = now() + $2 * interval '1 millisecond', frist_versuche = frist_versuche + 1 WHERE id = $1",
+  geld: "UPDATE call SET frist_geld_lease_bis = now() + $2 * interval '1 millisecond', frist_geld_versuche = frist_geld_versuche + 1 WHERE id = $1",
+  abfrage: "UPDATE call SET frist_abfrage_lease_bis = now() + $2 * interval '1 millisecond', frist_abfrage_versuche = frist_abfrage_versuche + 1 WHERE id = $1",
+  uebergabe: "UPDATE call SET frist_uebergabe_lease_bis = now() + $2 * interval '1 millisecond', frist_uebergabe_versuche = frist_uebergabe_versuche + 1 WHERE id = $1",
+};
+
+async function alteFassung(sql, werte, tenantId = A) {
+  await kontext(tenantId);
+  await db.query(sql, werte);
+}
+
 test("Kriterium 7: setzt und holt die alte Fassung Hoechstdauer, Geld und Abfrage in call, stehen Zeitpunkt, Lease und Versuche gleich in anruf_frist", async () => {
   const callId = await abgehobenerAnruf(A, { maxDurationS: DAUER_S });
-  const setzer = { hoechstdauer: speicher.setzeHoechstdauerFrist, geld: speicher.setzeGeldFrist, abfrage: speicher.setzeAbfrageFrist };
-  for (const [art, setze] of Object.entries(setzer)) {
-    await setze({ callId, tenantId: A, faelligAt: VERGANGEN });
+  for (const art of ["hoechstdauer", "geld", "abfrage"]) {
+    const setze = ({ faelligAt }) => alteFassung(ALTE_FASSUNG_SETZT[art], [callId, faelligAt]);
+    await setze({ faelligAt: VERGANGEN });
     await gleichDenAltenSpalten(callId, art);
-    const geholt = await speicher.faelligeFristen({ art, limitJeMandant: LIMIT, leaseMs: LEASE_MS });
-    assert.ok(geholt.some((eintrag) => eintrag.callId === callId), `${art} nicht geholt`);
+    await alteFassung(ALTE_FASSUNG_HOLT[art], [callId, LEASE_MS]);
     const zeile = await frist(callId, art);
     assert.equal(zeile.versuche, 1);
     assert.ok(zeile.lease_bis);
     await gleichDenAltenSpalten(callId, art);
-    await setze({ callId, tenantId: A, faelligAt: ZUKUNFT });
+    await setze({ faelligAt: ZUKUNFT });
     assert.equal(ms((await frist(callId, art)).faellig_um), Date.parse(ZUKUNFT));
     await gleichDenAltenSpalten(callId, art);
   }
@@ -279,14 +298,14 @@ test("Kriterium 7: schreibt die alte Fassung nur Lease und Versuche der Standard
 
 test("Kriterium 7: die Uebergabe der alten Fassung behaelt den frueheren Zeitpunkt, NULL entfernt sie aus anruf_frist", async () => {
   const callId = await abgehobenerAnruf();
-  await speicher.setzeUebergabeFrist({ callId, tenantId: A, faelligAt: VERGANGEN });
-  await speicher.setzeUebergabeFrist({ callId, tenantId: A, faelligAt: ZUKUNFT });
+  await alteFassung(ALTE_FASSUNG_SETZT.uebergabe, [callId, VERGANGEN]);
+  await alteFassung(ALTE_FASSUNG_SETZT.uebergabe, [callId, ZUKUNFT]);
   assert.equal(ms((await frist(callId, "uebergabe")).faellig_um), Date.parse(VERGANGEN));
   await gleichDenAltenSpalten(callId, "uebergabe");
-  await speicher.faelligeFristen({ art: "uebergabe", limitJeMandant: LIMIT, leaseMs: LEASE_MS });
+  await alteFassung(ALTE_FASSUNG_HOLT.uebergabe, [callId, LEASE_MS]);
   assert.equal((await frist(callId, "uebergabe")).versuche, 1);
   await gleichDenAltenSpalten(callId, "uebergabe");
-  await speicher.setzeUebergabeFrist({ callId, tenantId: A, faelligAt: null });
+  await alteFassung(ALTE_FASSUNG_SETZT.uebergabe, [callId, null]);
   assert.equal(await frist(callId, "uebergabe"), undefined);
 });
 

@@ -2,7 +2,13 @@ import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, seedState, seedCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import {
+  BOOTSTRAP_TENANT_ID,
+  makePgStoreMitSperre,
+  oeffneFassadeAufPglite,
+  pgliteAlsRolleOhneSuperuser,
+  starteHermesAufPglite,
+} from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -10,7 +16,6 @@ import { vorspannDiAttrappe, vorspannMandantenUmgebung } from "../gemeinsam/vors
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
-const HTTP_SERVER_ERROR = 500;
 const MANDANT = "kunde";
 const ENV = {
   ...vorspannMandantenUmgebung([MANDANT]),
@@ -85,13 +90,13 @@ before(async () => {
   ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
 });
 
-async function mitProfilLeser(resolveProfile, run) {
-  const call = seedCall({ id: "call_h1", tenantId: TENANT, status: "active" });
+async function mitKundenLeser(tenantId, kundeOderRueckfall, run) {
+  const call = seedCall({ id: "call_h1", tenantId, status: "active" });
   const store = {
     ...speicher,
     getCall: () => call,
     leseCall: async () => call,
-    resolveProfile,
+    kundeOderRueckfall,
   };
   const app = express();
   app.use(express.json());
@@ -111,7 +116,7 @@ async function mitProfilLeser(resolveProfile, run) {
       billThunk: () => () => {},
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
-      tenant: { requestTenant: () => TENANT, requireTenant: () => TENANT, tenantOwnsCall: () => true },
+      tenant: { requestTenant: () => tenantId, requireTenant: () => tenantId, tenantOwnsCall: () => true },
       consultDelivery: { waitForEvent: async () => ({}) },
       internalIdentity: () => null,
       OWNER_ID: "owner",
@@ -121,35 +126,57 @@ async function mitProfilLeser(resolveProfile, run) {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   const original = console.error;
-  console.error = () => {};
+  const fehlerzeilen = [];
+  console.error = (...teile) => fehlerzeilen.push(teile.join(" "));
   try {
-    return await run(`http://127.0.0.1:${server.address().port}`);
+    return await run(`http://127.0.0.1:${server.address().port}`, fehlerzeilen);
   } finally {
     console.error = original;
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-const mitKaputtemProfil = (run) =>
-  mitProfilLeser(() => {
-    throw new Error("profil-kaputt");
-  }, run);
+const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
+const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 
-test("2940-H1-4: wirft das Profil-Lesen, antworten beide Routen mit 500 statt gar nicht", async () => {
-  await mitKaputtemProfil(async (basis) => {
+async function kundeMitFreigabeNichtLesbar() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const kaputt = { an: false };
+  const client = {
+    query: async (text, werte) => {
+      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
+      return db.query(text, werte);
+    },
+    exec: (sql) => db.exec(sql),
+  };
+  const datenbank = makePgStoreMitSperre({ withClient: (fn) => fn(client) });
+  await datenbank.init();
+  await db.query(`INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $2, 'DE')`, [TENANT, "sub-h1"]);
+  await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [TENANT, { allowConsult: true }]);
+  kaputt.an = true;
+  return datenbank;
+}
+
+test("2940-H1-4: ist der Kunde nicht lesbar, bleibt die Rueckfrage trotz Freigabe verwehrt, beide Routen antworten und der Lesefehler steht im Log", async () => {
+  const datenbank = await kundeMitFreigabeNichtLesbar();
+  await mitKundenLeser(TENANT, datenbank.kundeOderRueckfall, async (basis, fehlerzeilen) => {
     const abfrage = await abrufMitFrist(`${basis}/api/calls/call_h1/consult`);
-    assert.equal(abfrage.status, HTTP_SERVER_ERROR);
+    assert.equal(abfrage.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await abfrage.json(), { error: "not_found" });
     const antwort = await abrufMitFrist(`${basis}/api/calls/call_h1/consult/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ event_id: "c0", answers: ["a"] }),
     });
-    assert.equal(antwort.status, HTTP_SERVER_ERROR);
+    assert.equal(antwort.status, HTTP_FORBIDDEN);
+    assert.deepEqual(await antwort.json(), { error: "consult_not_enabled" });
+    assert.ok(fehlerzeilen.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), fehlerzeilen.join(" | "));
   });
 });
 
-test("2940-H1-5: liefert das Profil-Lesen sein Ergebnis erst spaeter, gilt die Freigabe darin und die Abfrage antwortet mit 200", async () => {
-  await mitProfilLeser(async () => ({ allowConsult: true }), async (basis) => {
+test("2940-H1-5: liefert die Lesung des Kunden ihr Ergebnis erst spaeter, gilt die Freigabe darin und die Abfrage antwortet mit 200", async () => {
+  const kundeMitFreigabe = async () => ({ profile: { allowConsult: true } });
+  await mitKundenLeser(TENANT, kundeMitFreigabe, async (basis) => {
     const res = await abrufMitFrist(`${basis}/api/calls/call_h1/consult`);
     assert.equal(res.status, HTTP_OK);
     assert.deepEqual(await res.json(), {});

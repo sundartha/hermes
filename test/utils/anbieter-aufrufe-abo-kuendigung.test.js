@@ -98,6 +98,7 @@ async function starteServer({ store, runner }) {
   const app = express();
   app.use(express.json());
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: KONFIGURATION,
     store,

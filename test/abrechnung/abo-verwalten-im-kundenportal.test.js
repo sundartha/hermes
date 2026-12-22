@@ -91,6 +91,7 @@ async function setup({ customerId = CUSTOMER, zustand = "aktiv", cancelAtPeriodE
   const app = express();
   app.use(express.json());
   await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config: konfiguration(publicUrl),
     store,

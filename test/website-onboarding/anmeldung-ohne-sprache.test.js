@@ -69,6 +69,7 @@ test("Web-Login legt den Mandanten mit Land und Zeitzone an und schreibt keine S
   const app = express();
   await guardedBoot("Web-Login/Portal", () =>
     wireWebLogin({
+      sendeAlarm: () => {},
       app,
       config: {
         ...basis,

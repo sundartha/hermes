@@ -141,29 +141,25 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
   });
 });
 
-const OWNER_NAME = "Pin B-Testowner";
 const DE_NUMMER = TELNYX_TEST_PEER_NUMBER;
 
 describe("P4a-B: callLocaleFor trennt Gespraechs- und Offenlegungssprache rein", () => {
-  const basis = { ownerName: OWNER_NAME };
-
-  it("P4a-B1: callLanguage='fr', Ziel DE -> language=fr, disclosureLanguage=fr, firstMessage folgt der Variable, Stimme ist die eine", () => {
-    const ergebnis = callLocaleFor({ ...basis, to: DE_NUMMER, callLanguage: "fr" });
+  it("P4a-B1: callLanguage='fr', Ziel DE -> language=fr, disclosureLanguage=fr, Stimme ist die eine", () => {
+    const ergebnis = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
     assert.equal(ergebnis.language, "fr");
     assert.equal(ergebnis.disclosureLanguage, "fr");
-    assert.equal(ergebnis.firstMessage, "{{eroeffnung}}");
     assert.equal(ergebnis.voiceId, "cqPdIo76zSHFDcSZpFov");
   });
 
   it("P4a-B2: ohne callLanguage, Ziel DE -> language=en, disclosureLanguage=en", () => {
-    const ergebnis = callLocaleFor({ ...basis, to: DE_NUMMER });
+    const ergebnis = callLocaleFor({ to: DE_NUMMER });
     assert.equal(ergebnis.language, "en", "ohne callLanguage spricht der Anruf Englisch");
     assert.equal(ergebnis.disclosureLanguage, "en", "ohne callLanguage ist die Offenlegung englisch");
   });
 
   it("P4a-B3: Positiv-Kontrolle - Gespraechs- und Offenlegungssprache sind unterscheidbar", () => {
-    const fall1 = callLocaleFor({ ...basis, to: DE_NUMMER, callLanguage: "fr" });
-    const fall2 = callLocaleFor({ ...basis, to: FR_TARGET });
+    const fall1 = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
+    const fall2 = callLocaleFor({ to: FR_TARGET });
 
     assert.notEqual(fall1.language, fall2.language);
     assert.equal(fall2.disclosureLanguage, fall2.language);
@@ -323,7 +319,6 @@ describe("Eroeffnung-Gate: KI-Hinweis in der Eroeffnung", () => {
 });
 
 describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
-  const OPTIONEN = { ownerName: "Owen Barrett" };
   const FAELLE = [
     { name: "Angerufener in Deutschland faellt auf Englisch", to: "+4915123456789", erwartet: "en" },
     { name: "Angerufener in Frankreich faellt auf Englisch", to: FR_TARGET, erwartet: "en" },
@@ -336,13 +331,13 @@ describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
 
   it("Offenlegungssprache ohne angegebene Sprache: unabhaengig vom Angerufenen Englisch", () => {
     for (const fall of FAELLE)
-      assert.equal(callLocaleFor({ ...OPTIONEN, to: fall.to }).disclosureLanguage, fall.erwartet, fall.name);
+      assert.equal(callLocaleFor({ to: fall.to }).disclosureLanguage, fall.erwartet, fall.name);
   });
 
   it("Gespraechssprache: angegebene Sprache vor Rueckfall Englisch, leere Angabe zaehlt als fehlend", () => {
-    assert.equal(callLocaleFor({ ...OPTIONEN, to: null, callLanguage: "fr" }).language, "fr");
-    assert.equal(callLocaleFor({ ...OPTIONEN, to: null, callLanguage: "" }).language, "en", "leere Sprachangabe faellt auf Englisch");
-    assert.equal(callLocaleFor({ ...OPTIONEN, to: null }).language, "en", "fehlende Sprachangabe faellt auf Englisch");
+    assert.equal(callLocaleFor({ to: null, callLanguage: "fr" }).language, "fr");
+    assert.equal(callLocaleFor({ to: null, callLanguage: "" }).language, "en", "leere Sprachangabe faellt auf Englisch");
+    assert.equal(callLocaleFor({ to: null }).language, "en", "fehlende Sprachangabe faellt auf Englisch");
   });
 });
 

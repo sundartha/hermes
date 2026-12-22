@@ -1,4 +1,3 @@
-import { MAX_NOTIFICATIONS } from "../../begriffe/speicher.ts";
 import { defaultSettings } from "../leerzustaende.js";
 import { sanitizeProfile, resolveProfileFrom } from "../../begriffe/profil.ts";
 import { PERSONA_STYLE_IDS } from "../../i18n/locales.ts";
@@ -9,16 +8,13 @@ import { jetztDatum } from "../../utils/zeitquelle.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Profil = Record<string, unknown>;
-type Termin = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
 
 export interface EinstellungenZustand {
   settings: Record<string, Einstellungen>;
   profiles: Record<string, Profil>;
-  calendar: Record<string, Termin[]>;
   subIndex?: Record<string, string>;
   tenants?: MandantRef[];
-  notifications: Record<string, unknown>[];
 }
 
 interface Neuer {
@@ -56,21 +52,31 @@ function neuerWert(key: string, value: unknown, allowed: Einstellungen): Neuer |
   return guard && !guard(value) ? null : { value };
 }
 
+export function einstellungenPatch(
+  aktuell: Einstellungen,
+  patch?: Einstellungen | null,
+): { settings: Einstellungen; changed: string[] } {
+  const allowed = defaultSettings();
+  const changed: string[] = [];
+  const settings = { ...aktuell };
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    if (!(key in allowed)) continue;
+    const neu = neuerWert(key, value, allowed);
+    if (!neu) continue;
+    if (settings[key] !== neu.value) changed.push(key);
+    settings[key] = neu.value;
+  }
+  return { settings, changed };
+}
+
 export function updateSettings(
   state: EinstellungenZustand,
   tenantId: string,
   patch?: Einstellungen | null,
 ): { settings: Einstellungen; changed: string[] } {
-  const allowed = defaultSettings();
-  const changed: string[] = [];
   const target = settingsFor(state, tenantId);
-  for (const [key, value] of Object.entries(patch ?? {})) {
-    if (!(key in allowed)) continue;
-    const neu = neuerWert(key, value, allowed);
-    if (!neu) continue;
-    if (target[key] !== neu.value) changed.push(key);
-    target[key] = neu.value;
-  }
+  const { settings, changed } = einstellungenPatch(target, patch);
+  Object.assign(target, settings);
   return { settings: target, changed };
 }
 
@@ -109,21 +115,14 @@ export function deleteProfile(state: EinstellungenZustand, tenantId: string): bo
   return true;
 }
 
-export function calendarFor(state: EinstellungenZustand, tenantId: string): Termin[] {
-  return (state.calendar[tenantId] ??= []);
-}
-
-export function benachrichtigungHinzufuegen(
-  state: EinstellungenZustand,
-  { title, body, callId, reason = null }: { title: string; body: string; callId: string; reason?: string | null },
-): void {
-  state.notifications.unshift({
-    id: newId("nt"),
-    title,
-    body,
-    callId: callId || null,
-    reason,
-    at: jetztDatum().toISOString(),
-  });
-  state.notifications.splice(MAX_NOTIFICATIONS);
+export function neueBenachrichtigung({
+  title,
+  body,
+  reason = null,
+}: {
+  title: string;
+  body: string;
+  reason?: string | null;
+}): { id: string; title: string; body: string; reason: string | null; at: string } {
+  return { id: newId("nt"), title, body, reason, at: jetztDatum().toISOString() };
 }

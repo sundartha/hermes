@@ -41,8 +41,8 @@ async function placeCappedCall(t) {
   await srv.warteBis(t, async () => {
     const {
       rows: [zeile],
-    } = await srv.sql("SELECT frist_hoechstdauer_at FROM call WHERE id = $1", [body.callId]);
-    return zeile?.frist_hoechstdauer_at;
+    } = await srv.sql("SELECT faellig_um FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'", [body.callId]);
+    return zeile?.faellig_um;
   });
   stelleServerUhrVor(srv);
   const stand = await srv.warteBis(t, async () => {

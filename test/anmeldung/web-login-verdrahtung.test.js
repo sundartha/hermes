@@ -78,6 +78,7 @@ function makeStore({ tenants = [] } = {}) {
   const log = { saves: 0, calls: meldendeListe() };
   const base = {
     load: () => state,
+    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     save() {
       log.saves++;
     },
@@ -165,6 +166,7 @@ async function boot(overrides = {}) {
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
+    sendeAlarm: () => {},
     ...overrides.deps,
   };
   const capture = captureConsole();

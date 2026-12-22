@@ -36,6 +36,7 @@ function aufzeichnenderZeitplan() {
 async function hochfahren(runner, store) {
   const zeitplan = aufzeichnenderZeitplan();
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app: express(),
     config: webLoginBasisKonfiguration("https://api.workos.test"),
     store,

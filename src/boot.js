@@ -535,8 +535,7 @@ export async function healBootstrapStore({ config, store, messaging }) {
   return decision;
 }
 
-export function derivePlatformNumberBindings({ store }) {
-  const alertSender = resolveBootstrapAlertSender(store);
+export function derivePlatformNumberBindings({ store, alertSender }) {
   const open = syncPlatformBindings(store.load(), [
     {
       purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
@@ -628,7 +627,8 @@ export async function bootServer({
   ladeStoreOderBeende(store);
 
   await healBootstrapStore({ config, store, messaging });
-  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store }));
+  const alertSender = await resolveBootstrapAlertSender(store);
+  const openPlatformBindings = await store.mitPlattformBindungen(() => derivePlatformNumberBindings({ store, alertSender }));
   for (const finding of platformAlertSenderFindings({ openBindings: openPlatformBindings }))
     console.warn(`[boot] ${finding.message}`);
   assertBootGates(config, store, durableAudit);

@@ -99,7 +99,9 @@ afterEach(async () => {
   await umgebung.attrappe.close();
 }, GRENZE);
 
-const ANRUFZEILE_SQL = "SELECT status, failure_reason, frist_geld_at, ended_at FROM call WHERE id = $1";
+const ANRUFZEILE_SQL = `SELECT c.status, c.failure_reason, c.ended_at,
+    CASE WHEN f.faellig_um > c.answered_at::timestamptz THEN f.faellig_um END AS geld_geprueft_bis
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'geld' WHERE c.id = $1`;
 
 async function anrufzeile(callId) {
   const {
@@ -108,7 +110,7 @@ async function anrufzeile(callId) {
   return zeile;
 }
 
-const fristZeit = (zeile) => (zeile.frist_geld_at ? new Date(zeile.frist_geld_at).toISOString() : null);
+const fristZeit = (zeile) => (zeile.geld_geprueft_bis ? new Date(zeile.geld_geprueft_bis).toISOString() : null);
 
 function ruftAn(to) {
   const body = new URLSearchParams({ CallSid: `CA-7975-h4-${to.slice(-4)}`, From: ANRUFER, To: to }).toString();
@@ -141,7 +143,7 @@ async function anrufLaeuftInAnderemProzess({ id, tenantId, seitSekunden, hoechst
 const wacheHatGeprueft = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
     const zeile = await anrufzeile(callId);
-    return zeile.status !== "active" || zeile.frist_geld_at ? zeile : null;
+    return zeile.status !== "active" || zeile.geld_geprueft_bis ? zeile : null;
   });
 
 function vonDerWacheBeendet(zeile, warum) {
@@ -156,7 +158,7 @@ test(
     const hier = await eingehenderAnruf(KUNDENNUMMER);
     const erstePruefung = fristZeit(await umgebung.srv.warteBis(t, async () => {
       const zeile = await anrufzeile(hier);
-      return zeile.frist_geld_at ? zeile : null;
+      return zeile.geld_geprueft_bis ? zeile : null;
     }));
     assert.equal((await anrufzeile(hier)).status, "active", "Vorbedingung: mit 2 Restminuten laeuft der angenommene Anruf");
 

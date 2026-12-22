@@ -163,6 +163,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
   const handler = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
     store,
     audit: () => {},
@@ -278,6 +279,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const provisioner = fakeProvisioner();
   const eintraege = [];
   const handler = makeStripeWebhookRoute({
+    sendeAlarm: () => {},
     numberProvisioner: provisioner,
     nummernFreigabe,
     auditStore: { record: (eintrag) => { eintraege.push(eintrag); return Promise.resolve(); } },

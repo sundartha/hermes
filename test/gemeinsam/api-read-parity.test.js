@@ -50,6 +50,12 @@ function makeMockStore({ listSize = 1 } = {}) {
       ],
       usageEvents: [],
     }),
+    nummernbildVon: async (tenantId) => ({
+      numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, e164: "+4915200000001", status: NUMBER_STATUS.ACTIVE }].filter(
+        (nummer) => nummer.tenantId === tenantId,
+      ),
+      provisioningJobs: [],
+    }),
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     tenantSubscription: () => ({

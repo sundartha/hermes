@@ -289,6 +289,7 @@ async function portalPoolUeberWebLogin() {
     },
     () =>
       wireWebLogin({
+        sendeAlarm: () => {},
         app: express(),
         config: webLoginBasisKonfiguration("https://api.workos.test"),
         store: speicher,

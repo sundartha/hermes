@@ -7,7 +7,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const ZEITGRENZE_MS = 120_000;
 const SEKUNDE_MS = 1000;
 const SPIELRAUM_MS = 15 * SEKUNDE_MS;
-const AKTIVE_ANRUFZEILE_SQL = "SELECT started_at, max_duration_s, frist_hoechstdauer_at FROM call WHERE status = 'active'";
+const AKTIVE_ANRUFZEILE_SQL = `SELECT c.started_at, c.max_duration_s, f.faellig_um AS hoechstdauer_um
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.status = 'active'`;
 
 async function starteHermes(t) {
   const srv = await starteHermesAufPglite({ seed: seedState() });
@@ -16,7 +17,7 @@ async function starteHermes(t) {
 }
 
 const alsAnruf = (zeile) =>
-  zeile && { startedAt: zeile.started_at, maxDurationS: zeile.max_duration_s, fristHoechstdauerAt: zeile.frist_hoechstdauer_at && new Date(zeile.frist_hoechstdauer_at).toISOString() };
+  zeile && { startedAt: zeile.started_at, maxDurationS: zeile.max_duration_s, fristHoechstdauerAt: zeile.hoechstdauer_um && new Date(zeile.hoechstdauer_um).toISOString() };
 
 test("Eingehender Anruf: die Hoechstdauer-Frist steht an der Anrufzeile, genau eine Hoechstdauer nach dem Start", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermes(t);

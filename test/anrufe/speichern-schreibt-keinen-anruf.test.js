@@ -211,7 +211,6 @@ test("Speichern H5-8: die Kennung steht in der Zeile; auf einen bestaetigt angel
 });
 
 const NUTZUNG_SCHREIBEN = /\busage\b/;
-const POSTEINGANG_SCHREIBEN = /\bnotification\b/;
 const KONVERSATION_SETZEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1";
 const KONVERSATION_VON_A = "konversation-h5-anruf-a";
 const FREMDE_KONVERSATION = "konversation-h5-niemand";
@@ -289,20 +288,6 @@ test("Speichern H5-9b: scheitert nur das Schreiben der Nutzung, lehnt drainFlush
   await a.save();
 
   await assert.rejects(a.drainFlushes(), (fehler) => fehler === nutzungFehler, "scheitert nur die Nutzung, meldet drainFlushes() genau deren Fehler");
-  await pruefeAnrufUnberuehrt(fall);
-  await pruefeErholung(a, stoerung);
-});
-
-test("Speichern H5-9c: scheitert nur das Schreiben des Posteingangs, lehnt drainFlushes() mit genau diesem Fehler ab", async () => {
-  const fall = await mitStoerbaremAnruf();
-  const { a, stoerung } = fall;
-  const posteingangFehler = new Error("posteingang abgelehnt h5-9c");
-  stoerung.schreiber = [{ muster: POSTEINGANG_SCHREIBEN, fehler: posteingangFehler }];
-
-  a.addNotification("Hinweis h5-9c", "Benachrichtigung ohne Anruf");
-  await a.save();
-
-  await assert.rejects(a.drainFlushes(), (fehler) => fehler === posteingangFehler, "scheitert nur der Posteingang, meldet drainFlushes() genau dessen Fehler");
   await pruefeAnrufUnberuehrt(fall);
   await pruefeErholung(a, stoerung);
 });

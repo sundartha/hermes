@@ -99,6 +99,7 @@ async function hermesStarten(t, pg, nummern) {
   const plaene = [];
   const kaeufe = [];
   const { zeitplaeneAnmelden } = await wireWebLogin({
+    sendeAlarm: () => {},
     app,
     config,
     store: pg.store,

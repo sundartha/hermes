@@ -5,9 +5,10 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 
 export const MANDANT = "t_start_h7b";
 const ANRUFE_LESEN = "SELECT * FROM call WHERE tenant_id = $1";
+const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
 const ZAEHLER = { gelesen: 0, rueckfrageImGespraech: false };
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
-export const GELESENE_ANFRAGEN = [];
+export const GELESEN_BEI_DER_UEBERNAHME = [];
 
 export const BEENDETER_ANRUF = "call_h7b_beendet";
 export const BEANTWORTETER_ANRUF = "call_h7b_beantwortet";
@@ -18,32 +19,35 @@ const ANRUF_EINFUEGEN = `INSERT INTO call (id, tenant_id, stream_token, directio
   VALUES ($1, $2, 'token', 'outbound', $6, $3, 3600, $4::jsonb, $5)`;
 
 function zaehlendeDatenbank(db, scheiterndAb, nachNeuemAnruf) {
+  const beobachtet = (ausfuehren) => async (text, ...rest) => {
+    if (String(text).includes(LAUFENDE_ANRUFE_LESEN)) {
+      ZAEHLER.gelesen += 1;
+      if (ZAEHLER.gelesen === nachNeuemAnruf) await anrufNurInDerDatenbank(db);
+      if (ZAEHLER.gelesen > scheiterndAb) throw new Error(LESEFEHLER);
+    }
+    if (String(text).startsWith(ANRUFE_LESEN) && ZAEHLER.gelesen > LESEN_VOR_DEN_RUECKFRAGEN) GELESEN_BEI_DER_UEBERNAHME.push(String(text));
+    return ausfuehren(text, ...rest);
+  };
   return new Proxy(db, {
     get(ziel, name) {
-      if (name !== "query") return Reflect.get(ziel, name).bind(ziel);
-      return async (text, params) => {
-        if (String(text).startsWith(ANRUFE_LESEN)) {
-          ZAEHLER.gelesen += 1;
-          GELESENE_ANFRAGEN.push(String(text));
-          if (ZAEHLER.gelesen === nachNeuemAnruf) await anrufNurInDerDatenbank(ziel);
-          if (ZAEHLER.gelesen > scheiterndAb) throw new Error(LESEFEHLER);
-        }
-        return ziel.query(text, params);
-      };
+      const wert = Reflect.get(ziel, name).bind(ziel);
+      return name === "query" || name === "exec" ? beobachtet(wert) : wert;
     },
   });
 }
 
 async function anrufNurInDerDatenbank(db) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   const fragen = (status) => JSON.stringify([{ ...OFFENE_FRAGE, status }]);
   const jetzt = new Date().toISOString();
-  await db.query(ANRUF_EINFUEGEN, [FREMDER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "active"]);
-  await db.query(ANRUF_EINFUEGEN, [BEENDETER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "completed"]);
-  await db.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
-  if (!ZAEHLER.rueckfrageImGespraech) return;
-  const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
-  await db.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
+  await db.transaction(async (tx) => {
+    await tx.query(`SELECT set_config('app.current_tenant', $1, true)`, [MANDANT]);
+    await tx.query(ANRUF_EINFUEGEN, [FREMDER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "active"]);
+    await tx.query(ANRUF_EINFUEGEN, [BEENDETER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "completed"]);
+    await tx.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
+    if (!ZAEHLER.rueckfrageImGespraech) return;
+    const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
+    await tx.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
+  });
 }
 
 export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rueckfrageImGespraech = false, beiMeldung = () => {} } = {}) {
@@ -51,6 +55,7 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
     SESSION_SECRET: "start-h7b-signierwert",
   });
   ZAEHLER.gelesen = 0;
+  GELESEN_BEI_DER_UEBERNAHME.length = 0;
   ZAEHLER.rueckfrageImGespraech = rueckfrageImGespraech;
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
@@ -92,5 +97,5 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
   return { ...ergebnis, db, meldungen };
 }
 
-export const LESEN_VOR_DEN_RUECKFRAGEN = 5;
+export const LESEN_VOR_DEN_RUECKFRAGEN = 1;
 export const LESEFEHLER = "Start ohne Datenbank (h7b-test)";
