@@ -169,7 +169,7 @@ function vorDerFreigabe(t, lesen, was) {
   });
 }
 
-test("Haengt das Speichern, liest das Minuten-Tor vor dem Anruf die Restminuten trotzdem aus der Datenbank und laesst den Kunden mit 20 Restminuten zu", GRENZE, async (t) => {
+test("Haengt das Speichern, liefert liesRestminuten (Lesung fuer Minuten-Tor und eingehenden Anruf) trotzdem 20 Restminuten aus der Datenbank", GRENZE, async (t) => {
   const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
   await speichernHaengt(t, a);
 
@@ -178,7 +178,7 @@ test("Haengt das Speichern, liest das Minuten-Tor vor dem Anruf die Restminuten 
   assert.equal(rest, KONTINGENT - 10, "30 Minuten Kontingent, 10 gebucht: 20 Restminuten, der Anruf wird zugelassen bzw. angenommen");
 });
 
-test("Haengt das Speichern, meldet die Minuten-Wache den laufenden Anruf eines Kunden mit Restminuten nicht als erschoepft", GRENZE, async (t) => {
+test("Haengt das Speichern, liefert liesRestsekunden (Lesung der Minuten-Wache) trotzdem 1200 Restsekunden aus der Datenbank", GRENZE, async (t) => {
   const { a } = await zweiInstanzen({ gebuchtInPeriode: 10 });
   await speichernHaengt(t, a);
 
@@ -292,6 +292,24 @@ test("Bucht Instanz B 5 Minuten, zeigen Selbstbedienung und /api/state auf Insta
 
   assert.deepEqual(quota, { includedMinutes: KONTINGENT, usedMinutes: 17, remainingMinutes: 13, exhausted: false }, "A zeigt die Buchung von B");
   assert.equal(prozent, 56, "17 von 30 Minuten sind 56 %");
+});
+
+const HTTP_SERVERFEHLER = 500;
+const ANZEIGE_WEGE = ["/api/self-service/state", "/api/state", "/api/self-service/billing/status"];
+
+test("Scheitert das Lesen der gebuchten Minuten, antworten Selbstbedienung, /api/state und Abo-Status mit einem Fehler statt mit erfundenen Minutenwerten", GRENZE, async (t) => {
+  const { a, anmeldung } = await zweiInstanzen({ gebuchtInPeriode: 12 });
+  const basis = await anzeigeServer(t, { store: a.store, anmeldung });
+  for (const weg of ANZEIGE_WEGE) {
+    const antwort = await request("GET", `${basis}${weg}`, { cookie: anmeldung.cookie });
+    assert.equal(antwort.status, HTTP_OK, `Vorbedingung: ${weg} antwortet ohne Stoerung`);
+  }
+  a.stoeren(LESEN_AUS_NUTZUNGSEREIGNISSEN);
+
+  for (const weg of ANZEIGE_WEGE) {
+    const antwort = await request("GET", `${basis}${weg}`, { cookie: anmeldung.cookie });
+    assert.equal(antwort.status, HTTP_SERVERFEHLER, `${weg}: der Lesefehler wird weitergereicht, die Anfrage haengt nicht und zeigt keine Minuten`);
+  }
 });
 
 async function abfragenFuerRestminuten(instanz) {

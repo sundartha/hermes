@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { once } from "node:events";
 import fs from "node:fs";
 import pg from "pg";
@@ -48,6 +49,7 @@ function alsDienst(db, { mandant, text, werte }) {
 const beobachter = new Map();
 const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
+const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
@@ -63,6 +65,10 @@ function anfragenBeobachten() {
   const Unbeobachtet = pg.Pool;
   pg.Pool = class BeobachteterPool extends Unbeobachtet {
     async connect() {
+      if (speicherHalt.tor && speicherHalt.kontext.getStore()) {
+        speicherHalt.erreicht();
+        await speicherHalt.tor;
+      }
       const verbindung = await super.connect();
       const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
       return {
@@ -111,6 +117,24 @@ const AUFTRAEGE = Object.freeze({
   },
   async anfragenGezaehlt(_datenbank, { kennung }) {
     return beobachter.get(kennung).anzahl;
+  },
+  async speichernAnhalten() {
+    const { save } = await import("../../src/store.js");
+    const erreicht = new Promise((erfuellen) => {
+      speicherHalt.erreicht = erfuellen;
+    });
+    speicherHalt.tor = new Promise((erfuellen) => {
+      speicherHalt.freigeben = erfuellen;
+    });
+    speicherHalt.gespeichert = speicherHalt.kontext.run(true, () => save());
+    await erreicht;
+    return true;
+  },
+  async speichernFreigeben() {
+    speicherHalt.tor = null;
+    speicherHalt.freigeben?.();
+    await speicherHalt.gespeichert;
+    return true;
   },
 });
 
