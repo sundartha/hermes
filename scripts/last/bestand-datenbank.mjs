@@ -6,6 +6,7 @@ const GRUPPE_GROESSE = 200;
 export const LOESCHEN_GRUPPE = 100;
 const LOESCHEN_ABFRAGE_FRIST_MS = 1_800_000;
 const GRUND_NICHT_AUSGESETZT = "staging_nicht_ausgesetzt";
+const GRUND_FRIST = "loeschfrist_abgelaufen";
 const GRUND_NICHT_ERREICHBAR = "datenbank_nicht_erreichbar";
 const GRUND_FEHLER = "datenbank_fehler";
 const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
@@ -113,7 +114,7 @@ async function loescheGruppe(verbindung, { tabellen, mandanten, vorCommit }) {
   }
 }
 
-export function loescheBestand(verbindung, { vorCommit }) {
+export function loescheBestand(verbindung, { vorCommit, weiter = () => true }) {
   return fest(async () => {
     const mandanten = await testmandanten(verbindung);
     const { rows } = await verbindung.query(TABELLEN_SQL);
@@ -122,6 +123,7 @@ export function loescheBestand(verbindung, { vorCommit }) {
     await verbindung.query(`SET statement_timeout = ${LOESCHEN_ABFRAGE_FRIST_MS}`);
     try {
       for (let ab = 0; ab < mandanten.length; ab += LOESCHEN_GRUPPE) {
+        if (!weiter()) throw new BestandDatenbankFehler(GRUND_FRIST);
         await loescheGruppe(verbindung, { tabellen, mandanten: mandanten.slice(ab, ab + LOESCHEN_GRUPPE), vorCommit });
       }
     } finally {

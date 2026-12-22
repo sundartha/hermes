@@ -120,6 +120,9 @@ jobs:
   loeschen:
     name: Bestand löschen
     if: ${{ inputs.bestand == 'loeschen' }}
+    concurrency:
+      group: staging-push
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:

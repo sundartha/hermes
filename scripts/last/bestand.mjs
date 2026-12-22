@@ -19,6 +19,7 @@ const RENDER_ADRESSE = "https://api.render.com/v1";
 const STAGING_DIENST = "hermes-staging";
 const WARTE_TAKT_MS = 5000;
 const WARTE_FRIST_MS = 600_000;
+const LOESCHEN_FRIST_MS = 14_400_000;
 const NACHLAUF_MS = 60_000;
 const HEALTHZ_FRIST_MS = 15_000;
 const HTTP_OK = 200;
@@ -208,21 +209,23 @@ async function setzeAus(kontext, render, basis) {
   await kontext.warten(NACHLAUF_MS);
 }
 
-async function versucheFortsetzen(render, gesendet) {
+async function versucheFortsetzen(render, { gesendet, versucht }) {
+  let status;
   try {
-    if (!gesendet || (await render.istAusgesetzt())) await render.fortsetzen();
-    return true;
+    status = await render.ausgesetztStatus();
+    if (status === true) await render.fortsetzen();
   } catch {
-    return gesendet;
+    return { gesendet, versucht: versucht || status === true };
   }
+  return { gesendet: status === true || gesendet || (status === false && !versucht), versucht: versucht || status === true };
 }
 
 async function setzeFort(kontext, { render, basis, commit }) {
-  let gesendet = false;
+  let zustand = { gesendet: false, versucht: false };
   return warteBis(kontext, async () => {
-    gesendet = await versucheFortsetzen(render, gesendet);
+    zustand = await versucheFortsetzen(render, zustand);
     const antwort = await healthzAntwort(kontext, basis);
-    return gesendet && antwort.oben && antwort.commit === commit;
+    return zustand.gesendet && antwort.oben && antwort.commit === commit;
   });
 }
 
@@ -250,11 +253,12 @@ async function loescheMitAussetzen(kontext, datenbank, { werte, basis }) {
   const render = await kontext.oeffneRender(werte.renderSchluessel);
   const ergebnis = { geloescht: 0, grund: "", hermesZurueck: false };
   const vorher = await healthzAntwort(kontext, basis);
+  const frist = kontext.jetztMs() + LOESCHEN_FRIST_MS;
   if (!vorher.oben || typeof vorher.commit !== "string" || vorher.commit === "") abbruch("stand_unbekannt");
   try {
     if (kontext.umgebung.GITHUB_OUTPUT) kontext.haengeAn(kontext.umgebung.GITHUB_OUTPUT, "ausgesetzt=true\n");
     await setzeAus(kontext, render, basis);
-    ergebnis.geloescht = await datenbank.loescheBestand({ vorCommit: () => render.istAusgesetzt() });
+    ergebnis.geloescht = await datenbank.loescheBestand({ vorCommit: () => render.istAusgesetzt(), weiter: () => kontext.jetztMs() < frist });
   } catch (fehler) {
     ergebnis.grund = String(fehler?.message ?? "fehler").replace(ABBRUCH_VORSATZ, "");
   }

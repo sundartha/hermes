@@ -181,7 +181,8 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     fortsetzen: () => anfrage(dienst + "/resume", { methode: "POST", kopf }),
     async ausgesetztStatus() {
       const { status, daten } = await anfrage(dienst, { kopf });
-      return status === HTTP_OK ? daten?.suspended === "suspended" : null;
+      if (status !== HTTP_OK || !["suspended", "not_suspended"].includes(daten?.suspended)) return null;
+      return daten.suspended === "suspended";
     },
     async istAusgesetzt() {
       return (await this.ausgesetztStatus()) === true;
