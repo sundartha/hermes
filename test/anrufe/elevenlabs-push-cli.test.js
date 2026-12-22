@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -16,6 +16,7 @@ const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const SKRIPT = join(WURZEL, "scripts", "push-elevenlabs.mjs");
 const ZUORDNUNG = join(WURZEL, "elevenlabs", "agents.json");
 const PAKET = join(WURZEL, "package.json");
+const REPO_DATEIEN = [ZUORDNUNG, join(WURZEL, "elevenlabs", "agent_configs", "staging.json"), join(WURZEL, "elevenlabs", "agent_configs", "produktion.json")];
 const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
 const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
 const AGENT_PFAD = "/v1/convai/agents/";
@@ -69,8 +70,9 @@ async function elevenLabsAttrappe(t, { patchStatus = HTTP_OK, rueckleseOhneSpeed
   return { url: attrappe.url, anfragen };
 }
 
-function push({ agentId, schluessel, basis, argumente = [] }) {
+function push({ agentId, schluessel, basis, argumente = [], temp }) {
   const umgebung = kindUmgebung({
+    ...(temp ? { TMPDIR: temp } : {}),
     NODE_ENV: "test",
     PATH: `${SICHERHEIT}${delimiter}${process.env.PATH}`,
     ELEVENLABS_AGENT_ID: agentId,
@@ -152,6 +154,37 @@ test("elevenlabs:push endet mit Exit 0 und nennt conversation_config.tts.speed, 
   assert.ok(lauf.ausgabe.includes("conversation_config.tts.speed"), `die Ausgabe nennt das nicht uebernommene Feld, bekam:\n${lauf.ausgabe}`);
   assert.equal(lauf.ausgabe.includes(SCHLUESSEL), false, "die Ausgabe nennt den Schluesselwert nicht");
 });
+
+function stempel() {
+  return REPO_DATEIEN.map((datei) => ({ datei, inhalt: readFileSync(datei, "utf8"), mtimeNs: statSync(datei, { bigint: true }).mtimeNs }));
+}
+
+function leererTempOrdner(t) {
+  const ordner = mkdtempSync(join(tmpdir(), "push-cli-tmpdir-"));
+  t.after(() => rmSync(ordner, { recursive: true, force: true }));
+  return ordner;
+}
+
+const REPO_UNBERUEHRT = [
+  { fall: "nach einer Uebertragung mit Exit 0", patchStatus: HTTP_OK, exitNull: true },
+  { fall: "nach einer Uebertragung, die ElevenLabs mit HTTP 500 ablehnt", patchStatus: HTTP_FEHLER, exitNull: false },
+];
+
+for (const { fall, patchStatus, exitNull } of REPO_UNBERUEHRT) {
+  test(`elevenlabs:push schreibt nicht in den Repo-Ordner ${fall}: agents.json und beide Agent-Dateien behalten Inhalt und Aenderungszeit, der Temp-Ordner ist danach leer`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const temp = leererTempOrdner(t);
+    const vorher = stempel();
+    const attrappe = await elevenLabsAttrappe(t, { patchStatus });
+    const lauf = await push({ agentId: STAGING_ID, schluessel: SCHLUESSEL, basis: attrappe.url, temp });
+    assert.equal(attrappe.anfragen.filter((anfrage) => anfrage.methode === "PATCH").length, 1, `das PATCH wurde gesendet, Ausgabe:\n${lauf.ausgabe}`);
+    assert.equal(lauf.code === 0, exitNull, `Exit ${exitNull ? "0" : "ungleich 0"} erwartet, bekam ${lauf.code}, Ausgabe:\n${lauf.ausgabe}`);
+    for (const [index, nachher] of stempel().entries()) {
+      assert.equal(nachher.inhalt, vorher[index].inhalt, `${nachher.datei} hat nach dem Push denselben Inhalt`);
+      assert.equal(nachher.mtimeNs, vorher[index].mtimeNs, `${nachher.datei} wurde beim Push nicht neu geschrieben (Aenderungszeit unveraendert)`);
+    }
+    assert.deepEqual(readdirSync(temp), [], "der Push raeumt seinen Arbeitsordner im TMPDIR wieder weg");
+  });
+}
 
 test("package.json fuehrt @elevenlabs/cli fest in Version 1.18.0 unter dependencies, und elevenlabs:push startet scripts/push-elevenlabs.mjs", () => {
   const paket = JSON.parse(readFileSync(PAKET, "utf8"));
