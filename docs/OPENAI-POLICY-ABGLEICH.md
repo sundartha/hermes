@@ -258,13 +258,10 @@ nie gemessen.
     (`src/research/in-call.ts#LOOK_UP_TOOL_NAME`), auf dem Budget-/Telnyx-Weg (`src/claude.js#lookUpToolDef.name`) und auf
     dem Sprach-Agenten-Weg ueber einen Webhook (`src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup`).
     Voraussetzungen: Schalter `LOOKUP_ENABLED` (`src/config.ts#rawConfig.lookupEnabled`, Code-Default aus), ein
-    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`) und das Profil-Recht
-    `allowLookup` (`src/research/in-call.ts#lookupProviderFor.tenantAllows`); nur ausgehende Anrufe
+    hinterlegter Schluessel fuer Exa (`src/research/registry.ts#inCallSearchProvider`); ein Tarif- oder Profil-Recht gibt es nicht; nur ausgehende Anrufe
     (`src/research/in-call.ts#lookupProviderFor`, Sprach-Agenten-Weg `src/research/registry.ts#elevenLabsLookupProviderFor`); auf dem
     Budget-/Telnyx-Weg zusaetzlich der Assistenten-Kontext (`src/research/in-call.ts#lookupProviderFor`).
-    Das Profil der bezahlten Tarife traegt das Recht im Code nicht (`src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`), das
-    Profil des Betreiber-Mandanten schon (`src/begriffe/profil.ts#OWNER_PROFILE.allowLookup`); welche gespeicherten
-    Profile es in Produktion tragen, ist hier nicht gemessen. Anbieter ist Exa
+    Anbieter ist Exa
     (`src/research/registry.ts#IN_CALL_PROVIDER`), hoechstens zwei Suchen je Anruf
     (`src/research/registry.ts#LOOKUP_MAX_PER_CALL`).
   - Die Suchanfrage des Nachschlags formuliert das Gespraechsmodell frei aus dem laufenden
@@ -272,7 +269,7 @@ nie gemessen.
     (`src/research/lookup-guard.ts#sanitizeLookupQuery`) verwirft Anfragen mit Ziffernfolgen ab fuenf
     Stellen (`src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX`), mit E-Mail-Adressen, mit der Zielnummer oder
     mit woertlichen Zitaten aus dem Transkript, und kuerzt auf 120 Zeichen
-    (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`),
+    (`src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen
     koennen also an Exa gehen. Auf dem Sprach-Agenten-Weg schreibt der Server das Transkript
     erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
@@ -607,7 +604,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Roh-Transkript eines Diagnose-Anrufs an die eigene hinterlegte Nummer | wie oben, Markierung `diagnostic` | nachtraegliche Analyse | 7 Tage (`src/config.ts#rawConfig.diagnosticRetentionDays`). Aufbewahrung per Default AN: ohne Angabe behaelt der Server das Transkript, nur ein ausdrueckliches `diagnostic=false` bei `place_call` verhindert es (Opt-out, `src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted`). Die eigene hinterlegte Nummer ist nur auf Format und Land geprueft, NICHT darauf, dass sie dem Nutzer gehoert (`src/anrufe/diagnostic-retention.ts#diagnosticRetentionGranted`); hat ein Nutzer eine fremde Nummer hinterlegt, ist es das Roh-Transkript eines Dritten | wie oben; insbesondere bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` fuer die ganze Frist (`src/mcp-tools.js#pickCallStatus.last_transcript_lines`, `src/anrufe/diagnostic-retention.ts#keepsTranscriptForDiagnosis`) |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
 | Woertliche Zitate im Ergebnis | `result.evidence` | Beleg zur Ergebnis-Karte | Code-Default 0 = Funktion aus, es wird nichts erhoben (`src/config.ts#rawConfig.evidenceRetentionDays`) | - |
-| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | erledigte: 30 Tage; OFFENE unbefristet (`src/store/state-ops.js#keepActionItem`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
+| Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
 | Benachrichtigungen | Tabelle `notification` (`src/db/migrations/0001_ausgang.sql#notification`) | Hinweise an den Nutzer | 30 Tage | - |
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/state-ops.js#takeInboxEntries`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
@@ -709,8 +706,7 @@ Einwilligungsformel sind Sache des Rechtstextes.
   antwortet trotzdem mit den gespeicherten Einstellungen (`src/self-service-routes.js#router.post("/api/self-service/settings")`) und
   nennt die Ablehnung nur im Audit-Log (`src/self-service-routes.js#router.post("/api/self-service/settings")`). Umstellen kann es
   nur der Betreiber durch einen Eingriff im Datenbestand.
-- Konto loeschen: keine Route. Die einzige DELETE-Route im Self-Service betrifft
-  Newsletter-Empfaenger (`src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients")`). Der Code sagt selbst, dass die
+- Konto loeschen: keine Route. Im Self-Service gibt es keine DELETE-Route. Der Code sagt selbst, dass die
   Loeschung keinen Endpunkt hat (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`); es gibt dafuer nur ein
   Betreiber-Skript (`scripts/erase-tenant.js`).
 - Datenexport: `GET /api/tenant-data/export` existiert, ist aber nur fuer den lokalen,
@@ -781,8 +777,7 @@ bestehende Durchsetzung.
    Ziel: Entscheidung des Betreibers: ob eine serverseitige Sperre fuer Mandate in diesen
    Bereichen gebaut wird.
 6. **Keine Loeschfrist** fuer Audit-Log (`src/db/migrations/0001_ausgang.sql#audit_log`), Nutzungs- und
-   Kostendaten (`src/db/migrations/0001_ausgang.sql#usage_event`), Konten (`src/db/migrations/0001_ausgang.sql#account`); offene Aufgaben
-   unbefristet (`src/store/state-ops.js#keepActionItem`). Klauseln: "data retention timelines",
+   Kostendaten (`src/db/migrations/0001_ausgang.sql#usage_event`), Konten (`src/db/migrations/0001_ausgang.sql#account`). Klauseln: "data retention timelines",
    "Data practices".
    Ziel: Entscheidung des Betreibers: Loeschfristen je Datenart.
 7. **Keine Loeschung und keine Auskunft im Self-Service** (`src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export")`). Klausel: "any controls offered to your users".
@@ -794,7 +789,7 @@ bestehende Durchsetzung.
    `src/anrufe/routen/api-calls.ts#router.post("/api/calls")`); (b) Nachschlag im Anruf: bei eingeschaltetem Nachschlag
    gehen vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech mit dem Angerufenen an
    Exa, gefiltert nur nach Ziffernfolgen, E-Mail, Zielnummer und woertlichem Zitat, ohne
-   Namensfilter (`src/research/lookup-guard.ts#sanitizeLookupQuery`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup`).
+   Namensfilter (`src/research/lookup-guard.ts#sanitizeLookupQuery`).
    Klausel: "If a tool sends data outside the current environment ..., this must be clear
    from the tool definition."
    Ziel: bewusst nicht umgesetzt: die Beschreibung von `place_call`
@@ -946,7 +941,7 @@ src/config.ts#rawConfig.diagnosticRetentionDays | fallback: 7
 src/db/migrations/0001_ausgang.sql#call | result JSONB
 src/config.ts#rawConfig.evidenceRetentionDays | fallback: 0
 src/db/migrations/0001_ausgang.sql#action_item | CREATE TABLE IF NOT EXISTS action_item
-src/store/state-ops.js#keepActionItem | const keepActionItem = (a) => !a.done || a.createdAt >= cutoff;
+src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL | const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
 src/db/migrations/0001_ausgang.sql#notification | CREATE TABLE IF NOT EXISTS notification
 src/db/migrations/0001_ausgang.sql#call | inbox_entry_at
 src/store/state-ops.js#takeInboxEntries | includeSeen || !call.inboxSeenAt
@@ -970,7 +965,6 @@ src/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
 src/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
 src/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
-src/self-service-routes.js#router.delete("/api/self-service/newsletter-recipients") | router.delete("/api/self-service/newsletter-recipients"
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly
 src/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.briefing | Only the context this call needs
@@ -990,18 +984,15 @@ src/claude.js#lookUpToolDef.name | name: LOOK_UP_TOOL_NAME
 src/anrufe/routen/webhooks-elevenlabs.ts#preflightLookup | const sanitized = sanitizeLookupQuery(query, call);
 src/config.ts#rawConfig.lookupEnabled | lookupEnabled: boolEnv("LOOKUP_ENABLED", process.env.LOOKUP_ENABLED, { fallback: false })
 src/research/registry.ts#inCallSearchProvider | if (!config.research.exaApiKey) return null;
-src/research/in-call.ts#lookupProviderFor.tenantAllows | allowLookup === true
 src/research/in-call.ts#lookupProviderFor | if (call.direction !== "outbound") return null;
 src/research/registry.ts#elevenLabsLookupProviderFor | if (call?.direction !== "outbound") return null;
 src/research/in-call.ts#lookupProviderFor | assistantContextEnabled !== true
-src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup | allowLookup: false,
-src/begriffe/profil.ts#OWNER_PROFILE.allowLookup | allowLookup: true
 src/research/registry.ts#IN_CALL_PROVIDER | IN_CALL_PROVIDER = RESEARCH_PROVIDER.EXA_SEARCH
 src/research/registry.ts#LOOKUP_MAX_PER_CALL | export const LOOKUP_MAX_PER_CALL = 2;
 src/research/lookup-guard.ts#sanitizeLookupQuery | export function sanitizeLookupQuery(
 src/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
 src/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120
-src/begriffe/plans.ts#PAID_PLAN_PROFILE.allowLookup | hat aber KEINEN Namensfilter
+src/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/web-auth.js#makeOidc.exchange.claims | firstName: user.first_name

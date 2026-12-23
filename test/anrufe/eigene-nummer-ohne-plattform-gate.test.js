@@ -8,6 +8,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makePgTestStore, starteHermesAufPglite, legeMandantAn } from "../pg-helpers.js";
 import { seedState } from "../helpers.js";
+import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -119,21 +120,17 @@ test("Start: PLATFORM_ANI_E164 wird nicht mehr gelesen, keine Warnung dazu im Lo
 });
 
 test("Nummerntausch: eine Nummer, die dem alten PLATFORM_ANI_E164 gleicht, ist wie jede Mandanten-Nummer ein Kandidat", async () => {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: "t_tausch", status: "active" });
+  const { store, db } = await makePgTestStore();
   await legeMandantAn(store, "t_tausch");
-  state.numbers.push({
+  await nummerEinfuegen(db, {
     id: "num_t_tausch",
     tenantId: "t_tausch",
     e164: ALTE_NUMMER,
-    provider: "telnyx",
     status: "active",
     providerNumberId: "pnum_alt",
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   });
+  await store.init();
   const zeilen = [];
   const anbieter = {
     searchNumbers: async () => [{ e164: "+12025550100" }],

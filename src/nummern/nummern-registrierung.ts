@@ -1,5 +1,5 @@
 import { anfrage } from "../utils/anfrage.ts";
-import { elevenlabsNummernKonto } from "./nummern-konto-port.ts";
+import { elevenlabsNummernKonto } from "../elevenlabs/registry.ts";
 import { e164Endung, istNichtLeererString, zugangsFingerabdruck } from "../begriffe/inbound-path-decision.ts";
 import { leseTrunkBeleg, trunkSweepHindernis } from "./inbound-trunk-beleg.ts";
 

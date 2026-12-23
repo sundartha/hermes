@@ -17,7 +17,6 @@ import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts"
 import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { MS_PER_DAY, MS_PER_HOUR } from "../utils/timer.ts";
 import {
@@ -26,6 +25,7 @@ import {
   runContractEndCleanupSweep,
   runStuendlicherAbgleich,
   runCancellationMailSweep,
+  mountWiderruf,
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
@@ -38,6 +38,18 @@ import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
 const limitJeInstanz = () =>
   anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
+
+const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
+
+function verdrahteWiderruf({ app, runner, mailer, config }) {
+  mountWiderruf({
+    app,
+    runner,
+    mailer,
+    publicUrl: config.server.publicUrl,
+    versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
+  });
+}
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
@@ -113,7 +125,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     store,
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
-    auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+    auditStore, sipRegistrar: nummern?.sipRegistrar,
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
@@ -185,6 +197,7 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
+  verdrahteWiderruf({ app, runner: portalRunner, mailer, config });
 
   if (isSelfServiceLive(config)) {
     app.use(
@@ -202,7 +215,7 @@ export async function wireWebLogin({
         sessions,
         numberProvisioner: telnyxProvisioner,
         nummernFreigabe: nummern?.freigabe,
-        sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+        sipRegistrar: nummern?.sipRegistrar,
       }),
     );
   }
@@ -211,7 +224,7 @@ export async function wireWebLogin({
     store, accounts, sessions, audit, provision, billing: stripeBilling, mailer,
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
-    auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+    auditStore, sipRegistrar: nummern?.sipRegistrar,
   };
   app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
 

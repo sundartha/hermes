@@ -105,8 +105,8 @@ test("Betreiber-Kanal (keine Identitaet): Owner-Pfad passiert via Boot-Seed id_v
     const call = (await outboundCalls(srv))[0];
     assert.equal(call.tenantId, BOOTSTRAP_TENANT_ID);
     assert.equal(call.from, OWNER_NUMBER);
-    const owner = (await srv.leseSpeicher()).tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
-    assert.equal(owner.kycLevel, "id_verified", "seedBootstrapKyc heilte den Owner beim Boot");
+    const { rows: [owner] } = await srv.sql("SELECT kyc_level FROM tenant WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
+    assert.equal(owner.kyc_level, "id_verified", "der Start setzt den Owner in der Datenbank auf id_verified");
   } finally {
     await srv.stop();
   }

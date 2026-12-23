@@ -13,7 +13,6 @@ const DOPPELTE_NAMEN = [
   "pendingConsult",
   "tenantActiveSubscriber",
   "tenantInactive",
-  "tenantStripe",
   "tenantSubscription",
 ];
 

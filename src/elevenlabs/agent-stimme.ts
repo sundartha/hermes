@@ -5,7 +5,7 @@ const ELEVENLABS_ORDNER = "../../elevenlabs/";
 const ZUORDNUNG_PFAD = `${ELEVENLABS_ORDNER}agents.json`;
 const STANDARD_DATEI = "agent_configs/staging.json";
 
-type Konfiguration = Record<string, unknown> & { tts?: VorlagenTts; agent?: { prompt?: { prompt?: string } } };
+type Konfiguration = Record<string, unknown> & { tts: VorlagenTts; agent?: { prompt?: { prompt?: string } } };
 
 interface AgentDatei {
   conversation_config: Konfiguration;
@@ -23,6 +23,7 @@ export interface VorlagenTts {
   stability?: number;
   similarity_boost?: number;
   speed?: number;
+  expressive_mode?: boolean;
 }
 
 export type StimmEinstellungen = Readonly<{
@@ -54,12 +55,15 @@ export function agentTtsModell(): string | undefined {
   return stimmeAusVorlage(vorlagenKonfiguration().tts).model;
 }
 
+export function agentAusdrucksmodus(): boolean {
+  return vorlagenKonfiguration().tts.expressive_mode === true;
+}
+
 export function agentStimme(): AgentStimme {
   return stimmeAusVorlage(vorlagenKonfiguration().tts);
 }
 
-export function stimmeAusVorlage(tts: VorlagenTts | undefined): AgentStimme {
-  if (!tts) return {};
+export function stimmeAusVorlage(tts: VorlagenTts): AgentStimme {
   const { model_id: model, stability, similarity_boost: similarityBoost, speed } = tts;
   return {
     ...(model === undefined ? {} : { model }),

@@ -181,9 +181,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   const anfrage = aboEnde();
   const antwort = { statusCode: null, status(code) { this.statusCode = code; return this; }, json() { return this; } };
   await handler({ rawBody: Buffer.from(anfrage.body), headers: anfrage.headers }, antwort);
-  const nachher = store.load();
-  const mandant = nachher.tenants.find((eintrag) => eintrag.id === BOOTSTRAP_MANDANT);
-  assert.equal(mandant.numberReleasePending, true);
+  assert.equal((await store.contractEndCleanupPending(BOOTSTRAP_MANDANT)).numberReleasePending, true);
   assert.deepEqual(provisioner.log, []);
   assert.equal(await nummernStatus(store, "num_halt"), "active");
 });
@@ -309,7 +307,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const anfrage = aboEnde();
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
-  return { nachher: store.load(), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
+  return { vermerk: await store.contractEndCleanupPending(BOOTSTRAP_MANDANT), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
 }
 
 test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-Nummer bei der Kuendigung, Grund platform_number_in_use", async () => {
@@ -322,11 +320,10 @@ test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-N
   }
   assert.equal(offeneHalte(gestartet).length, EINMAL);
   assert.equal(offeneZeilen(gestartet, ALERT_ZWECK).length, EINMAL);
-  const { nachher, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(gestartet);
+  const { vermerk, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(gestartet);
   assert.equal(alertOffenVorher, KEINE);
-  const mandant = nachher.tenants.find((eintrag) => eintrag.id === BOOTSTRAP_MANDANT);
   assert.deepEqual(provisioner.log, []);
   assert.equal(nummerStatus, "active");
-  assert.equal(mandant.numberReleasePending, true);
+  assert.equal(vermerk.numberReleasePending, true);
   assert.equal(eintraege.filter((eintrag) => GRUND_PLATTFORM.test(eintrag.detail)).length, EINMAL);
 });

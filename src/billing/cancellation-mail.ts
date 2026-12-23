@@ -13,7 +13,7 @@ const AUDIT_ACTION = Object.freeze({
 const ZEITZONE = "Europe/Berlin";
 const FORMAT_LOCALE = { de: "de-DE", en: "en-GB" } as const;
 
-function datumFormat(sprache: Seitensprache, mitUhrzeit: boolean): Intl.DateTimeFormat {
+export function datumFormat(sprache: Seitensprache, mitUhrzeit: boolean): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(FORMAT_LOCALE[sprache], {
     timeZone: ZEITZONE,
     dateStyle: "medium",

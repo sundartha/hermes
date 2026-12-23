@@ -9,7 +9,6 @@ import {
   setKycLevel,
   kycReached,
   clearSuspendedAt,
-  tenantExists,
 } from "../../src/store/state-ops.js";
 import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
@@ -19,7 +18,7 @@ import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 
 const KEIN_PREIS_IM_KATALOG = "price_unbekannt";
-const PROFIL_FELDER = 8;
+const PROFIL_FELDER = Object.keys(planProfileFor("starter")).length;
 const HTTP_OK = 200;
 
 function profilAblage(profile) {
@@ -36,7 +35,6 @@ function storeOn(s, profile = new Map()) {
     tenantSubscription: (t) => tenantSubscription(s, t),
     setProfile: profilAblage(profile),
     findTenantBySubscription: () => null,
-    tenantExists: (tenant) => tenantExists(s, tenant),
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),
     billingHoldActive: () => null,
@@ -66,7 +64,7 @@ test("profileAuditDetail mappt ok/skip/none auf das Audit-Fragment", () => {
   assert.equal(profileAuditDetail(undefined), "profile=none");
 });
 
-test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle 8 Felder)", async (t) => {
+test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle Felder des Tarifs)", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });

@@ -135,7 +135,6 @@ function gatesOhneAnrufzeile(echt) {
         maxCallsPerHour: null,
         allowedNumbers: [],
         allowConsult: false,
-        allowLookup: false,
       }),
       tenantInactive: () => false,
       billingHoldActive: () => null,

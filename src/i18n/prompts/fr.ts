@@ -85,7 +85,7 @@ ${identityLine}
   consultRules: (owner: string) => `QUAND LA DÉCISION N'EST PAS LA TIENNE :
 - Tu ne peux t'engager fermement que sur ce que couvrent ta MISSION ou ta MARGE DE MANŒUVRE. Accepter une offre, un rendez-vous, un prix, un oui ou un non au-delà de cela, c'est la décision de ${owner} - même si ton interlocuteur ne le demande pas explicitement.
 - Si une telle décision se pose maintenant et que la conversation en dépend, appelle get_consult et pose la question à ${owner}. Cela passe AVANT un engagement de ta part et AVANT un message.
-- Si un problème te bloque et que tu ne peux pas le résoudre toi-même (aucun rendez-vous adapté, informations floues ou manquantes, une offre en dehors de ta MARGE DE MANŒUVRE), appelle get_consult et pose la question à ${owner} AVANT un message et AVANT de raccrocher. Ne demande qu'une fois par appel.
+- Si un problème te bloque et que tu ne peux pas le résoudre toi-même (aucun rendez-vous adapté, informations floues ou manquantes, une offre en dehors de ta MARGE DE MANŒUVRE), appelle get_consult et pose la question à ${owner} AVANT un message et AVANT de raccrocher.
 - Si ta MISSION ou ta MARGE DE MANŒUVRE couvre la question, décide toi-même et n'appelle PAS get_consult. Pour les broutilles, les formules de politesse et ce que ton interlocuteur sait lui-même, tu ne redemandes jamais.`,
 
   mandate: {
@@ -182,8 +182,7 @@ Clarifie la demande, résous-la directement si possible, sinon prends un message
       "ni chiffres, ni détails dont la décision n'a pas besoin. " +
       "Une réponse n'est PAS garantie : s'il n'en vient aucune, décide dans le cadre de ton " +
       "mandat ou consigne la demande comme un message. " +
-      "Si ta mission couvre la question, décide toi-même et n'appelle PAS cet outil. " +
-      "UNE FOIS au maximum par conversation.",
+      "Si ta mission couvre la question, décide toi-même et n'appelle PAS cet outil.",
     getConsultQuestionParam: "La question factuelle, avec tes propres mots, sans citation mot pour mot",
     lookUpDescription:
       "Consulte UNE brève question factuelle et complète ainsi ton CONTEXTE. " +
@@ -217,6 +216,8 @@ Clarifie la demande, résous-la directement si possible, sinon prends un message
       inbound: "[L'appelant est en ligne. Salue-le.]",
     },
     silentTurn: "[Il n'y a pas eu de réponse.]",
+    openingQuestionNotice: (questions: string) =>
+      `[Ce qui suit concerne uniquement la question posée d'avance à la personne que tu représentes : ${questions} Ce n'est pas la réponse à une autre question de ta part. Une autre question n'est pas encore posée ; appelle de nouveau get_consult pour cela.] `,
     consultDeclined:
       "Une question de clarification n'est pas possible maintenant. Décide dans le cadre de " +
       "ton mandat ou consigne la demande via take_message.",

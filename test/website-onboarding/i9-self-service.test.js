@@ -341,8 +341,8 @@ test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", as
       `https://stripe.test/c/${FAKE_SESSION}`,
       "Stripe-URL durchgereicht",
     );
-    const t = s.store.load().tenants.find((x) => x.id === TENANT_B);
-    assert.equal(t.stripeCustomerId, FAKE_CUST, "Customer im B-Bucket");
+    const { stripe } = await s.store.aboGelesen(TENANT_B);
+    assert.equal(stripe.customerId, FAKE_CUST, "Customer im B-Bucket");
   } finally {
     await s.close();
   }

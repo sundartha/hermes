@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 
-import { ANRUFE_KOPF, STATUS_PATH } from "../src/routes/intern-status.js";
+import { STATUS_PATH } from "../src/begriffe/betriebswege.ts";
+import { ANRUFE_KOPF } from "../src/routes/intern-status.js";
 
 const EXIT_GLEICH = 0;
 const EXIT_ABWEICHUNG = 1;

@@ -1,6 +1,6 @@
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "../begriffe/nummern-vergabe.ts";
-import { TRUNK_BELEG } from "../elevenlabs/inbound-trunk-beleg.ts";
+import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store.js";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";

@@ -174,20 +174,6 @@ export const LOCALES = Object.freeze({
       subjectOutbound: (to: string) => `Anruf bei ${to}`,
       subjectInbound: (from: string) => `Anruf von ${from}`,
     }),
-    newsletter: Object.freeze({
-      confirmMailSubject: "Bestätigung: Anruf-Zusammenfassungen erhalten",
-      confirmMailText: (ownerName: string, confirmUrl: string) =>
-        `Hallo,\n\n${ownerName} hat diese E-Mail-Adresse eingetragen, um Anruf-Zusammenfassungen ` +
-        `von Hermes zu erhalten. Bitte bestätige die Anmeldung über diesen Link:\n\n${confirmUrl}\n\n` +
-        "Der Link ist 48 Stunden gültig. Wenn du das nicht warst, musst du nichts tun - " +
-        "ohne Bestätigung wird die Adresse nicht verwendet.",
-      confirmedPageTitle: "E-Mail bestätigt",
-      confirmedPageBody: "Du erhältst ab jetzt Anruf-Zusammenfassungen.",
-      invalidPageTitle: "Link ungültig",
-      invalidPageBody: "Dieser Bestätigungslink ist ungültig oder abgelaufen.",
-      unsubscribedPageTitle: "Abgemeldet",
-      unsubscribedPageBody: "Du erhältst keine weiteren Anruf-Zusammenfassungen mehr.",
-    }),
   }),
   fr: Object.freeze({
     language: "fr",
@@ -235,20 +221,6 @@ export const LOCALES = Object.freeze({
       subjectOutbound: (to: string) => `Appel vers ${to}`,
       subjectInbound: (from: string) => `Appel de ${from}`,
     }),
-    newsletter: Object.freeze({
-      confirmMailSubject: "Confirmation : recevoir les résumés d'appel",
-      confirmMailText: (ownerName: string, confirmUrl: string) =>
-        `Bonjour,\n\n${ownerName} a inscrit cette adresse e-mail pour recevoir les résumés ` +
-        `d'appel de Hermes. Merci de confirmer votre inscription via ce lien :\n\n${confirmUrl}\n\n` +
-        "Ce lien est valable 48 heures. Si ce n'était pas vous, vous n'avez rien à faire - " +
-        "sans confirmation, l'adresse ne sera pas utilisée.",
-      confirmedPageTitle: "E-mail confirmé",
-      confirmedPageBody: "Vous recevrez désormais les résumés d'appel.",
-      invalidPageTitle: "Lien invalide",
-      invalidPageBody: "Ce lien de confirmation est invalide ou expiré.",
-      unsubscribedPageTitle: "Désabonné",
-      unsubscribedPageBody: "Vous ne recevrez plus de résumés d'appel.",
-    }),
   }),
   en: Object.freeze({
     language: "en",
@@ -295,20 +267,6 @@ export const LOCALES = Object.freeze({
       summaryTitle: "New call summary",
       subjectOutbound: (to: string) => `Call to ${to}`,
       subjectInbound: (from: string) => `Call from ${from}`,
-    }),
-    newsletter: Object.freeze({
-      confirmMailSubject: "Confirm: receive call summaries",
-      confirmMailText: (ownerName: string, confirmUrl: string) =>
-        `Hello,\n\n${ownerName} added this email address to receive call summaries from ` +
-        `Hermes. Please confirm the signup via this link:\n\n${confirmUrl}\n\n` +
-        "This link is valid for 48 hours. If this wasn't you, you don't need to do anything - " +
-        "without confirmation, the address will not be used.",
-      confirmedPageTitle: "Email confirmed",
-      confirmedPageBody: "You will now receive call summaries.",
-      invalidPageTitle: "Link invalid",
-      invalidPageBody: "This confirmation link is invalid or has expired.",
-      unsubscribedPageTitle: "Unsubscribed",
-      unsubscribedPageBody: "You will no longer receive call summaries.",
     }),
   }),
 });

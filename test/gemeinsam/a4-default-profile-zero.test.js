@@ -74,14 +74,13 @@ test("A4: profil-loser Tenant -> 429 bei 0 Calls (harter Block)", async () => {
 
 const TENANT_OHNE_PROFIL = "t_ohne_profil";
 
-test("[NIE1] Standardprofil ohne Rechte mit 0 Calls pro Stunde, Owner-Profil mit allen vier Rechten", () => {
+test("[NIE1] Standardprofil ohne Rechte mit 0 Calls pro Stunde, Owner-Profil mit allen drei Rechten", () => {
   assert.deepEqual(resolveProfileFrom(TENANT_OHNE_PROFIL, undefined), {
     allowedNumbers: [],
     allowedCountryCodes: [],
     unrestricted: false,
     allowCalendar: false,
     allowConsult: false,
-    allowLookup: false,
     allowBooking: false,
     maxCallsPerHour: 0,
   });
@@ -91,7 +90,6 @@ test("[NIE1] Standardprofil ohne Rechte mit 0 Calls pro Stunde, Owner-Profil mit
     unrestricted: false,
     allowCalendar: true,
     allowConsult: true,
-    allowLookup: true,
     allowBooking: true,
     maxCallsPerHour: null,
   });
@@ -134,7 +132,6 @@ test("[NIE3] sanitizeProfile uebernimmt nur Felder aus PROFILE_FIELDS mit passen
       unrestricted: true,
       allowCalendar: true,
       allowConsult: false,
-      allowLookup: true,
       allowBooking: false,
       maxCallsPerHour: 7,
     },

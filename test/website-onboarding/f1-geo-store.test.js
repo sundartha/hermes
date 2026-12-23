@@ -242,7 +242,7 @@ test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierun
   const reopened = await reopen(db);
   const owner = reopened.load().tenants.find((t) => t.id === BOOTSTRAP_TENANT_ID);
   assert.equal("country" in owner, false, "kein country-Feld am frischen Owner");
-  assert.deepEqual(Object.keys(owner).sort(), ["id", "kycLevel", "status"], "kein Sprachfeld am frischen Owner");
+  assert.deepEqual(Object.keys(owner).sort(), ["id", "status"], "kein Sprachfeld am frischen Owner");
 });
 
 test("pg: frische settings tragen kein language", async () => {

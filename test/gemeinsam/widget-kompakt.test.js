@@ -18,8 +18,18 @@ function regel(css, selektor) {
   return treffer[1].replace(/\s+/g, "");
 }
 
-function wurzelRegeln(css) {
-  return [...css.matchAll(/(?:^|[}\s])\.w\{([^{}]*--bg:[^{}]*)\}/g)].map((m) => m[1].replace(/\s+/g, ""));
+function filterWerte(werte) {
+  const gesetzt = [...werte.matchAll(/(?:^|;)\s*(?:-webkit-)?filter\s*:\s*([^;]+)/g)].map((m) =>
+    m[1].trim(),
+  );
+  return gesetzt.filter((wert) => wert !== "none");
+}
+
+function fluegelFilter(css) {
+  const regeln = [...css.matchAll(/([^{}]*wing[^{}]*)\{([^{}]*)\}/g)];
+  return regeln.flatMap(([, selektor, werte]) =>
+    filterWerte(werte).map((wert) => selektor.trim() + "{filter:" + wert + "}"),
+  );
 }
 
 test("widget-kompakt: die Ergebniszeile ist höchstens 120 px hoch und scrollt, der volle Text bleibt im Dokument", () => {
@@ -40,13 +50,10 @@ test("widget-kompakt: andere Zeilen und kurze Texte bleiben unbegrenzt hoch", ()
 });
 
 for (const [id, html] of Object.entries(WIDGETS)) {
-  test(`widget-kompakt: der Flügel von ${id} ist im Nacht-Thema marmorweiß`, () => {
+  test(`widget-kompakt: der Flügel von ${id} ist in beiden Themen gleich marmorweiß, ohne Filter`, () => {
     const css = stil(html);
-    assert.doesNotMatch(css, /--wingf\s*:\s*invert/);
-    const [nacht, stein] = wurzelRegeln(css);
-    assert.match(nacht, /--wingf:none/);
-    assert.match(stein, /--wingf:brightness\(\.25\)/);
-    assert.match(css, /\.w \.wing-wrap\{filter:var\(--wingf\)\}/);
+    assert.deepEqual(fluegelFilter(css), [], "der Flügel wird per CSS-Filter umgefärbt");
+    assert.ok(!html.includes("--wingf"), "die Variable --wingf ist noch ausgeliefert");
   });
 }
 
@@ -56,7 +63,10 @@ test("widget-kompakt: der Timer ist kleiner, leichter und die Pille 96 mal 44 px
   assert.match(pille, /(^|;)width:96px;height:44px;/);
   assert.match(pille, /(^|;)font-size:16px;font-weight:400;/);
   assert.match(pille, /clip-path:inset\(00052pxround22px\)/);
-  assert.equal(regel(css, ".pill>*"), "transform:translateX(26px);transition:transform.7s" + "cubic-bezier(.22,1,.36,1)");
+  assert.equal(
+    regel(css, ".pill>*"),
+    "transform:translateX(26px);transition:transform.7s" + "cubic-bezier(.22,1,.36,1)",
+  );
   assert.match(regel(css, ".pill::before"), /width:44px;height:44px;/);
   assert.equal(regel(css, ".ph-live .pill,.ph-done .pill"), "clip-path:inset(0round22px)");
 });

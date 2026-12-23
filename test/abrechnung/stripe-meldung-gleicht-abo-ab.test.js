@@ -312,10 +312,14 @@ async function mandantenstatus(h) {
   });
 }
 
+async function gebundeneZahlart(h) {
+  return (await h.store.aboGelesen(MANDANT)).stripe;
+}
+
 async function stand(h) {
   return {
     kopie: (await h.store.tenantSubscription(MANDANT)),
-    zahlungsart: h.store.tenantStripe(MANDANT),
+    zahlungsart: await gebundeneZahlart(h),
     status: (await mandantenstatus(h)).status,
   };
 }
@@ -363,7 +367,7 @@ test("Kriterium 2: der Inhalt der Meldung zählt nicht, eine Meldung mit status 
     assert.equal((await h.melde(aboGeaendert(inhalt))).status, HTTP_OK);
     istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal((await mandantenstatus(h)).status, "active");
-    assert.notEqual(h.store.tenantStripe(MANDANT).paymentMethodId, "pm_aus_der_meldung");
+    assert.notEqual((await gebundeneZahlart(h)).paymentMethodId, "pm_aus_der_meldung");
   });
 });
 
@@ -555,7 +559,7 @@ for (const [fall, status, zustand] of [
     await mitHermes({ stripe: { abos: [abo({ status, zahlungsart: karte() })] } }, async (h) => {
       assert.equal((await h.melde(aboGeaendert({ default_payment_method: null }))).status, HTTP_OK);
       assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, zustand);
-      const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
+      const { paymentMethodId, paymentMethodType } = (await gebundeneZahlart(h));
       assert.equal(paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
       assert.equal(paymentMethodType, "card");
     });
@@ -565,17 +569,17 @@ for (const [fall, status, zustand] of [
 test("Kriterium 15: die Meldung bindet die Zahlungsart aus dem Abo am Mandanten", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
-    assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
+    assert.equal((await gebundeneZahlart(h)).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
   });
 });
 
 test("Kriterium 15: eine schon gebundene Zahlungsart bleibt, auch wenn Stripe eine andere liefert", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] }, zahlungsart: ALTE_KARTE }, async (h) => {
-    const vorher = h.store.tenantStripe(MANDANT);
+    const vorher = (await gebundeneZahlart(h));
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
-    assert.deepEqual(h.store.tenantStripe(MANDANT), vorher, "die gebundene Zahlungsart bleibt");
-    assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, ALTE_KARTE);
+    assert.deepEqual((await gebundeneZahlart(h)), vorher, "die gebundene Zahlungsart bleibt");
+    assert.equal((await gebundeneZahlart(h)).paymentMethodId, ALTE_KARTE);
   });
 });
 
@@ -584,14 +588,14 @@ test("Kriterium 15: bei beendet wird keine Zahlungsart gebunden", async () => {
   await mitHermes({ stripe: { abos }, status: "active", kopie: { zustand: "aktiv", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
     assert.equal((await h.melde(aboGeloescht(ALT))).status, HTTP_OK);
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "beendet", "Kopie hat den Zustand beendet");
-    assert.equal(h.store.tenantStripe(MANDANT).paymentMethodId, null, "keine Zahlungsart gebunden");
+    assert.equal((await gebundeneZahlart(h)).paymentMethodId, null, "keine Zahlungsart gebunden");
   });
 });
 
 test("Kriterium 15: fehlt der Typ im Abo, fragt Hermes ihn bei Stripe nach", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: KARTE })], zahlungsartArt: "card" } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
-    const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
+    const { paymentMethodId, paymentMethodType } = (await gebundeneZahlart(h));
     assert.equal(paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
     assert.equal(paymentMethodType, "card", "der Typ kommt aus der Nachfrage bei Stripe");
     assert.ok(h.anfragen.some(({ pfad }) => pfad === `/v1/payment_methods/${KARTE}`), "Hermes fragt den Typ nach");
@@ -601,7 +605,7 @@ test("Kriterium 15: fehlt der Typ im Abo, fragt Hermes ihn bei Stripe nach", asy
 test("Kriterium 15: scheitert die Nachfrage nach dem Typ, wird die Zahlungsart ohne Typ gebunden", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: KARTE })], zahlungsartArt: null } }, async (h) => {
     assert.equal((await h.melde(aboGeaendert())).status, HTTP_OK);
-    const { paymentMethodId, paymentMethodType } = h.store.tenantStripe(MANDANT);
+    const { paymentMethodId, paymentMethodType } = (await gebundeneZahlart(h));
     assert.equal(paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
     assert.equal(paymentMethodType, null);
   });

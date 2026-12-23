@@ -14,7 +14,7 @@ const BESITZER = "ausgefallen-host:00000000-0000-4000-8000-0000000000d4";
 const TELNYX_BASIS = "https://telnyx.kauf-takt.invalid";
 const STRIPE_BASIS = "https://stripe.kauf-takt.invalid";
 const ZAHLUNGSABSICHT_ID = "pi_kauf_takt";
-const KARTE = { stripeCustomerId: "cus_kauf_takt", stripePaymentMethodId: "pm_kauf_takt", stripePaymentMethodType: "card" };
+const KARTE = { customerId: "cus_kauf_takt", paymentMethodId: "pm_kauf_takt", paymentMethodType: "card" };
 const ERSATZ = "+12025550192";
 const ZEITGRENZE_MS = 120_000;
 const EINMAL = 1;
@@ -75,18 +75,21 @@ function aussenweltAbfangen() {
 
 async function mandantMitAktiverNummer(store) {
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT_AKTIV, status: "active", kycLevel: "card", ownerName: "Kauf Takt Aktiv" });
+  zustand.tenants.push({ id: MANDANT_AKTIV, status: "active", ownerName: "Kauf Takt Aktiv" });
   zustand.numbers.push({ id: "num_kauf_takt_aktiv", tenantId: MANDANT_AKTIV, e164: "+12025550193", provider: "telnyx", status: "active", providerNumberId: "pn_aktiv", country: "US", language: "en", paymentIntentId: null });
   store.save();
   await store.drainFlushes();
+  await store.setKycLevel(MANDANT_AKTIV, "card");
 }
 
 async function mandantMitOffenemAuftrag(store, db) {
   const zustand = store.load();
-  zustand.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Kauf Takt", ...KARTE });
+  zustand.tenants.push({ id: MANDANT, status: "active", ownerName: "Kauf Takt" });
   zustand.numbers.push({ id: NUMMER_ID, tenantId: MANDANT, e164: null, provider: "telnyx", status: "provisioning", country: "US", language: "en", providerNumberId: null, paymentIntentId: null });
   store.save();
   await store.drainFlushes();
+  await store.setKycLevel(MANDANT, "card");
+  await store.setTenantStripe(MANDANT, KARTE);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   await db.query(
     `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at, instanz)

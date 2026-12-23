@@ -33,7 +33,7 @@ async function baueStore(protokoll) {
   const { store: echt, db: datenbank } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
   const nummer = (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" });
-  const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false };
+  const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false };
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,

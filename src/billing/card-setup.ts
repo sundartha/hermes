@@ -19,6 +19,12 @@ interface TenantStripePatch {
 
 const defaultSleep = (ms: number) => schlafe(ms);
 
+export function hasCardOnFile(
+  stripe: { paymentMethodId?: string | null | undefined } | null | undefined,
+): boolean {
+  return Boolean(stripe?.paymentMethodId);
+}
+
 export async function ensureCustomer({
   store,
   billing,
