@@ -1,3 +1,4 @@
+import { makeChainMutex } from "../chain-mutex.ts";
 import { platformTtsUsageView } from "./zustand/nutzung.js";
 import { recordTtsCharacters } from "./state-ops.js";
 import { emptyPlatformTtsUsage } from "./leerzustaende.js";
@@ -37,20 +38,7 @@ async function imZaehler(client, arbeit) {
 }
 
 export function macheTtsZaehlerSql({ runner, protokoll = console }) {
-  let kette = Promise.resolve();
-  const offen = new Set();
-
-  function nacheinander(arbeit) {
-    const lauf = kette.then(arbeit);
-    const fertig = lauf.then(
-      () => {},
-      () => {},
-    );
-    kette = fertig;
-    offen.add(fertig);
-    fertig.then(() => offen.delete(fertig));
-    return lauf;
-  }
+  const nacheinander = makeChainMutex();
 
   async function ausfuehren(arbeit) {
     try {
@@ -86,9 +74,7 @@ export function macheTtsZaehlerSql({ runner, protokoll = console }) {
   }
 
   return {
-    abwarten: async () => {
-      while (offen.size > 0) await Promise.allSettled([...offen]);
-    },
+    abwarten: () => nacheinander(() => {}).then(() => {}),
     ansicht: (cfg, nowIso) =>
       ausfuehren(async () => {
         const { rows } = await runner.withClient((client) => client.query(LESEN_SQL));
