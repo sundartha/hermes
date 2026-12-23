@@ -19,8 +19,6 @@ const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = "el-tool-token-testgeheim";
 
 const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
-const GATE_ABGELEHNT = "kein_laufender_anruf";
 
 const CONSULT_RAISED_LOG = /\[consult-raised\] gestellt/;
 
@@ -32,12 +30,14 @@ const EVENT_ID = "c0";
 const ZWEITES_EVENT_ID = "c1";
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const ANSWER_FACT = "Donnerstag ab 15 Uhr passt.";
+const ZWEITE_FRAGE = "Soll ich deine Adresse nennen?";
+const ZWEITE_ANTWORT = "Nein, die Adresse bleibt privat.";
 
 const OPEN_MS = 20000;
 const DRAIN_TIMEOUT_MS = 4000;
 const DRAIN_ANTWORT_MAX_MS = 8000;
 
-const KURZ_OFFEN_MS = 1500;
+const KURZ_OFFEN_MS = 3000;
 const ABLEHNUNG_MAX_MS = 3000;
 
 const MAX_DURATION_S = 600;
@@ -155,12 +155,12 @@ function mitDauer(anfrage) {
   );
 }
 
-function raiseConsult(srv, conversationId = CONVERSATION_ID) {
+function raiseConsult(srv, conversationId = CONVERSATION_ID, question = QUESTION) {
   return mitDauer(() =>
     abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
-      body: JSON.stringify({ conversation_id: conversationId, question: QUESTION }),
+      body: JSON.stringify({ conversation_id: conversationId, question }),
     }),
   );
 }
@@ -187,11 +187,11 @@ function pollNextConsult(srv, callId = CALL_ID) {
   );
 }
 
-function sendAnswer(srv, eventId, callId = CALL_ID) {
+function sendAnswer(srv, eventId, { callId = CALL_ID, answer = ANSWER_FACT } = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult/answer`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event_id: eventId, answers: [ANSWER_FACT] }),
+    body: JSON.stringify({ event_id: eventId, answers: [answer] }),
   });
 }
 
@@ -235,29 +235,6 @@ function hardKill(srv) {
 
 const HAELT_OFFEN = Object.freeze({ status: null, fehler: "haelt offen statt abzulehnen" });
 
-function gedeckelterVersuch(srv) {
-  const versuch = raiseConsult(srv);
-  const ergebnis = Promise.race([versuch, sleep(ABLEHNUNG_MAX_MS).then(() => HAELT_OFFEN)]);
-  return { versuch, ergebnis };
-}
-
-async function pruefeKontingentVerbraucht(ctx, srv) {
-  const { versuch, ergebnis } = gedeckelterVersuch(srv);
-  const abgelehnt = await ergebnis;
-  await ctx.test("eine zweite Rueckfrage am selben Anruf wird abgelehnt", () => {
-    assert.equal(
-      abgelehnt.status,
-      HTTP_NOT_FOUND,
-      `Ablehnung erwartet, war ${abgelehnt.fehler ?? abgelehnt.status} - das Kontingent ` +
-        "dieses Anrufs ist verbraucht (MAX_IN_CALL_CONSULTS_PER_CALL=1), und es freizugeben " +
-        "hiesse, den Kosten-Riegel abzuschalten: beliebig viele Rueckfragen, indem man sie " +
-        "ablaufen laesst",
-    );
-    assert.equal(abgelehnt.body.error, GATE_ABGELEHNT, "abgelehnt am Faehigkeits-Gate");
-  });
-  return versuch;
-}
-
 async function pruefeAblaufOhneAntwort(ctx, abgelaufen) {
   await ctx.test("Vorbedingung: die Rueckfrage lief ab, weil niemand geantwortet hat", () => {
     assert.equal(
@@ -293,6 +270,33 @@ async function rueckfrageOderAbsage(t, db, { srv, versuch }) {
     },
   );
   return datensatz;
+}
+
+async function pruefeNaechsteRueckfrage(ctx, db, srv) {
+  const versuch = raiseConsult(srv, CONVERSATION_ID, ZWEITE_FRAGE);
+  const datensatz = await rueckfrageOderAbsage(ctx, db, { srv, versuch });
+  const absage = datensatz ? null : await versuch;
+  await ctx.test("derselbe Anruf darf eine weitere Rueckfrage stellen", () => {
+    assert.ok(
+      datensatz,
+      `abgewiesen mit ${absage?.status} ${JSON.stringify(absage?.body ?? absage?.fehler)} - ` +
+        "der Agent darf in einem Anruf beliebig oft nacheinander rueckfragen",
+    );
+    assert.deepEqual(datensatz.questions, [ZWEITE_FRAGE]);
+  });
+
+  const angenommen = await sendAnswer(srv, ZWEITES_EVENT_ID, { answer: ZWEITE_ANTWORT });
+  const result = await versuch;
+  await ctx.test("der Agent bekommt genau die Antwort auf diese Frage", async () => {
+    assert.equal(angenommen.status, HTTP_OK, await angenommen.clone().text());
+    assert.equal(
+      result.status,
+      HTTP_OK,
+      `angenommen erwartet, war ${result.fehler ?? result.status}`,
+    );
+    assert.equal(result.body.status, "answered");
+    assert.equal(result.body.answer, ZWEITE_ANTWORT);
+  });
 }
 
 test("EL-NEUSTART 1 (Positiv-Kontrolle): ohne Neustart kommt die Rueckfrage durch und wird beantwortet", { timeout: ZEITGRENZE_MS }, (ctx) =>
@@ -519,7 +523,7 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
         assert.equal(vorgelegt.body.eventId, EVENT_ID);
       });
 
-      const angenommen = await sendAnswer(neu, EVENT_ID, CALL_ID_ZWEI);
+      const angenommen = await sendAnswer(neu, EVENT_ID, { callId: CALL_ID_ZWEI });
 
       await ctx.test("die frische Rueckfrage ist normal beantwortbar", async () => {
         assert.equal(angenommen.status, HTTP_OK, await angenommen.clone().text());
@@ -557,7 +561,7 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
     }
   }));
 
-test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckfragen - die verwaiste Rueckfrage verbrennt sein Kontingent nicht", { timeout: ZEITGRENZE_MS }, (ctx) =>
+test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckfragen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
@@ -613,9 +617,7 @@ test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckf
         assert.ok(
           datensatz,
           `abgewiesen mit ${absage?.status} ${JSON.stringify(absage?.body ?? absage?.fehler)} - ` +
-            "die verwaiste Rueckfrage zaehlt weiter aufs Kontingent, obwohl ihr Wartender mit " +
-            "dem Prozess gestorben ist und sie keine Gespraechszeit gekostet hat. Dieser Anruf " +
-            "kann NIE WIEDER rueckfragen.",
+            "nach dem Abbruch kann dieser Anruf nicht mehr rueckfragen",
         );
       });
 
@@ -642,24 +644,20 @@ test("EL-NEUSTART 6: nach einem HARTEN Abbruch darf DERSELBE Anruf wieder rueckf
     }
   }));
 
-test("EL-NEUSTART 7 (Positiv-Kontrolle): eine Rueckfrage, die ABLIEF, weil niemand geantwortet hat, verbraucht das Kontingent ihres Anrufs", { timeout: ZEITGRENZE_MS }, (ctx) =>
+test("EL-NEUSTART 7: nach einer Rueckfrage, die ABLIEF, weil niemand geantwortet hat, darf der Anruf weiter rueckfragen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
-    let zweite = null;
     try {
       await pruefeAblaufOhneAntwort(ctx, abgelaufen);
-
-      zweite = await pruefeKontingentVerbraucht(ctx, srv);
+      await pruefeNaechsteRueckfrage(ctx, db, srv);
     } finally {
       await srv.stop();
-      if (zweite) await zweite;
     }
   }));
 
-test("EL-NEUSTART 8 (Positiv-Kontrolle): eine BEANTWORTETE Rueckfrage verbraucht das Kontingent ihres Anrufs", { timeout: ZEITGRENZE_MS }, (ctx) =>
+test("EL-NEUSTART 8: nach einer BEANTWORTETEN Rueckfrage darf der Anruf weiter rueckfragen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, webhook } = await startWithOpenConsult(ctx, db);
-    let zweite = null;
     try {
       const angenommen = await sendAnswer(srv, EVENT_ID);
       const beantwortet = await webhook;
@@ -675,14 +673,13 @@ test("EL-NEUSTART 8 (Positiv-Kontrolle): eine BEANTWORTETE Rueckfrage verbraucht
         assert.equal((await persistedCall(db)).consults[0].status, CONSULT_STATUS.ANSWERED);
       });
 
-      zweite = await pruefeKontingentVerbraucht(ctx, srv);
+      await pruefeNaechsteRueckfrage(ctx, db, srv);
     } finally {
       await srv.stop();
-      if (zweite) await zweite;
     }
   }));
 
-test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wieder rueckfragen - die beim Drain geschlossene Rueckfrage verbrennt sein Kontingent nicht", { timeout: ZEITGRENZE_MS }, (ctx) =>
+test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wieder rueckfragen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, webhook } = await startWithOpenConsult(ctx, db);
     let neu = null;
@@ -710,10 +707,8 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
           assert.equal(abgesagt.body.status, "timeout", "abgelaufen, NICHT beantwortet");
           assert.ok(
             abgesagt.ms < OPEN_MS,
-            `erst nach ${abgesagt.ms} ms zurueck - die Haltefrist ist ${OPEN_MS} ms. Nur eine ` +
-              "Rueckfrage, deren Frist beim Schliessen noch LIEF, hat keine Gespraechszeit " +
-              "gekostet; haette sie die volle Frist ausgesessen, waere sie bezahlt und ihr " +
-              "Platz zu Recht verbraucht.",
+            `erst nach ${abgesagt.ms} ms zurueck - die Haltefrist ist ${OPEN_MS} ms. Dann ` +
+              "kaeme die Absage aus dem Fristablauf statt aus dem Herunterfahren.",
           );
         },
       );
@@ -732,8 +727,7 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
         assert.notEqual(
           consult.status,
           CONSULT_STATUS.ANSWERED,
-          "sie hat nie eine Antwort bekommen - waere sie beantwortet, waere ihr Platz zu " +
-            "Recht verbraucht (Fall 8)",
+          "sie hat nie eine Antwort bekommen",
         );
       });
 
@@ -747,9 +741,7 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
         assert.ok(
           datensatz,
           `abgewiesen mit ${absage?.status} ${JSON.stringify(absage?.body ?? absage?.fehler)} - ` +
-            "die beim Drain geschlossene Rueckfrage zaehlt weiter aufs Kontingent, obwohl ihr " +
-            "Wartender mit dem Herunterfahren gestorben ist und sie keine Gespraechszeit " +
-            "gekostet hat. Nach JEDEM Deploy kann dieser Anruf nie wieder rueckfragen.",
+            "nach einem Deploy kann dieser Anruf nicht mehr rueckfragen",
         );
       });
 
@@ -777,31 +769,24 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
     }
   }));
 
-test("EL-NEUSTART 10 (Positiv-Kontrolle): eine Rueckfrage, die VOR dem geordneten Herunterfahren ABLIEF, bleibt auch nach dem Neustart verbraucht", { timeout: ZEITGRENZE_MS }, (ctx) =>
+test("EL-NEUSTART 10: lief eine Rueckfrage VOR dem geordneten Herunterfahren ab, darf der Anruf nach dem Neustart weiter rueckfragen", { timeout: ZEITGRENZE_MS }, (ctx) =>
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
     let neu = null;
-    let zweite = null;
     try {
       await pruefeAblaufOhneAntwort(ctx, abgelaufen);
 
       await srv.stop();
-      neu = await db.starte(KURZE_FRIST_ENV);
+      neu = await db.starte(CONSULT_ON_ENV);
 
       await ctx.test("Vorbedingung: der Anruf laeuft nach dem Neustart weiter", async () => {
-        assert.equal(
-          (await persistedCall(db)).status,
-          "active",
-          "waere der Anruf terminal, kaeme die Ablehnung unten aus der Bindung statt aus dem " +
-            "Kontingent - gruen aus dem falschen Grund",
-        );
+        assert.equal((await persistedCall(db)).status, "active");
       });
 
-      zweite = await pruefeKontingentVerbraucht(ctx, neu);
+      await pruefeNaechsteRueckfrage(ctx, db, neu);
     } finally {
       await srv.stop();
       if (neu) await neu.stop();
-      if (zweite) await zweite;
     }
   }));
 

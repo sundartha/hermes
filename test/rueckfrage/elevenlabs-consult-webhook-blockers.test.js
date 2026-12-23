@@ -2,7 +2,8 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
+import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
+import { CONSULT_POLL_HOLD_MS, MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -40,6 +41,15 @@ const WEBHOOK_ENV = Object.freeze({
   ...SHORT_CONSULT_ENV,
 });
 
+const ANTWORT_OFFEN_MS = 20_000;
+const BEANTWORTBAR_ENV = Object.freeze({
+  ...WEBHOOK_ENV,
+  CONSULT_OPEN_MS: String(ANTWORT_OFFEN_MS),
+  EL_CONSULT_DELIVERY_MS: String(ANTWORT_OFFEN_MS),
+  EL_CONSULT_ACK_MS: "0",
+  EL_CONSULT_ANSWER_MS: String(ANTWORT_OFFEN_MS),
+});
+
 const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
 const PARALLELE_AUFRUFE = 8;
@@ -69,23 +79,21 @@ const laufenderAnruf = (overrides) =>
     ...overrides,
   });
 
-const outboundSeed = () =>
+const outboundSeed = (overrides = {}) =>
   seedState({
     calls: [
       laufenderAnruf({
         id: OUTBOUND_CALL_ID,
         direction: "outbound",
         elevenlabsConversationId: OUTBOUND_CONVERSATION_ID,
+        ...overrides,
       }),
     ],
   });
 
-let makePgStore, maxConsultsPerCall;
+let makePgStore;
 before(async () => {
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  ({ MAX_IN_CALL_CONSULTS_PER_CALL: maxConsultsPerCall } = await import(
-    "../../src/consult/in-call.ts"
-  ));
 });
 
 async function makePgTestStore() {
@@ -136,33 +144,93 @@ test("EL-CONSULT BL-1c: eine zweite ElevenLabs-Kennung aendert im pg-Store weder
   assert.equal((await reopened.leseCall(created.id)).elevenlabsConversationId, "conv_el_pg_erste");
 });
 
-test("EL-CONSULT BL-2: ist der Deckel fuer Rueckfragen je Anruf erreicht, lehnt der Webhook ab, statt eine weitere anzulegen", async (ctx) => {
-  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed() });
+async function rueckfrageMitAntwort(srv, { frage: gestellteFrage, antworten, nach }) {
+  const webhook = abrufMitFrist(
+    `${srv.localUrl}${CONSULT_PATH}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+      body: JSON.stringify({ conversation_id: OUTBOUND_CONVERSATION_ID, question: gestellteFrage }),
+    },
+    { wartezeitMs: ANTWORT_OFFEN_MS },
+  ).then(async (res) => ({ status: res.status, body: await res.json() }));
+  const abfrage = abrufMitFrist(
+    `${srv.localUrl}/api/calls/${OUTBOUND_CALL_ID}/consult${nach ? `?after=${nach}` : ""}`,
+    {},
+    { wartezeitMs: CONSULT_POLL_HOLD_MS },
+  ).then((res) => res.json());
+  abfrage.catch(() => {});
+  const ereignis = await Promise.race([
+    abfrage,
+    webhook.then((ohneAntwort) =>
+      assert.fail(
+        `Rueckfrage "${gestellteFrage}" endete, bevor der Auftraggeber antworten konnte: ${JSON.stringify(ohneAntwort)}`,
+      ),
+    ),
+  ]);
+  const annahme = await abrufMitFrist(`${srv.localUrl}/api/calls/${OUTBOUND_CALL_ID}/consult/answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event_id: ereignis.eventId, answers: antworten }),
+  });
+  return {
+    ereignis,
+    annahme: { status: annahme.status, body: await annahme.json() },
+    agent: await webhook,
+  };
+}
+
+async function pruefeJedeAntwortKommtAn(srv, runden) {
+  let nach = null;
+  for (const [nummer, { frage: gestellteFrage, antworten }] of runden.entries()) {
+    const { ereignis, annahme, agent } = await rueckfrageMitAntwort(srv, {
+      frage: gestellteFrage,
+      antworten,
+      nach,
+    });
+    assert.deepEqual(
+      ereignis,
+      { event: "consult", eventId: `c${nummer}`, questions: [gestellteFrage] },
+      "der Auftraggeber bekommt jede Rueckfrage als eigenes Ereignis",
+    );
+    assert.deepEqual(
+      annahme,
+      { status: SCHUTZ_HTTP_OK, body: { accepted: true, merged_facts: antworten.length } },
+      "dem Auftraggeber wird die ganze Antwort als uebernommen gemeldet",
+    );
+    assert.deepEqual(
+      agent,
+      { status: SCHUTZ_HTTP_OK, body: { status: "answered", reason: null, answer: antworten.join(" ") } },
+      `der Agent bekommt auf "${gestellteFrage}" genau die Antwort auf diese Frage`,
+    );
+    nach = ereignis.eventId;
+  }
+}
+
+test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueckfragen und bekommt zu jeder Frage deren eigene Antwort", async () => {
+  const srv = await starteHermesAufPglite({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
   try {
-    await ctx.test("das Kontingent laesst sich regulaer aufbrauchen", async () => {
-      for (let i = 0; i < maxConsultsPerCall; i++) {
-        const res = await withToken(srv, OUTBOUND_CONVERSATION_ID);
-        assert.ok(res.ok, `Rueckfrage ${i + 1} muss angenommen werden, war ${res.status}`);
-      }
-      assert.equal(consultCount(await callOf(srv, OUTBOUND_CALL_ID)), maxConsultsPerCall);
-    });
+    await pruefeJedeAntwortKommtAn(srv, [
+      { frage: QUESTION, antworten: ["Donnerstag passt."] },
+      { frage: "Darf es auch etwas teurer werden?", antworten: ["Ja, etwas teurer ist in Ordnung."] },
+      { frage: "Soll ich deine Adresse nennen?", antworten: ["Nein, die Adresse bleibt privat."] },
+    ]);
+  } finally {
+    await srv.stop();
+  }
+});
 
-    await ctx.test("die Rueckfrage ueber dem Deckel wird abgelehnt", async () => {
-      const res = await withToken(srv, OUTBOUND_CONVERSATION_ID);
-      assert.equal(
-        res.status,
-        HTTP_NOT_FOUND,
-        "MAX_IN_CALL_CONSULTS_PER_CALL ist erreicht - der Kanal ist fuer diesen Anruf zu",
-      );
-    });
-
-    await ctx.test("es ist KEIN zusaetzlicher Consult entstanden", async () => {
-      assert.equal(
-        consultCount(await callOf(srv, OUTBOUND_CALL_ID)),
-        maxConsultsPerCall,
-        "jede weitere Rueckfrage haelt das kostende Gespraech bis CONSULT_OPEN_MS offen",
-      );
-    });
+test("EL-CONSULT BL-2b: auch bei einem Briefing mit der hoechsten erlaubten Faktenzahl erreicht jede Antwort den Agenten vollstaendig", async () => {
+  const volleFakten = Array.from({ length: KEY_FACTS_LIMITS.maxItems }, (_, i) => `Briefing-Fakt ${i}`);
+  const srv = await starteHermesAufPglite({
+    env: BEANTWORTBAR_ENV,
+    seed: outboundSeed({ context: { key_facts: volleFakten } }),
+  });
+  try {
+    await pruefeJedeAntwortKommtAn(srv, [
+      { frage: QUESTION, antworten: ["Donnerstag passt.", "Aber erst am Nachmittag."] },
+      { frage: "Soll ich deine Adresse nennen?", antworten: ["Nein, die Adresse bleibt privat."] },
+    ]);
   } finally {
     await srv.stop();
   }
