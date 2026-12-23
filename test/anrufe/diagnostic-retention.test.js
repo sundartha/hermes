@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   diagnosticRetentionGranted,
-  keepsTranscriptForDiagnosis,
 } from "../../src/anrufe/diagnostic-retention.ts";
 import {
   purgeExpiredDiagnosticTranscripts,

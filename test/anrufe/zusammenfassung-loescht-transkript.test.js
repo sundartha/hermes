@@ -27,7 +27,9 @@ const MODELL_URTEIL = {
   facts: [],
 };
 
+let modellAufrufe = 0;
 const modellServer = http.createServer((anfrage, antwort) => {
+  modellAufrufe += 1;
   anfrage.resume();
   anfrage.on("end", () => {
     antwort.setHeader("content-type", "application/json");
@@ -189,6 +191,40 @@ test("#8555 K2.3: scheitert beim Abschluss das Löschen des Transkripts, steht n
     );
     assert.equal(zustand.transcript_closed_at, null);
     assert.equal(await halbfertigeAnrufe(neu), 0, "kein Anruf hat Zusammenfassung und Transkript ohne transcript_closed_at");
+  } finally {
+    await (neu ?? srv).stop();
+  }
+});
+
+test("#8555: ein zweites Ende desselben Anrufs nach einem Neustart meldet den gelungenen Anruf nicht als gescheitert und fasst ihn nicht neu zusammen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const name = "zweites_ende";
+  const srv = await starte(name);
+  let neu = null;
+  try {
+    await beende(srv, name);
+    const vorher = await srv.warteBis(t, async () => {
+      const gelesen = await srv.leseSpeicher();
+      return hatZusammenfassungsMeldung(gelesen, name) && gelesen;
+    });
+    const meldungenVorher = vorher.notifications.filter((eintrag) => eintrag.callId === callId(name)).map(({ title, body }) => ({ title, body }));
+    const aufrufeVorher = modellAufrufe;
+    neu = await srv.neustart();
+    await beende(neu, name);
+    const nachher = await neu.leseSpeicher();
+    assert.deepEqual(
+      nachher.notifications.filter((eintrag) => eintrag.callId === callId(name)).map(({ title, body }) => ({ title, body })),
+      meldungenVorher,
+      "das zweite Ende schickt dem Kunden keine weitere Meldung, schon gar nicht eine Fehlschlag-Meldung für einen gelungenen Anruf",
+    );
+    assert.equal(modellAufrufe, aufrufeVorher, "das zweite Ende ruft das Modell nicht noch einmal auf");
+    const zustand = await abschlussVon(neu, name);
+    assert.deepEqual(
+      { summary: zustand.summary, aufgaben: zustand.aufgaben, zeilen: zustand.zeilen },
+      { summary: ZUSAMMENFASSUNG, aufgaben: 1, zeilen: 0 },
+      "Zusammenfassung und Aufgabe bleiben unverändert, das Transkript bleibt gelöscht",
+    );
+    const ergebnis = await ergebnisVon(neu, name);
+    assert.equal(ergebnis.result_summary, ZUSAMMENFASSUNG);
   } finally {
     await (neu ?? srv).stop();
   }
