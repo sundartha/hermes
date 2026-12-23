@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "../../utils/zeitquelle.ts";
 
 const TOKEN_BYTES = 32;
 

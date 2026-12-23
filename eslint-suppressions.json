@@ -429,7 +429,7 @@
       "count": 1
     }
   },
-  "src/tts/store.ts": {
+  "src/elevenlabs/tts/store.ts": {
     "id-length": {
       "count": 1
     }

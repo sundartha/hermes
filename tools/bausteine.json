@@ -270,7 +270,6 @@
       "quellen": [
         "src/anrufe/",
         "src/llm/",
-        "src/tts/",
         "src/research/",
         "src/llm.js",
         "src/claude.js",
@@ -308,10 +307,7 @@
       "zweck": "Gespräch über ElevenLabs.",
       "quellen": ["src/elevenlabs/"],
       "eingaenge": [
-        "src/elevenlabs/registry.ts",
-        "src/elevenlabs/sprechtext.ts",
-        "src/elevenlabs/stimme-festlegen.ts",
-        "src/elevenlabs/elevenlabs-agent-config.ts"
+        "src/elevenlabs/registry.ts"
       ],
       "innereien": [
         {

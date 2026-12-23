@@ -61,3 +61,5 @@ const ADAPTER_OUTBOUND: AnrufstartPort = Object.freeze({
 
 export const elevenlabsConvai = (): KontoPort => ADAPTER_CONVAI;
 export const elevenlabsOutbound = (): AnrufstartPort => ADAPTER_OUTBOUND;
+
+export const ladeSprachdienste = (): Promise<typeof import("./sprachdienste.ts")> => import("./sprachdienste.ts");
