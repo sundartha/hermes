@@ -292,6 +292,16 @@ for (const { fall, abos } of NICHT_EINDEUTIG) {
 const NICHT_VERFUEGBAR = { status: 502, body: { error: "billing_unavailable" } };
 const meldetFehler = async () => Response.json({ error: { message: `kaputt ${KUNDE.stripe}` } }, { status: 500 });
 const antwortetUnlesbar = async () => new Response("<html>kein json</html>");
+const antwortetOhneListe = async () => Response.json({ object: "list", has_more: false });
+
+async function brichtMittenInDerAntwortAb() {
+  const anfang = new TextEncoder().encode('{"object":"list","has_more":false,"data":[');
+  const inhalt = new ReadableStream({
+    start: (strom) => strom.enqueue(anfang),
+    pull: (strom) => strom.error(new TypeError("terminated")),
+  }, { highWaterMark: 0 });
+  return new Response(inhalt, { headers: { "content-type": "application/json" } });
+}
 
 for (const aufruf of Object.values(STRIPE_AUFRUF)) {
   test(`Stripe meldet einen Fehler (${aufruf}): 502 billing_unavailable ohne Rohantwort`, async () => {
@@ -309,11 +319,20 @@ for (const aufruf of Object.values(STRIPE_AUFRUF)) {
   });
 }
 
-for (const aufruf of [STRIPE_AUFRUF.ABO, STRIPE_AUFRUF.RECHNUNGEN, STRIPE_AUFRUF.VORSCHAU]) {
-  test(`Stripe antwortet unlesbar (${aufruf}): 502 statt eines lückenhaften Stands`, async () => {
-    const stripe = stripeMit({ abos: [abo()], stoerung: { [aufruf]: antwortetUnlesbar } });
-    assert.deepEqual(await standBei(stripe), NICHT_VERFUEGBAR);
-  });
+const LISTEN = [STRIPE_AUFRUF.ABO_LISTE, STRIPE_AUFRUF.RECHNUNGEN];
+const KAPUTTE_ANTWORTEN = [
+  { fall: "Stripe antwortet unlesbar", antwort: antwortetUnlesbar, aufrufe: Object.values(STRIPE_AUFRUF) },
+  { fall: "Verbindung bricht mitten in der Antwort ab", antwort: brichtMittenInDerAntwortAb, aufrufe: Object.values(STRIPE_AUFRUF) },
+  { fall: "Stripe antwortet ohne die Liste", antwort: antwortetOhneListe, aufrufe: LISTEN },
+];
+
+for (const { fall, antwort, aufrufe } of KAPUTTE_ANTWORTEN) {
+  for (const aufruf of aufrufe) {
+    test(`${fall} (${aufruf}): 502 statt eines lückenhaften Stands`, async () => {
+      const stripe = stripeMit({ abos: [abo()], stoerung: { [aufruf]: antwort } });
+      assert.deepEqual(await standBei(stripe), NICHT_VERFUEGBAR);
+    });
+  }
 }
 
 test("Ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
