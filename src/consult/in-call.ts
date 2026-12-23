@@ -6,10 +6,7 @@ import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
 import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import {
-  consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
-  consultQuotaUsed,
-} from "../store.js";
+import { consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp } from "../store.js";
 import type { TranscriptLine } from "../utils/text.ts";
 
 interface ConsultAnruf {
@@ -57,8 +54,6 @@ export const CONSULT_OPEN_MS = config.tenancy.consultOpenMs;
 
 export const CONSULT_POLL_FRESH_MS = CONSULT_POLL_ABORT_MS;
 
-export const MAX_IN_CALL_CONSULTS_PER_CALL = 1;
-
 function callAnswered(call: ConsultAnruf): boolean {
   return !Number.isNaN(Date.parse(call.answeredAt ?? ""));
 }
@@ -78,8 +73,7 @@ export async function consultAvailableFor(call: ConsultAnruf, nowMs = jetztMs())
     call.direction === "outbound" &&
     call.status === ANRUF_AKTIV &&
     callAnswered(call) &&
-    consultClientIsPolling(call, nowMs) &&
-    consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
+    consultClientIsPolling(call, nowMs)
   );
 }
 
