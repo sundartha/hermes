@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
-  entfernteIndizesFehlen,
   indizesSindAngelegt,
   keineGleichwertigenIndizes,
   kundenIndizes,
@@ -104,13 +103,12 @@ function liestUeber(zugriffe, index, leseweg) {
 }
 
 test(
-  "Kriterium 1: auf einer leeren Datenbank legt Hermes die elf Indizes je Kunde gültig an, keinen Index ohne Leseweg, und trägt die Migration einmal ein",
+  "Kriterium 1: auf einer leeren Datenbank legt Hermes die zwölf Indizes je Kunde gültig an und trägt die Migration einmal ein",
   { timeout: ZEITGRENZE_MS },
   async () => {
     const db = await neueHermesDatenbank();
     const abfrage = (text, werte) => db.query(text, werte);
     indizesSindAngelegt(await kundenIndizes(abfrage));
-    await entfernteIndizesFehlen(abfrage);
     await migrationEinmalEingetragen(abfrage);
     await keineGleichwertigenIndizes(abfrage);
   },
@@ -151,7 +149,7 @@ test(
 );
 
 test(
-  "Kriterium 3: startet Hermes ein zweites Mal auf derselben Datenbank, bleibt jeder Index einmal und gültig, der Index ohne Leseweg fehlt, und die Migration ist einmal eingetragen",
+  "Kriterium 3: startet Hermes ein zweites Mal auf derselben Datenbank, bleibt jeder Index einmal und gültig und die Migration einmal eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const erster = await starteHermesAufPglite();
@@ -160,7 +158,6 @@ test(
     assert.equal((await abrufMitFrist(`${zweiter.localUrl}/healthz`)).status, HTTP_OK);
     const abfrage = (text, werte) => zweiter.sql(text, werte);
     indizesSindAngelegt(await kundenIndizes(abfrage));
-    await entfernteIndizesFehlen(abfrage);
     await migrationEinmalEingetragen(abfrage);
   },
 );

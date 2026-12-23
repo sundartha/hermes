@@ -14,8 +14,8 @@ export const KUNDEN_INDIZES = {
   action_item_call_idx: "CREATE INDEX action_item_call_idx ON public.action_item USING btree (call_id, seq)",
   notification_tenant_seq_idx: "CREATE INDEX notification_tenant_seq_idx ON public.notification USING btree (tenant_id, seq DESC)",
   number_tenant_idx: "CREATE INDEX number_tenant_idx ON public.number USING btree (tenant_id)",
+  call_cost_evidence_tenant_idx: "CREATE INDEX call_cost_evidence_tenant_idx ON public.call_cost_evidence USING btree (tenant_id, id)",
 };
-export const INDIZES_OHNE_LESEWEG = ["call_cost_evidence_tenant_idx"];
 export const INDEX_NAMEN = Object.keys(KUNDEN_INDIZES);
 export const TABELLEN = ["call", "transcript_segment", "usage_event", "action_item", "notification", "number", "call_cost_evidence"];
 
@@ -50,11 +50,6 @@ export function indizesSindAngelegt(zeilen) {
   );
   assert.equal(zeilen.length, INDEX_NAMEN.length, "kein Index je Kunde steht doppelt da");
   for (const zeile of zeilen) assert.equal(zeile.indisvalid, true, `${zeile.indexname} ist gültig`);
-}
-
-export async function entfernteIndizesFehlen(abfrage) {
-  const { rows } = await abfrage("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1)", [INDIZES_OHNE_LESEWEG]);
-  assert.deepEqual(rows, [], "ein Index ohne Leseweg steht nicht in der Datenbank");
 }
 
 export async function migrationEinmalEingetragen(abfrage) {
