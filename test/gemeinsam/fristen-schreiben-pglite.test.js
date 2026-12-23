@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_fw_a";
@@ -20,6 +21,7 @@ const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
+const sql = (text, werte) => db.query(text, werte);
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 
 for (const id of [A, B]) {
@@ -27,15 +29,17 @@ for (const id of [A, B]) {
   await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [id]);
 }
 
+const vorMs = (ms) => (ms === null ? null : new Date(Date.now() - ms).toISOString());
+
 async function anruf(tenantId, id, { status = "active", frist = null, abgehobenVorMs = null, maxDurationS = null, abgehobenText = null } = {}) {
   await kontext(tenantId);
-  const abgehoben = abgehobenText ?? (abgehobenVorMs === null ? null : new Date(Date.now() - abgehobenVorMs).toISOString());
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s, frist_hoechstdauer_at)
-     VALUES ($1, $2, $3, 'outbound', $4, now()::text, $5, $6,
-       CASE WHEN $7::text IS NULL THEN NULL ELSE now() + $7::interval END)`,
-    [id, tenantId, `tok_${id}`, status, abgehoben, maxDurationS, frist],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
+     VALUES ($1, $2, $3, 'outbound', 'active', now()::text, $4, $5)`,
+    [id, tenantId, `tok_${id}`, abgehobenText ?? vorMs(abgehobenVorMs), maxDurationS],
   );
+  if (frist !== null) await setzeFrist(sql, { callId: id, art: "hoechstdauer", inZeit: frist });
+  if (status !== "active") await db.query("UPDATE call SET status = $2 WHERE id = $1", [id, status]);
 }
 
 const fristVon = async (tenantId, id) => {

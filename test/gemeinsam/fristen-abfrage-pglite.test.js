@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_fap_a";
@@ -16,6 +17,7 @@ const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
+const sql = (text, werte) => db.query(text, werte);
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 
 for (const id of [A, B]) {
@@ -26,14 +28,14 @@ for (const id of [A, B]) {
 async function anruf(tenantId, id, { status = "active", abfrage = null, andereLease = null } = {}) {
   await kontext(tenantId);
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, frist_abfrage_at, frist_geld_lease_bis, frist_lease_bis, frist_reserve_lease_bis)
-     VALUES ($1, $2, $3, 'inbound', $4, now()::text,
-       CASE WHEN $5::text IS NULL THEN NULL ELSE now() + $5::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END)`,
-    [id, tenantId, `tok_${id}`, status, abfrage, andereLease],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+     VALUES ($1, $2, $3, 'inbound', 'active', now()::text)`,
+    [id, tenantId, `tok_${id}`],
   );
+  if (abfrage !== null) await setzeFrist(sql, { callId: id, art: "abfrage", inZeit: abfrage });
+  if (andereLease !== null)
+    for (const art of ["hoechstdauer", "geld"]) await setzeFrist(sql, { callId: id, art, inZeit: "1 hour", leaseInZeit: andereLease });
+  if (status !== "active") await db.query("UPDATE call SET status = $2 WHERE id = $1", [id, status]);
 }
 
 const zeile = async (tenantId, id) => {
@@ -42,7 +44,7 @@ const zeile = async (tenantId, id) => {
     `SELECT f.faellig_um AS abfrage, f.versuche::int AS versuche,
        f.lease_bis > now() + interval '50 seconds' AS lease_lang,
        f.lease_bis < now() + interval '70 seconds' AS lease_kurz,
-       COALESCE(h.versuche, 0)::int AS hoechstdauer_versuche, c.frist_reserve_versuche::int AS reserve_versuche
+       COALESCE(h.versuche, 0)::int AS hoechstdauer_versuche
      FROM call c
      LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage'
      LEFT JOIN anruf_frist h ON h.call_id = c.id AND h.art = 'hoechstdauer'
@@ -77,7 +79,6 @@ test("Abfrage-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch,
   assert.equal(nach.lease_lang, true);
   assert.equal(nach.lease_kurz, true);
   assert.equal(nach.hoechstdauer_versuche, 0);
-  assert.equal(nach.reserve_versuche, 0);
   await kontext(A);
   await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = 'f_lease' AND art = 'abfrage'");
   const wieder = (await speicher.faelligeFristen(ANFRAGE)).find((eintrag) => eintrag.callId === "f_lease");
@@ -85,7 +86,7 @@ test("Abfrage-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch,
   assert.equal(wieder.versuche, 2);
 });
 
-test("Abfrage-Frist: eine Hoechstdauer-, Geld- oder Reserve-Lease sperrt die Abfrage-Frist nicht", async () => {
+test("Abfrage-Frist: eine Hoechstdauer- oder Geld-Lease sperrt die Abfrage-Frist nicht", async () => {
   await anruf(A, "f_fremde_lease", { abfrage: "-1 minute", andereLease: "1 hour" });
   assert.ok(ids(await speicher.faelligeFristen(ANFRAGE)).includes("f_fremde_lease"));
 });

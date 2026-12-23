@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_fup_a";
@@ -16,6 +17,7 @@ const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
+const sql = (text, werte) => db.query(text, werte);
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 
 for (const id of [A, B]) {
@@ -26,15 +28,14 @@ for (const id of [A, B]) {
 async function anruf(tenantId, id, { status = "active", uebergabe = null, andereLease = null } = {}) {
   await kontext(tenantId);
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, frist_uebergabe_at, frist_geld_lease_bis, frist_lease_bis, frist_reserve_lease_bis, frist_abfrage_lease_bis)
-     VALUES ($1, $2, $3, 'inbound', $4, now()::text,
-       CASE WHEN $5::text IS NULL THEN NULL ELSE now() + $5::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END)`,
-    [id, tenantId, `tok_${id}`, status, uebergabe, andereLease],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+     VALUES ($1, $2, $3, 'inbound', 'active', now()::text)`,
+    [id, tenantId, `tok_${id}`],
   );
+  if (uebergabe !== null) await setzeFrist(sql, { callId: id, art: "uebergabe", inZeit: uebergabe });
+  if (andereLease !== null)
+    for (const art of ["hoechstdauer", "geld", "abfrage"]) await setzeFrist(sql, { callId: id, art, inZeit: "1 hour", leaseInZeit: andereLease });
+  if (status !== "active") await db.query("UPDATE call SET status = $2 WHERE id = $1", [id, status]);
 }
 
 const zeile = async (tenantId, id) => {
@@ -87,7 +88,7 @@ test("Uebergabe-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuc
   assert.equal(wieder.versuche, 2);
 });
 
-test("Uebergabe-Frist: eine Hoechstdauer-, Geld-, Reserve- oder Abfrage-Lease sperrt die Uebergabe-Frist nicht", async () => {
+test("Uebergabe-Frist: eine Hoechstdauer-, Geld- oder Abfrage-Lease sperrt die Uebergabe-Frist nicht", async () => {
   await anruf(A, "u_fremde_lease", { uebergabe: "-1 minute", andereLease: "1 hour" });
   assert.ok(ids(await speicher.faelligeFristen(ANFRAGE)).includes("u_fremde_lease"));
 });
