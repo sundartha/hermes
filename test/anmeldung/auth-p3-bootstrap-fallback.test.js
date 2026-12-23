@@ -1,11 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import {
-  operatorChannelTenant,
-  makeRequestTenant,
-  TENANT_REJECT,
-} from "../../src/routes/_tenant.js";
+import { makeRequestTenant, TENANT_REJECT } from "../../src/kundenkonto/eingang.ts";
 import {
   seedState,
   seedCall,
@@ -42,37 +38,7 @@ function fakeRes() {
   };
 }
 
-const LOCAL_ADDRS = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 const EXTERNAL_ADDR = "203.0.113.7";
-
-test("AUTH-P3-1: operatorChannelTenant, Loopback ohne XFF -> BOOTSTRAP_TENANT_ID", () => {
-  for (const addr of LOCAL_ADDRS) {
-    assert.equal(
-      operatorChannelTenant(reqWith({ remoteAddress: addr, headers: {} })),
-      BOOTSTRAP_TENANT_ID,
-      addr,
-    );
-  }
-});
-
-test("AUTH-P3-2: operatorChannelTenant, Loopback MIT X-Forwarded-For -> TENANT_REJECT (Render-Proxy)", () => {
-  for (const addr of LOCAL_ADDRS) {
-    const req = reqWith({ remoteAddress: addr, headers: { "x-forwarded-for": "203.0.113.9" } });
-    const out = operatorChannelTenant(req);
-    assert.equal(out, TENANT_REJECT, addr);
-    assert.notEqual(out, BOOTSTRAP_TENANT_ID, addr);
-  }
-});
-
-test("AUTH-P3-3: operatorChannelTenant, externer Socket -> TENANT_REJECT (mit und ohne XFF)", () => {
-  assert.equal(operatorChannelTenant(reqWith({ remoteAddress: EXTERNAL_ADDR, headers: {} })), TENANT_REJECT);
-  assert.equal(
-    operatorChannelTenant(
-      reqWith({ remoteAddress: EXTERNAL_ADDR, headers: { "x-forwarded-for": EXTERNAL_ADDR } }),
-    ),
-    TENANT_REJECT,
-  );
-});
 
 test("AUTH-P3-4: requestTenant, keinerlei Identitaet, externer Socket -> TENANT_REJECT, kein Lookup", async () => {
   const store = makeStore();
@@ -99,29 +65,6 @@ test("AUTH-P3-8: requireTenant, externer Aufrufer -> 403, null", async () => {
   assert.equal(out, null);
   assert.equal(res.statusCode, 403);
   assert.ok(res.body && typeof res.body.error === "string", "403-Body traegt eine Fehlermeldung");
-});
-
-test("AUTH-P3-9: operatorChannelTenant liefert BOOTSTRAP_TENANT_ID NUR bei Loopback ohne XFF", () => {
-  const cases = [
-    { label: "loopback, kein XFF", remoteAddress: "127.0.0.1", headers: {}, expectBootstrap: true },
-    {
-      label: "loopback, mit XFF",
-      remoteAddress: "127.0.0.1",
-      headers: { "x-forwarded-for": "203.0.113.9" },
-      expectBootstrap: false,
-    },
-    { label: "extern, kein XFF", remoteAddress: EXTERNAL_ADDR, headers: {}, expectBootstrap: false },
-    {
-      label: "extern, mit XFF",
-      remoteAddress: EXTERNAL_ADDR,
-      headers: { "x-forwarded-for": EXTERNAL_ADDR },
-      expectBootstrap: false,
-    },
-  ];
-  for (const { label, remoteAddress, headers, expectBootstrap } of cases) {
-    const out = operatorChannelTenant(reqWith({ remoteAddress, headers }));
-    assert.equal(out, expectBootstrap ? BOOTSTRAP_TENANT_ID : TENANT_REJECT, label);
-  }
 });
 
 test("AUTH-P3-10: GET /api/tenant-data/export, MULTI_TENANT=true, externer Aufrufer (XFF) -> 403", async () => {
