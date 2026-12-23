@@ -1,40 +1,39 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { TESTGRUPPE } from "../gemeinsam/testgruppe.mjs";
-import { freierPort } from "./ersatz-starten.js";
 
 const TESTFRIST = { timeout: 60_000 };
 const HTTP_OK = 200;
 const STARTHELFER = new URL("./ersatz-starten.js", import.meta.url).href;
-const ABGELEHNT = "ECONNREFUSED";
+const KEIN_PROZESS = "ESRCH";
 const HAENGT = "await new Promise(() => {});";
 const ENDET_NORMAL = "";
 
-function testMitErsatz(port, danach) {
+function testMitErsatz(pidDatei, danach) {
   return `import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import test from "node:test";
 import { starteErsatz } from ${JSON.stringify(STARTHELFER)};
 test("benutzt den Ersatz-Server", async (t) => {
-  const ersatz = await starteErsatz(t, { PORT: ${JSON.stringify(String(port))} });
+  const ersatz = await starteErsatz(t);
   assert.equal((await ersatz.hole("/status")).status, ${HTTP_OK});
+  writeFileSync(${JSON.stringify(pidDatei)}, String(ersatz.kind.pid));
   ${danach}
 });
 `;
 }
 
 async function starteTestlauf(t, danach) {
-  const port = await freierPort();
   const ordner = mkdtempSync(join(tmpdir(), "ersatz-abbruch-"));
   const datei = join(ordner, "benutzt-ersatz.test.mjs");
-  writeFileSync(datei, testMitErsatz(port, danach));
+  const pidDatei = join(ordner, "ersatz-prozess.txt");
+  writeFileSync(datei, testMitErsatz(pidDatei, danach));
   const lauf = spawn(process.execPath, [TESTGRUPPE, "--test", datei], {
     env: { ...process.env, NODE_TEST_CONTEXT: undefined },
     stdio: ["ignore", "pipe", "pipe"],
@@ -47,35 +46,23 @@ async function starteTestlauf(t, danach) {
     await ende;
     rmSync(ordner, { recursive: true, force: true });
   });
-  return { port, lauf, ende, ausgabe: () => text.wert };
+  return { lauf, ende, ausgabe: () => text.wert, ersatzPid: () => (existsSync(pidDatei) ? Number(readFileSync(pidDatei, "utf8")) : 0) };
 }
 
-async function statusVon(port) {
-  try {
-    const antwort = await abrufMitFrist(`http://127.0.0.1:${port}/status`);
-    await antwort.arrayBuffer();
-    return antwort.status;
-  } catch {
-    return null;
-  }
-}
-
-async function warteAufErsatz(t, { port, lauf, ausgabe }) {
-  while ((await statusVon(port)) !== HTTP_OK) {
+async function warteAufErsatz(t, { lauf, ausgabe, ersatzPid }) {
+  while (ersatzPid() === 0) {
     if (t.signal.aborted || lauf.exitCode !== null || lauf.signalCode !== null) assert.fail(`Der Ersatz-Server des Testlaufs hat GET /status nie mit 200 beantwortet. Ausgabe:\n${ausgabe()}`);
     await new Promise((weiter) => setImmediate(weiter));
   }
 }
 
-function verbindungsversuch(port) {
-  return new Promise((fertig) => {
-    const verbindung = mitAntwortfrist(connect({ host: "127.0.0.1", port }));
-    verbindung.once("connect", () => {
-      verbindung.destroy();
-      fertig("angenommen, der Server lebt noch");
-    });
-    verbindung.once("error", (fehler) => fertig(fehler.code ?? fehler.message));
-  });
+function lebt(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (fehler) {
+    return fehler.code !== KEIN_PROZESS;
+  }
 }
 
 test("Wird ein Testlauf abgebrochen, während ein Test den Ersatz-Server benutzt, endet auch der Ersatz-Server", TESTFRIST, async (t) => {
@@ -85,7 +72,7 @@ test("Wird ein Testlauf abgebrochen, während ein Test den Ersatz-Server benutzt
   testlauf.lauf.kill("SIGTERM");
   assert.deepEqual(await testlauf.ende, { code: null, signal: "SIGTERM" }, testlauf.ausgabe());
 
-  assert.equal(await verbindungsversuch(testlauf.port), ABGELEHNT, `Ersatz-Server auf Port ${testlauf.port} soll nach dem Abbruch des Testlaufs beendet sein`);
+  assert.equal(lebt(testlauf.ersatzPid()), false, "der Ersatz-Server soll nach dem Abbruch des Testlaufs beendet sein");
 });
 
 test("Endet ein Test normal, ist sein Ersatz-Server beendet und der Testlauf grün", TESTFRIST, async (t) => {
@@ -93,5 +80,6 @@ test("Endet ein Test normal, ist sein Ersatz-Server beendet und der Testlauf gr�
 
   assert.deepEqual(await testlauf.ende, { code: 0, signal: null }, testlauf.ausgabe());
 
-  assert.equal(await verbindungsversuch(testlauf.port), ABGELEHNT, `Ersatz-Server auf Port ${testlauf.port} soll nach dem Ende des Tests beendet sein`);
+  assert.ok(testlauf.ersatzPid() > 0, "der Testlauf hat den Ersatz-Server benutzt");
+  assert.equal(lebt(testlauf.ersatzPid()), false, "der Ersatz-Server soll nach dem Ende des Tests beendet sein");
 });
