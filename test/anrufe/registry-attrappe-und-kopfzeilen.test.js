@@ -44,7 +44,7 @@ test("Anbieter aus Kopfzeilen", () => {
 test("Renderer: die Registry reicht das konfigurierte Sprachprofil an den Telnyx-Renderer", async () => {
   const { config } = await import("../../src/config.ts");
   const { voiceRenderer } = await import("../../src/telephony/registry.ts");
-  const { gather } = await import("../../src/telephony/directives.ts");
+  const { gather } = await import("../../src/begriffe/directives.ts");
   const direktiven = [gather({ promptText: "Hallo", action: "/voice/x" })];
   const vorher = config.voice.sttProfile;
   try {
