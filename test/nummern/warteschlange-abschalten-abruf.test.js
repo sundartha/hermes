@@ -5,7 +5,7 @@ import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { findNumber, markProvisioningJob } from "../../src/store/state-ops.js";
+import { findNumber, markProvisioningJob } from "../../src/store.js";
 import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const KIND = "provision_number";

@@ -40,8 +40,7 @@ const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { createQueue } = await import("../../src/nummern/eingang.ts");
-const { NUMBER_STATUS } = await import("../../src/store.js");
-const { markProvisioningJob, recordProvisioningJob } = await import("../../src/store/state-ops.js");
+const { NUMBER_STATUS, markProvisioningJob, recordProvisioningJob } = await import("../../src/store.js");
 
 const ZAHLUNGSART_KARTE = "card";
 

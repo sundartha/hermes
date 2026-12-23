@@ -10,7 +10,7 @@ import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufPglite } fro
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { findNumber, markProvisioningJob } from "../../src/store/state-ops.js";
+import { findNumber, markProvisioningJob } from "../../src/store.js";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
