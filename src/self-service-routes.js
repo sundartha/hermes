@@ -500,7 +500,7 @@ export function makeSelfServiceRoutes({
         const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
         const locale = seitenSprache(sprache);
         if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-        if (hasActiveSubscription(store, tenant)) {
+        if (await hasActiveSubscription(store, tenant)) {
           const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant, null);
           if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
           audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);

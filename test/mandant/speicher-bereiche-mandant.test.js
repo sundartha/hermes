@@ -6,6 +6,7 @@ import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const {
   speicher: { speicherBereiche },
@@ -14,8 +15,10 @@ const {
 const KONTO = [
   ["exportTenantDataGelesen", ["t_a"], { calls: [] }],
   ["setPrivateNumber", ["t_a", "+4915112345678"], "+4915112345678"],
-  ["tenantStripe", ["t_a"], { customerId: "cus_1" }],
-  ["tenantSubscription", ["t_a"], { planSlug: "starter" }],
+];
+const ABO_LESER = [
+  ["tenantStripe", { customerId: "cus_1", paymentMethodId: "pm_1" }],
+  ["tenantSubscription", { planSlug: "starter", zustand: "aktiv" }],
 ];
 const KONTO_SCHLUESSEL = [
   "exportTenantDataGelesen",
@@ -50,6 +53,25 @@ test("konto: jede Bereichsfunktion liefert ein Promise mit Argumenten und Ergebn
   assert.deepEqual(aufrufe, KONTO.map(([name, args]) => [name, ...args]));
 });
 
+for (const [name, erwartet] of ABO_LESER) {
+  test(`konto: ${name} liest Abo und Stripe-Daten frisch aus der Datenbank und reicht einen Lesefehler weiter`, async () => {
+    const gelesen = [];
+    const frisch = {
+      aboGelesen: async (tenantId) => {
+        gelesen.push(tenantId);
+        return { abo: ABO_LESER[1][1], stripe: ABO_LESER[0][1] };
+      },
+      tenantStripe: () => assert.fail("tenantStripe liest die Kopie im Speicher"),
+      tenantSubscription: () => assert.fail("tenantSubscription liest die Kopie im Speicher"),
+    };
+    assert.deepEqual(await speicherBereiche(frisch).konto[name]("t_a"), erwartet);
+    assert.deepEqual(gelesen, ["t_a"]);
+
+    const kaputt = { aboGelesen: async () => Promise.reject(new Error("Datenbank weg")) };
+    await assert.rejects(() => speicherBereiche(kaputt).konto[name]("t_a"), /Datenbank weg/);
+  });
+}
+
 for (const name of NUMMER_LESER) {
   test(`konto: ${name} liest die eigene Nummer frisch aus der Kundenzeile und reicht einen Lesefehler weiter`, async () => {
     const gelesen = [];
@@ -72,9 +94,9 @@ for (const name of NUMMER_LESER) {
 test("konto: Speicherfunktionen werden erst beim Aufruf gelesen und ein Wurf wird zur Ablehnung", async () => {
   const { speicher } = attrappe(KONTO);
   const funktionen = speicherBereiche(speicher).konto;
-  speicher.tenantStripe = () => "spaet";
+  speicher.aboGelesen = async () => ({ abo: {}, stripe: "spaet" });
   assert.equal(await funktionen.tenantStripe("t_a"), "spaet");
-  speicher.tenantStripe = () => {
+  speicher.aboGelesen = () => {
     throw new Error("kaputt");
   };
   await assert.rejects(funktionen.tenantStripe("t_a"), /kaputt/);
@@ -174,13 +196,13 @@ test("private-number: scheitert das Speichern an der Datenbank, antwortet die Ro
 });
 
 function abrechnungsSpeicher(ueberschreibung = {}) {
-  return {
+  return mitAboGelesen({
     load: () => ({ tenants: [], numbers: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     tenantStripe: () => ({ customerId: "cus_1", paymentMethodId: "pm_1" }),
     tenantSubscription: () => ({ planSlug: "business" }),
     ...ueberschreibung,
-  };
+  });
 }
 
 test("billing/status: Karte, Plan und Waehrung kommen aus den Mandanten-Bereichsfunktionen", async () => {

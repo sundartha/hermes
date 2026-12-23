@@ -8,6 +8,7 @@ import {
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config as realConfig } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const TENANT = "t_x";
 const CONFIG = withConfigNamespaces({
@@ -16,7 +17,7 @@ const CONFIG = withConfigNamespaces({
 });
 
 function fakeStore({ sub = null } = {}) {
-  return { tenantSubscription: () => ({ subscriptionId: sub, planSlug: null, currentPeriodEnd: null }) };
+  return mitAboGelesen({ tenantSubscription: () => ({ subscriptionId: sub, planSlug: null, currentPeriodEnd: null }) });
 }
 
 test("priceIdForPlan: bekannte Slugs -> Price, unbekannt/unkonfiguriert -> null", () => {
@@ -68,9 +69,9 @@ test("checkoutSessionIdempotencyKey: deterministisch aus Tenant+Plan+Price+Custo
   );
 });
 
-test("hasActiveSubscription: gemeinsames Praedikat spiegelt store.tenantSubscription(tenant).subscriptionId", () => {
-  assert.equal(hasActiveSubscription(fakeStore(), TENANT), false, "kein Abo -> false");
-  assert.equal(hasActiveSubscription(fakeStore({ sub: "sub_old" }), TENANT), true, "Abo vorhanden -> true");
+test("hasActiveSubscription: gemeinsames Praedikat spiegelt die Abo-Kennung aus dem gelesenen Abo", async () => {
+  assert.equal(await hasActiveSubscription(fakeStore(), TENANT), false, "kein Abo -> false");
+  assert.equal(await hasActiveSubscription(fakeStore({ sub: "sub_old" }), TENANT), true, "Abo vorhanden -> true");
 });
 
 test("checkoutSessionIdempotencyKey: Schluessel aus Mandant, Tarif, Preis und Kunde, ohne Zustimmungszeitpunkt", () => {

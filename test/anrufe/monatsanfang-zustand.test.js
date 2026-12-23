@@ -7,6 +7,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundeAttrappe } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const ANRUF_ENDE_MAERZ = "2026-03-31T23:59:00.000Z";
 const ANRUF_ANFANG_APRIL = "2026-04-01T00:00:00.000Z";
@@ -18,7 +19,7 @@ const STARTZEITEN = [ANRUF_VOR_MAERZ, ANRUF_ANFANG_MAERZ, ANRUF_MITTE_MAERZ, ANR
 const auszug = () => ({ calls: [], actionItems: [], notifications: [] });
 
 function speicher(abgefragt) {
-  return {
+  return mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
@@ -38,7 +39,7 @@ function speicher(abgefragt) {
       periodCreditRevoked: false,
     }),
     getCalendar: () => [],
-  };
+  });
 }
 
 async function zustandUm(t, jetztIso) {
