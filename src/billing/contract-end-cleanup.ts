@@ -16,6 +16,7 @@ type Store = object & {
   tenantSubscription: (tenantId: string) => Promise<{ zustand?: string | null | undefined }>;
   setContractEndCleanupPending: (tenantId: string, pending: { numberReleasePending: boolean }) => Promise<unknown>;
   tenantsPendingContractEndCleanup: () => Promise<{ id: string }[]>;
+  kundendatenNachVertragsendeLoeschen: (tage: number) => Promise<string[]>;
 }
 
 interface NumberProvisioner {
@@ -99,6 +100,18 @@ export async function attemptContractEndCleanup({
   return { numberReleasePending };
 }
 
+async function kundendatenLoeschen({
+  store,
+  auditStore,
+  logger,
+  aufbewahrungTage,
+}: Pick<CleanupDeps, "store" | "auditStore" | "logger"> & { aufbewahrungTage: number }): Promise<void> {
+  for (const tenantId of await store.kundendatenNachVertragsendeLoeschen(aufbewahrungTage)) {
+    logger.log(`[contract-end] Kundendaten geloescht tenant=${tenantId}`);
+    await auditStore.record({ tenantId, action: "contract_end_data_erased", detail: `tage=${String(aufbewahrungTage)}` });
+  }
+}
+
 export async function runContractEndCleanupSweep({
   store,
   numberProvisioner,
@@ -106,7 +119,8 @@ export async function runContractEndCleanupSweep({
   auditStore,
   logger = console,
   sipRegistrar,
-}: Omit<CleanupDeps, "logger"> & { logger?: Logger }): Promise<{ attempted: number }> {
+  aufbewahrungTage = 0,
+}: Omit<CleanupDeps, "logger"> & { logger?: Logger; aufbewahrungTage?: number }): Promise<{ attempted: number }> {
   const pending = await store.tenantsPendingContractEndCleanup();
   for (const tenant of pending) {
     try {
@@ -123,5 +137,6 @@ export async function runContractEndCleanupSweep({
       logger.warn(`[contract-end] Aufraeumen fehlgeschlagen tenant=${tenant.id}: ${fehlerText(err)}`);
     }
   }
+  if (aufbewahrungTage > 0) await kundendatenLoeschen({ store, auditStore, logger, aufbewahrungTage });
   return { attempted: pending.length };
 }

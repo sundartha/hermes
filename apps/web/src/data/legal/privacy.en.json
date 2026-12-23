@@ -6,7 +6,7 @@
   "sections": [
     {
       "heading": "The essentials",
-      "text": "- Hermes is an AI assistant that makes and takes phone calls for our customers. This means we also process data of the people at the other end of the line.\n- We do not make audio recordings of calls. Each call produces a transcript and a summary.\n- In our system we delete both no later than 30 days after the call. ElevenLabs, the service that technically runs the conversation, currently has no automatic deletion in place.\n- We do not sell data, and we use no advertising or analytics services on the website.\n- For questions, access or deletion, an email to kontakt@sundartha.com is enough."
+      "text": "- Hermes is an AI assistant that makes and takes phone calls for our customers. This means we also process data of the people at the other end of the line.\n- We do not make audio recordings of calls. Each call produces a transcript and a summary.\n- We delete both no later than 30 days after the call, including at ElevenLabs, the service that technically runs the conversation.\n- We do not sell data, and we use no advertising or analytics services on the website.\n- For questions, access or deletion, an email to kontakt@sundartha.com is enough."
     },
     {
       "heading": "Who is responsible",
@@ -38,7 +38,7 @@
     },
     {
       "heading": "How long we keep data",
-      "text": "- **Transcript:** no longer than 30 days after the call. If no summary is produced, we delete it right after the call.\n- **Call data and summary:** 30 days after the call.\n- **Tasks from calls:** until you ask us to delete them.\n- **Account and settings:** for as long as your contract runs and afterwards until you ask us to delete them. This way you can still sign in. We release your Hermes phone number after the contract ends.\n- **Invoices and accounting records:** as long as commercial and tax law requires, usually eight to ten years.\n- **Usage, cost and security logs:** as long as we need them for billing and evidence. They contain no call content but may include phone numbers.\n- **Cookie choices:** three years.\n- **Server logs:** no longer than 30 days.\n\n**At ElevenLabs**, transcripts are currently stored without a fixed time limit; audio recording is switched off there. At your request, we delete this data as well."
+      "text": "- **Transcript:** no longer than 30 days after the call. If no summary is produced, we delete it right after the call.\n- **Call data, summary and tasks:** 30 days after the call.\n- **Name, private phone number, settings and email recipients:** for as long as your contract runs and 30 days afterwards. We release your Hermes phone number after the contract ends.\n- **Sign-in (email address and identifier):** until you ask us to delete it. This way you can still sign in after your contract has ended. The same applies to all account data if you never took out a contract.\n- **Invoices and accounting records:** as long as commercial and tax law requires, usually eight to ten years.\n- **Usage, cost and security logs:** as long as we need them for billing and evidence. They contain no call content but may include phone numbers.\n- **Cookie choices:** three years.\n- **Server logs:** no longer than 30 days.\n\n**At ElevenLabs**, transcripts are also deleted after 30 days; audio recording is switched off there."
     },
     {
       "heading": "Cookies and website",

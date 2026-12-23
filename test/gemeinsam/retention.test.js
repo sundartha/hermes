@@ -70,7 +70,7 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
   assert.deepEqual(removed, {
     calls: 1,
     notifications: 1,
-    actionItems: 1,
+    actionItems: 2,
     diagnosticTranscripts: 0,
     resultEvidence: 0,
   });
@@ -88,7 +88,7 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
 
   const itemIds = s.actionItems.map((a) => a.id);
   assert.ok(!itemIds.includes("ai_old_done"), "erledigtes altes Item ist weg");
-  assert.ok(itemIds.includes("ai_old_open"), "offenes Item bleibt trotz Alter");
+  assert.ok(!itemIds.includes("ai_old_open"), "offenes altes Item ist auch weg");
 });
 
 test("Loeschung ist persistiert (in der Datenbank)", async () => {

@@ -76,7 +76,7 @@ async function runRetention(store, config) {
   if (!hasPrunedSomething(removed)) return;
   console.log(
     `[retention] geloescht: ${removed.calls} Calls, ${removed.notifications} Notifications, ` +
-      `${removed.actionItems} erledigte Action Items (aelter als ${config.privacy.retentionDays} Tage), ` +
+      `${removed.actionItems} Action Items (aelter als ${config.privacy.retentionDays} Tage), ` +
       `${removed.diagnosticTranscripts} Diagnose-Transkripte (aelter als ${config.privacy.diagnosticRetentionDays} Tage), ` +
       `${removed.resultEvidence} Ergebnis-Zitate (aelter als ${config.privacy.evidenceRetentionDays} Tage)`,
   );
