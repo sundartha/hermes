@@ -2,7 +2,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
-import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { publicCall } from "../../src/store/views.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
@@ -62,6 +62,7 @@ function testConfig() {
 
 function outboundFactory(store) {
   return makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store: mitRegistrierterDid(store, { tenantId: BOOTSTRAP, e164: "+4915005550001" }),
     config: testConfig(),
     beendeAnruf,

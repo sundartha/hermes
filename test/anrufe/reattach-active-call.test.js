@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makeVoiceRoutes } from "../../src/routes/voice.ts";
+import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { reattachActiveCall } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

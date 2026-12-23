@@ -4,7 +4,7 @@ import express from "express";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { makeVoiceRoutes } from "../../src/routes/voice.ts";
+import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { speicherBereiche } from "../../src/store.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startInboundHarness } from "../helpers/inbound-router-harness.js";

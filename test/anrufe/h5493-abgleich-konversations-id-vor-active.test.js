@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
-import { beendeAnruf, ergebnisSchreiben, makeFristenLauf } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, ergebnisSchreiben, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -94,6 +94,7 @@ const mitKonfiguration = () =>
 
 const baueAusgehend = (store) =>
   elevenlabsOutbound().makeElevenLabsOutbound({
+    texte: erzeugeTexte(),
     store,
     config: mitKonfiguration(),
     beendeAnruf,

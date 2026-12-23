@@ -9,7 +9,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { liesRestminuten, liesRestsekunden, makeMetering } from "../../src/billing/eingang.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { zustandsFunktionen } from "../../src/store.js";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue, webAuth, webAuthAllowPending } from "../../src/web-auth.js";

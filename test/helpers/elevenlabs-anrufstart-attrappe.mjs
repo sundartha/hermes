@@ -95,9 +95,10 @@ export async function sendeAnrufstartKoerper({
   lookupAvailableFor,
   call = pinCallMitZeile(),
 }) {
-  const { beendeAnruf, ergebnisSchreiben } = await import("../../src/anrufe/eingang.ts");
+  const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   const { initInhaltFor } = makeElevenLabsOutbound({
     store,
+    texte: erzeugeTexte(),
     config: pinConfig(),
     beendeAnruf,
     ergebnisSchreiben,

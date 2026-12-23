@@ -11,8 +11,8 @@ const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === 
 const EINGANGSDATEIEN = ["src/telephony/anruf-abschluss.ts", "src/telephony/call-termination.ts", "src/telephony/ende-anspruch.ts"];
 const ANDERE_DATEIEN = [
   "src/server.js",
-  "src/routes/api-calls.ts",
-  "src/routes/voice.ts",
+  "src/anrufe/routen/api-calls.ts",
+  "src/anrufe/routen/voice.ts",
   "src/telephony/call-lifecycle.ts",
   "src/elevenlabs/outbound.js",
   "src/elevenlabs/vorspann-ablauf.ts",

@@ -7,12 +7,12 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
-const ROUTE = "src/routes/api-read.ts";
-const ABBRUCH_ROUTE = "src/routes/api-calls.ts";
+const ROUTE = "src/anrufe/routen/api-read.ts";
+const ABBRUCH_ROUTE = "src/anrufe/routen/api-calls.ts";
 const TELEFONIE = "src/telephony/webhook-idempotenz.ts";
 const ANBIETER = "src/elevenlabs/probe-abschluss.js";
 const EINGANG = "src/telephony/anruf-abschluss.ts";
-const STATUSWEG = "src/routes/voice.ts";
+const STATUSWEG = "src/anrufe/routen/voice.ts";
 const LEBENSLAUF = "src/telephony/call-lifecycle.ts";
 const HERKUNFT = '"../telephony/anruf-abschluss.ts"';
 
@@ -80,7 +80,7 @@ test("anrufabschluss: Abbruchroute und Lebenslauf rufen den Abschluss nicht mehr
 });
 
 test("ende-ohne-abrechnung: src benutzt die Ausfuhr nur an den erlaubten Stellen", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/{app,server}.js", "src/routes/*.{js,ts}", "src/telephony/*.{js,ts}", "src/elevenlabs/*.{js,ts}"]);
+  const ergebnisse = await eslint.lintFiles(["src/{app,server}.js", "src/routes/*.{js,ts}", "src/anrufe/routen/*.{js,ts}", "src/telephony/*.{js,ts}", "src/elevenlabs/*.{js,ts}"]);
   const treffer = ergebnisse.flatMap((ergebnis) =>
     ["ende-ohne-abrechnung", "anrufabschluss"]
       .flatMap((regel) => meldungenDerRegel(ergebnis, regel))

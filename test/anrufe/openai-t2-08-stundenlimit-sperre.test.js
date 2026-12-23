@@ -5,7 +5,7 @@ import express from "express";
 import { DOMESTIC_TEST_NUMBER, EL_OUTBOUND_BOOT_ENV, EL_OUTBOUND_CONFIG, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeOutboundGates, billThunk } from "../../src/anrufe/eingang.ts";
-import { makeCallRoutes } from "../../src/routes/api-calls.ts";
+import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";

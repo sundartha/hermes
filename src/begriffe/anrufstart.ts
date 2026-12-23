@@ -1,9 +1,6 @@
 export interface Sprachwahl {
-  language: string;
-  voiceProfile: string;
   disclosure: (ownerName: string | null) => string;
   voicemailBody: (openingLine: string) => string;
-  disclosureOwnerFallback: string;
 }
 
 export function providerVoicemailMessage({ locale, ownerName, openingLine }: { locale: Sprachwahl; ownerName: string; openingLine: string }): string {
@@ -21,7 +18,6 @@ export function eroeffnungsVariablen({ openingLine, eroeffnung }: { openingLine:
 interface Sprachen {
   language: string;
   providerLanguage: string;
-  disclosureLanguage: string;
   voiceId: string;
 }
 
@@ -40,7 +36,6 @@ interface Override {
 
 interface Gemeinsam {
   sprache: string;
-  offenlegungssprache: string;
   eroeffnung: string;
   firstMessage: string | null;
   override: Override;
@@ -58,12 +53,11 @@ function overrideVon({ language, voiceId }: { language: string; voiceId: string 
 }
 
 export function anrufStart({ sprachen, dritt, ownerEroeffnung, eroeffnungGesagt, eingehend }: AnrufStartEingabe): AnrufStart {
-  const gemeinsam = { sprache: sprachen.language, offenlegungssprache: sprachen.disclosureLanguage };
+  const gemeinsam = { sprache: sprachen.language };
   const providerSprache = { language: sprachen.providerLanguage, voiceId: sprachen.voiceId };
   if (eroeffnungGesagt) {
     return { ...gemeinsam, sprecher: "vorspann", eroeffnung: "", firstMessage: "", override: overrideVon(providerSprache, "") };
   }
-  const gleicheSprache = sprachen.providerLanguage === sprachen.disclosureLanguage && !eingehend;
-  const erste = ownerEroeffnung || (gleicheSprache ? "" : dritt) || null;
+  const erste = ownerEroeffnung || (eingehend ? dritt : "") || null;
   return { ...gemeinsam, sprecher: "agent", eroeffnung: ownerEroeffnung || dritt, firstMessage: erste, override: overrideVon(providerSprache, erste) };
 }

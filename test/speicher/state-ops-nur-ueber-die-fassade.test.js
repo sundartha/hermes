@@ -38,7 +38,7 @@ const DOPPELTE_NAMEN = [
 
 const BISHERIGE_NUTZER_DER_DOPPELTEN_NAMEN = {
   "src/boot.js": ["pendingConsult"],
-  "src/routes/api-calls.ts": ["newId"],
+  "src/anrufe/routen/api-calls.ts": ["newId"],
 };
 
 const karte = JSON.parse(readFileSync(path.join(ROOT, "tools/bausteine.json"), "utf8"));

@@ -136,7 +136,7 @@ const CONSULT_BODY_SCHEMA_KEY = "request_body_schema";
 const CONSULT_UNBELEGTER_SCHEMA_KEY = "body_params_schema";
 const CONSULT_CONVERSATION_KEY = "conversation_id";
 const CONSULT_SYSTEM_VARIABLE = "system__conversation_id";
-const CONSULT_HANDLER_REL = "src/routes/webhooks-elevenlabs.js";
+const CONSULT_HANDLER_REL = "src/anrufe/routen/webhooks-elevenlabs.ts";
 const CONSULT_REL = `${WERKZEUG_REL}${CONSULT_TOOL}.json`;
 
 const consultApiSchema = () => toolEntry(CONSULT_TOOL).api_schema ?? {};

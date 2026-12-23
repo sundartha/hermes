@@ -15,7 +15,7 @@ import {
   initTokenSchranke,
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
-} from "../../src/routes/webhooks-elevenlabs-init.ts";
+} from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { captureConsole } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

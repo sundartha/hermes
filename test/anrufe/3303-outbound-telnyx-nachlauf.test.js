@@ -5,7 +5,7 @@ import express from "express";
 
 import { KOSTENART, KOSTENPROFIL, pflichtTraegerFuerProfil } from "../../src/begriffe/kostenarten.ts";
 import { nachlaufPolitikFuer } from "../../src/elevenlabs/nachlauf-politik.ts";
-import { makeVoiceRoutes } from "../../src/routes/voice.ts";
+import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { hangup } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";

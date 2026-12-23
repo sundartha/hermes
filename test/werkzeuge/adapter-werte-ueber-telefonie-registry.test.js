@@ -13,7 +13,7 @@ const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const GROSSE_AUSGABE = 268_435_456;
 const ADAPTER_ORDNER = "src/telephony/adapters/";
 const REGISTRY = "src/telephony/registry.ts";
-const NUTZER_DER_ADAPTER_WERTE = ["src/routes/voice.ts", "src/boot.js", "src/telephony/webhook-idempotenz.ts"];
+const NUTZER_DER_ADAPTER_WERTE = ["src/anrufe/routen/voice.ts", "src/boot.js", "src/telephony/webhook-idempotenz.ts"];
 const ANRUF_STEUERN_FRIST_8_SEKUNDEN_MS = 8_000;
 
 let graph;

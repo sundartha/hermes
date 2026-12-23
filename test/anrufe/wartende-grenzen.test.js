@@ -29,7 +29,7 @@ let makeCallRoutes;
 before(async () => {
   schalteNebenkanaeleAb();
   await oeffneFassadeAufPglite();
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 const jeKunde = () => speicher.WARTENDE_JE_KUNDE;

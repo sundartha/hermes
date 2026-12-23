@@ -19,19 +19,19 @@ import {
   providerFromHeaders,
 } from "./telephony/registry.ts";
 import { hangUpAction, billThunk, elevenLabsHangUpAction } from "./telephony/call-termination.ts";
-import { makeVoiceRoutes } from "./routes/voice.ts";
-import { makeElevenLabsWebhookRoutes } from "./routes/webhooks-elevenlabs.ts";
+import { makeVoiceRoutes } from "./anrufe/routen/voice.ts";
+import { makeElevenLabsWebhookRoutes } from "./anrufe/routen/webhooks-elevenlabs.ts";
 import {
   INIT_FEHLVERSUCHE_PRO_MIN,
   initTokenSchranke,
   istInitWebhookAnfrage,
   makeElevenLabsInitWebhookRoutes,
-} from "./routes/webhooks-elevenlabs-init.ts";
+} from "./anrufe/routen/webhooks-elevenlabs-init.ts";
 import { makeConsultRaised, makeOpeningWait } from "./conversation/consult-raised.ts";
-import { makeReadRoutes } from "./routes/api-read.ts";
+import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
-import { makeCallRoutes } from "./routes/api-calls.ts";
+import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import { makeOnboardRoutes } from "./routes/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { anrufeAbgleichen } from "./telephony/anruf-abgleich.ts";

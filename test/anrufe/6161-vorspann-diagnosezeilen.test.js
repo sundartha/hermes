@@ -238,6 +238,7 @@ test("6161-K2c: Anbieter nennt keinen Gespraechsstart -> Zeile mit - statt Zahle
 
 const OHNE_VORSPANN_ABSENDER = "+15005550006";
 const OHNE_VORSPANN_ZIEL = "+491737250000";
+const BESITZER_NUMMER = "+491737256161";
 const bindungsToken = (nummer) => String(nummer).padStart(32, "0");
 const ohneVorspann = (nummer, extra = {}) =>
   seedCall({
@@ -259,14 +260,23 @@ const initUeber = (srv, call, konversation) =>
     body: JSON.stringify({ agent_id: AGENT_ID, conversation_id: konversation, called_number: call.from, sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: call.streamToken } }),
   });
 
-test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der Eroeffnung, oder nein ohne Override", async () => {
+test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der Besitzer-Eroeffnung, oder nein ohne first_message bei Dritten", async () => {
   const gleicheSprache = ohneVorspann(1, begruessungszeile("Es geht um Folgendes: Termin vereinbaren."));
   const andereSprache = ohneVorspann(2, { to: "+33612345678", language: "ar", ...begruessungszeile("Here's what I'm calling about: Termin vereinbaren.") });
+  const besitzer = ohneVorspann(3, { to: BESITZER_NUMMER, calleeIsOwner: true, language: "ar", ...begruessungszeile("Here's what I'm calling about: Termin vereinbaren.") });
   const inbound = spawnSeedWartenderElCall({ callId: "call_6161_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
-  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: { ...inbound, calls: [...inbound.calls, gleicheSprache, andereSprache] } });
+  const srv = await starteHermesAufPglite({
+    env: elInboundInitSpawnEnv(AGENT_ID),
+    seed: {
+      ...inbound,
+      tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: BESITZER_NUMMER }],
+      calls: [...inbound.calls, gleicheSprache, andereSprache, besitzer],
+    },
+  });
   try {
     assert.equal((await initUeber(srv, gleicheSprache, "conv_6161_a")).status, HTTP_OK);
-    const mitText = await initUeber(srv, andereSprache, "conv_6161_b");
+    assert.equal((await initUeber(srv, andereSprache, "conv_6161_b")).status, HTTP_OK);
+    const mitText = await initUeber(srv, besitzer, "conv_6161_d");
     assert.equal(mitText.status, HTTP_OK);
     const laenge = eroeffnungLaenge(await mitText.json());
     assert.ok(laenge > 0);
@@ -279,7 +289,8 @@ test("6161-K1b: Init ohne Vorspann meldet first_message_ergebnis mit Laenge der 
     assert.equal(eingehendAntwort.status, HTTP_OK);
     assert.deepEqual(zeilenMit(srv, ZEILEN[1]), [
       `[el-vorspann] first_message_ergebnis geliefert=nein laenge=0 call=${gleicheSprache.id}`,
-      `[el-vorspann] first_message_ergebnis geliefert=ja laenge=${String(laenge)} call=${andereSprache.id}`,
+      `[el-vorspann] first_message_ergebnis geliefert=nein laenge=0 call=${andereSprache.id}`,
+      `[el-vorspann] first_message_ergebnis geliefert=ja laenge=${String(laenge)} call=${besitzer.id}`,
     ]);
   } finally {
     await srv.stop();

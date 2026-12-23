@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-const DE = { language: "de", providerLanguage: "de", disclosureLanguage: "de", voiceId: "voice-1" };
+const DE = { language: "de", providerLanguage: "de", voiceId: "voice-1" };
 const FREMD = "Guten Tag, hier spricht der KI-Assistent von Jonas Beispiel.";
 const BESITZER = "Hallo Jonas, womit kann ich helfen?";
 const EINGEHEND = { sprachen: DE, dritt: FREMD, ownerEroeffnung: "", eroeffnungGesagt: false, eingehend: true };

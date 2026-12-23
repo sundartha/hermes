@@ -9,7 +9,7 @@ import { ESLint } from "eslint";
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const QUELLE = "tools/eslint-rules/anrufende.js";
 const EINGANG = "src/telephony/anruf-abschluss.ts";
-const ROUTE = "src/routes/api-read.ts";
+const ROUTE = "src/anrufe/routen/api-read.ts";
 const ANRUFENDE_NAMEN = ["anrufabschluss", "ende-ohne-abrechnung", "ende-schritt", "anrufende-schreiber"];
 
 const MELDUNG_ANRUFABSCHLUSS =

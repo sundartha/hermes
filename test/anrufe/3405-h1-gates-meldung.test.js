@@ -20,7 +20,7 @@ let makeLeitungsplaetze;
 before(async () => {
   schalteNebenkanaeleAb();
   ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufPglite());
-  ({ makeCallRoutes } = await import("../../src/routes/api-calls.ts"));
+  ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
 function kettenStore() {

@@ -11,7 +11,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { makeSelfServiceRoutes } from "../../src/self-service-routes.js";
 import { zustandsFunktionen } from "../../src/store.js";

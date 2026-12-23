@@ -130,7 +130,7 @@ test("AL-P9-10: ueber das place_call-Schema uebergebene open_questions ueberlebe
   assert.deepEqual(
     geparst.context?.open_questions,
     OFFENE_FRAGEN,
-    "open_questions ist im context-Objekt von place_call nicht deklariert und wird von zod still gestrippt - der Eroeffnungs-Consult (AL-P13) kann ueber place_call deshalb NIE feuern, obwohl Validierung (routes/_validation.js) und Auswertung (routes/api-calls.js emitOpeningConsult) dafuer gebaut sind",
+    "open_questions ist im context-Objekt von place_call nicht deklariert und wird von zod still gestrippt - der Eroeffnungs-Consult (AL-P13) kann ueber place_call deshalb NIE feuern, obwohl Validierung (routes/_validation.js) und Auswertung (anrufe/routen/api-calls.ts emitOpeningConsult) dafuer gebaut sind",
   );
 });
 

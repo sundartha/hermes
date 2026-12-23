@@ -8,7 +8,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { makeReadRoutes } from "../../src/routes/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";

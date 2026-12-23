@@ -204,5 +204,5 @@ test("6759 K6: ein Kostenbeleg ohne Anrufkennung lehnt auf einer Instanz ohne Ko
   await b.drainFlushes();
 
   assert.match(String(fehler?.message), /nicht gefunden/, "das Buchen ohne Anrufkennung lehnt ab, weil es keinen Anruf dazu gibt");
-  assert.deepEqual(b.callCostEvidence(undefined), [], "ohne Anrufkennung entsteht auch in der Kopie kein Beleg");
+  assert.deepEqual(await b.callCostEvidence(undefined), [], "ohne Anrufkennung gibt es keinen Beleg zu lesen");
 });

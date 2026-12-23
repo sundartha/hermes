@@ -179,13 +179,14 @@ describe("Begrüßung im Weg ohne Vorspann über den Init-Webhook", () => {
     keineOpeningLineZeile(srv);
   });
 
-  test("Gesprächssprache ohne eigenen Rahmen (es): die Logzeile heißt rahmen=offenlegung", { timeout: ZEITGRENZE_MS }, async (t) => {
-    await init(ANRUF_SPANISCH);
+  test("Gesprächssprache ohne vorbefüllte Sätze (es): derselbe Dritt-Rahmen wie bei de, die Logzeile heißt rahmen=dritt", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const start = await init(ANRUF_SPANISCH);
+    assert.match(start.dynamic_variables.eroeffnung, / – /, `auch auf es folgt der KI-Satz nach dem Anlass: ${start.dynamic_variables.eroeffnung}`);
     await genauEineBegruessungsZeile({
       t,
       srv,
       callId: ANRUF_SPANISCH.id,
-      erwartet: `[begruessung] call=${ANRUF_SPANISCH.id} weg=agent rahmen=offenlegung sprache=es zeichen=${SATZ_SPANISCH.length} text="${SATZ_SPANISCH}"`,
+      erwartet: `[begruessung] call=${ANRUF_SPANISCH.id} weg=agent rahmen=dritt sprache=es zeichen=${SATZ_SPANISCH.length} text="${SATZ_SPANISCH}"`,
     });
   });
 });

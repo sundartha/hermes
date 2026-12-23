@@ -47,7 +47,7 @@ test("OUT-27 (Mechanismus, gruen) - der TeXML-Originationspfad reicht das gegate
   process.env.CONSULT_ENABLED = "false";
   process.env.METRICS_ENABLED = "false";
   const { speicher, db } = await oeffneFassadeAufPglite();
-  const { makeCallRoutes } = await import("../../src/routes/api-calls.ts");
+  const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
   for (const [index, to] of ["+12025550123", "+491713920012", "01713920012", "011441234567", "2125550123"].entries()) {
     const mandant = `t_out27_${String(index)}`;

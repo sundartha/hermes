@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeLeitungsplaetze } from "../../src/store.js";
-import { makeCallRoutes } from "../../src/routes/api-calls.ts";
+import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";

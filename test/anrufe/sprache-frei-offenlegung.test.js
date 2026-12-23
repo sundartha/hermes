@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -46,21 +45,27 @@ async function eroeffnungFuer({ to, language, env = {} }) {
   }
 }
 
-describe("Offenlegung bei Startsprache ohne eigene Texte", () => {
-  it("SO-1: Startsprache es, DE-Nummer -> Offenlegungssatz englisch am Anfang", async () => {
+function englischerDrittSatz(eroeffnung) {
+  assert.ok(eroeffnung.startsWith("Hello, this is Hermes. "), JSON.stringify(eroeffnung));
+  assert.match(eroeffnung, / – I am the AI assistant of /, JSON.stringify(eroeffnung));
+  assert.ok(!eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
+}
+
+describe("Begruessung bei Startsprache ohne vorbefuellte Texte und ohne erreichbare Uebersetzung", () => {
+  it("SO-1: Startsprache es, DE-Nummer, ohne erreichbare Uebersetzung -> englischer Dritt-Satz, nicht die Sprache der Nummer", async () => {
     const eroeffnung = await eroeffnungFuer({ to: TELNYX_TEST_PEER_NUMBER, language: "es" });
-    assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
+    englischerDrittSatz(eroeffnung);
   });
 
-  it("SO-2: Startsprache es, Land ohne Eintrag (ES) -> Offenlegungssatz englisch am Anfang", async () => {
+  it("SO-2: Startsprache es, Land ohne Eintrag (ES), ohne erreichbare Uebersetzung -> englischer Dritt-Satz", async () => {
     const eroeffnung = await eroeffnungFuer({ to: ES_NUMMER, language: "es" });
-    assert.ok(eroeffnung.includes("an AI assistant calling on behalf of"), JSON.stringify(eroeffnung));
-    assert.ok(!eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
+    englischerDrittSatz(eroeffnung);
   });
 
-  it("SO-3: Startsprache es, FR-Nummer -> Offenlegungssatz englisch am Anfang", async () => {
+  it("SO-3: Startsprache es, FR-Nummer, ohne erreichbare Uebersetzung -> englischer Dritt-Satz, nicht franzoesisch", async () => {
     const eroeffnung = await eroeffnungFuer({ to: FR_NUMMER, language: "es" });
-    assert.ok(eroeffnung.startsWith(disclosurePrefixFor("en")), JSON.stringify(eroeffnung));
+    englischerDrittSatz(eroeffnung);
+    assert.ok(!eroeffnung.includes("assistant IA"), JSON.stringify(eroeffnung));
   });
 
   it("SO-4: Startsprache de, Land ohne Eintrag (ES) -> Offenlegung bleibt beim Auftraggeber deutsch", async () => {
@@ -71,14 +76,13 @@ describe("Offenlegung bei Startsprache ohne eigene Texte", () => {
 });
 
 describe("Offenlegung mit Render-Standard WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {
-  it("SO-6: Startsprache es, Land ohne Eintrag (ES) -> Offenlegungssatz englisch, nicht deutsch", async () => {
+  it("SO-6: Startsprache es, Land ohne Eintrag (ES), ohne erreichbare Uebersetzung -> englischer Dritt-Satz, nicht deutsch", async () => {
     const eroeffnung = await eroeffnungFuer({
       to: ES_NUMMER,
       language: "es",
       env: { WORLD_DEFAULT_LANGUAGE_ENABLED: "false" },
     });
-    assert.ok(eroeffnung.includes("an AI assistant calling on behalf of"), JSON.stringify(eroeffnung));
-    assert.ok(!eroeffnung.includes("KI-Assistent"), JSON.stringify(eroeffnung));
+    englischerDrittSatz(eroeffnung);
   });
 });
 

@@ -148,7 +148,7 @@ test("callCostEvidence: NULL-Felder hydrieren auf null, nie auf undefined", asyn
   const pgCreated = store.createCall(newCall());
   await store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
   await store.save();
-  const [pgZeile] = store.callCostEvidence(pgCreated.id);
+  const [pgZeile] = await store.callCostEvidence(pgCreated.id);
   for (const feld of [
     "betragMikroCents",
     "waehrung",

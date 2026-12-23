@@ -161,34 +161,32 @@ describe("Anrufabfrage: gewaehlte Sprache und Rueckfall sind unterscheidbar", ()
 
 const DE_NUMMER = TELNYX_TEST_PEER_NUMBER;
 
-describe("P4a-B: callLocaleFor trennt Gespraechs- und Offenlegungssprache rein", () => {
-  it("P4a-B1: callLanguage='fr', Ziel DE -> language=fr, disclosureLanguage=fr, Stimme ist die eine", () => {
+describe("P4a-B: callLocaleFor bestimmt die Anrufsprache rein", () => {
+  it("P4a-B1: callLanguage='fr', Ziel DE -> language=fr, Stimme ist die eine", () => {
     const ergebnis = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
     assert.equal(ergebnis.language, "fr");
-    assert.equal(ergebnis.disclosureLanguage, "fr");
     assert.equal(ergebnis.voiceId, "cqPdIo76zSHFDcSZpFov");
   });
 
-  it("P4a-B2: ohne callLanguage, Ziel DE -> language=en, disclosureLanguage=en", () => {
+  it("P4a-B2: ohne callLanguage, Ziel DE -> language=en", () => {
     const ergebnis = callLocaleFor({ to: DE_NUMMER });
     assert.equal(ergebnis.language, "en", "ohne callLanguage spricht der Anruf Englisch");
-    assert.equal(ergebnis.disclosureLanguage, "en", "ohne callLanguage ist die Offenlegung englisch");
   });
 
-  it("P4a-B3: Positiv-Kontrolle - Gespraechs- und Offenlegungssprache sind unterscheidbar", () => {
+  it("P4a-B3: Positiv-Kontrolle - zwei Anrufe haben unterscheidbare Sprachen", () => {
     const fall1 = callLocaleFor({ to: DE_NUMMER, callLanguage: "fr" });
     const fall2 = callLocaleFor({ to: FR_TARGET });
 
     assert.notEqual(fall1.language, fall2.language);
-    assert.equal(fall2.disclosureLanguage, fall2.language);
-    assert.equal(fall1.disclosureLanguage, fall1.language, "fall1: eine Sprache je Anruf");
   });
 });
 
 const WAECHTER_CALL_ID = "call_p4a_waechter";
 
-async function pruefeStart({ body, callId, calleeIsOwner = false, disclosureLanguage = null }) {
-  assertEroeffnungGeprueft(body, callId, { calleeIsOwner, disclosureLanguage });
+const KI_HINWEIS_DE = "ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
+
+async function pruefeStart({ body, callId, calleeIsOwner = false, kiHinweis = KI_HINWEIS_DE }) {
+  assertEroeffnungGeprueft(body, callId, { calleeIsOwner, kiHinweis });
 }
 
 function koerperMit(agentUeberschreibung) {
@@ -203,56 +201,34 @@ function koerperMit(agentUeberschreibung) {
   };
 }
 
-describe("P4a-C: der Waechter erlaubt agent.first_message NUR bei nachgewiesener Sprachabweichung MIT korrektem Pflichtsatz", () => {
-  it("P4a-C1: Sprachabweichung fr/de OHNE first_message -> Wurf", async () => {
+describe("P4a-C: agent.first_message gibt es nur beim Besitzer, in keiner Sprache bei Dritten", () => {
+  it("P4a-C1: Dritter in anderer Sprache OHNE first_message und ohne Eroeffnung -> Wurf", async () => {
     await assert.rejects(() =>
       pruefeStart({
         body: koerperMit({ language: "fr" }),
         callId: WAECHTER_CALL_ID,
-        disclosureLanguage: "de",
       }),
     );
   });
 
-  it("P4a-C2: Sprachabweichung fr/de MIT first_message, die NICHT mit dem de-Pflichtsatz beginnt -> Wurf", async () => {
-    await assert.rejects(() =>
-      pruefeStart({
-        body: koerperMit({ language: "fr", first_message: "Hallo, das ist der falsche Anfang." }),
-        callId: WAECHTER_CALL_ID,
-        disclosureLanguage: "de",
-      }),
-    );
-  });
-
-  it("P4a-C3: Sprachabweichung fr/de MIT korrektem Praefix -> kein Wurf (Positiv-Kontrolle)", async () => {
+  it("P4a-C2: Dritter in anderer Sprache MIT first_message, die mit einem Offenlegungssatz beginnt -> Wurf", async () => {
     const eroeffnung = `${disclosurePrefixFor("de")} Pin Testowner ruft im Auftrag an.`;
-    await assert.doesNotReject(() =>
+    await assert.rejects(() =>
       pruefeStart({
         body: koerperMit({ language: "fr", first_message: eroeffnung }),
         callId: WAECHTER_CALL_ID,
-        disclosureLanguage: "de",
       }),
+      /Anrufstart abgebrochen/,
     );
   });
 
-  it("P4a-C4: calleeIsOwner=true + Sprachabweichung + Owner-Begruessung (ohne Pflichtsatz) -> kein Wurf (OC-P2 unveraendert, I-2)", async () => {
+  it("P4a-C4: calleeIsOwner=true + andere Sprache + Owner-Begruessung (ohne Pflichtsatz) -> kein Wurf (OC-P2 unveraendert, I-2)", async () => {
     await assert.doesNotReject(() =>
       pruefeStart({
         body: koerperMit({ language: "fr", first_message: "Hallo Pin, hier ist dein KI-Assistent." }),
         callId: WAECHTER_CALL_ID,
         calleeIsOwner: true,
-        disclosureLanguage: "de",
       }),
-    );
-  });
-
-  it("P4a-C5: ohne disclosureLanguage (Bestandsaufruf) -> Verhalten byte-identisch zum Bestand (first_message ohne Owner -> Wurf)", async () => {
-    await assert.rejects(() =>
-      pruefeStart({
-        body: koerperMit({ language: "fr", first_message: "Hallo." }),
-        callId: WAECHTER_CALL_ID,
-      }),
-      /agent\.first_message/,
     );
   });
 });
@@ -264,7 +240,7 @@ const GATE_MELDUNG = /dynamic_variables\.eroeffnung oder opening_line fehlt oder
 
 function gateStart(inhalt, extra = {}) {
   const body = { conversation_initiation_client_data: inhalt };
-  return { lauf: pruefeStart({ body, callId: "c2", disclosureLanguage: "de", ...extra }) };
+  return { lauf: pruefeStart({ body, callId: "c2", ...extra }) };
 }
 
 describe("Eroeffnung-Gate: Abbruchmeldung und Randfaelle", () => {
@@ -290,7 +266,7 @@ const GATE_MELDUNG_C3 = /Anrufstart abgebrochen \(call=c3\): dynamic_variables\.
 const KI_ERSTSATZ_C3 = "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 
 function gateStartOhneDaten(body, extra = {}) {
-  return { lauf: pruefeStart({ body, callId: "c3", disclosureLanguage: "de", ...extra }) };
+  return { lauf: pruefeStart({ body, callId: "c3", ...extra }) };
 }
 
 describe("Eroeffnung-Gate: Grenzen des Koerpers", () => {
@@ -311,12 +287,12 @@ describe("Eroeffnung-Gate: Grenzen des Koerpers", () => {
     await assert.doesNotReject(lauf);
   });
 
-  it("Eroeffnung-Gate: ohne Angabe zum Besitzer gilt der Angerufene als Dritter, auch bei Sprachabweichung", async () => {
+  it("Eroeffnung-Gate: ohne Angabe zum Besitzer gilt der Angerufene als Dritter, auch in anderer Sprache", async () => {
     const { lauf } = gateStartOhneDaten(
       { conversation_initiation_client_data: { conversation_config_override: { agent: { language: "fr", first_message: "Bonjour." } } } },
       { calleeIsOwner: undefined },
     );
-    await assert.rejects(lauf, /agent\.first_message enthaelt nicht den Offenlegungssatz/);
+    await assert.rejects(lauf, /Anrufstart abgebrochen/);
   });
 });
 
@@ -347,9 +323,9 @@ describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
     { name: "unbrauchbare Nummer faellt auf Englisch", to: "keine", erwartet: "en" },
   ];
 
-  it("Offenlegungssprache ohne angegebene Sprache: unabhaengig vom Angerufenen Englisch", () => {
+  it("Anrufsprache ohne angegebene Sprache: unabhaengig vom Angerufenen Englisch", () => {
     for (const fall of FAELLE)
-      assert.equal(callLocaleFor({ to: fall.to }).disclosureLanguage, fall.erwartet, fall.name);
+      assert.equal(callLocaleFor({ to: fall.to }).language, fall.erwartet, fall.name);
   });
 
   it("Gespraechssprache: angegebene Sprache vor Rueckfall Englisch, leere Angabe zaehlt als fehlend", () => {
@@ -360,9 +336,9 @@ describe("Nullish-Vorbereitung: Offenlegungs- und Gespraechssprache", () => {
 });
 
 const PRUEF_CALL_ID = "call_convai_vorbereitung";
-const PRUEF_ERSTSATZ = `${disclosurePrefixFor("de")} Anlass.`;
+const PRUEF_ERSTSATZ = "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.";
 const FEHLENDE_ERROEFFNUNG = /dynamic_variables\.eroeffnung oder opening_line fehlt/;
-const KONTEXT_DE = { calleeIsOwner: false, disclosureLanguage: "de" };
+const KONTEXT_DE = { calleeIsOwner: false, kiHinweis: KI_HINWEIS_DE };
 
 function koerperMitVariablen(variablen, agent = { language: "de" }) {
   return {
@@ -395,36 +371,28 @@ for (const [variablen, erwartet] of VARIABLEN_TABELLE) {
 
 test("convai: eine eigene agent.first_message ersetzt die Eroeffnungsvariable, auch ohne dynamic_variables", () => {
   const body = koerperMitVariablen(undefined, { language: "de", first_message: PRUEF_ERSTSATZ });
-  assert.doesNotThrow(() => assertEroeffnungGeprueft(body, PRUEF_CALL_ID, { calleeIsOwner: true, disclosureLanguage: "de" }));
+  assert.doesNotThrow(() => assertEroeffnungGeprueft(body, PRUEF_CALL_ID, { calleeIsOwner: true, kiHinweis: KI_HINWEIS_DE }));
 });
 
-test("convai: ohne Override bei gesetzter Offenlegungssprache nennt der Fehler agent.language=undefined", () => {
-  assert.throws(
-    () => assertEroeffnungGeprueft({ conversation_initiation_client_data: {} }, PRUEF_CALL_ID, KONTEXT_DE),
-    { message: /agent\.language=undefined weicht von der Offenlegungssprache de ab, aber der Anruf bringt keine eigene/ },
-  );
+test("convai: ohne Override und ohne Variablen bricht der Anrufstart mit der Gate-Meldung ab", () => {
+  assert.throws(() => assertEroeffnungGeprueft({ conversation_initiation_client_data: {} }, PRUEF_CALL_ID, KONTEXT_DE), FEHLENDE_ERROEFFNUNG);
 });
 
-test("convai: ein leeres Override bei gesetzter Offenlegungssprache nennt agent.language=undefined", () => {
+test("convai: ein leeres Override ohne Variablen bricht mit der Gate-Meldung ab", () => {
   const body = { conversation_initiation_client_data: { conversation_config_override: {} } };
-  assert.throws(() => assertEroeffnungGeprueft(body, PRUEF_CALL_ID, KONTEXT_DE), {
-    message: /agent\.language=undefined weicht von der Offenlegungssprache de ab/,
-  });
+  assert.throws(() => assertEroeffnungGeprueft(body, PRUEF_CALL_ID, KONTEXT_DE), FEHLENDE_ERROEFFNUNG);
 });
 
 const ANDERE_SPRACHE_TABELLE = [
-  [{ language: "fr", first_message: PRUEF_ERSTSATZ }, undefined],
-  [{ language: "fr", first_message: "" }, /agent\.language=fr weicht von der Offenlegungssprache de ab/],
-  [{ language: "fr", first_message: 5 }, /agent\.language=fr weicht von der Offenlegungssprache de ab/],
-  [{ language: "fr" }, /agent\.language=fr weicht von der Offenlegungssprache de ab/],
-  [{ language: "fr", first_message: "Hallo, falscher Anfang." }, /enthaelt nicht den Offenlegungssatz der Sprache de/],
+  { language: "fr", first_message: PRUEF_ERSTSATZ },
+  { language: "fr", first_message: "" },
+  { language: "fr", first_message: 5 },
+  { language: "fr" },
+  { language: "fr", first_message: "Hallo, falscher Anfang." },
 ];
 
-for (const [agent, erwartet] of ANDERE_SPRACHE_TABELLE) {
-  test(`convai: abweichende Sprache mit agent ${JSON.stringify(agent)} ${erwartet ? "wirft" : "geht durch"}`, () => {
-    const aufruf = () => assertEroeffnungGeprueft(koerperMitVariablen({}, agent), PRUEF_CALL_ID, KONTEXT_DE);
-    if (erwartet) assert.throws(aufruf, erwartet);
-    else assert.doesNotThrow(aufruf);
+for (const agent of ANDERE_SPRACHE_TABELLE) {
+  test(`convai: ein Dritter in anderer Sprache mit agent ${JSON.stringify(agent)} und ohne Eroeffnungsvariable startet nicht`, () => {
+    assert.throws(() => assertEroeffnungGeprueft(koerperMitVariablen({}, agent), PRUEF_CALL_ID, KONTEXT_DE), /Anrufstart abgebrochen/);
   });
 }
-
