@@ -10,7 +10,7 @@ import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
-import { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
+import { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
 import { billThunk, elevenLabsHangUpAction, hangUpAction, hangUpForCall } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";

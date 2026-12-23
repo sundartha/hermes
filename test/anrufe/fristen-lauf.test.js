@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
+import { makeFristenLauf } from "../../src/anrufe/eingang.ts";
 
 const TAKT_MS = 15000;
 const LIMIT = 5;
