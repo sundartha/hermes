@@ -118,6 +118,11 @@ const AUFTRAEGE = Object.freeze({
     const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
     steuereTestUhr({ art: "vorstellen", ms });
   },
+  async uhrStellen(_datenbank, { zeitpunkt }) {
+    const { jetztMs, steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+    steuereTestUhr({ art: "anhalten" });
+    steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
+  },
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
     return kennung;

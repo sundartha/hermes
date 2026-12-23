@@ -34,10 +34,6 @@ const VOLLER_MANDANT = {
   workosDeletePending: true,
   cancellationMailPending: true,
   cancellationMailReceivedAt: ZEITPUNKT,
-  newsletterConsent: true,
-  newsletterConsentAt: ZEITPUNKT,
-  newsletterRecipients: ["a@example.com", "b@example.com"],
-  newsletterConfirmMailLog: [{ to: "a@example.com", at: ZEITPUNKT }],
 };
 
 const SPALTE_JE_FELD = {
@@ -64,10 +60,6 @@ const SPALTE_JE_FELD = {
   numberReleasePending: "number_release_pending",
   cancellationMailPending: "cancellation_mail_pending",
   cancellationMailReceivedAt: "cancellation_mail_received_at",
-  newsletterConsent: "newsletter_consent",
-  newsletterConsentAt: "newsletter_consent_at",
-  newsletterRecipients: "newsletter_recipients",
-  newsletterConfirmMailLog: "newsletter_confirm_mail_log",
 };
 
 let laufendeNummer = 0;
@@ -135,8 +127,7 @@ test("Mandant anlegen: ein Mandant ohne weitere Felder bekommt Status active und
   const zeile = await mandantZeile(db, id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.owner_name, null);
-  assert.equal(zeile.newsletter_recipients, null);
-  assert.equal(zeile.newsletter_confirm_mail_log, null);
+  assert.equal(zeile.private_number, null);
 });
 
 test("Mandant anlegen: ein neuer Mandant wird genau einmal geschrieben, auch bei weiterem Speichern", async () => {
@@ -219,54 +210,17 @@ test("Mandant anlegen: nach erneutem init gilt nur, was die Datenbank dann kennt
   assert.equal((await mandantZeile(db, id)).status, "active");
 });
 
-test("Mandant anlegen: ein Feld mit dem Wert null wird als NULL gespeichert, nicht als Text oder JSON-null", async () => {
+test("Mandant anlegen: ein Feld mit dem Wert null wird als NULL gespeichert, nicht als Text", async () => {
   const { db, runner } = await makePgTestStore();
   const { store } = await instanzMit(runner);
   const id = neueKennung("null");
-  store.load().tenants.push({ id, status: "active", ownerName: null, newsletterRecipients: null });
+  store.load().tenants.push({ id, status: "active", ownerName: null, privateNumber: null });
 
   await store.save();
 
   const zeile = await db.query(
-    "SELECT owner_name IS NULL AS name_leer, newsletter_recipients IS NULL AS liste_leer FROM tenant WHERE id = $1",
+    "SELECT owner_name IS NULL AS name_leer, private_number IS NULL AS nummer_leer FROM tenant WHERE id = $1",
     [id],
   );
-  assert.deepEqual(zeile.rows[0], { name_leer: true, liste_leer: true });
-});
-
-function parameterDesAnlegens(runner) {
-  const parameter = [];
-  const client = {
-    query: async (text, params) => {
-      if (MANDANT_SCHREIBEN.test(text) && params[0] !== BOOTSTRAP_TENANT_ID) parameter.push({ text, params });
-      return runner.withClient((echt) => echt.query(text, params));
-    },
-    exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-  };
-  return { parameter, runner: { withClient: (fn) => fn(client) } };
-}
-
-test("Mandant anlegen: Liste und Objektliste gehen als JSON-Text an die Datenbank, ohne diese Felder bleibt NULL", async () => {
-  const { runner } = await makePgTestStore();
-  const aufzeichnung = parameterDesAnlegens(runner);
-  const store = makePgStore(aufzeichnung.runner);
-  await store.init();
-  const mitFeldern = neueKennung("json");
-  const ohneFelder = neueKennung("ohnejson");
-  store.load().tenants.push({ id: mitFeldern, ...VOLLER_MANDANT }, { id: ohneFelder, status: "active" });
-
-  await store.save();
-
-  const einfuegungen = aufzeichnung.parameter;
-  const kopf = /\(([^)]*)\)\s*VALUES/.exec(einfuegungen[0].text)[1];
-  const spalten = kopf.split(",").map((s) => s.trim());
-  const wert = (kennung, spalte) => {
-    const { params } = einfuegungen.find((eintrag) => eintrag.params[0] === kennung);
-    return params[spalten.indexOf(spalte)];
-  };
-  const erwartet = (feld) => JSON.stringify(VOLLER_MANDANT[feld]);
-  assert.equal(wert(mitFeldern, "newsletter_recipients"), erwartet("newsletterRecipients"));
-  assert.equal(wert(mitFeldern, "newsletter_confirm_mail_log"), erwartet("newsletterConfirmMailLog"));
-  assert.equal(wert(ohneFelder, "newsletter_recipients"), null);
-  assert.equal(wert(ohneFelder, "newsletter_confirm_mail_log"), null);
+  assert.deepEqual(zeile.rows[0], { name_leer: true, nummer_leer: true });
 });

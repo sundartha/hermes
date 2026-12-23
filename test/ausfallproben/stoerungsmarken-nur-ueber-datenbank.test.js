@@ -80,8 +80,6 @@ const ABSCHLUSS_NEBENWEGE = Object.freeze({
   markInboxEntry: () => {},
   markSummaryMailSent: () => {},
   markSummarySmsSent: () => {},
-  tenantNewsletterConsent: () => ({ consent: false }),
-  confirmedNewsletterRecipients: () => [],
 });
 
 function anrufBeenden({ store, call, mailer, messaging }) {
