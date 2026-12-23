@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { makeCallLifecycle } from "../../src/telephony/call-lifecycle.ts";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
+import { makeCallLifecycle, makeFristenLauf, CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";
@@ -635,7 +634,6 @@ test("Frist-Ende: hat ein anderer Prozess den Anruf mit anderem Status und Grund
   assert.deepEqual(betrieb.hangups, []);
 });
 
-import { CAP_FAILURE_REASON } from "../../src/telephony/call-lifecycle.ts";
 
 test("IE2-Hoechstdauer: beendet das Auflegen den Anruf schon, steht der Grund der Hoechstdauer beim ersten beendeten Stand fest", async () => {
   const grundBeimEnde = [];

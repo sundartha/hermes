@@ -17,6 +17,7 @@ import {
 } from "../../src/store/state-ops.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
+import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
 
 const SECRET = "sk_test_gpp2";
 const withStripeStub = makeStripeStub(config, SECRET);
@@ -77,7 +78,7 @@ function fakeStore({
     stripe: { customerId, paymentMethodId, paymentMethodType },
     subscription: { subscriptionId: null, planSlug: null, currentPeriodEnd: null },
   };
-  return {
+  return mitStripeKundeFallsLeer({
     state,
     tenantStripe: () => state.stripe,
     tenantSubscription: () => state.subscription,
@@ -90,7 +91,7 @@ function fakeStore({
     billingHoldActive: () => null,
     stampBudgetPeriod: () => false,
     ensureTenant: async () => true,
-  };
+  });
 }
 
 const RACE_ABOS = Object.freeze([stripeAbo({ id: "sub_r", zahlungsart: "pm_r" })]);

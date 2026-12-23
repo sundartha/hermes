@@ -267,8 +267,8 @@ async function mitBegrenzterParallelitaet<E, R>(
   return ergebnisse;
 }
 
-function merkeGeschriebenes(offen: Set<Promise<boolean>>, schreiben: Promise<unknown>): void {
-  offen.add(schreiben.then(() => true, () => false));
+function merkeGeschriebenes(offen: Set<Promise<PromiseSettledResult<unknown>[]>>, schreiben: Promise<unknown>): void {
+  offen.add(Promise.allSettled([schreiben]));
 }
 
 const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
@@ -298,7 +298,7 @@ export function makeTrunkSweep({
   logger?: Logger;
   jetzt: () => Date;
 }): { runBootSweep: () => Promise<void> } {
-  const ungeschrieben = new Set<Promise<boolean>>();
+  const ungeschrieben = new Set<Promise<PromiseSettledResult<unknown>[]>>();
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -357,7 +357,7 @@ export function makeTrunkSweep({
     const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, () => sweepeAktive(aktive));
     const offen = [...ungeschrieben];
     ungeschrieben.clear();
-    if ((await Promise.all(offen)).includes(false)) throw new Error("Trunk-Beleg nicht geschrieben");
+    if ((await Promise.all(offen)).flat().some(({ status }) => status === "rejected")) throw new Error("Trunk-Beleg nicht geschrieben");
     if (lauf.uebersprungen)
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
   }

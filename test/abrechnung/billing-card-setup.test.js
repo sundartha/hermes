@@ -2,16 +2,17 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { startCheckoutWithStaleCustomerHeal } from "../../src/billing/eingang.ts";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
+import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
 
 const TENANT = "t_x";
 
 function fakeStore({ customerId = null, paymentMethodId = null, paymentMethodType = null } = {}) {
   const state = { stripe: { customerId, paymentMethodId, paymentMethodType } };
-  return {
+  return mitStripeKundeFallsLeer({
     state,
     tenantStripe: () => state.stripe,
     setTenantStripe: (_t, patch) => Object.assign(state.stripe, patch),
-  };
+  });
 }
 
 test("Checkout: existierender Customer wird wiederverwendet, kein zweiter Stripe-Call", async () => {
