@@ -193,6 +193,7 @@ async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
 
 async function kaufbild(speicher, tenantId) {
   if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  await speicher.mandantSperreGelesen(tenantId);
   const bild = await speicher.nummernbildVon(tenantId);
   const eigene = speicher.load().tenants.filter(({ id }) => id === tenantId);
   return { ...bild, tenants: eigene.map((tenant) => ({ ...tenant })) };

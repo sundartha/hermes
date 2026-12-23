@@ -203,6 +203,7 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
       provisioningRedriveMaxAgeMs: number;
     };
   };
+  store: Pick<VergabeSpeicher, "withStoreLock">;
   bereiche: { nummernkauf: AusloeserNummernkauf };
   resolveProvisionRetry: (
     zustand: Zustand,
@@ -217,6 +218,7 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
 
 export function makeProvisioningAusloeser({
   config,
+  store,
   bereiche,
   resolveProvisionRetry,
   audit,
@@ -277,7 +279,7 @@ export function makeProvisioningAusloeser({
     await settleDueNumberMonthMeters({ tenantId }).catch((fehler: unknown) => {
       console.error("[number-month]", Reflect.get(Object(fehler), "message"));
     });
-    const kauf = await entscheideKauf(tenantId).catch((fehler: unknown): Kaufentscheid => {
+    const kauf = await store.withStoreLock(() => entscheideKauf(tenantId)).catch((fehler: unknown): Kaufentscheid => {
       console.error(
         "[webhook-provision] Persistenz fehlgeschlagen:",
         Reflect.get(Object(fehler), "message"),

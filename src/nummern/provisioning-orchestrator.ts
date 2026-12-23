@@ -155,6 +155,7 @@ export function makeProvisioningOrchestrator({
 
   const { triggerTenantProvisioning } = makeProvisioningAusloeser({
     config,
+    store,
     bereiche,
     resolveProvisionRetry,
     audit,
