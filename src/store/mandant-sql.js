@@ -21,7 +21,6 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripePlanSlug: "stripe_plan_slug",
   stripeCurrentPeriodEnd: "stripe_current_period_end",
   stripeCurrentPeriodStart: "stripe_current_period_start",
-  stripeNumberSetupFeeExempt: "stripe_number_setup_fee_exempt",
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   stripeAboZustand: "abo_zustand",
   stripeEndetAm: "stripe_endet_am",
