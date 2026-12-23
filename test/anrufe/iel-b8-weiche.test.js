@@ -8,17 +8,15 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import {
   EL_BINDING_AFTER_ANSWER_MS,
   EL_BRIDGE_START_DEADLINE_MS,
-  EL_RUECKFALL_QUELLE,
-  elRueckfallUrl,
-} from "../../src/elevenlabs/inbound-bridges.ts";
-import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import {
   EL_DIAL_RING_TIMEOUT_S,
   EL_MIN_CONVERSATION_MS,
+  EL_RUECKFALL_QUELLE,
+  INBOUND_EL_GRUND,
   RUECKFALL_ENTSCHEIDUNG,
+  elRueckfallUrl,
   elUebergabeDirektiven,
-} from "../../src/elevenlabs/inbound-rueckfall.ts";
-import { INBOUND_EL_GRUND } from "../../src/elevenlabs/inbound-uebergabe-gescheitert.ts";
+} from "../../src/anrufe/eingang.ts";
+import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import * as ops from "../../src/store/state-ops.js";

@@ -6,7 +6,7 @@ import {
 import {
   elBegruessungslautUrl,
   elUebergabeDirektiven,
-} from "../../src/elevenlabs/inbound-rueckfall.ts";
+} from "../../src/anrufe/eingang.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { quelltexteUnter } from "../helpers.js";
 
