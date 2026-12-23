@@ -406,6 +406,7 @@ export const {
   unsubscribeNewsletterRecipientByToken,
   anrufpauseSetzen,
   registrierungAnhaengen,
+  ersatzAnfordern,
 } = backend;
 
 export async function letzterFlushGelungen() {
