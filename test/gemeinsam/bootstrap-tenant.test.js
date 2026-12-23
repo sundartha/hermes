@@ -1,63 +1,64 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bootstrapTenant, makeDefaultState, findTenant } from "../../src/store/state-ops.js";
+import { makeDefaultState, findTenant } from "../../src/store/state-ops.js";
 import { hasActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { tenantContext } from "../../src/store/state-ops.js";
 import { seedBootstrapNumber, seedBootstrapNumberFromConfig, markProvisioningJob } from "../../src/store/state-ops.js";
 
 const E164 = "+15005550006";
 
-test("bootstrapTenant: legt den Bootstrap-Tenant (active) an + aktive Nummer", () => {
-  const s = makeDefaultState();
-  s.tenants = [];
-  bootstrapTenant(s, E164, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  const tenant = findTenant(s, BOOTSTRAP_TENANT_ID);
-  assert.ok(tenant, "Tenant angelegt");
-  assert.equal(tenant.status, "active");
-  assert.ok(hasActiveNumber(s), "aktive Nummer vorhanden");
+async function nachBootstrap(tenantId, { laeufe = 1 } = {}) {
+  const { store, db } = await makePgTestStore();
+  for (let lauf = 0; lauf < laeufe; lauf += 1) await store.bootstrapTenant(E164, tenantId, PROVIDER.TELNYX);
+  const mandanten = await db.query("SELECT status, kyc_level FROM tenant WHERE id = $1", [tenantId]);
+  const nummern = await db.query("SELECT tenant_id, status, provider FROM number WHERE e164 = $1", [E164]);
+  const { tenants, numbers } = store.load();
+  return {
+    store,
+    kopie: { mandanten: tenants.filter(({ id }) => id === tenantId), nummern: numbers.filter(({ e164 }) => e164 === E164) },
+    mandanten: mandanten.rows,
+    nummern: nummern.rows,
+  };
+}
+
+test("bootstrapTenant: legt den Bootstrap-Tenant (active) an + aktive Nummer", async () => {
+  const { store, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(mandanten.map(({ status }) => status), ["active"]);
+  assert.deepEqual(nummern, [{ tenant_id: BOOTSTRAP_TENANT_ID, status: "active", provider: PROVIDER.TELNYX }]);
+  assert.ok(hasActiveNumber(store.load()), "aktive Nummer vorhanden");
 });
 
-test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/Nummer", () => {
-  const s = makeDefaultState();
-  s.tenants = [];
-  bootstrapTenant(s, E164, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  bootstrapTenant(s, E164, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  assert.equal(s.tenants.filter((t) => t.id === BOOTSTRAP_TENANT_ID).length, 1);
-  assert.equal(s.numbers.filter((n) => n.e164 === E164).length, 1);
+test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/Nummer", async () => {
+  const { kopie, mandanten, nummern } = await nachBootstrap(BOOTSTRAP_TENANT_ID, { laeufe: 2 });
+  assert.equal(mandanten.length, 1);
+  assert.equal(nummern.length, 1);
+  assert.equal(kopie.mandanten.length, 1);
+  assert.equal(kopie.nummern.length, 1);
 });
 
-test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", () => {
-  const s = makeDefaultState();
-  s.tenants = [];
-  bootstrapTenant(s, E164, "custom-id", PROVIDER.TELNYX);
-  const tenant = findTenant(s, "custom-id");
-  assert.ok(tenant, "Tenant unter custom-id");
-  const num = s.numbers.find((n) => n.e164 === E164);
-  assert.equal(num.tenantId, "custom-id");
-  assert.equal(num.provider, PROVIDER.TELNYX);
+test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", async () => {
+  const { store, mandanten, nummern } = await nachBootstrap("custom-id");
+  assert.equal(mandanten.length, 1, "Tenant unter custom-id");
+  assert.ok(findTenant(store.load(), "custom-id"));
+  assert.deepEqual(nummern, [{ tenant_id: "custom-id", status: "active", provider: PROVIDER.TELNYX }]);
 });
 
-test("bootstrapTenant(owner): Owner wird auf kyc_level=id_verified geheilt", () => {
-  const s = makeDefaultState();
-  s.tenants = [];
-  bootstrapTenant(s, E164, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  assert.equal(findTenant(s, BOOTSTRAP_TENANT_ID).kycLevel, KYC_LEVEL.ID_VERIFIED);
+test("bootstrapTenant(owner): Owner hat danach kyc_level=id_verified", async () => {
+  const { store, mandanten } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(mandanten.map((zeile) => zeile.kyc_level), [KYC_LEVEL.ID_VERIFIED]);
+  assert.equal(store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.ID_VERIFIED), true);
 });
 
-test("bootstrapTenant(fremd): Nicht-Owner-tenantId bleibt UNGESEEDET (KYC-Gate sperrt fail-closed)", () => {
-  const s = makeDefaultState();
-  s.tenants = [];
-  bootstrapTenant(s, E164, "user_fremd", PROVIDER.TELNYX);
-  const tenant = findTenant(s, "user_fremd");
-  assert.ok(tenant, "Tenant existiert");
-  assert.equal(tenant.status, "active");
-  assert.ok(s.numbers.some((n) => n.tenantId === "user_fremd"), "aktive Nummer eingetragen");
-  assert.equal(tenant.kycLevel, undefined, "kyc_level NICHT geseedet -> kycReached fail-closed false");
+test("bootstrapTenant(fremd): Nicht-Owner-tenantId bleibt UNGESEEDET (KYC-Gate sperrt fail-closed)", async () => {
+  const { store, mandanten, nummern } = await nachBootstrap("user_fremd");
+  assert.deepEqual(mandanten, [{ status: "active", kyc_level: null }]);
+  assert.equal(nummern[0].tenant_id, "user_fremd", "aktive Nummer eingetragen");
+  assert.equal(store.kycReached("user_fremd", KYC_LEVEL.CARD), false, "kyc_level NICHT geseedet -> fail-closed");
 });
 
 test("hasActiveNumber: leerer Store -> false", () => {

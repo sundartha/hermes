@@ -46,7 +46,7 @@ const fassadeDeps = (speicher) => ({
 });
 
 const { speicher, db } = await oeffneFassadeAufPglite();
-speicher.seedBootstrapNumber(
+await speicher.seedBootstrapNumber(
   TELNYX_TEST_OWNER_NUMBER.e164,
   BOOTSTRAP_TENANT_ID,
   TELNYX_TEST_OWNER_NUMBER.provider,
