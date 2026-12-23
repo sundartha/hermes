@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/bereiche.js";
+import { speicherBereiche } from "../../src/store.js";
 import {
   SWEEP_FEHLER,
   SWEEP_FINGERABDRUCK,

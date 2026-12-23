@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeGracefulShutdown } from "../../src/abschalten.js";
-import { speicherBereiche } from "../../src/store/bereiche.js";
+import { speicherBereiche } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const KLEINER_BESTAND = 10;

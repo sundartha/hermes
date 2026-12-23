@@ -20,7 +20,7 @@ before(async () => {
   pfad = await import("../../src/begriffe/inbound-path-decision.ts");
   ops = await import("../../src/store/state-ops.js");
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  ({ speicherBereiche } = await import("../../src/store/bereiche.js"));
+  ({ speicherBereiche } = await import("../../src/store.js"));
   ({ NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
