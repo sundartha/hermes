@@ -226,11 +226,12 @@ for (const [language, heading] of Object.entries(CONSULT_HEADINGS)) {
     assert.doesNotMatch(block, HOECHSTZAHL[language]);
   });
 
-  test(`Rueckfragen ohne Hoechstzahl (${language}): get_consult nennt keine Grenze, look_up behaelt seine`, async () => {
+  test(`Werkzeuge ohne Hoechstzahl (${language}): weder get_consult noch look_up nennen dem Agenten eine Grenze je Anruf`, async () => {
     const tools = await withLookup(true, () => agentTools(callFor({ language })));
     const descriptionOf = (name) => tools.find((tool) => tool.name === name)?.description ?? "";
     assert.ok(descriptionOf(CONSULT), "Vorbedingung: get_consult wird angeboten");
-    assert.match(descriptionOf("look_up"), HOECHSTZAHL[language], "die Recherche bleibt begrenzt");
+    assert.ok(descriptionOf("look_up"), "Vorbedingung: look_up wird angeboten");
+    assert.doesNotMatch(descriptionOf("look_up"), HOECHSTZAHL[language], "die Recherche hat keine Hoechstzahl je Anruf");
     assert.doesNotMatch(descriptionOf(CONSULT), HOECHSTZAHL[language]);
   });
 }
