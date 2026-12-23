@@ -40,6 +40,5 @@ if (mitErsatz || mitRueckbau) {
   }
 } else {
   await store.seedBootstrapNumber(e164, BOOTSTRAP_TENANT_ID, provider);
-  await speichern();
 }
 console.log(`[seed-owner-number] Owner-Nummer (${provider}) eingetragen/bestaetigt (idempotent).`);

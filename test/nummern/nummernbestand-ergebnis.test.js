@@ -9,7 +9,7 @@ import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, nummernIn } from "../pg-helpers.js";
 
 const MANDANT = "t_nummernbestand";
 const ALT = "num_bestand_alt";
@@ -128,8 +128,8 @@ test("nummerntausch: ein bereits aktiver Ersatz wird nicht erneut bestellt", asy
 
 async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, speichern } = {}) {
   t.mock.method(console, "error", () => {});
-  const { store } = await makePgTestStore();
-  const gespeichert = t.mock.method(store, "save", speichern ?? store.save);
+  const { store, db } = await makePgTestStore();
+  if (speichern) t.mock.method(store, "save", speichern);
   const pruefprotokoll = [];
   const router = express.Router();
   router.use(
@@ -153,36 +153,39 @@ async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, speichern
     const antwort = await postJson(`${basis}/api/onboard`, { tenantId: MANDANT });
     return { status: antwort.status, text: await antwort.text() };
   });
-  return { status, text, speicherungen: gespeichert.mock.callCount(), zustand: store.load(), pruefprotokoll };
+  await store.drainFlushes();
+  const [mandant] = (await db.query("SELECT number_provision_skip_reason AS vermerk FROM tenant WHERE id = $1", [MANDANT])).rows;
+  return { status, text, nummern: await nummernIn(db), vermerk: mandant?.vermerk ?? null, pruefprotokoll };
 }
 
 test("aufnahme: eine angenommene Anfrage antwortet unveraendert und wird gespeichert", async (t) => {
-  const { status, text, speicherungen, zustand } = await aufnehmen(t);
+  const { status, text, nummern } = await aufnehmen(t);
 
-  const numberId = zustand.numbers[0]?.id;
+  const numberId = nummern[0]?.id;
   assert.equal(status, 200);
   assert.equal(
     text,
     JSON.stringify({ tenantId: MANDANT, numberId, status: "provisioning", country: "DE", provisioning: "disabled" }),
   );
-  assert.equal(speicherungen, 1);
+  assert.deepEqual(nummern, [{ id: numberId, status: "provisioning", e164: null }]);
 });
 
-async function pruefeAblehnung(t, decken, { status, grund, speicherungen }) {
+async function pruefeAblehnung(t, decken, { status, grund, vermerk }) {
   const antwort = await aufnehmen(t, decken);
 
   assert.equal(antwort.status, status);
   assert.equal(antwort.text, JSON.stringify({ error: grund }), "error ist der Grund der Ablehnung");
-  assert.equal(antwort.speicherungen, speicherungen);
+  assert.deepEqual(antwort.nummern, []);
+  assert.equal(antwort.vermerk, vermerk);
   assert.deepEqual(antwort.pruefprotokoll, [["onboard_denied", `tenant=${MANDANT} grund=${grund}`]]);
 }
 
 test("aufnahme: an der Plattformdecke bleibt die 429-Antwort gleich und der Vermerk wird gespeichert", async (t) => {
-  await pruefeAblehnung(t, { maxNumbers: 0 }, { status: 429, grund: "global_cap", speicherungen: 1 });
+  await pruefeAblehnung(t, { maxNumbers: 0 }, { status: 429, grund: "global_cap", vermerk: "global_cap" });
 });
 
-test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich und nichts wird gespeichert", async (t) => {
-  await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap", speicherungen: 0 });
+test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer und ohne Vermerk", async (t) => {
+  await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap", vermerk: null });
 });
 
 test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich", async (t) => {

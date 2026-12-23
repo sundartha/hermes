@@ -94,14 +94,14 @@ test("Admin approve nach Stripe-Suspendierung -> Grace-Anker geloescht (G3-Fix)"
     await s.accounts.upsertOnFirstLogin({ sub: "target1", email: "t@x" });
     await s.accounts.setStatus("t_target1", "active");
     await s.store.ensureTenant("t_target1");
-    s.store.setSuspendedAtIfAbsent("t_target1");
-    assert.notEqual(s.store.tenantSuspendedAt("t_target1"), null, "Vorbedingung: Anker gesetzt");
+    await s.store.setSuspendedAtIfAbsent("t_target1");
+    assert.notEqual(await s.store.tenantSuspendedAt("t_target1"), null, "Vorbedingung: Anker gesetzt");
 
     const res = await post(`${s.base}/api/admin/tenants/t_target1/approve`, s.adminSession);
     assert.equal(res.status, 200);
     assert.equal((await s.accounts.resolve("target1")).status, "active");
     assert.equal(
-      s.store.tenantSuspendedAt("t_target1"),
+      await s.store.tenantSuspendedAt("t_target1"),
       null,
       "Grace-Anker nach Admin-approve geloescht (kein stale Release-Kandidat)",
     );

@@ -18,12 +18,11 @@ const KOPIE_OFFEN = "zahlung_offen";
 const KOPIE_AKTIV = "aktiv";
 const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1`;
 const KYC_SETZEN_SQL = `UPDATE tenant SET kyc_level = $2 WHERE id = $1`;
-const NICHT_GESCHRIEBEN = /Mandanten-Sperre nicht in die Datenbank geschrieben/;
+const ZEITSPRUNG_MS = 60_000;
 const SPERRE_SCHREIBEN = /^UPDATE tenant SET abo_zustand = /;
 const KYC_BOOTSTRAP = "id_verified";
 const KYC_ZEILE_SQL = `SELECT kyc_level FROM tenant WHERE id = $1`;
 const ABO_ENDE = "customer.subscription.deleted";
-const SUSPENDIERUNG_SCHREIBEN = /^UPDATE tenant SET suspended_at = /;
 const STARTER_PREIS = "price_starter_sperre_zwei";
 const STRIPE_KONFIG = {
   stripeStarterPriceId: STARTER_PREIS,
@@ -99,18 +98,18 @@ test("Kriterium 15: A sieht die eigene Kopie zahlung_offen, sobald das Schreiben
 
 test("Kriterium 15: nach dem eigenen Schreiben zieht die Kopie den Status aus der Datenbank nach", async () => {
   const { db, b, tenant } = await zweiInstanzen();
-  assert.equal(b.tenantInactive(tenant), false, "Ausgangslage: aktiv");
+  assert.equal(await b.tenantInactive(tenant), false, "Ausgangslage: aktiv");
   await db.query(`UPDATE tenant SET status = 'suspended' WHERE id = $1`, [tenant]);
 
   await kopieSetzen(b, tenant, KOPIE_OFFEN);
 
-  assert.equal(b.tenantInactive(tenant), true);
+  assert.equal(await b.tenantInactive(tenant), true);
 });
 
 test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen und Suspendierung nicht auf", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
   await kopieSetzen(a, tenant, KOPIE_OFFEN);
-  a.setSuspendedAtIfAbsent(tenant);
+  await a.setSuspendedAtIfAbsent(tenant);
   await a.drainFlushes();
   await db.query(`UPDATE tenant SET status = 'suspended' WHERE id = $1`, [tenant]);
 
@@ -126,7 +125,7 @@ test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen und Suspendi
 test("Kriterium 16: der letzte Flush von B setzt die KYC-Stufe von A nicht zurueck", async () => {
   const { db, a, b, tenant } = await zweiInstanzen({ kyc: null });
 
-  a.setKycLevel(tenant, KYC_ZIEL);
+  await a.setKycLevel(tenant, KYC_ZIEL);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
@@ -179,13 +178,15 @@ test("Kriterium 17: zwei Sperr-Schreiben hintereinander: die Kopie springt nicht
   assert.equal((await sperreZeile(db, tenant)).abo_zustand, KOPIE_AKTIV);
 });
 
-test("Kriterium 16: eine Instanz, die eine Suspendierung nicht kennt, hebt sie nicht auf", async () => {
+test("hebt B eine Suspendierung auf, die A nach dem Start von B gesetzt hat, ist sie in der Datenbank aufgehoben", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
   await a.setSuspendedAtIfAbsent(tenant);
+  assert.ok((await sperreZeile(db, tenant)).suspended_at, "Ausgangslage: A hat gesperrt");
 
   await b.clearSuspendedAt(tenant);
 
-  assert.ok((await sperreZeile(db, tenant)).suspended_at, "suspended_at bleibt gesetzt");
+  assert.equal((await sperreZeile(db, tenant)).suspended_at, null);
+  assert.equal(await a.tenantSuspendedAt(tenant), null, "auch A liest die aufgehobene Sperre");
 });
 
 function signiert(ereignis) {
@@ -256,16 +257,6 @@ function schreibenKaputtBei(zustand) {
   };
 }
 
-function suspendierungenGezaehlt(zustand) {
-  const kaputt = schreibenKaputtBei(zustand);
-  const zaehler = { suspendierungen: 0 };
-  const haken = (text) => {
-    if (SUSPENDIERUNG_SCHREIBEN.test(text)) zaehler.suspendierungen += 1;
-    return kaputt(text);
-  };
-  return { zaehler, haken };
-}
-
 const protokolliert = (fehlerausgabe, ...teile) =>
   fehlerausgabe.mock.calls.some(({ arguments: zeile }) => teile.every((teil) => zeile.join(" ").includes(teil)));
 
@@ -288,7 +279,7 @@ test("Schreibfehler: scheitert das Schreiben einer Suspendierung, bekommt der Au
   await assert.rejects(b.setSuspendedAtIfAbsent(tenant));
   zustand.kaputt = false;
 
-  assert.ok(b.tenantSuspendedAt(tenant), "die Kopie behaelt die Suspendierung");
+  assert.equal(await b.tenantSuspendedAt(tenant), null, "B liest keine Sperre, die nicht in der Datenbank steht");
 });
 
 test("Schreibfehler: scheitert das Schreiben des Zustands zahlung_offen aus einem Stripe-Ereignis, antwortet der Webhook 503 und protokolliert die Ereignis-ID", async (t) => {
@@ -328,39 +319,63 @@ test("Schreibfehler: scheitert das Schreiben der Suspendierung aus einem Abo-End
 
   const erneut = await webhookAntwort(b, pausiertEreignis("evt_abo_ende_kaputt", tenant, ABO_ENDE), aboEndeDienste);
   assert.equal(erneut.status, HTTP_OK);
-  assert.equal((await sperreZeile(db, tenant)).suspended_at, b.tenantSuspendedAt(tenant));
+  const gesetzt = (await sperreZeile(db, tenant)).suspended_at;
+  assert.ok(gesetzt, "suspended_at steht in der Datenbank");
+  assert.equal(await b.tenantSuspendedAt(tenant), gesetzt);
 });
 
-test("Schreibfehler: ist die wiederholte Suspendierung geschrieben, schreibt ein weiterer Aufruf sie nicht noch einmal", async (t) => {
+const UHR_START = Date.parse("2026-02-01T00:00:00.000Z");
+
+function uhrAnhalten(t) {
+  t.mock.timers.enable({ apis: ["Date"], now: UHR_START });
+  return () => t.mock.timers.tick(ZEITSPRUNG_MS);
+}
+
+test("Schreibfehler: ist die wiederholte Suspendierung geschrieben, aendert ein weiterer Aufruf ihren Zeitpunkt nicht", async (t) => {
   const zustand = { kaputt: false };
-  const { zaehler, haken } = suspendierungenGezaehlt(zustand);
-  const { b, tenant } = await zweiInstanzen(undefined, haken);
+  const { b, db, tenant } = await zweiInstanzen(undefined, schreibenKaputtBei(zustand));
   t.mock.method(console, "error", () => {});
+  const spaeter = uhrAnhalten(t);
 
   zustand.kaputt = true;
-  await assert.rejects(b.setSuspendedAtIfAbsent(tenant), NICHT_GESCHRIEBEN);
+  await assert.rejects(b.setSuspendedAtIfAbsent(tenant));
   zustand.kaputt = false;
   await b.setSuspendedAtIfAbsent(tenant);
-  zaehler.suspendierungen = 0;
+  const erster = (await sperreZeile(db, tenant)).suspended_at;
+  assert.ok(erster, "suspended_at steht in der Datenbank");
+  spaeter();
 
   await b.setSuspendedAtIfAbsent(tenant);
-  assert.equal(zaehler.suspendierungen, 0);
+  assert.equal((await sperreZeile(db, tenant)).suspended_at, erster);
 });
 
-test("Schreibfehler: scheitert das Schreiben der Kopie zahlung_offen, schreibt ein weiterer Aufruf die bestaetigte Suspendierung nicht noch einmal", async (t) => {
+test("Schreibfehler: scheitert das Schreiben der Kopie zahlung_offen, aendert ein weiterer Aufruf den Zeitpunkt der Suspendierung nicht", async (t) => {
   const zustand = { kaputt: false };
-  const { zaehler, haken } = suspendierungenGezaehlt(zustand);
-  const { b, tenant } = await zweiInstanzen(undefined, haken);
+  const { b, db, tenant } = await zweiInstanzen(undefined, schreibenKaputtBei(zustand));
   t.mock.method(console, "error", () => {});
+  const spaeter = uhrAnhalten(t);
   await b.setSuspendedAtIfAbsent(tenant);
+  const erster = (await sperreZeile(db, tenant)).suspended_at;
 
   zustand.kaputt = true;
   await assert.rejects(kopieSetzen(b, tenant, KOPIE_OFFEN), /Datenbank weg/);
   zustand.kaputt = false;
-  zaehler.suspendierungen = 0;
+  spaeter();
 
   await b.setSuspendedAtIfAbsent(tenant);
-  assert.equal(zaehler.suspendierungen, 0);
+  assert.equal((await sperreZeile(db, tenant)).suspended_at, erster);
+});
+
+test("hat A nach dem Start von B gesperrt, behaelt die Sperre den Zeitpunkt von A, wenn B sie noch einmal setzt", async (t) => {
+  const { db, a, b, tenant } = await zweiInstanzen();
+  const spaeter = uhrAnhalten(t);
+  await a.setSuspendedAtIfAbsent(tenant);
+  const vonA = (await sperreZeile(db, tenant)).suspended_at;
+  spaeter();
+
+  await b.setSuspendedAtIfAbsent(tenant);
+
+  assert.equal((await sperreZeile(db, tenant)).suspended_at, vonA);
 });
 
 test("Schreibfehler: scheitert das Aufheben einer Suspendierung, hebt der naechste Aufruf sie in der Datenbank auf", async (t) => {
@@ -370,7 +385,7 @@ test("Schreibfehler: scheitert das Aufheben einer Suspendierung, hebt der naechs
   await b.setSuspendedAtIfAbsent(tenant);
 
   zustand.kaputt = true;
-  await assert.rejects(b.clearSuspendedAt(tenant), NICHT_GESCHRIEBEN);
+  await assert.rejects(b.clearSuspendedAt(tenant));
   zustand.kaputt = false;
 
   await b.clearSuspendedAt(tenant);
@@ -406,5 +421,5 @@ test("Bootstrap: hat der Bootstrap-Mandant schon eine KYC-Stufe, setzt ein neuer
   const neu = await instanz(runnerFuer(db));
 
   assert.equal(await bootstrapKyc(db), KYC_ZIEL);
-  assert.equal(neu.kycReached(BOOTSTRAP_TENANT_ID, KYC_BOOTSTRAP), false);
+  assert.equal(await neu.kycReached(BOOTSTRAP_TENANT_ID, KYC_BOOTSTRAP), false);
 });

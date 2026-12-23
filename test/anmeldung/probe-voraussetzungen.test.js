@@ -109,6 +109,28 @@ test("Vorab: ein gesperrter Mandant heißt mandant_nicht_aktiv", async () => {
   await erwarteMaengel({ ...GUT, status: "suspended" }, ["mandant_nicht_aktiv"]);
 });
 
+const STATUS_SETZEN_SQL = "UPDATE tenant SET status = $2 WHERE id = $1";
+
+test("Vorab: sperrt eine andere Instanz den Mandanten in der Datenbank, meldet die Probe sofort mandant_nicht_aktiv", async () => {
+  await mitMandant({}, async ({ srv, senden }) => {
+    assert.deepEqual(await maengelVon(senden), [], "Ausgangslage: aktiv");
+
+    await srv.sql(STATUS_SETZEN_SQL, ["owner", "suspended"]);
+
+    assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"]);
+  });
+});
+
+test("Vorab: schaltet eine andere Instanz den Mandanten in der Datenbank frei, meldet die Probe sofort keinen Mangel", async () => {
+  await mitMandant({ owner: { ...GUT, status: "suspended" } }, async ({ srv, senden }) => {
+    assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"], "Ausgangslage: gesperrt");
+
+    await srv.sql(STATUS_SETZEN_SQL, ["owner", "active"]);
+
+    assert.deepEqual(await maengelVon(senden), []);
+  });
+});
+
 test("Vorab: alle Mängel stehen zusammen in fester Reihenfolge", async () => {
   await erwarteMaengel({ status: "closed", ownerName: "Probe AG", firstName: "Anne" }, [
     "mandant_nicht_aktiv",
