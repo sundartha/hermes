@@ -1,7 +1,16 @@
-import { CENTS_PER_EUR, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
+import { CENTS_PER_EUR, MICRO_CENTS_PER_CENT, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
 import { NUTZUNG_DB_FRIST_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { emptyUsage } from "./leerzustaende.js";
-import { CORRECTION_DIVISOR, laterMonotonicKey, usageFor } from "./zustand/nutzung.js";
+import {
+  CORRECTION_DIVISOR,
+  discardCorruptWrite,
+  inputTokensOf,
+  laterMonotonicKey,
+  spendMonthKeyOf,
+  tokenCostMicroCents,
+  turnIncrementsBookable,
+  usageFor,
+} from "./zustand/nutzung.js";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const DIVISOR = BigInt(CORRECTION_DIVISOR);
@@ -74,6 +83,7 @@ function ausZeile(zeile, tenantId) {
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
     costCorrectionMicroCentsRem: Number(zeile.cost_correction_micro_cents_rem),
+    costMicroCentsRem: Number(zeile.cost_micro_cents_rem ?? 0),
     budgetPeriodBaselineCents: Number(zeile.budget_period_baseline_cents),
   };
 }
@@ -147,7 +157,7 @@ function nutzungOffen(state) {
   const { geladen } = standVon(state);
   return state.tenants
     .map((tenant) => tenant.id)
-    .filter((tenantId) => !geladen.has(tenantId) || tenantId in state.usage || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
+    .filter((tenantId) => !geladen.has(tenantId) || !unveraendert(bildOderLeer(state, tenantId), geladen.get(tenantId)));
 }
 
 export async function nutzungZeileSperren(client, tenantId) {
@@ -251,4 +261,97 @@ export function nutzungAuffrischen({ einreihen, state, ...ziel }) {
     },
   );
   return binnenFrist(gelesen);
+}
+
+const BUCHEN_SQL = `INSERT INTO usage
+  (tenant_id, input_tokens, output_tokens, calls, cost_eur, cost_micro_cents_rem, spend_month_key, spend_month_cost_cents)
+  VALUES ($1, $2, $3, $4,
+    round((($5::bigint / $7::bigint + $6::bigint)::numeric / $9::numeric), 2),
+    $5::bigint % $7::bigint,
+    NULLIF($8::text, ''),
+    CASE WHEN $8::text = '' THEN 0 ELSE $5::bigint / $7::bigint + $6::bigint END)
+  ON CONFLICT (tenant_id) DO UPDATE SET
+    input_tokens = usage.input_tokens + EXCLUDED.input_tokens,
+    output_tokens = usage.output_tokens + EXCLUDED.output_tokens,
+    calls = usage.calls + EXCLUDED.calls,
+    cost_micro_cents_rem = (usage.cost_micro_cents_rem + $5::bigint) % $7::bigint,
+    cost_eur = CASE WHEN usage.cost_eur < 0 OR usage.cost_eur::text IN ('NaN', 'Infinity', '-Infinity')
+      THEN usage.cost_eur
+      ELSE usage.cost_eur + round((((usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint)::numeric / $9::numeric), 2) END,
+    spend_month_key = CASE
+      WHEN $8::text = '' THEN usage.spend_month_key
+      WHEN COALESCE(usage.spend_month_key, '') COLLATE "C" < $8::text COLLATE "C" THEN $8::text
+      ELSE usage.spend_month_key END,
+    spend_month_cost_cents = CASE
+      WHEN $8::text = '' THEN usage.spend_month_cost_cents
+      WHEN COALESCE(usage.spend_month_key, '') COLLATE "C" < $8::text COLLATE "C"
+        THEN (usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint
+      ELSE usage.spend_month_cost_cents + (usage.cost_micro_cents_rem + $5::bigint) / $7::bigint + $6::bigint END
+  RETURNING (cost_eur < 0 OR cost_eur::text IN ('NaN', 'Infinity', '-Infinity')) AS gesperrt`;
+
+function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0, mikroCents = 0, cents = 0, nowIso = null }) {
+  const monat = nowIso ? spendMonthKeyOf(nowIso) : null;
+  return [tenantId, inputTokens, outputTokens, calls, mikroCents, cents, MICRO_CENTS_PER_CENT, monat ?? "", CENTS_PER_EUR];
+}
+
+const einmalig = (client, arbeit) => arbeit(client);
+
+export async function nutzungBuchen(runner, tenantId, zuwachs) {
+  const { mikroCents = 0, cents = 0, calls = 0, kante = "buchen" } = zuwachs;
+  try {
+    const gesperrt = await runner.withClient((client) =>
+      inMandantTransaktion(client, tenantId, async () => {
+        const { rows } = await client.query(BUCHEN_SQL, [
+          ...buchungsWerte(tenantId, zuwachs),
+        ]);
+        return rows[0]?.gesperrt === true;
+      }),
+    );
+    if (gesperrt)
+      console.error(
+        `[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
+      );
+    return true;
+  } catch (fehler) {
+    console.error(
+      `[nutzung] buchung verloren mandant=${tenantId} kante=${kante} betrag=${mikroCents || cents || calls}: ${fehler.message}`,
+    );
+    return false;
+  }
+}
+
+export function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
+  const mikroCents = tokenCostMicroCents(tokens, cfg);
+  if (!turnIncrementsBookable(tokens, mikroCents)) {
+    discardCorruptWrite(null, `trackUsage tenant:${tenantId}`, mikroCents);
+    return Promise.resolve(false);
+  }
+  return nutzungBuchen(runner, tenantId, {
+    inputTokens: inputTokensOf(tokens),
+    outputTokens: tokens.outputTokens,
+    mikroCents,
+    nowIso,
+    kante: "trackUsage",
+  });
+}
+
+export function gebuehrBuchen(runner, { tenantId, costCents, nowIso, quelle }) {
+  if (!isBookableCents(costCents)) {
+    discardCorruptWrite(null, `${quelle} tenant:${tenantId}`, costCents);
+    return Promise.resolve(false);
+  }
+  return nutzungBuchen(runner, tenantId, { cents: costCents, nowIso, kante: quelle });
+}
+
+export function anrufZaehlen(client, tenantId) {
+  return nutzungBuchen({ withClient: (arbeit) => einmalig(client, arbeit) }, tenantId, { calls: 1, kante: "calls" });
+}
+
+export function nutzungGelesen(runner, tenantId) {
+  return runner.withClient((client) =>
+    inMandantTransaktion(client, tenantId, async () => {
+      const { rows } = await client.query(LESEN_SQL, [tenantId]);
+      return rows[0] ? ausZeile(rows[0], tenantId) : emptyUsage();
+    }),
+  );
 }
