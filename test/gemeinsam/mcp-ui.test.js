@@ -5,27 +5,19 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp-tools.js";
 import { uiRendererFor } from "../../src/ui/registry.ts";
-import {
-  mcpNativeRenderer,
-  WIDGET_AGENT_STATUS,
-} from "../../src/ui/adapters/mcp-native.ts";
-import {
-  WIDGET_MY_NUMBER,
-  WIDGET_CALLS,
-  WIDGET_CALL,
-  widgetHtml,
-} from "../../src/ui/widget-catalog.ts";
-import {
-  UI_MIME,
-  capabilityDeclaresUi,
-  uiResourceUri,
-  uiServerExtension,
-} from "../../src/ui/contract.ts";
+import { mcpServerOptions } from "../../src/mcp/eingang.ts";
 import { config } from "../../src/config.ts";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
-const RESOURCE_URI_CALL = uiResourceUri(WIDGET_CALL);
+const WIDGET_AGENT_STATUS = "agent-status";
+const WIDGET_MY_NUMBER = "my-number";
+const WIDGET_CALLS = "calls";
+const WIDGET_CALL = "call";
+const UI_MIME = "text/html;profile=mcp-app";
+const RENDERER = uiRendererFor({ enabled: true });
+
+const RESOURCE_URI_CALL = RENDERER.resourceUri(WIDGET_CALL);
 
 const NO_POLLING_CADENCE = /alle ~?\d+\s*Sekunden/;
 
@@ -323,32 +315,34 @@ test("T-P1-UI-AC5: Fehlerpfad - degradierte Antwort -> isError, text-only, auch 
   });
 });
 
-test("T-P1-UI-seam: uiRendererFor Default = mcp-nativ hinter dem Master-Schalter", () => {
+async function assertLiefertAnrufkarte(renderer, label) {
+  assert.notEqual(renderer, null, `${label}: es gibt einen Renderer`);
+  const { contents: [inhalt] } = await readbackResource(renderer, WIDGET_CALL);
+  assert.equal(inhalt.mimeType, UI_MIME, `${label}: MIME-Typ der Anrufkarte`);
+  assert.ok(inhalt.text.includes('data-mcp="call_id"'), `${label}: das HTML der Anrufkarte`);
+}
+
+test("T-P1-UI-seam: uiRendererFor liefert die Anrufkarte, sobald der Master-Schalter an ist", async () => {
   assert.equal(uiRendererFor({ enabled: false, capabilities: CAPABLE_CAPS }), null);
   assert.equal(uiRendererFor(null), null, "kein hostHint -> null");
-  assert.equal(uiRendererFor(capableHost()), mcpNativeRenderer);
-  assert.equal(uiRendererFor({ enabled: true }), mcpNativeRenderer, "ohne caps -> mcp-nativ");
-  assert.equal(uiRendererFor({ enabled: true, capabilities: {} }), mcpNativeRenderer, "leere caps -> mcp-nativ");
-  assert.equal(
+  await assertLiefertAnrufkarte(uiRendererFor(capableHost()), "mcp-native caps");
+  await assertLiefertAnrufkarte(uiRendererFor({ enabled: true }), "ohne caps");
+  await assertLiefertAnrufkarte(uiRendererFor({ enabled: true, capabilities: {} }), "leere caps");
+  await assertLiefertAnrufkarte(
     uiRendererFor({
       enabled: true,
       capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html"] } } },
     }),
-    mcpNativeRenderer,
-    "fremder mimeType -> Default mcp-nativ (kein ChatGPT-Marker)",
+    "fremder mimeType",
   );
 
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_CALL), true);
-  assert.equal(mcpNativeRenderer.hasWidget("unknown"), false);
-
-  assert.equal(capabilityDeclaresUi(undefined), false, "Grenzfall: undefined -> false");
-  assert.equal(capabilityDeclaresUi({}), false);
+  assert.equal(RENDERER.hasWidget(WIDGET_CALL), true);
+  assert.equal(RENDERER.hasWidget("unknown"), false);
 });
 
 test("T-UI-server-cap: Server deklariert io.modelcontextprotocol/ui (Pflicht fuers Host-Rendern)", () => {
-  const ext = uiServerExtension();
-  assert.deepEqual(ext, { "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME] } });
-  assert.equal(capabilityDeclaresUi({ extensions: ext }), true, "Server-Decl erfuellt Client-Detektor");
+  const { capabilities } = mcpServerOptions({ uiEnabled: true, consultLoop: false });
+  assert.deepEqual(capabilities.extensions, { "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME] } });
 });
 
 const RICH_TRANSCRIPT = {
@@ -542,7 +536,7 @@ test("T-P3-AC1: place_call (einziges _meta-tragendes Tool nach W2), mcp-nativer 
   for (const { tool, widgetId, body } of P3_WIDGETS) {
     await withGateway(body, async () => {
       const { tools, resources } = captureUi({ uiHost: capableHost() });
-      const uri = uiResourceUri(widgetId);
+      const uri = RENDERER.resourceUri(widgetId);
       const matching = resources.filter((resource) => resource.uri === uri);
       assert.equal(matching.length, 1, `${tool}: genau eine Resource`);
       assert.equal(matching[0].config.mimeType, UI_MIME);
@@ -551,23 +545,9 @@ test("T-P3-AC1: place_call (einziges _meta-tragendes Tool nach W2), mcp-nativer 
   }
 });
 
-test("T-P3-AC3: Registry waehlt den mcp-nativen Renderer, auch mit Skybridge-Capability (Adapter entfernt, T2-01) - Master-Schalter bleibt das einzige Gate", () => {
-  assert.equal(uiRendererFor(capableHost()), mcpNativeRenderer, "mcp-nativer Host -> mcp-native");
-  assert.equal(
-    uiRendererFor(skybridgeCapsHost()),
-    mcpNativeRenderer,
-    "Skybridge-Capability aendert nichts mehr - der Adapter ist entfernt",
-  );
-  assert.equal(
-    uiRendererFor({
-      enabled: true,
-      capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html"] } } },
-    }),
-    mcpNativeRenderer,
-    "jede Capability fuehrt zum selben Renderer",
-  );
+test("T-P3-AC3: die Anrufkarte kommt auch mit Skybridge-Capability (Adapter entfernt, T2-01) - Master-Schalter bleibt das einzige Gate", async () => {
+  await assertLiefertAnrufkarte(uiRendererFor(skybridgeCapsHost()), "Skybridge-Capability");
   assert.equal(uiRendererFor({ enabled: false, capabilities: CHATGPT_CAPS }), null, "Master-Schalter aus -> null");
-  assert.equal(uiRendererFor(null), null, "kein hostHint -> null");
 });
 
 test("T-P3-AC4: Whitelist - place_call (mcp-nativer Host), kein PII-Leck aus dem Gateway-Body", async () => {
@@ -600,7 +580,7 @@ test("E7-T10: Tool-Deskriptor traegt seit T2-01 NUR resourceUri; die Resource-CS
           `${tool}: _meta.ui traegt NUR resourceUri`,
         );
 
-        const read = await readbackResource(mcpNativeRenderer, widgetId);
+        const read = await readbackResource(RENDERER, widgetId);
         const content = read.contents[0];
         assert.deepEqual(content._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
         assert.equal("frameDomains" in content._meta.ui.csp, false, "frameDomains entfaellt (0 Frames)");
@@ -619,9 +599,9 @@ test("E7-T11: Resource-Inhalt traegt den Server-Origin als openai/widgetDomain, 
       await withGateway(body, async () => {
         const { tools } = captureUi({ uiHost: capableHost() });
         const { config } = tools.get(tool);
-        assert.equal(config._meta.ui.resourceUri, uiResourceUri(widgetId));
+        assert.equal(config._meta.ui.resourceUri, RENDERER.resourceUri(widgetId));
 
-        const read = await readbackResource(mcpNativeRenderer, widgetId);
+        const read = await readbackResource(RENDERER, widgetId);
         const content = read.contents[0];
         assert.equal(content._meta["openai/widgetDomain"], "https://e7.test");
       });
@@ -636,7 +616,7 @@ test("E7-T12: fail-safe - leere publicUrl laesst openai/widgetDomain am Resource
   config.server.publicUrl = "";
   try {
     for (const { widgetId } of P3_WIDGETS) {
-      const read = await readbackResource(mcpNativeRenderer, widgetId);
+      const read = await readbackResource(RENDERER, widgetId);
       const content = read.contents[0];
       assert.equal("openai/widgetDomain" in content._meta, false);
       assert.ok(content._meta.ui.csp, "csp bleibt trotzdem vorhanden");
@@ -646,21 +626,16 @@ test("E7-T12: fail-safe - leere publicUrl laesst openai/widgetDomain am Resource
   }
 });
 
-test("T-P3-AC6: mcpNativeRenderer-Grenzfaelle + Detektor", () => {
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_CALL), true);
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_AGENT_STATUS), true);
-  assert.equal(mcpNativeRenderer.hasWidget("unknown"), false);
-  assert.equal(mcpNativeRenderer.mimeType, UI_MIME);
-
-  assert.equal(capabilityDeclaresUi(undefined), false, "Grenzfall: undefined -> false");
-  assert.equal(capabilityDeclaresUi({}), false);
-  assert.equal(capabilityDeclaresUi(CHATGPT_CAPS), false, "Skybridge-Caps -> kein mcp-nativ");
-  assert.equal(capabilityDeclaresUi(CAPABLE_CAPS), true, "mcp-native Caps -> mcp-nativ");
+test("T-P3-AC6: Renderer-Grenzfaelle", () => {
+  assert.equal(RENDERER.hasWidget(WIDGET_CALL), true);
+  assert.equal(RENDERER.hasWidget(WIDGET_AGENT_STATUS), true);
+  assert.equal(RENDERER.hasWidget("unknown"), false);
+  assert.equal(RENDERER.mimeType, UI_MIME);
 });
 
 test("T-P3-AC7: Widget-HTML spricht nur tools/call, keine window.openai-Bruecke", async () => {
   for (const { widgetId } of P3_WIDGETS) {
-    const read = await readbackResource(mcpNativeRenderer, widgetId);
+    const read = await readbackResource(RENDERER, widgetId);
     const html = read.contents[0].text;
     assert.ok(!html.includes("window.openai"), `${widgetId}: kein window.openai`);
     assert.ok(html.includes('"tools/call"'), `${widgetId}: einziger Sendeweg bleibt tools/call`);
@@ -694,7 +669,7 @@ const RICH_STATE = {
   tenantId: "tenant-XYZ",
   calls: [{ id: "c1", from: "+49170000000" }],
 };
-const RESOURCE_URI_AGENT = uiResourceUri(WIDGET_AGENT_STATUS);
+const RESOURCE_URI_AGENT = RENDERER.resourceUri(WIDGET_AGENT_STATUS);
 const AGENT_KEYS = [
   "calls",
   "callsThisMonth",
@@ -784,14 +759,6 @@ test("T-W3-AC1b: planUsagePercent=null (kein Kontingent hinterlegt) - Text-Fallb
   });
 });
 
-test("T-W3-AC1c: die registrierte agent-status-Resource ist sprachneutral (T2-02)", async () => {
-  await withGateway(RICH_STATE, async () => {
-    const { resources } = captureUi({ uiHost: capableHost(), language: "en" });
-    const html = await readResourceText(resources, RESOURCE_URI_AGENT);
-    assert.equal(html, widgetHtml(WIDGET_AGENT_STATUS));
-  });
-});
-
 test("T-W3-AC1d: language:\"de\" registriert dieselbe Resource wie language:\"en\"", async () => {
   await withGateway(RICH_STATE, async () => {
     const { resources: resourcesEn } = captureUi({ uiHost: capableHost(), language: "en" });
@@ -878,7 +845,7 @@ test("T-W3-AC5: Fehlerpfad - Body ohne agent -> isError, text-only, auch bei fae
 });
 
 test("T-W3-AC6: agent-status.html self-contained + read-only + erbt W1-Binding", async () => {
-  const readback = await readbackResource(mcpNativeRenderer, WIDGET_AGENT_STATUS);
+  const readback = await readbackResource(RENDERER, WIDGET_AGENT_STATUS);
   const content = readback.contents[0];
   assert.equal(content.mimeType, UI_MIME);
   const html = content.text;
@@ -889,7 +856,7 @@ test("T-W3-AC6: agent-status.html self-contained + read-only + erbt W1-Binding",
   assert.doesNotMatch(html, /<button/, "kein <button> (read-only)");
   assert.ok(!html.includes("callTool"), "kein callTool (read-only, kein Callback)");
   assert.ok(html.includes("run(window)"), "injiziertes W1-Binding (run(window)) vorhanden");
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_AGENT_STATUS), true, "Adapter kennt agent-status");
+  assert.equal(RENDERER.hasWidget(WIDGET_AGENT_STATUS), true, "Adapter kennt agent-status");
   assert.ok(html.includes('data-mcp="planUsagePercent"'), "Slot data-mcp=planUsagePercent");
 });
 
@@ -948,8 +915,8 @@ const BATCH_LEAKS = [
   "calendar-LEAK",
   "Geheim",
 ];
-const RESOURCE_URI_MY = uiResourceUri(WIDGET_MY_NUMBER);
-const RESOURCE_URI_CALLS = uiResourceUri(WIDGET_CALLS);
+const RESOURCE_URI_MY = RENDERER.resourceUri(WIDGET_MY_NUMBER);
+const RESOURCE_URI_CALLS = RENDERER.resourceUri(WIDGET_CALLS);
 const myNumberOutput = z.object({ number: z.string().nullable(), numberStatusText: z.string() });
 const callsOutput = z.object({
   calls: z.array(
@@ -1025,7 +992,7 @@ test("T-Wb-MY-AC4: Whitelist - NUR { number }, kein agent-LEAK/PII", async () =>
 });
 
 test("T-Wb-MY-AC6: my-number.html self-contained + read-only + erbt W1-Binding", async () => {
-  const html = (await readbackResource(mcpNativeRenderer, WIDGET_MY_NUMBER)).contents[0].text;
+  const html = (await readbackResource(RENDERER, WIDGET_MY_NUMBER)).contents[0].text;
   assert.ok(html.startsWith("<!-- @dsCard"), "@dsCard-Marker in Zeile 1");
   assert.ok(!html.includes("@import"), "kein @import");
   assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
@@ -1034,7 +1001,7 @@ test("T-Wb-MY-AC6: my-number.html self-contained + read-only + erbt W1-Binding",
   assert.ok(!html.includes("callTool"), "kein callTool (read-only)");
   assert.ok(html.includes("run(window)"), "injiziertes W1-Binding vorhanden");
   assert.ok(html.includes('data-mcp="number"'), "Slot data-mcp=number");
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_MY_NUMBER), true, "Adapter kennt my-number");
+  assert.equal(RENDERER.hasWidget(WIDGET_MY_NUMBER), true, "Adapter kennt my-number");
 });
 
 test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls:[...] } schema-valid", async () => {
@@ -1113,7 +1080,7 @@ test("T-Wb-CALLS-AC4: Whitelist - nur pickCall-Felder, kein Roh-Transkript/PII/S
 });
 
 test("T-Wb-CALLS-AC6: calls.html self-contained + read-only + erbt W1 + deklariert data-mcp-row", async () => {
-  const html = (await readbackResource(mcpNativeRenderer, WIDGET_CALLS)).contents[0].text;
+  const html = (await readbackResource(RENDERER, WIDGET_CALLS)).contents[0].text;
   assert.ok(html.startsWith("<!-- @dsCard"), "@dsCard-Marker in Zeile 1");
   assert.ok(!html.includes("@import"), "kein @import");
   assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
@@ -1123,7 +1090,7 @@ test("T-Wb-CALLS-AC6: calls.html self-contained + read-only + erbt W1 + deklarie
   assert.ok(html.includes("run(window)"), "injiziertes W1-Binding vorhanden");
   assert.ok(html.includes('data-mcp="calls"'), "Listen-Slot data-mcp=calls");
   assert.ok(html.includes("data-mcp-row="), "deklariert Row-Felder fuer das Objekt-Listen-Rendering");
-  assert.equal(mcpNativeRenderer.hasWidget(WIDGET_CALLS), true, "Adapter kennt calls");
+  assert.equal(RENDERER.hasWidget(WIDGET_CALLS), true, "Adapter kennt calls");
 });
 
 test("T-W2-place-shape: place_call laeuft jetzt ueber registerTool, traegt _meta + volles structuredContent (W0-Baseline invertiert)", async () => {
