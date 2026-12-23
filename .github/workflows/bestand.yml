@@ -29,6 +29,7 @@ jobs:
       teile: ${{ steps.vorbereiten.outputs.teile }}
       groesse_vorher: ${{ steps.vorbereiten.outputs.groesse_vorher }}
       beginn_ms: ${{ steps.vorbereiten.outputs.beginn_ms }}
+      kunden_vorher: ${{ steps.vorbereiten.outputs.kunden_vorher }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -55,6 +56,10 @@ jobs:
     needs: vorbereiten
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    concurrency:
+      group: staging-belegt
+      queue: max
+      cancel-in-progress: false
     outputs:
       grund: ${{ steps.teil.outputs.grund }}
     strategy:
@@ -83,6 +88,7 @@ jobs:
         env:
           BESTAND: ${{ inputs.bestand }}
           TEIL: ${{ matrix.teil }}
+          KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
           STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
           STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
@@ -109,6 +115,7 @@ jobs:
       - name: Zählen, Größe messen, Ergebnis melden
         env:
           BESTAND: ${{ inputs.bestand }}
+          KUNDEN_VORHER: ${{ needs.vorbereiten.outputs.kunden_vorher }}
           GROESSE_VORHER: ${{ needs.vorbereiten.outputs.groesse_vorher }}
           BEGINN_MS: ${{ needs.vorbereiten.outputs.beginn_ms }}
           ANLEGEN_ERGEBNIS: ${{ needs.anlegen.result }}

@@ -5,7 +5,7 @@ import { posix, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
-import { umgebungVon } from "../helpers/workflow-ausdruck.js";
+import { alsJavaScript, umgebungVon } from "../helpers/workflow-ausdruck.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
@@ -40,11 +40,6 @@ function schrittText(schritt) {
 
 function jobSchrittText(name) {
   return schritte(name).map(schrittText).join("\n");
-}
-
-function alsJavaScript(ausdruck) {
-  const ohneKlammer = String(ausdruck).trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
-  return ohneKlammer.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
 }
 
 const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
@@ -145,13 +140,15 @@ test("mutation braucht tests und mutanten, nicht mehr abdeckung, und nimmt die T
 });
 
 test("mutation läuft, wenn mutanten erfolgreich ist und tests fertig ist, grün oder rot", () => {
-  const fall = (tests, mutanten) => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), wiederholung: ergebnis("success") });
+  const fall = (tests, mutanten, auswahl = "success") => ({ verteilung: ergebnis("success"), tests: ergebnis(tests), mutanten: ergebnis(mutanten), wiederholung: ergebnis("success"), "widget-auswahl": ergebnis(auswahl) });
   const nurNeeds = (alle) => Object.fromEntries([job("mutation").needs].flat().map((name) => [name, alle[name] ?? ergebnis("success")]));
   const FAELLE = [
     ["synchronize, alles grün", pr("synchronize"), fall("success", "success"), true],
     ["synchronize, tests rot", pr("synchronize"), fall("failure", "success"), true],
     ["synchronize, mutanten rot", pr("synchronize"), fall("success", "failure"), false],
     ["synchronize, mutanten ausgelassen", pr("synchronize"), fall("success", "skipped"), false],
+    ["synchronize, widget-auswahl rot", pr("synchronize"), fall("success", "success", "failure"), false],
+    ["synchronize, widget-auswahl abgebrochen", pr("synchronize"), fall("success", "success", "cancelled"), false],
     ["merge_group", { event_name: "merge_group", sha: SHA, event: { action: "checks_requested" } }, fall("success", "skipped"), false],
   ];
   for (const [name, github, needs, erwartet] of FAELLE) {

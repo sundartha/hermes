@@ -631,5 +631,10 @@ test("Der Pflicht-Check CI ist rot, wenn die Widget-Auswahl oder ein Teil der Wi
       0,
       `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und die Widget-Browsertests deshalb übersprungen werden`,
     );
+    assert.notEqual(
+      pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped", wiederholung: "skipped" }),
+      0,
+      `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und deshalb Widget-Browsertests und Wiederholung übersprungen werden`,
+    );
   }
 });
