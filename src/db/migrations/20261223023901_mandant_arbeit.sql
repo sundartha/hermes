@@ -73,7 +73,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS mandant_arbeit_tabelle ON vorspann_zustand;
-CREATE TRIGGER mandant_arbeit_tabelle AFTER INSERT OR UPDATE ON vorspann_zustand
+CREATE TRIGGER mandant_arbeit_tabelle AFTER INSERT OR UPDATE OF expires_at ON vorspann_zustand
   FOR EACH ROW EXECUTE FUNCTION mandant_arbeit_tabelle();
 
 DROP TRIGGER IF EXISTS mandant_arbeit_tabelle ON anruf_ki_offen;
