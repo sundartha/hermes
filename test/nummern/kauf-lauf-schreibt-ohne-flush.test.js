@@ -43,8 +43,6 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
   redrive: [],
 });
 
-const auftragImSpeicher = (id) => speicher.load().provisioningJobs.find((job) => job.id === id);
-
 const auftragMitNummer = (tenantId, nummernId, status) => ({
   id: `job_${tenantId}`,
   tenantId,
@@ -74,7 +72,8 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
   if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
-  return { nummer: findNumber(speicher.load(), nummernId), auftrag: auftragImSpeicher(`job_${nummernId}`) };
+  const bild = await speicher.nummernbildVon(tenantId);
+  return { nummer: findNumber(bild, nummernId), auftrag: bild.provisioningJobs.find((job) => job.id === `job_${nummernId}`) };
 }
 
 const anbieter = (e164, providerNumberId, ueberschreibungen = {}) => {

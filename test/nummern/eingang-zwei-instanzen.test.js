@@ -10,7 +10,7 @@ import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
+import { legeNummernAn, makePgStore, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const MANDANT = "t_eingang_a";
 const FREMD = "t_eingang_fremd";
@@ -62,11 +62,8 @@ async function aufbau() {
 }
 
 async function nummerKaufenAufA(db, { id = "num_eingang", e164 = E164, status = "active", mandant = MANDANT } = {}) {
-  const a = await instanz(db);
-  a.load().numbers.push({ id, tenantId: mandant, e164, provider: "telnyx", status, country: "US", language: "en" });
-  a.save();
-  await a.drainFlushes();
-  return a;
+  await kontext(db, mandant);
+  await legeNummernAn(db, { numbers: [{ id, tenantId: mandant, e164, provider: "telnyx", status, country: "US" }] });
 }
 
 function appMit(store, audits) {

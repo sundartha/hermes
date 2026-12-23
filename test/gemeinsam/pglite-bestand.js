@@ -1,4 +1,4 @@
-import { defaultSettings } from "../../src/store.js";
+import { defaultSettings } from "../../src/db/migrate.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 import { markenLesen } from "./ausfall-speicher.js";
 import { setzeFrist } from "./frist-setzen.js";
@@ -53,6 +53,8 @@ async function fuegeZeileEin(db, { tabelle, konflikt, spalten = {} }, { werte, p
     gesetzt.map(({ spalte, wert }) => spaltenWert(typen.get(spalte), wert)),
   );
 }
+
+export const fuegeBestandszeileEin = (db, bereich, zeile) => fuegeZeileEin(db, ZEILENBEREICHE[bereich], zeile);
 
 async function fuegeAnrufEin(db, anruf, pfad) {
   const { transcript = [], fristAbfrageAt = null, ...ohneVerlauf } = anruf;

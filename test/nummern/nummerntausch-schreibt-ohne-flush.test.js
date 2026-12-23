@@ -11,6 +11,7 @@ const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
@@ -35,20 +36,11 @@ afterEach(async () => {
 async function mandantMitDeutscherNummer() {
   zaehler += 1;
   const tenantId = `t_tausch_direkt_${zaehler}`;
-  const zustand = store.load();
-  zustand.tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  zustand.numbers.push({
-    id: `num_alt_${zaehler}`,
-    tenantId,
-    e164: alteNummer(zaehler),
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: `pnum_alt_${zaehler}`,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
-  await store.nummernSichern(tenantId);
+  store.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
+  store.save();
+  await store.drainFlushes();
+  const nummer = { id: `num_alt_${zaehler}`, tenantId, e164: alteNummer(zaehler), provider: "telnyx", status: "active", providerNumberId: `pnum_alt_${zaehler}`, country: "DE" };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return tenantId;
 }
 

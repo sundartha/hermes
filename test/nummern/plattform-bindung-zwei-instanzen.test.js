@@ -6,7 +6,7 @@ import { STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL } from "../geme
 import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, legeNummernAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { TAUSCH_ERGEBNIS } from "../../src/store.js";
@@ -81,11 +81,8 @@ const nummerAnlegen = async (store, e164 = KUNDEN_NUMMER) => {
     providerNumberId: `ext_${e164}`,
     e164,
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   };
-  store.load().numbers.push(nummer);
-  await store.nummernSichern(KUNDE);
+  await legeNummernAn(store, { numbers: [nummer] });
   return nummer;
 };
 
@@ -360,7 +357,6 @@ test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Insta
   const mandant = b.load().tenants.find((eintrag) => eintrag.id === KUNDE);
   mandant.status = "suspended";
   const zustand = b.load();
-  zustand.numberAssignments.push({ id: "a_abgleich", numberId: nummer.id, tenantId: KUNDE, assignedAt: "x", releasedAt: null });
   await b.plattformBindungenNachladen();
   assert.equal(zustand.platformNumberUse[0].releasedAt, null);
   await schliessen(db, "pnu_abgleich");
