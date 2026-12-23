@@ -78,6 +78,10 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, schon Testkunden da sind (dann erst `loeschen`) oder die Datenbank die Größengrenze erreicht hat. Die Zusammenfassung nennt Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 
+## `POST /ersatz/gespraechsdauer`
+
+Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.
+
 ## `GET /ersatz/pfade`
 
 Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.

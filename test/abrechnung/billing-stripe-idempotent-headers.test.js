@@ -58,3 +58,8 @@ test("Stripe-Fristen: antwortet Stripe auf expireCheckoutSession nicht, bricht d
   const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.expireCheckoutSession("cs_1"));
   assert.deepEqual(fristen, [SCHREIBEN_MIT_KEY_FRIST_MS]);
 });
+
+test("Stripe-Fristen: antwortet Stripe auf retrieveCheckoutSessionStatus nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
+  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.retrieveCheckoutSessionStatus("cs_1"));
+  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
+});

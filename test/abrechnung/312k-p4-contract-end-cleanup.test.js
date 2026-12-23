@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
-import { makeWorkosManagement } from "../../src/workos-management.js";
+import { makeWorkosManagement } from "../../src/kundenkonto/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
