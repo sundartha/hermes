@@ -33,6 +33,13 @@ export const SKIP_VERMERK_SCHLUESSEL = Object.freeze([
   "numberProvisionSkipAt",
 ]);
 
+export function shouldPersistProvisionResult(provisionResult: {
+  ok: boolean;
+  reason?: string | undefined;
+}): boolean {
+  return provisionResult.ok || provisionResult.reason === GLOBAL_CAP_REASON;
+}
+
 export const PROVISION_NUMBER_JOB = "provision_number";
 
 export const NUMBER_SWAP_JOB = "number_swap";
