@@ -330,10 +330,10 @@ function macheAnspruch({ runner, wache, requireState, save }) {
     zeilenZuAnrufen,
     schreibeAnrufZeile,
     baueAnruf: (felder) => ops.createCall({ calls: [], usage: {} }, { ...felder, instanz: EIGENE_KENNUNG }),
-    uebernehme: (call) => {
-      nutzungBuchen(runner, call.tenantId, { calls: 1, kante: "calls" });
+    uebernehme: async (call) => {
       wache.eintragen(call, true);
       save();
+      await nutzungBuchen(runner, call.tenantId, { calls: 1, kante: "calls" });
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
   });
