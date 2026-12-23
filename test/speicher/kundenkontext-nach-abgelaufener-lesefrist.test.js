@@ -19,11 +19,16 @@ function mitZugriffsfrist(t, ms) {
 function poolDerVerworfeneVerbindungenSchliesst(db) {
   const verbindung = { vorAnweisung: async () => {} };
   const rueckgaben = new EventEmitter();
-  const zustand = { rueckgaben: 0 };
+  const zustand = { rueckgaben: 0, ausgefuehrt: [] };
   const client = {
     query: async (text, werte) => {
       await verbindung.vorAnweisung(String(text), werte);
-      return db.query(text, werte);
+      try {
+        return await db.query(text, werte);
+      } finally {
+        zustand.ausgefuehrt.push(String(text));
+        rueckgaben.emit("aenderung");
+      }
     },
     exec: (sql) => db.exec(sql),
   };
@@ -95,5 +100,47 @@ test("kundenkontext: läuft die Frist beim Lesen eines Anrufs aus der Datenbank 
 test("kundenkontext: läuft die Frist beim Lesen eines Anrufs mit Lesefrist der Sitzung ab, bekommt der nächste Nutzer der Verbindung weder den Kontext noch die offene Transaktion des Kunden", async (t) => {
   const { fehler, pool } = await leseMitAbgelaufenerFrist(t, (store, callId) => store.leseCall(callId));
   assert.ok(fehler instanceof Error && fehler.frist === true, `das Lesen lehnt mit dem Fristfehler ab (Ausgang: ${String(fehler)})`);
+  assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
+});
+
+async function loescheTranskriptMitAbgelaufenerFrist(t) {
+  mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
+  t.mock.method(console, "error", () => {});
+  const db = await datenbankMitKunde(KUNDE_A);
+  const pool = poolDerVerworfeneVerbindungenSchliesst(db);
+  const store = makePgStore(pool.runner);
+  await store.init();
+  const callId = await gespeicherterAnruf(store, KUNDE_A);
+  await store.addTranscript(callId, "user", "Bitte rufen Sie mich morgen zurück.");
+  await db.query("SELECT set_config('app.current_tenant', '', false)");
+  assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, "Gegenprobe: ohne Kontext sieht niemand die Anrufzeile");
+
+  const kontext = schranke((text) => text.includes(KONTEXT_IN_DER_TRANSAKTION));
+  pool.verbindung.vorAnweisung = (text) => kontext.pruefe(text);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const rueckgabenVorher = pool.zustand.rueckgaben;
+  const ausgefuehrtVorher = pool.zustand.ausgefuehrt.length;
+  const ausgang = store.purgeTranscript(callId).then(
+    () => "geloescht",
+    (fehler) => fehler,
+  );
+  await warteBis(t, { quellen: [kontext.halteliste] }, () => kontext.zustand.gehalten > 0);
+  t.mock.timers.tick(ZUGRIFFSFRIST_MS);
+  kontext.oeffnen();
+  const ergebnis = await ausgang;
+  t.mock.timers.reset();
+  await warteBis(t, { quellen: [pool.rueckgaben] }, () => pool.zustand.rueckgaben > rueckgabenVorher);
+  const seitdem = () => pool.zustand.ausgefuehrt.slice(ausgefuehrtVorher);
+  await warteBis(t, { quellen: [pool.rueckgaben] }, () => seitdem().some((text) => text.includes(KONTEXT_IN_DER_TRANSAKTION)));
+  pool.verbindung.vorAnweisung = async () => {};
+  return { ergebnis, pool };
+}
+
+test("kundenkontext: läuft die Frist beim Löschen eines Transkripts ab, bekommt der nächste Nutzer der Verbindung weder den Kontext noch die offene Transaktion des Kunden", async (t) => {
+  const { ergebnis, pool } = await loescheTranskriptMitAbgelaufenerFrist(t);
+  assert.ok(
+    ergebnis === "geloescht" || (ergebnis instanceof Error && ergebnis.frist === true),
+    `das Löschen gelingt oder lehnt mit dem Fristfehler ab (Ausgang: ${String(ergebnis)})`,
+  );
   assert.equal(await sichtbareAnrufeFuerDenNaechstenNutzer(pool.runner), 0, KEIN_FREMDER_KONTEXT);
 });
