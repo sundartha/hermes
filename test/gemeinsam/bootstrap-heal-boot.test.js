@@ -184,7 +184,7 @@ test("Sperre frei (Ergebnis leer), Nummer nie da: keine Abfrage, kein Warten, Ne
 const FREMDER_ANRUF = Object.freeze({ id: "call_fremd_instanz" });
 
 function speicherMitAnrufNurInDerDatenbank(lesen, nummernInDerDatenbank = []) {
-  const aufrufe = { bootstrap: 0 };
+  const aufrufe = { bootstrap: 0, nachgeladen: 0 };
   const store = {
     load: () => ({ numbers: [], tenants: [], calls: [] }),
     alleNummern: async () => nummernInDerDatenbank,
@@ -192,6 +192,9 @@ function speicherMitAnrufNurInDerDatenbank(lesen, nummernInDerDatenbank = []) {
     mitStartSperre: async () => {
       aufrufe.bootstrap += 1;
       return { uebersprungen: false, ergebnis: true };
+    },
+    zustandNachladen: async () => {
+      aufrufe.nachgeladen += 1;
     },
   };
   return { store, aufrufe };
@@ -221,6 +224,7 @@ test("aktive Nummer nur in der Datenbank (andere Instanz): keine Heilung noetig,
   const entscheidung = await healBootstrapStore({ config: CONFIG, store, messaging: null });
   assert.equal(entscheidung, BOOTSTRAP_HEAL.NOT_NEEDED);
   assert.equal(aufrufe.bootstrap, 0);
+  assert.equal(aufrufe.nachgeladen, 1, "die Kopie muss die Nummer der anderen Instanz danach kennen, sonst bricht der Start ab");
 });
 
 test("Nummer ohne aktiven Status nur in der Datenbank (andere Instanz): der Store gilt nicht als leer, keine Heilung", async () => {
