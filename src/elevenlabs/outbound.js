@@ -29,6 +29,7 @@ import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { resolveProfileFrom } from "../begriffe/profil.ts";
 
 const PROVIDER_DONE = "done";
 const PROVIDER_FAILED = "failed";
@@ -787,15 +788,16 @@ async function deleteConversationAtProvider({ account, callId, conversationId })
 
 function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor }) {
   return async function inhaltsAnfrageFor(call, kunde) {
-    const { ownerName, firstName, timezone } = kunde ?? (await store.tenantContext(call.tenantId));
+    const { ownerName, firstName, timezone, profile } = kunde ?? (await store.tenantContext(call.tenantId));
+    const frischesProfil = resolveProfileFrom(call.tenantId, profile);
     const time = callTimeContext({
       tenantTimezone: timezone ?? null,
       callee: call.to,
       jetzt: () => jetztDatum(),
     });
     const locale = callLocaleOf({ call });
-    const consultAllowed = consultAllowedForCall(call, store.resolveProfile(call.tenantId));
-    const lookupAllowed = lookupAvailableFor(call, store.resolveProfile);
+    const consultAllowed = consultAllowedForCall(call, frischesProfil);
+    const lookupAllowed = lookupAvailableFor(call, () => frischesProfil);
     const tenantToken = tenantToolToken({
       secret: config.voice.elevenLabsToolToken,
       tenantId: call.tenantId,

@@ -792,7 +792,7 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender, kunde }) 
 
     tenantContext: async (tenantId) => {
       const gelesen = await kunde.lesenOderRueckfall(tenantId);
-      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null };
+      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null, profile: gelesen.profile };
     },
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(requireState(), tenantId),
   };

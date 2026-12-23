@@ -31,6 +31,7 @@ export interface Kundenstand {
   ownerName: unknown;
   firstName: string;
   timezone?: unknown;
+  profile?: unknown;
 }
 
 interface Anruf extends Pick<LocaleAnruf, "language"> {
