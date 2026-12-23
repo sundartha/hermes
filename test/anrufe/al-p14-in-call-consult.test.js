@@ -28,7 +28,7 @@ let server;
 let queue = [];
 let bodies = [];
 
-let ops, inCall, question;
+let ops, question;
 
 function answeredOutbound(id, overrides = {}) {
   const answeredAt = new Date().toISOString();
@@ -63,7 +63,6 @@ before(async () => {
     }),
   );
   ops = await import("../../src/store/state-ops.js");
-  inCall = await import("../../src/consult/in-call.ts");
   question = await import("../../src/consult/question.ts");
 });
 
@@ -115,13 +114,4 @@ test("AL-P14-23: isInCallConsult unterscheidet Consult #0 von der Rueckfrage im 
     ops.isInCallConsult({ answeredAt: null }, { askedAt: "2026-07-31T10:00:30.000Z" }),
     false,
   );
-});
-
-test("AL-P14-24: consultFitsBillingMinute haelt nur, wenn die Frist in die laufende Minute passt", () => {
-  const nowMs = Date.parse("2026-07-31T10:00:00.000Z");
-  const at = (offsetMs) => ({ answeredAt: new Date(nowMs - offsetMs).toISOString() });
-  assert.equal(inCall.consultFitsBillingMinute(at(1000), nowMs), true);
-  assert.equal(inCall.consultFitsBillingMinute(at(59_000), nowMs), false);
-  assert.equal(inCall.consultFitsBillingMinute({ answeredAt: null, startedAt: null }, nowMs), false);
-  assert.equal(inCall.consultFitsBillingMinute(at(-5000), nowMs), false);
 });

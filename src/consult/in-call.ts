@@ -2,18 +2,14 @@ import { config } from "../config.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { kundentext } from "../i18n/kundentext.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { CONSULT_POLL_ABORT_MS } from "./delivery.ts";
 import { consultAllowedFor } from "./gate.ts";
-import { CONSULT_WAIT, GET_CONSULT_TOOL_NAME } from "../begriffe/rueckfrage.ts";
+import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { callStartAnchorMs } from "../begriffe/anrufdauer.ts";
 import {
   consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp,
   consultQuotaUsed,
 } from "../store.js";
-import { sanitizeConsultQuestion } from "./question.ts";
 import type { TranscriptLine } from "../utils/text.ts";
 
 interface ConsultAnruf {
@@ -29,20 +25,9 @@ interface ConsultAnruf {
   transcript?: TranscriptLine[] | null | undefined;
 }
 
-interface Werkzeugaufruf {
-  name?: string | undefined;
-  input?: { question?: unknown } | null | undefined;
-}
-
 interface ConsultAntwort {
   eventId: unknown;
   facts: unknown[];
-}
-
-interface ConsultEntscheid {
-  accepted: boolean;
-  toolResult?: string;
-  speech?: string;
 }
 
 interface Speicher {
@@ -96,31 +81,6 @@ export async function consultAvailableFor(call: ConsultAnruf, nowMs = jetztMs())
     consultClientIsPolling(call, nowMs) &&
     consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
   );
-}
-
-export function consultFitsBillingMinute(call: ConsultAnruf, nowMs = jetztMs()): boolean {
-  const anchorMs = callStartAnchorMs(call);
-  if (!Number.isFinite(anchorMs) || nowMs < anchorMs) return false;
-  return ((nowMs - anchorMs) % MS_PER_MINUTE) + CONSULT_WAIT_MS <= MS_PER_MINUTE;
-}
-
-function logConsultAsked(callId: string): void {
-  console.log(`[consult] gestellt call=${callId} warte_ms=${String(CONSULT_WAIT_MS)} offen_ms=${String(CONSULT_OPEN_MS)}`);
-}
-
-export async function decideConsultRequest(call: ConsultAnruf, toolUses: Werkzeugaufruf[]): Promise<ConsultEntscheid | null> {
-  const requested = toolUses.find((tu) => tu.name === GET_CONSULT_TOOL_NAME);
-  if (!requested) return null;
-  const loc = kundentext(call.language, (paket) => paket);
-  const declined = { accepted: false, toolResult: loc.prompt.turnControl.consultDeclined };
-  if (toolUses.length > 1) return declined;
-  if (!(await consultAvailableFor(call))) return declined;
-  if (!consultFitsBillingMinute(call)) return declined;
-  const question = sanitizeConsultQuestion(requested.input?.question, call.transcript);
-  if (!question) return declined;
-  await bereiche.rueckfrage.emitConsult(call.id, [question]);
-  logConsultAsked(call.id);
-  return { accepted: true, speech: loc.consultFillerSpeech };
 }
 
 export async function advanceConsultWait(call: ConsultAnruf): Promise<unknown> {
