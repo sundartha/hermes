@@ -57,6 +57,7 @@ async function setup({ paymentEnabled = true, minutenJeTarif = KONTINGENT_JE_TAR
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     store,
+    db,
     cookie: cookieFor(sessionId),
     close: () => new Promise((r) => server.close(r)),
   };
@@ -67,13 +68,17 @@ async function getState(s) {
   return { status: res.status, body: JSON.parse(res.body) };
 }
 
-function seedVoice(store, tenantId, quantity) {
-  ops.recordUsageEvent(store.load(), {
-    tenantId,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity,
-    costCents: 0,
-  });
+const IN_PERIOD_ISO = new Date((PERIOD_END_SEC - SECONDS_PER_DAY) * 1000).toISOString();
+let ereignisNummer = 0;
+
+async function seedVoice(s, { tenantId = TENANT, quantity, occurredAt = IN_PERIOD_ISO }) {
+  ereignisNummer += 1;
+  await s.db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
+  await s.db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
+  await s.db.query(
+    "INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at) VALUES ($1, $2, NULL, $3, $4, 0, $5)",
+    [`ue_quota_${ereignisNummer}`, tenantId, USAGE_EVENT_KIND.VOICE_MINUTE, quantity, occurredAt],
+  );
 }
 
 test("(a) state liefert das abgeleitete quota (included/used/remaining)", async () => {
@@ -84,8 +89,8 @@ test("(a) state liefert das abgeleitete quota (included/used/remaining)", async 
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
     });
-    seedVoice(s.store, TENANT, 4);
-    seedVoice(s.store, TENANT, 6);
+    await seedVoice(s, { quantity: 4 });
+    await seedVoice(s, { quantity: 6 });
     const { status, body } = await getState(s);
     assert.equal(status, 200);
     assert.deepEqual(body.quota, {
@@ -118,7 +123,7 @@ test("(d) Cross-Tenant: fremder Voice-Verbrauch aendert das eigene quota nicht",
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
     });
-    seedVoice(s.store, "t_someone-else", 50);
+    await seedVoice(s, { tenantId: "t_someone-else", quantity: 50 });
     const { body } = await getState(s);
     assert.deepEqual(body.quota, {
       includedMinutes: 30,
@@ -141,13 +146,7 @@ test("(e) state ehrt persistierten currentPeriodStart (Anzeige-Fenster == Gate)"
       currentPeriodStart: START_SEC,
       currentPeriodEnd: PERIOD_END_SEC,
     });
-    const e = ops.recordUsageEvent(s.store.load(), {
-      tenantId: TENANT,
-      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-      quantity: 8,
-      costCents: 0,
-    });
-    e.occurredAt = new Date((PERIOD_END_SEC - 10 * SECONDS_PER_DAY) * 1000).toISOString();
+    await seedVoice(s, { quantity: 8, occurredAt: new Date((PERIOD_END_SEC - 10 * SECONDS_PER_DAY) * 1000).toISOString() });
     const { body } = await getState(s);
     assert.deepEqual(body.quota, {
       includedMinutes: 30,
@@ -180,7 +179,7 @@ test("(g) das Kontingent im Zustand kommt aus der Einstellung: MINUTEN_STARTER 4
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
     });
-    seedVoice(s.store, TENANT, 10);
+    await seedVoice(s, { quantity: 10 });
     const { body } = await getState(s);
     assert.deepEqual(
       body.quota,

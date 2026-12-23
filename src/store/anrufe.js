@@ -1,6 +1,6 @@
 import * as ops from "./state-ops.js";
 import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
+import { MENGE_SQL, zeileZuNutzungsereignis } from "./nutzungsereignis-sql.ts";
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
@@ -41,12 +41,6 @@ const AUFBEWAHREN_MELDUNGEN_SQL = ANZAHL(`DELETE FROM notification WHERE tenant_
 const GRENZE = (tage) => new Date(jetztMs() - Math.max(tage, 0) * MS_PER_DAY).toISOString();
 
 const EREIGNIS_SPALTEN = `id, tenant_id, call_id, number_id, kind, quantity, cost_cents, cost_micro_cents, occurred_at, stripe_meter_sent`;
-const MENGE_SQL = (teiler) => `CASE
-    WHEN answered_at IS NOT NULL AND ended_at IS NOT NULL
-      AND answered_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$' AND ended_at ~ '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$'
-      AND pg_input_is_valid(answered_at, 'timestamptz') AND pg_input_is_valid(ended_at, 'timestamptz')
-    THEN CEIL(EXTRACT(EPOCH FROM (date_trunc('milliseconds', ended_at::timestamptz) - date_trunc('milliseconds', answered_at::timestamptz))) / ${teiler}::numeric)
-    ELSE 0 END`;
 const ENDE_SQL = `WITH beendet AS (
   UPDATE call SET status = $3, ended_at = $4, failure_reason = COALESCE(failure_reason, $5), answered_at = COALESCE(answered_at, $6),
   consults = CASE WHEN jsonb_typeof(consults) = 'array' THEN COALESCE((SELECT jsonb_agg(

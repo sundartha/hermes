@@ -108,7 +108,7 @@ interface Speicher extends Endespeicher {
   mandantSperreGelesen: (tenantId: string) => Promise<{ aboZustand: () => string | null }>;
   tenantSubscription: (tenantId: string) => { planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null };
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
-  nutzungsereignisseNachladen: (tenantId: string, optionen: { abIso: string }) => Promise<unknown>;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
   load: () => unknown;
   einstellungenNachladen?: (tenantId: string) => Promise<unknown>;
   createCall: (felder: object) => Anruf;
