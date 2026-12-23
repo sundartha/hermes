@@ -5,7 +5,7 @@ import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { findNumber, markProvisioningJob } from "../../src/store.js";
+import { findNumber } from "../../src/store.js";
 import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const KIND = "provision_number";
@@ -68,8 +68,6 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: (_state, { numberId }) => ({ id: `job_${numberId}` }),
-    markProvisioningJob,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   });

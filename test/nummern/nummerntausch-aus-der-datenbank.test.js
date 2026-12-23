@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { kundenreferenz } from "../../src/begriffe/nummern-vergabe.ts";
 import { runNummerntausch, starteNummerntausch } from "../../src/nummern/eingang.ts";
-import { zustandsFunktionen } from "../../src/store.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
@@ -15,6 +14,7 @@ const ALT_ID = "num_tausch_db_alt";
 const ERSATZ_ID = "num_tausch_db_ersatz";
 const ALT_E164 = "+4915799990077";
 const ERSATZ_E164 = "+12025550177";
+const ERSATZ_E164_VON_A = "+12025550199";
 const ANGELEGT_AM = "2026-12-01T10:00:00.000Z";
 const VIEL_PLATZ = 50;
 const DREI_PLAETZE = 3;
@@ -26,6 +26,7 @@ const KUNDE_SPERREN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'susp
 const NUMMERN_DES_KUNDEN = "SELECT id, status, e164 FROM number WHERE tenant_id = $1 ORDER BY id";
 const SPUREN_DES_KUNDEN = "SELECT number_id, attempts FROM provisioning_job WHERE tenant_id = $1 AND kind = 'number_swap' ORDER BY id";
 const FREIGEBEN = "UPDATE number SET status = 'released' WHERE id = $1";
+const ERSATZ_AKTIVIEREN = "UPDATE number SET status = 'active', e164 = $2, provider_number_id = 'pn_ersatz_a', provider_agent_phone_number_id = 'phnum_ersatz_a' WHERE id = $1";
 const ANSPRUCH_SETZEN = "UPDATE number SET kauf_lauf = 'lauf_server_a', kauf_anspruch_bis = now() + make_interval(secs => $2) WHERE id = $1";
 const NUMMERN_LESEN = /^\s*SELECT[\s\S]*\bFROM\s+(number|nummern_aller_mandanten)\b/i;
 
@@ -71,7 +72,13 @@ function transaktionenDerServerNichtVerschraenken(runner, arbeit) {
 }
 
 function gestoerterLaeufer(runner) {
-  const stoerung = { alles: false, nummernLesen: false, kandidatenGefunden: false, nachKandidaten: null };
+  const stoerung = { alles: false, nummernLesen: false, kandidatenGefunden: false, nachKandidaten: null, nachGescheitertemErsatzGelesen: null };
+  const eingreifenNachGescheitertemErsatz = async (antwort) => {
+    const eingriff = stoerung.kandidatenGefunden ? stoerung.nachGescheitertemErsatzGelesen : null;
+    if (!eingriff || !antwort.rows?.some((zeile) => zeile.id === ERSATZ_ID && zeile.status === "failed")) return;
+    stoerung.nachGescheitertemErsatzGelesen = null;
+    await eingriff();
+  };
   const laeufer = {
     withClient: (arbeit) =>
       transaktionenDerServerNichtVerschraenken(runner, () =>
@@ -86,7 +93,9 @@ function gestoerterLaeufer(runner) {
             }
             if (stoerung.alles) throw new Error("Datenbank antwortet nicht");
             if (stoerung.nummernLesen && NUMMERN_LESEN.test(text)) throw new Error("Datenbank antwortet nicht");
-            return client.query(text, werte);
+            const antwort = await client.query(text, werte);
+            await eingreifenNachGescheitertemErsatz(antwort);
+            return antwort;
           },
         }),
         ),
@@ -98,7 +107,6 @@ function gestoerterLaeufer(runner) {
 async function serverStarten(runner) {
   const { laeufer, stoerung } = gestoerterLaeufer(runner);
   const store = makePgStoreMitSperre(laeufer);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   const zeilen = [];
   const logger = {
@@ -147,6 +155,7 @@ async function datenbankMitAlterNummer(t) {
     ersatzNummern: async () => (await alsKunde(NUMMERN_DES_KUNDEN, [KUNDE])).filter(({ id }) => id !== ALT_ID),
     altFreigeben: () => alsKunde(FREIGEBEN, [ALT_ID]),
     kundeSperren: () => alsKunde(KUNDE_SPERREN, [KUNDE]),
+    ersatzAktivierenWieServerA: () => alsKunde(ERSATZ_AKTIVIEREN, [ERSATZ_ID, ERSATZ_E164_VON_A]),
     ersatzVonServerA: async ({ status, e164 = null, anspruchSekunden = null }) => {
       await nummerEinfuegen(db, { id: ERSATZ_ID, tenantId: KUNDE, e164, status, country: "US", providerNumberId: e164 ? "pn_ersatz_a" : null, providerAgentPhoneNumberId: e164 ? "phnum_ersatz_a" : null });
       if (anspruchSekunden !== null) await alsKunde(ANSPRUCH_SETZEN, [ERSATZ_ID, anspruchSekunden]);
@@ -286,4 +295,22 @@ test("Kriterium 7: Ist der Kunde in der Datenbank gesperrt, die Kopie von B füh
   ohneAnbieter(spur);
   assert.equal((await welt.alteNummer()).status, "active");
   assert.deepEqual(await welt.ersatzNummern(), []);
+});
+
+test("Aktiviert Server A die Ersatznummer, während B den Tausch fortsetzen will, fällt sie nicht auf provisioning zurück und B bestellt keine zweite", GRENZE, async (t) => {
+  const welt = await datenbankMitAlterNummer(t);
+  const serverB = await welt.starten();
+  await welt.ersatzVonServerA({ status: "failed", anspruchSekunden: -60 });
+  const { spur, provisioner } = anbieter();
+  let aktiviert = false;
+  serverB.stoerung.nachGescheitertemErsatzGelesen = async () => {
+    await welt.ersatzAktivierenWieServerA();
+    aktiviert = true;
+  };
+
+  await serverB.tausche(provisioner);
+
+  assert.equal(aktiviert, true, "Aufbau: A hat aktiviert, nachdem B den Ersatz beim Anfordern als failed gelesen hat");
+  assert.deepEqual(spur.bestellungen, [], "B bestellt keine zweite Nummer für einen Ersatz, den A schon aktiviert hat");
+  assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "active", e164: ERSATZ_E164_VON_A }], "die von A aktivierte Ersatznummer bleibt aktiv und behält ihre Rufnummer");
 });
