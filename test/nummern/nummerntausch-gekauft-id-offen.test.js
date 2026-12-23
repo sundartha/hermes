@@ -9,6 +9,7 @@ process.env.TELNYX_API_KEY = "KEYtest-tausch-id-offen";
 
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makePgTestStore, legeMandantAn } = await import("../pg-helpers.js");
+const { nummerAendern, nummerEinfuegen } = await import("../helpers/nummern-in-datenbank.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
@@ -49,25 +50,27 @@ async function lauf(store, telnyx) {
 }
 
 async function mitAlterNummer() {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
+  const { store, db } = await makePgTestStore();
   await legeMandantAn(store, TENANT);
-  state.numbers.push({
+  await nummerEinfuegen(db, {
     id: `num_${TENANT}`,
     tenantId: TENANT,
     e164: "+4915799990077",
-    provider: "telnyx",
     status: "active",
     providerNumberId: "pnum_alt",
     country: "DE",
-    language: "de",
-    paymentIntentId: null,
   });
-  return { store, state };
+  await store.init();
+  return { store, db, state: store.load() };
 }
 
 const ersatz = (state) => state.numbers.find((nummer) => nummer.id !== `num_${TENANT}`);
+
+async function ersatzAendern(db, state, felder) {
+  const { id, tenantId } = ersatz(state);
+  await nummerAendern(db, { id, tenantId, ...felder });
+  Object.assign(ersatz(state), felder);
+}
 
 test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut, er uebernimmt die Bestellung ueber die Kundenreferenz", async () => {
   const { store, state } = await mitAlterNummer();
@@ -93,13 +96,13 @@ test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut
 });
 
 test("Kriterium 2: provisioning ohne bestaetigten Kauf wird auf requested zurueckgesetzt und neu gekauft", async () => {
-  const { store, state } = await mitAlterNummer();
+  const { store, db, state } = await mitAlterNummer();
   const telnyx = anbieter((anzahl, e164) => {
     if (anzahl === 1) throw new Error("Telnyx lehnt ab");
     return { e164, providerNumberId: "pnum_2" };
   });
   await lauf(store, telnyx);
-  ersatz(state).status = "provisioning";
+  await ersatzAendern(db, state, { status: "provisioning" });
 
   const ergebnisse = await lauf(store, telnyx);
 
@@ -109,13 +112,13 @@ test("Kriterium 2: provisioning ohne bestaetigten Kauf wird auf requested zuruec
 });
 
 test("Kriterium 2: Ersatz im Zustand failed mit gemerkter Nummer wird weiter neu gekauft", async () => {
-  const { store, state } = await mitAlterNummer();
+  const { store, db, state } = await mitAlterNummer();
   const telnyx = anbieter((anzahl, e164) => {
     if (anzahl === 1) throw new Error("Telnyx lehnt ab");
     return { e164, providerNumberId: "pnum_2" };
   });
   await lauf(store, telnyx);
-  Object.assign(ersatz(state), { status: "failed", e164: GEKAUFT });
+  await ersatzAendern(db, state, { status: "failed", e164: GEKAUFT });
 
   const ergebnisse = await lauf(store, telnyx);
 

@@ -119,6 +119,17 @@ test("Karte: src/elevenlabs/registry.ts und nummern-port.ts sind Eingänge von e
   assert.ok(eingaenge.includes("src/elevenlabs/nummern-port.ts"), "elevenlabs muss nummern-port.ts als Eingang führen");
 });
 
+test("Karten-Prüfung: importiert eine Datei von anmeldung einen Eingang von elevenlabs, ist das ein Befund in richtung", () => {
+  const anmeldung = QUELLDATEIEN.filter((pfad) => bereichVon(pfad)?.baustein === "anmeldung");
+  const eingaenge = eingaengeVon("elevenlabs");
+  assert.ok(anmeldung.length > 0 && eingaenge.length > 0, "ohne Dateien oder Eingänge prüft dieser Test nichts");
+  const erlaubt = anmeldung
+    .flatMap((von) => eingaenge.map((nach) => ({ von, nach })))
+    .filter((kante) => bausteinPruefung(karte, { dateien: [], importe: [kante] }).richtung.length !== 1)
+    .map(({ von, nach }) => `${von} → ${nach}`);
+  assert.equal(erlaubt.length, 0, `anmeldung darf elevenlabs nicht nutzen, die Dienste kommen aus start: ${beispiele(erlaubt)}`);
+});
+
 test("Karte: keine Adapter-Datei gehört zu einem Bereich mit eingaenge alle", () => {
   const offen = ADAPTER.filter((pfad) => bereichVon(pfad)?.eingaenge === "alle");
   assert.deepEqual(offen, []);
@@ -174,7 +185,7 @@ function fachlogikVerstoesse(von) {
   return verstoesseAus(JSON.parse(lauf.stdout)).filter((eintrag) => eintrag.startsWith(`${FACHLOGIK_REGEL}: `));
 }
 
-for (const von of ["src/telephony/directives.ts", "src/telephony/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/anrufe/call-dedup.ts"]) {
+for (const von of ["src/telephony/directives.ts", "src/begriffe/stt-profile.ts", "src/elevenlabs/medienweg.ts", "src/anrufe/call-dedup.ts"]) {
   test(`Regel ${FACHLOGIK_REGEL} mit der echten Karte: ${von} → ${SPEICHER} ist ein Verstoß`, () => {
     assert.deepEqual(fachlogikVerstoesse(von), [`${FACHLOGIK_REGEL}: ${von} → ${SPEICHER}`]);
   });

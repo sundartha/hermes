@@ -2,7 +2,7 @@ import { MS_PER_SECOND } from "../utils/timer.ts";
 import { KAUF_ANSPRUCH_MS } from "../begriffe/nummern-vergabe.ts";
 
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
-const BEANSPRUCHEN_SQL = `
+export const BEANSPRUCHEN_SQL = `
   UPDATE number SET kauf_lauf = $3, kauf_anspruch_bis = now() + make_interval(secs => $4)
   WHERE tenant_id = $1 AND id = $2 AND status = 'provisioning'
     AND (kauf_anspruch_bis IS NULL OR kauf_anspruch_bis < now())`;
@@ -22,8 +22,8 @@ export interface KaufAnspruch {
   freigeben: (eingabe: KaufAnspruchEingabe) => Promise<void>;
 }
 
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rowCount: number | null; rows: unknown[] }>;
+export interface Client {
+  query: (sql: string, werte?: unknown[]) => Promise<{ rowCount: number | null; rows: Record<string, unknown>[] }>;
 }
 
 export interface Runner {
@@ -49,18 +49,14 @@ export async function inTransaktion<T>(runner: Runner, tenantId: string, arbeit:
   });
 }
 
+export async function anspruchSetzen(client: Client, { tenantId, numberId, lauf }: KaufAnspruchEingabe): Promise<boolean> {
+  const { rowCount } = await client.query(BEANSPRUCHEN_SQL, [tenantId, numberId, lauf, KAUF_ANSPRUCH_MS / MS_PER_SECOND]);
+  return rowCount === 1;
+}
+
 export function macheNummernkaufAnspruch(runner: Runner): KaufAnspruch {
   return {
-    beanspruchen: ({ tenantId, numberId, lauf }) =>
-      inTransaktion(runner, tenantId, async (client) => {
-        const { rowCount } = await client.query(BEANSPRUCHEN_SQL, [
-          tenantId,
-          numberId,
-          lauf,
-          KAUF_ANSPRUCH_MS / MS_PER_SECOND,
-        ]);
-        return rowCount === 1;
-      }),
+    beanspruchen: (eingabe) => inTransaktion(runner, eingabe.tenantId, (client) => anspruchSetzen(client, eingabe)),
     freigeben: async ({ tenantId, numberId, lauf }) => {
       await inTransaktion(runner, tenantId, (client) => client.query(FREIGEBEN_SQL, [tenantId, numberId, lauf]));
     },

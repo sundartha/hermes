@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { bindungEinfuegen, nummerAendern, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { runNummerntausch, starteNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -66,26 +67,23 @@ function logZeilen() {
 }
 
 async function mandant(tenantId, e164 = null, nummer = {}) {
-  const { store } = aktuellerSpeicher;
-  const state = store.load();
-  if (!state.tenants.some((eintrag) => eintrag.id === tenantId)) {
-    state.tenants.push({ id: tenantId, status: "active" });
-    await legeMandantAn(store, tenantId);
-  }
+  const { store, db } = aktuellerSpeicher;
+  if (!store.load().tenants.some((eintrag) => eintrag.id === tenantId)) await legeMandantAn(store, tenantId);
   if (e164)
-    state.numbers.push({
+    await nummerEinfuegen(db, {
       id: `num_${tenantId}`,
       tenantId,
       e164,
-      provider: "telnyx",
       status: NUMMER.AKTIV,
       providerNumberId: `pnum_alt_${tenantId}`,
       country: "DE",
-      paymentIntentId: null,
       ...nummer,
     });
-  return state;
+  await store.init();
+  return store.load();
 }
+
+const statusInDatenbank = ({ id, tenantId }, status) => nummerAendern(aktuellerSpeicher.db, { id, tenantId, status });
 
 let aktuellerSpeicher = null;
 
@@ -141,8 +139,8 @@ test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Regi
 
 test("Kriterium 8: Kauf scheitert, alte Nummer bleibt, der naechste Mandant wird getauscht", async () => {
   const store = await neuerLauf();
-  const state = await mandant(TENANT_A, ALT.a);
-  await mandant(TENANT_B, ALT.b);
+  await mandant(TENANT_A, ALT.a);
+  const state = await mandant(TENANT_B, ALT.b);
   const anbieter = attrappe({ bestellungScheitert: (anzahl) => anzahl === 1 });
 
   const { zeilen } = await tausche(store, anbieter);
@@ -165,6 +163,7 @@ for (const zustand of [NUMMER.BESTELLT, NUMMER.FEHLGESCHLAGEN]) {
     const anbieter = attrappe({ bestellungScheitert: (anzahl) => anzahl === 1 });
     await tausche(store, anbieter);
     const [ersatz] = ersatzNummern(state, TENANT_A);
+    await statusInDatenbank(ersatz, zustand);
     ersatz.status = zustand;
 
     const { zeilen } = await tausche(store, anbieter);
@@ -213,8 +212,9 @@ const KEIN_KANDIDAT = [
   {
     name: "Nummer mit Plattform-Bindung",
     aufbau: async () => {
-      const state = await mandant(TENANT_A, ALT.a);
-      state.platformNumberUse.push({ e164: ALT.a, purpose: "outbound_ani", releasedAt: null });
+      await bindungEinfuegen(aktuellerSpeicher.db, { id: "pnu_tausch_a", e164: ALT.a, purpose: "outbound_ani" });
+      await mandant(TENANT_A, ALT.a);
+      await aktuellerSpeicher.store.plattformBindungenNachladen();
     },
   },
 ];
@@ -346,8 +346,8 @@ const alteNummer = (state, tenantId) => state.numbers.find((nummer) => nummer.id
 
 test("Kriterium 13: Ersatz aktiv und registriert -> genau die alte numberId wird freigegeben, Ersatz bleibt aktiv", async () => {
   const store = await neuerLauf();
-  const state = await mandant(TENANT_A, ALT.a, { providerAgentPhoneNumberId: EL_ID_ALT });
-  await mandant(TENANT_B, "+12025550188", { country: KAUFLAND });
+  await mandant(TENANT_A, ALT.a, { providerAgentPhoneNumberId: EL_ID_ALT });
+  const state = await mandant(TENANT_B, "+12025550188", { country: KAUFLAND });
   const anbieter = attrappe();
 
   const { zeilen, audit } = await tauscheMitFreigabe(store, anbieter);
@@ -515,6 +515,7 @@ test("Kriterium 13: ist die registrierte Ersatznummer nicht aktiv (released), wi
   await tauscheMitFreigabe(store, anbieterMitScheiternderFreigabe());
   const [ersatz] = ersatzNummern(state, TENANT_A);
   assert.ok(ersatz.providerAgentPhoneNumberId);
+  await statusInDatenbank(ersatz, NUMMER_FREIGEGEBEN);
   ersatz.status = NUMMER_FREIGEGEBEN;
   const zweiterStart = attrappe();
 
