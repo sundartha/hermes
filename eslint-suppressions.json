@@ -763,11 +763,6 @@
       "count": 1
     }
   },
-  "test/website-onboarding/f1-geo-onboard.test.js": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
   "test/website-onboarding/i9-self-service.test.js": {
     "no-restricted-syntax": {
       "count": 3
