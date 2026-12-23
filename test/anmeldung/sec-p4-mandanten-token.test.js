@@ -43,7 +43,6 @@ const OWN_TENANT_TOKEN = tenantToolToken({
 });
 
 const P4_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   MULTI_TENANT: "true",

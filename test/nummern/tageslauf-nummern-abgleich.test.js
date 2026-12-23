@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import express from "express";
 import { config } from "../../src/config.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
@@ -22,21 +21,27 @@ import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
+import {
+  EIGENE_VERBINDUNG,
+  FREMDE_VERBINDUNG,
+  KUNDE,
+  LANGE_HER,
+  bindungAnlegen,
+  mandantAnlegen,
+  nummerAnlegen,
+  telnyxAttrappeStarten,
+  telnyxNummer,
+} from "./telnyx-bestand-hilfen.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL, TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
 const STUNDE_MS = 3_600_000;
 const TAG_MS = 24 * STUNDE_MS;
-const EIGENE_VERBINDUNG = "conn_eigen";
-const FREMDE_VERBINDUNG = "conn_andere_umgebung";
-const LANGE_HER = "2020-01-01T00:00:00.000Z";
-const NUMMERN_JE_SEITE_BEI_TELNYX = 2;
 const HOECHSTENS_LOESCHEN_JE_LAUF = 3;
-const NEU_BESTELLT = "+12025550177";
-const HTTP_KAPUTT = 500;
+const SCHALTER = "NUMMERN_OHNE_KONTO_LOESCHEN";
+const BEFEHL_FUER_DIE_LISTE = "npm run nummern:ohne-konto";
 const AUDIT_OHNE_KONTO = "nummer_ohne_konto_geloescht";
 
-const KUNDE = "t_tageslauf_kunde";
 const BEKANNT = { id: "pn_bekannt", e164: "+4930555001001" };
 const WAISE = { id: "pn_waise", e164: "+4930555001002" };
 
@@ -44,96 +49,49 @@ const { withConfigOverrides } = makeConfigOverrides(config);
 const imTageslauf = new AsyncLocalStorage();
 const isoVor = (ms) => new Date(jetztMs() - ms).toISOString();
 
-function telnyxNummer({ id, e164 }, { verbindung = EIGENE_VERBINDUNG, gekauftAm = LANGE_HER } = {}) {
-  const eintrag = { id, phone_number: e164, connection_id: verbindung };
-  if (gekauftAm) Object.assign(eintrag, { purchased_at: gekauftAm, created_at: gekauftAm });
-  return eintrag;
-}
-
 function waisen(anzahl) {
   return Array.from({ length: anzahl }, (_, nr) => ({ id: `pn_waise_${nr + 1}`, e164: `+493055500200${nr + 1}` }));
-}
-
-function telnyxAttrappe() {
-  const stand = { nummern: [], kaputteSeite: null, ohneSeitenzahl: false, bestellungen: [], bestellungenKaputt: false, listenAbrufe: 0, geloescht: [], bestellt: [] };
-  const antworte = (res, wert, status = 200) => {
-    res.writeHead(status, { "content-type": "application/json" });
-    res.end(JSON.stringify(wert));
-  };
-  const listeSeite = (res, ziel) => {
-    stand.listenAbrufe += 1;
-    const seite = Number(ziel.searchParams.get("page[number]") ?? 1);
-    if (seite === stand.kaputteSeite) return antworte(res, { errors: [{ detail: "kaputt" }] }, HTTP_KAPUTT);
-    const seiten = Math.max(1, Math.ceil(stand.nummern.length / NUMMERN_JE_SEITE_BEI_TELNYX));
-    const data = stand.nummern.slice((seite - 1) * NUMMERN_JE_SEITE_BEI_TELNYX, seite * NUMMERN_JE_SEITE_BEI_TELNYX);
-    const meta = { page_number: seite, page_size: NUMMERN_JE_SEITE_BEI_TELNYX, total_pages: seiten, total_results: stand.nummern.length };
-    if (stand.ohneSeitenzahl) delete meta.total_pages;
-    return antworte(res, { data, meta });
-  };
-  const bestellungenZurReferenz = (res, ziel) => {
-    if (stand.bestellungenKaputt) return antworte(res, { errors: [{ detail: "kaputt" }] }, HTTP_KAPUTT);
-    const referenz = ziel.searchParams.get("filter[customer_reference]");
-    return antworte(res, { data: stand.bestellungen.filter((bestellung) => bestellung.customer_reference === referenz) });
-  };
-  const wege = [
-    { passt: (ziel) => ziel.pathname === "/v1/events", antwort: (res) => antworte(res, { error: { message: "kaputt" } }, HTTP_KAPUTT) },
-    {
-      passt: (ziel, methode) => methode === "DELETE" && ziel.pathname.startsWith("/v2/phone_numbers/"),
-      antwort: (res, ziel) => {
-        stand.geloescht.push(decodeURIComponent(ziel.pathname.split("/").pop()));
-        return antworte(res, { data: {} });
-      },
-    },
-    {
-      passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/phone_numbers" && ziel.searchParams.has("filter[phone_number]"),
-      antwort: (res, ziel) => {
-        const e164 = ziel.searchParams.get("filter[phone_number]");
-        return antworte(res, { data: [{ id: `pn_${e164.slice(1)}`, phone_number: e164 }] });
-      },
-    },
-    { passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/phone_numbers", antwort: listeSeite },
-    { passt: (ziel, methode) => methode === "GET" && ziel.pathname === "/v2/number_orders", antwort: bestellungenZurReferenz },
-    {
-      passt: (ziel, methode) => methode === "POST" && ziel.pathname === "/v2/number_orders",
-      antwort: (res, _ziel, rumpf) => {
-        stand.bestellt.push(JSON.parse(rumpf).customer_reference);
-        return antworte(res, { data: { status: BESTELLSTATUS.ERFOLG, phone_numbers: [{ phone_number: NEU_BESTELLT }] } });
-      },
-    },
-    { passt: (ziel) => ziel.pathname === "/v2/available_phone_numbers", antwort: (res) => antworte(res, { data: [{ phone_number: NEU_BESTELLT }] }) },
-  ];
-  stand.server = http.createServer((req, res) => {
-    let rumpf = "";
-    req.on("data", (teil) => (rumpf += teil));
-    req.on("end", () => {
-      const ziel = new URL(req.url, "http://attrappe.invalid");
-      const weg = wege.find((eintrag) => eintrag.passt(ziel, req.method));
-      if (weg) return weg.antwort(res, ziel, rumpf);
-      return antworte(res, { data: {} });
-    });
-  });
-  return stand;
 }
 
 function konfigurationSetzen(t, werte) {
   const telephonyVorher = { ...config.telephony };
   const billingVorher = { ...config.billing };
+  const provisioningVorher = { ...config.provisioning };
   Object.assign(config.telephony, werte.telephony);
   Object.assign(config.billing, werte.billing);
+  Object.assign(config.provisioning, werte.provisioning);
   t.after(() => {
     Object.assign(config.telephony, telephonyVorher);
     Object.assign(config.billing, billingVorher);
+    Object.assign(config.provisioning, provisioningVorher);
   });
 }
 
-async function attrappeStarten(t, { eigeneVerbindung = EIGENE_VERBINDUNG } = {}) {
-  const attrappe = telnyxAttrappe();
-  await new Promise((fertig) => attrappe.server.listen(0, "127.0.0.1", fertig));
-  t.after(() => new Promise((zu) => attrappe.server.close(zu)));
-  const basis = `http://127.0.0.1:${attrappe.server.address().port}`;
+const FRISCH_GELESEN = {
+  true: () => import("../../src/config.ts?nummern-ohne-konto-true"),
+  false: () => import("../../src/config.ts?nummern-ohne-konto-false"),
+  1: () => import("../../src/config.ts?nummern-ohne-konto-ungueltig"),
+  null: () => import("../../src/config.ts?nummern-ohne-konto-fehlt"),
+};
+
+async function einstellungenBei(schalter) {
+  const vorher = process.env[SCHALTER];
+  if (schalter === null) delete process.env[SCHALTER];
+  else process.env[SCHALTER] = schalter;
+  try {
+    return (await FRISCH_GELESEN[schalter]()).config.provisioning;
+  } finally {
+    if (vorher === undefined) delete process.env[SCHALTER];
+    else process.env[SCHALTER] = vorher;
+  }
+}
+
+async function attrappeStarten(t, { eigeneVerbindung = EIGENE_VERBINDUNG, schalter = "true" } = {}) {
+  const { attrappe, basis } = await telnyxAttrappeStarten(t);
   konfigurationSetzen(t, {
     telephony: { telnyxApiKey: TELNYX_RESERVIERUNG_SCHLUESSEL, telnyxApiBase: basis, telnyxConnectionId: eigeneVerbindung },
     billing: { stripeApiBase: basis, stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL },
+    provisioning: await einstellungenBei(schalter),
   });
   return attrappe;
 }
@@ -179,23 +137,6 @@ function orchestratorAufSpeicher(store) {
     findNumber,
   });
   return { orchestrator, cfg };
-}
-
-async function mandantAnlegen(db, tenantId) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
-  await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING`, [tenantId]);
-}
-
-async function nummerAnlegen(db, { id, tenantId = KUNDE, e164 = null, status = "active", anbieterId = null, kaufAufgegebenAm = null }) {
-  await mandantAnlegen(db, tenantId);
-  await db.query(
-    `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id, kauf_aufgegeben_at) VALUES ($1, $2, $3, 'telnyx', $4, $5, $6)`,
-    [id, tenantId, e164, status, anbieterId, kaufAufgegebenAm],
-  );
-}
-
-async function bindungAnlegen(db, { id, e164 }) {
-  await db.query(`INSERT INTO platform_number_use (id, e164, purpose, provider) VALUES ($1, $2, 'ani_override', 'telnyx')`, [id, e164]);
 }
 
 async function hermesStarten(t, { aufbau = async () => {}, kundenzustaende = {} } = {}) {
@@ -588,3 +529,33 @@ test("Tageslauf-21: laesst sich die Bestellung zu einer Zeile im Zustand provisi
 
   assert.deepEqual(attrappe.geloescht, [], "ohne gelesene Bestellung ist offen, welche Nummer dazu gehoert: es wird nichts geloescht");
 });
+
+const NICHT_FREIGEGEBEN = [
+  ["fehlt", null],
+  ["ist false", "false"],
+  ["hat einen ungueltigen Wert", "1"],
+];
+
+for (const [fall, schalter] of NICHT_FREIGEGEBEN) {
+  test(`Tageslauf-22: ${SCHALTER} ${fall}: Nummern ohne Konto werden nur gemeldet, nicht geloescht, und der Kaufteil laeuft trotzdem`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const attrappe = await attrappeStarten(t, { schalter });
+    const ohneKonto = waisen(2);
+    attrappe.nummern = [telnyxNummer(BEKANNT), ...ohneKonto.map((n) => telnyxNummer(n))];
+    const hermes = await hermesStarten(t, {
+      aufbau: async (db) => {
+        await mitBekannterNummer(db);
+        await mandantAnlegen(db, NEUER_KUNDE);
+      },
+      kundenzustaende: { [NEUER_KUNDE]: KUNDENZUSTAND.AKTIV },
+    });
+
+    await hermes.tageslauf();
+
+    assert.deepEqual(attrappe.geloescht, [], "ohne Freigabe geht kein DELETE an Telnyx");
+    assert.deepEqual(await auditOhneKonto(hermes.db), [], "ohne Loeschung steht auch keine im Audit");
+    const zeile = hermes.log.find((eintrag) => eintrag.includes("[abgleich-nummern]") && eintrag.includes(BEFEHL_FUER_DIE_LISTE));
+    assert.ok(zeile, `eine Logzeile [abgleich-nummern] nennt den Befehl ${BEFEHL_FUER_DIE_LISTE}; Log: ${hermes.log.join(" | ")}`);
+    assert.match(zeile, new RegExp(`\\b${ohneKonto.length}\\b`), "dieselbe Logzeile nennt die Anzahl der Nummern ohne Konto");
+    kaufteilLief(hermes, attrappe);
+  });
+}

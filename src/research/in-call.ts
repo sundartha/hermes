@@ -21,7 +21,6 @@ export const LOOK_UP_TOOL_NAME = "look_up";
 export { LOOKUP_MAX_PER_CALL } from "./registry.ts";
 
 export function lookupProviderFor(call: LookupAnruf): Suchanbieter | null {
-  if (!config.research.lookupEnabled) return null;
   if (!config.tenancy.assistantContextEnabled) return null;
   if (call.direction !== "outbound") return null;
   if (call.status !== ANRUF_AKTIV) return null;

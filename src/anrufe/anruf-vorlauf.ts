@@ -1,4 +1,4 @@
-import { LOG_TAG, beginneTeilzeiten, type Teilzeiten } from "../elevenlabs/anrufstart-messung.ts";
+import { LOG_TAG, beginneTeilzeiten, type Teilzeiten } from "../elevenlabs/registry.ts";
 
 const TEILE = ["ms_briefing", "ms_sperre", "ms_platz", "ms_speichern", "ms_tts"];
 

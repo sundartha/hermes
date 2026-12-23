@@ -309,7 +309,6 @@ export const {
   pendingConsult,
   advanceInCallConsult,
   noteConsultPoll,
-  addLookupFacts,
   countCallLookup,
   recordCallLookup,
   finishCallLookup,

@@ -69,7 +69,7 @@ function callFor({
   });
 }
 
-const withLookup = (on, fn) => withConfigOverrides({ lookupEnabled: on }, fn);
+const withLookup = (on, fn) => withConfigOverrides({ exaApiKey: on ? "test-wwp3-exa-key" : "" }, fn);
 const promptFor = (opts, lookupOn = false) =>
   withLookup(lookupOn, () => systemPrompt(callFor(opts)));
 const countOf = (text, needle) => text.split(needle).length - 1;
