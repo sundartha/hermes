@@ -2,7 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
-import { billThunk, hangUpAction } from "../../src/telephony/call-termination.ts";
+import { billThunk, hangUpAction } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import {
   callAttrappenBesitztJedenAnruf,

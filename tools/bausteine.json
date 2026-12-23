@@ -463,7 +463,6 @@
     "^src/wiring/web-login\\.[jt]s$",
     "^src/(auth|web-auth)\\.[jt]s$",
     "^src/self-service-routes\\.[jt]s$",
-    "^src/telephony/call-finish\\.[jt]s$",
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
     "^src/middleware\\.[jt]s$",
