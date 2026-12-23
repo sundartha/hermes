@@ -71,13 +71,11 @@ llm.briefingTimeoutMs
 llm.claudeModel
 llm.deepseekApiKey
 llm.llmBackoffMs
-llm.llmBillingLatchCooldownMs
 llm.llmBreakerCooldownMs
 llm.llmBreakerThreshold
 llm.llmBreakerWindowMs
 llm.llmMaxRetries
 llm.llmProvider
-llm.llmProviderFallback
 llm.llmRequestTimeoutMs
 llm.modelPricesUsd
 llm.summaryTimeoutMs

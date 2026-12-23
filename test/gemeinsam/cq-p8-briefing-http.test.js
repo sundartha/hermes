@@ -6,6 +6,7 @@ import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
+const ZWEITE_NUMMER = "+4915112345679";
 const abbrechend = await starteAbbrechendeAttrappe("briefing", [BOOTSTRAP_TENANT_ID]);
 const erfolgreich = await starteErfolgreicheAttrappe("briefing-ok", [BOOTSTRAP_TENANT_ID]);
 after(() => Promise.all([abbrechend.close(), erfolgreich.close()]));
@@ -63,17 +64,23 @@ async function startBriefingMock(input = FULL_BRIEFING_INPUT) {
   };
 }
 
-async function startFailingBriefingMock() {
+async function startFailingBriefingMock({ status = 500, type = "api_error", message = "boom" } = {}) {
+  let requestCount = 0;
   const server = http.createServer((req, res) => {
     req.on("data", () => {});
     req.on("end", () => {
-      res.statusCode = 500;
+      requestCount += 1;
+      res.statusCode = status;
       res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
+      res.end(JSON.stringify({ type: "error", error: { type, message } }));
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    requestCount: () => requestCount,
+    close: () => new Promise((r) => server.close(r)),
+  };
 }
 
 const BRIEFING_ON = {
@@ -142,6 +149,24 @@ test("HP3 Briefing-Mock antwortet 500: Call wird trotzdem angelegt, context===nu
     assert.equal(calls.length, 1, "Anruf wird trotz gescheitertem Briefing nicht blockiert");
     assert.equal(calls[0].context, null, "kein Kontext bei gescheitertem Briefing");
     assert.equal(calls[0].mandate, null, "kein Mandat bei gescheitertem Briefing");
+  } finally {
+    await srv.stop();
+    await anthropicMock.close();
+  }
+});
+
+test("#8649: Anthropic lehnt das Briefing mit 402 (Guthaben leer) ab - der naechste Anruf fragt wieder Anthropic, beide Anrufe gehen raus", async () => {
+  const anthropicMock = await startFailingBriefingMock({ status: 402, type: "billing_error", message: "credit balance is too low" });
+  const srv = await starteHermesAufPglite({
+    env: { ...erfolgreich.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
+  });
+  try {
+    for (const [to, anfragen] of [[TO, 1], [ZWEITE_NUMMER, 2]]) {
+      const res = await placeCall(srv, { to });
+      assert.equal(res.status, 200, `Anruf an ${to} geht trotz abgelehntem Briefing raus`);
+      assert.equal((await res.json()).deduplicated, false, `Anruf an ${to} ist ein eigener Anruf`);
+      assert.equal(anthropicMock.requestCount(), anfragen, `Briefing-Anfragen an Anthropic nach dem Anruf an ${to}`);
+    }
   } finally {
     await srv.stop();
     await anthropicMock.close();
