@@ -54,13 +54,16 @@ const TTS_ZEILE_SQL = "SELECT characters::int AS characters, kostenstelle_zeiche
 
 function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
   const protokoll = [];
+  const erledigt = [];
   const zustand = { halt: null };
   const mitProtokoll = (client) => ({
     ...client,
-    query: (text, werte) => {
+    query: async (text, werte) => {
       protokoll.push(text);
-      if (stoerung?.test(text)) return Promise.reject(new Error("verbrauch abgelehnt"));
-      return client.query(text, werte);
+      if (stoerung?.test(text)) throw new Error("verbrauch abgelehnt");
+      const ergebnis = await client.query(text, werte);
+      erledigt.push(text);
+      return ergebnis;
     },
   });
   const laeufer = {
@@ -83,7 +86,7 @@ function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
     zustand.halt = halt;
     return halt;
   }
-  return { laeufer, protokoll, halteNaechsteVerbindung };
+  return { laeufer, protokoll, erledigt, halteNaechsteVerbindung };
 }
 
 async function oeffneSpeicher(runner) {
@@ -310,17 +313,34 @@ test("Ein KI-Turn ueber trackUsage braucht mit 1 und 20 Kunden und mit 0 und 200
   assert.equal((await zeile(db)).input_tokens, 3_000);
 });
 
+const ANRUF_FELDER = Object.freeze({
+  direction: "outbound",
+  from: "+4930555008325",
+  to: "+4915112348325",
+  goal: "Termin vereinbaren",
+  tenantId: KUNDE,
+  provider: "telnyx",
+});
+const HOECHSTZAHL_JE_KUNDE = 5;
+const MAX_DAUER_S = 600;
+
 async function anrufAnlegen(store) {
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+4930555008325",
-    to: "+4915112348325",
-    goal: "Termin vereinbaren",
-    tenantId: KUNDE,
-    provider: "telnyx",
-  });
+  const call = store.createCall({ ...ANRUF_FELDER });
   await store.persistCall(call.id);
   return call;
+}
+
+async function anrufBeanspruchen(store) {
+  const ergebnis = await store.beanspruecheAnruf({
+    felder: { ...ANRUF_FELDER },
+    tenantId: KUNDE,
+    platz: { tenantId: KUNDE, weg: ANRUF_FELDER.provider, hoechstzahlKunde: HOECHSTZAHL_JE_KUNDE, maxDauerS: MAX_DAUER_S },
+    wartet: false,
+    pruefe: async () => null,
+    messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
+  });
+  assert.ok("call" in ergebnis, `der Anspruch gelingt, war: ${JSON.stringify(ergebnis)}`);
+  return ergebnis.call;
 }
 
 test("Jeder neu angelegte Anruf zaehlt genau einmal in den Anrufen des Kunden, sichtbar auf der anderen Instanz", GRENZE, async () => {
@@ -335,6 +355,34 @@ test("Jeder neu angelegte Anruf zaehlt genau einmal in den Anrufen des Kunden, s
   await bisDatenbankRuhig(runner);
   assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 2);
   assert.equal((await a.store.usageOf(KUNDE)).calls, vorher + 2);
+});
+
+test("Ein ausgehender Anruf ueber den Anspruch zaehlt genau einmal, sobald der Anspruch gelungen ist, und persistCall zaehlt ihn nicht noch einmal", GRENZE, async () => {
+  const { runner, a, storeB } = await zweiInstanzen();
+  const vorher = (await storeB.usageOf(KUNDE)).calls;
+
+  const call = await anrufBeanspruchen(a.store);
+  assert.ok(
+    a.erledigt.some((text) => SCHREIBEN_IN_VERBRAUCH.test(text)),
+    "die Anrufzahl ist gebucht, wenn der Anspruch zurueckkommt, nicht erst irgendwann danach",
+  );
+  assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 1, "B sieht den Anruf, sobald der Anspruch zurueckkommt");
+
+  await a.store.persistCall(call.id);
+  await bisDatenbankRuhig(runner);
+  assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 1, "persistCall nach dem Anspruch zaehlt nicht doppelt");
+  assert.equal((await a.store.usageOf(KUNDE)).calls, vorher + 1);
+});
+
+test("Ein wiederholtes persistCall derselben Anrufkennung zaehlt den Anruf nicht noch einmal", GRENZE, async () => {
+  const { runner, a, storeB } = await zweiInstanzen();
+  const vorher = (await storeB.usageOf(KUNDE)).calls;
+
+  const call = await anrufAnlegen(a.store);
+  await a.store.persistCall(call.id);
+  await bisDatenbankRuhig(runner);
+
+  assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 1, "dieselbe Kennung zweimal angelegt ergibt einen Anruf");
 });
 
 test("Scheitert das Hochzaehlen der Anrufe im Verbrauch, wird der Anruf trotzdem angelegt und der Verlust protokolliert", GRENZE, async (t) => {
