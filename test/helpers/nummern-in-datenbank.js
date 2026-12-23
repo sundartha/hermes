@@ -1,5 +1,4 @@
 import { NUMBER_SWAP_JOB } from "../../src/begriffe/nummern-vergabe.ts";
-import { swapKey } from "../../src/store/zustand/tauschschluessel.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id, provider_agent_phone_number_id, country, monthly_cost_cents)
@@ -39,7 +38,7 @@ export async function nummerEinfuegen(db, eingabe) {
 
 export async function tauschspurEinfuegen(db, { tenantId, alt, ersatz, createdAt }) {
   await kontext(db, tenantId);
-  await db.query(SPUR_SQL, [`job_tausch_${ersatz}`, tenantId, ersatz, swapKey(alt), createdAt]);
+  await db.query(SPUR_SQL, [`job_tausch_${ersatz}`, tenantId, ersatz, `tausch_${alt}`, createdAt]);
 }
 
 export async function speicherMitNummern({ mandanten = [], nummern = [], bindungen = [] }) {
