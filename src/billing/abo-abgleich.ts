@@ -1,11 +1,10 @@
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail } from "./provision-outcome.ts";
-import { bindPaymentMethodOnTenant } from "./card-setup.ts";
+import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptCancellationMailConfirm } from "./cancellation-mail.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan } from "./subscribe.ts";
-import { hasCardOnFile } from "../self-service.js";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { CATALOG_SLUGS } from "../begriffe/plans.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";

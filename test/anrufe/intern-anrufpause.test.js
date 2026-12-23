@@ -5,15 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
 import {
-  ANRUFE_LAUFEND_PATH,
   DEPLOY_TOKEN_MIN_LENGTH,
   makeInternAnrufeLaufendRoutes,
 } from "../../src/routes/intern-anrufe-laufend.js";
-import {
-  ANRUFPAUSE_PATH,
-  makeInternAnrufpauseRoutes,
-} from "../../src/routes/intern-anrufpause.js";
+import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
