@@ -5,7 +5,7 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { callFailureReason } from "../begriffe/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
-import { CALL_CONTROL_EREIGNIS } from "../telephony/call-control-ereignis.ts";
+import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import { hangUpForCall, legeAnrufAuf, vermerkeFehlergrund, wirfAuflegefehler } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";

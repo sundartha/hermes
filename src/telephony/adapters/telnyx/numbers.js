@@ -1,7 +1,7 @@
 import { assertTelnyxOk } from "./errors.ts";
 import { parseDecimalToMicroCents } from "../../../begriffe/kosten-umrechnung.ts";
 import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
-import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../store.js";
+import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../begriffe/rufnummern.ts";
 import { BESTELLSTATUS } from "../../../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from "../../../utils/http.ts";
 import { anfrage } from "../../../utils/anfrage.ts";

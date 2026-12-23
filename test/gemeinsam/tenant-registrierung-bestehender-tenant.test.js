@@ -92,7 +92,6 @@ test("Erneute Registrierung setzt fehlende Privatnummer am bestehenden Tenant", 
   assert.equal(await store.tenantPrivateNumber("t_nr1"), null);
   await onboard({ tenantId: "t_nr1", privateNumber: NUMMER_A, country: "DE" });
   assert.equal(tenantVon("t_nr1").length, 1);
-  assert.equal(tenantVon("t_nr1")[0].privateNumber, NUMMER_A);
   assert.equal(await store.tenantPrivateNumber("t_nr1"), NUMMER_A);
   assert.equal(await nummerInDerKundenzeile("t_nr1"), NUMMER_A, "dauerhaft in der Kundenzeile");
   assert.equal((await (await zweiteInstanz()).kunde("t_nr1")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
@@ -101,7 +100,6 @@ test("Erneute Registrierung setzt fehlende Privatnummer am bestehenden Tenant", 
 test("Erneute Registrierung ueberschreibt vorhandene Privatnummer nicht", async () => {
   await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_A, country: "DE" });
   await onboard({ tenantId: "t_nr2", privateNumber: NUMMER_B, country: "DE" });
-  assert.equal(tenantVon("t_nr2")[0].privateNumber, NUMMER_A);
   assert.equal(await nummerInDerKundenzeile("t_nr2"), NUMMER_A);
   assert.equal((await (await zweiteInstanz()).kunde("t_nr2")).privateNumber, NUMMER_A, "auch auf einer zweiten Instanz");
 });
@@ -109,14 +107,14 @@ test("Erneute Registrierung ueberschreibt vorhandene Privatnummer nicht", async 
 test("Erneute Registrierung ohne Nummer laesst vorhandene Privatnummer stehen", async () => {
   await onboard({ tenantId: "t_nr3", privateNumber: NUMMER_A, country: "DE" });
   await onboard({ tenantId: "t_nr3" });
-  assert.equal(tenantVon("t_nr3")[0].privateNumber, NUMMER_A);
+  assert.equal(await nummerInDerKundenzeile("t_nr3"), NUMMER_A);
 });
 
 test("Erneute Registrierung ohne Nummer legt keinen Privatnummer-Eintrag an", async () => {
   await onboard({ tenantId: "t_leer" });
   await onboard({ tenantId: "t_leer" });
   assert.equal(tenantVon("t_leer").length, 1);
-  assert.equal("privateNumber" in tenantVon("t_leer")[0], false);
+  assert.equal(await nummerInDerKundenzeile("t_leer"), null);
 });
 
 test("Neuer Tenant ohne idpSubject traegt kein idpSubject-Feld", async () => {

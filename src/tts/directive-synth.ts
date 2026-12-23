@@ -9,7 +9,7 @@ import {
   type HangupDirective,
   type RedirectDirective,
   type SayMitStimme,
-} from "../telephony/directives.ts";
+} from "../telephony/registry.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { ttsQuotaExhausted } from "../store.js";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../elevenlabs/sprechtext.ts";

@@ -27,7 +27,6 @@ export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
-import { findTenant } from "./zustand/mandant.ts";
 export { registerTenant, SUBSCRIPTION_PATCH_FIELDS } from "./zustand/mandant.ts";
 export {
   seedBootstrapIdpSubject,
@@ -35,7 +34,6 @@ export {
   findNumber,
   findTenant,
   applyOwnerIdentity,
-  setTenantIdentityIfAbsent,
   setKycLevel,
   seedBootstrapKyc,
   kycReached,
@@ -52,9 +50,6 @@ export {
   findTenantByCustomer,
   tenantExists,
   normalizePrivateNumber,
-  setPrivateNumber,
-  setTenantGeo,
-  tenantGeo,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {
@@ -114,8 +109,6 @@ export {
   cancellationMailPending,
   tenantsPendingCancellationMail,
   tenantsForPaymentMethodTypeReconcile,
-  setNewsletterConsent,
-  tenantNewsletterConsent,
   tenantNewsletterRecipients,
   confirmedNewsletterRecipients,
   dailyNewsletterConfirmMailCount,
@@ -269,14 +262,8 @@ export function eraseTenantData(s, tenantId) {
     calls: targetCalls.length,
     transcriptSegments: targetCalls.reduce((sum, c) => sum + c.transcript.length, 0),
     actionItems: 0,
-    privateNumber: 0,
   };
   s.calls = s.calls.filter((c) => !callIds.has(c.id));
-  const tenant = findTenant(s, tenantId);
-  if (tenant && tenant.privateNumber != null) {
-    delete tenant.privateNumber;
-    removed.privateNumber = 1;
-  }
   return removed;
 }
 
@@ -284,7 +271,6 @@ export function exportTenantData(state, tenantId, calls = tenantCallScope(state,
   return {
     tenantId,
     exportedAt: jetztDatum().toISOString(),
-    privateNumber: findTenant(state, tenantId)?.privateNumber ?? null,
     calls,
   };
 }
@@ -729,12 +715,14 @@ export function takeLateOpeningAnswer(state, callId) {
   const zustellbar = zustellbareKlingelAntwort(call);
   const deliveredAt = jetztDatum().toISOString();
   const facts = [];
+  const questions = [];
   for (const consult of zustellbar) {
     const from = consult.answeredFactsFrom;
     facts.push(...call.context.key_facts.slice(from, from + consult.answeredFacts));
+    questions.push(...consult.questions);
     consult.deliveredAt = deliveredAt;
   }
-  return { call, changed: zustellbar.length > 0, facts };
+  return { call, changed: zustellbar.length > 0, facts, questions };
 }
 
 function wartbareKlingelRueckfrage(call) {

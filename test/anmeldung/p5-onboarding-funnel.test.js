@@ -219,8 +219,7 @@ test("(8) numberSetupFeeCents/currency drift-frei zwischen /state und /billing/s
 test("(9) numberSetupFeeCents ist auch mit tenant.country FR der Preis Einrichtung Rufnummer aus dem Katalog", async () => {
   const s = await setup({ card: false });
   try {
-    const state = s.store.load();
-    ops.setTenantGeo(state, TENANT, { country: "FR" });
+    await s.store.setTenantGeo(TENANT, { country: "FR" });
     const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
     assert.equal(JSON.parse(res.body).numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Preis Einrichtung Rufnummer hängt nicht vom Land ab");
   } finally {

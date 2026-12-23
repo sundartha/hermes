@@ -11,7 +11,6 @@ import {
   withI18nScript,
 } from "../../src/ui/widget-catalog.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { makeDefaultState, registerTenant, setTenantGeo, tenantGeo } from "../../src/store/state-ops.js";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/begriffe/failure-reason.ts";
@@ -184,12 +183,6 @@ function registeredAgentStatusResource(language) {
 }
 
 test("tenant.country=FR aendert die servergerenderte Widget-Resource NICHT mehr (ex UI-18, T2-02 umgebaut)", async () => {
-  const s = makeDefaultState();
-  registerTenant(s, "tenant_fr");
-  setTenantGeo(s, "tenant_fr", { country: "FR" });
-  const geo = tenantGeo(s, "tenant_fr");
-  assert.equal(geo.country, "FR", "Server kennt das Land des Tenants");
-
   const resourceFr = registeredAgentStatusResource("fr");
   const resourceEn = registeredAgentStatusResource("en");
   assert.ok(resourceFr, "WIDGET_AGENT_STATUS-Resource wurde registriert (fr)");
