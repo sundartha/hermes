@@ -24,14 +24,17 @@ function logMitschreiben(t) {
 
 function freigabeAttrappe() {
   const aufrufe = { fehlgeschlagene: [], freigaben: [] };
+  const registrare = [];
   return {
     aufrufe,
+    registrare,
     freigabe: {
       gebeFehlgeschlageneNummernFrei: async (_store, tenantId) => {
         aufrufe.fehlgeschlagene.push(tenantId);
       },
-      releaseTenantNumbersOnErase: async ({ tenantId }) => {
+      releaseTenantNumbersOnErase: async ({ tenantId, sipRegistrar }) => {
         aufrufe.freigaben.push(tenantId);
+        registrare.push(sipRegistrar);
         return { aborted: 0 };
       },
     },
@@ -81,6 +84,21 @@ test("Vertragsende: der Lauf contract-end gibt die Nummern über die hineingerei
   assert.deepEqual(aufrufe.freigaben, [KUNDE], "der Lauf contract-end ruft die hineingereichte Freigabe für den Mandanten mit beendetem Vertrag");
   assert.deepEqual(aufrufe.fehlgeschlagene, [KUNDE], "der Lauf contract-end gibt auch die fehlgeschlagenen Käufe über die hineingereichte Freigabe frei");
   assert.equal(await hermes.freigabeOffen(), false, "nach gelungener Freigabe ist kein Vermerk mehr offen");
+});
+
+test("Vertragsende: der Lauf contract-end reicht die hineingereichte Nummernregistrierung an die Freigabe weiter", async (t) => {
+  const { registrare, freigabe } = freigabeAttrappe();
+  const sipRegistrar = { removeRegistration: async () => ({ accepted: true, status: 200 }) };
+  const hermes = await hermesStarten(t, { freigabe, abgleich: async () => {}, sipRegistrar });
+
+  await hermes.lauf(VERTRAGSENDE_LAUF);
+
+  assert.equal(registrare.length, 1, "der Lauf contract-end ruft die Freigabe genau einmal");
+  assert.equal(
+    registrare[0],
+    sipRegistrar,
+    "die Freigabe bekommt genau die hineingereichte Nummernregistrierung; ohne sie bleibt die Registrierung bei ElevenLabs liegen",
+  );
 });
 
 test("Vertragsende: fehlt die hineingereichte Freigabe, bleibt die Freigabe offen mit Warnung", async (t) => {
