@@ -8,8 +8,6 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import {
-  recordProvisioningJob,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   findNumber,
   requestNumber,
@@ -135,8 +133,6 @@ function orchestratorAufSpeicher(store) {
     handleProvisionJob,
     resolveProvisionRetry: neueNummerAnfragen,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });
@@ -563,3 +559,15 @@ for (const [fall, schalter] of NICHT_FREIGEGEBEN) {
     kaufteilLief(hermes, attrappe);
   });
 }
+
+test(`Tageslauf-23: ohne ${SCHALTER} meldet der Tageslauf nichts, wenn die einzige Nummer ohne Konto erst vor einer Stunde gekauft wurde`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  const attrappe = await attrappeStarten(t, { schalter: null });
+  attrappe.nummern = [telnyxNummer(BEKANNT), telnyxNummer(WAISE, { gekauftAm: isoVor(STUNDE_MS) })];
+  const hermes = await hermesStarten(t, { aufbau: mitBekannterNummer });
+
+  await hermes.tageslauf();
+
+  assert.ok(attrappe.listenAbrufe >= 1, "der Tageslauf liest die Nummernliste bei Telnyx");
+  assert.deepEqual(attrappe.geloescht, [], "ohne Freigabe geht kein DELETE an Telnyx");
+  assert.deepEqual(hermes.log.filter((zeile) => zeile.includes("[abgleich-nummern]")), [], "es gibt nichts zu loeschen, also auch keine Warnung");
+});

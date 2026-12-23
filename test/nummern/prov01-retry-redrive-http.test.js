@@ -12,8 +12,6 @@ import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, reso
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makeMetering } from "../../src/billing/eingang.ts";
 import {
-  recordProvisioningJob,
-  markProvisioningJob,
   classifyQueuedProvisioningJobs,
   findNumber,
 } from "../../src/store/state-ops.js";
@@ -126,8 +124,6 @@ function buildOrchestrator(store, configOverrides = {}) {
     handleProvisionJob,
     resolveProvisionRetry,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });
@@ -355,8 +351,6 @@ function orchestratorAufSpeicher(store) {
     handleProvisionJob,
     resolveProvisionRetry,
     audit: () => {},
-    recordProvisioningJob,
-    markProvisioningJob,
     classifyQueuedProvisioningJobs,
     findNumber,
   });

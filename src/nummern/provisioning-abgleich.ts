@@ -1,12 +1,12 @@
 import { makeSingleFlight } from "../single-flight.ts";
 import { PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
 import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
-import { auftragHaltGrund, type activateNumber, type failNumber } from "../store.js";
+import { auftragHaltGrund, type releaseNumber } from "../store.js";
 
 const FREMDER_AUFTRAG = "fremd";
 const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };
 
-type ProvisionZustand = Parameters<typeof failNumber>[0] & Parameters<typeof activateNumber>[0];
+type ProvisionZustand = Parameters<typeof releaseNumber>[0];
 export type Nummer = ProvisionZustand["numbers"][number];
 
 export interface Bereitstellung {

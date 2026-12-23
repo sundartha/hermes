@@ -783,12 +783,88 @@ jobs:
           done
 
   widget-browser:
-    name: Widget-Browsertests
+    name: Widget-Browsertests ${{ matrix.teil }}/${{ needs.widget-auswahl.outputs.anzahl }}
+    needs: widget-auswahl
     if: github.event_name != 'push' && !inputs.hermes_ref
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: ${{ fromJSON(needs.widget-auswahl.outputs.teile) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        if: needs.widget-auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Postgres starten
+        if: needs.widget-auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/postgres
+
+      - name: Festes Chromium einrichten
+        if: needs.widget-auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/chromium
+
+      - name: Festes ffmpeg einrichten
+        if: needs.widget-auswahl.outputs.betroffen == 'true'
+        uses: ./.github/actions/ffmpeg
+
+      - name: Widget-Browsertests
+        if: needs.widget-auswahl.outputs.betroffen == 'true'
+        env:
+          DATEIEN: ${{ toJSON(fromJSON(needs.widget-auswahl.outputs.verteilung)[strategy.job-index]) }}
+          TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+        run: |
+          set -euo pipefail
+          liste=$(jq -r '.[]' <<< "$DATEIEN")
+          if [ -z "$liste" ]; then
+            echo "Die Liste der Widget-Browserdateien dieses Teils ist leer."
+            exit 1
+          fi
+          mapfile -t dateien <<< "$liste"
+          npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
+
+      - name: Protokoll bei Rot hochladen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: protokoll-widget-browser-${{ matrix.teil }}
+          path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Dauern hochladen
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: widget-dauer-${{ matrix.teil }}
+          path: dauer-${{ matrix.teil }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  widget-auswahl:
+    name: Widget-Auswahl
+    if: github.event_name != 'push' && !inputs.hermes_ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      betroffen: ${{ steps.auswahl.outputs.betroffen }}
+      teile: ${{ steps.auswahl.outputs.teile }}
+      anzahl: ${{ steps.auswahl.outputs.anzahl }}
+      verteilung: ${{ steps.auswahl.outputs.verteilung }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -805,7 +881,19 @@ jobs:
         with:
           web: "false"
 
-      - name: Betrifft die Änderung die Widget-Browsertests?
+      - name: Dauern aus dem letzten erfolgreichen Lauf der Merge-Schlange holen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/widget-dauern"
+          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
+          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'widget-dauer-*' -D "$RUNNER_TEMP/widget-dauern"; then
+            echo "::warning::Keine Widget-Dauern aus der Merge-Schlange abrufbar, jede Datei zählt gleich."
+          fi
+
+      - name: Betrifft die Änderung die Widget-Browsertests, und wie verteilen sie sich?
         id: auswahl
         env:
           EREIGNIS: ${{ github.event_name }}
@@ -816,40 +904,18 @@ jobs:
           else
             auswahl=$(node tools/pruefen.mjs widget-browser --basis "$BASIS")
           fi
-          echo "betroffen=$(jq -r .betroffen <<< "$auswahl")" >> "$GITHUB_OUTPUT"
-          jq -r '.dateien[]' <<< "$auswahl" > "$RUNNER_TEMP/widget-dateien.txt"
-
-      - name: Postgres starten
-        if: steps.auswahl.outputs.betroffen == 'true'
-        uses: ./.github/actions/postgres
-
-      - name: Festes Chromium einrichten
-        if: steps.auswahl.outputs.betroffen == 'true'
-        uses: ./.github/actions/chromium
-
-      - name: Festes ffmpeg einrichten
-        if: steps.auswahl.outputs.betroffen == 'true'
-        uses: ./.github/actions/ffmpeg
-
-      - name: Widget-Browsertests
-        if: steps.auswahl.outputs.betroffen == 'true'
-        run: |
-          set -euo pipefail
-          mapfile -t dateien < "$RUNNER_TEMP/widget-dateien.txt"
-          if [ "${#dateien[@]}" -eq 0 ]; then
-            echo "Die Liste der Widget-Browserdateien ist leer."
-            exit 1
+          betroffen=$(jq -r .betroffen <<< "$auswahl")
+          mapfile -t dateien < <(jq -r '.dateien[]' <<< "$auswahl")
+          echo "betroffen=$betroffen" >> "$GITHUB_OUTPUT"
+          if [ "$betroffen" = "true" ] && [ "${#dateien[@]}" -gt 0 ]; then
+            node tools/testverteilung.mjs verteilen --teile 5 --dauern "$RUNNER_TEMP/widget-dauern" --ausgabe "$GITHUB_OUTPUT" "${dateien[@]}"
+          else
+            {
+              echo "teile=[1]"
+              echo "anzahl=1"
+              echo "verteilung=[[]]"
+            } >> "$GITHUB_OUTPUT"
           fi
-          npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
-
-      - name: Protokoll bei Rot hochladen
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: protokoll-widget-browser
-          path: .pruefung/regression.log
-          if-no-files-found: ignore
-          retention-days: 14
 
   nachgestellter-anruf:
     name: Nachgestellter Anruf
@@ -933,7 +999,7 @@ jobs:
     name: CI
     if: always() && github.event_name != 'push'
       && github.event_name != 'schedule'
-    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf]
+    needs: [pruefungen, semgrep, tests, webtests, wiederholung, lastlauf, widget-browser, nachgestellter-anruf, widget-auswahl]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

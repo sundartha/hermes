@@ -32,7 +32,6 @@ const abgleich = () =>
     store: speicher,
     config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3_600_000 }),
     queue: {},
-    markProvisioningJob: speicher.markProvisioningJob,
     classifyQueuedProvisioningJobs: speicher.classifyQueuedProvisioningJobs,
   }).reconcileOrphanedProvisioning();
 

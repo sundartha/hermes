@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { makePostgresFristen, zustandsFunktionen } from "../../src/store.js";
+import { makePostgresFristen } from "../../src/store.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
@@ -27,7 +27,7 @@ async function frischGestarteteInstanz(db, stoerung = { an: false }) {
   const runner = gestoerterRunner(db, stoerung);
   const store = makePgStoreMitSperre(runner);
   const fristen = makePostgresFristen(runner);
-  Object.assign(store, zustandsFunktionen(store), { faelligeFristen: fristen.faellige });
+  Object.assign(store, { faelligeFristen: fristen.faellige });
   await store.init();
   return store;
 }
