@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import {
   FROM_SOURCE,
@@ -92,6 +93,8 @@ async function pollFixtureConversation(t, fixture) {
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -366,6 +369,8 @@ async function pollMitAgent(t, { agentAntwort, richtung = "outbound", sprache = 
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },
       telnyxElevenLabs: { voiceId: "standard" },
     }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -469,6 +474,8 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
       elevenLabsOutbound: { ...ACCOUNT, agentId: STIMMEN_AGENT_ID },
       telnyxElevenLabs: { voiceId: "standard" },
     }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},

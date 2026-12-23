@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
+import { beendeAnruf, ergebnisSchreiben } from "../../src/anrufe/eingang.ts";
 import { registerTools } from "../../src/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
@@ -81,6 +82,8 @@ async function pollConversation(t, conversation) {
   const el = makeElevenLabsOutbound({
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
+    beendeAnruf,
+    ergebnisSchreiben,
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;

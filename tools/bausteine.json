@@ -360,8 +360,7 @@
       ],
       "eingaenge": [
         "src/anrufe/eingang.ts",
-        "src/conversation/agent-stimme.ts",
-        "src/telephony/anruf-abschluss.ts"
+        "src/conversation/agent-stimme.ts"
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [

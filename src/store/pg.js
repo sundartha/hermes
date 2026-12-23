@@ -494,6 +494,7 @@ function nummerMethoden({ requireState, runner, nummernSql, anleger }) {
   return {
     aktiveNummerVon: (tenantId) => nummernSql.aktiveNummerVon(tenantId),
     nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
+    alleNummern: (optionen) => nummernSql.alleNummern(optionen),
     nummerAlsGelesen: nummernSchreiber.alsGelesen,
     auftragAlsGelesen: auftraegeSchreiber.alsGelesen,
     async numberRecordByE164(e164) {
