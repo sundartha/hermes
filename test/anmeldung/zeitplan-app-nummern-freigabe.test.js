@@ -218,7 +218,7 @@ async function sitzungsCookie(runner) {
   return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(sitzung.id, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
-const freigabeOffen = (store) => store.tenantsPendingContractEndCleanup().some((eintrag) => eintrag.id === KUNDE);
+const freigabeOffen = async (store) => (await store.tenantsPendingContractEndCleanup()).some((eintrag) => eintrag.id === KUNDE);
 
 test("Zeitplan-App-Nummern-1: vom echten Start aus gibt der Lauf contract-end die Nummer bei Telnyx frei, danach ist keine Freigabe offen", async (t) => {
   const hermes = await hermesStarten(t);
@@ -228,7 +228,7 @@ test("Zeitplan-App-Nummern-1: vom echten Start aus gibt der Lauf contract-end di
   await lauf.lauf();
 
   assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "Telnyx bekommt die Freigabe der Nummer");
-  assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
+  assert.equal(await freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
 });
 
 test("Zeitplan-App-Nummern-2: vom echten Start aus ist abgleich-nummern täglich geplant, läuft nicht beim Start und fragt im Lauf die Nummern bei Telnyx ab", async (t) => {
@@ -247,7 +247,7 @@ test("Zeitplan-App-Nummern-3: vom echten Start aus gibt die Stripe-Meldung custo
     assert.equal((await aboEndeMelden(hermes.basis)).status, HTTP_OK, "die signierte Stripe-Meldung wird angenommen");
 
     assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "das Abo-Ende aus der Stripe-Meldung gibt die Nummer bei Telnyx frei");
-    assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
+    assert.equal(await freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
   });
 });
 
@@ -257,7 +257,7 @@ test("Zeitplan-App-Nummern-4: vom echten Start aus gibt der Abgleich im Selbstbe
     await anfrageSenden(hermes.basis, { pfad: RUECKWEG_PFAD, methode: "GET", kopf: { Cookie: cookie } });
 
     assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "der Abgleich des Rückwegs gibt die Nummer bei Telnyx frei");
-    assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
+    assert.equal(await freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
   });
 });
 
@@ -280,5 +280,5 @@ test("Zeitplan-App-Nummern-5: vom echten Start aus gibt der stündliche Abgleich
   await plan.lauf.lauf();
 
   assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "der stündliche Abgleich gibt die Nummer des beendeten Abos bei Telnyx frei");
-  assert.equal(freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
+  assert.equal(await freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
 });

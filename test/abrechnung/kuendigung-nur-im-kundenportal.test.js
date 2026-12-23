@@ -110,13 +110,13 @@ test("Kriterium 5: scheitert der Versand, verschickt der nächste Lauf von cance
     h.brevoFaelltAus();
     assert.equal((await h.sende(aboGeaendert(gekuendigtesAbo()))).status, HTTP_OK);
     assert.deepEqual(h.anbieter.mails, [], "der erste Versand ist gescheitert");
-    assert.equal(h.store.cancellationMailPending(KUENDIGUNG.tenant).pending, true, "die Bestätigung bleibt offen vermerkt");
+    assert.equal((await h.store.cancellationMailPending(KUENDIGUNG.tenant)).pending, true, "die Bestätigung bleibt offen vermerkt");
 
     h.brevoIstZurueck();
     await h.nachversand();
 
     assert.equal(h.anbieter.mails.length, 1, "der Lauf cancellation-mail verschickt die Bestätigung");
     pruefeDeutscheMail(h.anbieter.mails[0]);
-    assert.equal(h.store.cancellationMailPending(KUENDIGUNG.tenant).pending, false);
+    assert.equal((await h.store.cancellationMailPending(KUENDIGUNG.tenant)).pending, false);
   });
 });

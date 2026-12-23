@@ -58,6 +58,17 @@ test("Hat Server A gekauft und die Nummer bei ElevenLabs eingerichtet, liest Ser
   assert.ok(elInboundTrunkBelegtAt, "der Beleg hat einen Zeitpunkt");
 });
 
+test("Gelingen Kauf und Registrierung bei ElevenLabs, ist der Auftrag in der Warteschlange erfolgreich abgeschlossen und wird nicht wiederholt", ZEITGRENZE, async (t) => {
+  const { a, lesen } = await offenerKauf(t);
+
+  await kaufeAuf(a);
+
+  assert.equal(a.gescheiterteAuftraege(), 0, "ein gelungener Kauf darf nicht als gescheitert zur Wiederholung zurueckgestellt werden");
+  const [{ registrierung }] = await lesen(NUMMER);
+  assert.equal(registrierung, "phnum_1");
+  assert.deepEqual(await lesen(AUFTRAG), [{ status: "done" }]);
+});
+
 test("Lehnt ElevenLabs die Registrierung ab, bleibt die gekaufte Nummer aktiv, der Auftrag ist erledigt und es wird nicht noch einmal bestellt", ZEITGRENZE, async (t) => {
   const umgebung = await offenerKauf(t);
   umgebung.el.beiRegistrierung = async () => {
