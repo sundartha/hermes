@@ -1,30 +1,20 @@
-import {
-  findNumber,
-  releaseNumber,
-  numberBusyReason,
-  unbindOwnPlatformBindings,
-  tenantNumbersForErase,
-} from "../store.js";
+import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store.js";
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 
 type ReleaseNumber = Parameters<typeof numberBusyReason>[1];
-type ReleaseState = Parameters<typeof releaseNumber>[0] & Parameters<typeof tenantNumbersForErase>[0];
 
-export interface ReleaseStore {
-  load: () => ReleaseState;
-  bewachteAnrufe?: (() => ReleaseState["calls"]) | undefined;
-  save: () => unknown;
-  nummernSichern?: ((tenantId: string) => Promise<unknown>) | undefined;
-  withStoreLock: <T>(fn: () => T) => Promise<T>;
-  numberHasActiveCall?: ((e164: string | null) => Promise<boolean>) | undefined;
-  plattformBindungenNachladen?: (() => Promise<unknown>) | undefined;
-  plattformBindungenSchreiben?: (() => Promise<unknown>) | undefined;
+interface NummernFreigabeBereich {
+  freigabeBild: (tenantId: string) => Promise<Parameters<typeof tenantNumbersForErase>[0] & Parameters<typeof numberBusyReason>[0]>;
+  nummerBelegt: (e164: string | null) => Promise<boolean>;
+  nummerFreigeben: (number: ReleaseNumber) => Promise<unknown>;
 }
 
-function mitBewachtenAnrufen(store: ReleaseStore): ReleaseState {
-  const state = store.load();
-  return store.bewachteAnrufe ? { ...state, calls: store.bewachteAnrufe() } : state;
+export type ReleaseStore = object;
+
+function nummernVon(store: ReleaseStore): NummernFreigabeBereich {
+  const bereiche: { nummern: NummernFreigabeBereich } = speicherBereiche(store);
+  return bereiche.nummern;
 }
 
 export interface ReleaseProvisioner {
@@ -91,21 +81,17 @@ async function providerReleaseOrGone(provisioner: ReleaseProvisioner, number: Re
   }
 }
 
-async function stillReleasableUnderLock(store: ReleaseStore, numberId: string) {
-  const number = await store.withStoreLock(async () => {
-    await store.plattformBindungenNachladen?.();
-    const state = mitBewachtenAnrufen(store);
-    const num = findNumber(state, numberId);
-    const releasable =
-      !!num && num.status === NUMBER_STATUS.ACTIVE && !numberBusyReason(state, num, { forTenantId: num.tenantId });
-    return releasable ? num : null;
-  });
-  if (!number) return false;
-  if (!store.numberHasActiveCall) return true;
-  return store.numberHasActiveCall(number.e164).then(
-    (busy: boolean) => !busy,
-    () => false,
-  );
+async function stillReleasable(store: ReleaseStore, number: ReleaseNumber) {
+  const nummern = nummernVon(store);
+  try {
+    const bild = await nummern.freigabeBild(number.tenantId);
+    const num = findNumber(bild, number.id);
+    if (num?.status !== NUMBER_STATUS.ACTIVE) return false;
+    if (numberBusyReason(bild, num, { forTenantId: num.tenantId })) return false;
+    return !(await nummern.nummerBelegt(num.e164));
+  } catch {
+    return false;
+  }
 }
 
 async function abortRelease({
@@ -142,7 +128,7 @@ export async function performNumberRelease({
   number,
   sipRegistrar,
 }: ReleaseDepsMitLogger & { actor: string; number: ReleaseNumber }): Promise<boolean> {
-  if (!(await stillReleasableUnderLock(store, number.id)))
+  if (!(await stillReleasable(store, number)))
     return abortRelease({
       audit, actor, number, logger,
       reason: ABORT_REASON.RECHECK_VOR_DELETE,
@@ -157,22 +143,7 @@ export async function performNumberRelease({
   if (sipRegistrar && number.providerAgentPhoneNumberId)
     await sipRegistrar.removeRegistration(number.providerAgentPhoneNumberId);
   try {
-    await store.withStoreLock(async () => {
-      const state = store.load();
-      const num = findNumber(state, number.id);
-      if (num?.status === NUMBER_STATUS.ACTIVE) {
-        const closed = unbindOwnPlatformBindings(state, num);
-        try {
-          releaseNumber(state, num.id);
-        } catch (err) {
-          for (const binding of closed) binding.releasedAt = null;
-          throw err;
-        }
-      }
-      await store.plattformBindungenSchreiben?.();
-      store.save();
-      await store.nummernSichern?.(number.tenantId);
-    });
+    await nummernVon(store).nummerFreigeben(number);
   } catch (err) {
     return abortRelease({
       audit, actor, number, logger,
@@ -191,14 +162,14 @@ export async function performNumberRelease({
 }
 
 export async function gebeFehlgeschlageneNummernFrei(store: ReleaseStore, tenantId: string): Promise<void> {
-  const state = store.load();
-  const betroffene = state.numbers.filter((number) => number.tenantId === tenantId && number.status === NUMBER_STATUS.FAILED);
-  if (betroffene.length === 0) return;
-  await store.withStoreLock(async () => {
-    for (const number of betroffene) releaseNumber(store.load(), number.id);
-    store.save();
-    await store.nummernSichern?.(tenantId);
-  });
+  const nummern = nummernVon(store);
+  const bild = await nummern.freigabeBild(tenantId);
+  const betroffene = bild.numbers.filter((number) => number.tenantId === tenantId && number.status === NUMBER_STATUS.FAILED);
+  for (const number of betroffene) {
+    const grund = numberBusyReason(bild, number);
+    if (grund) throw new Error(`Nummer ${number.id} ist belegt: ${grund}`);
+    await nummern.nummerFreigeben(number);
+  }
 }
 
 export async function releaseTenantNumbersOnErase({
@@ -209,8 +180,7 @@ export async function releaseTenantNumbersOnErase({
   tenantId,
   sipRegistrar,
 }: ReleaseDeps & { tenantId: string }): Promise<{ released: number; aborted: number }> {
-  await store.plattformBindungenNachladen?.();
-  const { release, hold } = tenantNumbersForErase(mitBewachtenAnrufen(store), tenantId);
+  const { release, hold } = tenantNumbersForErase(await nummernVon(store).freigabeBild(tenantId), tenantId);
   let released = 0;
   let aborted = 0;
   for (const { number, reason } of hold) {

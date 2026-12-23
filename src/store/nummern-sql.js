@@ -25,7 +25,7 @@ const NUMMER_ZUM_AUFTRAG_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id
 const NUMMER_ENTFERNEN_SQL = `DELETE FROM number WHERE tenant_id = $1 AND id = $2`;
 const AUFTRAG_ENTFERNEN_SQL = `DELETE FROM provisioning_job WHERE tenant_id = $1 AND id = $2`;
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
-const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
+const FRIST_SQL =`SELECT set_config('statement_timeout', $1, true)`;
 const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`;
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
@@ -190,7 +190,7 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ freigabeSql, einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const unterSperre = (tenantId, arbeit) =>
     einreihen((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
   return {
@@ -205,6 +205,15 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
     auftragUebernommen: (eingabe) => runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
     auftragUebernehmen: async (eingabe) =>
       (await runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
+    nummerFreigeben: async ({ tenantId, numberId }) => {
+      let zeile = null;
+      await einreihen((client) =>
+        imMandanten(client, tenantId, async () => {
+          zeile = (await client.query(freigabeSql, [tenantId, numberId])).rows[0] ?? null;
+        }),
+      );
+      return zeile ? zeileZuNummer(zeile) : null;
+    },
     nummerEntfernen: ({ tenantId, numberId }) =>
       einreihen((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
     auftragEntfernen: ({ tenantId, jobId }) =>
