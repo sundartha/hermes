@@ -34,7 +34,7 @@ const KNAPP_UEBER_ALTER_1_GB_GRENZE = 800_000_001;
 const SOLL = Object.freeze({ S1: { kunden: 1000, anrufe: 50 }, S2: { kunden: 10_000, anrufe: 50 }, S3: { kunden: 100_000, anrufe: 5 } });
 const ZWEITER_TEIL = 1;
 const S1_ANRUFE_GEZAEHLT = 48_000;
-const KEINE_TESTKUNDEN = Object.freeze({ kunden: 0, anrufe: 0 });
+const KEINE_TESTKUNDEN = Object.freeze({ kunden: 0, anrufe: 0, ohneAnruf: 0 });
 
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: STATUS_TOKEN,
@@ -223,7 +223,7 @@ for (const name of ["STAGING_STATUS_TOKEN", "STAGING_ERSATZ_ZUGANG", "STAGING_ER
   });
 }
 
-const vorhandene = (stufe, kunden) => ({ kunden, anrufe: kunden * SOLL[stufe].anrufe });
+const vorhandene = (stufe, kunden) => ({ kunden, anrufe: kunden * SOLL[stufe].anrufe, ohneAnruf: 0 });
 
 const STARTBESTAENDE = [
   { stufe: "S1", vorige: "S1", vorher: 0 },
@@ -374,9 +374,9 @@ test("Bestand H2 Teil: ueber der alten 1-GB-Grenze (800_000_001 Bytes) startet d
   assert.equal(stand.k6.length, 1, "die alte Grenze von 80 % aus 1 GB haelt den Teil nicht mehr auf");
 });
 
-function abschluss({ kunden, anrufe }) {
+function abschluss({ kunden, anrufe, ohneAnruf = 0 }) {
   return aufbau({
-    bestand: { kunden, anrufe },
+    bestand: { kunden, anrufe, ohneAnruf },
     groesse: GROESSE_NACHHER,
     jetztMs: START_MS + EINE_STUNDE_MS,
     umgebung: { BESTAND: "S1", GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
@@ -427,7 +427,7 @@ test("Bestand H2 Abschluss: hat ein Teil an der Groessengrenze abgebrochen, nenn
     .slice(0, S2_TEILE_VOR_DER_GRENZE)
     .reduce((summe, { kunden }) => summe + kunden, 0);
   const { stand, optionen } = aufbau({
-    bestand: { kunden: angelegt, anrufe: angelegt * SOLL.S2.anrufe },
+    bestand: { kunden: angelegt, anrufe: angelegt * SOLL.S2.anrufe, ohneAnruf: 0 },
     groesse: GROESSE_NACHHER,
     jetztMs: START_MS + EINE_STUNDE_MS,
     umgebung: { BESTAND: "S2", GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS), ANLEGEN_ERGEBNIS: "failure", ANLEGEN_GRUND: "groessengrenze" },
@@ -454,7 +454,7 @@ const ABSCHLUESSE = [
 for (const { name, stufe, vorher, gezaehlt, neu, anrufe, sollAnrufe, gruen } of ABSCHLUESSE) {
   test(`Bestand Stufen: der Abschluss von ${name} nennt ${vorher} vorhandene, ${neu} neue und ${gezaehlt} gezaehlte Kunden, Soll ${sollAnrufe} Anrufe, und ist ${gruen ? "gruen" : "rot"}`, async () => {
     const { stand, optionen } = aufbau({
-      bestand: { kunden: gezaehlt, anrufe },
+      bestand: { kunden: gezaehlt, anrufe, ohneAnruf: 0 },
       groesse: GROESSE_NACHHER,
       jetztMs: START_MS + EINE_STUNDE_MS,
       umgebung: { BESTAND: stufe, KUNDEN_VORHER: String(vorher), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
@@ -468,6 +468,47 @@ for (const { name, stufe, vorher, gezaehlt, neu, anrufe, sollAnrufe, gruen } of 
     const zusammenfassung = zusammenfassungVon(stand);
     for (const zahl of [vorher, neu, gezaehlt, sollAnrufe]) assert.match(zusammenfassung, new RegExp(`\\b${zahl}\\b`), `die Zusammenfassung nennt ${zahl}`);
     assert.equal(code === 0, gruen);
+  });
+}
+
+const NEUE_KUNDEN_S2 = SOLL.S2.kunden - SOLL.S1.kunden;
+const NEUE_OHNE_ANRUF = NEUE_KUNDEN_S2 - 1;
+
+test("Bestand Stufen: haben fast alle neuen Kunden von S2 keinen Anruf, ist der Abschluss rot und nennt ihre Zahl, auch wenn die Anrufe aus S1 in der Summe reichen", async () => {
+  const { stand, optionen } = aufbau({
+    bestand: { kunden: SOLL.S2.kunden, anrufe: ANRUFE_S1 + 1, ohneAnruf: NEUE_OHNE_ANRUF },
+    groesse: GROESSE_NACHHER,
+    jetztMs: START_MS + EINE_STUNDE_MS,
+    umgebung: { BESTAND: "S2", KUNDEN_VORHER: String(SOLL.S1.kunden), GROESSE_VORHER: String(GROESSE_VORHER), BEGINN_MS: String(START_MS) },
+  });
+  const code = await fuehreBestandAus("abschliessen", optionen);
+  assert.notEqual(code, 0, "Kunden ohne Anruf machen den Lauf rot");
+  assert.equal(ergebnisZeile(stand).ohneAnruf, NEUE_OHNE_ANRUF, "die JSON-Zeile nennt die Kunden ohne Anruf");
+  assert.match(zusammenfassungVon(stand), new RegExp(`\\b${NEUE_OHNE_ANRUF}\\b`), "die Zusammenfassung nennt die Kunden ohne Anruf");
+});
+
+const S1_BESTAENDE = [
+  { name: "alle 1000 Kunden mit Anruf, aber weniger Anrufe als das Soll", bestand: { kunden: 1000, anrufe: S1_ANRUFE_GEZAEHLT, ohneAnruf: 0 }, grund: null },
+  { name: "1000 Kunden, einer davon ohne Anruf", bestand: { kunden: 1000, anrufe: 49_950, ohneAnruf: 1 }, grund: /bestand_unvollstaendig/ },
+  { name: "ein Kunde mehr als das Soll", bestand: { kunden: 1001, anrufe: 50_050, ohneAnruf: 0 }, grund: /bestand_passt_nicht/ },
+];
+
+for (const { name, bestand, grund } of S1_BESTAENDE) {
+  const erwartung = grund === null ? "der Abschluss von S1 ist gruen, und S2 startet darauf" : "der Abschluss von S1 ist rot, und S2 bricht vor dem ersten Kunden ab";
+  test(`Bestand Stufen: ${name}: ${erwartung}`, async () => {
+    const ende = abschluss(bestand);
+    const code = await fuehreBestandAus("abschliessen", ende.optionen);
+    const { stand, optionen } = aufbau({ bestand, umgebung: { BESTAND: "S2" } });
+    const start = fuehreBestandAus("vorbereiten", optionen);
+    if (grund === null) {
+      await start;
+      assert.equal(ausgabeWerte(stand).kunden_vorher, String(bestand.kunden), "S2 setzt auf diesem Bestand auf");
+    } else {
+      await assert.rejects(start, grund);
+      assert.equal(ausgabeWerte(stand).teile, undefined, "es gibt keine Teile fuer das Anlegen");
+    }
+    assert.deepEqual(stand.k6, [], "die Vorbereitung startet kein k6");
+    assert.equal(code === 0, grund === null, "der Abschluss ist genau dann gruen, wenn die naechste Stufe starten darf");
   });
 }
 
@@ -562,12 +603,14 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
 const DATENBESTAND = [
   { mandant: "bestand-a", konten: ["k6-bestand-0@last.invalid"], anrufe: 3 },
   { mandant: "bestand-b", konten: ["k6-bestand-1@last.invalid"], anrufe: 2 },
+  { mandant: "bestand-c", konten: ["k6-bestand-3@last.invalid"], anrufe: 0 },
   { mandant: "c-kunde", konten: ["k6-1800000000000-0-kunde-1@last.invalid"], anrufe: 4 },
   { mandant: "gemischt", konten: ["k6-bestand-2@last.invalid", "fremd@beispiel.invalid"], anrufe: 1 },
   { mandant: "punkt-statt-platzhalter", konten: ["k6-bestand-7@last-invalid"], anrufe: 1 },
   { mandant: "ohne-konto", konten: [], anrufe: 2 },
+  { mandant: "fremd-ohne-anruf", konten: ["kunde@beispiel.invalid"], anrufe: 0 },
 ];
-const TESTMANDANTEN = ["bestand-a", "bestand-b"];
+const TESTMANDANTEN = ["bestand-a", "bestand-b", "bestand-c"];
 const ANRUFE_DER_TESTMANDANTEN = 5;
 
 async function verbunden(adresse) {
@@ -576,14 +619,14 @@ async function verbunden(adresse) {
   return verbindung;
 }
 
-async function befuellteDatenbank(t) {
+async function befuellteDatenbank(t, datenbestand = DATENBESTAND) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return null;
   const verbindung = await verbunden(db.adresse);
   try {
     const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }) };
     await makePgStoreMitSperre(runner).init();
-    for (const { mandant, konten, anrufe } of DATENBESTAND) {
+    for (const { mandant, konten, anrufe } of datenbestand) {
       await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
       await verbindung.query(MANDANT_SQL, [mandant]);
       for (const [stelle, email] of konten.entries()) await verbindung.query(KONTO_SQL, [`${mandant}-sub-${stelle}`, email, mandant]);
@@ -612,12 +655,26 @@ test("Bestand H2 Datenbank: die Auswahl trifft genau die Mandanten, deren Konten
   assert.deepEqual([...gewaehlt].sort(), TESTMANDANTEN, "C-Kunde, gemischter Mandant, Mandant ohne Konto und eine E-Mail mit anderem Zeichen statt Punkt gehoeren nicht dazu");
 });
 
-test("Bestand H2 Datenbank: die Zaehlung unter RLS je Mandant nennt die Testkunden und genau ihre Anrufe, nicht 0", async (t) => {
+test("Bestand H2 Datenbank: die Zaehlung unter RLS je Mandant nennt die Testkunden, genau ihre Anrufe und den einen Testkunden ohne Anruf", async (t) => {
   const db = await befuellteDatenbank(t);
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
-  assert.deepEqual(zahl, { kunden: TESTMANDANTEN.length, anrufe: ANRUFE_DER_TESTMANDANTEN }, "die Rolle ohne BYPASSRLS sieht die Anrufe nur mit gesetztem Mandanten");
+  assert.deepEqual(zahl, { kunden: TESTMANDANTEN.length, anrufe: ANRUFE_DER_TESTMANDANTEN, ohneAnruf: 1 }, "die Rolle ohne BYPASSRLS sieht die Anrufe nur mit gesetztem Mandanten, fremde Mandanten ohne Anruf zaehlen nicht mit");
+});
+
+test("Bestand Stufen Datenbank: auch bei mehreren hundert Testkunden zaehlt jeder ohne Anruf, der erste wie der letzte", async (t) => {
+  const anzahl = 401;
+  const viele = Array.from({ length: anzahl }, (_, nummer) => ({
+    mandant: `bestand-${String(nummer).padStart(3, "0")}`,
+    konten: [`k6-bestand-${nummer}@last.invalid`],
+    anrufe: nummer === 0 || nummer === anzahl - 1 ? 0 : 1,
+  }));
+  const db = await befuellteDatenbank(t, viele);
+  if (!db) return;
+  const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
+  const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
+  assert.deepEqual(zahl, { kunden: anzahl, anrufe: anzahl - 2, ohneAnruf: 2 });
 });
 
 test("Bestand H2 Datenbank: die Groesse ist pg_database_size der aktuellen Datenbank in Bytes", async (t) => {

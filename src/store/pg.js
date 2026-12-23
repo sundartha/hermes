@@ -111,7 +111,6 @@ const nummernSchreiber = macheNummernSchreiber({
   provider: "provider",
   status: "status",
   providerNumberId: "provider_number_id",
-  paymentIntentId: "payment_intent_id",
   country: "country",
   monthlyCostCents: "monthly_cost_cents",
   providerAgentPhoneNumberId: "provider_agent_phone_number_id",
@@ -1043,7 +1042,7 @@ async function hydrate(client) {
 const TENANT_COLUMNS =
   "id, status, idp_subject, kyc_level, stripe_customer_id, " +
   "stripe_payment_method_id, stripe_payment_method_type, stripe_subscription_id, stripe_plan_slug, " +
-  "stripe_current_period_end, stripe_current_period_start, stripe_number_setup_fee_exempt, " +
+  "stripe_current_period_end, stripe_current_period_start, " +
   "number_provision_skip_reason, number_provision_skip_at, " +
   "suspended_at, stripe_cancel_at_period_end, abo_zustand, stripe_endet_am, " +
   "number_release_pending, " +
@@ -1063,8 +1062,6 @@ function rowToTenant(r) {
     tenant.stripeCurrentPeriodEnd = Number(r.stripe_current_period_end);
   if (r.stripe_current_period_start != null)
     tenant.stripeCurrentPeriodStart = Number(r.stripe_current_period_start);
-  if (r.stripe_number_setup_fee_exempt != null)
-    tenant.stripeNumberSetupFeeExempt = r.stripe_number_setup_fee_exempt;
   if (r.number_provision_skip_reason != null)
     tenant.numberProvisionSkipReason = r.number_provision_skip_reason;
   if (r.number_provision_skip_at != null) tenant.numberProvisionSkipAt = r.number_provision_skip_at;
@@ -1089,7 +1086,7 @@ async function hydrateTenants(client) {
 async function loadTenantRows(client, tenantId) {
   const numberRows = (
     await client.query(
-      `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
+      `SELECT id, e164, tenant_id, provider, status, provider_number_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
       [tenantId],
     )
   ).rows;
@@ -1579,7 +1576,6 @@ function rowToNumber(r) {
   return nummernSchreiber.alsGelesen({
     id: r.id, e164: r.e164, tenantId: r.tenant_id, provider: r.provider, status: r.status,
     providerNumberId: r.provider_number_id,
-    paymentIntentId: r.payment_intent_id ?? null,
     country: r.country ?? null,
     providerAgentPhoneNumberId: r.provider_agent_phone_number_id ?? null,
     ...inboundTrunkBelegFelder(r),

@@ -2,7 +2,8 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { ANTEILE, ART_STRESS, waehleArt } from "./arten.mjs";
+import { anrufProfil, ANTEILE, ART_STRESS, waehleArt } from "./arten.mjs";
+import { bewerteAusfall } from "./ausfall.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { abbruch, fasseZusammen, laufeStufen } from "./stress.mjs";
@@ -19,6 +20,8 @@ const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_STATUS_PFAD = "/status";
+const ERSATZ_PFADE_PFAD = "/ersatz/pfade";
+const DAUER_WEG = Object.freeze({ methode: "POST", vorlage: "/ersatz/gespraechsdauer" });
 const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
@@ -75,6 +78,13 @@ export async function pruefeErsatzStatus({ abfrage, ersatz }) {
   return koerper;
 }
 
+export async function pruefeErsatzDauerWeg({ abfrage, ersatz }) {
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_PFADE_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
+  const wege = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
+  const bekannt = Array.isArray(wege) && wege.some((weg) => weg?.methode === DAUER_WEG.methode && weg?.vorlage === DAUER_WEG.vorlage);
+  if (!bekannt) abbruch("ersatz_veraltet");
+}
+
 async function leseErsatzCpu({ abfrage, ersatz }) {
   try {
     const antwort = await abfrage(`${ersatz}${ERSATZ_STATUS_PFAD}`, { redirect: "error", signal: AbortSignal.timeout(CPU_FRIST_MS) });
@@ -116,7 +126,7 @@ export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
 }
 
 function baueKonfiguration({ basis, werte, art, ersatz }) {
-  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang };
+  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
 }
 
 export async function fuehreStagingLastlaufAus({
@@ -136,13 +146,15 @@ export async function fuehreStagingLastlaufAus({
     await pruefeErsatzStatus({ abfrage, ersatz });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
+    if (konfiguration.gespraechMs !== undefined) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
     if (art === ART_STRESS) {
       const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
     const ergebnis = await messeAus(k6Befehl, { ...konfiguration, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
-    return { ergebnis, urteil: bewerteLauf(ergebnis) };
+    const urteil = konfiguration.belege ? bewerteAusfall(ergebnis, konfiguration) : bewerteLauf(ergebnis);
+    return { ergebnis, urteil };
   });
 }
 

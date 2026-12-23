@@ -36,7 +36,6 @@ interface Nummernsatz extends Nummer {
   provider?: string;
   country?: string | undefined;
   providerNumberId?: string | null;
-  paymentIntentId?: string | null;
   providerAgentPhoneNumberId?: string | null;
   monthlyCostCents?: number;
   elInboundTrunkBelegtAt?: string | null;
@@ -140,7 +139,6 @@ export function kaufNummer({ tenantId, provider, country }: { tenantId: string; 
     country,
     status: NUMBER_STATUS.PROVISIONING,
     providerNumberId: null,
-    paymentIntentId: null,
   };
 }
 

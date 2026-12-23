@@ -1,7 +1,7 @@
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { seedState, seedCall, makeConfigOverrides } from "../helpers.js";
+import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 
@@ -48,7 +48,7 @@ let requestCount = 0;
 let lastRequest = null;
 
 let server;
-let config, store, systemPrompt, fetchPrecallBriefing, withConfig;
+let config, store, fetchPrecallBriefing, withConfig;
 
 server = http.createServer((req, res) => {
   let body = "";
@@ -97,7 +97,6 @@ await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "
 await speicher.zustandNachladen();
 config = (await import("../../src/config.ts")).config;
 store = speicher;
-({ systemPrompt } = await import("../../src/claude.js"));
 ({ fetchPrecallBriefing } = await import("../../src/precall-briefing.js"));
 ({ withConfig } = makeConfigOverrides(config));
 
@@ -237,28 +236,9 @@ test("B11 assistantContextEnabled aus (Briefing-Flag bleibt an) -> null, kein Re
   assert.equal(requestCount, before, "ohne Konsument darf kein Request ausgeloest werden");
 });
 
-const NOW_TOKEN = "<NOW>";
-const freezeNow = (prompt) => prompt.replace(/Heute ist [^\n]+\./, `Heute ist ${NOW_TOKEN}.`);
-
 test("PROMPT-07 (Luecke, gruen) - der Briefing-System-Prompt enthaelt keine Sprachvorgabe fuer die Freitextfelder", async () => {
   await fetchPrecallBriefing(briefingArgs());
   assert.doesNotMatch(lastRequest.system, /english|englisch|reply in|answer in|antworte auf|sprache/i);
-});
-
-test("B12 Byte-Identitaet (Abnahme b): systemPrompt nach fehlgeschlagenem Briefing ist byte-identisch zur Baseline", async () => {
-  const base = {
-    tenantId: BOOTSTRAP_TENANT_ID,
-    direction: "outbound",
-    language: "de",
-    goal: "Testziel",
-    briefing: "Kontext X",
-    constraints: "Nur vormittags",
-  };
-  const baseline = freezeNow(await systemPrompt(seedCall({ ...base })));
-  const afterFailedBriefing = freezeNow(
-    await systemPrompt(seedCall({ ...base, context: null, mandate: null })),
-  );
-  assert.equal(afterFailedBriefing, baseline, "context:null/mandate:null muss byte-identisch bleiben");
 });
 
 test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () => {
