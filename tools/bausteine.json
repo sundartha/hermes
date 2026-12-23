@@ -270,13 +270,12 @@
     },
     {
       "baustein": "selbstbedienung",
-      "zweck": "Website-Anmeldung, Portal, Newsletter und Geo.",
+      "zweck": "Website-Anmeldung, Portal und Geo.",
       "quellen": [
         "src/self-service-routes.js",
         "src/self-service.js",
         "src/portal-paths.js",
         "src/cookie-consent-log.js",
-        "src/newsletter-recipients.ts",
         "src/onboard-guard.js",
         "src/geo/",
         "src/routes/api-onboard.js"
@@ -284,7 +283,6 @@
       "eingaenge": [
         "src/cookie-consent-log.js",
         "src/geo/resolve.ts",
-        "src/newsletter-recipients.ts",
         "src/portal-paths.js",
         "src/self-service-routes.js",
         "src/self-service.js"
