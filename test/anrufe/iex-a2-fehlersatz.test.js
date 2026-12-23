@@ -5,17 +5,19 @@ import express from "express";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
-import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "../../src/elevenlabs/inbound-bridges.ts";
-import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   EL_MIN_CONVERSATION_MS,
+  EL_RUECKFALL_QUELLE,
+  INBOUND_EL_GRUND,
   RUECKFALL_ENTSCHEIDUNG,
   ausgehendeRueckfallEntscheidungFuer,
   elFehlersatzDirektiven,
+  elRueckfallUrl,
   msSeitBindung,
   rueckfallEntscheidungFuer,
-} from "../../src/elevenlabs/inbound-rueckfall.ts";
-import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../../src/elevenlabs/inbound-uebergabe-gescheitert.ts";
+  vermerkeUebergabeGescheitert,
+} from "../../src/anrufe/eingang.ts";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { LOCALES, SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { makeVoiceRoutes } from "../../src/routes/voice.ts";
 import * as ops from "../../src/store/state-ops.js";

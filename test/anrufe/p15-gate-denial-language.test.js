@@ -73,6 +73,7 @@ function baseCtx(overrides = {}) {
     b: {},
     requestedBy: "owner",
     tenantId: "T",
+    kunde: { ownerName: "Alice", country: "DE", privateNumber: null, profile: OPEN_PROFILE },
     profile: OPEN_PROFILE,
     ...overrides,
   };
