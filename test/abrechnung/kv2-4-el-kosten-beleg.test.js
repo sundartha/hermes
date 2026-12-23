@@ -417,7 +417,7 @@ test("KV2-4 (c): der Abbruchweg markiert nachreifbar=false, reife bleibt vorlaeu
 
 test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = neuerAnruf();
-  const vorherUsage = JSON.parse(JSON.stringify(speicher.usageOf(BOOTSTRAP)));
+  const vorherUsage = JSON.parse(JSON.stringify(await speicher.usageOf(BOOTSTRAP)));
   const outbound = await outboundFactory(speicher);
   await mitAttrappe(
     { gespraech: CONVERSATION_DONE_MIT_KOSTEN },
@@ -430,7 +430,7 @@ test("KV2-4 (e): der Belegweg beruehrt weder Gate-Achse noch Erloes-Buch", { tim
       );
     },
   );
-  const nachherUsage = JSON.parse(JSON.stringify(speicher.usageOf(BOOTSTRAP)));
+  const nachherUsage = JSON.parse(JSON.stringify(await speicher.usageOf(BOOTSTRAP)));
   assert.deepStrictEqual(nachherUsage, vorherUsage, "der Belegweg bucht auf KEINE Gate-/Erloes-Achse");
 });
 

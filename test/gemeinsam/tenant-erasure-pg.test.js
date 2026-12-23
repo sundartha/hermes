@@ -168,7 +168,7 @@ test("Atomaritaet (P16/G26): Flush-Fehler nach dem Hard-Delete rollt auch den Ha
 test("Re-Hydrierung nach Erase: Owner-Calls leer, settings/usage/calendar ueberleben", async () => {
   const { store, db } = await setup();
   await store.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Owner-Service" });
-  store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 0), PRICES);
+  await store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 0), PRICES);
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   store.addTranscript(c.id, "agent", "weg");
   await store.save();
@@ -185,7 +185,7 @@ test("Re-Hydrierung nach Erase: Owner-Calls leer, settings/usage/calendar ueberl
     "settings ueberleben",
   );
   assert.equal(
-    reopened.load().usage[BOOTSTRAP_TENANT_ID].inputTokens,
+    (await reopened.usageOf(BOOTSTRAP_TENANT_ID)).inputTokens,
     1_000_000,
     "usage/Budget-Gate ueberlebt",
   );

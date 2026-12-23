@@ -186,7 +186,7 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
     status: AUFTRAG_ALT,
     attempts: 0,
   });
-  zustand.usage[KUNDE_A] = { ...store.usageOf(KUNDE_A), inputTokens: EINGABE_TOKENS };
+  zustand.usage[KUNDE_A] = { ...(await store.usageOf(KUNDE_A)), inputTokens: EINGABE_TOKENS };
 
   await speichern(store);
 
@@ -203,7 +203,7 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
   assert.equal(gelesen.numbers.find(({ id }) => id === NEUE_NUMMER)?.status, "provisioning", "die zweite Instanz liest die neue Nummer");
   assert.equal(gelesen.provisioningJobs.find(({ id }) => id === NEUER_AUFTRAG)?.status, AUFTRAG_ALT, "die zweite Instanz liest den neuen Auftrag");
   assert.ok(gelesen.tenants.some(({ id }) => id === NEUER_KUNDE), "die zweite Instanz kennt den neuen Kunden");
-  assert.equal(zweite.usageOf(KUNDE_A).inputTokens, EINGABE_TOKENS, "die zweite Instanz liest den Verbrauch von A");
+  assert.equal((await zweite.usageOf(KUNDE_A)).inputTokens, EINGABE_TOKENS, "die zweite Instanz liest den Verbrauch von A");
 });
 
 test("Kriterium 3: aendert ein Vorgang Nummern von A und B und einen Auftrag von A, schreibt ein einziges Speichern genau diese und laesst den unveraenderten Kunden C aus", async () => {

@@ -99,32 +99,30 @@ test("(f) emptyUsage() traegt die neuen Felder mit dem inerten Default (null/0)"
   assert.equal(bucket.spendMonthCostCents, 0);
 });
 
-test("(g) Rundlauf: spendMonthKey/spendMonthCostCents ueberleben Reload, costMicroCentsRem bleibt ephemer", async () => {
+test("(g) Rundlauf: spendMonthKey/spendMonthCostCents und der Sub-Cent-Rest stehen in der Datenbank und ueberleben Reload", async () => {
   const { store, db } = await makePgTestStore();
-  store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
-  const before = store.usageOf(BOOTSTRAP_TENANT_ID);
+  await store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
+  const before = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.match(before.spendMonthKey, /^\d{4}-\d{2}$/, "erste Buchung stempelt den laufenden Kalendermonat");
   assert.equal(before.spendMonthCostCents, CENT_TRANSFER);
-  assert.equal(before.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "vor dem Reload traegt der Bucket den Sub-Cent-Rest");
-  await store.save();
+  assert.equal(before.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "der Bucket traegt den Sub-Cent-Rest");
 
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
   const [rawBucket] = (await db.query("SELECT * FROM usage WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID])).rows;
-  assert.equal("cost_micro_cents_rem" in rawBucket, false, "Sub-Cent-Rest bleibt ephemer, wie vor P4");
-  assert.equal(Number(rawBucket.spend_month_cost_cents), CENT_TRANSFER, "die neue Achse WIRD persistiert (bewusste Asymmetrie, s. schema.sql)");
+  assert.equal(Number(rawBucket.cost_micro_cents_rem), REMAINDER_AFTER_TRANSFER, "der Sub-Cent-Rest steht in der Datenbank, damit jede Instanz mit ihm weiterrechnet");
+  assert.equal(Number(rawBucket.spend_month_cost_cents), CENT_TRANSFER, "die Monatsachse steht in der Datenbank");
 
-  const reloaded = (await reopen(db)).usageOf(BOOTSTRAP_TENANT_ID);
+  const reloaded = await (await reopen(db)).usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(reloaded.spendMonthKey, before.spendMonthKey);
   assert.equal(reloaded.spendMonthCostCents, CENT_TRANSFER);
-  assert.equal(reloaded.costMicroCentsRem, 0, "der Sub-Cent-Rest ueberlebt den Reload nicht");
+  assert.equal(reloaded.costMicroCentsRem, REMAINDER_AFTER_TRANSFER, "der Sub-Cent-Rest ueberlebt den Reload");
 });
 
 test("(i) pg-Rundlauf (PGlite): trackUsage -> save -> reopen -> Schluessel+Cents hydriert", async () => {
   const { store, db } = await makePgTestStore();
-  store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
-  await store.save();
+  await store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
   const reopened = await reopen(db);
-  const usage = reopened.usageOf(BOOTSTRAP_TENANT_ID);
+  const usage = await reopened.usageOf(BOOTSTRAP_TENANT_ID);
   assert.match(usage.spendMonthKey, /^\d{4}-\d{2}$/);
   assert.equal(usage.costCents, CENT_TRANSFER);
   assert.equal(usage.spendMonthCostCents, CENT_TRANSFER, "erste Buchung im frischen Monat: Zaehler == Lebenszeit-Betrag");
@@ -132,7 +130,7 @@ test("(i) pg-Rundlauf (PGlite): trackUsage -> save -> reopen -> Schluessel+Cents
 
 test("(j) pg-Bestandszeile (Seed-Insert nur tenant_id, s. db/migrate.js seedDefaults) hydriert null/0", async () => {
   const { store } = await makePgTestStore();
-  const usage = store.usageOf(BOOTSTRAP_TENANT_ID);
+  const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
   assert.equal(usage.spendMonthKey, null);
   assert.equal(usage.spendMonthCostCents, 0);
 });
@@ -171,8 +169,7 @@ test("(n) UTC-Ableitung schlaegt naive lokale Ableitung: ein Offset-ISO faellt i
 
 test("(o) Migrations-Idempotenz: zweiter applySchema()-Lauf wirft nicht, Spaltenzahl+Bestand unveraendert", async () => {
   const { store, db } = await makePgTestStore();
-  store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
-  await store.save();
+  await store.trackUsage(BOOTSTRAP_TENANT_ID, TOKENS_60_CENT, PRICES);
 
   const CUSTOM_VALUE = 4242;
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);

@@ -66,7 +66,8 @@ test("createCall + leseCall: Shape inkl. streamToken, leeres transcript/actionIt
   assert.equal(call.status, "active");
   assert.deepEqual(call.transcript, []);
   assert.deepEqual(call.actionItemIds, []);
-  assert.equal(store.load().usage[BOOTSTRAP_TENANT_ID].calls, 1);
+  await store.persistCall(call.id);
+  assert.equal((await store.usageOf(BOOTSTRAP_TENANT_ID)).calls, 1, "der angelegte Anruf zaehlt im Verbrauch des Kunden");
   assert.equal((await store.leseCall(call.id)).id, call.id);
 });
 
@@ -78,13 +79,14 @@ test("createCall persistiert ueber Re-Hydrierung (inkl. usage.calls)", async () 
     to: "+49444",
     tenantId: BOOTSTRAP_TENANT_ID,
   });
+  await store.persistCall(call.id);
   await store.save();
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.ok(got, "Call ueberlebt die Re-Hydrierung");
   assert.equal(got.streamToken, call.streamToken);
   assert.equal(got.direction, "inbound");
-  assert.equal(reopened.load().usage[BOOTSTRAP_TENANT_ID].calls, 1);
+  assert.equal((await reopened.usageOf(BOOTSTRAP_TENANT_ID)).calls, 1);
 });
 
 test("createCall: provider ueberlebt die Re-Hydrierung (call.provider, P6a)", async () => {
@@ -96,6 +98,7 @@ test("createCall: provider ueberlebt die Re-Hydrierung (call.provider, P6a)", as
     provider: PROVIDER.TELNYX,
     tenantId: BOOTSTRAP_TENANT_ID,
   });
+  await store.persistCall(call.id);
   await store.save();
   const reopened = await reopen(db);
   assert.equal((await reopened.leseCall(call.id)).provider, PROVIDER.TELNYX);
@@ -174,7 +177,8 @@ test("countOutboundCallsSince mit und ohne requestedBy", async () => {
 
 test("trackUsage Kostenformel", async () => {
   const { store } = await makePgTestStore();
-  const usage = store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 1_000_000), PRICES);
+  await store.trackUsage(BOOTSTRAP_TENANT_ID, tokensOf(1_000_000, 1_000_000), PRICES);
+  const usage = await store.usageOf(BOOTSTRAP_TENANT_ID);
   const expectedUsd = 1.0 + 5.0;
   assert.equal(usage.inputTokens, 1_000_000);
   assert.equal(usage.outputTokens, 1_000_000);

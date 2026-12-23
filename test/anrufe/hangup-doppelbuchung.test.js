@@ -69,7 +69,7 @@ const SPRACHMINUTEN_BELEGE_SQL = "SELECT count(*)::int AS anzahl FROM usage_even
 async function buchungsachsen(db, store, callId) {
   const [{ anzahl }] = (await db.query(SPRACHMINUTEN_BELEGE_SQL, [callId, USAGE_EVENT_KIND.VOICE_MINUTE])).rows;
   return {
-    budgetCents: store.usageOf(BOOTSTRAP_TENANT_ID).costCents,
+    budgetCents: (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents,
     meterBelege: anzahl,
   };
 }
