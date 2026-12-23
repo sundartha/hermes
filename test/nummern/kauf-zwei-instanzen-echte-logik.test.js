@@ -95,8 +95,8 @@ function senden(prozess, koerper, zeit) {
 const SEED = async (sql) => {
   await sql(
     `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level, country, stripe_customer_id,
-       stripe_payment_method_id, stripe_payment_method_type)
-     VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card', 'US', 'cus_kauf_echt', 'pm_kauf_echt', 'card')`,
+       stripe_payment_method_id, stripe_payment_method_type, abo_zustand)
+     VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card', 'US', 'cus_kauf_echt', 'pm_kauf_echt', 'card', 'aktiv')`,
     [MANDANT],
   );
   await sql(
