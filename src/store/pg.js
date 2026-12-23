@@ -877,14 +877,18 @@ const direktInKopie = ({ mandant, requireState }, schluesselListe) => async (ten
   }
   const zeile = await mandant.direktSchreiben(tenantId, werte);
   if (!zeile) return null;
-  const felder = aboAusZeile(zeile);
+  const felder = Object.fromEntries(
+    Object.entries(aboAusZeile(zeile)).filter(([key]) => key in werte),
+  );
   inKopieUebertragen(requireState, tenantId, felder);
   return felder;
 };
 
-function aboAbrechnungMethoden({ requireState, save, mandant }) {
+function aboAbrechnungMethoden({ requireState, mandant }) {
   const schreibeStripe = direktInKopie({ mandant, requireState }, STRIPE_SCHLUESSEL);
   const schreibeAbo = direktInKopie({ mandant, requireState }, ABO_SCHLUESSEL);
+  const schreibeAufraeumen = direktInKopie({ mandant, requireState }, AUFRAEUMEN_SCHLUESSEL);
+  const schreibeKuendigungsmail = direktInKopie({ mandant, requireState }, KUENDIGUNGSMAIL_SCHLUESSEL);
   return {
     setTenantStripe: (tenantId, patch = {}) => schreibeStripe(tenantId, patch),
     tenantStripe: (tenantId) => ops.tenantStripe(requireState(), tenantId),
@@ -907,32 +911,27 @@ function aboAbrechnungMethoden({ requireState, save, mandant }) {
       customerId ? mandant.mandantZuStripeKunde(customerId) : null,
     tenantExists: (tenantId) => ops.tenantExists(requireState(), tenantId),
 
-    setContractEndCleanupPending(tenantId, patch) {
-      const tenant = ops.setContractEndCleanupPending(requireState(), tenantId, patch);
-      save();
-      const schluessel = AUFRAEUMEN_SCHLUESSEL.filter(([feld]) => patch?.[feld] !== undefined);
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
-      return tenant;
+    setContractEndCleanupPending: (tenantId, patch = {}) => schreibeAufraeumen(tenantId, patch),
+    async contractEndCleanupPending(tenantId) {
+      const { felder } = await mandant.aboLesen(tenantId);
+      return { numberReleasePending: felder.numberReleasePending ?? false };
     },
-    contractEndCleanupPending: (tenantId) =>
-      ops.contractEndCleanupPending(requireState(), tenantId),
-    tenantsPendingContractEndCleanup: () =>
-      ops.tenantsPendingContractEndCleanup(requireState()),
+    tenantsPendingContractEndCleanup: () => mandant.mandantenMitVermerk("numberReleasePending"),
     tenantIdpSubject: (tenantId) => ops.tenantIdpSubject(requireState(), tenantId),
 
-    setCancellationMailPending(tenantId, patch) {
-      const tenant = ops.setCancellationMailPending(requireState(), tenantId, patch);
-      save();
-      const schluessel = KUENDIGUNGSMAIL_SCHLUESSEL.filter(
-        ([feld]) => patch?.[feld] !== undefined || (feld === "sprache" && patch?.pending !== undefined),
-      );
-      if (schluessel.length > 0) mandant.schreiben(tenantId, schluessel.map(([, key]) => key));
-      return tenant;
+    setCancellationMailPending(tenantId, patch = {}) {
+      const sprache = patch.sprache === undefined && patch.pending === false ? null : patch.sprache;
+      return schreibeKuendigungsmail(tenantId, { ...patch, sprache });
     },
-    cancellationMailPending: (tenantId) =>
-      ops.cancellationMailPending(requireState(), tenantId),
-    tenantsPendingCancellationMail: () =>
-      ops.tenantsPendingCancellationMail(requireState()),
+    async cancellationMailPending(tenantId) {
+      const { felder } = await mandant.aboLesen(tenantId);
+      return {
+        pending: felder.cancellationMailPending ?? false,
+        receivedAt: felder.cancellationMailReceivedAt ?? null,
+        sprache: felder.cancellationMailLanguage ?? null,
+      };
+    },
+    tenantsPendingCancellationMail: () => mandant.mandantenMitVermerk("cancellationMailPending"),
   };
 }
 

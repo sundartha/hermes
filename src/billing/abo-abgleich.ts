@@ -150,6 +150,15 @@ async function nummerFreigeben({ tenant, deps }: AbgleichAbhaengigkeiten): Promi
   }
 }
 
+async function vermerkLoeschen({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<void> {
+  try {
+    await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
+  } catch (fehler) {
+    const grund = fehler instanceof Error ? fehler.message : String(fehler);
+    console.error(`[contract-end] Vermerk loeschen fehlgeschlagen tenant=${tenant}: ${grund}`);
+  }
+}
+
 async function aktivieren({ tenant, deps }: AbgleichAbhaengigkeiten): Promise<Aktivierung> {
   const { store, accounts, provision } = deps;
   const aktivierung = await activatePaidTenant({ store, accounts, provision, tenant });
@@ -187,7 +196,7 @@ async function kuendigungBestaetigen({ tenant, deps }: AbgleichAbhaengigkeiten, 
 }
 
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
-  const { tenant, deps } = auftrag;
+  const { deps } = auftrag;
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
   const warVorgemerkt = davor.cancelAtPeriodEnd === true || davor.endetAm != null;
@@ -195,7 +204,7 @@ async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) {
     await kuendigungBestaetigen(auftrag, zustand.sprache);
   }
-  if (vorher === KUNDENZUSTAND.BEENDET) await deps.store.setContractEndCleanupPending(tenant, { numberReleasePending: false });
+  if (vorher === KUNDENZUSTAND.BEENDET) await vermerkLoeschen(auftrag);
   await zahlungsartBinden(auftrag, zustand, gelesen);
   const aktivierung = zustand.ergebnis === KUNDENZUSTAND.AKTIV ? await aktivieren(auftrag) : null;
   await deps.store.drainFlushes?.();
