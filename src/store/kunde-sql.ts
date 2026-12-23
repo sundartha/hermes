@@ -1,5 +1,4 @@
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { sanitizeProfile } from "../begriffe/profil.ts";
@@ -15,8 +14,6 @@ const LAND_SPERREN_SQL = "SELECT country FROM tenant WHERE id = $1 FOR UPDATE";
 const NUMMER_SETZEN_SQL = "UPDATE tenant SET private_number = $2 WHERE id = $1 RETURNING id";
 const NUMMER_LOESCHEN_SQL =
   "UPDATE tenant SET private_number = NULL WHERE id = $1 AND private_number IS NOT NULL RETURNING id";
-const ZUSTIMMUNG_SQL =
-  "UPDATE tenant SET newsletter_consent = $2, newsletter_consent_at = $3 WHERE id = $1 RETURNING id";
 const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESCE($3, first_name)
   WHERE id = $1 AND COALESCE(owner_name, '') = '' RETURNING owner_name, first_name`;
 
@@ -182,7 +179,6 @@ export async function onboardingSchreiben(
 function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], spalteJeFeld: Record<string, string>): {
   privateNummerSetzen: (tenantId: string, roh: unknown) => Promise<string | null>;
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
-  newsletterZustimmungSetzen: (tenantId: string, consent: unknown) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
 } {
@@ -210,18 +206,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
     });
   }
 
-  function newsletterZustimmungSetzen(tenantId: string, consent: unknown): Promise<Zeile> {
-    if (typeof consent !== "boolean") {
-      return Promise.reject(new PruefFehler("setNewsletterConsent: consent muss boolean sein"));
-    }
-    const zeitpunkt = jetztDatum().toISOString();
-    return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(ZUSTIMMUNG_SQL, [tenantId, consent, zeitpunkt]);
-      if (rows.length === 0) throw nichtGefunden("setNewsletterConsent", tenantId);
-      return { newsletterConsent: consent, newsletterConsentAt: zeitpunkt };
-    });
-  }
-
   function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Zeile | null> {
     const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
     applyOwnerIdentity(neu, firstName, lastName);
@@ -243,7 +227,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   return {
     privateNummerSetzen,
     stammdatenSetzen,
-    newsletterZustimmungSetzen,
     identitaetSetzenFallsLeer,
     privateNummerLoeschen,
   };

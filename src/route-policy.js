@@ -2,6 +2,7 @@ import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from
 import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
 import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
 import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
+import { WIDERRUF_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",
@@ -28,6 +29,14 @@ const ALIAS_REASON =
   "Eingabe. Die Sicherung liegt am ZIEL, nicht hier.";
 
 export const PUBLIC_ROUTES = Object.freeze([
+  {
+    method: "POST",
+    path: WIDERRUF_PATH,
+    reason:
+      "Widerrufsfunktion nach § 356a BGB, muss ohne Anmeldung erreichbar sein. Speichert nur die Erklaerung " +
+      "und verschickt Mails. Beendet kein Abo und erstattet nichts. Die Antwort verraet nie, ob es zu " +
+      "einer E-Mail-Adresse ein Konto gibt. Drossel je IP und Obergrenze je Adresse und Tag.",
+  },
   {
     method: "GET",
     path: "/healthz",
