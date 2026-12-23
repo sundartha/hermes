@@ -15,10 +15,12 @@ import {
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, ersatzStartEndet, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, ersatzStartEndet, legeVieleAn, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HERMES_ZEITGRENZE_MS = 180_000;
+const BESTAND_ZEITGRENZE_MS = 180_000;
+const KUNDEN_ZWEITE_STUFE = 10_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_BERECHTIGT = 401;
@@ -218,6 +220,31 @@ test("ERSATZ-STRIPE-5: nach POST /v1/checkout/sessions geht checkout.session.com
   assert.ok(gleichesEreignis, `GET ${EREIGNIS_PFAD} liefert das gemeldete Ereignis ${meldung.daten.id}`);
   assert.equal(gleichesEreignis.type, CHECKOUT_EREIGNIS, `das Ereignis in ${EREIGNIS_PFAD} ist ${CHECKOUT_EREIGNIS}`);
   assert.equal(kundeIm(gleichesEreignis), kunde, `das Ereignis in ${EREIGNIS_PFAD} trägt den Kunden der Sitzung`);
+});
+
+async function legeKundeMitAboAn(ersatz) {
+  const { id: kunde } = await legeKundeAn(ersatz);
+  await starteCheckout(ersatz, kunde);
+  return kunde;
+}
+
+test("ERSATZ-STRIPE-7: haben schon 10000 Kunden ein Abo, bekommt auch der naechste nach dem Checkout ein aktives Abo, und das des ersten Kunden bleibt bestehen", { timeout: BESTAND_ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+  const kunden = [];
+  await legeVieleAn(KUNDEN_ZWEITE_STUFE, async (kunde) => {
+    kunden[kunde] = await legeKundeMitAboAn(ersatz);
+  });
+
+  kunden[KUNDEN_ZWEITE_STUFE] = await legeKundeMitAboAn(ersatz);
+
+  for (const stelle of [0, KUNDEN_ZWEITE_STUFE]) {
+    const { data: abos } = await stripeJson(ersatz, { pfad: aboAbfrage(kunden[stelle]) });
+    assert.equal(abos.length, 1, `Kunde ${stelle + 1} hat genau ein Abo`);
+    pruefeAbo(abos[0]);
+    const zahlungsmittel = await stripeJson(ersatz, { pfad: `${ZAHLUNGSMITTEL_PFAD}/${encodeURIComponent(abos[0].default_payment_method.id)}` });
+    assert.equal(zahlungsmittel.type, "card", `die Karte von Kunde ${stelle + 1} ist abrufbar`);
+  }
 });
 
 const CLIENT_ID = "client_ersatz_zahlung";
