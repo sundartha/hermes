@@ -280,7 +280,6 @@ const BASIS = {
   ...CONFIG_REQUIRED_OK,
   webDistDir: "",
   llmProvider: "anthropic",
-  llmProviderFallback: "",
   deepseekApiKey: "",
   oauthIssuerUrl: "",
   ...AUF_POSTGRES,
@@ -309,12 +308,7 @@ const PFLICHT_FAELLE = [
   [
     "deepseek primaer",
     { llmProvider: "deepseek" },
-    "fehlt/ungueltig: DEEPSEEK_API_KEY (weil LLM_PROVIDER/LLM_PROVIDER_FALLBACK=deepseek)",
-  ],
-  [
-    "deepseek fallback",
-    { llmProviderFallback: "deepseek" },
-    "fehlt/ungueltig: DEEPSEEK_API_KEY (weil LLM_PROVIDER/LLM_PROVIDER_FALLBACK=deepseek)",
+    "fehlt/ungueltig: DEEPSEEK_API_KEY (weil LLM_PROVIDER=deepseek)",
   ],
   ["publicUrl leer", { publicUrl: "" }, "fehlt/ungueltig: PUBLIC_URL"],
   ["publicUrl Platzhalter", { publicUrl: "https://CHANGE-ME.test" }, "fehlt/ungueltig: PUBLIC_URL"],
