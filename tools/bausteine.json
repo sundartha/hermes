@@ -17,7 +17,7 @@
       "telefonie",
       "elevenlabs"
     ],
-    ["mcp", "oberflaeche", "betrieb"],
+    ["mcp", "betrieb"],
     ["start"]
   ],
   "bausteine": [
@@ -128,26 +128,12 @@
       ]
     },
     {
-      "baustein": "oberflaeche",
-      "zweck": "Widgets und Karten für die MCP-Oberfläche.",
-      "quellen": ["src/ui/"],
-      "eingaenge": [
-        "src/ui/adapters/mcp-native.ts",
-        "src/ui/chatgpt-egress.ts",
-        "src/ui/contract.ts",
-        "src/ui/registry.ts",
-        "src/ui/widget-catalog.ts",
-        "src/ui/widgets/gemeinsam/woerterbuch.ts"
-      ],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
-      "nutzt": []
-    },
-    {
       "baustein": "mcp",
-      "zweck": "MCP-Werkzeuge: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten.",
+      "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": [
         "src/mcp-tools.js",
         "src/mcp/",
+        "src/ui/",
         "src/mcp-server-info.js",
         "src/mcp-rate-limit.js",
         "src/mcp-no-tenant.js",
@@ -155,8 +141,9 @@
         "src/routes/mcp.js",
         "src/routes/intern-probe-mcp.js"
       ],
-      "eingaenge": ["src/routes/intern-probe-mcp.js"],
-      "nutzt": ["oberflaeche"]
+      "eingaenge": ["src/mcp/eingang.ts"],
+      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
+      "nutzt": []
     },
     {
       "baustein": "mail",
@@ -385,6 +372,7 @@
     "^src/app\\.[jt]s$",
     "^src/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
+    "^src/mcp/eingang\\.ts$",
     "^src/mcp-tools\\.[jt]s$",
     "^src/mcp-server-info\\.[jt]s$",
     "^src/store\\.[jt]s$",
