@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const MANDANT = "t_fhd_a";
@@ -27,12 +28,13 @@ await kontext("");
 async function anruf(id, { abgehobenVorS, maxDurationS = null, fristVorS = null }) {
   await kontext(MANDANT);
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s, frist_hoechstdauer_at)
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
      VALUES ($1, $2, $3, 'outbound', 'active', now()::text,
-       (now() - $4::int * interval '1 second')::text, $5::int,
-       CASE WHEN $6::int IS NULL THEN NULL ELSE now() - $6::int * interval '1 second' END)`,
-    [id, MANDANT, `tok_${id}`, abgehobenVorS, maxDurationS, fristVorS],
+       (now() - $4::int * interval '1 second')::text, $5::int)`,
+    [id, MANDANT, `tok_${id}`, abgehobenVorS, maxDurationS],
   );
+  if (fristVorS !== null)
+    await setzeFrist((text, werte) => db.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: `-${fristVorS} seconds` });
   await kontext("");
 }
 
@@ -81,7 +83,7 @@ test("Hoechstdauer-Frist: gespeicherte Hoechstdauer 0 gilt wie keine, nach 130 s
 test("Hoechstdauer-Frist: eine gesetzte Frist in der Vergangenheit gilt trotz grosser gespeicherter Hoechstdauer", async () => {
   await anruf("hd_frist_gesetzt", { abgehobenVorS: 60, maxDurationS: GROSSE_HOECHSTDAUER_S, fristVorS: 30 });
   const eintrag = findeTreffer(await speicher.faelligeFristen(ANFRAGE), "hd_frist_gesetzt");
-  assert.ok(eintrag, "eine vergangene frist_hoechstdauer_at muss faellig sein");
+  assert.ok(eintrag, "eine gesetzte, vergangene Hoechstdauer-Frist muss faellig sein");
   const { frist } = await zeitpunkte("hd_frist_gesetzt", 0);
   assert.equal(Date.parse(eintrag.faelligAt), frist.getTime(), "faelligAt muss die gesetzte Hoechstdauer-Frist sein");
 });

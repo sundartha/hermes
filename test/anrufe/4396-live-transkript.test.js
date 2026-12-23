@@ -5,6 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
@@ -13,8 +14,11 @@ const MAX_DAUER_S = 3600;
 const FRISCH_S = 5;
 const GESPRAECH_S = 30;
 const ID = "call_4396_live";
-const BINDUNG_SETZEN_SQL = `UPDATE call SET el_bound_at = now() - make_interval(secs => $1),
-  frist_abfrage_at = now() - make_interval(secs => $1) WHERE id = $2`;
+const BINDUNG_SETZEN_SQL = "UPDATE call SET el_bound_at = now() - make_interval(secs => $1) WHERE id = $2";
+async function bindungSetzen(srv, id, vorS) {
+  await srv.sql(BINDUNG_SETZEN_SQL, [vorS, id]);
+  await setzeFrist(srv.sql, { callId: id, art: "abfrage", inZeit: `-${vorS} seconds` });
+}
 const VORSPANN = "Hallo, hier ist Hermes";
 const ZEILEN = [
   { role: "agent", message: "Guten Tag, hier spricht ein KI-Assistent." },
@@ -62,7 +66,7 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
     seed: seedState({ settings: { allowSummaries: false }, calls: [call] }),
   });
   try {
-    await srv.sql(BINDUNG_SETZEN_SQL, [FRISCH_S, ID]);
+    await bindungSetzen(srv, ID, FRISCH_S);
     await lauf({ srv, el });
   } finally {
     await srv.stop();

@@ -5,7 +5,7 @@ import { anspruchsverbindungenErkannt } from "./anspruchsverbindung.js";
 
 const BEGINN = "BEGIN";
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, true)";
-const HOECHSTDAUER = "UPDATE call SET frist_hoechstdauer_at = $3 WHERE tenant_id = $1 AND id = $2 AND status = 'active'";
+const HOECHSTDAUER = "INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz) VALUES ($1, 'hoechstdauer', $2, $3::timestamptz, $4)";
 const ZEITGRENZE = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
 const ANSPRUCH = "UPDATE call SET el_nachlauf_started_at = now() WHERE id = $1";
 const ABSCHLUSS = "COMMIT";
