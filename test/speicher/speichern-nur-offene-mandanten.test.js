@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { speicherBereiche } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { PRICES, tokensOf } from "../_prices.js";
 
 const KLEINER_BESTAND = 10;
 const GROSSER_BESTAND = 500;
@@ -166,7 +167,7 @@ test("Kriterium 1: schreibt das Speichern selbst die offene Nummer eines von 500
   assert.deepEqual(fremde.slice(0, 3), [], `keine Abfrage nennt einen anderen Kunden als ${KUNDE_A} (gefunden: ${fremde.length})`);
 });
 
-test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer Kunde, Verbrauch und Posteingang in der Datenbank und eine zweite Instanz liest sie", async () => {
+test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege und neuer Kunde in der Datenbank, der direkt gebuchte Verbrauch ebenso, und eine zweite Instanz liest sie", async () => {
   const NEUER_KUNDE = "t_offen_neu";
   const NEUE_NUMMER = "num_offen_neu";
   const NEUER_AUFTRAG = "job_offen_neu";
@@ -186,7 +187,7 @@ test("Kriterium 2: nach dem Speichern stehen Nummern, Nummern-Auftraege, neuer K
     status: AUFTRAG_ALT,
     attempts: 0,
   });
-  zustand.usage[KUNDE_A] = { ...(await store.usageOf(KUNDE_A)), inputTokens: EINGABE_TOKENS };
+  await store.trackUsage(KUNDE_A, tokensOf(EINGABE_TOKENS), PRICES);
 
   await speichern(store);
 

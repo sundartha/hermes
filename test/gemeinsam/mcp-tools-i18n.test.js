@@ -136,7 +136,6 @@ function twoLanguageTenantSeed() {
       providerNumberId: null,
     });
   }
-  for (const nutzung of Object.values(state.usage)) delete nutzung.costMicroCentsRem;
   return state;
 }
 
