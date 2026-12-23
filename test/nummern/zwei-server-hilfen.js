@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
+import { makeMetering, runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
@@ -56,11 +56,11 @@ function nacheinander() {
 }
 
 function anbieter() {
-  const stand = { anfragen: 0, bestellungen: [], beiTelnyx: [] };
+  const stand = { anfragen: 0, bestellungen: [], beiTelnyx: [], angebote: [{ e164: E164 }], lehntAb: [], nachAnnahme: async () => {} };
   stand.provisioner = {
     searchNumbers: async () => {
       stand.anfragen += 1;
-      return [{ e164: E164 }];
+      return stand.angebote;
     },
     bestellungenZurReferenz: async (referenz) => {
       stand.anfragen += 1;
@@ -69,7 +69,12 @@ function anbieter() {
     orderNumber: async ({ e164, customerReference }) => {
       stand.anfragen += 1;
       stand.bestellungen.push(customerReference);
+      if (stand.lehntAb.includes(e164)) {
+        stand.beiTelnyx.push({ customerReference, status: BESTELLSTATUS.GESCHEITERT, e164 });
+        throw new Error("Anbieter lehnt ab");
+      }
       stand.beiTelnyx.push({ customerReference, status: BESTELLSTATUS.ERFOLG, e164, providerNumberId: "pn_ausloesen" });
+      await stand.nachAnnahme();
       return { e164, providerNumberId: "pn_ausloesen" };
     },
   };
@@ -84,6 +89,11 @@ function warteschlange(stoerung) {
   };
   return { ...queue, enqueue };
 }
+
+const ohneMiete = () => ({
+  recordNumberMonthMeter: () => {},
+  recordDueNumberMonthMeters: async () => ({ faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 }),
+});
 
 const abgleiche = (store, orchestrator) => ({
   stundenabgleich: () =>
@@ -105,7 +115,7 @@ const abgleiche = (store, orchestrator) => ({
     }),
 });
 
-export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } = {}) {
+export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
   const allein = nacheinander();
@@ -143,10 +153,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
       config,
       queue: warteschlange(stoerung),
       billing: fakeBilling(),
-      metering: {
-        recordNumberMonthMeter: () => {},
-        recordDueNumberMonthMeters: async () => ({ faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 }),
-      },
+      metering: mitMiete ? makeMetering({ store }) : ohneMiete(),
       numberProvisioning: () => telnyx.provisioner,
       handleProvisionJob,
       resolveProvisionRetry,
@@ -190,7 +197,11 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
       await orchestrator.runProvisioningDrainExclusive();
       await store.drainFlushes();
     };
-    return { stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, abarbeiten };
+    const monatslauf = async () => {
+      await orchestrator.settleDueNumberMonthMeters();
+      await store.drainFlushes();
+    };
+    return { monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), newsletterEmpfaengerWaehrendDesLesens, abarbeiten };
   }
 
   return {
