@@ -17,7 +17,6 @@ async function beendeMitFehler({ status, fehler }) {
   const { store: pgStore } = await makePgTestStore();
   const store = {
     ...pgStore,
-    tenantNewsletterConsent: () => ({ consent: true }),
     addNotification: async () => {
       throw fehler;
     },

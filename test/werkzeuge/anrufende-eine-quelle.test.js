@@ -31,7 +31,6 @@ const ERWARTETE_AUSNAHMEN = [
   { datei: "src/store/pg.js", objekt: "present", begriff: "Mandant" },
   { datei: "src/store/pg.js", objekt: "raced", begriff: "Mandant" },
   { datei: "src/store/state-ops.js", objekt: "consult", begriff: "Rückfrage" },
-  { datei: "src/store/zustand/listen.js", objekt: "match", begriff: "Newsletter-Empfänger eines Mandanten" },
   { datei: "src/store/zustand/nummern.ts", objekt: "number", begriff: "Nummer" },
   { datei: "src/store/zustand/nummern.ts", objekt: "job", begriff: "Bereitstellungsauftrag" },
 ];
@@ -95,7 +94,7 @@ test("anrufende-eine-quelle: die vier Einträge nennen ihre erlaubten Stellen un
   ]);
 });
 
-test("anrufende-eine-quelle: die Anruf-Felder mit Eingang und genau zehn Ausnahmen in heutiger Pfadform", async () => {
+test("anrufende-eine-quelle: die Anruf-Felder mit Eingang und genau neun Ausnahmen in heutiger Pfadform", async () => {
   const { ANRUF_FELDER, ANRUF_FELDER_NUR_IN } = await anrufende();
   assert.deepEqual([...ANRUF_FELDER], ["status", "endedAt", "summary"]);
   assert.deepEqual(ANRUF_FELDER_NUR_IN, { eingang: "src/store/anruf-ende.ts", ausnahmen: ERWARTETE_AUSNAHMEN });
