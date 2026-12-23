@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
@@ -149,5 +150,75 @@ test("das Ende eines Anrufs, dessen Zusammenfassung erst das Sprachmodell schrei
     );
   } finally {
     await modell.close();
+  }
+});
+
+const AUSGEHENDER_ANRUF = "anrufende_eine_lesung_aus";
+const AUSGEHENDES_GESPRAECH = "conv_eine_lesung_aus";
+
+const ausgehendesGespraech = () => ({
+  conversation_id: AUSGEHENDES_GESPRAECH,
+  status: "done",
+  transcript: [
+    { role: "agent", message: "Guten Tag, ich rufe wegen eines Termins an." },
+    { role: "user", message: "Donnerstag um zehn Uhr passt mir gut." },
+  ],
+  analysis: { call_successful: "success", transcript_summary: "Termin vereinbart." },
+  metadata: { call_duration_secs: 30, phone_call: { direction: "outbound", call_id: "otb_eine_lesung" } },
+});
+
+test("das Ende eines ausgehenden ElevenLabs-Anrufs liest den Kunden genau einmal fuer Auftragsurteil, Zusammenfassung und Aufbewahrung", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const modell = await starteAnbieterServer(({ res }) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(makeJsonMessage("msg_eine_lesung_aus")([text(JSON.stringify({ summary: "Termin am Donnerstag.", actionItems: [], objective_achieved: true }))])));
+  });
+  const elevenLabs = await starteAnbieterServer(({ res }) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(ausgehendesGespraech()));
+  });
+  try {
+    await mitHermes(
+      {
+        env: {
+          ...AUFBEWAHRUNG,
+          ANTHROPIC_BASE_URL: modell.url,
+          ANTHROPIC_API_KEY: "test-eine-lesung-key",
+          ELEVENLABS_API_BASE: elevenLabs.url,
+          ELEVENLABS_API_KEY: "test-eine-lesung-el-key",
+          ELEVENLABS_RESULT_POLL_MS: "100",
+          FRISTEN_TAKT_MS: "40",
+        },
+        seed: seedState({
+          calls: [
+            seedCall({
+              id: AUSGEHENDER_ANRUF,
+              costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+              goal: "Termin vereinbaren",
+              elevenlabsConversationId: AUSGEHENDES_GESPRAECH,
+            }),
+          ],
+        }),
+      },
+      async (srv) => {
+        await srv.sql("UPDATE settings SET allow_summaries = true WHERE tenant_id = $1", [TENANT]);
+        const anrufImSpeicher = async () => (await srv.leseSpeicher()).calls.find((call) => call.id === AUSGEHENDER_ANRUF);
+        const lesungen = await kundenlesungenWaehrend(srv, async () => {
+          await srv.sql("UPDATE call SET answered_at = now(), frist_abfrage_at = now() WHERE id = $1", [AUSGEHENDER_ANRUF]);
+          await srv.warteBis(t, async () => {
+            const stand = await srv.leseSpeicher();
+            const anruf = stand.calls.find((call) => call.id === AUSGEHENDER_ANRUF);
+            return anruf?.billedAt && stand.notifications.some((n) => n.callId === AUSGEHENDER_ANRUF);
+          });
+        });
+        const nachher = await anrufImSpeicher();
+        assert.equal(nachher.status, "completed", `Gegenprobe: der Anruf ist abgeschlossen (${nachher.failureReason})`);
+        assert.equal(nachher.summary, "Termin am Donnerstag.", "Gegenprobe: das Sprachmodell hat die Zusammenfassung fuer das Auftragsurteil geschrieben");
+        assert.ok(nachher.transcript.length > 0, "Gegenprobe: mit Zusammenfassung und erlaubtem Recht bleibt das Transkript");
+        assert.equal(lesungen, 1, "liest das Auftragsurteil den Kunden getrennt vom Abschluss, kann die zweite Lesung im Rueckfall das Transkript trotz geschriebener Zusammenfassung loeschen");
+      },
+    );
+  } finally {
+    await modell.close();
+    await elevenLabs.close();
   }
 });
