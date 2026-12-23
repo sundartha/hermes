@@ -4,7 +4,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EMERGENCY_SHORT_CODES, deniedPrefix, isDenied } from "../../src/begriffe/number-denylist.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
-import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/telephony/stt-profile.ts";
+import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/begriffe/stt-profile.ts";
 import { sttLocaleForVoiceProfile } from "../../src/telephony/voice-locale.ts";
 import {
   OUTAGE_VERDICT,

@@ -63,10 +63,10 @@ const NUTZT_MASTER = {
   elevenlabs: ["anrufe", "abrechnung"],
 };
 const BEGRIFFE_MASTER = {
-  quellen: ["src/begriffe/", "src/telephony/stt-profile.ts"],
+  quellen: ["src/begriffe/"],
   eingaenge: "alle",
   nutzt: [],
-  fachlogik: ["^src/begriffe/", "^src/telephony/stt-profile\\.[jt]s$"],
+  fachlogik: ["^src/begriffe/"],
 };
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 
