@@ -196,8 +196,7 @@ Am Ende verabschiedest du dich in einem Satz und rufst danach end_call auf.`,
       "Zitiere NIEMALS wörtlich, was dein Gegenüber gesagt hat, und nenne keine Namen, " +
       "Zahlen oder Details, die für die Entscheidung nicht nötig sind. " +
       "Eine Antwort ist NICHT garantiert: kommt keine, entscheidest du im Rahmen deines " +
-      "Mandats oder nimmst das Anliegen als Nachricht auf. " +
-      "Deckt dein Auftrag die Frage ab, entscheide selbst und rufe dieses Werkzeug NICHT auf.",
+      "Mandats oder nimmst das Anliegen als Nachricht auf.",
     getConsultQuestionParam: "Die Sachfrage, in eigenen Worten, ohne wörtliches Zitat",
     lookUpDescription:
       "Schlägt EINE kurze Sachfrage nach und ergänzt damit deinen HINTERGRUND. " +

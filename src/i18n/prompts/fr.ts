@@ -181,8 +181,7 @@ Clarifie la demande, résous-la directement si possible, sinon prends un message
       "Ne cite JAMAIS mot pour mot ce que ton interlocuteur a dit, et ne mentionne ni noms, " +
       "ni chiffres, ni détails dont la décision n'a pas besoin. " +
       "Une réponse n'est PAS garantie : s'il n'en vient aucune, décide dans le cadre de ton " +
-      "mandat ou consigne la demande comme un message. " +
-      "Si ta mission couvre la question, décide toi-même et n'appelle PAS cet outil.",
+      "mandat ou consigne la demande comme un message.",
     getConsultQuestionParam: "La question factuelle, avec tes propres mots, sans citation mot pour mot",
     lookUpDescription:
       "Consulte UNE brève question factuelle et complète ainsi ton CONTEXTE. " +

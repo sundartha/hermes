@@ -319,20 +319,23 @@ export function makeSelfServiceRoutes({
         const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
         const locale = seitenSprache(sprache);
         if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-        if (await hasActiveSubscription(store, tenant)) {
+        const zumPortal = async () => {
           const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
           if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
           audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
           return res.json({ url: portal.url });
-        }
+        };
+        if (await hasActiveSubscription(store, tenant)) return zumPortal();
         const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
         if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
         const { priceId } = voraussetzungen;
-        const { session, healed } = await neueCheckoutSitzung(
+        const neu = await neueCheckoutSitzung(
           { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
           (customerId) =>
             createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
         );
+        if (neu.bezahlt) return zumPortal();
+        const { session, healed } = neu;
         if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
         audit(
           "self_service_setup_checkout",

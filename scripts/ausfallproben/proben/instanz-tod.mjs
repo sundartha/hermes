@@ -1,5 +1,5 @@
 import { lokaleDatenbank } from "../datenbank.mjs";
-import { messeHealthz, warteBereit } from "../hermes-kind.mjs";
+import { messeHealthz, mitKind, warteBereit } from "../hermes-kind.mjs";
 import { starteMessweiche } from "../weiche.mjs";
 import { baueAuf } from "./postgres-neustart.mjs";
 
@@ -48,7 +48,7 @@ export async function instanzTod(kontext, SCHWELLE) {
   const { kinder } = await baueAuf(kontext, url, { anzahl: INSTANZEN });
   const [erstes, zweites] = kinder;
   if (kinder.length < INSTANZEN || !(await warteBereit(zweites)))
-    return rot(SCHWELLE, "Zwei Instanzen wurden nicht bereit");
+    return mitKind(kinder.at(-1), rot(SCHWELLE, "Zwei Instanzen wurden nicht bereit"));
   const messweiche = await starteMessweiche({
     zielPort: zweites.port,
     verzugMs: kontext.messVerzugMs,

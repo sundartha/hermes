@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reconcileOrphanAccounts } from "../../src/orphan-account-reconcile.js";
+import { reconcileOrphanAccounts } from "../../src/kundenkonto/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 

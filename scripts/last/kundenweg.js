@@ -5,7 +5,7 @@ import { randomBytes, sha256 } from "k6/crypto";
 import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
-import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN, teileVon } from "./bestand-stufen.mjs";
+import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -344,8 +344,7 @@ export function kundenweg(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, teil } = kunde.konfig.bestand;
-  const { kundenAb } = teileVon(stufe)[teil];
+  const { stufe, kundenAb } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);

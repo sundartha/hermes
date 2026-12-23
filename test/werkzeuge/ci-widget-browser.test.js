@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
+import { laeuft as laeuftWenn } from "../helpers/workflow-ausdruck.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const CI = readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8");
 const WORKFLOW = parse(CI);
@@ -195,14 +197,40 @@ test("tests bekommt seine Dateien aus der Liste von verteilung, in der die Widge
   assert.ok(!jobText("tests").includes(CHROMIUM_ACTION), "tests richtet kein Chromium ein");
 });
 
-test("wiederholung und mutation richten das feste Chromium nur bedingt ein", () => {
-  for (const name of ["wiederholung", "mutation"]) {
-    const einrichtung = schritte(name).find((schritt) => schritt.uses === CHROMIUM_ACTION);
-    assert.ok(einrichtung, `${name} kann vor Widget-Browserdateien das feste Chromium einrichten`);
-    assert.ok(einrichtung.if !== undefined, `${name} richtet das Chromium nur bei einem widget-relevanten PR ein`);
-    assert.match(String(einrichtung.if), /steps\.widget\.outputs\.betroffen == 'true'/, `${name} richtet das Chromium nur ein, wenn widget-browser die Änderung als betroffen meldet`);
+const CHROMIUM_IN_PR_JOBS = [
+  { name: "wiederholung", schritt: "tests" },
+  { name: "mutation", schritt: "src" },
+];
+
+test("Nur die Widget-Auswahl fragt pruefen.mjs widget-browser, ob die Änderung betroffen ist", () => {
+  for (const name of Object.keys(WORKFLOW.jobs).filter((eintrag) => eintrag !== AUSWAHL_JOB)) {
+    assert.doesNotMatch(jobText(name), /tools\/pruefen\.mjs widget-browser\b/, `Job ${name} rechnet die Betroffenheit selbst aus, statt sie von ${AUSWAHL_JOB} zu nehmen`);
+    for (const schritt of schritte(name)) {
+      assert.notEqual(schritt.name, "Betrifft die Änderung die Widget-Browsertests?", `Job ${name} hat noch den eigenen Schritt „${schritt.name}“`);
+    }
   }
-  assert.match(jobText("wiederholung"), /node tools\/pruefen\.mjs widget-browser\b/, "Die Wiederholung fragt widget-browser, ob die Änderung betroffen ist");
+});
+
+test("wiederholung und mutation richten das feste Chromium genau dann ein, wenn die Widget-Auswahl betroffen meldet und der Job etwas zu tun hat", () => {
+  for (const { name, schritt } of CHROMIUM_IN_PR_JOBS) {
+    assert.ok([job(name).needs].flat().includes(AUSWAHL_JOB), `${name} wartet auf ${AUSWAHL_JOB} und nimmt von dort, ob die Änderung betroffen ist`);
+    const chromium = schritte(name).filter((eintrag) => eintrag.uses === CHROMIUM_ACTION || /testbaenke-run\.mjs chrome-pruefen/.test(eintrag.run ?? ""));
+    assert.equal(chromium.length, 2, `${name} richtet das feste Chromium ein und prüft es`);
+    for (const geaendert of [undefined, "ja"]) {
+      for (const betroffen of ["true", "false"]) {
+        const kontext = {
+          github: EREIGNISSE.pullRequest("synchronize"),
+          inputs: HERMES_EINGABEN,
+          needs: { [AUSWAHL_JOB]: { result: "success", outputs: { betroffen } } },
+          steps: { [schritt]: { outputs: geaendert ? { geaendert } : {} } },
+        };
+        const erwartet = geaendert === "ja" && betroffen === "true";
+        for (const eintrag of chromium) {
+          assert.equal(laeuftWenn(eintrag.if, kontext), erwartet, `${name}, Schritt „${eintrag.name}“ bei geändert=${geaendert ?? "leer"}, ${AUSWAHL_JOB} betroffen=${betroffen}: läuft ${erwartet}`);
+        }
+      }
+    }
+  }
 });
 
 const FFMPEG_ACTION = "./.github/actions/ffmpeg";
