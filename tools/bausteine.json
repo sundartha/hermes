@@ -265,7 +265,9 @@
         "src/onboard-guard.js",
         "src/geo/",
         "src/routes/api-onboard.js",
-        "src/routes/_validation.ts"
+        "src/routes/_validation.ts",
+        "src/routes/abo-verwalten.ts",
+        "src/routes/billing-fehler.ts"
       ],
       "eingaenge": [
         "src/kundenkonto/eingang.ts"

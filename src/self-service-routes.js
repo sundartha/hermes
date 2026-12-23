@@ -22,6 +22,8 @@ import {
   statuszeileAusKopie,
   hasCardOnFile,
 } from "./billing/eingang.ts";
+import { asyncBilling, billingUnavailable } from "./routes/billing-fehler.ts";
+import { makeAboVerwaltenRoutes } from "./routes/abo-verwalten.ts";
 import { KUNDENZUSTAND } from "./begriffe/abrechnung.ts";
 import { nummerStatusText } from "./i18n/nummer-status-text.ts";
 import {
@@ -32,7 +34,6 @@ import {
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "./begriffe/plans.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "./portal-paths.js";
 import {
-  HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_SEE_OTHER,
@@ -99,19 +100,6 @@ function checkoutVoraussetzungen({ config, planSlug }) {
   if (!config.billing.stripeNumberSetupPriceId) return { fehler: { status: HTTP_SERVER_ERROR, error: "setup_price_unconfigured" } };
   return { priceId };
 }
-
-function asyncBilling(fn, onError) {
-  return async (req, res) => {
-    try {
-      await fn(req, res);
-    } catch (err) {
-      console.error(`self-service billing route failed: ${err.message}`);
-      if (!res.headersSent) onError(res);
-    }
-  };
-}
-
-const billingUnavailable = (res) => res.status(HTTP_BAD_GATEWAY).json({ error: "billing_unavailable" });
 
 const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
@@ -214,6 +202,8 @@ export function makeSelfServiceRoutes({
   const abgleichDienste = (req) => ({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
+
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, konto: bereiche.konto, billing, config }));
 
   router.get("/api/self-service/state", webAuthMw, async (req, res, next) => {
     const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);

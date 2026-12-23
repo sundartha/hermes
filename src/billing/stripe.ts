@@ -65,6 +65,7 @@ const EREIGNISSE_JE_SEITE = "100";
 const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
+const INVOICES_PATH = "/v1/invoices";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
@@ -178,6 +179,21 @@ async function leseEreignisSeite(seitSekunden: number, nach: string | null) {
   assertOk(res, "listEvents");
   const json: StripeAntwort = await res.json().catch(() => ({}));
   return { ereignisse: EREIGNIS_SEITE.parse(json.data), weitere: json.has_more === true };
+}
+
+async function stripeJson(
+  op: string,
+  pfad: string,
+  { method = "GET", body }: { method?: string; body?: URLSearchParams } = {},
+): Promise<StripeAntwort> {
+  const res = await anfrage(url(pfad), {
+    method,
+    headers: authHeaders(),
+    ...(body ? { body } : {}),
+    fristMs: STRIPE_LESEN_FRIST_MS,
+  });
+  await assertOkWithDetail(res, op);
+  return res.json();
 }
 
 type PortalAblauf = { abo: string } | ProWechsel;
@@ -361,6 +377,29 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       if (!seite.weitere || !letztes) return alle;
       nach = letztes.id;
     }
+  },
+
+  async retrieveSubscriptionDetails(subscriptionId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams([
+      ["expand[]", "schedule"],
+      ["expand[]", "default_payment_method"],
+      ["expand[]", "customer.invoice_settings.default_payment_method"],
+    ]);
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}?${abfrage.toString()}`;
+    return stripeJson("retrieveSubscriptionDetails", pfad);
+  },
+
+  async listCustomerInvoices(customerId: string): Promise<unknown> {
+    const abfrage = new URLSearchParams({ customer: customerId, limit: "100" });
+    const json = await stripeJson("listCustomerInvoices", `${INVOICES_PATH}?${abfrage.toString()}`);
+    return json.data;
+  },
+
+  async previewNextInvoice(quelle: { subscription: string } | { schedule: string }): Promise<unknown> {
+    return stripeJson("previewNextInvoice", `${INVOICES_PATH}/create_preview`, {
+      method: "POST",
+      body: new URLSearchParams(quelle),
+    });
   },
 
   async retrieveSubscription(subscriptionId: string) {
