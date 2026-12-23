@@ -9,25 +9,26 @@ interface Zeile {
   tenant_id?: string;
 }
 
-interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+interface Verbindung<Reihe extends Zeile> {
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Reihe[] }>;
 }
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+interface Laeufer<Reihe extends Zeile> {
+  withClient: <T>(arbeit: (client: Verbindung<Reihe>) => Promise<T>) => Promise<T>;
 }
 
-interface Auftrag<Ergebnis> {
+interface Auftrag<Ergebnis, Reihe extends Zeile> {
   art: string;
   bis?: string | null;
-  arbeit: (client: Verbindung, tenantId: string) => Promise<Ergebnis>;
+  arbeit: (client: Verbindung<Reihe>, tenantId: string) => Promise<Ergebnis>;
   naechstesSql: string;
+  werte?: unknown[];
   genug?: (ergebnis: Ergebnis) => boolean;
 }
 
-export async function jeMandantMitArbeit<Ergebnis>(
-  runner: Laeufer,
-  { art, bis = null, arbeit, naechstesSql, genug = () => false }: Auftrag<Ergebnis>,
+export async function jeMandantMitArbeit<Ergebnis, Reihe extends Zeile = Zeile>(
+  runner: Laeufer<Reihe>,
+  { art, bis = null, arbeit, naechstesSql, werte = [], genug = () => false }: Auftrag<Ergebnis, Reihe>,
 ): Promise<Ergebnis[]> {
   return runner.withClient(async (client) => {
     const { rows } = await client.query(FINDEN_SQL, [art, bis]);
@@ -37,8 +38,8 @@ export async function jeMandantMitArbeit<Ergebnis>(
         const arbeitsErgebnis = await arbeit(client, tenantId);
         const { rows: gesperrt } = await client.query(SPERREN_SQL, [art, tenantId]);
         if (gesperrt.length === 0) return arbeitsErgebnis;
-        await client.query(setzenSql(naechstesSql), [art, tenantId]);
-        await client.query(loeschenSql(naechstesSql), [art, tenantId]);
+        await client.query(setzenSql(naechstesSql), [art, tenantId, ...werte]);
+        await client.query(loeschenSql(naechstesSql), [art, tenantId, ...werte]);
         return arbeitsErgebnis;
       });
       ergebnisse.push(ergebnis);

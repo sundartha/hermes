@@ -171,6 +171,7 @@ const starteLauf = ({ srv }) => srv.child.kill("SIGUSR2");
 
 async function einLauf(dienst) {
   await dienst.srv.sql("DELETE FROM anruf_kosten WHERE call_id = $1", [LAUFENDE]);
+  await setzeZeiten(dienst.srv, LAUFENDE, { endeVorSekunden: ZWEIEINHALB_MINUTEN_S });
   starteLauf(dienst);
   await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
 }
@@ -221,6 +222,7 @@ test("anrufkosten-fehlen: scheitert Lesen oder Schreiben der Datenbank im Lauf, 
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 2 }, "das Lesen der offenen Anrufe scheitert");
     await srv.sql("ALTER TABLE anruf_kosten_weg RENAME TO anruf_kosten");
 
+    await srv.sql(VERMERK_ANLEGEN, ["ki_beim_lesefehler", BOOTSTRAP_TENANT_ID, MODELL, "nutzung", EINE_STUNDE_H]);
     await srv.sql("ALTER TABLE anruf_ki_offen RENAME TO anruf_ki_offen_weg");
     await einLauf(dienst);
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 3 }, "das Lesen der KI-Vermerke scheitert, die Anrufe laufen weiter");

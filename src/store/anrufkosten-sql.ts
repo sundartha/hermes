@@ -1,7 +1,7 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
-const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.direction, call.to_e164, call.answered_at,
     call.answered_unclear_reason, call.ended_at, call.elevenlabs_conversation_id,
     anruf_kosten.call_id IS NOT NULL AS zeile_vorhanden
@@ -22,6 +22,12 @@ const KI_ABLEGEN_SQL = `INSERT INTO anruf_ki_kosten (${KI_FELDER}, kosten_mikro_
 const KI_VERMERK_LOESCHEN_SQL = `DELETE FROM anruf_ki_offen WHERE id = $1 AND tenant_id = $2`;
 const KI_VORMERKEN_SQL = `INSERT INTO anruf_ki_offen (${KI_FELDER}, grund)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`;
+const KI_NAECHSTES_SQL = `SELECT min(erfasst_am::timestamptz) AS ab FROM anruf_ki_offen`;
+const KOSTEN_NAECHSTES_SQL = `SELECT min(CASE WHEN anruf_kosten.call_id IS NULL THEN anruf_frist_lesbar(call.ended_at, '-infinity')
+    ELSE anruf_frist_lesbar(call.ended_at, '-infinity') + ($5::timestamptz - $6::timestamptz) END) AS ab
+  FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
+  WHERE call.status <> $3 AND call.ended_at >= $4 COLLATE "C"
+    AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_geprueft_am IS NULL)`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen WHERE tenant_id = $1 ORDER BY erfasst_am ASC`;
 
 interface KiZeile {
@@ -163,24 +169,31 @@ export function makePostgresAnrufkosten(runner: Runner): Anrufkosten {
         [KI_VERMERK_LOESCHEN_SQL, [antwort.id, antwort.tenantId]],
       ]),
     kiAntwortVormerken: (antwort, grund) => imKontext(antwort.tenantId, KI_VORMERKEN_SQL, [...kiWerte(antwort), grund]),
-    offeneKiAntworten: () =>
-      runner.withClient(async (client) => {
-        const offene: OffeneKiAntwort[] = [];
-        for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          const { rows } = await imMandantenArbeit(client, { tenantId: id }, () => client.query(KI_OFFEN_SQL, [id]));
-          offene.push(...rows.map(zuKiAntwort));
-        }
-        return offene;
-      }),
-    offeneAnrufe: ({ seitIso, bisIso, reifBisIso }) =>
-      runner.withClient(async (client) => {
-        const offene: OffenerAnruf[] = [];
-        for (const { id } of (await client.query(MANDANTEN_SQL)).rows) {
-          const { rows } = await imMandantenArbeit(client, { tenantId: id }, () => client.query(OFFENE_SQL, [id, ANRUF_AKTIV, seitIso, bisIso, reifBisIso]));
-          offene.push(...rows.map(zuAnruf));
-        }
-        return offene;
-      }),
+    offeneKiAntworten: async () =>
+      (
+        await jeMandantMitArbeit(runner, {
+          art: "ki_offen",
+          bis: "infinity",
+          arbeit: async (client, tenantId) => {
+            const { rows } = await client.query(KI_OFFEN_SQL, [tenantId]);
+            return rows.map(zuKiAntwort);
+          },
+          naechstesSql: KI_NAECHSTES_SQL,
+        })
+      ).flat(),
+    offeneAnrufe: async ({ seitIso, bisIso, reifBisIso }) =>
+      (
+        await jeMandantMitArbeit(runner, {
+          art: "kosten",
+          bis: bisIso,
+          arbeit: async (client, tenantId) => {
+            const { rows } = await client.query(OFFENE_SQL, [tenantId, ANRUF_AKTIV, seitIso, bisIso, reifBisIso]);
+            return rows.map(zuAnruf);
+          },
+          naechstesSql: KOSTEN_NAECHSTES_SQL,
+          werte: [ANRUF_AKTIV, seitIso, bisIso, reifBisIso],
+        })
+      ).flat(),
     ablegen: async (zeile) => {
       await imKontext(zeile.tenantId, ABLEGEN_SQL, [
         zeile.callId, zeile.tenantId, zeile.elevenlabsMikroUsd, zeile.geprueft, zeile.telnyxMinuten, zeile.telnyxMikroUsd,
