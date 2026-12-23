@@ -195,3 +195,35 @@ test("8438: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAns
   assert.equal(a.anrufHierBewacht(anderer.id), true, "ein anderer Anruf desselben Kunden bleibt bewacht");
   assert.equal(a.bewachteAnrufe().map((eintrag) => eintrag.id).includes(anderer.id), true);
 });
+
+const ANRUFZEILE_LESEN = "SELECT * FROM call WHERE id = $1";
+
+function runnerLoeschtVorZeileLesen(db) {
+  let scharf = false;
+  let geloescht = false;
+  const runner = {
+    withClient: (fn) => fn({
+      query: async (text, params) => {
+        if (scharf && !geloescht && text === ANRUFZEILE_LESEN) {
+          geloescht = true;
+          await db.query(`DELETE FROM call WHERE id = $1`, [params[0]]);
+        }
+        return db.query(text, params);
+      },
+      exec: (sql) => db.exec(sql),
+    }),
+  };
+  return { runner, scharf: () => { scharf = true; }, geloescht: () => geloescht };
+}
+
+test("8455: verschwindet die Anrufzeile zwischen Schluesselsuche und Lesen der Zeile, liefert leseCall null statt eines Fehlers", async () => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  await mitKunde(db);
+  const { runner, scharf, geloescht } = runnerLoeschtVorZeileLesen(db);
+  const a = makePgStore(runner);
+  await a.init();
+  const call = await legeAn(a);
+  scharf();
+  assert.equal(await a.leseCall(call.id), null, "ein Anruf, dessen Zeile weg ist, gilt als nicht vorhanden");
+  assert.equal(geloescht(), true, "die Zeile muss genau vor dem Lesen der Anrufzeile geloescht worden sein");
+});

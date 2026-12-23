@@ -177,14 +177,14 @@ function searchesToBook(provider, providerTurn) {
   return provider.searchCount(providerTurn) ?? config.research.researchMaxUses;
 }
 
-function bookAbortedAttempt({ err, tenantId, promptChars }) {
+async function bookAbortedAttempt({ err, tenantId, promptChars }) {
   if (!attemptReachedProvider(err)) return;
   const usage = estimatedAbortUsage({
     promptChars,
     maxTokens: BRIEFING_MAX_TOKENS,
     billingModelId: config.llm.briefingModel,
   });
-  bookEstimatedTokenUsage({ tenantId, usage });
+  await bookEstimatedTokenUsage({ tenantId, usage });
   console.warn(
     `[precall-briefing] geschaetzte Kosten gebucht (grund=${err.reason}, ` +
       `in~${usage.inputUncachedTokens}, out~${usage.outputTokens})`,
@@ -219,9 +219,9 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
       toolChoice: tooling.toolChoice,
     });
   } catch (err) {
-    bookAbortedAttempt({ err, tenantId, promptChars: system.length + userText.length });
+    await bookAbortedAttempt({ err, tenantId, promptChars: system.length + userText.length });
     if (attemptReachedProvider(err))
-      bookResearchSearchFee({ tenantId, searches: searchesToBook(provider, undefined) });
+      await bookResearchSearchFee({ tenantId, searches: searchesToBook(provider, undefined) });
     const grund = isFristAblauf(err) ? "timeout" : fehlerText(err) || String(err);
     console.warn(`[precall-briefing] uebersprungen: ${grund}`);
     return null;
@@ -229,7 +229,7 @@ export async function fetchPrecallBriefing({ objective, ownerNotes, constraints,
   await bookTokenUsage({ tenantId, callId: null, usage: turn.usage });
   await kiAntwortErfassen({ tenantId, callId, zweck: "briefing", usage: turn.usage });
   const searches = searchesToBook(provider, turn.providerTurn);
-  bookResearchSearchFee({ tenantId, searches });
+  await bookResearchSearchFee({ tenantId, searches });
   if (provider)
     console.warn(
       `[precall-briefing] recherche (suchen=${searches}, ` +

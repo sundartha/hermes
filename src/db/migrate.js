@@ -317,8 +317,8 @@ export function demoCalendar() {
 }
 
 export async function seedDefaults(db, tenantId) {
-  await db.query(
-    `INSERT INTO tenant (id, status) VALUES ($1, '${TENANT_STATUS.ACTIVE}') ON CONFLICT DO NOTHING`,
+  const neu = await db.query(
+    `INSERT INTO tenant (id, status) VALUES ($1, '${TENANT_STATUS.ACTIVE}') ON CONFLICT DO NOTHING RETURNING id`,
     [tenantId],
   );
 
@@ -345,9 +345,8 @@ export async function seedDefaults(db, tenantId) {
     ],
   );
 
-  await db.query(`INSERT INTO usage (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING`, [
-    tenantId,
-  ]);
+  if (neu.rows.length)
+    await db.query(`INSERT INTO usage (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING`, [tenantId]);
 
   const existing = await db.query(`SELECT 1 FROM calendar_event WHERE tenant_id = $1 LIMIT 1`, [
     tenantId,

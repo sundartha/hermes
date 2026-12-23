@@ -378,7 +378,7 @@ async function executeLookup({
   }
   const bereiche = speicherBereiche(store);
   const seq = await store.recordCallLookup(call.id, query);
-  bookLookupSearchFee({ tenantId: call.tenantId });
+  await bookLookupSearchFee({ tenantId: call.tenantId });
   const startedAt = jetztMs();
   const result = await provider.searchFacts({ query, timeoutMs: EL_LOOKUP_TIMEOUT_MS });
   const facts = result.ok ? lookupFactsFrom(result.facts) : [];

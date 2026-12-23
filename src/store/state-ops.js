@@ -275,7 +275,6 @@ export function createCall(
     actionItemIds: [],
   };
   s.calls.unshift(call);
-  usageFor(s, call.tenantId).calls++;
   return call;
 }
 

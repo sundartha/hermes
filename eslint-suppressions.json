@@ -770,12 +770,12 @@
   },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 9
+      "count": 7
     }
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 5
     }
   },
   "test/gemeinsam/usage-correction-booking.test.js": {
