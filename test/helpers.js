@@ -28,13 +28,14 @@ import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
 import { laufendeAusgaben } from "./gemeinsam/instanz-ausgabe.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeDefaultState } from "../src/store/state-ops.js";
+import { defaultSettings } from "../src/store.js";
 import * as stateOps from "../src/store/state-ops.js";
 import {
   SIP_PASSWORD_MIN_LENGTH,
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
 } from "../src/begriffe/inbound-path-decision.ts";
 
-const DEFAULT_GREETING = makeDefaultState().settings[BOOTSTRAP_TENANT_ID].greeting;
+const DEFAULT_GREETING = defaultSettings().greeting;
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export { MCP_STDIO_ARGS };
@@ -449,7 +450,7 @@ export function kundeAusZustand(state, tenantId) {
   const felder = Object.fromEntries(KUNDENFELDER.map((feld) => [feld, tenant[feld] ?? null]));
   return {
     ...felder,
-    settings: state.settings ? stateOps.settingsFor(state, tenantId) : {},
+    settings: state.settings ? (state.settings[tenantId] ?? defaultSettings()) : {},
     profile: state.profiles?.[tenantId] ?? null,
   };
 }

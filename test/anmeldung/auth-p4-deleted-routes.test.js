@@ -12,6 +12,16 @@ const postJson = (url, body) =>
     body: JSON.stringify(body),
   });
 
+async function agentName(srv, tenantId) {
+  const { rows } = await srv.sql(`SELECT agent_name FROM settings WHERE tenant_id = $1`, [tenantId]);
+  return rows[0].agent_name;
+}
+
+async function hatProfil(srv, tenantId) {
+  const { rows } = await srv.sql(`SELECT tenant_id FROM profile WHERE tenant_id = $1`, [tenantId]);
+  return rows.length === 1;
+}
+
 function assertRouteEntfernt(res) {
   assert.equal(res.status, 404, "Route muss weg sein");
   assert.ok(
@@ -26,7 +36,7 @@ test("AUTH-P4-1: POST /api/settings ist entfernt - 404 ohne Handler-Antwort, kei
     const res = await postJson(`${srv.localUrl}/api/settings`, { agentName: "Gekapert" });
     assertRouteEntfernt(res);
     assert.equal(
-      (await srv.leseSpeicher()).settings[BOOTSTRAP_TENANT_ID].agentName,
+      await agentName(srv, BOOTSTRAP_TENANT_ID),
       "Hermes",
       "kein Schreibzugriff - der Owner-Bucket bleibt beim Default",
     );
@@ -100,7 +110,7 @@ test("AUTH-P4-5: POST /api/profiles kann kein unrestricted-Profil mehr anlegen (
     });
     assertRouteEntfernt(res);
     assert.equal(
-      "t_p4_angreifer" in (await srv.leseSpeicher()).profiles,
+      await hatProfil(srv, "t_p4_angreifer"),
       false,
       "kein Profil angelegt - der Vektor ist geschlossen",
     );
@@ -117,7 +127,7 @@ test("AUTH-P4-6: DELETE /api/profiles/:tenantId ist entfernt - vorhandenes Profi
     const res = await abrufMitFrist(`${srv.localUrl}/api/profiles/t_p4_bestand`, { method: "DELETE" });
     assertRouteEntfernt(res);
     assert.equal(
-      "t_p4_bestand" in (await srv.leseSpeicher()).profiles,
+      await hatProfil(srv, "t_p4_bestand"),
       true,
       "das vorhandene Profil bleibt bestehen",
     );

@@ -5,7 +5,6 @@ import {
   makeDefaultState,
   registerTenant,
   setTenantSubscription,
-  setProfile,
   tenantSubscription,
   setKycLevel,
   kycReached,
@@ -23,11 +22,19 @@ const KEIN_PREIS_IM_KATALOG = "price_unbekannt";
 const PROFIL_FELDER = 8;
 const HTTP_OK = 200;
 
-function storeOn(s) {
+function profilAblage(profile) {
+  return async (key, patch) => {
+    const sauber = sanitizeProfile(patch);
+    profile.set(key, { ...(profile.get(key) ?? {}), ...sauber });
+    return { profile: profile.get(key), changed: Object.keys(sauber) };
+  };
+}
+
+function storeOn(s, profile = new Map()) {
   return {
     setKycLevel: (t, l) => setKycLevel(s, t, l),
     tenantSubscription: (t) => tenantSubscription(s, t),
-    setProfile: (key, patch) => setProfile(s, key, patch),
+    setProfile: profilAblage(profile),
     findTenantBySubscription: () => null,
     tenantExists: (tenant) => tenantExists(s, tenant),
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
@@ -63,10 +70,11 @@ test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle 8 
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
+  const profile = new Map();
   const acc = fakeAccounts();
   const auditZeilen = [];
   const antwort = await bezahltMitTarif(t, {
-    store: storeOn(s),
+    store: storeOn(s, profile),
     accounts: acc,
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     audit: (aktion, _anfrage, detail) => auditZeilen.push([aktion, detail]),
@@ -75,8 +83,8 @@ test("bezahlter Checkout provisioniert das Tier-Profil auf die tenantId (alle 8 
 
   assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen");
 
-  assert.deepEqual(s.profiles["t_a"], planProfileFor("starter"));
-  assert.equal(s.profiles["t_a"].maxCallsPerHour, null);
+  assert.deepEqual(profile.get("t_a"), planProfileFor("starter"));
+  assert.equal(profile.get("t_a").maxCallsPerHour, null);
   assert.deepEqual(
     auditZeilen.filter(([aktion]) => aktion === "stripe_webhook_activate").map(([, detail]) => detail.split(" ")[1]),
     [`profile=ok:${PROFIL_FELDER}`],
@@ -89,26 +97,27 @@ test("vorbestehendes unrestricted=true + allowedNumbers -> nach Aktivierung fals
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "business" });
-  s.profiles["t_a"] = { unrestricted: true, allowedNumbers: ["+491701234567"], maxCallsPerHour: 99 };
+  const profile = new Map([["t_a", { unrestricted: true, allowedNumbers: ["+491701234567"], maxCallsPerHour: 99 }]]);
   await bezahltMitTarif(t, {
-    store: storeOn(s),
+    store: storeOn(s, profile),
     accounts: fakeAccounts(),
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     tarif: "business",
     tenant: "t_a",
   });
-  assert.equal(s.profiles["t_a"].unrestricted, false);
-  assert.deepEqual(s.profiles["t_a"].allowedNumbers, []);
-  assert.equal(s.profiles["t_a"].maxCallsPerHour, null);
+  assert.equal(profile.get("t_a").unrestricted, false);
+  assert.deepEqual(profile.get("t_a").allowedNumbers, []);
+  assert.equal(profile.get("t_a").maxCallsPerHour, null);
 });
 
 test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, keine Aktivierung, kein Profil", async (t) => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
+  const profile = new Map();
   const acc = fakeAccounts();
   const auditZeilen = [];
   const antwort = await bezahltMitTarif(t, {
-    store: storeOn(s),
+    store: storeOn(s, profile),
     accounts: acc,
     provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     audit: (aktion) => auditZeilen.push(aktion),
@@ -120,7 +129,7 @@ test("Preis ohne Tarif im Katalog -> Abgleich weiss nicht: Meldung angenommen, k
   assert.deepEqual(auditZeilen.filter((aktion) => aktion === "stripe_webhook_activate"), [], "ohne Tarif keine Freischaltung");
   assert.deepEqual(acc.calls.setStatus, []);
   assert.equal(kycReached(s, "t_a", KYC_OUTBOUND_MIN), false, "ohne Tarif laeuft die Aktivierung nicht (kein KYC)");
-  assert.equal(Object.keys(s.profiles).length, 0);
+  assert.equal(profile.size, 0);
 });
 
 test("Webhook-ACTIVATE mit plan_slug provisioniert identisch (auf die tenantId)", async () => {
@@ -129,5 +138,5 @@ test("Webhook-ACTIVATE mit plan_slug provisioniert identisch (auf die tenantId)"
   store.save();
   await store.drainFlushes();
   await abgleichMitAbos({ tenant: "t_a", store, abos: [stripeAbo({ id: "sub_1", tarif: "business" })], accounts: fakeAccounts() });
-  assert.deepEqual(store.load().profiles["t_a"], planProfileFor("business"));
+  assert.deepEqual((await store.kunde("t_a")).profile, planProfileFor("business"));
 });

@@ -134,7 +134,11 @@ test("SA-4: eingehender Anruf startet auf Englisch, egal was fuer Mandant, Einst
   const { call, store } = baueInitZustand();
   const state = store.load();
   state.tenants[0].ownerName = OWNER_NAME;
-  state.settings = { ...state.settings, [state.tenants[0].id]: { language: GESPEICHERT } };
+  const kontextOhneSprache = store.tenantContext;
+  store.tenantContext = async (id) => {
+    const kontext = await kontextOhneSprache(id);
+    return { ...kontext, settings: { ...kontext.settings, language: GESPEICHERT } };
+  };
   state.numbers[0].language = GESPEICHERT;
   call.language = undefined;
   const app = express();

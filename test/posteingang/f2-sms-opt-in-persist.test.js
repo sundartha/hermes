@@ -11,7 +11,7 @@ test("Default true (Bestandsverhalten) in defaultSettings()", () => {
 
 test("pg: frischer Owner-Bucket traegt den Default true", async () => {
   const { store } = await makePgTestStore();
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].smsSummaryOptIn, true);
+  assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.smsSummaryOptIn, true);
 });
 
 test("pg: smsSummaryOptIn round-trippt (set false -> save -> reopen -> false), M1", async () => {
@@ -22,7 +22,7 @@ test("pg: smsSummaryOptIn round-trippt (set false -> save -> reopen -> false), M
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
-    reopened.load().settings[BOOTSTRAP_TENANT_ID].smsSummaryOptIn,
+    (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.smsSummaryOptIn,
     false,
     "false ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
   );
@@ -32,7 +32,7 @@ test("updateSettings: Nicht-Boolean wird abgelehnt (Typcheck), Default bleibt", 
   const { store } = await makePgTestStore();
   await store.updateSettings(BOOTSTRAP_TENANT_ID, { smsSummaryOptIn: "nein" });
   assert.equal(
-    store.load().settings[BOOTSTRAP_TENANT_ID].smsSummaryOptIn,
+    (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.smsSummaryOptIn,
     true,
     "String abgelehnt (typeof-Check) -> Default true bleibt",
   );

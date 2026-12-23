@@ -6,6 +6,7 @@ import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
 import { makeElevenLabsOutbound } from "../src/elevenlabs/outbound.js";
 import * as ops from "../src/store/state-ops.js";
+import { defaultSettings } from "../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../src/utils/timer.ts";

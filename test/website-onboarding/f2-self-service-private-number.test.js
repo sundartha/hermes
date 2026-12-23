@@ -100,7 +100,7 @@ test("(a) gueltige Nummer -> 200, normalisierte E.164 am Record, NICHT in settin
       "+491701234567",
       "normalisiert am Record (M3)",
     );
-    const settings = s.store.load().settings[TENANT_B] || {};
+    const { settings } = await s.store.kunde(TENANT_B);
     assert.equal("privateNumber" in settings, false, "privateNumber NIE in settings");
   } finally {
     await s.close();

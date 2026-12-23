@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 
 const MANDANT = "t_tausch_offen";
 const ALTE_NUMMER_ID = "num_alt";
@@ -46,6 +46,7 @@ test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausc
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: MANDANT, status: "active" });
+  await legeMandantAn(store, MANDANT);
   state.numbers.push({
     id: ALTE_NUMMER_ID,
     tenantId: MANDANT,

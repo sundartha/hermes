@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { runNummerntausch, starteNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -68,8 +68,10 @@ function logZeilen() {
 async function mandant(tenantId, e164 = null, nummer = {}) {
   const { store } = aktuellerSpeicher;
   const state = store.load();
-  if (!state.tenants.some((eintrag) => eintrag.id === tenantId))
+  if (!state.tenants.some((eintrag) => eintrag.id === tenantId)) {
     state.tenants.push({ id: tenantId, status: "active" });
+    await legeMandantAn(store, tenantId);
+  }
   if (e164)
     state.numbers.push({
       id: `num_${tenantId}`,
@@ -481,7 +483,7 @@ test("Kriterium 11 beim Start: PROVISIONING_ENABLED=false loest keine Telnyx-Anf
 
 test("Der Start scheitert nicht, wenn der Tausch insgesamt abbricht", async () => {
   const store = await neuerLauf();
-  store.nummerntauschKandidaten = () => {
+  store.load = () => {
     throw new Error("Speicher kaputt");
   };
   const fehler = [];
