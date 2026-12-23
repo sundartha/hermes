@@ -27,7 +27,6 @@ const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
 const STARTNUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, country)
   VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING *`;
-const KYC_ERGAENZEN_SQL = `UPDATE tenant SET kyc_level = COALESCE(kyc_level, $2) WHERE id = $1 RETURNING kyc_level`;
 const AUFTRAG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at, instanz)
   VALUES ($1, $2, $3, $4, $5, $6, 0, NULL, $7, $8) ON CONFLICT DO NOTHING`;
 const AUFTRAG_LESEN_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 AND idempotency_key = $2`;
@@ -127,11 +126,10 @@ async function anmelden(client, optionen, { zeile, eingabe }) {
   return { ...gebucht, kunde, festhalten: true };
 }
 
-async function startnummerAnlegen(client, { tenantId, number, kycStufe }) {
-  const kunde = kycStufe ? (await client.query(KYC_ERGAENZEN_SQL, [tenantId, kycStufe])).rows[0] : null;
+async function startnummerAnlegen(client, { tenantId, number }) {
   const werte = number && [number.id, tenantId, number.e164, number.provider, number.status, number.country];
   const zeile = werte ? (await client.query(STARTNUMMER_SQL, werte)).rows[0] : null;
-  return { kycLevel: kunde?.kyc_level ?? null, zeile };
+  return zeile;
 }
 
 async function aktiveSperren(client, tenantId, e164) {
@@ -326,12 +324,12 @@ export function macheNummernSql({ freigabeSql, einreihen, runner, anleger, zeile
         (client) => anleger.anlegen(client, [neuerMandant(eingabe)]),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
-      const { kycLevel, zeile } = await unterSperre(
+      const zeile = await unterSperre(
         eingabe.tenantId,
         (client) => startnummerAnlegen(client, eingabe),
         mandant && ((client) => anleger.anlegen(client, [mandant])),
       );
-      return { kycLevel, nummer: zeile ? zeileZuNummer(zeile) : null };
+      return zeile ? zeileZuNummer(zeile) : null;
     },
     ersatzSpurEintragen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEintragen(client, eingabe)),
     ersatzSpurEntfernen: (eingabe) => unterSperre(eingabe.tenantId, (client) => ersatzSpurEntfernen(client, eingabe)),
