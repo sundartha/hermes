@@ -1,4 +1,4 @@
-import { gueltigerZeitpunkt, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
+import { gegenseitenTexte, gueltigerZeitpunkt, nurTelefonmenue, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
 import { CONTENT_GUARDRAIL, PROVIDER_ERROR, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
 
 export const RESULT_STATE = Object.freeze({
@@ -30,22 +30,8 @@ interface AnrufSicht {
   transcript: readonly { role?: string; text?: string }[];
 }
 
-const AGENT_ROLE = "agent";
-
 function nichtErledigt(grund: string): ErgebnisZustand {
   return { result_state: RESULT_STATE.NOT_DONE, result_reason: grund };
-}
-
-function gegenseitenTexte(transcript: AnrufSicht["transcript"]): string[] {
-  const texte: string[] = [];
-  for (const zeile of transcript) {
-    if (zeile.role !== AGENT_ROLE && typeof zeile.text === "string" && zeile.text.trim() !== "") texte.push(zeile.text);
-  }
-  return texte;
-}
-
-export function nurTelefonmenue(transcript: AnrufSicht["transcript"]): boolean {
-  return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
 }
 
 function urteilZustand(call: AnrufSicht): ErgebnisZustand {

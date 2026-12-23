@@ -6,7 +6,7 @@ import { jetztMs } from "../utils/zeitquelle.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
-import { nurTelefonmenue } from "../anrufe/ergebnis-zustand.ts";
+import { nurTelefonmenue } from "../begriffe/call-result.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
