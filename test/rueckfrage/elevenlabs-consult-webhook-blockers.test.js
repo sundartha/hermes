@@ -4,7 +4,7 @@ import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
 import { CONSULT_POLL_HOLD_MS, MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -50,22 +50,34 @@ const BEANTWORTBAR_ENV = Object.freeze({
   EL_CONSULT_ANSWER_MS: String(ANTWORT_OFFEN_MS),
 });
 
+const PLATZ_BELEGT_MS = ANTWORTFRIST_MS;
+const PLATZ_BELEGT_ENV = Object.freeze({
+  ...WEBHOOK_ENV,
+  CONSULT_OPEN_MS: String(PLATZ_BELEGT_MS),
+  EL_CONSULT_DELIVERY_MS: String(PLATZ_BELEGT_MS),
+  EL_CONSULT_ANSWER_MS: String(PLATZ_BELEGT_MS),
+});
+
 const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
 const PARALLELE_AUFRUFE = 8;
 
-const post = (srv, body, headers = {}) =>
-  abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
+const post = (srv, body, { headers = {}, wartezeitMs = 0 } = {}) =>
+  abrufMitFrist(
+    `${srv.localUrl}${CONSULT_PATH}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    },
+    { wartezeitMs },
+  );
 
-const withToken = (srv, conversationId) =>
+const withToken = (srv, conversationId, { wartezeitMs } = {}) =>
   post(
     srv,
     { conversation_id: conversationId, question: QUESTION },
-    { [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
+    { headers: { [TOOL_TOKEN_HEADER]: TOOL_TOKEN }, wartezeitMs },
   );
 
 const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
@@ -276,10 +288,12 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
 });
 
 test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", async (ctx) => {
-  const srv = await starteHermesAufPglite({ env: WEBHOOK_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufPglite({ env: PLATZ_BELEGT_ENV, seed: outboundSeed() });
   try {
     const antworten = await Promise.all(
-      Array.from({ length: PARALLELE_AUFRUFE }, () => withToken(srv, OUTBOUND_CONVERSATION_ID)),
+      Array.from({ length: PARALLELE_AUFRUFE }, () =>
+        withToken(srv, OUTBOUND_CONVERSATION_ID, { wartezeitMs: PLATZ_BELEGT_MS }),
+      ),
     );
     const angenommen = antworten.filter((res) => res.ok).length;
 
