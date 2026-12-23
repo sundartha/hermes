@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { makeFristenLauf, starteFristenTakt } from "../../src/telephony/fristen-lauf.ts";
+import { makeFristenLauf, starteFristenTakt } from "../../src/anrufe/eingang.ts";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
