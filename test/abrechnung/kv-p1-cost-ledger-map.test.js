@@ -4,12 +4,8 @@ import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import {
-  makeDefaultState,
-  usageOf,
-  recordTenantTtsCharacters,
-  aiCostCents,
-} from "../../src/store/state-ops.js";
+import { makeDefaultState, usageOf, recordTtsCharacters, aiCostCents } from "../../src/store/state-ops.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { COST_LEDGER_MAP } from "../../src/billing/cost-ledger-map.ts";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -19,6 +15,7 @@ const MONTHLY_RENT_CENTS = 92;
 const RESEARCH_FEE_CENTS_FIXTURE = 3;
 const LOOKUP_FEE_CENTS_FIXTURE = 4;
 const TTS_CHARACTERS_FIXTURE = 42;
+const TTS_QUOTA_CFG = Object.freeze({ ttsCharacterQuota: 1000, ttsCharacterQuotaWarnPercent: 75, ttsQuotaCycleAnchorDay: 1 });
 const AI_TOKEN_MODEL = "claude-haiku-4-5";
 const AI_TOKEN_TURN = Object.freeze({
   inputUncachedTokens: 5,
@@ -33,7 +30,6 @@ const AI_TOKEN_TURNS_COUNT = 3;
 const TENANT_VOICE_OUT = "kvp1_voice_out";
 const TENANT_VOICE_IN = "kvp1_voice_in";
 const TENANT_NUMBER_MONTH = "kvp1_number_month";
-const TENANT_TTS = "kvp1_tts";
 const TENANT_AI = "kvp1_ai_token";
 const TENANT_RESEARCH = "kvp1_research_fee";
 
@@ -241,19 +237,19 @@ test("KV-P1-6 number_month: mit gelerntem Preis feuert der Ledger, das Gate blei
 });
 
 test("KV-P1-7 play_tts_characters: zaehlt Zeichen, beruehrt weder Ledger noch Gate", () => {
-  const s = makeDefaultState();
+  const ansicht = { platformTtsUsage: emptyPlatformTtsUsage(), kostenstelleZeichen: 0 };
 
-  recordTenantTtsCharacters(s, TENANT_TTS, TTS_CHARACTERS_FIXTURE);
+  const ergebnis = recordTtsCharacters(ansicht, TTS_CHARACTERS_FIXTURE, TTS_QUOTA_CFG, ANSWERED_AT);
 
-  const usage = usageOf(s, TENANT_TTS);
   assertRowMatchesObservation("play_tts_characters", {
-    ledgerWrote: (s.usageEvents?.length ?? 0) > 0,
-    gateWrote: usage.costCents > 0,
+    ledgerWrote: "usageEvents" in ansicht,
+    gateWrote: "usage" in ansicht,
   });
 
-  assert.equal(s.usageEvents?.length ?? 0, 0, "Buch A: kein recordUsageEvent-Aufruf im TTS-Zaehlpfad");
-  assert.equal(usage.costCents, 0, "Buch B: keine Cent-Achse beruehrt");
-  assert.equal(usage.ttsCharacters, TTS_CHARACTERS_FIXTURE, "einziger Effekt ist das Zeichen-Feld");
+  assert.equal(ergebnis.changed, true, "Vorbedingung: der Zaehlpfad hat gebucht");
+  assert.deepEqual(Object.keys(ansicht).sort(), ["kostenstelleZeichen", "platformTtsUsage"], "weder Buch A noch Buch B beruehrt");
+  assert.equal(ansicht.kostenstelleZeichen, TTS_CHARACTERS_FIXTURE, "einziger Effekt neben dem Kontingent ist das Zeichen-Feld der Kostenstelle");
+  assert.equal(ansicht.platformTtsUsage.characters, TTS_CHARACTERS_FIXTURE);
 });
 
 test("KV-P1-8: jeder USAGE_EVENT_KIND-Wert hat mindestens eine Tabellenzeile", () => {
