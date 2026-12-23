@@ -413,7 +413,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 8
+      "count": 7
     }
   },
   "src/store/portal.js": {
@@ -429,7 +429,7 @@
       "count": 12
     },
     "max-params": {
-      "count": 9
+      "count": 7
     },
     "no-magic-numbers": {
       "count": 1
@@ -776,11 +776,6 @@
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "test/gemeinsam/usage-correction-booking.test.js": {
-    "no-param-reassign": {
-      "count": 1
     }
   },
   "test/gemeinsam/usage-spend-month-axis.test.js": {

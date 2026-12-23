@@ -6,19 +6,14 @@ import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER } from "../begriffe/mandant.ts";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { emptyUsage } from "./leerzustaende.js";
 import { migrate } from "../db/migrate.js";
 import {
   anrufZaehlen,
   gebuehrBuchen,
-  hydratedCostCents,
   inMandantTransaktion,
-  nutzungAuffrischen,
   nutzungBuchen,
   nutzungGelesen,
-  nutzungGeladen,
   turnBuchen,
-  offeneNutzungSchreiben,
 } from "./nutzung-pg.js";
 import { backfillGreetingNotices } from "./greeting-notice-migration.js";
 import { mitZeitgrenze } from "./webhook-zustellung.js";
@@ -117,12 +112,6 @@ export function einstellungenNachladenVon(zustand, tenantId) {
   return einstellungenJeZustand.get(zustand).nachladen(tenantId);
 }
 
-const nutzungJeZustand = new WeakMap();
-
-export function nutzungAuffrischenVon(zustand, tenantId) {
-  return nutzungJeZustand.get(zustand)(tenantId);
-}
-
 export { macheRueckfrageSql };
 
 const nummernSchreiber = macheNummernSchreiber({
@@ -167,8 +156,7 @@ const STAMMDATEN_SPALTEN = Object.freeze({
   newsletterConsentAt: "newsletter_consent_at",
 });
 
-function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding, nutzung }) {
-  nutzungJeZustand.set(zustand, nutzung);
+function anbinden(zustand, { einstellungen, profil, mandant, identitaet, onboarding }) {
   einstellungenJeZustand.set(zustand, {
     nachladen: async (tenantId) => {
       const [lesbar] = await Promise.all([einstellungen.nachladen(tenantId), profil.nachladen(tenantId)]);
@@ -191,9 +179,7 @@ async function flushMitEinzelschreibern(client, snapshot, optionen) {
   } catch (fehler) {
     flushFehler = fehler;
   }
-  const nutzungFehler = await offeneNutzungSchreiben(client, snapshot);
-  const fehler = flushFehler ?? nutzungFehler;
-  if (fehler) throw fehler;
+  if (flushFehler) throw flushFehler;
 }
 
 export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache = macheWacheRegister() } = {}) {
@@ -217,9 +203,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     state = await runner.withClient((client) =>
       mitStartFrist(client, () => aufbauen(client, prepareSchema, (kennungen) => anleger.zuruecksetzen(kennungen))),
     );
-    const nutzung = (tenantId) => nutzungAuffrischen({ einreihen, state, tenantId });
     bindeKaufAnspruch(state, macheNummernkaufAnspruch(runner));
-    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState), nutzung });
+    anbinden(state, { einstellungen, profil, mandant, identitaet: macheIdentitaetSetzen(kunde, requireState), onboarding: macheOnboardingErgaenzen(kunde, requireState) });
     return state;
   }
 
@@ -334,7 +319,7 @@ function macheAnspruch({ runner, wache, requireState, save }) {
     wache,
     zeilenZuAnrufen,
     schreibeAnrufZeile,
-    baueAnruf: (felder) => ops.createCall({ calls: [], usage: {} }, { ...felder, instanz: EIGENE_KENNUNG }),
+    baueAnruf: (felder) => ops.createCall({ calls: [] }, { ...felder, instanz: EIGENE_KENNUNG }),
     uebernehme: async (call) => {
       wache.eintragen(call, true);
       save();
@@ -536,7 +521,7 @@ function anrufStatusMethoden({ requireState, save, wache, attachActiveCallRow, a
   const angehobenNachgefuehrt = nachgefuehrt(wache, (callId) => anrufe.markAnswered(requireState(), callId));
   return {
     createCall(input) {
-      const call = ops.createCall({ calls: [], usage: requireState().usage }, { ...input, instanz: EIGENE_KENNUNG });
+      const call = ops.createCall({ calls: [] }, { ...input, instanz: EIGENE_KENNUNG });
       wache.eintragen(call, false);
       neuAngelegte.set(call.id, call);
       save();
@@ -1232,8 +1217,6 @@ async function loadTenantRows(client, tenantId) {
   const settingsRows = (
     await client.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])
   ).rows;
-  const usageRows = (await client.query(`SELECT * FROM usage WHERE tenant_id = $1`, [tenantId]))
-    .rows;
   const numberRows = (
     await client.query(
       `SELECT id, e164, tenant_id, provider, status, provider_number_id, payment_intent_id, country, monthly_cost_cents, provider_agent_phone_number_id, el_inbound_trunk_belegt_at, el_inbound_trunk_zugang_fp, kauf_aufgegeben_at FROM number WHERE tenant_id = $1`,
@@ -1249,7 +1232,6 @@ async function loadTenantRows(client, tenantId) {
   ).rows;
   return {
     settingsRows,
-    usageRows,
     numberRows,
     jobRows,
   };
@@ -1271,10 +1253,6 @@ async function hydrateTenantInto(client, state, tenantId) {
   if (rows.settingsRows.length) {
     Object.assign(state.settings, { [tenantId]: rowToSettings(rows.settingsRows[0]) });
   }
-  if (rows.usageRows.length) {
-    Object.assign(state.usage, { [tenantId]: rowToUsage(rows.usageRows[0], tenantId) });
-  }
-  nutzungGeladen(state, tenantId, state.usage[tenantId] ?? emptyUsage());
   state.numbers.push(...rows.numberRows.map(rowToNumber));
   state.provisioningJobs.push(...rows.jobRows.map(rowToProvisioningJob));
   state.callCostEvidence.push(...(await kostenbelegeLesen(client, tenantId)));
@@ -1535,21 +1513,6 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...elDetektorFelder(zeile),
     ...brueckenZustandFelder(zeile),
     ...brueckenKennungFelder(zeile),
-  };
-}
-
-function rowToUsage(r, tenantId) {
-  return {
-    inputTokens: Number(r.input_tokens),
-    outputTokens: Number(r.output_tokens),
-    costCents: hydratedCostCents(r.cost_eur, tenantId),
-    costMicroCentsRem: 0,
-    calls: Number(r.calls),
-    spendMonthKey: r.spend_month_key ?? null,
-    spendMonthCostCents: Number(r.spend_month_cost_cents ?? 0),
-    costCorrectionMicroCentsRem: Number(r.cost_correction_micro_cents_rem ?? 0),
-    ttsCharacters: Number(r.tts_characters ?? 0),
-    budgetPeriodBaselineCents: Number(r.budget_period_baseline_cents ?? 0),
   };
 }
 
