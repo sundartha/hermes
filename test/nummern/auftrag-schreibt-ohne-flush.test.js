@@ -5,7 +5,6 @@ const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ANGELEGT_AM = "2026-11-30T10:00:00.000Z";
 const WARTENDE_NUMMER = "num_k8_wartend";
-const GESPERRTE_NUMMER = "num_k8_gesperrt";
 const ANBIETER = "https://telnyx.k8.invalid";
 
 process.env.MAX_NUMBERS = "20";
@@ -86,13 +85,13 @@ function ungeschriebeneNummer(tenantId, id, status) {
   speicher.load().numbers.push({ id, tenantId, provider: "telnyx", status, country: "DE" });
 }
 
-async function nummerSchreibenSperren(numberId) {
+async function auftragAnlegenSperren(tenantId) {
   await laufendesHermes().db.exec(`
     CREATE OR REPLACE FUNCTION test_k8_gesperrt() RETURNS trigger LANGUAGE plpgsql
-      AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: Nummer gesperrt'; END $$;
-    CREATE TRIGGER test_k8_gesperrt BEFORE INSERT ON number
-      FOR EACH ROW WHEN (NEW.id = '${numberId}') EXECUTE FUNCTION test_k8_gesperrt();`);
-  return () => laufendesHermes().db.exec("DROP TRIGGER test_k8_gesperrt ON number;");
+      AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: Auftrag gesperrt'; END $$;
+    CREATE TRIGGER test_k8_gesperrt BEFORE INSERT ON provisioning_job
+      FOR EACH ROW WHEN (NEW.tenant_id = '${tenantId}') EXECUTE FUNCTION test_k8_gesperrt();`);
+  return () => laufendesHermes().db.exec("DROP TRIGGER test_k8_gesperrt ON provisioning_job;");
 }
 
 test("K8: POST /api/onboard mit eingeschaltetem Provisioning schreibt Nummer und Auftrag, obwohl der Flush scheitert", async () => {
@@ -130,11 +129,10 @@ test("K8: POST /api/onboard/retry schreibt die neue Nummer und den Auftrag, obwo
   await flushAbwarten();
 });
 
-test("K8: scheitert das Schreiben des Auftrags, antwortet die Wiederaufnahme mit Persistenzfehler und es gibt keinen Anbieteraufruf", async () => {
+test("K8: scheitert das Schreiben des Auftrags, gibt es einen Persistenzfehler, keinen Anbieteraufruf und keine Nummer, und der naechste Anstoss legt genau eine Nummer mit Auftrag an", async () => {
   const tenantId = "t_k8_gesperrt";
   await bezahlterMandant(tenantId);
-  ungeschriebeneNummer(tenantId, GESPERRTE_NUMMER, "released");
-  const entsperren = await nummerSchreibenSperren(GESPERRTE_NUMMER);
+  const entsperren = await auftragAnlegenSperren(tenantId);
   anbieterAufrufe.length = 0;
 
   const antwort = await senden("/api/onboard/retry", { tenantId });
@@ -144,22 +142,12 @@ test("K8: scheitert das Schreiben des Auftrags, antwortet die Wiederaufnahme mit
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(anbieterAufrufe, []);
   assert.deepEqual(await auftragZeilen(tenantId), []);
-});
+  assert.deepEqual(await nummerZeilen(tenantId), []);
 
-test("K5: nach gescheiterter Wiederaufnahme bleibt die nicht geschriebene Nummer nicht im Speicherstand", async () => {
-  const tenantId = "t_k5_wiederaufnahme";
-  const abgelehnt = "num_k5_wiederaufnahme";
-  await bezahlterMandant(tenantId);
-  ungeschriebeneNummer(tenantId, abgelehnt, "released");
-  const entsperren = await nummerSchreibenSperren(abgelehnt);
-
-  const antwort = await senden("/api/onboard/retry", { tenantId });
+  const danach = await senden("/api/onboard/retry", { tenantId });
+  assert.equal(danach.status, HTTP_OK);
+  const { numberId, jobId } = await danach.json();
   await flushAbwarten();
-  await entsperren();
-
-  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(
-    speicher.load().numbers.filter((nummer) => nummer.id === abgelehnt),
-    [],
-  );
+  assert.deepEqual((await nummerZeilen(tenantId)).map(({ id }) => id), [numberId]);
+  assert.deepEqual(await auftragZeilen(tenantId), [{ id: jobId, number_id: numberId }]);
 });
