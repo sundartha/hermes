@@ -147,7 +147,6 @@ const WEB_LOGIN_PROOF = [
 ];
 
 const ROUTE_FINGERPRINT = [
-  "DELETE /api/self-service/newsletter-recipients",
   "DELETE /mcp",
   "GET /.well-known/oauth-protected-resource",
   "GET /.well-known/oauth-protected-resource/mcp",
@@ -178,8 +177,6 @@ const ROUTE_FINGERPRINT = [
   "GET /intern/status",
   "GET /login",
   "GET /mcp",
-  "GET /newsletter/confirm",
-  "GET /newsletter/unsubscribe",
   "GET /portal",
   "GET /sign-in",
   "GET /signin",
@@ -195,8 +192,6 @@ const ROUTE_FINGERPRINT = [
   "POST /api/onboard",
   "POST /api/onboard/retry",
   "POST /api/self-service/billing/setup-checkout",
-  "POST /api/self-service/newsletter-consent",
-  "POST /api/self-service/newsletter-recipients",
   "POST /api/self-service/private-number",
   "POST /api/self-service/settings",
   "POST /auth/logout",

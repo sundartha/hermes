@@ -327,14 +327,6 @@
       "count": 1
     }
   },
-  "src/newsletter-recipients.ts": {
-    "id-length": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 2
-    }
-  },
   "src/portal-pool.js": {
     "id-length": {
       "count": 5
@@ -357,7 +349,7 @@
   },
   "src/self-service-routes.js": {
     "id-length": {
-      "count": 6
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -762,22 +754,12 @@
       "count": 3
     }
   },
-  "test/website-onboarding/newsletter-recipients-confirm-unsub.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/website-onboarding/onboarding-identity.test.js": {
     "no-restricted-syntax": {
       "count": 1
     }
   },
   "test/website-onboarding/self-service-mirror-hydration.test.js": {
-    "no-restricted-syntax": {
-      "count": 4
-    }
-  },
-  "test/website-onboarding/self-service-newsletter-recipients.test.js": {
     "no-restricted-syntax": {
       "count": 4
     }
