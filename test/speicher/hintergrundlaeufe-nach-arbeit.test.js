@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
+import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
-import { nummernVorhanden } from "../../src/store/start-sperre.js";
-import { makePostgresVorspannZustand } from "../../src/store/vorspann-zustand.js";
 
 const ZIEL = "+4915112348322";
 const WENIGE = 10;
@@ -151,10 +152,28 @@ const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
 const vorspannZeilen = async (welt, tenantId) =>
   (await imKunden(welt.db, tenantId, ["SELECT call_id FROM vorspann_zustand ORDER BY call_id"])).map((zeile) => zeile.call_id);
 
-async function vorspannAufraeumen(welt) {
+const dienstVerbindung = { db: await pgliteAlsRolleOhneSuperuser(), zaehler: { abfragen: 0 } };
+poolAufPglite({
+  query: (text, werte) => {
+    dienstVerbindung.zaehler.abfragen += 1;
+    return dienstVerbindung.db.query(text, werte);
+  },
+  exec: (sql) => {
+    dienstVerbindung.zaehler.abfragen += 1;
+    return dienstVerbindung.db.exec(sql);
+  },
+});
+const { config } = await import("../../src/config.ts");
+Object.assign(config.store, pgSpeicherKonfiguration("postgres://hintergrundlaeufe.invalid/hermes"));
+const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+
+async function imDienst(welt, lauf) {
   await ohneKontext(welt.db);
-  return abfragenWaehrend(welt.zaehler, () => makePostgresVorspannZustand(welt.runner).raeumeAbgelaufene());
+  dienstVerbindung.db = welt.db;
+  return abfragenWaehrend(dienstVerbindung.zaehler, lauf);
 }
+
+const vorspannAufraeumen = (welt) => imDienst(welt, () => speicher.vorspannZustand.raeumeAbgelaufene());
 
 const nummerAnlegen = (welt, { tenantId, e164, status }) =>
   imKunden(welt.db, tenantId, [
@@ -162,10 +181,7 @@ const nummerAnlegen = (welt, { tenantId, e164, status }) =>
     [`n_${e164}`, tenantId, e164, status],
   ]);
 
-async function nummernPruefen(welt) {
-  await ohneKontext(welt.db);
-  return abfragenWaehrend(welt.zaehler, () => nummernVorhanden(welt.runner));
-}
+const nummernPruefen = (welt) => imDienst(welt, () => speicher.nummernVorhanden());
 
 test("Vorspann-Aufräumen: ohne Vorspann-Zeile braucht der Lauf bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
   const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
