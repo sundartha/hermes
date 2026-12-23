@@ -19,8 +19,3 @@ test("BERICHT-JSON: der Berichts-Leser liefert alle Anrufe, auch die eines Manda
   assert.deepEqual(gelesen.map((anruf) => anruf.id).sort(), anrufe.map((anruf) => anruf.id).sort());
 });
 
-test("BERICHT-JSON: der Abgleich-Zustand enthaelt dieselben Anrufe", async () => {
-  assert.ok(bereiche.kostenkorrektur, "der Abgleich-Zustand liegt im Bereich kostenkorrektur");
-  const zustand = await bereiche.kostenkorrektur.abgleichZustand();
-  assert.equal(zustand.calls.length, 2);
-});

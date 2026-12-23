@@ -8,7 +8,6 @@ import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { legRefOfCall } from "../../src/billing/call-leg-ref.ts";
 import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/billing/eingang.ts";
-import * as ops from "../../src/store/state-ops.js";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";
 import { withFetch } from "../helpers.js";
@@ -24,7 +23,6 @@ const EIGENE_NUMMER = "+491700000000";
 const OUTBOUND_ABSENDER = "+4915005550001";
 const OUTBOUND_ZIEL = "+4915005550002";
 const ENTFERNTES_PROFIL = "entferntes_profil";
-const IN_MEMORY_TENANT = "t_iex_a1";
 const DIAL_UUID_CALL_ID = "0b6f3c1e-7d2a-4e5b-9c8d-1a2b3c4d5e6f";
 const OTB_CALL_ID = CONVERSATION_DONE_MIT_KOSTEN.metadata.phone_call.call_id;
 const GESPRAECH_MIT_UUID = Object.freeze({
@@ -102,12 +100,12 @@ function seedOutboundEl({ costProfile, conversationId }) {
   return call.id;
 }
 
-function traegerZeile(callId, traeger) {
-  return pgStore.callCostEvidence(callId).find((zeile) => zeile.traeger === traeger);
+async function traegerZeile(callId, traeger) {
+  return (await pgStore.callCostEvidence(callId)).find((zeile) => zeile.traeger === traeger);
 }
 
 async function ergebniswegFertig(callId) {
-  const elZeileDa = Boolean(traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI));
+  const elZeileDa = Boolean(await traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI));
   return elZeileDa && (await pgStore.leseCall(callId)).status !== "active";
 }
 
@@ -135,8 +133,8 @@ test("IEX-A1-1: Inbound-EL mit UUID-call_id -> kein Join-Log, kein sipCallId, ke
   const { call, joinZeilen } = await holeErgebnis(t, callId, GESPRAECH_MIT_UUID);
   assert.deepEqual(joinZeilen, []);
   assert.equal(call.sipCallId, null);
-  assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP), undefined);
-  assert.ok(traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI), "der EL-Beleg entsteht weiterhin");
+  assert.equal(await traegerZeile(callId, KOSTENART.TELNYX_SIP), undefined);
+  assert.ok(await traegerZeile(callId, KOSTENART.ELEVENLABS_CONVAI), "der EL-Beleg entsteht weiterhin");
   assert.equal(legRefOfCall(call), TRAEGER_SID);
 });
 
@@ -145,7 +143,7 @@ test("IEX-A1-2: Outbound-EL mit otb_-Kennung -> Join und telnyx_sip erwartet wie
   const { call, joinZeilen } = await holeErgebnis(t, callId, CONVERSATION_DONE_MIT_KOSTEN);
   assert.deepEqual(joinZeilen, []);
   assert.equal(call.sipCallId, OTB_CALL_ID);
-  assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP)?.reife, REIFE.ERWARTET);
+  assert.equal((await traegerZeile(callId, KOSTENART.TELNYX_SIP))?.reife, REIFE.ERWARTET);
 });
 
 test("IEX-A1-3: Outbound-EL mit UUID-call_id -> Waechter meldet weiter genau einmal (Positiv-Kontrolle zu IEX-A1-1)", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -153,7 +151,7 @@ test("IEX-A1-3: Outbound-EL mit UUID-call_id -> Waechter meldet weiter genau ein
   const { call, joinZeilen } = await holeErgebnis(t, callId, GESPRAECH_MIT_UUID);
   assert.equal(joinZeilen.length, 1, "dieselbe Log-Erfassung sieht die Waechter-Zeile");
   assert.equal(call.sipCallId, null);
-  assert.equal(traegerZeile(callId, KOSTENART.TELNYX_SIP)?.reife, REIFE.ERWARTET);
+  assert.equal((await traegerZeile(callId, KOSTENART.TELNYX_SIP))?.reife, REIFE.ERWARTET);
 });
 
 test("IEX-A1-4: Anruf ohne costProfile -> Join wie bisher (Legacy-Zuordnung liest sipCallId selbst)", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -177,24 +175,19 @@ test("IEX-A1-5: anrufFuehrtTelnyxSip je Kostenprofil", () => {
   }
 });
 
-test("IEX-A1-6: recordElevenLabsKostenBelege mit erwarteTelnyxSip false schreibt nur die EL-Zeile", () => {
-  const state = ops.makeDefaultState();
-  ops.registerTenant(state, IN_MEMORY_TENANT);
-  const call = ops.createCall(state, {
-    direction: "inbound",
-    from: ANRUFER_NUMMER,
-    to: EIGENE_NUMMER,
-    tenantId: IN_MEMORY_TENANT,
-  });
-  const store = { recordCallCostEvidence: (eingabe) => ops.recordCallCostEvidence(state, eingabe) };
-  recordElevenLabsKostenBelege({
-    store,
-    callId: call.id,
+test("IEX-A1-6: recordElevenLabsKostenBelege mit erwarteTelnyxSip false schreibt nur die EL-Zeile", async () => {
+  const callId = seedOutboundEl({ costProfile: null, conversationId: "conv_iex_a1_6" });
+  await pgStore.persistCall(callId);
+  await pgStore.drainFlushes();
+  await recordElevenLabsKostenBelege({
+    store: pgStore,
+    callId,
     conversation: CONVERSATION_DONE_MIT_KOSTEN,
     belegNachreifbar: true,
     erwarteTelnyxSip: false,
-    jetzt: () => new Date(),
+    jetzt: () => new Date("2026-06-01T10:00:00.000Z"),
   });
-  const traeger = ops.callCostEvidence(state, call.id).map((zeile) => zeile.traeger);
+  const traeger = (await pgStore.callCostEvidence(callId)).map((zeile) => zeile.traeger);
   assert.deepEqual(traeger, [KOSTENART.ELEVENLABS_CONVAI]);
 });
+

@@ -1,12 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  makeDefaultState,
   baueUsageEvent,
   aiCostCents,
   tokenCostMicroCents,
   inputTokensOf,
-  callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
 } from "../../src/store/state-ops.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
@@ -95,20 +93,6 @@ test("KV-P6-3b Grenzfall: fehlender Wert bleibt NULL (additiv-nullable), kein '0
     costCents: 10,
   });
   assert.equal(ev.costMicroCents, null, "Default bleibt null, nie 0");
-});
-
-test("KV-P6-Absicherung: callCostEvidence liefert nur die Zeilen des Anrufs, nach Traeger sortiert", () => {
-  const state = makeDefaultState();
-  state.callCostEvidence.push(
-    { callId: "call_a", traeger: "telnyx" },
-    { callId: "call_b", traeger: "anthropic" },
-    { callId: "call_a", traeger: "elevenlabs" },
-  );
-  assert.deepEqual(
-    callCostEvidence(state, "call_a").map((zeile) => zeile.traeger),
-    ["elevenlabs", "telnyx"],
-  );
-  assert.deepEqual(callCostEvidence(state, "call_unbekannt"), []);
 });
 
 test("KV-P6-Absicherung: die Plattform-Kostenstelle fuer Wiedergabe-TTS heisst platform:play-tts", () => {
