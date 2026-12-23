@@ -5,7 +5,7 @@ import express from "express";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { config } from "../../src/config.ts";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
+import { makeFristenLauf } from "../../src/anrufe/eingang.ts";
 import { nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";

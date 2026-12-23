@@ -29,6 +29,8 @@ const NUTZER_DES_EINGANGS = [
 ];
 
 const NAMEN_DES_EINGANGS = [
+  "BUDGET_FAILURE_REASON",
+  "CAP_FAILURE_REASON",
   "E164_FORMAT_ERROR",
   "EL_BINDING_AFTER_ANSWER_MS",
   "EL_BRIDGE_START_DEADLINE_MS",
@@ -57,6 +59,8 @@ const NAMEN_DES_EINGANGS = [
   "isSubstantialCallerText",
   "isTrunkZeroFormatError",
   "leitungsplatzAblehnung",
+  "makeCallLifecycle",
+  "makeFristenLauf",
   "makeInboundBridges",
   "makeOutboundGates",
   "meldeBetreiberNotiz",
@@ -67,6 +71,7 @@ const NAMEN_DES_EINGANGS = [
   "rueckfallEntscheidungFuer",
   "runOutboundGates",
   "sendBootstrapAlertSms",
+  "starteFristenTakt",
   "statusAnchors",
   "terminLage",
   "umleitenOderAuflegen",
@@ -110,6 +115,8 @@ const INNENTEILE_NUR_UEBER_DEN_EINGANG = [
   "src/elevenlabs/inbound-bridges.ts",
   "src/elevenlabs/inbound-rueckfall.ts",
   "src/elevenlabs/inbound-uebergabe-gescheitert.ts",
+  "src/telephony/call-lifecycle.ts",
+  "src/telephony/fristen-lauf.ts",
   "src/telephony/outbound-gates.ts",
   "src/telephony/webhook-idempotenz.ts",
 ];
@@ -252,7 +259,13 @@ test("Anrufe-Eingang: testEingaenge nennt src/anrufe/eingang.ts", () => {
   );
 });
 
-test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart und Prüfung vor dem Anruf direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
+test("Anrufe-Eingang: kein Muster in testEingaenge öffnet ein Innenteil, das Tests nur über src/anrufe/eingang.ts erreichen", () => {
+  const muster = roh.testEingaenge.map((eintrag) => new RegExp(eintrag));
+  const offen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => muster.some((eintrag) => eintrag.test(pfad)));
+  assert.deepEqual(offen, [], `testEingaenge in tools/bausteine.json öffnet noch: ${offen.join(", ")}`);
+});
+
+test("Anrufe-Eingang: kein Test importiert die Innenteile von Anrufstart, Prüfung vor dem Anruf und Fristen direkt, die Namen kommen aus src/anrufe/eingang.ts", () => {
   const fehlen = INNENTEILE_NUR_UEBER_DEN_EINGANG.filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Pfade gibt es nicht mehr, dann prüft dieser Test nichts; neuen Pfad eintragen: ${fehlen.join(", ")}`);
   const vorbei = importZiele(["test/"])

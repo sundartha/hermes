@@ -32,7 +32,7 @@ poolAufPglite({
   },
 });
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
-const { makeFristenLauf } = await import("../../src/telephony/fristen-lauf.ts");
+const { makeFristenLauf } = await import("../../src/anrufe/eingang.ts");
 
 const kunde = (nr) => `t_fr_${String(nr).padStart(4, "0")}`;
 const absender = (nr) => `+49305559${String(nr).padStart(5, "0")}`;
