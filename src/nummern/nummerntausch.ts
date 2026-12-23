@@ -249,6 +249,7 @@ export async function runNummerntausch({
     inboundTrunkSchreiber,
     audit,
     logger,
+    sichern: (tenantId: string) => store.nummernSichern(tenantId),
   };
   const bereiche: Bereiche = speicherBereiche(store);
   const kandidaten = await bereiche.nummern.nummerntauschKandidaten();

@@ -5,28 +5,23 @@ import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 
-function throwingSaveStore(state) {
-  return {
-    load: () => state,
-    save: () => {
-      const err = new Error("EACCES: permission denied, open 'store.json.tmp'");
-      err.code = "EACCES";
-      throw err;
-    },
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-    resolveTenant: () => null,
-  };
+async function speicherOhneSchreibrecht() {
+  const { store, db } = await makePgTestStore();
+  await db.exec(`
+    CREATE FUNCTION test_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+    CREATE TRIGGER test_gesperrt BEFORE INSERT ON number FOR EACH ROW EXECUTE FUNCTION test_gesperrt();`);
+  return store;
 }
 
-test("T-P1-05: Onboard-Save-Failure -> 503, Request resolved (kein unhandledRejection), Fehler geloggt", async () => {
-  const state = makeDefaultState();
+test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Request resolved (kein unhandledRejection), Fehler geloggt", async () => {
+  const store = await speicherOhneSchreibrecht();
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: throwingSaveStore(state),
+      store,
       config: withConfigNamespaces({
         maxNumbers: 5,
         maxNumbersPerTenant: 1,

@@ -31,13 +31,13 @@ async function aufbau(optionen = { kennung: KENNUNG_A }) {
   await makePgStoreMitSperre(runner).init();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level) VALUES ($1, 'active', $1, 'US', 'card')", [MANDANT]);
+  await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER_ID, MANDANT]);
   const store = makePgStoreMitSperre(runner, optionen);
   await store.init();
   return { db, store };
 }
 
-const NUMMER = { id: NUMMER_ID, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
-const ANLEGEN = { tenantId: MANDANT, numberId: NUMMER_ID, idempotencyKey: SCHLUESSEL, number: NUMMER, jetztIso: "2026-11-22T10:00:00.000Z" };
+const ANLEGEN = { tenantId: MANDANT, numberId: NUMMER_ID, idempotencyKey: SCHLUESSEL, jetztIso: "2026-11-22T10:00:00.000Z" };
 
 test("Nummernkauf: ein Speicher ohne eigene Kennung legt den Auftrag mit der Kennung dieses Prozesses an", async () => {
   const { db, store } = await aufbau({});

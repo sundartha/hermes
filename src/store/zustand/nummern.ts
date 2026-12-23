@@ -434,16 +434,11 @@ export function markNumberElInboundTrunkBelegt(
 export function activateNumber(
   state: Uebergang & MitZuweisungen,
   numberId: string,
-  {
-    e164,
-    providerNumberId,
-    monthlyCostCents = null,
-  }: { e164: string; providerNumberId?: string | null; monthlyCostCents?: number | null },
+  { e164, providerNumberId }: { e164: string; providerNumberId?: string | null },
 ): Nummernsatz {
   const number = transitionNumber(state, numberId, NUMBER_STATUS.ACTIVE);
   number.e164 = e164;
   number.providerNumberId = providerNumberId ?? null;
-  if (monthlyCostCents !== null) number.monthlyCostCents = monthlyCostCents;
   state.numberAssignments.push({
     id: newId("asg"),
     numberId: number.id,
@@ -462,6 +457,13 @@ export function kaufAufgeben(state: Uebergang, numberId: string, jetzt: string):
   const number = failNumber(state, numberId);
   number.kaufAufgegebenAt = jetzt;
   return number;
+}
+
+export function setzeMonatspreis(state: MitNummern, numberId: string, cents: number | null): void {
+  const number = findNumber(state, numberId);
+  if (!number) throw new Error(`setzeMonatspreis: Nummer ${numberId} nicht gefunden`);
+  if (cents === null) delete number.monthlyCostCents;
+  else number.monthlyCostCents = cents;
 }
 
 export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean {
@@ -640,19 +642,17 @@ export function registrierungAnhaengen(
   return { ergebnis: number, geaendert: number.providerAgentPhoneNumberId === providerAgentPhoneNumberId };
 }
 
-export function bootstrapNummerAnlegen(
-  state: MitNummern,
+export function startnummer(
   e164: string,
   {
     tenantId,
     provider = DEFAULT_PROVIDER,
     country = DEFAULT_COUNTRY,
   }: { tenantId: string; provider?: string; country?: string },
-): void {
+): Nummernsatz | null {
   const norm = normNum(e164);
-  if (!norm) return;
-  if (state.numbers.some((number) => number.e164 === norm)) return;
-  state.numbers.push({
+  if (!norm) return null;
+  return {
     id: newId("num"),
     e164: norm,
     tenantId,
@@ -660,7 +660,17 @@ export function bootstrapNummerAnlegen(
     country,
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
-  });
+  };
+}
+
+export function bootstrapNummerAnlegen(
+  state: MitNummern,
+  e164: string,
+  vorgabe: { tenantId: string; provider?: string; country?: string },
+): void {
+  const nummer = startnummer(e164, vorgabe);
+  if (!nummer || state.numbers.some((number) => number.e164 === nummer.e164)) return;
+  state.numbers.push(nummer);
 }
 
 export function bootstrapNummerAusKonfigAnlegen(
