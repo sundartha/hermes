@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "tenant_ohne_wiederholung";
 const MELDUNG = "Nutzungsereignis nicht gespeichert";
@@ -37,11 +37,9 @@ async function beiAusfall(runner, arbeit) {
   }
 }
 
-async function nachAusfallWeiterBuchen(store, runner) {
-  const eigenes = store.recordUsageEvent(minute("ue_nach_ausfall", 2));
-  await bisDatenbankRuhig(runner);
+async function nachAusfallWeiterBuchen(store) {
+  await store.recordUsageEventBestaetigt(minute("ue_nach_ausfall", 2));
   await store.recordUsageEventBestaetigt(minute("ue_nach_ausfall_bestaetigt", 2));
-  return eigenes;
 }
 
 test("Scheitert das Pflicht-Schreiben, bekommt der Aufrufer den Fehler und spaeteres Buchen schreibt das Ereignis nicht nach", async () => {
@@ -50,22 +48,8 @@ test("Scheitert das Pflicht-Schreiben, bekommt der Aufrufer den Fehler und spaet
     await assert.rejects(store.recordUsageEventBestaetigt(minute("ue_verloren")), { message: MELDUNG });
     wiederherstellen();
   });
-  const eigenes = await nachAusfallWeiterBuchen(store, runner);
-  assert.deepEqual(await ids(), [eigenes.id, "ue_nach_ausfall_bestaetigt"].sort());
-});
-
-test("Ein gescheitertes Buchen ueber recordUsageEvent wird beim naechsten Buchen nicht nachgeschrieben", async () => {
-  const { store, runner, ids } = await bereit();
-  const verloren = await beiAusfall(runner, async (wiederherstellen) => {
-    const ereignis = store.recordUsageEvent(minute("ue_verloren_ohne_bestaetigung"));
-    await bisDatenbankRuhig(runner);
-    await store.drainFlushes();
-    wiederherstellen();
-    return ereignis;
-  });
-  const eigenes = await nachAusfallWeiterBuchen(store, runner);
-  assert.deepEqual(await ids(), [eigenes.id, "ue_nach_ausfall_bestaetigt"].sort());
-  assert.notEqual(verloren.id, eigenes.id);
+  await nachAusfallWeiterBuchen(store);
+  assert.deepEqual(await ids(), ["ue_nach_ausfall", "ue_nach_ausfall_bestaetigt"]);
 });
 
 test("Ein gelungenes Pflicht-Schreiben steht in der Tabelle", async () => {

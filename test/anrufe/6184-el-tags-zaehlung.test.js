@@ -37,7 +37,7 @@ async function polle(t, transcript) {
   await speicherDb.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
   const pgStore = makePgStoreMitSperre(runnerFuer(speicherDb));
   await pgStore.init();
-  const store = { ...pgStore, leitungsplaetze: { freigeben: () => {} }, releaseOutboundReserve: async () => {}, recordUsageEvent: () => {} };
+  const store = { ...pgStore, leitungsplaetze: { freigeben: () => {} }, releaseOutboundReserve: async () => {}, recordUsageEventBestaetigt: async () => {} };
   const call = store.createCall({ direction: "outbound", from: "+4930555006184", to: "+4915112346184", goal: "Test", tenantId: mandant });
   call.elevenlabsConversationId = `conv_eltags_${nummer}`;
   await store.persistCall(call.id);

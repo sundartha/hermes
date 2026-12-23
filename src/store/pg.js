@@ -255,7 +255,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nutzungsereignisse = macheNutzungsereignisSql({ runner });
 
   async function drainFlushes() {
-    await nutzungsereignisse.abwarten();
     let ref = flushChain;
     for (;;) {
       await ref;
@@ -834,11 +833,6 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
 function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
-    recordUsageEvent(input) {
-      const event = ops.baueUsageEvent(input);
-      void nutzungsereignisse.schreiben([event]);
-      return event;
-    },
     recordUsageEventBestaetigt: schreiben,
     async recordUsageEventOhneVormerkung(eingabe) {
       await nutzungsereignisse.schreibenEinmal(ops.baueUsageEvent(eingabe));

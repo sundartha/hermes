@@ -14,7 +14,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
@@ -262,19 +262,16 @@ test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt 
 });
 
 test("Ein zweites Erfassen derselben Ereignis-Id legt in der Tabelle kein zweites Ereignis an", async () => {
-  const { store, db, runner } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await store.ensureTenant(MANDANT);
   await store.drainFlushes();
   const minute = { id: "ue_voice_call_doppelt", tenantId: MANDANT, callId: "call_doppelt", kind: "voice_minute", quantity: MINUTEN, costCents: KEINE_CENT };
 
-  const anderes = store.recordUsageEvent({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });
-  const erstes = store.recordUsageEvent(minute);
-  const zweites = store.recordUsageEvent(minute);
-  await bisDatenbankRuhig(runner);
+  await store.recordUsageEventBestaetigt({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });
+  await store.recordUsageEventBestaetigt(minute);
+  await store.recordUsageEventBestaetigt(minute);
 
-  assert.equal(zweites.id, erstes.id);
-  assert.notEqual(anderes.id, erstes.id);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await db.query(ZEILEN_SQL, [MANDANT]);
   assert.deepEqual(

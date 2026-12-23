@@ -68,8 +68,6 @@ interface Abhaengigkeiten {
 }
 
 export interface NutzungsereignisSql {
-  schreiben: (ereignisse: Nutzungsereignis[]) => Promise<unknown>;
-  abwarten: () => Promise<void>;
   schreibenPflicht: (ereignis: Nutzungsereignis) => Promise<void>;
   schreibenEinmal: (ereignis: Nutzungsereignis) => Promise<boolean>;
   gebuchteMinuten: (tenantId: string, abIso: string) => Promise<number>;
@@ -124,12 +122,7 @@ export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaen
     return gescheitert;
   }
 
-  const offen = new Set<Promise<unknown>>();
-
   return {
-    abwarten: async () => {
-      while (offen.size > 0) await Promise.allSettled([...offen]);
-    },
     gebuchteMinuten: async (tenantId, abIso) => {
       const ergebnis = await runner.withClient((client) =>
         inTransaktion(client, tenantId, (verbunden) =>
@@ -150,15 +143,6 @@ export function macheNutzungsereignisSql({ runner, protokoll = console }: Abhaen
         ),
       );
       return ergebnis.rows.map((zeile) => ({ numberId: String(Reflect.get(Object(zeile), "number_id")), occurredAt: String(Reflect.get(Object(zeile), "occurred_at")) }));
-    },
-    schreiben: (ereignisse) => {
-      const lauf = jetztSchreiben(ereignisse);
-      offen.add(lauf);
-      const weg = (): void => {
-        offen.delete(lauf);
-      };
-      lauf.then(weg, weg);
-      return lauf;
     },
     schreibenPflicht: async (ereignis) => {
       if ((await jetztSchreiben([ereignis])).has(ereignis.tenantId)) throw new Error(NICHT_GESPEICHERT);
