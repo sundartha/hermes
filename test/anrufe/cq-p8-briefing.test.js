@@ -272,7 +272,13 @@ test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () =>
     lastRequest.max_tokens,
     "geschaetzte Output-Token = der tatsaechlich gesendete max_tokens-Deckel",
   );
-  assert.ok(after.inputTokens - before.inputTokens > 0, "geschaetzte Input-Token > 0");
+  const [auftrag] = lastRequest.messages;
+  const gesendeteZeichen = lastRequest.system.length + auftrag.content.length;
+  assert.equal(
+    after.inputTokens - before.inputTokens,
+    Math.ceil(gesendeteZeichen / 3),
+    "geschaetzte Input-Token = gesendete Zeichen von System-Prompt und Auftrag zusammen, je 3 Zeichen ein Token",
+  );
   assert.ok(after.costCents > before.costCents, "Kosten steigen (Regel 1: kein Loch im Budget-Gate)");
 });
 
