@@ -155,10 +155,10 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const { sub, tenantId } = identitaet;
     const { firstName, lastName, privateNumber } = koerper;
 
-    const onboardGuardHit = checkSubAlreadyMerged({
+    const onboardGuardHit = await checkSubAlreadyMerged({
       sub,
       tenantId,
-      resolveTenant: store.resolveTenant,
+      mandantZuAnmeldung: store.mandantZuAnmeldung,
     });
     if (onboardGuardHit) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=sub_already_merged`);

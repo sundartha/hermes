@@ -87,8 +87,6 @@ export {
   settingsFor,
   updateSettings,
   resolveProfile,
-  bindSubToTenant,
-  resolveTenant,
   listProfiles,
   setProfile,
   deleteProfile,
@@ -156,7 +154,6 @@ export function makeDefaultState() {
     provisioningJobs: [],
     callCostEvidence: [],
     reservations: {},
-    subIndex: {},
   };
 }
 
