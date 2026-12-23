@@ -180,7 +180,7 @@ function makeFakeStore(call) {
     addNotification: () => {},
     purgeTranscript: (id) => purged.push(id),
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markSummarySmsSent: () => {},
     markBilled: () => {
       call.billedAt = new Date().toISOString();

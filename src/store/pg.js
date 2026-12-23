@@ -135,6 +135,10 @@ const nummernSchreiber = macheNummernSchreiber({
   kaufAufgegebenAt: "kauf_aufgegeben_at",
 });
 
+const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
+  el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL
+  WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.ACTIVE}', '${NUMBER_STATUS.FAILED}') RETURNING *`;
+
 const auftraegeSchreiber = macheAuftraegeSchreiber();
 
 const TRUNK_BELEG_SQL = {
@@ -247,7 +251,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung, anleger });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung, anleger });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -256,7 +260,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nutzungsereignisse = macheNutzungsereignisSql({ runner });
 
   async function drainFlushes() {
-    await nutzungsereignisse.abwarten();
     let ref = flushChain;
     for (;;) {
       await ref;
@@ -835,11 +838,6 @@ function suspendierungSchreiben(mandant, tenantId, changed) {
 function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
   const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(ops.baueUsageEvent(eingabe));
   return {
-    recordUsageEvent(input) {
-      const event = ops.baueUsageEvent(input);
-      void nutzungsereignisse.schreiben([event]);
-      return event;
-    },
     recordUsageEventBestaetigt: schreiben,
     async recordUsageEventOhneVormerkung(eingabe) {
       await nutzungsereignisse.schreibenEinmal(ops.baueUsageEvent(eingabe));

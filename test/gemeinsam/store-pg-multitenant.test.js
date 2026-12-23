@@ -280,21 +280,27 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
   await store.save();
 
-  const ownerEvent = store.recordUsageEvent({
+  const ownerEvent = { id: "ue_owner_monat" };
+  const bEvent1 = { id: "ue_b_monat" };
+  const bEvent2 = { id: "ue_b_minute" };
+  await store.recordUsageEventBestaetigt({
+    id: ownerEvent.id,
     tenantId: BOOTSTRAP_TENANT_ID,
     callId: null,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
     quantity: 1,
     costCents: 500,
   });
-  const bEvent1 = store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
+    id: bEvent1.id,
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.NUMBER_MONTH,
     quantity: 1,
     costCents: 500,
   });
-  const bEvent2 = store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
+    id: bEvent2.id,
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
@@ -329,14 +335,14 @@ test("T-PA6-4 usage_event Downstream: gebuchteSprachminuten liest die geschriebe
   ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
   await store.save();
 
-  store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: 5,
     costCents: 30,
   });
-  store.recordUsageEvent({
+  await store.recordUsageEventBestaetigt({
     tenantId: TENANT_B,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,

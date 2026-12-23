@@ -36,7 +36,7 @@ function fakeMethoden() {
     addNotification: () => {},
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEvent: () => {},
+    recordUsageEventBestaetigt: async () => {},
     markBilled: () => {},
     markInboxEntry: () => {},
     markSummaryMailSent: () => {},
