@@ -298,26 +298,24 @@ function buchungsWerte(tenantId, { inputTokens = 0, outputTokens = 0, calls = 0,
 const einmalig = (client, arbeit) => arbeit(client);
 
 export async function nutzungBuchen(runner, tenantId, zuwachs) {
-  const { mikroCents = 0, cents = 0, calls = 0, kante = "buchen" } = zuwachs;
+  const { mikroCents = 0, cents = 0, calls = 0, kante } = zuwachs;
   try {
     const gesperrt = await runner.withClient((client) =>
       inMandantTransaktion(client, tenantId, async () => {
         const { rows } = await client.query(BUCHEN_SQL, [
           ...buchungsWerte(tenantId, zuwachs),
         ]);
-        return rows[0]?.gesperrt === true;
+        return rows[0].gesperrt === true;
       }),
     );
     if (gesperrt)
       console.error(
         `[nutzung] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} Lebenszeit-Kosten der Sperre verworfen (Betrag unbekannt)`,
       );
-    return true;
   } catch (fehler) {
     console.error(
       `[nutzung] buchung verloren mandant=${tenantId} kante=${kante} betrag=${mikroCents || cents || calls}: ${fehler.message}`,
     );
-    return false;
   }
 }
 
@@ -325,7 +323,7 @@ export function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
   const mikroCents = tokenCostMicroCents(tokens, cfg);
   if (!turnIncrementsBookable(tokens, mikroCents)) {
     discardCorruptWrite(null, `trackUsage tenant:${tenantId}`, mikroCents);
-    return Promise.resolve(false);
+    return Promise.resolve();
   }
   return nutzungBuchen(runner, tenantId, {
     inputTokens: inputTokensOf(tokens),
@@ -339,7 +337,7 @@ export function turnBuchen(runner, { tenantId, tokens, cfg, nowIso }) {
 export function gebuehrBuchen(runner, { tenantId, costCents, nowIso, quelle }) {
   if (!isBookableCents(costCents)) {
     discardCorruptWrite(null, `${quelle} tenant:${tenantId}`, costCents);
-    return Promise.resolve(false);
+    return Promise.resolve();
   }
   return nutzungBuchen(runner, tenantId, { cents: costCents, nowIso, kante: quelle });
 }
