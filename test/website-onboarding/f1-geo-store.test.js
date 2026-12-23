@@ -7,7 +7,6 @@ import {
   requestNumber,
   setTenantGeo,
   findTenant,
-  updateSettings,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
@@ -41,21 +40,21 @@ test("defaultSettings() traegt kein language", () => {
   assert.equal(DEFAULT_COUNTRY, "DE");
 });
 
-test("LANG-19 - updateSettings nimmt language='EN' nicht an", () => {
-  const s = makeDefaultState();
-  s.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
-  const res = updateSettings(s, BOOTSTRAP_TENANT_ID, { language: "EN" });
+const einstellungenVon = async (store) => (await store.kunde(BOOTSTRAP_TENANT_ID)).settings;
+
+test("LANG-19 - updateSettings nimmt language='EN' nicht an", async () => {
+  const { store } = await makePgTestStore();
+  const res = await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "EN" });
   assert.deepEqual(res.changed, []);
-  assert.equal("language" in s.settings[BOOTSTRAP_TENANT_ID], false);
+  assert.equal("language" in (await einstellungenVon(store)), false);
 });
 
-test("updateSettings: language in jeder Form wird nicht uebernommen", () => {
-  const s = makeDefaultState();
-  s.settings[BOOTSTRAP_TENANT_ID] = defaultSettings();
+test("updateSettings: language in jeder Form wird nicht uebernommen", async () => {
+  const { store } = await makePgTestStore();
   for (const wert of ["fr", "", null, "Deutsch bitte", "xx"]) {
-    assert.deepEqual(updateSettings(s, BOOTSTRAP_TENANT_ID, { language: wert }).changed, []);
+    assert.deepEqual((await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: wert })).changed, []);
   }
-  assert.equal("language" in s.settings[BOOTSTRAP_TENANT_ID], false);
+  assert.equal("language" in (await einstellungenVon(store)), false);
 });
 
 test("requestNumber: Default-Geo = DE/de", () => {
@@ -250,7 +249,7 @@ test("pg: Owner ohne Geo behaelt KEIN country- oder Sprachfeld nach Re-Hydrierun
 
 test("pg: frische settings tragen kein language", async () => {
   const { store } = await makePgTestStore();
-  assert.equal("language" in store.load().settings[BOOTSTRAP_TENANT_ID], false);
+  assert.equal("language" in (await einstellungenVon(store)), false);
 });
 
 test("pg: updateSettings nimmt language nicht an", async () => {
@@ -259,13 +258,12 @@ test("pg: updateSettings nimmt language nicht an", async () => {
   assert.deepEqual(changed, []);
   await store.save();
   const reopened = await reopen(db);
-  assert.equal("language" in reopened.load().settings[BOOTSTRAP_TENANT_ID], false);
+  assert.equal("language" in (await einstellungenVon(reopened)), false);
 });
 
 test("pg: doppelter applySchema/init bleibt fehlerfrei (idempotente ADD COLUMN IF NOT EXISTS)", async () => {
   const db = await neuePglite();
   await reopen(db);
   const second = await reopen(db);
-  const { settings } = second.load();
-  assert.equal("language" in settings[BOOTSTRAP_TENANT_ID], false);
+  assert.equal("language" in (await einstellungenVon(second)), false);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -70,6 +70,7 @@ async function mandantMitAlterNummer() {
   const { store } = await makePgTestStore();
   const state = store.load();
   state.tenants.push({ id: TENANT, status: "active" });
+  await legeMandantAn(store, TENANT);
   state.numbers.push({
     id: `num_${TENANT}`,
     tenantId: TENANT,

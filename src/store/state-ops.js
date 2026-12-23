@@ -1,8 +1,6 @@
 import crypto from "crypto";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import {
-  defaultSettingsMap,
-} from "./leerzustaende.js";
+import { defaultSettings } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
@@ -75,18 +73,9 @@ export {
   convertProviderMicroToBucketCents,
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
-import { settingsFor } from "./zustand/einstellungen.ts";
 import {
   provisioningJobMarkieren,
 } from "./zustand/nummern.ts";
-export {
-  settingsFor,
-  updateSettings,
-  resolveProfile,
-  listProfiles,
-  setProfile,
-  deleteProfile,
-} from "./zustand/einstellungen.ts";
 export {
   tenantHasLiveNumber,
   startnummer,
@@ -140,9 +129,7 @@ export {
 
 export function makeDefaultState() {
   return {
-    settings: defaultSettingsMap(),
     calls: [],
-    profiles: {},
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     numbers: [],
     numberAssignments: [],
@@ -912,7 +899,7 @@ export function memoryEntries(calls) {
 }
 
 export function counterpartyMemory(state, tenantId, e164) {
-  if (!callMemoryAllowed(settingsFor(state, tenantId), e164)) return [];
+  if (!callMemoryAllowed(state.settings?.[tenantId] ?? defaultSettings(), e164)) return [];
   return memoryEntries(memoryCandidates(state, tenantId, e164));
 }
 

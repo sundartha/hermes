@@ -209,7 +209,7 @@ test("(h) niemals in settings (H4): consent lebt nur am Tenant-Record", async ()
   const s = await setup();
   try {
     await setConsent(s, { consent: true });
-    const settings = s.store.load().settings[TENANT_B] || {};
+    const { settings } = await s.store.kunde(TENANT_B);
     assert.equal("newsletterConsent" in settings, false, "newsletterConsent NIE in settings");
     const res = await getState(s);
     const body = JSON.parse(res.body);

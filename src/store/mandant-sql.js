@@ -111,6 +111,16 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     };
   }
 
+  async function mandantenSperren() {
+    const { rows } = await runner.withClient((client) =>
+      client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant`),
+    );
+    return rows.map((zeile) => ({
+      id: zeile.id,
+      ...Object.fromEntries(Object.entries(aboAusZeile(zeile)).filter(([, wert]) => wert !== null)),
+    }));
+  }
+
   async function mandantenMitVermerk(schluessel) {
     const spalte = SPALTE_JE_SCHLUESSEL[schluessel];
     const { rows } = await runner.withClient((client) =>
@@ -179,6 +189,7 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
 
   return {
     aboLesen,
+    mandantenSperren,
     mandantenMitVermerk,
     mandantZuStripeKunde,
     mandantZuAnmeldung,
