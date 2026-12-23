@@ -3,7 +3,6 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { consultAllowedForCall } from "../../consult/gate.ts";
-import { MAX_IN_CALL_CONSULTS_PER_CALL } from "../../consult/in-call.ts";
 import { CONSULT_RESULT } from "../../conversation/consult-raised.ts";
 import { TENANT_TOKEN_VERDICT, tenantTokenVerdict } from "../../elevenlabs/tenant-tool-token.ts";
 import { kundentext } from "../../i18n/kundentext.ts";
@@ -15,7 +14,6 @@ import {
 } from "../../research/registry.ts";
 import { speicherBereiche } from "../../store.js";
 import {
-  consultQuotaUsed,
   elevenLabsLookupCount,
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
@@ -491,8 +489,7 @@ export function makeElevenLabsWebhookRoutes({
     return (
       config.tenancy.inCallConsultEnabled === true &&
       consultAllowedForCall(call, await store.resolveProfile(call.tenantId)) &&
-      call.direction === "outbound" &&
-      consultQuotaUsed(call) < MAX_IN_CALL_CONSULTS_PER_CALL
+      call.direction === "outbound"
     );
   }
 
