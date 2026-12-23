@@ -98,12 +98,6 @@ async function setzeErsatzFort(client: Client, { tenantId, lauf }: Anspruchseing
   return { ersatzId, spur: await erste(client, VERSUCH_SQL, [tenantId, text(spur, "id")]) };
 }
 
-async function ersatzGelesen(client: Client, { tenantId }: Anspruchseingabe, stand: Stand): Promise<Zeile> {
-  const ersatz = stand.spur && (await erste(client, ALT_LESEN_SQL, [tenantId, text(stand.spur, "number_id")]));
-  if (!ersatz) throw new Error("ersatzAnfordern: Ersatz nicht lesbar");
-  return ersatz;
-}
-
 async function sperren(client: Client, tenantId: string): Promise<void> {
   await client.query(SPERRE_SQL, [tenantId]);
   await client.query(PLATTFORM_SPERRE_SQL);
@@ -113,13 +107,26 @@ export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Z
   async function anfordern(client: Client, eingabe: Anspruchseingabe): Promise<Ersatz<N>> {
     const { tenantId, maxNumbers } = eingabe;
     await sperren(client, tenantId);
-    const stand = await liesStand(client, eingabe);
-    const lebend = await lebendOhne(client, stand.ersatz ? text(stand.ersatz, "id") : OHNE_ERSATZ);
-    const entscheidung = ersatzEntscheidung(lage(stand, maxNumbers, lebend));
-    if (!entscheidung.ok) return { ergebnis: entscheidung };
-    if (entscheidung.wert === "fertig" && stand.ersatz) return { ergebnis: ok({ number: zeileZuNummer(stand.ersatz), purchase: false }) };
+    const entscheide = async () => {
+      const stand = await liesStand(client, eingabe);
+      const lebend = await lebendOhne(client, stand.ersatz ? text(stand.ersatz, "id") : OHNE_ERSATZ);
+      return { stand, entscheidung: ersatzEntscheidung(lage(stand, maxNumbers, lebend)) };
+    };
+    const fertig = ({ stand, entscheidung }: Awaited<ReturnType<typeof entscheide>>): Ersatz<N> | null => {
+      if (!entscheidung.ok) return { ergebnis: entscheidung };
+      if (entscheidung.wert === "fertig" && stand.ersatz) return { ergebnis: ok({ number: zeileZuNummer(stand.ersatz), purchase: false }) };
+      return null;
+    };
+    const erster = await entscheide();
+    const sofort = fertig(erster);
+    if (sofort) return sofort;
+    const { stand } = erster;
     const angelegt = stand.spur ? await setzeErsatzFort(client, eingabe, stand.spur) : await legeErsatzAn(client, eingabe, stand.alt);
-    if (!angelegt) return { ergebnis: ok({ number: zeileZuNummer(await ersatzGelesen(client, eingabe, stand)), purchase: false }) };
+    if (!angelegt) {
+      const neu = fertig(await entscheide());
+      if (!neu) throw new Error("ersatzAnfordern: Ersatz nicht wieder zu oeffnen");
+      return neu;
+    }
     const nummer = await erste(client, ALT_LESEN_SQL, [tenantId, angelegt.ersatzId]);
     if (!nummer || !angelegt.spur) throw new Error("ersatzAnfordern: Ersatz nach dem Anlegen nicht lesbar");
     return { ergebnis: ok({ number: zeileZuNummer(nummer), purchase: true }), auftrag: alsAuftrag(angelegt.spur) };

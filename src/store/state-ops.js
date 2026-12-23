@@ -67,7 +67,6 @@ export {
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
 import {
-  provisioningJobMarkieren,
 } from "./zustand/nummern.ts";
 export {
   tenantHasLiveNumber,
@@ -83,15 +82,10 @@ export {
   unbindOwnPlatformBindings,
   syncPlatformBindings,
   transitionNumber,
-  attachNumberRegistration,
   markNumberElInboundTrunkBelegt,
-  activateNumber,
-  failNumber,
-  kaufAufgeben,
   setzeMonatspreis,
   kaufAufgegebenFuer,
   releaseNumber,
-  recordProvisioningJob,
   redriveAgeHoldReason,
   classifyQueuedProvisioningJobs,
   tenantNumbersForErase,
@@ -877,10 +871,6 @@ export function actionItemKey(text) {
     .trim()
     .toLowerCase()
     .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
-export function markProvisioningJob(state, jobId, status, lastError) {
-  return provisioningJobMarkieren(state, jobId, { status, lastError });
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {

@@ -1,7 +1,6 @@
 import {
   DEFAULT_PROVIDER,
   PROVIDER,
-  PROVISION_NUMBER_JOB,
   NUMBER_SWAP_JOB,
   SWAP_ATTEMPTS_MAX,
   TAUSCH_ERGEBNIS,
@@ -375,18 +374,6 @@ export function transitionNumber(state: Uebergang, numberId: string, toStatus: s
   return number;
 }
 
-export function attachNumberRegistration(
-  state: MitNummern,
-  numberId: string,
-  providerAgentPhoneNumberId: string | null,
-): Nummernsatz {
-  const number = findNumber(state, numberId);
-  if (!number) throw new Error(`attachNumberRegistration: Nummer ${numberId} nicht gefunden`);
-  if (number.providerAgentPhoneNumberId) return number;
-  number.providerAgentPhoneNumberId = providerAgentPhoneNumberId;
-  return number;
-}
-
 export function markNumberElInboundTrunkBelegt(
   state: MitNummern,
   numberId: string,
@@ -399,34 +386,6 @@ export function markNumberElInboundTrunkBelegt(
   number.elInboundTrunkBelegtAt = nowIso;
   number.elInboundTrunkZugangFp = zugangFp;
   return { number, changed: true };
-}
-
-export function activateNumber(
-  state: Uebergang & MitZuweisungen,
-  numberId: string,
-  { e164, providerNumberId }: { e164: string; providerNumberId?: string | null },
-): Nummernsatz {
-  const number = transitionNumber(state, numberId, NUMBER_STATUS.ACTIVE);
-  number.e164 = e164;
-  number.providerNumberId = providerNumberId ?? null;
-  state.numberAssignments.push({
-    id: newId("asg"),
-    numberId: number.id,
-    tenantId: number.tenantId,
-    assignedAt: jetztDatum().toISOString(),
-    releasedAt: null,
-  });
-  return number;
-}
-
-export function failNumber(state: Uebergang, numberId: string): Nummernsatz {
-  return transitionNumber(state, numberId, NUMBER_STATUS.FAILED);
-}
-
-export function kaufAufgeben(state: Uebergang, numberId: string, jetzt: string): Nummernsatz {
-  const number = failNumber(state, numberId);
-  number.kaufAufgegebenAt = jetzt;
-  return number;
 }
 
 export function setzeMonatspreis(state: MitNummern, numberId: string, cents: number | null): void {
@@ -474,27 +433,6 @@ export function releaseNumber(state: Uebergang & MitZuweisungen, numberId: strin
   );
   if (asg) asg.releasedAt = jetztDatum().toISOString();
   return number;
-}
-
-export function recordProvisioningJob(
-  state: MitJobs,
-  { numberId, tenantId, idempotencyKey }: { numberId: string; tenantId: string; idempotencyKey: string },
-): Bereitstellung {
-  const existing = state.provisioningJobs.find((j) => j.idempotencyKey === idempotencyKey);
-  if (existing) return existing;
-  const job = {
-    id: newId("job"),
-    numberId,
-    tenantId,
-    kind: PROVISION_NUMBER_JOB,
-    status: PROVISIONING_JOB_STATUS.QUEUED,
-    idempotencyKey,
-    attempts: 0,
-    lastError: null,
-    createdAt: jetztDatum().toISOString(),
-  };
-  state.provisioningJobs.push(job);
-  return job;
 }
 
 const PROVISION_CLOSE_NUMBER_STATUS = new Set<string>([
@@ -603,15 +541,6 @@ export function platformHoldEscalationCandidates(
   return candidates;
 }
 
-export function registrierungAnhaengen(
-  zustand: MitNummern,
-  numberId: string,
-  providerAgentPhoneNumberId: string | null,
-): { ergebnis: Nummernsatz; geaendert: boolean } {
-  const number = attachNumberRegistration(zustand, numberId, providerAgentPhoneNumberId);
-  return { ergebnis: number, geaendert: number.providerAgentPhoneNumberId === providerAgentPhoneNumberId };
-}
-
 export function startnummer(
   e164: string,
   {
@@ -631,19 +560,6 @@ export function startnummer(
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
   };
-}
-
-export function provisioningJobMarkieren(
-  state: MitJobs,
-  jobId: string,
-  { status, lastError = null }: { status: string; lastError?: string | null },
-): Bereitstellung | null {
-  const job = state.provisioningJobs.find((candidate) => candidate.id === jobId);
-  if (!job) return null;
-  job.status = status;
-  job.attempts += 1;
-  if (lastError) job.lastError = lastError;
-  return job;
 }
 
 export function numbersDueForMonthMeter(
