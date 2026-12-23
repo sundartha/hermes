@@ -384,6 +384,7 @@ export const {
   findTenantBySubscription,
   findTenantByCustomer,
   aboGelesen,
+  mandantenSperren,
   stripeKundeSetzenFallsLeer,
   tenantExists,
   setContractEndCleanupPending,
@@ -411,7 +412,6 @@ export const {
   unsubscribeNewsletterRecipientByToken,
   anrufpauseSetzen,
   registrierungAnhaengen,
-  nummerntauschKandidaten,
   ersatzNummerAnfordern,
 } = backend;
 

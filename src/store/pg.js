@@ -888,6 +888,7 @@ function aboAbrechnungMethoden({ requireState, mandant }) {
       return schreibeAbo(tenantId, patch);
     },
     aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
+    mandantenSperren: () => mandant.mandantenSperren(),
     mandantZuAnmeldung: (sub) => mandant.mandantZuAnmeldung(sub),
     async stripeKundeSetzenFallsLeer(tenantId, customerId) {
       const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);

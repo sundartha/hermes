@@ -13,6 +13,7 @@ import {
   aktiveKundenOhneNummer,
   kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
+  nummerntauschKandidaten,
   unbindOwnPlatformBindings,
 } from "./zustand/nummern.ts";
 import { SKIP_VERMERK_SCHLUESSEL, GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
@@ -78,7 +79,11 @@ function ausfallBereich(speicher) {
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
     holdKandidaten: async (eingabe) =>
       ausfall.holdKandidaten(
-        { ...speicher.load(), numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }) },
+        {
+          ...speicher.load(),
+          tenants: await speicher.mandantenSperren(),
+          numbers: await speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+        },
         eingabe,
       ),
   };
@@ -257,7 +262,8 @@ async function auftragMarkieren(speicher, eingabe) {
 
 function nummernBereich(speicher) {
   return {
-    nummerntauschKandidaten: async () => speicher.nummerntauschKandidaten(),
+    nummerntauschKandidaten: async () =>
+      nummerntauschKandidaten({ ...speicher.load(), tenants: await speicher.mandantenSperren() }),
     ersatzNummerAnfordern: async (eingabe) => speicher.ersatzNummerAnfordern(eingabe),
     registrierungAnhaengen: async (numberId, phoneNumberId) =>
       speicher.registrierungAnhaengen(numberId, phoneNumberId),
@@ -317,8 +323,8 @@ function nummernkaufBereich(speicher) {
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),
     trunkBelegSetzen: async (eingabe) => trunkBelegSetzen(speicher, eingabe),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
-    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
-    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
+    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
+    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: await speicher.mandantenSperren(), numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
