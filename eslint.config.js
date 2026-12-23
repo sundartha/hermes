@@ -131,7 +131,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/begriffe/inbound-path-decision.js",
     ],
     meldung:
-      "Die Beleg-Felder des Inbound-Trunks stehen nur im Store und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über die Store-Operationen (markNumberElInboundTrunkBelegt, clearNumberElInboundTrunkBeleg).",
+      "Die Beleg-Felder des Inbound-Trunks stehen nur im Store und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über die Store-Operationen (trunkBelegSetzen, trunkBelegLoeschen).",
   },
   {
     name: "anthropic-vokabular",
@@ -567,6 +567,27 @@ const dateiBloecke = [
     ignores: CENT_SCHREIBSTELLEN,
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...CENT_REGELN],
+    },
+  },
+  {
+    name: "kundenkontext-nur-in-der-transaktion",
+    files: [
+      `src/store/aktive-anrufe-sql.${ENDUNGEN}`,
+      `src/store/anruf-export-sql.${ENDUNGEN}`,
+      `src/store/anrufe.${ENDUNGEN}`,
+      `src/store/anrufkosten-sql.${ENDUNGEN}`,
+      `src/store/offene-sprachminuten-sql.${ENDUNGEN}`,
+    ],
+    plugins: { "hermes-kontext": { rules: { "nur-in-der-transaktion": builtinRules.get("no-restricted-syntax") } } },
+    rules: {
+      "hermes-kontext/nur-in-der-transaktion": [
+        "error",
+        ...["Literal[value=/app.current_tenant.*,\\s*false/]", "TemplateElement[value.raw=/app.current_tenant.*,\\s*false/]"].map((selector) => ({
+          selector,
+          message:
+            "Der Kundenkontext gilt nur innerhalb der Transaktion: set_config('app.current_tenant', …, true) nach BEGIN (imMandantenArbeit), nie für die ganze Sitzung.",
+        })),
+      ],
     },
   },
   {

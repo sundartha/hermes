@@ -30,3 +30,18 @@ export {
   rueckfallEntscheidungFuer,
 } from "../elevenlabs/inbound-rueckfall.ts";
 export { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../elevenlabs/inbound-uebergabe-gescheitert.ts";
+export {
+  E164_FORMAT_ERROR,
+  GATE_ERROR_GRUND,
+  isTrunkZeroFormatError,
+  leitungsplatzAblehnung,
+  makeOutboundGates,
+  runOutboundGates,
+} from "../telephony/outbound-gates.ts";
+export {
+  elBeinAnchors,
+  elRueckfallAnchors,
+  incomingAnchors,
+  statusAnchors,
+  vorspannAnchors,
+} from "../telephony/webhook-idempotenz.ts";

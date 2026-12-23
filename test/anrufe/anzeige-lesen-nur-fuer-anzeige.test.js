@@ -204,7 +204,7 @@ test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nic
   const eigen = await a.leseCall(call.id);
   eigen.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
-  await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
+  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
   const { body } = await abfrage(a, call.id);
   assert.equal(body.status, "completed");
   assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
@@ -236,7 +236,7 @@ test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt
   const eigen = await a.leseCall(call.id);
   eigen.summary = "Eigene Zusammenfassung";
   eigen.transcript.push({ role: "agent", text: "Eigener Satz", at: JETZT });
-  await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung', answered_at = '2026-11-22T18:59:00.000Z' WHERE id = $1`, [call.id]);
+  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung', answered_at = '2026-11-22T18:59:00.000Z'");
   const log = mock.method(console, "error", () => {});
   const { body } = await abfrage(a, call.id);
   const zeilen = log.mock.calls.length;
@@ -257,7 +257,7 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
   await a.addTranscript(call.id, "agent", "Eigener Satz");
   call.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
-  await db.query(`UPDATE call SET summary = 'Fremde Zusammenfassung' WHERE id = $1`, [call.id]);
+  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
   const zeilen = await db.query(`SELECT text FROM transcript_segment WHERE call_id = $1`, [call.id]);
   assert.equal(zeilen.rows.length, 1);
   const { body } = await abfrage(a, call.id);

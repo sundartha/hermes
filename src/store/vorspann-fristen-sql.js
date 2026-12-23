@@ -1,6 +1,7 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { angehalteneZeit } from "../utils/zeitquelle.ts";
-import { holeFaellige, imMandantenArbeit, imMandanten } from "./fristen-sql.js";
+import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { holeFaellige, imMandanten } from "./fristen-sql.js";
 
 const FEHLER = "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:";
 const ARTEN = Object.freeze(["klingel", "wiedergabe", "elBein"]);
@@ -18,7 +19,7 @@ export function macheVorspannFristenSql({ runner }) {
   return {
     setze: ({ tenantId, callId, frist, faelligAt }) =>
       runner.withClient((client) =>
-        imMandantenArbeit(client, tenantId, async () => {
+        imMandantenArbeit(client, { tenantId }, async () => {
           const [anruf] = (await client.query(ANRUF_SPERREN_SQL, [tenantId, callId])).rows;
           if (anruf && anruf.status !== ANRUF_AKTIV) return;
           await client.query(SETZEN_SQL, [tenantId, callId, frist, faelligAt, anruf?.instanz ?? null]);

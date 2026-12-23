@@ -299,8 +299,6 @@ export const {
   bindInboundElConversation,
   markInboundElFallback,
   markInboundElNachlaufStarted,
-  markNumberElInboundTrunkBelegt,
-  clearNumberElInboundTrunkBeleg,
   recordCallCostEvidence,
   callCostEvidence,
   callCostEvidenceNachladen,
