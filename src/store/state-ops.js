@@ -3,7 +3,6 @@ import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import {
   defaultSettingsMap,
   emptyUsageMap,
-  emptyPlatformTtsUsage,
 } from "./leerzustaende.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
@@ -66,9 +65,6 @@ export {
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 import {
-  usageFor,
-  PLATFORM_TTS_COST_CENTER_ID,
-  recordTenantTtsCharacters,
   bumpPlatformTtsQuota,
   tokenNutzungBuchen,
   kostenCentsBuchen,
@@ -86,9 +82,7 @@ export {
   callCostEvidence,
   PLATFORM_TTS_COST_CENTER_ID,
   ttsQuotaExhausted,
-  recordTenantTtsCharacters,
   convertProviderMicroToBucketCents,
-  recordRelayTtsCharacters,
   platformTtsUsageView,
 } from "./zustand/nutzung.js";
 import { settingsFor } from "./zustand/einstellungen.ts";
@@ -168,7 +162,6 @@ export function makeDefaultState() {
     provisioningJobs: [],
     callCostEvidence: [],
     reservations: {},
-    platformTtsUsage: emptyPlatformTtsUsage(),
     subIndex: {},
   };
 }
@@ -977,9 +970,7 @@ export function addResearchFeeCostCents(state, tenantId, costCents, nowIso) {
 }
 
 export function recordTtsCharacters(s, chars, cfg, nowIso) {
-  const result = bumpPlatformTtsQuota(s, { chars, cfg, nowIso });
-  if (result.changed) recordTenantTtsCharacters(s, PLATFORM_TTS_COST_CENTER_ID, chars);
-  return result;
+  return bumpPlatformTtsQuota(s, { chars, cfg, nowIso });
 }
 
 function pruneExpiredRecords(s, days) {

@@ -215,7 +215,7 @@ test("K7: die Uebernahme eines Auftrags laesst ungeschriebene eigene Aenderungen
   ]);
 });
 
-async function nummerKaufen(tenantId, numberId, hoechstens) {
+async function nummerKaufen(tenantId, numberId, { hoechstens = 1, auftrag: auftragsdaten = null } = {}) {
   await mandant(tenantId);
   const number = nummer(tenantId, numberId);
   store.load().numbers.push(number);
@@ -225,12 +225,13 @@ async function nummerKaufen(tenantId, numberId, hoechstens) {
     number,
     hoechstens,
     plattformHoechstens: PLATTFORM_GRENZE,
+    auftrag: auftragsdaten,
   });
 }
 
 test("K7: eine in der Datenbank angelegte Nummer gilt als gelesen und wird nicht im Ganzen ueberschrieben", async () => {
   const tenantId = "t_k7_angelegt";
-  assert.deepEqual(await nummerKaufen(tenantId, "num_k7_c", 1), { ok: true });
+  assert.deepEqual(await nummerKaufen(tenantId, "num_k7_c"), { ok: true });
   await db.query("UPDATE number SET status = 'active' WHERE id = 'num_k7_c'");
 
   await store.nummernSichern(tenantId);
@@ -240,7 +241,7 @@ test("K7: eine in der Datenbank angelegte Nummer gilt als gelesen und wird nicht
 
 test("K7: eine abgelehnte Anlage gilt nicht als gelesen, das Speichern legt die Nummer an", async () => {
   const tenantId = "t_k7_abgelehnt";
-  assert.equal((await nummerKaufen(tenantId, "num_k7_d", 0)).ok, false);
+  assert.equal((await nummerKaufen(tenantId, "num_k7_d", { hoechstens: 0 })).ok, false);
   assert.deepEqual(await nummernIn(tenantId), []);
 
   await store.nummernSichern(tenantId);
@@ -259,20 +260,8 @@ test("K7: ohne Datenbankweg kauft der Anstoss nichts und meldet einen Persistenz
 
 test("K7: ein in der Datenbank angelegter Auftrag gilt als gelesen und setzt den Stand einer anderen Instanz nicht zurueck", async () => {
   const tenantId = "t_k7_auftrag";
-  await mandant(tenantId);
-  const number = nummer(tenantId, "num_k7_e");
-  const zustand = store.load();
-  zustand.numbers.push(number);
-  const { nummernkauf } = speicherBereiche(store);
-  const angelegt = await nummernkauf.legeAuftragAn({
-    tenantId,
-    numberId: number.id,
-    idempotencyKey: "provision_num_k7_e",
-    number,
-    jetztIso: ANGELEGT_AM,
-  });
-  assert.equal(angelegt.id, "job_num_k7_e");
-  zustand.provisioningJobs.push(angelegt);
+  const { job } = await nummerKaufen(tenantId, "num_k7_e", { auftrag: { idempotencyKey: "provision_num_k7_e", jetztIso: ANGELEGT_AM } });
+  assert.equal(job.id, "job_num_k7_e");
   await db.query("UPDATE provisioning_job SET status = 'done' WHERE id = 'job_num_k7_e'");
 
   await store.nummernSichern(tenantId);

@@ -8,6 +8,7 @@ import {
   kycReached,
   tenantActiveSubscriber,
   tenantInactive,
+  tenantSuspendedAt,
 } from "./zustand/mandant.ts";
 
 export const SPALTE_JE_SCHLUESSEL = Object.freeze({
@@ -55,6 +56,7 @@ function sperreAusZustand(zustand, tenantId) {
     inactive: () => tenantInactive(zustand, tenantId),
     activeSubscriber: (minLevel) => tenantActiveSubscriber(zustand, tenantId, minLevel),
     aboZustand: () => tenantAboZustand(zustand, tenantId),
+    suspendedAt: () => tenantSuspendedAt(zustand, tenantId),
   };
 }
 
@@ -134,7 +136,33 @@ function macheAboSql({ runner, schreibenMitSpalten }) {
     );
   }
 
-  return { aboLesen, mandantZuStripeKunde, direktSchreiben, stripeKundeSetzenFallsLeer };
+  async function sperreSetzen(tenantId, sql, werte) {
+    return runner.withClient((client) =>
+      inTransaktion(client, tenantId, async () => {
+        const { rows } = await client.query(sql, [tenantId, ...werte]);
+        return rows[0] ?? null;
+      }),
+    );
+  }
+
+  const suspendierungSetzenFallsLeer = (tenantId, jetztIso) =>
+    sperreSetzen(
+      tenantId,
+      `UPDATE tenant SET suspended_at = COALESCE(suspended_at, $2) WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`,
+      [jetztIso],
+    );
+
+  const suspendierungAufheben = (tenantId) =>
+    sperreSetzen(tenantId, `UPDATE tenant SET suspended_at = NULL WHERE id = $1 RETURNING ${SPERRE_SPALTEN}`, []);
+
+  return {
+    aboLesen,
+    mandantZuStripeKunde,
+    direktSchreiben,
+    stripeKundeSetzenFallsLeer,
+    suspendierungSetzenFallsLeer,
+    suspendierungAufheben,
+  };
 }
 
 export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpalten,protokoll = console }) {
@@ -142,8 +170,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
   const staende = new Map();
   const offen = new Map();
   const letzte = new Map();
-  const unbestaetigt = new Set();
-  const eintrag = (tenantId, key) => `${tenantId}/${key}`;
 
   function listenUebernehmen(tenantId, zeile) {
     const tenant = findTenant(requireState(), tenantId);
@@ -175,24 +201,19 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     else offen.delete(tenantId);
   }
 
-  async function ablauf(tenantId, { schluessel, aktion, uebernahme }) {
-    const eintraege = (schluessel ?? []).map((key) => eintrag(tenantId, key));
+  async function ablauf(tenantId, { aktion, uebernahme }) {
     let zeile;
     try {
       zeile = await einreihen(aktion);
     } catch (err) {
       protokoll.error(SCHREIBFEHLER, err.message);
-      eintraege.forEach((wert) => unbestaetigt.add(wert));
       return false;
     } finally {
       zurueckzaehlen(tenantId);
     }
-    eintraege.forEach((wert) => unbestaetigt.delete(wert));
     uebernahme(tenantId, zeile);
     return true;
   }
-
-  const nichtBestaetigt = (tenantId, key) => unbestaetigt.has(eintrag(tenantId, key));
 
   function schreiben(tenantId, schluessel) {
     const tenant = findTenant(requireState(), tenantId);
@@ -200,7 +221,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     const werte = Object.fromEntries(schluessel.map((key) => [key, tenant[key] ?? null]));
     offen.set(tenantId, (offen.get(tenantId) ?? 0) + 1);
     const vorgang = ablauf(tenantId, {
-      schluessel: Object.keys(werte),
       aktion: (client) => schreibenMitSpalten(client, tenantId, werte),
       uebernahme: uebernehmen,
     });
@@ -235,7 +255,6 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     listeAendern,
     listenAbgleichen,
     sperreLesen,
-    nichtBestaetigt,
     ...macheAboSql({ runner, schreibenMitSpalten }),
   };
 }

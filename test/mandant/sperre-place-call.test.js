@@ -241,3 +241,87 @@ test("Stripe-Kundennummer erst nach dem Start von A gesetzt: eine Meldung aktiv 
     assert.equal(anbieter.starts().length, 1);
   });
 });
+
+const KYC_ZEILE_SQL = "SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1";
+const BEENDETES_ABO = "sub_beendet_nach_start";
+const BEENDETER_KUNDE = "cus_beendet_nach_start";
+const ABO_BEENDET_SQL = "UPDATE tenant SET stripe_customer_id = $2, stripe_subscription_id = $3, abo_zustand = 'aktiv' WHERE id = $1";
+const SPERRE_AUFHEBEN_SQL = "UPDATE tenant SET suspended_at = NULL WHERE id = $1";
+const SPERRZEIT_SETZEN_SQL = "UPDATE tenant SET suspended_at = $2 WHERE id = $1";
+
+const beendetesAbo = () => ({
+  id: BEENDETES_ABO,
+  object: "subscription",
+  customer: BEENDETER_KUNDE,
+  status: "canceled",
+  cancel_at_period_end: false,
+  items: { object: "list", data: [{ id: `si_${BEENDETES_ABO}`, price: { id: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID } }] },
+});
+
+async function stripeMitBeendetemAbo(t) {
+  const server = http.createServer((anfrage, antwort) => {
+    const adresse = new URL(anfrage.url, "http://stripe.invalid");
+    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
+    if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === BEENDETER_KUNDE)
+      return antwort.end(JSON.stringify({ object: "list", data: [beendetesAbo()], has_more: false }));
+    return antwort.end(JSON.stringify(beendetesAbo()));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((zu) => server.close(zu)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function webhookAn(instanz, ereignis) {
+  const { rumpf, signatur } = signiert(ereignis);
+  return abrufMitFrist(`${instanz.localUrl}${WEBHOOK_PFAD}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "stripe-signature": signatur },
+    body: rumpf,
+  });
+}
+
+test("Meldung bezahlt an A: Sperre und fehlende KYC-Stufe, die nach dem Start von A in die Datenbank kamen, sind aufgehoben, und B startet place_call", async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
+  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
+    const { rufeAn } = neueAnrufe();
+    await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
+    await sql(SUSPENDIEREN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
+    await sql(KYC_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "none"]);
+    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=kyc" });
+
+    const eingang = await webhookAn(a, aktivEreignis("evt_bezahlt_nach_sperre"));
+    assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+
+    const { rows } = await sql(KYC_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
+    assert.equal(rows[0].kyc_level, "card");
+    assert.equal(rows[0].suspended_at, null, "die Sperre ist in der Datenbank aufgehoben");
+    assert.equal(rows[0].status, "active");
+    assert.equal((await rufeAn(b)).status, HTTP_OK, "B besteht die Abo- und KYC-Prüfung");
+    assert.equal(anbieter.starts().length, 1);
+  });
+});
+
+test("Meldung beendet an A: eine Sperre, die nach dem Start von A aufgehoben wurde, ist wieder gesetzt, und B lehnt place_call mit Grund abo ab", async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitBeendetemAbo(t) };
+  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql }) => {
+    const { rufeAn } = neueAnrufe();
+    await sql(ABO_BEENDET_SQL, [BOOTSTRAP_TENANT_ID, BEENDETER_KUNDE, BEENDETES_ABO]);
+    await sql(SPERRZEIT_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
+    const a = await starte();
+    await sql(SPERRE_AUFHEBEN_SQL, [BOOTSTRAP_TENANT_ID]);
+    assert.equal((await rufeAn(b)).status, HTTP_OK, "Ausgangslage: B startet den Anruf");
+
+    const ende = { ...pausiertEreignis("evt_beendet_nach_aufheben", BOOTSTRAP_TENANT_ID), type: "customer.subscription.deleted" };
+    ende.data = { object: { object: "subscription", id: BEENDETES_ABO, customer: BEENDETER_KUNDE } };
+    const eingang = await webhookAn(a, ende);
+    assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+
+    const { rows } = await sql(KYC_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
+    assert.equal(rows[0].abo_zustand, "beendet");
+    assert.ok(rows[0].suspended_at, "suspended_at ist in der Datenbank gesetzt");
+    await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
+  });
+});

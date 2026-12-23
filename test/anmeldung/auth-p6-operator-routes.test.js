@@ -7,6 +7,7 @@ import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState, registerTenant, tenantActiveSubscriber, platformTtsUsageView } from "../../src/store/state-ops.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -84,7 +85,8 @@ async function setup() {
     withStoreLock: (fn) => Promise.resolve().then(fn),
     resolveTenant: () => null,
     tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
-    platformTtsUsageView: (nowIso) => platformTtsUsageView(state, OPERATOR_CONFIG.billing, nowIso),
+    platformTtsUsageView: (nowIso) =>
+      platformTtsUsageView({ platformTtsUsage: emptyPlatformTtsUsage() }, OPERATOR_CONFIG.billing, nowIso),
     alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
   };
 

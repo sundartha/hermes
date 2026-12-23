@@ -4,21 +4,16 @@ import express from "express";
 import { makeOnboardRoutes } from "../../src/routes/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 async function startOnboardApp() {
-  const state = makeDefaultState();
+  const { store } = await makePgTestStore();
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
-      store: {
-        load: () => state,
-        save: () => {},
-        withStoreLock: (fn) => Promise.resolve().then(fn),
-        resolveTenant: () => null,
-      },
+      store,
       config: withConfigNamespaces({
         maxNumbers: 5,
         maxNumbersPerTenant: 1,
@@ -61,9 +56,9 @@ test("Onboarding: country=US + passende +1-Nummer passiert das private-Nummer-Ga
       privateNumber: "+12025550123",
     });
     const json = await res.json();
-    assert.notEqual(
+    assert.equal(
       res.status,
-      400,
+      200,
       `country=US + passende +1-Nummer darf nicht am +49-Default-Gate scheitern (war ${res.status}, error=${json?.error})`,
     );
   } finally {

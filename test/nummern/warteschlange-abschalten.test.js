@@ -215,7 +215,8 @@ test("K1b-A2: ein laufender Kauf wird beim SIGTERM abgewartet, bevor die Wartesc
 test("K1b-A3: nach dem Stopp starten weder Takt, Abruf noch Einreihen die Warteschlange neu", async (t) => {
   const umgebung = await pgBossUmgebung(t, { clock: neueUhr() });
   schutzfristen(t);
-  const { store } = await speicherMitNummern(bestand("num_a3_laufend"));
+  const { numbers } = bestand("num_a3_laufend", "num_a3_spaeter");
+  const { store } = await speicherMitNummern({ ...bestand("num_a3_laufend"), numbers });
   const ereignisse = [];
   let begonnen;
   const hatBegonnen = new Promise((fertig) => {

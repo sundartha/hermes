@@ -55,8 +55,8 @@ function printDryRun() {
   console.log(`${PREFIX} Trockenlauf - nichts geschrieben. Schreiben mit --apply --tenant <ID>.`);
 }
 
-function warnIfNotSubscriber(store, tenantId) {
-  if (store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN)) return;
+async function warnIfNotSubscriber(store, tenantId) {
+  if (await store.tenantActiveSubscriber(tenantId, KYC_OUTBOUND_MIN)) return;
   console.warn(
     `${PREFIX} Hinweis: Outbound bleibt gesperrt, bis Abo und Verifikation echt bestehen.`,
   );
@@ -97,7 +97,7 @@ async function openStore({ databaseUrl }) {
 async function applySeed(store, tenantId) {
   const endedAtIso = seedEndedAtIso();
   const counts = await orAbort(() => applyReviewerSeedAndPersist(store, tenantId, endedAtIso));
-  warnIfNotSubscriber(store, tenantId);
+  await warnIfNotSubscriber(store, tenantId);
   await warnIfInsideCostWindow(store, tenantId, endedAtIso);
   const { callsCreated, itemsCreated } = counts;
   if (callsCreated === 0 && itemsCreated === 0) console.log(`${PREFIX} nichts zu tun.`);

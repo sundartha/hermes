@@ -26,6 +26,8 @@ export const REQUEST_NUMBER_REASON = Object.freeze({
   GLOBAL_CAP: GLOBAL_CAP_REASON,
 });
 
+export const kaufSchluessel = (numberId: string): string => `provision_${numberId}`;
+
 export const SKIP_VERMERK_SCHLUESSEL = Object.freeze([
   "numberProvisionSkipReason",
   "numberProvisionSkipAt",

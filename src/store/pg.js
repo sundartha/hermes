@@ -3,7 +3,7 @@ import { flushAnfang, startFrist } from "../utils/pg-pool.ts";
 import { messeSpeichern } from "../utils/betriebsmessung.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../begriffe/mandant.ts";
+import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER } from "../begriffe/mandant.ts";
 import { ANRUF_AKTIV, ANRUF_ZUSTAENDE, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { emptyUsage } from "./leerzustaende.js";
@@ -255,7 +255,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const kunde = macheKundeSql({ runner, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
   const profil = macheProfilSql({ ...optionen, innerhalbFrist });
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, kennung });
+  const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, zeileZuNummer: rowToNumber, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung });
   const { nummernSichern, nummernWiederholen } = macheNummernSichern({ ...optionen, anleger, nummernSchreiber, auftraegeSchreiber });
   const anlegenGescheitert = new Set();
   const anrufAnlegen = anlegenMitMerkmal({ einreihen, anlegenGescheitert });
@@ -794,7 +794,7 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ requireState, save, runner, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
+function kostenBudgetMethoden({ runner, wache, ttsZaehler, aktiveAnrufe, anrufNummern, anrufSuche }) {
   return {
     numberHasActiveCall: (e164) => anrufNummern.aktivBelegt(e164),
     trackUsage: (tenantId, tokens, cfg) =>
@@ -814,25 +814,7 @@ function kostenBudgetMethoden({ requireState, save, runner, wache, ttsZaehler, a
 
     recordTtsCharacters: (chars, nowIso) => ttsZaehler.buchenPlattform(chars, config.billing, nowIso),
     platformTtsUsageView: (nowIso) => ttsZaehler.ansicht(config.billing, nowIso),
-
-    recordTenantTtsCharacters(tenantId, chars) {
-      const result = ops.recordTenantTtsCharacters(requireState(), tenantId, chars);
-      if (result.changed) save();
-      return result;
-    },
-
-    async recordRelayTtsCharacters(tenantId, chars, nowIso) {
-      const tenant = ops.recordTenantTtsCharacters(requireState(), tenantId, chars);
-      if (!tenant.changed) return null;
-      save();
-      return ttsZaehler.buchenRelay(chars, config.billing, nowIso);
-    },
   };
-}
-
-function suspendierungSchreiben(mandant, tenantId, changed) {
-  if (changed || mandant.nichtBestaetigt(tenantId, "suspendedAt"))
-    return mandant.schreibenPflicht(tenantId, ["suspendedAt"]);
 }
 
 function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
@@ -845,27 +827,28 @@ function mandantBudgetMethoden({ requireState, mandant, nutzungsereignisse }) {
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
 
-    setKycLevel(tenantId, level) {
-      const tenant = ops.setKycLevel(requireState(), tenantId, level);
-      mandant.schreiben(tenantId, ["kycLevel"]);
-      return tenant;
+    async setKycLevel(tenantId, level) {
+      if (!KYC_ORDER.includes(level)) throw new Error(`setKycLevel: unbekannte KYC-Stufe ${level}`);
+      const zeile = await mandant.direktSchreiben(tenantId, { kycLevel: level });
+      inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
+      return ops.findTenant(requireState(), tenantId);
     },
-    kycReached: (tenantId, minLevel) => ops.kycReached(requireState(), tenantId, minLevel),
+    kycReached: async (tenantId, minLevel) => (await mandant.sperreLesen(tenantId)).kycReached(minLevel),
 
-    tenantActiveSubscriber: (tenantId, minLevel) =>
-      ops.tenantActiveSubscriber(requireState(), tenantId, minLevel),
-    tenantInactive: (tenantId) => ops.tenantInactive(requireState(), tenantId),
+    tenantActiveSubscriber: async (tenantId, minLevel) =>
+      (await mandant.sperreLesen(tenantId)).activeSubscriber(minLevel),
+    tenantInactive: async (tenantId) => (await mandant.sperreLesen(tenantId)).inactive(),
 
-    setSuspendedAtIfAbsent(tenantId) {
-      const { changed } = ops.setSuspendedAtIfAbsent(requireState(), tenantId, jetztDatum().toISOString());
-      return suspendierungSchreiben(mandant, tenantId, changed);
+    async setSuspendedAtIfAbsent(tenantId) {
+      const zeile = await mandant.suspendierungSetzenFallsLeer(tenantId, jetztDatum().toISOString());
+      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
     },
-    clearSuspendedAt(tenantId) {
-      const { changed } = ops.clearSuspendedAt(requireState(), tenantId);
-      return suspendierungSchreiben(mandant, tenantId, changed);
+    async clearSuspendedAt(tenantId) {
+      const zeile = await mandant.suspendierungAufheben(tenantId);
+      if (zeile) inKopieUebertragen(requireState, tenantId, aboAusZeile(zeile));
     },
 
-    tenantSuspendedAt: (tenantId) => ops.tenantSuspendedAt(requireState(), tenantId),
+    tenantSuspendedAt: async (tenantId) => (await mandant.sperreLesen(tenantId)).suspendedAt(),
   };
 }
 
@@ -979,6 +962,7 @@ const macheOnboardingErgaenzen = (kunde, requireState) => async (tenantId, werte
 function mandantEinstellungenMethoden({ requireState, save, nummernSichern, posteingang, mandant, kunde }) {
   return {
     stammdatenSchreiben: (tenantId, schluessel) => mandant.schreiben(tenantId, schluessel),
+    kundeAlsGeschrieben: (tenantId, felder) => inKopieUebertragen(requireState, tenantId, felder),
 
     kunde: (tenantId) => kunde.lesen(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),

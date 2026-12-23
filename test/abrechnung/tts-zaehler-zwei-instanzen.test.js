@@ -8,7 +8,6 @@ const NOVEMBER = "2026-11-15T10:00:00.000Z";
 const KEIN_DATUM = "kein-datum";
 const KONTINGENT = 1000;
 const WARNSCHWELLE_PROZENT = 75;
-const EIGENTUEMER = "owner";
 const ZEILE_SQL = "SELECT cycle_key, characters, warned_cycle, kostenstelle_zeichen FROM platform_tts_usage";
 
 async function zweiInstanzen() {
@@ -107,33 +106,6 @@ test("Ein spaeterer Zeitpunkt auf Instanz A setzt den Zyklus von Instanz B nicht
   assert.deepEqual(await zeilen(), [
     { cycleKey: "2026-11", characters: 10, warnedCycle: null, kostenstelle: 10 },
   ]);
-});
-
-test("Relay-Zeichen zaehlen im Plattform-Kontingent, nicht in der Kostenstelle", async () => {
-  const { a, b, zeilen } = await zweiInstanzen();
-  await b.recordTtsCharacters(10, OKTOBER);
-  assert.equal(await a.recordRelayTtsCharacters(EIGENTUEMER, 40, OKTOBER), null);
-  assert.equal((await b.platformTtsUsageView(OKTOBER)).characters, 50);
-  assert.deepEqual(await zeilen(), [
-    { cycleKey: "2026-10", characters: 50, warnedCycle: null, kostenstelle: 10 },
-  ]);
-});
-
-test("Relay-Zeichen warnen ueber beide Instanzen genau einmal", async () => {
-  const { a, b } = await zweiInstanzen();
-  await a.recordTtsCharacters(700, OKTOBER);
-  assert.deepEqual(await b.recordRelayTtsCharacters(EIGENTUEMER, 100, OKTOBER), {
-    characters: 800,
-    quota: KONTINGENT,
-    cycleKey: "2026-10",
-  });
-  assert.equal(await a.recordRelayTtsCharacters(EIGENTUEMER, 10, OKTOBER), null);
-});
-
-test("Relay mit null Zeichen buchen nichts und legen keine Zeile an", async () => {
-  const { a, zeilen } = await zweiInstanzen();
-  assert.equal(await a.recordRelayTtsCharacters(EIGENTUEMER, 0, OKTOBER), null);
-  assert.deepEqual(await zeilen(), []);
 });
 
 test("Ein ungueltiger Zeitpunkt bucht nichts und legt keine Zeile an", async () => {

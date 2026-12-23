@@ -113,13 +113,13 @@ test("Kriterium 15: A sieht die eigene Kopie zahlung_offen, sobald das Schreiben
 
 test("Kriterium 15: liest B die Sperre, zieht die Kopie von B Status und KYC-Stufe nach", async () => {
   const { db, b, tenant } = await zweiInstanzen();
-  assert.equal(b.tenantActiveSubscriber(tenant, KYC_ZIEL), true, "Ausgangslage: aktiver Abonnent");
+  assert.equal(await b.tenantActiveSubscriber(tenant, KYC_ZIEL), true, "Ausgangslage: aktiver Abonnent");
 
   await db.query(SUSPENDIEREN_SQL, [tenant, SUSPENDIERT]);
   await sperreVon(b, tenant);
 
-  assert.equal(b.tenantInactive(tenant), true);
-  assert.equal(b.tenantActiveSubscriber(tenant, KYC_ZIEL), false);
+  assert.equal(await b.tenantInactive(tenant), true);
+  assert.equal(await b.tenantActiveSubscriber(tenant, KYC_ZIEL), false);
 });
 
 test("Kriterium 15: B sieht die Sperre eines Mandanten, den A nach dem Start von B angelegt hat", async () => {
@@ -136,7 +136,7 @@ test("Kriterium 15: B sieht die Sperre eines Mandanten, den A nach dem Start von
 test("Kriterium 16: der letzte Flush von B hebt Kopie zahlung_offen und Suspendierung nicht auf", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
   await kopieSetzen(a, tenant, KOPIE_OFFEN);
-  a.setSuspendedAtIfAbsent(tenant);
+  await a.setSuspendedAtIfAbsent(tenant);
   await a.drainFlushes();
   await db.query(`UPDATE tenant SET status = 'suspended' WHERE id = $1`, [tenant]);
 
@@ -156,17 +156,17 @@ test("Kriterium 16: der letzte Flush von B setzt die KYC-Stufe von A nicht zurue
   const { db, a, b, tenant } = await zweiInstanzen({ kyc: null });
   assert.equal((await sperreVon(b, tenant)).kycReached(KYC_ZIEL), false, "Ausgangslage: ohne Stufe");
 
-  a.setKycLevel(tenant, KYC_ZIEL);
+  await a.setKycLevel(tenant, KYC_ZIEL);
   await a.drainFlushes();
   b.save();
   await b.drainFlushes();
 
   assert.equal((await sperreZeile(db, tenant)).kyc_level, KYC_ZIEL);
   assert.equal((await sperreVon(b, tenant)).kycReached(KYC_ZIEL), true);
-  assert.equal(b.kycReached(tenant, KYC_ZIEL), true, "die Kopie von B zieht nach");
+  assert.equal(await b.kycReached(tenant, KYC_ZIEL), true, "B liest die KYC-Stufe von A");
 });
 
-test("Kriterium 16: hebt A die Suspendierung auf, schreibt B, die sie gelesen hat, sie nicht zurueck", async () => {
+test("sperrt B, nachdem A die Suspendierung aufgehoben hat, die B noch gelesen hatte, ist der Kunde in der Datenbank wieder gesperrt", async () => {
   const { db, a, b, tenant } = await zweiInstanzen();
   await a.setSuspendedAtIfAbsent(tenant);
   await sperreVon(b, tenant);
@@ -174,7 +174,8 @@ test("Kriterium 16: hebt A die Suspendierung auf, schreibt B, die sie gelesen ha
   await a.clearSuspendedAt(tenant);
   await b.setSuspendedAtIfAbsent(tenant);
 
-  assert.equal((await sperreZeile(db, tenant)).suspended_at, null);
+  assert.ok((await sperreZeile(db, tenant)).suspended_at, "suspended_at ist gesetzt");
+  assert.ok(await a.tenantSuspendedAt(tenant), "auch A liest die neue Sperre");
 });
 
 test("Kriterium 17: setzt A die Kopie wieder auf aktiv, sieht B, dieselbe Instanz, das sofort", async () => {
