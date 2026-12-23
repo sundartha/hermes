@@ -8,7 +8,6 @@ const REGISTRY = /src\/elevenlabs\/registry\.[jt]s/;
 for (const [datei, ziel] of [
   ["src/routes/probe.ts", "src/elevenlabs/outbound.js"],
   ["src/telephony/probe.js", "src/elevenlabs/outbound-vorspann.ts"],
-  ["src/worker/probe.js", "src/elevenlabs/nummern-registrierung.ts"],
 ]) {
   test(`SG-ELEVENLABS-PORT Import von ${ziel} aus ${datei} ist ein Befund in innereien der Bausteinkarte`, () => {
     const befunde = innereienBefunde(datei, ziel);
@@ -22,7 +21,7 @@ test("Import von outbound.js innerhalb von src/elevenlabs/ bleibt erlaubt", () =
 });
 
 test("Der Nummern-Port liefert Registrar und Trunk-Schreiber nur bei eingeschalteter Bereitstellung", async () => {
-  const { elevenlabsNummern } = await import("../../src/elevenlabs/nummern-port.ts");
+  const { elevenlabsNummern } = await import("../../src/nummern/eingang.ts");
   const port = elevenlabsNummern();
   assert.equal(port.sipRegistrarWennAktiv({ provisioning: { provisioningEnabled: false } }), undefined);
   assert.equal(typeof port.inboundTrunkSchreiberWennErlaubt, "function");

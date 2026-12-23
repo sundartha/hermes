@@ -103,6 +103,7 @@ test("Kriterium 15: ein signiertes Stripe-Ereignis weckt A, Stripe meldet das Ab
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitPausiertemAbo(t) };
   await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "aktiv"]);
     await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, STRIPE_KUNDE]);
     const a = await starte();
     const { rumpf, signatur } = signiert(pausiertEreignis("evt_sperre_zwei", BOOTSTRAP_TENANT_ID));
@@ -221,7 +222,7 @@ test("Stripe-Kundennummer erst nach dem Start von A gesetzt: eine Meldung aktiv 
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
   await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
-    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, KOPIE_OFFEN]);
+    await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "beendet"]);
     await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
     await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
 
@@ -286,8 +287,8 @@ test("Meldung bezahlt an A: Sperre und fehlende KYC-Stufe, die nach dem Start vo
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
   await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
-    await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
     await sql(SUSPENDIEREN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
+    await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
     await sql(KYC_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "none"]);
     await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=kyc" });
 

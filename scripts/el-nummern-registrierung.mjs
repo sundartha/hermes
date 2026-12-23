@@ -11,7 +11,7 @@ import {
   inventarUrteil,
   makeElSipRegistrar,
   registrierungsKlasse,
-} from "../src/elevenlabs/nummern-registrierung.ts";
+} from "../src/nummern/nummern-registrierung.ts";
 import { deletePhoneNumber, fetchPhoneNumber, listPhoneNumbers } from "../src/elevenlabs/convai.ts";
 import { elevenLabsSchluessel, SCHLUESSELBUND_HINWEIS } from "./lib/schluesselbund.mjs";
 import { resolve } from "node:path";

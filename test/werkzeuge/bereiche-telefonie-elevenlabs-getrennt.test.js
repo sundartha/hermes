@@ -19,7 +19,6 @@ const GESPERRTE_ELEVENLABS_DATEIEN = [
   "src/elevenlabs/convai.ts",
   "src/elevenlabs/outbound.js",
   "src/elevenlabs/outbound-vorspann.ts",
-  "src/elevenlabs/nummern-registrierung.ts",
 ];
 const ALTLAST_HOECHSTENS = [
   "abrechnung→anmeldung", "abrechnung→anrufe", "abrechnung→nummern", "abrechnung→selbstbedienung", "abrechnung→start",
@@ -79,17 +78,17 @@ for (const datei of GESPERRTE_ELEVENLABS_DATEIEN) {
   });
 }
 
-test("Karten-Prüfung: src/anrufe/routen/voice.ts → convai.ts und der Nummern-Arbeiter → nummern-registrierung.ts sind rot", () => {
+test("Karten-Prüfung: src/anrufe/routen/voice.ts → convai.ts und der Nummern-Arbeiter → convai.ts sind rot", () => {
   const importe = [
     { von: "src/anrufe/routen/voice.ts", nach: "src/elevenlabs/convai.ts" },
-    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-registrierung.ts" },
+    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/convai.ts" },
   ];
   assert.equal(bausteinPruefung(karte, { dateien: [], importe }).eingaenge.length, 2, "beide Importe müssen einen Befund in eingaenge ergeben");
 });
 
-test("Karten-Prüfung: der Nummern-Arbeiter über nummern-port.ts und voice.ts über die Telefonie-Registry sind grün", () => {
+test("Karten-Prüfung: der Nummern-Arbeiter über die ElevenLabs-Registry und voice.ts über die Telefonie-Registry sind grün", () => {
   const importe = [
-    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" },
+    { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/registry.ts" },
     { von: "src/anrufe/routen/voice.ts", nach: "src/telephony/registry.ts" },
   ];
   const befunde = bausteinPruefung(karte, { dateien: [], importe });
@@ -113,10 +112,11 @@ test("Karte: src/telephony/registry.ts ist Eingang von telefonie", () => {
   assert.ok(eingaengeVon("telefonie").includes("src/telephony/registry.ts"), "telefonie muss registry.ts als Eingang führen");
 });
 
-test("Karte: src/elevenlabs/registry.ts und nummern-port.ts sind Eingänge von elevenlabs", () => {
+test("Karte: src/elevenlabs/registry.ts ist Eingang von elevenlabs, die Nummerndateien sind es nicht mehr", () => {
   const eingaenge = eingaengeVon("elevenlabs");
   assert.ok(eingaenge.includes("src/elevenlabs/registry.ts"), "elevenlabs muss registry.ts als Eingang führen");
-  assert.ok(eingaenge.includes("src/elevenlabs/nummern-port.ts"), "elevenlabs muss nummern-port.ts als Eingang führen");
+  const nummerndateien = ["src/elevenlabs/nummern-port.ts", "src/elevenlabs/inbound-trunk-beleg.ts", "src/elevenlabs/nummern-registrierung.ts"];
+  assert.deepEqual(eingaenge.filter((datei) => nummerndateien.includes(datei)), [], "Nummernregistrierung und Trunk-Beleg gehören zu nummern");
 });
 
 test("Karten-Prüfung: importiert eine Datei von anmeldung einen Eingang von elevenlabs, ist das ein Befund in richtung", () => {
@@ -135,7 +135,7 @@ test("Karte: keine Adapter-Datei gehört zu einem Bereich mit eingaenge alle", (
   assert.deepEqual(offen, []);
 });
 
-test("Karte: keine Adapter-Datei und keine der vier ElevenLabs-Dateien ist Eingang eines Bereichs", () => {
+test("Karte: keine Adapter-Datei und keine der drei ElevenLabs-Dateien ist Eingang eines Bereichs", () => {
   const gesperrt = new Set([...ADAPTER, ...GESPERRTE_ELEVENLABS_DATEIEN]);
   const offen = roh.bausteine.flatMap((eintrag) => eingaengeVon(eintrag.baustein).filter((datei) => gesperrt.has(datei)).map((datei) => `${eintrag.baustein}: ${datei}`));
   assert.deepEqual(offen, []);

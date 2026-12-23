@@ -1,6 +1,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 
+import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
+
 let captureToolDescriptions;
 let consultInstructions;
 
@@ -33,7 +35,9 @@ test("GQ-B1-02: der Hinweis auf die Live-Rueckfrage steht NUR bei aktivem Kanal"
   const looped = captureToolDescriptions(CONSULT_CTX).get(PLACE_CALL_PREFIX);
   assert.doesNotMatch(plain, /inside this loop/i, "ohne Kanal kein Schleifen-Hinweis");
   assert.match(looped, /its question reaches you only inside this loop/i, "konditional formuliert");
-  assert.match(looped, /at most once/i, "nennt das Kontingent");
+  assert.match(looped, /answer it straight away/i, "fordert zur sofortigen Antwort auf");
+  assert.match(looped, /keep calling it until it returns event="done"/i, "die Schleife laeuft bis zum Ende des Anrufs");
+  assert.doesNotMatch(looped, HOECHSTZAHL.en, "der Agent darf beliebig oft zurueckfragen, der Text nennt keine Hoechstzahl");
   assert.doesNotMatch(looped, /while the phone is still ringing/i, "keine Klingelzeit-Zusage");
 });
 

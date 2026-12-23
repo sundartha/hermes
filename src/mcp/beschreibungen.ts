@@ -12,7 +12,7 @@ const PLACE_CALL_DESCRIPTION =
   " For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only and do not set 'accept_best', so the agent agrees to no terms there.";
 
 const PLACE_CALL_CONSULT_LOOP =
-  'Right after this call returns, start calling await_call_event with the returned call_id and keep calling it until it returns event="done" - if the agent runs into a detail the briefing left open, its question reaches you only inside this loop, and it can ask at most once, so answer it straight away. Place the call with what you have: an open detail costs nothing, a guessed one cannot be taken back.';
+  'Right after this call returns, start calling await_call_event with the returned call_id and keep calling it until it returns event="done" - if the agent runs into a detail the briefing left open, its question reaches you only inside this loop, so answer it straight away. Place the call with what you have: an open detail costs nothing, a guessed one cannot be taken back.';
 
 export function placeCallDescription(consultLoop: boolean): string {
   return [PLACE_CALL_DESCRIPTION, consultLoop ? PLACE_CALL_CONSULT_LOOP : null]

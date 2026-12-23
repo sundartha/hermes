@@ -24,6 +24,9 @@ const OK_CLASS = "billing-msg--ok";
 const ERR_CLASS = "billing-msg--err";
 const DEFAULT_OPTIONS = Object.freeze({ lang: LANG, width: 1024, extraState: {} });
 const WORDING_ATTRIBUTES = ["aria-label", "placeholder", "title", "alt"];
+const CARD_CONTROLS = ".card button, .card a, .card input";
+const FOCUS_END = /:focus(-visible)?$/;
+const TEXT_NODE = 3;
 const HIDDEN_VISIBILITY = new Set(["hidden", "collapse"]);
 
 const TENANT_STATE = Object.freeze({
@@ -124,6 +127,38 @@ function lookOf(window, element) {
   };
 }
 
+function drawsMark({ style }) {
+  return [style?.outline, style?.boxShadow].some((mark) => mark && mark !== "none");
+}
+
+function focusMarkSelectors(document) {
+  const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+  const marking = rules.filter(drawsMark);
+  const selectors = marking.flatMap((rule) => rule.selectorText.split(",")).map((selector) => selector.trim());
+  const onFocus = selectors.filter((selector) => FOCUS_END.test(selector));
+  return onFocus.map((selector) => selector.replace(FOCUS_END, ""));
+}
+
+function nameOf(element) {
+  return element.id || element.className || element.tagName.toLowerCase();
+}
+
+function controlsOf(window) {
+  const focusSelectors = focusMarkSelectors(window.document);
+  return [...window.document.querySelectorAll(CARD_CONTROLS)].map((element) => ({
+    name: nameOf(element),
+    minHeight: window.getComputedStyle(element).minHeight,
+    focusMarked: focusSelectors.some((selector) => element.matches(selector)),
+  }));
+}
+
+function cardTextsOf(window) {
+  const hasOwnText = (element) => [...element.childNodes].some((node) => node.nodeType === TEXT_NODE && node.data.trim());
+  const elements = [...window.document.querySelectorAll(".card *")];
+  const withText = elements.filter((element) => element.matches("input") || hasOwnText(element));
+  return withText.map((element) => ({ name: nameOf(element), look: lookOf(window, element) }));
+}
+
 async function settle(window, ready) {
   const end = Date.now() + DEADLINE_MS;
   for (;;) {
@@ -212,6 +247,8 @@ async function openShell(dir, target, options) {
       menu: menuOf(window),
       menuColumns: window.getComputedStyle(document.querySelector(".dash-nav")).gridTemplateColumns,
       wording: wordingOf(document),
+      controls: controlsOf(window),
+      cardTexts: cardTextsOf(window),
       errors,
       external: requests.filter((href) => new URL(href).origin !== ORIGIN),
     };

@@ -137,6 +137,11 @@ function pruefeKlingelAntwort({ status, body }, { fragen = [KLINGEL_FRAGE], antw
 }
 
 function pruefeKlingelfrageGenannt({ answer }, fragen = [KLINGEL_FRAGE]) {
+  assert.deepEqual(
+    [...answer.matchAll(/"([^"]*)"/g)].map((treffer) => treffer[1]),
+    fragen,
+    `der Hinweis nennt genau die vorab gestellten Fragen, keine erfundene und keine fehlende (${answer})`,
+  );
   for (const frage of fragen)
     assert.ok(
       answer.includes(frage),

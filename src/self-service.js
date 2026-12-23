@@ -28,7 +28,3 @@ export function selfServicePatch(patch, current) {
   }
   return { clean, rejected };
 }
-
-export function hasCardOnFile(stripe) {
-  return Boolean(stripe && stripe.paymentMethodId);
-}
