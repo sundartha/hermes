@@ -22,7 +22,6 @@ import {
   sttProfileFindings,
   stalePriceFindings,
   platformAlertSenderFindings,
-  llmFallbackFindings,
   elInboundAccessFindings,
   angekuendigterOriginFindings,
   instanzZahlFindings,
@@ -179,14 +178,6 @@ function warnTurnBudgetOverrun(config) {
   );
 }
 
-function warnLlmFallbackUnusable(config) {
-  for (const finding of llmFallbackFindings({
-    provider: config.llm.llmProvider,
-    fallback: config.llm.llmProviderFallback,
-  }))
-    console.warn(`[boot] Konfig-Warnung: ${finding.message}`);
-}
-
 function warnMissingProvisioningConnection(config) {
   if (!config.provisioning.provisioningEnabled || config.telephony.telnyxConnectionId) return;
   console.warn(
@@ -289,7 +280,6 @@ function assertBootGates(config, store, durableAudit) {
   warnAlarmEingangUnset(config);
   warnKostenAlarmZielUnset(config, durableAudit);
   warnTurnBudgetOverrun(config);
-  warnLlmFallbackUnusable(config);
   warnMissingProvisioningConnection(config);
   warnTelnyxSignaturSchluessel(config);
   warnApiSchluesselLeer(config);

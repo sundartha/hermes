@@ -259,11 +259,6 @@ const STEUERUNG_AUSNAHMEN = [
     datei: "src/elevenlabs/outbound.ts",
     grund: "zeile.message ist eine Transkriptzeile, kein Fehlerobjekt (reportAudioTags meldet nur).",
   },
-  {
-    datei: "src/llm/adapters/anthropic.ts",
-    grund:
-      "isBillingError liest die Marke des LLM-Anbieters für ‚Guthaben leer‘; das ist die LLM-Naht, nicht der Geldpfad.",
-  },
 ].map((ausnahme) => ({ ...ausnahme, datei: vorhandenerPfad(ausnahme.datei) }));
 const PROZESS_WAECHTER = "./process-guards.js";
 const KONFIG_GRUPPEN = ["telnyxElevenLabs", "elevenLabsPlayTts"];
