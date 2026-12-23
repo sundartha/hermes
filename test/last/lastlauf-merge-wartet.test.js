@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EREIGNISSE, auswerten, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
 const STAGING = workflow("staging.yml");
 const LASTLAUF = STAGING.jobs.lastlauf;
@@ -11,17 +11,6 @@ const HANDSTART_OHNE_LASTLAUF = { github: { event_name: "workflow_dispatch" }, i
 const HANDSTART_MIT_LASTLAUF = { github: { event_name: "workflow_dispatch" }, inputs: { lastlauf: true, art: "last", alarmprobe: false, absichtlich_rot: false } };
 const PUSH = { github: EREIGNISSE.push, inputs: {} };
 const NACHTLAUF = { github: EREIGNISSE.schedule, inputs: {} };
-
-function gruppe(concurrency, kontext) {
-  return textMitAusdruecken(concurrency.group, kontext);
-}
-
-function brichtAb(concurrency, kontext) {
-  const wert = concurrency["cancel-in-progress"];
-  if (wert === undefined) return false;
-  if (typeof wert === "string" && /^\s*\$\{\{[\s\S]*\}\}\s*$/.test(wert)) return Boolean(auswerten(wert, kontext));
-  return wert === true || wert === "true";
-}
 
 function stagingGruppe(name, kontext) {
   const { concurrency } = STAGING.jobs[name];
