@@ -8,7 +8,7 @@ import { jetztDatum } from "../utils/zeitquelle.ts";
 import { fehlerKennung } from "./cancellation-mail.ts";
 import { ERKLAERUNG } from "./widerruf-erklaerung.ts";
 import { eingangsZeit } from "./widerruf-mailtexte.ts";
-import { stelleZu, type ZustellDienste } from "./widerruf-zustellung.ts";
+import { bestaetigeEingang, meldeUns, type ZustellDienste } from "./widerruf-zustellung.ts";
 
 const WEBSITE_ORIGINS: readonly string[] = Object.freeze([
   "https://sundartha.com",
@@ -44,8 +44,9 @@ export function makeWiderrufRoutes({
       respondTooManyRequests(res, { retryAfterS: MS_PER_DAY / MS_PER_SECOND, body: RATE_LIMIT_BODY });
       return;
     }
-    const confirmationSent = await stelleZu(dienste, widerruf);
+    const confirmationSent = await bestaetigeEingang(dienste, widerruf);
     res.json({ receivedAt: eingangsZeit(widerruf), confirmationSent });
+    await meldeUns(dienste, widerruf, confirmationSent);
   }
 
   const drossel = createRateLimiter(versucheJeFenster, { windowMs: DROSSEL_FENSTER_MS });
