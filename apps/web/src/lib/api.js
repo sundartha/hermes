@@ -86,13 +86,6 @@ export function fetchBillingStatus() {
   return apiRequest(`/api/self-service/billing/status?sprache=${encodeURIComponent(getLang())}`);
 }
 
-export function addNewsletterRecipient(email) {
-  return apiRequest("/api/self-service/newsletter-recipients", { method: "POST", body: { email, sprache: getLang() } });
-}
-export function removeNewsletterRecipient(email) {
-  return apiRequest("/api/self-service/newsletter-recipients", { method: "DELETE", body: { email } });
-}
-
 export function agentInfo(data) {
   const agent = (data && data.agent) || {};
   return {
