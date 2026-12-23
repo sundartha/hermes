@@ -105,21 +105,12 @@ function protokollMitschreiben() {
 }
 
 async function mandantMitDeutscherNummer(store) {
-  const state = store.load();
-  state.tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Tausch Boot" });
-  state.numbers.push({
-    id: ALTE_ID,
-    tenantId: MANDANT,
-    e164: ALTE_NUMMER,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: ALTE_ANBIETER_ID,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
-  });
+  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Tausch Boot" });
   store.save();
   await store.drainFlushes();
+  const { legeNummernAn } = await import("../pg-helpers.js");
+  const nummer = { id: ALTE_ID, tenantId: MANDANT, e164: ALTE_NUMMER, provider: "telnyx", status: "active", providerNumberId: ALTE_ANBIETER_ID, country: "DE" };
+  await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
 }
 
 let store = null;
@@ -141,7 +132,7 @@ async function tauschGemeldet(t) {
 }
 
 const tauschZeilen = () => protokoll.zeilen.filter((zeile) => zeile.startsWith(TAUSCH_ZEILE));
-const nummernDesMandanten = () => store.load().numbers.filter((nummer) => nummer.tenantId === MANDANT);
+const nummernDesMandanten = async () => (await store.nummernbildVon(MANDANT)).numbers;
 
 test("Kriterium 1: der Start ueber bootServer schreibt genau eine Logzeile ergebnis=getauscht fuer den Mandanten", { timeout: ZEITGRENZE_MS }, async (t) => {
   await tauschGemeldet(t);
@@ -153,9 +144,10 @@ test("Kriterium 1: der Start ueber bootServer schreibt genau eine Logzeile ergeb
 test("Kriterium 2: der Start gibt pnum_alt_boot genau einmal frei, alt released, Ersatz +1 active, did_released im Audit", { timeout: ZEITGRENZE_MS }, async (t) => {
   await tauschGemeldet(t);
   assert.deepEqual(freigaben, [ALTE_ANBIETER_ID]);
-  const alt = nummernDesMandanten().find((nummer) => nummer.id === ALTE_ID);
+  const nummern = await nummernDesMandanten();
+  const alt = nummern.find((nummer) => nummer.id === ALTE_ID);
   assert.equal(alt.status, "released");
-  const ersatz = nummernDesMandanten().filter((nummer) => nummer.id !== ALTE_ID);
+  const ersatz = nummern.filter((nummer) => nummer.id !== ALTE_ID);
   assert.deepEqual(
     ersatz.map(({ e164, status }) => ({ e164, status })),
     [{ e164: ERSATZ, status: "active" }],

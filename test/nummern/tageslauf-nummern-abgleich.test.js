@@ -345,10 +345,10 @@ test(`Tageslauf-11: genau ${HOECHSTENS_LOESCHEN_JE_LAUF} Nummern ohne Konto werd
 
 const NEUER_KUNDE = "t_tageslauf_neu";
 
-const bestellteNummerDes = (store, tenantId) => store.load().numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status !== "released");
+const bestellteNummerDes = async (store, tenantId) => (await store.alleNummern()).find((nummer) => nummer.tenantId === tenantId && nummer.status !== "released");
 
-function kaufteilLief(hermes, attrappe) {
-  const neu = bestellteNummerDes(hermes.store, NEUER_KUNDE);
+async function kaufteilLief(hermes, attrappe) {
+  const neu = await bestellteNummerDes(hermes.store, NEUER_KUNDE);
   assert.ok(neu, "der Kaufteil legt fuer den aktiven Kunden ohne Nummer eine Nummer an");
   assert.deepEqual(attrappe.bestellt, [`hermes-${neu.id}`], "der Kaufteil laeuft trotz Mengen-Sicherung und bestellt bei Telnyx");
 }
@@ -370,7 +370,7 @@ test(`Tageslauf-12: waeren mehr als ${HOECHSTENS_LOESCHEN_JE_LAUF} Nummern zu lo
   assert.deepEqual(attrappe.geloescht, [], `bei ${zuViele} Nummern ohne Konto loescht der Lauf keine`);
   const zeile = hermes.log.find((eintrag) => eintrag.includes("[abgleich-nummern]") && new RegExp(`\\b${zuViele}\\b`).test(eintrag));
   assert.ok(zeile, `eine Logzeile [abgleich-nummern] nennt die Anzahl ${zuViele}; Log: ${hermes.log.join(" | ")}`);
-  kaufteilLief(hermes, attrappe);
+  await kaufteilLief(hermes, attrappe);
 });
 
 test("Tageslauf-13: kennt Hermes keine Nummer ausser released, geht kein DELETE, das Log meldet es, der Kaufteil laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -388,7 +388,7 @@ test("Tageslauf-13: kennt Hermes keine Nummer ausser released, geht kein DELETE,
 
   assert.deepEqual(attrappe.geloescht, [], "kennt Hermes keine Nummer, loescht der Lauf nichts");
   assert.ok(hermes.log.some((eintrag) => eintrag.includes("[abgleich-nummern]")), `eine Logzeile [abgleich-nummern]; Log: ${hermes.log.join(" | ")}`);
-  kaufteilLief(hermes, attrappe);
+  await kaufteilLief(hermes, attrappe);
 });
 
 test("Tageslauf-14: ein aktiver Kunde ohne lebende Nummer wird gekauft, mit der Referenz seiner neuen Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -403,7 +403,7 @@ test("Tageslauf-14: ein aktiver Kunde ohne lebende Nummer wird gekauft, mit der 
 
   await hermes.tageslauf();
 
-  kaufteilLief(hermes, attrappe);
+  await kaufteilLief(hermes, attrappe);
 });
 
 test("Tageslauf-15: ein aktiver Kunde mit aufgegebenem Kauf loest keine Bestellung aus", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -419,7 +419,7 @@ test("Tageslauf-15: ein aktiver Kunde mit aufgegebenem Kauf loest keine Bestellu
   await hermes.tageslauf();
 
   assert.deepEqual(attrappe.bestellt, [], "nach aufgegebenem Kauf bestellt der Tageslauf nicht neu");
-  assert.equal(findNumber(hermes.store.load(), "num_aufgegeben")?.status, "failed");
+  assert.equal(findNumber({ numbers: await hermes.store.alleNummern() }, "num_aufgegeben")?.status, "failed");
 });
 
 for (const kundenzustand of [KUNDENZUSTAND.OHNE_ABO, KUNDENZUSTAND.ZAHLUNG_OFFEN, KUNDENZUSTAND.BEENDET]) {
@@ -436,7 +436,7 @@ for (const kundenzustand of [KUNDENZUSTAND.OHNE_ABO, KUNDENZUSTAND.ZAHLUNG_OFFEN
     await hermes.tageslauf();
 
     assert.deepEqual(attrappe.bestellt, [], `fuer einen Mandanten im Kundenzustand ${kundenzustand} geht keine Bestellung ein`);
-    assert.equal(bestellteNummerDes(hermes.store, NEUER_KUNDE), undefined, "es wird keine Nummer angelegt");
+    assert.equal(await bestellteNummerDes(hermes.store, NEUER_KUNDE), undefined, "es wird keine Nummer angelegt");
   });
 }
 
@@ -455,7 +455,7 @@ test("Tageslauf-17: Kaufteil und Loeschteil scheitern unabhaengig: ist die Telny
   await hermes.tageslauf();
 
   assert.deepEqual(attrappe.geloescht, []);
-  kaufteilLief(hermes, attrappe);
+  await kaufteilLief(hermes, attrappe);
 });
 
 async function alsDienstrolleOhneSonderrechte(db) {
@@ -517,7 +517,7 @@ test("Tageslauf-20: eine spaet gekaufte Nummer, deren Bestellung zu einer Zeile 
   await hermes.tageslauf();
 
   assert.deepEqual(attrappe.geloescht, [WAISE.id], "die Nummer der Bestellung hermes-num_spaet bleibt bei Telnyx, nur die ohne Konto wird geloescht");
-  assert.equal(findNumber(hermes.store.load(), "num_spaet")?.status, "provisioning", "fuer den beendeten Kunden wird nichts uebernommen");
+  assert.equal(findNumber({ numbers: await hermes.store.alleNummern() }, "num_spaet")?.status, "provisioning", "fuer den beendeten Kunden wird nichts uebernommen");
 });
 
 test("Tageslauf-21: laesst sich die Bestellung zu einer Zeile im Zustand provisioning nicht lesen, geht an keine Nummer ein DELETE", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -556,7 +556,7 @@ for (const [fall, schalter] of NICHT_FREIGEGEBEN) {
     const zeile = hermes.log.find((eintrag) => eintrag.includes("[abgleich-nummern]") && eintrag.includes(BEFEHL_FUER_DIE_LISTE));
     assert.ok(zeile, `eine Logzeile [abgleich-nummern] nennt den Befehl ${BEFEHL_FUER_DIE_LISTE}; Log: ${hermes.log.join(" | ")}`);
     assert.match(zeile, new RegExp(`\\b${ohneKonto.length}\\b`), "dieselbe Logzeile nennt die Anzahl der Nummern ohne Konto");
-    kaufteilLief(hermes, attrappe);
+    await kaufteilLief(hermes, attrappe);
   });
 }
 
