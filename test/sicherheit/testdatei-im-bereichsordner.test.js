@@ -67,7 +67,9 @@ for (const datei of ["test/erfunden/neu.test.js", "test/neu.test.js"]) {
 
 const KARTEN_ORDNER_FAELLE = [
   ["test/anrufe/x.test.js", 0],
-  ["test/selbstbedienung/x.test.js", 0],
+  ["test/kundenkonto/x.test.js", 0],
+  ["test/anmeldung/x.test.js", 0],
+  ["test/selbstbedienung/x.test.js", 1],
   ["test/website-onboarding/x.test.js", 0],
   ["test/gemeinsam/x.test.js", 0],
   ["test/werkzeuge/x.test.js", 0],

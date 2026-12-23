@@ -99,7 +99,7 @@ function messeCpu() {
 
 const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
 
-export function erzeugeServer(umgebung) {
+function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const elevenlabs = erzeugeElevenlabs(umgebung);
   const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
@@ -152,7 +152,7 @@ export function erzeugeServer(umgebung) {
     });
   };
 
-  return http.createServer((anfrage, antwort) => {
+  return (anfrage, antwort) => {
     offen.anzahl += 1;
     let gezaehlt = true;
     const zaehleAb = () => {
@@ -162,7 +162,7 @@ export function erzeugeServer(umgebung) {
     antwort.once("finish", zaehleAb);
     antwort.once("close", zaehleAb);
     sicher(antwort, () => verarbeite(anfrage, antwort));
-  });
+  };
 }
 
 const einstellungen = liesEinstellungen();
@@ -174,7 +174,12 @@ const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
 if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
-if (!Number.isInteger(port) || port <= 0) bricheAb("PORT");
+if (!Number.isInteger(port) || port < 0) bricheAb("PORT");
 if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
 for (const name of ungueltigeNamen(einstellungen)) bricheAb(name);
-erzeugeServer(einstellungen).listen(port, () => console.log(`[ersatz] lauscht auf ${port}`));
+const server = http.createServer();
+server.listen(port, () => {
+  const belegt = server.address().port;
+  server.on("request", erzeugeBehandlung({ ...einstellungen, PORT: String(belegt) }));
+  console.log(`[ersatz] lauscht auf ${belegt}`);
+});
