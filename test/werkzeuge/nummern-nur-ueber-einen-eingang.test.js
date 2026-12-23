@@ -38,10 +38,22 @@ const UMZUG = [
     jetzt: "src/nummern/queue",
     namen: ["registry.ts", "idempotency-key.ts", "takt-pruefung.ts", "zeitplan-frist.ts", "adapters/memory/queue.ts", "adapters/pgboss/queue.ts"],
   },
+  { frueher: "src/elevenlabs", jetzt: "src/nummern", namen: ["inbound-trunk-beleg.ts", "nummern-port.ts", "nummern-registrierung.ts"] },
 ];
 const pfadeIn = (ort) => UMZUG.flatMap((gruppe) => gruppe.namen.map((name) => `${gruppe[ort]}/${name}`));
 const INNERE_DATEIEN = pfadeIn("jetzt");
 const FRUEHERE_PFADE = pfadeIn("frueher");
+const REGISTRIERUNG = "src/nummern/nummern-registrierung.ts";
+const TRUNK_BELEG = "src/nummern/inbound-trunk-beleg.ts";
+const FREMDE_NUTZER = [ABRECHNUNG, "src/anrufe/routen/voice.ts", "src/elevenlabs/registry.ts", "src/routes/api-inbox.ts", "src/wiring/web-login.js"];
+const KANTEN_DER_BETRIEBSSKRIPTE = [
+  `scripts/el-nummern-registrierung.mjs → ${REGISTRIERUNG}`,
+  `scripts/iel-geheimnisse-conversation.mjs → ${REGISTRIERUNG}`,
+  `scripts/iel-geheimnisse-setzen.mjs → ${REGISTRIERUNG}`,
+  `scripts/iel-geheimnisse-setzen.mjs → ${TRUNK_BELEG}`,
+  `scripts/iel-mess-anbieter.mjs → ${REGISTRIERUNG}`,
+  `scripts/iel-mess.mjs → ${REGISTRIERUNG}`,
+];
 const NUTZT_VORHER = ["abrechnung", "elevenlabs"];
 const QUELLTEXT = /\.(?:[cm]?js|ts)$/;
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]/g;
@@ -143,6 +155,13 @@ test("Nummern-Eingang: importiert die Abrechnung eine andere Datei des Bereichs,
   assert.equal(zeilen.length, 1, `erwartet genau einen Befund „ist kein Eingang von nummern“ für ${ABRECHNUNG} → ${INNERE_DATEI}, bekommen: ${JSON.stringify(zeilen)}`);
 });
 
+test("Nummern-Eingang: Nummernregistrierung und Trunk-Beleg sind für jeden anderen Baustein außer start gesperrt", () => {
+  for (const nach of [REGISTRIERUNG, TRUNK_BELEG, "src/nummern/nummern-port.ts"]) {
+    const offen = FREMDE_NUTZER.filter((von) => keinEingangZeilen(befunde([{ von, nach }])).length !== 1);
+    assert.deepEqual(offen, [], `${nach} erreichen andere Bausteine nur über ${EINGANG}`);
+  }
+});
+
 test("Nummern-Eingang: ein Import des Eingangs ist kein Befund „ist kein Eingang von nummern“", () => {
   assert.deepEqual(keinEingangZeilen(befunde([{ von: START, nach: EINGANG }])), []);
 });
@@ -208,12 +227,16 @@ test("Nummern-Eingang: ein mit + verketteter Pfad ohne Endung auf eine Nummern-D
 test("Nummern-Eingang: ein zusammengesetzter Pfad auf den Eingang und ein Pfad als Kartendatum sind kein Import am Eingang vorbei", () => {
   const text = [
     'const eingang = pathToFileURL(join(WURZEL, "src", "nummern", "eingang.ts")).href;',
-    'const kante = { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/nummern-port.ts" };',
+    'const kante = { von: "src/nummern/provisioning.ts", nach: "src/elevenlabs/registry.ts" };',
   ].join("\n");
   assert.deepEqual(amEingangVorbei(geladenePfade(text, VORHANDEN)), []);
 });
 
-test("Nummern-Eingang: kein Code in src/, scripts/ oder test/ außerhalb des Bereichs lädt eine Nummern-Datei über einen zusammengesetzten Pfad am Eingang vorbei", () => {
+test("Nummern-Eingang: am Eingang vorbei laden nur die fünf Betriebsskripte Nummernregistrierung und Trunk-Beleg, sonst kein Code in src/, scripts/ oder test/", () => {
   const vorbei = zusammengesetztAusserhalbDesBereichs();
-  assert.deepEqual(vorbei, [], `erwartet nur Ladungen über ${EINGANG}, gefunden ${vorbei.length}: ${vorbei.slice(0, 10).join(", ")}`);
+  assert.deepEqual(
+    vorbei.toSorted(),
+    KANTEN_DER_BETRIEBSSKRIPTE.toSorted(),
+    `Der Eingang lädt Speicher und Abrechnung, die Betriebsskripte dürfen das nicht und laden deshalb genau diese Dateien direkt. Jeder andere Code nimmt ${EINGANG}`,
+  );
 });

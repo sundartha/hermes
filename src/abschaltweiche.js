@@ -1,4 +1,4 @@
-import { isTrustedLocalCaller } from "./routes/_tenant.js";
+import { isTrustedLocalCaller } from "./utils/vertrauter-aufruf.ts";
 import { HTTP_SERVICE_UNAVAILABLE } from "./utils/http.ts";
 
 const RETRY_AFTER_SEKUNDEN = "5";

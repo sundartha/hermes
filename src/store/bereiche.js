@@ -4,6 +4,7 @@ import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
 import { activeNumberFor, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { expireOpenConsults } from "./state-ops.js";
+import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
@@ -93,6 +94,7 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
+    bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
   };
 }
 

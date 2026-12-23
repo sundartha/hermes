@@ -1,4 +1,3 @@
-import { elevenlabsEingehend } from "../../src/elevenlabs/registry.ts";
 import {
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
   SIP_PASSWORD_MIN_LENGTH,
@@ -20,9 +19,10 @@ export const passendeLeitung = (e164) => ({
 export const abweichendeLeitung = (e164) => ({ ...passendeLeitung(e164), inbound_trunk: null });
 
 export async function sweepeLeitungen({ nummern, leitungen, jetztIso }) {
+  const { makeTrunkSweep } = await import("../../src/nummern/eingang.ts");
   const zeilen = [];
   const notiere = (zeile) => zeilen.push(zeile);
-  const sweep = elevenlabsEingehend().makeTrunkSweep({
+  const sweep = makeTrunkSweep({
     store: nummern,
     config: {
       voice: {

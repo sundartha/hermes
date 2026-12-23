@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ANRUFE_LAUFEND_PATH } from "../begriffe/betriebswege.ts";
 import { AUTH_FAILED_GRUND } from "../util.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
@@ -8,7 +9,6 @@ import { abgewieseneWebhooks } from "../utils/webhook-abweisungen.ts";
 import { makeKeyedSingleFlight } from "../single-flight.ts";
 import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
-export const ANRUFE_LAUFEND_PATH = "/intern/anrufe-laufend";
 export const DEPLOY_TOKEN_MIN_LENGTH = 32;
 
 const FEHLER_INTERN = "intern";

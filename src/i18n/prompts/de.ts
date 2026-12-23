@@ -231,10 +231,8 @@ Am Ende verabschiedest du dich in einem Satz und rufst danach end_call auf.`,
       inbound: "[Der Anrufer ist in der Leitung. Begruesse ihn.]",
     },
     silentTurn: "[Es kam keine Antwort.]",
-    openingQuestionNotice: (questions: string[]) =>
-      `[Das Folgende betrifft nur die vorab an deinen Auftraggeber gestellte Frage: ` +
-      `${questions.map((question) => `"${question}"`).join(" ")} Es ist keine Antwort auf eine andere ` +
-      `Frage von dir. Eine andere Frage ist noch nicht gestellt; rufe dafür get_consult erneut auf.] `,
+    openingQuestionNotice: (questions: string) =>
+      `[Das Folgende betrifft nur die vorab an deinen Auftraggeber gestellte Frage: ${questions} Es ist keine Antwort auf eine andere Frage von dir. Eine andere Frage ist noch nicht gestellt; rufe dafür get_consult erneut auf.] `,
     consultDeclined:
       "Rückfrage jetzt nicht möglich. Entscheide im Rahmen deines Mandats oder nimm das " +
       "Anliegen über take_message auf.",

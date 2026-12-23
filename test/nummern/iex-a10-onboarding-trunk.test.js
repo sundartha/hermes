@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeProvisioningOrchestrator, makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { fetchPhoneNumber } from "../../src/elevenlabs/convai.ts";
 import {
+  makeMemoryQueue,
+  makeProvisioningOrchestrator,
+  makeTrunkSweep,
   inboundTrunkKoerper,
   inboundTrunkSchreibenErlaubt,
   inboundTrunkSchreiberWennErlaubt,
   makeElSipRegistrar,
   makeInboundTrunkSchreiber,
-} from "../../src/elevenlabs/nummern-registrierung.ts";
-import { makeTrunkSweep } from "../../src/elevenlabs/inbound-trunk-beleg.ts";
+} from "../../src/nummern/eingang.ts";
 import {
   INIT_WEBHOOK_TOKEN_MIN_LENGTH,
   SIP_PASSWORD_MIN_LENGTH,
