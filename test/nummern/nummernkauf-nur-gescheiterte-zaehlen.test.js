@@ -11,10 +11,11 @@ process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-nur-gescheiterte";
 
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { speicher } = await oeffneFassadeAufPglite();
+const { legeNummernAn, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { kaufAn } = await import("./kauf-hilfen.js");
+const { speicher, db } = await oeffneFassadeAufPglite();
+const kaufe = kaufAn(speicher);
 const { NUMBER_STATUS } = speicher;
 
 const AUFGEGEBEN_ZAEHLER = "hermes.number_order.given_up";
@@ -25,35 +26,21 @@ const ARGS = { countryCode: "US", connectionId: "conn_1" };
 const TENANT = "t_nur_gescheiterte";
 const STILL = { log: () => {}, warn: () => {} };
 
-function angefragteNummer(numberId) {
-  const state = speicher.load();
-  if (!state.tenants.some((tenant) => tenant.id === TENANT)) state.tenants.push({ id: TENANT, status: "active" });
-  state.numbers.push({
-    id: numberId,
-    e164: null,
-    tenantId: TENANT,
-    provider: "telnyx",
-    country: "US",
-    language: "en",
-    status: NUMBER_STATUS.PROVISIONING,
-    providerNumberId: null,
+const angefragteNummer = (numberId) =>
+  db.transaction(async (transaktion) => {
+    await transaktion.query("DELETE FROM number WHERE tenant_id = $1", [TENANT]);
+    await legeNummernAn(transaktion, { numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING, country: "US" }] });
   });
-  return state;
-}
 
-const nummerVon = (state, numberId) => state.numbers.find((nummer) => nummer.id === numberId);
+const nummerVon = async (numberId) => (await speicher.nummernbildVon(TENANT)).numbers.find((nummer) => nummer.id === numberId);
 
 const zweiGescheitert = (numberId) =>
   [KANDIDATEN[0], KANDIDATEN[1]].map((e164) => ({ referenz: kundenreferenz(numberId), status: BESTELLSTATUS.GESCHEITERT, e164 }));
 
-async function kaufLauf(telnyx, state, numberId) {
+async function kaufLauf(telnyx, numberId) {
   await mitKurzerFrist(() =>
     withFetch(telnyx.fetchImpl, async () => {
-      await handleProvisionJob(
-        state,
-        { payload: { numberId } },
-        { provisioner: numberProvisioning(), logger: STILL, opts: ARGS },
-      ).catch(() => {});
+      await kaufe({ numberId, tenantId: TENANT }, { provisioner: numberProvisioning(), logger: STILL, opts: ARGS }).catch(() => {});
     }),
   );
 }
@@ -91,7 +78,7 @@ for (const [fall, dritte] of [
   test(`Zwei gescheiterte Bestellungen und ${fall}: Hermes gibt nicht auf, bestellt genau einmal neu und aktiviert die Nummer, Zähler unverändert`, async () => {
     await mitMessung(async (messung) => {
       const numberId = `num_nur_gescheiterte_${dritte.status}`;
-      const state = angefragteNummer(numberId);
+      await angefragteNummer(numberId);
       const telnyx = telnyxMitBestellungen({
         e164: KANDIDATEN[2],
         kandidaten: KANDIDATEN,
@@ -99,7 +86,7 @@ for (const [fall, dritte] of [
       });
       const vorher = await aufgegebenGezaehlt(messung);
 
-      await kaufLauf(telnyx, state, numberId);
+      await kaufLauf(telnyx, numberId);
 
       assert.equal(
         telnyx.bestellungen.length,
@@ -109,7 +96,7 @@ for (const [fall, dritte] of [
       const [{ koerper }] = telnyx.bestellungen;
       assert.equal(koerper.customer_reference, kundenreferenz(numberId));
       const [{ phone_number: gekauft }] = koerper.phone_numbers;
-      const nummer = nummerVon(state, numberId);
+      const nummer = await nummerVon(numberId);
       assert.equal(nummer.status, NUMBER_STATUS.ACTIVE);
       assert.equal(nummer.e164, gekauft);
       assert.ok(!nummer.kaufAufgegebenAt, "eine nicht gescheiterte Bestellung lässt Hermes den Kauf nicht aufgeben");

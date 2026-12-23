@@ -123,7 +123,6 @@ export function makeProvisioningOrchestrator({
   });
 
   const runProvisioningDrain = makeProvisioningLauf({
-    store,
     bereiche,
     config,
     queue,

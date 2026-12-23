@@ -11,6 +11,8 @@ import {
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
+  attachNumberRegistration,
+  markNumberElInboundTrunkBelegt,
   kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
   unbindOwnPlatformBindings,
@@ -192,7 +194,24 @@ async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
   const zustand = speicher.load();
   if (number) gleicheAn(zustand.numbers, number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
   if (job) gleicheAn(zustand.provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
-  return { number: number && zustand.numbers.find((nummer) => nummer.id === numberId), job };
+  return { number, job };
+}
+
+async function kaufSchritt(speicher, name, eingabe) {
+  const nummer = await speicher.nummernkaufSql()[name](eingabe);
+  gleicheNummerAn(speicher, nummer);
+  return nummer;
+}
+
+async function registrierungSetzen(speicher, { tenantId, numberId, phoneNumberId }) {
+  const nummer = attachNumberRegistration(speicher.load(), numberId, phoneNumberId);
+  await speicher.nummernSichern(tenantId);
+  return nummer;
+}
+
+async function kaufTrunkBelegSetzen(speicher, { tenantId, numberId, nowIso, zugangFp }) {
+  markNumberElInboundTrunkBelegt(speicher.load(), numberId, { nowIso, zugangFp });
+  await speicher.nummernSichern(tenantId);
 }
 
 async function kaufbild(speicher, tenantId) {
@@ -301,6 +320,13 @@ function nummernkaufBereich(speicher) {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     kaufstand: async (eingabe) => kaufstand(speicher, eingabe),
     auftragMarkieren: async (eingabe) => auftragMarkieren(speicher, eingabe),
+    kaufBeanspruchen: async (eingabe) => speicher.nummernkaufSql().beanspruchen(eingabe),
+    kaufFreigeben: async (eingabe) => speicher.nummernkaufSql().freigeben(eingabe),
+    preisMerken: async (eingabe) => kaufSchritt(speicher, "preisMerken", eingabe),
+    nummerAktivieren: async (eingabe) => kaufSchritt(speicher, "nummerAktivieren", eingabe),
+    nummerScheitern: async (eingabe) => kaufSchritt(speicher, "nummerScheitern", eingabe),
+    registrierungSetzen: async (eingabe) => registrierungSetzen(speicher, eingabe),
+    trunkBelegSetzen: async (eingabe) => kaufTrunkBelegSetzen(speicher, eingabe),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),

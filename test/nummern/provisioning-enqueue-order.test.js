@@ -12,10 +12,10 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { fakeProvisioner } from "../helpers.js";
 import { auftraegeIn, legeMandantAn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const GEKAUFTE_E164 = "+12025550100";
 const aenderungen = new EventEmitter();
 let gemeldeteFehler = 0;
 
@@ -35,14 +35,10 @@ function makeFakeStore(state) {
   };
 }
 
-function fakeHandleProvisionJob(s, queuedJob) {
-  const number = findNumber(s, queuedJob.payload.numberId);
-  if (number && number.status === NUMBER_STATUS.PROVISIONING) {
-    number.status = NUMBER_STATUS.ACTIVE;
-    number.e164 = GEKAUFTE_E164;
-  }
+async function kaufeUndMelde(...auftrag) {
+  const ergebnis = await handleProvisionJob(...auftrag);
   aenderungen.emit("aenderung");
-  return { number };
+  return ergebnis;
 }
 
 function makeNumber(id, tenantId) {
@@ -116,9 +112,9 @@ function makeOrchestrator(
   {
     paymentEnabled = false,
     metering = meteringStub(),
-    handleProvisionJob: kaufen = fakeHandleProvisionJob,
+    handleProvisionJob: kaufen = kaufeUndMelde,
     billing = {},
-    numberProvisioning = () => ({}),
+    numberProvisioning = () => fakeProvisioner(),
     konfig = {},
     redrive = [],
   } = {},
@@ -320,9 +316,10 @@ test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t1")] });
   const errors = silenceErrors(t);
   const { orchestrator, queue } = makeOrchestrator(store, {
-    handleProvisionJob: async (state, queuedJob) => {
+    handleProvisionJob: async (...auftrag) => {
+      const [, queuedJob] = auftrag;
       if (queuedJob.payload.numberId === "num2") throw new Error("Telnyx 500");
-      return fakeHandleProvisionJob(state, queuedJob);
+      return kaufeUndMelde(...auftrag);
     },
   });
 
@@ -458,7 +455,7 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
     billing: {},
     metering: meteringStub(),
     numberProvisioning: () => ({}),
-    handleProvisionJob: fakeHandleProvisionJob,
+    handleProvisionJob: kaufeUndMelde,
     resolveProvisionRetry,
     audit: () => {},
     recordProvisioningJob,
@@ -484,7 +481,7 @@ function makeOrchestratorMitSchliessen(store, erledigt) {
     billing: {},
     metering: meteringStub(),
     numberProvisioning: () => ({}),
-    handleProvisionJob: fakeHandleProvisionJob,
+    handleProvisionJob: kaufeUndMelde,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
     recordProvisioningJob,
