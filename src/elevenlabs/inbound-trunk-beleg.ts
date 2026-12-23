@@ -1,6 +1,5 @@
 import { HTTP_NOT_FOUND } from "../utils/http.ts";
 import { isDeepStrictEqual } from "node:util";
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { START_ROUTINE } from "../begriffe/speicher.ts";
 import {
   e164Endung,
@@ -29,6 +28,10 @@ interface Nummer {
   providerAgentPhoneNumberId?: string | null;
 }
 
+interface AktiveNummer extends Nummer {
+  tenantId: string;
+}
+
 interface Soll {
   sipUser: unknown;
   agentId: unknown;
@@ -55,12 +58,14 @@ interface Reparatur {
 }
 
 interface Store {
-  alleNummern: (optionen?: { status?: string }) => Promise<(Nummer & { status?: string })[]>;
-  markNumberElInboundTrunkBelegt: (
-    id: string,
-    daten: { nowIso: string; zugangFp: string | null },
-  ) => unknown;
-  clearNumberElInboundTrunkBeleg: (id: string) => unknown;
+  aktiveNummern: () => Promise<AktiveNummer[]>;
+  trunkBelegSetzen: (eingabe: {
+    tenantId: string;
+    numberId: string;
+    nowIso: string;
+    zugangFp: string | null;
+  }) => Promise<unknown>;
+  trunkBelegLoeschen: (eingabe: { tenantId: string; numberId: string }) => Promise<unknown>;
 }
 
 interface SweepConfig {
@@ -262,9 +267,8 @@ async function mitBegrenzterParallelitaet<E, R>(
   return ergebnisse;
 }
 
-function merkeGeschriebenes(offen: Set<Promise<unknown>>, ergebnis: unknown): void {
-  const geschrieben: unknown = Reflect.get(Object(ergebnis), "geschrieben");
-  if (geschrieben instanceof Promise) offen.add(geschrieben);
+function merkeGeschriebenes(offen: Set<Promise<boolean>>, schreiben: Promise<unknown>): void {
+  offen.add(schreiben.then(() => true, () => false));
 }
 
 const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
@@ -273,7 +277,7 @@ const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
 });
 
 export function makeTrunkSweep({
-  store,
+  store: nummern,
   config,
   elRead,
   reparatur,
@@ -294,7 +298,7 @@ export function makeTrunkSweep({
   logger?: Logger;
   jetzt: () => Date;
 }): { runBootSweep: () => Promise<void> } {
-  const ungeschrieben = new Set<Promise<unknown>>();
+  const ungeschrieben = new Set<Promise<boolean>>();
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -302,7 +306,7 @@ export function makeTrunkSweep({
     };
   }
 
-  async function pruefeNummer(number: Nummer, zugangFp: string | null): Promise<SweepErgebnis> {
+  async function pruefeNummer(number: AktiveNummer, zugangFp: string | null): Promise<SweepErgebnis> {
     if (!number.providerAgentPhoneNumberId)
       return mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG);
     const lies = (phoneNumberId: string | null | undefined) =>
@@ -317,7 +321,7 @@ export function makeTrunkSweep({
   }
 
   async function repariereEinmal(
-    number: Nummer,
+    number: AktiveNummer,
     { abruf, zugangFp, reparatur }: { abruf: Abruf; zugangFp: string | null; reparatur: Reparatur },
   ): Promise<SweepErgebnis> {
     const hindernis = reparaturHindernis({
@@ -335,13 +339,12 @@ export function makeTrunkSweep({
   }
 
   function wendeBelegAn(
-    number: Nummer,
+    { tenantId, id: numberId }: AktiveNummer,
     { beleg, zugangFp }: { beleg: string; zugangFp: string | null },
   ) {
     if (beleg === TRUNK_BELEG.BELEGT)
-      merkeGeschriebenes(ungeschrieben, store.markNumberElInboundTrunkBelegt(number.id, { nowIso: jetzt().toISOString(), zugangFp }));
-    else if (beleg === TRUNK_BELEG.ABWEICHUNG)
-      merkeGeschriebenes(ungeschrieben, store.clearNumberElInboundTrunkBeleg(number.id));
+      merkeGeschriebenes(ungeschrieben, nummern.trunkBelegSetzen({ tenantId, numberId, nowIso: jetzt().toISOString(), zugangFp }));
+    else if (beleg === TRUNK_BELEG.ABWEICHUNG) merkeGeschriebenes(ungeschrieben, nummern.trunkBelegLoeschen({ tenantId, numberId }));
   }
 
   async function laufe() {
@@ -350,16 +353,16 @@ export function makeTrunkSweep({
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${hindernis}`);
       return;
     }
-    const aktive = await store.alleNummern({ status: NUMBER_STATUS.ACTIVE });
+    const aktive = await nummern.aktiveNummern();
     const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, () => sweepeAktive(aktive));
     const offen = [...ungeschrieben];
     ungeschrieben.clear();
-    await Promise.all(offen);
+    if ((await Promise.all(offen)).includes(false)) throw new Error("Trunk-Beleg nicht geschrieben");
     if (lauf.uebersprungen)
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
   }
 
-  async function sweepeAktive(aktive: Nummer[]) {
+  async function sweepeAktive(aktive: AktiveNummer[]) {
     const zugangFp = zugangsFingerabdruck(config.voice.elevenLabsInbound.sipUser);
     const ergebnisse = await mitBegrenzterParallelitaet(aktive, SWEEP_PARALLEL, (nummer) =>
       pruefeNummer(nummer, zugangFp),
