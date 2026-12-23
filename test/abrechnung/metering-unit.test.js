@@ -91,11 +91,21 @@ const MONATE = Object.freeze([
 ]);
 const [ERSTER_MONAT] = MONATE;
 
+function gebuchteMonateAus(s) {
+  return async (tenantId) =>
+    s.usageEvents
+      .filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH && e.tenantId === tenantId && e.numberId)
+      .map((e) => ({ numberId: e.numberId, occurredAt: e.occurredAt }));
+}
+
 function stateWithNumbers(numbers) {
   const s = makeDefaultState();
   s.numbers = numbers;
-  return { s, store: { recordUsageEvent: (ev) => recordUsageEvent(s, ev) } };
+  return { s, store: { recordUsageEvent: (ev) => recordUsageEvent(s, ev), gebuchteNummernmonate: gebuchteMonateAus(s) } };
 }
+
+const monatslauf = (recordDueNumberMonthMeters, s) => (nowIso, tenantId = TENANT_A) =>
+  recordDueNumberMonthMeters({ nowIso, tenantId, unterSperre: (arbeit) => arbeit(s) });
 
 function numberMonthBelege(s) {
   return s.usageEvents.filter((e) => e.kind === USAGE_EVENT_KIND.NUMBER_MONTH);
@@ -134,11 +144,11 @@ test("recordNumberMonthMeter: ohne gelernten Preis -> kein Event (fail-closed)",
   );
 });
 
-test("GAP-06: der wiederkehrende Ausloeser bucht ueber drei Kalendermonate genau drei Belege (einen je Monat)", () => {
+test("GAP-06: der wiederkehrende Ausloeser bucht ueber drei Kalendermonate genau drei Belege (einen je Monat)", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS })]);
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const lauf = monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s);
 
-  for (const nowIso of MONATE) recordDueNumberMonthMeters(s, { nowIso });
+  for (const nowIso of MONATE) await lauf(nowIso);
 
   const belege = numberMonthBelege(s);
   assert.equal(belege.length, MONATE.length, "ein Beleg je Kalendermonat");
@@ -153,38 +163,38 @@ test("GAP-06: der wiederkehrende Ausloeser bucht ueber drei Kalendermonate genau
   }
 });
 
-test("GAP-06: derselbe Ausloeser zweimal im selben Monat -> ein Beleg, nicht zwei", () => {
+test("GAP-06: derselbe Ausloeser zweimal im selben Monat -> ein Beleg, nicht zwei", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS })]);
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const lauf = monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s);
 
-  recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
-  recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
-  recordDueNumberMonthMeters(s, { nowIso: "2026-01-28T23:59:59.000Z" });
+  await lauf(ERSTER_MONAT);
+  await lauf(ERSTER_MONAT);
+  await lauf("2026-01-28T23:59:59.000Z");
 
   assert.equal(numberMonthBelege(s).length, 1);
 });
 
-test("GAP-06: der zweite Ausloeser bucht den vom ersten bereits gebuchten Monat nicht nach", () => {
+test("GAP-06: der zweite Ausloeser bucht den vom ersten bereits gebuchten Monat nicht nach", async () => {
   const number = makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS });
   const { s, store } = stateWithNumbers([number]);
   const { recordNumberMonthMeter, recordDueNumberMonthMeters } = makeMetering({ store });
 
   recordNumberMonthMeter(number, ERSTER_MONAT);
-  const bilanz = recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+  const bilanz = await monatslauf(recordDueNumberMonthMeters, s)(ERSTER_MONAT);
 
   assert.equal(bilanz.faellig, 0, "die Nummer ist in diesem Monat nicht mehr faellig");
   assert.equal(numberMonthBelege(s).length, 1, "beide Ausloeser zusammen -> genau EIN Beleg");
 });
 
-test("zwei aktive Nummern, eine ohne gelernten Preis: die andere wird NIE doppelt gebucht", () => {
+test("zwei aktive Nummern, eine ohne gelernten Preis: die andere wird NIE doppelt gebucht", async () => {
   const { s, store } = stateWithNumbers([
     makeNumber({ id: "num_a" }),
     makeNumber({ id: "num_b", monthlyCostCents: MONTHLY_RENT_CENTS_B }),
   ]);
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const lauf = monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s);
 
-  recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
-  const bilanz = recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+  await lauf(ERSTER_MONAT);
+  const bilanz = await lauf(ERSTER_MONAT);
 
   const belege = numberMonthBelege(s);
   assert.equal(belege.length, 1, "genau ein Beleg insgesamt");
@@ -193,7 +203,7 @@ test("zwei aktive Nummern, eine ohne gelernten Preis: die andere wird NIE doppel
   assert.equal(bilanz.ohnePreis, 1, "die preislose Nummer bleibt faellig und wird sichtbar gezaehlt");
 });
 
-test("ein Fehler an EINER Nummer beendet den Lauf nicht", () => {
+test("ein Fehler an EINER Nummer beendet den Lauf nicht", async () => {
   const { s, store } = stateWithNumbers([
     makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS }),
     makeNumber({ id: "num_b", monthlyCostCents: MONTHLY_RENT_CENTS_B }),
@@ -203,9 +213,8 @@ test("ein Fehler an EINER Nummer beendet den Lauf nicht", () => {
     if (ev.numberId === "num_a") throw new Error("Ledger-Schreibung fehlgeschlagen");
     return echtesRecord(ev);
   };
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
-
-  const bilanz = recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+  const fehler = test.mock.method(console, "error", () => {});
+  const bilanz = await monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s)(ERSTER_MONAT).finally(() => fehler.mock.restore());
 
   assert.equal(bilanz.fehler, 1);
   assert.equal(bilanz.gebucht, 1, "die zweite Nummer wurde trotzdem gebucht");
@@ -215,13 +224,12 @@ test("ein Fehler an EINER Nummer beendet den Lauf nicht", () => {
   );
 });
 
-test("eine freigegebene Nummer erzeugt keine Miete mehr", () => {
+test("eine freigegebene Nummer erzeugt keine Miete mehr", async () => {
   const released = makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS });
   released.status = NUMBER_STATUS.RELEASED;
   const { s, store } = stateWithNumbers([released]);
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
 
-  const bilanz = recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+  const bilanz = await monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s)(ERSTER_MONAT);
 
   assert.equal(bilanz.faellig, 0);
   assert.equal(numberMonthBelege(s).length, 0);
@@ -235,7 +243,7 @@ test("Modul bucht ungated: ohne jedes config-Gate im Modul (Gate liegt beim Aufr
   assert.equal(store.usageEvents.length, 2, "Voice-Minute- + Number-Month-Event trotz paymentEnabled=false");
 });
 
-test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", () => {
+test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS })]);
   store.recordUsageEvent = () => {
     throw new Error("Ledger weg");
@@ -243,7 +251,7 @@ test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", ()
   const { recordDueNumberMonthMeters } = makeMetering({ store });
   const fehler = test.mock.method(console, "error", () => {});
   try {
-    recordDueNumberMonthMeters(s, { nowIso: ERSTER_MONAT });
+    await monatslauf(recordDueNumberMonthMeters, s)(ERSTER_MONAT);
     assert.deepEqual(
       fehler.mock.calls.map((aufruf) => aufruf.arguments),
       [["[number-month] Beleg fehlgeschlagen number=num_a:", "Ledger weg"]],
@@ -267,66 +275,71 @@ function leererZustand(numbers) {
   return s;
 }
 
+const lauffuer = (recordDueNumberMonthMeters, tenantId, numbers = []) =>
+  recordDueNumberMonthMeters({ nowIso: ERSTER_MONAT, tenantId, unterSperre: (arbeit) => arbeit(leererZustand(numbers)) });
+
 async function mitZweiUnbestaetigten() {
   const schreibversuche = [];
   const ausfall = new Set(["ue_numbermonth_num_a_2026-01", "ue_numbermonth_num_b_2026-01"]);
   const store = {
     recordUsageEvent() {},
+    gebuchteNummernmonate: async () => [],
     recordUsageEventBestaetigt(beleg) {
       schreibversuche.push(beleg.tenantId);
       return ausfall.has(beleg.id) ? Promise.reject(new Error("Ledger weg")) : Promise.resolve();
     },
   };
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
+  const metering = makeMetering({ store });
+  const nummern = [makeNumber({ id: "num_a", tenantId: "A", monthlyCostCents: MONTHLY_RENT_CENTS }), makeNumber({ id: "num_b", tenantId: "B", monthlyCostCents: MONTHLY_RENT_CENTS })];
   const fehlkonsole = test.mock.method(console, "error", () => {});
   try {
-    const erster = recordDueNumberMonthMeters(leererZustand([makeNumber({ id: "num_a", tenantId: "A", monthlyCostCents: MONTHLY_RENT_CENTS }), makeNumber({ id: "num_b", tenantId: "B", monthlyCostCents: MONTHLY_RENT_CENTS })]), { nowIso: ERSTER_MONAT });
-    await erster.bestaetigt;
+    await lauffuer(metering.recordDueNumberMonthMeters, "A", nummern);
+    await lauffuer(metering.recordDueNumberMonthMeters, "B", nummern);
   } finally {
     fehlkonsole.mock.restore();
   }
   schreibversuche.length = 0;
-  return { recordDueNumberMonthMeters, schreibversuche, ausfall };
+  return { ...metering, schreibversuche, ausfall };
 }
 
 test("Mandantenfilter: der Aufruf fuer A wiederholt nur Belege von A und zaehlt B nicht mit", async () => {
   const { recordDueNumberMonthMeters, schreibversuche, ausfall } = await mitZweiUnbestaetigten();
   ausfall.delete("ue_numbermonth_num_a_2026-01");
 
-  const bilanz = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" });
-  const bestaetigt = await bilanz.bestaetigt;
+  const bilanz = await lauffuer(recordDueNumberMonthMeters, "A");
 
   assert.deepEqual(schreibversuche, ["A"]);
   assert.equal(bilanz.faellig, 1);
-  assert.equal(bestaetigt.gebucht, 1);
-  assert.equal(bestaetigt.fehler, 0);
-  assert.equal(bestaetigt.abgelehnt, undefined);
+  assert.equal(bilanz.gebucht, 1);
+  assert.equal(bilanz.fehler, 0);
+  assert.equal(bilanz.abgelehnt, undefined);
 });
 
 test("Mandantenfilter: ein unbestaetigter Beleg von A wird bei tenantId A weiter wiederholt und zaehlt in faellig", async () => {
   const { recordDueNumberMonthMeters, schreibversuche } = await mitZweiUnbestaetigten();
 
-  const bilanz = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" });
-  const bestaetigt = await bilanz.bestaetigt;
+  const bilanz = await lauffuer(recordDueNumberMonthMeters, "A");
 
   assert.deepEqual(schreibversuche, ["A"]);
   assert.equal(bilanz.faellig, 1);
-  assert.equal(bestaetigt.fehler, 1);
+  assert.equal(bilanz.fehler, 1);
 });
 
-test("Mandantenfilter: ohne tenantId holt der Takt alle nach, auch den von B nach einem Aufruf fuer A", async () => {
-  const { recordDueNumberMonthMeters, schreibversuche, ausfall } = await mitZweiUnbestaetigten();
+test("Nachholliste: nachzuholendeMandanten nennt die Kunden mit unbestaetigten Belegen, auch ohne aktive Nummer, und der Lauf fuer B holt dessen Beleg nach", async () => {
+  const { recordDueNumberMonthMeters, nachzuholendeMandanten, schreibversuche, ausfall } = await mitZweiUnbestaetigten();
+  assert.deepEqual([...nachzuholendeMandanten()].sort(), ["A", "B"], "beide Belege sind unbestaetigt");
   ausfall.clear();
 
-  await recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT, tenantId: "A" }).bestaetigt;
+  await lauffuer(recordDueNumberMonthMeters, "A");
   assert.deepEqual(schreibversuche, ["A"]);
+  assert.deepEqual(nachzuholendeMandanten(), ["B"], "nach dem Aufruf fuer A wartet nur noch der Beleg von B");
   schreibversuche.length = 0;
 
-  const takt = recordDueNumberMonthMeters(leererZustand([]), { nowIso: ERSTER_MONAT });
-  const bestaetigt = await takt.bestaetigt;
+  const bilanz = await lauffuer(recordDueNumberMonthMeters, "B");
 
   assert.deepEqual(schreibversuche, ["B"]);
-  assert.equal(takt.faellig, 1);
-  assert.equal(bestaetigt.gebucht, 1);
-  assert.equal(bestaetigt.abgelehnt, undefined);
+  assert.equal(bilanz.faellig, 1);
+  assert.equal(bilanz.gebucht, 1);
+  assert.equal(bilanz.abgelehnt, undefined);
+  assert.deepEqual(nachzuholendeMandanten(), [], "nichts mehr nachzuholen");
 });

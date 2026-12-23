@@ -4,7 +4,7 @@ import { test } from "node:test";
 import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore, pflichtSchreibwegeVon } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue } from "../../src/web-auth.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
@@ -134,20 +134,22 @@ const FAELLE = [
 
 const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_statuszeile', $1, $2, 'telnyx', $3)";
 
-function bestandAnlegen(store, { abo, verbraucht }) {
+function bestandAnlegen(store, { abo }) {
   const zustand = store.load();
   zustand.tenants.push({ id: TENANT, status: "active", idpSubject: SUB });
   store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
   store.setTenantSubscription(TENANT, abo);
-  if (verbraucht > 0) {
-    store.recordUsageEvent({
-      tenantId: TENANT,
-      kind: "voice_minute",
-      quantity: verbraucht,
-      costCents: 0,
-      occurredAt: VERBRAUCH_ZEITPUNKT,
-    });
-  }
+}
+
+async function verbrauchBuchen(store, verbraucht) {
+  if (!(verbraucht > 0)) return;
+  await pflichtSchreibwegeVon(store).recordUsageEventBestaetigt({
+    tenantId: TENANT,
+    kind: "voice_minute",
+    quantity: verbraucht,
+    costCents: 0,
+    occurredAt: VERBRAUCH_ZEITPUNKT,
+  });
 }
 
 const NUR_DIESER_MANDANT = {
@@ -178,6 +180,7 @@ async function setup(fall) {
   const sessions = makeSessions(runner);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "statuszeile@kunde.de" });
   await accounts.setStatus(TENANT, "active");
+  await verbrauchBuchen(store, fall.verbraucht);
   if (fall.nummer) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, NUMMER, fall.nummer]);
   const { id } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
   const server = await new Promise((fertig) => {

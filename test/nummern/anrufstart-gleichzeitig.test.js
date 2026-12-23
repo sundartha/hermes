@@ -258,6 +258,32 @@ for (const backend of BACKENDS) {
     assert.deepEqual(sortiert(spur.beendet), ["call_a", "call_b"]);
   });
 
+  test(`Anrufstart gleichzeitig (${backend.name}): Abschalten wartet auch auf einen haengenden Anrufstart aus einem frueheren Takt, wenn der spaetere schon fertig ist`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const queue = await backend.baue(t);
+    takteSimulieren(t);
+    const spur = anrufHandlerNachAufrufReihenfolge([HAENGT, HAENGT]);
+    t.after(spur.gibAllesFrei);
+    const orchestrator = baueOrchestrator({ queue, anrufstartHandler: spur.handler });
+    await orchestrator.startQueue();
+    await reiheEin(queue, ["call_a"]);
+    mock.timers.tick(ANRUFSTART_TAKT_MS);
+    await spur.bisBegonnen(t, (b) => b.includes("call_a"), "call_a beginnt im ersten Takt");
+    await reiheEin(queue, ["call_b"]);
+    mock.timers.tick(ANRUFSTART_TAKT_MS);
+    await spur.bisBegonnen(t, (b) => b.includes("call_b"), "call_b beginnt im zweiten Takt, waehrend call_a haengt");
+    let abgeschaltet = false;
+    const stopp = orchestrator.stopQueue().then(() => {
+      abgeschaltet = true;
+    });
+    spur.gibFrei("call_b");
+    await spur.bisBeendet(t, (b) => b.includes("call_b"), "der Anrufstart aus dem zweiten Takt endet");
+    for (let zug = 0; zug < 5; zug += 1) await naechsterZug();
+    assert.equal(abgeschaltet, false, "der Anrufstart aus dem ersten Takt laeuft noch, das Abschalten darf nicht fertig sein");
+    spur.gibFrei("call_a");
+    await stopp;
+    assert.deepEqual(sortiert(spur.beendet), ["call_a", "call_b"]);
+  });
+
   test(`Nummernkauf (${backend.name}): zwei Nummernauftraege laufen weiter nacheinander`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const queue = await backend.baue(t);
     const begonnen = [];

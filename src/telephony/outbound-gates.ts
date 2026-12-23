@@ -54,7 +54,6 @@ interface Speicher extends PausenSpeicher {
   tenantPrivateNumber: (tenantId: string) => string | null | undefined;
   tenantGeo: (tenantId: string) => { country?: string | null | undefined };
   aktiveNummerVon: (tenantId: string) => Promise<EigeneNummer | null | undefined>;
-  load: () => unknown;
   countOutboundCallsSince: (
     sinceIso: string,
     filter: { tenantId: string; to?: string },
@@ -64,7 +63,7 @@ interface Speicher extends PausenSpeicher {
   withStoreLock: <T>(arbeit: () => T | Promise<T>) => Promise<T>;
   tenantContext: (tenantId: string) => { ownerName?: string | null | undefined };
   resolveProfile: (tenantId: string) => Profil;
-  nutzungsereignisseNachladen?: (tenantId: string, optionen: { abIso: string }) => unknown;
+  gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
 }
 
 interface Fehlschlag {

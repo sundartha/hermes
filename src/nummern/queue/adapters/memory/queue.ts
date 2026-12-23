@@ -75,14 +75,13 @@ export function makeMemoryQueue(): MemoryQueue {
     if (optionen.gleichzeitig === true) {
       const gestartet = jobs.filter((job) => passend(job) && !laufend.has(job.id));
       for (const job of gestartet) laufend.add(job.id);
-      const fertig: Promise<void>[] = [];
-      for (const job of gestartet)
-        fertig.push(
+      await Promise.all(
+        gestartet.map((job) =>
           arbeite(job, handler).then((status) => {
-            job.status = status;
+            Object.assign(job, { status });
           }),
-        );
-      await Promise.all(fertig);
+        ),
+      );
       return gestartet.length;
     }
     let processed = 0;
