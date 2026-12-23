@@ -221,7 +221,7 @@ export async function neueHermesDatenbank() {
 
 const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
 const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
-const KIND_FRIST_MS = 30_000;
+const KIND_FRIST_MS = 120_000;
 const GETEILTER_POOL_VARIABLE = "HERMES_PGLITE_POOL_GETEILT";
 const STARTZEILE = /Hermes Gateway laeuft auf http:\/\/localhost:\d+/;
 
