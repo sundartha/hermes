@@ -434,16 +434,11 @@ export function markNumberElInboundTrunkBelegt(
 export function activateNumber(
   state: Uebergang & MitZuweisungen,
   numberId: string,
-  {
-    e164,
-    providerNumberId,
-    monthlyCostCents = null,
-  }: { e164: string; providerNumberId?: string | null; monthlyCostCents?: number | null },
+  { e164, providerNumberId }: { e164: string; providerNumberId?: string | null },
 ): Nummernsatz {
   const number = transitionNumber(state, numberId, NUMBER_STATUS.ACTIVE);
   number.e164 = e164;
   number.providerNumberId = providerNumberId ?? null;
-  if (monthlyCostCents !== null) number.monthlyCostCents = monthlyCostCents;
   state.numberAssignments.push({
     id: newId("asg"),
     numberId: number.id,
@@ -462,6 +457,13 @@ export function kaufAufgeben(state: Uebergang, numberId: string, jetzt: string):
   const number = failNumber(state, numberId);
   number.kaufAufgegebenAt = jetzt;
   return number;
+}
+
+export function setzeMonatspreis(state: MitNummern, numberId: string, cents: number | null): void {
+  const number = findNumber(state, numberId);
+  if (!number) throw new Error(`setzeMonatspreis: Nummer ${numberId} nicht gefunden`);
+  if (cents === null) delete number.monthlyCostCents;
+  else number.monthlyCostCents = cents;
 }
 
 export function kaufAufgegebenFuer(state: MitNummern, tenantId: string): boolean {
