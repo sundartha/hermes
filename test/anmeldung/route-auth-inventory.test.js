@@ -4,14 +4,6 @@ import { once } from "node:events";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import {
-  AUTH_MIDDLEWARE_NAMES,
-  GATE_ONLY_ROUTES,
-  PUBLIC_ROUTES,
-  ROUTE_CLASS,
-  classifyRoute,
-  routeKey,
-} from "../../src/route-policy.js";
 import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
 import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,7 +19,13 @@ const MAX_DAUER_S = 600;
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "route-auth-inventory-"));
 
-const [{ config }, { buildApp }, { mitTexterzeugung }, { mitAbrechnungsverfolgung }] = await importNachKonfiguration(
+const [
+  { config },
+  { AUTH_MIDDLEWARE_NAMES, GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, classifyRoute, routeKey },
+  { buildApp },
+  { mitTexterzeugung },
+  { mitAbrechnungsverfolgung },
+] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: "route-inventory-test-secret" },
@@ -35,6 +33,7 @@ const [{ config }, { buildApp }, { mitTexterzeugung }, { mitAbrechnungsverfolgun
     server: { webDistDir: path.join(TEMP_DATA_DIR, "web-dist"), publicUrl: "https://route-inventory.test" },
   },
   () => import("../../src/config.ts"),
+  () => import("../../src/kundenkonto/eingang.ts"),
   () => import("../../src/app.js"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),

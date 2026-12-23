@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { geoLookupAdapter } from "../../src/geo/registry.ts";
-import { nullGeoLookup } from "../../src/geo/stub.ts";
 
 function withGeoEnabled(value, fn) {
   const original = config.provisioning.geoEnabled;
@@ -14,19 +13,19 @@ function withGeoEnabled(value, fn) {
   }
 }
 
-test("S1-15a: GEO_ENABLED aus -> geoLookupAdapter() ist IDENTISCH zu nullGeoLookup", () => {
-  withGeoEnabled(false, () => {
-    assert.equal(geoLookupAdapter(), nullGeoLookup);
-  });
-});
+const ANFRAGE_ADRESSEN = ["1.2.3.4", "0.0.0.0", "", undefined];
 
-test("S1-15b: GEO_ENABLED an -> geoLookupAdapter() ist NICHT nullGeoLookup, aber eine Funktion", () => {
-  withGeoEnabled(true, () => {
-    const adapter = geoLookupAdapter();
-    assert.notEqual(adapter, nullGeoLookup);
-    assert.equal(typeof adapter, "function");
+for (const { schalter, geoEnabled } of [
+  { schalter: "aus", geoEnabled: false },
+  { schalter: "an", geoEnabled: true },
+]) {
+  test(`S1-15: GEO_ENABLED ${schalter} -> die Geo-Ermittlung nennt fuer keine IP ein Land und wirft nicht`, () => {
+    withGeoEnabled(geoEnabled, () => {
+      const landZurIp = geoLookupAdapter();
+      for (const ip of ANFRAGE_ADRESSEN) assert.equal(landZurIp(ip), null, `IP ${ip}`);
+    });
   });
-});
+}
 
 test("VOICE-05 (Mechanismus, gruen) - ohne GEO_ENABLED in der Env bleibt geoEnabled false (Default AUS)", async () => {
   const saved = process.env.GEO_ENABLED;
