@@ -757,8 +757,7 @@ async function jetztBeendeterAnruf(welt, tenantId, art) {
 }
 
 async function postfachAmAnruf(welt, call) {
-  const { item } = await welt.store.addActionItem(call.id, "Rückruf vereinbaren", "todo");
-  await welt.store.toggleActionItem(call.tenantId, item.id);
+  await welt.store.addActionItem(call.id, "Rückruf vereinbaren", "todo");
   await welt.store.addNotification("Anruf beendet", "Bitte ansehen", call.id);
 }
 
@@ -818,7 +817,7 @@ test("Aufbewahrung: der Lauf löscht genau das Abgelaufene bei A und B, bei kein
   assert.deepEqual(
     geloescht(erster.ergebnis),
     { calls: 2, actionItems: 2, notifications: 2, diagnosticTranscripts: 2, resultEvidence: 2 },
-    "je Kunde A und B: der Anruf von vor 31 Tagen, der erledigte Punkt und die Meldung von vor 31 Tagen, Transkript und Belege des Diagnoseanrufs von vor 29 Tagen",
+    "je Kunde A und B: der Anruf von vor 31 Tagen, der offene Punkt und die Meldung von vor 31 Tagen, Transkript und Belege des Diagnoseanrufs von vor 29 Tagen",
   );
   for (const tenantId of [A, B])
     assert.deepEqual(

@@ -114,6 +114,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
     auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+    aufbewahrungTage: config.privacy.contractEndRetentionDays,
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });

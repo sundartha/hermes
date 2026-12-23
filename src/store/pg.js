@@ -40,6 +40,7 @@ import { offeneMandanten } from "./offene-mandanten.ts";
 import { macheMandantSql, SPALTE_JE_SCHLUESSEL, sperreSchreiben, aboAusZeile } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, identitaetJeZustand, kontextAusKunde } from "./kunde-sql.ts";
+import { GELEERTE_FELDER, kundendatenNachVertragsendeLoeschen } from "./vertragsende-daten.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
 import { macheKostenbelegeSql } from "./kostenbelege-sql.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
@@ -1024,6 +1025,12 @@ function verwaltungMethoden({ requireState, save, wache, anrufAnlegen, runner, a
       for (const callId of kennungen) wache.austragen(callId);
       if (ops.hasPrunedSomething(removed)) save();
       return removed;
+    },
+
+    async kundendatenNachVertragsendeLoeschen(tage) {
+      const geloescht = await kundendatenNachVertragsendeLoeschen(runner, tage);
+      for (const tenantId of geloescht) inKopieUebertragen(requireState, tenantId, GELEERTE_FELDER);
+      return geloescht;
     },
 
     async eraseTenantData(tenantId) {

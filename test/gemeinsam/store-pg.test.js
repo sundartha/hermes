@@ -264,7 +264,7 @@ test("Profile: resolveProfile Owner/Default + setProfile/deleteProfile, Profilze
   assert.deepEqual(await profilMandanten(db), []);
 });
 
-test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", async () => {
+test("pruneOldData: Keep-Praedikate (aktiv/frisch bleiben, alt+beendet weg)", async () => {
   const { store, db } = await makePgTestStore();
   const old = new Date(Date.now() - 40 * 24 * 3600 * 1000).toISOString();
   const active = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
@@ -293,7 +293,7 @@ test("pruneOldData: Keep-Praedikate (aktiv/offen bleiben, alt+beendet weg)", asy
   assert.deepEqual(
     (await db.query("SELECT id FROM action_item ORDER BY seq")).rows.map((a) => a.id),
     [openItem.id],
-    "offenes Item bleibt",
+    "frisches Item bleibt",
   );
   await store.save();
   const reopened = await reopen(db);

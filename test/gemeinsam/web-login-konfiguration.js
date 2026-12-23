@@ -5,6 +5,7 @@ const EINRICHTUNGSGEBUEHR_CENT = 500;
 export function webLoginBasisKonfiguration(workosApiBase) {
   return {
     tenancy: { selfServiceEnabled: false, multiTenant: false },
+    privacy: { contractEndRetentionDays: 30 },
     auth: {
       workosApiBase,
       oidcClientId: "wl_client",

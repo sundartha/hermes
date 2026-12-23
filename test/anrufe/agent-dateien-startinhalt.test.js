@@ -41,7 +41,10 @@ const IGNORIER_SPRACHEN = ["de", "en", "fr", "es"];
 const TTS_ZUSATZ = { speed: 1.2, gain_db: 9.6, optimize_streaming_latency: 3 };
 const ASR_ZUSATZ = { quality: "high", provider: "scribe_realtime", user_input_audio_format: "pcm_22050" };
 const HOECHSTDAUER_SEKUNDEN = 7200;
-const AUFBEWAHRUNG_WIE_HEUTE = -1;
+const AUFBEWAHRUNG = {
+  "staging.json": { retention_days: 30, delete_transcript_and_pii: true, delete_audio: true },
+  "produktion.json": { retention_days: -1, delete_transcript_and_pii: false, delete_audio: false },
+};
 const INIT_WEBHOOK = {
   url: "https://hermes-staging-erpv.onrender.com/webhooks/elevenlabs/init",
   request_headers: { "x-hermes-init-token": { env_var_label: "hermes_init_webhook_token" } },
@@ -117,10 +120,11 @@ for (const datei of AGENT_DATEIEN) {
     for (const [feld, wert] of Object.entries(ASR_ZUSATZ)) assert.equal(konfig.asr[feld], wert, feld);
   });
 
-  test(`${datei}: keine feste Hoechstdauer von 600 s und die Aufbewahrung bleibt wie bei den Agenten`, () => {
+  test(`${datei}: keine feste Hoechstdauer von 600 s, und Gespraeche bleiben beim Anbieter so lange wie je Umgebung festgelegt`, () => {
     const inhalt = ladeAgentDatei(datei);
     assert.equal(inhalt.conversation_config.conversation.max_duration_seconds, HOECHSTDAUER_SEKUNDEN);
-    assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_WIE_HEUTE);
+    const { retention_days, delete_transcript_and_pii, delete_audio } = inhalt.platform_settings.privacy;
+    assert.deepEqual({ retention_days, delete_transcript_and_pii, delete_audio }, AUFBEWAHRUNG[datei]);
   });
 
   test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {

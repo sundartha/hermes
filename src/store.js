@@ -384,6 +384,7 @@ export const {
   setContractEndCleanupPending,
   contractEndCleanupPending,
   tenantsPendingContractEndCleanup,
+  kundendatenNachVertragsendeLoeschen,
   tenantIdpSubject,
   setCancellationMailPending,
   cancellationMailPending,

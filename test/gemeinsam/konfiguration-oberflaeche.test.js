@@ -93,6 +93,7 @@ mail.smtpPort
 mail.smtpUser
 metrics.logRequestId
 metrics.metricsEnabled
+privacy.contractEndRetentionDays
 privacy.diagnosticRetentionDays
 privacy.evidenceRetentionDays
 privacy.retentionDays

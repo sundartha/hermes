@@ -87,6 +87,7 @@ function makeStore({ tenants = [] } = {}) {
       log.calls.push(["ensureTenant", t]);
       return true;
     },
+    kundendatenNachVertragsendeLoeschen: async () => [],
     tenantsPendingContractEndCleanup() {
       log.calls.push(["tenantsPendingContractEndCleanup"]);
       return [];

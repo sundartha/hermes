@@ -722,7 +722,12 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     webhookZustellungLoeschtaktMs: 60000,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, {
+    retentionDays: 30,
+    diagnosticRetentionDays: 7,
+    evidenceRetentionDays: 0,
+    contractEndRetentionDays: 30,
+  });
   assert.deepEqual(ist.mail, {
     brevoApiKey: "",
     smtpHost: "",
@@ -769,6 +774,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     RETENTION_DAYS: "11",
     DIAGNOSTIC_RETENTION_DAYS: "12",
     EVIDENCE_RETENTION_DAYS: "13",
+    CONTRACT_END_RETENTION_DAYS: "14",
     BREVO_API_KEY: "brevo-key",
     SMTP_HOST: "smtp.test",
     SMTP_PORT: "587",
@@ -812,7 +818,12 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     webhookZustellungLoeschtaktMs: 500,
     webhookZustellungZugriffFristMs: 1000,
   });
-  assert.deepEqual(ist.privacy, { retentionDays: 11, diagnosticRetentionDays: 12, evidenceRetentionDays: 13 });
+  assert.deepEqual(ist.privacy, {
+    retentionDays: 11,
+    diagnosticRetentionDays: 12,
+    evidenceRetentionDays: 13,
+    contractEndRetentionDays: 14,
+  });
   assert.deepEqual(ist.mail, {
     brevoApiKey: "brevo-key",
     smtpHost: "smtp.test",
@@ -854,6 +865,7 @@ const ROHWERTE_AM_MINIMUM = {
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "100",
   RETENTION_DAYS: "0",
   DIAGNOSTIC_RETENTION_DAYS: "0",
+  CONTRACT_END_RETENTION_DAYS: "0",
   SMTP_PORT: "1",
   PORT: "0",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "0",
@@ -870,6 +882,7 @@ test("Rohwerte kleine Namensraeume: genau am Minimum gilt der Wert ohne Befund",
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 100);
   assert.equal(ist.privacy.retentionDays, 0);
   assert.equal(ist.privacy.diagnosticRetentionDays, 0);
+  assert.equal(ist.privacy.contractEndRetentionDays, 0);
   assert.equal(ist.mail.smtpPort, 1);
   assert.equal(ist.server.port, 0);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 0);
@@ -886,6 +899,7 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
     RETENTION_DAYS: "-1",
     DIAGNOSTIC_RETENTION_DAYS: "-1",
     EVIDENCE_RETENTION_DAYS: "-1",
+    CONTRACT_END_RETENTION_DAYS: "-1",
     SMTP_PORT: "0",
     PORT: "-1",
     SHUTDOWN_DRAIN_TIMEOUT_MS: "-1",
@@ -896,14 +910,19 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
   assert.equal(ist.research.researchSearchFeeCents, 1);
   assert.equal(ist.research.lookupSearchFeeCents, 1);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 60000);
-  assert.deepEqual(ist.privacy, { retentionDays: 30, diagnosticRetentionDays: 7, evidenceRetentionDays: 0 });
+  assert.deepEqual(ist.privacy, {
+    retentionDays: 30,
+    diagnosticRetentionDays: 7,
+    evidenceRetentionDays: 0,
+    contractEndRetentionDays: 30,
+  });
   assert.equal(ist.mail.smtpPort, 465);
   assert.equal(ist.server.port, 3000);
   assert.equal(ist.server.shutdownDrainTimeoutMs, 8000);
   assert.equal(ist.server.herzschlagTaktMs, 60000);
   assert.equal(ist.server.herzschlagVerzugGrenzeMs, 2000);
   assert.equal(ist.server.herzschlagFristMs, 5000);
-  assert.equal(ist.fehler.length, 12);
+  assert.equal(ist.fehler.length, 13);
   for (const name of Object.keys({ ...ROHWERTE_AM_MINIMUM, EVIDENCE_RETENTION_DAYS: 0 })) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }

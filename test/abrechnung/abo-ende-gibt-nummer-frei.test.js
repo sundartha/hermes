@@ -35,10 +35,16 @@ const HTTP_FEHLER = 500;
 const VERTRAGSENDE_LAUF = "contract-end";
 const MELDUNG_ERSTELLT_S = PERIODE.beginn;
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub, nummernFreigabe, runNummernAbgleich;
+const PRIVATE_NUMMER = "+4930555000773";
+const FREUND_MAIL = "freund@abo-ende.invalid";
+const LOESCHFRIST_TAGE = 30;
+const STUNDE_MS = 3_600_000;
+const TAG_MS = 24 * STUNDE_MS;
+
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgTestStore, withStripeStub, nummernFreigabe, runNummernAbgleich, jetztMs, steuereTestUhr;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { nummernFreigabe, runNummernAbgleich }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgTestStore }, { nummernFreigabe, runNummernAbgleich }, { jetztMs, steuereTestUhr }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -47,6 +53,7 @@ before(async () => {
       () => import("../../src/web-auth.js"),
       () => import("../pg-helpers.js"),
       () => import("../../src/nummern/eingang.ts"),
+      () => import("../../src/utils/zeitquelle.ts"),
     );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -158,7 +165,7 @@ function anfrageSenden(basis, { pfad, methode, kopf = {}, rumpf }) {
       { hostname: ziel.hostname, port: ziel.port, path: `${ziel.pathname}${ziel.search}`, method: methode, headers: kopf },
       (antwort) => {
         antwort.resume();
-        antwort.on("end", () => fertig({ status: antwort.statusCode, ziel: antwort.headers.location, datum: antwort.headers.date }));
+        antwort.on("end", () => fertig({ status: antwort.statusCode, ziel: antwort.headers.location }));
       },
     );
     anfrage.on("error", scheitern);
@@ -166,14 +173,9 @@ function anfrageSenden(basis, { pfad, methode, kopf = {}, rumpf }) {
   });
 }
 
-async function serverSekunden(basis) {
-  const { datum } = await anfrageSenden(basis, { pfad: "/", methode: "GET" });
-  return Math.floor(Date.parse(datum) / MS_PER_S);
-}
-
 async function signiertSenden(basis, ereignis) {
   const rumpf = JSON.stringify(ereignis);
-  const zeit = await serverSekunden(basis);
+  const zeit = Math.floor(jetztMs() / MS_PER_S);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
   const kopf = {
     "Content-Type": "application/json",
@@ -373,4 +375,107 @@ test("Kriterium 10: Abo-Ende mit gescheiterter Freigabe, danach wird ein neues A
     assert.ok(rueckweg.status < HTTP_FEHLER, `der Rückweg antwortet ohne Fehler (Status ${rueckweg.status})`);
     await nummerBleibtNachNeuemAbo(h);
   });
+});
+
+const namenEintragen = (db) =>
+  db.query("UPDATE tenant SET owner_name = 'Mara Beispiel', first_name = 'Mara' WHERE id = $1", [KUNDE_TENANT]);
+
+async function kundeMitPersoenlichenDaten({ store, db }) {
+  await namenEintragen(db);
+  await store.setPrivateNumber(KUNDE_TENANT, PRIVATE_NUMMER);
+  await store.updateSettings(KUNDE_TENANT, { allowBankData: true, allowCalendar: false });
+  await store.setProfile(KUNDE_TENANT, { voiceId: "stimme_mara" });
+  await store.setNewsletterConsent(KUNDE_TENANT, true);
+  store.addNewsletterRecipient(KUNDE_TENANT, {
+    email: FREUND_MAIL, tokenHash: "h", tokenExpiresAt: "2099-01-01T00:00:00.000Z", unsubToken: "u",
+  });
+  await store.drainFlushes();
+  await db.query(
+    "INSERT INTO calendar_event (id, tenant_id, title, starts_at, ends_at) VALUES ('ev_abo_ende', $1, 'Zahnarzt', '2026-01-01T10:00:00.000Z', '2026-01-01T11:00:00.000Z')",
+    [KUNDE_TENANT],
+  );
+}
+
+async function persoenlicheDaten({ db }) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE_TENANT]);
+  const { rows } = await db.query(
+    `SELECT owner_name AS name, first_name AS vorname, private_number AS nummer, newsletter_consent AS zustimmung,
+       COALESCE(jsonb_array_length(newsletter_recipients), 0) AS empfaenger,
+       (SELECT count(*)::int FROM settings WHERE tenant_id = tenant.id) AS einstellungen,
+       (SELECT count(*)::int FROM profile WHERE tenant_id = tenant.id) AS profil,
+       (SELECT count(*)::int FROM calendar_event WHERE tenant_id = tenant.id) AS termine
+     FROM tenant WHERE id = $1`,
+    [KUNDE_TENANT],
+  );
+  return rows[0];
+}
+
+const ALLES_DA = { name: "Mara Beispiel", vorname: "Mara", nummer: PRIVATE_NUMMER, zustimmung: true, empfaenger: 1, einstellungen: 1, profil: 1, termine: 1 };
+const ALLES_WEG = { name: null, vorname: null, nummer: null, zustimmung: null, empfaenger: 0, einstellungen: 0, profil: 0, termine: 0 };
+const zeitVergeht = (ms) => steuereTestUhr({ art: "vorstellen", ms });
+
+async function vertragBeendet(h) {
+  steuereTestUhr({ art: "anhalten" });
+  await kundeMitPersoenlichenDaten(h);
+  assert.equal((await h.sende(aboEnde())).status, HTTP_OK);
+}
+
+test("Kundendaten: 30 Tage nach dem Vertragsende löscht der Lauf contract-end Name, Nummer, Einstellungen, Profil, Termine und Newsletter-Empfänger, vorher nichts; Login und Abrechnung bleiben", async () => {
+  await mitHermes({ abos: beendetBeiStripe(), kopie: KOPIE_GEKUENDIGT }, async (h) => {
+    await vertragBeendet(h);
+    zeitVergeht(LOESCHFRIST_TAGE * TAG_MS - STUNDE_MS);
+    await h.vertragsendeLauf();
+    assert.deepEqual(await persoenlicheDaten(h), ALLES_DA, "eine Stunde vor Ablauf ist noch alles da");
+
+    zeitVergeht(2 * STUNDE_MS);
+    await h.vertragsendeLauf();
+
+    assert.deepEqual(await persoenlicheDaten(h), ALLES_WEG);
+    assert.equal(h.store.tenantNewsletterRecipients(KUNDE_TENANT).length, 0, "auch der laufende Server kennt die Empfänger nicht mehr");
+    assert.equal((await h.store.kunde(KUNDE_TENANT)).ownerName, null);
+    assert.equal(h.store.tenantStripe(KUNDE_TENANT).customerId, STRIPE_KUNDE, "die Zuordnung zu den Rechnungen bleibt");
+    await keinLoginGeloescht(h);
+  });
+});
+
+test("Kundendaten: wer vor Ablauf der 30 Tage ein neues Abo abschließt, behält seine Daten", async () => {
+  await mitHermes({ abos: beendetBeiStripe(), kopie: KOPIE_GEKUENDIGT }, async (h) => {
+    await vertragBeendet(h);
+    h.anbieter.setzeAbos([...beendetBeiStripe(), stripeAbo({ id: NEUES_ABO })]);
+    assert.equal((await h.sende(aboAngelegt(NEUES_ABO))).status, HTTP_OK);
+
+    zeitVergeht((LOESCHFRIST_TAGE + 1) * TAG_MS);
+    await h.vertragsendeLauf();
+
+    assert.deepEqual(await persoenlicheDaten(h), ALLES_DA);
+  });
+});
+
+test("Kundendaten: was jemand nach der Löschung für einen neuen Vertrag einträgt, löscht der nächste Lauf nicht", async () => {
+  await mitHermes({ abos: beendetBeiStripe(), kopie: KOPIE_GEKUENDIGT }, async (h) => {
+    await vertragBeendet(h);
+    zeitVergeht((LOESCHFRIST_TAGE + 1) * TAG_MS);
+    await h.vertragsendeLauf();
+    await namenEintragen(h.db);
+    await h.store.setPrivateNumber(KUNDE_TENANT, PRIVATE_NUMMER);
+
+    await h.vertragsendeLauf();
+
+    const { name, nummer } = await persoenlicheDaten(h);
+    assert.deepEqual({ name, nummer }, { name: ALLES_DA.name, nummer: PRIVATE_NUMMER });
+  });
+});
+
+test("Kundendaten: CONTRACT_END_RETENTION_DAYS=0 schaltet das Löschen nach dem Vertragsende ab", async () => {
+  Object.assign(config.privacy, { contractEndRetentionDays: 0 });
+  try {
+    await mitHermes({ abos: beendetBeiStripe(), kopie: KOPIE_GEKUENDIGT }, async (h) => {
+      await vertragBeendet(h);
+      zeitVergeht(10 * LOESCHFRIST_TAGE * TAG_MS);
+      await h.vertragsendeLauf();
+      assert.deepEqual(await persoenlicheDaten(h), ALLES_DA);
+    });
+  } finally {
+    Object.assign(config.privacy, { contractEndRetentionDays: LOESCHFRIST_TAGE });
+  }
 });

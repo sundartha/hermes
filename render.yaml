@@ -271,6 +271,8 @@ services:
         value: "0"
       - key: EVIDENCE_RETENTION_DAYS
         value: "0"
+      - key: CONTRACT_END_RETENTION_DAYS
+        value: "30"
       - key: DATABASE_URL
         sync: false
       - key: KENNZAHLEN_DATABASE_URL

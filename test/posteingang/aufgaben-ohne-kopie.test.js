@@ -7,6 +7,7 @@ const K = BOOTSTRAP_TENANT_ID;
 const FREMDER_KUNDE = "t_fremd_aufgaben";
 const FRIST_TAGE = 30;
 const LANGE_ABGELAUFEN = "2020-01-01T00:00:00.000Z";
+const NOCH_IN_DER_FRIST = "2100-01-01T00:00:00.000Z";
 const KONTEXT_MIT_TRANSAKTION = /set_config\(\s*'app\.current_tenant'\s*,\s*\$\d+\s*,\s*true\s*\)/i;
 const KONTEXT_FUER_DIE_SITZUNG = /set_config\(\s*'app\.current_tenant'[^)]*false\s*\)/i;
 const BEGINN = /^\s*BEGIN\b/i;
@@ -179,16 +180,17 @@ test("Lesen aller Aufgaben eines Kunden fuer den Posteingang setzt den Kundenkon
   kontextNurInDerTransaktion(protokoll, /FROM\s+action_item/i);
 });
 
-test("Aufbewahrung auf A zaehlt die geloeschten Aufgaben aus der Datenbank, auch solche, die keine Instanz angelegt hat", async () => {
+test("Aufbewahrung auf A zaehlt die geloeschten Aufgaben aus der Datenbank, auch offene und solche, die keine Instanz angelegt hat", async () => {
   const { a, db, callId } = await zweiInstanzen();
-  const einfuegen = (id, done) =>
+  const einfuegen = (id, done, angelegt) =>
     db.query(
       `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at) VALUES ($1,$2,$3,$1,'todo',$4,$5)`,
-      [id, K, callId, done, LANGE_ABGELAUFEN],
+      [id, K, callId, done, angelegt],
     );
-  await einfuegen("ai_alt_erledigt", true);
-  await einfuegen("ai_alt_offen", false);
+  await einfuegen("ai_alt_erledigt", true, LANGE_ABGELAUFEN);
+  await einfuegen("ai_alt_offen", false, LANGE_ABGELAUFEN);
+  await einfuegen("ai_neu_offen", false, NOCH_IN_DER_FRIST);
   const removed = await a.pruneOldData(FRIST_TAGE, FRIST_TAGE, FRIST_TAGE);
-  assert.equal(removed.actionItems, 1);
-  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, [{ id: "ai_alt_offen" }]);
+  assert.equal(removed.actionItems, 2);
+  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, [{ id: "ai_neu_offen" }]);
 });
