@@ -8,6 +8,7 @@ const ERSTE_WIEDERHOLUNG_NACH_MS = ERSTE_WIEDERHOLUNG_NACH_MINUTEN * MS_PER_MINU
 interface Zeile {
   id: string | number;
   anzahl: number;
+  tenant_id: string;
 }
 
 interface Client {
@@ -24,10 +25,14 @@ const ZAEHLEN_SQL =
 const ANLEGEN_SQL = `INSERT INTO widerruf (eingegangen_at, name, vertrag, email, sprache, zustellung_ab)
   VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`;
 const BESTAETIGT_SQL = "UPDATE widerruf SET bestaetigt_at = $2 WHERE id = $1";
+const GEMELDET_SQL = "UPDATE widerruf SET gemeldet_at = $2 WHERE id = $1";
+const MANDANTEN_SQL = "SELECT DISTINCT tenant_id FROM account WHERE email = lower($1) LIMIT 2";
 
 export interface WiderrufAblage {
   anlegen: (erklaerung: Erklaerung, jetzt: Date) => Promise<Widerruf | null>;
   alsBestaetigtMerken: (id: string, jetzt: Date) => Promise<void>;
+  alsGemeldetMerken: (id: string, jetzt: Date) => Promise<void>;
+  mandantZuEmail: (email: string) => Promise<string | null>;
 }
 
 async function legeAnWennFrei(client: Client, erklaerung: Erklaerung, jetzt: Date): Promise<Widerruf | null> {
@@ -56,6 +61,14 @@ export function makeWiderrufAblage(runner: Runner): WiderrufAblage {
       }),
     async alsBestaetigtMerken(id, jetzt) {
       await runner.withClient((client) => client.query(BESTAETIGT_SQL, [id, jetzt]));
+    },
+    async alsGemeldetMerken(id, jetzt) {
+      await runner.withClient((client) => client.query(GEMELDET_SQL, [id, jetzt]));
+    },
+    async mandantZuEmail(email) {
+      const { rows } = await runner.withClient((client) => client.query(MANDANTEN_SQL, [email]));
+      const [erster, zweiter] = rows;
+      return erster && !zweiter ? erster.tenant_id : null;
     },
   };
 }

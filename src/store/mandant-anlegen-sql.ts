@@ -13,11 +13,6 @@ export interface MandantAnleger {
   anlegen: (client: Client, mandanten: Mandant[]) => Promise<string[]>;
 }
 
-const wertFuerSpalte = (wert: unknown): unknown => {
-  if (wert === undefined) return null;
-  return typeof wert === "object" && wert !== null ? JSON.stringify(wert) : wert;
-};
-
 export function macheMandantAnleger(spalteJeFeld: Record<string, string>): MandantAnleger {
   const felder = Object.keys(spalteJeFeld);
   const spalten = ["id", "status", ...Object.values(spalteJeFeld)];
@@ -45,7 +40,7 @@ export function macheMandantAnleger(spalteJeFeld: Record<string, string>): Manda
       const angelegt: string[] = [];
       for (const mandant of neu) {
         if (!vorhanden.has(mandant.id)) {
-          const werte = felder.map((feld) => wertFuerSpalte(mandant[feld]));
+          const werte = felder.map((feld) => mandant[feld] ?? null);
           await client.query(sql, [mandant.id, mandant.status, ...werte]);
         }
         angelegt.push(mandant.id);

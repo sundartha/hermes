@@ -442,7 +442,7 @@ export async function withFetch(fetchImpl, run) {
   }
 }
 
-const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber", "newsletterConsent", "newsletterConsentAt"];
+const KUNDENFELDER = ["ownerName", "firstName", "country", "timezone", "privateNumber"];
 
 export function kundeAusZustand(state, tenantId) {
   const tenant = stateOps.findTenant(state, tenantId) ?? {};

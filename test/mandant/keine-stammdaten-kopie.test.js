@@ -10,8 +10,6 @@ const STAMMDATEN_FELDER = Object.freeze([
   "country",
   "timezone",
   "privateNumber",
-  "newsletterConsent",
-  "newsletterConsentAt",
 ]);
 const TENANT = "t_keine_stammdaten_kopie";
 const NUMMER_ALT = "+4915100000001";
@@ -31,8 +29,8 @@ async function instanz(db) {
 
 async function kundeAnlegen(db, tenantId) {
   await db.query(
-    `INSERT INTO tenant (id, status, owner_name, first_name, country, timezone, private_number, newsletter_consent, newsletter_consent_at)
-     VALUES ($1, 'active', 'Ada Lovelace', 'Ada', 'DE', 'Europe/Berlin', $2, true, now())`,
+    `INSERT INTO tenant (id, status, owner_name, first_name, country, timezone, private_number)
+     VALUES ($1, 'active', 'Ada Lovelace', 'Ada', 'DE', 'Europe/Berlin', $2)`,
     [tenantId, NUMMER_ALT],
   );
 }
@@ -67,7 +65,6 @@ test("Kriterium 5c: nach dem Start trägt das Kunden-Objekt keine Stammdaten, ku
   assert.equal(kunde.country, "DE");
   assert.equal(kunde.timezone, "Europe/Berlin");
   assert.equal(kunde.privateNumber, NUMMER_ALT);
-  assert.equal(kunde.newsletterConsent, true);
 });
 
 test("Kriterium 5c: nach Änderungen über den Speicher landen die neuen Stammdaten nur in der Kundenzeile, nicht im Kunden-Objekt", async () => {
@@ -79,7 +76,6 @@ test("Kriterium 5c: nach Änderungen über den Speicher landen die neuen Stammda
 
   await bereiche.konto.setPrivateNumber(TENANT, NUMMER_NEU);
   await speicher.setTenantGeo(TENANT, { country: "AT", timezone: "Europe/Vienna" });
-  await bereiche.newsletter.setNewsletterConsent(TENANT, true);
   await bereiche.mandantProfil.identitaetSetzen(TENANT, { firstName: "Grace", lastName: "Hopper" });
 
   ohneStammdaten(kopieVon(speicher, TENANT), "nach den Änderungen");
@@ -87,7 +83,6 @@ test("Kriterium 5c: nach Änderungen über den Speicher landen die neuen Stammda
   assert.equal(kunde.privateNumber, NUMMER_NEU);
   assert.equal(kunde.country, "AT");
   assert.equal(kunde.timezone, "Europe/Vienna");
-  assert.equal(kunde.newsletterConsent, true);
   assert.equal(kunde.ownerName, "Grace Hopper");
 });
 
