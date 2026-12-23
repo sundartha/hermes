@@ -51,13 +51,13 @@ function tor() {
 
 test("Kriterium 1: B liest nach dem Nachladen das Profil, das A gesetzt hat", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, false);
 
   await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
 
-  assert.equal(b.resolveProfile(tenant).allowConsult, true);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true);
   assert.deepEqual(Object.keys(b.listProfiles()).filter((id) => id === tenant), [tenant]);
 });
 
@@ -66,13 +66,13 @@ test("Kriterium 2: B liest nach dem Nachladen den Standard, wenn A das Profil ge
   await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
-  assert.equal(b.resolveProfile(tenant).allowConsult, true);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true);
 
   await a.deleteProfile(tenant);
   await a.drainFlushes();
   await b.einstellungenNachladen(tenant);
 
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, false);
   assert.equal(Object.keys(b.listProfiles()).includes(tenant), false);
 });
 
@@ -85,11 +85,11 @@ test("Kriterium 3: nach dem Schreiben liest das Nachladen wieder", async () => {
 
   await b.einstellungenNachladen(tenant);
 
-  assert.equal(b.resolveProfile(tenant).allowConsult, true);
-  assert.equal(b.resolveProfile(tenant).allowLookup, true);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true);
+  assert.equal((await b.resolveProfile(tenant)).allowLookup, true);
 });
 
-test("Kriterium 4: scheitert das Lesen, bleibt die Kopie, der Fehler steht im Log und der Aufrufer bekommt keinen", async (t) => {
+test("Kriterium 4: scheitert das Nachladen der Kopie, steht der Fehler im Log, der Aufrufer bekommt keinen, und resolveProfile liefert trotzdem den Stand der Datenbank", async (t) => {
   const zustand = { kaputt: false };
   const { a, b, tenant } = await zweiInstanzen((text) => {
     if (zustand.kaputt && LESEN.test(text)) throw new Error("Datenbank weg");
@@ -103,8 +103,8 @@ test("Kriterium 4: scheitert das Lesen, bleibt die Kopie, der Fehler steht im Lo
   zustand.kaputt = true;
   await b.einstellungenNachladen(tenant);
 
-  assert.equal(b.resolveProfile(tenant).allowLookup, true);
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
+  assert.equal((await b.resolveProfile(tenant)).allowLookup, true);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true, "B liest das Profil frisch, nicht aus der Kopie, die das Nachladen nicht erneuern konnte");
   assert.ok(
     fehlerausgabe.mock.calls.some(
       (aufruf) => aufruf.arguments[0] === NACHLADEN_FEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
@@ -112,7 +112,7 @@ test("Kriterium 4: scheitert das Lesen, bleibt die Kopie, der Fehler steht im Lo
   );
 });
 
-test("Kriterium 4: hängt das Lesen länger als die Frist, bleibt die Kopie und der Aufruf kehrt zurück", async (t) => {
+test("Kriterium 4: hängt das Nachladen der Kopie länger als die Frist, kehrt der Aufruf zurück, und resolveProfile liefert trotzdem den Stand der Datenbank", async (t) => {
   const haengt = tor();
   const zustand = { halten: false };
   const { a, b, tenant } = await zweiInstanzen(
@@ -128,7 +128,7 @@ test("Kriterium 4: hängt das Lesen länger als die Frist, bleibt die Kopie und 
   zustand.halten = true;
   await b.einstellungenNachladen(tenant);
 
-  assert.equal(b.resolveProfile(tenant).allowConsult, false);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true, "B liest das Profil frisch, nicht aus der Kopie, die das Nachladen nicht erneuern konnte");
   assert.ok(
     fehlerausgabe.mock.calls.some(
       (aufruf) => aufruf.arguments[0] === NACHLADEN_FEHLER_LOG && aufruf.arguments[1] === "Frist abgelaufen",
@@ -158,5 +158,5 @@ test("Kriterium 4: zwei Nachladen desselben Mandanten lesen nacheinander, nicht 
 
   assert.equal(zaehler.hoechstens, 1);
   assert.equal(zaehler.gesamt, 2);
-  assert.equal(b.resolveProfile(tenant).allowConsult, true);
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true);
 });

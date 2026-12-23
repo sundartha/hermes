@@ -202,9 +202,9 @@ test("GQ-P2-7: ohne den Schalter fuer Rueckfragen im Gespraech gibt es weder Ang
   const vorher = config.tenancy.inCallConsultEnabled;
   try {
     config.tenancy.inCallConsultEnabled = false;
-    assert.equal(inCall.consultAvailableFor(call), false);
+    assert.equal(await inCall.consultAvailableFor(call), false);
     config.tenancy.inCallConsultEnabled = true;
-    assert.equal(inCall.consultAvailableFor(call), true);
+    assert.equal(await inCall.consultAvailableFor(call), true);
     await rueckfrageGestellt(call);
     assert.notEqual(await inCall.advanceConsultWait(call), defaults.CONSULT_WAIT.NONE);
     config.tenancy.inCallConsultEnabled = false;
@@ -223,12 +223,12 @@ test("GQ-P2-8: ein Client, der nie gefragt hat, gilt nicht als pollend", () => {
   endCall(call);
 });
 
-test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", () => {
+test("6579: nur ein laufender Anruf bekommt eine Rueckfrage im Gespraech angeboten", async () => {
   const call = inCallReadyCall();
   call.consultPolledAtMs = Date.now();
-  assert.equal(inCall.consultAvailableFor(call), true);
+  assert.equal(await inCall.consultAvailableFor(call), true);
   call.status = "completed";
-  assert.equal(inCall.consultAvailableFor(call), false);
+  assert.equal(await inCall.consultAvailableFor(call), false);
 });
 
 function pollendeCall(answeredVorMs) {
