@@ -62,7 +62,6 @@ function protokollierenderLaeufer(runner) {
 
 async function oeffneSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, fassade.zustandsFunktionen(store));
   await store.init();
   return store;
 }

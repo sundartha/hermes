@@ -37,8 +37,6 @@ async function kaufeOhneSchalter() {
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber,
   }).runProvisioningDrainExclusive();

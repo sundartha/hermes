@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createPortalRunner } from "../src/portal-pool.js";
+import { createPortalRunner } from "../src/kundenkonto/eingang.ts";
 
 export async function readAcrossTenants(readRows, { runner } = {}) {
   const active = runner ?? (await createPortalRunner());

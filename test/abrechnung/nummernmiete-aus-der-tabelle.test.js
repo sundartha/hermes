@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { liesRestminuten, makeMetering } from "../../src/billing/eingang.ts";
 import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
-import { zustandsFunktionen } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
@@ -92,7 +91,6 @@ function haltbarerLaeufer(runner) {
 
 async function oeffneSpeicher(runner) {
   const store = makePgStoreMitSperre(runner);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }
@@ -108,8 +106,6 @@ function orchestratorAuf(store) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    recordProvisioningJob: () => null,
-    markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null,
   });

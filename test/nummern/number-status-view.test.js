@@ -4,13 +4,15 @@ import {
   makeDefaultState,
   registerTenant,
   requestNumber,
-  activateNumber,
-  failNumber,
+  transitionNumber,
 } from "../../src/store/state-ops.js";
 import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
 
 const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 1 };
 const TENANT = "t_user1";
+const aktivieren = (s, numberId, { e164, providerNumberId }) =>
+  Object.assign(transitionNumber(s, numberId, "active"), { e164, providerNumberId });
+const scheitern = (s, numberId) => transitionNumber(s, numberId, "failed");
 const IN_EINRICHTUNG = "eine angeforderte Nummer wird sofort als provisioning angezeigt";
 
 function seedInEinrichtung(tenantId = TENANT) {
@@ -28,7 +30,7 @@ test("numberStatusFor: angeforderte Nummer -> 'provisioning'", () => {
 
 test("numberStatusFor: active -> 'active' + activeNumberFor liefert die e164", () => {
   const { s, numberId } = seedInEinrichtung();
-  activateNumber(s, numberId, { e164: "+4915799990001", providerNumberId: "num_ext_1" });
+  aktivieren(s, numberId, { e164: "+4915799990001", providerNumberId: "num_ext_1" });
   assert.equal(numberStatusFor(s, TENANT), "active");
   assert.equal(activeNumberFor(s, TENANT), "+4915799990001");
 });
@@ -41,7 +43,7 @@ test("numberStatusFor: kein Eintrag fuer den Tenant -> 'none'", () => {
 
 test("numberStatusFor: fremde aktive Nummer -> 'none' (fail-closed, kein Leck)", () => {
   const { s, numberId } = seedInEinrichtung("t_owner");
-  activateNumber(s, numberId, { e164: "+4915700000009", providerNumberId: "num_owner" });
+  aktivieren(s, numberId, { e164: "+4915700000009", providerNumberId: "num_owner" });
   assert.equal(numberStatusFor(s, "t_stranger"), "none");
   assert.equal(activeNumberFor(s, "t_stranger"), "");
 });
@@ -66,19 +68,19 @@ test("numberStatusFor: eine spaeter aktive Nummer ueberlagert den Skip-Marker (I
   assert.equal(numberStatusFor(s, "b"), "blocked");
   const { number } = requestNumber(s, { tenantId: "b", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  activateNumber(s, number.id, { e164: "+4915799990003", providerNumberId: "num_b" });
+  aktivieren(s, number.id, { e164: "+4915799990003", providerNumberId: "num_b" });
   assert.equal(numberStatusFor(s, "b"), "active");
 });
 
 test("numberStatusFor: failed -> 'failed' (Fix C, statt stillem Rueckfall auf 'none')", () => {
   const { s, numberId } = seedInEinrichtung();
-  failNumber(s, numberId);
+  scheitern(s, numberId);
   assert.equal(numberStatusFor(s, TENANT), "failed");
 });
 
 test("numberStatusFor: Retry nach 'failed' legt eine frische Nummer an, die 'failed' ueberdeckt", () => {
   const { s, numberId } = seedInEinrichtung();
-  failNumber(s, numberId);
+  scheitern(s, numberId);
   requestNumber(s, { tenantId: TENANT, ...CAPS });
   assert.equal(numberStatusFor(s, TENANT), "provisioning", IN_EINRICHTUNG);
 });
@@ -89,7 +91,7 @@ test("numberStatusFor: 'failed' hat Vorrang vor gleichzeitigem globalem Cap-Skip
   registerTenant(s, "b");
   const { number } = requestNumber(s, { tenantId: "b", maxNumbers: 5, maxNumbersPerTenant: 1 }).wert;
   assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  failNumber(s, number.id);
+  scheitern(s, number.id);
   requestNumber(s, { tenantId: "a", maxNumbers: 1, maxNumbersPerTenant: 1 });
   const retry = requestNumber(s, { tenantId: "b", maxNumbers: 1, maxNumbersPerTenant: 1 });
   assert.equal(retry.ok, false);
