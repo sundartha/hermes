@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { beobachtung, EINMAL, frageGeschlossen, HOECHSTDAUER_GRUND, lebendeInstanz, mitDatenbank, neueInstanzMitKennung, anrufAnlegen, schemaAnlegen, starteTelnyxAttrappe, zeile, ZEITGRENZE_MS } from "./hilfe-7305-uebernahme.js";
 
 const RUECKFRAGEN_GESCHLOSSEN = "[boot] verwaiste Rueckfragen geschlossen";
@@ -47,7 +48,7 @@ test("Uebernahme: laufen B und C, wenn A ausfaellt, traegt sich genau eine als B
       return aktuell.instanz !== a.kennung && frageGeschlossen(aktuell) && aktuell;
     });
     assert.ok([b.kennung, c.kennung].includes(stand.instanz), stand.instanz);
-    await sql.query(`UPDATE call SET frist_hoechstdauer_at = now() WHERE id = $1`, ["call_uebernahme_zwei"]);
+    await setzeFrist((text, werte) => sql.query(text, werte), { callId: "call_uebernahme_zwei", art: "hoechstdauer", inZeit: "0 seconds" });
     const ende = await warteBis(t, beobachtung({ aenderungen, attrappe }, b.instanz), async () => {
       const aktuell = await zeile(sql, "call_uebernahme_zwei");
       return aktuell.status !== "active" && aktuell.billed_at !== null && aktuell;

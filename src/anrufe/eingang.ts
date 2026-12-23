@@ -45,3 +45,5 @@ export {
   statusAnchors,
   vorspannAnchors,
 } from "../telephony/webhook-idempotenz.ts";
+export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "../telephony/call-lifecycle.ts";
+export { makeFristenLauf, starteFristenTakt } from "../telephony/fristen-lauf.ts";

@@ -7,8 +7,8 @@ const BEGINN = "BEGIN";
 const ZEITGRENZE = "SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)";
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, true)";
 const ANSPRUCH = "UPDATE call SET el_nachlauf_started_at = now() WHERE id = $1";
-const HOECHSTDAUER = "UPDATE call SET frist_hoechstdauer_at = $3 WHERE tenant_id = $1 AND id = $2";
-const FAELLIG = "WITH faellig AS (SELECT id FROM call WHERE frist_hoechstdauer_at < now()) SELECT id FROM faellig";
+const HOECHSTDAUER = "INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz) VALUES ($1, 'hoechstdauer', $2, $3::timestamptz, $4)";
+const FAELLIG = "WITH kandidaten AS (SELECT call_id FROM anruf_frist WHERE faellig_um <= now()) SELECT call_id FROM kandidaten";
 const ABSCHLUSS = "COMMIT";
 const ZURUECK = "ROLLBACK";
 const GEHALTEN = [0, 1];
@@ -27,7 +27,7 @@ test("Echter Anspruch mit Zeitgrenze, Mandanten-Kontext, UPDATE und COMMIT ist A
   assert.deepEqual(await ergebnis(t, [takt, anspruch]), [1]);
 });
 
-test("Verbindung mit Kontext und Höchstdauer-UPDATE bleibt Takt", async (t) => {
+test("Verbindung mit Kontext und geschriebener Höchstdauer-Frist bleibt Takt", async (t) => {
   const takt = [BEGINN, KONTEXT, HOECHSTDAUER, ABSCHLUSS];
   assert.deepEqual(await ergebnis(t, [takt, [BEGINN, ZURUECK]]), [1]);
 });

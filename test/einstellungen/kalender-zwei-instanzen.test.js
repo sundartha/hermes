@@ -6,6 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, makePgStore, legeMandantAn } from "../pg-helpers.js";
 import { kundeAttrappe } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const EIGENTUEMER = "owner";
 const ANDERER = "mandant-kalender";
@@ -134,7 +135,7 @@ test("Ein Fehler der Kalendertabelle wirft und wird gemeldet", async () => {
 const JETZT = "2030-03-01T12:00:00.000Z";
 
 async function kalenderAmZustand(t, termine) {
-  const store = {
+  const store = mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
@@ -151,7 +152,7 @@ async function kalenderAmZustand(t, termine) {
       periodCreditRevoked: false,
     }),
     getCalendar: async () => termine,
-  };
+  });
   const app = express();
   app.use(
     makeReadRoutes({

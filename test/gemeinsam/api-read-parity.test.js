@@ -13,6 +13,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundeAttrappe } from "../helpers.js";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -40,7 +41,7 @@ function makeMockStore({ listSize = 1 } = {}) {
     actionItems: bulk(`ai-${tenantId}-`),
     notifications: bulk(`n-${tenantId}-`),
   });
-  return {
+  return mitAboGelesen({
     load: () => ({
       calls,
       actionItems: bulk("ai"),
@@ -76,7 +77,7 @@ function makeMockStore({ listSize = 1 } = {}) {
       { end: FUTURE, title: "future" },
       { end: PAST, title: "past" },
     ],
-  };
+  });
 }
 
 function makeConfig(overrides = {}) {

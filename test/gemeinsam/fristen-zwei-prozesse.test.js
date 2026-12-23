@@ -6,6 +6,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { ROOT } from "../helpers.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
@@ -55,10 +56,11 @@ async function anrufe(verbindung, tenantId, ids) {
   await imMandanten(verbindung, tenantId, async () => {
     for (const id of ids) {
       await verbindung.query(
-        `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, frist_hoechstdauer_at)
-         VALUES ($1, $2, $3, 'outbound', 'active', now()::text, now() - interval '1 minute')`,
+        `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
+         VALUES ($1, $2, $3, 'outbound', 'active', now()::text)`,
         [id, tenantId, `tok_${id}`],
       );
+      await setzeFrist((text, werte) => verbindung.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: "-1 minute" });
     }
   });
 }

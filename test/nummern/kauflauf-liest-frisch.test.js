@@ -199,6 +199,21 @@ test("Ist die Nummer in der Datenbank schon aktiv, bestellt ein Server mit altem
   assert.equal((await umgebung.auftrag()).status, "done");
 });
 
+test("Hat der Kunde die Nummer freigegeben, waehrend ihr Kaufauftrag noch offen war, bestellt der naechste Lauf nichts und schliesst den Auftrag", async (t) => {
+  const umgebung = await aufbau(t);
+  await umgebung.anlegen(mitAuftrag);
+  const b = await umgebung.server(neueWarteschlange());
+  await umgebung.ausfuehren("UPDATE number SET status = 'released', e164 = NULL");
+
+  assert.equal(await verarbeite(b), "done");
+
+  const { suchen, bestellungen } = umgebung.telnyx;
+  assert.deepEqual({ suchen, bestellungen }, { suchen: 0, bestellungen: [] }, "eine freigegebene Nummer wird nicht gekauft");
+  assert.deepEqual(await umgebung.nummer(), { status: "released", e164: null });
+  assert.equal((await umgebung.auftrag()).status, "done", "sonst holt die Warteschlange den Auftrag bei jedem Takt wieder heraus");
+  assert.deepEqual(umgebung.belege, [], "kein Nummernmonat fuer eine freigegebene Nummer");
+});
+
 test("Waehrend A kauft, laesst B den Auftrag offen; scheitert A, steht er auf failed und bleibt es bei der Wiederholung", { timeout: 60_000 }, async (t) => {
   const umgebung = await aufbau(t);
   await umgebung.anlegen(mitAuftrag);

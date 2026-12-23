@@ -11,9 +11,9 @@ import {
   elRueckfallUrl,
   makeInboundBridges,
   umleitenOderAuflegen,
+  makeFristenLauf,
 } from "../../src/anrufe/eingang.ts";
 import * as ops from "../../src/store/state-ops.js";
-import { makeFristenLauf } from "../../src/telephony/fristen-lauf.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
@@ -23,6 +23,7 @@ import {
   storeOpsFacade,
 } from "../helpers.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, TRAEGER_SID, seedWartenderElCall } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -249,8 +250,6 @@ const SPAWN_CALL_ID = "call_iel_b6_frist";
 const PUFFER_MS = 5000;
 const SPAWN_MAX_DAUER_S = 600;
 
-const FRIST_UEBERGABE_SETZEN_SQL = "UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2";
-
 const abgelaufenSeit = () => new Date(Date.now() - EL_BRIDGE_START_DEADLINE_MS - PUFFER_MS).toISOString();
 
 function abgelaufenerSeed(answeredAt) {
@@ -286,7 +285,7 @@ test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Fris
     seed: abgelaufenerSeed(answeredAt),
   });
   try {
-    await srv.sql(FRIST_UEBERGABE_SETZEN_SQL, [answeredAt, SPAWN_CALL_ID]);
+    await setzeFrist(srv.sql, { callId: SPAWN_CALL_ID, art: "uebergabe", um: answeredAt });
     const umleitungZeile = new RegExp(`\\[el-inbound\\] (umgeleitet|umleitung_fehlgeschlagen) call=${SPAWN_CALL_ID}`);
     await srv.warteBis(t, () => umleitungZeile.test(srv.stdout));
   } finally {

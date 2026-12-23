@@ -3,6 +3,7 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
@@ -33,9 +34,9 @@ const ABFRAGE_MELDUNG = "[el-outbound] Ergebnisabruf fehlgeschlagen (call=call_k
 const ANTWORTFRIST_OBEN_S = 33;
 const ANTWORTFRIST_UNTEN_S = 30;
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
-    elevenlabs_conversation_id, max_duration_s, answered_at, frist_abfrage_at)
+    elevenlabs_conversation_id, max_duration_s, answered_at)
   VALUES ($1, $2, $1 || '_token', 'outbound', $3, (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
-    'conv_' || $1, 300, now()::text, now() - interval '1 minute')`;
+    'conv_' || $1, 300, now()::text)`;
 const ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM konsult_platz WHERE call_id = $1";
 const GESAMT_SQL = "SELECT count(*)::int AS anzahl FROM konsult_platz";
 const REST_SQL = "SELECT extract(epoch FROM min(ablauf_um) - now())::float AS rest FROM konsult_platz";
@@ -80,7 +81,10 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
     const anzahlBis = (anrufId, soll) =>
       warteBis(t, { quellen: [aenderungen] }, async () => (await sql(ANZAHL_SQL, [anrufId])).rows[0].anzahl === soll);
     for (const mandant of MANDANTEN) await seedeMandant(sql, mandant);
-    for (const [id, mandant, status] of anrufe) await sql(ANRUF_SQL, [id, mandant.id, status]);
+    for (const [id, mandant, status] of anrufe) {
+      await sql(ANRUF_SQL, [id, mandant.id, status]);
+      if (status === "active") await setzeFrist(sql, { callId: id, art: "abfrage", inZeit: "-1 minute" });
+    }
     const a = await starte(SCHNELLER_TAKT);
     const b = await starte();
     return await lauf({ a, b, sql, halte, hole, anzahlBis });

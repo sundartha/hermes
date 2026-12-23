@@ -16,6 +16,7 @@ import {
   TELNYX_TEST_OWNER_NUMBER,
 } from "../helpers.js";
 import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
@@ -39,11 +40,11 @@ const VORAB_BRIEFING_AN = Object.freeze({
 });
 
 const LAUFENDER_EL_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
-  to_e164, goal, language, started_at, answered_at, max_duration_s, provider, frist_abfrage_at,
+  to_e164, goal, language, started_at, answered_at, max_duration_s, provider,
   elevenlabs_conversation_id)
   VALUES ('call_ohne_internet', $1, 'tok_ohne_internet', 'outbound', 'active',
   (SELECT e164 FROM number WHERE tenant_id = $1), '+4915112345678', 'Testziel', 'de',
-  now()::text, now()::text, 600, 'telnyx', now(), 'conv_ohne_internet')`;
+  now()::text, now()::text, 600, 'telnyx', 'conv_ohne_internet')`;
 const INHABER_SQL = "UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1";
 const REGISTRIERUNG_SQL = "UPDATE number SET provider_agent_phone_number_id = $2 WHERE tenant_id = $1";
 const AUSGABE_TOKENS_SQL = "SELECT output_tokens FROM usage WHERE tenant_id = $1";
@@ -58,6 +59,7 @@ async function datenbankMitLaufendemElAnruf(t) {
     await verbindung.query(INHABER_SQL, [BOOTSTRAP_TENANT_ID, inhaber, OWNER_TEST_FIRST_NAME]);
     await verbindung.query(REGISTRIERUNG_SQL, [BOOTSTRAP_TENANT_ID, OWNER_TEST_REGISTRIERUNG]);
     await verbindung.query(LAUFENDER_EL_ANRUF_SQL, [BOOTSTRAP_TENANT_ID]);
+    await setzeFrist((text, werte) => verbindung.query(text, werte), { callId: "call_ohne_internet", art: "abfrage", inZeit: "0 seconds" });
   });
   return db;
 }
