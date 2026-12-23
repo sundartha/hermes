@@ -181,3 +181,17 @@ export function mapStatus(call: { status: string; answeredAt?: string | null; qu
 export function anrufAusgewertet(call: { result?: unknown; objectiveAchieved?: unknown }): boolean {
   return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
 }
+
+const AGENT_ROLE = "agent";
+
+export function gegenseitenTexte(transcript: readonly { role?: string; text?: string }[]): string[] {
+  const texte: string[] = [];
+  for (const zeile of transcript) {
+    if (zeile.role !== AGENT_ROLE && typeof zeile.text === "string" && zeile.text.trim() !== "") texte.push(zeile.text);
+  }
+  return texte;
+}
+
+export function nurTelefonmenue(transcript: readonly { role?: string; text?: string }[]): boolean {
+  return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
+}
