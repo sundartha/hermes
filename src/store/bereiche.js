@@ -321,7 +321,6 @@ export function speicherBereiche(speicher) {
     konto: {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
-      tenantPrivateNumberLesen: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
       setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
       tenantStripe: async (tenantId) => speicher.tenantStripe(tenantId),
       tenantSubscription: async (tenantId) => speicher.tenantSubscription(tenantId),

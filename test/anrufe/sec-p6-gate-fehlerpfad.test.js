@@ -32,8 +32,25 @@ const { makeOutboundGates, GATE_ERROR_GRUND } = await import("../../src/telephon
 let nummernZaehler = 0;
 const naechstesZiel = () => `+49171${String((nummernZaehler += 1) % NUMMERN_BEREICH).padStart(7, "0")}`;
 
+const OFFENES_PROFIL = Object.freeze({
+  unrestricted: true,
+  allowedCountryCodes: null,
+  maxCallsPerHour: null,
+  allowedNumbers: [],
+  allowConsult: false,
+  allowLookup: false,
+});
+
 function kettenStore(overrides = {}) {
   return {
+    kunde: async () => ({
+      ownerName: "Alice",
+      firstName: "Alice",
+      country: "DE",
+      privateNumber: null,
+      profile: OFFENES_PROFIL,
+      settings: { allowResearch: false },
+    }),
     anrufpauseGelesen: async () => false,
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -173,14 +190,7 @@ const VARIANTEN = Object.freeze({
   [VARIANTE.STANDARD]: { store: {}, config: {} },
   [VARIANTE.EINGESCHRAENKT]: {
     store: {
-      resolveProfile: () => ({
-        unrestricted: false,
-        allowedCountryCodes: null,
-        maxCallsPerHour: null,
-        allowedNumbers: [],
-        allowConsult: false,
-        allowLookup: false,
-      }),
+      kunde: async () => ({ ownerName: "Alice", country: "DE", privateNumber: null, profile: { ...OFFENES_PROFIL, unrestricted: false } }),
     },
     config: {},
   },
@@ -189,12 +199,9 @@ const VARIANTEN = Object.freeze({
 
 const KETTEN_QUELLEN = Object.freeze({
   anrufpauseGelesen: VARIANTE.STANDARD,
-  tenantPrivateNumber: VARIANTE.STANDARD,
+  kunde: VARIANTE.STANDARD,
   aktiveNummerVon: VARIANTE.STANDARD,
-  tenantGeo: VARIANTE.STANDARD,
   kycReached: VARIANTE.STANDARD,
-  tenantContext: VARIANTE.STANDARD,
-  resolveProfile: VARIANTE.STANDARD,
   countOutboundCallsSince: VARIANTE.STANDARD,
   tenantInactive: VARIANTE.STANDARD,
   tenantSubscription: VARIANTE.BEZAHLPFLICHTIG,
@@ -204,7 +211,10 @@ const KETTEN_QUELLEN = Object.freeze({
   beanspruecheAnruf: VARIANTE.STANDARD,
 });
 
+const KOPIE_LESER = Object.freeze(["tenantPrivateNumber", "tenantGeo", "tenantContext", "resolveProfile"]);
+
 const NICHT_KETTEN_QUELLEN = Object.freeze([
+  ...KOPIE_LESER,
   "billingHoldActive",
   "numberRecordByE164",
   "activeCallsFor",
@@ -268,9 +278,9 @@ test("SEC-P6-3: ein geworfenes Gate BRICHT AB - spaetere Gates laufen nicht", as
   assert.equal(wahlversuche, 0);
 });
 
-test("SEC-P6-4: stirbt die Metrik-Dimension (tenantGeo) mit, wird trotzdem geantwortet", async () => {
+test("SEC-P6-4: ist der Kunde nicht lesbar, stirbt auch die Metrik-Dimension (Land) mit, und es wird trotzdem geantwortet", async () => {
   const { status, body, wahlversuche } = await postMitWerfenderQuelle(
-    "tenantGeo",
+    "kunde",
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
@@ -295,7 +305,7 @@ test("SEC-P6-5: wirft audit() selbst, wird die Ablehnung trotzdem zugestellt", a
 
 test("SEC-P6-6: der Fehlerpfad ist als gate_error auditiert und nennt kein Innenleben", async () => {
   const zeilen = [];
-  const { store, aufrufe } = zaehlenderStore(kettenStore(), "resolveProfile");
+  const { store, aufrufe } = zaehlenderStore(kettenStore(), "kunde");
   const { status, body } = await postCall({
     store,
     aufrufe,
@@ -305,21 +315,29 @@ test("SEC-P6-6: der Fehlerpfad ist als gate_error auditiert und nennt kein Innen
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
   const zeile = zeilen.find((kandidat) => kandidat.includes(`grund=${GATE_ERROR_GRUND}`));
   assert.ok(zeile, `keine Audit-Zeile mit grund=${GATE_ERROR_GRUND}: ${zeilen.join(" | ")}`);
-  assert.ok(zeile.includes("gate=resolve_profile"), `die Zeile nennt das gescheiterte Gate nicht: ${zeile}`);
+  assert.ok(zeile.includes("gate=kunde_lesen"), `die Zeile nennt das gescheiterte Gate nicht: ${zeile}`);
   const antwort = JSON.stringify(body);
   assert.ok(!antwort.includes(WURF_MARKER), "die Antwort traegt die Meldung des Wurfs");
-  assert.ok(!antwort.includes("resolveProfile"), "die Antwort traegt einen internen Namen");
+  assert.ok(!antwort.includes("kunde"), "die Antwort traegt einen internen Namen");
 });
 
 test("SEC-P6-7: ein nicht lesbarer Auftraggeber-Name wird nicht als Klammer im Sprechtext abgelehnt, die Kette lehnt mit gate_error ab", async () => {
   const { status, body, wahlversuche } = await postMitWerfenderQuelle(
-    "tenantContext",
+    "kunde",
     VARIANTE.STANDARD,
   );
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
   assert.equal(body.error, GATE_ERROR_GRUND, "error traegt den Sperrgrund gate_error als Kennung");
   assert.equal(body.reason, GATE_ERROR_GRUND);
   assert.equal(wahlversuche, 0);
+});
+
+test("die Kopie im Speicher entscheidet nichts: werfen ihre Leser, laeuft der Anruf mit dem frisch gelesenen Kunden", async () => {
+  for (const quelle of KOPIE_LESER) {
+    const { status, body, wahlversuche } = await postMitWerfenderQuelle(quelle, VARIANTE.STANDARD);
+    assert.equal(status, HTTP_OK, `${quelle}: ${status} ${JSON.stringify(body)}`);
+    assert.equal(wahlversuche, 1, `${quelle}: es wurde nicht gewaehlt`);
+  }
 });
 
 test("6759: lehnt der Speicher die Call-Control-ID des gewaehlten Beins ab, antwortet der Anruf nicht mit 200", async (t) => {

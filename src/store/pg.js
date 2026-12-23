@@ -974,7 +974,6 @@ function mandantEinstellungenMethoden({ requireState, save, nummernSichern, post
       return nummer;
     },
     tenantPrivateNumber: (tenantId) => ops.tenantPrivateNumber(requireState(), tenantId),
-    tenantPrivateNumberLesen: async (tenantId) => (await kunde.lesen(tenantId)).privateNumber,
 
     async setTenantGeo(tenantId, patch) {
       const geschrieben = await kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone });

@@ -227,6 +227,14 @@ function speicherMitGates({ numbers }) {
   const nummer = (eintrag) => ({ ...eintrag, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" });
   return mitSperreGelesen({
     ...speicher,
+    kunde: async () => ({
+      ownerName: OWNER_NAME,
+      firstName: OWNER_NAME,
+      country: "DE",
+      privateNumber: null,
+      profile: { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false, allowLookup: false },
+      settings: { allowResearch: false },
+    }),
     tenantPrivateNumber: () => null,
     tenantGeo: () => ({ country: "DE" }),
     load: () => ({ numbers: numbers.map(nummer) }),
