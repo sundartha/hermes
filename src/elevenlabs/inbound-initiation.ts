@@ -23,12 +23,14 @@ export interface Bindungskoerper {
   dynamic_variables?: Partial<Record<string, unknown>> | null | undefined;
 }
 
-interface EroeffnungsSpeicher {
-  tenantContext(tenantId: string): Promise<{ ownerName: unknown; firstName: string }> | { ownerName: unknown; firstName: string };
+export interface InitiationsSpeicher {
+  tenantContext(tenantId: string): Promise<Kundenstand> | Kundenstand;
 }
 
-export interface InitiationsSpeicher extends EroeffnungsSpeicher {
-  tenantTimezone(tenantId: string): unknown;
+export interface Kundenstand {
+  ownerName: unknown;
+  firstName: string;
+  timezone?: unknown;
 }
 
 interface Anruf extends Pick<LocaleAnruf, "language"> {
@@ -38,7 +40,7 @@ interface Anruf extends Pick<LocaleAnruf, "language"> {
 }
 
 interface Eroeffnungsauftrag {
-  store: EroeffnungsSpeicher;
+  kunde: Kundenstand;
   config?: unknown;
   call: Anruf;
 }
@@ -154,10 +156,10 @@ function inboundSituationFuer({ variante, owner, fremdEroeffnung }: { variante: 
     : vorlage.inboundSituation({ owner });
 }
 
-async function inboundEroeffnungFuer({ store, call }: Eroeffnungsauftrag): Promise<Eroeffnung> {
+function inboundEroeffnungFuer({ kunde, call }: Eroeffnungsauftrag): Eroeffnung {
   const locale = inboundElLocaleOf({ call });
   const bundle = locale.gespraechTexte;
-  const { ownerName, firstName } = await store.tenantContext(call.tenantId);
+  const { ownerName, firstName } = kunde;
   const fremd = bundle.inboundEroeffnung(ownerName);
   const ownerText = call.callerIsOwner === true ? bundle.inboundEroeffnungOwner(firstName) : "";
   const variante = ownerText ? EROEFFNUNG_VARIANTE.OWNER : EROEFFNUNG_VARIANTE.FREMD;
@@ -175,8 +177,8 @@ function defekteDerEroeffnung(text: unknown, sollform: Sollform) {
   return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
 }
 
-export async function inboundEroeffnungsDefekteFuer({ store, config, call }: Eroeffnungsauftrag): Promise<string[]> {
-  const { text, sollform } = await inboundEroeffnungFuer({ store, config, call });
+export function inboundEroeffnungsDefekteFuer({ kunde, config, call }: Eroeffnungsauftrag): string[] {
+  const { text, sollform } = inboundEroeffnungFuer({ kunde, config, call });
   return defekteDerEroeffnung(text, sollform);
 }
 
@@ -214,18 +216,18 @@ function assertAntwortSicher(antwort: Antwort, { callId, sollform }: { callId: s
   throw new Error(`Init-Antwort abgebrochen (call=${callId}): unsichere Felder ${[...new Set(befunde)].join(", ")}`);
 }
 
-export async function buildInitiationResponse({
-  store,
+export function buildInitiationResponse({
+  kunde,
   config,
   call,
   jetzt,
-}: Eroeffnungsauftrag & { store: InitiationsSpeicher; jetzt: () => Date }): Promise<Antwort> {
-  const eroeffnung = await inboundEroeffnungFuer({ store, config, call });
+}: Eroeffnungsauftrag & { jetzt: () => Date }): Antwort {
+  const eroeffnung = inboundEroeffnungFuer({ kunde, config, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
   const owner = String(auftraggeberAusdruck(ownerName, bundle));
   const time = callTimeContext({
-    tenantTimezone: await store.tenantTimezone(call.tenantId),
+    tenantTimezone: kunde.timezone ?? null,
     callee: OHNE_GEGENSTELLE,
     jetzt,
   });

@@ -789,7 +789,10 @@ function aktionKalenderMethoden({ requireState, posteingang, kalender, kunde }) 
     addCalendarEvent: (event) => kalender.hinzufuegen(event),
     findConflict: (tenantId, startIso, endIso) => kalender.konflikt(tenantId, startIso, endIso),
 
-    tenantContext: async (tenantId) => kontextAusKunde(tenantId, await kunde.lesenOderRueckfall(tenantId)),
+    tenantContext: async (tenantId) => {
+      const gelesen = await kunde.lesenOderRueckfall(tenantId);
+      return { ...kontextAusKunde(tenantId, gelesen), timezone: gelesen.timezone ?? null };
+    },
     mandantSperreGelesen: (tenantId) => mandantSperreGelesenVon(requireState(), tenantId),
   };
 }

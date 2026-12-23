@@ -20,9 +20,9 @@ import { jetztDatum } from "./utils/zeitquelle.ts";
 const bereiche = speicherBereiche(store);
 
 async function promptInputs(call, memory) {
-  const [ctx, zeitzone] = await Promise.all([store.tenantContext(call.tenantId), store.tenantTimezone(call.tenantId)]);
+  const ctx = await store.tenantContext(call.tenantId);
   const loc = kundentext(call.language, (paket) => paket);
-  const timeZone = resolveTimezone(zeitzone);
+  const timeZone = resolveTimezone(ctx.timezone);
   return {
     call,
     disclosure: offenlegungssatz(loc, ctx.ownerName),
@@ -310,8 +310,8 @@ function sprachKlausel(language) {
   return ` Write the summary in the language with the BCP-47 code "${spracheVon(language)}".`;
 }
 
-export async function summarizeCall(call) {
-  const ctx = await bereiche.mandant.tenantContext(call.tenantId);
+export async function summarizeCall(call, kunde) {
+  const ctx = kunde ?? (await store.tenantContext(call.tenantId));
   const s = ctx.settings;
   const owner = ctx.ownerName;
   if (!s.allowSummaries) return null;
@@ -329,7 +329,7 @@ export async function summarizeCall(call) {
     guardrail: loc.prompt.recorded.summaryGuardrail,
   });
   const callMoment = call.startedAt || call.createdAt;
-  const timeZone = resolveTimezone(await store.tenantTimezone(call.tenantId));
+  const timeZone = resolveTimezone(ctx.timezone);
   const callDate = callMoment
     ? new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(callMoment))
     : null;

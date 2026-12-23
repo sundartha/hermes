@@ -784,10 +784,10 @@ async function deleteConversationAtProvider({ account, callId, conversationId })
 }
 
 function makeInhaltsAnfrage({ store, config, consultAllowedForCall, lookupAvailableFor }) {
-  return async function inhaltsAnfrageFor(call) {
-    const { ownerName, firstName } = await store.tenantContext(call.tenantId);
+  return async function inhaltsAnfrageFor(call, kunde) {
+    const { ownerName, firstName, timezone } = kunde ?? (await store.tenantContext(call.tenantId));
     const time = callTimeContext({
-      tenantTimezone: await store.tenantTimezone(call.tenantId),
+      tenantTimezone: timezone ?? null,
       callee: call.to,
       jetzt: () => jetztDatum(),
     });
@@ -812,8 +812,8 @@ function begruessungsRahmen(call, locale, ownerEroeffnung) {
 }
 
 function makeInitInhalt(inhaltsAnfrageFor) {
-  return async function initInhaltFor(call, eroeffnungGesagt) {
-    const anfrage = await inhaltsAnfrageFor(call);
+  return async function initInhaltFor(call, eroeffnungGesagt, kunde) {
+    const anfrage = await inhaltsAnfrageFor(call, kunde);
     const inhalt = initiationContent(anfrage);
     const pruefkoerper = {
       conversation_initiation_client_data: {
