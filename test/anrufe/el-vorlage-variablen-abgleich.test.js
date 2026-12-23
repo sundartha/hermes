@@ -6,7 +6,7 @@ import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 
 import { sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, templatePlaceholderNames } from "../helpers/el-vorlage-variablen.mjs";
 
 const EXPECTED_VARIABLE_COUNT = 18;
 const UEBERGANG_VARIABLEN = ["opening_line"];
@@ -52,3 +52,28 @@ test("EL-VORLAGE-VARIABLEN: verbrauchte Vorlagen-Variablen und gesendete dynamic
       "nirgends. Toter Ballast, keine Platzhalter-Aufloesung haengt daran.",
   );
 });
+
+const AUFTRAG_PLATZHALTER = [
+  "objective",
+  "constraints",
+  "background",
+  "mandate",
+  "callee_relation",
+  "inbound_situation",
+  "eroeffnung_gesagt",
+  "consult_available",
+  "lookup_available",
+];
+
+for (const datei of AGENT_DATEIEN) {
+  test(`EL-VORLAGE-VARIABLEN: der Prompt in ${datei} setzt jeden Auftrags-Platzhalter ein`, () => {
+    const prompt = agentKonfig(datei).agent.prompt.prompt;
+    const fehlend = AUFTRAG_PLATZHALTER.filter((name) => !prompt.includes(`{{${name}}}`));
+    assert.deepEqual(
+      fehlend,
+      [],
+      `${datei}: dem Prompt fehlen ${fehlend.join(", ")}. Der Agent bekommt diesen Teil des Auftrags oder des ` +
+        "Rueckfrage-/Nachschlage-Tors beim Anrufstart nie zu sehen.",
+    );
+  });
+}

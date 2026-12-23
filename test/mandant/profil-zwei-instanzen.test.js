@@ -61,10 +61,10 @@ test("Kriterium 2: getrennt gesetzte Felder von A und B stehen beide in data", a
 
   await a.setProfile(tenant, { allowConsult: true });
   await a.drainFlushes();
-  await b.setProfile(tenant, { allowLookup: true });
+  await b.setProfile(tenant, { allowCalendar: true });
   await letzteFlushs(a, b);
 
-  assert.deepEqual(await gespeichert(tenant), { allowConsult: true, allowLookup: true });
+  assert.deepEqual(await gespeichert(tenant), { allowConsult: true, allowCalendar: true });
 });
 
 test("Kriterium 3: ein von A gelöschtes Profil bleibt nach dem letzten Flush von B weg", async () => {

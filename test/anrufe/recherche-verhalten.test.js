@@ -56,7 +56,6 @@ const aktiverAusruf = (extra = {}) => ({
   status: "active",
   ...extra,
 });
-const profil = (allowLookup) => () => ({ allowLookup });
 
 test("Sucheingabe: fuenf Ziffern am Stueck sind gesperrt, vier bleiben erlaubt", () => {
   assert.equal(sanitizeLookupQuery("Nummer 12345 pruefen"), null);
@@ -173,59 +172,42 @@ test("Vorab-Recherche: nur mit Schalter UND Mandantenrecht, mit der Websuche als
   });
 });
 
-test("Suche im Gespraech: nur mit Schalter, Mandantenrecht und Schluessel", () => {
+test("Suche im Gespraech: nur mit Schalter und Schluessel, ohne Mandantenrecht", () => {
   withConfigOverrides(LOOKUP_AN, () => {
-    assert.equal(registry.inCallSearchProvider({ tenantAllows: false }), null);
-    assert.equal(
-      typeof registry.inCallSearchProvider({ tenantAllows: true }).searchFacts,
-      "function",
-    );
+    assert.equal(typeof registry.inCallSearchProvider().searchFacts, "function");
   });
   withConfigOverrides({ ...LOOKUP_AN, lookupEnabled: false }, () => {
-    assert.equal(registry.inCallSearchProvider({ tenantAllows: true }), null);
+    assert.equal(registry.inCallSearchProvider(), null);
   });
   withConfigOverrides({ ...LOOKUP_AN, exaApiKey: "" }, () => {
-    assert.equal(registry.inCallSearchProvider({ tenantAllows: true }), null);
+    assert.equal(registry.inCallSearchProvider(), null);
   });
 });
 
-test("ElevenLabs-Suche: nur fuer aktive ausgehende Anrufe mit Mandantenrecht", async () => {
+test("ElevenLabs-Suche: fuer jeden aktiven ausgehenden Anruf, ohne Profil zu lesen", async () => {
   await withConfigOverrides(LOOKUP_AN, async () => {
-    const darf = profil(true);
-    assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf(), darf), null);
-    assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf(), profil(false)), null);
-    assert.equal(
-      await registry.elevenLabsLookupProviderFor(aktiverAusruf(), () => null),
-      null,
-    );
-    assert.equal(
-      await registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" }), darf),
-      null,
-    );
-    assert.equal(
-      await registry.elevenLabsLookupProviderFor(aktiverAusruf({ status: "completed" }), darf),
-      null,
-    );
-    assert.equal(await registry.elevenLabsLookupProviderFor(undefined, darf), null);
+    assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf()), null);
+    assert.notEqual(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ tenantId: "t_ohne_profil" })), null);
+    assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ direction: "inbound" })), null);
+    assert.equal(await registry.elevenLabsLookupProviderFor(aktiverAusruf({ status: "completed" })), null);
+    assert.equal(await registry.elevenLabsLookupProviderFor(undefined), null);
   });
 });
 
 test("ElevenLabs-Suche: hoechstens zwei Abfragen je Anruf", async () => {
   assert.equal(registry.LOOKUP_MAX_PER_CALL, 2);
   await withConfigOverrides(LOOKUP_AN, async () => {
-    const darf = profil(true);
     const mitLog = (n) => aktiverAusruf({ lookupLog: new Array(n).fill({}) });
-    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf(), darf), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(1), darf), true);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(2), darf), false);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(3), darf), false);
-    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(0), profil(false)), false);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(aktiverAusruf()), true);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(1)), true);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(2)), false);
+    assert.equal(await registry.elevenLabsLookupAvailableFor(mitLog(3)), false);
   });
 });
 
 const exaSuche = (query, timeoutMs = LANGE_FRIST_MS) =>
   withConfigOverrides(LOOKUP_AN, () =>
-    registry.inCallSearchProvider({ tenantAllows: true }).searchFacts({ query, timeoutMs }),
+    registry.inCallSearchProvider().searchFacts({ query, timeoutMs }),
   );
 
 test("Exa: die Anfrage geht als POST mit Schluessel und Suchauftrag an /search", async () => {

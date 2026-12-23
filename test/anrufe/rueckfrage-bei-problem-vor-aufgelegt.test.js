@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentKonfig, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
 
 const sectionOf = (prompt, heading) =>
   prompt
@@ -9,7 +9,7 @@ const sectionOf = (prompt, heading) =>
     .filter((section) => section.startsWith(heading))
     .join("\n\n");
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   const prompt = () => agentKonfig(datei).agent.prompt.prompt;
 
   test(`${datei}: Problem im Anruf: Prompt verlangt get_consult vor Nachricht und Auflegen`, () => {

@@ -9,7 +9,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -37,12 +37,14 @@ const RAHMEN = Object.freeze({
   }),
 });
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: der Prompt nennt die gesprochene Begrüßung wörtlich im Abschnitt YOUR GREETING`, () => {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
     assert.ok(prompt.includes(ABSCHNITT_BEGRUESSUNG), "der Prompt enthält den Abschnitt YOUR GREETING mit {{eroeffnung_gesagt}}");
   });
+}
 
+for (const datei of AGENT_DATEIEN) {
   test(`${datei}: der Prompt enthält weder die alte Sperre gegen das Wiederholen noch die Schweigeregel mit 8 Sekunden`, () => {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
     for (const alterSatz of ALTE_SAETZE) {

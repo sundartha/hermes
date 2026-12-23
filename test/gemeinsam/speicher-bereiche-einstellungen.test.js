@@ -12,7 +12,7 @@ function attrappe() {
   const speicher = {
     kundeOderRueckfall: (tenantId) => {
       aufrufe.push(["kundeOderRueckfall", tenantId]);
-      return { profile: { allowLookup: true } };
+      return { profile: { allowCalendar: true } };
     },
     setProfile: (tenantId, tier) => {
       aufrufe.push(["setProfile", tenantId, tier]);
@@ -34,7 +34,7 @@ test("Einstellungen/Profile: jede Bereichsfunktion liefert ein Promise mit dem E
   const bereiche = speicherBereiche(speicher);
   const profil = bereiche.einstellungen.resolveProfile(MANDANT);
   assert.ok(profil instanceof Promise);
-  assert.deepEqual(await profil, resolveProfileFrom(MANDANT, { allowLookup: true }));
+  assert.deepEqual(await profil, resolveProfileFrom(MANDANT, { allowCalendar: true }));
   assert.deepEqual(await bereiche.einstellungen.setProfile(MANDANT, "pro"), { changed: ["a", "b"] });
   const ergebnis = await bereiche.einstellungen.updateSettings(MANDANT, { k: "v" });
   assert.deepEqual(ergebnis.settings, { x: 1 });

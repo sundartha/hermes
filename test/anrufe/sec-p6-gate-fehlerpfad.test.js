@@ -38,7 +38,6 @@ const OFFENES_PROFIL = Object.freeze({
   maxCallsPerHour: null,
   allowedNumbers: [],
   allowConsult: false,
-  allowLookup: false,
 });
 
 function kettenStore(overrides = {}) {
@@ -66,7 +65,6 @@ function kettenStore(overrides = {}) {
       maxCallsPerHour: null,
       allowedNumbers: [],
       allowConsult: false,
-      allowLookup: false,
     }),
     tenantInactive: () => false,
     billingHoldActive: () => null,

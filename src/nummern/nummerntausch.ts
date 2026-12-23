@@ -19,12 +19,18 @@ interface NummernBereich {
     maxNumbers: number;
     lauf: string;
   }) => Promise<Anspruch>;
-  registrierungAnhaengen: (numberId: string, phoneNumberId: string) => Promise<unknown>;
+  registrierungEintragen: (eingabe: {
+    tenantId: string;
+    numberId: string;
+    phoneNumberId: string;
+  }) => Promise<Nummer>;
 }
 
 interface Bereiche {
   nummern: NummernBereich;
-  nummernkauf: Nummernkauf;
+  nummernkauf: Nummernkauf & {
+    nummernbild: (tenantId: string) => Promise<{ numbers: Nummer[] }>;
+  };
 }
 
 type Ausgang = (typeof TAUSCH_ERGEBNIS)[keyof typeof TAUSCH_ERGEBNIS];
@@ -36,10 +42,7 @@ type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
-type Speicher = FreigabeDeps["store"] & {
-  nummernSichern: (tenantId: string) => Promise<unknown>;
-  load: () => { numbers: Nummer[] };
-};
+type Speicher = FreigabeDeps["store"];
 
 interface Logger {
   log: (zeile: string) => void;
@@ -114,7 +117,7 @@ async function kaufeErsatz(
 }
 
 async function sichereRegistrierung(
-  { store, bereiche, deps }: Kontext,
+  { bereiche, deps }: Kontext,
   sipRegistrar: SipRegistrar,
   number: Nummer,
 ): Promise<Ausgang> {
@@ -123,8 +126,11 @@ async function sichereRegistrierung(
       e164: number.e164,
       numberId: number.id,
     });
-    await bereiche.nummern.registrierungAnhaengen(number.id, phoneNumberId);
-    await store.nummernSichern(number.tenantId);
+    await bereiche.nummern.registrierungEintragen({
+      tenantId: number.tenantId,
+      numberId: number.id,
+      phoneNumberId,
+    });
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   } catch (err) {
     deps.logger.error(
@@ -146,18 +152,14 @@ async function pruefeRegistrierung(
   return sichereRegistrierung(kontext, sipRegistrar, number);
 }
 
-function ersatzBereit({ store }: Kontext, neu: Nummer): boolean {
-  const frisch = store.load().numbers.find((number) => number.id === neu.id);
-  return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
-}
-
-async function ersatzGeschrieben({ store, deps }: Kontext, neu: Nummer): Promise<boolean> {
+async function ersatzBereit({ bereiche, deps }: Kontext, neu: Nummer): Promise<boolean> {
   try {
-    await store.nummernSichern(neu.tenantId);
-    return true;
+    const { numbers } = await bereiche.nummernkauf.nummernbild(neu.tenantId);
+    const frisch = numbers.find((number) => number.id === neu.id);
+    return frisch?.status === NUMBER_STATUS.ACTIVE && Boolean(frisch.providerAgentPhoneNumberId);
   } catch (err) {
     deps.logger.error(
-      `${LOG_PREFIX} Ersatz nicht geschrieben number=${neu.id}: ${String(Reflect.get(Object(err), "message"))}`,
+      `${LOG_PREFIX} Ersatz nicht lesbar number=${neu.id}: ${String(Reflect.get(Object(err), "message"))}`,
     );
     return false;
   }
@@ -171,8 +173,7 @@ async function gibAlteNummerFrei(kontext: Kontext, alt: Alt, neu: Nummer): Promi
     );
     return TAUSCH_ERGEBNIS.ERSATZ_AKTIV;
   }
-  if (!ersatzBereit(kontext, neu) || !(await ersatzGeschrieben(kontext, neu)))
-    return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
+  if (!(await ersatzBereit(kontext, neu))) return TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN;
   const freigegeben = await performNumberRelease({
     store,
     provisioner: deps.provisioner,

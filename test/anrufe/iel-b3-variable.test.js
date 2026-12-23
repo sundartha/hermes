@@ -4,7 +4,7 @@ import { makeElevenLabsOutbound } from "../../src/elevenlabs/outbound.js";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { PROMPT_WORTLAUT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const PLATZHALTER = "{{inbound_situation}}";
 const VARIABLE = "inbound_situation";
@@ -75,7 +75,7 @@ test("IEL-B3-3: Owner-Ziel - inbound_situation ist ebenfalls leer", async () => 
   assert.equal(variablen[VARIABLE], "");
 });
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: IEL-B3-4: traegt {{inbound_situation}} genau einmal, direkt hinter {{callee_relation}} am Ende der PERSONA-Zeile`, () => {
     const prompt = vorlagenPrompt(datei);
     const personaSektion = prompt.split(SEKTIONS_TRENNER).find((sektion) => sektion.startsWith(PERSONA_ANFANG)) ?? "";
@@ -86,7 +86,7 @@ for (const datei of AGENT_DATEIEN) {
   });
 }
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: IEL-B3-5: Render-Gleichheit Outbound - Prompt mit gesendetem Wert == Prompt ohne Platzhalter, Bestands-Anker intakt`, async () => {
     const prompt = vorlagenPrompt(datei);
     const wert = (await gesendet())[VARIABLE];
@@ -117,7 +117,7 @@ test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle am Budget-Baust
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
 });
 
-for (const datei of AGENT_DATEIEN) {
+for (const datei of PROMPT_WORTLAUT_DATEIEN) {
   test(`${datei}: IEL-B3-9: die im Block aufgehobene Sektion existiert woertlich`, () => {
     const sektionen = vorlagenPrompt(datei).split(SEKTIONS_TRENNER);
 
