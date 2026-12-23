@@ -174,8 +174,12 @@ describe("Eine Uebersetzung je Sprache fuer alle Kunden", () => {
     await mitServer({ env, seed: zweiKunden() }, async ({ srv, modell }) => {
       const erster = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT, identitaet: KUNDE_A.sub });
       const zweiter = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT, identitaet: KUNDE_B.sub });
-      const festeSaetze = (inhalt, owner) => inhalt.dynamic_variables.eroeffnung_gesagt.replace(owner, "{owner}");
-      assert.equal(festeSaetze(erster, KUNDE_A.owner), festeSaetze(zweiter, KUNDE_B.owner), "beide Kunden hoeren dieselben festen Saetze");
+      const festeSaetze = (inhalt, owner) => {
+        const vorname = owner.split(" ")[0];
+        const ohneAuftraggeber = inhalt.dynamic_variables.eroeffnung_gesagt.replaceAll(owner, "{owner}");
+        return ohneAuftraggeber.replace(new RegExp(`\\b${vorname}\\b`, "gu"), "{name}");
+      };
+      assert.equal(festeSaetze(erster, KUNDE_A.owner), festeSaetze(zweiter, KUNDE_B.owner), "beide Kunden hoeren dieselben festen Saetze, nur Auftraggeber und Vorname sind eingesetzt");
       assert.ok(erster.dynamic_variables.eroeffnung_gesagt.startsWith(`${PORTUGIESISCH.kopf} ${ANLASS_PT} – `), erster.dynamic_variables.eroeffnung_gesagt);
       assert.equal(modell.begruessungsAnfragen().length, 1, "der zweite Anruf in pt loest keine Uebersetzung aus");
       assert.equal((await gespeicherteBegruessungen(srv, "pt")).length, 1, "in texte_erzeugt steht genau eine Zeile fuer (begruessung, pt)");
