@@ -30,8 +30,8 @@ const SCHLUESSEL_SQL = `SELECT tenant_id FROM nummer_schluessel WHERE e164_hash 
 const NUMMER_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' ORDER BY id`;
 const ALLE_NUMMERN_SQL = `SELECT * FROM number WHERE tenant_id = $1 ORDER BY created_at, id`;
 const TAUSCH_SPUREN_SQL = `SELECT number_id, kind, idempotency_key FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}'`;
-const MANDANTEN_SQL = `SELECT id FROM tenant ORDER BY id`;
-const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM number WHERE tenant_id = $1 AND status <> $2`;
+const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_aller_mandanten() WHERE status <> $1`;
+const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 
@@ -175,20 +175,13 @@ function macheNachladen({ runner, zeileZuNummer, fristMs }) {
   };
 }
 
+async function alleNummernLesen(client, zeileZuNummer, status) {
+  const { rows } = await client.query(ALLE_AKTIV_SQL, [status ?? null]);
+  return rows.map(zeileZuNummer);
+}
+
 async function bekannteLesen(client) {
-  const { rows: mandanten } = await client.query(MANDANTEN_SQL);
-  const bekannte = [];
-  for (const { id } of mandanten) {
-    await client.query("BEGIN");
-    try {
-      await client.query(KONTEXT_SQL, [id]);
-      bekannte.push(...(await client.query(BEKANNTE_SQL, [id, NUMBER_STATUS.RELEASED])).rows);
-      await client.query("COMMIT");
-    } catch (fehler) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw fehler;
-    }
-  }
+  const bekannte = [...(await client.query(BEKANNTE_SQL, [NUMBER_STATUS.RELEASED])).rows];
   bekannte.push(...(await client.query(BINDUNGEN_SQL)).rows);
   return bekannte.map((zeile) => ({
     anbieterId: zeile.provider_number_id ?? null,
@@ -207,6 +200,7 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
     nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
+    alleNummern: ({ status } = {}) => runner.withClient((client) => alleNummernLesen(client, zeileZuNummer, status)),
     offene: () => runner.withClient((client) => offeneLesen(client, zeileZuNummer)),
     auftragUebernommen: (eingabe) => runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe)),
     auftragUebernehmen: async (eingabe) =>

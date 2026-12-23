@@ -177,17 +177,16 @@ function nummernBereich(speicher) {
       const zustand = { ...bild, tenants: speicher.load().tenants };
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
-    aktiveNummern: async () =>
-      speicher.load().numbers.filter((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
-    };
+    aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+  };
 }
 
 function nummernkaufBereich(speicher) {
   return {
     ensureTenant: async (tenantId) => speicher.ensureTenant(tenantId),
     alleMandantenIds: async () => allTenantIds(speicher.load()),
-    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer(speicher.load()),
-    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer(speicher.load()),
+    mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
+    aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     legeNummerAn: async (eingabe) => {
       const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);

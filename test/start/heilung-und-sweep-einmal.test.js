@@ -256,13 +256,14 @@ test(
       const [a] = starteHermesNebenher(t, db.adresse, [umgebung]);
       await bisHeilungDieSperreFreigibt(t, { verbindung: verwaltung, instanz: a });
       b.fortsetzen();
-      await Promise.all([a.bereit, b.bereit]);
+      const bereit = await Promise.all([a.bereit, b.bereit]);
       await vorfaelle.schranke();
       const belege = `\n${ausgaben([a, b])}`;
+      assert.deepEqual(bereit, [true, true], `beide Instanzen laufen, B kennt die Nummer von A${belege}`);
       assert.equal(await zaehle(db, "tenant"), EINMAL, `genau ein Mandant${belege}`);
       assert.equal(await zaehle(db, "number"), EINMAL, `genau eine Nummer${belege}`);
       assert.equal(heilMeldungen(vorfaelle), EINMAL, `genau eine Alarm-Meldung${belege}`);
-      assert.ok(b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN), `B meldet das Ueberspringen${belege}`);
+      assert.ok(!b.ausgabe().includes(HEILUNG_FERTIG), `B heilt nicht noch einmal${belege}`);
     }),
 );
 
@@ -282,10 +283,11 @@ test(
       await verwaltung.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMDER_MANDANT]);
       await nummernEinfuegen(verwaltung, FREMDER_MANDANT);
       await gleichstand.query("COMMIT");
-      await nebenherBis(t, { instanzen: [b] }, () => b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN) || b.ausgabe().includes(HEILUNG_FERTIG));
+      const bereit = await b.bereit;
       await vorfaelle.schranke();
       const belege = `\n${ausgaben([b])}`;
-      assert.ok(b.ausgabe().includes(HEILUNG_UEBERSPRUNGEN), `B meldet das Ueberspringen${belege}`);
+      assert.equal(bereit, true, `B laeuft mit den Nummern des anderen Mandanten${belege}`);
+      assert.ok(!b.ausgabe().includes(HEILUNG_FERTIG), `B heilt nicht${belege}`);
       assert.equal(await zaehle(db, "number"), DIDS.length, `nur die Nummern des anderen Mandanten${belege}`);
       assert.equal(heilMeldungen(vorfaelle), 0, `keine Alarm-Meldung${belege}`);
     }),

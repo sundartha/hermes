@@ -34,6 +34,7 @@ import { armedInboundSprechpfad, SPRECHPFAD } from "./telephony/sprechpfad.ts";
 import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
 import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
+import { NUMBER_STATUS } from "./begriffe/nummern.ts";
 import { normNum } from "./begriffe/rufnummern.ts";
 import { PLATFORM_NUMBER_PURPOSE, DEFAULT_PROVIDER } from "./begriffe/nummern-vergabe.ts";
 import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
@@ -500,15 +501,19 @@ async function warteAufHeilungDerAnderenInstanz(store, sperreBelegt) {
 
 export async function healBootstrapStore({ config, store, messaging }) {
   const state = store.load();
+  const nummern = await store.alleNummern();
   const decision = bootstrapHealDecision({
-    activeNumberPresent: hasActiveNumber(state),
-    numberCount: state.numbers.length,
+    activeNumberPresent: nummern.some((nummer) => nummer.status === NUMBER_STATUS.ACTIVE),
+    numberCount: nummern.length,
     foreignTenantCount: tenantsOf(state).filter((tenant) => tenant.id !== BOOTSTRAP_TENANT_ID).length,
     callCount: (await anrufeAllerInstanzen(store)).length,
     e164: config.provisioning.bootstrapE164,
     provider: config.provisioning.bootstrapProvider,
   });
-  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) return decision;
+  if (decision === BOOTSTRAP_HEAL.NOT_NEEDED) {
+    await store.zustandNachladen();
+    return decision;
+  }
   if (decision === BOOTSTRAP_HEAL.BLOCKED_STORE_NOT_FRESH) {
     console.warn(
       "[bootstrap-heal] Store ist nicht leer, aber ohne aktive Nummer - KEINE In-Prozess-Heilung " +

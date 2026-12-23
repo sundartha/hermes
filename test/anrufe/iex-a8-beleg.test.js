@@ -9,7 +9,7 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
@@ -109,6 +109,7 @@ function fakeStore(numbers, ueberschreibungen = {}) {
     state,
     aufrufe,
     load: () => state,
+    alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
     markNumberElInboundTrunkBelegt(numberId, eingabe) {
       aufrufe.mark += 1;
       return ops.markNumberElInboundTrunkBelegt(state, numberId, eingabe);
@@ -554,7 +555,7 @@ function wirftGeheim() {
 }
 
 const WURF_FAELLE = [
-  ["store.load wirft", { load: wirftGeheim }],
+  ["store.alleNummern wirft", { alleNummern: wirftGeheim }],
   ["store.markNumberElInboundTrunkBelegt wirft", { markNumberElInboundTrunkBelegt: wirftGeheim }],
 ];
 
@@ -684,3 +685,50 @@ for (const [label, methode, beleg_, antwort] of SCHREIB_FAELLE) {
     assert.equal(logger.text().includes(GEHEIMER_FEHLERTEXT), false);
   });
 }
+
+const SWEEP_KUNDE = "tenant_a8";
+const SWEEP_ANDERER = "tenant_a8_anderer";
+
+async function sweepDatenbank() {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
+  const instanzStarten = async () => {
+    const store = makePgStore(runner);
+    await store.init();
+    return store;
+  };
+  await instanzStarten();
+  const imMandanten = (mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
+  const mandant = async (id) => {
+    await imMandanten(id);
+    await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
+  };
+  const aktiveNummer = async ({ id, tenantId, e164, registrierung }) => {
+    await imMandanten(tenantId);
+    await db.query(
+      "INSERT INTO number (id, tenant_id, e164, provider, status, provider_agent_phone_number_id) VALUES ($1, $2, $3, 'telnyx', 'active', $4)",
+      [id, tenantId, e164, registrierung],
+    );
+  };
+  const freigeben = async ({ id, tenantId }) => {
+    await imMandanten(tenantId);
+    await db.query("UPDATE number SET status = 'released', e164 = NULL WHERE id = $1", [id]);
+  };
+  return { instanzStarten, mandant, aktiveNummer, freigeben };
+}
+
+test("IEX-A8-16: der Sweep prueft die laut Datenbank aktiven Nummern, auch die einer anderen Instanz nach dem Start, und keine dort freigegebene", async () => {
+  const db = await sweepDatenbank();
+  await db.mandant(SWEEP_KUNDE);
+  await db.mandant(SWEEP_ANDERER);
+  await db.aktiveNummer({ id: "num_a8_alt", tenantId: SWEEP_KUNDE, e164: didFuer(1), registrierung: "phnum_a8_alt" });
+  const b = await db.instanzStarten();
+
+  await db.freigeben({ id: "num_a8_alt", tenantId: SWEEP_KUNDE });
+  await db.aktiveNummer({ id: "num_a8_neu", tenantId: SWEEP_ANDERER, e164: didFuer(ZWEITE_NUMMER), registrierung: "phnum_a8_neu" });
+
+  const elRead = fakeElRead({ phnum_a8_alt: () => passendeRegistrierung(didFuer(1)), phnum_a8_neu: () => passendeRegistrierung(didFuer(ZWEITE_NUMMER)) });
+  const { laeuft } = lauf({ store: b, elRead });
+  await laeuft;
+  assert.deepEqual(elRead.abrufe, ["phnum_a8_neu"], "geprueft wird genau die Nummer, die laut Datenbank aktiv ist");
+});
