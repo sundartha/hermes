@@ -13,6 +13,7 @@ const P95 = 0.95;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
+const HTTP_GATEWAY = 502;
 const WELT_STELLE = 2;
 const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
 const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
@@ -47,13 +48,22 @@ const weiter = (ziel, cookies) => antwort(HTTP_WEITERLEITUNG, { headers: { Locat
 const werkzeugAntwort = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 const werkzeugFehler = (text) => json({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text }] } });
 
+const auslastung = () => werkzeugFehler(konfig.ablehnungstexte[0]);
+const STOERUNGEN = {
+  gateway: () => antwort(HTTP_GATEWAY, { body: "Bad Gateway" }),
+  verbindungWeg: () => antwort(0, { body: null }),
+  leer: () => antwort(HTTP_OK),
+  abgeschnitten: () => antwort(HTTP_OK, { body: '{"jsonrpc":"2.0","id":1,"resu' }),
+  begrenzt: auslastung,
+};
+
 function beginneAnruf(richtung, nummer) {
   const eigener = fall();
   const gemeldet = gemeldeteDauer.get(nummer);
   gemeldeteDauer.delete(nummer);
   const beginn = uhr.ms + KLINGELN_MS;
   const dauer = eigener.gespraechMs ?? gemeldet ?? UEBLICHES_GESPRAECH_MS;
-  const anruf = { iteration: messwerte.iteration, id: `call_ausfall_${messwerte.iteration}`, richtung, ausgeloest: uhr.ms, beginn, ende: eigener.haengt ? null : beginn + dauer, fall: eigener };
+  const anruf = { iteration: messwerte.iteration, id: `call_ausfall_${messwerte.iteration}`, richtung, ausgeloest: uhr.ms, beginn, ende: eigener.haengt ? null : beginn + dauer, gestoerteAbfragen: 0, fall: eigener };
   anrufe.push(anruf);
   return anruf;
 }
@@ -94,14 +104,28 @@ function naechstesEreignis(anruf) {
   return werkzeugAntwort(beendet(anruf) ? { event: "done", event_id: null, questions: [], status: statusVon(anruf) } : { event: "none", event_id: null, questions: [] });
 }
 
+function standAntwort(anruf) {
+  const { standStoerung, standStoerungen = 1 } = anruf.fall;
+  if (!standStoerung || !beendet(anruf) || anruf.gestoerteAbfragen >= standStoerungen) return werkzeugAntwort(statusAnsicht(anruf));
+  Object.assign(anruf, { gestoerteAbfragen: anruf.gestoerteAbfragen + 1 });
+  return STOERUNGEN[standStoerung]();
+}
+
+function waehle({ to }) {
+  if (fall().ausgelastet) return auslastung();
+  if (fall().abgelehnt) return werkzeugFehler("This number cannot be called.");
+  const { id } = beginneAnruf("ausgehend", to);
+  return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing" });
+}
+
 const eigenerAnruf = () => anrufe.find((anruf) => anruf.iteration === messwerte.iteration);
 const mitAnruf = (arbeit) => ({ call_id: id }) => {
   const anruf = anrufe.find((eintrag) => eintrag.id === id);
   return anruf ? arbeit(anruf) : werkzeugFehler("Unknown call_id");
 };
 const WERKZEUGE = {
-  place_call: ({ to }) => (fall().ausgelastet ? werkzeugFehler(konfig.ablehnungstexte[0]) : werkzeugAntwort({ call_id: beginneAnruf("ausgehend", to).id, status: "dialing" })),
-  get_call_status: mitAnruf((anruf) => werkzeugAntwort(statusAnsicht(anruf))),
+  place_call: waehle,
+  get_call_status: mitAnruf(standAntwort),
   await_call_event: mitAnruf(naechstesEreignis),
   get_call_result: mitAnruf(ergebnisAnsicht),
   list_calls: () => {
@@ -132,8 +156,9 @@ const WEGE = {
     return json({ data: {} });
   },
   [`POST ${ersatz}/ersatz/eingehend`]: ({ koerper }) => {
+    if (fall().eingehendStatus) return json({ errors: [] }, fall().eingehendStatus);
     beginneAnruf("eingehend", JSON.parse(koerper).from);
-    return json({ data: { call_sid: "sid" } });
+    return STOERUNGEN[fall().startAntwort]?.() ?? json({ data: { call_sid: "sid" } });
   },
   [`GET ${staging}/app/`]: () => antwort(HTTP_OK),
   [`GET ${staging}/api/self-service/billing/status`]: () => json({}),
@@ -166,7 +191,12 @@ function fuehreSzenarioAus(szenario, nummer, abMs) {
   Object.assign(k6.exec.scenario, { name: szenario, iterationInTest: nummer });
   messwerte.iteration = szenario === "kunde" ? nummer : undefined;
   const { scenarios } = treiber.options;
-  treiber[scenarios[szenario].exec]();
+  try {
+    treiber[scenarios[szenario].exec]();
+  } catch (fehler) {
+    if (!fall().startAntwort) throw fehler;
+    console.error(`k6 bricht nur diesen Kunden ab: ${fehler}`);
+  }
 }
 
 treiber.setup?.();

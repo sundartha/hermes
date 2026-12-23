@@ -27,6 +27,9 @@ const FAST_BIS_ZUR_FRIST_MS = 230_000;
 const LAUFENDES_WARTEN_MS = 20_000;
 const ERGEBNIS_SPAETER_MS = 60_000;
 const ERGEBNIS_NIE_MS = 3_600_000;
+const FRUEH_ABGEBROCHEN_MS = 20_000;
+const KURZ_VOR_SCHLUSS_ABGEBROCHEN_MS = 140_000;
+const NUR_GERUNDET_KUERZER_MS = 148_000;
 const ALLE_KUNDEN = [0, 1, 2, 3, 4, 5];
 const AUSGEHEND = 1;
 const EINGEHEND = 0;
@@ -187,6 +190,72 @@ for (const [richtung, kunde] of RICHTUNGEN) {
   });
 }
 
+for (const [richtung, kunde] of RICHTUNGEN) {
+  test(`Lastlauf ausfall: ein ${richtung} Anruf, der nur durch Rundung 2 s kuerzer als 150 s ist, gilt nicht als abgebrochen`, async (t) => {
+    const lauf = await laufe(t, { faelle: { [kunde]: { gespraechMs: NUR_GERUNDET_KUERZER_MS } } });
+    const { beginn, ende } = belegVon(lauf, kunde) ?? {};
+    assert.equal(ende - beginn, NUR_GERUNDET_KUERZER_MS);
+    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  });
+}
+
+const VERLORENE_ANTWORTEN = [
+  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", "gateway"],
+  ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
+  ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", "leer"],
+  ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", "abgeschnitten"],
+  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", "gateway"],
+  ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
+];
+
+for (const [richtung, kunde, name, startAntwort] of VERLORENE_ANTWORTEN) {
+  test(`Lastlauf ausfall: ein ${richtung} Anruf, dessen Start ${name}, steht ohne Ende im Ergebnis und der Lauf ist rot mit anruf_haengt`, async (t) => {
+    const lauf = await laufe(t, { faelle: { [kunde]: { startAntwort } } });
+    const { ausgeloest, beginn: angenommen, richtung: wahreRichtung } = wahrerAnruf(lauf, kunde);
+    const beleg = belegVon(lauf, kunde);
+    assert.ok(beleg, "der Anruf laeuft, fehlt aber im Ergebnis, weil die Antwort auf seinen Start verloren ging");
+    assert.equal(beleg.richtung, wahreRichtung);
+    assert.equal(beleg.ende ?? null, null);
+    assert.ok(beleg.beginn >= ausgeloest && beleg.beginn <= angenommen, `der Beginn liegt zwischen Ausloesen ${ausgeloest} und Annahme ${angenommen}, war ${beleg.beginn}`);
+    assert.deepEqual(anrufGruende(lauf), ["anruf_haengt"]);
+    assert.equal(vonKunde(lauf, kunde).filter(loestAnrufAus).length, 1, "der Kunde ruft nicht ein zweites Mal an");
+    assert.equal(belege(lauf).length, ALLE_KUNDEN.length, "die Anrufe der anderen Kunden stehen im Ergebnis");
+  });
+}
+
+const ABGELEHNTE_STARTS = [
+  ["Hermes einen ausgehenden Anruf ab", AUSGEHEND, { abgelehnt: true }],
+  ["der Ersatz einen eingehenden Anruf mit 429 ab", EINGEHEND, { eingehendStatus: HTTP_ZU_VIELE }],
+];
+
+for (const [name, kunde, fall] of ABGELEHNTE_STARTS) {
+  test(`Lastlauf ausfall: lehnt ${name}, gab es keinen Anruf, der haengen koennte, aber einen Ablauf-Fehler`, async (t) => {
+    const lauf = await laufe(t, { faelle: { [kunde]: fall } });
+    assert.equal(lauf.ergebnis.ablaufFehler, 1);
+    assert.equal(belegVon(lauf, kunde), undefined);
+    assert.equal(belege(lauf).length, ALLE_KUNDEN.length - 1);
+    assert.deepEqual(anrufGruende(lauf), []);
+  });
+}
+
+const AUSSETZER = [
+  ["mit 502 scheitert", "gateway"],
+  ["wegen Auslastung abgelehnt wird", "begrenzt"],
+];
+
+for (const [richtung, kunde] of RICHTUNGEN) {
+  for (const [name, standStoerung] of AUSSETZER) {
+    test(`Lastlauf ausfall: ein richtig beendeter ${richtung} Anruf bleibt richtig, wenn die erste Statusabfrage nach seinem Ende ${name}`, async (t) => {
+      const lauf = await laufe(t, { faelle: { [kunde]: { standStoerung } } });
+      const wahr = wahrerAnruf(lauf, kunde);
+      assert.equal(wahr.gestoerteAbfragen, 1, "die Statusabfrage nach dem Ende ist einmal gescheitert");
+      const { beginn, ende, status, zusammenfassung } = belegVon(lauf, kunde) ?? {};
+      assert.deepEqual({ beginn, ende, status, zusammenfassung }, { beginn: wahr.beginn, ende: wahr.ende, status: "completed", zusammenfassung: true });
+      assert.deepEqual(anrufGruende(lauf), []);
+    });
+  }
+}
+
 const HAENGENDE = [
   ["ein ausgehender Anruf, der nicht endet", AUSGEHEND, { haengt: true }],
   ["ein eingehender Anruf, der nicht endet", EINGEHEND, { haengt: true }],
@@ -215,6 +284,9 @@ const FALSCHE = [
   ["ohne Zusammenfassung bleibt", { ohneZusammenfassung: true }],
   ["keine Annahmezeit hat", { ohneAnnahmezeit: true }],
   ["bis zur Frist kein fertiges Ergebnis hat", { ergebnisOffenMs: ERGEBNIS_NIE_MS }],
+  ["nach 20 statt 150 s abbricht und trotzdem completed meldet", { gespraechMs: FRUEH_ABGEBROCHEN_MS }],
+  ["nach 140 statt 150 s abbricht und trotzdem completed meldet", { gespraechMs: KURZ_VOR_SCHLUSS_ABGEBROCHEN_MS }],
+  ["seine Zeiten bis zur Frist nicht nennt", { standStoerung: "gateway", standStoerungen: Number.MAX_SAFE_INTEGER }],
 ];
 
 for (const [richtung, kunde] of RICHTUNGEN) {
