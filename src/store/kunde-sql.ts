@@ -170,13 +170,12 @@ export async function onboardingSchreiben(
   const { firstName, lastName, privateNumber, ...standort } = werte;
   const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(neu, firstName, lastName);
-  const nummer = typeof privateNumber === "string" && privateNumber !== "" ? privateNumber : null;
   const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
   const setzen = felder.map(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
   const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1 RETURNING ${Object.values(spalteJeFeld).join(", ")}`;
-  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, nummer, ...felder.map((feld) => standort[feld])];
+  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, privateNumber, ...felder.map((feld) => standort[feld])];
   const zeile = (await client.query(sql, parameter)).rows[0];
   if (zeile === undefined) return null;
   return Object.fromEntries(Object.entries(spalteJeFeld).map(([feld, spalte]) => [feld, zeile[spalte] ?? null]));
@@ -188,7 +187,6 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
   newsletterZustimmungSetzen: (tenantId: string, consent: unknown) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Zeile | null>;
   privateNummerLoeschen: (tenantId: string) => Promise<number>;
-  onboardingErgaenzen: (tenantId: string, werte: Zeile) => Promise<Zeile | null>;
 } {
   function privateNummerSetzen(tenantId: string, roh: unknown): Promise<string | null> {
     return schreiben(tenantId, async (client) => {
@@ -244,12 +242,7 @@ function macheSchreiber(schreiben: Schreiben, loeschen: Runner["withClient"], sp
     return rows.length;
   }
 
-  function onboardingErgaenzen(tenantId: string, werte: Zeile): Promise<Zeile | null> {
-    return schreiben(tenantId, (client) => onboardingSchreiben(client, { spalteJeFeld, tenantId, werte }));
-  }
-
   return {
-    onboardingErgaenzen,
     privateNummerSetzen,
     stammdatenSetzen,
     newsletterZustimmungSetzen,
@@ -315,12 +308,4 @@ export const identitaetJeZustand = new WeakMap<object, (tenantId: string, identi
 
 export async function identitaetSetzenFallsLeerVon(zustand: object, tenantId: string, identitaet: unknown): Promise<void> {
   await identitaetJeZustand.get(zustand)?.(tenantId, identitaet);
-}
-
-export const onboardingJeZustand = new WeakMap<object, (tenantId: string, werte: unknown) => Promise<unknown>>();
-
-export async function onboardingErgaenzenVon(zustand: object, tenantId: string, werte: unknown): Promise<void> {
-  const schreiber = onboardingJeZustand.get(zustand);
-  if (schreiber === undefined) throw new Error("onboardingErgaenzen: kein Schreiber eingetragen");
-  await schreiber(tenantId, werte);
 }

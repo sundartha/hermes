@@ -8,7 +8,7 @@ import {
   tenantsForPaymentMethodTypeReconcile,
   tenantsMitProfilen,
 } from "./zustand/listen.js";
-import { kontextAusKunde, identitaetSetzenFallsLeerVon, onboardingErgaenzenVon } from "./kunde-sql.ts";
+import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   kaufVermerkSetzen,
@@ -47,7 +47,6 @@ function mandantProfilBereich(speicher) {
   return {
     tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
     identitaetSetzen: async (tenantId, identitaet) => identitaetSetzenFallsLeerVon(speicher.load(), tenantId, identitaet),
-    onboardingErgaenzen: async (tenantId, werte) => onboardingErgaenzenVon(speicher.load(), tenantId, werte),
   };
 }
 
