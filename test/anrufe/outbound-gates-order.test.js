@@ -114,7 +114,7 @@ function baseCtx(overrides = {}) {
     req: {},
     to: VALID_TO,
     objective: "Termin vereinbaren",
-    b: {},
+    koerper: {},
     requestedBy: "owner",
     tenantId: "T",
     kunde: KUNDE,
@@ -367,7 +367,7 @@ test("valid_text: ueberlanges objective -> 400, audit null", async () => {
 
 test("assistant_context: Flag an + ungueltiger Kontext -> 400, audit null", async () => {
   const { gates } = makeOutboundGates(makeDeps({ config: { assistantContextEnabled: true } }));
-  const ctx = baseCtx({ b: { context: "kein-objekt" } });
+  const ctx = baseCtx({ koerper: { context: "kein-objekt" } });
   const denial = await gateBy(gates, "assistant_context").run(ctx);
   assert.equal(denial.status, 400);
   assert.equal(denial.audit, null);
