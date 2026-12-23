@@ -5,14 +5,10 @@ import {
   registerTenant,
   platformNumberBindings,
   numberBusyReason,
-  bindPlatformNumber,
-  syncPlatformBindings,
   releaseNumber,
   tenantNumbersForErase,
   findNumber,
   eraseTenantData,
-  unbindOwnPlatformBindings,
-  unbindPlatformNumber,
   openPlatformBindingByPurpose,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -41,6 +37,21 @@ const fakeAudit = () => ({
 });
 const fakeLogger = () => ({ log: () => {}, warn: () => {} });
 
+let bindungsNummer = 0;
+function bindung({ e164, purpose = "outbound_ani", tenantId = null, releasedAt = null }) {
+  bindungsNummer += 1;
+  return {
+    id: `pnu_bild_${bindungsNummer}`, e164, purpose, provider: PROVIDER.TELNYX, tenantId,
+    providerNumberId: null, boundAt: "2026-01-01T00:00:00.000Z", releasedAt, note: null,
+  };
+}
+
+const BINDUNGEN_JE_ZWECK_SQL = "SELECT e164, purpose, provider, tenant_id, released_at IS NULL AS offen FROM platform_number_use ORDER BY purpose, e164";
+
+async function bindungenIn(db) {
+  return (await db.query(BINDUNGEN_JE_ZWECK_SQL)).rows.map((zeile) => ({ ...zeile }));
+}
+
 function seedTenantWithNumber({
   tenantId = "t1",
   e164 = CUSTOMER_DID,
@@ -59,13 +70,7 @@ function seedTenantWithNumber({
     providerNumberId: `ext_${numberId}`,
   });
   state.numberAssignments.push({ id: `a_${numberId}`, numberId, tenantId, assignedAt: "x", releasedAt: null });
-  if (bound)
-    bindPlatformNumber(state, {
-      e164,
-      purpose: "outbound_ani",
-      provider: PROVIDER.TELNYX,
-      tenantId: bindingTenantId,
-    });
+  state.platformNumberUse = bound ? [bindung({ e164, tenantId: bindingTenantId })] : [];
   return state;
 }
 
@@ -193,8 +198,8 @@ test("T11: laufender Anruf auf der Nummer haelt (HOLD active_call_on_number); na
   assert.deepEqual(freeResult, { released: 1, aborted: 0 });
 });
 
-test("T12: Boot leitet ZWEI Bindungen ab (Alarm-Absender, Bootstrap-Halt), idempotent - zweimal ableiten liefert dieselben zwei offenen Bindungen", () => {
-  const state = makeDefaultState();
+test("T12: Boot leitet ZWEI Bindungen ab (Alarm-Absender, Bootstrap-Halt), idempotent - zweimal ableiten liefert dieselben zwei offenen Bindungen", async () => {
+  const { store, db } = await makePgTestStore();
   const alertSender = {
     id: "owner_n",
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -203,43 +208,33 @@ test("T12: Boot leitet ZWEI Bindungen ab (Alarm-Absender, Bootstrap-Halt), idemp
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: "ext_owner",
   };
-  const store = { load: () => state, save: () => {} };
-  const first = derivePlatformNumberBindings({ store, alertSender });
+  const first = await derivePlatformNumberBindings({ store, alertSender });
   assert.equal(first.length, TWO_DERIVED_BINDINGS);
-  const second = derivePlatformNumberBindings({ store, alertSender });
+  const second = await derivePlatformNumberBindings({ store, alertSender });
   assert.equal(second.length, TWO_DERIVED_BINDINGS);
   assert.deepEqual(
     first.map((binding) => binding.id).sort(),
     second.map((binding) => binding.id).sort(),
   );
+  const zeilen = await bindungenIn(db);
+  assert.equal(zeilen.length, TWO_DERIVED_BINDINGS, "zweimal ableiten legt keine zweiten Zeilen an");
   assert.ok(
-    state.platformNumberUse.some(
-      (binding) =>
-        binding.purpose === PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER &&
-        binding.e164 === ALERT_SENDER &&
-        binding.releasedAt === null,
-    ),
+    zeilen.some((zeile) => zeile.purpose === PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER && zeile.e164 === ALERT_SENDER && zeile.offen),
   );
 });
 
-test("T13: ANI-Wechsel schliesst die alte Bindung - der Rueckbau-Hebel funktioniert wirklich", () => {
-  const state = makeDefaultState();
-  syncPlatformBindings(state, [{ purpose: "outbound_ani", e164: ANI, provider: PROVIDER.TELNYX }]);
-  const firstOpen = state.platformNumberUse.find(
-    (binding) => binding.purpose === "outbound_ani" && binding.releasedAt === null,
-  );
-  assert.equal(firstOpen.e164, ANI);
+test("T13: ANI-Wechsel schliesst die alte Bindung - der Rueckbau-Hebel funktioniert wirklich", async () => {
+  const { store, db } = await makePgTestStore();
+  const zuerst = await store.plattformBindungenAbgleichen([{ purpose: "outbound_ani", e164: ANI, provider: PROVIDER.TELNYX }]);
+  assert.deepEqual(zuerst.map((binding) => binding.e164), [ANI]);
 
-  syncPlatformBindings(state, [
-    { purpose: "outbound_ani", e164: CUSTOMER_DID, provider: PROVIDER.TELNYX },
-  ]);
-  const oldBinding = state.platformNumberUse.find((binding) => binding.id === firstOpen.id);
-  assert.notEqual(oldBinding.releasedAt, null, "alte Bindung ist geschlossen");
-  const openOnes = state.platformNumberUse.filter(
-    (binding) => binding.purpose === "outbound_ani" && binding.releasedAt === null,
+  const danach = await store.plattformBindungenAbgleichen([{ purpose: "outbound_ani", e164: CUSTOMER_DID, provider: PROVIDER.TELNYX }]);
+  assert.deepEqual(danach.map((binding) => binding.e164), [CUSTOMER_DID], "nur die neue Bindung ist offen");
+  assert.deepEqual(
+    (await bindungenIn(db)).map(({ e164, offen }) => [e164, offen]),
+    [[ANI, false], [CUSTOMER_DID, true]],
+    "alte Bindung ist geschlossen",
   );
-  assert.equal(openOnes.length, 1);
-  assert.equal(openOnes[0].e164, CUSTOMER_DID);
 });
 
 test("T14: Freigabe setzt e164=NULL - dieselbe Nummer ist danach erneut beschaffbar (kein UNIQUE-Konflikt)", () => {
@@ -260,12 +255,7 @@ test("T14: Freigabe setzt e164=NULL - dieselbe Nummer ist danach erneut beschaff
 test("T16 (E1-01, Regression): eine Nummer mit ZWEI gleichzeitig offenen Bindungen (eigene + geteilte Plattform-ANI) haelt - die eigene reicht NICHT, um die geteilte zu entschaerfen", () => {
   const state = seedTenantWithNumber({ bound: true, bindingTenantId: "t1" });
   const e164 = findNumber(state, "n1").e164;
-  bindPlatformNumber(state, {
-    e164,
-    purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
-    provider: PROVIDER.TELNYX,
-    tenantId: null,
-  });
+  state.platformNumberUse.push(bindung({ e164, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER }));
   assert.equal(platformNumberBindings(state, e164).length, TWO_OPEN_BINDINGS_ON_ONE_NUMBER, "beide Bindungen sind offen");
   assert.equal(
     numberBusyReason(state, findNumber(state, "n1"), { forTenantId: "t1" }),
@@ -298,26 +288,27 @@ test("T17 (E1-02/E1-03, Regression): scheitert das Schreiben der Freigabe NACH d
   assert.doesNotMatch(abortedRecords[0].detail, /\+\d/, "keine E.164 im Audit-Detail");
 });
 
-test("T21 (E1-S2-3, Regression): das Eigentums-Praedikat kommt fuer numberBusyReason UND unbindOwnPlatformBindings aus DERSELBEN Quelle - fuer eine echte tenantId stimmen beide ueberein, statt kopiert auseinanderzulaufen", () => {
+test("T21 (E1-S2-3, Regression): das Eigentums-Praedikat kommt fuer numberBusyReason UND das Schliessen der eigenen Bindungen aus DERSELBEN Quelle - fuer eine echte tenantId stimmen beide ueberein, statt kopiert auseinanderzulaufen", async () => {
   const own = seedTenantWithNumber({ bound: true, bindingTenantId: "t1" });
   const ownNumber = findNumber(own, "n1");
   assert.equal(numberBusyReason(own, ownNumber, { forTenantId: "t1" }), null, "eigene Bindung blockiert nicht");
-  const closedOwn = unbindOwnPlatformBindings(own, ownNumber);
-  assert.equal(closedOwn.length, 1, "unbindOwnPlatformBindings schliesst dieselbe Bindung als eigene");
+  const eigene = await speicherMitNummern({ bindungen: [{ id: "pnu_eigen", e164: CUSTOMER_DID, tenantId: "t1" }] });
+  const closedOwn = await eigene.store.eigenePlattformBindungenSchliessen(ownNumber);
+  assert.equal(closedOwn.length, 1, "das Schliessen der eigenen Bindungen nimmt dieselbe Bindung als eigene");
 
-  const state = makeDefaultState();
-  bindPlatformNumber(state, { e164: ANI, purpose: "outbound_ani", provider: PROVIDER.TELNYX, tenantId: null });
+  const state = { calls: [], platformNumberUse: [bindung({ e164: ANI })] };
   const hypotheticalNumber = { e164: ANI, tenantId: null };
   assert.equal(
     numberBusyReason(state, hypotheticalNumber, { forTenantId: null }),
     NUMBER_HOLD_REASON.PLATFORM_IN_USE,
     "forTenantId=null: dokumentierte Sonderregel des Aufrufers, jede Bindung ist fremd",
   );
-  const closedShared = unbindOwnPlatformBindings(state, hypotheticalNumber);
+  const geteilt = await speicherMitNummern({ bindungen: [{ id: "pnu_geteilt", e164: ANI, tenantId: null }] });
+  const closedShared = await geteilt.store.eigenePlattformBindungenSchliessen(hypotheticalNumber);
   assert.equal(
     closedShared.length,
     1,
-    "bindingBelongsTo(binding{tenantId:null}, null) ist wahr - EINE Quelle statt zwei Kopien",
+    "eine Bindung ohne Mandant gehoert einer Nummer ohne Mandant - EINE Quelle statt zwei Kopien",
   );
 });
 
@@ -327,47 +318,21 @@ const OUTBOUND_ANI_BINDING = {
   purpose: "outbound_ani",
   provider: PROVIDER.TELNYX,
 };
-const ALERT_SENDER_BINDING = {
-  purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER,
-  provider: PROVIDER.TELNYX,
-};
-
-test("bindPlatformNumber gibt die neue Bindung mit Kennung pnu_ zurueck und legt sie im Zustand ab", () => {
-  const state = makeDefaultState();
-  const binding = bindPlatformNumber(state, { e164: ANI, ...OUTBOUND_ANI_BINDING });
+test("Abgleich gibt eine neue Bindung mit Kennung pnu_ zurueck und legt sie in der Tabelle an", async () => {
+  const { store, db } = await makePgTestStore();
+  const [binding] = await store.plattformBindungenAbgleichen([{ e164: ANI, ...OUTBOUND_ANI_BINDING }]);
   assert.ok(binding.id.startsWith("pnu_"));
-  assert.equal(binding, state.platformNumberUse[0]);
   assert.equal(binding.e164, ANI);
   assert.equal(binding.purpose, "outbound_ani");
   assert.equal(binding.releasedAt, null);
-});
-
-test("bindPlatformNumber legt fuer denselben Zweck auf einer anderen Nummer eine eigene Bindung an", () => {
-  const state = makeDefaultState();
-  const first = bindPlatformNumber(state, { e164: ANI, ...OUTBOUND_ANI_BINDING });
-  const second = bindPlatformNumber(state, { e164: SECOND_DID, ...OUTBOUND_ANI_BINDING });
-  assert.notEqual(second, first);
-  assert.equal(second.e164, SECOND_DID);
-  assert.equal(state.platformNumberUse.length, 2);
-  assert.equal(bindPlatformNumber(state, { e164: ANI, ...OUTBOUND_ANI_BINDING }), first);
-});
-
-test("unbindPlatformNumber schliesst nur die Bindung der genannten Nummer und gibt sie zurueck", () => {
-  const state = makeDefaultState();
-  const bound = bindPlatformNumber(state, { e164: ANI, ...OUTBOUND_ANI_BINDING });
-  assert.equal(unbindPlatformNumber(state, { e164: SECOND_DID, purpose: bound.purpose }), null);
-  assert.equal(bound.releasedAt, null);
-  const closed = unbindPlatformNumber(state, { e164: ANI, purpose: bound.purpose });
-  assert.equal(closed, bound);
-  assert.equal(typeof closed.releasedAt, "string");
-  assert.equal(unbindPlatformNumber(state, { e164: ANI, purpose: bound.purpose }), null);
+  assert.deepEqual((await bindungenIn(db)).map(({ e164, offen }) => [e164, offen]), [[ANI, true]]);
 });
 
 test("openPlatformBindingByPurpose findet nur die offene Bindung genau dieses Zwecks", () => {
-  const state = makeDefaultState();
-  bindPlatformNumber(state, { e164: ANI, ...OUTBOUND_ANI_BINDING });
-  unbindPlatformNumber(state, { e164: ANI, purpose: "outbound_ani" });
-  const alertBinding = bindPlatformNumber(state, { e164: ALERT_SENDER, ...ALERT_SENDER_BINDING });
+  const alertBinding = bindung({ e164: ALERT_SENDER, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER });
+  const state = {
+    platformNumberUse: [bindung({ e164: ANI, releasedAt: "2026-01-02T00:00:00.000Z" }), alertBinding],
+  };
   assert.equal(openPlatformBindingByPurpose(state, "outbound_ani"), undefined);
   assert.equal(openPlatformBindingByPurpose(state, PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER), alertBinding);
 });
@@ -375,8 +340,7 @@ test("openPlatformBindingByPurpose findet nur die offene Bindung genau dieses Zw
 test("numberBusyReason meldet einen aktiven Anruf nur, wenn die Nummer Anrufer oder Angerufene ist", () => {
   const number = { e164: CUSTOMER_DID, tenantId: "t1" };
   const reasonWith = (call) => {
-    const state = makeDefaultState();
-    state.calls.push({ id: "c1", tenantId: "t1", ...call });
+    const state = { calls: [{ id: "c1", tenantId: "t1", ...call }], platformNumberUse: [] };
     return numberBusyReason(state, number, { forTenantId: "t1" });
   };
   assert.equal(reasonWith({ status: "active", from: UNRELATED_DID, to: SECOND_DID }), null);
@@ -392,28 +356,33 @@ test("numberBusyReason meldet einen aktiven Anruf nur, wenn die Nummer Anrufer o
   );
 });
 
-test("unbindOwnPlatformBindings schliesst nur Bindungen des eigenen Mandanten und nichts ohne Nummer", () => {
-  const state = makeDefaultState();
-  const own = bindPlatformNumber(state, { e164: CUSTOMER_DID, tenantId: "t1", ...OUTBOUND_ANI_BINDING });
-  const foreign = bindPlatformNumber(state, { e164: CUSTOMER_DID, tenantId: "t2", ...ALERT_SENDER_BINDING });
-  assert.deepEqual(unbindOwnPlatformBindings(state, { e164: null, tenantId: "t1" }), []);
-  assert.equal(own.releasedAt, null);
-  assert.deepEqual(unbindOwnPlatformBindings(state, { e164: CUSTOMER_DID, tenantId: "t1" }), [own]);
-  assert.equal(typeof own.releasedAt, "string");
-  assert.equal(foreign.releasedAt, null);
+test("Schliessen der eigenen Bindungen nimmt nur Bindungen des eigenen Mandanten und nichts ohne Nummer", async () => {
+  const { store, db } = await speicherMitNummern({
+    bindungen: [
+      { id: "pnu_eigen", e164: CUSTOMER_DID, tenantId: "t1" },
+      { id: "pnu_fremd", e164: CUSTOMER_DID, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, tenantId: "t2" },
+    ],
+  });
+  assert.deepEqual(await store.eigenePlattformBindungenSchliessen({ e164: null, tenantId: "t1" }), []);
+  const geschlossen = await store.eigenePlattformBindungenSchliessen({ e164: CUSTOMER_DID, tenantId: "t1" });
+  assert.deepEqual(geschlossen.map((binding) => binding.id), ["pnu_eigen"]);
+  assert.equal(typeof geschlossen[0].releasedAt, "string");
+  assert.deepEqual(
+    (await bindungenIn(db)).map(({ tenant_id: tenantId, offen }) => [tenantId, offen]),
+    [["t2", true], ["t1", false]],
+  );
 });
 
-test("syncPlatformBindings gibt nur die offenen Bindungen zurueck", () => {
-  const state = makeDefaultState();
-  syncPlatformBindings(state, [{ e164: ANI, ...OUTBOUND_ANI_BINDING }]);
-  const open = syncPlatformBindings(state, [{ e164: SECOND_DID, ...OUTBOUND_ANI_BINDING }]);
-  assert.equal(state.platformNumberUse.length, 2);
+test("Abgleich gibt nur die offenen Bindungen zurueck", async () => {
+  const { store, db } = await makePgTestStore();
+  await store.plattformBindungenAbgleichen([{ e164: ANI, ...OUTBOUND_ANI_BINDING }]);
+  const open = await store.plattformBindungenAbgleichen([{ e164: SECOND_DID, ...OUTBOUND_ANI_BINDING }]);
+  assert.equal((await bindungenIn(db)).length, 2);
   assert.deepEqual(open.map((binding) => binding.e164), [SECOND_DID]);
 });
 
-test("T21: Bootstrap-Nummer ohne Anbieter - die Halt-Bindung nimmt den Standardanbieter und der Postgres-Flush bleibt grün", async () => {
-  const { store } = await makePgTestStore();
-  const zustand = store.load();
+test("T21: Bootstrap-Nummer ohne Anbieter - die Halt-Bindung nimmt den Standardanbieter und steht so in der Tabelle", async () => {
+  const { store, db } = await makePgTestStore();
   const alertSender = {
     id: "num_ohne_anbieter",
     e164: ALERT_SENDER,
@@ -421,10 +390,7 @@ test("T21: Bootstrap-Nummer ohne Anbieter - die Halt-Bindung nimmt den Standarda
     status: NUMBER_STATUS.ACTIVE,
     providerNumberId: "ext_ohne_anbieter",
   };
-  derivePlatformNumberBindings({ store, alertSender });
-  await store.drainFlushes();
-  const halt = zustand.platformNumberUse.find(
-    (binding) => binding.purpose === "bootstrap_number_hold" && binding.releasedAt === null,
-  );
+  await derivePlatformNumberBindings({ store, alertSender });
+  const halt = (await bindungenIn(db)).find((zeile) => zeile.purpose === "bootstrap_number_hold" && zeile.offen);
   assert.equal(halt.provider, PROVIDER.TELNYX);
 });

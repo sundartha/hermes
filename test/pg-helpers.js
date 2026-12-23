@@ -11,7 +11,6 @@ import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
-import { fuegeBestandszeileEin } from "./gemeinsam/pglite-bestand.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
@@ -127,6 +126,7 @@ const NUMMER_VORGABE = Object.freeze({ provider: "telnyx" });
 const auftragVorgabe = ({ numberId }) => ({ kind: "provision_number", status: "queued", idempotencyKey: `provision_${numberId}` });
 
 export async function legeNummernAn(speicherOderDb, { numbers = [], provisioningJobs = [] }) {
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
   const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
