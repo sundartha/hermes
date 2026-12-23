@@ -378,9 +378,6 @@
     }
   },
   "src/store/pg.js": {
-    "complexity": {
-      "count": 1
-    },
     "id-length": {
       "count": 5
     }

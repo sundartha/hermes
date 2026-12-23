@@ -35,12 +35,6 @@ export function tenantsPendingCancellationMail(state) {
   return tenantsOf(state).filter((tenant) => tenant.cancellationMailPending);
 }
 
-export function tenantsForPaymentMethodTypeReconcile(state) {
-  return tenantsOf(state).filter(
-    (tenant) => tenant.stripePaymentMethodId && !tenant.stripePaymentMethodType,
-  );
-}
-
 export function tenantNewsletterRecipients(state, tenantId) {
   return findTenant(state, tenantId)?.newsletterRecipients ?? [];
 }

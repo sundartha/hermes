@@ -5,7 +5,6 @@ import { expireOrphanedConsults } from "./state-ops.js";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
-  tenantsForPaymentMethodTypeReconcile,
 } from "./zustand/listen.js";
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
@@ -85,12 +84,6 @@ function ausfallBereich(speicher) {
         },
         eingabe,
       ),
-  };
-}
-
-function abgleichBereich(speicher) {
-  return {
-    zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
   };
 }
 
@@ -434,7 +427,6 @@ export function speicherBereiche(speicher) {
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },
-    abgleich: abgleichBereich(speicher),
     kuendigung: kuendigungBereich(speicher),
     ausfall: ausfallBereich(speicher),
     nummern: nummernBereich(speicher),

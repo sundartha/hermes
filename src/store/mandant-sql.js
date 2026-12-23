@@ -215,7 +215,7 @@ export function macheMandantSql({ einreihen, runner, requireState, stammdatenSpa
     const stand = Number(zeile.stand);
     if (stand <= (staende.get(tenantId) ?? KEIN_STAND)) return;
     staende.set(tenantId, stand);
-    Object.assign(tenant, zeileZuSperre(zeile));
+    tenant.status = zeile.status;
   }
 
   async function sperreLesen(tenantId) {
