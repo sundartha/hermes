@@ -356,6 +356,21 @@ function englishLegalTargets() {
   return legalFooterLinks(legalContent(), "en").map((link) => link.href);
 }
 
+const DRAFT_NOTE = /\bdraft\b|entwurf|\blawyer\b|legal advice|anwaltlich|rechtsberatung|\[offen/i;
+const RAW_TEXT_MARKER = /\*\*/;
+
+test("keine Seite zeigt einen Entwurfshinweis oder eine interne Notiz, Rechtsseiten sind fertig gesetzt", () => {
+  const pages = readdirSync(DIST_DIR, { recursive: true }).filter((file) => file.endsWith(".html"));
+  assert.ok(pages.length > PUBLIC_PAGES.length, "zu wenige gebaute Seiten gefunden");
+  for (const page of pages) {
+    const text = visibleText(readDist(page));
+    assert.doesNotMatch(text, DRAFT_NOTE, `${page} zeigt einen Entwurfshinweis`);
+    if (/^(legal|impressum|datenschutz|agb)\b/.test(page)) {
+      assert.doesNotMatch(text, RAW_TEXT_MARKER, `${page} zeigt rohe Auszeichnung`);
+    }
+  }
+});
+
 test("Support-Seite: Positiv-Kontrolle - die Verbots-Regexe schlagen an", () => {
   for (const sample of ["We answer 24/7.", "Our SLA", "within 24 hours", "3 business days", "+49 176 1234567"]) {
     assert.match(sample, UNBACKED_PROMISE, `Regex verfehlt "${sample}"`);

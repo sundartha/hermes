@@ -3,79 +3,63 @@
   "metaDescription": "Allgemeine Geschäftsbedingungen für die Nutzung von Sundartha Hermes: Leistungen, Tarife, Laufzeit, Pflichten und Haftung.",
   "eyebrow": "Rechtliches",
   "title": "Allgemeine Geschäftsbedingungen",
-  "note": "Dieser Entwurf gibt den tatsächlichen Leistungsumfang und die technischen Grenzen des Dienstes wieder. Der mit [OFFEN] markierte Punkt — die Entscheidung über den Leistungsbeginn während der Widerrufsfrist — hängt an einer Entscheidung des Betreibers.",
+  "note": "Stand: Dezember 2026",
   "sections": [
     {
-      "heading": "Geltungsbereich und Vertragspartner",
-      "text": "Diese Bedingungen gelten für die Nutzung des Telefon-Assistenten Hermes. Vertragspartner ist die Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland. Abweichende Bedingungen des Nutzers gelten nur, soweit wir ihnen ausdrücklich zugestimmt haben."
+      "heading": "Vertragspartner und Geltung",
+      "text": "Diese Bedingungen gelten für den Telefon-Assistenten Hermes. Dein Vertragspartner ist die Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland, kontakt@sundartha.com. Abweichende Bedingungen gelten nur, wenn wir ihnen ausdrücklich zugestimmt haben.\n\nDu musst mindestens 18 Jahre alt sein, um Hermes zu buchen."
     },
     {
-      "heading": "Gegenstand der Leistung",
-      "text": "Wir stellen dem Nutzer eine Rufnummer bereit und betreiben dazu einen Assistenten, der eingehende Anrufe entgegennimmt und im Auftrag des Nutzers ausgehende Anrufe führt. Der Assistent versteht gesprochene Sprache, antwortet gesprochen, fasst Gespräche zusammen und stellt Zusammenfassungen, Aufgaben und Termine im Kundenbereich bereit; auf Wunsch des Nutzers gehen Zusammenfassungen zusätzlich per SMS an eine hinterlegte Mobilnummer oder per E-Mail. Der Assistent lässt sich über eine Schnittstelle an eine KI-Anwendung des Nutzers anbinden."
+      "heading": "Was Hermes leistet",
+      "text": "Du bekommst eine Rufnummer und einen KI-Assistenten, der Anrufe für dich annimmt und, je nach Tarif, auch für dich anruft. Hermes fasst jedes Gespräch zusammen und zeigt dir Zusammenfassung, Aufgaben und Termine im Kundenbereich. Du kannst Hermes außerdem mit deinem eigenen KI-Assistenten verbinden. Was dein Tarif genau umfasst, steht auf der Preisseite.\n\nHermes sagt zu Beginn jedes Gesprächs, dass eine KI spricht. Das lässt sich nicht abschalten."
     },
     {
-      "heading": "Zustandekommen des Vertrages",
-      "text": "Der Vertrag kommt zustande, wenn der Nutzer im Kundenbereich einen Tarif auswählt, ein Zahlungsmittel hinterlegt und der Buchungsvorgang abgeschlossen ist. Die Darstellung der Tarife auf der Website ist kein bindendes Angebot, sondern eine Aufforderung zur Bestellung."
+      "heading": "Vertragsschluss",
+      "text": "Die Tarife auf der Website sind noch kein bindendes Angebot. Du bestellst, indem du einen Tarif auswählst, ein Zahlungsmittel hinterlegst und die Buchung abschließt. Damit kommt der Vertrag zustande."
     },
     {
-      "heading": "Tarife und Vergütung",
-      "text": "Es gelten die auf der Preisseite genannten Tarife: Starter zu 4,99 € je Monat mit 30 Gesprächsminuten, Pro zu 9,99 € je Monat mit 120 Gesprächsminuten. Beide Tarife umfassen eine Rufnummer. Die Beträge sind Endpreise und enthalten die gesetzliche Umsatzsteuer, soweit sie anfällt; sie sind monatlich im Voraus zur Zahlung fällig. Der Preis für den jeweiligen Tarif wird im Buchungsvorgang vor der Bestellung noch einmal angezeigt."
+      "heading": "Preise und Zahlung",
+      "text": "- **Starter:** 4,99 € im Monat mit 30 Gesprächsminuten\n- **Pro:** 9,99 € im Monat mit 120 Gesprächsminuten\n\nFür die Einrichtung deiner Rufnummer kann einmalig eine Gebühr von 2,00 € anfallen. Den vollständigen Preis siehst du vor der Bestellung. Alle Preise sind Endpreise und enthalten die Umsatzsteuer, soweit sie anfällt.\n\nDer Monatspreis wird im Voraus fällig und über Stripe abgebucht. Schlägt eine Zahlung fehl, können wir den Zugang sperren, bis sie nachgeholt ist. Hermes nimmt dann keine Anrufe an."
     },
     {
-      "heading": "Abrechnung",
-      "text": "Die Zahlung wird über unseren Zahlungsdienstleister abgewickelt. Der Nutzer hinterlegt dafür ein Zahlungsmittel. Bei der Einrichtung kann eine Freigabe des Zahlungsmittels erfolgen. Schlägt eine Zahlung fehl oder endet das Abonnement beim Zahlungsdienstleister, wird der Zugang gesperrt und der Assistent nimmt keine Anrufe mehr an."
-    },
-    {
-      "heading": "Inklusivminuten",
-      "text": "Die im Tarif enthaltenen Gesprächsminuten gelten je Abrechnungszeitraum und verfallen mit dessen Ende. Ist das Kontingent aufgebraucht, erhält der Nutzer einen Hinweis; ein automatischer Aufpreis entsteht nicht. Weitere Gespräche sind dann bis zum Beginn des nächsten Abrechnungszeitraums nicht mehr möglich."
+      "heading": "Gesprächsminuten",
+      "text": "Die Minuten gelten für den laufenden Abrechnungszeitraum und verfallen danach. Angenommene und ausgehende Anrufe zählen gleich. Werden die Minuten knapp, sagen wir dir Bescheid. Sind sie aufgebraucht, endet auch ein laufendes Gespräch, und Hermes telefoniert erst im nächsten Abrechnungszeitraum wieder. Einen automatischen Aufpreis gibt es nicht."
     },
     {
       "heading": "Laufzeit und Kündigung",
-      "text": "Der Vertrag läuft einen Monat und verlängert sich um jeweils einen weiteren Monat, solange er nicht gekündigt wird. Die Kündigung erfolgt über die Schaltfläche „Verträge kündigen“ im Kundenbereich; sie wirkt zum Ende des laufenden Abrechnungszeitraums, bis dahin bleibt der Dienst nutzbar. Alternativ ist eine formlose Kündigung per E-Mail an kontakt@sundartha.com jederzeit möglich."
+      "text": "Der Vertrag läuft auf unbestimmte Zeit. Du kannst ihn jederzeit zum Ende des laufenden Abrechnungszeitraums kündigen, entweder über „Verträge hier kündigen“ auf unserer Website oder formlos per E-Mail an kontakt@sundartha.com. Bis dahin kannst du Hermes weiter nutzen.\n\nWir können mit einer Frist von einem Monat zum Ende eines Abrechnungszeitraums kündigen. Das Recht beider Seiten, aus wichtigem Grund sofort zu kündigen, bleibt bestehen. Mit dem Vertragsende geben wir deine Hermes-Rufnummer frei."
     },
     {
       "heading": "Widerrufsrecht für Verbraucher",
-      "text": "Widerrufsbelehrung — Widerrufsrecht: Als Verbraucher hast du das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses. Um dein Widerrufsrecht auszuüben, musst du uns (Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland, E-Mail: kontakt@sundartha.com) mittels einer eindeutigen Erklärung (z. B. ein mit der Post versandter Brief oder eine E-Mail) über deinen Entschluss, diesen Vertrag zu widerrufen, informieren. Du kannst dafür das unten stehende Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist. Zur Wahrung der Widerrufsfrist reicht es aus, dass du die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absendest. Folgen des Widerrufs: Wenn du diesen Vertrag widerrufst, haben wir dir alle Zahlungen, die wir von dir erhalten haben, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über deinen Widerruf dieses Vertrags bei uns eingegangen ist. Für diese Rückzahlung verwenden wir dasselbe Zahlungsmittel, das du bei der ursprünglichen Transaktion eingesetzt hast, es sei denn, mit dir wurde ausdrücklich etwas anderes vereinbart; in keinem Fall werden dir wegen dieser Rückzahlung Entgelte berechnet. Hast du verlangt, dass die Dienstleistung während der Widerrufsfrist beginnen soll, so hast du uns einen angemessenen Betrag zu zahlen, der dem Anteil der bis zu dem Zeitpunkt, zu dem du uns von der Ausübung des Widerrufsrechts hinsichtlich dieses Vertrags unterrichtest, bereits erbrachten Dienstleistungen im Vergleich zum Gesamtumfang der im Vertrag vorgesehenen Dienstleistungen entspricht. Muster-Widerrufsformular (wenn du den Vertrag widerrufen willst, fülle bitte dieses Formular aus und sende es zurück): An Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland, kontakt@sundartha.com — Hiermit widerrufe ich den von mir abgeschlossenen Vertrag über die Erbringung der folgenden Dienstleistung: Hermes, Tarif … — bestellt am … — Name des Verbrauchers — Anschrift des Verbrauchers — Unterschrift des Verbrauchers (nur bei Mitteilung auf Papier) — Datum. Ende der Widerrufsbelehrung. [OFFEN: Entscheidung des Betreibers, ob der Dienst schon während der Widerrufsfrist nutzbar sein soll. Wenn ja, muss der Buchungsvorgang eine eigene, nicht vorangekreuzte Zustimmung des Verbrauchers zum vorzeitigen Beginn und die Kenntnisnahme des anteiligen Wertersatzes abfragen (§ 356 Abs. 4, § 357a BGB); diese Abfrage ist im Kundenbereich derzeit nicht vorhanden.]"
+      "text": "**Widerrufsbelehrung**\n\n**Widerrufsrecht**\n\nDu hast das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses.\n\nUm dein Widerrufsrecht auszuüben, musst du uns (Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland, E-Mail: kontakt@sundartha.com) mittels einer eindeutigen Erklärung (z. B. ein mit der Post versandter Brief oder eine E-Mail) über deinen Entschluss, diesen Vertrag zu widerrufen, informieren. Du kannst dafür das unten stehende Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist.\n\nZur Wahrung der Widerrufsfrist reicht es aus, dass du die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absendest.\n\n**Folgen des Widerrufs**\n\nWenn du diesen Vertrag widerrufst, haben wir dir alle Zahlungen, die wir von dir erhalten haben, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über deinen Widerruf dieses Vertrags bei uns eingegangen ist. Für diese Rückzahlung verwenden wir dasselbe Zahlungsmittel, das du bei der ursprünglichen Transaktion eingesetzt hast, es sei denn, mit dir wurde ausdrücklich etwas anderes vereinbart; in keinem Fall werden dir wegen dieser Rückzahlung Entgelte berechnet.\n\nHast du verlangt, dass die Dienstleistung während der Widerrufsfrist beginnen soll, so hast du uns einen angemessenen Betrag zu zahlen, der dem Anteil der bis zu dem Zeitpunkt, zu dem du uns von der Ausübung des Widerrufsrechts hinsichtlich dieses Vertrags unterrichtest, bereits erbrachten Dienstleistungen im Vergleich zum Gesamtumfang der im Vertrag vorgesehenen Dienstleistungen entspricht.\n\n**Muster-Widerrufsformular**\n\n(Wenn du den Vertrag widerrufen willst, dann fülle bitte dieses Formular aus und sende es zurück.)\n\n- An Sundartha UG (haftungsbeschränkt) (in Gründung), Poststraße 3, 40667 Meerbusch, Deutschland, kontakt@sundartha.com:\n- Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag über die Erbringung der folgenden Dienstleistung (*): Hermes, Tarif …\n- Bestellt am (*) …\n- Name des/der Verbraucher(s)\n- Anschrift des/der Verbraucher(s)\n- Unterschrift des/der Verbraucher(s) (nur bei Mitteilung auf Papier)\n- Datum\n\n(*) Unzutreffendes streichen.\n\nEnde der Widerrufsbelehrung"
     },
     {
-      "heading": "Pflichten des Nutzers",
-      "text": "Der Nutzer ist dafür verantwortlich, dass die von ihm veranlassten Anrufe zulässig sind. Untersagt sind insbesondere Werbeanrufe ohne die erforderliche vorherige Einwilligung des Angerufenen, belästigende oder täuschende Anrufe sowie jede Nutzung, die gegen geltendes Recht verstößt. Der Nutzer stellt sicher, dass er zur Angabe der von ihm hinterlegten Daten berechtigt ist, und hält seine Zugangsdaten geheim."
+      "heading": "Start während der Widerrufsfrist",
+      "text": "Hermes startet direkt nach der Buchung. Deshalb verlangst du im Buchungsvorgang ausdrücklich, dass wir schon vor Ablauf der Widerrufsfrist beginnen. Dein Widerrufsrecht behältst du trotzdem; bei einem Widerruf zahlst du nur den Anteil, der auf die bis dahin erbrachte Leistung entfällt."
     },
     {
-      "heading": "Grenzen der Nutzung",
-      "text": "Aus Gründen der Betriebssicherheit und der Missbrauchsabwehr gelten technische Grenzen: eine Obergrenze für Anrufe je Zeitraum, eine Obergrenze für wiederholte Anrufe bei derselben Gegenstelle, eine Beschränkung ausgehender Anrufe auf freigegebene Länder sowie Budgetgrenzen. Wir dürfen diese Grenzen anpassen, soweit das für den sicheren Betrieb erforderlich ist."
+      "heading": "Was nicht erlaubt ist",
+      "text": "Du bist dafür verantwortlich, dass die Anrufe, die du beauftragst, zulässig sind. Nicht erlaubt sind:\n\n- Werbe- und Verkaufsanrufe, Umfragen, politische Werbung und Massenanrufe\n- belästigende, bedrohende oder täuschende Anrufe, auch das Vortäuschen einer fremden Identität\n- Notrufe\n- Gespräche, in denen Hermes über Menschen entscheidet oder sie bewertet, etwa bei Bewerbungen, Krediten, Versicherungen oder Prüfungen\n- Gespräche über Inhalte, die einer beruflichen Schweigepflicht unterliegen, zum Beispiel in Arztpraxen oder Kanzleien, solange wir dazu nichts gesondert vereinbart haben\n- jede andere rechtswidrige Nutzung\n\nGib nur Daten anderer Menschen an, die du angeben darfst und die für den Anruf nötig sind. Halte deine Zugangsdaten geheim."
     },
     {
-      "heading": "Sperrung",
-      "text": "Wir dürfen den Zugang vorübergehend sperren, wenn ein Zahlungsverzug vorliegt, ein begründeter Verdacht auf missbräuchliche oder rechtswidrige Nutzung besteht oder der sichere Betrieb dies erfordert. Über eine Sperrung informieren wir den Nutzer, soweit dem nichts entgegensteht."
+      "heading": "Technische Grenzen",
+      "text": "Zum Schutz vor Missbrauch begrenzen wir, wie viele Anrufe pro Stunde möglich sind, wie oft dieselbe Nummer angerufen wird und in welche Länder Hermes anruft. Wir dürfen diese Grenzen anpassen, wenn der sichere Betrieb es erfordert und der vereinbarte Umfang deines Tarifs erhalten bleibt.\n\nHermes arbeitet mit Sprachmodellen und kann etwas falsch verstehen, falsch wiedergeben oder ein Ziel nicht erreichen. Prüfe wichtige Ergebnisse und Termine deshalb selbst.\n\n**Hermes kann keinen Notruf absetzen.** Ruf im Notfall mit deinem eigenen Telefon die 112 oder die 110 an."
     },
     {
-      "heading": "Verfügbarkeit",
-      "text": "Wir bemühen uns um einen durchgehenden Betrieb, schulden aber keine bestimmte Verfügbarkeit. Wartungsarbeiten, Störungen bei vorgelagerten Telefonie- oder Sprachdiensten sowie Ereignisse außerhalb unseres Einflussbereichs können den Dienst vorübergehend einschränken. Über geplante Wartungsarbeiten, die den Dienst länger unterbrechen, informieren wir nach Möglichkeit vorab."
-    },
-    {
-      "heading": "Grenzen des Assistenten",
-      "text": "Der Assistent führt Gespräche mit Hilfe von Sprachmodellen. Er kann Gesprochenes falsch verstehen, Sachverhalte unzutreffend wiedergeben oder ein Gesprächsziel nicht erreichen. Der Dienst ist nicht für Notrufe geeignet und darf nicht als Ersatz für einen Notruf verwendet werden. Der Nutzer prüft Zusammenfassungen und daraus abgeleitete Termine eigenverantwortlich."
+      "heading": "Verfügbarkeit und Sperrung",
+      "text": "Wir halten Hermes möglichst durchgehend verfügbar, können das aber nicht garantieren. Wartung oder Störungen bei Telefonie- und Sprachdiensten können den Dienst unterbrechen. Deine gesetzlichen Rechte bei Mängeln bleiben unberührt.\n\nWir können deinen Zugang vorübergehend sperren, wenn du mit einer Zahlung in Verzug bist, wenn ein begründeter Verdacht auf Missbrauch besteht oder wenn die Sicherheit des Dienstes es erfordert. Wir sagen dir Bescheid, soweit wir das dürfen."
     },
     {
       "heading": "Haftung",
-      "text": "Wir haften unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper und Gesundheit und nach dem Produkthaftungsgesetz. Bei einfacher Fahrlässigkeit haften wir nur für die Verletzung wesentlicher Vertragspflichten und der Höhe nach begrenzt auf den vertragstypischen, vorhersehbaren Schaden. Im Übrigen ist die Haftung ausgeschlossen. Wesentliche Vertragspflichten sind solche, deren Erfüllung die ordnungsgemäße Durchführung des Vertrages überhaupt erst ermöglicht und auf deren Einhaltung der Nutzer regelmäßig vertrauen darf. Für Inhalte, die der Assistent aus Gesprächen ableitet, und für Handlungen, die der Nutzer auf dieser Grundlage vornimmt, haften wir nur nach Maßgabe dieser Regelung."
+      "text": "Wir haften unbeschränkt bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit, nach dem Produkthaftungsgesetz und soweit wir eine Garantie übernommen oder einen Mangel arglistig verschwiegen haben.\n\nBei einfacher Fahrlässigkeit haften wir nur, wenn wir eine wesentliche Vertragspflicht verletzen, und nur für den vertragstypischen, vorhersehbaren Schaden. Wesentlich sind Pflichten, die den Vertrag überhaupt erst möglich machen und auf deren Einhaltung du vertrauen darfst. Im Übrigen haften wir nicht."
     },
     {
-      "heading": "Datenschutz",
-      "text": "Wie wir Konto-, Anruf- und Abrechnungsdaten verarbeiten, steht in der Datenschutzerklärung. Sie ist Bestandteil der Information zum Vertrag, jedoch keine Vertragsbedingung."
-    },
-    {
-      "heading": "Änderungen dieser Bedingungen",
-      "text": "Wir dürfen diese Bedingungen ändern, soweit dies zur Anpassung an geänderte Rechtslage, Rechtsprechung oder an eine geänderte Leistung erforderlich ist und der Nutzer dadurch nicht unangemessen benachteiligt wird. Über Änderungen informieren wir mit angemessener Frist vor ihrem Wirksamwerden; der Nutzer kann bis zu diesem Zeitpunkt kündigen."
+      "heading": "Änderung dieser Bedingungen",
+      "text": "Änderungen schicken wir dir mindestens sechs Wochen vorher per E-Mail. Sie gelten für deinen laufenden Vertrag nur, wenn du zustimmst, wenn sie dich ausschließlich besserstellen oder wenn ein Gesetz oder Gericht sie vorschreibt. Kündigen kannst du jederzeit zum Ende des Abrechnungszeitraums."
     },
     {
       "heading": "Schlussbestimmungen",
-      "text": "Es gilt das Recht der Bundesrepublik Deutschland unter Ausschluss des UN-Kaufrechts. Gegenüber Verbrauchern gilt diese Rechtswahl nur, soweit ihnen dadurch nicht der Schutz zwingender Vorschriften des Rechts des Staates entzogen wird, in dem sie ihren gewöhnlichen Aufenthalt haben. Ist der Nutzer Kaufmann, juristische Person des öffentlichen Rechts oder öffentlich-rechtliches Sondervermögen, ist ausschließlicher Gerichtsstand für alle Streitigkeiten aus diesem Vertrag Meerbusch. Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam. Vertragssprache ist Deutsch; der Vertragstext wird von uns nicht gesondert gespeichert, die jeweils geltenden Bedingungen sind auf der Website abrufbar."
-    },
-    {
-      "heading": "Hinweis zu diesem Text",
-      "text": "Dieser Entwurf gibt den tatsächlichen Leistungsumfang wieder und ersetzt keine Rechtsberatung. Vor dem Verkauf an Verbraucher sollten insbesondere Widerrufsbelehrung, Preisangaben, Kündigungsweg und Haftungsklausel anwaltlich geprüft werden."
+      "text": "Es gilt deutsches Recht ohne das UN-Kaufrecht. Bist du Verbraucher und lebst in einem anderen Land, bleiben dir die zwingenden Schutzvorschriften dieses Landes erhalten. Bist du Kaufmann, ist unser Sitz der Gerichtsstand.\n\nVertragssprache ist Deutsch. Wir speichern den Vertragstext nicht gesondert; diese Bedingungen kannst du hier jederzeit abrufen und speichern. Ist eine Bestimmung unwirksam, gilt der Rest weiter. Wie wir mit Daten umgehen, steht in unserer Datenschutzerklärung."
     }
   ]
 }

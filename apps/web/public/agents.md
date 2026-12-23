@@ -128,7 +128,6 @@ Hermes answers incoming calls on its own.
 | `401` / `invalid_token` | Sign-in missing or expired. Run the OAuth flow again (Step 2). |
 | No phone number in `get_agent_status` | No active plan yet. The user chooses one in the dashboard (Step 3). |
 | Call refused | Destination blocked by the safety gates, or the plan does not include outgoing calls. Tell the user; do not retry with variations. |
-| No Hermes card appears | Your client cannot show the confirmation card, so no call can be placed from it. Tell the user; do not ask for a code. |
 | Tools missing after sign-in | Reconnect or reload the MCP server in your client. |
 
 ## Links

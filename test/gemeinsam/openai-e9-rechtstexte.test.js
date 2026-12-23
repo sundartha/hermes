@@ -64,13 +64,13 @@ test("Datenschutzerklaerung nennt Microsoft/Azure als Unterauftragsverarbeiter a
   assert.ok(text.includes("Microsoft"), "Microsoft/Azure fehlt als Unterauftragsverarbeiter der Telnyx-Sprachausgabe");
 });
 
-test("ABNAHME-E9-1: Impressum und AGB tragen keine [OFFEN]-Marke mehr | ROT WEIL: Firmenname, Rechtsform, ladungsfaehige Anschrift, Vertretung, Telefonnummer, Register, USt-IdNr. und die Entscheidung zum vorzeitigen Leistungsbeginn liegen nicht vor (OWNER-EINGABE OE-1/OE-7) | FIX: Owner liefert die Angaben; A8/A9 der Spec traegt sie Wort fuer Wort ein und entfernt einen Abschnitt, dessen Angabe ersatzlos entfaellt", () => {
+test("[abgenommen E9-1] Impressum und AGB tragen keine [OFFEN]-Marke mehr", () => {
   assert.deepEqual(
     { imprint: offenMarkerCount(IMPRINT_FILE), terms: offenMarkerCount(TERMS_FILE) },
     { imprint: 0, terms: 0 },
   );
 });
 
-test("ABNAHME-E9-2: Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr | ROT WEIL: Anschrift der verantwortlichen Stelle, Angabe zum Datenschutzbeauftragten, Vertragsgrundlagen je Anbieter inkl. DeepSeek, SMTP-Anbieter des Ersatzwegs, DPF-Pruefung und Render-Protokollfrist stehen aus (OWNER-EINGABE OE-2 bis OE-6); die zwei Anbieter-Messungen M-1/M-2 liegen seit 20.09.2026 vor und blockieren nicht mehr | FIX: Owner liefert OE-2 bis OE-6 und traegt die Angaben an den markierten Stellen ein", () => {
+test("[abgenommen E9-2] Datenschutzerklaerung traegt keine [OFFEN]-Marke mehr", () => {
   assert.equal(offenMarkerCount(PRIVACY_FILE), 0);
 });
