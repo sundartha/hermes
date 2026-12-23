@@ -9,12 +9,11 @@ import { selfServicePatch, lockedSelfServiceKeys } from "./self-service.js";
 import { greetingTemplatesFor } from "./i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS, localeFor } from "./i18n/locales.ts";
 import {
-  startCheckoutWithStaleCustomerHeal,
+  neueCheckoutSitzung,
   requirePublicUrl,
   proWechselFuer,
   priceIdForPlan,
   hasActiveSubscription,
-  checkoutSessionIdempotencyKey,
   seitenSprache,
   aboAbgleichen,
   profileAuditDetail,
@@ -89,12 +88,6 @@ function createCheckoutSession({ billing, config, tenant, customerId, planSlug, 
     planSlug,
     successUrl,
     cancelUrl,
-    idempotencyKey: checkoutSessionIdempotencyKey({
-      tenant,
-      planSlug,
-      priceId,
-      customerId,
-    }),
     einrichtungPriceId: config.billing.stripeNumberSetupPriceId,
     locale,
   });
@@ -335,7 +328,7 @@ export function makeSelfServiceRoutes({
         const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
         if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
         const { priceId } = voraussetzungen;
-        const { session, healed } = await startCheckoutWithStaleCustomerHeal(
+        const { session, healed } = await neueCheckoutSitzung(
           { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
           (customerId) =>
             createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),

@@ -95,6 +95,10 @@ function stripeAttrappe({ erwarteteKundenanlagen = 1 } = {}) {
       await Promise.race([alleAngekommen, fristAbgelaufen(WARTEN_AUF_ZWEITEN_MS)]);
       return { customerId };
     },
+    async listOpenCheckoutSessions() {
+      return [];
+    },
+    async expireCheckoutSession() {},
     async createSubscriptionCheckoutSession(args) {
       checkouts.push(args);
       return { id: `cs_${checkouts.length}`, url: `${CHECKOUT_URL}${checkouts.length}` };
