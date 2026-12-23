@@ -99,7 +99,6 @@ interface Kontext extends AblehnungsKontext {
   objective: unknown;
   b: Koerper;
   kunde: KundeLesung;
-  ownerName: string | null | undefined;
   profile: Profil;
   fromNumber: string | null;
   outboundProvider: string | undefined;
@@ -443,8 +442,7 @@ export function makeOutboundGates({
     {
       name: "owner_name",
       run(ctx) {
-        ctx.ownerName = ctx.kunde.ownerName;
-        if (ctx.ownerName) return null;
+        if (ctx.kunde.ownerName) return null;
         return deny(
           403,
           { error: "keine_identitaet" },
