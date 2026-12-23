@@ -17,7 +17,6 @@ import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts"
 import { makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { elevenlabsNummern } from "../elevenlabs/nummern-port.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
 import { MS_PER_DAY, MS_PER_HOUR } from "../utils/timer.ts";
 import {
@@ -113,7 +112,7 @@ async function anmeldenZeitplaene({ zeitplan, portalRunner, store, config, telny
     store,
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
-    auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+    auditStore, sipRegistrar: nummern?.sipRegistrar,
   });
   await scheduleCancellationMailSweep(zeitplan, { store, mailer, accounts, config, auditStore });
   await scheduleAbgleich(zeitplan, { store, billing: stripeBilling, abgleichDeps: { ...stripeWebhookDeps, config, req: null }, ...abgleich });
@@ -202,7 +201,7 @@ export async function wireWebLogin({
         sessions,
         numberProvisioner: telnyxProvisioner,
         nummernFreigabe: nummern?.freigabe,
-        sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+        sipRegistrar: nummern?.sipRegistrar,
       }),
     );
   }
@@ -211,7 +210,7 @@ export async function wireWebLogin({
     store, accounts, sessions, audit, provision, billing: stripeBilling, mailer,
     numberProvisioner: telnyxProvisioner,
     nummernFreigabe: nummern?.freigabe,
-    auditStore, sipRegistrar: elevenlabsNummern().sipRegistrarWennAktiv(config),
+    auditStore, sipRegistrar: nummern?.sipRegistrar,
   };
   app.post(stripeWebhookPath, createRateLimiter(limitJeInstanz()), makeStripeWebhookRoute({ config, messaging, sendeAlarm, ...stripeWebhookDeps }));
 

@@ -504,7 +504,8 @@ function baueAbschluss(state) {
   return { finishCall, zaehler };
 }
 
-const keinNachlauf = (zaehler) => assert.deepEqual(Object.values(zaehler.wege), NACHLAUF_WEGE.map(() => 0), JSON.stringify(zaehler.wege));
+const nurTranskriptGeschlossen = (zaehler) =>
+  assert.deepEqual(zaehler.wege, Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, weg === "purgeTranscript" ? EINMAL : 0])), JSON.stringify(zaehler.wege));
 
 function seedFehlersatzCall(state) {
   const call = seedWartend(state);
@@ -526,7 +527,7 @@ test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachric
   });
   assert.deepEqual(zaehler.grundBeiBuchung, [INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT]);
   assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-  keinNachlauf(zaehler);
+  nurTranskriptGeschlossen(zaehler);
 });
 
 test("IEX-A2-11: Positiv-Kontrolle - Budget-Call ohne Marker, failed, leer -> Notification genau einmal, keine [el-uebergabe]-Zeile", async () => {
@@ -570,7 +571,7 @@ test("IEX-A2-12: /voice/status completed/failed auf WARTET ohne Marker - keine B
       await mitKonsole(async (zeilen) => {
         const zaehler = await statusZweimal(t, { state, call, callStatus }, zeilen);
         assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-        keinNachlauf(zaehler);
+        nurTranskriptGeschlossen(zaehler);
         assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=${grund} zustand=wartet`]);
       });
       assert.ok(call.billedAt);

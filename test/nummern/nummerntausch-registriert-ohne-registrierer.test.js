@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore, legeMandantAn } from "../pg-helpers.js";
+import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -67,22 +67,20 @@ function logZeilen() {
 }
 
 async function mandantMitAlterNummer() {
-  const { store } = await makePgTestStore();
-  const state = store.load();
-  state.tenants.push({ id: TENANT, status: "active" });
-  await legeMandantAn(store, TENANT);
-  state.numbers.push({
-    id: `num_${TENANT}`,
-    tenantId: TENANT,
-    e164: ALT_E164,
-    provider: "telnyx",
-    status: NUMMER_AKTIV,
-    providerNumberId: `pnum_alt_${TENANT}`,
-    country: "DE",
-    language: "de",
-    paymentIntentId: null,
+  const { store } = await speicherMitNummern({
+    nummern: [
+      {
+        id: `num_${TENANT}`,
+        tenantId: TENANT,
+        e164: ALT_E164,
+        provider: "telnyx",
+        status: NUMMER_AKTIV,
+        providerNumberId: `pnum_alt_${TENANT}`,
+        country: "DE",
+      },
+    ],
   });
-  return { store, state };
+  return { store, state: store.load() };
 }
 
 async function start(store, { sipRegistrar, audit }) {
