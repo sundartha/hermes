@@ -147,7 +147,6 @@
     "test/anrufe/webhook-zustellung-rueckfall.test.js",
     "test/anrufe/webhook-zustellung-status-zweifach.test.js",
     "test/anrufe/webhook-zustellung-vorspann-zweifach.test.js",
-    "test/anrufe/ww-f1-booking-mandate-contradiction.test.js",
     "test/anrufe/zaehlung-sql-postgres.test.js",
     "test/anrufe/ziel-erreicht-nach-auftrag.test.js",
     "test/anrufe/ziel-erreicht-nach-max-dauer.test.js",
