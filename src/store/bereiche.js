@@ -209,10 +209,22 @@ async function legeNummerAn(speicher, eingabe) {
   if (gebucht.grund === "plattform") vermerkeKauf(speicher, eingabe.tenantId, GLOBAL_CAP_REASON);
   if (!gebucht.ok) return gebucht;
   vermerkeKauf(speicher, eingabe.tenantId, null);
-  if (gebucht.kunde) speicher.kundeAlsGeschrieben(eingabe.tenantId, gebucht.kunde);
-  const zustand = speicher.load();
-  gleicheAn(zustand.numbers, eingabe.number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
-  if (gebucht.job) gleicheAn(zustand.provisioningJobs, gebucht.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+  gleicheBuchungAn(speicher, eingabe, gebucht);
+  return gebucht;
+}
+
+function gleicheBuchungAn(speicher, { tenantId, number }, { ok, kunde, job }) {
+  if (kunde) speicher.kundeAlsGeschrieben(tenantId, kunde);
+  if (!ok) return;
+  gleicheNummerAn(speicher, number);
+  if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+}
+
+async function meldeKundenAn(speicher, eingabe) {
+  const gebucht = await speicher.nummernSql().anmeldungEintragen(eingabe);
+  if (!gebucht.festhalten) return gebucht;
+  const inKopie = speicher.load().tenants.some(({ id }) => id === eingabe.tenantId);
+  if (inKopie || (await speicher.ensureTenant(eingabe.tenantId))) gleicheBuchungAn(speicher, eingabe, gebucht);
   return gebucht;
 }
 
@@ -295,6 +307,7 @@ function nummernkaufBereich(speicher) {
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
     kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
     legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
+    meldeKundenAn: async (eingabe) => meldeKundenAn(speicher, eingabe),
     vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
     legeAuftragAn: async (eingabe) => legeAuftragAn(speicher, eingabe),
     ladeFremdeOffeneAuftraege: async (eigene) => {
