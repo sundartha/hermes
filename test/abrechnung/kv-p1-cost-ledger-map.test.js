@@ -5,7 +5,7 @@ import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { makeDefaultState, usageOf, recordTtsCharacters, aiCostCents } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store/leerzustaende.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { COST_LEDGER_MAP } from "../../src/billing/cost-ledger-map.ts";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";

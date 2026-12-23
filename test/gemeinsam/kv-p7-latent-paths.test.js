@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/boot-guard.ts";
 import { ttsQuotaCoverageBannerLine } from "../../src/boot.js";
 import { recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store/leerzustaende.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

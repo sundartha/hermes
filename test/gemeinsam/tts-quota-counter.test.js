@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeDefaultState, recordTtsCharacters, platformTtsUsageView } from "../../src/store/state-ops.js";
-import { emptyPlatformTtsUsage } from "../../src/store/leerzustaende.js";
+import { emptyPlatformTtsUsage } from "../../src/store.js";
 import { makeDirectiveSynth } from "../../src/tts/directive-synth.ts";
 import { say } from "../../src/telephony/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
