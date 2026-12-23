@@ -5,6 +5,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
+import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -169,18 +170,19 @@ async function aufbau(t, { status = "active" } = {}) {
     });
     return { store, orchestrator };
   };
-  const sql = async (text, werte = []) => {
+  const sqlAls = async (mandant, text, werte = []) => {
     await Promise.all(speicher.map((store) => store.drainFlushes()));
     const abfrage = await start.connect();
     try {
-      await abfrage.query(KONTEXT, [MANDANT]);
+      await abfrage.query(KONTEXT, [mandant]);
       return (await abfrage.query(text, werte)).rows;
     } finally {
       abfrage.release();
     }
   };
+  const sql = (text, werte = []) => sqlAls(MANDANT, text, werte);
   const zaehlen = async () => (await sql(ZAEHLEN))[0];
-  return { instanz, attrappe, zaehlen, sql };
+  return { instanz, attrappe, zaehlen, sql, sqlAls };
 }
 
 async function ausloesenUndAbarbeiten(instanz) {
@@ -326,6 +328,35 @@ test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf", { timeout: 
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal((await umgebung.zaehlen()).nummern, 1);
+});
+
+const FREMDER_MANDANT = "t_kauf_fremd";
+const FREMDER_MANDANT_ANLEGEN = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')";
+const HAENGENDE_TRANSAKTIONEN = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'";
+const EIGENE_ZAEHLEN = "SELECT (SELECT count(*)::int FROM number WHERE tenant_id = $1) AS nummern, (SELECT count(*)::int FROM provisioning_job WHERE tenant_id = $1) AS auftraege";
+
+test("Lehnt die Datenbank einen Kauf an der Plattformgrenze ab, bleibt keine Sperre haengen und eine andere Instanz kauft sofort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await aufbau(t);
+  if (!umgebung) return;
+  await umgebung.sqlAls(FREMDER_MANDANT, FREMDER_MANDANT_ANLEGEN, [FREMDER_MANDANT]);
+  await umgebung.sqlAls(FREMDER_MANDANT, ALTE_NUMMER, ["num_fremd_aktiv", FREMDER_MANDANT, "active"]);
+  const a = await umgebung.instanz(undefined, konfig({ maxNumbers: 1 }));
+  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: GLOBAL_CAP_REASON });
+  assert.deepEqual(umgebung.attrappe.bestellungen, []);
+  assert.deepEqual(
+    await umgebung.sql(HAENGENDE_TRANSAKTIONEN),
+    [{ anzahl: 0 }],
+    "nach der Ablehnung haelt keine Verbindung eine offene Transaktion mit Mandanten- und Plattformsperre",
+  );
+  const b = await umgebung.instanz();
+  const gekauft = await ausloesenUndAbarbeiten(b);
+  assert.equal(gekauft.ok, true, JSON.stringify(gekauft));
+  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  assert.deepEqual(
+    await umgebung.sql(EIGENE_ZAEHLEN, [MANDANT]),
+    [{ nummern: 1, auftraege: 1 }],
+    "der Kauf auf B ist fest gespeichert und fuer andere Verbindungen sichtbar",
+  );
 });
 
 test("Fehlt der Mandant in der Datenbank, wird nichts gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -199,7 +199,7 @@ test("(4) return ?plan=starter -> 302 sub=ok, Abo aus dem Abgleich bei Stripe ak
     const t = s.store.load().tenants.find((x) => x.id === TENANT);
     assert.equal(t.stripeSubscriptionId, "sub_new", "Abo persistiert");
     assert.equal(t.stripePlanSlug, "starter", "Tarif aus dem Abo bei Stripe gebucht");
-    assert.equal(s.store.tenantSubscription(TENANT).zustand, "aktiv", "Kopie hat den Zustand aktiv");
+    assert.equal((await s.store.tenantSubscription(TENANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.equal(t.kycLevel, "card", "KYC auf CARD gehoben");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
@@ -273,12 +273,12 @@ test("(13) doppelter return derselben Session -> beide sub=ok, die zweite Rueckk
   try {
     const first = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(first.location, "/app?sub=ok");
-    const nachErster = s.store.tenantSubscription(TENANT);
+    const nachErster = (await s.store.tenantSubscription(TENANT));
     assert.equal(nachErster.zustand, "aktiv", "die erste Rueckkehr gleicht die Kopie auf aktiv ab");
     const second = await billingReturn(s, `session_id=${SESSION}&plan=starter`);
     assert.equal(second.status, 302);
     assert.equal(second.location, "/app?sub=ok", "Doppel-Redirect idempotent-erfolgreich");
-    assert.deepEqual(s.store.tenantSubscription(TENANT), nachErster, "Kopie bleibt nach der zweiten Rueckkehr feldgleich");
+    assert.deepEqual((await s.store.tenantSubscription(TENANT)), nachErster, "Kopie bleibt nach der zweiten Rueckkehr feldgleich");
   } finally {
     await s.close();
   }
@@ -503,7 +503,7 @@ test("(36) return ?plan=starter, Kopie ohne Abo-Kennung, Stripe liefert nur ein 
       "das Audit meldet einen unklaren Abo-Zustand, keinen Stripe-Ausfall",
     );
     assert.deepEqual(s.provisionSpy, [], "kein Provisioning");
-    const kopie = s.store.tenantSubscription(TENANT);
+    const kopie = (await s.store.tenantSubscription(TENANT));
     assert.equal(kopie.subscriptionId ?? null, null, "die Kopie bekommt keine fremde Abo-Kennung");
     assert.notEqual(kopie.zustand, "beendet", "die Kopie wird nicht als beendet gespeichert");
     assert.equal((await s.accounts.resolve(SUB)).status, statusVorher, "der Mandant wird nicht gesperrt");

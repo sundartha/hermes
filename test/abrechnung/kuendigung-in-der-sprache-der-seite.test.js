@@ -92,7 +92,7 @@ for (const [fall, metadatenFeld, sprache] of SPRACHE_JE_METADATEN) {
       const antwort = await kuendigen(metadatenFeld);
 
       assert.equal(antwort.status, HTTP_OK, "die Stripe-Meldung scheitert nie an der Sprachangabe");
-      assert.equal(store.tenantSubscription(TENANT).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
+      assert.equal((await store.tenantSubscription(TENANT)).cancelAtPeriodEnd, true, "Kündigung ist vermerkt");
       assert.equal(brevo.mails.length, 1, "die Stripe-Meldung zur Kündigung verschickt sofort genau eine Bestätigung");
       if (sprache === "de") pruefeDeutscheMail(brevo.mails[0]);
       else pruefeEnglischeMail(brevo.mails[0]);

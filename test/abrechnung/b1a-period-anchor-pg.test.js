@@ -25,7 +25,7 @@ test("B1a pg Test 1: currentPeriodStart ueberlebt hydrate->flush->hydrate (Round
   const store2 = makePgStore(runner);
   await store2.init();
   assert.equal(
-    store2.tenantSubscription(TENANT).currentPeriodStart,
+    (await store2.tenantSubscription(TENANT)).currentPeriodStart,
     EXPLICIT_START,
     "currentPeriodStart persistiert (flushTenants + rowToTenant)",
   );
@@ -41,7 +41,7 @@ test("B1a pg Test 2: Migrations-Backfill leitet currentPeriodStart aus dem Ende 
   const store2 = makePgStore(runner);
   await store2.init();
   assert.equal(
-    store2.tenantSubscription(LEGACY).currentPeriodStart,
+    (await store2.tenantSubscription(LEGACY)).currentPeriodStart,
     START_SEC,
     "Backfill: Start = Ende minus ein Monat (UTC)",
   );
@@ -49,7 +49,7 @@ test("B1a pg Test 2: Migrations-Backfill leitet currentPeriodStart aus dem Ende 
   const store3 = makePgStore(runner);
   await store3.init();
   assert.equal(
-    store3.tenantSubscription(LEGACY).currentPeriodStart,
+    (await store3.tenantSubscription(LEGACY)).currentPeriodStart,
     START_SEC,
     "zweites init() laesst den Anker unveraendert",
   );

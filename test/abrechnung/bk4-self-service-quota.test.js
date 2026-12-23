@@ -84,7 +84,7 @@ async function seedVoice(s, { tenantId = TENANT, quantity, occurredAt = IN_PERIO
 test("(a) state liefert das abgeleitete quota (included/used/remaining)", async () => {
   const s = await setup();
   try {
-    ops.setTenantSubscription(s.store.load(), TENANT, {
+    await s.store.setTenantSubscription(TENANT, {
       subscriptionId: "sub_q",
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
@@ -118,7 +118,7 @@ test("(b) ohne Abo -> subscription.planSlug null UND quota null (Leerzustand)", 
 test("(d) Cross-Tenant: fremder Voice-Verbrauch aendert das eigene quota nicht", async () => {
   const s = await setup();
   try {
-    ops.setTenantSubscription(s.store.load(), TENANT, {
+    await s.store.setTenantSubscription(TENANT, {
       subscriptionId: "sub_q",
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
@@ -140,7 +140,7 @@ test("(e) state ehrt persistierten currentPeriodStart (Anzeige-Fenster == Gate)"
   const s = await setup();
   try {
     const START_SEC = PERIOD_END_SEC - 5 * SECONDS_PER_DAY;
-    ops.setTenantSubscription(s.store.load(), TENANT, {
+    await s.store.setTenantSubscription(TENANT, {
       subscriptionId: "sub_q",
       planSlug: "starter",
       currentPeriodStart: START_SEC,
@@ -162,7 +162,7 @@ test("(e) state ehrt persistierten currentPeriodStart (Anzeige-Fenster == Gate)"
 test("(f) aktives Abo ohne aufloesbaren Anker -> exhausted true, Rest 0 (== Gate)", async () => {
   const s = await setup();
   try {
-    ops.setTenantSubscription(s.store.load(), TENANT, { subscriptionId: "sub_q", planSlug: "starter" });
+    await s.store.setTenantSubscription(TENANT, { subscriptionId: "sub_q", planSlug: "starter" });
     const { body } = await getState(s);
     assert.equal(body.quota.exhausted, true);
     assert.equal(body.quota.remainingMinutes, 0);
@@ -174,7 +174,7 @@ test("(f) aktives Abo ohne aufloesbaren Anker -> exhausted true, Rest 0 (== Gate
 test("(g) das Kontingent im Zustand kommt aus der Einstellung: MINUTEN_STARTER 45 und 10 gebucht ergibt 45 und Rest 35", async () => {
   const s = await setup({ minutenJeTarif: { starter: 45, business: 120 } });
   try {
-    ops.setTenantSubscription(s.store.load(), TENANT, {
+    await s.store.setTenantSubscription(TENANT, {
       subscriptionId: "sub_q",
       planSlug: "starter",
       currentPeriodEnd: PERIOD_END_SEC,
