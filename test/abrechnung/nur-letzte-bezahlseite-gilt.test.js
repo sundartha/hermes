@@ -12,6 +12,7 @@ import {
 
 const KUNDE_SUB = "letzte-bezahlseite";
 const STRIPE_KUNDE = "cus_letzte_bezahlseite";
+const MANDANT = `t_${KUNDE_SUB}`;
 const KUNDE_A = { sub: KUNDE_SUB, stripeKunde: STRIPE_KUNDE, email: "kunde@letzte-bezahlseite.invalid" };
 const KUNDE_B = { sub: "zweiter-kunde-bezahlseite", stripeKunde: "cus_zweiter_kunde", email: "zweiter@letzte-bezahlseite.invalid" };
 const FREMDER_STRIPE_KUNDE = "cus_fremder_kunde";
