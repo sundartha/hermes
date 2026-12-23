@@ -1,13 +1,11 @@
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { KONTEXT_SQL } from "./offene-auftraege-sql.js";
-import { committeteNeuanlageBehalten } from "./nummern-neuanlage-sql.ts";
-import { FRIST_ABGELAUFEN, innerhalbSchreibfrist, type Verwerfen } from "./schreibfrist.ts";
+import { innerhalbSchreibfrist, type Verwerfen } from "./schreibfrist.ts";
 import type { Auftrag, AuftraegeSchreiber, Geschrieben as GeschriebenerAuftrag } from "./auftraege-schreiber-sql.ts";
 import type { MandantAnleger } from "./mandant-anlegen-sql.ts";
 import type { Geschrieben as GeschriebeneNummer, Nummer, NummernSchreiber, Versuch } from "./nummern-schreiber-sql.ts";
 import type { Mandant } from "./zustand/mandant.ts";
 
-const NEUANLAGE_ZURUECKGENOMMEN = "[pg] gezieltes Schreiben der Nummern: Neuanlage zurueckgenommen";
 const NOCH_OFFEN = "[pg] gezieltes Schreiben der Nummern: noch ungeschrieben bei tenant=";
 const NACHSCHREIBEN_FEHLGESCHLAGEN = "[pg] Nummern nachschreiben fehlgeschlagen tenant=";
 const ZEILE_BEGINNEN = "SAVEPOINT nummern_zeile";
@@ -23,12 +21,8 @@ interface Zustand {
   provisioningJobs: Auftrag[];
 }
 
-interface Sicherung {
-  neuanlageZuruecknehmen?: boolean;
-}
-
 interface Gezielt {
-  nummernSichern: (tenantId: string, optionen?: Sicherung) => Promise<void>;
+  nummernSichern: (tenantId: string) => Promise<void>;
   nummernWiederholen: () => Promise<void>;
 }
 
@@ -70,7 +64,6 @@ function ersteAblehnungMelden(ablehnungen: unknown[]): void {
 
 export function macheNummernSichern({ einreihen, requireState, anleger, nummernSchreiber, auftraegeSchreiber }: Abhaengigkeiten): Gezielt {
   const fehlgeschlagen = new Set<string>();
-  const zurueckgenommen = new WeakSet<object>();
 
   async function sichern(client: Client, tenantId: string, zeilen: Zustand): Promise<void> {
     const zustand = requireState();
@@ -113,33 +106,10 @@ export function macheNummernSichern({ einreihen, requireState, anleger, nummernS
     };
   }
 
-  function zuruecknehmen({ numbers, provisioningJobs }: Zustand): void {
-    const gescheitert = [...numbers.filter(nummernSchreiber.istNeu), ...provisioningJobs.filter(auftraegeSchreiber.istNeu)];
-    for (const zeile of gescheitert) zurueckgenommen.add(zeile);
-    const zustand = requireState();
-    const bleibt = (zeile: object): boolean => !zurueckgenommen.has(zeile);
-    zustand.numbers = zustand.numbers.filter(bleibt);
-    zustand.provisioningJobs = zustand.provisioningJobs.filter(bleibt);
-  }
-
-  async function zuruecknehmenNachFehler(tenantId: string, beimAufruf: Zustand, fehler: unknown): Promise<void> {
-    const schreiber = { nummernSchreiber, auftraegeSchreiber };
-    const behalten = (client: Client, verwerfen?: Verwerfen): Promise<void> =>
-      innerhalbSchreibfrist(committeteNeuanlageBehalten(client, { ...beimAufruf, tenantId }, schreiber), verwerfen);
-    if (Reflect.get(Object(fehler), "message") === FRIST_ABGELAUFEN && !(await einreihen(behalten).then(() => true, () => false))) return;
-    zuruecknehmen(beimAufruf);
-  }
-
-  async function nummernSichern(tenantId: string, optionen?: Sicherung): Promise<void> {
-    const beimAufruf = bestand(tenantId);
+  async function nummernSichern(tenantId: string): Promise<void> {
     try {
-      await schreiben(tenantId, () => {
-        if ([...beimAufruf.numbers, ...beimAufruf.provisioningJobs].some((zeile) => zurueckgenommen.has(zeile)))
-          throw new Error(NEUANLAGE_ZURUECKGENOMMEN);
-        return bestand(tenantId);
-      });
+      await schreiben(tenantId, () => bestand(tenantId));
     } catch (fehler) {
-      if (optionen?.neuanlageZuruecknehmen === true) await zuruecknehmenNachFehler(tenantId, beimAufruf, fehler);
       fehlgeschlagen.add(tenantId);
       throw fehler;
     }

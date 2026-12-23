@@ -7,7 +7,6 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
-import { zustandsFunktionen } from "../../src/store.js";
 
 const EXPECTED_ORDER = [
   "outbound_frozen",
@@ -750,7 +749,6 @@ function haltbareVerbindung(runner) {
 
 async function pgSpeicher(runner) {
   const store = makePgStore(runner);
-  Object.assign(store, zustandsFunktionen(store));
   await store.init();
   return store;
 }
