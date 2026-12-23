@@ -13,20 +13,20 @@ function storeOn(s) {
   return { tenantSubscription: (t) => tenantSubscription(s, t) };
 }
 
-test("Erfolg: liefert das Tier-Profil, ohne zu schreiben", () => {
+test("Erfolg: liefert das Tier-Profil, ohne zu schreiben", async () => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
   setTenantSubscription(s, "t_a", { planSlug: "starter" });
-  const r = resolveTierForTenant({ store: storeOn(s), tenant: "t_a" });
+  const r = await resolveTierForTenant({ store: storeOn(s), tenant: "t_a" });
   assert.equal(r.skip, undefined);
   assert.deepEqual(r.tier, planProfileFor("starter"));
   assert.equal(Object.keys(s.profiles).length, 0);
 });
 
-test("kein/unbekannter planSlug -> skip no_plan (nie planProfileFor(undefined))", () => {
+test("kein/unbekannter planSlug -> skip no_plan (nie planProfileFor(undefined))", async () => {
   const s = makeDefaultState();
   registerTenant(s, "t_a", {});
-  const r = resolveTierForTenant({ store: storeOn(s), tenant: "t_a" });
+  const r = await resolveTierForTenant({ store: storeOn(s), tenant: "t_a" });
   assert.equal(r.skip, PROFILE_SKIP.NO_PLAN);
   assert.equal(r.tier, undefined);
 });

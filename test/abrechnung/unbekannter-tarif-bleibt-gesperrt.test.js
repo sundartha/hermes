@@ -32,12 +32,12 @@ test("ein unbekannter Tarif ändert den Mandanten nicht, auch nicht nach einem s
     store.setTenantSubscription("t_h2", { planSlug: UNBEKANNTER_TARIF, subscriptionId: "sub_h2" }),
     /unbekannter Plan-Slug 'enterprise'/,
   );
-  assert.equal(store.tenantSubscription("t_h2").planSlug, null, "Tarif bleibt leer");
-  assert.equal(store.tenantSubscription("t_h2").subscriptionId, null, "Abo bleibt leer");
+  assert.equal((await store.tenantSubscription("t_h2")).planSlug, null, "Tarif bleibt leer");
+  assert.equal((await store.tenantSubscription("t_h2")).subscriptionId, null, "Abo bleibt leer");
   await store.save();
   const neuGeladen = makePgStore(runner);
   await neuGeladen.init();
-  assert.equal(neuGeladen.tenantSubscription("t_h2").planSlug, null, "auch in der Datenbank kein unbekannter Tarif");
+  assert.equal((await neuGeladen.tenantSubscription("t_h2")).planSlug, null, "auch in der Datenbank kein unbekannter Tarif");
 });
 
 test("ein Abo mit fremdem Preis aktiviert nichts und wirft nicht", async () => {
@@ -52,7 +52,7 @@ test("ein Abo mit fremdem Preis aktiviert nichts und wirft nicht", async () => {
   await assert.doesNotReject(abgleich, "fremder Preis darf im Abgleich nicht werfen");
   assert.equal((await abgleich).ergebnis, "weiss_nicht", "fremder Preis heisst weiss nicht");
   assert.deepEqual(aktivierungen, [], "nicht aktiviert");
-  assert.equal(store.tenantSubscription("t_h3").subscriptionId, null, "kein Abo geschrieben");
+  assert.equal((await store.tenantSubscription("t_h3")).subscriptionId, null, "kein Abo geschrieben");
 });
 
 test("ein gespeicherter, nicht mehr angebotener Tarif hält den Abgleich nicht auf", async () => {
@@ -71,5 +71,5 @@ test("ein gespeicherter, nicht mehr angebotener Tarif hält den Abgleich nicht a
     "alter Tarif darf den Abgleich nicht werfen lassen",
   );
   assert.deepEqual(aktivierungen, [["t_j2", "active"]], "Abgleich lief vollständig durch");
-  assert.equal(store.tenantSubscription("t_j2").currentPeriodEnd, PERIODENENDE, "Periodenende nachgezogen");
+  assert.equal((await store.tenantSubscription("t_j2")).currentPeriodEnd, PERIODENENDE, "Periodenende nachgezogen");
 });
