@@ -8,8 +8,10 @@ import {
   AUFTRAG_SPERREN,
   E164,
   FREMDER_MANDANT,
+  MANDANT,
   LESEAUSFAELLE,
   NUMMERN,
+  NUMMER_ID,
   VERMERK,
   aufbau,
   eineGekaufteNummer,
@@ -146,3 +148,59 @@ for (const [was, bei] of LESEAUSFAELLE) {
     await nichtsAngelegt(umgebung);
   });
 }
+
+const KUNDENDATEN = `SELECT country, timezone, owner_name, first_name, private_number FROM tenant WHERE id = '${MANDANT}'`;
+const KUNDE_IN_DEN_USA = { country: "US", timezone: "America/New_York", owner_name: null, first_name: null, private_number: null };
+const ANGABEN_AUS_DEUTSCHLAND = { country: "DE", firstName: "Ada", lastName: "Lovelace", privateNumber: "+4915112345678" };
+const KUNDE_IN_DEUTSCHLAND = {
+  country: "DE",
+  timezone: "Europe/Berlin",
+  owner_name: "Ada Lovelace",
+  first_name: "Ada",
+  private_number: "+4915112345678",
+};
+const ZEITZONE_USA = `UPDATE tenant SET timezone = 'America/New_York' WHERE id = '${MANDANT}'`;
+
+const nummerVon = (tenantId) => (umgebung) =>
+  umgebung.anlegen({ numbers: [{ id: NUMMER_ID, tenantId, status: "active", e164: E164 }] }, tenantId);
+const mandantIst = (status) => (umgebung) => umgebung.ausfuehren(`UPDATE tenant SET status = '${status}' WHERE id = '${MANDANT}'`);
+
+const ABLEHNUNGEN = [
+  ["der Kunde schon seine Nummer hat", nummerVon(MANDANT), { status: 409, error: "tenant_cap" }, 50],
+  ["der Kunde gesperrt ist", mandantIst("suspended"), { status: 403, error: "tenant_inactive" }, 50],
+  ["der Kunde geschlossen ist", mandantIst("closed"), { status: 403, error: "tenant_inactive" }, 50],
+  ["die Plattformgrenze erreicht ist", nummerVon(FREMDER_MANDANT), { status: 429, error: "global_cap" }, 1],
+];
+
+for (const [grund, vorbereiten, abgelehnt, maxNumbers] of ABLEHNUNGEN) {
+  test(`Wird eine Anmeldung abgelehnt, weil ${grund}, bleiben Land, Zeitzone, Name und private Nummer des Kunden unveraendert`, async (t) => {
+    const umgebung = await aufbau(t, { maxNumbers });
+    await umgebung.ausfuehren(ZEITZONE_USA);
+    await vorbereiten(umgebung);
+    const a = await umgebung.server();
+
+    const antwort = await a.anmelden(ANGABEN_AUS_DEUTSCHLAND);
+    await a.abarbeiten();
+
+    assert.deepEqual(antwort, abgelehnt);
+    assert.deepEqual(await umgebung.lesen(KUNDENDATEN), [KUNDE_IN_DEN_USA]);
+  });
+}
+
+test("Lassen sich die Kundendaten bei der Anmeldung nicht schreiben, bleibt keine Nummer zurueck, und die naechste Anmeldung schreibt sie und kauft genau eine", async (t) => {
+  const umgebung = await aufbau(t);
+  await umgebung.ausfuehren(ZEITZONE_USA);
+  const a = await umgebung.server();
+  a.stoerung.bei = /^\s*UPDATE tenant\b[\s\S]*\bowner_name\b/;
+
+  assert.deepEqual(await a.anmelden(ANGABEN_AUS_DEUTSCHLAND), NICHT_GESPEICHERT);
+  await a.abarbeiten();
+  await nichtsAngelegt(umgebung);
+
+  a.stoerung.bei = null;
+  const gelungen = await a.anmelden(ANGABEN_AUS_DEUTSCHLAND);
+  await a.abarbeiten();
+  assert.equal(gelungen.status, 200, JSON.stringify(gelungen));
+  assert.deepEqual(await umgebung.lesen(KUNDENDATEN), [KUNDE_IN_DEUTSCHLAND]);
+  await eineGekaufteNummer(umgebung, gelungen);
+});

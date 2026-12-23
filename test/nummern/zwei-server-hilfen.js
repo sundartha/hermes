@@ -161,16 +161,16 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true } 
     const operatorAuth = { ...operatorAuthPassThrough(), adminMw: meldeAnkunft };
     const app = await startRouterApp(makeOnboardRoutes({ store, config, audit: () => {}, provisioning: orchestrator, operatorAuth }));
     t.after(app.close);
-    const senden = async (pfad) => {
+    const senden = async (pfad, angaben = {}) => {
       const antwort = await abrufMitFrist(`${app.base}${pfad}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId: MANDANT }),
+        body: JSON.stringify({ tenantId: MANDANT, ...angaben }),
       });
       return { ...(await antwort.json()), status: antwort.status };
     };
     const ausloesen = () => senden("/api/onboard/retry");
-    const anmelden = () => senden("/api/onboard");
+    const anmelden = (angaben) => senden("/api/onboard", angaben);
     const waehrendDerNummernanlage = (anfrage) =>
       new Promise((fertig, gescheitert) => {
         eingriff.vorNummernanlage = async () => {
