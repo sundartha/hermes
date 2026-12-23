@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ERSATZ_ZUGANG_TESTWERT, RENDER_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -32,6 +32,8 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
+  RENDER_API_KEY: RENDER_ABGLEICH_SCHLUESSEL,
+  RENDER_API_URL: "http://127.0.0.1:9",
 });
 const GRUEN = {
   fehlerquoteProzent: 0.1,
@@ -137,7 +139,7 @@ const PROFILE = [
   ["dauer", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 7200 }],
   ["ausfall", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 2100 }],
 ];
-const IM_WORKFLOW_WAEHLBAR = PROFILE.filter(([art]) => art !== "ausfall");
+const OHNE_NEUSTART = PROFILE.filter(([art]) => art !== "ausfall");
 
 for (const [art, profil] of PROFILE) {
   test(`A2-A4 Profil: Art ${art} gibt dem Szenario kunde eine feste Kundenrate je Minute im offenen Lastmodell`, async () => {
@@ -154,7 +156,7 @@ test("A2-A4 Profil: ohne Art laeuft der Kurzlauf mit einem Kunden je Minute uebe
   assert.deepEqual(kern(await kundenProfil(undefined)), PROFILE[0][1]);
 });
 
-for (const [art] of IM_WORKFLOW_WAEHLBAR.slice(1)) {
+for (const [art] of OHNE_NEUSTART.slice(1)) {
   test(`A2-A4 Lauf: Art ${art} gibt der Staging-Konfiguration die Art mit, Schwellen und Ziel bleiben`, async () => {
     const { stand, optionen } = aufbau(art);
     const ergebnis = await laufeOhneAbbruch(optionen);
@@ -194,15 +196,15 @@ for (const art of ["kurz", "last", "spitze", "dauer", "ausfall"]) {
   }
 }
 
-test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer und stress und hat keine Adresse", () => {
-  assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n/m);
+test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer, stress und ausfall und hat keine Adresse", () => {
+  assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n {10}- ausfall\n/m);
 });
 
 test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter", () => {
   const text = job("lastlauf");
   assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
   assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 4, "Status-Token, Ersatz-Zugang und Metrik-Zugang");
+  assert.equal([...text.matchAll(/secrets\.(\w+)/g)].length, 5, "Status-Token, Ersatz-Zugang, Metrik-Zugang und Render-Schluessel");
   assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
 });
 
@@ -220,6 +222,7 @@ const FRISTEN = [
   ["spitze", 30],
   ["dauer", 140],
   ["stress", 180],
+  ["ausfall", 60],
 ];
 
 for (const [art, minuten] of FRISTEN) {
@@ -228,7 +231,7 @@ for (const [art, minuten] of FRISTEN) {
   });
 }
 
-for (const [art] of IM_WORKFLOW_WAEHLBAR) {
+for (const [art] of PROFILE) {
   test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
     const profil = await kundenProfil(art);
     const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
