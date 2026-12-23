@@ -327,7 +327,6 @@ const LOOKUP_QUERY = "opening hours Grove Street Auto Repair Portland";
 
 const SCHUTZ_WEBHOOK_ENV = Object.freeze({
   ...CONSULT_ON_ENV,
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   MULTI_TENANT: "true",

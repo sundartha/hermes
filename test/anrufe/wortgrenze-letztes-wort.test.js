@@ -42,7 +42,6 @@ const AUSZUG_ENDE = " mehr, auch nicht per Mail.";
 const FAKT_ENDE_BIS_BRUECKENTAG = "und telefonisch erreichbar ist die Praxis am Brueckentag";
 
 const LOOKUP_ENV = Object.freeze({
-  LOOKUP_ENABLED: "true",
   EXA_API_KEY: "exa-test-key",
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
   SKIP_TWILIO_SIGNATURE_CHECK: "false",

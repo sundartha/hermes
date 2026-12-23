@@ -153,10 +153,9 @@ test("AL-D3-9 Orthografie: DE traegt echte Umlaute ohne Transliteration, FR trae
   }
 });
 
-test("AL-D3-10 der Bench-Apparat leckt nicht in BASE_ENV: alle fuenf Flags bleiben auf dem Bestands-Default", () => {
+test("AL-D3-10 der Bench-Apparat leckt nicht in BASE_ENV: alle vier Werte bleiben auf dem Bestands-Default", () => {
   assert.equal(BASE_ENV.EXA_API_BASE, "");
   assert.equal(BASE_ENV.EXA_API_KEY, "");
-  assert.equal(BASE_ENV.LOOKUP_ENABLED, "false");
   assert.equal(BASE_ENV.CONSULT_ENABLED, "false");
   assert.equal(BASE_ENV.IN_CALL_CONSULT_ENABLED, "false");
 });

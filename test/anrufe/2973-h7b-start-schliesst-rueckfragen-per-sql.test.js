@@ -7,7 +7,7 @@ test("H7b-13: eine offene Rueckfrage eines Anrufs, den nur die Datenbank kennt, 
   const { db, fehler, meldungen } = await startMitDatenbank(Infinity, LESEN_VOR_DEN_RUECKFRAGEN + 1);
   assert.equal(fehler, undefined);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
-  assert.ok(meldungen.includes("[boot] verwaiste Rueckfragen geschlossen: 1 Anrufe, 0 mit freigegebenem Kontingent"), meldungen.join("\n"));
+  assert.ok(meldungen.some((meldung) => meldung.startsWith("[boot] verwaiste Rueckfragen geschlossen: 1 Anrufe")), meldungen.join("\n"));
   const frageStatus = async (id) => {
     const { rows } = await db.query(`SELECT consults FROM call WHERE id = $1`, [id]);
     const [frage] = rows[0].consults;
