@@ -26,8 +26,13 @@ export interface KaufSchreiben {
   preisMerken: (eingabe: Ziel & { lauf: string; cents: number | null }) => Promise<KaufNummer | null>;
   nummerAktivieren: (eingabe: Ziel & { e164: string; providerNumberId: string }) => Promise<KaufNummer>;
   nummerScheitern: (eingabe: Ziel & { lauf: string; aufgegebenAm: string | null }) => Promise<KaufNummer | null>;
-  registrierungSetzen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<KaufNummer>;
-  trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<void>;
+  registrierungEintragen: (eingabe: Ziel & { phoneNumberId: string }) => Promise<KaufNummer>;
+  trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<unknown>;
+}
+
+export interface KaufErgebnis {
+  number: KaufNummer;
+  registrierungOffen: boolean;
 }
 type ProviderPreis = Parameters<typeof monthlyCostCentsForProviderPrice>[0];
 
@@ -90,14 +95,17 @@ interface ProvisionAuftrag {
 
 const PROVISION_SEARCH_LIMIT = 10;
 
-interface KaufKontext {
+interface Einrichtung {
   nummernkauf: KaufSchreiben;
   deps: OnboardingDeps;
   number: KaufNummer;
+}
+
+interface KaufKontext extends Einrichtung {
   lauf: string;
 }
 
-const zielVon = ({ number }: KaufKontext): Ziel => ({ tenantId: number.tenantId, numberId: number.id });
+const zielVon = ({ number }: Einrichtung): Ziel => ({ tenantId: number.tenantId, numberId: number.id });
 
 async function scheitere(kontext: KaufKontext, fehler: unknown, aufgegebenAm: string | null = null): Promise<boolean> {
   const { nummernkauf, deps, number, lauf } = kontext;
@@ -148,12 +156,12 @@ async function merkePreisVorBestellung(kontext: KaufKontext, price: ProviderPrei
 async function bestelleBisErfolg(
   kontext: KaufKontext,
   { kandidaten, connectionId, gescheitert }: { kandidaten: Kandidat[]; connectionId: string | undefined; gescheitert: number },
-): Promise<KaufNummer> {
+): Promise<KaufErgebnis> {
   let anzahl = gescheitert;
   let letzterFehler: unknown = new Error("provisionNumber: keine Bestellung moeglich");
   for (const kandidat of kandidaten) {
     await pruefeKandidat(kontext, kandidat);
-    if (!(await merkePreisVorBestellung(kontext, kandidat.price))) return kontext.number;
+    if (!(await merkePreisVorBestellung(kontext, kandidat.price))) return unveraendert(kontext.number);
     const antwort = await bestelleKandidat(kontext, kandidat, connectionId);
     if (antwort.bestellt) return schliesseKaufAb(kontext, antwort.bestellt);
     letzterFehler = antwort.abgelehnt;
@@ -167,7 +175,7 @@ export async function provisionNumber(
   nummernkauf: KaufSchreiben,
   deps: OnboardingDeps,
   { number, lauf, countryCode, connectionId, type }: ProvisionAuftrag,
-): Promise<KaufNummer> {
+): Promise<KaufErgebnis> {
   const kontext: KaufKontext = { nummernkauf, deps, number, lauf };
   const referenz = kundenreferenz(number.id);
 
@@ -175,7 +183,7 @@ export async function provisionNumber(
   const erfolgreich = bisher.find((bestellung) => bestellung.status === BESTELLSTATUS.ERFOLG);
   if (erfolgreich?.e164 && erfolgreich.providerNumberId)
     return schliesseKaufAb(kontext, { e164: erfolgreich.e164, providerNumberId: erfolgreich.providerNumberId });
-  if (bisher.some((bestellung) => bestellung.status === BESTELLSTATUS.OFFEN)) return number;
+  if (bisher.some((bestellung) => bestellung.status === BESTELLSTATUS.OFFEN)) return unveraendert(number);
 
   const gescheitert = bisher.filter((bestellung) => bestellung.status === BESTELLSTATUS.GESCHEITERT);
   if (gescheitert.length >= KAUF_BESTELLUNGEN_JE_LAUF) return gibKaufAuf(kontext);
@@ -192,47 +200,57 @@ export async function provisionNumber(
 async function schliesseKaufAb(
   kontext: KaufKontext,
   gekauft: { e164: string; providerNumberId: string },
-): Promise<KaufNummer> {
+): Promise<KaufErgebnis> {
   const aktiv = await kontext.nummernkauf.nummerAktivieren({ ...zielVon(kontext), ...gekauft });
-  const registriert = await registriereNummerFailSoft(kontext, aktiv);
-  await schreibeInboundTrunkFailSoft(kontext, registriert, gekauft.e164);
-  return registriert;
+  return richteNummerEin(kontext.nummernkauf, kontext.deps, aktiv);
 }
 
-async function registriereNummerFailSoft(kontext: KaufKontext, number: KaufNummer): Promise<KaufNummer> {
-  const { nummernkauf, deps } = kontext;
+const unveraendert = (number: KaufNummer): KaufErgebnis => ({ number, registrierungOffen: false });
+
+export async function richteNummerEin(
+  nummernkauf: KaufSchreiben,
+  deps: OnboardingDeps,
+  number: KaufNummer,
+): Promise<KaufErgebnis> {
+  const einrichtung: Einrichtung = { nummernkauf, deps, number };
+  const { agentNummernId, ...ergebnis } = await registriereNummerFailSoft(einrichtung);
+  await schreibeInboundTrunkFailSoft({ ...einrichtung, number: ergebnis.number }, agentNummernId);
+  return ergebnis;
+}
+
+async function registriereNummerFailSoft(einrichtung: Einrichtung): Promise<KaufErgebnis & { agentNummernId: string | null }> {
+  const { nummernkauf, deps, number } = einrichtung;
   const { sipRegistrar, logger = console } = deps;
-  if (!sipRegistrar || number.providerAgentPhoneNumberId) return number;
+  const bisher = { ...unveraendert(number), agentNummernId: number.providerAgentPhoneNumberId ?? null };
+  if (!sipRegistrar || number.providerAgentPhoneNumberId) return bisher;
+  let angemeldet: { phoneNumberId: string; angelegt: boolean } | null = null;
   try {
-    const { phoneNumberId, angelegt } = await sipRegistrar.ensureRegistration({
-      e164: number.e164,
-      numberId: number.id,
-    });
-    const registriert = await nummernkauf.registrierungSetzen({ ...zielVon(kontext), phoneNumberId });
-    logger.log(`[el-registrierung] number=${number.id} angelegt=${String(angelegt)}`);
-    return registriert;
+    angemeldet = await sipRegistrar.ensureRegistration({ e164: number.e164, numberId: number.id });
+    const registriert = await nummernkauf.registrierungEintragen({ ...zielVon(einrichtung), phoneNumberId: angemeldet.phoneNumberId });
+    logger.log(`[el-registrierung] number=${number.id} angelegt=${String(angemeldet.angelegt)}`);
+    return { number: registriert, registrierungOffen: false, agentNummernId: registriert.providerAgentPhoneNumberId ?? null };
   } catch (err) {
     logger.warn(
       `[el-registrierung] FEHLGESCHLAGEN number=${number.id}: ${fehlerText(err)} - DID bleibt nutzbar, Registrierung nachholbar`,
     );
-    return number;
+    if (!angemeldet) return bisher;
+    return { number, registrierungOffen: true, agentNummernId: angemeldet.phoneNumberId };
   }
 }
 
-async function schreibeInboundTrunkFailSoft(kontext: KaufKontext, number: KaufNummer, e164: string): Promise<void> {
-  const { nummernkauf, deps } = kontext;
+async function schreibeInboundTrunkFailSoft(einrichtung: Einrichtung, agentNummernId: string | null): Promise<void> {
+  const { nummernkauf, deps, number } = einrichtung;
   const { inboundTrunkSchreiber, logger = console } = deps;
-  const agentNummernId = number.providerAgentPhoneNumberId;
-  if (!inboundTrunkSchreiber || !agentNummernId) return;
+  if (!inboundTrunkSchreiber || !agentNummernId || !number.e164) return;
   try {
     const beleg = await inboundTrunkSchreiber.ensureInboundTrunk({
       id: number.id,
-      e164,
+      e164: number.e164,
       providerAgentPhoneNumberId: agentNummernId,
     });
     if (beleg === TRUNK_BELEG.BELEGT)
       await nummernkauf.trunkBelegSetzen({
-        ...zielVon(kontext),
+        ...zielVon(einrichtung),
         nowIso: jetztDatum().toISOString(),
         zugangFp: inboundTrunkSchreiber.zugangFp,
       });
