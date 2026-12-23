@@ -11,8 +11,10 @@ import {
 import { kontextAusKunde, identitaetSetzenFallsLeerVon, onboardingErgaenzenVon } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
+  kaufVermerkSetzen,
   mandantenMitHaengenderNummer,
 } from "./zustand/nummern.ts";
+import { SKIP_VERMERK_SCHLUESSEL } from "../begriffe/nummern-vergabe.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
@@ -147,6 +149,13 @@ function gleicheAn(liste, neu, alsGelesen) {
   alsGelesen(neu);
 }
 
+function gleicheNummerAn(speicher, nummer) {
+  if (!nummer) return;
+  const zustand = speicher.load();
+  if (!zustand.tenants.some(({ id }) => id === nummer.tenantId)) return;
+  gleicheAn(zustand.numbers, nummer, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+}
+
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
   const kandidaten = [];
   for (const { job, nummer, instanz } of await sql.offene()) {
@@ -182,6 +191,27 @@ async function kaufstand(speicher, { numberId, tenantId, idempotencyKey }) {
   return { number: number && zustand.numbers.find((nummer) => nummer.id === numberId), job };
 }
 
+async function kaufbild(speicher, tenantId) {
+  if (!speicher.nummernSql?.() || !(await speicher.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+  const bild = await speicher.nummernbildVon(tenantId);
+  const eigene = speicher.load().tenants.filter(({ id }) => id === tenantId);
+  return { ...bild, tenants: eigene.map((tenant) => ({ ...tenant })) };
+}
+
+async function legeNummerAn(speicher, eingabe) {
+  const gebucht = await speicher.nummernSql().nummerAnlegen(eingabe);
+  if (!gebucht.ok) return gebucht;
+  const zustand = speicher.load();
+  gleicheAn(zustand.numbers, eingabe.number, (...zeilen) => speicher.nummerAlsGelesen(...zeilen));
+  if (gebucht.job) gleicheAn(zustand.provisioningJobs, gebucht.job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
+  return gebucht;
+}
+
+function vermerkeKauf(speicher, tenantId, grund) {
+  kaufVermerkSetzen(speicher.load(), tenantId, grund);
+  speicher.stammdatenSchreiben?.(tenantId, SKIP_VERMERK_SCHLUESSEL);
+}
+
 async function auftragMarkieren(speicher, eingabe) {
   const job = await speicher.nummernSql().auftragMarkieren(eingabe);
   if (job) gleicheAn(speicher.load().provisioningJobs, job, (...zeilen) => speicher.auftragAlsGelesen(...zeilen));
@@ -200,6 +230,8 @@ function nummernBereich(speicher) {
       return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
+    trunkBelegSetzen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegSetzen(eingabe)),
+    trunkBelegLoeschen: async (eingabe) => gleicheNummerAn(speicher, await speicher.nummernSql().trunkBelegLoeschen(eingabe)),
   };
 }
 
@@ -212,12 +244,9 @@ function nummernkaufBereich(speicher) {
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer({ tenants: speicher.load().tenants, numbers: await speicher.alleNummern() }),
     bekannteNummern: async () => speicher.nummernSql?.()?.bekannte() ?? null,
-    legeNummerAn: async (eingabe) => {
-      const gebucht = await speicher.nummernSql?.()?.nummerAnlegen(eingabe);
-      if (gebucht?.ok) speicher.nummerAlsGelesen(eingabe.number);
-      return gebucht ?? null;
-    },
-    entferneNummer: async (eingabe) => speicher.nummernSql?.()?.nummerEntfernen(eingabe) ?? null,
+    kaufbild: async (tenantId) => kaufbild(speicher, tenantId),
+    legeNummerAn: async (eingabe) => legeNummerAn(speicher, eingabe),
+    vermerkeKauf: async (tenantId, grund) => vermerkeKauf(speicher, tenantId, grund),
     legeAuftragAn: async (eingabe) => {
       const sql = speicher.nummernSql?.();
       if (!sql) return null;

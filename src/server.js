@@ -26,7 +26,6 @@ import { macheAnrufkostenLauf } from "./billing/anrufkosten-lauf.ts";
 import { makeElConfigRead } from "./telephony/outbound-config-soll.ts";
 import { umleitenOderAuflegen } from "./elevenlabs/inbound-bridges.ts";
 import { makeInboundBridges } from "./elevenlabs/inbound-fristen.ts";
-import { makeTrunkSweep } from "./elevenlabs/inbound-trunk-beleg.ts";
 import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./telephony/reattach.ts";
@@ -41,7 +40,7 @@ import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
 import { handleProvisionJob, makeProvisioningOrchestrator, createQueue, resolveProvisionRetry } from "./nummern/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
-import { elevenlabsConvai, elevenlabsOutbound } from "./elevenlabs/registry.ts";
+import { elevenlabsConvai, elevenlabsEingehend, elevenlabsOutbound } from "./elevenlabs/registry.ts";
 import { elevenlabsNummern } from "./elevenlabs/nummern-port.ts";
 import {
   makeRequestTenant,
@@ -106,8 +105,8 @@ const anrufkostenLauf = macheAnrufkostenLauf({
 const outageWatch = makeOutageWatch({ store, config, audit, messaging, mailer });
 
 const elRead = makeElConfigRead(config);
-const inboundTrunkSweep = makeTrunkSweep({
-  store,
+const inboundTrunkSweep = elevenlabsEingehend().makeTrunkSweep({
+  store: store.speicherBereiche(store).nummern,
   config,
   elRead,
   reparatur: elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config),

@@ -6,8 +6,9 @@ import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
+import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 
-const FEHLER = "[pg] nummernkauf fehlgeschlagen:";
+const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 const SPERRE_SQL = `SELECT id FROM tenant WHERE id = $1 FOR UPDATE`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
@@ -62,18 +63,23 @@ const nummerEinfuegen = (client, tenantId, number) =>
     number.country ?? null,
   ]);
 
-async function nummerAnlegen(client, { tenantId, number, hoechstens, plattformHoechstens }) {
+async function nummerAnlegen(client, kennung, { tenantId, number, hoechstens, plattformHoechstens, auftrag = null }) {
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
-  if (rows[0].anzahl >= hoechstens) return { ok: false };
+  if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   await client.query(PLATTFORM_SPERRE_SQL);
   const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
-  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false };
+  if (plattform[0].anzahl >= plattformHoechstens) return { ok: false, grund: "plattform" };
   await nummerEinfuegen(client, tenantId, number);
-  return { ok: true };
+  if (!auftrag) return { ok: true };
+  return { ok: true, job: await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }) };
 }
 
-async function auftragAnlegen(client, kennung, { tenantId, numberId, idempotencyKey, number, jetztIso }) {
-  await nummerEinfuegen(client, tenantId, number);
+async function auftragAnlegen(client, kennung, eingabe) {
+  await nummerEinfuegen(client, eingabe.tenantId, eingabe.number);
+  return auftragSchreiben(client, kennung, eingabe);
+}
+
+async function auftragSchreiben(client, kennung, { tenantId, numberId, idempotencyKey, jetztIso }) {
   await client.query(AUFTRAG_SQL, [
     `job_${numberId}`,
     tenantId,
@@ -198,14 +204,19 @@ async function bekannteLesen(client) {
   }));
 }
 
-export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ einreihen, runner, zeileZuNummer, belegSql, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+  const schreiben = (arbeit) => einreihen((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit) =>
-    einreihen((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
+    schreiben((client) => unterMandantenSperre(client, tenantId, () => arbeit(client)));
+  const nummerAendern = async (tenantId, sql, werte) => {
+    const { rows } = await schreiben((client) => imMandanten(client, tenantId, () => client.query(sql, werte)));
+    return rows[0] ? zeileZuNummer(rows[0]) : null;
+  };
   return {
     nummerZurRufnummer: macheNachladen({ runner, zeileZuNummer, fristMs }),
     aktiveNummerVon: (tenantId) => runner.withClient((client) => aktiveNummerLesen(client, tenantId, zeileZuNummer)),
     nummernbildVon: (tenantId) => runner.withClient((client) => nummernbildLesen(client, tenantId, zeileZuNummer)),
-    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, eingabe)),
+    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, kennung, eingabe)),
     auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
     auftragMarkieren: (eingabe) => runner.withClient((client) => auftragMarkieren(client, eingabe)),
     bekannte: () => runner.withClient(bekannteLesen),
@@ -215,8 +226,13 @@ export function macheNummernSql({ einreihen, runner, zeileZuNummer, kennung = EI
     auftragUebernehmen: async (eingabe) =>
       (await runner.withClient((client) => auftragUebernehmen(client, zeileZuNummer, eingabe))) !== null,
     nummerEntfernen: ({ tenantId, numberId }) =>
-      einreihen((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
+      schreiben((client) => imMandanten(client, tenantId, () => client.query(NUMMER_ENTFERNEN_SQL, [tenantId, numberId]))),
     auftragEntfernen: ({ tenantId, jobId }) =>
-      einreihen((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
+      schreiben((client) => imMandanten(client, tenantId, () => client.query(AUFTRAG_ENTFERNEN_SQL, [tenantId, jobId]))),
+    trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {
+      if (!nowIso || !zugangFp) throw new Error("trunkBelegSetzen: nowIso und zugangFp sind Pflicht");
+      return nummerAendern(tenantId, belegSql.setzen, [tenantId, numberId, nowIso, zugangFp]);
+    },
+    trunkBelegLoeschen: ({ tenantId, numberId }) => nummerAendern(tenantId, belegSql.loeschen, [tenantId, numberId]),
   };
 }

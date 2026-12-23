@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import * as ausgehendeSperren from "../../src/telephony/outbound-gates.ts";
+import * as ausgehendeSperren from "../../src/anrufe/eingang.ts";
 import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { localeFor, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -228,7 +228,7 @@ test("P15b/C3: das Waechter-Muster trifft legitime Kuerzel NICHT (Kalibrierung)"
     assert.equal(CONFIG_IDENTIFIER.test(bad), true, `${bad} muss anschlagen`);
 });
 
-test("Sperrtexte gibt es nicht mehr: weder src/i18n/gate-texts.ts noch SPERRTEXTE in outbound-gates.ts", () => {
+test("Sperrtexte gibt es nicht mehr: weder src/i18n/gate-texts.ts noch SPERRTEXTE am Eingang des Anrufbereichs", () => {
   assert.equal(
     existsSync(new URL("../../src/i18n/gate-texts.ts", import.meta.url)),
     false,

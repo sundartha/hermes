@@ -273,7 +273,10 @@ test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestel
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   const { numbers } = a.store.load();
   assert.deepEqual(numbers, []);
-  assert.ok(fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")), fehlerzeilen.join("|"));
+  assert.ok(
+    fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")),
+    `das Log nennt die Ursache: ${fehlerzeilen.join("|")}`,
+  );
   ausfall = false;
   const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
   assert.equal(danach.ok, true);
