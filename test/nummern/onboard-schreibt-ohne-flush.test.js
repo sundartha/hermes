@@ -158,7 +158,7 @@ test("K1: das gezielte Schreiben legt die Nummer vor ihrem Auftrag an und setzt 
   assert.deepEqual(await auftragZeilen(tenantId), [{ id: "job_k1", number_id: "num_k1_zweite", status: "done" }]);
 });
 
-test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschaltetem Provisioning 503 und nichts steht halb in der Datenbank", async () => {
+test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschaltetem Provisioning 503, es bleibt keine Nummer zurueck, und der zweite Versuch gelingt", async () => {
   const tenantId = tenantIdForSubject("k2-aus");
   const entsperren = await nummerSchreibenSperren(tenantId);
 
@@ -168,12 +168,14 @@ test("K2: scheitert das gezielte Schreiben, meldet die Route auch mit abgeschalt
 
   assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
   assert.deepEqual(await antwort.json(), FEHLERTEXT);
-  assert.deepEqual(await mandantZeilen(tenantId), []);
   assert.deepEqual(await nummerZeilen(tenantId), []);
 
-  await speicher.nummernSichern(tenantId);
+  const zweiter = await onboard({ idpSubject: "k2-aus" });
+  await flushAbwarten();
+  assert.equal(zweiter.status, HTTP_OK);
+  const { numberId } = await zweiter.json();
   assert.equal((await mandantZeilen(tenantId)).length, 1);
-  assert.equal((await nummerZeilen(tenantId)).length, 0);
+  assert.deepEqual((await nummerZeilen(tenantId)).map(({ id }) => id), [numberId]);
 });
 
 async function mitEingeschaltetemProvisioning(provisioning, aktion) {

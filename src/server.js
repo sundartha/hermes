@@ -31,10 +31,8 @@ import { makeOutboundGates, ausgehendGesperrt } from "./telephony/outbound-gates
 import { reattachActiveCall as reattachActiveCallCore } from "./telephony/reattach.ts";
 import { makeCallLifecycle } from "./telephony/call-lifecycle.ts";
 import {
-  recordProvisioningJob,
   markProvisioningJob,
   classifyQueuedProvisioningJobs,
-  findNumber,
 } from "./store.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
 import { handleProvisionJob, makeProvisioningOrchestrator, createQueue, resolveProvisionRetry } from "./nummern/eingang.ts";
@@ -213,10 +211,8 @@ const provisioning = makeProvisioningOrchestrator({
   handleProvisionJob,
   resolveProvisionRetry,
   audit,
-  recordProvisioningJob,
   markProvisioningJob,
   classifyQueuedProvisioningJobs,
-  findNumber,
   anrufstartHandler: (auftrag) => anrufstartHandler(auftrag),
 });
 

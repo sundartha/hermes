@@ -10,30 +10,16 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeConfigOverrides } from "../helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { auftraegeIn, legeMandantAn, legeNummernAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_nummernauftrag";
 const NUMMER = "num_auftrag";
 const NEUE_NUMMER = { id: NUMMER, tenantId: MANDANT, provider: "telnyx", status: "provisioning", country: "US", language: "en" };
 
-function auftragVermerken(zustand, auftrag) {
-  const vermerk = {
-    ...auftrag,
-    id: `job_${auftrag.numberId}`,
-    kind: "provision_number",
-    status: "queued",
-    attempts: 0,
-    lastError: null,
-    createdAt: "2026-11-26T10:00:00.000Z",
-  };
-  zustand.provisioningJobs.push(vermerk);
-  return vermerk;
-}
-
 async function aufbau(t, { auftragsspurScheitert = false } = {}) {
   t.mock.method(console, "error", () => {});
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   if (auftragsspurScheitert)
     t.mock.method(queue, "enqueue", async () => {
@@ -64,24 +50,18 @@ async function aufbau(t, { auftragsspurScheitert = false } = {}) {
       return { ok: true, wert: { number } };
     },
     audit: () => {},
-    recordProvisioningJob: auftragVermerken,
     markProvisioningJob: () => null,
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null,
   });
-  return { store, config, orchestrator, queue };
+  return { store, db, config, orchestrator, queue };
 }
 
-async function mitNummer({ store }) {
-  await legeMandantAn(store, MANDANT);
-  const zustand = store.load();
-  zustand.numbers.push({ ...NEUE_NUMMER });
-}
+const mitNummer = ({ db }) => legeNummernAn(db, { numbers: [NEUE_NUMMER] });
 
-function angelegt({ store }) {
-  const { numbers, provisioningJobs } = store.load();
-  const [nummer] = numbers;
-  const [auftrag] = provisioningJobs;
+async function angelegt({ db }) {
+  const [nummer] = await nummernIn(db);
+  const [auftrag] = await auftraegeIn(db);
   return { numberId: nummer?.id, jobId: auftrag?.id };
 }
 
@@ -113,7 +93,7 @@ test("nummernauftrag: ein angelegter Auftrag liefert ok mit der Auftragskennung 
 
   const ergebnis = await umgebung.orchestrator.queueProvisioning(NUMMER, MANDANT);
 
-  const { jobId } = angelegt(umgebung);
+  const { jobId } = await angelegt(umgebung);
   assert.equal(typeof jobId, "string");
   assert.deepEqual(ergebnis, { ok: true, wert: { jobId } });
 });
@@ -143,7 +123,7 @@ test("nummernauftrag: die Aufnahme antwortet mit der Auftragskennung und schreib
 
   const { status, text, pruefprotokoll } = await aufnehmen(t, umgebung);
 
-  const { numberId, jobId } = angelegt(umgebung);
+  const { numberId, jobId } = await angelegt(umgebung);
   assert.equal(typeof jobId, "string");
   assert.equal(status, 200);
   assert.equal(
@@ -177,7 +157,7 @@ test("nummernauftrag: der Anstoss nach der Zahlung nennt die Auftragskennung des
 
   const ergebnis = await umgebung.orchestrator.triggerTenantProvisioning(MANDANT);
 
-  const { jobId } = angelegt(umgebung);
+  const { jobId } = await angelegt(umgebung);
   assert.equal(typeof jobId, "string");
   assert.deepEqual(ergebnis, { ok: true, wert: { reason: "queued", numberId: NUMMER, jobId } });
 });

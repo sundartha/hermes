@@ -17,7 +17,7 @@ test("pg: suspended_at ueberlebt hydrate->flush->hydrate (Round-Trip)", async ()
 
   const store2 = makePgStore(runner);
   await store2.init();
-  assert.equal(store2.tenantSuspendedAt(TENANT), ISO, "persistiert (flushTenants + rowToTenant)");
+  assert.equal(await store2.tenantSuspendedAt(TENANT), ISO, "persistiert (flushTenants + rowToTenant)");
 });
 
 test("pg: Tenant ohne Anker -> NULL, tenantSuspendedAt() -> null (kein Backfill)", async () => {
@@ -28,5 +28,5 @@ test("pg: Tenant ohne Anker -> NULL, tenantSuspendedAt() -> null (kein Backfill)
 
   const store2 = makePgStore(runner);
   await store2.init();
-  assert.equal(store2.tenantSuspendedAt(UNTOUCHED), null, "additiv nullable, fail-closed Default");
+  assert.equal(await store2.tenantSuspendedAt(UNTOUCHED), null, "additiv nullable, fail-closed Default");
 });
