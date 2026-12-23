@@ -96,9 +96,9 @@ test("ci-ohne-pr-text: run-name und concurrency kennen keinen Textlauf, die Grup
 test("ci-ohne-pr-text: der Pflicht-Check CI wartet nicht auf Mutanten zählen und Mutation", () => {
   const needs = [job("ci").needs].flat();
   for (const name of MUTATIONSJOBS) assert.equal(needs.includes(name), false, `ci hat ${name} nicht in needs`);
-  for (const name of ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser"]) assert.ok(needs.includes(name), `ci wartet weiter auf ${name}`);
+  for (const name of ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "widget-auswahl"]) assert.ok(needs.includes(name), `ci wartet weiter auf ${name}`);
   assert.ok(!needs.includes("testschutz"), "ci wartet nicht mehr auf testschutz, den Job gibt es nicht mehr");
-  assert.deepEqual(needs, ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf"], "ci wartet genau auf diese Jobs");
+  assert.deepEqual(needs, ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl"], "ci wartet genau auf diese Jobs");
   const sammelSchritt = job("ci").steps.find((schritt) => schritt.name === "Alle Pflicht-Jobs erfolgreich");
   assert.doesNotMatch(String(sammelSchritt?.run ?? ""), /testschutz/, "Der Sammel-Schritt von ci nennt testschutz nicht mehr");
 });

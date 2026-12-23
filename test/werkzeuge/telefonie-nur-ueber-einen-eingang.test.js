@@ -5,11 +5,12 @@ import { fileURLToPath } from "node:url";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
 import { echteKarte } from "../helpers/bausteinkarte.js";
-import * as direktiven from "../../src/telephony/directives.ts";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const QUELLE = /\.[cm]?[jt]s$/;
 const STT_PROFIL = "src/begriffe/stt-profile.ts";
+const DIREKTIVEN = "src/begriffe/directives.ts";
+const ANBIETER_FAEHIGKEITEN = "src/begriffe/anbieter-faehigkeiten.ts";
 const TELEFONIE = "telefonie";
 const EINGANG = "src/telephony/registry.ts";
 const WEG_GLEICH_WELCHE_ENDUNG = EINGANG.replace(/\.ts$/, "");
@@ -52,18 +53,15 @@ test("Telefonie-Eingang: registry.ts reicht die Ereignisse der Anrufsteuerung mi
   });
 });
 
-test("Telefonie-Eingang: registry.ts reicht die Direktiven weiter, sie liefern dieselben Objekte wie bisher", async () => {
+test("Telefonie-Eingang: registry.ts reicht weder Direktiven noch Anbieterfähigkeiten weiter, es gibt für sie genau einen Weg über die Begriffe", async () => {
   const eingang = await import("../../src/telephony/registry.ts");
-  assert.equal(eingang.DIRECTIVE?.HANGUP, "hangup");
-  assert.deepEqual(eingang.DIRECTIVE, direktiven.DIRECTIVE);
-  assert.deepEqual(eingang.hangup?.(), { kind: "hangup" });
-  assert.deepEqual(eingang.redirect?.("u"), { kind: "redirect", url: "u" });
-  assert.deepEqual(eingang.say?.("Hallo"), direktiven.say("Hallo"));
-  assert.deepEqual(eingang.say?.("Hello", "en-female-neural", "https://a/b.mp3"), direktiven.say("Hello", "en-female-neural", "https://a/b.mp3"));
-  assert.deepEqual(eingang.sayWithVoiceId?.({ text: "Hallo", voiceId: "v1" }), direktiven.sayWithVoiceId({ text: "Hallo", voiceId: "v1" }));
-  assert.deepEqual(eingang.sayWithVoiceId?.({ text: "Hallo", voiceId: "" }), direktiven.sayWithVoiceId({ text: "Hallo", voiceId: "" }));
-  const sip = { uri: "sip:a@b", username: "u", password: "p", callerId: "+4930", timeoutS: 20, answerOnBridge: true };
-  assert.deepEqual(eingang.dialSip?.(sip), direktiven.dialSip(sip));
+  const weitergereicht = ["DIRECTIVE", "say", "sayWithVoiceId", "hangup", "redirect", "dialSip", "CAPABILITY", "providerSupports"].filter((name) => name in eingang);
+  assert.deepEqual(weitergereicht, [], `registry.ts reicht noch weiter: ${weitergereicht.join(", ")}`);
+  for (const pfad of [DIREKTIVEN, ANBIETER_FAEHIGKEITEN]) assert.equal(zuordnung(karte, pfad).baustein?.baustein, "begriffe", `${pfad} gehört zu den Begriffen`);
+  const direktiven = await import("../../src/begriffe/directives.ts");
+  assert.deepEqual(direktiven.hangup(), { kind: "hangup" });
+  const faehigkeiten = await import("../../src/begriffe/anbieter-faehigkeiten.ts");
+  assert.equal(faehigkeiten.providerSupports("telnyx", faehigkeiten.CAPABILITY.PLAY_AUDIO_TTS), true);
 });
 
 test("Telefonie-Ordner: jede Quelldatei unter src/telephony/ gehört zum Baustein telefonie, das Sprachprofil liegt bei den Begriffen", () => {
@@ -77,4 +75,6 @@ test("Telefonie-Ordner: jede Quelldatei unter src/telephony/ gehört zum Baustei
   assert.deepEqual(fremd, [], "im Telefonie-Ordner liegt eine Datei eines anderen Bausteins");
   assert.ok(dateien.includes(STT_PROFIL), `${STT_PROFIL} fehlt`);
   assert.equal(zuordnung(karte, STT_PROFIL).baustein?.baustein, "begriffe");
+  assert.ok(dateien.includes(DIREKTIVEN), `${DIREKTIVEN} fehlt`);
+  assert.ok(!dateien.includes("src/telephony/directives.ts"), "src/telephony/directives.ts liegt noch im Telefonie-Ordner");
 });
