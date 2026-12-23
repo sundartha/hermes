@@ -1,4 +1,6 @@
 const HEX_COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
+const SHORT_HEX_COLOR = /^#[0-9a-f]{3,4}$/i;
+const EACH_HEX_DIGIT = /[0-9a-f]/gi;
 const CHANNELS = 3;
 const HEX_RADIX = 16;
 const HEX_DIGITS_PER_CHANNEL = 2;
@@ -21,7 +23,7 @@ export const AA_NORMAL_TEXT = 4.5;
 export const RATIO_DECIMALS = 2;
 
 function rgba(color) {
-  const hit = HEX_COLOR.exec(color);
+  const hit = HEX_COLOR.exec(color.replace(SHORT_HEX_COLOR, (short) => short.replace(EACH_HEX_DIGIT, "$&$&")));
   if (!hit) return null;
   const channels = CHANNEL_INDEXES.map((index) => {
     const start = index * HEX_DIGITS_PER_CHANNEL;
@@ -55,7 +57,9 @@ export function contrastOf(look) {
     if (!parsed && !UNPAINTED_LAYERS.has(layer)) throw new Error(`Hintergrundschicht nicht lesbar: ${layer}`);
     if (parsed) ground = over(parsed, ground);
   }
-  const text = over(rgba(look.color), ground);
+  const color = rgba(look.color);
+  if (!color) throw new Error(`Schriftfarbe nicht lesbar: ${look.color || "keine gesetzt"}`);
+  const text = over(color, ground);
   const [light, dark] = [luminance(text), luminance(ground)].sort((first, second) => second - first);
   return (light + FLARE) / (dark + FLARE);
 }
