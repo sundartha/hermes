@@ -34,6 +34,8 @@ type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
 type Speicher = FreigabeDeps["store"] & {
   nummernSichern: (tenantId: string) => Promise<unknown>;
+  withStoreLock: <T>(fn: () => T) => Promise<T>;
+  save: () => unknown;
   load: () => Parameters<typeof provisionNumber>[0];
 };
 
