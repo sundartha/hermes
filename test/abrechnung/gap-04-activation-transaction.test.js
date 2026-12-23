@@ -5,7 +5,6 @@ import {
   registerTenant,
   tenantSubscription,
   setTenantSubscription,
-  setProfile,
   setKycLevel,
   kycReached,
   clearSuspendedAt,
@@ -19,7 +18,7 @@ function storeOn(s) {
   return {
     setKycLevel: (t, l) => setKycLevel(s, t, l),
     tenantSubscription: (t) => tenantSubscription(s, t),
-    setProfile: (key, patch) => setProfile(s, key, patch),
+    setProfile: async () => ({ changed: [] }),
     findTenantBySubscription: () => null,
     setTenantSubscription: (t, p) => setTenantSubscription(s, t, p),
     clearSuspendedAt: (t) => clearSuspendedAt(s, t),

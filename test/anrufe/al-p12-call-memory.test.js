@@ -51,14 +51,14 @@ test("AL-P12-2 updateSettings: Admin-Pfad schreibt true, Nicht-Boolean wird verw
   const { store } = await makePgTestStore();
   const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
   assert.ok(changed.includes("allowCallMemory"), "Key ist in der updateSettings-Whitelist");
-  assert.equal(store.load().settings[BOOTSTRAP_TENANT_ID].allowCallMemory, true);
+  assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory, true);
 
   const { changed: changedGarbage } = await store.updateSettings(BOOTSTRAP_TENANT_ID, {
     allowCallMemory: "ja",
   });
   assert.ok(!changedGarbage.includes("allowCallMemory"), "Nicht-Boolean wird abgelehnt (Typcheck)");
   assert.equal(
-    store.load().settings[BOOTSTRAP_TENANT_ID].allowCallMemory,
+    (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory,
     true,
     "vorheriger Wert bleibt stehen",
   );
@@ -75,7 +75,7 @@ test("AL-P12-4 pg: allowCallMemory ueberlebt Flush + Hydrierung (Reopen)", async
   const { makePgStore } = await import("../../src/store/pg.js");
   const { store, runner } = await makePgTestStore();
   assert.equal(
-    store.load().settings[BOOTSTRAP_TENANT_ID].allowCallMemory,
+    (await store.kunde(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory,
     false,
     "frischer Owner-Bucket traegt den Default false",
   );
@@ -86,7 +86,7 @@ test("AL-P12-4 pg: allowCallMemory ueberlebt Flush + Hydrierung (Reopen)", async
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal(
-    reopened.load().settings[BOOTSTRAP_TENANT_ID].allowCallMemory,
+    (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory,
     true,
     "true ueberlebt den Reopen (Spalte + hydrate/flush gemappt)",
   );

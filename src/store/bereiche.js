@@ -6,7 +6,6 @@ import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
   allTenantIds,
   tenantsForPaymentMethodTypeReconcile,
-  tenantsMitProfilen,
 } from "./zustand/listen.js";
 import { kontextAusKunde, identitaetSetzenFallsLeerVon } from "./kunde-sql.ts";
 import {
@@ -92,7 +91,6 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     zahlartTypKandidaten: async () => tenantsForPaymentMethodTypeReconcile(speicher.load()),
-    mandantenMitProfilen: async () => tenantsMitProfilen(speicher.load()),
   };
 }
 

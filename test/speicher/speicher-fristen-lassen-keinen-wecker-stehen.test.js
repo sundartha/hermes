@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const BELEGUNGEN = 3;
-const NACHLADUNGEN = 3;
+const LESUNGEN = 3;
 const HOECHSTDAUER_S = 60;
 const MANDANT = "tenant_wecker";
 
@@ -35,15 +35,15 @@ test("Leitungsplaetze: nach fertigen Belegungen und Freigaben bleibt kein Wecker
   );
 });
 
-test("Einstellungen: nach fertigem Nachladen bleibt kein Wecker der Frist stehen, der den Prozess beim Abschalten aufhaelt", async () => {
-  assert.equal(await speicher.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true, "das Aufwaermen laedt die Einstellungen");
+test("Kundenlesung: nach fertigem Lesen bleibt kein Wecker der Frist stehen, der den Prozess beim Abschalten aufhaelt", async () => {
+  assert.ok((await speicher.kunde(BOOTSTRAP_TENANT_ID)).settings, "das Aufwaermen liest den Kunden");
   const vorher = laufendeWecker();
-  for (let nr = 0; nr < NACHLADUNGEN; nr += 1) {
-    assert.equal(await speicher.einstellungenNachladen(BOOTSTRAP_TENANT_ID), true, "das Nachladen gelingt innerhalb der Frist");
+  for (let nr = 0; nr < LESUNGEN; nr += 1) {
+    assert.ok((await speicher.kunde(BOOTSTRAP_TENANT_ID)).settings, "das Lesen gelingt innerhalb der Frist");
   }
   const nachher = laufendeWecker();
   assert.ok(
     nachher <= vorher,
-    `nach ${NACHLADUNGEN} fertigen Nachladungen laeuft kein zusaetzlicher Wecker der Frist mehr (vorher ${vorher}, nachher ${nachher})`,
+    `nach ${LESUNGEN} fertigen Kundenlesungen laeuft kein zusaetzlicher Wecker der Frist mehr (vorher ${vorher}, nachher ${nachher})`,
   );
 });

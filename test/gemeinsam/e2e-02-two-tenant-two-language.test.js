@@ -5,7 +5,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makeDefaultState, registerTenant, settingsFor } from "../../src/store/state-ops.js";
+import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
@@ -30,8 +30,6 @@ function twoTenantSeed() {
   registerTenant(s, "t_b_en", { firstName: "Bob", lastName: "B" });
   Object.assign(s.tenants.find((t) => t.id === "t_a_de"), { status: "active", ...kontingentSaat() });
   Object.assign(s.tenants.find((t) => t.id === "t_b_en"), { status: "active", ...kontingentSaat() });
-  settingsFor(s, "t_a_de");
-  settingsFor(s, "t_b_en");
   s.numbers.push(
     { id: "num_a", e164: DID_A, tenantId: "t_a_de", provider: "telnyx", status: "active", providerNumberId: null },
     { id: "num_b", e164: DID_B, tenantId: "t_b_en", provider: "telnyx", status: "active", providerNumberId: null },

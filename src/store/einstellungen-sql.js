@@ -1,6 +1,5 @@
 import { defaultSettings } from "./leerzustaende.js";
-import { settingsFor } from "./zustand/einstellungen.ts";
-import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import { mitRueckfallHinweis } from "../i18n/inbound-notice.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({
@@ -19,21 +18,17 @@ const SPALTE_JE_SCHLUESSEL = Object.freeze({
 
 const SCHLUESSEL_REIHE = Object.keys(SPALTE_JE_SCHLUESSEL);
 const SPALTEN = SCHLUESSEL_REIHE.map((key) => SPALTE_JE_SCHLUESSEL[key]);
-const KEIN_STAND = -1;
 const ERSTER_WERT_PLATZHALTER = 2;
-const SCHREIBFEHLER = "[pg] einstellungen schreiben fehlgeschlagen:";
-const NACHLADEN_FEHLER = "[pg] einstellungen nachladen fehlgeschlagen:";
-const RECHTE_SCHLUESSEL = Object.freeze([
-  "allowCallMemory",
-  "allowBankData",
-  "allowPersonalData",
-  "allowResearch",
-]);
+
+function mitHinweis(greeting) {
+  if (typeof greeting !== "string") return greeting;
+  return mitRueckfallHinweis(greeting);
+}
 
 export function rowToSettings(zeile) {
   return {
     agentName: zeile.agent_name,
-    greeting: zeile.greeting,
+    greeting: mitHinweis(zeile.greeting),
     allowCalendar: zeile.allow_calendar,
     allowBooking: zeile.allow_booking,
     allowSummaries: zeile.allow_summaries,
@@ -44,19 +39,6 @@ export function rowToSettings(zeile) {
     allowCallMemory: zeile.allow_call_memory ?? false,
     agentStyle: zeile.agent_style ?? null,
   };
-}
-
-async function inEigenerTransaktion(client, tenantId, arbeit) {
-  await client.query("BEGIN");
-  try {
-    await client.query(`SELECT set_config('app.current_tenant', $1, true)`, [tenantId]);
-    const ergebnis = await arbeit();
-    await client.query("COMMIT");
-    return ergebnis;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  }
 }
 
 export async function einstellungenUpsert(client, tenantId, { settings, schluessel }) {
@@ -76,17 +58,6 @@ export async function einstellungenUpsert(client, tenantId, { settings, schluess
   return rows[0];
 }
 
-export function einstellungenSchreiben(client, tenantId, aenderung) {
-  return inEigenerTransaktion(client, tenantId, () => einstellungenUpsert(client, tenantId, aenderung));
-}
-
-export function einstellungenLesen(client, tenantId) {
-  return inEigenerTransaktion(client, tenantId, async () => {
-    const { rows } = await client.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId]);
-    return rows[0] ?? null;
-  });
-}
-
 export function innerhalbFrist(versprechen, fristMs, beiAblauf) {
   let uhr;
   const abgelaufen = new Promise((resolve) => {
@@ -96,131 +67,4 @@ export function innerhalbFrist(versprechen, fristMs, beiAblauf) {
     }, fristMs);
   });
   return Promise.race([versprechen, abgelaufen]).finally(() => loescheWecker(uhr));
-}
-
-function bestaetigen({ stand, bestaetigt }, tenantId, row) {
-  if (!row) {
-    bestaetigt.set(tenantId, defaultSettings());
-    stand.delete(tenantId);
-    return true;
-  }
-  if (Number(row.stand) <= (stand.get(tenantId) ?? KEIN_STAND)) return false;
-  bestaetigt.set(tenantId, rowToSettings(row));
-  stand.set(tenantId, Number(row.stand));
-  return true;
-}
-
-function macheNachladen({ zustand, runner, requireState, protokoll, fristMs }) {
-  const laeuft = new Map();
-
-  async function lesen(tenantId) {
-    try {
-      const zeile = await runner.withClient((client) => einstellungenLesen(client, tenantId));
-      if (zeile && !zustand.offen.has(tenantId) && bestaetigen(zustand, tenantId, zeile)) {
-        Object.assign(settingsFor(requireState(), tenantId), zustand.bestaetigt.get(tenantId));
-        zustand.abgeschaltet.delete(tenantId);
-      }
-      return true;
-    } catch (err) {
-      protokoll.error(NACHLADEN_FEHLER, err.message);
-      return false;
-    }
-  }
-
-  function neuerLauf(tenantId) {
-    const versprechen = lesen(tenantId).finally(() => {
-      if (laeuft.get(tenantId)?.versprechen === versprechen) laeuft.delete(tenantId);
-    });
-    laeuft.set(tenantId, { versprechen, folge: null });
-    return versprechen;
-  }
-
-  function einzeln(tenantId) {
-    const laufender = laeuft.get(tenantId);
-    if (!laufender) return neuerLauf(tenantId);
-    laufender.folge ??= laufender.versprechen.then(() => neuerLauf(tenantId));
-    return laufender.folge;
-  }
-
-  function rechteAbschalten(tenantId) {
-    const kopie = settingsFor(requireState(), tenantId);
-    for (const schluessel of RECHTE_SCHLUESSEL) kopie[schluessel] = false;
-    zustand.stand.delete(tenantId);
-    zustand.abgeschaltet.add(tenantId);
-  }
-
-  return async function nachladen(tenantId) {
-    if (zustand.offen.has(tenantId)) return true;
-    const frist = () => protokoll.error(NACHLADEN_FEHLER, "Frist abgelaufen");
-    const lesbar = await innerhalbFrist(einzeln(tenantId), fristMs, frist);
-    if (!lesbar) rechteAbschalten(tenantId);
-    return lesbar;
-  };
-}
-
-export function macheEinstellungenSchreiber({
-  einreihen,
-  runner,
-  requireState,
-  protokoll = console,
-  fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS,
-}) {
-  const zustand = { stand: new Map(), bestaetigt: new Map(), offen: new Map(), abgeschaltet: new Set() };
-  const { bestaetigt, offen } = zustand;
-
-  const zuletztOffen = (tenantId) => offen.get(tenantId) === 1;
-
-  function kopieAbgleichen(tenantId) {
-    if (zuletztOffen(tenantId)) Object.assign(settingsFor(requireState(), tenantId), bestaetigt.get(tenantId));
-  }
-
-  async function erzwungenNachladen(client, tenantId) {
-    try {
-      bestaetigen(zustand, tenantId, await einstellungenLesen(client, tenantId));
-    } catch (err) {
-      protokoll.error(NACHLADEN_FEHLER, err.message);
-    }
-    kopieAbgleichen(tenantId);
-  }
-
-  async function lauf(client, tenantId, aenderung) {
-    try {
-      bestaetigen(zustand, tenantId, await einstellungenSchreiben(client, tenantId, aenderung));
-    } catch (err) {
-      protokoll.error(SCHREIBFEHLER, err.message);
-      if (zuletztOffen(tenantId)) await erzwungenNachladen(client, tenantId);
-      return false;
-    }
-    kopieAbgleichen(tenantId);
-    return true;
-  }
-
-  function zurueckzaehlen(tenantId) {
-    const uebrig = offen.get(tenantId) - 1;
-    if (uebrig > 0) offen.set(tenantId, uebrig);
-    else offen.delete(tenantId);
-  }
-
-  async function schreiben(tenantId, { schluessel, vorher }) {
-    if (!offen.has(tenantId)) bestaetigt.set(tenantId, vorher);
-    offen.set(tenantId, (offen.get(tenantId) ?? 0) + 1);
-    const settings = { ...settingsFor(requireState(), tenantId) };
-    try {
-      return await einreihen((client) => lauf(client, tenantId, { settings, schluessel }));
-    } catch (err) {
-      protokoll.error(SCHREIBFEHLER, err.message);
-      kopieAbgleichen(tenantId);
-      return false;
-    } finally {
-      zurueckzaehlen(tenantId);
-    }
-  }
-
-  function abschaltungenOhneStand(tenantId, patch) {
-    if (!zustand.abgeschaltet.has(tenantId)) return [];
-    return RECHTE_SCHLUESSEL.filter((schluessel) => patch?.[schluessel] === false);
-  }
-
-  const nachladen = macheNachladen({ zustand, runner, requireState, protokoll, fristMs });
-  return { schreiben, nachladen, abschaltungenOhneStand };
 }

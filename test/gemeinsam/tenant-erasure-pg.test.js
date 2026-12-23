@@ -180,7 +180,7 @@ test("Re-Hydrierung nach Erase: Owner-Calls leer, settings/usage/calendar ueberl
   const ownerCalls = await db.query(`SELECT count(*) AS n FROM call WHERE tenant_id = $1`, [BOOTSTRAP_TENANT_ID]);
   assert.equal(Number(ownerCalls.rows[0].n), 0, "Owner-Calls weg nach Re-Hydrierung");
   assert.equal(
-    reopened.load().settings[BOOTSTRAP_TENANT_ID].agentName,
+    (await reopened.kunde(BOOTSTRAP_TENANT_ID)).settings.agentName,
     "Owner-Service",
     "settings ueberleben",
   );

@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite, makePgTestStore } from "../pg-helpers.js";
 import { maskNumber } from "../../src/util.ts";
-import { makeDefaultState, setProfile, resolveProfile } from "../../src/store/state-ops.js";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 
@@ -106,11 +105,11 @@ test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)
   }
 });
 
-test("(d) setProfile/resolveProfile trennen per tenantId (Map-Trennung)", () => {
-  const s = makeDefaultState();
-  setProfile(s, "t_a", { unrestricted: true });
-  setProfile(s, "t_b", { maxCallsPerHour: 1 });
-  assert.equal(resolveProfile(s, "t_a").unrestricted, true);
-  assert.equal(resolveProfile(s, "t_b").unrestricted, false, "t_b erbt DEFAULT (kein t_a-Leck)");
-  assert.notEqual(resolveProfile(s, "t_a").maxCallsPerHour, 1, "t_a traegt nicht t_b's Limit");
+test("(d) setProfile/resolveProfile trennen per tenantId (Map-Trennung)", async () => {
+  const { store } = await makePgTestStore();
+  await store.setProfile("t_a", { unrestricted: true });
+  await store.setProfile("t_b", { maxCallsPerHour: 1 });
+  assert.equal((await store.resolveProfile("t_a")).unrestricted, true);
+  assert.equal((await store.resolveProfile("t_b")).unrestricted, false, "t_b erbt DEFAULT (kein t_a-Leck)");
+  assert.notEqual((await store.resolveProfile("t_a")).maxCallsPerHour, 1, "t_a traegt nicht t_b's Limit");
 });
