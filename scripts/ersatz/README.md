@@ -30,7 +30,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 
 | Name | Herkunft |
 |---|---|
-| `PORT` | vom Dienst vorgegeben |
+| `PORT` | vom Dienst vorgegeben; `0` holt einen freien Port vom Betriebssystem, die Startzeile nennt ihn |
 | `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes |
 | `ERSATZ_ZUGANG` | Pflicht, sonst endet der Start mit Exit-Code 1 |
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
