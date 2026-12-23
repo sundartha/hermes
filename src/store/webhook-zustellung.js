@@ -52,9 +52,9 @@ const ZEITGRENZE_SQL = `SELECT set_config('statement_timeout', $1, true), set_co
 
 const fristFehler = () => Object.assign(new Error("webhook_zustellung: Zugriffsfrist abgelaufen"), { frist: true });
 
-async function inTransaktion(client, { frist, arbeit, abschluss = () => "COMMIT", nurFrist = false }) {
+async function inTransaktion(client, verwerfen, { frist, arbeit, abschluss = () => "COMMIT", nurFrist = false }) {
   const anweisung = { query: (text, params) => (frist.abgelaufen ? Promise.reject(fristFehler()) : client.query(text, params)) };
-  if (nurFrist) return arbeit(anweisung);
+  if (nurFrist) return arbeit(anweisung, verwerfen);
   await anweisung.query("BEGIN");
   try {
     await anweisung.query(ZEITGRENZE_SQL, [String(await zugriffFristMs())]);
@@ -78,7 +78,7 @@ export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung 
     ablauf.reject(fristFehler());
   }, fristMs);
   try {
-    const zugriff = runner.withClient((client) => inTransaktion(client, { frist, ...transaktion }));
+    const zugriff = runner.withClient((client, verwerfen) => inTransaktion(client, verwerfen, { frist, ...transaktion }));
     zugriff.then(
       (ergebnis) => {
         if (frist.abgelaufen) beiSpaeterBestaetigung(ergebnis);

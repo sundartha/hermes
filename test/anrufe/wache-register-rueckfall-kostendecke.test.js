@@ -2,6 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -132,10 +133,11 @@ async function fremderAngenommenerAnruf(mandant, id) {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [mandant.id]);
     await tx.query(
       `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at,
-         provider, max_duration_s, frist_hoechstdauer_at)
-       VALUES ($1, $2, $3, $4, 'inbound', 'active', $5, $5, 'telnyx', $6, now() + interval '1 hour')`,
+         provider, max_duration_s)
+       VALUES ($1, $2, $3, $4, 'inbound', 'active', $5, $5, 'telnyx', $6)`,
       [id, mandant.id, `tok_${id}`, `CA_${id}`, ANGENOMMEN_AM, HOECHSTDAUER_S],
     );
+    await setzeFrist((text, werte) => tx.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: "1 hour" });
   });
 }
 

@@ -11,6 +11,7 @@ import {
   mitHermes,
   wirkungsdatum,
 } from "../helpers/kuendigung-ueber-stripe-meldung.ts";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const TENANT = "t_mail";
 const PLAN_SLUG = "starter";
@@ -41,7 +42,7 @@ function seedState(over = {}) {
 
 function fakeStore(s, sub = { planSlug: PLAN_SLUG, currentPeriodEnd: PERIOD_END }) {
   const findTenant = (tenantId) => s.tenants.find((t) => t.id === tenantId);
-  return {
+  return mitAboGelesen({
     cancellationMailPending: (tenantId) => {
       const t = findTenant(tenantId);
       return {
@@ -58,7 +59,7 @@ function fakeStore(s, sub = { planSlug: PLAN_SLUG, currentPeriodEnd: PERIOD_END 
     },
     tenantsPendingCancellationMail: () => s.tenants.filter((t) => t.cancellationMailPending),
     tenantSubscription: () => sub,
-  };
+  });
 }
 
 function fakeAccounts(email) {
@@ -393,7 +394,7 @@ function h4aSammler() {
 }
 
 function h4aMailStore(erledigt = []) {
-  return {
+  return mitAboGelesen({
     tenantsPendingCancellationMail: () => [{ id: H4A_TENANT }],
     cancellationMailPending: () => ({ pending: true, receivedAt: "2026-08-12T10:15:00.000Z" }),
     tenantSubscription: () => ({ planSlug: "starter", currentPeriodEnd: 1896134400 }),
@@ -401,7 +402,7 @@ function h4aMailStore(erledigt = []) {
       if (patch?.pending === false) erledigt.push(tenantId);
       return null;
     },
-  };
+  });
 }
 
 async function h4aSendeMitFehler(fehler) {

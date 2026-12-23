@@ -390,6 +390,7 @@ export const {
   findTenantBySubscription,
   findTenantByCustomer,
   aboGelesen,
+  stripeKundeSetzenFallsLeer,
   tenantExists,
   setContractEndCleanupPending,
   contractEndCleanupPending,

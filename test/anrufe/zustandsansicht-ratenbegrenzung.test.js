@@ -8,6 +8,7 @@ import { kundeAttrappe, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY_REQUESTS = 429;
@@ -24,7 +25,7 @@ const auszug = () => ({
 
 function speicher({ spaet }) {
   const antwort = (wert) => (spaet ? Promise.resolve(wert) : wert);
-  return {
+  return mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
     nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
     gebuchteSprachminuten: async () => 0,
@@ -41,7 +42,7 @@ function speicher({ spaet }) {
       periodCreditRevoked: false,
     }),
     getCalendar: () => [],
-  };
+  });
 }
 
 async function mitApp(store, lauf) {
@@ -224,7 +225,7 @@ function lesespeicher(ueberschreibung = {}) {
   const zukunft = (nummer) => ({ id: `e${nummer}`, end: `2999-01-${String(nummer + 10)}T10:00:00.000Z` });
   const events = [{ id: "alt", end: "2000-01-01T00:00:00.000Z" }, ...Array.from({ length: 12 }, (_, nummer) => zukunft(nummer))];
   const aufgerufen = [];
-  const attrappe = {
+  const attrappe = mitAboGelesen({
     aufgerufen,
     load: () => ({
       numbers: [{ tenantId: BOOTSTRAP_TENANT_ID, status: "active", provider: "telnyx", e164: LESE_E164 }],
@@ -243,7 +244,7 @@ function lesespeicher(ueberschreibung = {}) {
       aufgerufen.push(mandant);
     },
     ...ueberschreibung,
-  };
+  });
   attrappe.nummernbildVon = async () => ({ numbers: attrappe.load().numbers ?? [], provisioningJobs: [] });
   return attrappe;
 }

@@ -2,7 +2,8 @@ import { CustomerMissingError } from "./errors.ts";
 import { schlafe } from "../utils/zeitquelle.ts";
 
 interface Store {
-  tenantStripe: (tenant: string) => { customerId?: string | null };
+  aboGelesen: (tenant: string) => Promise<{ stripe: { customerId?: string | null } }>;
+  stripeKundeSetzenFallsLeer: (tenant: string, customerId: string) => Promise<string>;
   setTenantStripe: (tenant: string, patch: TenantStripePatch) => unknown;
 }
 
@@ -27,12 +28,10 @@ export async function ensureCustomer({
   billing: Billing;
   tenant: string;
 }): Promise<string> {
-  let { customerId } = store.tenantStripe(tenant);
-  if (!customerId) {
-    ({ customerId } = await billing.createCustomer({ tenantRef: tenant }));
-    await store.setTenantStripe(tenant, { customerId });
-  }
-  return customerId;
+  const { customerId } = (await store.aboGelesen(tenant)).stripe;
+  if (customerId) return customerId;
+  const angelegt = await billing.createCustomer({ tenantRef: tenant });
+  return store.stripeKundeSetzenFallsLeer(tenant, angelegt.customerId);
 }
 
 export async function startCheckoutWithStaleCustomerHeal<Session>(
@@ -61,11 +60,6 @@ export async function startCheckoutWithStaleCustomerHeal<Session>(
     if (retryDelayMs > 0) await sleep(retryDelayMs);
     return { session: await startCheckout(freshCustomerId), healed: true };
   }
-}
-
-export function customerMatches(store: Store, tenant: string, customerId: string): boolean {
-  const { customerId: stored } = store.tenantStripe(tenant);
-  return !!stored && stored === customerId;
 }
 
 export async function bindPaymentMethodOnTenant(

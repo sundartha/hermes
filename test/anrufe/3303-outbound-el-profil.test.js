@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
 import { AUSFALL_KLASSE } from "../../src/telephony/outage-classes.ts";
 import { outageWindow } from "../../src/telephony/outage-detection.ts";
@@ -69,7 +70,7 @@ test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der kl
     seed: neustartSeed(),
   });
   try {
-    await srv.sql("UPDATE call SET frist_uebergabe_at = $1 WHERE id = $2", [ABGEHOBEN_SEIT, ABGEHOBEN_ID]);
+    await setzeFrist(srv.sql, { callId: ABGEHOBEN_ID, art: "uebergabe", um: ABGEHOBEN_SEIT });
     const abgelaufen = new RegExp(`\\[el-inbound\\] frist_abgelaufen call=${ABGEHOBEN_ID}`);
     await srv.warteBis(t, () => abgelaufen.test(srv.stdout));
     assert.ok(!srv.stdout.includes(`call=${KLINGELT_ID}`), "der klingelnde Anruf darf keine el-inbound-Zeile erzeugen");

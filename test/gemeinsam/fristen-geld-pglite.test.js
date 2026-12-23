@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_fg_a";
@@ -17,6 +18,7 @@ const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
 const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
 
+const sql = (text, werte) => db.query(text, werte);
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 
 for (const id of [A, B]) {
@@ -28,12 +30,13 @@ async function anruf(tenantId, id, { status = "active", geld = null, abgehobenVo
   await kontext(tenantId);
   const abgehoben = abgehobenVorMs === null ? null : new Date(Date.now() - abgehobenVorMs).toISOString();
   await db.query(
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, frist_geld_at, frist_lease_bis)
-     VALUES ($1, $2, $3, 'inbound', $4, now()::text, $5,
-       CASE WHEN $6::text IS NULL THEN NULL ELSE now() + $6::interval END,
-       CASE WHEN $7::text IS NULL THEN NULL ELSE now() + $7::interval END)`,
-    [id, tenantId, `tok_${id}`, status, abgehoben, geld, hoechstdauerLease],
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at)
+     VALUES ($1, $2, $3, 'inbound', 'active', now()::text, $4)`,
+    [id, tenantId, `tok_${id}`, abgehoben],
   );
+  if (geld !== null) await setzeFrist(sql, { callId: id, art: "geld", inZeit: geld });
+  if (hoechstdauerLease !== null) await setzeFrist(sql, { callId: id, art: "hoechstdauer", inZeit: "1 hour", leaseInZeit: hoechstdauerLease });
+  if (status !== "active") await db.query("UPDATE call SET status = $2 WHERE id = $1", [id, status]);
 }
 
 const zeile = async (tenantId, id) => {
@@ -79,7 +82,7 @@ test("Geld-Frist: eine gesetzte Frist in der Zukunft gilt vor dem Abhebe-Zeitpun
   assert.ok(!ids(await speicher.faelligeFristen(ANFRAGE)).includes("g_frist_gilt"));
 });
 
-test("Geld-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch, die Hoechstdauer-Spalten bleiben unberuehrt", async () => {
+test("Geld-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch, die Hoechstdauer-Frist bleibt unberuehrt", async () => {
   await anruf(A, "g_lease", { geld: "-1 minute" });
   assert.deepEqual(ids(await speicher.faelligeFristen(ANFRAGE)).filter((id) => id === "g_lease"), ["g_lease"]);
   assert.ok(!ids(await speicher.faelligeFristen(ANFRAGE)).includes("g_lease"));
