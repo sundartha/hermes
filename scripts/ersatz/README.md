@@ -78,6 +78,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Date
 
 Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden weder 0 noch die Kundenzahl der vorigen Stufe ist (`bestand_passt_nicht`) oder die Datenbank die Größengrenze erreicht hat. Auf dem Bestand der vorigen Stufe legt es nur die fehlenden Kunden an. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
 
+Jeder Teil belegt Staging (Gruppe `staging-belegt`), Deploys warten bis zu seinem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
+
 ## `POST /ersatz/gespraechsdauer`
 
 Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.
