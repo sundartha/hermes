@@ -104,6 +104,34 @@ export async function makePgTestStore() {
   return { store, db, runner };
 }
 
+export async function legeNummernAn(db, { numbers = [], provisioningJobs = [] }) {
+  for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
+    await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
+  for (const { id, tenantId, status, country = null, e164 = null } of numbers) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query("INSERT INTO number (id, tenant_id, provider, status, country, e164) VALUES ($1, $2, 'telnyx', $3, $4, $5)", [id, tenantId, status, country, e164]);
+  }
+  for (const { id, tenantId, numberId, status = "queued", idempotencyKey = `provision_${numberId}` } of provisioningJobs) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query(
+      "INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key) VALUES ($1, $2, $3, 'provision_number', $4, $5)",
+      [id, tenantId, numberId, status, idempotencyKey],
+    );
+  }
+}
+
+export const auftraegeIn = async (db) =>
+  (await db.query("SELECT id, status, last_error FROM provisioning_job ORDER BY id")).rows.map((zeile) => ({ id: zeile.id, status: zeile.status, lastError: zeile.last_error }));
+
+export const nummernIn = async (db) => (await db.query("SELECT id, status, e164 FROM number ORDER BY id")).rows.map((zeile) => ({ ...zeile }));
+
+export async function speicherMitNummern(bestand) {
+  const { store, db, runner } = await makePgTestStore();
+  await legeNummernAn(db, bestand);
+  await store.init();
+  return { store, db, runner };
+}
+
 export async function pgliteAlsRolleOhneSuperuser() {
   const db = await neuePglite();
   await db.exec(

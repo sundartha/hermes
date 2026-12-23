@@ -7,13 +7,14 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
+import { findNumber, markProvisioningJob } from "../../src/store/state-ops.js";
+import { auftraegeIn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
 const KIND = "provision_number";
-const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active", FAILED: "failed" };
-const JOB = { QUEUED: "queued", DONE: "done", FAILED: "failed" };
+const NUMBER = { PROVISIONING: "provisioning", FAILED: "failed" };
+const JOB = { FAILED: "failed" };
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 30_000;
@@ -23,42 +24,19 @@ const TENANT = "t_takt";
 const ANBIETER_FEHLER = "Anbieter nicht erreichbar";
 const TAKT_PRAEFIX = "[provision-takt]";
 
-function zustandMitNummer() {
+async function speicherMitNummer() {
   const numberId = "num_takt";
-  const state = {
-    tenants: [{ id: TENANT, stripeCustomerId: "cus_takt", stripePaymentMethodId: "pm_takt", stripePaymentMethodType: "card" }],
-    numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER.PROVISIONING, e164: null, country: "DE" }],
-    provisioningJobs: [
-      {
-        id: "job_takt",
-        numberId,
-        tenantId: TENANT,
-        kind: KIND,
-        status: JOB.QUEUED,
-        idempotencyKey: `provision_${numberId}`,
-        attempts: 0,
-        lastError: null,
-      },
-    ],
-  };
-  return { state, numberId };
-}
-
-const findNumber = (state, id) => state.numbers.find((number) => number.id === id) ?? null;
-
-function markProvisioningJob(state, jobId, ...ausgang) {
-  const [status, lastError = null] = ausgang;
-  const job = state.provisioningJobs.find((kandidat) => kandidat.id === jobId);
-  job.status = status;
-  job.attempts += 1;
-  if (lastError) job.lastError = lastError;
-  return job;
+  const { store, db } = await speicherMitNummern({
+    numbers: [{ id: numberId, tenantId: TENANT, status: NUMBER.PROVISIONING }],
+    provisioningJobs: [{ id: "job_takt", tenantId: TENANT, numberId }],
+  });
+  return { store, db, numberId };
 }
 
 function auftrag(numberId) {
   return {
     kind: KIND,
-    payload: { numberId },
+    payload: { numberId, tenantId: TENANT },
     idempotencyKey: `provision_${numberId}`,
   };
 }
@@ -66,9 +44,9 @@ function auftrag(numberId) {
 function zaehlenderHandler(verhalten = () => ({})) {
   const handler = {
     aufrufe: 0,
-    handle: async (state, job, deps) => {
+    handle: async (_zustand, _auftrag, deps) => {
       handler.aufrufe += 1;
-      return verhalten({ versuch: handler.aufrufe, state, job, deps });
+      return verhalten({ versuch: handler.aufrufe, deps });
     },
   };
   return handler;
@@ -88,10 +66,10 @@ function beobachteteWarteschlange(queue) {
   return beobachter;
 }
 
-function baueOrchestrator({ queue, state, handle, anbieter, provisioningEnabled = true }) {
+function baueOrchestrator({ queue, store, handle, anbieter, provisioningEnabled = true }) {
   const beobachter = beobachteteWarteschlange(queue);
   const orchestrator = makeProvisioningOrchestrator({
-    store: { load: () => state, save() {} },
+    store,
     config: withConfigNamespaces({
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
@@ -136,13 +114,12 @@ async function pgBossBetrieb(t, optionen) {
 }
 
 test("K1b-T1: scheitert der erste Versuch vor dem Kauf, holt der Takt die Wiederholung ab, ohne Aufruf von außen", async (t) => {
-  const { state, numberId } = zustandMitNummer();
-  const handler = zaehlenderHandler(({ versuch, state: s, job }) => {
+  const { store, numberId } = await speicherMitNummer();
+  const handler = zaehlenderHandler(({ versuch }) => {
     if (versuch === 1) throw new Error(ANBIETER_FEHLER);
-    findNumber(s, job.payload.numberId).status = NUMBER.ACTIVE;
     return {};
   });
-  const betrieb = await pgBossBetrieb(t, { state, handle: handler.handle, anbieter: {} });
+  const betrieb = await pgBossBetrieb(t, { store, handle: handler.handle, anbieter: {} });
   const id = await betrieb.queue.enqueue(auftrag(numberId));
   await taktenUndAbwarten(betrieb.beobachter);
   assert.equal(handler.aufrufe, 1, "erster Versuch beim ersten Takt");
@@ -153,7 +130,7 @@ test("K1b-T1: scheitert der erste Versuch vor dem Kauf, holt der Takt die Wieder
 });
 
 test("K1b-T1b: ein gescheiterter Kauf bleibt in der Job-Spur failed, die übersprungene Wiederholung überschreibt ihn nicht", async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, db, numberId } = await speicherMitNummer();
   let kaeufe = 0;
   const anbieter = fakeProvisioner({
     async bestellungenZurReferenz() {
@@ -164,22 +141,20 @@ test("K1b-T1b: ein gescheiterter Kauf bleibt in der Job-Spur failed, die übersp
       throw new Error(ANBIETER_FEHLER);
     },
   });
-  const betrieb = await pgBossBetrieb(t, { state, handle: handleProvisionJob, anbieter });
+  const betrieb = await pgBossBetrieb(t, { store, handle: handleProvisionJob, anbieter });
   await betrieb.queue.enqueue(auftrag(numberId));
   await taktenUndAbwarten(betrieb.beobachter);
-  assert.equal(findNumber(state, numberId).status, NUMBER.FAILED);
+  assert.deepEqual((await nummernIn(db)).map((zeile) => zeile.status), [NUMBER.FAILED]);
   await betrieb.clock.tick(MINUTE_MS);
   await taktenUndAbwarten(betrieb.beobachter);
-  const [spur] = state.provisioningJobs;
-  assert.equal(spur.status, JOB.FAILED);
-  assert.equal(spur.lastError, ANBIETER_FEHLER);
+  assert.deepEqual(await auftraegeIn(db), [{ id: "job_takt", status: JOB.FAILED, lastError: ANBIETER_FEHLER }]);
   assert.equal(kaeufe, 1, "kein zweiter Kauf");
 });
 
 test("K1b-T2: ein nach Absturz liegengebliebener Auftrag wird nach Ablauf beim nächsten Takt abgearbeitet", async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, numberId } = await speicherMitNummer();
   const handler = zaehlenderHandler();
-  const betrieb = await pgBossBetrieb(t, { state, handle: handler.handle, anbieter: {} });
+  const betrieb = await pgBossBetrieb(t, { store, handle: handler.handle, anbieter: {} });
   const id = await betrieb.queue.enqueue(auftrag(numberId));
   await betrieb.db.abfragen(
     "UPDATE pgboss.job SET state = 'active', started_on = to_timestamp($1 / 1000.0) WHERE name = $2",
@@ -194,11 +169,11 @@ test("K1b-T2: ein nach Absturz liegengebliebener Auftrag wird nach Ablauf beim n
 });
 
 test("K1b-T3: mit memory gibt es keinen Takt, der Auftrag wartet weiter", async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, numberId } = await speicherMitNummer();
   const handler = zaehlenderHandler();
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   takteSimulieren(t);
-  const betrieb = baueOrchestrator({ queue, state, handle: handler.handle, anbieter: {} });
+  const betrieb = baueOrchestrator({ queue, store, handle: handler.handle, anbieter: {} });
   const id = await queue.enqueue(auftrag(numberId));
   await betrieb.orchestrator.startQueue();
   await taktenUndAbwarten(betrieb.beobachter, MINUTE_MS);
@@ -207,10 +182,10 @@ test("K1b-T3: mit memory gibt es keinen Takt, der Auftrag wartet weiter", async 
 });
 
 test("K1b-T4: im Dry-Run (PROVISIONING_ENABLED=false) gibt es keinen Takt, der Auftrag wartet weiter", async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, numberId } = await speicherMitNummer();
   const handler = zaehlenderHandler();
   const betrieb = await pgBossBetrieb(t, {
-    state,
+    store,
     handle: handler.handle,
     anbieter: {},
     provisioningEnabled: false,
@@ -222,7 +197,7 @@ test("K1b-T4: im Dry-Run (PROVISIONING_ENABLED=false) gibt es keinen Takt, der A
 });
 
 test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach beginnt der nächste wieder einen", async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, numberId } = await speicherMitNummer();
   let freigeben;
   const kaufLaeuft = new Promise((fertig) => {
     freigeben = fertig;
@@ -242,7 +217,7 @@ test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach
     },
   });
   const handler = zaehlenderHandler(({ deps }) => deps.provisioner.orderNumber({}));
-  const betrieb = await pgBossBetrieb(t, { state, handle: handler.handle, anbieter });
+  const betrieb = await pgBossBetrieb(t, { store, handle: handler.handle, anbieter });
   await betrieb.queue.enqueue(auftrag(numberId));
   mock.timers.tick(3 * TAKT_MS);
   await naechsterZug();
@@ -258,12 +233,12 @@ test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach
 });
 
 test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der nächste Takt arbeitet den Auftrag ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { state, numberId } = zustandMitNummer();
+  const { store, numberId } = await speicherMitNummer();
   const handler = zaehlenderHandler();
   const { queue, zustand } = await wackeligeWarteschlange(t);
   zustand.ausfall = false;
   takteSimulieren(t);
-  const betrieb = baueOrchestrator({ queue, state, handle: handler.handle, anbieter: {} });
+  const betrieb = baueOrchestrator({ queue, store, handle: handler.handle, anbieter: {} });
   await betrieb.orchestrator.startQueue();
   const id = await queue.enqueue(auftrag(numberId));
   const unbehandelt = [];

@@ -11,6 +11,7 @@ const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdat
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
+const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
@@ -47,19 +48,19 @@ function markProvisioningJob(zustand, id, ...ausgang) {
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
-  await laufendesHermes().db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
+  const nummernId = `num_${tenantId}`;
+  const bestand = {
+    numbers: [{ id: nummernId, tenantId, status: "provisioning", country: "US" }],
+    provisioningJobs: [{ id: `job_${nummernId}`, tenantId, numberId: nummernId }],
+  };
+  await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
-  const zustand = speicher.load();
-  if (!zustand.tenants.some(({ id }) => id === tenantId)) zustand.tenants.push({ id: tenantId, status: "active" });
   if (karte) speicher.setTenantStripe(tenantId, { customerId: "cus_f1", paymentMethodId: "pm_f1", paymentMethodType: "card" });
-  const nummer = { id: `num_${tenantId}`, tenantId, provider: "telnyx", status: "provisioning", country: "US", e164: null, providerNumberId: null, paymentIntentId: null };
-  zustand.numbers.push(nummer);
-  const auftrag = recordProvisioningJob(zustand, { numberId: nummer.id, tenantId, idempotencyKey: `${PROVISION_NUMBER_JOB}_${nummer.id}` });
-  return { nummer, auftrag };
+  return { nummer: { id: nummernId }, auftrag: { id: `job_${nummernId}`, idempotencyKey: `provision_${nummernId}` }, tenantId };
 }
 
-function kaufen({ nummer, auftrag }, { provisioner, bezahlt = false, billing = fakeBilling() }) {
-  const job = { id: auftrag.id, idempotencyKey: auftrag.idempotencyKey, payload: { numberId: nummer.id } };
+function kaufen({ nummer, auftrag, tenantId }, { provisioner, bezahlt = false, billing = fakeBilling() }) {
+  const job = { id: auftrag.id, idempotencyKey: auftrag.idempotencyKey, payload: { numberId: nummer.id, tenantId } };
   const queue = { enqueue: () => null, drain: async (handler) => handler(job), plane: async () => {}, ueberfaellig: async () => [] };
   const konfiguration = withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
@@ -130,7 +131,6 @@ test("F3: ein gescheiterter Auftrag steht trotz scheiterndem Gesamt-Flush als fa
 
 test("F4: scheitert das Sichern nach einem Bestellfehler, steht die Warnzeile im Log und der Bestellfehler wird trotzdem geworfen", async () => {
   const aufbau = await mandantAnlegen(MANDANT_SICHERN_BESTELL);
-  await speicher.nummernSichern(MANDANT_SICHERN_BESTELL);
   const provisioner = anbieter({ orderNumber: async () => { throw new Error("Anbieter lehnt ab"); } });
   const entsperren = await sperreBei(MANDANT_SICHERN_BESTELL, "number", "NEW.status = 'failed'");
   const warnungen = mock.method(console, "warn", () => {});
@@ -142,9 +142,8 @@ test("F4: scheitert das Sichern nach einem Bestellfehler, steht die Warnzeile im
   assert.match(meldungen(warnungen), new RegExp(`\\[nummern-sichern\\] FEHLGESCHLAGEN number=${aufbau.nummer.id}: .*gesperrt`));
 });
 
-test("F4: scheitert das Sichern des gescheiterten Auftrags, steht die Fehlerzeile im Log und der Auftragsfehler wird trotzdem geworfen", async () => {
+test("F4: laesst sich failed am Auftrag nicht schreiben, steht das im Log, der Auftrag bleibt offen und der Auftragsfehler wird trotzdem geworfen", async () => {
   const aufbau = await mandantAnlegen(MANDANT_SICHERN_AUFTRAG);
-  await speicher.nummernSichern(MANDANT_SICHERN_AUFTRAG);
   const provisioner = anbieter({ searchNumbers: async () => { throw new Error("Anbieter nicht erreichbar"); } });
   const entsperren = await sperreBei(MANDANT_SICHERN_AUFTRAG, "provisioning_job", "NEW.status = 'failed'");
   const fehlerzeilen = mock.method(console, "error", () => {});
@@ -153,6 +152,6 @@ test("F4: scheitert das Sichern des gescheiterten Auftrags, steht die Fehlerzeil
   fehlerzeilen.mock.restore();
   await entsperren();
 
-  assert.match(meldungen(fehlerzeilen), /\[provision-worker\] Sichern FEHLGESCHLAGEN: .*gesperrt/);
-  assert.equal(aufbau.auftrag.status, "failed");
+  assert.match(meldungen(fehlerzeilen), /\[provision-worker\].*gesperrt/);
+  assert.deepEqual((await auftragZeilen(MANDANT_SICHERN_AUFTRAG)).map((zeile) => zeile.status), ["queued"]);
 });

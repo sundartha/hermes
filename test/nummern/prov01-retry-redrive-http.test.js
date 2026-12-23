@@ -12,29 +12,23 @@ import { makeMemoryQueue, makeProvisioningOrchestrator, handleProvisionJob, reso
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import { makeMetering } from "../../src/billing/eingang.ts";
 import {
-  makeDefaultState,
-  registerTenant,
-  requestNumber,
-  setTenantStripe,
-  tenantActiveSubscriber,
   recordProvisioningJob,
   markProvisioningJob,
   classifyQueuedProvisioningJobs,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
-import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { BESTELLSTATUS, PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
+import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fakeBilling } from "../helpers.js";
-import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { legeMandantAn, legeNummernAn, makePgTestStore, nummernIn, warteBis } from "../pg-helpers.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { STRIPE_ABGLEICH_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const ORDERED_E164 = "+12025550101";
-const PROVIDER_NUMBER_ID = "num_ext_1";
+const ZWEITE_E164 = "+12025550102";
 const ONE_HOUR_MS = 3600000;
 const LANGE_HER = "2020-01-01T00:00:00.000Z";
 const CONNECTION_ID = "conn_1";
@@ -57,17 +51,18 @@ async function startHangableTelnyxMock(t) {
           heldRes = res;
           return;
         }
-        return res.end(JSON.stringify({ data: [{ phone_number: ORDERED_E164 }] }));
+        return res.end(JSON.stringify({ data: [{ phone_number: ZWEITE_E164 }] }));
       }
       if (req.url.startsWith("/v2/number_orders?")) return res.end(JSON.stringify({ data: [] }));
       if (req.url === "/v2/number_orders" && req.method === "POST") {
-        orderRequests.push(JSON.parse(body).customer_reference);
-        return res.end(
-          JSON.stringify({ data: { phone_numbers: [{ id: "ord_sub_1", phone_number: ORDERED_E164 }] } }),
-        );
+        const bestellung = JSON.parse(body);
+        orderRequests.push(bestellung.customer_reference);
+        return res.end(JSON.stringify({ data: { phone_numbers: bestellung.phone_numbers } }));
       }
-      if (req.url.startsWith("/v2/phone_numbers?"))
-        return res.end(JSON.stringify({ data: [{ id: PROVIDER_NUMBER_ID, phone_number: ORDERED_E164 }] }));
+      if (req.url.startsWith("/v2/phone_numbers?")) {
+        const e164 = new URL(req.url, "http://attrappe.invalid").searchParams.get("filter[phone_number]");
+        return res.end(JSON.stringify({ data: [{ id: `pn_${e164.slice(1)}`, phone_number: e164 }] }));
+      }
       res.end(JSON.stringify({ data: {} }));
     });
   });
@@ -109,16 +104,7 @@ async function withTelnyxMock(url, fn) {
   }
 }
 
-function buildOrchestrator(state, configOverrides = {}) {
-  const ereignisse = new EventEmitter();
-  const store = {
-    ereignisse,
-    load: () => state,
-    save: () => ereignisse.emit("aenderung", "speicher"),
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-    ensureTenant: async () => {},
-    tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
-  };
+function buildOrchestrator(store, configOverrides = {}) {
   const cfg = withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
     paymentEnabled: false,
@@ -170,37 +156,40 @@ const retry = (app, tenantId) =>
     body: JSON.stringify({ tenantId }),
   });
 
-async function seedAndEnqueue(state, orchestrator, tenantId) {
-  registerTenant(state, tenantId, { country: "DE" });
-  setTenantStripe(state, tenantId, { customerId: `cus_${tenantId}`, paymentMethodId: `pm_${tenantId}`, paymentMethodType: "card" });
-  const r = requestNumber(state, {
-    tenantId,
-    provider: PROVIDER.TELNYX,
-    country: "DE",
-    language: "de",
-    maxNumbers: 10,
-    maxNumbersPerTenant: 5,
-  });
-  assert.ok(r.ok, `requestNumber fuer ${tenantId} fehlgeschlagen: ${r.fehler}`);
-  const jobRes = await orchestrator.queueProvisioning(r.wert.number.id, tenantId);
+async function kundeMitHaengenderNummer(store, db, { tenantId, numberId, provisioningJobs = [] }) {
+  await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', 'card')", [tenantId]);
+  await legeNummernAn(db, { numbers: [{ id: numberId, tenantId, status: NUMBER_STATUS.PROVISIONING, country: "DE" }], provisioningJobs });
+  assert.equal(await store.ensureTenant(tenantId), true);
+}
+
+async function einreihen(store, db, { orchestrator, tenantId }) {
+  const numberId = `num_${tenantId}`;
+  await kundeMitHaengenderNummer(store, db, { tenantId, numberId });
+  const jobRes = await orchestrator.queueProvisioning(numberId, tenantId);
   assert.ok(jobRes.ok, `queueProvisioning fuer ${tenantId} fehlgeschlagen`);
   void orchestrator.runProvisioningDrainExclusive();
-  return { numberId: r.wert.number.id, jobId: jobRes.wert.jobId };
+  return { numberId, jobId: jobRes.wert.jobId };
 }
+
+async function fertigArbeiten(store, orchestrator) {
+  await orchestrator.runProvisioningDrainExclusive();
+  await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
+}
+
+const nummerZeile = async (db, id) => ({ ...(await db.query("SELECT status, e164, provider_number_id FROM number WHERE id = $1", [id])).rows[0] });
 
 test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf (kein Doppelkauf)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startHangableTelnyxMock(t);
   await withTelnyxMock(telnyx.url, async () => {
-    const state = makeDefaultState();
-    const { store, orchestrator, config: cfg } = buildOrchestrator(state);
+    const { store, db } = await makePgTestStore();
+    const { orchestrator, config: cfg } = buildOrchestrator(store);
 
-    const hang = await seedAndEnqueue(state, orchestrator, "t_hang");
+    const hang = await einreihen(store, db, { orchestrator, tenantId: "t_hang" });
     await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
 
-    const stuck = await seedAndEnqueue(state, orchestrator, "t_stuck");
-    state.tenants.find((tenant) => tenant.id === "t_stuck").status = TENANT_STATUS.ACTIVE;
-    state.tenants.find((tenant) => tenant.id === "t_stuck").kycLevel = KYC_LEVEL.CARD;
-    assert.equal(findNumber(state, stuck.numberId).status, NUMBER_STATUS.PROVISIONING);
+    const stuck = await einreihen(store, db, { orchestrator, tenantId: "t_stuck" });
+    assert.equal((await nummerZeile(db, stuck.numberId)).status, NUMBER_STATUS.PROVISIONING);
     assert.equal(telnyx.searchCount(), 1, "t_stuck wurde NICHT bearbeitet (Drain haengt noch)");
 
     const app = await startRetryApp({ store, orchestrator, config: cfg });
@@ -213,11 +202,8 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
       assert.equal(retryJson.jobId, stuck.jobId, "derselbe Job, kein Doppel-Enqueue");
 
       telnyx.release();
-      await warteBis(t, { quellen: [store.ereignisse] }, () => findNumber(state, stuck.numberId).status === "active");
-      const num = findNumber(state, stuck.numberId);
-      assert.equal(num.status, "active");
-      assert.equal(num.e164, ORDERED_E164);
-      assert.equal(num.providerNumberId, PROVIDER_NUMBER_ID);
+      await fertigArbeiten(store, orchestrator);
+      assert.deepEqual(await nummerZeile(db, stuck.numberId), { status: "active", e164: ZWEITE_E164, provider_number_id: `pn_${ZWEITE_E164.slice(1)}` });
 
       const stuckOrderKey = `hermes-${stuck.numberId}`;
       const stuckOrders = telnyx.orderRequests.filter((k) => k === stuckOrderKey);
@@ -229,36 +215,6 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
   });
 });
 
-function seedHaengendeNummer(auftragAngelegtAm) {
-  const s = makeDefaultState();
-  s.tenants = [{ id: "t_old", status: TENANT_STATUS.ACTIVE, kycLevel: KYC_LEVEL.CARD, ownerName: "Old Tester" }];
-  s.numbers = [
-    {
-      id: "num_old_stuck",
-      tenantId: "t_old",
-      status: NUMBER_STATUS.PROVISIONING,
-      e164: null,
-      provider: PROVIDER.TELNYX,
-      country: "DE",
-      providerNumberId: null,
-    },
-  ];
-  s.provisioningJobs = [
-    {
-      id: "job_old_stuck",
-      numberId: "num_old_stuck",
-      tenantId: "t_old",
-      kind: PROVISION_NUMBER_JOB,
-      status: PROVISIONING_JOB_STATUS.QUEUED,
-      idempotencyKey: "provision_num_old_stuck",
-      attempts: 0,
-      lastError: null,
-      createdAt: auftragAngelegtAm,
-    },
-  ];
-  return s;
-}
-
 const HAENGENDE_AUFTRAEGE = [
   ["Auftrag aelter als die Altersgrenze des Boot-Abgleichs", LANGE_HER, ONE_HOUR_MS],
   ["Auftrag ohne Anlagezeit", null, ONE_HOUR_MS],
@@ -269,8 +225,16 @@ for (const [fall, auftragAngelegtAm, provisioningRedriveMaxAgeMs] of HAENGENDE_A
   test(`haengende Nummer wird beim Anstoss wieder aufgenommen: ${fall}, GENAU EIN Kauf`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const telnyx = await startHangableTelnyxMock(t);
     await withTelnyxMock(telnyx.url, async () => {
-      const state = seedHaengendeNummer(auftragAngelegtAm);
-      const { store, orchestrator, config: cfg } = buildOrchestrator(state, { provisioningRedriveMaxAgeMs });
+      const { store, db } = await makePgTestStore();
+      await kundeMitHaengenderNummer(store, db, {
+        tenantId: "t_old",
+        numberId: "num_old_stuck",
+        provisioningJobs: [{ id: "job_old_stuck", tenantId: "t_old", numberId: "num_old_stuck" }],
+      });
+      await db.query("UPDATE provisioning_job SET created_at = $1", [LANGE_HER]);
+      const { provisioningJobs } = store.load();
+      Object.assign(provisioningJobs[0], { createdAt: auftragAngelegtAm });
+      const { orchestrator, config: cfg } = buildOrchestrator(store, { provisioningRedriveMaxAgeMs });
       const app = await startRetryApp({ store, orchestrator, config: cfg });
       try {
         const res = await retry(app, "t_old");
@@ -282,9 +246,8 @@ for (const [fall, auftragAngelegtAm, provisioningRedriveMaxAgeMs] of HAENGENDE_A
 
         await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
         telnyx.release();
-        await warteBis(t, { quellen: [store.ereignisse] }, () => findNumber(state, "num_old_stuck").status === "active");
-        assert.equal(findNumber(state, "num_old_stuck").e164, ORDERED_E164);
-        assert.equal(state.numbers.length, 1, "keine zweite Nummer angelegt");
+        await fertigArbeiten(store, orchestrator);
+        assert.deepEqual(await nummernIn(db), [{ id: "num_old_stuck", status: "active", e164: ORDERED_E164 }], "keine zweite Nummer angelegt");
         assert.deepEqual(telnyx.orderRequests, ["hermes-num_old_stuck"], "genau eine Bestellung fuer die haengende Nummer");
       } finally {
         await app.close();
@@ -402,7 +365,7 @@ function orchestratorAufSpeicher(store) {
 
 async function hermesMitAbgleich(t) {
   const meldungen = logImLaufMitschreiben(t);
-  const { store, runner } = await makePgTestStore();
+  const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, ABGLEICH_MANDANT);
   await store.init();
   const setzeKundenzustand = async (zustand) => {
@@ -444,7 +407,7 @@ async function hermesMitAbgleich(t) {
     await orchestrator.triggerTenantProvisioning(ABGLEICH_MANDANT);
     await fertig();
   };
-  return { store, meldungen, laufen, erstkauf, setzeKundenzustand };
+  return { store, db, meldungen, laufen, erstkauf, setzeKundenzustand };
 }
 
 const nummernDesMandanten = (store) => store.load().numbers.filter((nummer) => nummer.tenantId === ABGLEICH_MANDANT);
@@ -457,18 +420,24 @@ function haengendeNummer(store, auftragsstatus) {
   return nummer;
 }
 
+const ALTBESTAND_DONE_SQL = "UPDATE provisioning_job SET status = 'done' WHERE tenant_id = $1";
+
 async function nachErstkauf(hermes, attrappe, { auftragsstatus }) {
   if (auftragsstatus === PROVISIONING_JOB_STATUS.FAILED) attrappe.setzeReferenzKaputt(true);
   else attrappe.setzeBestellungen([{ status: BESTELLSTATUS.OFFEN, e164: BEI_TELNYX_GEKAUFT }]);
   await hermes.erstkauf();
   attrappe.setzeReferenzKaputt(false);
+  if (auftragsstatus === PROVISIONING_JOB_STATUS.DONE) {
+    await hermes.db.query(ALTBESTAND_DONE_SQL, [ABGLEICH_MANDANT]);
+    for (const job of hermes.store.load().provisioningJobs) job.status = PROVISIONING_JOB_STATUS.DONE;
+  }
   return haengendeNummer(hermes.store, auftragsstatus);
 }
 
 test("Stundenabgleich-Bestellung-1: haengt die Nummer nach offener Bestellung und ist sie bei Telnyx success, uebernimmt ein Lauf von abgleich die Rufnummer ohne neue Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAbgleichAttrappe(t, async (attrappe) => {
     const hermes = await hermesMitAbgleich(t);
-    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.DONE });
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
     attrappe.setzeBestellungen([{ status: BESTELLSTATUS.ERFOLG, e164: BEI_TELNYX_GEKAUFT }]);
 
     await hermes.laufen();
@@ -482,7 +451,7 @@ test("Stundenabgleich-Bestellung-1: haengt die Nummer nach offener Bestellung un
   });
 });
 
-for (const auftragsstatus of [PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
+for (const auftragsstatus of [PROVISIONING_JOB_STATUS.QUEUED, PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
   test(`Stundenabgleich-Bestellung-2: letzter Kaufauftrag ${auftragsstatus}, bei Telnyx nur eine gescheiterte Bestellung, ein Lauf von abgleich bestellt genau einmal neu`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitAbgleichAttrappe(t, async (attrappe) => {
       const hermes = await hermesMitAbgleich(t);
@@ -500,7 +469,7 @@ for (const auftragsstatus of [PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STA
 test("Stundenabgleich-Bestellung-3: ist die Bestellung bei Telnyx noch offen, bleibt die Nummer provisioning, und jeder Lauf fragt Telnyx erneut ohne zu bestellen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAbgleichAttrappe(t, async (attrappe) => {
     const hermes = await hermesMitAbgleich(t);
-    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.DONE });
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
     const referenz = `hermes-${nummer.id}`;
     const nachfragen = () => attrappe.referenzAbrufe.filter((abgefragt) => abgefragt === referenz).length;
     const vorher = nachfragen();
@@ -521,7 +490,7 @@ test("Stundenabgleich-Bestellung-3: ist die Bestellung bei Telnyx noch offen, bl
 const NICHT_ZAHLENDE_KUNDENZUSTAENDE = [KUNDENZUSTAND.BEENDET, KUNDENZUSTAND.OHNE_ABO, KUNDENZUSTAND.ZAHLUNG_OFFEN];
 
 for (const kundenzustand of NICHT_ZAHLENDE_KUNDENZUSTAENDE) {
-  for (const auftragsstatus of [PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
+  for (const auftragsstatus of [PROVISIONING_JOB_STATUS.QUEUED, PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
     test(`Stundenabgleich-Bestellung-4: Kundenzustand ${kundenzustand}, letzter Kaufauftrag ${auftragsstatus}, bei Telnyx eine gescheiterte Bestellung, ein Lauf von abgleich fragt Telnyx nicht und bestellt nicht neu`, { timeout: ZEITGRENZE_MS }, async (t) => {
       await mitAbgleichAttrappe(t, async (attrappe) => {
         const hermes = await hermesMitAbgleich(t);
@@ -544,7 +513,7 @@ for (const kundenzustand of NICHT_ZAHLENDE_KUNDENZUSTAENDE) {
   test(`Stundenabgleich-Bestellung-5: Kundenzustand ${kundenzustand}, bei Telnyx eine erfolgreiche Bestellung, ein Lauf von abgleich uebernimmt sie nicht; wird der Mandant aktiv, uebernimmt der naechste Lauf sie`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitAbgleichAttrappe(t, async (attrappe) => {
       const hermes = await hermesMitAbgleich(t);
-      const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.DONE });
+      const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
       await hermes.setzeKundenzustand(kundenzustand);
       attrappe.setzeBestellungen([{ status: BESTELLSTATUS.ERFOLG, e164: BEI_TELNYX_GEKAUFT }]);
 

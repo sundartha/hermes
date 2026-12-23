@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import {
   makeDefaultState,
   recordProvisioningJob,
@@ -12,26 +12,17 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { warteBis } from "../pg-helpers.js";
+import { auftraegeIn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
+const GEKAUFTE_E164 = "+12025550100";
 const aenderungen = new EventEmitter();
 let gemeldeteFehler = 0;
 
-function makeFakeStore(state, { failSaveOnce = false } = {}) {
-  let failNextSave = failSaveOnce;
-  const saves = [];
+function makeFakeStore(state) {
   return {
-    saves,
     load: () => state,
-    save() {
-      saves.push(state.provisioningJobs.map((job) => job.status));
-      aenderungen.emit("aenderung");
-      if (failNextSave) {
-        failNextSave = false;
-        throw new Error("EACCES: save fehlgeschlagen");
-      }
-    },
+    save() {},
     async withStoreLock(fn) {
       const snapshot = [...state.provisioningJobs];
       try {
@@ -48,8 +39,9 @@ function fakeHandleProvisionJob(s, queuedJob) {
   const number = findNumber(s, queuedJob.payload.numberId);
   if (number && number.status === NUMBER_STATUS.PROVISIONING) {
     number.status = NUMBER_STATUS.ACTIVE;
-    number.e164 = "+4915799990000";
+    number.e164 = GEKAUFTE_E164;
   }
+  aenderungen.emit("aenderung");
   return { number };
 }
 
@@ -116,12 +108,19 @@ function jobOf(s, numberId) {
   return s.provisioningJobs.find((j) => j.numberId === numberId);
 }
 
+const nummerInDatenbank = async (db, id) => (await nummernIn(db)).find((nummer) => nummer.id === id);
+const auftragZu = async (db, numberId) => {
+  const auftrag = (await auftraegeIn(db)).find(({ id }) => id === `job_${numberId}`);
+  return auftrag && { status: auftrag.status, lastError: auftrag.lastError };
+};
+const ERLEDIGT = { status: PROVISIONING_JOB_STATUS.DONE, lastError: null };
+
 function makeOrchestrator(
   store,
   {
     paymentEnabled = false,
     metering = meteringStub(),
-    handleProvisionJob = fakeHandleProvisionJob,
+    handleProvisionJob: kaufen = fakeHandleProvisionJob,
     billing = {},
     numberProvisioning = () => ({}),
     konfig = {},
@@ -142,7 +141,7 @@ function makeOrchestrator(
     billing,
     metering,
     numberProvisioning,
-    handleProvisionJob,
+    handleProvisionJob: kaufen,
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
     recordProvisioningJob,
@@ -153,41 +152,26 @@ function makeOrchestrator(
   return { orchestrator, queue };
 }
 
-test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht verwaist gekauft", async () => {
-  const s = makeDefaultState();
-  s.numbers = [makeNumber("num1", "t1"), makeNumber("num2", "t2")];
-  const store = makeFakeStore(s, { failSaveOnce: true });
+test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht verwaist gekauft", async (t) => {
+  silenceErrors(t);
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t2")] });
+  await db.exec(`
+    CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+    CREATE TRIGGER test_sperre BEFORE INSERT ON provisioning_job FOR EACH ROW WHEN (NEW.number_id = 'num1') EXECUTE FUNCTION test_sperre();`);
   const { orchestrator } = makeOrchestrator(store);
 
   const res1 = await orchestrator.queueProvisioning("num1", "t1");
   assert.equal(res1.ok, false, "persist-Fehler -> {ok:false}");
-  assert.equal(
-    s.provisioningJobs.find((j) => j.numberId === "num1"),
-    undefined,
-    "keine persistierte Job-Spur fuer num1 (rollback)",
-  );
 
   const res2 = await orchestrator.queueProvisioning("num2", "t2");
   assert.equal(res2.ok, true, "zweiter Tenant persistiert -> {ok:true}");
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
-  assert.equal(findNumber(s, "num2").status, NUMBER_STATUS.ACTIVE, "num2 wurde gekauft");
-  assert.equal(
-    s.provisioningJobs.find((j) => j.numberId === "num2").status,
-    PROVISIONING_JOB_STATUS.DONE,
-    "num2-Job 'done'",
-  );
-
-  assert.equal(
-    findNumber(s, "num1").status,
-    NUMBER_STATUS.PROVISIONING,
-    "verwaiste num1 NICHT gekauft (nie enqueued)",
-  );
-  assert.equal(
-    s.provisioningJobs.find((j) => j.numberId === "num1"),
-    undefined,
-    "verwaiste num1 hat keine Job-Spur",
-  );
+  assert.equal((await nummerInDatenbank(db, "num2")).status, NUMBER_STATUS.ACTIVE, "num2 wurde gekauft");
+  assert.deepEqual(await auftragZu(db, "num2"), ERLEDIGT);
+  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.PROVISIONING, "verwaiste num1 NICHT gekauft (nie enqueued)");
+  assert.equal(await auftragZu(db, "num1"), undefined, "verwaiste num1 hat keine Job-Spur");
 });
 
 test("settleDueNumberMonthMeters wirft NIE (ein Store-Fehler beendet den stuendlichen Sweep nicht)", async () => {
@@ -233,15 +217,17 @@ test("settleDueNumberMonthMeters reicht die tenantId des Abo-Ereignisses durch, 
 });
 
 test("Drain reicht Landessuche und Anbieter an den Kauf, aber kein Billing und keinen Haltebetrag", async () => {
-  const s = withNumbers(
-    { ...makeNumber("num-fr", "t1"), country: "FR" },
-    { ...makeNumber("num-us", "t2"), country: "US" },
-  );
-  const handler = mock.fn(fakeHandleProvisionJob);
+  const { store } = await speicherMitNummern({
+    numbers: [
+      { ...makeNumber("num-fr", "t1"), country: "FR" },
+      { ...makeNumber("num-us", "t2"), country: "US" },
+    ],
+  });
+  const handler = mock.fn(async () => ({}));
   const billing = { name: "billing" };
   const provisioner = { name: "telnyx" };
   const providers = [];
-  const { orchestrator } = makeOrchestrator(makeFakeStore(s), {
+  const { orchestrator } = makeOrchestrator(store, {
     paymentEnabled: true,
     billing,
     handleProvisionJob: handler,
@@ -271,75 +257,52 @@ test("Drain reicht Landessuche und Anbieter an den Kauf, aber kein Billing und k
   }
 });
 
-test("Monatsbeleg fuer die neu aktivierte Nummer, auch mit PAYMENT_ENABLED=false", async () => {
-  const bezahlt = withNumbers(makeNumber("num1", "t1"));
-  const meteringBezahlt = meteringStub();
-  const vorher = Date.now();
-  const bezahlter = makeOrchestrator(makeFakeStore(bezahlt), {
-    paymentEnabled: true,
-    metering: meteringBezahlt,
+for (const paymentEnabled of [true, false]) {
+  test(`Monatsbeleg fuer die neu aktivierte Nummer mit PAYMENT_ENABLED=${paymentEnabled}`, async () => {
+    const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
+    const metering = meteringStub();
+    const vorher = Date.now();
+    const { orchestrator } = makeOrchestrator(store, { paymentEnabled, metering });
+
+    await orchestrator.queueProvisioning("num1", "t1");
+    await orchestrator.runProvisioningDrainExclusive();
+    await store.drainFlushes();
+
+    assert.equal(metering.belege.length, 1, "jeder Kauf bucht den ersten Nummernmonat, ohne Schalter");
+    const [nummer, nowIso] = metering.belege[0];
+    assert.equal(nummer.id, "num1");
+    assert.equal(nummer.status, NUMBER_STATUS.ACTIVE);
+    assert.ok(Date.parse(nowIso) >= vorher && Date.parse(nowIso) <= Date.now(), "Beleg traegt die Kaufzeit");
+    assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
+    assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT);
   });
-  await bezahlter.orchestrator.queueProvisioning("num1", "t1");
-  await bezahlter.orchestrator.runProvisioningDrainExclusive();
-
-  assert.equal(meteringBezahlt.belege.length, 1);
-  const [nummer, nowIso] = meteringBezahlt.belege[0];
-  assert.equal(nummer, findNumber(bezahlt, "num1"));
-  assert.equal(nummer.status, NUMBER_STATUS.ACTIVE);
-  assert.ok(
-    Date.parse(nowIso) >= vorher && Date.parse(nowIso) <= Date.now(),
-    "Beleg traegt die Kaufzeit",
-  );
-  assert.equal(jobOf(bezahlt, "num1").status, PROVISIONING_JOB_STATUS.DONE);
-
-  const frei = withNumbers(makeNumber("num1", "t1"));
-  const meteringFrei = meteringStub();
-  const freier = makeOrchestrator(makeFakeStore(frei), { paymentEnabled: false, metering: meteringFrei });
-  await freier.orchestrator.queueProvisioning("num1", "t1");
-  await freier.orchestrator.runProvisioningDrainExclusive();
-
-  assert.equal(meteringFrei.belege.length, 1, "jeder Kauf bucht den ersten Nummernmonat, ohne Schalter");
-  assert.equal(meteringFrei.belege[0][0], findNumber(frei, "num1"));
-  assert.equal(findNumber(frei, "num1").status, NUMBER_STATUS.ACTIVE);
-});
+}
 
 test("Uebersprungener Job (Nummer schon aktiv oder weg) bucht keinen Monatsbeleg und wird done", async () => {
-  const s = withNumbers({
-    ...makeNumber("num-aktiv", "t1"),
-    status: NUMBER_STATUS.ACTIVE,
-    e164: "+4915700000001",
-  });
+  const aktiv = { ...makeNumber("num-aktiv", "t1"), status: NUMBER_STATUS.ACTIVE, e164: "+12025550101" };
+  const { store, db } = await speicherMitNummern({ numbers: [aktiv] });
   const metering = meteringStub();
-  const store = makeFakeStore(s);
-  const { orchestrator } = makeOrchestrator(store, {
-    paymentEnabled: true,
-    metering,
-    handleProvisionJob: async () => ({ skipped: true }),
-  });
+  const { orchestrator, queue } = makeOrchestrator(store, { paymentEnabled: true, metering, handleProvisionJob });
 
   await orchestrator.queueProvisioning("num-aktiv", "t1");
-  await orchestrator.queueProvisioning("num-weg", "t1");
+  const weg = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num-weg" }, idempotencyKey: "provision_num-weg" });
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
   assert.deepEqual(metering.belege, [], "der Monatsbeleg wird gar nicht erst aufgerufen");
-  assert.equal(jobOf(s, "num-aktiv").status, PROVISIONING_JOB_STATUS.DONE);
-  assert.equal(jobOf(s, "num-weg").status, PROVISIONING_JOB_STATUS.DONE);
-  assert.deepEqual(store.saves.at(-1), [
-    PROVISIONING_JOB_STATUS.DONE,
-    PROVISIONING_JOB_STATUS.DONE,
-  ]);
-  assert.equal(findNumber(s, "num-aktiv").e164, "+4915700000001");
+  assert.deepEqual(await auftragZu(db, "num-aktiv"), ERLEDIGT);
+  assert.equal(queue.jobStatus(weg), PROVISIONING_JOB_STATUS.DONE);
+  assert.equal((await nummerInDatenbank(db, "num-aktiv")).e164, "+12025550101");
 });
 
 test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed, kein Monatsbeleg", async (t) => {
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   const errors = silenceErrors(t);
-  const s = withNumbers(makeNumber("num1", "t1"));
   const metering = meteringStub();
-  const store = makeFakeStore(s);
   const { orchestrator, queue } = makeOrchestrator(store, {
     paymentEnabled: true,
     metering,
-    handleProvisionJob: () => {
+    handleProvisionJob: async () => {
       throw new Error("Telnyx 402: Guthaben leer");
     },
   });
@@ -347,58 +310,40 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
-  const job = jobOf(s, "num1");
-  assert.equal(job.status, PROVISIONING_JOB_STATUS.FAILED);
-  assert.equal(job.lastError, "Telnyx 402: Guthaben leer");
-  assert.deepEqual(
-    store.saves.at(-1),
-    [PROVISIONING_JOB_STATUS.FAILED],
-    "der Fehlschlag wird gespeichert",
-  );
+  assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.FAILED, lastError: "Telnyx 402: Guthaben leer" });
   const [eingereiht] = einreihen.mock.calls;
   const queueId = eingereiht.result;
-  assert.equal(
-    queue.jobStatus(queueId),
-    PROVISIONING_JOB_STATUS.FAILED,
-    "der Fehler erreicht die Queue",
-  );
+  assert.equal(queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.FAILED, "der Fehler erreicht die Queue");
   assert.deepEqual(metering.belege, []);
   assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 402: Guthaben leer"]);
 });
 
 test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem Grund gemeldet", async (t) => {
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t1")] });
   const errors = silenceErrors(t);
-  const s = withNumbers(makeNumber("num1", "t1"), makeNumber("num2", "t1"));
-  const { orchestrator, queue } = makeOrchestrator(makeFakeStore(s), {
-    handleProvisionJob: (state, queuedJob) => {
+  const { orchestrator, queue } = makeOrchestrator(store, {
+    handleProvisionJob: async (state, queuedJob) => {
       if (queuedJob.payload.numberId === "num2") throw new Error("Telnyx 500");
       return fakeHandleProvisionJob(state, queuedJob);
     },
   });
 
-  const ok = queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: { numberId: "num1" },
-    idempotencyKey: "ohne_spur_1",
-  });
-  const kaputt = queue.enqueue({
-    kind: PROVISION_NUMBER_JOB,
-    payload: { numberId: "num2" },
-    idempotencyKey: "ohne_spur_2",
-  });
+  const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1" }, idempotencyKey: "ohne_spur_1" });
+  const kaputt = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num2" }, idempotencyKey: "ohne_spur_2" });
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
   assert.equal(queue.jobStatus(ok), PROVISIONING_JOB_STATUS.DONE);
-  assert.equal(findNumber(s, "num1").status, NUMBER_STATUS.ACTIVE);
+  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
   assert.equal(queue.jobStatus(kaputt), PROVISIONING_JOB_STATUS.FAILED);
   assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 500"]);
 });
 
 test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) => {
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   const errors = silenceErrors(t);
-  const s = withNumbers(makeNumber("num1", "t1"));
-  const store = makeFakeStore(s);
   const metering = meteringStub();
   metering.recordNumberMonthMeter = () => {
     throw new Error("Ledger nicht schreibbar");
@@ -408,18 +353,14 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
-  const job = jobOf(s, "num1");
-  assert.equal(findNumber(s, "num1").status, NUMBER_STATUS.ACTIVE, "die Nummer ist gekauft");
-  assert.equal(job.status, PROVISIONING_JOB_STATUS.DONE);
-  assert.equal(job.lastError, null, "der Kauf traegt keinen Fehlergrund");
-  assert.deepEqual(store.saves.at(-1), [PROVISIONING_JOB_STATUS.DONE]);
+  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE, "die Nummer ist gekauft");
+  assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
   const [eingereiht] = einreihen.mock.calls;
   const queueId = eingereiht.result;
   assert.equal(queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.DONE);
-  assert.deepEqual(loggedErrors(errors), [
-    "[provision-worker] Monatsbeleg fehlgeschlagen: Ledger nicht schreibbar",
-  ]);
+  assert.deepEqual(loggedErrors(errors), ["[provision-worker] Monatsbeleg fehlgeschlagen: Ledger nicht schreibbar"]);
 });
 
 const REDRIVE_KONFIG = { provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3600000 };
@@ -429,16 +370,17 @@ function abwarten() {
 }
 
 test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const s = withNumbers(makeNumber("num1", "t1"));
-  const store = makeFakeStore(s);
-  const verwaist = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
+  const verwaist = { id: "job_num1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
+  store.besitzLage = undefined;
   const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
 
   orchestrator.reconcileOrphanedProvisioning();
-  await warteBis(t, { quellen: [aenderungen] }, () => findNumber(s, "num1").status === NUMBER_STATUS.ACTIVE);
+  await warteBis(t, { quellen: [aenderungen] }, () => findNumber(store.load(), "num1")?.status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
+  await store.drainFlushes();
 
-  assert.equal(findNumber(s, "num1").status, NUMBER_STATUS.ACTIVE);
+  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
 });
 
 test("K1-23: ohne verwaiste Nummernaufträge wird beim Start nichts abgearbeitet", async (t) => {
@@ -590,13 +532,13 @@ test("settleDueNumberMonthMeters bucht zum Zeitpunkt der Uhr des Dienstes", asyn
 
 test("Der Monatsbeleg einer neu gekauften Nummer traegt den Zeitpunkt der Uhr des Dienstes", async (t) => {
   const zeitpunkt = "2026-11-24T08:15:00.000Z";
+  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(zeitpunkt) });
-  const nummer = makeNumber("num1", "t1");
   const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(makeFakeStore(withNumbers(nummer)), { paymentEnabled: true, metering });
+  const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true, metering });
 
   await orchestrator.queueProvisioning("num1", "t1");
   await orchestrator.runProvisioningDrainExclusive();
 
-  assert.deepEqual(metering.belege, [[nummer, zeitpunkt]]);
+  assert.deepEqual(metering.belege.map(([nummer, gebuchtAm]) => [nummer.id, gebuchtAm]), [["num1", zeitpunkt]]);
 });
