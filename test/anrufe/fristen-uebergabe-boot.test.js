@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -34,21 +35,25 @@ async function datenbankAnlegen(storeHolen) {
   return db;
 }
 
-const imMandanten = (db, anweisung, parameter = []) =>
+const alsMandant = (db, arbeit) =>
   db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
-    return (await tx.query(anweisung, parameter)).rows;
+    return arbeit((anweisung, parameter) => tx.query(anweisung, parameter));
   });
 
+const imMandanten = (db, anweisung, parameter = []) => alsMandant(db, async (sql) => (await sql(anweisung, parameter)).rows);
+
 const fremderAnruf = (db, id) =>
-  imMandanten(
-    db,
-    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
-       twilio_sid, cost_profile, frist_uebergabe_at)
-     VALUES ($1, $2, $3, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-       'telnyx', 600, $4, 'telnyx_inbound_el_convai', now() - interval '1 minute')`,
-    [id, MANDANT, `tok_${id}`, TRAEGER],
-  );
+  alsMandant(db, async (sql) => {
+    await sql(
+      `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
+         twilio_sid, cost_profile)
+       VALUES ($1, $2, $3, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+         'telnyx', 600, $4, 'telnyx_inbound_el_convai')`,
+      [id, MANDANT, `tok_${id}`, TRAEGER],
+    );
+    await setzeFrist(sql, { callId: id, art: "uebergabe", inZeit: "-1 minute" });
+  });
 
 const anfragen = [];
 const anfrageMeldungen = new EventEmitter();

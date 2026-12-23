@@ -3,6 +3,7 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -24,9 +25,9 @@ const ABFRAGE_MELDUNG = "[el-outbound] Ergebnisabruf fehlgeschlagen (call=call_k
 const SCHNELLER_TAKT = Object.freeze({ FRISTEN_TAKT_MS: "40" });
 const FRAGE = "Darf ich zusagen?";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
-    elevenlabs_conversation_id, max_duration_s, answered_at, frist_abfrage_at)
+    elevenlabs_conversation_id, max_duration_s, answered_at)
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
-    'conv_' || $1, 300, now()::text, now() - interval '1 minute')`;
+    'conv_' || $1, 300, now()::text)`;
 const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> $1 AND state LIKE 'idle in transaction%'`;
 const FRAGEN_SQL = "SELECT consults FROM call WHERE id = $1";
@@ -94,6 +95,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
     await seedeMandant(sql, FREMDER);
     const b = await starte(mitA ? {} : SCHNELLER_TAKT);
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
+    await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;
     return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen });
   } finally {

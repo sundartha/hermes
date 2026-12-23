@@ -3,6 +3,7 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
@@ -31,9 +32,9 @@ const abfrageMeldung = (anrufId) => `[el-outbound] Ergebnisabruf fehlgeschlagen 
 const SCHNELLER_TAKT = Object.freeze({ FRISTEN_TAKT_MS: "40", ...FRIST_UMGEBUNG });
 const FRAGE = "Darf ich zusagen?";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
-    elevenlabs_conversation_id, max_duration_s, answered_at, frist_abfrage_at)
+    elevenlabs_conversation_id, max_duration_s, answered_at)
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
-    'conv_' || $1, 300, now()::text, now() - interval '1 minute')`;
+    'conv_' || $1, 300, now()::text)`;
 const FREMDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at,
     max_duration_s, consults)
   VALUES ($1, $2, $1 || '_token', 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2), '+4915112340000', 'Test', now()::text,
@@ -95,6 +96,7 @@ async function mitInstanzen(t, anrufId, lauf) {
     await seedeMandant(sql, FREMDER);
     const b = await starte();
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
+    await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = await starte(SCHNELLER_TAKT);
     await warteBis(
       t,
