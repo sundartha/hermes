@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresFristen, zustandsFunktionen } from "../../src/store.js";
-import { makeCallFinish } from "../../src/telephony/call-finish.ts";
+import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const ZIEL = "+4915112341111";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { persistEndWithReason } from "../../src/telephony/call-termination.ts";
+import { beendeAnruf } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 
 test("R1 Mechanismus-Pin (Positiv-Kontrolle): persistEnd laeuft vor bill", async () => {
@@ -13,15 +13,14 @@ test("R1 Mechanismus-Pin (Positiv-Kontrolle): persistEnd laeuft vor bill", async
   assert.deepEqual(order, ["persist", "bill"]);
 });
 
-test("R3 Laufzeit je Naht: persistEndWithReason ruft recordFailureReason VOR endCall", () => {
+test("R3: beendeAnruf vermerkt den Fehlergrund, bevor es das Ende schreibt", async () => {
   const seen = [];
-  const store = { recordFailureReason: (id, reason) => seen.push(`reason:${reason}`) };
-  const thunk = persistEndWithReason({
-    store,
-    callId: "call_y",
-    reason: "not-placed:invite-403-D51",
-    endCall: () => seen.push("end"),
-  });
-  thunk();
+  const store = {
+    recordFailureReason: (id, reason) => seen.push(`reason:${reason}`),
+    endCallRecord: () => {
+      seen.push("end");
+    },
+  };
+  await beendeAnruf({ id: "call_y" }, { ende: { endstatus: "failed", fehlergrund: "not-placed:invite-403-D51" } }, { store });
   assert.deepEqual(seen, ["reason:not-placed:invite-403-D51", "end"]);
 });

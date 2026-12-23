@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { makeCallLifecycle, makeFristenLauf, CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
-import { hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { makeCallLifecycle, makeFristenLauf, CAP_FAILURE_REASON, hangUpAction, billThunk, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { reattachActiveCall as reattachActiveCallCore } from "../../src/telephony/reattach.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

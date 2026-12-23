@@ -1,4 +1,13 @@
-export { erzeugeAbrechnungsverfolgung } from "../telephony/call-termination.ts";
+export {
+  billThunk,
+  elevenLabsHangUpAction,
+  erzeugeAbrechnungsverfolgung,
+  hangUpAction,
+  hangUpForCall,
+  legeAnrufAuf,
+} from "../telephony/call-termination.ts";
+export { makeCallFinish } from "../telephony/call-finish.ts";
+export { reattachActiveCall } from "../telephony/reattach.ts";
 export { erzeugeTexte } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
 export { placeCallHopFristMs } from "../telephony/anruf-fristen.ts";

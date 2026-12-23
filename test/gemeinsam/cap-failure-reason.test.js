@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeCallLifecycle, CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
-import { hangUpAction, billThunk } from "../../src/telephony/call-termination.ts";
+import { makeCallLifecycle, CAP_FAILURE_REASON, hangUpAction, billThunk } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
