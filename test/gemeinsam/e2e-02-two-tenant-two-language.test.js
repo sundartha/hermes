@@ -36,7 +36,6 @@ function twoTenantSeed() {
     { id: "num_a", e164: DID_A, tenantId: "t_a_de", provider: "telnyx", status: "active", providerNumberId: null },
     { id: "num_b", e164: DID_B, tenantId: "t_b_en", provider: "telnyx", status: "active", providerNumberId: null },
   );
-  for (const nutzung of Object.values(s.usage)) delete nutzung.costMicroCentsRem;
   return s;
 }
 

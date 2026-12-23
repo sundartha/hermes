@@ -19,7 +19,7 @@ const { SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN, SCHLUESSELSUCHE_WERKZEUG_TOKEN }
 );
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { legeMandantAn, makePgStore, makePgTestStore, nutzungAuffrischenVon } = await import("../pg-helpers.js");
+const { legeMandantAn, makePgStore, makePgTestStore } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -116,7 +116,6 @@ function initRouter(store) {
 function werkzeugRouter(store, gefragt) {
   const freigegeben = Object.assign(Object.create(store), {
     resolveProfile: () => ({ allowConsult: true, allowLookup: true }),
-    nutzungAuffrischen: (tenantId) => nutzungAuffrischenVon(store.load(), tenantId),
   });
   return makeElevenLabsWebhookRoutes({
     store: freigegeben,

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
@@ -12,9 +12,11 @@ const APP_ROLE = "app_user";
 
 test("P4 Test 2: trackUsage(A) beeinflusst B nicht (frischer Null-Bucket)", async () => {
   const { store } = await makePgTestStore();
-  const s = store.load();
-  ops.trackUsage(s, TENANT_A, tokensOf(1_000_000, 1_000_000), PRICES);
-  const bucketB = ops.usageFor(s, TENANT_B);
+  await legeMandantAn(store, TENANT_A);
+  await legeMandantAn(store, TENANT_B);
+  await store.trackUsage(TENANT_A, tokensOf(1_000_000, 1_000_000), PRICES);
+  assert.equal((await store.usageOf(TENANT_A)).inputTokens, 1_000_000, "A ist gebucht");
+  const bucketB = await store.usageOf(TENANT_B);
   assert.deepEqual(bucketB, {
     inputTokens: 0,
     outputTokens: 0,
@@ -224,14 +226,14 @@ test("P6b3 Test 7: usage_event ist tenant-isoliert (Cross-Tenant-Read = leer, RL
   }
 });
 
-test("outbound-p1c Test 9 (pg): gebuchte costCents ueberleben save()->reload", async () => {
+test("outbound-p1c Test 9 (pg): gebuchte costCents ueberleben einen Neustart", async () => {
   const { store, runner } = await makePgTestStore();
   const s = store.load();
   ops.registerTenant(s, "user_x", { firstName: "Max" });
-  ops.addResearchFeeCostCents(s, "user_x", 250);
   await store.save();
+  await store.addResearchFeeCostCents("user_x", 250);
 
   const store2 = makePgStore(runner);
   await store2.init();
-  assert.equal(ops.usageFor(store2.load(), "user_x").costCents, 250, "gebuchte costCents persistieren (flushUsage)");
+  assert.equal((await store2.usageOf("user_x")).costCents, 250, "gebuchte costCents stehen in der Datenbank");
 });
